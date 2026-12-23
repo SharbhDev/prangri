@@ -1973,13 +1973,34 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
     }
 
     let brand_dir = data.repo_root.join("brand/assets");
-    let wide_files: &[(&str, &str, bool)] = &[
-        ("trinity-banner.jpg", "Sharbh Trinity Banner", true),
-        ("social-banner.jpg", "Social Banner", false),
-        ("hero.jpg", "Prangri Hero Artwork", false),
+    let wide_files: &[(&str, &str, &str, bool)] = &[
+        (
+            "trinity-banner.jpg",
+            "Sharbh Trinity Banner",
+            "gallery-img--wide",
+            true,
+        ),
+        (
+            "social-banner.jpg",
+            "Social Banner",
+            "gallery-img--wide",
+            false,
+        ),
+        (
+            "hero.jpg",
+            "Prangri Hero Artwork",
+            "gallery-img--wide",
+            false,
+        ),
+        (
+            "social-preview.png",
+            "GitHub Social Preview",
+            "gallery-img--banner",
+            false,
+        ),
     ];
     let mut wide_gallery = String::new();
-    for &(file, label, full_width) in wide_files {
+    for &(file, label, img_cls, full_width) in wide_files {
         let path = brand_dir.join(file);
         if !path.is_file() {
             continue;
@@ -1992,7 +2013,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
             "gallery-card"
         };
         wide_gallery.push_str(&format!(
-            "<div class=\"{card_cls}\"><img class=\"gallery-img--wide\" src=\"{}\" alt=\"{}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\">\
+            "<div class=\"{card_cls}\"><img class=\"{img_cls}\" src=\"{}\" alt=\"{}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\">\
 <div class=\"gallery-label\"><span>{label}</span><a href=\"{}\"><code>{file}</code></a></div></div>\n",
             html_escape(&asset_url),
             html_escape(label),

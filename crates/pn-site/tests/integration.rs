@@ -502,8 +502,10 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
             .join("assets/wallpapers/desktop-prangri-2560x1440.jpg")
             .is_file()
     );
+    assert!(web_out.join("assets/brand/social-preview.png").is_file());
     let web_brand = fs::read_to_string(web_out.join("brand/index.html"))?;
     assert!(web_brand.contains("gallery-img--portrait"));
+    assert!(web_brand.contains("social-preview.png"));
     assert!(web_brand.contains("<h3>Wallpapers</h3>"));
     assert!(web_brand.contains("/assets/wallpapers/desktop-prangri-2560x1440.jpg"));
     assert!(web_brand.contains("download=\"desktop-prangri-2560x1440.jpg\""));

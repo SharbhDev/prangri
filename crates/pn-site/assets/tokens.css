@@ -698,6 +698,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .gallery-card { background: var(--pn-panel); border: 1px solid var(--pn-border); border-radius: var(--pn-r-md); overflow: hidden; display: flex; flex-direction: column; height: 100%; min-width: 0; }
 .gallery-card--full { grid-column: 1 / -1; }
 .gallery-img--wide { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--pn-band); }
+.gallery-img--banner { display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: contain; padding: 0.4rem; background: var(--pn-band); }
 .gallery-img--square { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: var(--pn-band); }
 .gallery-img--portrait { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; padding: 0.5rem; background: var(--pn-band); }
 .gallery-img--mark { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; padding: 0.75rem; background: var(--pn-band); }
