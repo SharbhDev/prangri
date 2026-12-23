@@ -663,6 +663,16 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     assert!(css.contains("--pn-r-sm: 2px"));
     assert!(css.contains("color-mix(in srgb, var(--pn-panel) 84%, transparent)"));
     assert!(css.contains("animation: orbit-beam 5.5s linear infinite"));
+    let showcase = fs::read_to_string(out.join("showcase/index.html"))?;
+    for needle in [
+        "Three-Zone Optical Graph",
+        "540 Hz",
+        "zone-0-demo",
+        "morph-pop-link",
+    ] {
+        assert!(showcase.contains(needle), "missing {needle}");
+    }
+    assert!(!showcase.to_ascii_lowercase().contains("<script"));
 
     let _ = fs::remove_dir_all(&out);
     Ok(())

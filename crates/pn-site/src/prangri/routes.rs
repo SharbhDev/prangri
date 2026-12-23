@@ -422,6 +422,23 @@ pub fn emit_site(
         );
     }
 
+    // Morph Fidelity Showcase
+    let showcase_html = crate::prangri::showcase::render_showcase_page(
+        &resolver.href("/docs/"),
+        &resolver.href("/proofs/"),
+    );
+    pages.insert(
+        "/showcase/".to_owned(),
+        page_shell(
+            &ctx,
+            "/showcase/",
+            "Morph Fidelity Showcase",
+            "Interactive zero-JS showcase of F0-F4 adaptive fidelity, Three-Zone Optical Graph, and uncapped VRR pacing.",
+            false,
+            &showcase_html,
+        ),
+    );
+
     // Glossary & Gate Index
     pages.insert(
         "/glossary/".to_owned(),
@@ -1075,6 +1092,7 @@ fn page_shell(
 <span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\
 <span class=\"morph-cap morph-cap--f4\">F4 Full unlocks frosted glass cards, specular highlights, radiant auras, and fast orbital glow.</span>\
 </p>\
+<a class=\"morph-pop-link\" href=\"{}\">Open Interactive Showcase &rarr;</a>\
 </div>\n\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
@@ -1101,6 +1119,7 @@ fn page_shell(
         icon("moon"),
         icon("eye"),
         icon("github"),
+        html_escape(&resolver.href("/showcase/")),
     )
 }
 
@@ -2677,6 +2696,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         ("/docs/learn/", "Role-Based Learning Guides"),
         ("/docs/plan/", "Feature Backlog & Plan DAG"),
         ("/brand/", "Brand & Theme Studio"),
+        ("/showcase/", "Morph Fidelity Showcase"),
         ("/glossary/", "Glossary & Gate Index"),
     ] {
         out.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
