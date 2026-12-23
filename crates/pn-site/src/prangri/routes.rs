@@ -841,8 +841,12 @@ fn page_shell(
         nav_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
+    nav_links
+        .push_str("<a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Market</a>");
     mobile_links.push_str(
-        "<a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh (ADE)</a>\
+        "<a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a>\
+<a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a>\
+<a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh (ADE)</a>\
 <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
     );
     mobile_links.push_str(&format!(
@@ -912,6 +916,7 @@ fn page_shell(
 <div class=\"footer-col\"><h4>Repository</h4><ul>\
 <li><a href=\"{REPO_URL}\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
 <li><a href=\"{}\">llms.txt</a></li>\
+<li><a href=\"{}\">llms-full.txt</a></li>\
 <li><a href=\"{}\">rss.xml</a></li>\
 <li><a href=\"{}\">build-manifest.json</a></li>\
 </ul></div>\
@@ -932,6 +937,7 @@ fn page_shell(
         html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/brand/")),
         html_escape(&resolver.href("/llms.txt")),
+        html_escape(&resolver.href("/llms-full.txt")),
         html_escape(&resolver.href("/rss.xml")),
         html_escape(&resolver.href("/build-manifest.json")),
         html_escape(&data.version),
