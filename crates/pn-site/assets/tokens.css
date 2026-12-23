@@ -716,7 +716,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .gallery-img--square { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: var(--pn-band); }
 .gallery-img--portrait { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; padding: 0.5rem; background: var(--pn-band); }
 .gallery-img--mark { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; padding: 0.75rem; background: var(--pn-band); }
-.gallery-img--mono { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; padding: 1rem; background: #F6F8FA; }
+.gallery-img--mono { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; padding: 1rem; background: var(--pn-band); filter: invert(0.94); }
 .gallery-label { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: auto; padding: 0.6rem 0.85rem; border-top: 1px solid var(--pn-border); font-size: 0.82rem; }
 
 /* Footer */
@@ -772,21 +772,31 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .carousel-group--clone { display: none; }
 .carousel-dot-live { width: 7px; height: 7px; border-radius: 999px; background: var(--pn-muted); display: inline-block; }
 .carousel-slide { flex: 0 0 clamp(20rem, 34vw, 28rem); margin: 0; scroll-snap-align: center; scroll-margin-top: 84px; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease, box-shadow 0.35s ease; }
-.carousel-slide--compact { flex: 0 0 clamp(14rem, 22vw, 17.5rem); scroll-snap-align: start; }
+.carousel-slide--compact { flex: 0 0 clamp(15.5rem, 23vw, 18.5rem); scroll-snap-align: start; }
+.carousel-slide--compact .gallery-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .carousel-slide:hover { transform: translateY(-3px); border-color: var(--pn-accent); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34); }
 .carousel-media { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: var(--pn-band); border-radius: var(--pn-r-sm); }
 .carousel-media--square { aspect-ratio: 1 / 1; }
 .carousel-media::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgba(4, 9, 14, 0.52) 0%, transparent 44%); }
 .carousel-media img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
 .carousel-media--contain img { object-fit: contain; padding: 0.55rem; }
-.carousel-media--mono { background: #F6F8FA; }
+.carousel-media--mono { background: var(--pn-band); }
+.carousel-media--mono img { filter: invert(0.94); }
 .carousel-media--mono::after { display: none; }
+:root:has(#theme-light:checked) .carousel-media--mono img,
+:root:has(#theme-light:checked) .gallery-img--mono { filter: none; }
+@media (prefers-color-scheme: light) {
+  :root:has(#theme-auto:checked) .carousel-media--mono img,
+  :root:not(:has(.theme-radio)) .carousel-media--mono img,
+  :root:has(#theme-auto:checked) .gallery-img--mono,
+  :root:not(:has(.theme-radio)) .gallery-img--mono { filter: none; }
+}
 .carousel-slide:hover .carousel-media img,
 .carousel-slide:focus-within .carousel-media img { transform: scale(1.08); }
 .carousel-badge { position: absolute; top: 0.6rem; left: 0.6rem; z-index: 2; padding: 0.18rem 0.55rem; border-radius: var(--pn-r-pill); background: rgba(7, 12, 18, 0.78); border: 1px solid rgba(255, 255, 255, 0.16); color: #F8FAFC; font-family: var(--pn-font-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em; backdrop-filter: blur(8px); }
 .carousel-media--gh { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 1.25rem; gap: 0.45rem; }
 .carousel-media--gh::after { display: none; }
-.carousel-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.carousel-actions { display: inline-flex; flex-wrap: nowrap; flex-shrink: 0; align-items: center; gap: 0.35rem; }
 .carousel-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 1.8rem; padding: 0.2rem 0.6rem; border-radius: var(--pn-r-pill); border: 1px solid var(--pn-border); background: var(--pn-elevated); color: var(--pn-prose); text-decoration: none; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 .carousel-btn:hover { border-color: var(--pn-border-strong); color: var(--pn-ink); }
 .carousel-dots { display: flex; flex-wrap: wrap; gap: 0.4rem; }
