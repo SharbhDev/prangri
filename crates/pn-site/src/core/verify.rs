@@ -275,7 +275,8 @@ pub fn verify_site_for_target(
             }
         }
 
-        let allow_sharbh_pitch_media = target == SiteTarget::Website && rel_out == "index.html";
+        let allow_sharbh_pitch_media = target == SiteTarget::Website
+            && (rel_out == "index.html" || rel_out == "investors/index.html");
         check_external_assets(&rel_out, &html, allow_sharbh_pitch_media)?;
         check_img_dimensions(&rel_out, out_dir, &html, base_path)?;
         check_internal_links(out_dir, &rel_out, &html, base_path, &mut broken)?;

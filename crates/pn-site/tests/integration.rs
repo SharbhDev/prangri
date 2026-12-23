@@ -98,6 +98,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "docs/plan/index.html",
         "brand/index.html",
         "glossary/index.html",
+        "investors/index.html",
         "404.html",
         "_headers",
         "_redirects",
@@ -112,6 +113,20 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     }
 
     // Root homepage emits dark and light theme-color meta tags.
+    let headers = fs::read_to_string(out.join("_headers"))?;
+    assert!(headers.contains("\n/investors/*\n"));
+    let investors_html = fs::read_to_string(out.join("investors/index.html"))?;
+    for needle in [
+        "<video",
+        "crossorigin=\"anonymous\"",
+        "investors@sharbh.dev",
+        "pitch-v0.0.1-r3",
+    ] {
+        assert!(
+            investors_html.contains(needle),
+            "investors/index.html missing {needle}"
+        );
+    }
     let home_html = fs::read_to_string(out.join("index.html"))?;
     assert!(
         home_html.contains(
@@ -420,6 +435,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
     assert!(out.join(".nojekyll").is_file());
     assert!(!out.join("_headers").exists());
     assert!(!out.join("_redirects").exists());
+    assert!(!out.join("investors/index.html").exists());
 
     let robots = fs::read_to_string(out.join("robots.txt"))?;
     assert_eq!(robots, "User-agent: *\nDisallow: /\n");

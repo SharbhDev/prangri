@@ -19,6 +19,10 @@ pub const CLOUDFLARE_HEADERS: &str = "\
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self' https://sharbh.dev; font-src 'self'; media-src https://sharbh.dev; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
 
+/investors/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self' https://sharbh.dev; font-src 'self'; media-src https://sharbh.dev; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
+
 /assets/*
   Cache-Control: public, max-age=300, must-revalidate
 

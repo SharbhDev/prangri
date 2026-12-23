@@ -168,7 +168,7 @@ jobs:
             echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
             exit 1
           fi
-          for path in "/" "/proofs/" "/crates/" "/docs/" "/docs/search/" "/docs/principles/" "/docs/plan/" "/docs/dossiers/" "/docs/research/" "/docs/learn/" "/brand/" "/glossary/" "/play/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/assets/arcade/boot.js" "/assets/arcade/pn_arcade.wasm" "/llms.txt" "/llms-full.txt" "/rss.xml"; do
+          for path in "/" "/investors/" "/proofs/" "/crates/" "/docs/" "/docs/search/" "/docs/principles/" "/docs/plan/" "/docs/dossiers/" "/docs/research/" "/docs/learn/" "/brand/" "/glossary/" "/play/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/assets/arcade/boot.js" "/assets/arcade/pn_arcade.wasm" "/llms.txt" "/llms-full.txt" "/rss.xml"; do
             code="000"
             for route_try in 1 2 3 4 5 6; do
               code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}${path}")
@@ -184,11 +184,14 @@ jobs:
           echo "$headers" | grep -iq "content-security-policy:.*script-src 'none'"
           echo "$headers" | grep -iq "frame-ancestors 'none'"
           echo "$headers" | grep -iq "x-frame-options: DENY"
+          inv_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/investors/")
+          echo "$inv_headers" | grep -iq "content-security-policy:.*script-src 'none'"
+          echo "$inv_headers" | grep -iq "media-src https://sharbh.dev"
           for apath in "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/"; do
             arcade_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${apath}")
             echo "$arcade_headers" | grep -iq "wasm-unsafe-eval"
           done
-          for check_path in "/" "/docs/design/renderer/"; do
+          for check_path in "/" "/investors/" "/docs/design/renderer/"; do
             html=$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "${base}${check_path}")
             if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js|cloudflareinsights\.com|rocket-loader'; then
               echo "ERROR: Cloudflare script injection detected on ${check_path}"
