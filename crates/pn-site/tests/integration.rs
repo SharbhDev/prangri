@@ -519,8 +519,13 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
     assert!(web_brand.contains("<h3>Wallpapers</h3>"));
     assert!(web_brand.contains("brand-carousel"));
     assert!(web_brand.contains("carousel-track"));
+    assert!(web_brand.contains("carousel-viewport"));
+    assert!(web_brand.contains("carousel-media"));
+    assert!(web_brand.contains("carousel-group--clone"));
     assert!(web_brand.contains("wp-stage"));
     assert!(web_brand.contains("id=\"origin\""));
+    let web_css = fs::read_to_string(web_out.join("assets/site.css"))?;
+    assert!(web_css.contains("@keyframes brand-marquee"));
     assert!(web_brand.contains("/assets/wallpapers/desktop-prangri-2560x1440.jpg"));
     assert!(web_brand.contains("/assets/wallpapers/desktop-prangri-storm-surge-2560x1440.jpg"));
     assert!(web_brand.contains("/assets/wallpapers/mobile-prangri-crest-1290x2796.jpg"));

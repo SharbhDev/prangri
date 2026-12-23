@@ -261,6 +261,10 @@ In classical Indian iconography, **Pratyangira** is a fierce guardian that confr
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity banner showing luminous fair-emerald Shulni rising inward from the left, harmonized Sharbh atop Mount Mandara (Mandar Parvat) with bipedal winged lion-minotaurs at the center apex, and cosmic sapphire-blue Prangri descending inward from the right" width="100%" />
 </p>
 
+<p align="center">
+  <img src="./brand/assets/social-preview.png" alt="Prangri (pn) social preview card: Render .sn UI on desktop, web, TV, and ARM. Circular winged sapphire emblem on deep Indranila grid canvas." width="100%" />
+</p>
+
 Explore the full Trinity: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center ADE kernel), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`, systems and UI language), and [**Prangri**](https://prangri.dev/) (`pn`, Shulni-exclusive UI toolkit).
 
 ---

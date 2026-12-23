@@ -743,21 +743,50 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .docs-search-cta { margin: 0 0 0.85rem; }
 
 /* Zero-JS Brand & Wallpaper Carousels */
-.brand-carousel { display: flex; flex-direction: column; gap: 0.75rem; margin: 0.75rem 0 1.5rem; min-width: 0; }
-.carousel-track { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding: 0.25rem 0 0.75rem; scrollbar-width: thin; scrollbar-color: var(--pn-border-strong) transparent; }
-.carousel-slide { flex: 0 0 min(100%, 46rem); scroll-snap-align: center; scroll-margin-top: 84px; margin: 0; }
-.carousel-slide--compact { flex: 0 0 min(82%, 19rem); scroll-snap-align: start; }
-.carousel-slide--mobile { flex: 0 0 min(86%, 22rem); scroll-snap-align: center; }
-.carousel-slide img { max-height: 28rem; width: 100%; height: auto; object-fit: contain; }
-.carousel-slide--mobile img { max-height: 28rem; width: auto; max-width: 100%; margin-inline: auto; object-fit: contain; }
-.carousel-slide--gh { padding: 1.25rem; justify-content: space-between; min-height: 11rem; gap: 0.75rem; }
-.carousel-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
-.carousel-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 1.9rem; padding: 0.22rem 0.65rem; border-radius: var(--pn-r-pill); border: 1px solid var(--pn-border); background: var(--pn-elevated); color: var(--pn-prose); text-decoration: none; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+@keyframes brand-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+.brand-carousel { display: flex; flex-direction: column; gap: 0.7rem; margin: 0.75rem 0 1.6rem; min-width: 0; }
+.carousel-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.carousel-hint { font-size: 0.78rem; color: var(--pn-muted); }
+.carousel-toggle { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.28rem 0.75rem; border-radius: var(--pn-r-pill); border: 1px solid var(--pn-border); background: var(--pn-panel); color: var(--pn-prose); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+.carousel-toggle:hover { border-color: var(--pn-border-strong); color: var(--pn-ink); }
+.carousel-dot-live { width: 7px; height: 7px; border-radius: 999px; background: var(--pn-accent); display: inline-block; }
+.carousel-viewport { position: relative; overflow: hidden; border-radius: var(--pn-r-md); padding: 0.35rem 0 0.85rem; -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%); mask-image: linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%); }
+.carousel-track { display: flex; width: max-content; will-change: transform; animation: brand-marquee 44s linear infinite; }
+.carousel-track--marks { animation-duration: 32s; }
+.carousel-track--wallpapers { animation-duration: 72s; }
+.carousel-group { display: flex; gap: 1rem; padding-right: 1rem; flex-shrink: 0; }
+.carousel-viewport:hover .carousel-track,
+.carousel-viewport:focus-within .carousel-track { animation-play-state: paused; }
+.carousel-slide { flex: 0 0 clamp(20rem, 34vw, 28rem); margin: 0; scroll-snap-align: center; scroll-margin-top: 84px; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease, box-shadow 0.35s ease; }
+.carousel-slide--compact { flex: 0 0 clamp(14rem, 22vw, 17.5rem); scroll-snap-align: start; }
+.carousel-slide:hover { transform: translateY(-3px); border-color: var(--pn-accent); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34); }
+.carousel-media { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: var(--pn-band); border-radius: var(--pn-r-sm); }
+.carousel-media--square { aspect-ratio: 1 / 1; }
+.carousel-media::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgba(4, 9, 14, 0.52) 0%, transparent 44%); }
+.carousel-media img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.carousel-media--contain img { object-fit: contain; padding: 0.55rem; }
+.carousel-media--mono { background: #F6F8FA; }
+.carousel-media--mono::after { display: none; }
+.carousel-slide:hover .carousel-media img,
+.carousel-slide:focus-within .carousel-media img { transform: scale(1.08); }
+.carousel-badge { position: absolute; top: 0.6rem; left: 0.6rem; z-index: 2; padding: 0.18rem 0.55rem; border-radius: var(--pn-r-pill); background: rgba(7, 12, 18, 0.78); border: 1px solid rgba(255, 255, 255, 0.16); color: #F8FAFC; font-family: var(--pn-font-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em; backdrop-filter: blur(8px); }
+.carousel-media--gh { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 1.25rem; gap: 0.45rem; }
+.carousel-media--gh::after { display: none; }
+.carousel-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.carousel-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 1.8rem; padding: 0.2rem 0.6rem; border-radius: var(--pn-r-pill); border: 1px solid var(--pn-border); background: var(--pn-elevated); color: var(--pn-prose); text-decoration: none; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 .carousel-btn:hover { border-color: var(--pn-border-strong); color: var(--pn-ink); }
 .carousel-dots { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .carousel-dot { display: inline-flex; align-items: center; padding: 0.26rem 0.65rem; border-radius: var(--pn-r-pill); border: 1px solid var(--pn-border); background: var(--pn-band); color: var(--pn-prose); text-decoration: none; font-size: 0.76rem; }
 .carousel-dot:hover { border-color: var(--pn-border-strong); color: var(--pn-accent-hi); }
 .carousel-radio { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.brand-carousel:has(> .carousel-radio:checked) .carousel-viewport { overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: var(--pn-border-strong) transparent; -webkit-mask-image: none; mask-image: none; }
+.brand-carousel:has(> .carousel-radio:checked) .carousel-track { animation: none; transform: none; }
+.brand-carousel:has(> .carousel-radio:checked) .carousel-group--clone { display: none; }
+.brand-carousel:has(> .carousel-radio:checked) .carousel-toggle { border-color: var(--pn-accent); color: var(--pn-ink); }
+.brand-carousel:has(> .carousel-radio:checked) .carousel-dot-live { opacity: 0.35; }
 .wp-stage { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 .wp-filter-bar { display: flex; flex-wrap: wrap; gap: 0.45rem; }
 .wp-filter-pill { display: inline-flex; align-items: center; padding: 0.34rem 0.8rem; border-radius: var(--pn-r-pill); border: 1px solid var(--pn-border); background: var(--pn-panel); color: var(--pn-prose); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
@@ -776,5 +805,9 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 #wp-mobile:checked ~ .brand-carousel .carousel-dot:not([data-wp="mobile"]),
 #wp-mobile:checked ~ .table-scroll tbody tr:not([data-wp="mobile"]) { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .carousel-track { scroll-behavior: auto; }
+  .carousel-viewport { overflow-x: auto; scroll-snap-type: x mandatory; -webkit-mask-image: none; mask-image: none; }
+  .carousel-track { animation: none; transform: none; }
+  .carousel-group--clone { display: none; }
+  .carousel-slide,
+  .carousel-media img { transition: none; }
 }
