@@ -22,6 +22,10 @@ pub const CLOUDFLARE_HEADERS: &str = "\
 /assets/*
   Cache-Control: public, max-age=300, must-revalidate
 
+/assets/islands/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
 /build-manifest.json
   Cache-Control: no-cache, must-revalidate
 ";

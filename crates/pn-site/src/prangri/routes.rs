@@ -1198,17 +1198,41 @@ fn render_home(
 </div>\n\
 <div class=\"apple-hero-stage forge-beam\"><div class=\"ade-stage\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-1\" checked>\
+<input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-4\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-2\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-3\">\
 <div class=\"ade-topbar\">\
 <div class=\"ade-dots\"><span class=\"ade-dot ade-dot--r\"></span><span class=\"ade-dot ade-dot--y\"></span><span class=\"ade-dot ade-dot--g\"></span></div>\
 <div class=\"ade-tabs\">\
 <label class=\"ade-tab\" for=\"wb-1\">Live Proof Frame</label>\
+<label class=\"ade-tab\" for=\"wb-4\">44-State CVD Lab</label>\
 <label class=\"ade-tab\" for=\"wb-2\">StranglerSeam</label>\
 <label class=\"ade-tab\" for=\"wb-3\">{gates_total}-Gate Verify</label>\
 </div></div>\
 <div class=\"ade-panes\">\
 <div class=\"ade-pane ade-pane-1\">{stage_proof_img}</div>\
+<div class=\"ade-pane ade-pane-4\"><div class=\"cvd-lab\">\
+<input class=\"cvd-radio\" type=\"radio\" name=\"cvd-sim\" id=\"cvd-mode-norm\" checked>\
+<input class=\"cvd-radio\" type=\"radio\" name=\"cvd-sim\" id=\"cvd-mode-protan\">\
+<input class=\"cvd-radio\" type=\"radio\" name=\"cvd-sim\" id=\"cvd-mode-deutan\">\
+<input class=\"cvd-radio\" type=\"radio\" name=\"cvd-sim\" id=\"cvd-mode-tritan\">\
+<div class=\"cvd-bar\"><div class=\"cvd-pills\" role=\"group\" aria-label=\"Color vision deficiency simulator\">\
+<label class=\"cvd-pill\" for=\"cvd-mode-norm\">Standard</label>\
+<label class=\"cvd-pill\" for=\"cvd-mode-protan\">Protan</label>\
+<label class=\"cvd-pill\" for=\"cvd-mode-deutan\">Deutan</label>\
+<label class=\"cvd-pill\" for=\"cvd-mode-tritan\">Tritan</label>\
+</div><button type=\"button\" class=\"btn btn-sm\" popovertarget=\"pop-g13-proof\">Contrast Proof</button></div>\
+<div class=\"cvd-swatches\">\
+<div class=\"cvd-chip cvd-chip--ok\"><span class=\"cvd-chip-tag\">[OK] SOLID</span><span class=\"cvd-chip-desc\">Checks pass</span></div>\
+<div class=\"cvd-chip cvd-chip--warn\"><span class=\"cvd-chip-tag\">[WARN] DASHED</span><span class=\"cvd-chip-desc\">Review required</span></div>\
+<div class=\"cvd-chip cvd-chip--fail\"><span class=\"cvd-chip-tag\">[BLOCK] THICK</span><span class=\"cvd-chip-desc\">Policy blocked</span></div>\
+<div class=\"cvd-chip cvd-chip--cap\"><span class=\"cvd-chip-tag\">[LOCK] DOUBLE</span><span class=\"cvd-chip-desc\">Safety capsule</span></div>\
+</div>\
+<div class=\"cvd-note\">Build-time audit: {} states &middot; min fg {:.2}:1 &middot; min capsule {:.2}:1 (shape + text redundancy always on)</div>\
+<div id=\"pop-g13-proof\" class=\"proof-popover\" popover>\
+<div class=\"pop-head\"><strong>How 44-State Contrast Proof Works</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"pop-g13-proof\" popovertargetaction=\"hide\">Esc</button></div>\
+<p>Every theme is checked across light, dark, high-contrast, and color-blindness simulations at build time. Status states pair distinct border patterns and short text labels with hue so no cue relies on color alone.</p>\
+</div></div></div>\
 <div class=\"ade-pane ade-pane-2\">{}</div>\
 <div class=\"ade-pane ade-pane-3\"><div class=\"term-cinema\">\
 <span class=\"tc-line\"><span class=\"syn-fn\">$ cargo</span> run --bin srx-gui -- gates --json</span>\
@@ -1221,9 +1245,9 @@ fn render_home(
 </section>\n\
 <section class=\"telemetry-rail\"><div class=\"rail-grid\">\
 <div class=\"rail-cell\"><span class=\"rail-num\">6</span><span class=\"rail-lbl\">Target Screens</span></div>\
-<div class=\"rail-cell\"><span class=\"rail-num\">13</span><span class=\"rail-lbl\">Wave 2/3 .sn Units</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">13</span><span class=\"rail-lbl\">Shulni UI Modules</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{gates_passed}/{gates_total}</span><span class=\"rail-lbl\">Live Gates Pass</span></div>\
-<div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">G13 CVD States</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">CVD Contrast States</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">&le;32 MiB</span><span class=\"rail-lbl\">SBC Target RSS</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">Apache-2.0</span><span class=\"rail-lbl\">Zero Royalties</span></div>\
 </div></section>\n\
@@ -1268,18 +1292,28 @@ fn render_home(
 </div>\n\
 </section>\n\
 <section class=\"stack-stage\">\n\
+<input class=\"pn-plane-radio\" type=\"radio\" name=\"pn-plane\" id=\"pn-plane-1\">\
+<input class=\"pn-plane-radio\" type=\"radio\" name=\"pn-plane\" id=\"pn-plane-2\">\
+<input class=\"pn-plane-radio\" type=\"radio\" name=\"pn-plane\" id=\"pn-plane-3\" checked>\
+<input class=\"pn-plane-radio\" type=\"radio\" name=\"pn-plane\" id=\"pn-plane-4\">\
 <div class=\"stack-sticky\">\
 <div>\
 <div class=\"eyebrow\">LAYERED ARCHITECTURE</div>\
 <h2>Shulni Core, Thin Native Leaves, One Seam</h2>\
-<p class=\"lead\">Pure UI logic compiles from Shulni (<code>.sn</code>) behind flat-slab C11 ABI (<code>pn-ffi</code>) per <code>ADR-0003</code> and <code>ADR-0004</code>. Thin OS, GPU, IME, and ARIA leaves stay native, and {zero_dep_crates} zero-dependency Rust oracle crates verify every gate.</p>\
-<div class=\"game-meta\"><span class=\"status-pill status-pill--accent\">wave2 + wave3 .sn</span><span class=\"status-pill status-pill--info\">pn-ffi (ABI v1)</span><span class=\"status-pill status-pill--warn\">pn-platform</span><span class=\"status-pill status-pill--ok\">{zero_dep_crates} Oracle Crates</span></div>\
+<p class=\"lead\">Pure UI logic compiles from Shulni (<code>.sn</code>) behind a flat-slab C11 ABI (<code>pn-ffi</code>). Scroll to expand the stack, or click any layer to inspect its contract.</p>\
+<div class=\"game-meta\"><label class=\"status-pill status-pill--ok\" for=\"pn-plane-1\">Layer 1 &middot; Shulni Core</label><label class=\"status-pill status-pill--warn\" for=\"pn-plane-2\">Layer 2 &middot; Boundary</label><label class=\"status-pill status-pill--info\" for=\"pn-plane-3\">Layer 3 &middot; 3-Band Render</label><label class=\"status-pill status-pill--accent\" for=\"pn-plane-4\">Layer 4 &middot; Seam &amp; Gates</label></div>\
+<div class=\"plane-inspector\">\
+<div class=\"plane-detail plane-detail-1\"><strong>Layer 01 &middot; Shulni Core</strong><p>Holds widget layout, state transitions, and integer flex math compiled once with zero heap surprises.</p></div>\
+<div class=\"plane-detail plane-detail-2\"><strong>Layer 02 &middot; Hostile-Input Boundary</strong><p>Quarantines clipboard pastes, sanitizes control characters, and locks Safety Capsules away from untrusted text.</p></div>\
+<div class=\"plane-detail plane-detail-3\"><strong>Layer 03 &middot; 3-Band Compositor</strong><p>Draws dirty tiles only for 0 Hz idle on desktop and 512 MiB ARM boards with quantized C8/RGB565 palettes.</p></div>\
+<div class=\"plane-detail plane-detail-4\"><strong>Layer 04 &middot; Native Seam &amp; Verification</strong><p>Connects thin OS, GPU, IME, and screen-reader leaves verified by {zero_dep_crates} zero-dependency Rust oracle crates.</p></div>\
+</div>\
 </div>\
 <div class=\"stack-scene\"><div class=\"stack-iso\">\
-<div class=\"stack-layer stack-l1\"><span class=\"stack-tag\">LAYER 01 &middot; SHULNI</span><span class=\"stack-title\">wave2 + wave3 .sn &middot; Flat-Slab ABI</span></div>\
-<div class=\"stack-layer stack-l2\"><span class=\"stack-tag\">LAYER 02 &middot; BOUNDARY</span><span class=\"stack-title\">pn-platform &middot; Quarantine &middot; SHM</span></div>\
-<div class=\"stack-layer stack-l3\"><span class=\"stack-tag\">LAYER 03 &middot; RENDER</span><span class=\"stack-title\">pn-core &middot; pn-render &middot; 3-Band</span></div>\
-<div class=\"stack-layer stack-l4\"><span class=\"stack-tag\">LAYER 04 &middot; SEAM</span><span class=\"stack-title\">pn-seam &middot; pn-ffi &middot; {gates_total} Gates</span></div>\
+<label class=\"stack-layer stack-l1\" for=\"pn-plane-1\"><span class=\"stack-tag\">LAYER 01 &middot; SHULNI</span><span class=\"stack-title\">wave2 + wave3 .sn &middot; Flat-Slab ABI</span></label>\
+<label class=\"stack-layer stack-l2\" for=\"pn-plane-2\"><span class=\"stack-tag\">LAYER 02 &middot; BOUNDARY</span><span class=\"stack-title\">pn-platform &middot; Quarantine &middot; SHM</span></label>\
+<label class=\"stack-layer stack-l3\" for=\"pn-plane-3\"><span class=\"stack-tag\">LAYER 03 &middot; RENDER</span><span class=\"stack-title\">pn-core &middot; pn-render &middot; 3-Band</span></label>\
+<label class=\"stack-layer stack-l4\" for=\"pn-plane-4\"><span class=\"stack-tag\">LAYER 04 &middot; SEAM</span><span class=\"stack-title\">pn-seam &middot; pn-ffi &middot; {gates_total} Gates</span></label>\
 </div></div>\
 </div>\n\
 </section>\n\
@@ -1307,6 +1341,9 @@ fn render_home(
         html_escape(&resolver.href("/crates/")),
         icon("cpu"),
         html_escape(&resolver.href("/docs/")),
+        proofs.g13_audit.states_checked,
+        proofs.g13_audit.min_fg_canvas_ratio,
+        proofs.g13_audit.min_capsule_ratio,
         render_strangler_seam_svg(),
         proofs.g13_audit.states_checked,
         proofs.g13_audit.min_fg_canvas_ratio,
@@ -2295,7 +2332,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <h2>Brand Asset Gallery</h2>\n\
 <section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Brand Asset Gallery\">\n\
 <input class=\"carousel-radio\" type=\"checkbox\" id=\"art-manual\">\n\
-<div class=\"carousel-toolbar\"><span class=\"carousel-hint\">Auto-scrolling &middot; Hover to zoom &amp; pause</span><label class=\"carousel-toggle\" for=\"art-manual\"><span class=\"carousel-dot-live\" aria-hidden=\"true\"></span> Pause / Manual scroll</label></div>\n\
+<div class=\"carousel-toolbar\"><span class=\"carousel-hint\">Scroll-snap rail (0 Hz idle) &middot; Hover to zoom</span><label class=\"carousel-toggle\" for=\"art-manual\"><span class=\"carousel-dot-live\" aria-hidden=\"true\"></span> Auto-glide</label></div>\n\
 <div class=\"carousel-viewport\" tabindex=\"0\">\n\
 <div class=\"carousel-track\">\n\
 <div class=\"carousel-group\">\n{wide_primary}</div>\n\
@@ -2306,7 +2343,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <h3>Emblems &amp; Marks</h3>\n\
 <section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Emblems and Marks\">\n\
 <input class=\"carousel-radio\" type=\"checkbox\" id=\"mark-manual\">\n\
-<div class=\"carousel-toolbar\"><span class=\"carousel-hint\">Auto-scrolling &middot; Hover to zoom &amp; pause</span><label class=\"carousel-toggle\" for=\"mark-manual\"><span class=\"carousel-dot-live\" aria-hidden=\"true\"></span> Pause / Manual scroll</label></div>\n\
+<div class=\"carousel-toolbar\"><span class=\"carousel-hint\">Scroll-snap rail (0 Hz idle) &middot; Hover to zoom</span><label class=\"carousel-toggle\" for=\"mark-manual\"><span class=\"carousel-dot-live\" aria-hidden=\"true\"></span> Auto-glide</label></div>\n\
 <div class=\"carousel-viewport\" tabindex=\"0\">\n\
 <div class=\"carousel-track carousel-track--marks\">\n\
 <div class=\"carousel-group\">\n{mark_primary}</div>\n\
@@ -2328,7 +2365,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 </div>\n\
 <section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Wallpapers\">\n\
 <input class=\"carousel-radio\" type=\"checkbox\" id=\"wp-manual\">\n\
-<div class=\"carousel-toolbar\"><span class=\"carousel-hint\">Auto-scrolling &middot; Hover to zoom &amp; pause</span><label class=\"carousel-toggle\" for=\"wp-manual\"><span class=\"carousel-dot-live\" aria-hidden=\"true\"></span> Pause / Manual scroll</label></div>\n\
+<div class=\"carousel-toolbar\"><span class=\"carousel-hint\">Scroll-snap rail (0 Hz idle) &middot; Hover to zoom</span><label class=\"carousel-toggle\" for=\"wp-manual\"><span class=\"carousel-dot-live\" aria-hidden=\"true\"></span> Auto-glide</label></div>\n\
 <div class=\"carousel-viewport\" tabindex=\"0\">\n\
 <div class=\"carousel-track carousel-track--wallpapers\">\n\
 <div class=\"carousel-group\">\n{wp_primary}</div>\n\

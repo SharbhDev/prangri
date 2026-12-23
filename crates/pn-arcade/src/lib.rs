@@ -214,6 +214,9 @@ mod tests {
             "\"over\"",
             "[14,1]",
             "mult",
+            "IntersectionObserver",
+            "R.contains",
+            "dataset.seed",
         ] {
             assert!(js.contains(needle), "missing {needle} in boot.js");
         }

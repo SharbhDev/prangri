@@ -8,6 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
+pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
 pub const PROOF_PNG_HARD_CAP: u64 = 102_400;
 pub const SITE_TOTAL_HARD_CAP: u64 = 12 * 1024 * 1024;
 pub const WEBSITE_TOTAL_HARD_CAP: u64 = 32 * 1024 * 1024;
@@ -192,6 +193,12 @@ pub fn verify_site_for_target(
     if css_path.is_file() {
         let css = fs::read_to_string(&css_path)?;
         check_duplicate_keyframes(&css_path, &css)?;
+        let gz_len = deterministic_gzip_len(css.as_bytes())?;
+        if gz_len > SITE_CSS_GZIP_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "assets/site.css gzip size {gz_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
+            )));
+        }
     }
 
     let mut broken = 0usize;
@@ -401,6 +408,18 @@ fn verify_cloudflare_headers(headers: &str, allow_arcade: bool) -> Result<(), Si
         return Err(SiteError::SecurityViolation(
             "Non-arcade _headers must not contain wasm-unsafe-eval or arcade route override."
                 .to_owned(),
+        ));
+    }
+    let (_, islands_lines) = sections
+        .iter()
+        .find(|(p, _)| p == "/assets/islands/*")
+        .ok_or_else(|| {
+            SiteError::SecurityViolation("_headers missing '/assets/islands/*' section.".to_owned())
+        })?;
+    let islands_joined = islands_lines.join("\n");
+    if !islands_joined.contains("! Cache-Control") || !islands_joined.contains("immutable") {
+        return Err(SiteError::SecurityViolation(
+            "_headers '/assets/islands/*' must detach Cache-Control and set immutable.".to_owned(),
         ));
     }
     Ok(())
