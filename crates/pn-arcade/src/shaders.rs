@@ -82,6 +82,7 @@ void main(){
     float ch = smoothstep(0.42, 0.50, abs(fract((vPos.z + abs(fract(vPos.x * 0.435 + 0.5) - 0.5) * 2.2) * 0.35 - uTime * 0.9) - 0.5)) * smoothstep(3.4, 2.8, abs(vPos.x));
     base += rimTint * ch * 0.14;
     base += gateTint * exp(-dot(vPos.xz - gp.xz, vPos.xz - gp.xz) * 0.22) * 0.22;
+    base += rimTint * smoothstep(2.6, 0.0, abs(vPos.x)) * (0.10 + 0.04 * sin(uTime * 3.0 + vPos.z * 0.25));
   }
   vec3 F0 = mix(vec3(0.04), base, metal);
   vec3 F = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
@@ -91,6 +92,7 @@ void main(){
   spec += rimTint * pow(1.0 - ndv, 4.0) * smoothstep(0.12, 0.0, vPos.y) * 0.35;
   vec3 irid = 0.5 + 0.5 * cos(6.283 * (ndv * 0.7 + vec3(0.0, 0.33, 0.67)));
   spec += irid * F * ndl * metal * 0.22;
+  spec += vec3(1.0) * ggx(ndh, 0.08) * ndl * (0.06 + 0.16 * metal);
   vec3 diff = base * (1.0 - metal) * (hemi + vec3(1.0, 0.96, 0.90) * ndl * 0.88 + rimTint * ndl2 * 0.34 + gateTint * ndlg * att * 0.55);
   float rim = pow(1.0 - ndv, 3.0);
   vec3 rimCol = rimTint * rim * 0.60;
@@ -98,6 +100,7 @@ void main(){
   if (uRipple > 0.01) {
     float d = abs(length(vec2(vPos.x, vPos.z + 2.2)) - (uRipple * 14.0));
     pulse = smoothstep(0.85, 0.0, d) * (1.0 - uRipple) * 0.65;
+    pulse += smoothstep(0.45, 0.0, abs(d - 0.75)) * (1.0 - uRipple) * 0.35;
   }
   float vein = em > 0.12 ? (0.86 + 0.14 * sin(vPos.z * 5.0 - uTime * 9.0)) : 1.0;
   float holo = em > 0.35 ? (0.88 + 0.12 * sin(vPos.y * 28.0 - uTime * 14.0)) : 1.0;

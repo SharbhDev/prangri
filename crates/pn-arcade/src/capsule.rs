@@ -758,6 +758,8 @@ impl CapsuleGame {
             if perfect {
                 self.perfect_timer = 0.45;
                 self.perfect_hits += 1;
+                audio.push(AudioCue::PresetApply as u8);
+                self.spawn_shards(lane, p.z, [1.0, 0.92, 0.45, 1.0]);
             }
             if p.boss_hp > 1 {
                 self.payloads[idx].boss_hp -= 1;
@@ -831,6 +833,8 @@ impl CapsuleGame {
         if let Some(w) = next {
             self.wave = w;
             audio.push(AudioCue::WaveClear as u8);
+            self.ripple = 0.02;
+            self.trigger_flash(0.14);
             if w == 2 && !self.veil_shown {
                 self.veil_shown = true;
                 self.veil_active = true;
@@ -1128,11 +1132,16 @@ impl CapsuleGame {
         };
         let (rs, rc) = roll.sin_cos();
         let overdrive = self.streak >= 6;
-        let fov = if overdrive && !self.reduced_motion {
+        let perf_fov = if self.reduced_motion {
+            0.0
+        } else {
+            (self.perfect_timer / 0.45) * 0.04
+        };
+        let fov = (if overdrive && !self.reduced_motion {
             0.98
         } else {
             0.92
-        };
+        }) + perf_fov;
         let z_kick = if self.reduced_motion {
             0.0
         } else {
@@ -1204,6 +1213,21 @@ impl CapsuleGame {
                 [0.22, 0.74, 0.97, 1.0],
                 [0.9, 0.2, 0.18, 0.0],
             );
+        }
+        if overdrive || danger {
+            let c_col = if danger {
+                [0.98, 0.24, 0.20, 1.0]
+            } else {
+                [1.0, 0.84, 0.24, 1.0]
+            };
+            for cx in [-3.85f32, 3.85] {
+                draw(
+                    MeshId::GuideRail,
+                    Mat4::translation(cx, 2.45, -14.0).combine(Mat4::scale(1.6, 1.4, 1.0)),
+                    c_col,
+                    [0.9, 0.15, 0.82, self.flash_timer * 3.0],
+                );
+            }
         }
         let lock_idx = self
             .payloads
@@ -1277,6 +1301,16 @@ impl CapsuleGame {
                         [0.8, 0.2, 0.65, flash],
                     );
                 }
+                if self.focus_timer > 0.0 {
+                    draw(
+                        MeshId::DoubleTorus,
+                        Mat4::translation(lx, 0.9, INTERCEPT_Z + z_off)
+                            .combine(Mat4::rotate_y(self.time_s * 1.4))
+                            .combine(Mat4::scale(1.65, 1.65, 1.65)),
+                        [0.22, 0.74, 0.97, 1.0],
+                        [0.85, 0.18, 0.72, 0.0],
+                    );
+                }
             }
         }
         if self.recoil > 0.12 && !self.reduced_motion {
@@ -1320,8 +1354,18 @@ impl CapsuleGame {
                 col,
                 [0.55, 0.28, 0.24, self.flash_timer * 4.0],
             );
+            let in_perf = (INTERCEPT_Z - 2.2..=INTERCEPT_Z + 0.6).contains(&p.z);
+            draw(
+                MeshId::HexPrism,
+                Mat4::translation(x + weave, 0.03, p.z).combine(Mat4::scale(
+                    sc * 0.92,
+                    0.04,
+                    sc * 0.92,
+                )),
+                if in_perf { [1.0, 0.88, 0.25, 1.0] } else { col },
+                [0.75, 0.25, if in_perf { 0.85 } else { 0.35 }, 0.0],
+            );
             if Some(idx) == lock_idx {
-                let in_perf = (INTERCEPT_Z - 2.2..=INTERCEPT_Z + 0.6).contains(&p.z);
                 let pulse = if self.reduced_motion {
                     0.0
                 } else {
@@ -1348,6 +1392,14 @@ impl CapsuleGame {
                     .combine(Mat4::scale(r_sc, r_sc, r_sc)),
                     r_col,
                     [0.9, 0.15, if in_perf { 0.95 } else { 0.55 }, 0.0],
+                );
+                let slen = ((INTERCEPT_Z - p.z).abs() / 44.0).max(0.02);
+                draw(
+                    MeshId::GuideRail,
+                    Mat4::translation(x + weave * 0.5, 0.07, (INTERCEPT_Z + p.z) * 0.5)
+                        .combine(Mat4::scale(if in_perf { 1.35 } else { 0.75 }, 0.6, slen)),
+                    r_col,
+                    [0.9, 0.12, if in_perf { 0.92 } else { 0.55 }, 0.0],
                 );
             }
             if p.boss_hp > 0 {
