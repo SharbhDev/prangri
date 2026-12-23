@@ -1,0 +1,345 @@
+//! Zero-`wgpu`, zero-`naga` `wasm32` `WebSurfaceHost` bundle and failover probe.
+
+use std::sync::Mutex;
+
+use pn_core::{DisplayOp, Rect, RenderBand, SrxDisplayList, WebRenderBackend};
+use pn_layout::ByteOffset;
+use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, RiskTier, SbcThemeId};
+use pn_web::{
+    BrowserCapabilities, CameraGuard, CaretOverlayRect, DOCUMENT_COEP, DOCUMENT_COOP, DOCUMENT_CSP,
+    DOCUMENT_XFO, GLYPH_GRID_WGSL, WebErrorCode, WebHostError, WebSessionState, WebSurfaceHost,
+    document_headers, validate_wgsl_static_contract, virtualized_find, worker_csp,
+};
+use pn_widgets::SafetyCapsuleCard;
+
+const SCRATCH_CAP: usize = 4096;
+
+static HOST: Mutex<Option<WebSurfaceHost>> = Mutex::new(None);
+static SCRATCH: Mutex<[u8; SCRATCH_CAP]> = Mutex::new([0u8; SCRATCH_CAP]);
+
+fn lock_host() -> std::sync::MutexGuard<'static, Option<WebSurfaceHost>> {
+    match HOST.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+fn lock_scratch() -> std::sync::MutexGuard<'static, [u8; SCRATCH_CAP]> {
+    match SCRATCH.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+/// Initializes the singleton `WebSurfaceHost` after checking origin isolation.
+///
+/// Returns `0` on success, `1` on security error, or `2` on render error.
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_init(
+    width: u32,
+    height: u32,
+    has_gpu: u32,
+    cross_origin_isolated: u32,
+    web_crypto: u32,
+    auth_hash: u64,
+) -> u32 {
+    let caps = BrowserCapabilities {
+        cross_origin_isolated: cross_origin_isolated != 0,
+        web_crypto: web_crypto != 0,
+        has_navigator_gpu: has_gpu != 0,
+        airgap_local: false,
+    };
+    let session = WebSessionState {
+        auth_token_hash: auth_hash,
+        manifest_id: 1,
+        tv_mode: false,
+    };
+    match WebSurfaceHost::init(&caps, width, height, session, 0) {
+        Ok(host) => {
+            *lock_host() = Some(host);
+            0
+        }
+        Err(WebHostError::Security(_)) => 1,
+        Err(WebHostError::Render(_)) => 2,
+    }
+}
+
+/// Returns active backend (`0` = `WebGpu`, `1` = `Canvas2dFallback`, `u32::MAX` = uninit).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_backend() -> u32 {
+    let guard = lock_host();
+    match guard.as_ref().map(|h| h.failover().backend()) {
+        Some(WebRenderBackend::WebGpu) => 0,
+        Some(WebRenderBackend::Canvas2dFallback) => 1,
+        None => u32::MAX,
+    }
+}
+
+/// Returns recorded `GPUDevice.lost` count (`u32::MAX` if uninitialized).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_losses() -> u32 {
+    lock_host()
+        .as_ref()
+        .map_or(u32::MAX, |h| h.failover().losses())
+}
+
+/// Returns atlas rebuild count (`u32::MAX` if uninitialized).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_atlas_rebuilds() -> u32 {
+    lock_host()
+        .as_ref()
+        .map_or(u32::MAX, |h| h.failover().atlas_rebuilds())
+}
+
+/// Returns preserved session auth token hash (`0` if uninitialized).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_session_hash() -> u64 {
+    lock_host()
+        .as_ref()
+        .map_or(0, |h| h.session().auth_token_hash)
+}
+
+/// Injects a `GPUDevice.lost` event and returns the resulting backend tag.
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_inject_gpu_loss(now_ms: u64, recovery_ms: u64) -> u32 {
+    let mut guard = lock_host();
+    let Some(host) = guard.as_mut() else {
+        return u32::MAX;
+    };
+    match host.inject_gpu_loss(now_ms, recovery_ms) {
+        WebRenderBackend::WebGpu => 0,
+        WebRenderBackend::Canvas2dFallback => 1,
+    }
+}
+
+/// Submits a 3-band display list and returns instance bytes (`WebGpu`) or op count (`Canvas2D`).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_submit_sample_frame() -> u32 {
+    let mut guard = lock_host();
+    let Some(host) = guard.as_mut() else {
+        return 0;
+    };
+    let mut list = SrxDisplayList::new();
+    let full = Rect::new(0, 0, 640, 360);
+    if list
+        .push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: full,
+                color_argb: 0xFF05_1925,
+                radius_px: 0,
+            },
+        )
+        .is_err()
+    {
+        return 0;
+    }
+    if list
+        .push(
+            RenderBand::GlyphGrid,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(8, 8, 320, GLYPH_HEIGHT as u32),
+                cols: 40,
+                rows: 1,
+                cell_w: GLYPH_WIDTH as u16,
+                cell_h: GLYPH_HEIGHT as u16,
+                fg_argb: 0xFFEB_F3F9,
+                bg_argb: 0xFF05_1925,
+                glyph_offset: 0,
+                glyph_len: 12,
+            },
+        )
+        .is_err()
+    {
+        return 0;
+    }
+    let card = SafetyCapsuleCard::new(1, "Approve", "Write file", RiskTier::High, true);
+    if card
+        .paint(
+            Rect::new(20, 20, 240, 80),
+            SbcThemeId::PrangriDark,
+            &mut list,
+        )
+        .is_err()
+    {
+        return 0;
+    }
+    match host.submit_display_list(&list, &[full]) {
+        Ok(out) => match out.backend {
+            WebRenderBackend::WebGpu => out.instance_bytes.len().min(u32::MAX as usize) as u32,
+            WebRenderBackend::Canvas2dFallback => {
+                out.canvas_ops_emitted.min(u32::MAX as usize) as u32
+            }
+        },
+        Err(_) => 0,
+    }
+}
+
+/// Returns the scratch buffer byte capacity (`4096`).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_scratch_cap() -> u32 {
+    SCRATCH_CAP as u32
+}
+
+/// Writes one byte into the scratch buffer (`1` on success, `0` if out of bounds).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_scratch_write_byte(idx: u32, byte: u8) -> u32 {
+    let mut scratch = lock_scratch();
+    let Some(slot) = scratch.get_mut(idx as usize) else {
+        return 0;
+    };
+    *slot = byte;
+    1
+}
+
+/// Synchronizes hidden IME textarea UTF-16 selection from scratch buffer UTF-8 bytes.
+///
+/// Packs `(utf16_start << 32) | utf16_end`, or returns `u64::MAX` on error.
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_dom_sync_utf16(
+    len: u32,
+    byte_start: u32,
+    byte_end: u32,
+    caret_x: i32,
+    caret_y: i32,
+    caret_h: u32,
+) -> u64 {
+    let n = len as usize;
+    if n > SCRATCH_CAP {
+        return u64::MAX;
+    }
+    let scratch = lock_scratch();
+    let Some(bytes) = scratch.get(..n) else {
+        return u64::MAX;
+    };
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return u64::MAX;
+    };
+    let mut guard = lock_host();
+    let Some(host) = guard.as_mut() else {
+        return u64::MAX;
+    };
+    let caret = CaretOverlayRect {
+        x_px: caret_x,
+        y_px: caret_y,
+        height_px: caret_h,
+    };
+    let Some(state) = host.dom_mut().sync_caret_selection(
+        text,
+        ByteOffset(byte_start as usize),
+        ByteOffset(byte_end as usize),
+        caret,
+    ) else {
+        return u64::MAX;
+    };
+    ((state.selection_utf16_start.0 as u64) << 32) | (state.selection_utf16_end.0 as u64)
+}
+
+/// Emits a counter-keyed ARIA live announcement from scratch buffer UTF-8 bytes.
+///
+/// Returns the monotonic sequence number, or `0` on error.
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_dom_announce_aria(len: u32) -> u64 {
+    let n = len as usize;
+    if n > SCRATCH_CAP {
+        return 0;
+    }
+    let scratch = lock_scratch();
+    let Some(bytes) = scratch.get(..n) else {
+        return 0;
+    };
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return 0;
+    };
+    let mut guard = lock_host();
+    let Some(host) = guard.as_mut() else {
+        return 0;
+    };
+    host.dom_mut().announce_live(text).seq
+}
+
+/// Runs virtualized `Cmd+F` search over newline-delimited scratch buffer bytes.
+///
+/// Returns match count, or `u32::MAX` on invalid bounds or UTF-8.
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_virtualized_find(
+    hay_len: u32,
+    q_off: u32,
+    q_len: u32,
+    max_matches: u32,
+) -> u32 {
+    let h_len = hay_len as usize;
+    let qo = q_off as usize;
+    let ql = q_len as usize;
+    let Some(q_end) = qo.checked_add(ql) else {
+        return u32::MAX;
+    };
+    if h_len > SCRATCH_CAP || q_end > SCRATCH_CAP {
+        return u32::MAX;
+    }
+    let scratch = lock_scratch();
+    let (Some(hay_bytes), Some(q_bytes)) = (scratch.get(..h_len), scratch.get(qo..q_end)) else {
+        return u32::MAX;
+    };
+    let (Ok(hay), Ok(query)) = (
+        core::str::from_utf8(hay_bytes),
+        core::str::from_utf8(q_bytes),
+    ) else {
+        return u32::MAX;
+    };
+    let lines: Vec<&str> = hay.split('\n').collect();
+    virtualized_find(&lines, query, max_matches as usize)
+        .len()
+        .min(u32::MAX as usize) as u32
+}
+
+/// Verifies Document/Worker CSP headers, static WGSL contract, and camera teardown.
+///
+/// Returns `1` when all checks pass and `0` otherwise.
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_verify_contracts() -> u32 {
+    let headers = document_headers();
+    let headers_ok = headers[0] == ("Cross-Origin-Opener-Policy", DOCUMENT_COOP)
+        && headers[1] == ("Cross-Origin-Embedder-Policy", DOCUMENT_COEP)
+        && headers[2] == ("X-Frame-Options", DOCUMENT_XFO)
+        && headers[3] == ("Content-Security-Policy", DOCUMENT_CSP);
+    let csp_ok = worker_csp(&["https://relay.sharbh.dev"]).is_ok()
+        && worker_csp(&["https://bad.example/*"]).is_err();
+    let wgsl_ok = validate_wgsl_static_contract(GLYPH_GRID_WGSL);
+    let mut cam = CameraGuard::new();
+    let cam_ok = cam.request_track(1, true, true).is_ok()
+        && cam.request_track(2, true, false) == Err(WebErrorCode::CameraAccessAborted)
+        && cam.active_track_count() == 0
+        && cam.stopped_tracks() == 1;
+    if headers_ok && csp_ok && wgsl_ok && cam_ok {
+        1
+    } else {
+        0
+    }
+}

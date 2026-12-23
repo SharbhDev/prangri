@@ -1,0 +1,47 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "pn-web-wasm"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "Apache-2.0"
+repository = "https://github.com/SharbhDev/prangri"
+authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+description = "Zero-wgpu wasm32 WebSurfaceHost bundle and GPUDevice.lost failover probe."
+publish = false
+
+[lib]
+name = "pn_web_wasm"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[[bin]]
+name = "pn-web-bundle-check"
+path = "src/bin/pn_web_bundle_check.rs"
+
+[dependencies]
+pn-core = { path = "../../crates/pn-core", version = "0.0.1" }
+pn-layout = { path = "../../crates/pn-layout", version = "0.0.1" }
+pn-render = { path = "../../crates/pn-render", version = "0.0.1" }
+pn-sbc = { path = "../../crates/pn-sbc", version = "0.0.1" }
+pn-web = { path = "../../crates/pn-web", version = "0.0.1" }
+pn-widgets = { path = "../../crates/pn-widgets", version = "0.0.1" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[lints.rust]
+unsafe_code = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"

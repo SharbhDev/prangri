@@ -622,6 +622,30 @@ jobs:
           echo "ERROR: git_sha=${GITHUB_SHA} did not propagate to ${base}/build-manifest.json"
           exit 1
 
+  web-wasm-probe:
+    name: web-wasm-probe
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Check and verify zero-wgpu WebSurfaceHost wasm32 bundle
+        run: |
+          cargo fmt --manifest-path probes/web/Cargo.toml -- --check
+          cargo clippy --manifest-path probes/web/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path probes/web/Cargo.toml --lib --target wasm32-unknown-unknown -- -D warnings
+          cargo test --manifest-path probes/web/Cargo.toml
+          cargo build --manifest-path probes/web/Cargo.toml --lib --target wasm32-unknown-unknown --release
+          WASM_PATH="probes/web/target/wasm32-unknown-unknown/release/pn_web_wasm.wasm"
+          GZ_BYTES="$(gzip -9 -c "$WASM_PATH" | wc -c | tr -d ' ')"
+          cargo run --release --manifest-path probes/web/Cargo.toml --bin pn-web-bundle-check -- --wasm "$WASM_PATH" --gzip-bytes "$GZ_BYTES"
+
   reuse-lint:
     runs-on: ubuntu-latest
     steps:
