@@ -54,10 +54,11 @@ In classical Indian iconography, **Pratyangira** (*Maha-Pratyangira*) forms the 
 
 | Rule | Specification |
 | :--- | :--- |
-| Core silhouette | Eight-armed cosmic sapphire-blue winged figure with hooked raptor wings over a burning coastal obsidian fortress and storm ocean. |
+| Core silhouette | Coming-Down diagonal swoop. Eight-armed luminous fair cosmic sapphire-blue winged figure with hooked raptor wings over a burning coastal obsidian fortress. |
 | Crown and moon | War helmet-crown (`Kirita-Mukuta`) with an upright silver-white crescent moon on the viewer-right side. |
-| Boundary symbol | Hooded dark cobra coiled around a bare neck (no gold collar below it). |
-| Companions | Four winged cosmic sapphire-blue companions; zero animal mounts or chariots. |
+| Boundary symbol | Hooded dark cobra coiled around a bare neck. Short fine-bead-sized `Mundamala` (*narmund*) garland. |
+| Waist and dress | Gold `Kamarbandh` with side chains and crimson-and-gold narrow front centerpiece. Bare outer hips and visible thigh fold. |
+| Companions | Four uniform crowned `Mundamala` sapphire companions with crimson-and-gold waist cloths; zero animal mounts or chariots. |
 | Hard prohibitions | Do not place text, watermarks, or UI badges inside raster artwork. Do not rotate the crescent moon sideways or downward. Do not copy third-party copyrighted artwork. |
 
 Archived drafts live in `brand/drafts/`, platform social packs live in `brand/social/`, and wallpapers live in `brand/wallpapers/`. `pn-site` excludes `brand/drafts/` and `brand/social/` from all public builds and publishes `brand/wallpapers/` on `prangri.dev/brand/` (`website` target only).

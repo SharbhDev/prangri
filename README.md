@@ -248,7 +248,7 @@ cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
 ## Why the Name Prangri
 
 <p align="center">
-  <img src="./brand/assets/hero.jpg" alt="Prangri: Eight-armed cosmic sapphire-blue winged guardian with hooked raptor wings, viewer-right silver crescent moon, hooded cobra, and four winged companions" width="100%" />
+  <img src="./brand/assets/hero.jpg" alt="Prangri: Eight-armed luminous fair cosmic sapphire-blue winged guardian swooping downward with hooked raptor wings, viewer-right silver crescent moon, bare-neck hooded cobra, short ivory Mundamala, and four uniform crowned companions" width="100%" />
 </p>
 
 <p align="center">
@@ -258,7 +258,7 @@ cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
 In classical Indian iconography, **Pratyangira** is a fierce guardian that confronts threats directly. **Prangri** (`PRAHN-gree`) applies that discipline to user interfaces: it isolates untrusted external inputs and keeps every rendered surface strictly contained. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for artwork and token rules.
 
 <p align="center">
-  <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
+  <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity banner showing luminous fair-emerald Shulni rising inward from the left, harmonized Sharbh atop Mount Mandara (Mandar Parvat) with bipedal winged lion-minotaurs at the center apex, and cosmic sapphire-blue Prangri descending inward from the right" width="100%" />
 </p>
 
 Explore the full Trinity: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center ADE kernel), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`, systems and UI language), and [**Prangri**](https://prangri.dev/) (`pn`, Shulni-exclusive UI toolkit).

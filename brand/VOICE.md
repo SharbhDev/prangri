@@ -3,7 +3,7 @@
 * **Author:** Sarvex Jatasra
 * **Date:** 2026-12-23
 * **Version:** `0.0.1`
-* **Status:** Draft
+* **Status:** Active
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Design System](./DESIGN.md) | [Iconography](./ICONOGRAPHY.md) | [Social Kit](./social/README.md) | [Trademark Policy](../TRADEMARKS.md) | [Upstream Voice Kit](https://github.com/SharbhDev/sharbh/blob/main/brand/VOICE.md)
 

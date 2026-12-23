@@ -47,12 +47,6 @@ pub fn write_theme_and_assets(
         }
     }
 
-    // Explicit single-file allowlist for the canonical Open Graph card.
-    let og_card = repo_root.join("brand/social/og-prangri-1200x630.jpg");
-    if og_card.is_file() {
-        fs::copy(&og_card, brand_dst.join("og-prangri-1200x630.jpg"))?;
-    }
-
     if target == SiteTarget::Website {
         let wall_src = repo_root.join("brand/wallpapers");
         if wall_src.is_dir() {
