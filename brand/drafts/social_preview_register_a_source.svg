@@ -3,106 +3,66 @@
     <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
       <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#7DD3FC" stroke-opacity="0.06" stroke-width="1"/>
     </pattern>
-    <linearGradient id="bg" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#0B2435"/>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#030F17"/>
       <stop offset="55%" stop-color="#051925"/>
-      <stop offset="100%" stop-color="#030F17"/>
+      <stop offset="100%" stop-color="#0B2435"/>
     </linearGradient>
-    <radialGradient id="glow-mark" cx="80.5%" cy="50%" r="34%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28"/>
+    <radialGradient id="glow-m" cx="77.3%" cy="50%" r="36%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.30"/>
       <stop offset="65%" stop-color="#1D4ED8" stop-opacity="0.10"/>
       <stop offset="100%" stop-color="#051925" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="sap-line" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#7DD3FC"/>
-      <stop offset="55%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#1D4ED8"/>
+    <linearGradient id="sap-line" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
     </linearGradient>
-    <linearGradient id="pn-bg" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#0B2435"/>
-      <stop offset="100%" stop-color="#051925"/>
-    </linearGradient>
-    <linearGradient id="pn-rim" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.72"/>
-      <stop offset="50%" stop-color="#1D4ED8" stop-opacity="0.75"/>
-      <stop offset="100%" stop-color="#0B2435" stop-opacity="0.65"/>
-    </linearGradient>
-    <radialGradient id="pn-glow" cx="50%" cy="48%" r="46%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
-      <stop offset="58%" stop-color="#2563EB" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#051925" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="pn-wing" x1="85%" y1="0%" x2="10%" y2="100%">
-      <stop offset="0%" stop-color="#BAE6FD"/>
-      <stop offset="46%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#1D4ED8"/>
-    </linearGradient>
-    <linearGradient id="pn-steel" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="55%" stop-color="#E2E8F0"/>
-      <stop offset="100%" stop-color="#6C7F8A"/>
-    </linearGradient>
-    <linearGradient id="pn-crescent" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#CBD5E1"/>
-    </linearGradient>
-    <linearGradient id="pn-sapphire" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#7DD3FC"/>
-      <stop offset="50%" stop-color="#2563EB"/>
-      <stop offset="100%" stop-color="#1E3A8A"/>
+    <linearGradient id="med-shadow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.70"/>
     </linearGradient>
   </defs>
 
   <rect width="1280" height="640" fill="url(#bg)"/>
   <rect width="1280" height="640" fill="url(#grid)"/>
-  <rect width="1280" height="640" fill="url(#glow-mark)"/>
-  <!-- Subtle descending downward-left accent lines (Prangri mirror polarity) -->
-  <line x1="1256" y1="24" x2="640" y2="640" stroke="#7DD3FC" stroke-opacity="0.09" stroke-width="1.5"/>
-  <line x1="1140" y1="0" x2="500" y2="640" stroke="#38BDF8" stroke-opacity="0.06" stroke-width="1"/>
+  <rect width="1280" height="640" fill="url(#glow-m)"/>
   <rect x="0" y="0" width="1280" height="4" fill="url(#sap-line)"/>
   <rect x="24" y="24" width="1232" height="592" rx="28" fill="none" stroke="#68777F" stroke-opacity="0.38" stroke-width="1.5"/>
 
-  <!-- Left copy column -->
-  <rect x="84" y="96" width="64" height="5" rx="2.5" fill="#38BDF8"/>
-  <circle cx="91" cy="166" r="5" fill="#38BDF8"/>
-  <text x="108" y="171" fill="#CBD6DE" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="2.2">SHARBH TRINITY · SHULNI (.SN) UI TOOLKIT</text>
+  <!-- Corner accent bars -->
+  <rect x="80" y="72" width="68" height="6" rx="3" fill="#38BDF8"/>
+  <rect x="1132" y="564" width="68" height="6" rx="3" fill="#38BDF8"/>
 
-  <text x="84" y="272" fill="#EBF3F9" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="92" font-weight="700" letter-spacing="-2">Prangri</text>
-  <text x="86" y="318" fill="#9EADB7" font-family="SF Mono, Menlo, Monaco, monospace" font-size="19" font-weight="500">PRAHN-gree · /ˈprɑːŋɡriː/</text>
+  <!-- Eyebrow -->
+  <polygon points="87,145 94,152 87,159 80,152" fill="#38BDF8"/>
+  <text x="108" y="158" fill="#CBD6DE" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="2.4">SHARBH TRINITY · LEFT WING</text>
 
-  <text x="84" y="382" fill="#DBEAFE" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="27" font-weight="500">Render .sn UI on desktop, web, TV, and ARM.</text>
+  <!-- Title + prefix badge -->
+  <text x="80" y="256" fill="#EBF3F9" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="88" font-weight="700" letter-spacing="-2">Prangri</text>
+  <rect x="412" y="198" width="84" height="56" rx="14" fill="#0B2235" stroke="#38BDF8" stroke-opacity="0.85" stroke-width="2"/>
+  <text x="454" y="236" text-anchor="middle" fill="#7DD3FC" font-family="SF Mono, Menlo, Monaco, monospace" font-size="28" font-weight="700">pn</text>
+
+  <!-- Phonetics -->
+  <text x="82" y="302" fill="#9EADB7" font-family="SF Mono, Menlo, Monaco, monospace" font-size="18" font-weight="500">PRAHN-gree · /ˈprɑːŋɡriː/</text>
+
+  <!-- Tagline -->
+  <text x="80" y="362" fill="#DBEAFE" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="26" font-weight="500">Render .sn UI on desktop, web, TV, and ARM.</text>
 
   <!-- Pills -->
   <g font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="600">
-    <rect x="84" y="424" width="136" height="38" rx="19" fill="#0B2435" stroke="#38BDF8" stroke-opacity="0.75" stroke-width="1.25"/>
-    <text x="152" y="449" text-anchor="middle" fill="#EBF3F9">Apache-2.0</text>
-    <rect x="234" y="424" width="140" height="38" rx="19" fill="#0B2435" stroke="#68777F" stroke-opacity="0.75" stroke-width="1.25"/>
-    <text x="304" y="449" text-anchor="middle" fill="#CBD6DE">Shulni (.sn)</text>
-    <rect x="388" y="424" width="96" height="38" rx="19" fill="#0B2435" stroke="#ED9C0A" stroke-opacity="0.65" stroke-width="1.25"/>
-    <text x="436" y="449" text-anchor="middle" fill="#CBD6DE">v0.0.1</text>
+    <rect x="80" y="404" width="212" height="40" rx="20" fill="#0A1F30" stroke="#38BDF8" stroke-opacity="0.72" stroke-width="1.25"/>
+    <text x="186" y="430" text-anchor="middle" fill="#EBF3F9">Shulni (.sn) · Apache-2.0</text>
+    <rect x="306" y="404" width="184" height="40" rx="20" fill="#0A1F30" stroke="#68777F" stroke-opacity="0.75" stroke-width="1.25"/>
+    <text x="398" y="430" text-anchor="middle" fill="#DBEAFE">GPU + 512 MiB SBC</text>
+    <rect x="504" y="404" width="156" height="40" rx="20" fill="#0A1F30" stroke="#7DD3FC" stroke-opacity="0.65" stroke-width="1.25"/>
+    <text x="582" y="430" text-anchor="middle" fill="#DBEAFE">Safety Capsules</text>
   </g>
 
-  <line x1="84" y1="514" x2="770" y2="514" stroke="#68777F" stroke-opacity="0.42" stroke-width="1"/>
-  <text x="84" y="556" fill="#9EADB7" font-family="SF Mono, Menlo, Monaco, monospace" font-size="18">github.com/SharbhDev/prangri · prangri.sharbh.dev</text>
+  <!-- Divider & footer -->
+  <line x1="80" y1="494" x2="736" y2="494" stroke="#68777F" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="80" y="538" fill="#9EADB7" font-family="SF Mono, Menlo, Monaco, monospace" font-size="19">github.com/SharbhDev/prangri · prangri.dev</text>
 
-  <!-- Right geometric emblem frame (VIEWER-RIGHT Wing mirror) -->
-  <circle cx="1030" cy="320" r="196" fill="none" stroke="url(#sap-line)" stroke-opacity="0.52" stroke-width="2"/>
-  <circle cx="1030" cy="320" r="176" fill="#0B2435" fill-opacity="0.45" stroke="#7DD3FC" stroke-opacity="0.22" stroke-width="1"/>
-  <g transform="translate(896, 186) scale(1.046875)">
-    <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#pn-bg)" stroke="url(#pn-rim)" stroke-width="2"/>
-    <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#pn-glow)"/>
-    <path d="M66 15 H190" stroke="#7DD3FC" stroke-opacity="0.42" stroke-width="1.5" stroke-linecap="round"/>
-    <g fill="url(#pn-wing)">
-      <path d="M130 142 C156 120 180 96 198 68 C186 108 164 138 136 158 Z"/>
-      <path d="M132 166 C158 152 178 134 190 114 C178 144 158 168 132 180 Z" opacity="0.90"/>
-    </g>
-    <g fill="url(#pn-steel)">
-      <path d="M111.5 96 L111.5 198 L108 218 L104.5 198 L104.5 96 Z"/>
-      <path d="M108 36 L136 52 L130 92 L108 112 L86 92 L80 52 Z"/>
-      <rect x="97" y="114" width="22" height="6" rx="3"/>
-    </g>
-    <path d="M108 46 L127 57 L122.5 87 L108 101 L93.5 87 L89 57 Z" fill="#051925"/>
-    <path d="M108 58 L118 73 L108 88 L98 73 Z" fill="url(#pn-sapphire)"/>
-    <path d="M76 134 C80 156 92 169 108 169 C124 169 136 156 140 134 C139 160 126 177 108 177 C90 177 77 160 76 134 Z" fill="url(#pn-crescent)"/>
-  </g>
+  <!-- Medallion backdrop -->
+  <circle cx="990" cy="322" r="206" fill="url(#med-shadow)"/>
 </svg>
