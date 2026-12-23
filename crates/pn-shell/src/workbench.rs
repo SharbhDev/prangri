@@ -17,7 +17,10 @@ use pn_sbc::{
     GLYPH_HEIGHT, GLYPH_WIDTH, KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind,
     build_theme_palette, sbc_safety_badge, theme_swatches,
 };
-use pn_seam::{FrameArena, IntentQueue, PaneEpochArena, RenderGuard, SeamError};
+use pn_seam::{
+    AirgapBadgeState, AirgapViewModel, FrameArena, IntentQueue, PaneEpochArena, ProximityViewModel,
+    RadioAdvisory, RenderGuard, SeamError, sanitize_lane_b_text,
+};
 
 const HEADER_HEIGHT_PX: u32 = 16;
 const FRAME_ARENA_BYTES: usize = 64 * 1024;
@@ -114,6 +117,8 @@ pub struct PrangriWorkbench {
     risk_tier: RiskTier,
     workspace: WorkspaceKind,
     focused: PaneId,
+    airgap_view: AirgapViewModel,
+    proximity_view: ProximityViewModel,
     pane_text: [String; 4],
     dirty_panes: [bool; 4],
     chrome_dirty: bool,
@@ -157,6 +162,11 @@ impl PrangriWorkbench {
             risk_tier,
             workspace,
             focused: PaneId::Editor,
+            airgap_view: AirgapViewModel::from_posture(
+                AirgapBadgeState::AirgapLocal,
+                RadioAdvisory::Partial,
+            ),
+            proximity_view: ProximityViewModel::disabled(),
             pane_text: [String::new(), String::new(), String::new(), String::new()],
             dirty_panes: [true, true, true, true],
             chrome_dirty: true,
@@ -238,6 +248,58 @@ impl PrangriWorkbench {
         self.theme
     }
 
+    #[must_use]
+    pub const fn airgap_view(&self) -> &AirgapViewModel {
+        &self.airgap_view
+    }
+
+    #[must_use]
+    pub const fn proximity_view(&self) -> &ProximityViewModel {
+        &self.proximity_view
+    }
+
+    /// Updates air-gap posture and enforces fail-closed proximity shutdown on `AirgapLocal`.
+    pub fn set_airgap_view(&mut self, view: AirgapViewModel) {
+        self.airgap_view = view;
+        if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
+            self.proximity_view = ProximityViewModel::for_airgap_override();
+        }
+        self.chrome_dirty = true;
+    }
+
+    /// Updates proximity posture, refusing activation while `AirgapLocal` is active.
+    pub fn set_proximity_view(&mut self, view: ProximityViewModel) {
+        if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
+            self.proximity_view = ProximityViewModel::for_airgap_override();
+        } else {
+            self.proximity_view = view;
+        }
+        self.chrome_dirty = true;
+    }
+
+    /// Returns active posture badge labels without allowing `AIRGAP:LOCAL` and `BLE:ACTIVE` together.
+    #[must_use]
+    pub fn posture_badges(&self) -> Vec<&str> {
+        let mut badges = Vec::with_capacity(2);
+        if !self.airgap_view.badge_label.is_empty() {
+            badges.push(self.airgap_view.badge_label.as_str());
+        }
+        if self.proximity_view.radio_active && !self.proximity_view.badge_label.is_empty() {
+            badges.push(self.proximity_view.badge_label.as_str());
+        }
+        badges
+    }
+
+    /// Formats active posture badges as bracketed header labels separated by a single space.
+    #[must_use]
+    pub fn header_badge_text(&self) -> String {
+        self.posture_badges()
+            .into_iter()
+            .map(|label| format!("[{label}]"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
     /// Computes non-overlapping pixel geometry for `pane` below the `16 px` header bar.
     #[must_use]
     pub fn pane_rect(&self, pane: PaneId) -> Option<Rect> {
@@ -278,6 +340,12 @@ impl PrangriWorkbench {
     pub fn set_pane_text(&mut self, pane: PaneId, text: impl Into<String>) {
         self.pane_text[pane as usize] = text.into();
         self.dirty_panes[pane as usize] = true;
+    }
+
+    /// Sanitizes untrusted Lane B text before placing it into `pane`.
+    pub fn set_pane_text_sanitized(&mut self, pane: PaneId, raw: &str) {
+        let sanitized = sanitize_lane_b_text(raw);
+        self.set_pane_text(pane, sanitized);
     }
 
     /// Dispatches a keyboard chord through `KeybindingResolver` with strict `SafetyModal` isolation.
@@ -445,6 +513,38 @@ impl PrangriWorkbench {
         let mut visible_count = 0u32;
         let mut repainted_panes = 0u32;
 
+        let header_badges = self.header_badge_text();
+        let hdr_h = HEADER_HEIGHT_PX.min(self.height);
+        let badge_chars = header_badges.chars().count() as u32;
+        let badge_text_w = badge_chars.saturating_mul(GLYPH_WIDTH as u32);
+        let pill_w = badge_text_w.saturating_add(4);
+        let pill_h = (GLYPH_HEIGHT as u32).saturating_add(2);
+        let badge_pill = if self.chrome_dirty
+            && !header_badges.is_empty()
+            && pill_w.saturating_add(4) <= self.width
+            && hdr_h >= pill_h
+        {
+            let pill_x = self.width.saturating_sub(pill_w.saturating_add(2)) as i32;
+            let pill_y = hdr_h.saturating_sub(pill_h) / 2;
+            let pill_bg = if self.proximity_view.radio_active {
+                swatches.accent
+            } else {
+                palette.get(badge.border_lut_idx).unwrap_or(swatches.border)
+            };
+            Some((
+                Rect::new(pill_x, pill_y as i32, pill_w, pill_h),
+                Rect::new(
+                    pill_x.saturating_add(2),
+                    (pill_y as i32).saturating_add(1),
+                    badge_text_w,
+                    GLYPH_HEIGHT as u32,
+                ),
+                pill_bg,
+            ))
+        } else {
+            None
+        };
+
         if self.chrome_dirty {
             let full = Rect::new(0, 0, self.width, self.height);
             list.push(
@@ -459,7 +559,7 @@ impl PrangriWorkbench {
                 .get(badge.bg_lut_idx)
                 .unwrap_or(swatches.bg_recessed);
             let hdr_border = palette.get(badge.border_lut_idx).unwrap_or(swatches.border);
-            let hdr_rect = Rect::new(0, 0, self.width, HEADER_HEIGHT_PX.min(self.height));
+            let hdr_rect = Rect::new(0, 0, self.width, hdr_h);
             list.push(
                 RenderBand::Chrome,
                 DisplayOp::FillRect {
@@ -478,11 +578,39 @@ impl PrangriWorkbench {
                     color_argb: hdr_border,
                 },
             )?;
+            if let Some((pill_rect, _text_rect, pill_bg)) = badge_pill {
+                list.push(
+                    RenderBand::Chrome,
+                    DisplayOp::FillRect {
+                        rect: pill_rect,
+                        color_argb: pill_bg,
+                        radius_px: 2,
+                    },
+                )?;
+            }
             damage.push(full);
         }
 
         let mut glyph_buf = String::new();
         let mut glyph_cursor = 0u32;
+        if let Some((_pill_rect, text_rect, pill_bg)) = badge_pill {
+            glyph_buf.push_str(&header_badges);
+            list.push(
+                RenderBand::GlyphGrid,
+                DisplayOp::GlyphSlab {
+                    rect: text_rect,
+                    cols: badge_chars as u16,
+                    rows: 1,
+                    cell_w: GLYPH_WIDTH as u16,
+                    cell_h: GLYPH_HEIGHT as u16,
+                    fg_argb: swatches.fg_primary,
+                    bg_argb: pill_bg,
+                    glyph_offset: glyph_cursor,
+                    glyph_len: badge_chars,
+                },
+            )?;
+            glyph_cursor = glyph_cursor.saturating_add(badge_chars);
+        }
         for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
             let Some(rect) = self.pane_rect(pane) else {
                 continue;
@@ -690,5 +818,69 @@ mod tests {
         );
         assert_eq!(wb.handle_escape(), None);
         assert!(wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+    }
+
+    #[test]
+    fn posture_badges_default_airgap_and_enforce_airgap_override() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        assert_eq!(wb.airgap_view().egress_state, AirgapBadgeState::AirgapLocal);
+        assert!(!wb.proximity_view().radio_active);
+        assert_eq!(wb.posture_badges(), vec!["AIRGAP:LOCAL"]);
+        assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+
+        // Activating proximity while AirgapLocal is set must remain disabled.
+        wb.set_proximity_view(ProximityViewModel::active(3_600, None));
+        assert!(!wb.proximity_view().radio_active);
+        assert_eq!(wb.posture_badges(), vec!["AIRGAP:LOCAL"]);
+
+        assert!(wb.step_frame(0).is_ok());
+        let hash_airgap = wb.fnv1a64();
+
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Partial,
+        ));
+        wb.set_proximity_view(ProximityViewModel::active(1_800, None));
+        assert!(wb.proximity_view().radio_active);
+        assert_eq!(wb.posture_badges(), vec!["LAN:MESH", "BLE:ACTIVE"]);
+        assert_eq!(wb.header_badge_text(), "[LAN:MESH] [BLE:ACTIVE]");
+
+        assert!(wb.step_frame(20_000).is_ok());
+        assert_ne!(wb.fnv1a64(), hash_airgap);
+
+        // Returning to AirgapLocal must force proximity back to disabled.
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::AirgapLocal,
+            RadioAdvisory::Clear,
+        ));
+        assert!(!wb.proximity_view().radio_active);
+        assert_eq!(wb.posture_badges(), vec!["AIRGAP:LOCAL"]);
+        assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+    }
+
+    #[test]
+    fn set_pane_text_sanitized_strips_lane_b_hazards() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        wb.set_pane_text_sanitized(PaneId::Diff, "\x1b[31m+added\x1b[0m\u{202E}ok\x00");
+        assert_eq!(wb.pane_text[PaneId::Diff as usize], "+addedok");
+        assert!(wb.step_frame(0).is_ok());
     }
 }
