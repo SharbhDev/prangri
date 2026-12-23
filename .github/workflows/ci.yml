@@ -40,7 +40,7 @@ jobs:
           rm -f /tmp/sbc_smoke
 
       - name: Cache Shulni compiler build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/shulni/target
           key: shulni-${{ runner.os }}-d1a38871f73fff6f1861e21e033039291746d752
