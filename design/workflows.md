@@ -54,6 +54,7 @@ Instead of duplicating Sharbh's seven-tool `xtask` suite, Prangri folds reposito
 | `supply-chain` | `ubuntu-latest` | Runs `cargo-deny check` on workspace `deny.toml`. |
 | `site-check` | `ubuntu-latest` | Runs `fmt`, `clippy`, release tests, `pn-site check --repo .`, and `cargo-deny` on `pn-site`. |
 | `website` (`website.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys `prangri-web` and verifies live routes, CSP headers, and `git_sha`. |
+| `pages` (`pages.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys the GitHub Pages mirror (`sharbhdev.github.io/prangri`) and verifies live routes and `git_sha`. |
 
 ---
 
