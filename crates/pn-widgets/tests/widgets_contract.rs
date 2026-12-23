@@ -1,14 +1,16 @@
 //! Integration contract tests for `crates/pn-widgets`.
 
 use pn_core::{
-    DisplayListError, DisplayOp, NormalizedTileGrid, Rect, RenderBand, SrxDisplayList, TileSlot,
-    validate_node_spec,
+    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, NormalizedTileGrid, Rect, RenderBand,
+    SrxDisplayList, TileSlot, validate_node_spec,
 };
 use pn_layout::ByteOffset;
 use pn_sbc::{RiskTier, SbcThemeId};
 use pn_widgets::{
-    CodeEditorWidget, CommandPaletteWidget, DiffLine, DiffLineKind, PaletteItem, SafetyCapsuleCard,
-    TileWallboardWidget, UnifiedDiffWidget, VirtualViewport, fuzzy_score, risk_tier_tag,
+    AmbientUsageBadge, CodeEditorWidget, CommandPaletteWidget, DiffFileSection, DiffHunkRisk,
+    DiffLine, DiffLineKind, PaletteItem, PlanChecklistWidget, PlanStepItem, PlanStepKind,
+    SafetyCapsuleCard, TileWallboardWidget, UnifiedDiffWidget, UsageSnapshot, VirtualViewport,
+    classify_hunk_risk, format_ambient_usage_badge, fuzzy_score, risk_tier_tag,
 };
 
 #[test]
@@ -252,5 +254,198 @@ fn safety_capsule_and_tv_tile_wallboard_enforce_sealed_badge_and_overscan()
     let painted = board.paint(viewport, SbcThemeId::PrangriDark, &mut list)?;
     list.finalize()?;
     assert_eq!(painted, 3);
+    Ok(())
+}
+
+#[test]
+fn unified_diff_risk_sorting_auto_folds_boilerplate_and_toggles_expand()
+-> Result<(), DisplayListError> {
+    assert_eq!(
+        classify_hunk_risk("Cargo.lock", "+checksum = 1"),
+        DiffHunkRisk::Boilerplate
+    );
+    assert_eq!(
+        classify_hunk_risk("src/lib.rs", "+pub fn add() {}"),
+        DiffHunkRisk::Normal
+    );
+    assert_eq!(
+        classify_hunk_risk("policies/main.cedar", "+permit(principal);"),
+        DiffHunkRisk::High
+    );
+    assert_eq!(
+        classify_hunk_risk("src/net.rs", "+unsafe { ptr::read(p) }"),
+        DiffHunkRisk::High
+    );
+
+    let sections = vec![
+        DiffFileSection::new(
+            "Cargo.lock",
+            vec![DiffLine {
+                kind: DiffLineKind::Added,
+                old_line: None,
+                new_line: Some(1),
+                text: "version = \"2\"".to_owned(),
+            }],
+        ),
+        DiffFileSection::new(
+            "src/lib.rs",
+            vec![DiffLine {
+                kind: DiffLineKind::Added,
+                old_line: None,
+                new_line: Some(1),
+                text: "pub fn ok() {}".to_owned(),
+            }],
+        ),
+        DiffFileSection::new(
+            "policies/main.cedar",
+            vec![DiffLine {
+                kind: DiffLineKind::Added,
+                old_line: None,
+                new_line: Some(1),
+                text: "permit(principal);".to_owned(),
+            }],
+        ),
+    ];
+
+    let mut diff = UnifiedDiffWidget::from_sections(60, "Risk Diff", sections, 160);
+    assert!(validate_node_spec(&diff));
+    assert_eq!(diff.risk_counts(), (1, 1, 1));
+    assert_eq!(diff.sections()[0].path, "policies/main.cedar");
+    assert_eq!(diff.sections()[1].path, "src/lib.rs");
+    assert_eq!(diff.sections()[2].path, "Cargo.lock");
+    assert!(!diff.sections()[0].folded);
+    assert!(!diff.sections()[1].folded);
+    assert!(diff.sections()[2].folded);
+    assert_eq!(diff.lines().len(), 5);
+    assert!(
+        diff.lines()[0]
+            .text
+            .starts_with("[HIGH] policies/main.cedar")
+    );
+    assert!(diff.lines()[4].text.contains("[folded]"));
+
+    assert!(!diff.toggle_section_fold(2));
+    assert_eq!(diff.lines().len(), 6);
+    assert!(!diff.toggle_section_fold(99));
+
+    let mut list = SrxDisplayList::new();
+    let painted = diff.paint(
+        Rect::new(0, 0, 640, 160),
+        SbcThemeId::PrangriDark,
+        true,
+        &mut list,
+    )?;
+    list.finalize()?;
+    assert_eq!(painted, 6);
+    Ok(())
+}
+
+#[test]
+fn plan_checklist_widget_navigation_sanitization_toggle_and_paint() -> Result<(), DisplayListError>
+{
+    let items = vec![
+        PlanStepItem {
+            id: 1,
+            kind: PlanStepKind::Read,
+            summary: "Read\nconfig\x1b[31m".to_owned(),
+            selected: true,
+            risk: RiskTier::Low,
+        },
+        PlanStepItem {
+            id: 2,
+            kind: PlanStepKind::Write,
+            summary: "Edit handler".to_owned(),
+            selected: true,
+            risk: RiskTier::High,
+        },
+        PlanStepItem {
+            id: 3,
+            kind: PlanStepKind::Delete,
+            summary: "Drop temp".to_owned(),
+            selected: false,
+            risk: RiskTier::Blocked,
+        },
+    ];
+    let mut checklist = PlanChecklistWidget::new(70, "Plan", items, 48);
+    assert!(validate_node_spec(&checklist));
+    assert_eq!(checklist.total_count(), 3);
+    assert_eq!(checklist.selected_count(), 2);
+    assert_eq!(checklist.selected_ids(), vec![1, 2]);
+
+    let row0 = checklist.format_row(0).unwrap_or_default();
+    assert!(row0.starts_with("> [x] [READ] [LOW] Read config [31m"));
+    assert!(!row0.contains('\n') && !row0.contains('\x1b'));
+
+    checklist.move_up();
+    assert_eq!(checklist.cursor(), 2);
+    assert_eq!(checklist.toggle_cursor(), Some(true));
+    assert_eq!(checklist.selected_ids(), vec![1, 2, 3]);
+
+    checklist.clear_all();
+    assert_eq!(checklist.selected_count(), 0);
+    checklist.select_all();
+    assert_eq!(checklist.selected_count(), 3);
+    checklist.move_down();
+    assert_eq!(checklist.cursor(), 0);
+
+    let mut list = SrxDisplayList::new();
+    let painted = checklist.paint(
+        Rect::new(0, 0, 480, 48),
+        SbcThemeId::PrangriDark,
+        true,
+        &mut list,
+    )?;
+    list.finalize()?;
+    assert_eq!(painted, 2);
+    Ok(())
+}
+
+#[test]
+fn ambient_usage_badge_formats_alerts_and_uses_sealed_palette() -> Result<(), DisplayListError> {
+    let (ok_lbl, ok_alert) = format_ambient_usage_badge(800, 100, 100_000, 500_000, "closed");
+    assert_eq!(ok_lbl, "900 tok · $0.10/$0.50");
+    assert!(!ok_alert);
+
+    let (cap_lbl, cap_alert) = format_ambient_usage_badge(10_000, 2_500, 420_000, 500_000, "ok");
+    assert_eq!(cap_lbl, "12.5k tok · $0.42/$0.50");
+    assert!(cap_alert);
+
+    let (brk_lbl, brk_alert) = format_ambient_usage_badge(1_500_000, 0, 1_230_000, 0, "open");
+    assert_eq!(brk_lbl, "1.5M tok · $1.23 [OPEN]");
+    assert!(brk_alert);
+
+    let mut badge = AmbientUsageBadge::new(
+        80,
+        UsageSnapshot {
+            prompt_tokens: 500,
+            completion_tokens: 200,
+            total_usd_micros: 50_000,
+            task_usd_cap_micros: 500_000,
+            breaker_state: "closed".to_owned(),
+        },
+    );
+    assert!(validate_node_spec(&badge));
+    assert_eq!(badge.a11y_role(), A11yRole::Pane);
+    assert!(!badge.is_alert());
+
+    badge.update(UsageSnapshot {
+        prompt_tokens: 10_000,
+        completion_tokens: 2_500,
+        total_usd_micros: 450_000,
+        task_usd_cap_micros: 500_000,
+        breaker_state: "open".to_owned(),
+    });
+    assert_eq!(badge.a11y_role(), A11yRole::SafetyBanner);
+    assert!(badge.is_alert());
+
+    let mut list = SrxDisplayList::new();
+    badge.paint(
+        Rect::new(0, 0, 240, 16),
+        SbcThemeId::PrangriDark,
+        true,
+        &mut list,
+    )?;
+    list.finalize()?;
+    assert_eq!(list.len(), 3);
     Ok(())
 }

@@ -46,12 +46,130 @@ pub struct DiffSummary {
     pub hunks: usize,
 }
 
+/// Semantic review priority tier for one diff file section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DiffHunkRisk {
+    High,
+    Normal,
+    Boilerplate,
+}
+
+impl DiffHunkRisk {
+    /// Short uppercase display label for review headers.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::High => "HIGH",
+            Self::Normal => "STD",
+            Self::Boilerplate => "AUTO-FOLD",
+        }
+    }
+}
+
+/// Classifies a diff hunk into `High`, `Normal`, or `Boilerplate` for risk-first review.
+#[must_use]
+pub fn classify_hunk_risk(path: &str, text: &str) -> DiffHunkRisk {
+    let lower = path.to_ascii_lowercase();
+    let is_boilerplate = lower.ends_with("cargo.lock")
+        || lower.ends_with("package-lock.json")
+        || lower.ends_with("pnpm-lock.yaml")
+        || lower.ends_with("yarn.lock")
+        || lower.ends_with(".min.js")
+        || lower.ends_with(".min.css")
+        || lower.ends_with(".snap")
+        || lower.contains("/generated/")
+        || lower.starts_with("generated/")
+        || lower.contains("/dist/")
+        || lower.starts_with("dist/");
+    if is_boilerplate {
+        return DiffHunkRisk::Boilerplate;
+    }
+    let high_path = lower.ends_with(".cedar")
+        || lower.contains("security")
+        || lower.contains("policy")
+        || lower.contains("auth")
+        || lower.contains("crypto")
+        || lower.contains("sandbox")
+        || lower.contains(".github/workflows/")
+        || lower.ends_with("cargo.toml")
+        || lower.ends_with("deny.toml")
+        || lower.ends_with("containerfile")
+        || lower.ends_with("dockerfile");
+    let high_text = text.contains("unsafe ")
+        || text.contains("unsafe{")
+        || text.contains("BypassSandbox")
+        || text.contains("0.0.0.0")
+        || text.contains("permit(")
+        || text.contains("forbid(");
+    if high_path || high_text {
+        DiffHunkRisk::High
+    } else {
+        DiffHunkRisk::Normal
+    }
+}
+
+/// One file section inside a risk-sorted [`UnifiedDiffWidget`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiffFileSection {
+    pub path: String,
+    pub lines: Vec<DiffLine>,
+    pub risk: DiffHunkRisk,
+    pub folded: bool,
+}
+
+impl DiffFileSection {
+    /// Creates a file section, classifies its risk tier, and auto-folds boilerplate.
+    #[must_use]
+    pub fn new(path: impl Into<String>, lines: Vec<DiffLine>) -> Self {
+        let path = path.into();
+        let mut joined = String::new();
+        for (idx, line) in lines.iter().enumerate() {
+            if idx > 0 {
+                joined.push('\n');
+            }
+            joined.push_str(&line.text);
+        }
+        let risk = classify_hunk_risk(&path, &joined);
+        let folded = risk == DiffHunkRisk::Boilerplate;
+        Self {
+            path,
+            lines,
+            risk,
+            folded,
+        }
+    }
+}
+
+fn flatten_sections(sections: &[DiffFileSection]) -> Vec<DiffLine> {
+    let mut out = Vec::new();
+    for section in sections {
+        let suffix = if section.folded { " [folded]" } else { "" };
+        out.push(DiffLine {
+            kind: DiffLineKind::HunkHeader,
+            old_line: None,
+            new_line: None,
+            text: format!(
+                "[{}] {} ({} lines){suffix}",
+                section.risk.label(),
+                section.path,
+                section.lines.len()
+            ),
+        });
+        if !section.folded {
+            out.extend(section.lines.iter().cloned());
+        }
+    }
+    out
+}
+
 /// Retained unified diff viewer backed by [`VirtualViewport`].
 #[derive(Clone, Debug)]
 pub struct UnifiedDiffWidget {
     a11y_id: u64,
     label: String,
+    sections: Vec<DiffFileSection>,
     lines: Vec<DiffLine>,
+    viewport_h_px: u32,
     viewport: VirtualViewport,
 }
 
@@ -68,9 +186,75 @@ impl UnifiedDiffWidget {
         Self {
             a11y_id,
             label: label.into(),
+            sections: Vec::new(),
             lines,
+            viewport_h_px,
             viewport,
         }
+    }
+
+    /// Creates a risk-sorted unified diff viewer that auto-folds boilerplate sections.
+    #[must_use]
+    pub fn from_sections(
+        a11y_id: u64,
+        label: impl Into<String>,
+        mut sections: Vec<DiffFileSection>,
+        viewport_h_px: u32,
+    ) -> Self {
+        sections.sort_by_key(|s| s.risk);
+        let lines = flatten_sections(&sections);
+        let viewport = VirtualViewport::uniform(lines.len(), GLYPH_HEIGHT as u32, viewport_h_px);
+        Self {
+            a11y_id,
+            label: label.into(),
+            sections,
+            lines,
+            viewport_h_px,
+            viewport,
+        }
+    }
+
+    /// Borrows the risk-sorted file sections.
+    #[must_use]
+    pub fn sections(&self) -> &[DiffFileSection] {
+        &self.sections
+    }
+
+    /// Borrows the currently flattened diff lines.
+    #[must_use]
+    pub fn lines(&self) -> &[DiffLine] {
+        &self.lines
+    }
+
+    /// Counts sections in `(high, normal, boilerplate)` risk order.
+    #[must_use]
+    pub fn risk_counts(&self) -> (usize, usize, usize) {
+        let mut high = 0usize;
+        let mut normal = 0usize;
+        let mut boilerplate = 0usize;
+        for section in &self.sections {
+            match section.risk {
+                DiffHunkRisk::High => high = high.saturating_add(1),
+                DiffHunkRisk::Normal => normal = normal.saturating_add(1),
+                DiffHunkRisk::Boilerplate => boilerplate = boilerplate.saturating_add(1),
+            }
+        }
+        (high, normal, boilerplate)
+    }
+
+    /// Toggles the folded state of one section and rebuilds visible diff rows.
+    ///
+    /// Returns the new `folded` state, or `false` when `section_idx` is out of bounds.
+    pub fn toggle_section_fold(&mut self, section_idx: usize) -> bool {
+        let Some(section) = self.sections.get_mut(section_idx) else {
+            return false;
+        };
+        section.folded = !section.folded;
+        let new_state = section.folded;
+        self.lines = flatten_sections(&self.sections);
+        self.viewport =
+            VirtualViewport::uniform(self.lines.len(), GLYPH_HEIGHT as u32, self.viewport_h_px);
+        new_state
     }
 
     /// Computes total additions, deletions, and hunk headers.

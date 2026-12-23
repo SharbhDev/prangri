@@ -21,10 +21,12 @@ use pn_seam::{
     AirgapBadgeState, AirgapViewModel, FrameArena, IntentQueue, PaneEpochArena, ProximityViewModel,
     RadioAdvisory, RenderGuard, SeamError, sanitize_lane_b_text,
 };
+use pn_widgets::{AmbientUsageBadge, UsageSnapshot};
 
 const HEADER_HEIGHT_PX: u32 = 16;
 const FRAME_ARENA_BYTES: usize = 64 * 1024;
 const COMMAND_PALETTE_OVERLAY_ID: u64 = 100;
+const AMBIENT_USAGE_BADGE_A11Y_ID: u64 = 900;
 
 /// Unified error type emitted by [`PrangriWorkbench`] operations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +125,7 @@ pub struct PrangriWorkbench {
     dirty_panes: [bool; 4],
     chrome_dirty: bool,
     overlay_dirty: bool,
+    usage_badge: Option<AmbientUsageBadge>,
 }
 
 impl PrangriWorkbench {
@@ -171,6 +174,7 @@ impl PrangriWorkbench {
             dirty_panes: [true, true, true, true],
             chrome_dirty: true,
             overlay_dirty: false,
+            usage_badge: None,
         })
     }
 
@@ -246,6 +250,25 @@ impl PrangriWorkbench {
     #[must_use]
     pub const fn theme(&self) -> SbcThemeId {
         self.theme
+    }
+
+    /// Borrows the optional ambient header usage badge.
+    #[must_use]
+    pub const fn usage_badge(&self) -> Option<&AmbientUsageBadge> {
+        self.usage_badge.as_ref()
+    }
+
+    /// Updates the ambient token, spend, and circuit-breaker header badge.
+    pub fn set_usage_snapshot(&mut self, snapshot: UsageSnapshot) {
+        if let Some(badge) = &mut self.usage_badge {
+            badge.update(snapshot);
+        } else {
+            self.usage_badge = Some(AmbientUsageBadge::new(
+                AMBIENT_USAGE_BADGE_A11Y_ID,
+                snapshot,
+            ));
+        }
+        self.chrome_dirty = true;
     }
 
     #[must_use]
@@ -610,6 +633,31 @@ impl PrangriWorkbench {
                 },
             )?;
             glyph_cursor = glyph_cursor.saturating_add(badge_chars);
+        }
+        if self.chrome_dirty
+            && let Some(usage) = &self.usage_badge
+        {
+            let char_len = usage.label().chars().count().min(u32::MAX as usize) as u32;
+            let right_edge = badge_pill
+                .map(|(pill_rect, _, _)| (pill_rect.x as u32).saturating_sub(4))
+                .unwrap_or(self.width);
+            let badge_w = char_len
+                .saturating_mul(GLYPH_WIDTH as u32)
+                .saturating_add(8)
+                .min(right_edge);
+            if badge_w >= 8 {
+                let badge_x = right_edge.saturating_sub(badge_w) as i32;
+                let badge_rect = Rect::new(badge_x, 0, badge_w, hdr_h);
+                glyph_buf.push_str(usage.label());
+                usage.paint_with_offset(
+                    badge_rect,
+                    self.theme,
+                    self.cvd_safe,
+                    glyph_cursor,
+                    &mut list,
+                )?;
+                glyph_cursor = glyph_cursor.saturating_add(char_len);
+            }
         }
         for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
             let Some(rect) = self.pane_rect(pane) else {

@@ -7,6 +7,7 @@ use pn_core::{OverlayEntry, OverlayLayer, Rect};
 use pn_platform::{ClipboardPayload, KeyAction, KeyChord, QuarantineError};
 use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_shell::{PrangriWorkbench, WorkbenchError, run_all_gates};
+use pn_widgets::UsageSnapshot;
 
 fn snap_pane_rgba(wb: &PrangriWorkbench, pane: PaneId) -> Vec<u8> {
     let Some(rect) = wb.pane_rect(pane) else {
@@ -271,5 +272,45 @@ fn srx_gui_cli_gates_and_preview_ppm_exit_zero() -> Result<(), std::io::Error> {
     let _ = fs::remove_file(&sw_norm);
     let _ = fs::remove_file(&sw_cvd);
     let _ = fs::remove_file(&heat);
+    Ok(())
+}
+
+#[test]
+fn workbench_ambient_usage_badge_updates_chrome_without_breaking_idle_or_panes()
+-> Result<(), WorkbenchError> {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        true,
+    )?;
+    assert!(wb.usage_badge().is_none());
+    let first = wb.step_frame(0)?;
+    assert!(first.painted);
+    let idle = wb.step_frame(10_000)?;
+    assert!(!idle.painted);
+    assert_eq!(idle.ops_submitted, 0);
+
+    let editor_before = snap_pane_rgba(&wb, PaneId::Editor);
+    wb.set_usage_snapshot(UsageSnapshot {
+        prompt_tokens: 10_000,
+        completion_tokens: 2_500,
+        total_usd_micros: 450_000,
+        task_usd_cap_micros: 500_000,
+        breaker_state: "open".to_owned(),
+    });
+    assert!(wb.usage_badge().is_some_and(|b| b.is_alert()));
+    let rep = wb.step_frame(20_000)?;
+    assert!(rep.painted);
+    assert_eq!(rep.dirty_panes, 0);
+    assert_eq!(rep.untouched_panes, 4);
+    assert_eq!(rep.frame_arena_used_after_reset, 0);
+    assert_eq!(snap_pane_rgba(&wb, PaneId::Editor), editor_before);
+
+    let idle_after = wb.step_frame(30_000)?;
+    assert!(!idle_after.painted);
+    assert_eq!(idle_after.idle_timers, 0);
     Ok(())
 }
