@@ -5,7 +5,7 @@ id = "pn-e-07"
 key = "e-pn07-standalone-ga"
 kind = "epic"
 title = "Standalone Shulni and Prangri Ecosystem and 1.0 ABI Freeze"
-status = "todo"
+status = "in_progress"
 priority = "p2"
 
 [ext]
@@ -17,7 +17,7 @@ wave = "4"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Planned
+* **Status:** In Progress
 * **Standard:** ASD-STE100 Issue 9
 
 ## Scope

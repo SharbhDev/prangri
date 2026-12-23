@@ -5,7 +5,7 @@ id = "pn-t-07a"
 key = "t-pn07-standalone-docs-gtm"
 kind = "task"
 title = "Publish standalone Rust/Shulni quickstart and Phase 3 GTM kit"
-status = "todo"
+status = "in_progress"
 priority = "p2"
 epic = "e-pn07-standalone-ga"
 depends_on = ["t-pn02-kms-g13-soak", "t-pn06-tv-soak-and-gpui-beat"]
@@ -18,9 +18,15 @@ milestone = "v0.4.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Planned
+* **Status:** In Progress
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria
 
 * Ship starter templates, measured benchmark posts, and standalone `pn-*` / `.sn` package docs once Shulni reaches `G8` self-hosting.
+
+## Progress
+
+* Added `learn/quickstart.md` covering the ten-crate pure-Rust oracle, standalone probe harnesses (`probes/sbc`, `probes/web`, `probes/graduation`), Wave 2/3 ABI parity, and SBOM verification.
+* Aligned `learn/README.md` and `learn/manager.md` to `Apache-2.0` licensing.
+* External starter templates and Phase 3 GTM benchmark posts stay gated on Shulni `G8` self-hosting and live device measurements.
