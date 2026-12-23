@@ -15,6 +15,10 @@ pub const CLOUDFLARE_HEADERS: &str = "\
   Strict-Transport-Security: max-age=31536000
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
+/
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self' https://sharbh.dev; font-src 'self'; media-src https://sharbh.dev; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
+
 /assets/*
   Cache-Control: public, max-age=300, must-revalidate
 
