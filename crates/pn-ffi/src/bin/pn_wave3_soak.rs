@@ -1,4 +1,4 @@
-//! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, and `pn_widgets`
+//! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, `pn_layout`, and `pn_widgets`
 //! under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
 
 #![deny(unsafe_code)]
@@ -8,7 +8,10 @@
 use std::time::Instant;
 
 use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend};
-use pn_ffi::wave3::{SrxArrU8_16, core as sn_core, seam as sn_seam, widgets as sn_widgets};
+use pn_ffi::wave3::{
+    SrxArrU8_16, SrxArrU32_8, SrxSplitRect, core as sn_core, layout as sn_layout, seam as sn_seam,
+    widgets as sn_widgets,
+};
 
 const DEFAULT_ITERS: u32 = 500;
 const BUDGET_120HZ_US: u64 = 8_333;
@@ -87,6 +90,18 @@ fn run_seam_iter(iter: u32) -> (u64, u64) {
         mismatches += 1;
     }
     ops += 2;
+    let safe = sn_widgets::tv_safe_inset(0, 0, 1920, 1080);
+    let tile = sn_widgets::tv_tile_rect(safe, 2, 2, 0, 0, 2, 1, 2, -2);
+    if safe.x != 96
+        || safe.y != 54
+        || safe.w != 1728
+        || safe.h != 972
+        || tile.w != 1728
+        || tile.h != 486
+    {
+        mismatches += 1;
+    }
+    ops += 2;
     (ops, mismatches)
 }
 
@@ -142,6 +157,87 @@ fn run_core_iter() -> (u64, u64) {
         mismatches += 1;
     }
     ops += 5;
+    let safe = sn_widgets::tv_safe_inset(0, 0, 1920, 1080);
+    let tile = sn_widgets::tv_tile_rect(safe, 2, 2, 0, 0, 2, 1, 2, -2);
+    if safe.x != 96
+        || safe.y != 54
+        || safe.w != 1728
+        || safe.h != 972
+        || tile.w != 1728
+        || tile.h != 486
+    {
+        mismatches += 1;
+    }
+    ops += 2;
+    (ops, mismatches)
+}
+
+fn run_layout_iter() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    if sn_layout::ver_surf_36_text_verify() != 1
+        || sn_layout::ver_surf_36_heights_verify() != 1
+        || sn_layout::g12_flex_split_verify() != 1
+    {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let mut line = sn_layout::line_new();
+    for &b in "a\u{1F600}b".as_bytes() {
+        if !sn_layout::line_push_byte(&mut line, b) {
+            mismatches += 1;
+        }
+    }
+    let u16_off = sn_layout::byte_to_utf16_offset(&line, 5);
+    let back = sn_layout::utf16_to_byte_offset(&line, 3);
+    let wrapped = sn_layout::wrap_line_cells(&line, 4);
+    if sn_layout::classify_line(&line) != 1
+        || u16_off.found == 0
+        || u16_off.offset != 3
+        || back.found == 0
+        || back.offset != 5
+        || wrapped.count != 1
+    {
+        mismatches += 1;
+    }
+    ops += 5;
+
+    let mut idx = sn_layout::height_index_new();
+    for h in [20u32, 10, 20, 10] {
+        if !sn_layout::height_index_push(&mut idx, h) {
+            mismatches += 1;
+        }
+    }
+    let vis = sn_layout::height_index_visible_range(&idx, 20, 25);
+    if sn_layout::height_index_total(&idx) != 60 || vis.start != 1 || vis.end != 3 {
+        mismatches += 1;
+    }
+    ops += 7;
+
+    let container = SrxSplitRect {
+        x: 0,
+        y: 0,
+        width: 1000,
+        height: 600,
+    };
+    let mut w_data = [0u32; 8];
+    w_data[0] = 1;
+    w_data[1] = 2;
+    w_data[2] = 1;
+    let out = sn_layout::split_pane_rects_8(container, false, SrxArrU32_8 { data: w_data }, 3, 4);
+    let width_sum = out
+        .width
+        .data
+        .iter()
+        .take(3)
+        .copied()
+        .sum::<u32>()
+        .saturating_add(8);
+    if out.count != 3 || width_sum != 1000 {
+        mismatches += 1;
+    }
+    ops += 1;
     (ops, mismatches)
 }
 
@@ -228,6 +324,18 @@ fn run_widget_iter() -> (u64, u64) {
         mismatches += 1;
     }
     ops += 7;
+    let safe = sn_widgets::tv_safe_inset(0, 0, 1920, 1080);
+    let tile = sn_widgets::tv_tile_rect(safe, 2, 2, 0, 0, 2, 1, 2, -2);
+    if safe.x != 96
+        || safe.y != 54
+        || safe.w != 1728
+        || safe.h != 972
+        || tile.w != 1728
+        || tile.h != 486
+    {
+        mismatches += 1;
+    }
+    ops += 2;
     (ops, mismatches)
 }
 
@@ -250,6 +358,7 @@ fn main() {
     let mut samples_us = Vec::with_capacity(iters as usize);
     let mut seam_ops = 0u64;
     let mut core_ops = 0u64;
+    let mut layout_ops = 0u64;
     let mut widget_ops = 0u64;
     let mut mismatches = 0u64;
 
@@ -257,13 +366,16 @@ fn main() {
         let start = Instant::now();
         let (so, sm) = run_seam_iter(i);
         let (co, cm) = run_core_iter();
+        let (lo, lm) = run_layout_iter();
         let (wo, wm) = run_widget_iter();
         seam_ops = seam_ops.saturating_add(so);
         core_ops = core_ops.saturating_add(co);
+        layout_ops = layout_ops.saturating_add(lo);
         widget_ops = widget_ops.saturating_add(wo);
         mismatches = mismatches
             .saturating_add(sm)
             .saturating_add(cm)
+            .saturating_add(lm)
             .saturating_add(wm);
         let elapsed_us = start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
         samples_us.push(elapsed_us);
@@ -283,6 +395,7 @@ fn main() {
         iterations: iters,
         seam_ops,
         core_ops,
+        layout_ops,
         widget_ops,
         mismatches,
         p99_us,

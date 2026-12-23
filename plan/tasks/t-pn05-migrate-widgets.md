@@ -28,5 +28,5 @@ milestone = "v0.3.0"
 ## Progress
 
 * Landed `6/6` widgets in `wave3/pn_widgets` (`VirtualViewport128`, `UnifiedDiff64`, `Palette32`, `SafetyCapsuleState`, `TileWallboard`, and `CodeEditor128`) linked in `crates/pn-ffi --features link-wave3`.
-* Verified `wave3/pn_widgets` by `pn-wave3-soak` (`500` iterations, `34,000` ops, `0` mismatches, `p99_us=81 < 8,333`) and `wasm32` emit (`34,339 B` raw / `11,798 B` gzip).
+* Verified `wave3/pn_widgets` by `pn-wave3-soak` (`500` iterations, `19,500` widget ops, `8,000` layout ops, `0` mismatches, `p99_us=337 < 8,333`), bit-exact `wave3_widgets_pn_diff_frame_parity` (`0` differing pixels via `pn-diff`), and `wasm32` emit (`34,339 B` raw / `11,798 B` gzip).
 * Duplicate Rust widget deletion stays gated on host cutover.

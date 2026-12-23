@@ -28,4 +28,4 @@ milestone = "v0.2.0"
 ## Progress
 
 * Landed multi-module `wave3/pn_core` (`G12`, `INV-GUI-08`, `VER-SURF-50`) and `wave3/pn_layout` (`VER-SURF-36` UTF-8/UTF-16 offsets, complex classification, cell wrap, `O(log N)` `HeightIndex`, and `G12` multi-pane integer splits).
-* Verified bit-exact dual-run parity (`pn_core_dual_run_matches_rust_oracle`, `pn_layout_dual_run_matches_rust_oracle`) and `pn-wave3-soak` (`SRX_GUI_BACKEND` rollback switch, `500` iterations, `0` mismatches). Duplicate Rust retirement stays deferred until soak sign-off.
+* Verified bit-exact dual-run parity (`pn_core_dual_run_matches_rust_oracle`, `pn_layout_dual_run_matches_rust_oracle`) and 4-package `pn-wave3-soak` (`SRX_GUI_BACKEND` rollback switch, `500` iterations, `8,000` `layout_ops`, `0` mismatches, `p99_us=337 < 8,333`). Duplicate Rust retirement stays deferred until soak sign-off.

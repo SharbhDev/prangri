@@ -50,6 +50,7 @@ fn rollback_soak_summary_emits_expected_json_fields() {
         iterations: 500,
         seam_ops: 6500,
         core_ops: 9000,
+        layout_ops: 7500,
         widget_ops: 11500,
         mismatches: 0,
         p99_us: 42,
@@ -61,6 +62,7 @@ fn rollback_soak_summary_emits_expected_json_fields() {
     assert!(json.contains("\"iterations\":500"));
     assert!(json.contains("\"seam_ops\":6500"));
     assert!(json.contains("\"core_ops\":9000"));
+    assert!(json.contains("\"layout_ops\":7500"));
     assert!(json.contains("\"widget_ops\":11500"));
     assert!(json.contains("\"mismatches\":0"));
     assert!(json.contains("\"p99_us\":42"));
