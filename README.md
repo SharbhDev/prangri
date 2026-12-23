@@ -296,13 +296,7 @@ Apache-2.0 License — Copyright 2026 Sarvex Jatasra (`sarvex.jatasra@gmail.com`
 * **Writing standard:** Version `0.0.1` · Active Scaffold · Simplified Technical English (`ASD-STE100 Issue 9`).
 * **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `0.0.1`. Signed release [`pitch-v0.0.1-r3`](https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r3) · Audio provenance: Kokoro-82M INT8 (Apache-2.0) local neural narration.
 
-<!-- Optional inline GitHub video: drag and drop sharbh/dist/pitch/release/*-sharbh-pitch.mp4 in the GitHub web editor and paste the https://github.com/user-attachments/assets/<uuid> URL on the line below. -->
-
-<p align="center">
-  <a href="https://sharbh.dev/investors/#labs">
-    <img alt="Sharbh Trinity narrated 1080p presentation walkthrough cover — click to open deck at sharbh.dev/investors/#labs" src="https://sharbh.dev/assets/pitch/media/9585270893b658d200f96589eef7e68da00bf9e1dea66c649ce8125b852230fe-poster.png" width="720" />
-  </a>
-</p>
+https://github.com/user-attachments/assets/a74b1fca-83eb-479a-aa9c-077fb11d7cf0
 
 <p align="center">
   <a href="https://sharbh.dev/assets/pitch/media/887646df4b0c810798527423b490ee2f5bc9025e5e0f5f0c753756fa6e272a2b-sharbh-pitch.mp4"><strong>Watch 1080p Video (.mp4)</strong></a> &middot;
