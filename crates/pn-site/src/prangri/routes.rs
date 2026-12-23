@@ -594,7 +594,8 @@ fn render_play_hub(resolver: &UrlResolver) -> String {
 }
 
 fn render_arcade_game_page(slug: &str, arcade_enabled: bool, resolver: &UrlResolver) -> String {
-    let mut switcher = String::from("<nav class=\"arcade-switcher\" aria-label=\"Switch arcade game\">");
+    let mut switcher =
+        String::from("<nav class=\"arcade-switcher\" aria-label=\"Switch arcade game\">");
     for &(s, _gid, lbl, _desc) in ARCADE_TITLES {
         let cur = if s == slug {
             " aria-current=\"page\""
