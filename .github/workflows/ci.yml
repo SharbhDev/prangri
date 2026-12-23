@@ -299,6 +299,8 @@ jobs:
           cargo xtask agents check
           cargo xtask gates check
           cargo xtask changelog check
+          cargo xtask abi check
+          cargo xtask sbom --check --out /tmp/prangri-sbom.spdx.json
 
   supply-chain:
     name: cargo-deny

@@ -162,3 +162,59 @@ fn checks_six_dossier_frameworks() {
             .any(|e| e.contains("Go-to-Market (GTM) Strategy"))
     );
 }
+
+#[test]
+fn abi_golden_sync_and_check_detect_drift() -> Result<(), Box<dyn std::error::Error>> {
+    let root = pn_xtask::detect_repo_root()?;
+    pn_xtask::abi::check(&root)?;
+
+    let tmp = std::env::temp_dir().join(format!("pn-xtask-golden-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let abi_dir = tmp.join("wave2/demo/abi");
+    std::fs::create_dir_all(&abi_dir)?;
+    std::fs::write(tmp.join("VERSION"), "0.0.1\n")?;
+    let header = abi_dir.join("demo.h");
+    std::fs::write(
+        &header,
+        "#define SRX_ABI_VERSION 1u\n_Static_assert(sizeof(int) == 4, \"sz\");\nuint32_t sn_demo_ok(void);\n",
+    )?;
+    pn_xtask::abi::sync(&tmp)?;
+    pn_xtask::abi::check(&tmp)?;
+    std::fs::write(
+        &header,
+        "#define SRX_ABI_VERSION 1u\nuint32_t sn_demo_changed(void);\n",
+    )?;
+    assert!(pn_xtask::abi::check(&tmp).is_err());
+    let _ = std::fs::remove_dir_all(&tmp);
+    Ok(())
+}
+
+#[test]
+fn sbom_check_and_emit_reject_excluded_license() -> Result<(), Box<dyn std::error::Error>> {
+    let root = pn_xtask::detect_repo_root()?;
+    let out_file = std::env::temp_dir().join(format!("pn-sbom-{}.spdx.json", std::process::id()));
+    let _ = std::fs::remove_file(&out_file);
+    let args = vec![
+        "--check".to_owned(),
+        "--out".to_owned(),
+        out_file.to_string_lossy().into_owned(),
+    ];
+    pn_xtask::abi::sbom(&root, &args)?;
+    let raw = std::fs::read_to_string(&out_file)?;
+    assert!(raw.contains("\"spdxVersion\": \"SPDX-2.3\""));
+    assert!(raw.contains("\"name\":\"pn-core\""));
+    let _ = std::fs::remove_file(&out_file);
+
+    let tmp = std::env::temp_dir().join(format!("pn-xtask-sbom-bad-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let bad_dir = tmp.join("crates/pn-bad");
+    std::fs::create_dir_all(&bad_dir)?;
+    std::fs::write(tmp.join("VERSION"), "0.0.1\n")?;
+    std::fs::write(
+        bad_dir.join("Cargo.toml"),
+        "[package]\nname = \"pn-bad\"\nversion = \"0.0.1\"\nlicense = \"GPL-3.0\"\n",
+    )?;
+    assert!(pn_xtask::abi::sbom(&tmp, &["--check".to_owned()]).is_err());
+    let _ = std::fs::remove_dir_all(&tmp);
+    Ok(())
+}

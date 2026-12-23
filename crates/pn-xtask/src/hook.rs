@@ -92,6 +92,8 @@ pub fn pre_commit(repo_root: &Path) -> Result<(), String> {
     crate::agents::check(repo_root)?;
     crate::gates::check(repo_root)?;
     crate::changelog::check(repo_root)?;
+    crate::abi::check(repo_root)?;
+    crate::abi::sbom(repo_root, &["--check".to_owned()])?;
 
     let status = Command::new("cargo")
         .current_dir(repo_root)

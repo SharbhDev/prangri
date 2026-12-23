@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use pn_xtask::{agents, changelog, detect_repo_root, docs, gates, hook, plan, site};
+use pn_xtask::{abi, agents, changelog, detect_repo_root, docs, gates, hook, plan, site};
 use std::env;
 use std::process::ExitCode;
 
@@ -19,6 +19,9 @@ fn usage() {
            changelog check  Validate CHANGELOG.md and CHANGELOG.d/ fragments.\n  \
            changelog fold   Fold CHANGELOG.d/ fragments into CHANGELOG.md [Unreleased].\n  \
            site check       Run crates/pn-site check --repo .\n  \
+           abi sync         Regenerate .srx/abi-golden.yaml from Wave 2/3 C11 headers.\n  \
+           abi check        Verify .srx/abi-golden.yaml matches tracked C11 headers.\n  \
+           sbom [flags]     Verify licenses and emit deterministic SPDX 2.3 JSON SBOM.\n  \
            release <subcmd> Build, smoke-test, assemble, and verify Prangri release bundles.\n  \
            install-hooks    Set git config core.hooksPath .githooks.\n  \
            hook pre-commit  Run docs, plan, agents, gates, and rustfmt checks.\n  \
@@ -47,6 +50,9 @@ fn run() -> Result<(), String> {
         ("changelog", "check") => changelog::check(&root),
         ("changelog", "fold") => changelog::fold(&root),
         ("site", "check") => site::check(&root),
+        ("abi", "sync") => abi::sync(&root),
+        ("abi", "check") => abi::check(&root),
+        ("sbom", _) => abi::sbom(&root, &args[1..]),
         ("release", _) => pn_xtask::release::run(&root, &args[1..]),
         ("install-hooks", "") => hook::install_hooks(&root),
         ("hook", "pre-commit") => hook::pre_commit(&root),

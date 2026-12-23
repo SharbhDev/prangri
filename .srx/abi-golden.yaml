@@ -1,0 +1,91 @@
+# Canonical Prangri C11 ABI golden manifest.
+# Regenerate with `cargo xtask abi sync` and verify with `cargo xtask abi check`.
+schema_version: 1
+srx_abi_version: 1
+pn_version: "0.0.1"
+header_count: 14
+headers:
+  - path: "wave2/layout/abi/layout.h"
+    wave: 2
+    sha256: "ae2357c7eae69ac452642aea82f3bbb755b928eb346c685ea4d738e1f328da6a"
+    bytes: 2634
+    static_asserts: 15
+    exports: 8
+  - path: "wave2/platform/abi/platform.h"
+    wave: 2
+    sha256: "d17b40c67ed362f15adf5ae1513f0a0ef232d26cfd3a36707ce46d9ffb83c909"
+    bytes: 8697
+    static_asserts: 42
+    exports: 10
+  - path: "wave2/render/abi/render.h"
+    wave: 2
+    sha256: "16fe952464762f971017ccf23a5c8362bcec74cf1860219cb069016dd935b4d0"
+    bytes: 2868
+    static_asserts: 10
+    exports: 8
+  - path: "wave2/runtime/abi/runtime.h"
+    wave: 2
+    sha256: "ce89890d186e0fd1b810feffa250750effbf4a94e68c82d55debe297aafbdfea"
+    bytes: 7486
+    static_asserts: 40
+    exports: 21
+  - path: "wave2/sbc/abi/sbc.h"
+    wave: 2
+    sha256: "02656784663d38a58cef9d38b1ab7103ce9a0f23368d833ab83a619531163b6f"
+    bytes: 7506
+    static_asserts: 42
+    exports: 19
+  - path: "wave2/seam/abi/seam.h"
+    wave: 2
+    sha256: "f71d489a19070e4dcfd164dede0f598f8ac90b6788495cafb9efa84044f755e6"
+    bytes: 8036
+    static_asserts: 46
+    exports: 18
+  - path: "wave2/slab/abi/slab.h"
+    wave: 2
+    sha256: "3eaed947239153a21cfe90082c735304e70ea4bf3d702338f662f3eb72e780d2"
+    bytes: 8221
+    static_asserts: 50
+    exports: 12
+  - path: "wave2/text/abi/text.h"
+    wave: 2
+    sha256: "5abcb95da4f95ed4dcf869cd63089d4daeca6f26d4abfe6236c6174e6ffda4f4"
+    bytes: 3936
+    static_asserts: 23
+    exports: 9
+  - path: "wave2/web/abi/web.h"
+    wave: 2
+    sha256: "c28f6e1cd40b41f32e9c0fdbccb2ae78448e0b8ea6cadb44b58f7cf3776a2f6c"
+    bytes: 6518
+    static_asserts: 35
+    exports: 14
+  - path: "wave2/widgets/abi/widgets.h"
+    wave: 2
+    sha256: "0c2e60dd470d38874129d4f0f7f5d0526f116aeeec2561de1d9e62765cf80dc9"
+    bytes: 6785
+    static_asserts: 36
+    exports: 15
+  - path: "wave3/pn_core/abi/pn_core.h"
+    wave: 3
+    sha256: "c17daed6f6ef246f59a35da8f5ac8c97d249f904f84d20046ca2f8330b035203"
+    bytes: 9418
+    static_asserts: 42
+    exports: 21
+  - path: "wave3/pn_layout/abi/pn_layout.h"
+    wave: 3
+    sha256: "b66953b26aabfaf37d5f42aa18f70b54bfbcb43a06a719ee6a9156cc4981f114"
+    bytes: 8154
+    static_asserts: 45
+    exports: 20
+  - path: "wave3/pn_seam/abi/pn_seam.h"
+    wave: 3
+    sha256: "69a8d7147477cc9c240b8734b9fbba2d173b3898d5782c1d67b82c76f6dea76d"
+    bytes: 9912
+    static_asserts: 45
+    exports: 20
+  - path: "wave3/pn_widgets/abi/pn_widgets.h"
+    wave: 3
+    sha256: "30f327d569df697a0fa51f46fd5fdc2d1a9608e24a1bf0acdb93fb9b632b9344"
+    bytes: 15788
+    static_asserts: 80
+    exports: 41
