@@ -290,4 +290,4 @@ Apache-2.0 License — Copyright 2026 Sarvex Jatasra (`sarvex.jatasra@gmail.com`
 
 * **Community:** [CONDUCT.md](./CONDUCT.md) · [SUPPORT.md](./SUPPORT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [CHANGELOG.md](./CHANGELOG.md).
 * **Writing standard:** Version `0.0.1` · Active Scaffold · Simplified Technical English (`ASD-STE100 Issue 9`).
-* **Investor thesis (informational only):** [sharbh.dev/investors/#labs](https://sharbh.dev/investors/#labs) (canonical Sharbh Trinity zero-JS thesis deck).
+* **Presentation video, audio, and thesis deck (informational only):** [sharbh.dev/investors/#labs](https://sharbh.dev/investors/#labs) (narrated `.mp4` video, `.m4a`/`.opus` audio, `.vtt` captions, and canonical Sharbh Trinity zero-JS deck).
