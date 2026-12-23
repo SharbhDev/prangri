@@ -535,7 +535,7 @@ jobs:
               exit 1
             fi
           done
-          for alias in "https://www.prangri.dev" "https://prangri.sharbh.dev"; do
+          for alias in "https://www.prangri.dev" "https://prangri.com" "https://www.prangri.com" "https://prangri.sharbh.dev"; do
             resp=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${alias}/")
             status=$(echo "$resp" | awk 'toupper($1) ~ /^HTTP\// {code=$2} END {print code}')
             loc=$(echo "$resp" | awk 'tolower($1) == "location:" {print $2}' | tr -d '\r')

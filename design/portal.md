@@ -69,5 +69,5 @@ Edge and machine outputs include `_headers`, `_redirects`, `sitemap.xml`, `robot
 Prangri migrated from `prangri.sharbh.dev` to its independent apex domain `https://prangri.dev`:
 
 1. Both `prangri.dev` and `www.prangri.dev` resolve through Cloudflare Pages (`prangri-web`).
-2. Cloudflare Dynamic Redirect Rules send permanent `301` redirects (path and query preserved) from `www.prangri.dev` and `prangri.sharbh.dev` to `https://prangri.dev`.
+2. Cloudflare Dynamic Redirect Rules send permanent `301` redirects (path and query preserved) from `www.prangri.dev`, `prangri.com`, `www.prangri.com`, and `prangri.sharbh.dev` to `https://prangri.dev`.
 3. `Strict-Transport-Security` omits `includeSubDomains` and `preload` during transition.
