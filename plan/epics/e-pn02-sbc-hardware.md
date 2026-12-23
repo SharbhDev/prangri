@@ -5,7 +5,7 @@ id = "pn-e-02"
 key = "e-pn02-sbc-hardware"
 kind = "epic"
 title = "Physical 512 MiB ARM SBC Hardware G14 and G13 Validation"
-status = "todo"
+status = "in_progress"
 priority = "p0"
 
 [ext]
@@ -17,7 +17,7 @@ wave = "0-2"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Planned
+* **Status:** In Progress
 * **Standard:** ASD-STE100 Issue 9
 
 ## Scope

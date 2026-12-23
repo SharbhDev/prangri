@@ -446,6 +446,26 @@ jobs:
           cargo run --release --manifest-path probes/graduation/Cargo.toml --bin pn-tv-soak -- --ticks 4320 --hours 72
           cargo run --release --manifest-path probes/graduation/Cargo.toml --bin pn-w1-w5-bench -- --iters 50
 
+  sbc-probes:
+    name: sbc-probes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Run G14 and G13 headless SBC probe harnesses
+        run: |
+          cargo fmt --manifest-path probes/sbc/Cargo.toml -- --check
+          cargo clippy --manifest-path probes/sbc/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path probes/sbc/Cargo.toml
+          cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g14-bench -- --frames 300
+          cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g13-soak -- --frames 1000
+
   reuse-lint:
     runs-on: ubuntu-latest
     steps:
