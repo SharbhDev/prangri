@@ -594,6 +594,19 @@ fn render_play_hub(resolver: &UrlResolver) -> String {
 }
 
 fn render_arcade_game_page(slug: &str, arcade_enabled: bool, resolver: &UrlResolver) -> String {
+    let mut switcher = String::from("<nav class=\"arcade-switcher\" aria-label=\"Switch arcade game\">");
+    for &(s, _gid, lbl, _desc) in ARCADE_TITLES {
+        let cur = if s == slug {
+            " aria-current=\"page\""
+        } else {
+            ""
+        };
+        switcher.push_str(&format!(
+            "<a href=\"{}\"{cur}>{lbl}</a>",
+            html_escape(&resolver.href(&format!("/play/{s}/")))
+        ));
+    }
+    switcher.push_str("</nav>\n");
     let (title, lead, veil, start_note, start_btn, p0, p1, p2, rule_def, drill_head, cards) =
         match slug {
             "tile" => (
@@ -737,6 +750,7 @@ fn render_arcade_game_page(slug: &str, arcade_enabled: bool, resolver: &UrlResol
 <span>SCORE <strong id=\"arcade-score\">0</strong></span>\n\
 <span>FOCUS <strong id=\"arcade-focus\">50</strong>%</span>\n\
 <span>STREAK <strong id=\"arcade-streak\">0</strong></span>\n\
+<span>MULT <strong id=\"arcade-mult\">1x</strong></span>\n\
 <span>GRADE <strong id=\"arcade-grade\">D</strong></span>\n\
 </div>\n\
 <span class=\"badge-pill\">Arcade Telemetry (pn-sbc ABI v1 Schema)</span>\n\
@@ -771,6 +785,7 @@ fn render_arcade_game_page(slug: &str, arcade_enabled: bool, resolver: &UrlResol
 <strong>Active Rule:</strong> <code id=\"arcade-rule\">{rule_def}</code>\n\
 <p class=\"muted\">Controls: A/D or Arrows switch lanes &middot; F/1 Shield/Remap &middot; P/2 Pass &middot; E/3 Audit/Batch &middot; Space Focus &middot; X X-Ray &middot; Esc Dismiss.</p>\n\
 </aside>\n\
+{switcher}\
 </div>\n\
 <div class=\"arcade-classic-wrap\">\n\
 {classic}\n\

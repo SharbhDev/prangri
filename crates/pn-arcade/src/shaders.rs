@@ -81,12 +81,14 @@ void main(){
     base += gateTint * (pz * 0.16 + bar * (0.45 + 0.15 * sin(uTime * 6.0)));
     float ch = smoothstep(0.42, 0.50, abs(fract((vPos.z + abs(fract(vPos.x * 0.435 + 0.5) - 0.5) * 2.2) * 0.35 - uTime * 0.9) - 0.5)) * smoothstep(3.4, 2.8, abs(vPos.x));
     base += rimTint * ch * 0.14;
+    base += gateTint * exp(-dot(vPos.xz - gp.xz, vPos.xz - gp.xz) * 0.22) * 0.22;
   }
   vec3 F0 = mix(vec3(0.04), base, metal);
   vec3 F = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
   float ao = mix(0.68, 1.0, smoothstep(0.0, 0.45, vPos.y));
   vec3 hemi = mix(vec3(0.03, 0.08, 0.13), vec3(0.14, 0.22, 0.33), N.y * 0.5 + 0.5) * ao;
   vec3 spec = (ggx(ndh, rough) * F * ndl * 0.72) + (ggx(ndhg, max(rough, 0.12)) * F * ndlg * att * 0.85 * gateTint);
+  spec += rimTint * pow(1.0 - ndv, 4.0) * smoothstep(0.12, 0.0, vPos.y) * 0.35;
   vec3 diff = base * (1.0 - metal) * (hemi + vec3(1.0, 0.96, 0.90) * ndl * 0.88 + rimTint * ndl2 * 0.34 + gateTint * ndlg * att * 0.55);
   float rim = pow(1.0 - ndv, 3.0);
   vec3 rimCol = rimTint * rim * 0.60;
@@ -106,6 +108,7 @@ void main(){
   float shaft = smoothstep(4.5, 0.0, abs(vPos.x)) * smoothstep(12.0, 34.0, -vPos.z) * 0.22;
   vec3 fogCol = mix(vec3(0.020, 0.098, 0.145), rimTint * 0.20, smoothstep(14.0, 38.0, -vPos.z)) + rimTint * shaft;
   col = mix(col, fogCol, fog);
+  col *= 1.0 - 0.16 * smoothstep(0.55, 0.96, abs(V.x));
   fragColor = vec4(pow(aces(max(col, vec3(0.0))), vec3(0.4545)), uColor.a);
 }
 "#;

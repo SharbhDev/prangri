@@ -56,7 +56,7 @@ const tb=bf(E,tr),lb=bf(E,ln);gl.bindVertexArray(null);M[id]={{vao,tb,lb,tc:tr.l
 const pad=()=>{{
 const gp=GP();if(!gp)return;const B=gp.buttons,x=gp.axes[0];
 pd|=x<-.5?1:x>.5?2:0;
-[[7,4],[0,8],[6,16],[1,32],[2,64],[3,128]].forEach(([i,b])=>{{if(B[i]?.pressed)pd|=b;}});
+[[14,1],[15,2],[7,4],[0,8],[6,16],[1,32],[2,64],[3,128]].forEach(([i,b])=>{{if(B[i]?.pressed)pd|=b;}});
 }};
 const runCmd=(p,off,end)=>{{
 let c=off;const m=dv(),buf=ex.memory.buffer,gf=o=>m.getFloat32(o,true),gu=o=>m.getUint16(o,true),g8=o=>m.getUint8(o),f32=(a,b)=>new Float32Array(buf.slice(a,b)),E=gl.ELEMENT_ARRAY_BUFFER;
@@ -89,7 +89,7 @@ runCmd(p,p+HD+na,p+HD+na+cl2);
 const ho=g32(p+OH),hl=g32(p+OL);
 if(hl>0)try{{
 const h=JSON.parse(dec.decode(new Uint8Array(ex.memory.buffer,p+ho,hl)));sum=h.summary||"";
-tx(a("wave"),h.wave);tx(a("hp"),h.hp);tx(a("score"),h.score);tx(a("focus"),h.focus);tx(elStr,h.streak);tx(elGr,h.grade);tx(elRu,h.rule_pg||"");tx(a("status"),h.caption);
+tx(a("wave"),h.wave);tx(a("hp"),h.hp);tx(a("score"),h.score);tx(a("focus"),h.focus);tx(elStr,h.streak);tx(a("mult"),(h.mult||1)+"x");tx(elGr,h.grade);tx(elRu,h.rule_pg||"");tx(a("status"),h.caption);
 [["veil",h.veil],["preset",h.preset],["xray",h.xray],["focus",h.focus_on],["boss",h.boss_hp>0],["danger",h.hp<=30],["perfect",h.perfect],["win",h.won],["over",h.over&&!h.won]].forEach(([k,v])=>tg("arcade-"+k+"-open",v));tg("arcade-overdrive",h.overdrive);
 }}catch{{}}
 raf=rf(frame);

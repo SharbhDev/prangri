@@ -223,6 +223,33 @@
   background: var(--pn-panel, var(--pn-surface));
 }
 
+.arcade-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--pn-border);
+}
+
+.arcade-switcher a {
+  padding: 0.22rem 0.58rem;
+  border-radius: 6px;
+  border: 1px solid var(--pn-border);
+  background: var(--pn-panel, var(--pn-surface));
+  color: var(--pn-ink, var(--pn-fg));
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.arcade-switcher a:hover,
+.arcade-switcher a[aria-current="page"] {
+  border-color: #38bdf8;
+  background: #051925;
+  color: #38bdf8;
+}
+
 .arcade-classic-drill {
   margin-top: 1rem;
   padding: 1rem;

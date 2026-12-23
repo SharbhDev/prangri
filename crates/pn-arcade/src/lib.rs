@@ -191,6 +191,7 @@ mod tests {
         assert!(FS_SRC.contains("uEye.x * 3.33"));
         assert!(FS_SRC.contains("abs(vPos.z + 2.2)"));
         assert!(FS_SRC.contains("smoothstep(0.0, 0.45, vPos.y)"));
+        assert!(FS_SRC.contains("gp.xz"));
         let js = render_boot_js();
         assert!(js.contains("arcade_init"));
         assert!(js.contains("webgl2"));
@@ -210,6 +211,8 @@ mod tests {
             "touchstart",
             "\"win\"",
             "\"over\"",
+            "[14,1]",
+            "mult",
         ] {
             assert!(js.contains(needle), "missing {needle} in boot.js");
         }
@@ -447,7 +450,11 @@ mod tests {
         assert_eq!(gp.score - far_score, 150);
         assert_eq!(gp.focus - far_focus, 10);
         assert!(gp.perfect_timer > 0.0);
+        assert_eq!(gp.perfect_hits, 1);
         assert!(gp.hud_json().contains("\"perfect\":true"));
+        assert!(gp.hud_json().contains("\"perf_hits\":1"));
+        assert!(gp.hud_json().contains("\"mult\":"));
+        assert!(gp.hud_json().contains("Perfect 1"));
         let mut gp_out = Vec::new();
         gp.payloads.push(Payload {
             kind: PayloadKind::ClipboardSpoof,
