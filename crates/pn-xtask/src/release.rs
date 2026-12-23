@@ -200,13 +200,13 @@ fn create_zip(stage: &Path, out_file: &Path) -> Result<(), String> {
     if cfg!(windows) {
         let src_glob = abs_stage.join("*");
         let mut cmd = Command::new("pwsh");
-        cmd.args([
-            "-NoProfile",
-            "-Command",
-            "Compress-Archive -Path $args[0] -DestinationPath $args[1] -Force",
-        ])
-        .arg(src_glob)
-        .arg(&abs_out);
+        cmd.env("SRX_ZIP_SRC", &src_glob)
+            .env("SRX_ZIP_DST", &abs_out)
+            .args([
+                "-NoProfile",
+                "-Command",
+                "Compress-Archive -Path $env:SRX_ZIP_SRC -DestinationPath $env:SRX_ZIP_DST -Force",
+            ]);
         run_cmd(cmd, "pwsh Compress-Archive")
     } else {
         let mut cmd = Command::new("zip");
@@ -409,13 +409,13 @@ fn cmd_smoke(args: &[String]) -> Result<(), String> {
         if is_zip {
             if cfg!(windows) {
                 let mut cmd = Command::new("pwsh");
-                cmd.args([
-                    "-NoProfile",
-                    "-Command",
-                    "Expand-Archive -Path $args[0] -DestinationPath $args[1] -Force",
-                ])
-                .arg(&archive_path)
-                .arg(&extract);
+                cmd.env("SRX_ZIP_SRC", &archive_path)
+                    .env("SRX_ZIP_DST", &extract)
+                    .args([
+                        "-NoProfile",
+                        "-Command",
+                        "Expand-Archive -Path $env:SRX_ZIP_SRC -DestinationPath $env:SRX_ZIP_DST -Force",
+                    ]);
                 run_cmd(cmd, "pwsh Expand-Archive")?;
             } else {
                 let mut cmd = Command::new("unzip");
@@ -467,10 +467,10 @@ fn cmd_smoke(args: &[String]) -> Result<(), String> {
         run_cmd(
             {
                 let mut c = Command::new(bin_path("srx-sbc"));
-                c.arg("g14-check");
+                c.arg("audit-themes");
                 c
             },
-            "srx-sbc g14-check",
+            "srx-sbc audit-themes",
         )?;
         Ok(())
     })();
