@@ -714,3 +714,29 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .footer-col a:hover { color: var(--pn-ink); }
 .footer-bottom { border-top: 1px solid var(--pn-border); padding: 1rem 0; font-size: 0.8rem; color: var(--pn-muted); }
 .footer-bottom .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
+
+/* Unified Cross-Corpus Search Directory (0 B JS) */
+.search-stage { display: flex; flex-direction: column; min-width: 0; max-width: 100%; counter-reset: pn-search-matches; }
+.search-stage tbody tr { counter-increment: pn-search-matches; scroll-margin-top: 84px; }
+.search-match-bar { order: -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0.5rem 0 0.75rem; padding: 0.55rem 0.85rem; border-radius: var(--pn-r-sm); border: 1px solid var(--pn-border); background: var(--pn-panel); font-family: var(--pn-font-mono); font-size: 0.8rem; color: var(--pn-prose); }
+.search-match-val::after { content: counter(pn-search-matches); color: var(--pn-ink); font-weight: 800; }
+.az-strip { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.search-stage:has(.state-input[name="sk"]:not(#sk-all):checked) .az-strip { display: none; }
+.az-link { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 0.3rem; border-radius: var(--pn-r-sm); border: 1px solid var(--pn-border); background: var(--pn-band); color: var(--pn-prose); text-decoration: none; font-size: 0.72rem; font-weight: 700; }
+.az-link:hover { border-color: var(--pn-border-strong); color: var(--pn-accent-hi); }
+#sk-all:checked ~ .filter-bar label[for="sk-all"],
+#sk-prin:checked ~ .filter-bar label[for="sk-prin"],
+#sk-des:checked ~ .filter-bar label[for="sk-des"],
+#sk-spc:checked ~ .filter-bar label[for="sk-spc"],
+#sk-adr:checked ~ .filter-bar label[for="sk-adr"],
+#sk-dos:checked ~ .filter-bar label[for="sk-dos"],
+#sk-res:checked ~ .filter-bar label[for="sk-res"],
+#sk-oth:checked ~ .filter-bar label[for="sk-oth"] { background: var(--pn-accent); color: var(--pn-accent-ink); border-color: transparent; }
+#sk-prin:checked ~ .table-scroll tbody tr:not([data-k="prin"]),
+#sk-des:checked ~ .table-scroll tbody tr:not([data-k="des"]),
+#sk-spc:checked ~ .table-scroll tbody tr:not([data-k="spc"]),
+#sk-adr:checked ~ .table-scroll tbody tr:not([data-k="adr"]),
+#sk-dos:checked ~ .table-scroll tbody tr:not([data-k="dos"]),
+#sk-res:checked ~ .table-scroll tbody tr:not([data-k="res"]),
+#sk-oth:checked ~ .table-scroll tbody tr:not([data-k="oth"]) { display: none; }
+.docs-search-cta { margin: 0 0 0.85rem; }

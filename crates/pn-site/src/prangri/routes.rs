@@ -118,6 +118,17 @@ pub fn emit_site(
         ),
     );
     pages.insert(
+        "/docs/search/".to_owned(),
+        page_shell(
+            &ctx,
+            "/docs/search/",
+            "Search Directory",
+            "Zero-JavaScript cross-corpus directory across Prangri principles, design docs, specs, ADRs, dossiers, and research.",
+            false,
+            &render_search_directory(data, resolver),
+        ),
+    );
+    pages.insert(
         "/docs/design/".to_owned(),
         page_shell(
             &ctx,
@@ -1474,6 +1485,7 @@ fn render_docs_hub(data: &SiteData, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">{} FULL IN-SITE DOCUMENTATION &middot; {total} ACTIVE PAGES</div>\n\
 <h1>Prangri Documentation Hub</h1>\n\
 <p class=\"lead\">Every guide, principle, design doc, specification, ADR, feature ledger, brand spec, toolkit dossier, and plan item renders in-site with compiled inline SVG flowcharts, syntax highlighting, and table-of-contents navigation. Links to <code>SharbhDev/sharbh</code> and <code>SharbhDev/shulni</code> open directly on GitHub.</p>\n\
+<div class=\"btn-row docs-search-cta\"><a class=\"btn btn-primary\" href=\"{}\">Search All Corpora {}</a></div>\n\
 <div class=\"docs-filter-wrap\">\
 <input class=\"state-input\" type=\"radio\" name=\"dc\" id=\"dc-all\" checked>\
 <input class=\"state-input\" type=\"radio\" name=\"dc\" id=\"dc-principles\">\
@@ -1506,6 +1518,8 @@ fn render_docs_hub(data: &SiteData, resolver: &UrlResolver) -> String {
 {archived_html}",
         html_escape(&resolver.href("/")),
         icon("book-open"),
+        html_escape(&resolver.href("/docs/search/")),
+        icon("arrow-right"),
         data.principle_docs.len(),
         active_design.len(),
         data.spec_docs.len(),
@@ -1518,6 +1532,209 @@ fn render_docs_hub(data: &SiteData, resolver: &UrlResolver) -> String {
         data.plan_docs.len(),
         data.guide_docs.len(),
     )
+}
+
+fn truncate_chars(raw: &str, max: usize) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() > max {
+        let mut out: String = trimmed.chars().take(max).collect();
+        out.push_str("...");
+        out
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+struct SearchEntry {
+    kind_code: &'static str,
+    kind_label: &'static str,
+    pill_class: &'static str,
+    title: String,
+    meta: String,
+    href: String,
+}
+
+fn render_search_directory(data: &SiteData, resolver: &UrlResolver) -> String {
+    let other_count = data.feature_docs.len()
+        + data.brand_docs.len()
+        + data.learn_docs.len()
+        + data.plan_docs.len()
+        + data.guide_docs.len();
+    let mut entries = Vec::with_capacity(
+        data.principle_docs.len()
+            + data.design_docs.len()
+            + data.spec_docs.len()
+            + data.adr_docs.len()
+            + data.dossier_docs.len()
+            + data.research_docs.len()
+            + other_count,
+    );
+
+    let groups: &[(&str, &str, &str, &str, &[DocPage])] = &[
+        (
+            "prin",
+            "Principle",
+            "status-pill--accent",
+            "/docs/principles",
+            &data.principle_docs,
+        ),
+        (
+            "des",
+            "Design",
+            "status-pill--info",
+            "/docs/design",
+            &data.design_docs,
+        ),
+        (
+            "spc",
+            "Spec",
+            "status-pill--ok",
+            "/docs/specs",
+            &data.spec_docs,
+        ),
+        (
+            "adr",
+            "ADR",
+            "status-pill--info",
+            "/docs/adr",
+            &data.adr_docs,
+        ),
+        (
+            "dos",
+            "Dossier",
+            "status-pill--accent",
+            "/docs/dossiers",
+            &data.dossier_docs,
+        ),
+        (
+            "res",
+            "Research",
+            "status-pill--info",
+            "/docs/research",
+            &data.research_docs,
+        ),
+        (
+            "oth",
+            "Feature",
+            "status-pill--ok",
+            "/docs/features",
+            &data.feature_docs,
+        ),
+        (
+            "oth",
+            "Brand",
+            "status-pill--info",
+            "/docs/brand",
+            &data.brand_docs,
+        ),
+        (
+            "oth",
+            "Learn",
+            "status-pill--info",
+            "/docs/learn",
+            &data.learn_docs,
+        ),
+        (
+            "oth",
+            "Plan",
+            "status-pill--warn",
+            "/docs/plan",
+            &data.plan_docs,
+        ),
+        (
+            "oth",
+            "Guide",
+            "status-pill--info",
+            "/docs/guides",
+            &data.guide_docs,
+        ),
+    ];
+
+    for (code, label, pill_class, prefix, docs) in groups {
+        for d in *docs {
+            entries.push(SearchEntry {
+                kind_code: code,
+                kind_label: label,
+                pill_class,
+                title: d.title.clone(),
+                meta: truncate_chars(&d.summary, 64),
+                href: resolver.href(&format!("{prefix}/{}/", d.slug)),
+            });
+        }
+    }
+
+    entries.sort_by(|a, b| {
+        a.title
+            .to_ascii_lowercase()
+            .cmp(&b.title.to_ascii_lowercase())
+            .then_with(|| a.kind_code.cmp(b.kind_code))
+            .then_with(|| a.href.cmp(&b.href))
+    });
+
+    let total = entries.len();
+    let mut s = format!(
+        "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Docs</a> / Search</p>\n\
+<h1>Prangri Corpus Search Directory ({total} Items)</h1>\n\
+<p class=\"lead\">Filter across principles, design docs, specs, ADRs, toolkit dossiers, research, and guides with pure CSS and zero JavaScript. Use browser find (Ctrl+F or Cmd+F) for instant text search.</p>\n\
+<div class=\"search-stage\">\n",
+        html_escape(&resolver.href("/")),
+        html_escape(&resolver.href("/docs/"))
+    );
+
+    let filters: [(&str, &str, usize); 8] = [
+        ("all", "All", total),
+        ("prin", "Principles", data.principle_docs.len()),
+        ("des", "Design", data.design_docs.len()),
+        ("spc", "Specs", data.spec_docs.len()),
+        ("adr", "ADRs", data.adr_docs.len()),
+        ("dos", "Dossiers", data.dossier_docs.len()),
+        ("res", "Research", data.research_docs.len()),
+        ("oth", "More", other_count),
+    ];
+    for (idx, (code, _, _)) in filters.iter().enumerate() {
+        let checked = if idx == 0 { " checked" } else { "" };
+        s.push_str(&format!(
+            "<input class=\"state-input\" type=\"radio\" name=\"sk\" id=\"sk-{code}\"{checked}>"
+        ));
+    }
+    s.push_str("<div class=\"filter-bar\">");
+    for (code, label, count) in filters {
+        s.push_str(&format!(
+            "<label class=\"filter-pill\" for=\"sk-{code}\">{label} ({count})</label>"
+        ));
+    }
+    s.push_str("</div>\n<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Kind</th><th>Title</th><th>Summary</th></tr></thead><tbody>\n");
+
+    let mut seen_letters = std::collections::BTreeSet::new();
+    for e in &entries {
+        let row_id = e
+            .title
+            .chars()
+            .find(|c| c.is_ascii_alphabetic())
+            .map(|c| c.to_ascii_lowercase())
+            .filter(|c| seen_letters.insert(*c))
+            .map(|c| format!(" id=\"letter-{c}\""))
+            .unwrap_or_default();
+        s.push_str(&format!(
+            "<tr{row_id} data-k=\"{}\"><td><span class=\"status-pill {}\">{}</span></td><td><a href=\"{}\">{}</a></td><td>{}</td></tr>\n",
+            e.kind_code,
+            e.pill_class,
+            e.kind_label,
+            html_escape(&e.href),
+            html_escape(&e.title),
+            html_escape(&e.meta)
+        ));
+    }
+    s.push_str("</tbody></table></div>\n");
+    s.push_str("<div class=\"search-match-bar\"><span>Showing <span class=\"search-match-val\"></span> items &middot; Press Ctrl+F or Cmd+F to filter</span><nav class=\"az-strip\" aria-label=\"Jump by letter\">");
+    for ch in seen_letters {
+        s.push_str(&format!(
+            "<a class=\"az-link\" href=\"#letter-{ch}\">{}</a>",
+            ch.to_ascii_uppercase()
+        ));
+    }
+    s.push_str("</nav></div>\n</div>\n");
+    s
 }
 
 fn render_doc_index(title: &str, base: &str, docs: &[DocPage], resolver: &UrlResolver) -> String {

@@ -527,3 +527,49 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
     let _ = fs::remove_dir_all(&gh_out);
     Ok(())
 }
+
+#[test]
+fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Error>> {
+    let repo = repo_root();
+    let out = temp_out("search-dir");
+    build_site(&BuildOptions {
+        repo,
+        out: out.clone(),
+        origin: "https://prangri.dev".to_owned(),
+        base_path: "/".to_owned(),
+        arcade_dir: None,
+        target: SiteTarget::Website,
+    })?;
+
+    let docs = fs::read_to_string(out.join("docs/index.html"))?;
+    let search = fs::read_to_string(out.join("docs/search/index.html"))?;
+    assert!(docs.contains("/docs/search/"));
+    for radio in [
+        "id=\"sk-all\"",
+        "id=\"sk-prin\"",
+        "id=\"sk-des\"",
+        "id=\"sk-spc\"",
+        "id=\"sk-adr\"",
+        "id=\"sk-dos\"",
+        "id=\"sk-res\"",
+        "id=\"sk-oth\"",
+    ] {
+        assert!(search.contains(radio), "missing radio {radio}");
+    }
+    for kind in [
+        "data-k=\"prin\"",
+        "data-k=\"des\"",
+        "data-k=\"spc\"",
+        "data-k=\"adr\"",
+        "data-k=\"dos\"",
+        "data-k=\"res\"",
+    ] {
+        assert!(search.contains(kind), "missing corpus rows {kind}");
+    }
+    assert!(search.contains("search-match-val"));
+    assert!(search.contains("az-strip"));
+    assert!(!search.to_ascii_lowercase().contains("<script"));
+
+    let _ = fs::remove_dir_all(&out);
+    Ok(())
+}
