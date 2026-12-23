@@ -1,0 +1,46 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "pn-graduation"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "Apache-2.0"
+repository = "https://github.com/SharbhDev/prangri"
+authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+description = "Zero-dependency TV 72h soak and W1-W5 graduation benchmark harness."
+publish = false
+
+[lib]
+name = "pn_graduation"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pn-tv-soak"
+path = "src/bin/pn_tv_soak.rs"
+
+[[bin]]
+name = "pn-w1-w5-bench"
+path = "src/bin/pn_w1_w5_bench.rs"
+
+[dependencies]
+pn-core = { path = "../../crates/pn-core", version = "0.0.1" }
+pn-layout = { path = "../../crates/pn-layout", version = "0.0.1" }
+pn-platform = { path = "../../crates/pn-platform", version = "0.0.1" }
+pn-render = { path = "../../crates/pn-render", version = "0.0.1" }
+pn-sbc = { path = "../../crates/pn-sbc", version = "0.0.1" }
+pn-seam = { path = "../../crates/pn-seam", version = "0.0.1" }
+pn-shell = { path = "../../crates/pn-shell", version = "0.0.1" }
+pn-web = { path = "../../crates/pn-web", version = "0.0.1" }
+pn-widgets = { path = "../../crates/pn-widgets", version = "0.0.1" }
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"
