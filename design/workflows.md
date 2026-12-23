@@ -52,8 +52,8 @@ Instead of duplicating Sharbh's seven-tool `xtask` suite, Prangri folds reposito
 | `sbc-parity` | `ubuntu-latest`, `macos-latest` | Enforces `<= 300 LOC` `probes/sbc/main.c`, clones **SHA-pinned** `SharbhDev/shulni` with target cache, verifies byte-exact `sbc.h` (`G16`), and runs UBSan harness. |
 | `rust-workspace` | `ubuntu-latest`, `macos-latest` | Runs `fmt`, `clippy -D warnings`, debug/release tests, `srx-sbc workloads --json`, and the `20`-gate `srx-gui gates --json` suite. |
 | `supply-chain` | `ubuntu-latest` | Runs `cargo-deny check` on workspace `deny.toml`. |
-| `site-check` | `ubuntu-latest` | Runs `fmt`, `clippy`, release tests, `pn-site check --repo .`, `cargo-deny` on `pn-site`, and uploads `prangri-website`. |
-| `website-deploy` | `ubuntu-latest` | Depends on **all four** check jobs; deploys to Cloudflare Pages (`prangri-web`) and smoke-tests live routes, CSP headers, and `git_sha`. |
+| `site-check` | `ubuntu-latest` | Runs `fmt`, `clippy`, release tests, `pn-site check --repo .`, and `cargo-deny` on `pn-site`. |
+| `website` (`website.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys `prangri-web` and verifies live routes, CSP headers, and `git_sha`. |
 
 ---
 

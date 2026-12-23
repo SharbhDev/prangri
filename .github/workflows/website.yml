@@ -1,0 +1,205 @@
+name: website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "README.md"
+      - "VERSION"
+      - "CHANGELOG.md"
+      - "Cargo.toml"
+      - "design/**"
+      - "specs/**"
+      - "adr/**"
+      - "principles/**"
+      - "dossiers/**"
+      - "research/**"
+      - "plan/**"
+      - "brand/**"
+      - "learn/**"
+      - "probes/**"
+      - "wave2/**"
+      - "wave3/**"
+      - "crates/pn-site/**"
+      - "crates/pn-arcade/**"
+      - "crates/pn-arcade-sys/**"
+      - ".github/workflows/website.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            crates/pn-site
+            crates/pn-arcade
+            crates/pn-arcade-sys
+
+      - name: Run pn-site release tests
+        run: cargo test --release --manifest-path crates/pn-site/Cargo.toml
+
+      - name: Build pn-arcade WASM and boot.js
+        run: |
+          mkdir -p target/arcade
+          cargo build --manifest-path crates/pn-arcade-sys/Cargo.toml --target wasm32-unknown-unknown --release
+          cp crates/pn-arcade-sys/target/wasm32-unknown-unknown/release/pn_arcade_sys.wasm target/arcade/pn_arcade.wasm
+          cargo run --release --manifest-path crates/pn-arcade/Cargo.toml --bin pn-arcade-boot -- --out target/arcade/boot.js
+
+      - name: Build Prangri website artifact (prangri.dev)
+        env:
+          PN_GIT_SHA: ${{ github.sha }}
+        run: |
+          cargo run --release --manifest-path crates/pn-site/Cargo.toml -- build \
+            --repo . \
+            --out dist/website \
+            --origin https://prangri.dev \
+            --base-path / \
+            --arcade-dir target/arcade
+          test -f dist/website/_headers
+          test -f dist/website/_redirects
+          test -f dist/website/build-manifest.json
+          test -f dist/website/assets/arcade/pn_arcade.wasm
+          test -f dist/website/assets/arcade/boot.js
+
+      - name: Upload website artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: prangri-website
+          path: dist/website
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload pn-site deployer binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pn-site-bin
+          path: crates/pn-site/target/release/pn-site
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: website
+      url: https://prangri.dev/
+    permissions:
+      contents: read
+    steps:
+      - name: Download website artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: prangri-website
+          path: dist/website
+
+      - name: Download pn-site deployer binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pn-site-bin
+          path: .
+
+      - name: Verify emitted edge config files
+        run: |
+          test -f dist/website/_headers
+          test -f dist/website/_redirects
+          test -f dist/website/build-manifest.json
+
+      - name: Require Cloudflare credentials on main
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not configured in SharbhDev org secrets."
+            exit 1
+          fi
+
+      - name: Deploy to Cloudflare Pages (prangri-web, zero-Node pure Rust)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          chmod +x ./pn-site
+          ./pn-site deploy \
+            --dir dist/website \
+            --project prangri-web \
+            --branch main \
+            --commit-hash "${GITHUB_SHA}"
+
+      - name: Verify live prangri.dev git_sha, routes, and CSP headers
+        run: |
+          set -euo pipefail
+          base="https://prangri.dev"
+          matched=false
+          for attempt in $(seq 1 18); do
+            manifest=$(curl -fsSL -H "Cache-Control: no-cache" --retry 5 --retry-delay 2 --retry-all-errors "${base}/build-manifest.json?t=${GITHUB_SHA}-${attempt}")
+            if echo "$manifest" | grep -q "\"git_sha\": \"${GITHUB_SHA}\""; then
+              echo "Verified git_sha=${GITHUB_SHA} on attempt ${attempt}"
+              matched=true
+              break
+            fi
+            echo "Attempt ${attempt}: waiting for Cloudflare edge propagation..."
+            sleep 5
+          done
+          if [ "$matched" != "true" ]; then
+            echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
+            exit 1
+          fi
+          for path in "/" "/proofs/" "/crates/" "/docs/" "/docs/search/" "/docs/principles/" "/docs/plan/" "/docs/dossiers/" "/docs/research/" "/docs/learn/" "/brand/" "/glossary/" "/play/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/assets/arcade/boot.js" "/assets/arcade/pn_arcade.wasm" "/llms.txt" "/llms-full.txt" "/rss.xml"; do
+            code="000"
+            for route_try in 1 2 3 4 5 6; do
+              code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}${path}")
+              echo "${base}${path} -> HTTP ${code} (attempt ${route_try})"
+              if [ "$code" -eq 200 ]; then
+                break
+              fi
+              sleep 5
+            done
+            test "$code" -eq 200
+          done
+          headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
+          echo "$headers" | grep -iq "content-security-policy:.*script-src 'none'"
+          echo "$headers" | grep -iq "frame-ancestors 'none'"
+          echo "$headers" | grep -iq "x-frame-options: DENY"
+          for apath in "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/"; do
+            arcade_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${apath}")
+            echo "$arcade_headers" | grep -iq "wasm-unsafe-eval"
+          done
+          for check_path in "/" "/docs/design/renderer/"; do
+            html=$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "${base}${check_path}")
+            if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js|cloudflareinsights\.com|rocket-loader'; then
+              echo "ERROR: Cloudflare script injection detected on ${check_path}"
+              exit 1
+            fi
+          done
+          for alias in "https://www.prangri.dev" "https://prangri.com" "https://www.prangri.com" "https://prangri.sharbh.dev"; do
+            resp=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${alias}/")
+            status=$(echo "$resp" | awk 'toupper($1) ~ /^HTTP\// {code=$2} END {print code}')
+            loc=$(echo "$resp" | awk 'tolower($1) == "location:" {print $2}' | tr -d '\r')
+            echo "${alias}/ -> HTTP ${status} Location: ${loc}"
+            test "$status" -eq 301
+            test "$loc" = "https://prangri.dev/"
+          done
