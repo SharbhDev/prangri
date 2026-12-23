@@ -1205,11 +1205,37 @@ impl CapsuleGame {
                 [0.9, 0.2, 0.18, 0.0],
             );
         }
+        let lock_idx = self
+            .payloads
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.active && p.lane == self.player_lane && p.z > INTERCEPT_Z - 14.0)
+            .max_by(|(_, a), (_, b)| a.z.total_cmp(&b.z))
+            .map(|(i, _)| i);
+        let lock_perfect = lock_idx
+            .is_some_and(|i| (INTERCEPT_Z - 2.2..=INTERCEPT_Z + 0.6).contains(&self.payloads[i].z));
+        let mut lane_warn = [0.0f32; 3];
+        for p in &self.payloads {
+            if p.active && p.kind.miss_damage() > 0 && p.z > -8.5 {
+                let li = usize::from(p.lane.min(2));
+                lane_warn[li] = lane_warn[li].max(((p.z + 8.5) / 6.3).clamp(0.0, 1.0));
+            }
+        }
         for (i, &lx) in LANE_X.iter().enumerate() {
             let sel = i == usize::from(self.player_lane.min(2));
             let flash = self.shield_flash[i];
-            let col = if sel {
+            let warn = lane_warn[i];
+            let w_pulse = if self.reduced_motion {
+                warn * 0.4
+            } else {
+                warn * (0.45 + 0.45 * (self.time_s * 12.0).sin().abs())
+            };
+            let col = if sel && lock_perfect {
+                [1.0, 0.88, 0.25, 1.0]
+            } else if sel {
                 spec.shield_rgba
+            } else if warn > 0.25 {
+                [0.96, 0.28, 0.22, 1.0]
             } else {
                 [0.14, 0.28, 0.38, 1.0]
             };
@@ -1218,7 +1244,7 @@ impl CapsuleGame {
                 MeshId::ShieldWall,
                 Mat4::translation(lx, 0.0, INTERCEPT_Z + z_off).combine(Mat4::scale(
                     1.0,
-                    if sel { 1.0 } else { 0.28 },
+                    if sel { 1.0 } else { 0.28 + warn * 0.42 },
                     1.0,
                 )),
                 col,
@@ -1226,11 +1252,17 @@ impl CapsuleGame {
                     0.8,
                     0.25,
                     if sel {
-                        if overdrive { 0.58 } else { 0.38 }
+                        if lock_perfect {
+                            0.85
+                        } else if overdrive {
+                            0.58
+                        } else {
+                            0.38
+                        }
                     } else {
-                        0.06
+                        0.06 + w_pulse * 0.60
                     },
-                    flash,
+                    flash.max(w_pulse),
                 ],
             );
             if sel {
@@ -1261,13 +1293,6 @@ impl CapsuleGame {
                 [0.9, 0.12, 0.95, 1.0],
             );
         }
-        let lock_idx = self
-            .payloads
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.active && p.lane == self.player_lane && p.z > INTERCEPT_Z - 14.0)
-            .max_by(|(_, a), (_, b)| a.z.total_cmp(&b.z))
-            .map(|(i, _)| i);
         for (idx, p) in self.payloads.iter().enumerate() {
             if !p.active {
                 continue;
@@ -1279,8 +1304,13 @@ impl CapsuleGame {
                 (self.time_s * 2.4 + p.z * 0.28).sin() * spec.drift_amp
             };
             let bob = (self.time_s * 3.0 + p.z * 0.2).sin() * 0.14;
-            let rot = Mat4::rotate_y(self.time_s * 1.6 + p.z * 0.15)
-                .combine(Mat4::rotate_x(self.time_s * 0.6));
+            let rot = match p.kind.mesh() {
+                MeshId::SpikedOctahedron => Mat4::rotate_y(self.time_s * 3.4 + p.z * 0.2)
+                    .combine(Mat4::rotate_x((self.time_s * 2.2).sin() * 0.35)),
+                MeshId::DoubleTorus => Mat4::rotate_y(self.time_s * 1.9 + p.z * 0.15)
+                    .combine(Mat4::rotate_x(self.time_s * 2.3)),
+                _ => Mat4::rotate_y(self.time_s * 0.85 + p.z * 0.12).combine(Mat4::rotate_x(0.18)),
+            };
             let col = p.kind.color(self.cvd_safe, self.high_contrast);
             let sc = if p.boss_hp > 0 { 1.65 } else { 1.0 };
             let pos = Mat4::translation(x + weave, 0.95 + bob, p.z);

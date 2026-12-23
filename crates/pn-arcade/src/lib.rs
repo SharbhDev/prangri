@@ -192,6 +192,7 @@ mod tests {
         assert!(FS_SRC.contains("abs(vPos.z + 2.2)"));
         assert!(FS_SRC.contains("smoothstep(0.0, 0.45, vPos.y)"));
         assert!(FS_SRC.contains("gp.xz"));
+        assert!(FS_SRC.contains("irid"));
         let js = render_boot_js();
         assert!(js.contains("arcade_init"));
         assert!(js.contains("webgl2"));
@@ -517,5 +518,20 @@ mod tests {
         assert!(b.victory && b.game_over);
         assert!(b.hud_json().contains("\"won\":true"));
         assert!(b.hud_json().contains("\"over\":true"));
+        b.payloads.clear();
+        for (lane, z) in [(0u8, -4.0f32), (1, -2.2), (2, -4.0)] {
+            b.payloads.push(Payload {
+                kind: PayloadKind::ClipboardSpoof,
+                lane,
+                z,
+                speed: 3.4,
+                mutated: false,
+                active: true,
+                boss_hp: 0,
+            });
+        }
+        b.player_lane = 1;
+        out.clear();
+        assert!(b.emit_draw_commands(&mut out, 16.0 / 9.0) > 0);
     }
 }
