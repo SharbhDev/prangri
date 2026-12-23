@@ -601,3 +601,37 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
     let _ = fs::remove_dir_all(&out);
     Ok(())
 }
+
+#[test]
+fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn Error>> {
+    let repo = repo_root();
+    let out = temp_out("morph-popover");
+    build_site(&BuildOptions {
+        repo,
+        out: out.clone(),
+        origin: "https://prangri.dev".to_owned(),
+        base_path: "/".to_owned(),
+        arcade_dir: None,
+        target: SiteTarget::Website,
+    })?;
+
+    let index = fs::read_to_string(out.join("index.html"))?;
+    assert!(index.contains("name=\"pn-morph\""));
+    assert!(index.contains("id=\"morph-popover\""));
+    assert!(index.contains("popovertarget=\"morph-popover\""));
+    assert!(index.contains("morph-thumb"));
+    for radio in [
+        "id=\"morph-auto\"",
+        "id=\"morph-f0\"",
+        "id=\"morph-f1\"",
+        "id=\"morph-f2\"",
+        "id=\"morph-f3\"",
+        "id=\"morph-f4\"",
+    ] {
+        assert!(index.contains(radio), "missing morph radio {radio}");
+    }
+    assert!(!index.to_ascii_lowercase().contains("<script"));
+
+    let _ = fs::remove_dir_all(&out);
+    Ok(())
+}

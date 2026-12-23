@@ -1006,12 +1006,19 @@ fn page_shell(
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-light\">\
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked>\
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-dark\">\
-<input class=\"state-input\" type=\"checkbox\" id=\"cvd-safe\">\n\
+<input class=\"state-input\" type=\"checkbox\" id=\"cvd-safe\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\" checked>\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f1\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\n\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand-link\" href=\"{}\"><img src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\n\
+<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" aria-label=\"Morph fidelity level\"><span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span>FX</span><span class=\"morph-trigger-val\" aria-hidden=\"true\"></span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"theme-light\" title=\"Light mode\">{}<span class=\"sr-only\">Light</span></label>\
 <label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow OS color mode\">{}<span class=\"sr-only\">Auto</span></label>\
@@ -1022,6 +1029,26 @@ fn page_shell(
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
 {mobile_nav}\
+<div id=\"morph-popover\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\
+<div class=\"pop-head\"><strong>Morph Fidelity</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\
+<div class=\"morph-slider\" role=\"radiogroup\" aria-label=\"Morph fidelity level\">\
+<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\
+<label class=\"morph-opt\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\
+<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Terminal\">F0</label>\
+<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Embedded\">F1</label>\
+<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\
+<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\
+<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Full\">F4</label>\
+</div>\
+<p class=\"morph-caption\">\
+<span class=\"morph-cap morph-cap--auto\">Auto follows system motion, contrast, and display capabilities.</span>\
+<span class=\"morph-cap morph-cap--f0\">F0 Terminal removes blur, shadows, and orbital motion.</span>\
+<span class=\"morph-cap morph-cap--f1\">F1 Embedded keeps static flat panels for low-power devices.</span>\
+<span class=\"morph-cap morph-cap--f2\">F2 Flat disables shadows and glass blur for sharp contrast.</span>\
+<span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\
+<span class=\"morph-cap morph-cap--f4\">F4 Full enables glass blur, shadows, and orbital border glow.</span>\
+</p>\
+</div>\n\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
 </div></main>\n\
