@@ -28,7 +28,7 @@ Write all Prangri documentation, specifications, ADRs, skills, CLI help text, an
 | :--- | :--- | :--- |
 | Standard doc header check across canon | Live (in `pn-site check`) | `crates/pn-site/src/core/verify.rs` |
 | Unique `<title>` and banned-token checks | Live | `pn-site check --repo .` |
-| Plain-English glossary route | Live | `https://prangri.sharbh.dev/glossary/` |
+| Plain-English glossary route | Live | `https://prangri.dev/glossary/` |
 
 ## 4. Refused Anti-Patterns
 

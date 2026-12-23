@@ -76,7 +76,7 @@ flowchart TD
 | **`P-05` vs. `P-06`** | Hide `.sn` vs. Rust module ownership behind `StranglerSeam`; retire Rust logic once parity passes. | Short overlap window during dual-run parity tests. |
 | **`P-07` vs. `P-09`** | Coalesce streaming `AccessKit` updates to `10–15 Hz` while keeping interactive input flushes at `0 ms`. | Minor screen-reader lag during `100,000`-line build floods. |
 | **`P-08` vs. `P-01`** | Keep `pn-web` zero-`wgpu` (static WGSL + `Canvas2D` + DOM); exclude `Stylo` (`MPL-2.0`) and `WebKitGTK` (`LGPL`). | Custom minimal layout and DOM bridge code. |
-| **`P-10` vs. `P-04`** | Pair every internal gate ID (`G13`, `W2`, `VER-SURF-67`) with a plain-English capability label in public UI. | Slightly wider table headers on `prangri.sharbh.dev`. |
+| **`P-10` vs. `P-04`** | Pair every internal gate ID (`G13`, `W2`, `VER-SURF-67`) with a plain-English capability label in public UI. | Slightly wider table headers on `prangri.dev`. |
 
 ---
 

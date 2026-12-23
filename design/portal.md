@@ -5,11 +5,11 @@
 * **Status:** Approved
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-21
-* **Scope:** `crates/pn-site`, Cloudflare Pages (`prangri-web`), and `https://prangri.sharbh.dev`
+* **Scope:** `crates/pn-site`, Cloudflare Pages (`prangri-web`), and `https://prangri.dev`
 
 ## Overview
 
-**Prangri (`pn`)** operates a dedicated static website at `https://prangri.sharbh.dev`. All site generator code, stylesheets, tests, and deployment workflows stay inside `SharbhDev/prangri`.
+**Prangri (`pn`)** operates a dedicated static website at `https://prangri.dev`. All site generator code, stylesheets, tests, and deployment workflows stay inside `SharbhDev/prangri`.
 
 The site serves engineers who evaluate Prangri across all six screens (`512 MiB` SBCs, mobile, tablet, `120 Hz` desktops, thin Web `<= 2.0 MiB` gzip, and `10-foot` TV). Per [ADR-0003](../adr/0003-shulni-exclusive.md) and [ADR-0004](../adr/0004-shulni-evolution.md), pure Prangri UI logic compiles from Shulni (`.sn`) under `Apache-2.0` behind flat-slab C11 ABI seams (`pn-ffi`), while thin OS, GPU, IME, and ARIA leaves stay native. On each build, `crates/pn-site` runs the pure-CPU differential oracle crates (`pn-sbc`, `pn-diff`, `pn-render`, and `pn-shell`). It emits deterministic PNG framebuffer proofs, quantized palette audits (`RGB565` and indexed `C8`), color-vision deficiency (`CVD`) checks, pixeldiff heatmaps, and live 20-gate verdicts. Documentation and proof pages enforce `0 B JS`, `0 B WASM`, and `script-src 'none'`; only the six `/play/<game>/` routes receive scoped WebGL2 WASM CSP headers when `--arcade-dir` is enabled.
 
@@ -58,7 +58,7 @@ Edge and machine outputs include `_headers`, `_redirects`, `sitemap.xml`, `robot
 
 ## Non-Goals
 
-* No client JavaScript, `wasm32` bundles, or external fonts outside the six opt-in `/play/<game>/` WebGL2 arcade routes on `prangri.sharbh.dev`.
+* No client JavaScript, `wasm32` bundles, or external fonts outside the six opt-in `/play/<game>/` WebGL2 arcade routes on `prangri.dev`.
 * No live GPU initialization or hardware timing runs during CI site builds.
 * No cross-repo `../../` Cargo dependencies or clones of `SharbhDev/sharbh`.
 * No checked-in generated proof PNGs in Git.
@@ -66,9 +66,8 @@ Edge and machine outputs include `_headers`, `_redirects`, `sitemap.xml`, `robot
 
 ## Domain Migration Plan
 
-When Prangri moves from `prangri.sharbh.dev` to an independent apex domain:
+Prangri migrated from `prangri.sharbh.dev` to its independent apex domain `https://prangri.dev`:
 
-1. Attach the new domain to Cloudflare Pages project `prangri-web` and verify TLS.
-2. Update `--origin` in `.github/workflows/ci.yml`, deploy, and verify canonical URLs.
-3. Add a Cloudflare Single Redirect Rule on `sharbh.dev` from `prangri.sharbh.dev` with HTTP `302` for 24 hours, then change to `301`.
-4. Omit `includeSubDomains` and `preload` from `Strict-Transport-Security` on `prangri.sharbh.dev`.
+1. Both `prangri.dev` and `www.prangri.dev` resolve through Cloudflare Pages (`prangri-web`).
+2. Cloudflare Dynamic Redirect Rules send permanent `301` redirects (path and query preserved) from `www.prangri.dev` and `prangri.sharbh.dev` to `https://prangri.dev`.
+3. `Strict-Transport-Security` omits `includeSubDomains` and `preload` during transition.

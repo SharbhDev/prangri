@@ -45,5 +45,5 @@ anti_features:
   - { id: PN-AF-006, title: "Unscoped unsafe blocks in pure logic crates" }
   - { id: PN-AF-007, title: "Periodic 60 Hz or 120 Hz timers when UI is dormant" }
   - { id: PN-AF-008, title: "Permanent dual Rust and .sn module implementations" }
-  - { id: PN-AF-009, title: "Client-side .js or .mjs scripts on prangri.sharbh.dev" }
+  - { id: PN-AF-009, title: "Client-side .js or .mjs scripts on prangri.dev" }
   - { id: PN-AF-010, title: "Publishing Target budgets as Measured benchmarks" }

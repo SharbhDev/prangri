@@ -11,14 +11,14 @@
 
 ## Overview
 
-`pn-arcade` adds a zero-JS arcade hub at `prangri.sharbh.dev/play/` and six procedural 3D WebGL2 games (`capsule`, `tile`, `contrast`, `seam`, `text`, `input`). A declarative `TitleSpec` table drives each title through one `boot.js` (`data-game-id="1|2|3|4|5|6"`). Each run lasts 2 to 4 minutes inside pure-Rust WebAssembly crates (`crates/pn-arcade` and `crates/pn-arcade-sys`). Both crates stay outside the 9-crate runtime workspace alongside `crates/pn-site` and hold zero cross-repository dependencies on `sharbh`.
+`pn-arcade` adds a zero-JS arcade hub at `prangri.dev/play/` and six procedural 3D WebGL2 games (`capsule`, `tile`, `contrast`, `seam`, `text`, `input`). A declarative `TitleSpec` table drives each title through one `boot.js` (`data-game-id="1|2|3|4|5|6"`). Each run lasts 2 to 4 minutes inside pure-Rust WebAssembly crates (`crates/pn-arcade` and `crates/pn-arcade-sys`). Both crates stay outside the 9-crate runtime workspace alongside `crates/pn-site` and hold zero cross-repository dependencies on `sharbh`.
 
 The arcade targets two outcomes:
 
 1. **Tactile GUI security pedagogy:** Teach clipboard quarantine, `INV-GUI-08` occlusion, `G13` CVD contrast, `StranglerSeam` failover, glyph atlas safety, and keyboard focus traps.
 2. **Organic developer growth:** Turn Rust UI engineers and systems builders into visitors and contributors of [SharbhDev/prangri](https://github.com/SharbhDev/prangri), [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh), and [SharbhDev/shulni](https://github.com/SharbhDev/shulni).
 
-JavaScript and WebAssembly ship only on `prangri.sharbh.dev/play/{capsule,tile,contrast,seam,text,input}/` when `--arcade-dir` is active. The `/play/` hub and every other route on `prangri.sharbh.dev` stay permanently at `0 B` JS and `0 B` WASM with `script-src 'none'`. Together with `srx-arcade` and `sn-arcade`, the Sharbh Trinity ships 18 games total.
+JavaScript and WebAssembly ship only on `prangri.dev/play/{capsule,tile,contrast,seam,text,input}/` when `--arcade-dir` is active. The `/play/` hub and every other route on `prangri.dev` stay permanently at `0 B` JS and `0 B` WASM with `script-src 'none'`. Together with `srx-arcade` and `sn-arcade`, the Sharbh Trinity ships 18 games total.
 
 M3 to M9 add these visual and gameplay upgrades:
 
@@ -78,11 +78,11 @@ Note: SLOC counts non-blank, non-comment Rust lines outside `#[cfg(test)]` modul
 * External 3D models, texture files, recorded audio, or font files (`.ttf`, `.woff2`).
 * WebGPU/WGSL backend, Canvas2D fallback renderer, bloom, GPU bitmap HUD, PCM/reverb/HRTF audio, `COOP`/`COEP`, or `SharedArrayBuffer` in M1 and M2.
 * Cookies, Web Storage, `ServiceWorker`, accounts, analytics trackers, or backend leaderboards.
-* Weakening `script-src 'none'` on any route outside `prangri.sharbh.dev/play/capsule/`.
+* Weakening `script-src 'none'` on any route outside `prangri.dev/play/capsule/`.
 
 ---
 
-## Title 1: `CAPSULE: OCCLUDE` (`prangri.sharbh.dev/play/capsule/`)
+## Title 1: `CAPSULE: OCCLUDE` (`prangri.dev/play/capsule/`)
 
 `CAPSULE: OCCLUDE` runs on 3 lanes inside an Indranila sapphire viewport derived from `brand/themes/prangri.toml` (`#051925` canvas, `#ED9C0A` accent, `#ED537C` fail, `#38BDF8` info, `#4ADE80` pass, `#FDE68A` focus ring, CVD-safe `#38BDF8`/`#FDE68A`/`#F87171`/`#C4B5FD`). Players defend a sealed `SafetyCapsuleCard` with `100` Integrity HP and a `0` to `100` Focus meter (`2.5 s` slow-motion at `0.35x` speed, `+25` per correct action).
 
@@ -109,7 +109,7 @@ Note: SLOC counts non-blank, non-comment Rust lines outside `#[cfg(test)]` modul
 * **Formula:** `score = base_points * min(streak_mult, 4) + focus_bonus + hp_remaining * 10`.
 * **Grades:** `S+` (`>= 9_500`), `S` (`>= 7_500`), `A` (`>= 5_500`), `B` (`>= 3_500`), `C` (`>= 1_500`), `D` (`< 1_500`).
 * **Daily Seed:** `SplitMix64` seeded from `utc_day: u32`. Every player on one UTC date faces the exact same sequence.
-* **Share Summary:** Clipboard plain text with UTC date, game ID, grade, score, streak, fastest intercept ms, and `https://prangri.sharbh.dev/play/capsule/`.
+* **Share Summary:** Clipboard plain text with UTC date, game ID, grade, score, streak, fastest intercept ms, and `https://prangri.dev/play/capsule/`.
 
 ---
 
@@ -125,8 +125,8 @@ flowchart TD
     end
 
     subgraph Surfaces["Published Outputs"]
-        MainSite["prangri.sharbh.dev non-arcade (0 B JS, 0 B WASM)"]
-        PlayRoute["prangri.sharbh.dev/play/capsule/ (CSP Airlock and SRI)"]
+        MainSite["prangri.dev non-arcade (0 B JS, 0 B WASM)"]
+        PlayRoute["prangri.dev/play/capsule/ (CSP Airlock and SRI)"]
     end
 
     Engine --> SysAbi
@@ -189,7 +189,7 @@ Split `ci.yml` website deployment into a secretless `build` job and an artifact-
 * **Cons:** `wgpu` breaks the `<= 163_840 B` gzip `.wasm` budget and `12 MiB` total site budget.
 * **Decision Trade-Off:** Use one zero-dependency WebGL2 command-buffer engine in M1 and M2.
 
-### Alternative C: Relax `script-src 'none'` Across All of `prangri.sharbh.dev`
+### Alternative C: Relax `script-src 'none'` Across All of `prangri.dev`
 
 * **Pros:** Removes the route-scoped `_headers` detach block.
 * **Cons:** Weakens static security on `/`, `/proofs/`, `/crates/`, and `/docs/`.
@@ -212,7 +212,7 @@ Split `ci.yml` website deployment into a secretless `build` job and an artifact-
 
 * **Title 2 — `TILE: PACER`:** Dirty-row `DirtyGrid` and `LRU` vector tile pacing challenge after Title 1 proves conversion.
 * **Direct `pn-sbc` Telemetry Bridge:** Link `pn-sbc` `SrxDisplayList` telemetry structs directly inside `pn-arcade`.
-* **Cross-Portal Discovery Link:** Add an optional outbound card on `sharbh.dev/learn/play/` pointing to `https://prangri.sharbh.dev/play/capsule/`.
+* **Cross-Portal Discovery Link:** Add an optional outbound card on `sharbh.dev/learn/play/` pointing to `https://prangri.dev/play/capsule/`.
 
 ---
 
@@ -235,4 +235,4 @@ Split `ci.yml` website deployment into a secretless `build` job and an artifact-
 * Run `cargo fmt --check`, host and `wasm32` `cargo clippy -- -D warnings`, and `cargo test --release` on `pn-arcade`, `pn-arcade-sys`, and `pn-site`.
 * Run `cargo deny --config deny.toml --manifest-path crates/pn-arcade/Cargo.toml check` and repeat for `pn-arcade-sys`.
 * Run `cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .` with and without `--arcade-dir`.
-* Verify `prangri.sharbh.dev/play/capsule/` in Chrome, Firefox, and Safari: WebGL2 render, `Ignite Crest` gesture and retry-after-breach, `X`/`Esc` X-Ray drawer, `Classic Pure-CSS Drill` toggle, JS-disabled fallback, and `0 B` JS on all other routes.
+* Verify `prangri.dev/play/capsule/` in Chrome, Firefox, and Safari: WebGL2 render, `Ignite Crest` gesture and retry-after-breach, `X`/`Esc` X-Ray drawer, `Classic Pure-CSS Drill` toggle, JS-disabled fallback, and `0 B` JS on all other routes.

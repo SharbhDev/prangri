@@ -15,7 +15,7 @@ This specification defines Prangri's vector marks, UI icon rules, Safety Capsule
 
 | Asset | File | Usage |
 | :--- | :--- | :--- |
-| Primary geometric mark | `brand/assets/mark.svg` | README header, `prangri.sharbh.dev` navbar, app icon overlay (`Indranila` sapphire wing blades + upright crescent moon). |
+| Primary geometric mark | `brand/assets/mark.svg` | README header, `prangri.dev` navbar, app icon overlay (`Indranila` sapphire wing blades + upright crescent moon). |
 | Monochrome mark | `brand/assets/mono.svg` | High-contrast documentation, CLI banners, single-color print, and dark/light mask templates. |
 | Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg` | Open Graph cards and cross-Trinity showcase strips. |
 
@@ -60,4 +60,4 @@ In classical Indian iconography, **Pratyangira** (*Maha-Pratyangira*) forms the 
 | Companions | Four winged cosmic sapphire-blue companions; zero animal mounts or chariots. |
 | Hard prohibitions | Do not place text, watermarks, or UI badges inside raster artwork. Do not rotate the crescent moon sideways or downward. Do not copy third-party copyrighted artwork. |
 
-Archived drafts live in `brand/drafts/`, platform social packs live in `brand/social/`, and wallpapers live in `brand/wallpapers/`. `pn-site` excludes `brand/drafts/` and `brand/social/` from all public builds and publishes `brand/wallpapers/` on `prangri.sharbh.dev/brand/` (`website` target only).
+Archived drafts live in `brand/drafts/`, platform social packs live in `brand/social/`, and wallpapers live in `brand/wallpapers/`. `pn-site` excludes `brand/drafts/` and `brand/social/` from all public builds and publishes `brand/wallpapers/` on `prangri.dev/brand/` (`website` target only).

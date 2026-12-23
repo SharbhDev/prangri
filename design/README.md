@@ -19,6 +19,6 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [journeys.md](./journeys.md) | Active | Eight end-to-end developer and six-surface user journeys. |
 | [renderer.md](./renderer.md) | Approved | GPU renderer architecture, `StranglerSeam`, and `W1`–`W5` plan. |
 | [sbc.md](./sbc.md) | Active | Low-memory SBC GUI architecture, Misery Floor budgets, and `G13`/`G14` gates. |
-| [portal.md](./portal.md) | Approved | Dedicated pure-Rust static website (`pn-site`) and `prangri.sharbh.dev` architecture. |
+| [portal.md](./portal.md) | Approved | Dedicated pure-Rust static website (`pn-site`) and `prangri.dev` architecture. |
 | [arcade.md](./arcade.md) | Proposed | Standalone procedural 3D WebGL2 arcade (`pn-arcade`) and `CAPSULE: OCCLUDE` design. |
 | [gui.md](./gui.md) | Superseded by [renderer.md](./renderer.md) | Legacy audit of 29 Rust GUI libraries and benchmark criteria. |

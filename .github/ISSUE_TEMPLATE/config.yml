@@ -4,7 +4,7 @@ contact_links:
     url: https://github.com/SharbhDev/prangri/security/advisories/new
     about: Do not report security issues in public. Use this link or email sarvex.jatasra@gmail.com.
   - name: Support and Documentation
-    url: https://prangri.sharbh.dev/docs/
+    url: https://prangri.dev/docs/
     about: Read architecture docs, principles, specs, and deferred enforcement register before filing an issue.
   - name: Feature Matrix
     url: https://github.com/SharbhDev/prangri/blob/main/features/matrix.md

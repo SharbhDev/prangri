@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://prangri.sharbh.dev/"><strong>Website</strong></a> &nbsp;·&nbsp;
+  <a href="https://prangri.dev/"><strong>Website</strong></a> &nbsp;·&nbsp;
   <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
   <a href="#problem-statement">Problem</a> &nbsp;·&nbsp;
   <a href="#crate-architecture">Crates</a> &nbsp;·&nbsp;
@@ -44,7 +44,7 @@
 * **Hostile-boundary defense & `20` live gates:** Sanitizes clipboard bytes, rejects malformed fonts, enforces `PROT_READ` SHM seqlocks, and verifies `44`-state `WCAG 2.1` + `CVD` unspoofable Safety Capsules against `10` zero-dependency Rust differential oracle crates.
 
 > [!NOTE]
-> **Release status (`VERSION 0.0.1`):** Per [ADR-0003](./adr/0003-shulni-exclusive.md) and [ADR-0004](./adr/0004-shulni-evolution.md), pure **Prangri (`pn`)** UI logic compiles from **Shulni (`.sn`)** behind flat-slab C11 ABI seams (`pn-ffi`), while thin OS, GPU, IME, and ARIA leaves remain native. Today this repository ships `10` Wave 2 `.sn` modules, `3` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`), `pn-ffi`, `10` zero-dependency Rust differential verification oracle crates (`20/20` gates), and the dedicated website ([prangri.sharbh.dev](https://prangri.sharbh.dev/)). The Shulni compiler (`srx-sn`) lives in [SharbhDev/shulni](https://github.com/SharbhDev/shulni). The host ADE lives in [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh).
+> **Release status (`VERSION 0.0.1`):** Per [ADR-0003](./adr/0003-shulni-exclusive.md) and [ADR-0004](./adr/0004-shulni-evolution.md), pure **Prangri (`pn`)** UI logic compiles from **Shulni (`.sn`)** behind flat-slab C11 ABI seams (`pn-ffi`), while thin OS, GPU, IME, and ARIA leaves remain native. Today this repository ships `10` Wave 2 `.sn` modules, `3` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`), `pn-ffi`, `10` zero-dependency Rust differential verification oracle crates (`20/20` gates), and the dedicated website ([prangri.dev](https://prangri.dev/)). The Shulni compiler (`srx-sn`) lives in [SharbhDev/shulni](https://github.com/SharbhDev/shulni). The host ADE lives in [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh).
 
 ---
 
@@ -107,7 +107,7 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 | `crates/pn-web` | — | Zero-`wgpu` `GLYPH_GRID_WGSL` packer, `Canvas2dBackend`, DOM IME/ARIA/search bridge, and `VER-SURF-67` CSP guards. |
 | `crates/pn-widgets` | — | Pull-based virtual viewport, code editor, unified diff, command palette, sealed `SafetyCapsuleCard`, and TV tile wallboard. |
 | `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `20`-gate verification suite, and `diff-ppm` / `swatch-sheet` CLI. |
-| `crates/pn-site` | *(excluded)* | Pure-Rust zero-JS static site generator for `prangri.sharbh.dev`. |
+| `crates/pn-site` | *(excluded)* | Pure-Rust zero-JS static site generator for `prangri.dev`. |
 
 ---
 
@@ -191,7 +191,7 @@ cargo run --bin srx-gui -- gates --json
 # Render a deterministic proof frame to PPM
 cargo run --bin srx-gui -- preview-ppm --out /tmp/prangri-preview.ppm
 
-# Verify the zero-JS static website (prangri.sharbh.dev) and governance checks
+# Verify the zero-JS static website (prangri.dev) and governance checks
 cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
 ```
 
@@ -261,7 +261,7 @@ In classical Indian iconography, **Pratyangira** is a fierce guardian that confr
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
 </p>
 
-Explore the full Trinity: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center ADE kernel), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`, systems and UI language), and [**Prangri**](https://prangri.sharbh.dev/) (`pn`, Shulni-exclusive UI toolkit).
+Explore the full Trinity: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center ADE kernel), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`, systems and UI language), and [**Prangri**](https://prangri.dev/) (`pn`, Shulni-exclusive UI toolkit).
 
 ---
 

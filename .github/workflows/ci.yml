@@ -402,7 +402,7 @@ jobs:
           arguments: --config deny.toml
           manifest-path: crates/pn-site/Cargo.toml
 
-      - name: Build Prangri website artifact (prangri.sharbh.dev)
+      - name: Build Prangri website artifact (prangri.dev)
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
         env:
           PN_GIT_SHA: ${{ github.sha }}
@@ -410,7 +410,7 @@ jobs:
           cargo run --release --manifest-path crates/pn-site/Cargo.toml -- build \
             --repo . \
             --out dist/website \
-            --origin https://prangri.sharbh.dev \
+            --origin https://prangri.dev \
             --base-path / \
             --arcade-dir target/arcade
           test -f dist/website/_headers
@@ -445,7 +445,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: website
-      url: https://prangri.sharbh.dev/
+      url: https://prangri.dev/
     permissions:
       contents: read
     steps:
@@ -489,10 +489,10 @@ jobs:
             --branch main \
             --commit-hash "${GITHUB_SHA}"
 
-      - name: Verify live prangri.sharbh.dev git_sha, routes, and CSP headers
+      - name: Verify live prangri.dev git_sha, routes, and CSP headers
         run: |
           set -euo pipefail
-          base="https://prangri.sharbh.dev"
+          base="https://prangri.dev"
           matched=false
           for attempt in 1 2 3 4 5 6; do
             manifest=$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "${base}/build-manifest.json")
@@ -534,6 +534,14 @@ jobs:
               echo "ERROR: Cloudflare script injection detected on ${check_path}"
               exit 1
             fi
+          done
+          for alias in "https://www.prangri.dev" "https://prangri.sharbh.dev"; do
+            resp=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${alias}/")
+            status=$(echo "$resp" | awk 'toupper($1) ~ /^HTTP\// {code=$2} END {print code}')
+            loc=$(echo "$resp" | awk 'tolower($1) == "location:" {print $2}' | tr -d '\r')
+            echo "${alias}/ -> HTTP ${status} Location: ${loc}"
+            test "$status" -eq 301
+            test "$loc" = "https://prangri.dev/"
           done
 
   build-pages:

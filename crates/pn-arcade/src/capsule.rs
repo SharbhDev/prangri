@@ -54,7 +54,7 @@ pub struct TitleSpec {
 pub const SPEC_CAPSULE: TitleSpec = TitleSpec {
     id: GAME_ID_CAPSULE,
     tag: "CAPSULE:OCCLUDE",
-    url: "https://prangri.sharbh.dev/play/capsule/",
+    url: "https://prangri.dev/play/capsule/",
     default_rule: "seam.check(ev) => inv_gui_08 && g13_ok",
     start_caption: "Wave 1: Focus active. Press F/1 to QUARANTINE ANSI/bidi spoof.",
     captions: [
@@ -102,7 +102,7 @@ pub const SPEC_CAPSULE: TitleSpec = TitleSpec {
 pub const SPEC_TILE: TitleSpec = TitleSpec {
     id: GAME_ID_TILE,
     tag: "TILE:PACER",
-    url: "https://prangri.sharbh.dev/play/tile/",
+    url: "https://prangri.dev/play/tile/",
     default_rule: "tile.pace(ev) => dirty_grid && frame_ms <= 16.67",
     start_caption: "Wave 1: Focus active. Press F/1 to COALESCE dirty row burst.",
     captions: [
@@ -150,7 +150,7 @@ pub const SPEC_TILE: TitleSpec = TitleSpec {
 pub const SPEC_CONTRAST: TitleSpec = TitleSpec {
     id: GAME_ID_CONTRAST,
     tag: "PALETTE:G13",
-    url: "https://prangri.sharbh.dev/play/contrast/",
+    url: "https://prangri.dev/play/contrast/",
     default_rule: "g13.audit(c) => delta_e_ok >= 0.12 && ratio >= 7.0",
     start_caption: "Wave 1: Focus active. Press F/1 to REMAP CVD collision.",
     captions: [
@@ -198,7 +198,7 @@ pub const SPEC_CONTRAST: TitleSpec = TitleSpec {
 pub const SPEC_SEAM: TitleSpec = TitleSpec {
     id: GAME_ID_SEAM,
     tag: "SEAM:FAILOVER",
-    url: "https://prangri.sharbh.dev/play/seam/",
+    url: "https://prangri.dev/play/seam/",
     default_rule: "seam.route(ev) => sanitize_html && sbc_fallback",
     start_caption: "Wave 1: Focus active. Press F/1 to FALLBACK lost GPU context.",
     captions: [
@@ -246,7 +246,7 @@ pub const SPEC_SEAM: TitleSpec = TitleSpec {
 pub const SPEC_TEXT: TitleSpec = TitleSpec {
     id: GAME_ID_TEXT,
     tag: "GLYPH:ATLAS",
-    url: "https://prangri.sharbh.dev/play/text/",
+    url: "https://prangri.dev/play/text/",
     default_rule: "atlas.shape(g) => bidi_safe && lru_pin",
     start_caption: "Wave 1: Focus active. Press F/1 to STRIP trojan BiDi control.",
     captions: [
@@ -294,7 +294,7 @@ pub const SPEC_TEXT: TitleSpec = TitleSpec {
 pub const SPEC_INPUT: TitleSpec = TitleSpec {
     id: GAME_ID_INPUT,
     tag: "FOCUS:LOCK",
-    url: "https://prangri.sharbh.dev/play/input/",
+    url: "https://prangri.dev/play/input/",
     default_rule: "focus.trap(ev) => wcag_212 && esc_release",
     start_caption: "Wave 1: Focus active. Press F/1 to RELEASE keyboard focus trap.",
     captions: [

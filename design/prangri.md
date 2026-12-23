@@ -31,7 +31,7 @@ Prangri evolves **non-blocking** to Sharbh Track A (`gpui 0.3.x`). It graduates 
 
 ## 3. Honesty Contract: `Target` vs. `Measured`
 
-Every numeric claim across Prangri documents and `prangri.sharbh.dev` carries one explicit label:
+Every numeric claim across Prangri documents and `prangri.dev` carries one explicit label:
 
 * **`Target`:** A design budget ceiling enforced by logic tests or pending physical hardware verification (for example, `<= 32 MiB` idle `VmRSS` on a `512 MiB` Pi Zero 2 W, or `<= 2.0 MiB` gzip `srx-web` bundle).
 * **`Measured (<hardware>, <command>)`:** A reproducible timing, memory, or binary-size reading captured on named hardware with an exact command.

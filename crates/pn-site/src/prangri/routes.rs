@@ -1165,7 +1165,7 @@ fn render_home(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver) ->
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY</div><h2>Three Repositories, Clear Boundaries</h2></div><a class=\"btn\" href=\"{}\">Glossary {}</a></div>\n\
 <div class=\"grid grid-3\">\
 <a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">HOST ADE &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Sharbh runs local code agents across six native surfaces with Cedar policies and OS sandboxes. Track A stays permanently in stable Rust per ADR-0009.</p></div><span class=\"card-foot\">sharbh.dev {}</span></a>\
-<div class=\"card card--active\"><div><div class=\"eyebrow\">UI TOOLKIT &middot; pn (You Are Here)</div><h3>Prangri</h3><p class=\"muted\">Prangri renders UI for desktop, web, TV, and 512 MiB boards behind StranglerSeam. All runtime code targets Shulni (.sn) exclusively per ADR-0003.</p></div><span class=\"card-foot\">prangri.sharbh.dev</span></div>\
+<div class=\"card card--active\"><div><div class=\"eyebrow\">UI TOOLKIT &middot; pn (You Are Here)</div><h3>Prangri</h3><p class=\"muted\">Prangri renders UI for desktop, web, TV, and 512 MiB boards behind StranglerSeam. All runtime code targets Shulni (.sn) exclusively per ADR-0003.</p></div><span class=\"card-foot\">prangri.dev</span></div>\
 <a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">LANGUAGE &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Shulni compiles explicit effects and lexical arenas to strict ISO C11 and WASI 0.3. It powers Prangri UIs, constrained boards, MCUs, and local AI workflows.</p></div><span class=\"card-foot\">shulni.dev {}</span></a>\
 </div>\n\
 </section>\n\
@@ -1361,7 +1361,7 @@ fn render_crates_page(data: &SiteData, resolver: &UrlResolver) -> String {
 <h1>Workspace Crates &amp; SBC ABI</h1>\n\
 <p class=\"lead\">All {} runtime crates compile with Edition 2024, resolver 3, and zero external dependencies. The static site generator (<code>pn-site</code>) stays isolated in <code>exclude = [\"crates/pn-site\"]</code>.</p>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Crate</th><th>Responsibility</th><th>External Deps</th><th>Unsafe</th></tr></thead><tbody>\n{rows}\
-<tr><td><a href=\"{REPO_TREE_BASE}/crates/pn-site\" rel=\"noopener noreferrer\"><code>pn-site</code></a></td><td>Isolated static site generator for prangri.sharbh.dev (<code>pulldown-cmark</code> + <code>flate2</code> only).</td><td>2</td><td><span class=\"status-pill status-pill--ok\">forbid</span></td></tr>\
+<tr><td><a href=\"{REPO_TREE_BASE}/crates/pn-site\" rel=\"noopener noreferrer\"><code>pn-site</code></a></td><td>Isolated static site generator for prangri.dev (<code>pulldown-cmark</code> + <code>flate2</code> only).</td><td>2</td><td><span class=\"status-pill status-pill--ok\">forbid</span></td></tr>\
 </tbody></table></div>\n\
 <h2>Standalone Quickstart</h2>\n\
 {quickstart}\n\
@@ -1860,7 +1860,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
             }
             SiteTarget::GhPages => {
                 format!(
-                    "<a href=\"https://prangri.sharbh.dev/assets/wallpapers/{file}\" rel=\"noopener noreferrer\">{file}</a>"
+                    "<a href=\"https://prangri.dev/assets/wallpapers/{file}\" rel=\"noopener noreferrer\">{file}</a>"
                 )
             }
         };
@@ -1954,7 +1954,7 @@ fn render_glossary_page(resolver: &UrlResolver) -> String {
         (
             "sr / srx / pn / sn",
             "Prefixes",
-            "Sharbh uses sr/srx (sharbh.dev). Prangri uses pn (prangri.sharbh.dev). Shulni uses sn/.sn (shulni.dev).",
+            "Sharbh uses sr/srx (sharbh.dev). Prangri uses pn (prangri.dev). Shulni uses sn/.sn (shulni.dev).",
         ),
     ];
 
@@ -2062,7 +2062,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
     ] {
         out.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
     }
-    out.push_str("\n## Sharbh Trinity\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.sharbh.dev)](https://prangri.sharbh.dev/)\n- [Shulni (shulni.dev)](https://shulni.dev/)\n");
+    out.push_str("\n## Sharbh Trinity\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.dev)](https://prangri.dev/)\n- [Shulni (shulni.dev)](https://shulni.dev/)\n");
     out.push_str("\n## Design & Specifications\n");
     for d in data.design_docs.iter().filter(|d| !d.is_superseded) {
         out.push_str(&format!(

@@ -23,7 +23,7 @@ This guide tracks delivery governance, risk registers, licensing discipline, and
 
 ## 3. Four-Phase GTM Sequence
 
-1. **Proof:** Zero-JS `prangri.sharbh.dev` live proofs and `20/20` automated verification gates.
+1. **Proof:** Zero-JS `prangri.dev` live proofs and `20/20` automated verification gates.
 2. **`512 MiB` SBC:** Free `MIT` embedded UI against commercial embedded royalty fees.
 3. **Sharbh Graduation:** Replace `gpui 0.3.x` strictly after beating `W1`–`W5` live gates.
 4. **Standalone Ecosystem:** External Rust and Shulni developer adoption at `v1.0.0`.

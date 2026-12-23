@@ -9,7 +9,7 @@
 
 ## Context
 
-Prangri (`pn`) ships ten pure-Rust crates under workspace `unsafe_code = "forbid"` (`pn-core`, `pn-diff`, `pn-layout`, `pn-platform`, `pn-render`, `pn-sbc`, `pn-seam`, `pn-shell`, `pn-web`, `pn-widgets`). They run 20 automated verification gates and generate live proof PNGs on `prangri.sharbh.dev`.
+Prangri (`pn`) ships ten pure-Rust crates under workspace `unsafe_code = "forbid"` (`pn-core`, `pn-diff`, `pn-layout`, `pn-platform`, `pn-render`, `pn-sbc`, `pn-seam`, `pn-shell`, `pn-web`, `pn-widgets`). They run 20 automated verification gates and generate live proof PNGs on `prangri.dev`.
 
 The long-term goal is to author Prangri's pure toolkit logic in **Shulni (`.sn`)** and graduate Prangri behind `StranglerSeam` to power Sharbh. However, three constraints block an immediate rewrite:
 

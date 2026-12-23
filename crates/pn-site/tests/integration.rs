@@ -50,7 +50,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     let opts = BuildOptions {
         repo: repo_root(),
         out: out.clone(),
-        origin: "https://prangri.sharbh.dev".to_owned(),
+        origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
         target: SiteTarget::Website,
@@ -221,7 +221,7 @@ fn build_is_bit_for_bit_deterministic() -> Result<(), Box<dyn Error>> {
     build_site(&BuildOptions {
         repo: repo.clone(),
         out: out_a.clone(),
-        origin: "https://prangri.sharbh.dev".to_owned(),
+        origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
         target: SiteTarget::Website,
@@ -229,7 +229,7 @@ fn build_is_bit_for_bit_deterministic() -> Result<(), Box<dyn Error>> {
     build_site(&BuildOptions {
         repo,
         out: out_b.clone(),
-        origin: "https://prangri.sharbh.dev".to_owned(),
+        origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
         target: SiteTarget::Website,
@@ -272,8 +272,8 @@ fn origin_override_removes_default_hostname() -> Result<(), Box<dyn Error>> {
     assert!(sitemap.contains("https://prangri.example/"));
     assert!(robots.contains("https://prangri.example/sitemap.xml"));
     // Canonical, OG, sitemap, and robots must follow --origin.
-    assert!(!sitemap.contains("prangri.sharbh.dev"));
-    assert!(!robots.contains("prangri.sharbh.dev"));
+    assert!(!sitemap.contains("prangri.dev"));
+    assert!(!robots.contains("prangri.dev"));
 
     let _ = fs::remove_dir_all(&out);
     Ok(())
@@ -310,7 +310,7 @@ fn arcade_airlock_pins_sri_and_blocks_tampering() -> Result<(), Box<dyn Error>> 
     let manifest = build_site(&BuildOptions {
         repo: repo.clone(),
         out: web_out.clone(),
-        origin: "https://prangri.sharbh.dev".to_owned(),
+        origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: Some(stage.clone()),
         target: SiteTarget::Website,
@@ -415,7 +415,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
 
     let index = fs::read_to_string(out.join("index.html"))?;
     assert!(index.contains("href=\"/prangri/proofs/\""));
-    assert!(index.contains("<link rel=\"canonical\" href=\"https://prangri.sharbh.dev/\">"));
+    assert!(index.contains("<link rel=\"canonical\" href=\"https://prangri.dev/\">"));
     assert!(index.contains("<meta http-equiv=\"Content-Security-Policy\""));
     assert!(index.contains("<meta name=\"robots\" content=\"noindex\">"));
     if let Some(meta_start) = index.find("<meta http-equiv=\"Content-Security-Policy\"")
@@ -441,7 +441,7 @@ fn pages_deploy_dry_run_builds_valid_manifest_without_edge_configs() -> Result<(
     build_site(&BuildOptions {
         repo: repo_root(),
         out: out.clone(),
-        origin: "https://prangri.sharbh.dev".to_owned(),
+        origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
         target: SiteTarget::Website,
@@ -492,7 +492,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
     build_site(&BuildOptions {
         repo: repo.clone(),
         out: web_out.clone(),
-        origin: "https://prangri.sharbh.dev".to_owned(),
+        origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
         target: SiteTarget::Website,
@@ -522,8 +522,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
     let gh_brand = fs::read_to_string(gh_out.join("brand/index.html"))?;
     assert!(gh_brand.contains("<h3>Wallpapers</h3>"));
     assert!(
-        gh_brand
-            .contains("https://prangri.sharbh.dev/assets/wallpapers/desktop-prangri-2560x1440.jpg")
+        gh_brand.contains("https://prangri.dev/assets/wallpapers/desktop-prangri-2560x1440.jpg")
     );
     let _ = fs::remove_dir_all(&gh_out);
     Ok(())

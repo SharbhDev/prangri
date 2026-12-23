@@ -58,5 +58,5 @@ This ledger freezes the `32` committed Prangri features (`PN-F-001`–`PN-F-032`
 | `PN-AF-006` | Unscoped `unsafe` blocks inside pure logic crates | Violates `#![forbid(unsafe_code)]` and `pn-ffi` leaf isolation (`P-02`). |
 | `PN-AF-007` | Periodic `60 Hz`/`120 Hz` timers when UI is dormant | Violates `0 Hz` tickless idle contract (`P-07`). |
 | `PN-AF-008` | Permanent dual Rust and `.sn` module implementations | Guarantees divergence and double bug surface (`P-06`). |
-| `PN-AF-009` | Client-side `.js`/`.mjs` scripts on `prangri.sharbh.dev` | Breaks permanent `0 B JS` and `script-src 'none'` policy. |
+| `PN-AF-009` | Client-side `.js`/`.mjs` scripts on `prangri.dev` | Breaks permanent `0 B JS` and `script-src 'none'` policy. |
 | `PN-AF-010` | Publishing `Target` budgets as `Measured` benchmarks | Violates epistemic honesty (`P-04`). |

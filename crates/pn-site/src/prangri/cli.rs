@@ -3,7 +3,7 @@ use crate::core::error::SiteError;
 pub use crate::core::pages_deploy::DeployOptions;
 use std::path::PathBuf;
 
-pub const DEFAULT_ORIGIN: &str = "https://prangri.sharbh.dev";
+pub const DEFAULT_ORIGIN: &str = "https://prangri.dev";
 pub const DEFAULT_BASE_PATH: &str = "/";
 
 #[derive(Debug, Clone)]
