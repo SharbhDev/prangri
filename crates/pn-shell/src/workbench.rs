@@ -18,14 +18,17 @@ use pn_sbc::{
     build_theme_palette, sbc_safety_badge, theme_swatches,
 };
 use pn_seam::{
-    AirgapBadgeState, AirgapViewModel, FrameArena, IntentQueue, PaneEpochArena, ProximityViewModel,
-    RadioAdvisory, RenderGuard, SeamError, sanitize_lane_b_text,
+    AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, FrameArena, IntentQueue,
+    PaneEpochArena, ProximityPairingSheet, ProximityViewModel, RadioAdvisory, RenderGuard,
+    SeamError, sanitize_lane_b_text,
 };
 use pn_widgets::{AmbientUsageBadge, UsageSnapshot};
 
 const HEADER_HEIGHT_PX: u32 = 16;
 const FRAME_ARENA_BYTES: usize = 64 * 1024;
 const COMMAND_PALETTE_OVERLAY_ID: u64 = 100;
+const AIRGAP_RECEIPT_MODAL_ID: u64 = 201;
+const PROXIMITY_PAIRING_MODAL_ID: u64 = 202;
 const AMBIENT_USAGE_BADGE_A11Y_ID: u64 = 900;
 
 /// Unified error type emitted by [`PrangriWorkbench`] operations.
@@ -311,6 +314,73 @@ impl PrangriWorkbench {
             badges.push(self.proximity_view.badge_label.as_str());
         }
         badges
+    }
+
+    /// Presents a `SafetyModal`-isolated offline export receipt confirmation sheet (`ADR-0007`).
+    pub fn open_airgap_receipt_modal(
+        &mut self,
+        prompt: AirgapReceiptPrompt,
+    ) -> Result<(), WorkbenchError> {
+        let w = (self.width * 2 / 3).max(16);
+        let h = (self.height / 2).max(16);
+        let x = ((self.width.saturating_sub(w)) / 2) as i32;
+        let y = ((self.height.saturating_sub(h)) / 2) as i32;
+        self.overlays.push(OverlayEntry {
+            id: AIRGAP_RECEIPT_MODAL_ID,
+            layer: OverlayLayer::SafetyModal,
+            title: "Airgap Export Receipt".to_owned(),
+            bounds: Rect::new(x, y, w, h),
+            traps_focus: true,
+        })?;
+        self.airgap_view.pending_receipt = Some(prompt);
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        Ok(())
+    }
+
+    /// Presents a `SafetyModal`-isolated foreground manual proximity pairing sheet (`ADR-0007`).
+    ///
+    /// Fails closed (`Ok(false)`) under `AirgapLocal` or when `foreground_manual_only` is `false`.
+    pub fn open_proximity_pairing_modal(
+        &mut self,
+        sheet: ProximityPairingSheet,
+    ) -> Result<bool, WorkbenchError> {
+        if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
+            || !sheet.foreground_manual_only
+        {
+            return Ok(false);
+        }
+        let w = (self.width * 2 / 3).max(16);
+        let h = (self.height / 2).max(16);
+        let x = ((self.width.saturating_sub(w)) / 2) as i32;
+        let y = ((self.height.saturating_sub(h)) / 2) as i32;
+        self.overlays.push(OverlayEntry {
+            id: PROXIMITY_PAIRING_MODAL_ID,
+            layer: OverlayLayer::SafetyModal,
+            title: "Proximity Pairing".to_owned(),
+            bounds: Rect::new(x, y, w, h),
+            traps_focus: true,
+        })?;
+        self.proximity_view.pairing_sheet = Some(sheet);
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        Ok(true)
+    }
+
+    /// Returns mandatory proximity disclosures only while active outside `AirgapLocal`.
+    #[must_use]
+    pub fn proximity_disclosure_lines(&self) -> Vec<String> {
+        if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
+            || !self.proximity_view.radio_active
+        {
+            return Vec::new();
+        }
+        vec![
+            self.proximity_view.hostname_exposure_warning.clone(),
+            self.proximity_view.controller_power_disclosure.clone(),
+            format!("TTL remaining: {}s", self.proximity_view.ttl_remaining_secs),
+            format!("Fallback: {}", self.proximity_view.oversize_fallback_hint),
+        ]
     }
 
     /// Formats active posture badges as bracketed header labels separated by a single space.
@@ -930,5 +1000,61 @@ mod tests {
         wb.set_pane_text_sanitized(PaneId::Diff, "\x1b[31m+added\x1b[0m\u{202E}ok\x00");
         assert_eq!(wb.pane_text[PaneId::Diff as usize], "+addedok");
         assert!(wb.step_frame(0).is_ok());
+    }
+
+    #[test]
+    fn safety_modal_isolates_receipt_and_proximity_pairing_sheets() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        // Receipt sheet traps focus under SafetyModal and resists Esc dismissal.
+        let receipt = AirgapReceiptPrompt {
+            receipt_id: "rcpt-pn-1".to_owned(),
+            issuer_key_id: "org-key-1".to_owned(),
+            org_mdm_authorized: true,
+            expires_in_secs: 600,
+        };
+        assert!(wb.open_airgap_receipt_modal(receipt.clone()).is_ok());
+        assert_eq!(wb.airgap_view().pending_receipt, Some(receipt));
+        assert!(wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+        assert_eq!(wb.handle_escape(), None);
+        assert!(wb.overlays.pop().is_some());
+
+        // Pairing sheet fails closed under AirgapLocal and without foreground_manual_only.
+        let sheet = ProximityPairingSheet {
+            peer_short_fingerprint: "ab12cd34".to_owned(),
+            session_ttl_secs: 14_400,
+            foreground_manual_only: true,
+        };
+        assert_eq!(wb.open_proximity_pairing_modal(sheet.clone()), Ok(false));
+        assert!(wb.proximity_disclosure_lines().is_empty());
+
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Partial,
+        ));
+        let non_manual = ProximityPairingSheet {
+            foreground_manual_only: false,
+            ..sheet.clone()
+        };
+        assert_eq!(wb.open_proximity_pairing_modal(non_manual), Ok(false));
+        assert_eq!(wb.open_proximity_pairing_modal(sheet.clone()), Ok(true));
+        assert_eq!(wb.proximity_view().pairing_sheet, Some(sheet));
+        assert_eq!(wb.handle_escape(), None);
+
+        wb.set_proximity_view(ProximityViewModel::active(900, None));
+        let lines = wb.proximity_disclosure_lines();
+        assert_eq!(lines.len(), 4);
+        assert!(lines[0].contains("0x2A00"));
+        assert!(lines[1].contains("Bluetooth controller"));
+        assert!(lines[2].contains("900s"));
+        assert!(lines[3].contains("srx bundle export --change <id>"));
     }
 }
