@@ -459,6 +459,7 @@ jobs:
 
       - name: Update Homebrew tap
         env:
+          TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'SharbhDev/homebrew-tap' }}
           TAG: ${{ needs.plan.outputs.tag }}
@@ -466,11 +467,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${TAP_TOKEN}" ]]; then
-            echo "HOMEBREW_TAP_TOKEN not configured; skipping Homebrew tap update."
+          if [[ -n "${TAP_DEPLOY_KEY}" ]]; then
+            KEY_FILE="$(mktemp)"
+            KNOWN_HOSTS="$(mktemp)"
+            trap 'rm -f "${KEY_FILE:-}" "${KNOWN_HOSTS:-}"' EXIT
+            printf '%s\n' "${TAP_DEPLOY_KEY}" > "${KEY_FILE}"
+            chmod 600 "${KEY_FILE}"
+            printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "${KNOWN_HOSTS}"
+            export GIT_SSH_COMMAND="ssh -i ${KEY_FILE} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${KNOWN_HOSTS}"
+            git clone "git@github.com:${TAP_REPO}.git" homebrew-tap
+          elif [[ -n "${TAP_TOKEN}" ]]; then
+            git clone "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" homebrew-tap
+          else
+            echo "Neither HOMEBREW_TAP_DEPLOY_KEY nor HOMEBREW_TAP_TOKEN configured; skipping Homebrew tap update."
             exit 0
           fi
-          git clone "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" homebrew-tap
           mkdir -p homebrew-tap/Formula
           if [[ "${PRERELEASE}" == "true" ]]; then
             cp release-bundle/manifests/homebrew/prangri-alpha.rb homebrew-tap/Formula/prangri-alpha.rb
@@ -493,6 +504,7 @@ jobs:
 
       - name: Update Scoop bucket
         env:
+          SCOOP_DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
           SCOOP_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
           SCOOP_REPO: ${{ vars.SCOOP_BUCKET_REPO || 'SharbhDev/scoop-bucket' }}
           TAG: ${{ needs.plan.outputs.tag }}
@@ -500,11 +512,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${SCOOP_TOKEN}" ]]; then
-            echo "SCOOP_BUCKET_TOKEN not configured; skipping Scoop bucket update."
+          if [[ -n "${SCOOP_DEPLOY_KEY}" ]]; then
+            KEY_FILE="$(mktemp)"
+            KNOWN_HOSTS="$(mktemp)"
+            trap 'rm -f "${KEY_FILE:-}" "${KNOWN_HOSTS:-}"' EXIT
+            printf '%s\n' "${SCOOP_DEPLOY_KEY}" > "${KEY_FILE}"
+            chmod 600 "${KEY_FILE}"
+            printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "${KNOWN_HOSTS}"
+            export GIT_SSH_COMMAND="ssh -i ${KEY_FILE} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${KNOWN_HOSTS}"
+            git clone "git@github.com:${SCOOP_REPO}.git" scoop-bucket
+          elif [[ -n "${SCOOP_TOKEN}" ]]; then
+            git clone "https://x-access-token:${SCOOP_TOKEN}@github.com/${SCOOP_REPO}.git" scoop-bucket
+          else
+            echo "Neither SCOOP_BUCKET_DEPLOY_KEY nor SCOOP_BUCKET_TOKEN configured; skipping Scoop bucket update."
             exit 0
           fi
-          git clone "https://x-access-token:${SCOOP_TOKEN}@github.com/${SCOOP_REPO}.git" scoop-bucket
           mkdir -p scoop-bucket/bucket
           if [[ "${PRERELEASE}" == "true" ]]; then
             cp release-bundle/manifests/scoop/prangri-alpha.json scoop-bucket/bucket/prangri-alpha.json
