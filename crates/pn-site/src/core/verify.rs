@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
 pub const PROOF_PNG_HARD_CAP: u64 = 102_400;
 pub const SITE_TOTAL_HARD_CAP: u64 = 12 * 1024 * 1024;
+pub const WEBSITE_TOTAL_HARD_CAP: u64 = 32 * 1024 * 1024;
 pub const ARCADE_WASM_GZIP_HARD_CAP: usize = 512_000;
 pub const ARCADE_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
 const ARCADE_ROUTES: &[(&str, &str, &str)] = &[
@@ -152,9 +153,13 @@ pub fn verify_site_for_target(
         }
     }
 
-    if total_bytes > SITE_TOTAL_HARD_CAP {
+    let total_cap = match target {
+        SiteTarget::Website => WEBSITE_TOTAL_HARD_CAP,
+        SiteTarget::GhPages => SITE_TOTAL_HARD_CAP,
+    };
+    if total_bytes > total_cap {
         return Err(SiteError::BudgetExceeded(format!(
-            "Output size {total_bytes} B exceeds {SITE_TOTAL_HARD_CAP} B cap."
+            "Output size {total_bytes} B exceeds {total_cap} B cap."
         )));
     }
 

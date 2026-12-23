@@ -741,3 +741,40 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 #sk-res:checked ~ .table-scroll tbody tr:not([data-k="res"]),
 #sk-oth:checked ~ .table-scroll tbody tr:not([data-k="oth"]) { display: none; }
 .docs-search-cta { margin: 0 0 0.85rem; }
+
+/* Zero-JS Brand & Wallpaper Carousels */
+.brand-carousel { display: flex; flex-direction: column; gap: 0.75rem; margin: 0.75rem 0 1.5rem; min-width: 0; }
+.carousel-track { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding: 0.25rem 0 0.75rem; scrollbar-width: thin; scrollbar-color: var(--pn-border-strong) transparent; }
+.carousel-slide { flex: 0 0 min(100%, 46rem); scroll-snap-align: center; scroll-margin-top: 84px; margin: 0; }
+.carousel-slide--compact { flex: 0 0 min(82%, 19rem); scroll-snap-align: start; }
+.carousel-slide--mobile { flex: 0 0 min(86%, 22rem); scroll-snap-align: center; }
+.carousel-slide img { max-height: 28rem; width: 100%; height: auto; object-fit: contain; }
+.carousel-slide--mobile img { max-height: 28rem; width: auto; max-width: 100%; margin-inline: auto; object-fit: contain; }
+.carousel-slide--gh { padding: 1.25rem; justify-content: space-between; min-height: 11rem; gap: 0.75rem; }
+.carousel-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.carousel-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 1.9rem; padding: 0.22rem 0.65rem; border-radius: var(--pn-r-pill); border: 1px solid var(--pn-border); background: var(--pn-elevated); color: var(--pn-prose); text-decoration: none; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.carousel-btn:hover { border-color: var(--pn-border-strong); color: var(--pn-ink); }
+.carousel-dots { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.carousel-dot { display: inline-flex; align-items: center; padding: 0.26rem 0.65rem; border-radius: var(--pn-r-pill); border: 1px solid var(--pn-border); background: var(--pn-band); color: var(--pn-prose); text-decoration: none; font-size: 0.76rem; }
+.carousel-dot:hover { border-color: var(--pn-border-strong); color: var(--pn-accent-hi); }
+.carousel-radio { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.wp-stage { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.wp-filter-bar { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.wp-filter-pill { display: inline-flex; align-items: center; padding: 0.34rem 0.8rem; border-radius: var(--pn-r-pill); border: 1px solid var(--pn-border); background: var(--pn-panel); color: var(--pn-prose); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.wp-filter-pill:hover { border-color: var(--pn-border-strong); color: var(--pn-ink); }
+#wp-all:checked ~ .wp-filter-bar label[for="wp-all"],
+#wp-desktop:checked ~ .wp-filter-bar label[for="wp-desktop"],
+#wp-ultrawide:checked ~ .wp-filter-bar label[for="wp-ultrawide"],
+#wp-mobile:checked ~ .wp-filter-bar label[for="wp-mobile"] { background: var(--pn-accent); color: var(--pn-accent-ink); border-color: transparent; }
+#wp-desktop:checked ~ .brand-carousel .carousel-slide:not([data-wp="desktop"]),
+#wp-desktop:checked ~ .brand-carousel .carousel-dot:not([data-wp="desktop"]),
+#wp-desktop:checked ~ .table-scroll tbody tr:not([data-wp="desktop"]),
+#wp-ultrawide:checked ~ .brand-carousel .carousel-slide:not([data-wp="ultrawide"]),
+#wp-ultrawide:checked ~ .brand-carousel .carousel-dot:not([data-wp="ultrawide"]),
+#wp-ultrawide:checked ~ .table-scroll tbody tr:not([data-wp="ultrawide"]),
+#wp-mobile:checked ~ .brand-carousel .carousel-slide:not([data-wp="mobile"]),
+#wp-mobile:checked ~ .brand-carousel .carousel-dot:not([data-wp="mobile"]),
+#wp-mobile:checked ~ .table-scroll tbody tr:not([data-wp="mobile"]) { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .carousel-track { scroll-behavior: auto; }
+}

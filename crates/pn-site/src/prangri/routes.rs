@@ -2023,25 +2023,45 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
             false,
         ),
     ];
-    let mut wide_gallery = String::new();
+    let mut wide_entries = Vec::new();
     for &(file, label, img_cls, full_width) in wide_files {
         let path = brand_dir.join(file);
-        if !path.is_file() {
-            continue;
+        if path.is_file() {
+            wide_entries.push((file, label, img_cls, full_width, path));
         }
-        let (w, h) = probe_image_dimensions(&path).unwrap_or((1280, 720));
-        let asset_url = resolver.asset(&format!("brand/{file}"));
-        let card_cls = if full_width {
-            "gallery-card gallery-card--full"
+    }
+    let wide_len = wide_entries.len();
+    let mut wide_gallery = String::new();
+    let mut wide_dots = String::new();
+    for (idx, (file, label, img_cls, full_width, path)) in wide_entries.iter().enumerate() {
+        let prev = if wide_len == 0 {
+            0
         } else {
-            "gallery-card"
+            (idx + wide_len - 1) % wide_len
+        };
+        let next = if wide_len == 0 {
+            0
+        } else {
+            (idx + 1) % wide_len
+        };
+        let (w, h) = probe_image_dimensions(path).unwrap_or((1280, 720));
+        let asset_url = resolver.asset(&format!("brand/{file}"));
+        let card_cls = if *full_width {
+            "carousel-slide gallery-card gallery-card--full"
+        } else {
+            "carousel-slide gallery-card"
         };
         wide_gallery.push_str(&format!(
-            "<div class=\"{card_cls}\"><img class=\"{img_cls}\" src=\"{}\" alt=\"{}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\">\
-<div class=\"gallery-label\"><span>{label}</span><a href=\"{}\"><code>{file}</code></a></div></div>\n",
+            "<figure id=\"brand-art-{idx}\" class=\"{card_cls}\"><img class=\"{img_cls}\" src=\"{}\" alt=\"{}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\">\
+<figcaption class=\"gallery-label\"><span>{}</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{}\">{file}</a><a class=\"carousel-btn\" href=\"#brand-art-{prev}\" aria-label=\"Previous slide\">&larr;</a><a class=\"carousel-btn\" href=\"#brand-art-{next}\" aria-label=\"Next slide\">&rarr;</a></span></figcaption></figure>\n",
             html_escape(&asset_url),
             html_escape(label),
+            html_escape(label),
             html_escape(&asset_url),
+        ));
+        wide_dots.push_str(&format!(
+            "<a class=\"carousel-dot\" href=\"#brand-art-{idx}\">{}</a>",
+            html_escape(label),
         ));
     }
     let mark_files: &[(&str, &str, &str)] = &[
@@ -2055,79 +2075,106 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
         ("mark.svg", "Vector App Mark", "gallery-img--mark"),
         ("mono.svg", "Monochrome Mark", "gallery-img--mono"),
     ];
-    let mut marks_gallery = String::new();
+    let mut mark_entries = Vec::new();
     for &(file, label, cls) in mark_files {
         let path = brand_dir.join(file);
-        if !path.is_file() {
-            continue;
+        if path.is_file() {
+            mark_entries.push((file, label, cls, path));
         }
-        let (w, h) = probe_image_dimensions(&path).unwrap_or((1024, 1024));
+    }
+    let mark_len = mark_entries.len();
+    let mut marks_gallery = String::new();
+    let mut mark_dots = String::new();
+    for (idx, (file, label, cls, path)) in mark_entries.iter().enumerate() {
+        let prev = if mark_len == 0 {
+            0
+        } else {
+            (idx + mark_len - 1) % mark_len
+        };
+        let next = if mark_len == 0 {
+            0
+        } else {
+            (idx + 1) % mark_len
+        };
+        let (w, h) = probe_image_dimensions(path).unwrap_or((1024, 1024));
         let asset_url = resolver.asset(&format!("brand/{file}"));
         marks_gallery.push_str(&format!(
-            "<div class=\"gallery-card\"><img class=\"{cls}\" src=\"{}\" alt=\"{}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\">\
-<div class=\"gallery-label\"><span>{label}</span><a href=\"{}\"><code>{file}</code></a></div></div>\n",
+            "<figure id=\"brand-mark-{idx}\" class=\"carousel-slide carousel-slide--compact gallery-card\"><img class=\"{cls}\" src=\"{}\" alt=\"{}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\">\
+<figcaption class=\"gallery-label\"><span>{}</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{}\">{file}</a><a class=\"carousel-btn\" href=\"#brand-mark-{prev}\" aria-label=\"Previous slide\">&larr;</a><a class=\"carousel-btn\" href=\"#brand-mark-{next}\" aria-label=\"Next slide\">&rarr;</a></span></figcaption></figure>\n",
             html_escape(&asset_url),
+            html_escape(label),
             html_escape(label),
             html_escape(&asset_url),
         ));
+        mark_dots.push_str(&format!(
+            "<a class=\"carousel-dot\" href=\"#brand-mark-{idx}\">{}</a>",
+            html_escape(label),
+        ));
     }
 
-    let wallpapers: &[(&str, &str, &str, &str)] = &[
-        (
-            "Desktop (16:9)",
-            "2560&times;1440",
-            "Trinity Banner v6c",
-            "desktop-trinity-2560x1440.jpg",
-        ),
-        (
-            "Desktop (16:9)",
-            "2560&times;1440",
-            "Prangri Hero",
-            "desktop-prangri-2560x1440.jpg",
-        ),
-        (
-            "Ultrawide (21:9)",
-            "3440&times;1440",
-            "Trinity Banner v6c",
-            "ultrawide-trinity-3440x1440.jpg",
-        ),
-        (
-            "Ultrawide (21:9)",
-            "3440&times;1440",
-            "Prangri Hero",
-            "ultrawide-prangri-3440x1440.jpg",
-        ),
-        (
-            "Mobile (9:19.5)",
-            "1290&times;2796",
-            "Trinity Banner v6c",
-            "mobile-trinity-1290x2796.jpg",
-        ),
-        (
-            "Mobile (9:19.5)",
-            "1290&times;2796",
-            "Prangri Hero",
-            "mobile-prangri-1290x2796.jpg",
-        ),
-    ];
+    let wp_total = data.wallpapers.len();
+    let wp_desktop = data
+        .wallpapers
+        .iter()
+        .filter(|w| w.device_kind == "desktop")
+        .count();
+    let wp_ultrawide = data
+        .wallpapers
+        .iter()
+        .filter(|w| w.device_kind == "ultrawide")
+        .count();
+    let wp_mobile = data
+        .wallpapers
+        .iter()
+        .filter(|w| w.device_kind == "mobile")
+        .count();
+    let mut wallpaper_slides = String::new();
+    let mut wallpaper_dots = String::new();
     let mut wallpaper_rows = String::new();
-    for (device, res, artwork, file) in wallpapers {
-        let link = match target {
+    for (idx, wp) in data.wallpapers.iter().enumerate() {
+        let prev = if wp_total == 0 {
+            0
+        } else {
+            (idx + wp_total - 1) % wp_total
+        };
+        let next = if wp_total == 0 {
+            0
+        } else {
+            (idx + 1) % wp_total
+        };
+        let file = html_escape(&wp.filename);
+        let label = html_escape(&wp.label);
+        let device = html_escape(&wp.device_label);
+        let res = html_escape(&wp.resolution);
+        let kind = html_escape(&wp.device_kind);
+        let extra = if wp.device_kind == "mobile" {
+            " carousel-slide--mobile"
+        } else {
+            ""
+        };
+        match target {
             SiteTarget::Website => {
-                let url = resolver.asset(&format!("wallpapers/{file}"));
-                format!(
-                    "<a href=\"{}\" download=\"{file}\">{file}</a>",
-                    html_escape(&url)
-                )
+                let url = html_escape(&resolver.asset(&format!("wallpapers/{}", wp.filename)));
+                wallpaper_slides.push_str(&format!(
+                    "<figure id=\"wp-slide-{idx}\" data-wp=\"{kind}\" class=\"carousel-slide{extra} gallery-card\"><img src=\"{url}\" alt=\"{label} — {device} ({res})\" width=\"{}\" height=\"{}\" loading=\"lazy\"><figcaption class=\"gallery-label\"><span>{label} &middot; <code>{res}</code></span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{url}\" download=\"{file}\">Download</a><a class=\"carousel-btn\" href=\"#wp-slide-{prev}\" aria-label=\"Previous slide\">&larr;</a><a class=\"carousel-btn\" href=\"#wp-slide-{next}\" aria-label=\"Next slide\">&rarr;</a></span></figcaption></figure>\n",
+                    wp.width, wp.height
+                ));
+                wallpaper_rows.push_str(&format!(
+                    "<tr data-wp=\"{kind}\"><td>{device}</td><td class=\"nowrap\"><code>{res}</code></td><td>{label}</td><td><a href=\"{url}\" download=\"{file}\">{file}</a></td></tr>\n"
+                ));
             }
             SiteTarget::GhPages => {
-                format!(
-                    "<a href=\"https://prangri.dev/assets/wallpapers/{file}\" rel=\"noopener noreferrer\">{file}</a>"
-                )
+                let url = format!("https://prangri.dev/assets/wallpapers/{file}");
+                wallpaper_slides.push_str(&format!(
+                    "<figure id=\"wp-slide-{idx}\" data-wp=\"{kind}\" class=\"carousel-slide{extra} carousel-slide--gh gallery-card\"><div><span class=\"status-pill status-pill--accent\">{device}</span><h3>{label}</h3><p class=\"muted\"><code>{res}</code></p></div><figcaption class=\"gallery-label\"><a href=\"{url}\" rel=\"noopener noreferrer\">{file}</a><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"#wp-slide-{prev}\" aria-label=\"Previous slide\">&larr;</a><a class=\"carousel-btn\" href=\"#wp-slide-{next}\" aria-label=\"Next slide\">&rarr;</a></span></figcaption></figure>\n"
+                ));
+                wallpaper_rows.push_str(&format!(
+                    "<tr data-wp=\"{kind}\"><td>{device}</td><td class=\"nowrap\"><code>{res}</code></td><td>{label}</td><td><a href=\"{url}\" rel=\"noopener noreferrer\">{file}</a></td></tr>\n"
+                ));
             }
-        };
-        wallpaper_rows.push_str(&format!(
-            "<tr><td>{device}</td><td class=\"nowrap\"><code>{res}</code></td><td>{artwork}</td><td>{link}</td></tr>\n"
+        }
+        wallpaper_dots.push_str(&format!(
+            "<a class=\"carousel-dot\" data-wp=\"{kind}\" href=\"#wp-slide-{idx}\">{label}</a>"
         ));
     }
 
@@ -2136,20 +2183,42 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <div class=\"eyebrow\">{} BRAND &amp; THEME STUDIO</div>\n\
 <h1>Prangri Indranila Tokens &amp; Identity</h1>\n\
 <p class=\"lead\">Canonical dark and light palettes parsed directly from <code>brand/themes/prangri.toml</code> and reconciled with <code>pn-sbc/src/theme.rs</code>. Use the header mode and CVD toggles to preview tokens live.</p>\n\
-<p class=\"muted\">Looking for the full 11-family Trinity theme studio? Visit <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a>.</p>\n\
+<p class=\"muted\">Looking for the full 11-family Trinity theme studio? Visit <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a>.</p>\n\
 <h2>Chrome Token Swatches &amp; Computed Contrast</h2>\n\
 <div class=\"grid grid-3\">\n{swatches}</div>\n\
-<h2>Official Vector Marks &amp; Artwork</h2>\n\
-<div class=\"grid grid-2\">\n{wide_gallery}</div>\n\
+<h2>Brand Asset Gallery</h2>\n\
+<section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Brand Asset Gallery\">\n\
+<div class=\"carousel-track\" tabindex=\"0\">\n{wide_gallery}</div>\n\
+<nav class=\"carousel-dots\" aria-label=\"Brand artwork slides\">{wide_dots}</nav>\n\
+</section>\n\
 <h3>Emblems &amp; Marks</h3>\n\
-<div class=\"grid-5\">\n{marks_gallery}</div>\n\
+<section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Emblems and Marks\">\n\
+<div class=\"carousel-track\" tabindex=\"0\">\n{marks_gallery}</div>\n\
+<nav class=\"carousel-dots\" aria-label=\"Emblems and marks slides\">{mark_dots}</nav>\n\
+</section>\n\
 <h3>Wallpapers</h3>\n\
+<div class=\"wp-stage\">\n\
+<input class=\"carousel-radio\" type=\"radio\" name=\"wp-filter\" id=\"wp-all\" checked>\
+<input class=\"carousel-radio\" type=\"radio\" name=\"wp-filter\" id=\"wp-desktop\">\
+<input class=\"carousel-radio\" type=\"radio\" name=\"wp-filter\" id=\"wp-ultrawide\">\
+<input class=\"carousel-radio\" type=\"radio\" name=\"wp-filter\" id=\"wp-mobile\">\n\
+<div class=\"wp-filter-bar\" role=\"group\" aria-label=\"Filter wallpapers by device\">\
+<label class=\"wp-filter-pill\" for=\"wp-all\">All ({wp_total})</label>\
+<label class=\"wp-filter-pill\" for=\"wp-desktop\">Desktop 16:9 ({wp_desktop})</label>\
+<label class=\"wp-filter-pill\" for=\"wp-ultrawide\">Ultrawide 21:9 ({wp_ultrawide})</label>\
+<label class=\"wp-filter-pill\" for=\"wp-mobile\">Mobile 9:19.5 ({wp_mobile})</label>\
+</div>\n\
+<section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Wallpapers\">\n\
+<div class=\"carousel-track\" tabindex=\"0\">\n{wallpaper_slides}</div>\n\
+<nav class=\"carousel-dots\" aria-label=\"Wallpaper slides\">{wallpaper_dots}</nav>\n\
+</section>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Device</th><th>Resolution</th><th>Artwork</th><th>Download</th></tr></thead><tbody>\n{wallpaper_rows}\
 </tbody></table></div>\n\
+</div>\n\
 <h2 id=\"origin\">Why the Name Prangri?</h2>\n\
 <div class=\"card prose\">\
 <p>In classical Indian iconography, <strong>Pratyangira</strong> (<em>Maha-Pratyangira</em>) forms the fierce second wing of Sharabheshwara. In the Sharbh Trinity, Prangri stands for the Left-Hand Path (<em>Vamacara / Aghora</em>): confronting untrusted external inputs directly and keeping every rendered surface strictly contained.</p>\
-<p class=\"muted\">Exploration drafts and social media packs are excluded from public site builds.</p>\
+<p class=\"muted\">Trinity brand kits: <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a>. Exploration drafts and social media packs are excluded from public site builds.</p>\
 </div>\n",
         html_escape(&resolver.href("/")),
         icon("sparkles"),

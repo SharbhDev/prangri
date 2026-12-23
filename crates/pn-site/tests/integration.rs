@@ -502,12 +502,28 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
             .join("assets/wallpapers/desktop-prangri-2560x1440.jpg")
             .is_file()
     );
+    assert!(
+        web_out
+            .join("assets/wallpapers/desktop-prangri-storm-surge-2560x1440.jpg")
+            .is_file()
+    );
+    assert!(
+        web_out
+            .join("assets/wallpapers/mobile-prangri-crest-1290x2796.jpg")
+            .is_file()
+    );
     assert!(web_out.join("assets/brand/social-preview.png").is_file());
     let web_brand = fs::read_to_string(web_out.join("brand/index.html"))?;
     assert!(web_brand.contains("gallery-img--portrait"));
     assert!(web_brand.contains("social-preview.png"));
     assert!(web_brand.contains("<h3>Wallpapers</h3>"));
+    assert!(web_brand.contains("brand-carousel"));
+    assert!(web_brand.contains("carousel-track"));
+    assert!(web_brand.contains("wp-stage"));
+    assert!(web_brand.contains("id=\"origin\""));
     assert!(web_brand.contains("/assets/wallpapers/desktop-prangri-2560x1440.jpg"));
+    assert!(web_brand.contains("/assets/wallpapers/desktop-prangri-storm-surge-2560x1440.jpg"));
+    assert!(web_brand.contains("/assets/wallpapers/mobile-prangri-crest-1290x2796.jpg"));
     assert!(web_brand.contains("download=\"desktop-prangri-2560x1440.jpg\""));
     let _ = fs::remove_dir_all(&web_out);
 
@@ -523,8 +539,13 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
     assert!(!gh_out.join("assets/wallpapers").exists());
     let gh_brand = fs::read_to_string(gh_out.join("brand/index.html"))?;
     assert!(gh_brand.contains("<h3>Wallpapers</h3>"));
+    assert!(gh_brand.contains("brand-carousel"));
     assert!(
         gh_brand.contains("https://prangri.dev/assets/wallpapers/desktop-prangri-2560x1440.jpg")
+    );
+    assert!(
+        gh_brand
+            .contains("https://prangri.dev/assets/wallpapers/mobile-prangri-crest-1290x2796.jpg")
     );
     let _ = fs::remove_dir_all(&gh_out);
     Ok(())
