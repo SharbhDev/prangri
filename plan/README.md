@@ -12,7 +12,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 8 | **Tasks:** 18 (`9` done, `3` in progress, `0` in review, `0` blocked, `6` todo, `0` backlog, `0` cancelled)
+* **Epics:** 8 | **Tasks:** 18 (`9` done, `4` in progress, `0` in review, `0` blocked, `5` todo, `0` backlog, `0` cancelled)
 * **Next Ready Task:** `t-pn02-pi-zero-g14` (Measure srx-sbc G14 RSS and CPU on Pi Zero 2 W)
 <!-- srx:plan:end:summary -->
 
@@ -27,7 +27,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | [`e-pn03-shulni-prereqs`](./epics/e-pn03-shulni-prereqs.md) | `done` | `p1` | `v0.1.0` | `3/3` | Upstream Shulni Prerequisites and Flat-Slab C11 ABI |
 | [`e-pn04-os-leaf-spike`](./epics/e-pn04-os-leaf-spike.md) | `done` | `p1` | `v0.2.0` | `2/2` | OS CJK IME, 1x-DPI, and AccessKit Spike |
 | [`e-pn05-sn-core-migration`](./epics/e-pn05-sn-core-migration.md) | `in_progress` | `p1` | `v0.2.0` | `0/3` | Wave 3 Crate-by-Crate Shulni Core Migration |
-| [`e-pn06-web-tv-graduation`](./epics/e-pn06-web-tv-graduation.md) | `todo` | `p2` | `v0.3.0` | `0/2` | Web Bundle, TV Soak, and Sharbh gpui Beat-Gates |
+| [`e-pn06-web-tv-graduation`](./epics/e-pn06-web-tv-graduation.md) | `in_progress` | `p2` | `v0.3.0` | `0/2` | Web Bundle, TV Soak, and Sharbh gpui Beat-Gates |
 | [`e-pn07-standalone-ga`](./epics/e-pn07-standalone-ga.md) | `todo` | `p2` | `v1.0.0` | `0/2` | Standalone Shulni and Prangri Ecosystem and 1.0 ABI Freeze |
 <!-- srx:plan:end:epics -->
 
@@ -51,7 +51,7 @@ flowchart TD
     n_t_pn05_migrate_seam["[WIP] t-pn05-migrate-seam"]
     n_t_pn05_migrate_widgets["[WIP] t-pn05-migrate-widgets"]
     n_t_pn06_tv_soak_and_gpui_beat["[TODO] t-pn06-tv-soak-and-gpui-beat"]
-    n_t_pn06_web_bundle_failover["[TODO] t-pn06-web-bundle-failover"]
+    n_t_pn06_web_bundle_failover["[WIP] t-pn06-web-bundle-failover"]
     n_t_pn07_standalone_docs_gtm["[TODO] t-pn07-standalone-docs-gtm"]
     n_t_pn07_v10_abi_freeze["[TODO] t-pn07-v10-abi-freeze"]
     n_t_pn01_oracle_crates --> n_t_pn00_canon_suite
@@ -97,7 +97,7 @@ flowchart TD
 | [`t-pn05-migrate-seam`](./tasks/t-pn05-migrate-seam.md) | `in_progress` | `p1` | `e-pn05-sn-core-migration` | `v0.2.0` | - | t-pn03-sn-prereq-2, t-pn04-pn-ffi-leaf | Migrate pn-seam arenas and intent queue into .sn |
 | [`t-pn05-migrate-widgets`](./tasks/t-pn05-migrate-widgets.md) | `in_progress` | `p1` | `e-pn05-sn-core-migration` | `v0.3.0` | - | t-pn05-migrate-layout-core | Migrate pn-widgets into .sn and retire Rust duplicates |
 | [`t-pn06-tv-soak-and-gpui-beat`](./tasks/t-pn06-tv-soak-and-gpui-beat.md) | `todo` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn05-migrate-widgets, t-pn06-web-bundle-failover | Complete 72 h TV soak and W1-W5 gpui graduation benchmarks |
-| [`t-pn06-web-bundle-failover`](./tasks/t-pn06-web-bundle-failover.md) | `todo` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn03-sn-prereq-3 | Measure browser <= 2.0 MiB Web bundle and GPUDevice.lost failover |
+| [`t-pn06-web-bundle-failover`](./tasks/t-pn06-web-bundle-failover.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn03-sn-prereq-3 | Measure browser <= 2.0 MiB Web bundle and GPUDevice.lost failover |
 | [`t-pn07-standalone-docs-gtm`](./tasks/t-pn07-standalone-docs-gtm.md) | `todo` | `p2` | `e-pn07-standalone-ga` | `v0.4.0` | - | t-pn02-kms-g13-soak, t-pn06-tv-soak-and-gpui-beat | Publish standalone Rust/Shulni quickstart and Phase 3 GTM kit |
 | [`t-pn07-v10-abi-freeze`](./tasks/t-pn07-v10-abi-freeze.md) | `todo` | `p2` | `e-pn07-standalone-ga` | `v1.0.0` | - | t-pn07-standalone-docs-gtm | Freeze PN_ABI_VERSION 1.0 golden tests and release attestations |
 <!-- srx:plan:end:kanban -->

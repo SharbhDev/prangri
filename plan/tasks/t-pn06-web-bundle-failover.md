@@ -5,7 +5,7 @@ id = "pn-t-06a"
 key = "t-pn06-web-bundle-failover"
 kind = "task"
 title = "Measure browser <= 2.0 MiB Web bundle and GPUDevice.lost failover"
-status = "todo"
+status = "in_progress"
 priority = "p2"
 epic = "e-pn06-web-tv-graduation"
 depends_on = ["t-pn03-sn-prereq-3"]
@@ -18,9 +18,16 @@ milestone = "v0.3.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Planned
+* **Status:** In Progress
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria
 
 * Measure real `wasm32` gzip size (`<= 2.0 MiB`), native DOM `Cmd+F`/IME/ARIA, and `<= 1.5 s` `WebGPU`-to-`Canvas2D` failover across Chromium, Firefox, and Safari.
+
+## Progress
+
+* Added standalone `probes/web/` (`pn-web-wasm` and `pn-web-bundle-check`) with zero external crates and a `web-wasm-probe` CI job.
+* Measured `pn_web_wasm.wasm` (`wasm32-unknown-unknown --release`): `58,425 B` raw and `24,778 B` gzip (`<= 2,097,152 B`), with zero `wgpu`, `naga`, or font bytes.
+* Verified `SRX-WEB-E01` origin isolation, `GPUDevice.lost` failover with intact session state, UTF-16 IME bounds, monotonic ARIA sequence numbers, virtualized `Cmd+F`, CSP headers, WGSL contract, and camera teardown.
+* Live cross-browser verification in Chromium, Firefox, and Safari stays open before task closure.
