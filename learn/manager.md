@@ -19,11 +19,11 @@ This guide tracks delivery governance, risk registers, licensing discipline, and
 ## 2. Honesty and License Rules
 
 * Label every RAM, CPU, latency, or bundle figure as **`Target`** or **`Measured (<hardware>, <command>)`**.
-* Enforce closed-allowlist permissive `MIT` licensing via `deny.toml` and `about.toml`. Zero embedded commercial royalties.
+* Enforce closed-allowlist permissive `Apache-2.0` licensing via `deny.toml` and `about.toml`. Zero embedded commercial royalties.
 
 ## 3. Four-Phase GTM Sequence
 
 1. **Proof:** Zero-JS `prangri.dev` live proofs and `20/20` automated verification gates.
-2. **`512 MiB` SBC:** Free `MIT` embedded UI against commercial embedded royalty fees.
+2. **`512 MiB` SBC:** Free `Apache-2.0` embedded UI against commercial embedded royalty fees.
 3. **Sharbh Graduation:** Replace `gpui 0.3.x` strictly after beating `W1`–`W5` live gates.
 4. **Standalone Ecosystem:** External Rust and Shulni developer adoption at `v1.0.0`.
