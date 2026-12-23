@@ -642,6 +642,11 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         assert!(index.contains(radio), "missing morph radio {radio}");
     }
     assert!(!index.to_ascii_lowercase().contains("<script"));
+    let css = fs::read_to_string(out.join("assets/site.css"))?;
+    assert!(css.contains("border: 1px dashed var(--pn-border-strong)"));
+    assert!(css.contains("--pn-r-sm: 2px"));
+    assert!(css.contains("color-mix(in srgb, var(--pn-panel) 84%, transparent)"));
+    assert!(css.contains("animation: orbit-beam 5.5s linear infinite"));
 
     let _ = fs::remove_dir_all(&out);
     Ok(())

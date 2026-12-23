@@ -1044,11 +1044,11 @@ fn page_shell(
 </div>\
 <p class=\"morph-caption\">\
 <span class=\"morph-cap morph-cap--auto\">Auto follows system motion, contrast, and display capabilities.</span>\
-<span class=\"morph-cap morph-cap--f0\">F0 Terminal removes blur, shadows, and orbital motion.</span>\
+<span class=\"morph-cap morph-cap--f0\">F0 Terminal switches to monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\
 <span class=\"morph-cap morph-cap--f1\">F1 Embedded keeps static flat panels for low-power devices.</span>\
 <span class=\"morph-cap morph-cap--f2\">F2 Flat disables shadows and glass blur for sharp contrast.</span>\
 <span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\
-<span class=\"morph-cap morph-cap--f4\">F4 Full enables glass blur, shadows, and orbital border glow.</span>\
+<span class=\"morph-cap morph-cap--f4\">F4 Full unlocks frosted glass cards, specular highlights, radiant auras, and fast orbital glow.</span>\
 </p>\
 </div>\n\
 <main id=\"content\"><div class=\"container\">\n\
