@@ -201,6 +201,17 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         assert!(index_html.contains(url), "index.html missing {url}");
         assert!(llms_txt.contains(url), "llms.txt missing {url}");
     }
+    for url in [
+        "https://sharbh.dev/contain/",
+        "https://sharbh.dev/benchmarks/",
+        "https://sharbh.dev/docs/guides/proof/",
+        "https://sharbh.dev/docs/guides/diligence/",
+    ] {
+        assert!(
+            index_html.contains(url),
+            "index.html missing Sharbh funnel link {url}"
+        );
+    }
     let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
     assert!(brand_html.contains("gallery-card--full"));
     assert!(brand_html.contains("Emblems &amp; Marks"));

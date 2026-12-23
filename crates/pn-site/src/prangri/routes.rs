@@ -913,6 +913,8 @@ fn page_shell(
 <li><a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a></li>\
 <li><a href=\"https://app.prangri.dev/\" rel=\"noopener noreferrer\">Prangri App</a></li>\
 <li><a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">Investors</a></li>\
+<li><a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a></li>\
+<li><a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a></li>\
 <li><a href=\"{}\">Brand &amp; Origin</a></li>\
 </ul></div>\
 <div class=\"footer-col\"><h4>Repository</h4><ul>\
@@ -1108,6 +1110,7 @@ fn render_home(
 <a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/sharbh-pitch-0.0.1.pdf\" rel=\"noopener noreferrer\">Tagged PDF (.pdf)</a> &middot; \
 <a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/SHA256SUMS\" rel=\"noopener noreferrer\">SHA256SUMS</a> &middot; \
 <a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/SHA256SUMS.sig\" rel=\"noopener noreferrer\">SHA256SUMS.sig</a></p>\n\
+<p class=\"pitch-links\">Verify without trust: <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a> &middot; <a href=\"https://sharbh.dev/docs/guides/diligence/\" rel=\"noopener noreferrer\">90-Second Diligence</a></p>\n\
 </div>\n\
 </section>\n"
     } else {
