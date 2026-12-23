@@ -19,6 +19,7 @@ fn usage() {
            changelog check  Validate CHANGELOG.md and CHANGELOG.d/ fragments.\n  \
            changelog fold   Fold CHANGELOG.d/ fragments into CHANGELOG.md [Unreleased].\n  \
            site check       Run crates/pn-site check --repo .\n  \
+           release <subcmd> Build, smoke-test, assemble, and verify Prangri release bundles.\n  \
            install-hooks    Set git config core.hooksPath .githooks.\n  \
            hook pre-commit  Run docs, plan, agents, gates, and rustfmt checks.\n  \
            hook commit-msg  Verify DCO 1.1 Signed-off-by trailer.\n  \
@@ -46,6 +47,7 @@ fn run() -> Result<(), String> {
         ("changelog", "check") => changelog::check(&root),
         ("changelog", "fold") => changelog::fold(&root),
         ("site", "check") => site::check(&root),
+        ("release", _) => pn_xtask::release::run(&root, &args[1..]),
         ("install-hooks", "") => hook::install_hooks(&root),
         ("hook", "pre-commit") => hook::pre_commit(&root),
         ("hook", "commit-msg") => hook::commit_msg(&root, &args[2..]),

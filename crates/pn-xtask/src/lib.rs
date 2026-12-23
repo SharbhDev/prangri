@@ -6,6 +6,8 @@ pub mod docs;
 pub mod gates;
 pub mod hook;
 pub mod plan;
+pub mod release;
+pub mod sha256;
 pub mod site;
 
 use std::path::{Path, PathBuf};
