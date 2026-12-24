@@ -30,7 +30,18 @@ const COMMAND_PALETTE_OVERLAY_ID: u64 = 100;
 const AIRGAP_RECEIPT_MODAL_ID: u64 = 201;
 const PROXIMITY_PAIRING_MODAL_ID: u64 = 202;
 const LANE_B_QUARANTINE_MODAL_ID: u64 = 203;
+const OPTICAL_FRONTIER_MODAL_ID: u64 = 204;
 const AMBIENT_USAGE_BADGE_A11Y_ID: u64 = 900;
+
+/// Verified optical Base45 QR `SyncFrontier` summary sheet (`ADR-0017`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpticalFrontierSheet {
+    pub workspace_id: String,
+    pub repo_head_short: String,
+    pub frame_count: u8,
+    pub signature_verified: bool,
+    pub airgap_enforced: bool,
+}
 
 /// Operator decision on a quarantined Lane B diff review.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,6 +152,7 @@ pub struct PrangriWorkbench {
     airgap_view: AirgapViewModel,
     proximity_view: ProximityViewModel,
     lane_b_quarantine: Option<LaneBQuarantineView>,
+    optical_frontier: Option<OpticalFrontierSheet>,
     pane_text: [String; 4],
     dirty_panes: [bool; 4],
     chrome_dirty: bool,
@@ -191,6 +203,7 @@ impl PrangriWorkbench {
             ),
             proximity_view: ProximityViewModel::disabled(),
             lane_b_quarantine: None,
+            optical_frontier: None,
             pane_text: [String::new(), String::new(), String::new(), String::new()],
             dirty_panes: [true, true, true, true],
             chrome_dirty: true,
@@ -463,6 +476,66 @@ impl PrangriWorkbench {
     #[must_use]
     pub fn lane_b_quarantine_view(&self) -> Option<&LaneBQuarantineView> {
         self.lane_b_quarantine.as_ref()
+    }
+
+    /// Presents a `SafetyModal`-isolated optical `SyncFrontier` QR summary sheet (`ADR-0017`).
+    ///
+    /// Fails closed (`Ok(false)`) when identifiers are empty or `frame_count` is outside `1..=8`.
+    pub fn open_optical_frontier_modal(
+        &mut self,
+        mut sheet: OpticalFrontierSheet,
+        now_ms: u64,
+    ) -> Result<bool, WorkbenchError> {
+        if sheet.workspace_id.trim().is_empty()
+            || sheet.repo_head_short.trim().is_empty()
+            || sheet.frame_count == 0
+            || sheet.frame_count > 8
+        {
+            return Ok(false);
+        }
+        sheet.airgap_enforced = self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
+        let w = (self.width * 2 / 3).max(16);
+        let h = (self.height / 2).max(16);
+        let x = ((self.width.saturating_sub(w)) / 2) as i32;
+        let y = ((self.height.saturating_sub(h)) / 2) as i32;
+        let _ = self.overlays.dismiss(OPTICAL_FRONTIER_MODAL_ID);
+        self.overlays.push(OverlayEntry {
+            id: OPTICAL_FRONTIER_MODAL_ID,
+            layer: OverlayLayer::SafetyModal,
+            title: "Optical SyncFrontier QR".to_owned(),
+            bounds: Rect::new(x, y, w, h),
+            traps_focus: true,
+        })?;
+        let summary = format!(
+            "Optical SyncFrontier {} @ {} ({} frame(s), verified={})",
+            sheet.workspace_id, sheet.repo_head_short, sheet.frame_count, sheet.signature_verified
+        );
+        self.optical_frontier = Some(sheet);
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        let _ = self.a11y.push_input_update(
+            OPTICAL_FRONTIER_MODAL_ID,
+            A11yRole::TextInput,
+            "Optical SyncFrontier QR".to_owned(),
+            summary,
+            now_ms,
+        );
+        Ok(true)
+    }
+
+    /// Returns the active optical `SyncFrontier` QR summary sheet, if any.
+    #[must_use]
+    pub fn optical_frontier_sheet(&self) -> Option<&OpticalFrontierSheet> {
+        self.optical_frontier.as_ref()
+    }
+
+    /// Dismisses the active optical `SyncFrontier` QR sheet and its `SafetyModal` barrier.
+    pub fn dismiss_optical_frontier_modal(&mut self) -> Option<OpticalFrontierSheet> {
+        let prev = self.optical_frontier.take()?;
+        let _ = self.overlays.dismiss(OPTICAL_FRONTIER_MODAL_ID);
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        Some(prev)
     }
 
     /// Resolves the active Lane B quarantine review and dismisses its `SafetyModal` barrier.
@@ -1209,5 +1282,67 @@ mod tests {
             wb.pane_text[PaneId::Diff as usize],
             "[Lane B diff rejected]"
         );
+    }
+
+    #[test]
+    fn optical_frontier_modal_validates_bounds_and_enforces_airgap() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        let base = OpticalFrontierSheet {
+            workspace_id: "sharbh-main".to_owned(),
+            repo_head_short: "e2bd4ded".to_owned(),
+            frame_count: 3,
+            signature_verified: true,
+            airgap_enforced: false,
+        };
+        assert_eq!(
+            wb.open_optical_frontier_modal(
+                OpticalFrontierSheet {
+                    frame_count: 0,
+                    ..base.clone()
+                },
+                1
+            ),
+            Ok(false)
+        );
+        assert_eq!(
+            wb.open_optical_frontier_modal(
+                OpticalFrontierSheet {
+                    frame_count: 9,
+                    ..base.clone()
+                },
+                2
+            ),
+            Ok(false)
+        );
+        assert_eq!(
+            wb.open_optical_frontier_modal(
+                OpticalFrontierSheet {
+                    workspace_id: "   ".to_owned(),
+                    ..base.clone()
+                },
+                3
+            ),
+            Ok(false)
+        );
+        assert_eq!(wb.open_optical_frontier_modal(base, 4), Ok(true));
+        assert!(wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+        assert_eq!(wb.handle_escape(), None);
+        assert_eq!(
+            wb.optical_frontier_sheet().map(|s| s.airgap_enforced),
+            Some(true)
+        );
+        let dismissed = wb.dismiss_optical_frontier_modal();
+        assert_eq!(dismissed.map(|s| s.frame_count), Some(3));
+        assert!(wb.optical_frontier_sheet().is_none());
+        assert!(!wb.overlays.contains_layer(OverlayLayer::SafetyModal));
     }
 }
