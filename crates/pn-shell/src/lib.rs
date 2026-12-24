@@ -9,4 +9,6 @@ pub use gates::{GateResult, GateSuiteReport, run_all_gates};
 pub use pn_seam::{
     AirgapBadgeState, AirgapViewModel, ProximityPostureView, ProximityViewModel, RadioAdvisory,
 };
-pub use workbench::{PrangriWorkbench, WorkbenchError, WorkbenchFrameReport};
+pub use workbench::{
+    DtnSpoolHudView, DtnTransportMode, PrangriWorkbench, WorkbenchError, WorkbenchFrameReport,
+};

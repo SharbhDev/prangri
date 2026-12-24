@@ -126,6 +126,39 @@ pub struct WorkbenchFrameReport {
     pub webview_occluded: bool,
 }
 
+/// Active proximity transport mode surfaced in the workbench DTN spool HUD.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DtnTransportMode {
+    #[default]
+    Disabled,
+    Gatt,
+    L2capCoc,
+}
+
+/// Read-only DTN carrier spool telemetry snapshot for [`PrangriWorkbench`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DtnSpoolHudView {
+    pub transport: DtnTransportMode,
+    pub queued_bundles: u32,
+    pub control_bundles: u32,
+    pub bulk_bundles: u32,
+    pub tombstones: u32,
+}
+
+impl DtnSpoolHudView {
+    /// Returns a fail-closed zeroed HUD state with transport disabled.
+    #[must_use]
+    pub const fn disabled() -> Self {
+        Self {
+            transport: DtnTransportMode::Disabled,
+            queued_bundles: 0,
+            control_bundles: 0,
+            bulk_bundles: 0,
+            tombstones: 0,
+        }
+    }
+}
+
 /// Complete headless workbench coordinating layout, input, overlays, arenas, and rendering.
 #[derive(Clone, Debug)]
 pub struct PrangriWorkbench {
@@ -151,6 +184,7 @@ pub struct PrangriWorkbench {
     focused: PaneId,
     airgap_view: AirgapViewModel,
     proximity_view: ProximityViewModel,
+    dtn_spool_hud: DtnSpoolHudView,
     lane_b_quarantine: Option<LaneBQuarantineView>,
     optical_frontier: Option<OpticalFrontierSheet>,
     pane_text: [String; 4],
@@ -202,6 +236,7 @@ impl PrangriWorkbench {
                 RadioAdvisory::Partial,
             ),
             proximity_view: ProximityViewModel::disabled(),
+            dtn_spool_hud: DtnSpoolHudView::disabled(),
             lane_b_quarantine: None,
             optical_frontier: None,
             pane_text: [String::new(), String::new(), String::new(), String::new()],
@@ -320,6 +355,7 @@ impl PrangriWorkbench {
         self.airgap_view = view;
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
             self.proximity_view = ProximityViewModel::for_airgap_override();
+            self.dtn_spool_hud = DtnSpoolHudView::disabled();
         }
         self.chrome_dirty = true;
     }
@@ -331,7 +367,53 @@ impl PrangriWorkbench {
         } else {
             self.proximity_view = view;
         }
+        if !self.proximity_view.radio_active {
+            self.dtn_spool_hud = DtnSpoolHudView::disabled();
+        }
         self.chrome_dirty = true;
+    }
+
+    /// Returns the active DTN carrier spool HUD snapshot.
+    #[must_use]
+    pub const fn dtn_spool_hud(&self) -> DtnSpoolHudView {
+        self.dtn_spool_hud
+    }
+
+    /// Updates the DTN carrier spool HUD, failing closed under `AirgapLocal` or inactive radio.
+    pub fn set_dtn_spool_hud(&mut self, mut hud: DtnSpoolHudView) {
+        if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
+            || !self.proximity_view.radio_active
+            || hud.transport == DtnTransportMode::Disabled
+        {
+            self.dtn_spool_hud = DtnSpoolHudView::disabled();
+        } else {
+            let min_queued = hud.control_bundles.saturating_add(hud.bulk_bundles);
+            hud.queued_bundles = hud.queued_bundles.max(min_queued);
+            self.dtn_spool_hud = hud;
+        }
+        self.chrome_dirty = true;
+    }
+
+    /// Formats a compact DTN spool HUD badge when proximity radio is active.
+    #[must_use]
+    pub fn dtn_spool_hud_summary(&self) -> Option<String> {
+        if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
+            || !self.proximity_view.radio_active
+        {
+            return None;
+        }
+        let label = match self.dtn_spool_hud.transport {
+            DtnTransportMode::Disabled => return None,
+            DtnTransportMode::Gatt => "GATT",
+            DtnTransportMode::L2capCoc => "L2CAP",
+        };
+        Some(format!(
+            "[BLE:{label}] q={} ctrl={} bulk={} tomb={}",
+            self.dtn_spool_hud.queued_bundles,
+            self.dtn_spool_hud.control_bundles,
+            self.dtn_spool_hud.bulk_bundles,
+            self.dtn_spool_hud.tombstones
+        ))
     }
 
     /// Returns active posture badge labels without allowing `AIRGAP:LOCAL` and `BLE:ACTIVE` together.
@@ -1344,5 +1426,79 @@ mod tests {
         assert_eq!(dismissed.map(|s| s.frame_count), Some(3));
         assert!(wb.optical_frontier_sheet().is_none());
         assert!(!wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+    }
+
+    #[test]
+    fn dtn_spool_hud_fails_closed_under_airgap_and_renders_transport_modes() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        wb.set_dtn_spool_hud(DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: 5,
+            control_bundles: 2,
+            bulk_bundles: 3,
+            tombstones: 1,
+        });
+        assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+        assert_eq!(wb.dtn_spool_hud_summary(), None);
+
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Partial,
+        ));
+        wb.set_proximity_view(ProximityViewModel::active(1_800, None));
+        wb.set_dtn_spool_hud(DtnSpoolHudView {
+            transport: DtnTransportMode::Gatt,
+            queued_bundles: 1,
+            control_bundles: 2,
+            bulk_bundles: 1,
+            tombstones: 4,
+        });
+        assert_eq!(wb.dtn_spool_hud().queued_bundles, 3);
+        assert_eq!(
+            wb.dtn_spool_hud_summary().as_deref(),
+            Some("[BLE:GATT] q=3 ctrl=2 bulk=1 tomb=4")
+        );
+
+        wb.set_dtn_spool_hud(DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: 6,
+            control_bundles: 1,
+            bulk_bundles: 2,
+            tombstones: 3,
+        });
+        assert_eq!(
+            wb.dtn_spool_hud_summary().as_deref(),
+            Some("[BLE:L2CAP] q=6 ctrl=1 bulk=2 tomb=3")
+        );
+
+        wb.set_proximity_view(ProximityViewModel::disabled());
+        assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+        assert_eq!(wb.dtn_spool_hud_summary(), None);
+
+        wb.set_proximity_view(ProximityViewModel::active(900, None));
+        wb.set_dtn_spool_hud(DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: 2,
+            control_bundles: 1,
+            bulk_bundles: 1,
+            tombstones: 0,
+        });
+        assert!(wb.dtn_spool_hud_summary().is_some());
+
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::AirgapLocal,
+            RadioAdvisory::Clear,
+        ));
+        assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+        assert_eq!(wb.dtn_spool_hud_summary(), None);
     }
 }
