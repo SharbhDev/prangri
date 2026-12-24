@@ -507,6 +507,7 @@ mod tests {
         });
         b.player_lane = 1;
         assert!(b.hud_json().contains("\"boss_hp\":3"));
+        let base_boss_spd = b.payloads[0].speed;
         let boss_draws = b.emit_draw_commands(&mut Vec::new(), 16.0 / 9.0);
         b.payloads[0].boss_hp = 0;
         let reg_draws = b.emit_draw_commands(&mut Vec::new(), 16.0 / 9.0);
@@ -520,6 +521,8 @@ mod tests {
         b.payloads[0].z = -5.0;
         b.apply_action(Action::Shield, &mut Vec::new());
         assert_eq!(b.payloads[0].boss_hp, 1);
+        assert!(b.payloads[0].speed > base_boss_spd);
+        assert!(b.emit_draw_commands(&mut Vec::new(), 16.0 / 9.0) > 0);
         assert_eq!(b.payloads[0].lane, 0);
         let before_kill = b.score;
         b.player_lane = 0;
@@ -617,5 +620,16 @@ mod tests {
         pr.active_preset = None;
         out.clear();
         assert!(seal_draws > pr.emit_draw_commands(&mut out, 16.0 / 9.0));
+        pr.payloads.clear();
+        pr.victory = false;
+        pr.game_over = false;
+        let base_end = pr.emit_draw_commands(&mut out, 16.0 / 9.0);
+        pr.victory = true;
+        pr.game_over = true;
+        out.clear();
+        assert!(pr.emit_draw_commands(&mut out, 16.0 / 9.0) >= base_end + 3);
+        pr.victory = false;
+        out.clear();
+        assert!(pr.emit_draw_commands(&mut out, 16.0 / 9.0) > 0);
     }
 }
