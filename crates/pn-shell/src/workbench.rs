@@ -372,6 +372,16 @@ impl PrangriWorkbench {
         self.dtn_spool_hud.summary_badge()
     }
 
+    /// Renders the active web DTN spool HUD badge for this workbench, failing closed under `AirgapLocal`.
+    #[must_use]
+    pub fn render_web_dtn_spool_hud_html(&self) -> String {
+        render_dtn_spool_hud_from_view(
+            self.airgap_view.egress_state,
+            &self.proximity_view,
+            &self.dtn_spool_hud,
+        )
+    }
+
     /// Returns active posture badge labels without allowing `AIRGAP:LOCAL` and `BLE:ACTIVE` together.
     #[must_use]
     pub fn posture_badges(&self) -> Vec<&str> {
@@ -1099,6 +1109,24 @@ impl PrangriWorkbench {
     }
 }
 
+/// Renders the DTN spool HUD HTML badge from typed posture and telemetry views.
+#[must_use]
+pub fn render_dtn_spool_hud_from_view(
+    egress: AirgapBadgeState,
+    proximity: &ProximityViewModel,
+    hud: &DtnSpoolHudView,
+) -> String {
+    pn_web::render_dtn_spool_hud_html(
+        egress == AirgapBadgeState::AirgapLocal,
+        proximity.radio_active,
+        hud.transport.badge_label(),
+        hud.queued_bundles,
+        hud.control_bundles,
+        hud.bulk_bundles,
+        hud.tombstones,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1483,5 +1511,47 @@ mod tests {
         assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
         assert_eq!(wb.dtn_spool_hud_summary(), None);
         assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+        assert_eq!(wb.render_web_dtn_spool_hud_html(), "");
+
+        // Typed wire parsing and web HUD adapter fail closed under AirgapLocal/disabled radio.
+        let active_prox = ProximityViewModel::active(3_600, None);
+        let disabled_prox = ProximityViewModel::disabled();
+        let l2cap_hud = DtnSpoolHudView::from_wire(Some("l2cap_coc"), 5, 2, 3, 1);
+        let invalid_hud = DtnSpoolHudView::from_wire(Some("invalid_rf"), 5, 2, 3, 1);
+        assert_eq!(invalid_hud, DtnSpoolHudView::disabled());
+        assert_eq!(
+            render_dtn_spool_hud_from_view(AirgapBadgeState::AirgapLocal, &active_prox, &l2cap_hud),
+            ""
+        );
+        assert_eq!(
+            render_dtn_spool_hud_from_view(
+                AirgapBadgeState::LanVpnMesh,
+                &disabled_prox,
+                &l2cap_hud
+            ),
+            ""
+        );
+        assert_eq!(
+            render_dtn_spool_hud_from_view(
+                AirgapBadgeState::LanVpnMesh,
+                &active_prox,
+                &invalid_hud
+            ),
+            ""
+        );
+        assert_eq!(
+            render_dtn_spool_hud_from_view(AirgapBadgeState::LanVpnMesh, &active_prox, &l2cap_hud),
+            "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
+        );
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Active,
+        ));
+        wb.set_proximity_view(active_prox);
+        wb.set_dtn_spool_hud(l2cap_hud);
+        assert_eq!(
+            wb.render_web_dtn_spool_hud_html(),
+            "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
+        );
     }
 }

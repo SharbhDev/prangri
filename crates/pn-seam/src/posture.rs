@@ -227,6 +227,28 @@ pub enum DtnTransportMode {
     L2capCoc,
 }
 
+impl DtnTransportMode {
+    /// Parses a wire transport string, returning `None` for disabled or unknown modes.
+    #[must_use]
+    pub fn from_wire(raw: &str) -> Option<Self> {
+        match raw {
+            "gatt" => Some(Self::Gatt),
+            "l2cap_coc" => Some(Self::L2capCoc),
+            _ => None,
+        }
+    }
+
+    /// Returns the short HUD badge label for an active transport mode.
+    #[must_use]
+    pub const fn badge_label(&self) -> Option<&'static str> {
+        match self {
+            Self::Disabled => None,
+            Self::Gatt => Some("GATT"),
+            Self::L2capCoc => Some("L2CAP"),
+        }
+    }
+}
+
 /// Read-only DTN carrier spool telemetry snapshot shared across Prangri shells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DtnSpoolHudView {
@@ -250,14 +272,31 @@ impl DtnSpoolHudView {
         }
     }
 
+    /// Parses wire telemetry, normalizing queue total and failing closed on invalid modes.
+    #[must_use]
+    pub fn from_wire(
+        mode: Option<&str>,
+        queued: u32,
+        control: u32,
+        bulk: u32,
+        tombstones: u32,
+    ) -> Self {
+        let Some(transport) = mode.and_then(DtnTransportMode::from_wire) else {
+            return Self::disabled();
+        };
+        Self {
+            transport,
+            queued_bundles: queued.max(control.saturating_add(bulk)),
+            control_bundles: control,
+            bulk_bundles: bulk,
+            tombstones,
+        }
+    }
+
     /// Formats a compact DTN spool HUD badge when transport is active.
     #[must_use]
     pub fn summary_badge(&self) -> Option<String> {
-        let label = match self.transport {
-            DtnTransportMode::Disabled => return None,
-            DtnTransportMode::Gatt => "GATT",
-            DtnTransportMode::L2capCoc => "L2CAP",
-        };
+        let label = self.transport.badge_label()?;
         Some(format!(
             "[BLE:{label}] q={} ctrl={} bulk={} tomb={}",
             self.queued_bundles, self.control_bundles, self.bulk_bundles, self.tombstones
@@ -374,6 +413,43 @@ mod tests {
             }
             .validate()
             .is_err()
+        );
+    }
+
+    #[test]
+    fn dtn_spool_hud_from_wire_normalizes_and_fails_closed() {
+        assert_eq!(
+            DtnTransportMode::from_wire("gatt"),
+            Some(DtnTransportMode::Gatt)
+        );
+        assert_eq!(
+            DtnTransportMode::from_wire("l2cap_coc"),
+            Some(DtnTransportMode::L2capCoc)
+        );
+        assert_eq!(DtnTransportMode::from_wire("invalid"), None);
+        assert_eq!(DtnTransportMode::Disabled.badge_label(), None);
+        assert_eq!(DtnTransportMode::Gatt.badge_label(), Some("GATT"));
+        assert_eq!(DtnTransportMode::L2capCoc.badge_label(), Some("L2CAP"));
+
+        assert_eq!(
+            DtnSpoolHudView::from_wire(None, 5, 2, 3, 1),
+            DtnSpoolHudView::disabled()
+        );
+        assert_eq!(
+            DtnSpoolHudView::from_wire(Some("ble_mesh"), 5, 2, 3, 1),
+            DtnSpoolHudView::disabled()
+        );
+        let l2cap = DtnSpoolHudView::from_wire(Some("l2cap_coc"), 1, 2, 3, 4);
+        assert_eq!(l2cap.transport, DtnTransportMode::L2capCoc);
+        assert_eq!(l2cap.queued_bundles, 5);
+        assert_eq!(
+            l2cap.summary_badge().as_deref(),
+            Some("[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=4")
+        );
+        let gatt = DtnSpoolHudView::from_wire(Some("gatt"), 8, 1, 2, 0);
+        assert_eq!(
+            gatt.summary_badge().as_deref(),
+            Some("[BLE:GATT] q=8 ctrl=1 bulk=2 tomb=0")
         );
     }
 }
