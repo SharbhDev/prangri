@@ -821,9 +821,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 :root:has(#theme-light:checked) .gallery-img--mono { filter: none; }
 @media (prefers-color-scheme: light) {
   :root:has(#theme-auto:checked) .carousel-media--mono img,
-  :root:not(:has(.theme-radio)) .carousel-media--mono img,
-  :root:has(#theme-auto:checked) .gallery-img--mono,
-  :root:not(:has(.theme-radio)) .gallery-img--mono { filter: none; }
+  :root:has(#theme-auto:checked) .gallery-img--mono { filter: none; }
 }
 .carousel-slide:hover .carousel-media img,
 .carousel-slide:focus-within .carousel-media img { transform: scale(1.08); }
