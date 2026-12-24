@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Proposed (Pre-Revenue)
 * **Standard:** ASD-STE100 Issue 9
-* **References:** [Vision](./prangri.md) | [Architecture](./architecture.md) | [Roadmap](./roadmap.md) | [GTM Strategy](./gtm.md) | [SBC Design](./sbc.md) | [Governance](../GOVERNANCE.md) | [Trademarks](../TRADEMARKS.md) | [Sharbh Business Model](https://github.com/SharbhDev/sharbh/blob/main/design/business.md) | [Venture Readiness](https://github.com/SharbhDev/sharbh/blob/main/design/venture.md) | [Diligence Guide](https://github.com/SharbhDev/sharbh/blob/main/design/diligence.md) | [ADR-0020](https://github.com/SharbhDev/sharbh/blob/main/adr/0020-commercial.md)
+* **References:** [Vision](./prangri.md) | [Architecture](./architecture.md) | [Roadmap](./roadmap.md) | [GTM Strategy](./gtm.md) | [SBC Design](./sbc.md) | [Governance](../GOVERNANCE.md) | [Trademarks](../TRADEMARKS.md) | [Sharbh Business Model](https://github.com/SharbhDev/sharbh/blob/main/design/business.md) | [Sharbh Enterprise Architecture](https://github.com/SharbhDev/sharbh/blob/main/design/enterprise.md) | [Venture Readiness](https://github.com/SharbhDev/sharbh/blob/main/design/venture.md) | [Diligence Guide](https://github.com/SharbhDev/sharbh/blob/main/design/diligence.md) | [ADR-0020](https://github.com/SharbhDev/sharbh/blob/main/adr/0020-commercial.md)
 
 > [!NOTE]
 > All revenue, pricing, margin, and deal-count figures in this document represent a **Target Model — Pre-Revenue Hypothesis**. Prangri claims zero revenue, zero customers, and zero paid SLAs during pre-`v0.1.0` work.
@@ -14,7 +14,7 @@
 
 ## Overview
 
-**Prangri (`pn`, `SharbhDev/prangri`)** forms the Act-2 gated R&D wing (`10%` Sharbh Labs budget) of the Sharbh Trinity. Track A **Sharbh** stays permanently in pure Rust with zero Cargo dependency edges into Prangri (`K-INV-15`). UI runtime code targets Shulni (`.sn`) exclusively per [ADR-0003](../adr/0003-shulni-exclusive.md).
+**Prangri (`pn`, `SharbhDev/prangri`)** forms the Act-2 gated R&D wing (`10%` of Sharbh Labs R&D focus and budget under the `90/10` rule) of the Sharbh Trinity. On the target `$200M` ARR `Regime 2` revenue mix in [Sharbh Enterprise Architecture](https://github.com/SharbhDev/sharbh/blob/main/design/enterprise.md), Act-2 regulated add-ons (`Shulni` plus `Prangri`) carry `<= 8%` (`$10M–$15M` ARR). Track A **Sharbh** stays permanently in pure Rust with zero Cargo dependency edges into Prangri (`K-INV-15`). UI runtime code targets Shulni (`.sn`) exclusively per [ADR-0003](../adr/0003-shulni-exclusive.md).
 
 Commercial embedded and kiosk offerings wait for a `Measured` pass on `G13`/`G14` (`512 MiB` Raspberry Pi Zero 2 W) and `M4`. Desktop `srx-gui` stays conditional on the `P-12` Hard Fail escalation ladder; Prangri sells zero pre-trigger desktop `srx-gui` LTS contracts.
 
@@ -67,6 +67,8 @@ flowchart LR
 | **Regulated HMI / Air-Gap Compliance Tier** | `$100k+/yr` floor | `G14` + `M4` | Signed `DSSE` compliance packs from all `20` gates (`44`-state `WCAG 2.1`/`CVD`, clipboard quarantine, SHM seqlock, Safety Capsule non-occlusion, Web CSP), escrow, indemnity. |
 | **Funded Display / Board Qualification** | `$50k–$150k+` sponsorship | Pilot LOI | Target KMS/DRM panel tuning and `1,000`-frame test harness merged upstream under `Apache-2.0`. |
 
+* **Global horizon alignment:** Canonical `H1–H5` SKU codes (`PN-SBC` gated on `G14`; `PN-HMI` gated on `G14 + M4` per [Sharbh ADR-0020](https://github.com/SharbhDev/sharbh/blob/main/adr/0020-commercial.md)), `Regime 2` gating, and custody rules live in [Sharbh Enterprise Architecture](https://github.com/SharbhDev/sharbh/blob/main/design/enterprise.md).
+* **Embedded LTS, UI OTA, and `G2` fallback (`OQ-E1`):** Post-GA embedded bundles target `3–5+` year frozen `LTS` plus optional extended-support/escrow coverage. Future `H4` signed Layer-1 `A/B` userspace UI slot swaps use an OS-UI ABI compatibility matrix and post-boot health-ACK watchdog rollback (full OS OTA stays in `RAUC`/`Mender` `Interop`). Fallback policy if `Shulni` fails `G2` at `M4` (archive alongside `Shulni` per [ADR-0003](../adr/0003-shulni-exclusive.md) vs. amending for a pure-Rust SBC fallback) remains open as `OQ-E1`.
 * **Seat/org enforcement:** Use annual purchase orders (`POs`) and private download credentials for Customers `#1–#25`. Zero per-device metering or DRM exists.
 * **Paid moat vs. free toolkit:** All widgets, layouts, themes, `pn-web`, and `20` gates stay free under `Apache-2.0`. Buyers pay for reproducible signed LTS delivery, formal accessibility/security evidence packs, SLA turnaround, indemnity, and escrow.
 
