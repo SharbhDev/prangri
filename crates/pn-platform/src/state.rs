@@ -1,14 +1,139 @@
 //! Logical `ui-state.v1.json` store with schema validation and `.bak` rotation (`VER-SURF-29`).
 
 use core::fmt;
-use std::fs;
-use std::io;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use pn_sbc::WorkspaceKind;
 
 /// Current supported `ui-state.v1.json` schema version.
 pub const UI_STATE_SCHEMA_VERSION: u32 = 1;
+const MAX_UI_STATE_BYTES: u64 = 256 * 1024;
+const MAX_JSON_DEPTH: usize = 64;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x1_0000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn reject_symlink_or_nonfile(path: &Path) -> Result<(), io::Error> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "ui-state path must be a regular non-symlink file",
+                ));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err),
+    }
+}
+
+fn read_state_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, io::Error> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "ui-state path must be a regular non-symlink file",
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path)?;
+    let fmeta = file.metadata()?;
+    if !fmeta.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "ui-state path is not a regular file",
+        ));
+    }
+    if fmeta.len() > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("ui-state file exceeds {max_bytes} byte limit"),
+        ));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("ui-state file exceeds {max_bytes} byte limit"),
+        ));
+    }
+    String::from_utf8(buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
 
 /// Logical surface state persisted across UI backend swaps.
 #[derive(Clone, Debug, PartialEq)]
@@ -134,7 +259,7 @@ pub fn decode_ui_state_json(raw: &str) -> Result<UiStateRecord, StateDecodeError
                 split_ratios = Some(p.parse_f32_array("split_ratios")?);
             }
             _ => {
-                p.skip_value()?;
+                p.skip_value(0)?;
             }
         }
 
@@ -176,7 +301,7 @@ pub struct UiStateStore;
 impl UiStateStore {
     /// Loads `path`, or rotates corrupt/unsupported files to `<path>.bak` and returns defaults.
     pub fn load_or_rotate(path: &Path) -> Result<(UiStateRecord, bool), io::Error> {
-        let raw = match fs::read_to_string(path) {
+        let raw = match read_state_utf8_capped(path, MAX_UI_STATE_BYTES) {
             Ok(s) => s,
             Err(err) if err.kind() == io::ErrorKind::NotFound => {
                 return Ok((UiStateRecord::default(), false));
@@ -188,18 +313,57 @@ impl UiStateStore {
             Ok(rec) => Ok((rec, false)),
             Err(_) => {
                 let bak = sibling_with_suffix(path, ".bak");
+                reject_symlink_or_nonfile(&bak)?;
                 fs::rename(path, bak)?;
                 Ok((UiStateRecord::default(), true))
             }
         }
     }
 
-    /// Persists `state` atomically via a temporary sibling file and rename.
+    /// Persists `state` atomically via a unique sibling temp file with `O_NOFOLLOW | O_NONBLOCK`.
     pub fn save_atomic(path: &Path, state: &UiStateRecord) -> Result<(), io::Error> {
-        let tmp = sibling_with_suffix(path, ".tmp");
+        static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+        reject_symlink_or_nonfile(path)?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let fname = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("ui-state");
+        let pid = std::process::id();
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
+
         let encoded = encode_ui_state_json(state);
-        fs::write(&tmp, encoded.as_bytes())?;
-        fs::rename(tmp, path)
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+        }
+        let mut file = opts.open(&tmp)?;
+        if let Err(err) = file
+            .write_all(encoded.as_bytes())
+            .and_then(|()| file.sync_all())
+        {
+            drop(file);
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        drop(file);
+
+        if let Err(err) = reject_symlink_or_nonfile(path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        if let Err(err) = fs::rename(&tmp, path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        Ok(())
     }
 }
 
@@ -364,7 +528,10 @@ impl<'a> JsonParser<'a> {
         }
     }
 
-    fn skip_value(&mut self) -> Result<(), StateDecodeError> {
+    fn skip_value(&mut self, depth: usize) -> Result<(), StateDecodeError> {
+        if depth >= MAX_JSON_DEPTH {
+            return Err(StateDecodeError::InvalidJson);
+        }
         self.skip_ws();
         match self.peek_byte() {
             Some(b'"') => {
@@ -383,7 +550,7 @@ impl<'a> JsonParser<'a> {
                     let _ = self.parse_string()?;
                     self.skip_ws();
                     self.expect_byte(b':')?;
-                    self.skip_value()?;
+                    self.skip_value(depth + 1)?;
                     self.skip_ws();
                     match self.peek_byte() {
                         Some(b',') => {
@@ -405,7 +572,7 @@ impl<'a> JsonParser<'a> {
                     return Ok(());
                 }
                 loop {
-                    self.skip_value()?;
+                    self.skip_value(depth + 1)?;
                     self.skip_ws();
                     match self.peek_byte() {
                         Some(b',') => {
@@ -441,5 +608,60 @@ impl<'a> JsonParser<'a> {
             }
             _ => Err(StateDecodeError::InvalidJson),
         }
+    }
+}
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_deeply_nested_unknown_json_and_oversize_state_file() {
+        let mut nested = String::from(
+            "{\"schema_ver\":1,\"repo_root_hash\":\"abc\",\"mode\":\"ide_full\",\"left_rail_open\":true,\"split_ratios\":[0.5],\"extra\":",
+        );
+        for _ in 0..80 {
+            nested.push('[');
+        }
+        for _ in 0..80 {
+            nested.push(']');
+        }
+        nested.push('}');
+        assert_eq!(
+            decode_ui_state_json(&nested),
+            Err(StateDecodeError::InvalidJson)
+        );
+
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "pn-platform-state-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(&dir).is_ok());
+        let state_path = dir.join("ui-state.v1.json");
+        let rec = UiStateRecord::default();
+        assert!(UiStateStore::save_atomic(&state_path, &rec).is_ok());
+        assert_eq!(
+            UiStateStore::load_or_rotate(&state_path).ok(),
+            Some((rec, false))
+        );
+
+        let big = "a".repeat((MAX_UI_STATE_BYTES as usize) + 32);
+        assert!(fs::write(&state_path, big).is_ok());
+        assert!(UiStateStore::load_or_rotate(&state_path).is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let real = dir.join("real.json");
+            assert!(fs::write(&real, "{}").is_ok());
+            let link = dir.join("link.json");
+            assert!(symlink(&real, &link).is_ok());
+            assert!(UiStateStore::load_or_rotate(&link).is_err());
+            assert!(UiStateStore::save_atomic(&link, &UiStateRecord::default()).is_err());
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 }
