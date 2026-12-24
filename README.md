@@ -314,15 +314,15 @@ https://github.com/user-attachments/assets/a74b1fca-83eb-479a-aa9c-077fb11d7cf0
 <details>
 <summary><strong>Preview all 10 slides (Register A SVGs)</strong></summary>
 
-<p align="center"><img alt="Slide 01 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-01.svg" width="720" /></p>
-<p align="center"><img alt="Slide 02 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-02.svg" width="720" /></p>
-<p align="center"><img alt="Slide 03 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-03.svg" width="720" /></p>
-<p align="center"><img alt="Slide 04 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-04.svg" width="720" /></p>
-<p align="center"><img alt="Slide 05 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-05.svg" width="720" /></p>
-<p align="center"><img alt="Slide 06 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-06.svg" width="720" /></p>
-<p align="center"><img alt="Slide 07 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-07.svg" width="720" /></p>
-<p align="center"><img alt="Slide 08 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-08.svg" width="720" /></p>
-<p align="center"><img alt="Slide 09 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-09.svg" width="720" /></p>
-<p align="center"><img alt="Slide 10 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-10.svg" width="720" /></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-01-light.svg" /><img alt="Slide 01 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-01.svg" width="720" /></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-02-light.svg" /><img alt="Slide 02 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-02.svg" width="720" /></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-03-light.svg" /><img alt="Slide 03 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-03.svg" width="720" /></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-04-light.svg" /><img alt="Slide 04 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-04.svg" width="720" /></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-05-light.svg" /><img alt="Slide 05 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-05.svg" width="720" /></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-06-light.svg" /><img alt="Slide 06 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-06.svg" width="720" /></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-07-light.svg" /><img alt="Slide 07 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-07.svg" width="720" /></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-08-light.svg" /><img alt="Slide 08 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-08.svg" width="720" /></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-09-light.svg" /><img alt="Slide 09 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-09.svg" width="720" /></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-10-light.svg" /><img alt="Slide 10 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-10.svg" width="720" /></picture></p>
 
 </details>
