@@ -484,11 +484,7 @@ jobs:
           cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g14-bench -- --frames 300
           cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g13-soak -- --frames 1000
 
-  reuse-lint:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Check REUSE license compliance
-        uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6
+  provenance:
+    uses: SharbhDev/.github/.github/workflows/reusable-provenance.yml@60f94c3b86e02cbf44efe76e8b26c6605d9ef1ba # reusable-provenance
+    with:
+      run_cargo_deny: false
