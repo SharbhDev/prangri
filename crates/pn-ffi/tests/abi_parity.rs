@@ -2059,6 +2059,59 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
             ],
         },
     );
+    // wave3/pn_web
+    m.insert(
+        "srx_camera__CameraGuard32_t",
+        StructLayout {
+            size: size_of::<SrxCameraGuard32>(),
+            offsets: &[
+                ("active_count", offset_of!(SrxCameraGuard32, active_count)),
+                (
+                    "stopped_tracks",
+                    offset_of!(SrxCameraGuard32, stopped_tracks),
+                ),
+                (
+                    "explicit_user_click",
+                    offset_of!(SrxCameraGuard32, explicit_user_click),
+                ),
+                ("tracks", offset_of!(SrxCameraGuard32, tracks)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_dom__DomBridge256_t",
+        StructLayout {
+            size: size_of::<SrxDomBridge256>(),
+            offsets: &[
+                ("focused", offset_of!(SrxDomBridge256, focused)),
+                (
+                    "preedit_active",
+                    offset_of!(SrxDomBridge256, preedit_active),
+                ),
+                ("caret_x_px", offset_of!(SrxDomBridge256, caret_x_px)),
+                ("caret_y_px", offset_of!(SrxDomBridge256, caret_y_px)),
+                ("caret_h_px", offset_of!(SrxDomBridge256, caret_h_px)),
+                ("sel_u16_start", offset_of!(SrxDomBridge256, sel_u16_start)),
+                ("sel_u16_end", offset_of!(SrxDomBridge256, sel_u16_end)),
+                ("aria_seq", offset_of!(SrxDomBridge256, aria_seq)),
+                ("last_aria_len", offset_of!(SrxDomBridge256, last_aria_len)),
+                ("buf_len", offset_of!(SrxDomBridge256, buf_len)),
+                ("buf", offset_of!(SrxDomBridge256, buf)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_dom__FindStats_t",
+        StructLayout {
+            size: size_of::<SrxFindStats>(),
+            offsets: &[
+                ("count", offset_of!(SrxFindStats, count)),
+                ("first_start", offset_of!(SrxFindStats, first_start)),
+                ("first_end", offset_of!(SrxFindStats, first_end)),
+                ("found", offset_of!(SrxFindStats, found)),
+            ],
+        },
+    );
     m
 }
 
@@ -2080,6 +2133,7 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
         "pn_render",
         "pn_platform",
         "pn_diff",
+        "pn_web",
     ] {
         let header_path = repo_root.join(format!("wave3/{pkg}/abi/{pkg}.h"));
         let src = fs::read_to_string(&header_path)

@@ -1,7 +1,6 @@
 //! C11 ABI mirrors and optional safe wrappers over Wave 3 Shulni packages
 //! (`wave3/pn_seam`, `wave3/pn_core`, `wave3/pn_widgets`, `wave3/pn_layout`, `wave3/pn_render`,
-//! `wave3/pn_platform`, and `wave3/pn_diff`,
-//! linked under `--features link-wave3`).
+//! `wave3/pn_platform`, `wave3/pn_diff`, and `wave3/pn_web`, linked under `--features link-wave3`).
 
 use ::core::mem::{offset_of, size_of};
 
@@ -522,6 +521,44 @@ pub struct SrxTileCache32 {
     pub sizes: SrxArrU32_32,
 }
 
+// ---------------------------------------------------------------------------
+// wave3/pn_web
+// ---------------------------------------------------------------------------
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxCameraGuard32 {
+    pub active_count: u32,
+    pub stopped_tracks: u64,
+    pub explicit_user_click: u8,
+    pub tracks: SrxArrU64_32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxDomBridge256 {
+    pub focused: u8,
+    pub preedit_active: u8,
+    pub caret_x_px: i32,
+    pub caret_y_px: i32,
+    pub caret_h_px: u32,
+    pub sel_u16_start: u32,
+    pub sel_u16_end: u32,
+    pub aria_seq: u64,
+    pub last_aria_len: u32,
+    pub buf_len: u32,
+    pub buf: SrxArrU8_256,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxFindStats {
+    pub count: u32,
+    pub first_start: u32,
+    pub first_end: u32,
+    pub found: u8,
+}
+
 const _: () = {
     // Array wrappers
     assert!(size_of::<SrxArrU8_4096>() == 4096);
@@ -672,6 +709,18 @@ const _: () = {
     assert!(offset_of!(SrxSwatchRectOp, radius_px) == 20);
     assert!(offset_of!(SrxSwatchRectOp, band) == 22);
     assert!(offset_of!(SrxSwatchRectOp, valid) == 23);
+
+    // wave3/pn_web
+    assert!(size_of::<SrxCameraGuard32>() == 280);
+    assert!(offset_of!(SrxCameraGuard32, stopped_tracks) == 8);
+    assert!(offset_of!(SrxCameraGuard32, explicit_user_click) == 16);
+    assert!(offset_of!(SrxCameraGuard32, tracks) == 24);
+    assert!(size_of::<SrxDomBridge256>() == 296);
+    assert!(offset_of!(SrxDomBridge256, caret_x_px) == 4);
+    assert!(offset_of!(SrxDomBridge256, aria_seq) == 24);
+    assert!(offset_of!(SrxDomBridge256, buf) == 40);
+    assert!(size_of::<SrxFindStats>() == 16);
+    assert!(offset_of!(SrxFindStats, found) == 12);
 };
 
 #[repr(C)]
@@ -1226,6 +1275,66 @@ unsafe extern "C" {
     fn sn_diff_pixeldiff_verify() -> u32;
     fn sn_diff_ppm_verify() -> u32;
     fn sn_diff_swatch_verify() -> u32;
+
+    // wave3/pn_web
+    fn sn_camera__camera_new() -> SrxCameraGuard32;
+    fn sn_camera__camera_stop_all(g: *mut SrxCameraGuard32) -> u32;
+    fn sn_camera__camera_request_track(
+        g: *mut SrxCameraGuard32,
+        track_id: u64,
+        user_clicked: u8,
+        permission_granted: u8,
+    ) -> u32;
+    fn sn_camera__camera_active_count(g: *const SrxCameraGuard32) -> u32;
+    fn sn_camera__camera_stopped_total(g: *const SrxCameraGuard32) -> u64;
+
+    fn sn_dom__dom_new() -> SrxDomBridge256;
+    fn sn_dom__dom_set_focus(d: *mut SrxDomBridge256, focused: u8) -> u8;
+    fn sn_dom__dom_set_preedit(d: *mut SrxDomBridge256, active: u8) -> u8;
+    fn sn_dom__dom_sync_selection(
+        d: *mut SrxDomBridge256,
+        x_px: i32,
+        y_px: i32,
+        height_px: u32,
+        u16_a: u32,
+        u16_b: u32,
+    ) -> u32;
+    fn sn_dom__dom_announce_live(d: *mut SrxDomBridge256, msg_len: u32) -> u64;
+    fn sn_dom__dom_buf_clear(d: *mut SrxDomBridge256);
+    fn sn_dom__dom_buf_push(d: *mut SrxDomBridge256, byte: u8) -> u8;
+    fn sn_dom__dom_find_needle(
+        d: *const SrxDomBridge256,
+        needle: SrxArrU8_32,
+        nlen: u32,
+        max_matches: u32,
+    ) -> SrxFindStats;
+
+    fn sn_security__security_validate_origin(cross_origin_isolated: u8, web_crypto: u8) -> u32;
+    fn sn_security__security_validate_pairing(
+        age_secs: u64,
+        replayed: u8,
+        rate_limited: u8,
+        slug: SrxArrU8_64,
+        slug_len: u32,
+    ) -> u32;
+    fn sn_security__security_validate_relay(
+        url: SrxArrU8_128,
+        url_len: u32,
+        airgap_local: u8,
+        origin_allowed: u8,
+    ) -> u32;
+    fn sn_security__security_check_bundle_budget(
+        gzip_bytes: u32,
+        has_wgpu: u8,
+        has_naga: u8,
+        has_fonts: u8,
+    ) -> u8;
+    fn sn_security__security_check_tv_slope(rss_start: u64, rss_end: u64, elapsed_hours: u32)
+    -> u8;
+
+    fn sn_web_camera_verify() -> u32;
+    fn sn_web_dom_verify() -> u32;
+    fn sn_web_security_verify() -> u32;
 }
 
 /// Safe Rust wrappers over `wave3/pn_seam` (`libprangri_wave3.a`).
@@ -2607,6 +2716,237 @@ pub mod diff {
         #[allow(unsafe_code)]
         unsafe {
             sn_diff_swatch_verify()
+        }
+    }
+}
+
+/// Safe Rust wrappers over `wave3/pn_web` (`libprangri_wave3.a`).
+#[cfg(feature = "link-wave3")]
+pub mod web {
+    use super::*;
+
+    pub fn camera_new() -> SrxCameraGuard32 {
+        // SAFETY: Pure value constructor matching `pn_web.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_camera__camera_new()
+        }
+    }
+
+    pub fn camera_stop_all(g: &mut SrxCameraGuard32) -> u32 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_camera__camera_stop_all(g)
+        }
+    }
+
+    pub fn camera_request_track(
+        g: &mut SrxCameraGuard32,
+        track_id: u64,
+        user_clicked: bool,
+        permission_granted: bool,
+    ) -> u32 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_camera__camera_request_track(
+                g,
+                track_id,
+                u8::from(user_clicked),
+                u8::from(permission_granted),
+            )
+        }
+    }
+
+    pub fn camera_active_count(g: &SrxCameraGuard32) -> u32 {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_camera__camera_active_count(g)
+        }
+    }
+
+    pub fn camera_stopped_total(g: &SrxCameraGuard32) -> u64 {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_camera__camera_stopped_total(g)
+        }
+    }
+
+    pub fn dom_new() -> SrxDomBridge256 {
+        // SAFETY: Pure value constructor matching `pn_web.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_dom__dom_new()
+        }
+    }
+
+    pub fn dom_set_focus(d: &mut SrxDomBridge256, focused: bool) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_dom__dom_set_focus(d, u8::from(focused)) != 0
+        }
+    }
+
+    pub fn dom_set_preedit(d: &mut SrxDomBridge256, active: bool) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_dom__dom_set_preedit(d, u8::from(active)) != 0
+        }
+    }
+
+    pub fn dom_sync_selection(
+        d: &mut SrxDomBridge256,
+        x_px: i32,
+        y_px: i32,
+        height_px: u32,
+        u16_a: u32,
+        u16_b: u32,
+    ) -> u32 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_dom__dom_sync_selection(d, x_px, y_px, height_px, u16_a, u16_b)
+        }
+    }
+
+    pub fn dom_announce_live(d: &mut SrxDomBridge256, msg_len: u32) -> u64 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_dom__dom_announce_live(d, msg_len)
+        }
+    }
+
+    pub fn dom_buf_clear(d: &mut SrxDomBridge256) {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_dom__dom_buf_clear(d);
+        }
+    }
+
+    pub fn dom_buf_push(d: &mut SrxDomBridge256, byte: u8) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_dom__dom_buf_push(d, byte) != 0
+        }
+    }
+
+    pub fn dom_find_needle(
+        d: &SrxDomBridge256,
+        needle: SrxArrU8_32,
+        nlen: u32,
+        max_matches: u32,
+    ) -> SrxFindStats {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_dom__dom_find_needle(d, needle, nlen, max_matches)
+        }
+    }
+
+    pub fn security_validate_origin(cross_origin_isolated: bool, web_crypto: bool) -> u32 {
+        // SAFETY: Pure value function matching `pn_web.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_security__security_validate_origin(
+                u8::from(cross_origin_isolated),
+                u8::from(web_crypto),
+            )
+        }
+    }
+
+    pub fn security_validate_pairing(
+        age_secs: u64,
+        replayed: bool,
+        rate_limited: bool,
+        slug: SrxArrU8_64,
+        slug_len: u32,
+    ) -> u32 {
+        // SAFETY: Pure value function matching `pn_web.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_security__security_validate_pairing(
+                age_secs,
+                u8::from(replayed),
+                u8::from(rate_limited),
+                slug,
+                slug_len,
+            )
+        }
+    }
+
+    pub fn security_validate_relay(
+        url: SrxArrU8_128,
+        url_len: u32,
+        airgap_local: bool,
+        origin_allowed: bool,
+    ) -> u32 {
+        // SAFETY: Pure value function matching `pn_web.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_security__security_validate_relay(
+                url,
+                url_len,
+                u8::from(airgap_local),
+                u8::from(origin_allowed),
+            )
+        }
+    }
+
+    pub fn security_check_bundle_budget(
+        gzip_bytes: u32,
+        has_wgpu: bool,
+        has_naga: bool,
+        has_fonts: bool,
+    ) -> bool {
+        // SAFETY: Pure value function matching `pn_web.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_security__security_check_bundle_budget(
+                gzip_bytes,
+                u8::from(has_wgpu),
+                u8::from(has_naga),
+                u8::from(has_fonts),
+            ) != 0
+        }
+    }
+
+    pub fn security_check_tv_slope(rss_start: u64, rss_end: u64, elapsed_hours: u32) -> bool {
+        // SAFETY: Pure value function matching `pn_web.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_security__security_check_tv_slope(rss_start, rss_end, elapsed_hours) != 0
+        }
+    }
+
+    pub fn web_camera_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_web_camera_verify()
+        }
+    }
+
+    pub fn web_dom_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_web_dom_verify()
+        }
+    }
+
+    pub fn web_security_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_web_security_verify()
         }
     }
 }

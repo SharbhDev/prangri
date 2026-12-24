@@ -14,10 +14,10 @@ use pn_diff::{
     diff_surfaces, render_diff_heatmap, render_theme_swatch_sheet,
 };
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod,
-    SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core, diff as sn_diff,
-    layout as sn_layout, platform as sn_platform, render as sn_render, seam as sn_seam,
-    widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU8_128, SrxArrU32_8, SrxHostCapsPod,
+    SrxKeyChordPod, SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod,
+    core as sn_core, diff as sn_diff, layout as sn_layout, platform as sn_platform,
+    render as sn_render, seam as sn_seam, web as sn_web, widgets as sn_widgets,
 };
 use pn_layout::{
     ByteOffset, CharOffset, FlexDirection, HeightIndex, LineRenderPath, OwnerId, SignalGraph,
@@ -2007,4 +2007,179 @@ fn pn_diff_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
         }
     }
     Ok(())
+}
+
+#[test]
+fn pn_web_dual_run_matches_rust_oracle() {
+    use pn_web::{
+        BrowserCapabilities, CameraGuard, CaretOverlayRect, WebBundleMetrics, WebDomBridge,
+        check_tv_soak_slope, check_w5_bundle_budget, validate_origin_isolation,
+        validate_pairing_ticket, validate_relay_dial, virtualized_find,
+    };
+
+    assert_eq!(sn_web::web_camera_verify(), 1);
+    assert_eq!(sn_web::web_dom_verify(), 1);
+    assert_eq!(sn_web::web_security_verify(), 1);
+
+    // CameraGuard32 vs pn_web::CameraGuard
+    let mut r_cam = CameraGuard::new();
+    let mut s_cam = sn_web::camera_new();
+    for (track, clicked, perm) in [
+        (1u64, false, true),
+        (10, true, true),
+        (10, true, true),
+        (20, true, true),
+        (30, true, false),
+    ] {
+        let r_ok = r_cam.request_track(track, clicked, perm).is_ok();
+        let s_rc = sn_web::camera_request_track(&mut s_cam, track, clicked, perm);
+        assert_eq!(s_rc == 0, r_ok);
+        if !r_ok {
+            assert_eq!(s_rc, 5);
+        }
+        assert_eq!(
+            sn_web::camera_active_count(&s_cam) as usize,
+            r_cam.active_track_count()
+        );
+        assert_eq!(sn_web::camera_stopped_total(&s_cam), r_cam.stopped_tracks());
+    }
+    assert_eq!(
+        sn_web::camera_stop_all(&mut s_cam) as usize,
+        r_cam.stop_all_tracks()
+    );
+
+    // DomBridge256 vs pn_web::WebDomBridge + virtualized_find
+    let mut r_dom = WebDomBridge::new();
+    let mut s_dom = sn_web::dom_new();
+    r_dom.set_focus(true);
+    r_dom.set_preedit(true);
+    assert!(sn_web::dom_set_focus(&mut s_dom, true));
+    assert!(sn_web::dom_set_preedit(&mut s_dom, true));
+    let line = "a\u{1F600}b_ab_ab";
+    let r_ime = r_dom.sync_caret_selection(
+        line,
+        ByteOffset(6),
+        ByteOffset(1),
+        CaretOverlayRect {
+            x_px: 12,
+            y_px: 24,
+            height_px: 16,
+        },
+    );
+    assert!(r_ime.is_some());
+    let u_a = byte_to_utf16_offset(line, ByteOffset(6)).map_or(0, |u| u.0 as u32);
+    let u_b = byte_to_utf16_offset(line, ByteOffset(1)).map_or(0, |u| u.0 as u32);
+    let _span = sn_web::dom_sync_selection(&mut s_dom, 12, 24, 16, u_a, u_b);
+    if let Some(ime) = r_ime {
+        assert_eq!(s_dom.sel_u16_start as usize, ime.selection_utf16_start.0);
+        assert_eq!(s_dom.sel_u16_end as usize, ime.selection_utf16_end.0);
+    }
+    for msg in ["ok", "ok", "done"] {
+        let ann = r_dom.announce_live(msg);
+        assert_eq!(
+            sn_web::dom_announce_live(&mut s_dom, msg.len() as u32),
+            ann.seq
+        );
+    }
+    sn_web::dom_buf_clear(&mut s_dom);
+    for &b in line.as_bytes() {
+        assert!(sn_web::dom_buf_push(&mut s_dom, b));
+    }
+    let mut needle = [0u8; 32];
+    needle[..2].copy_from_slice(b"ab");
+    let r_matches = virtualized_find(&[line], "ab", 10);
+    let s_matches = sn_web::dom_find_needle(&s_dom, SrxArrU8_32 { data: needle }, 2, 10);
+    assert_eq!(s_matches.found != 0, !r_matches.is_empty());
+    assert_eq!(s_matches.count as usize, r_matches.len());
+    if let Some(first) = r_matches.first() {
+        assert_eq!(s_matches.first_start as usize, first.byte_start.0);
+        assert_eq!(s_matches.first_end as usize, first.byte_end.0);
+    }
+
+    // Security validators vs pn_web::security
+    for iso in [false, true] {
+        for wc in [false, true] {
+            let caps = BrowserCapabilities {
+                cross_origin_isolated: iso,
+                web_crypto: wc,
+                has_navigator_gpu: false,
+                airgap_local: false,
+            };
+            assert_eq!(
+                sn_web::security_validate_origin(iso, wc) == 0,
+                validate_origin_isolation(&caps).is_ok()
+            );
+        }
+    }
+    for (age, rep, rl, slug) in [
+        (60u64, false, false, "room-42_ok"),
+        (121, false, false, "room-42_ok"),
+        (10, true, false, "room-42_ok"),
+        (10, false, true, "room-42_ok"),
+        (10, false, false, "bad/slug"),
+        (10, false, false, ""),
+    ] {
+        let mut buf = [0u8; 64];
+        buf[..slug.len()].copy_from_slice(slug.as_bytes());
+        assert_eq!(
+            sn_web::security_validate_pairing(
+                age,
+                rep,
+                rl,
+                SrxArrU8_64 { data: buf },
+                slug.len() as u32
+            ) == 0,
+            validate_pairing_ticket(age, rep, rl, slug).is_ok()
+        );
+    }
+    let allowlist = ["https://relay.prangri.dev"];
+    for (url, airgap) in [
+        ("https://relay.prangri.dev/ws", false),
+        ("https://relay.prangri.dev/ws", true),
+        ("https://evil.example/ws", false),
+        ("https://relay.prangri.dev/*", false),
+    ] {
+        let mut buf = [0u8; 128];
+        buf[..url.len()].copy_from_slice(url.as_bytes());
+        let r_res = validate_relay_dial(url, &allowlist, airgap);
+        let origin_allowed = url.starts_with(allowlist[0]);
+        assert_eq!(
+            sn_web::security_validate_relay(
+                SrxArrU8_128 { data: buf },
+                url.len() as u32,
+                airgap,
+                origin_allowed
+            ) == 0,
+            r_res.is_ok()
+        );
+    }
+    for (gz, wgpu, naga, fonts) in [
+        (24_778usize, false, false, false),
+        (2_097_153, false, false, false),
+        (24_778, true, false, false),
+        (24_778, false, true, false),
+        (24_778, false, false, true),
+    ] {
+        let m = WebBundleMetrics {
+            gzip_bytes: gz,
+            contains_wgpu: wgpu,
+            contains_naga: naga,
+            contains_font_binaries: fonts,
+        };
+        assert_eq!(
+            sn_web::security_check_bundle_budget(gz as u32, wgpu, naga, fonts),
+            check_w5_bundle_budget(&m)
+        );
+    }
+    for (s, e, h) in [
+        (1000u64, 2000u64, 72u32),
+        (1000, 2000, 71),
+        (1000, 1000 + 120 * 1024 * 1024 + 1, 72),
+        (5000, 1000, 80),
+    ] {
+        assert_eq!(
+            sn_web::security_check_tv_slope(s, e, h),
+            check_tv_soak_slope(s, e, h)
+        );
+    }
 }

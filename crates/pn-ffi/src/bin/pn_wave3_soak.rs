@@ -1,5 +1,5 @@
 //! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, `pn_render`,
-//! `pn_platform`, and `pn_diff` under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
+//! `pn_platform`, `pn_diff`, and `pn_web` under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
 
 #![deny(unsafe_code)]
 #![deny(clippy::unwrap_used)]
@@ -9,10 +9,10 @@ use std::time::Instant;
 
 use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod,
-    SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core, diff as sn_diff,
-    layout as sn_layout, platform as sn_platform, render as sn_render, seam as sn_seam,
-    widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod,
+    SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core,
+    diff as sn_diff, layout as sn_layout, platform as sn_platform, render as sn_render,
+    seam as sn_seam, web as sn_web, widgets as sn_widgets,
 };
 
 const DEFAULT_ITERS: u32 = 500;
@@ -519,6 +519,53 @@ fn run_diff_iter() -> (u64, u64) {
     (ops, mismatches)
 }
 
+fn run_web_iter() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    if sn_web::web_camera_verify() != 1
+        || sn_web::web_dom_verify() != 1
+        || sn_web::web_security_verify() != 1
+    {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let mut g = sn_web::camera_new();
+    if sn_web::camera_request_track(&mut g, 7, true, true) != 0
+        || sn_web::camera_active_count(&g) != 1
+        || sn_web::camera_stop_all(&mut g) != 1
+    {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let mut d = sn_web::dom_new();
+    let _ = sn_web::dom_sync_selection(&mut d, 4, 8, 16, 9, 3);
+    let _ = sn_web::dom_announce_live(&mut d, 4);
+    sn_web::dom_buf_clear(&mut d);
+    let _ = sn_web::dom_buf_push(&mut d, b'a');
+    let _ = sn_web::dom_buf_push(&mut d, b'b');
+    let mut needle = [0u8; 32];
+    needle[..2].copy_from_slice(b"ab");
+    let st = sn_web::dom_find_needle(&d, SrxArrU8_32 { data: needle }, 2, 4);
+    if st.count != 1 || st.first_start != 0 || d.aria_seq != 1 {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let mut slug = [0u8; 64];
+    slug[..3].copy_from_slice(b"a-1");
+    if sn_web::security_validate_origin(true, true) != 0
+        || sn_web::security_validate_pairing(10, false, false, SrxArrU8_64 { data: slug }, 3) != 0
+        || !sn_web::security_check_bundle_budget(24_778, false, false, false)
+        || !sn_web::security_check_tv_slope(1000, 2000, 72)
+    {
+        mismatches += 1;
+    }
+    ops += 4;
+    (ops, mismatches)
+}
+
 fn main() {
     let backend = match RuntimeBackend::from_env_or(RuntimeBackend::DualVerify) {
         Ok(b) => b,
@@ -543,6 +590,7 @@ fn main() {
     let mut render_ops = 0u64;
     let mut platform_ops = 0u64;
     let mut diff_ops = 0u64;
+    let mut web_ops = 0u64;
     let mut mismatches = 0u64;
 
     for i in 0..iters {
@@ -554,6 +602,7 @@ fn main() {
         let (ro, rm) = run_render_iter();
         let (po, pm) = run_platform_iter();
         let (dfo, dfm) = run_diff_iter();
+        let (bo, bm) = run_web_iter();
         seam_ops = seam_ops.saturating_add(so);
         core_ops = core_ops.saturating_add(co);
         layout_ops = layout_ops.saturating_add(lo);
@@ -561,6 +610,7 @@ fn main() {
         render_ops = render_ops.saturating_add(ro);
         platform_ops = platform_ops.saturating_add(po);
         diff_ops = diff_ops.saturating_add(dfo);
+        web_ops = web_ops.saturating_add(bo);
         mismatches = mismatches
             .saturating_add(sm)
             .saturating_add(cm)
@@ -568,7 +618,8 @@ fn main() {
             .saturating_add(wm)
             .saturating_add(rm)
             .saturating_add(pm)
-            .saturating_add(dfm);
+            .saturating_add(dfm)
+            .saturating_add(bm);
         let elapsed_us = start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
         samples_us.push(elapsed_us);
     }
@@ -592,6 +643,7 @@ fn main() {
         render_ops,
         platform_ops,
         diff_ops,
+        web_ops,
         mismatches,
         p99_us,
         budget_us: BUDGET_120HZ_US,

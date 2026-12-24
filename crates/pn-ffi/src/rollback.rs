@@ -20,7 +20,7 @@ pub const MAX_SOAK_ITERATIONS: u32 = 100_000;
 pub enum RuntimeBackend {
     /// Pure-Rust oracle crates (`pn-seam`, `pn-layout`, `pn-core`, `pn-widgets`).
     RustOracle,
-    /// Linked Wave 3 Shulni C11 packages (`wave3/{pn_seam,pn_core,pn_layout,pn_widgets,pn_render,pn_platform}`).
+    /// Linked Wave 3 Shulni C11 packages (`wave3/{pn_seam,pn_core,pn_layout,pn_widgets,pn_render,pn_platform,pn_web}`).
     ShulniWave3,
     /// Dual-run comparison verifying exact parity between Rust and Shulni.
     DualVerify,
@@ -92,6 +92,7 @@ pub struct RollbackSoakSummary {
     pub render_ops: u64,
     pub platform_ops: u64,
     pub diff_ops: u64,
+    pub web_ops: u64,
     pub mismatches: u64,
     pub p99_us: u64,
     pub budget_us: u64,
@@ -103,7 +104,7 @@ impl RollbackSoakSummary {
     #[must_use]
     pub fn to_json(&self) -> String {
         format!(
-            "{{\"backend\":\"{}\",\"iterations\":{},\"seam_ops\":{},\"core_ops\":{},\"layout_ops\":{},\"widget_ops\":{},\"render_ops\":{},\"platform_ops\":{},\"diff_ops\":{},\"mismatches\":{},\"p99_us\":{},\"budget_us\":{},\"passed\":{}}}",
+            "{{\"backend\":\"{}\",\"iterations\":{},\"seam_ops\":{},\"core_ops\":{},\"layout_ops\":{},\"widget_ops\":{},\"render_ops\":{},\"platform_ops\":{},\"diff_ops\":{},\"web_ops\":{},\"mismatches\":{},\"p99_us\":{},\"budget_us\":{},\"passed\":{}}}",
             self.backend.as_str(),
             self.iterations,
             self.seam_ops,
@@ -113,6 +114,7 @@ impl RollbackSoakSummary {
             self.render_ops,
             self.platform_ops,
             self.diff_ops,
+            self.web_ops,
             self.mismatches,
             self.p99_us,
             self.budget_us,
