@@ -112,6 +112,7 @@ void main(){
   float fog = clamp((dist - 10.0) / 36.0, 0.0, 1.0);
   float shaft = smoothstep(4.5, 0.0, abs(vPos.x)) * smoothstep(12.0, 34.0, -vPos.z) * 0.22;
   vec3 fogCol = mix(vec3(0.020, 0.098, 0.145), rimTint * 0.20, smoothstep(14.0, 38.0, -vPos.z)) + rimTint * shaft;
+  fogCol += gateTint * smoothstep(3.2, 0.0, length(vec2(vPos.x, vPos.y - 1.6))) * smoothstep(18.0, 34.0, -vPos.z) * 0.24;
   fogCol += rimTint * smoothstep(0.42, 0.50, abs(fract(vPos.z * 0.12 - uTime * 0.18) - 0.5)) * smoothstep(8.0, 28.0, -vPos.z) * 0.14;
   col = mix(col, fogCol, fog);
   col *= 1.0 - 0.16 * smoothstep(0.55, 0.96, abs(V.x));

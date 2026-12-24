@@ -67,6 +67,96 @@
   box-shadow: 0 0 0 2px var(--pn-danger-soft, rgba(239, 68, 68, 0.6)), 0 0 36px var(--pn-danger-soft, rgba(239, 68, 68, 0.4));
 }
 
+.arcade-root.arcade-danger-open .arcade-canvas-wrap::after,
+.arcade-root.arcade-focus-open .arcade-canvas-wrap::after,
+.arcade-root.arcade-overdrive .arcade-canvas-wrap::after,
+.arcade-root.arcade-boss-open .arcade-canvas-wrap::after,
+.arcade-root.arcade-perfect-open .arcade-canvas-wrap::after {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  padding: 0.28rem 0.68rem;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  background: var(--pn-panel, rgba(7, 10, 15, 0.82));
+  border: 1px solid var(--pn-border-strong, var(--pn-border));
+  color: var(--pn-ink, #f8fafc);
+}
+
+.arcade-root.arcade-danger-open .arcade-canvas-wrap::after {
+  content: "CRITICAL INTEGRITY";
+  border-color: var(--pn-danger, #ef4444);
+  color: var(--pn-danger, #fca5a5);
+}
+
+.arcade-root.arcade-focus-open .arcade-canvas-wrap::after {
+  content: "FOCUS 0.35x";
+  border-color: var(--pn-info, #38bdf8);
+  color: var(--pn-info, #7dd3fc);
+}
+
+.arcade-root.arcade-overdrive .arcade-canvas-wrap::after {
+  content: "OVERDRIVE";
+  border-color: var(--pn-warn, #f59e0b);
+  color: var(--pn-warn, #fcd34d);
+}
+
+.arcade-root.arcade-boss-open .arcade-canvas-wrap::after {
+  content: "BOSS DETECTED";
+  border-color: var(--pn-danger, #f87171);
+  color: var(--pn-danger, #fca5a5);
+}
+
+.arcade-root.arcade-perfect-open .arcade-canvas-wrap::after {
+  content: "PERFECT +150";
+  border-color: var(--pn-accent-hi, #fde047);
+  color: var(--pn-accent-hi, #fef08a);
+}
+
+.arcade-root.arcade-win-open .arcade-canvas-wrap::after,
+.arcade-root.arcade-over-open .arcade-canvas-wrap::after {
+  display: none;
+}
+
+.arcade-root.arcade-danger-open .arcade-hud {
+  border-color: var(--pn-danger, #ef4444);
+}
+
+.arcade-root.arcade-danger-open #arcade-hp {
+  color: var(--pn-danger, #fca5a5);
+}
+
+.arcade-root.arcade-focus-open .arcade-hud {
+  border-color: var(--pn-info, #38bdf8);
+}
+
+.arcade-root.arcade-focus-open #arcade-focus {
+  color: var(--pn-info, #7dd3fc);
+}
+
+.arcade-root.arcade-overdrive .arcade-hud {
+  border-color: var(--pn-warn, #f59e0b);
+}
+
+.arcade-root.arcade-overdrive #arcade-streak,
+.arcade-root.arcade-overdrive #arcade-mult {
+  color: var(--pn-warn, #fcd34d);
+}
+
+.arcade-root.arcade-perfect-open .arcade-hud {
+  border-color: var(--pn-accent-hi, #fde047);
+}
+
+.arcade-root.arcade-perfect-open #arcade-score,
+.arcade-root.arcade-perfect-open #arcade-mult {
+  color: var(--pn-accent-hi, #fef08a);
+}
+
 .arcade-canvas {
   display: block;
   width: 100%;
@@ -188,10 +278,12 @@
   align-items: center;
   justify-content: center;
   font-weight: 700;
+  font-size: 1.05rem;
   letter-spacing: 0.03em;
   text-align: center;
   padding: 1rem;
   cursor: pointer;
+  backdrop-filter: blur(6px);
 }
 
 .arcade-root.arcade-win-open .arcade-result--win {
@@ -272,6 +364,7 @@
 @media (prefers-reduced-motion: reduce) {
   .arcade-stage,
   .arcade-canvas-wrap,
+  .arcade-hud,
   .arcade-controls .btn {
     transition: none;
     animation: none;

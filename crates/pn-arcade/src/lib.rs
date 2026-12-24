@@ -172,7 +172,7 @@ mod tests {
     use crate::math::{SplitMix64, delta_e_ok, format_utc_day, simulate_deutan};
     use crate::protocol::{
         AudioCue, GAME_ID_CAPSULE, GAME_ID_CONTRAST, GAME_ID_INPUT, GAME_ID_SEAM, GAME_ID_TEXT,
-        GAME_ID_TILE, IN_SHIELD, IN_XRAY, OPT_REDUCED_MOTION,
+        GAME_ID_TILE, HDR_FLAG_GAME_OVER, HDR_FLAG_VICTORY, IN_SHIELD, IN_XRAY, OPT_REDUCED_MOTION,
     };
     use crate::shaders::GLSL_MAX_BYTES;
 
@@ -193,6 +193,7 @@ mod tests {
         assert!(FS_SRC.contains("smoothstep(0.0, 0.45, vPos.y)"));
         assert!(FS_SRC.contains("gp.xz"));
         assert!(FS_SRC.contains("irid"));
+        assert!(FS_SRC.contains("vPos.y - 1.6"));
         let js = render_boot_js();
         assert!(js.contains("arcade_init"));
         assert!(js.contains("webgl2"));
@@ -503,6 +504,11 @@ mod tests {
         });
         b.player_lane = 1;
         assert!(b.hud_json().contains("\"boss_hp\":3"));
+        let boss_draws = b.emit_draw_commands(&mut Vec::new(), 16.0 / 9.0);
+        b.payloads[0].boss_hp = 0;
+        let reg_draws = b.emit_draw_commands(&mut Vec::new(), 16.0 / 9.0);
+        assert!(boss_draws > reg_draws);
+        b.payloads[0].boss_hp = 3;
         b.apply_action(Action::Shield, &mut Vec::new());
         assert_eq!(b.payloads[0].boss_hp, 2);
         assert_eq!(b.payloads[0].lane, 2);
@@ -533,6 +539,10 @@ mod tests {
         b.wave_cleared_count = 20;
         b.apply_preset(SeamPreset::LockOverlayZ, &mut Vec::new());
         assert!(b.victory && b.game_over);
+        assert_eq!(
+            b.header_flags() & (HDR_FLAG_VICTORY | HDR_FLAG_GAME_OVER),
+            HDR_FLAG_VICTORY | HDR_FLAG_GAME_OVER
+        );
         assert!(b.hud_json().contains("\"won\":true"));
         assert!(b.hud_json().contains("\"over\":true"));
         b.payloads.clear();
