@@ -1923,22 +1923,22 @@ fn render_pitch_walkthrough_section(
 <div class=\"card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY &middot; INFORMATIONAL THESIS</div><h2>Narrated Presentation Walkthrough</h2><p class=\"muted\">Informational thesis only &mdash; pre-revenue and pre-incorporation at <code>0.0.1</code>. Audio provenance: Kokoro-82M INT8 (Apache-2.0) local neural narration.</p></div><div class=\"btn-row\">{secondary_html}<a class=\"btn\" href=\"{}\" rel=\"noopener noreferrer\">{}</a></div></div>\n\
 <figure class=\"pitch-media\">\n\
-<video class=\"pitch-video\" controls preload=\"none\" crossorigin=\"anonymous\" poster=\"https://sharbh.dev/assets/pitch/media/9585270893b658d200f96589eef7e68da00bf9e1dea66c649ce8125b852230fe-poster.png\">\n\
-<source src=\"https://sharbh.dev/assets/pitch/media/887646df4b0c810798527423b490ee2f5bc9025e5e0f5f0c753756fa6e272a2b-sharbh-pitch.mp4\" type=\"video/mp4\">\n\
-<track kind=\"captions\" src=\"https://sharbh.dev/assets/pitch/media/14cfa280f164cdef16f067077a51ccfcdba7910a39f2dcb7705c64d4730454ba-captions.vtt\" srclang=\"en\" label=\"English\" default>\n\
+<video class=\"pitch-video\" controls preload=\"none\" crossorigin=\"anonymous\" poster=\"https://sharbh.dev/assets/pitch/media/16cf59c3319202a407a6e143266fbdca954b55869f5cd3b690808bebfc5ab48e-poster.png\">\n\
+<source src=\"https://sharbh.dev/assets/pitch/media/4c7fb6efac9d5a82e1ab7ace0694b3d9ce6c82aeae312ced874bf04468babb3d-sharbh-pitch.mp4\" type=\"video/mp4\">\n\
+<track kind=\"captions\" src=\"https://sharbh.dev/assets/pitch/media/aec8e91d5a73cded1f4308b9c3128d37bc2c33a6e6f623c19288bd5608996f5a-captions.vtt\" srclang=\"en\" label=\"English\" default>\n\
 </video>\n\
 </figure>\n\
 <div class=\"pitch-media\">\n\
 <audio class=\"pitch-audio\" controls preload=\"none\">\n\
-<source src=\"https://sharbh.dev/assets/pitch/media/a99713adf463fcf1f144b6e6d61953cc2f0b44ddea22a9ba09101af28a3b8896-sharbh-pitch.m4a\" type=\"audio/mp4\">\n\
-<source src=\"https://sharbh.dev/assets/pitch/media/50e989f38ad5284e7b22a6a6a88e550b62300b4793bae90147dd9743de907081-sharbh-pitch.opus\" type=\"audio/ogg; codecs=opus\">\n\
+<source src=\"https://sharbh.dev/assets/pitch/media/8ec84cae0c91dbb612e2bb79ed9de6c58068729df1541b392d399e6a2e641111-sharbh-pitch.m4a\" type=\"audio/mp4\">\n\
+<source src=\"https://sharbh.dev/assets/pitch/media/a333169311a7d83ca282d402b189561684023c846c75fee423898d0331efc4fe-sharbh-pitch.opus\" type=\"audio/ogg; codecs=opus\">\n\
 </audio>\n\
 </div>\n\
-<p class=\"pitch-links\">Signed release <code>pitch-v0.0.1-r3</code> (<code>8094f4563f2f</code>): \
-<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/sharbh-pitch-0.0.1.pptx\" rel=\"noopener noreferrer\">PowerPoint (.pptx)</a> &middot; \
-<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/sharbh-pitch-0.0.1.pdf\" rel=\"noopener noreferrer\">Tagged PDF (.pdf)</a> &middot; \
-<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/SHA256SUMS\" rel=\"noopener noreferrer\">SHA256SUMS</a> &middot; \
-<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/SHA256SUMS.sig\" rel=\"noopener noreferrer\">SHA256SUMS.sig</a></p>\n\
+<p class=\"pitch-links\">Signed release <code>pitch-v0.0.1-r4</code> (<code>03942a6b71aa</code>): \
+<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r4/sharbh-pitch-0.0.1.pptx\" rel=\"noopener noreferrer\">PowerPoint (.pptx)</a> &middot; \
+<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r4/sharbh-pitch-0.0.1.pdf\" rel=\"noopener noreferrer\">Tagged PDF (.pdf)</a> &middot; \
+<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r4/SHA256SUMS\" rel=\"noopener noreferrer\">SHA256SUMS</a> &middot; \
+<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r4/SHA256SUMS.sig\" rel=\"noopener noreferrer\">SHA256SUMS.sig</a></p>\n\
 <p class=\"pitch-links\">Verify without trust: <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a> &middot; <a href=\"https://sharbh.dev/docs/guides/diligence/\" rel=\"noopener noreferrer\">90-Second Diligence</a></p>\n\
 </div>\n\
 </section>\n",

@@ -121,7 +121,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "<video",
         "crossorigin=\"anonymous\"",
         "investors@sharbh.dev",
-        "pitch-v0.0.1-r3",
+        "pitch-v0.0.1-r4",
     ] {
         assert!(
             investors_html.contains(needle),

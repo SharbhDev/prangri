@@ -323,18 +323,18 @@ Apache-2.0 License — Copyright 2026 Sarvex Jatasra (`sarvex.jatasra@gmail.com`
 
 * **Community:** [CONDUCT.md](./CONDUCT.md) · [SUPPORT.md](./SUPPORT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [CHANGELOG.md](./CHANGELOG.md).
 * **Writing standard:** Version `0.0.1` · Active Scaffold · Simplified Technical English (`ASD-STE100 Issue 9`).
-* **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `0.0.1`. Signed release [`pitch-v0.0.1-r3`](https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r3) · Audio provenance: Kokoro-82M INT8 (Apache-2.0) local neural narration.
+* **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `0.0.1`. Signed release [`pitch-v0.0.1-r4`](https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r4) · Audio provenance: Kokoro-82M INT8 (Apache-2.0) local neural narration.
 
-https://github.com/user-attachments/assets/a74b1fca-83eb-479a-aa9c-077fb11d7cf0
+https://github.com/user-attachments/assets/b14eed1c-29bf-4519-94a2-03bf201f7b13
 
 <p align="center">
-  <a href="https://sharbh.dev/assets/pitch/media/887646df4b0c810798527423b490ee2f5bc9025e5e0f5f0c753756fa6e272a2b-sharbh-pitch.mp4"><strong>Watch 1080p Video (.mp4)</strong></a> &middot;
-  <a href="https://sharbh.dev/assets/pitch/media/a99713adf463fcf1f144b6e6d61953cc2f0b44ddea22a9ba09101af28a3b8896-sharbh-pitch.m4a">Listen Audio (.m4a)</a> &middot;
-  <a href="https://sharbh.dev/assets/pitch/media/50e989f38ad5284e7b22a6a6a88e550b62300b4793bae90147dd9743de907081-sharbh-pitch.opus">Listen Audio (.opus)</a> &middot;
-  <a href="https://sharbh.dev/assets/pitch/media/14cfa280f164cdef16f067077a51ccfcdba7910a39f2dcb7705c64d4730454ba-captions.vtt">Captions (.vtt)</a> &middot;
-  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/sharbh-pitch-0.0.1.pptx">PowerPoint (.pptx)</a> &middot;
-  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/sharbh-pitch-0.0.1.pdf">Tagged PDF (.pdf)</a> &middot;
-  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/SHA256SUMS">SHA256SUMS</a> &middot;
+  <a href="https://sharbh.dev/assets/pitch/media/4c7fb6efac9d5a82e1ab7ace0694b3d9ce6c82aeae312ced874bf04468babb3d-sharbh-pitch.mp4"><strong>Watch 1080p Video (.mp4)</strong></a> &middot;
+  <a href="https://sharbh.dev/assets/pitch/media/8ec84cae0c91dbb612e2bb79ed9de6c58068729df1541b392d399e6a2e641111-sharbh-pitch.m4a">Listen Audio (.m4a)</a> &middot;
+  <a href="https://sharbh.dev/assets/pitch/media/a333169311a7d83ca282d402b189561684023c846c75fee423898d0331efc4fe-sharbh-pitch.opus">Listen Audio (.opus)</a> &middot;
+  <a href="https://sharbh.dev/assets/pitch/media/aec8e91d5a73cded1f4308b9c3128d37bc2c33a6e6f623c19288bd5608996f5a-captions.vtt">Captions (.vtt)</a> &middot;
+  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r4/sharbh-pitch-0.0.1.pptx">PowerPoint (.pptx)</a> &middot;
+  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r4/sharbh-pitch-0.0.1.pdf">Tagged PDF (.pdf)</a> &middot;
+  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r4/SHA256SUMS">SHA256SUMS</a> &middot;
   <a href="https://sharbh.dev/investors/#labs">Interactive Web Deck</a>
 </p>
 
