@@ -82,7 +82,8 @@ void main(){
     float ch = smoothstep(0.42, 0.50, abs(fract((vPos.z + abs(fract(vPos.x * 0.435 + 0.5) - 0.5) * 2.2) * 0.35 - uTime * 0.9) - 0.5)) * smoothstep(3.4, 2.8, abs(vPos.x));
     base += rimTint * ch * 0.14;
     base += gateTint * exp(-dot(vPos.xz - gp.xz, vPos.xz - gp.xz) * 0.22) * 0.22;
-    base += rimTint * smoothstep(2.6, 0.0, abs(vPos.x)) * (0.10 + 0.04 * sin(uTime * 3.0 + vPos.z * 0.25));
+    base+=rimTint*smoothstep(2.6, 0.0, abs(vPos.x))*(0.10 + 0.04 * sin(uTime * 3.0 + vPos.z * 0.25));
+    base+=mix(rimTint,gateTint,.5)*smoothstep(.35,0.,abs(fract(vPos.z*.08-uTime*.45)-.5))*.12;
   }
   vec3 F0 = mix(vec3(0.04), base, metal);
   vec3 F = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
@@ -108,6 +109,7 @@ void main(){
   float holo=em>0.35?(0.88+0.12*sin(vPos.y*28.0-uTime*14.0)):1.0;
   vec3 col=diff+spec+rimCol+base*(em*vein*holo+fl*0.28+pow(1.0-ndv,3.5)*(em>0.35?0.42:0.0))+mix(rimTint,gateTint,0.45)*pulse;
   col+=base*max(em-.55,0.)*.34;
+  col+=vec3(rimTint.r*.9,rimTint.g,gateTint.b+.4)*pow(1.-ndv,4.)*metal*.22;
   if (vPos.y > 4.10 && N.y < -0.5) {
     col+=rimTint*smoothstep(3.8,0.6,abs(vPos.x))*(0.48+0.12*sin(uTime*3.0+vPos.z*0.25));
   }

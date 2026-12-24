@@ -26,48 +26,25 @@ impl MeshData {
         self.verts.len() / 6
     }
 
-    fn add_box(&mut self, c: Vec3, h: Vec3) {
-        let faces = [
-            (
-                Vec3::new(0.0, 0.0, 1.0),
-                Vec3::new(1.0, 0.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
-            ),
-            (
-                Vec3::new(0.0, 0.0, -1.0),
-                Vec3::new(-1.0, 0.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
-            ),
-            (
-                Vec3::new(0.0, 1.0, 0.0),
-                Vec3::new(1.0, 0.0, 0.0),
-                Vec3::new(0.0, 0.0, -1.0),
-            ),
-            (
-                Vec3::new(0.0, -1.0, 0.0),
-                Vec3::new(1.0, 0.0, 0.0),
-                Vec3::new(0.0, 0.0, 1.0),
-            ),
-            (
-                Vec3::new(1.0, 0.0, 0.0),
-                Vec3::new(0.0, 0.0, -1.0),
-                Vec3::new(0.0, 1.0, 0.0),
-            ),
-            (
-                Vec3::new(-1.0, 0.0, 0.0),
-                Vec3::new(0.0, 0.0, 1.0),
-                Vec3::new(0.0, 1.0, 0.0),
-            ),
+    fn add_box(&mut self, c: [f32; 3], h: [f32; 3]) {
+        const F: [([f32; 3], [f32; 3], [f32; 3]); 6] = [
+            ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            ([0.0, 0.0, -1.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]),
+            ([0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            ([1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]),
+            ([-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]),
         ];
-        for (n, u, v) in faces {
+        for (n, u, v) in F {
             let b = self.vertex_count() as u16;
+            let nv = Vec3::new(n[0], n[1], n[2]);
             for (su, sv) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
                 let p = Vec3::new(
-                    c.x + (n.x + su * u.x + sv * v.x) * h.x,
-                    c.y + (n.y + su * u.y + sv * v.y) * h.y,
-                    c.z + (n.z + su * u.z + sv * v.z) * h.z,
+                    c[0] + (n[0] + su * u[0] + sv * v[0]) * h[0],
+                    c[1] + (n[1] + su * u[1] + sv * v[1]) * h[1],
+                    c[2] + (n[2] + su * u[2] + sv * v[2]) * h[2],
                 );
-                push_v(&mut self.verts, p, n);
+                push_v(&mut self.verts, p, nv);
             }
             self.tris
                 .extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
@@ -178,24 +155,29 @@ fn add_torus(m: &mut MeshData, radii: (f32, f32), steps: (usize, usize), tilt_x:
 /// Generate all 8 static procedural meshes at startup (`< 5 ms`).
 pub fn build_all_meshes() -> Vec<MeshData> {
     let mut arch = MeshData::empty(MeshId::FrameArch);
-    arch.add_box(Vec3::new(-4.4, 2.2, 0.0), Vec3::new(0.45, 2.6, 0.45));
-    arch.add_box(Vec3::new(4.4, 2.2, 0.0), Vec3::new(0.45, 2.6, 0.45));
-    arch.add_box(Vec3::new(0.0, 4.6, 0.0), Vec3::new(4.85, 0.4, 0.5));
+    arch.add_box([-4.4, 2.2, 0.0], [0.45, 2.6, 0.45]);
+    arch.add_box([4.4, 2.2, 0.0], [0.45, 2.6, 0.45]);
+    arch.add_box([0.0, 4.6, 0.0], [4.85, 0.4, 0.5]);
+    arch.add_box([0.0, 4.95, 0.0], [1.1, 0.22, 0.62]);
     for sx in [-1.0f32, 1.0] {
-        arch.add_box(Vec3::new(sx * 3.75, 4.05, 0.0), Vec3::new(0.35, 0.35, 0.52));
-        arch.add_box(Vec3::new(sx * 4.4, 0.25, 0.0), Vec3::new(0.62, 0.25, 0.62));
+        arch.add_box([sx * 3.75, 4.05, 0.0], [0.35, 0.35, 0.52]);
+        arch.add_box([sx * 4.4, 0.25, 0.0], [0.62, 0.25, 0.62]);
+        arch.add_box([sx * 4.25, 2.2, 0.0], [0.18, 0.55, 0.68]);
     }
     let mut rail = MeshData::empty(MeshId::GuideRail);
-    rail.add_box(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.06, 0.08, 22.0));
+    rail.add_box([0.0, 0.0, 0.0], [0.06, 0.08, 22.0]);
     let mut torus = MeshData::empty(MeshId::DoubleTorus);
     add_torus(&mut torus, (0.58, 0.14), (16, 8), 0.0);
     add_torus(&mut torus, (0.44, 0.09), (14, 6), 1.57);
     let mut shield = MeshData::empty(MeshId::ShieldWall);
-    shield.add_box(Vec3::new(0.0, 0.7, 0.0), Vec3::new(1.05, 0.9, 0.08));
-    shield.add_box(Vec3::new(0.0, 1.62, 0.0), Vec3::new(1.12, 0.09, 0.14));
-    shield.add_box(Vec3::new(0.0, 0.08, 0.0), Vec3::new(1.12, 0.09, 0.14));
+    shield.add_box([0.0, 0.7, 0.0], [1.05, 0.9, 0.08]);
+    shield.add_box([0.0, 1.62, 0.0], [1.12, 0.09, 0.14]);
+    shield.add_box([0.0, 0.08, 0.0], [1.12, 0.09, 0.14]);
+    for sx in [-1.06f32, 1.06] {
+        shield.add_box([sx, 0.85, 0.0], [0.09, 0.82, 0.14]);
+    }
     let mut floor = MeshData::empty(MeshId::FloorGrid);
-    floor.add_box(Vec3::new(0.0, -0.1, 0.0), Vec3::new(4.4, 0.1, 24.0));
+    floor.add_box([0.0, -0.1, 0.0], [4.4, 0.1, 24.0]);
     vec![
         arch,
         rail,

@@ -734,7 +734,8 @@ impl CapsuleGame {
             let mult = self.streak.min(4) as i32;
             let focus_bonus = if self.focus_timer > 0.0 { 50 } else { 0 };
             let perfect = (INTERCEPT_Z - 2.2..=INTERCEPT_Z + 0.6).contains(&p.z);
-            let perf_bonus = if perfect { 150 } else { 0 };
+            let pb = if self.perfect_hits >= 2 { 250 } else { 150 };
+            let perf_bonus = if perfect { pb } else { 0 };
             self.score += p.kind.points() * mult + focus_bonus + perf_bonus;
             self.focus = (self.focus + 25 + if perfect { 10 } else { 0 }).min(100);
             let react_ms = ((BREACH_Z - p.z).max(0.1) * 45.0) as u32;
@@ -1087,14 +1088,18 @@ impl CapsuleGame {
             push_f32(out, c);
         }
 
-        let (shx, shy) = if self.reduced_motion || self.shake_timer <= 0.0 {
+        let t = self.time_s;
+        let boss = self.payloads.iter().find(|p| p.active && p.boss_hp > 0);
+        let (boss_on, boss_near) = (boss.is_some(), boss.is_some_and(|p| p.z > -10.0));
+        let (shx, shy) = if self.reduced_motion {
             (0.0, 0.0)
-        } else {
+        } else if self.shake_timer > 0.0 {
             let amp = self.shake_timer / 0.14;
-            (
-                (self.time_s * 65.0).sin() * 0.16 * amp,
-                (self.time_s * 52.0).cos() * 0.10 * amp,
-            )
+            ((t * 65.0).sin() * 0.16 * amp, (t * 52.0).cos() * 0.10 * amp)
+        } else if boss_near {
+            ((t * 48.0).sin() * 0.035, (t * 41.0).cos() * 0.025)
+        } else {
+            (0.0, 0.0)
         };
         let roll = if self.reduced_motion {
             0.0
@@ -1119,7 +1124,6 @@ impl CapsuleGame {
             -self.recoil * 0.35 - if self.focus_timer > 0.0 { 0.45 } else { 0.0 }
                 + self.wave_flash * 0.35
         };
-        let boss_on = self.payloads.iter().any(|p| p.active && p.boss_hp > 0);
         let cam_y = 3.6 + shy
             - if boss_on && !self.reduced_motion {
                 0.18
@@ -1140,7 +1144,6 @@ impl CapsuleGame {
             push_f32(out, v);
         }
 
-        let t = self.time_s;
         let mode = if self.xray { 1u8 } else { 0u8 };
         let mut draw = |mesh: MeshId, m: Mat4, col: [f32; 4], mat: [f32; 4]| {
             out.push(CmdOp::DrawMesh as u8);
@@ -1202,6 +1205,18 @@ impl CapsuleGame {
                 [0.9, 0.2, 0.18, 0.0],
             );
         }
+        let (sp_col, sp_em) = match (self.victory, danger || boss_on, overdrive) {
+            (true, _, _) => ([0.29, 0.87, 0.50, 1.0], 0.78),
+            (_, true, _) => ([1.0, 0.22, 0.18, 1.0], 0.78),
+            (_, _, true) => ([1.0, 0.86, 0.25, 1.0], 0.78),
+            _ => (spec.shield_rgba, 0.32 + self.wave_flash * 0.5),
+        };
+        draw(
+            MeshId::GuideRail,
+            Mat4::trs([0.0, 4.28, -14.0], [2.4, 1.2, 1.0]),
+            sp_col,
+            [0.9, 0.15, sp_em, self.flash_timer * 3.0],
+        );
         if overdrive || danger {
             let c_col = if danger {
                 [0.98, 0.24, 0.20, 1.0]
