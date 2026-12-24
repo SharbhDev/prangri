@@ -1,5 +1,5 @@
 //! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, `pn_render`,
-//! `pn_platform`, `pn_diff`, `pn_web`, and `pn_sbc` under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
+//! `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, and `pn_shell` under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
 
 #![deny(unsafe_code)]
 #![deny(clippy::unwrap_used)]
@@ -9,10 +9,11 @@ use std::time::Instant;
 
 use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU32_8, SrxG14SamplePod, SrxHostCapsPod,
-    SrxKeyChordPod, SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod,
-    core as sn_core, diff as sn_diff, layout as sn_layout, platform as sn_platform,
-    render as sn_render, sbc as sn_sbc, seam as sn_seam, web as sn_web, widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU32_8, SrxDtnSpoolHudPod, SrxG14SamplePod,
+    SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect,
+    SrxSwatchColorsPod, core as sn_core, diff as sn_diff, layout as sn_layout,
+    platform as sn_platform, render as sn_render, sbc as sn_sbc, seam as sn_seam,
+    shell as sn_shell, web as sn_web, widgets as sn_widgets,
 };
 
 const DEFAULT_ITERS: u32 = 500;
@@ -635,6 +636,68 @@ fn run_sbc_iter() -> (u64, u64) {
     (ops, mismatches)
 }
 
+fn run_shell_iter() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    if sn_shell::posture_verify() != 1
+        || sn_shell::modals_verify() != 1
+        || sn_shell::workbench_verify() != 1
+        || sn_shell::gates_verify() != 1
+    {
+        mismatches += 1;
+    }
+    ops += 4;
+
+    let mut posture = sn_shell::posture_new();
+    let _ = sn_shell::posture_set_egress(&mut posture, 1);
+    let _ = sn_shell::posture_set_radio(&mut posture, true);
+    let dtn = sn_shell::posture_set_dtn(
+        &mut posture,
+        SrxDtnSpoolHudPod {
+            queued_bundles: 1,
+            control_bundles: 2,
+            bulk_bundles: 3,
+            tombstones: 1,
+            transport: 1,
+        },
+    );
+    if dtn.queued_bundles != 5 || dtn.transport != 1 {
+        mismatches += 1;
+    }
+    let _ = sn_shell::posture_set_egress(&mut posture, 0);
+    if posture.radio_active != 0 || posture.dtn.transport != 0 {
+        mismatches += 1;
+    }
+    ops += 4;
+
+    let mut modals = sn_shell::modals_new(1280, 720);
+    if !sn_shell::modals_open_optical(&mut modals, true, true, 4, true, true)
+        || !sn_shell::modals_dismiss_optical(&mut modals)
+    {
+        mismatches += 1;
+    }
+    ops += 2;
+
+    let mut wb = sn_shell::workbench_new(1280, 720, 1);
+    let first = sn_shell::workbench_step_frame(&mut wb);
+    let _ = sn_shell::workbench_record_edit(&mut wb, 1);
+    let second = sn_shell::workbench_step_frame(&mut wb);
+    if first.painted != 1 || second.dirty_panes != 1 || second.untouched_panes != 3 {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let mut gs = sn_shell::gate_suite_new(20);
+    for g in 0..20u32 {
+        let _ = sn_shell::gate_suite_record(&mut gs, g, true, false);
+    }
+    if sn_shell::gate_suite_verdict(&gs).all_passed != 1 {
+        mismatches += 1;
+    }
+    ops += 1;
+    (ops, mismatches)
+}
+
 fn main() {
     let backend = match RuntimeBackend::from_env_or(RuntimeBackend::DualVerify) {
         Ok(b) => b,
@@ -661,6 +724,7 @@ fn main() {
     let mut diff_ops = 0u64;
     let mut web_ops = 0u64;
     let mut sbc_ops = 0u64;
+    let mut shell_ops = 0u64;
     let mut mismatches = 0u64;
 
     for i in 0..iters {
@@ -674,6 +738,7 @@ fn main() {
         let (dfo, dfm) = run_diff_iter();
         let (bo, bm) = run_web_iter();
         let (sbo, sbm) = run_sbc_iter();
+        let (sho, shm) = run_shell_iter();
         seam_ops = seam_ops.saturating_add(so);
         core_ops = core_ops.saturating_add(co);
         layout_ops = layout_ops.saturating_add(lo);
@@ -683,6 +748,7 @@ fn main() {
         diff_ops = diff_ops.saturating_add(dfo);
         web_ops = web_ops.saturating_add(bo);
         sbc_ops = sbc_ops.saturating_add(sbo);
+        shell_ops = shell_ops.saturating_add(sho);
         mismatches = mismatches
             .saturating_add(sm)
             .saturating_add(cm)
@@ -692,7 +758,8 @@ fn main() {
             .saturating_add(pm)
             .saturating_add(dfm)
             .saturating_add(bm)
-            .saturating_add(sbm);
+            .saturating_add(sbm)
+            .saturating_add(shm);
         let elapsed_us = start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
         samples_us.push(elapsed_us);
     }
@@ -718,6 +785,7 @@ fn main() {
         diff_ops,
         web_ops,
         sbc_ops,
+        shell_ops,
         mismatches,
         p99_us,
         budget_us: BUDGET_120HZ_US,

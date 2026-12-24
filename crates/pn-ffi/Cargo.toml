@@ -32,6 +32,7 @@ pn-platform = { path = "../pn-platform", version = "0.0.1" }
 pn-render = { path = "../pn-render", version = "0.0.1" }
 pn-sbc = { path = "../pn-sbc", version = "0.0.1" }
 pn-seam = { path = "../pn-seam", version = "0.0.1" }
+pn-shell = { path = "../pn-shell", version = "0.0.1" }
 pn-web = { path = "../pn-web", version = "0.0.1" }
 pn-widgets = { path = "../pn-widgets", version = "0.0.1" }
 

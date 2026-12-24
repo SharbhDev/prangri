@@ -1,0 +1,251 @@
+pub struct PaneRectPod {
+    x: I32,
+    y: I32,
+    w: U32,
+    h: U32,
+    visible: Bool,
+}
+
+pub struct WorkbenchState {
+    buffer_rev: U64,
+    frames_painted: U64,
+    width: U32,
+    height: U32,
+    workspace: U8,
+    focused: U8,
+    dirty_rail: Bool,
+    dirty_editor: Bool,
+    dirty_diff: Bool,
+    dirty_term: Bool,
+    chrome_dirty: Bool,
+    overlay_dirty: Bool,
+    ime_preedit: Bool,
+}
+
+pub struct FrameStepOut {
+    buffer_rev: U64,
+    dirty_panes: U32,
+    untouched_panes: U32,
+    visible_panes: U32,
+    painted: Bool,
+}
+
+pub const HEADER_HEIGHT_PX: U32 = 16
+
+pub const WS_THREAD_FIRST: U8 = 0
+
+pub const WS_IDE_FULL: U8 = 1
+
+pub const PANE_RAIL: U8 = 0
+
+pub const PANE_EDITOR: U8 = 1
+
+pub const PANE_DIFF: U8 = 2
+
+pub const PANE_TERMINAL: U8 = 3
+
+fn invisible_rect() -> PaneRectPod {
+    PaneRectPod { x: 0, y: 0, w: 0, h: 0, visible: false }
+}
+
+pub fn workbench_new(width: U32, height: U32, workspace: U8) -> WorkbenchState ! {} {
+    WorkbenchState { buffer_rev: 0, frames_painted: 0, width: width, height: height, workspace: workspace, focused: PANE_EDITOR, dirty_rail: true, dirty_editor: true, dirty_diff: true, dirty_term: true, chrome_dirty: true, overlay_dirty: false, ime_preedit: false }
+}
+
+pub fn workbench_pane_rect(width: U32, height: U32, workspace: U8, pane: U8) -> PaneRectPod ! {} {
+    let body_y_u: U32 = if HEADER_HEIGHT_PX < height {
+        HEADER_HEIGHT_PX
+    } else {
+        height
+    }
+    let body_h: U32 = height - body_y_u
+    if width < 16 || body_h < 16 {
+        return invisible_rect()
+    }
+    let body_y: I32 = body_y_u
+    let bh64: U64 = body_h
+    let top_h: U32 = bh64 * 670 / 1000
+    let term_h: U32 = body_h - top_h
+    let top_h_i: I32 = top_h
+    if workspace == WS_IDE_FULL {
+        let w64: U64 = width
+        let rail_w: U32 = w64 * 200 / 1000
+        let main_w: U32 = width - rail_w
+        let main_w64: U64 = main_w
+        let ed_w: U32 = main_w64 * 500 / 1000
+        let diff_w: U32 = main_w - ed_w
+        let rail_w_i: I32 = rail_w
+        let ed_w_i: I32 = ed_w
+        if pane == PANE_RAIL {
+            return PaneRectPod { x: 0, y: body_y, w: rail_w, h: body_h, visible: true }
+        }
+        if pane == PANE_EDITOR {
+            return PaneRectPod { x: rail_w_i, y: body_y, w: ed_w, h: top_h, visible: true }
+        }
+        if pane == PANE_DIFF {
+            return PaneRectPod { x: rail_w_i + ed_w_i, y: body_y, w: diff_w, h: top_h, visible: true }
+        }
+        if pane == PANE_TERMINAL {
+            return PaneRectPod { x: rail_w_i, y: body_y + top_h_i, w: main_w, h: term_h, visible: true }
+        }
+        return invisible_rect()
+    }
+    if pane == PANE_EDITOR {
+        return PaneRectPod { x: 0, y: body_y, w: width, h: top_h, visible: true }
+    }
+    if pane == PANE_TERMINAL {
+        return PaneRectPod { x: 0, y: body_y + top_h_i, w: width, h: term_h, visible: true }
+    }
+    invisible_rect()
+}
+
+pub fn workbench_mark_pane_dirty(wb: &mut WorkbenchState, pane: U8) -> Bool ! {} {
+    if pane == PANE_RAIL {
+        wb.dirty_rail = true
+        return true
+    }
+    if pane == PANE_EDITOR {
+        wb.dirty_editor = true
+        return true
+    }
+    if pane == PANE_DIFF {
+        wb.dirty_diff = true
+        return true
+    }
+    if pane == PANE_TERMINAL {
+        wb.dirty_term = true
+        return true
+    }
+    false
+}
+
+pub fn workbench_record_edit(wb: &mut WorkbenchState, pane: U8) -> U64 ! {} {
+    let _ = workbench_mark_pane_dirty(wb, pane)
+    if !wb.ime_preedit {
+        wb.buffer_rev = wb.buffer_rev + 1
+    }
+    wb.buffer_rev
+}
+
+pub fn workbench_set_ime_preedit(wb: &mut WorkbenchState, active: Bool) -> U64 ! {} {
+    if wb.ime_preedit && !active {
+        wb.buffer_rev = wb.buffer_rev + 1
+    }
+    wb.ime_preedit = active
+    wb.overlay_dirty = true
+    wb.buffer_rev
+}
+
+pub fn workbench_morph_workspace(wb: &mut WorkbenchState, next_ws: U8) -> U32 ! {} {
+    wb.workspace = next_ws
+    wb.dirty_rail = true
+    wb.dirty_editor = true
+    wb.dirty_diff = true
+    wb.dirty_term = true
+    wb.chrome_dirty = true
+    wb.overlay_dirty = true
+    let count: U32 = 0
+    if workbench_pane_rect(wb.width, wb.height, next_ws, PANE_RAIL).visible {
+        count = count + 1
+    }
+    if workbench_pane_rect(wb.width, wb.height, next_ws, PANE_EDITOR).visible {
+        count = count + 1
+    }
+    if workbench_pane_rect(wb.width, wb.height, next_ws, PANE_DIFF).visible {
+        count = count + 1
+    }
+    if workbench_pane_rect(wb.width, wb.height, next_ws, PANE_TERMINAL).visible {
+        count = count + 1
+    }
+    count
+}
+
+pub fn workbench_cycle_focus(wb: &mut WorkbenchState, forward: Bool) -> U8 ! {} {
+    let vis: [U8; 4] = [0; 4]
+    let len: U32 = 0
+    if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_RAIL).visible {
+        vis[len] = PANE_RAIL
+        len = len + 1
+    }
+    if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_EDITOR).visible {
+        vis[len] = PANE_EDITOR
+        len = len + 1
+    }
+    if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_DIFF).visible {
+        vis[len] = PANE_DIFF
+        len = len + 1
+    }
+    if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_TERMINAL).visible {
+        vis[len] = PANE_TERMINAL
+        len = len + 1
+    }
+    if len == 0 {
+        return wb.focused
+    }
+    let pos: U32 = 0
+    let i: U32 = 0
+    while i < len {
+        if vis[i] == wb.focused {
+            pos = i
+            break
+        }
+        i = i + 1
+    }
+    let next_pos: U32 = if forward {
+        (pos + 1) % len
+    } else {
+        if pos == 0 {
+            len - 1
+        } else {
+            pos - 1
+        }
+    }
+    wb.focused = vis[next_pos]
+    wb.focused
+}
+
+pub fn workbench_step_frame(wb: &mut WorkbenchState) -> FrameStepOut ! {} {
+    let any_dirty = wb.chrome_dirty || wb.overlay_dirty || wb.dirty_rail || wb.dirty_editor || wb.dirty_diff || wb.dirty_term
+    if !any_dirty {
+        return FrameStepOut { buffer_rev: wb.buffer_rev, dirty_panes: 0, untouched_panes: 0, visible_panes: 0, painted: false }
+    }
+    let vis: U32 = 0
+    let dirty: U32 = 0
+    if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_RAIL).visible {
+        vis = vis + 1
+        if wb.dirty_rail {
+            dirty = dirty + 1
+        }
+    }
+    if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_EDITOR).visible {
+        vis = vis + 1
+        if wb.dirty_editor {
+            dirty = dirty + 1
+        }
+    }
+    if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_DIFF).visible {
+        vis = vis + 1
+        if wb.dirty_diff {
+            dirty = dirty + 1
+        }
+    }
+    if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_TERMINAL).visible {
+        vis = vis + 1
+        if wb.dirty_term {
+            dirty = dirty + 1
+        }
+    }
+    let untouched: U32 = if vis > dirty {
+        vis - dirty
+    } else {
+        0
+    }
+    wb.dirty_rail = false
+    wb.dirty_editor = false
+    wb.dirty_diff = false
+    wb.dirty_term = false
+    wb.chrome_dirty = false
+    wb.overlay_dirty = false
+    wb.frames_painted = wb.frames_painted + 1
+    FrameStepOut { buffer_rev: wb.buffer_rev, dirty_panes: dirty, untouched_panes: untouched, visible_panes: vis, painted: true }
+}

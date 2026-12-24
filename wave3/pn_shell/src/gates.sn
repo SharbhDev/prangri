@@ -1,0 +1,66 @@
+pub struct GateSuiteState {
+    recorded_mask: U32,
+    passed_mask: U32,
+    hard_fail_mask: U32,
+    total_gates: U32,
+}
+
+pub struct GateSuiteVerdict {
+    total_gates: U32,
+    passed_count: U32,
+    failed_count: U32,
+    tier0_pass: Bool,
+    hard_fail_breached: Bool,
+    all_passed: Bool,
+}
+
+pub const TOTAL_PRANGRI_GATES: U32 = 20
+
+pub fn gate_suite_new(total_gates: U32) -> GateSuiteState ! {} {
+    let clamped: U32 = if total_gates > 31 {
+        31
+    } else {
+        total_gates
+    }
+    GateSuiteState { recorded_mask: 0, passed_mask: 0, hard_fail_mask: 0, total_gates: clamped }
+}
+
+pub fn gate_suite_record(st: &mut GateSuiteState, gate_idx: U32, passed: Bool, is_hard_fail: Bool) -> Bool ! {} {
+    if gate_idx >= st.total_gates || gate_idx >= 31 {
+        return false
+    }
+    let bit: U32 = 1 << gate_idx
+    st.recorded_mask = st.recorded_mask | bit
+    if passed {
+        st.passed_mask = st.passed_mask | bit
+        let keep: U32 = 4294967295 ^ bit
+        st.hard_fail_mask = st.hard_fail_mask & keep
+    } else {
+        let keep2: U32 = 4294967295 ^ bit
+        st.passed_mask = st.passed_mask & keep2
+        if is_hard_fail {
+            st.hard_fail_mask = st.hard_fail_mask | bit
+        } else {
+            st.hard_fail_mask = st.hard_fail_mask & keep2
+        }
+    }
+    true
+}
+
+pub fn gate_suite_verdict(st: &GateSuiteState) -> GateSuiteVerdict ! {} {
+    let passed_count: U32 = 0
+    let failed_count: U32 = 0
+    let i: U32 = 0
+    while i < st.total_gates && i < 31 {
+        let bit: U32 = 1 << i
+        if st.passed_mask & bit != 0 {
+            passed_count = passed_count + 1
+        } else {
+            failed_count = failed_count + 1
+        }
+        i = i + 1
+    }
+    let hard_fail_breached = st.hard_fail_mask != 0
+    let all_passed = passed_count == st.total_gates && !hard_fail_breached
+    GateSuiteVerdict { total_gates: st.total_gates, passed_count: passed_count, failed_count: failed_count, tier0_pass: all_passed, hard_fail_breached: hard_fail_breached, all_passed: all_passed }
+}

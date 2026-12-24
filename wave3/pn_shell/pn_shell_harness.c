@@ -1,0 +1,54 @@
+#include <stdio.h>
+#include "pn_shell.h"
+
+int main(void) {
+    if (sn_shell_posture_verify() != 1u) {
+        fprintf(stderr, "shell_posture_verify failed\n");
+        return 1;
+    }
+    if (sn_shell_modals_verify() != 1u) {
+        fprintf(stderr, "shell_modals_verify failed\n");
+        return 1;
+    }
+    if (sn_shell_workbench_verify() != 1u) {
+        fprintf(stderr, "shell_workbench_verify failed\n");
+        return 1;
+    }
+    if (sn_shell_gates_verify() != 1u) {
+        fprintf(stderr, "shell_gates_verify failed\n");
+        return 1;
+    }
+
+    srx_posture__PostureState_t ps = sn_posture__posture_new();
+    srx_posture__DtnSpoolHudPod_t dtn = {10u, 2u, 3u, 1u, 1u};
+    srx_posture__DtnSpoolHudPod_t res = sn_posture__posture_set_dtn(&ps, dtn);
+    if (res.transport != 0u || res.queued_bundles != 0u) {
+        fprintf(stderr, "airgap DTN fail-closed check failed\n");
+        return 1;
+    }
+
+    srx_modals__ModalBoundsPod_t sb = sn_modals__shell_modal_safety_bounds(1280u, 720u);
+    if (sb.w != 853u || sb.h != 360u || sb.x != 213 || sb.y != 180) {
+        fprintf(stderr, "safety modal bounds mismatch\n");
+        return 1;
+    }
+
+    srx_workbench__PaneRectPod_t ed = sn_workbench__workbench_pane_rect(1280u, 720u, 1u, 1u);
+    if (ed.visible != 1u || ed.x != 256 || ed.y != 16 || ed.w != 512u || ed.h != 471u) {
+        fprintf(stderr, "editor pane rect mismatch\n");
+        return 1;
+    }
+
+    srx_gates__GateSuiteState_t gs = sn_gates__gate_suite_new(20u);
+    for (uint32_t i = 0u; i < 20u; ++i) {
+        (void)sn_gates__gate_suite_record(&gs, i, i != 2u, 0u);
+    }
+    srx_gates__GateSuiteVerdict_t v = sn_gates__gate_suite_verdict(&gs);
+    if (v.all_passed != 0u || v.hard_fail_breached != 0u || v.failed_count != 1u) {
+        fprintf(stderr, "gate suite non-hard-fail mismatch\n");
+        return 1;
+    }
+
+    printf("OK wave3/pn_shell C11 UBSan parity passed\n");
+    return 0;
+}

@@ -1,0 +1,152 @@
+pub use gates::GateSuiteState
+pub use gates::GateSuiteVerdict
+pub use gates::TOTAL_PRANGRI_GATES
+pub use gates::gate_suite_new
+pub use gates::gate_suite_record
+pub use gates::gate_suite_verdict
+pub use modals::DECISION_APPROVED
+pub use modals::DECISION_REJECTED
+pub use modals::ModalBoundsPod
+pub use modals::OPTICAL_MAX_FRAMES
+pub use modals::OPTICAL_MIN_FRAMES
+pub use modals::SAFETY_MASK_LANE_B
+pub use modals::SAFETY_MASK_OPTICAL
+pub use modals::SAFETY_MASK_PAIRING
+pub use modals::SAFETY_MASK_RECEIPT
+pub use modals::ShellModalState
+pub use modals::shell_modal_palette_bounds
+pub use modals::shell_modal_safety_bounds
+pub use modals::shell_modals_clipboard_allowed
+pub use modals::shell_modals_dismiss_optical
+pub use modals::shell_modals_is_safety_active
+pub use modals::shell_modals_new
+pub use modals::shell_modals_open_lane_b
+pub use modals::shell_modals_open_optical
+pub use modals::shell_modals_open_proximity_pairing
+pub use modals::shell_modals_open_receipt
+pub use modals::shell_modals_resolve_lane_b
+pub use posture::DTN_DISABLED
+pub use posture::DTN_GATT
+pub use posture::DTN_L2CAP_COC
+pub use posture::DtnSpoolHudPod
+pub use posture::EGRESS_AIRGAP_LOCAL
+pub use posture::EGRESS_INTERNET_RELAY
+pub use posture::EGRESS_LAN_VPN_MESH
+pub use posture::PostureBadgeFlags
+pub use posture::PostureState
+pub use posture::posture_badges
+pub use posture::posture_new
+pub use posture::posture_set_dtn
+pub use posture::posture_set_egress
+pub use posture::posture_set_radio
+pub use workbench::FrameStepOut
+pub use workbench::HEADER_HEIGHT_PX
+pub use workbench::PANE_DIFF
+pub use workbench::PANE_EDITOR
+pub use workbench::PANE_RAIL
+pub use workbench::PANE_TERMINAL
+pub use workbench::PaneRectPod
+pub use workbench::WS_IDE_FULL
+pub use workbench::WS_THREAD_FIRST
+pub use workbench::WorkbenchState
+pub use workbench::workbench_cycle_focus
+pub use workbench::workbench_mark_pane_dirty
+pub use workbench::workbench_morph_workspace
+pub use workbench::workbench_new
+pub use workbench::workbench_pane_rect
+pub use workbench::workbench_record_edit
+pub use workbench::workbench_set_ime_preedit
+pub use workbench::workbench_step_frame
+
+pub fn shell_posture_verify() -> U32 ! {} {
+    let st = posture_new()
+    if posture_set_radio(&mut st, true) {
+        return 0
+    }
+    let _ = posture_set_egress(&mut st, EGRESS_LAN_VPN_MESH)
+    if !posture_set_radio(&mut st, true) {
+        return 0
+    }
+    let hud = posture_set_dtn(&mut st, DtnSpoolHudPod { queued_bundles: 1, control_bundles: 2, bulk_bundles: 3, tombstones: 1, transport: DTN_GATT })
+    if hud.queued_bundles != 5 || hud.transport != DTN_GATT {
+        return 0
+    }
+    let flags = posture_badges(&st, true)
+    if !flags.show_proximity || !flags.show_dtn_hud || !flags.pairing_allowed {
+        return 0
+    }
+    let _ = posture_set_egress(&mut st, EGRESS_AIRGAP_LOCAL)
+    if st.radio_active || st.dtn.transport != DTN_DISABLED {
+        return 0
+    }
+    1
+}
+
+pub fn shell_modals_verify() -> U32 ! {} {
+    let st = shell_modals_new(1280, 720)
+    if shell_modals_open_optical(&mut st, false, true, 2, true, true) {
+        return 0
+    }
+    if shell_modals_open_optical(&mut st, true, true, 9, true, true) {
+        return 0
+    }
+    if !shell_modals_open_optical(&mut st, true, true, 3, true, true) || !shell_modals_is_safety_active(&st) {
+        return 0
+    }
+    if !shell_modals_dismiss_optical(&mut st) || shell_modals_is_safety_active(&st) {
+        return 0
+    }
+    if !shell_modals_open_lane_b(&mut st, true) || shell_modals_clipboard_allowed(&st) {
+        return 0
+    }
+    if !shell_modals_resolve_lane_b(&mut st, DECISION_REJECTED) || !shell_modals_clipboard_allowed(&st) {
+        return 0
+    }
+    1
+}
+
+pub fn shell_workbench_verify() -> U32 ! {} {
+    let wb = workbench_new(1280, 720, WS_IDE_FULL)
+    let first = workbench_step_frame(&mut wb)
+    if !first.painted || first.visible_panes != 4 || first.dirty_panes != 4 {
+        return 0
+    }
+    let idle = workbench_step_frame(&mut wb)
+    if idle.painted {
+        return 0
+    }
+    let _ = workbench_set_ime_preedit(&mut wb, true)
+    if workbench_record_edit(&mut wb, PANE_EDITOR) != 0 {
+        return 0
+    }
+    if workbench_set_ime_preedit(&mut wb, false) != 1 {
+        return 0
+    }
+    let edit_step = workbench_step_frame(&mut wb)
+    if !edit_step.painted || edit_step.dirty_panes != 1 || edit_step.untouched_panes != 3 {
+        return 0
+    }
+    if workbench_morph_workspace(&mut wb, WS_THREAD_FIRST) != 2 {
+        return 0
+    }
+    1
+}
+
+pub fn shell_gates_verify() -> U32 ! {} {
+    let st = gate_suite_new(TOTAL_PRANGRI_GATES)
+    let i: U32 = 0
+    while i < TOTAL_PRANGRI_GATES {
+        let _ = gate_suite_record(&mut st, i, true, false)
+        i = i + 1
+    }
+    let ok = gate_suite_verdict(&st)
+    if !ok.all_passed || ok.passed_count != TOTAL_PRANGRI_GATES || ok.hard_fail_breached {
+        return 0
+    }
+    let _ = gate_suite_record(&mut st, 3, false, true)
+    let bad = gate_suite_verdict(&st)
+    if bad.all_passed || !bad.hard_fail_breached || bad.failed_count != 1 {
+        return 0
+    }
+    1
+}

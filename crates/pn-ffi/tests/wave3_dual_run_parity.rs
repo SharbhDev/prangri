@@ -14,11 +14,11 @@ use pn_diff::{
     diff_surfaces, render_diff_heatmap, render_theme_swatch_sheet,
 };
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU8_128, SrxArrU32_8, SrxG14SamplePod,
-    SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect,
-    SrxSwatchColorsPod, core as sn_core, diff as sn_diff, layout as sn_layout,
-    platform as sn_platform, render as sn_render, sbc as sn_sbc, seam as sn_seam, web as sn_web,
-    widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU8_128, SrxArrU32_8, SrxDtnSpoolHudPod,
+    SrxG14SamplePod, SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod, SrxShmFrameHeader,
+    SrxSplitRect, SrxSwatchColorsPod, core as sn_core, diff as sn_diff, layout as sn_layout,
+    platform as sn_platform, render as sn_render, sbc as sn_sbc, seam as sn_seam,
+    shell as sn_shell, web as sn_web, widgets as sn_widgets,
 };
 use pn_layout::{
     ByteOffset, CharOffset, FlexDirection, HeightIndex, LineRenderPath, OwnerId, SignalGraph,
@@ -2439,5 +2439,276 @@ fn pn_sbc_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Error
         assert_eq!(s_sw.slot0_busy, r_sw.slot0_busy);
         assert_eq!(s_sw.slot1_busy, r_sw.slot1_busy);
     }
+    Ok(())
+}
+
+#[test]
+fn pn_shell_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Error>> {
+    use pn_seam::{
+        AirgapBadgeState, AirgapViewModel, ProximityPairingSheet, ProximityViewModel, RadioAdvisory,
+    };
+    use pn_shell::workbench::{LaneBDecision, OpticalFrontierSheet};
+    use pn_shell::{DtnSpoolHudView, DtnTransportMode, PrangriWorkbench};
+
+    assert_eq!(sn_shell::posture_verify(), 1);
+    assert_eq!(sn_shell::modals_verify(), 1);
+    assert_eq!(sn_shell::workbench_verify(), 1);
+    assert_eq!(sn_shell::gates_verify(), 1);
+
+    // Posture and DTN spool HUD parity.
+    let mut r_wb = PrangriWorkbench::new(
+        1280,
+        720,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    let mut s_posture = sn_shell::posture_new();
+    r_wb.set_proximity_view(ProximityViewModel::active(60, None));
+    assert!(!r_wb.proximity_view().radio_active);
+    assert!(!sn_shell::posture_set_radio(&mut s_posture, true));
+
+    r_wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Active,
+    ));
+    let _ = sn_shell::posture_set_egress(&mut s_posture, 1);
+    r_wb.set_proximity_view(ProximityViewModel::active(60, None));
+    assert!(sn_shell::posture_set_radio(&mut s_posture, true));
+    r_wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::Gatt,
+        queued_bundles: 1,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 4,
+    });
+    let s_dtn = sn_shell::posture_set_dtn(
+        &mut s_posture,
+        SrxDtnSpoolHudPod {
+            queued_bundles: 1,
+            control_bundles: 2,
+            bulk_bundles: 3,
+            tombstones: 4,
+            transport: 1,
+        },
+    );
+    assert_eq!(s_dtn.queued_bundles, r_wb.dtn_spool_hud().queued_bundles);
+    assert_eq!(s_dtn.queued_bundles, 5);
+    assert_eq!(s_dtn.transport, 1);
+    let flags = sn_shell::posture_badges(&s_posture, true);
+    assert_eq!(
+        flags.show_proximity != 0,
+        r_wb.proximity_view().radio_active
+    );
+    assert_eq!(
+        flags.show_dtn_hud != 0,
+        r_wb.dtn_spool_hud_summary().is_some()
+    );
+
+    r_wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::AirgapLocal,
+        RadioAdvisory::Partial,
+    ));
+    let _ = sn_shell::posture_set_egress(&mut s_posture, 0);
+    assert_eq!(s_posture.radio_active, 0);
+    assert_eq!(s_posture.dtn.transport, 0);
+    assert_eq!(r_wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+
+    // Modals parity (optical frontier, Lane B quarantine, proximity pairing).
+    let mut s_modals = sn_shell::modals_new(1280, 720);
+    assert!(!r_wb.open_optical_frontier_modal(
+        OpticalFrontierSheet {
+            workspace_id: "".to_owned(),
+            repo_head_short: "abc1234".to_owned(),
+            frame_count: 2,
+            signature_verified: true,
+            airgap_enforced: false,
+        },
+        10,
+    )?);
+    assert!(!sn_shell::modals_open_optical(
+        &mut s_modals,
+        false,
+        true,
+        2,
+        true,
+        true
+    ));
+    assert!(!r_wb.open_optical_frontier_modal(
+        OpticalFrontierSheet {
+            workspace_id: "ws-1".to_owned(),
+            repo_head_short: "abc1234".to_owned(),
+            frame_count: 9,
+            signature_verified: true,
+            airgap_enforced: false,
+        },
+        11,
+    )?);
+    assert!(!sn_shell::modals_open_optical(
+        &mut s_modals,
+        true,
+        true,
+        9,
+        true,
+        true
+    ));
+    assert!(r_wb.open_optical_frontier_modal(
+        OpticalFrontierSheet {
+            workspace_id: "ws-1".to_owned(),
+            repo_head_short: "abc1234".to_owned(),
+            frame_count: 3,
+            signature_verified: true,
+            airgap_enforced: false,
+        },
+        12,
+    )?);
+    assert!(sn_shell::modals_open_optical(
+        &mut s_modals,
+        true,
+        true,
+        3,
+        true,
+        true
+    ));
+    assert!(sn_shell::modals_is_safety_active(&s_modals));
+    assert_eq!(s_modals.optical_airgap_enforced, 1);
+    assert!(
+        r_wb.optical_frontier_sheet()
+            .ok_or("missing optical sheet")?
+            .airgap_enforced
+    );
+    let r_top_bounds = r_wb.overlays().top().ok_or("missing top modal")?.bounds;
+    let s_bounds = sn_shell::modal_safety_bounds(1280, 720);
+    assert_eq!(
+        (s_bounds.x, s_bounds.y, s_bounds.w, s_bounds.h),
+        (
+            r_top_bounds.x,
+            r_top_bounds.y,
+            r_top_bounds.width,
+            r_top_bounds.height
+        )
+    );
+    assert!(r_wb.dismiss_optical_frontier_modal().is_some());
+    assert!(sn_shell::modals_dismiss_optical(&mut s_modals));
+    assert!(!sn_shell::modals_is_safety_active(&s_modals));
+
+    // Proximity pairing fails closed under AirgapLocal or non-manual.
+    let pairing = ProximityPairingSheet {
+        peer_short_fingerprint: "deadbeef".to_owned(),
+        session_ttl_secs: 60,
+        foreground_manual_only: true,
+    };
+    assert!(!r_wb.open_proximity_pairing_modal(pairing.clone())?);
+    assert!(!sn_shell::modals_open_proximity_pairing(
+        &mut s_modals,
+        true,
+        true
+    ));
+    assert!(!sn_shell::modals_open_proximity_pairing(
+        &mut s_modals,
+        false,
+        false
+    ));
+    assert!(sn_shell::modals_open_proximity_pairing(
+        &mut s_modals,
+        false,
+        true
+    ));
+
+    // Lane B quarantine blocks clipboard until resolved.
+    let stripped = r_wb.open_lane_b_quarantine_diff("b-1", "ok\x1b[31m!", 20)?;
+    assert!(sn_shell::modals_open_lane_b(&mut s_modals, stripped));
+    assert!(!sn_shell::modals_clipboard_allowed(&s_modals));
+    assert!(!r_wb.handle_clipboard(ClipboardPayload::PlainText(b"hi".to_vec()), 21)?);
+    assert!(
+        r_wb.resolve_lane_b_quarantine(LaneBDecision::Rejected)
+            .is_some()
+    );
+    assert!(sn_shell::modals_resolve_lane_b(&mut s_modals, 1));
+    assert!(sn_shell::modals_clipboard_allowed(&s_modals));
+
+    // Pane geometry parity across resolutions and workspace modes.
+    for &(w, h) in &[(1280u32, 720u32), (1024, 640), (1920, 1080), (800, 480)] {
+        for &(r_ws, s_ws) in &[
+            (WorkspaceKind::IdeFull, 1u8),
+            (WorkspaceKind::ThreadFirst, 0u8),
+        ] {
+            let wb =
+                PrangriWorkbench::new(w, h, SbcThemeId::SharbhDark, r_ws, RiskTier::Low, false)?;
+            for &(r_pane, s_pane) in &[
+                (PaneId::Rail, 0u8),
+                (PaneId::Editor, 1u8),
+                (PaneId::Diff, 2u8),
+                (PaneId::Terminal, 3u8),
+            ] {
+                let rr = wb.pane_rect(r_pane);
+                let sr = sn_shell::workbench_pane_rect(w, h, s_ws, s_pane);
+                match rr {
+                    None => assert_eq!(sr.visible, 0, "{w}x{h} ws={s_ws} pane={s_pane}"),
+                    Some(rect) => {
+                        assert_eq!(sr.visible, 1, "{w}x{h} ws={s_ws} pane={s_pane}");
+                        assert_eq!(
+                            (sr.x, sr.y, sr.w, sr.h),
+                            (rect.x, rect.y, rect.width, rect.height),
+                            "pane rect mismatch at {w}x{h} ws={s_ws} pane={s_pane}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // Workbench step_frame, IME preedit freeze/commit, and focus cycle parity.
+    let mut r_w = PrangriWorkbench::new(
+        1280,
+        720,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    let mut s_w = sn_shell::workbench_new(1280, 720, 1);
+    let rf0 = r_w.step_frame(1_000)?;
+    let sf0 = sn_shell::workbench_step_frame(&mut s_w);
+    assert_eq!(sf0.painted != 0, rf0.painted);
+    assert_eq!(sf0.dirty_panes, rf0.dirty_panes);
+    assert_eq!(sf0.untouched_panes, rf0.untouched_panes);
+
+    r_w.set_ime_preedit(true);
+    let _ = sn_shell::workbench_set_ime_preedit(&mut s_w, true);
+    r_w.set_ime_preedit(false);
+    let _ = sn_shell::workbench_set_ime_preedit(&mut s_w, false);
+    assert_eq!(s_w.buffer_rev, r_w.render_guard().buffer_rev());
+
+    r_w.set_pane_text(PaneId::Editor, "hi");
+    let _ = sn_shell::workbench_mark_pane_dirty(&mut s_w, 1);
+    let rf1 = r_w.step_frame(20_000)?;
+    let sf1 = sn_shell::workbench_step_frame(&mut s_w);
+    assert_eq!(sf1.painted != 0, rf1.painted);
+    assert_eq!(sf1.dirty_panes, rf1.dirty_panes);
+    assert_eq!(sf1.untouched_panes, rf1.untouched_panes);
+
+    r_w.morph_workspace(WorkspaceKind::ThreadFirst);
+    assert_eq!(sn_shell::workbench_morph_workspace(&mut s_w, 0), 2);
+    let _ = sn_shell::workbench_step_frame(&mut s_w);
+    let _ = r_w.step_frame(40_000)?;
+
+    // Gate suite aggregator parity.
+    let mut gs = sn_shell::gate_suite_new(20);
+    for g in 0..20u32 {
+        assert!(sn_shell::gate_suite_record(&mut gs, g, true, false));
+    }
+    let v_ok = sn_shell::gate_suite_verdict(&gs);
+    assert_eq!(v_ok.all_passed, 1);
+    assert_eq!(v_ok.passed_count, 20);
+    assert!(sn_shell::gate_suite_record(&mut gs, 5, false, false));
+    let v_soft = sn_shell::gate_suite_verdict(&gs);
+    assert_eq!(v_soft.all_passed, 0);
+    assert_eq!(v_soft.hard_fail_breached, 0);
+    assert!(sn_shell::gate_suite_record(&mut gs, 5, false, true));
+    let v_hard = sn_shell::gate_suite_verdict(&gs);
+    assert_eq!(v_hard.all_passed, 0);
+    assert_eq!(v_hard.hard_fail_breached, 1);
     Ok(())
 }

@@ -26,6 +26,7 @@ dependencies = [
  "pn-render",
  "pn-sbc",
  "pn-seam",
+ "pn-shell",
  "pn-web",
  "pn-widgets",
 ]
@@ -62,6 +63,21 @@ name = "pn-seam"
 version = "0.0.1"
 dependencies = [
  "pn-sbc",
+]
+
+[[package]]
+name = "pn-shell"
+version = "0.0.1"
+dependencies = [
+ "pn-core",
+ "pn-diff",
+ "pn-layout",
+ "pn-platform",
+ "pn-render",
+ "pn-sbc",
+ "pn-seam",
+ "pn-web",
+ "pn-widgets",
 ]
 
 [[package]]

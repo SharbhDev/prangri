@@ -1,0 +1,95 @@
+pub struct DtnSpoolHudPod {
+    queued_bundles: U32,
+    control_bundles: U32,
+    bulk_bundles: U32,
+    tombstones: U32,
+    transport: U8,
+}
+
+pub struct PostureState {
+    dtn: DtnSpoolHudPod,
+    egress_state: U8,
+    radio_active: Bool,
+}
+
+pub struct PostureBadgeFlags {
+    show_airgap: Bool,
+    show_proximity: Bool,
+    show_dtn_hud: Bool,
+    pairing_allowed: Bool,
+}
+
+pub const EGRESS_AIRGAP_LOCAL: U8 = 0
+
+pub const EGRESS_LAN_VPN_MESH: U8 = 1
+
+pub const EGRESS_INTERNET_RELAY: U8 = 2
+
+pub const DTN_DISABLED: U8 = 0
+
+pub const DTN_GATT: U8 = 1
+
+pub const DTN_L2CAP_COC: U8 = 2
+
+fn dtn_disabled_pod() -> DtnSpoolHudPod {
+    DtnSpoolHudPod { queued_bundles: 0, control_bundles: 0, bulk_bundles: 0, tombstones: 0, transport: DTN_DISABLED }
+}
+
+fn sat_add_u32(a: U32, b: U32) -> U32 {
+    let sum64: U64 = a
+    let b64: U64 = b
+    let s: U64 = sum64 + b64
+    if s > 4294967295 {
+        4294967295
+    } else {
+        s
+    }
+}
+
+pub fn posture_new() -> PostureState ! {} {
+    PostureState { dtn: dtn_disabled_pod(), egress_state: EGRESS_AIRGAP_LOCAL, radio_active: false }
+}
+
+pub fn posture_set_egress(st: &mut PostureState, egress_state: U8) -> U8 ! {} {
+    st.egress_state = egress_state
+    if st.egress_state == EGRESS_AIRGAP_LOCAL {
+        st.radio_active = false
+        st.dtn = dtn_disabled_pod()
+    }
+    st.egress_state
+}
+
+pub fn posture_set_radio(st: &mut PostureState, radio_active: Bool) -> Bool ! {} {
+    if st.egress_state == EGRESS_AIRGAP_LOCAL {
+        st.radio_active = false
+    } else {
+        st.radio_active = radio_active
+    }
+    if !st.radio_active {
+        st.dtn = dtn_disabled_pod()
+    }
+    st.radio_active
+}
+
+pub fn posture_set_dtn(st: &mut PostureState, hud: DtnSpoolHudPod) -> DtnSpoolHudPod ! {} {
+    if st.egress_state == EGRESS_AIRGAP_LOCAL || !st.radio_active || hud.transport == DTN_DISABLED {
+        st.dtn = dtn_disabled_pod()
+        return st.dtn
+    }
+    let min_queued = sat_add_u32(hud.control_bundles, hud.bulk_bundles)
+    let queued = if hud.queued_bundles > min_queued {
+        hud.queued_bundles
+    } else {
+        min_queued
+    }
+    st.dtn = DtnSpoolHudPod { queued_bundles: queued, control_bundles: hud.control_bundles, bulk_bundles: hud.bulk_bundles, tombstones: hud.tombstones, transport: hud.transport }
+    st.dtn
+}
+
+pub fn posture_badges(st: &PostureState, foreground_manual_only: Bool) -> PostureBadgeFlags ! {} {
+    let not_airgap = st.egress_state != EGRESS_AIRGAP_LOCAL
+    let show_proximity = not_airgap && st.radio_active
+    let show_dtn_hud = show_proximity && st.dtn.transport != DTN_DISABLED
+    let pairing_allowed = not_airgap && foreground_manual_only
+    PostureBadgeFlags { show_airgap: true, show_proximity: show_proximity, show_dtn_hud: show_dtn_hud, pairing_allowed: pairing_allowed }
+}

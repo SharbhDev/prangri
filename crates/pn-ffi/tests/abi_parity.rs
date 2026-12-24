@@ -2275,6 +2275,214 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
             ],
         },
     );
+    // wave3/pn_shell
+    m.insert(
+        "srx_gates__GateSuiteState_t",
+        StructLayout {
+            size: size_of::<SrxGateSuiteState>(),
+            offsets: &[
+                (
+                    "recorded_mask",
+                    offset_of!(SrxGateSuiteState, recorded_mask),
+                ),
+                ("passed_mask", offset_of!(SrxGateSuiteState, passed_mask)),
+                (
+                    "hard_fail_mask",
+                    offset_of!(SrxGateSuiteState, hard_fail_mask),
+                ),
+                ("total_gates", offset_of!(SrxGateSuiteState, total_gates)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_gates__GateSuiteVerdict_t",
+        StructLayout {
+            size: size_of::<SrxGateSuiteVerdict>(),
+            offsets: &[
+                ("total_gates", offset_of!(SrxGateSuiteVerdict, total_gates)),
+                (
+                    "passed_count",
+                    offset_of!(SrxGateSuiteVerdict, passed_count),
+                ),
+                (
+                    "failed_count",
+                    offset_of!(SrxGateSuiteVerdict, failed_count),
+                ),
+                ("tier0_pass", offset_of!(SrxGateSuiteVerdict, tier0_pass)),
+                (
+                    "hard_fail_breached",
+                    offset_of!(SrxGateSuiteVerdict, hard_fail_breached),
+                ),
+                ("all_passed", offset_of!(SrxGateSuiteVerdict, all_passed)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_modals__ModalBoundsPod_t",
+        StructLayout {
+            size: size_of::<SrxModalBoundsPod>(),
+            offsets: &[
+                ("x", offset_of!(SrxModalBoundsPod, x)),
+                ("y", offset_of!(SrxModalBoundsPod, y)),
+                ("w", offset_of!(SrxModalBoundsPod, w)),
+                ("h", offset_of!(SrxModalBoundsPod, h)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_modals__ShellModalState_t",
+        StructLayout {
+            size: size_of::<SrxShellModalState>(),
+            offsets: &[
+                ("width", offset_of!(SrxShellModalState, width)),
+                ("height", offset_of!(SrxShellModalState, height)),
+                (
+                    "active_safety_mask",
+                    offset_of!(SrxShellModalState, active_safety_mask),
+                ),
+                ("palette_open", offset_of!(SrxShellModalState, palette_open)),
+                (
+                    "lane_b_active",
+                    offset_of!(SrxShellModalState, lane_b_active),
+                ),
+                (
+                    "lane_b_hazards_stripped",
+                    offset_of!(SrxShellModalState, lane_b_hazards_stripped),
+                ),
+                (
+                    "optical_active",
+                    offset_of!(SrxShellModalState, optical_active),
+                ),
+                (
+                    "optical_frames",
+                    offset_of!(SrxShellModalState, optical_frames),
+                ),
+                (
+                    "optical_sig_verified",
+                    offset_of!(SrxShellModalState, optical_sig_verified),
+                ),
+                (
+                    "optical_airgap_enforced",
+                    offset_of!(SrxShellModalState, optical_airgap_enforced),
+                ),
+                (
+                    "receipt_pending",
+                    offset_of!(SrxShellModalState, receipt_pending),
+                ),
+                (
+                    "pairing_pending",
+                    offset_of!(SrxShellModalState, pairing_pending),
+                ),
+            ],
+        },
+    );
+    m.insert(
+        "srx_posture__DtnSpoolHudPod_t",
+        StructLayout {
+            size: size_of::<SrxDtnSpoolHudPod>(),
+            offsets: &[
+                (
+                    "queued_bundles",
+                    offset_of!(SrxDtnSpoolHudPod, queued_bundles),
+                ),
+                (
+                    "control_bundles",
+                    offset_of!(SrxDtnSpoolHudPod, control_bundles),
+                ),
+                ("bulk_bundles", offset_of!(SrxDtnSpoolHudPod, bulk_bundles)),
+                ("tombstones", offset_of!(SrxDtnSpoolHudPod, tombstones)),
+                ("transport", offset_of!(SrxDtnSpoolHudPod, transport)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_posture__PostureState_t",
+        StructLayout {
+            size: size_of::<SrxPostureState>(),
+            offsets: &[
+                ("dtn", offset_of!(SrxPostureState, dtn)),
+                ("egress_state", offset_of!(SrxPostureState, egress_state)),
+                ("radio_active", offset_of!(SrxPostureState, radio_active)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_posture__PostureBadgeFlags_t",
+        StructLayout {
+            size: size_of::<SrxPostureBadgeFlags>(),
+            offsets: &[
+                ("show_airgap", offset_of!(SrxPostureBadgeFlags, show_airgap)),
+                (
+                    "show_proximity",
+                    offset_of!(SrxPostureBadgeFlags, show_proximity),
+                ),
+                (
+                    "show_dtn_hud",
+                    offset_of!(SrxPostureBadgeFlags, show_dtn_hud),
+                ),
+                (
+                    "pairing_allowed",
+                    offset_of!(SrxPostureBadgeFlags, pairing_allowed),
+                ),
+            ],
+        },
+    );
+    m.insert(
+        "srx_workbench__PaneRectPod_t",
+        StructLayout {
+            size: size_of::<SrxPaneRectPod>(),
+            offsets: &[
+                ("x", offset_of!(SrxPaneRectPod, x)),
+                ("y", offset_of!(SrxPaneRectPod, y)),
+                ("w", offset_of!(SrxPaneRectPod, w)),
+                ("h", offset_of!(SrxPaneRectPod, h)),
+                ("visible", offset_of!(SrxPaneRectPod, visible)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_workbench__WorkbenchState_t",
+        StructLayout {
+            size: size_of::<SrxWorkbenchState>(),
+            offsets: &[
+                ("buffer_rev", offset_of!(SrxWorkbenchState, buffer_rev)),
+                (
+                    "frames_painted",
+                    offset_of!(SrxWorkbenchState, frames_painted),
+                ),
+                ("width", offset_of!(SrxWorkbenchState, width)),
+                ("height", offset_of!(SrxWorkbenchState, height)),
+                ("workspace", offset_of!(SrxWorkbenchState, workspace)),
+                ("focused", offset_of!(SrxWorkbenchState, focused)),
+                ("dirty_rail", offset_of!(SrxWorkbenchState, dirty_rail)),
+                ("dirty_editor", offset_of!(SrxWorkbenchState, dirty_editor)),
+                ("dirty_diff", offset_of!(SrxWorkbenchState, dirty_diff)),
+                ("dirty_term", offset_of!(SrxWorkbenchState, dirty_term)),
+                ("chrome_dirty", offset_of!(SrxWorkbenchState, chrome_dirty)),
+                (
+                    "overlay_dirty",
+                    offset_of!(SrxWorkbenchState, overlay_dirty),
+                ),
+                ("ime_preedit", offset_of!(SrxWorkbenchState, ime_preedit)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_workbench__FrameStepOut_t",
+        StructLayout {
+            size: size_of::<SrxFrameStepOut>(),
+            offsets: &[
+                ("buffer_rev", offset_of!(SrxFrameStepOut, buffer_rev)),
+                ("dirty_panes", offset_of!(SrxFrameStepOut, dirty_panes)),
+                (
+                    "untouched_panes",
+                    offset_of!(SrxFrameStepOut, untouched_panes),
+                ),
+                ("visible_panes", offset_of!(SrxFrameStepOut, visible_panes)),
+                ("painted", offset_of!(SrxFrameStepOut, painted)),
+            ],
+        },
+    );
     m
 }
 
@@ -2298,6 +2506,7 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
         "pn_diff",
         "pn_web",
         "pn_sbc",
+        "pn_shell",
     ] {
         let header_path = repo_root.join(format!("wave3/{pkg}/abi/{pkg}.h"));
         let src = fs::read_to_string(&header_path)
@@ -2356,8 +2565,8 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
         layouts.len()
     );
     assert!(
-        offset_checks >= 220,
-        "expected >= 220 Wave 3 offset checks, got {offset_checks}"
+        offset_checks >= 270,
+        "expected >= 270 Wave 3 offset checks, got {offset_checks}"
     );
     Ok(())
 }
