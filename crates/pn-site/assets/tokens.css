@@ -837,6 +837,10 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .carousel-media--mono { background: var(--pn-band); }
 .carousel-media--mono img { background: transparent; filter: invert(0.94); }
 .carousel-media--mono::after { display: none; }
+.print-pack-grid { margin: 0.75rem 0 1.6rem; }
+.print-media--dark { background: #051925; }
+.print-media--light { background: #E4F4FF; }
+.print-media--dark::after, .print-media--light::after { display: none; }
 :root:has(#theme-light:checked) .carousel-media--mono img,
 :root:has(#theme-light:checked) .gallery-img--mono { filter: none; }
 @media (prefers-color-scheme: light) {

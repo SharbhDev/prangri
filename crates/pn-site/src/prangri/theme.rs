@@ -50,6 +50,30 @@ pub fn write_theme_and_assets(
         }
     }
 
+    let print_src = repo_root.join("brand/print");
+    if print_src.is_dir() {
+        let print_dst = assets_dir.join("print");
+        fs::create_dir_all(&print_dst)?;
+        let mut entries: Vec<_> = fs::read_dir(&print_src)?.filter_map(Result::ok).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_symlink() || !ft.is_file() {
+                continue;
+            }
+            let path = entry.path();
+            let is_svg = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+            if is_svg {
+                fs::copy(&path, print_dst.join(entry.file_name()))?;
+            }
+        }
+    }
+
     if target == SiteTarget::Website {
         let wall_src = repo_root.join("brand/wallpapers");
         if wall_src.is_dir() {

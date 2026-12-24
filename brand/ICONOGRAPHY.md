@@ -18,6 +18,7 @@ This specification defines Prangri's vector marks, UI icon rules, Safety Capsule
 | Primary geometric mark | `brand/assets/mark.svg` | README header, `prangri.dev` navbar, app icon overlay (`Indranila` sapphire wing blades + upright crescent moon). |
 | Monochrome mark | `brand/assets/mono.svg` | High-contrast documentation, CLI banners, single-color print, and dark/light mask templates. |
 | Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg` | Open Graph cards and cross-Trinity showcase strips. |
+| Print & sticker vector pack | [Print Vector Pack](./print/README.md) (`mark-dark.svg`, `mark-light.svg`, `sticker-diecut.svg`) | Print-flattened Register A masters for personal laptop stickers and free meetup giveaways. |
 
 Keep crisp vector proportions at `16 px`, `24 px`, `32 px`, and `76 px` render sizes. Never distort aspect ratios or apply drop shadows inside SVG files.
 

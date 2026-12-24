@@ -3093,6 +3093,13 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Device</th><th>Resolution</th><th>Artwork</th><th>Download</th></tr></thead><tbody>\n{wallpaper_rows}\
 </tbody></table></div>\n\
 </div>\n\
+<h3 id=\"print-pack\">Print &amp; Sticker Vector Pack</h3>\n\
+<p class=\"muted\">Print-flattened Register A vector masters for personal laptop stickers and free non-profit meetup giveaways under <a href=\"https://github.com/SharbhDev/prangri/blob/main/TRADEMARKS.md\" rel=\"noopener noreferrer\">TRADEMARKS.md</a>.</p>\n\
+<div class=\"grid-3 print-pack-grid\">\n\
+<figure class=\"gallery-card\"><div class=\"carousel-media carousel-media--square carousel-media--contain print-media--dark\"><span class=\"carousel-badge\">256&times;256 &middot; SVG</span><img src=\"{print_dark_url}\" alt=\"Prangri dark-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Dark Substrate Mark</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{print_dark_url}\" download=\"prangri-mark-dark.svg\">Download</a></span></figcaption></figure>\n\
+<figure class=\"gallery-card\"><div class=\"carousel-media carousel-media--square carousel-media--contain print-media--light\"><span class=\"carousel-badge\">256&times;256 &middot; SVG</span><img src=\"{print_light_url}\" alt=\"Prangri light-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Light Substrate Mark</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{print_light_url}\" download=\"prangri-mark-light.svg\">Download</a></span></figcaption></figure>\n\
+<figure class=\"gallery-card\"><div class=\"carousel-media carousel-media--square carousel-media--contain print-media--dark\"><span class=\"carousel-badge\">300&times;300 &middot; SVG</span><img src=\"{print_sticker_url}\" alt=\"Prangri die-cut sticker artwork with bleed and cut contour\" width=\"300\" height=\"300\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Die-Cut Sticker</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{print_sticker_url}\" download=\"prangri-sticker-diecut.svg\">Download</a></span></figcaption></figure>\n\
+</div>\n\
 <h2 id=\"origin\">Why the Name Prangri?</h2>\n\
 <div class=\"card prose\">\
 <p>In classical Indian iconography, <strong>Pratyangira</strong> (<em>Maha-Pratyangira</em>) forms the fierce second wing of Sharabheshwara. In the Sharbh Trinity, Prangri stands for the Left-Hand Path (<em>Vamacara / Aghora</em>): confronting untrusted external inputs directly and keeping every rendered surface strictly contained.</p>\
@@ -3100,6 +3107,9 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 </div>\n",
         html_escape(&resolver.href("/")),
         icon("sparkles"),
+        print_dark_url = html_escape(&resolver.asset("print/mark-dark.svg")),
+        print_light_url = html_escape(&resolver.asset("print/mark-light.svg")),
+        print_sticker_url = html_escape(&resolver.asset("print/sticker-diecut.svg")),
     )
 }
 
