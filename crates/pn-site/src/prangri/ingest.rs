@@ -1,8 +1,146 @@
 use crate::core::error::SiteError;
 use crate::core::theme_toml::{ParsedTheme, parse_theme_toml};
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::path::{Path, PathBuf};
+
+const MAX_INGEST_FILE_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_INGEST_DIR_ENTRIES: usize = 4_096;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x1_0000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+}
+
+fn is_real_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteError> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(SiteError::SecurityViolation(format!(
+            "source file '{}' must be a regular non-symlink file",
+            path.display()
+        )));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path)?;
+    let fmeta = file.metadata()?;
+    if !fmeta.file_type().is_file() {
+        return Err(SiteError::SecurityViolation(format!(
+            "source file '{}' is not a regular file",
+            path.display()
+        )));
+    }
+    if fmeta.len() > max_bytes {
+        return Err(SiteError::BudgetExceeded(format!(
+            "source file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        )));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)?;
+    if buf.len() as u64 > max_bytes {
+        return Err(SiteError::BudgetExceeded(format!(
+            "source file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        )));
+    }
+    String::from_utf8(buf).map_err(|e| {
+        SiteError::InvalidInput(format!(
+            "source file '{}' is not valid UTF-8: {e}",
+            path.display()
+        ))
+    })
+}
+
+fn read_dir_bounded(dir: &Path) -> Result<Vec<fs::DirEntry>, SiteError> {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        if entries.len() >= MAX_INGEST_DIR_ENTRIES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "directory '{}' exceeded {MAX_INGEST_DIR_ENTRIES} entries",
+                dir.display()
+            )));
+        }
+        entries.push(entry?);
+    }
+    entries.sort_by_key(|e| e.file_name());
+    Ok(entries)
+}
 
 #[derive(Debug, Clone)]
 pub struct DocPage {
@@ -73,11 +211,16 @@ pub struct SiteData {
 }
 
 pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
-    let version = fs::read_to_string(repo_root.join("VERSION"))?
+    let version = read_regular_utf8_capped(&repo_root.join("VERSION"), MAX_INGEST_FILE_BYTES)?
         .trim()
         .to_owned();
-    let changelog_md = fs::read_to_string(repo_root.join("CHANGELOG.md")).unwrap_or_default();
-    let themes_raw = fs::read_to_string(repo_root.join("brand/themes/prangri.toml"))?;
+    let changelog_md =
+        read_regular_utf8_capped(&repo_root.join("CHANGELOG.md"), MAX_INGEST_FILE_BYTES)
+            .unwrap_or_default();
+    let themes_raw = read_regular_utf8_capped(
+        &repo_root.join("brand/themes/prangri.toml"),
+        MAX_INGEST_FILE_BYTES,
+    )?;
     let themes = parse_theme_toml(&themes_raw)?;
     let wallpapers = discover_wallpapers(repo_root);
 
@@ -85,10 +228,16 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
     let wave2_modules = discover_wave2_modules(repo_root);
     let wave3_packages = discover_wave3_packages(repo_root);
 
-    let probe_c = fs::read_to_string(repo_root.join("probes/sbc/main.c")).unwrap_or_default();
+    let probe_c =
+        read_regular_utf8_capped(&repo_root.join("probes/sbc/main.c"), MAX_INGEST_FILE_BYTES)
+            .unwrap_or_default();
     let probe_c_loc = probe_c.lines().count();
 
-    let sbc_h = fs::read_to_string(repo_root.join("wave2/sbc/abi/sbc.h")).unwrap_or_default();
+    let sbc_h = read_regular_utf8_capped(
+        &repo_root.join("wave2/sbc/abi/sbc.h"),
+        MAX_INGEST_FILE_BYTES,
+    )
+    .unwrap_or_default();
     let abi_version = sbc_h
         .lines()
         .find_map(|l| {
@@ -113,7 +262,7 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
     let mut guide_docs = Vec::new();
     for (rel, slug) in guide_specs {
         let path = repo_root.join(rel);
-        if path.is_file() {
+        if is_real_file(&path) {
             guide_docs.push(parse_doc(repo_root, rel, slug)?);
         }
     }
@@ -157,7 +306,7 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
 }
 
 fn ingest_workspace_crates(repo_root: &Path) -> Result<Vec<CrateInfo>, SiteError> {
-    let root_toml = fs::read_to_string(repo_root.join("Cargo.toml"))?;
+    let root_toml = read_regular_utf8_capped(&repo_root.join("Cargo.toml"), MAX_INGEST_FILE_BYTES)?;
     let mut members = Vec::new();
     let mut in_members = false;
     for line in root_toml.lines() {
@@ -181,10 +330,10 @@ fn ingest_workspace_crates(repo_root: &Path) -> Result<Vec<CrateInfo>, SiteError
     let mut out = Vec::new();
     for rel in members {
         let cargo_path = repo_root.join(&rel).join("Cargo.toml");
-        if !cargo_path.is_file() {
+        if !is_real_file(&cargo_path) {
             continue;
         }
-        let raw = fs::read_to_string(&cargo_path)?;
+        let raw = read_regular_utf8_capped(&cargo_path, MAX_INGEST_FILE_BYTES)?;
         let mut name = rel.clone();
         let mut description = String::new();
         let mut in_pkg = false;
@@ -213,8 +362,11 @@ fn ingest_workspace_crates(repo_root: &Path) -> Result<Vec<CrateInfo>, SiteError
             }
         }
 
-        let lib_rs =
-            fs::read_to_string(repo_root.join(&rel).join("src/lib.rs")).unwrap_or_default();
+        let lib_rs = read_regular_utf8_capped(
+            &repo_root.join(&rel).join("src/lib.rs"),
+            MAX_INGEST_FILE_BYTES,
+        )
+        .unwrap_or_default();
         let forbids_unsafe = lib_rs.contains("#![forbid(unsafe_code)]");
 
         out.push(CrateInfo {
@@ -230,22 +382,22 @@ fn ingest_workspace_crates(repo_root: &Path) -> Result<Vec<CrateInfo>, SiteError
 
 fn discover_wave2_modules(repo_root: &Path) -> Vec<String> {
     let dir = repo_root.join("wave2");
-    if !dir.is_dir() {
+    if !is_real_dir(&dir) {
         return Vec::new();
     }
     let Ok(rd) = fs::read_dir(&dir) else {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for entry in rd.filter_map(Result::ok) {
+    for entry in rd.take(MAX_INGEST_DIR_ENTRIES).filter_map(Result::ok) {
         let mod_dir = entry.path();
-        if !mod_dir.is_dir() {
+        if !is_real_dir(&mod_dir) {
             continue;
         }
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if mod_dir.join(format!("{name}.sn")).is_file() {
+        if is_real_file(&mod_dir.join(format!("{name}.sn"))) {
             out.push(name);
         }
     }
@@ -255,22 +407,22 @@ fn discover_wave2_modules(repo_root: &Path) -> Vec<String> {
 
 fn discover_wave3_packages(repo_root: &Path) -> Vec<String> {
     let dir = repo_root.join("wave3");
-    if !dir.is_dir() {
+    if !is_real_dir(&dir) {
         return Vec::new();
     }
     let Ok(rd) = fs::read_dir(&dir) else {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for entry in rd.filter_map(Result::ok) {
+    for entry in rd.take(MAX_INGEST_DIR_ENTRIES).filter_map(Result::ok) {
         let pkg_dir = entry.path();
-        if !pkg_dir.is_dir() {
+        if !is_real_dir(&pkg_dir) {
             continue;
         }
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if pkg_dir.join("sn.toml").is_file() {
+        if is_real_file(&pkg_dir.join("sn.toml")) {
             out.push(name);
         }
     }
@@ -280,16 +432,15 @@ fn discover_wave3_packages(repo_root: &Path) -> Vec<String> {
 
 fn ingest_dir_docs(repo_root: &Path, dir_rel: &str) -> Result<Vec<DocPage>, SiteError> {
     let dir = repo_root.join(dir_rel);
-    if !dir.is_dir() {
+    if !is_real_dir(&dir) {
         return Ok(Vec::new());
     }
-    let mut entries: Vec<_> = fs::read_dir(&dir)?.filter_map(Result::ok).collect();
-    entries.sort_by_key(|e| e.file_name());
+    let entries = read_dir_bounded(&dir)?;
 
     let mut out = Vec::new();
     for entry in entries {
         let path = entry.path();
-        if !path.is_file() {
+        if !is_real_file(&path) {
             continue;
         }
         let Some(fname) = entry.file_name().to_str().map(str::to_owned) else {
@@ -312,7 +463,7 @@ fn ingest_brand_docs(repo_root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("brand/ICONOGRAPHY.md", "iconography"),
         ("brand/VOICE.md", "voice-kit"),
     ] {
-        if repo_root.join(rel).is_file() {
+        if is_real_file(&repo_root.join(rel)) {
             out.push(parse_doc(repo_root, rel, slug)?);
         }
     }
@@ -321,11 +472,10 @@ fn ingest_brand_docs(repo_root: &Path) -> Result<Vec<DocPage>, SiteError> {
 
 fn ingest_dossiers(repo_root: &Path) -> Result<Vec<DocPage>, SiteError> {
     let dir = repo_root.join("dossiers");
-    if !dir.is_dir() {
+    if !is_real_dir(&dir) {
         return Ok(Vec::new());
     }
-    let mut entries: Vec<_> = fs::read_dir(&dir)?.filter_map(Result::ok).collect();
-    entries.sort_by_key(|e| e.file_name());
+    let entries = read_dir_bounded(&dir)?;
 
     let mut out = Vec::new();
     for entry in entries {
@@ -333,13 +483,13 @@ fn ingest_dossiers(repo_root: &Path) -> Result<Vec<DocPage>, SiteError> {
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if path.is_dir() {
+        if is_real_dir(&path) {
             let readme = path.join("README.md");
-            if readme.is_file() {
+            if is_real_file(&readme) {
                 let rel = format!("dossiers/{name}/README.md");
                 out.push(parse_doc(repo_root, &rel, &name)?);
             }
-        } else if name == "sources.md" {
+        } else if is_real_file(&path) && name == "sources.md" {
             out.push(parse_doc(repo_root, "dossiers/sources.md", "sources")?);
         }
     }
@@ -352,14 +502,13 @@ fn ingest_plan_docs(repo_root: &Path) -> Result<(Vec<DocPage>, Vec<PlanMeta>), S
 
     for (subdir, prefix) in [("plan/epics", "epic"), ("plan/tasks", "task")] {
         let dir = repo_root.join(subdir);
-        if !dir.is_dir() {
+        if !is_real_dir(&dir) {
             continue;
         }
-        let mut entries: Vec<_> = fs::read_dir(&dir)?.filter_map(Result::ok).collect();
-        entries.sort_by_key(|e| e.file_name());
+        let entries = read_dir_bounded(&dir)?;
         for entry in entries {
             let path = entry.path();
-            if !path.is_file() {
+            if !is_real_file(&path) {
                 continue;
             }
             let Some(fname) = entry.file_name().to_str().map(str::to_owned) else {
@@ -424,7 +573,7 @@ fn parse_plan_meta(md: &str, rel_path: &str) -> Option<PlanMeta> {
 }
 
 fn parse_doc(repo_root: &Path, rel_path: &str, slug: &str) -> Result<DocPage, SiteError> {
-    let md = fs::read_to_string(repo_root.join(rel_path))?;
+    let md = read_regular_utf8_capped(&repo_root.join(rel_path), MAX_INGEST_FILE_BYTES)?;
     let stripped = crate::core::markdown::strip_leading_metadata(&md);
     let title = stripped
         .lines()
@@ -501,14 +650,14 @@ fn extract_summary(md: &str, fallback: &str) -> String {
 
 fn discover_wallpapers(repo_root: &Path) -> Vec<WallpaperEntry> {
     let dir = repo_root.join("brand/wallpapers");
-    if !dir.is_dir() {
+    if !is_real_dir(&dir) {
         return Vec::new();
     }
     let Ok(rd) = fs::read_dir(&dir) else {
         return Vec::new();
     };
     let mut entries = Vec::new();
-    for entry in rd.filter_map(Result::ok) {
+    for entry in rd.take(MAX_INGEST_DIR_ENTRIES).filter_map(Result::ok) {
         let Ok(ft) = entry.file_type() else {
             continue;
         };
@@ -599,5 +748,51 @@ fn parse_wallpaper_entry(filename: String) -> WallpaperEntry {
         width,
         height,
         label,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_dir(tag: &str) -> PathBuf {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "pn-site-ingest-{tag}-{}-{nanos}-{seq}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn read_regular_utf8_capped_enforces_limit() {
+        let dir = unique_temp_dir("cap");
+        let _ = fs::create_dir_all(&dir);
+        let doc = dir.join("doc.md");
+        let _ = fs::write(&doc, "# Hello\n");
+        assert!(read_regular_utf8_capped(&doc, 64).is_ok());
+        assert!(read_regular_utf8_capped(&doc, 3).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_regular_utf8_capped_rejects_symlinks() {
+        use std::os::unix::fs::symlink;
+
+        let dir = unique_temp_dir("sym");
+        let _ = fs::create_dir_all(&dir);
+        let outside = dir.join("outside.md");
+        let _ = fs::write(&outside, "# Secret\n");
+        let link = dir.join("link.md");
+        let _ = symlink(&outside, &link);
+        assert!(read_regular_utf8_capped(&link, 64).is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
