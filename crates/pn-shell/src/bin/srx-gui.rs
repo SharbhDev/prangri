@@ -3,8 +3,173 @@
 #![forbid(unsafe_code)]
 
 use std::env;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::Path;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const MAX_PPM_BYTES: u64 = 64 * 1024 * 1024;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x1_0000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn reject_symlink_or_nonfile(path: &Path) -> Result<(), io::Error> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "path must be a regular non-symlink file",
+                ));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err),
+    }
+}
+
+fn read_regular_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, io::Error> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "path must be a regular non-symlink file",
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path)?;
+    let fmeta = file.metadata()?;
+    if !fmeta.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "path is not a regular file",
+        ));
+    }
+    if fmeta.len() > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("file exceeds {max_bytes} byte limit"),
+        ));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("file exceeds {max_bytes} byte limit"),
+        ));
+    }
+    Ok(buf)
+}
+
+fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), io::Error> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    reject_symlink_or_nonfile(path)?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("ppm");
+    let pid = std::process::id();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
+
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let mut file = opts.open(&tmp)?;
+    if let Err(err) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    drop(file);
+
+    if let Err(err) = reject_symlink_or_nonfile(path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
+}
 
 use pn_core::{OverlayEntry, OverlayLayer, Rect};
 use pn_diff::{
@@ -214,7 +379,7 @@ fn cmd_preview_ppm(args: &[String]) -> ExitCode {
 
     let ppm = wb.encode_ppm();
     let digest = wb.fnv1a64();
-    if let Err(err) = fs::write(&path, ppm) {
+    if let Err(err) = write_atomic_nofollow(Path::new(&path), &ppm) {
         eprintln!("ERR write failed for {path}: {err}");
         return ExitCode::FAILURE;
     }
@@ -296,7 +461,10 @@ fn cmd_diff_ppm(args: &[String]) -> ExitCode {
         eprintln!("ERR diff-ppm requires --left PATH and --right PATH");
         return ExitCode::FAILURE;
     };
-    let (Ok(lbytes), Ok(rbytes)) = (fs::read(&lp), fs::read(&rp)) else {
+    let (Ok(lbytes), Ok(rbytes)) = (
+        read_regular_bytes_capped(Path::new(&lp), MAX_PPM_BYTES),
+        read_regular_bytes_capped(Path::new(&rp), MAX_PPM_BYTES),
+    ) else {
         eprintln!("ERR failed to read input PPM files");
         return ExitCode::FAILURE;
     };
@@ -325,7 +493,7 @@ fn cmd_diff_ppm(args: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        if let Err(err) = fs::write(&hp, heatmap.encode_ppm()) {
+        if let Err(err) = write_atomic_nofollow(Path::new(&hp), &heatmap.encode_ppm()) {
             eprintln!("ERR write failed for {hp}: {err}");
             return ExitCode::FAILURE;
         }
@@ -387,7 +555,7 @@ fn cmd_swatch_sheet(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if let Err(err) = fs::write(&path, surf.encode_ppm()) {
+    if let Err(err) = write_atomic_nofollow(Path::new(&path), &surf.encode_ppm()) {
         eprintln!("ERR write failed for {path}: {err}");
         return ExitCode::FAILURE;
     }
@@ -399,4 +567,36 @@ fn cmd_swatch_sheet(args: &[String]) -> ExitCode {
         summary.fnv1a64
     );
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ppm_io_enforces_caps_and_rejects_symlinks() {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = env::temp_dir().join(format!(
+            "pn-shell-gui-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(&dir).is_ok());
+
+        let file = dir.join("frame.ppm");
+        assert!(write_atomic_nofollow(&file, b"P6\n1 1\n255\n\x00\x00\x00").is_ok());
+        assert!(read_regular_bytes_capped(&file, 64).is_ok());
+        assert!(read_regular_bytes_capped(&file, 4).is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link = dir.join("link.ppm");
+            assert!(symlink(&file, &link).is_ok());
+            assert!(read_regular_bytes_capped(&link, 64).is_err());
+            assert!(write_atomic_nofollow(&link, b"nope").is_err());
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
