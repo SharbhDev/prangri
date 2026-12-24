@@ -11,8 +11,163 @@ use pn_sbc::{
     SbcViewModel, WorkspaceKind, audit_all_quantized_themes, unpack_rgb565,
 };
 use pn_shell::{GateSuiteReport, PrangriWorkbench, run_all_gates};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x1_0000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn reject_symlink_dir(dir: &Path) -> Result<(), SiteError> {
+    match fs::symlink_metadata(dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SiteError::SecurityViolation(format!(
+                    "directory '{}' must be a regular non-symlink directory",
+                    dir.display()
+                )));
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(SiteError::Io(e)),
+    }
+}
+
+fn reject_symlink_or_nonfile(path: &Path) -> Result<(), SiteError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(SiteError::SecurityViolation(format!(
+                    "path '{}' must be a regular non-symlink file",
+                    path.display()
+                )));
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(SiteError::Io(e)),
+    }
+}
+
+pub(crate) fn ensure_real_dir(dir: &Path) -> Result<(), SiteError> {
+    reject_symlink_dir(dir)?;
+    fs::create_dir_all(dir)?;
+    reject_symlink_dir(dir)
+}
+
+pub(crate) fn write_regular_atomic(path: &Path, bytes: &[u8]) -> Result<(), SiteError> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    reject_symlink_or_nonfile(path)?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    reject_symlink_dir(parent)?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("site");
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let mut file = opts.open(&tmp)?;
+    let fmeta = match file.metadata() {
+        Ok(m) => m,
+        Err(e) => {
+            let _ = fs::remove_file(&tmp);
+            return Err(SiteError::Io(e));
+        }
+    };
+    if !fmeta.file_type().is_file() {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(SiteError::SecurityViolation(format!(
+            "temp file '{}' is not a regular file",
+            tmp.display()
+        )));
+    }
+    if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(SiteError::Io(e));
+    }
+    drop(file);
+    if let Err(e) = reject_symlink_or_nonfile(path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        SiteError::Io(e)
+    })
+}
 
 pub const PROOF_WIDTH: u32 = 640;
 pub const PROOF_HEIGHT: u32 = 360;
@@ -44,7 +199,7 @@ pub struct ProofBundle {
 /// real deterministic PNG proof images, G13 contrast audit, and all live gate verdicts.
 pub fn generate_proofs(out_dir: &Path) -> Result<ProofBundle, SiteError> {
     let proofs_dir = out_dir.join("assets/proofs");
-    fs::create_dir_all(&proofs_dir)?;
+    ensure_real_dir(&proofs_dir)?;
 
     let gate_report = run_all_gates();
     if !gate_report.all_passed {
@@ -230,7 +385,7 @@ fn emit_sbc_c8(
     )?;
     let digest = format!("{:016x}", fnv1a64(&png));
     let bytes = png.len();
-    fs::write(proofs_dir.join(filename), &png)?;
+    write_regular_atomic(&proofs_dir.join(filename), &png)?;
 
     Ok(ProofArtifact {
         id,
@@ -309,7 +464,7 @@ fn emit_sbc_rgb565(
     let png = encode_rgb8(spec.width, spec.height, &rgb)?;
     let digest = format!("{:016x}", fnv1a64(&png));
     let bytes = png.len();
-    fs::write(proofs_dir.join(filename), &png)?;
+    write_regular_atomic(&proofs_dir.join(filename), &png)?;
 
     Ok(ProofArtifact {
         id,
@@ -390,7 +545,7 @@ fn emit_workbench_rgba(
     let png = encode_rgba8(surf.width(), surf.height(), pixels)?;
     let digest = format!("{:016x}", fnv1a64(&png));
     let bytes = png.len();
-    fs::write(proofs_dir.join(filename), &png)?;
+    write_regular_atomic(&proofs_dir.join(filename), &png)?;
 
     Ok(ProofArtifact {
         id,
@@ -431,7 +586,7 @@ fn emit_diff_swatch(
     let png = encode_rgba8(surf.width(), surf.height(), pixels)?;
     let digest = format!("{:016x}", fnv1a64(&png));
     let bytes = png.len();
-    fs::write(proofs_dir.join(filename), &png)?;
+    write_regular_atomic(&proofs_dir.join(filename), &png)?;
     Ok(ProofArtifact {
         id,
         filename,
@@ -474,7 +629,7 @@ fn emit_diff_heatmap(
     let png = encode_rgba8(heatmap.width(), heatmap.height(), pixels)?;
     let digest = format!("{:016x}", fnv1a64(&png));
     let bytes = png.len();
-    fs::write(proofs_dir.join(filename), &png)?;
+    write_regular_atomic(&proofs_dir.join(filename), &png)?;
     Ok(ProofArtifact {
         id,
         filename,
@@ -489,4 +644,50 @@ fn emit_diff_heatmap(
         bytes,
         fnv1a64: digest,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_dir(tag: &str) -> PathBuf {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "pn-site-proofs-{tag}-{}-{nanos}-{seq}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn write_regular_atomic_writes_file_cleanly() {
+        let dir = unique_temp_dir("ok");
+        assert!(ensure_real_dir(&dir).is_ok());
+        let p = dir.join("proof.png");
+        assert!(write_regular_atomic(&p, b"\x89PNG").is_ok());
+        assert_eq!(fs::read(&p).ok().as_deref(), Some(&b"\x89PNG"[..]));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_regular_atomic_rejects_symlink_target() {
+        use std::os::unix::fs::symlink;
+
+        let dir = unique_temp_dir("sym");
+        let _ = fs::create_dir_all(&dir);
+        let outside = dir.join("outside.txt");
+        let _ = fs::write(&outside, b"keep");
+        let link = dir.join("proof.png");
+        let _ = symlink(&outside, &link);
+        assert!(write_regular_atomic(&link, b"overwrite").is_err());
+        assert_eq!(fs::read(&outside).ok().as_deref(), Some(&b"keep"[..]));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
