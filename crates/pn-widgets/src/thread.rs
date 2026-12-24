@@ -79,6 +79,18 @@ pub struct ChangeProvenance {
     pub title: String,
 }
 
+const fn is_bidi_or_invisible(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 impl ChangeProvenance {
     /// Formats the compact provenance chip label (`Turn N · title · short_hex`).
     #[must_use]
@@ -87,7 +99,20 @@ impl ChangeProvenance {
         for byte in &self.change_id[..4] {
             let _ = write!(&mut short_hex, "{byte:02x}");
         }
-        format!("Turn {} · {} · {short_hex}", self.turn_id, self.title)
+        let clean_title: String = self
+            .title
+            .chars()
+            .filter_map(|ch| {
+                if is_bidi_or_invisible(ch) {
+                    None
+                } else if ch.is_control() {
+                    Some(' ')
+                } else {
+                    Some(ch)
+                }
+            })
+            .collect();
+        format!("Turn {} · {clean_title} · {short_hex}", self.turn_id)
     }
 }
 
@@ -232,7 +257,7 @@ impl ThreadTimelineWidget {
                 content_w.saturating_sub(pad),
                 row_h.saturating_sub(4),
             );
-            if theme != SbcThemeId::ShunyaDark {
+            if theme.allows_elevation_shadow() {
                 list.push(
                     RenderBand::Chrome,
                     DisplayOp::ShadowRect {
@@ -404,5 +429,44 @@ mod tests {
         assert!(card.is_esc_hint_visible());
         assert!(card.toggle_minimize());
         assert!(!card.is_esc_hint_visible());
+    }
+
+    #[test]
+    fn thread_timeline_blocks_high_contrast_shadows_and_sanitizes_provenance_chip() {
+        let prov = ChangeProvenance {
+            change_id: [0xaa, 0xbb, 0xcc, 0xdd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            turn_id: 2,
+            title: "Fix\u{202E}UI\nnext\u{200B}".to_owned(),
+        };
+        assert_eq!(prov.chip_label(), "Turn 2 · FixUI next · aabbccdd");
+
+        let timeline = ThreadTimelineWidget::new(
+            8,
+            "Thread",
+            WorkspaceKind::ThreadFirst,
+            vec![ThreadCard {
+                turn_id: 2,
+                kind: ThreadCardKind::Prompt,
+                title: "Check HC".to_owned(),
+                body: "body".to_owned(),
+                provenance: Some(prov),
+            }],
+            160,
+        );
+        for hc_theme in [SbcThemeId::HcDark, SbcThemeId::HcLight] {
+            let mut list = SrxDisplayList::new();
+            assert!(
+                timeline
+                    .paint(Rect::new(0, 0, 400, 160), hc_theme, &mut list)
+                    .is_ok()
+            );
+            assert!(
+                !list
+                    .ops()
+                    .iter()
+                    .any(|t| matches!(t.op, DisplayOp::ShadowRect { .. })),
+                "unexpected shadow on {hc_theme:?}"
+            );
+        }
     }
 }
