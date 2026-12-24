@@ -1,8 +1,197 @@
 //! Documentation, header, link, Mermaid, arXiv, banned-token, STE prose, and version checks.
 
 use crate::{collect_files_with_ext, read_version, to_posix};
-use std::fs;
+use std::fs::{self, DirEntry, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const MAX_DOC_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_DIR_ENTRIES: usize = 4096;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x1_0000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+}
+
+fn is_real_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn reject_symlink_or_nonfile(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(format!(
+                    "path '{}' must be a regular non-symlink file",
+                    path.display()
+                ));
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("failed inspecting '{}': {e}", path.display())),
+    }
+}
+
+fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "path '{}' must be a regular non-symlink file",
+            path.display()
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path).map_err(|e| e.to_string())?;
+    let fmeta = file.metadata().map_err(|e| e.to_string())?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!("path '{}' is not a regular file", path.display()));
+    }
+    if fmeta.len() > max_bytes {
+        return Err(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        ));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        ));
+    }
+    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in '{}': {e}", path.display()))
+}
+
+fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    reject_symlink_or_nonfile(path)?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("doc");
+    let pid = std::process::id();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
+
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let mut file = opts
+        .open(&tmp)
+        .map_err(|e| format!("failed creating temp file '{}': {e}", tmp.display()))?;
+    if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed writing temp file '{}': {e}", tmp.display()));
+    }
+    drop(file);
+
+    if let Err(e) = reject_symlink_or_nonfile(path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed replacing '{}': {e}", path.display()));
+    }
+    Ok(())
+}
+
+fn read_dir_bounded(dir: &Path, label: &str, max_entries: usize) -> Result<Vec<DirEntry>, String> {
+    if !is_real_dir(dir) {
+        return Err(format!("{label} must be a regular non-symlink directory"));
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| format!("Failed reading {label}: {e}"))? {
+        if out.len() >= max_entries {
+            return Err(format!("{label} exceeds {max_entries} entry limit"));
+        }
+        let entry = entry.map_err(|e| format!("Failed iterating {label}: {e}"))?;
+        out.push(entry);
+    }
+    out.sort_by_key(DirEntry::file_name);
+    Ok(out)
+}
 
 const DOC_DIRS: &[&str] = &[
     "design",
@@ -69,12 +258,13 @@ const README_INV_END: &str = "<!-- srx:sync:end:readme_inventory -->";
 
 pub fn sync(repo_root: &Path) -> Result<(), String> {
     let readme_path = repo_root.join("README.md");
-    let current =
-        fs::read_to_string(&readme_path).map_err(|e| format!("Failed reading README.md: {e}"))?;
+    let current = read_regular_utf8_capped(&readme_path, MAX_DOC_BYTES)
+        .map_err(|e| format!("Failed reading README.md: {e}"))?;
     let block = render_readme_inventory_block(repo_root)?;
     let updated = replace_sync_block(&current, README_INV_START, README_INV_END, &block)?;
     if updated != current {
-        fs::write(&readme_path, updated).map_err(|e| format!("Failed writing README.md: {e}"))?;
+        write_atomic_nofollow(&readme_path, updated.as_bytes())
+            .map_err(|e| format!("Failed writing README.md: {e}"))?;
         println!("OK: synced README.md inventory block.");
     } else {
         println!("OK: README.md inventory block already up to date.");
@@ -95,7 +285,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
     for rel in ROOT_DOCS {
         let p = repo_root.join(rel);
-        if p.is_file() {
+        if is_real_file(&p) {
             files.push(p);
         }
     }
@@ -111,13 +301,13 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
             .strip_prefix(repo_root)
             .map(to_posix)
             .unwrap_or_else(|_| to_posix(path));
-        let content = fs::read_to_string(path)
+        let content = read_regular_utf8_capped(path, MAX_DOC_BYTES)
             .map_err(|e| format!("Failed reading '{}': {e}", path.display()))?;
         validate_markdown_doc(repo_root, path, &rel, &content, &version, &mut errors);
     }
 
-    if repo_root.join("DEFERRED.md").is_file() {
-        let deferred = fs::read_to_string(repo_root.join("DEFERRED.md"))
+    if is_real_file(&repo_root.join("DEFERRED.md")) {
+        let deferred = read_regular_utf8_capped(&repo_root.join("DEFERRED.md"), MAX_DOC_BYTES)
             .map_err(|e| format!("Failed reading DEFERRED.md: {e}"))?;
         if !deferred.contains("| ID |") {
             errors.push("DEFERRED.md missing register table header '| ID |'.".to_owned());
@@ -440,7 +630,7 @@ fn check_crate_versions(
     errors: &mut Vec<String>,
 ) -> Result<(), String> {
     let root_cargo = repo_root.join("Cargo.toml");
-    let root_text = fs::read_to_string(&root_cargo)
+    let root_text = read_regular_utf8_capped(&root_cargo, MAX_DOC_BYTES)
         .map_err(|e| format!("Failed reading root Cargo.toml: {e}"))?;
     let expected = format!("version = \"{version}\"");
     if !root_text.lines().any(|l| l.trim() == expected) {
@@ -450,25 +640,21 @@ fn check_crate_versions(
     }
 
     let crates_dir = repo_root.join("crates");
-    if !crates_dir.is_dir() {
+    if !crates_dir.exists() {
         return Ok(());
     }
-    let mut entries = fs::read_dir(&crates_dir)
-        .map_err(|e| format!("Failed reading crates/: {e}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed iterating crates/: {e}"))?;
-    entries.sort_by_key(|e| e.file_name());
+    let entries = read_dir_bounded(&crates_dir, "crates/", MAX_DIR_ENTRIES)?;
     for entry in entries {
         let cargo = entry.path().join("Cargo.toml");
-        if !cargo.is_file() {
+        if !is_real_file(&cargo) {
             continue;
         }
         let rel = cargo
             .strip_prefix(repo_root)
             .map(to_posix)
             .unwrap_or_else(|_| to_posix(&cargo));
-        let text =
-            fs::read_to_string(&cargo).map_err(|e| format!("Failed reading '{rel}': {e}"))?;
+        let text = read_regular_utf8_capped(&cargo, MAX_DOC_BYTES)
+            .map_err(|e| format!("Failed reading '{rel}': {e}"))?;
         let inherits = text.lines().any(|l| l.trim() == "version.workspace = true");
         let literal = text.lines().any(|l| l.trim() == expected);
         if !inherits && !literal {
@@ -503,36 +689,32 @@ fn check_no_shell_scripts(repo_root: &Path, errors: &mut Vec<String>) -> Result<
 
 pub fn check_wave2_abi_headers(repo_root: &Path, errors: &mut Vec<String>) -> Result<(), String> {
     let wave2 = repo_root.join("wave2");
-    if !wave2.is_dir() {
+    if !wave2.exists() {
         return Ok(());
     }
-    let mut entries = fs::read_dir(&wave2)
-        .map_err(|e| format!("Failed reading wave2/: {e}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed iterating wave2/: {e}"))?;
-    entries.sort_by_key(|e| e.file_name());
+    let entries = read_dir_bounded(&wave2, "wave2/", MAX_DIR_ENTRIES)?;
     for entry in entries {
         let mod_dir = entry.path();
-        if !mod_dir.is_dir() {
+        if !is_real_dir(&mod_dir) {
             continue;
         }
         let Some(mod_name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
         let sn_file = mod_dir.join(format!("{mod_name}.sn"));
-        if !sn_file.is_file() {
+        if !is_real_file(&sn_file) {
             continue;
         }
         let header_path = mod_dir.join("abi").join(format!("{mod_name}.h"));
         let rel = format!("wave2/{mod_name}/abi/{mod_name}.h");
-        if !header_path.is_file() {
+        if !is_real_file(&header_path) {
             errors.push(format!(
                 "{rel}: missing tracked C11 ABI header for wave2/{mod_name}/{mod_name}.sn."
             ));
             continue;
         }
-        let header =
-            fs::read_to_string(&header_path).map_err(|e| format!("Failed reading '{rel}': {e}"))?;
+        let header = read_regular_utf8_capped(&header_path, MAX_DOC_BYTES)
+            .map_err(|e| format!("Failed reading '{rel}': {e}"))?;
         if !header.contains("#define SRX_ABI_VERSION 1u") {
             errors.push(format!("{rel}: missing '#define SRX_ABI_VERSION 1u'."));
         }
@@ -542,24 +724,20 @@ pub fn check_wave2_abi_headers(repo_root: &Path, errors: &mut Vec<String>) -> Re
 
 pub fn check_wave3_packages(repo_root: &Path, errors: &mut Vec<String>) -> Result<(), String> {
     let wave3 = repo_root.join("wave3");
-    if !wave3.is_dir() {
+    if !wave3.exists() {
         return Ok(());
     }
-    let mut entries = fs::read_dir(&wave3)
-        .map_err(|e| format!("Failed reading wave3/: {e}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed iterating wave3/: {e}"))?;
-    entries.sort_by_key(|e| e.file_name());
+    let entries = read_dir_bounded(&wave3, "wave3/", MAX_DIR_ENTRIES)?;
     for entry in entries {
         let pkg_dir = entry.path();
-        if !pkg_dir.is_dir() {
+        if !is_real_dir(&pkg_dir) {
             continue;
         }
         let Some(pkg_name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
         for required in ["sn.toml", "sn.lock", "src/lib.sn"] {
-            if !pkg_dir.join(required).is_file() {
+            if !is_real_file(&pkg_dir.join(required)) {
                 errors.push(format!(
                     "wave3/{pkg_name}/{required}: missing required Wave 3 package file."
                 ));
@@ -567,14 +745,14 @@ pub fn check_wave3_packages(repo_root: &Path, errors: &mut Vec<String>) -> Resul
         }
         let header_path = pkg_dir.join("abi").join(format!("{pkg_name}.h"));
         let rel = format!("wave3/{pkg_name}/abi/{pkg_name}.h");
-        if !header_path.is_file() {
+        if !is_real_file(&header_path) {
             errors.push(format!(
                 "{rel}: missing tracked C11 ABI header for wave3/{pkg_name}."
             ));
             continue;
         }
-        let header =
-            fs::read_to_string(&header_path).map_err(|e| format!("Failed reading '{rel}': {e}"))?;
+        let header = read_regular_utf8_capped(&header_path, MAX_DOC_BYTES)
+            .map_err(|e| format!("Failed reading '{rel}': {e}"))?;
         if !header.contains("#define SRX_ABI_VERSION 1u") {
             errors.push(format!("{rel}: missing '#define SRX_ABI_VERSION 1u'."));
         }
@@ -612,20 +790,19 @@ fn collect_repo_inventory(repo_root: &Path) -> Result<RepoInventory, String> {
 
 fn collect_wave2_modules(repo_root: &Path) -> Result<Vec<String>, String> {
     let wave2 = repo_root.join("wave2");
-    if !wave2.is_dir() {
+    if !wave2.exists() {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
-    for entry in fs::read_dir(&wave2).map_err(|e| format!("Failed reading wave2/: {e}"))? {
-        let entry = entry.map_err(|e| format!("Failed iterating wave2/: {e}"))?;
+    for entry in read_dir_bounded(&wave2, "wave2/", MAX_DIR_ENTRIES)? {
         let mod_dir = entry.path();
-        if !mod_dir.is_dir() {
+        if !is_real_dir(&mod_dir) {
             continue;
         }
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if mod_dir.join(format!("{name}.sn")).is_file() {
+        if is_real_file(&mod_dir.join(format!("{name}.sn"))) {
             out.push(name);
         }
     }
@@ -635,20 +812,19 @@ fn collect_wave2_modules(repo_root: &Path) -> Result<Vec<String>, String> {
 
 fn collect_wave3_packages(repo_root: &Path) -> Result<Vec<String>, String> {
     let wave3 = repo_root.join("wave3");
-    if !wave3.is_dir() {
+    if !wave3.exists() {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
-    for entry in fs::read_dir(&wave3).map_err(|e| format!("Failed reading wave3/: {e}"))? {
-        let entry = entry.map_err(|e| format!("Failed iterating wave3/: {e}"))?;
+    for entry in read_dir_bounded(&wave3, "wave3/", MAX_DIR_ENTRIES)? {
         let pkg_dir = entry.path();
-        if !pkg_dir.is_dir() {
+        if !is_real_dir(&pkg_dir) {
             continue;
         }
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if pkg_dir.join("sn.toml").is_file() {
+        if is_real_file(&pkg_dir.join("sn.toml")) {
             out.push(name);
         }
     }
@@ -658,7 +834,7 @@ fn collect_wave3_packages(repo_root: &Path) -> Result<Vec<String>, String> {
 
 fn count_workspace_members(repo_root: &Path) -> Result<usize, String> {
     let cargo_path = repo_root.join("Cargo.toml");
-    let text = fs::read_to_string(&cargo_path)
+    let text = read_regular_utf8_capped(&cargo_path, MAX_DOC_BYTES)
         .map_err(|e| format!("Failed reading root Cargo.toml: {e}"))?;
     let mut in_members = false;
     let mut count = 0usize;
@@ -683,13 +859,12 @@ fn count_workspace_members(repo_root: &Path) -> Result<usize, String> {
 
 fn collect_adr_summary(repo_root: &Path) -> Result<(usize, String, String), String> {
     let adr_dir = repo_root.join("adr");
-    if !adr_dir.is_dir() {
+    if !adr_dir.exists() {
         return Ok((0, "0000".to_owned(), "0000".to_owned()));
     }
     let mut ids = Vec::new();
-    for entry in fs::read_dir(&adr_dir).map_err(|e| format!("Failed reading adr/: {e}"))? {
-        let entry = entry.map_err(|e| format!("Failed iterating adr/: {e}"))?;
-        if !entry.path().is_file() {
+    for entry in read_dir_bounded(&adr_dir, "adr/", MAX_DIR_ENTRIES)? {
+        if !is_real_file(&entry.path()) {
             continue;
         }
         let Some(fname) = entry.file_name().to_str().map(str::to_owned) else {
@@ -711,10 +886,10 @@ fn collect_adr_summary(repo_root: &Path) -> Result<(usize, String, String), Stri
 
 fn count_live_gates(repo_root: &Path) -> Result<usize, String> {
     let gates_path = repo_root.join(".srx/gates.yaml");
-    if !gates_path.is_file() {
+    if !is_real_file(&gates_path) {
         return Ok(0);
     }
-    let text = fs::read_to_string(&gates_path)
+    let text = read_regular_utf8_capped(&gates_path, MAX_DOC_BYTES)
         .map_err(|e| format!("Failed reading .srx/gates.yaml: {e}"))?;
     let mut in_live = false;
     let mut count = 0usize;
@@ -778,11 +953,11 @@ fn replace_sync_block(
 
 fn check_readme_inventory_sync(repo_root: &Path, errors: &mut Vec<String>) -> Result<(), String> {
     let readme_path = repo_root.join("README.md");
-    if !readme_path.is_file() {
+    if !is_real_file(&readme_path) {
         return Ok(());
     }
-    let current =
-        fs::read_to_string(&readme_path).map_err(|e| format!("Failed reading README.md: {e}"))?;
+    let current = read_regular_utf8_capped(&readme_path, MAX_DOC_BYTES)
+        .map_err(|e| format!("Failed reading README.md: {e}"))?;
     let expected = render_readme_inventory_block(repo_root)?;
     match replace_sync_block(&current, README_INV_START, README_INV_END, &expected) {
         Ok(synced) if synced == current => {}
@@ -797,7 +972,13 @@ fn check_readme_inventory_sync(repo_root: &Path, errors: &mut Vec<String>) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::{README_INV_END, README_INV_START, replace_sync_block};
+    use super::{
+        README_INV_END, README_INV_START, read_dir_bounded, read_regular_utf8_capped,
+        replace_sync_block, write_atomic_nofollow,
+    };
+    use std::env;
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     #[test]
     fn sync_block_replaces_content_and_detects_drift() -> Result<(), String> {
@@ -814,5 +995,39 @@ mod tests {
 
         assert!(replace_sync_block("no markers", README_INV_START, README_INV_END, "x").is_err());
         Ok(())
+    }
+
+    #[test]
+    fn hardened_io_enforces_caps_and_bounds() {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = env::temp_dir().join(format!(
+            "pn-xtask-docs-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(&dir).is_ok());
+        let file = dir.join("doc.md");
+        assert!(write_atomic_nofollow(&file, b"hello world").is_ok());
+        assert_eq!(
+            read_regular_utf8_capped(&file, 64).as_deref(),
+            Ok("hello world")
+        );
+        assert!(read_regular_utf8_capped(&file, 4).is_err());
+
+        let extra = dir.join("b.md");
+        assert!(write_atomic_nofollow(&extra, b"ok").is_ok());
+        assert!(read_dir_bounded(&dir, "tmp/", 1).is_err());
+        assert_eq!(read_dir_bounded(&dir, "tmp/", 4).map(|v| v.len()), Ok(2));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link = dir.join("link.md");
+            assert!(symlink(&file, &link).is_ok());
+            assert!(read_regular_utf8_capped(&link, 64).is_err());
+            assert!(write_atomic_nofollow(&link, b"nope").is_err());
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 }
