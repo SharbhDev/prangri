@@ -19,31 +19,236 @@ use crate::prangri::proofs::generate_proofs;
 use crate::prangri::routes::{ArcadeAssets, IslandAssets, emit_site};
 use crate::prangri::theme::{prune_unreferenced_brand_assets, write_theme_and_assets};
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read as _, Write as _};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+const MAX_STAGED_ASSET_BYTES: usize = 32 * 1024 * 1024;
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(target_os = "linux")]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0x800;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
+fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteError> {
+    let pre = match fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            return Err(SiteError::InvalidInput(format!(
+                "Missing staged {label} '{}'.",
+                path.display()
+            )));
+        }
+        Err(err) => return Err(SiteError::Io(err)),
+    };
+    if pre.file_type().is_symlink() || !pre.file_type().is_file() {
+        return Err(SiteError::InvalidInput(format!(
+            "Refusing symlink or non-regular staged {label} '{}'.",
+            path.display()
+        )));
+    }
+    if pre.len() > MAX_STAGED_ASSET_BYTES as u64 {
+        return Err(SiteError::InvalidInput(format!(
+            "Staged {label} '{}' exceeds {MAX_STAGED_ASSET_BYTES} byte cap.",
+            path.display()
+        )));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
+    }
+    let file = opts.open(path)?;
+    let post = file.metadata()?;
+    if !post.file_type().is_file() {
+        return Err(SiteError::InvalidInput(format!(
+            "Opened staged {label} '{}' is not a regular file.",
+            path.display()
+        )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if pre.dev() != post.dev() || pre.ino() != post.ino() {
+            return Err(SiteError::InvalidInput(format!(
+                "Staged {label} '{}' changed identity while opening.",
+                path.display()
+            )));
+        }
+    }
+    if post.len() > MAX_STAGED_ASSET_BYTES as u64 {
+        return Err(SiteError::InvalidInput(format!(
+            "Staged {label} '{}' exceeds {MAX_STAGED_ASSET_BYTES} byte cap.",
+            path.display()
+        )));
+    }
+    let cap = (MAX_STAGED_ASSET_BYTES as u64).saturating_add(1);
+    let mut buf = Vec::with_capacity((post.len() as usize).min(MAX_STAGED_ASSET_BYTES));
+    file.take(cap).read_to_end(&mut buf)?;
+    if buf.len() > MAX_STAGED_ASSET_BYTES {
+        return Err(SiteError::InvalidInput(format!(
+            "Staged {label} '{}' exceeded {MAX_STAGED_ASSET_BYTES} byte cap.",
+            path.display()
+        )));
+    }
+    Ok(buf)
+}
+
+fn ensure_safe_dir_nofollow(dir: &Path) -> Result<(), SiteError> {
+    fs::create_dir_all(dir)?;
+    let meta = fs::symlink_metadata(dir)?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(SiteError::InvalidInput(format!(
+            "Refusing symlink or non-directory '{}'.",
+            dir.display()
+        )));
+    }
+    Ok(())
+}
+
+fn check_regular_target_or_missing(path: &Path) -> Result<(), SiteError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(SiteError::InvalidInput(format!(
+                    "Refusing to overwrite symlink or non-regular '{}'.",
+                    path.display()
+                )));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(SiteError::Io(err)),
+    }
+}
+
+fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), SiteError> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        ensure_safe_dir_nofollow(parent)?;
+    }
+    check_regular_target_or_missing(path)?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let base = path.file_name().and_then(|s| s.to_str()).unwrap_or("asset");
+    let pid = std::process::id();
+    let mut opened = None;
+    for _ in 0..64u32 {
+        let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let tmp = parent.join(format!(".{base}.tmp.{pid}.{seq}"));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.mode(0o644)
+                .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
+        }
+        match opts.open(&tmp) {
+            Ok(file) => {
+                opened = Some((tmp, file));
+                break;
+            }
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(SiteError::Io(err)),
+        }
+    }
+    let Some((tmp, mut file)) = opened else {
+        return Err(SiteError::InvalidInput(format!(
+            "Failed allocating unique temp file for '{}'.",
+            path.display()
+        )));
+    };
+    let write_res = (|| -> io::Result<()> {
+        let meta = file.metadata()?;
+        if !meta.file_type().is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "temp file is not regular",
+            ));
+        }
+        file.write_all(bytes)?;
+        file.sync_all()
+    })();
+    drop(file);
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(SiteError::Io(err));
+    }
+    if let Err(err) = check_regular_target_or_missing(path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(SiteError::Io(err));
+    }
+    Ok(())
+}
 
 fn stage_arcade_assets(arcade_dir: &Path, out_dir: &Path) -> Result<ArcadeAssets, SiteError> {
     let wasm_src = arcade_dir.join("pn_arcade.wasm");
     let boot_src = arcade_dir.join("boot.js");
-    if !wasm_src.is_file() {
-        return Err(SiteError::InvalidInput(format!(
-            "Missing staged arcade WASM '{}'.",
-            wasm_src.display()
-        )));
-    }
-    if !boot_src.is_file() {
-        return Err(SiteError::InvalidInput(format!(
-            "Missing staged arcade boot.js '{}'.",
-            boot_src.display()
-        )));
-    }
-    let wasm_bytes = fs::read(&wasm_src)?;
-    let boot_bytes = fs::read(&boot_src)?;
+    let wasm_bytes = read_regular_asset_capped(&wasm_src, "arcade WASM")?;
+    let boot_bytes = read_regular_asset_capped(&boot_src, "arcade boot.js")?;
     let dst_dir = out_dir.join("assets/arcade");
-    fs::create_dir_all(&dst_dir)?;
-    fs::write(dst_dir.join("pn_arcade.wasm"), &wasm_bytes)?;
-    fs::write(dst_dir.join("boot.js"), &boot_bytes)?;
+    ensure_safe_dir_nofollow(&dst_dir)?;
+    write_atomic_nofollow(&dst_dir.join("pn_arcade.wasm"), &wasm_bytes)?;
+    write_atomic_nofollow(&dst_dir.join("boot.js"), &boot_bytes)?;
     Ok(ArcadeAssets {
         wasm_sri: sha256_sri(&wasm_bytes),
         boot_sri: sha256_sri(&boot_bytes),
@@ -55,26 +260,14 @@ fn stage_arcade_assets(arcade_dir: &Path, out_dir: &Path) -> Result<ArcadeAssets
 fn stage_island_assets(island_dir: &Path, out_dir: &Path) -> Result<IslandAssets, SiteError> {
     let wasm_src = island_dir.join("pn_island.wasm");
     let boot_src = island_dir.join("boot.js");
-    if !wasm_src.is_file() {
-        return Err(SiteError::InvalidInput(format!(
-            "Missing staged island WASM '{}'.",
-            wasm_src.display()
-        )));
-    }
-    if !boot_src.is_file() {
-        return Err(SiteError::InvalidInput(format!(
-            "Missing staged island boot.js '{}'.",
-            boot_src.display()
-        )));
-    }
-    let wasm_bytes = fs::read(&wasm_src)?;
-    let boot_bytes = fs::read(&boot_src)?;
+    let wasm_bytes = read_regular_asset_capped(&wasm_src, "island WASM")?;
+    let boot_bytes = read_regular_asset_capped(&boot_src, "island boot.js")?;
     let wasm_name = format!("{}-pn_island.wasm", sha256_hex12(&wasm_bytes));
     let boot_name = format!("{}-pn_island.js", sha256_hex12(&boot_bytes));
     let dst_dir = out_dir.join("assets/islands");
-    fs::create_dir_all(&dst_dir)?;
-    fs::write(dst_dir.join(&wasm_name), &wasm_bytes)?;
-    fs::write(dst_dir.join(&boot_name), &boot_bytes)?;
+    ensure_safe_dir_nofollow(&dst_dir)?;
+    write_atomic_nofollow(&dst_dir.join(&wasm_name), &wasm_bytes)?;
+    write_atomic_nofollow(&dst_dir.join(&boot_name), &boot_bytes)?;
     Ok(IslandAssets {
         wasm_rel: format!("islands/{wasm_name}"),
         boot_rel: format!("islands/{boot_name}"),
@@ -107,10 +300,20 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     verify_doc_headers(&data.learn_docs)?;
     verify_brand_token_parity(&opts.repo, &data.themes)?;
 
-    if opts.out.exists() {
-        fs::remove_dir_all(&opts.out)?;
+    match fs::symlink_metadata(&opts.out) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SiteError::InvalidInput(format!(
+                    "Refusing to remove symlink or non-directory output path '{}'.",
+                    opts.out.display()
+                )));
+            }
+            fs::remove_dir_all(&opts.out)?;
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(SiteError::Io(err)),
     }
-    fs::create_dir_all(&opts.out)?;
+    ensure_safe_dir_nofollow(&opts.out)?;
 
     write_theme_and_assets(&opts.repo, &opts.out, &data.themes, opts.target)?;
     let proofs = generate_proofs(&opts.out)?;
