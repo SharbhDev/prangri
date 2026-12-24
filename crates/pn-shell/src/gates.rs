@@ -59,25 +59,56 @@ pub struct GateSuiteReport {
     pub all_passed: bool,
 }
 
+fn push_json_escaped(out: &mut String, input: &str) {
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\x08' => out.push_str("\\b"),
+            '\x0C' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let code = c as u32;
+                let _ = std::fmt::Write::write_fmt(out, format_args!("\\u{code:04x}"));
+            }
+            c => out.push(c),
+        }
+    }
+}
+
 impl GateSuiteReport {
     /// Serializes the report into compact deterministic JSON with zero external crates.
     #[must_use]
     pub fn to_json(&self) -> String {
-        let mut gates_json = String::new();
+        let mut out = String::with_capacity(256 + self.gates.len() * 96);
+        out.push_str("{\"candidate\":\"");
+        push_json_escaped(&mut out, self.candidate);
+        out.push_str("\",\"version\":\"");
+        push_json_escaped(&mut out, self.version);
+        let _ = std::fmt::Write::write_fmt(
+            &mut out,
+            format_args!(
+                "\",\"tier0_pass\":{},\"hard_fail_breached\":{},\"all_passed\":{},\"gates\":[",
+                self.tier0_pass, self.hard_fail_breached, self.all_passed
+            ),
+        );
         for (idx, g) in self.gates.iter().enumerate() {
             if idx > 0 {
-                gates_json.push(',');
+                out.push(',');
             }
-            let escaped = g.detail.replace('\\', "\\\\").replace('"', "\\\"");
-            gates_json.push_str(&format!(
-                "{{\"id\":\"{}\",\"passed\":{},\"detail\":\"{escaped}\"}}",
-                g.id, g.passed
-            ));
+            out.push_str("{\"id\":\"");
+            push_json_escaped(&mut out, g.id);
+            let _ = std::fmt::Write::write_fmt(
+                &mut out,
+                format_args!("\",\"passed\":{},\"detail\":\"", g.passed),
+            );
+            push_json_escaped(&mut out, &g.detail);
+            out.push_str("\"}");
         }
-        format!(
-            "{{\"candidate\":\"{}\",\"version\":\"{}\",\"tier0_pass\":{},\"hard_fail_breached\":{},\"all_passed\":{},\"gates\":[{gates_json}]}}",
-            self.candidate, self.version, self.tier0_pass, self.hard_fail_breached, self.all_passed
-        )
+        out.push_str("]}");
+        out
     }
 }
 
@@ -825,5 +856,30 @@ fn gate_ver_surf_66_swatch_sheets() -> GateResult {
         id: "VER-SURF-66-swatch-sheets",
         passed: pairs_ok,
         detail: "44 theme/CVD swatch sheets rendered with distinct digests".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gate_suite_report_to_json_escapes_control_chars_per_rfc8259() {
+        let report = GateSuiteReport {
+            candidate: "prangri-pure-rust",
+            version: "0.1.0",
+            tier0_pass: true,
+            hard_fail_breached: false,
+            all_passed: true,
+            gates: vec![GateResult {
+                id: "G-ctrl",
+                passed: true,
+                detail: "line1\nline2\r\t\x00\x08\x0c\"quoted\"\\end".to_owned(),
+            }],
+        };
+        let json = report.to_json();
+        assert!(!json.contains('\n') && !json.contains('\r') && !json.contains('\t'));
+        assert!(!json.contains('\0'));
+        assert!(json.contains("line1\\nline2\\r\\t\\u0000\\b\\f\\\"quoted\\\"\\\\end"));
     }
 }
