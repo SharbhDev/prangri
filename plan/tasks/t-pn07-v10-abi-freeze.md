@@ -27,6 +27,6 @@ milestone = "v1.0.0"
 
 ## Progress
 
-* Added `.srx/abi-golden.yaml` locking all `18` Wave 2 and Wave 3 C11 ABI headers (`SRX_ABI_VERSION = 1u`) via `cargo xtask abi check` in `pre-commit` and CI.
+* Added `.srx/abi-golden.yaml` locking all `19` Wave 2 and Wave 3 C11 ABI headers (`SRX_ABI_VERSION = 1u`) via `cargo xtask abi check` in `pre-commit` and CI.
 * Added zero-dependency SPDX 2.3 JSON SBOM verification and emit via `cargo xtask sbom --check` (`18` packages, `Apache-2.0` allowlist enforced).
 * Final `PN_ABI_VERSION 1.0` freeze and SSH-signed `v1.0.0` release tags stay gated on `v1.0.0` GA.

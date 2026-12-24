@@ -1,0 +1,112 @@
+pub struct G14SamplePod {
+    idle_rss_bytes: U64,
+    width: U32,
+    height: U32,
+    dormant_cpu_millipct: U32,
+    idle_timers: U32,
+    busy_write_rejects: U32,
+}
+
+pub struct G14VerdictPod {
+    within_probe_rss_target: Bool,
+    within_dormant_cpu_target: Bool,
+    within_1080p_cap: Bool,
+    stop_loss_triggered: Bool,
+    passed: Bool,
+}
+
+pub struct SbcSwapState {
+    frames_presented: U32,
+    busy_write_rejects: U32,
+    front_slot: U8,
+    slot0_busy: Bool,
+    slot1_busy: Bool,
+}
+
+pub const MAX_SBC_IDLE_RSS_BYTES: U64 = 33554432
+
+pub const TARGET_SBC_PROBE_RSS_BYTES: U64 = 25165824
+
+pub const TARGET_SBC_DORMANT_CPU_MILLIPCT: U32 = 500
+
+pub const MAX_SBC_STOP_LOSS_CPU_MILLIPCT: U32 = 5000
+
+pub const MAX_BLITTER_WIDTH: U32 = 1920
+
+pub const MAX_BLITTER_HEIGHT: U32 = 1080
+
+pub const MAX_BLITTER_PIXELS: U32 = 2073600
+
+pub const SWAP_SLOT_NONE: U8 = 255
+
+pub fn g14_evaluate_budget(sample: G14SamplePod) -> G14VerdictPod ! {} {
+    let w64: U64 = sample.width
+    let h64: U64 = sample.height
+    let max_px64: U64 = MAX_BLITTER_PIXELS
+    let within_1080p_cap = sample.width > 0 && sample.height > 0 && sample.width <= MAX_BLITTER_WIDTH && sample.height <= MAX_BLITTER_HEIGHT && w64 * h64 <= max_px64
+    let within_probe_rss_target = sample.idle_rss_bytes <= TARGET_SBC_PROBE_RSS_BYTES
+    let within_dormant_cpu_target = sample.dormant_cpu_millipct <= TARGET_SBC_DORMANT_CPU_MILLIPCT
+    let rss_ok = sample.idle_rss_bytes <= MAX_SBC_IDLE_RSS_BYTES
+    let cpu_ok = sample.dormant_cpu_millipct <= MAX_SBC_STOP_LOSS_CPU_MILLIPCT
+    let timers_ok = sample.idle_timers == 0
+    let swap_ok = sample.busy_write_rejects == 0
+    let passed = within_1080p_cap && rss_ok && cpu_ok && timers_ok && swap_ok
+    G14VerdictPod { within_probe_rss_target: within_probe_rss_target, within_dormant_cpu_target: within_dormant_cpu_target, within_1080p_cap: within_1080p_cap, stop_loss_triggered: !rss_ok || !cpu_ok, passed: passed }
+}
+
+pub fn swap_state_new() -> SbcSwapState ! {} {
+    SbcSwapState { frames_presented: 0, busy_write_rejects: 0, front_slot: 0, slot0_busy: true, slot1_busy: false }
+}
+
+pub fn swap_can_write(st: &SbcSwapState, slot: U8) -> Bool ! {} {
+    if slot == 0 {
+        return !st.slot0_busy
+    }
+    if slot == 1 {
+        return !st.slot1_busy
+    }
+    false
+}
+
+pub fn swap_acquire_back(st: &SbcSwapState) -> U8 ! {} {
+    if st.front_slot == 0 {
+        if !st.slot1_busy {
+            1
+        } else {
+            SWAP_SLOT_NONE
+        }
+    } else {
+        if !st.slot0_busy {
+            0
+        } else {
+            SWAP_SLOT_NONE
+        }
+    }
+}
+
+pub fn swap_present(st: &mut SbcSwapState, slot: U8) -> Bool ! {} {
+    if swap_can_write(st, slot) {
+        st.front_slot = slot
+        if slot == 0 {
+            st.slot0_busy = true
+        } else {
+            st.slot1_busy = true
+        }
+        st.frames_presented = st.frames_presented + 1
+        return true
+    }
+    st.busy_write_rejects = st.busy_write_rejects + 1
+    false
+}
+
+pub fn swap_release(st: &mut SbcSwapState, slot: U8) -> Bool ! {} {
+    if slot == 0 {
+        st.slot0_busy = false
+        return true
+    }
+    if slot == 1 {
+        st.slot1_busy = false
+        return true
+    }
+    false
+}

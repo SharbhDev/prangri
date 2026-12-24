@@ -1,0 +1,165 @@
+pub use color::BG_CANVAS_SLOT
+pub use color::C8Palette256
+pub use color::MAX_PALETTE_ENTRIES
+pub use color::PAL_ERR_FULL
+pub use color::PAL_ERR_MISSING
+pub use color::PAL_OK
+pub use color::PaletteSlotOut
+pub use color::Rgb8Pod
+pub use color::c8_palette_find_exact
+pub use color::c8_palette_find_nearest
+pub use color::c8_palette_find_or_insert
+pub use color::c8_palette_get
+pub use color::c8_palette_has
+pub use color::c8_palette_new
+pub use color::c8_palette_push
+pub use color::sbc_pack_rgb565
+pub use color::sbc_unpack_rgb565
+pub use display::G14SamplePod
+pub use display::G14VerdictPod
+pub use display::MAX_BLITTER_HEIGHT
+pub use display::MAX_BLITTER_PIXELS
+pub use display::MAX_BLITTER_WIDTH
+pub use display::MAX_SBC_IDLE_RSS_BYTES
+pub use display::MAX_SBC_STOP_LOSS_CPU_MILLIPCT
+pub use display::SWAP_SLOT_NONE
+pub use display::SbcSwapState
+pub use display::TARGET_SBC_DORMANT_CPU_MILLIPCT
+pub use display::TARGET_SBC_PROBE_RSS_BYTES
+pub use display::g14_evaluate_budget
+pub use display::swap_acquire_back
+pub use display::swap_can_write
+pub use display::swap_present
+pub use display::swap_release
+pub use display::swap_state_new
+pub use grid::DirtyGrid64
+pub use grid::GridDamageRect
+pub use grid::MAX_GRID_ROWS
+pub use grid::SBC_GLYPH_HEIGHT
+pub use grid::SBC_GLYPH_WIDTH
+pub use grid::dirty_grid_commit_flush
+pub use grid::dirty_grid_dirty_row_count
+pub use grid::dirty_grid_has_pending_damage
+pub use grid::dirty_grid_mark_all
+pub use grid::dirty_grid_mark_span
+pub use grid::dirty_grid_new
+pub use grid::dirty_grid_row_damage
+pub use input::AnsiBuf64
+pub use input::AnsiKeyList32
+pub use input::FOCUS_PANE_NONE
+pub use input::FocusRing8
+pub use input::KEY_BACKSPACE
+pub use input::KEY_BACKTAB
+pub use input::KEY_CHAR
+pub use input::KEY_CTRL
+pub use input::KEY_DOWN
+pub use input::KEY_END
+pub use input::KEY_ENTER
+pub use input::KEY_ESCAPE
+pub use input::KEY_HOME
+pub use input::KEY_LEFT
+pub use input::KEY_NONE
+pub use input::KEY_PAGEDOWN
+pub use input::KEY_PAGEUP
+pub use input::KEY_RIGHT
+pub use input::KEY_TAB
+pub use input::KEY_UP
+pub use input::MAX_ANSI_BYTES
+pub use input::MAX_FOCUS_PANES
+pub use input::MAX_KEY_EVENTS
+pub use input::ansi_buf_new
+pub use input::ansi_buf_push
+pub use input::ansi_decode_keys
+pub use input::focus_ring_active
+pub use input::focus_ring_focus
+pub use input::focus_ring_new
+pub use input::focus_ring_next
+pub use input::focus_ring_prev
+pub use input::focus_ring_push
+pub use input::focus_ring_verify_scc
+
+pub fn sbc_color_verify() -> U32 ! {} {
+    let packed = sbc_pack_rgb565(255, 128, 0)
+    let rgb = sbc_unpack_rgb565(packed)
+    if rgb.r != 255 || rgb.g != 130 || rgb.b != 0 {
+        return 0
+    }
+    let pal = c8_palette_new(4278190080)
+    let s1 = c8_palette_find_or_insert(&mut pal, 4294901760)
+    let s2 = c8_palette_find_or_insert(&mut pal, 4294901760)
+    if s1.status != PAL_OK || s1.slot != 1 || s2.status != PAL_OK || s2.slot != 1 {
+        return 0
+    }
+    if c8_palette_find_nearest(&pal, 4293918720) != 1 {
+        return 0
+    }
+    1
+}
+
+pub fn sbc_grid_verify() -> U32 ! {} {
+    let g = dirty_grid_new(8, 16, 10, 4)
+    if dirty_grid_dirty_row_count(&g) != 4 || !dirty_grid_has_pending_damage(&g) {
+        return 0
+    }
+    if dirty_grid_commit_flush(&mut g) != 4 {
+        return 0
+    }
+    if dirty_grid_dirty_row_count(&g) != 0 || !dirty_grid_has_pending_damage(&g) {
+        return 0
+    }
+    if dirty_grid_commit_flush(&mut g) != 4 || dirty_grid_has_pending_damage(&g) {
+        return 0
+    }
+    if !dirty_grid_mark_span(&mut g, 1, 2, 3) {
+        return 0
+    }
+    let dmg = dirty_grid_row_damage(&g, 1)
+    if !dmg.valid || dmg.x != 24 || dmg.y != 32 || dmg.width != 24 || dmg.height != 16 {
+        return 0
+    }
+    1
+}
+
+pub fn sbc_input_verify() -> U32 ! {} {
+    let ring = focus_ring_new()
+    let _ = focus_ring_push(&mut ring, 0)
+    let _ = focus_ring_push(&mut ring, 1)
+    let _ = focus_ring_push(&mut ring, 2)
+    let _ = focus_ring_push(&mut ring, 3)
+    if !focus_ring_verify_scc(&ring) || focus_ring_next(&mut ring) != 1 || focus_ring_prev(&mut ring) != 0 {
+        return 0
+    }
+    let buf = ansi_buf_new()
+    let _ = ansi_buf_push(&mut buf, 27)
+    let _ = ansi_buf_push(&mut buf, 91)
+    let _ = ansi_buf_push(&mut buf, 65)
+    let _ = ansi_buf_push(&mut buf, 13)
+    let _ = ansi_buf_push(&mut buf, 10)
+    let _ = ansi_buf_push(&mut buf, 65)
+    let keys = ansi_decode_keys(&buf)
+    if keys.len != 3 || keys.kinds[0] != KEY_UP || keys.kinds[1] != KEY_ENTER || keys.kinds[2] != KEY_CHAR || keys.codes[2] != 65 {
+        return 0
+    }
+    1
+}
+
+pub fn sbc_display_verify() -> U32 ! {} {
+    let ok = g14_evaluate_budget(G14SamplePod { idle_rss_bytes: 20000000, width: 1280, height: 720, dormant_cpu_millipct: 200, idle_timers: 0, busy_write_rejects: 0 })
+    if !ok.passed || !ok.within_probe_rss_target || !ok.within_dormant_cpu_target || ok.stop_loss_triggered {
+        return 0
+    }
+    let st = swap_state_new()
+    if swap_acquire_back(&st) != 1 {
+        return 0
+    }
+    if swap_present(&mut st, 0) || st.busy_write_rejects != 1 {
+        return 0
+    }
+    if !swap_present(&mut st, 1) || st.front_slot != 1 || st.frames_presented != 1 {
+        return 0
+    }
+    if !swap_release(&mut st, 0) || swap_acquire_back(&st) != 0 {
+        return 0
+    }
+    1
+}

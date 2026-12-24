@@ -1,0 +1,4 @@
+[package]
+name = "pn_sbc"
+version = "0.0.1"
+entry = "src/lib.sn"

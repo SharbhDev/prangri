@@ -2112,6 +2112,169 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
             ],
         },
     );
+    // wave3/pn_sbc
+    m.insert(
+        "srx_color__C8Palette256_t",
+        StructLayout {
+            size: size_of::<SrxC8Palette256>(),
+            offsets: &[
+                ("len", offset_of!(SrxC8Palette256, len)),
+                ("entries", offset_of!(SrxC8Palette256, entries)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_color__Rgb8Pod_t",
+        StructLayout {
+            size: size_of::<SrxRgb8Pod>(),
+            offsets: &[
+                ("r", offset_of!(SrxRgb8Pod, r)),
+                ("g", offset_of!(SrxRgb8Pod, g)),
+                ("b", offset_of!(SrxRgb8Pod, b)),
+                ("pad", offset_of!(SrxRgb8Pod, pad)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_color__PaletteSlotOut_t",
+        StructLayout {
+            size: size_of::<SrxPaletteSlotOut>(),
+            offsets: &[
+                ("slot", offset_of!(SrxPaletteSlotOut, slot)),
+                ("status", offset_of!(SrxPaletteSlotOut, status)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_display__G14SamplePod_t",
+        StructLayout {
+            size: size_of::<SrxG14SamplePod>(),
+            offsets: &[
+                (
+                    "idle_rss_bytes",
+                    offset_of!(SrxG14SamplePod, idle_rss_bytes),
+                ),
+                ("width", offset_of!(SrxG14SamplePod, width)),
+                ("height", offset_of!(SrxG14SamplePod, height)),
+                (
+                    "dormant_cpu_millipct",
+                    offset_of!(SrxG14SamplePod, dormant_cpu_millipct),
+                ),
+                ("idle_timers", offset_of!(SrxG14SamplePod, idle_timers)),
+                (
+                    "busy_write_rejects",
+                    offset_of!(SrxG14SamplePod, busy_write_rejects),
+                ),
+            ],
+        },
+    );
+    m.insert(
+        "srx_display__G14VerdictPod_t",
+        StructLayout {
+            size: size_of::<SrxG14VerdictPod>(),
+            offsets: &[
+                (
+                    "within_probe_rss_target",
+                    offset_of!(SrxG14VerdictPod, within_probe_rss_target),
+                ),
+                (
+                    "within_dormant_cpu_target",
+                    offset_of!(SrxG14VerdictPod, within_dormant_cpu_target),
+                ),
+                (
+                    "within_1080p_cap",
+                    offset_of!(SrxG14VerdictPod, within_1080p_cap),
+                ),
+                (
+                    "stop_loss_triggered",
+                    offset_of!(SrxG14VerdictPod, stop_loss_triggered),
+                ),
+                ("passed", offset_of!(SrxG14VerdictPod, passed)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_display__SbcSwapState_t",
+        StructLayout {
+            size: size_of::<SrxSbcSwapState>(),
+            offsets: &[
+                (
+                    "frames_presented",
+                    offset_of!(SrxSbcSwapState, frames_presented),
+                ),
+                (
+                    "busy_write_rejects",
+                    offset_of!(SrxSbcSwapState, busy_write_rejects),
+                ),
+                ("front_slot", offset_of!(SrxSbcSwapState, front_slot)),
+                ("slot0_busy", offset_of!(SrxSbcSwapState, slot0_busy)),
+                ("slot1_busy", offset_of!(SrxSbcSwapState, slot1_busy)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_grid__DirtyGrid64_t",
+        StructLayout {
+            size: size_of::<SrxDirtyGrid64>(),
+            offsets: &[
+                ("origin_x", offset_of!(SrxDirtyGrid64, origin_x)),
+                ("origin_y", offset_of!(SrxDirtyGrid64, origin_y)),
+                ("cols", offset_of!(SrxDirtyGrid64, cols)),
+                ("rows", offset_of!(SrxDirtyGrid64, rows)),
+                ("cur_x0", offset_of!(SrxDirtyGrid64, cur_x0)),
+                ("cur_x1", offset_of!(SrxDirtyGrid64, cur_x1)),
+                ("prev_x0", offset_of!(SrxDirtyGrid64, prev_x0)),
+                ("prev_x1", offset_of!(SrxDirtyGrid64, prev_x1)),
+                ("cur_dirty", offset_of!(SrxDirtyGrid64, cur_dirty)),
+                ("prev_dirty", offset_of!(SrxDirtyGrid64, prev_dirty)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_grid__GridDamageRect_t",
+        StructLayout {
+            size: size_of::<SrxGridDamageRect>(),
+            offsets: &[
+                ("x", offset_of!(SrxGridDamageRect, x)),
+                ("y", offset_of!(SrxGridDamageRect, y)),
+                ("width", offset_of!(SrxGridDamageRect, width)),
+                ("height", offset_of!(SrxGridDamageRect, height)),
+                ("valid", offset_of!(SrxGridDamageRect, valid)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_input__FocusRing8_t",
+        StructLayout {
+            size: size_of::<SrxFocusRing8>(),
+            offsets: &[
+                ("len", offset_of!(SrxFocusRing8, len)),
+                ("index", offset_of!(SrxFocusRing8, index)),
+                ("panes", offset_of!(SrxFocusRing8, panes)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_input__AnsiBuf64_t",
+        StructLayout {
+            size: size_of::<SrxAnsiBuf64>(),
+            offsets: &[
+                ("len", offset_of!(SrxAnsiBuf64, len)),
+                ("bytes", offset_of!(SrxAnsiBuf64, bytes)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_input__AnsiKeyList32_t",
+        StructLayout {
+            size: size_of::<SrxAnsiKeyList32>(),
+            offsets: &[
+                ("len", offset_of!(SrxAnsiKeyList32, len)),
+                ("codes", offset_of!(SrxAnsiKeyList32, codes)),
+                ("kinds", offset_of!(SrxAnsiKeyList32, kinds)),
+            ],
+        },
+    );
     m
 }
 
@@ -2134,6 +2297,7 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
         "pn_platform",
         "pn_diff",
         "pn_web",
+        "pn_sbc",
     ] {
         let header_path = repo_root.join(format!("wave3/{pkg}/abi/{pkg}.h"));
         let src = fs::read_to_string(&header_path)
@@ -2192,8 +2356,8 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
         layouts.len()
     );
     assert!(
-        offset_checks >= 150,
-        "expected >= 150 Wave 3 offset checks, got {offset_checks}"
+        offset_checks >= 220,
+        "expected >= 220 Wave 3 offset checks, got {offset_checks}"
     );
     Ok(())
 }

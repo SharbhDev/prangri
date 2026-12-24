@@ -1,5 +1,5 @@
 //! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, `pn_render`,
-//! `pn_platform`, `pn_diff`, and `pn_web` under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
+//! `pn_platform`, `pn_diff`, `pn_web`, and `pn_sbc` under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
 
 #![deny(unsafe_code)]
 #![deny(clippy::unwrap_used)]
@@ -9,10 +9,10 @@ use std::time::Instant;
 
 use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod,
-    SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core,
-    diff as sn_diff, layout as sn_layout, platform as sn_platform, render as sn_render,
-    seam as sn_seam, web as sn_web, widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU32_8, SrxG14SamplePod, SrxHostCapsPod,
+    SrxKeyChordPod, SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod,
+    core as sn_core, diff as sn_diff, layout as sn_layout, platform as sn_platform,
+    render as sn_render, sbc as sn_sbc, seam as sn_seam, web as sn_web, widgets as sn_widgets,
 };
 
 const DEFAULT_ITERS: u32 = 500;
@@ -566,6 +566,75 @@ fn run_web_iter() -> (u64, u64) {
     (ops, mismatches)
 }
 
+fn run_sbc_iter() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    if sn_sbc::color_verify() != 1
+        || sn_sbc::grid_verify() != 1
+        || sn_sbc::input_verify() != 1
+        || sn_sbc::display_verify() != 1
+    {
+        mismatches += 1;
+    }
+    ops += 4;
+
+    let packed = sn_sbc::pack_rgb565(255, 128, 0);
+    let rgb = sn_sbc::unpack_rgb565(packed);
+    if rgb.r != 255 || rgb.g != 130 || rgb.b != 0 {
+        mismatches += 1;
+    }
+    let mut pal = sn_sbc::c8_palette_new(0xFF00_0000);
+    let slot = sn_sbc::c8_palette_find_or_insert(&mut pal, 0xFFFF_0000);
+    if slot.status != 0 || sn_sbc::c8_palette_find_nearest(&pal, 0xFFF0_0000) != 1 {
+        mismatches += 1;
+    }
+    ops += 4;
+
+    let mut grid = sn_sbc::dirty_grid_new(0, 0, 10, 4);
+    let _ = sn_sbc::dirty_grid_commit_flush(&mut grid);
+    let _ = sn_sbc::dirty_grid_commit_flush(&mut grid);
+    if !sn_sbc::dirty_grid_mark_span(&mut grid, 1, 2, 3) {
+        mismatches += 1;
+    }
+    let dmg = sn_sbc::dirty_grid_row_damage(&grid, 1);
+    if dmg.valid != 1 || dmg.x != 16 || dmg.width != 24 {
+        mismatches += 1;
+    }
+    ops += 4;
+
+    let mut ring = sn_sbc::focus_ring_new();
+    for p in 0..4u32 {
+        let _ = sn_sbc::focus_ring_push(&mut ring, p);
+    }
+    if !sn_sbc::focus_ring_verify_scc(&ring) || sn_sbc::focus_ring_next(&mut ring) != 1 {
+        mismatches += 1;
+    }
+    let mut ansi = sn_sbc::ansi_buf_new();
+    for &b in b"\x1b[A\r\n" {
+        let _ = sn_sbc::ansi_buf_push(&mut ansi, b);
+    }
+    let keys = sn_sbc::ansi_decode_keys(&ansi);
+    if keys.len != 2 || keys.kinds.data[0] != 7 || keys.kinds.data[1] != 2 {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let verdict = sn_sbc::g14_evaluate_budget(SrxG14SamplePod {
+        idle_rss_bytes: 20_000_000,
+        width: 1280,
+        height: 720,
+        dormant_cpu_millipct: 200,
+        idle_timers: 0,
+        busy_write_rejects: 0,
+    });
+    let mut swap = sn_sbc::swap_state_new();
+    if verdict.passed != 1 || !sn_sbc::swap_present(&mut swap, 1) {
+        mismatches += 1;
+    }
+    ops += 2;
+    (ops, mismatches)
+}
+
 fn main() {
     let backend = match RuntimeBackend::from_env_or(RuntimeBackend::DualVerify) {
         Ok(b) => b,
@@ -591,6 +660,7 @@ fn main() {
     let mut platform_ops = 0u64;
     let mut diff_ops = 0u64;
     let mut web_ops = 0u64;
+    let mut sbc_ops = 0u64;
     let mut mismatches = 0u64;
 
     for i in 0..iters {
@@ -603,6 +673,7 @@ fn main() {
         let (po, pm) = run_platform_iter();
         let (dfo, dfm) = run_diff_iter();
         let (bo, bm) = run_web_iter();
+        let (sbo, sbm) = run_sbc_iter();
         seam_ops = seam_ops.saturating_add(so);
         core_ops = core_ops.saturating_add(co);
         layout_ops = layout_ops.saturating_add(lo);
@@ -611,6 +682,7 @@ fn main() {
         platform_ops = platform_ops.saturating_add(po);
         diff_ops = diff_ops.saturating_add(dfo);
         web_ops = web_ops.saturating_add(bo);
+        sbc_ops = sbc_ops.saturating_add(sbo);
         mismatches = mismatches
             .saturating_add(sm)
             .saturating_add(cm)
@@ -619,7 +691,8 @@ fn main() {
             .saturating_add(rm)
             .saturating_add(pm)
             .saturating_add(dfm)
-            .saturating_add(bm);
+            .saturating_add(bm)
+            .saturating_add(sbm);
         let elapsed_us = start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
         samples_us.push(elapsed_us);
     }
@@ -644,6 +717,7 @@ fn main() {
         platform_ops,
         diff_ops,
         web_ops,
+        sbc_ops,
         mismatches,
         p99_us,
         budget_us: BUDGET_120HZ_US,
