@@ -415,7 +415,7 @@ impl PrangriWorkbench {
         sheet: ProximityPairingSheet,
     ) -> Result<bool, WorkbenchError> {
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
-            || !sheet.foreground_manual_only
+            || sheet.validate().is_err()
         {
             return Ok(false);
         }
@@ -1253,6 +1253,16 @@ mod tests {
             ..sheet.clone()
         };
         assert_eq!(wb.open_proximity_pairing_modal(non_manual), Ok(false));
+        let bad_ttl = ProximityPairingSheet {
+            session_ttl_secs: 0,
+            ..sheet.clone()
+        };
+        assert_eq!(wb.open_proximity_pairing_modal(bad_ttl), Ok(false));
+        let empty_fp = ProximityPairingSheet {
+            peer_short_fingerprint: "   ".to_owned(),
+            ..sheet.clone()
+        };
+        assert_eq!(wb.open_proximity_pairing_modal(empty_fp), Ok(false));
         assert_eq!(wb.open_proximity_pairing_modal(sheet.clone()), Ok(true));
         assert_eq!(wb.proximity_view().pairing_sheet, Some(sheet));
         assert_eq!(wb.handle_escape(), None);

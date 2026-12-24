@@ -88,6 +88,32 @@ pub struct ProximityPairingSheet {
     pub foreground_manual_only: bool,
 }
 
+impl ProximityPairingSheet {
+    /// Maximum allowed foreground pairing session TTL (`24 h`).
+    pub const MAX_TTL_SECS: u64 = 86_400;
+
+    /// Validates fail-closed pairing sheet invariants before presenting a `SafetyModal`.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !self.foreground_manual_only {
+            return Err("proximity pairing requires foreground manual mode");
+        }
+        if self.session_ttl_secs == 0 || self.session_ttl_secs > Self::MAX_TTL_SECS {
+            return Err("proximity pairing session_ttl_secs must be within 1..=86400");
+        }
+        let fp = self.peer_short_fingerprint.trim();
+        if fp.is_empty() || fp.len() > 64 {
+            return Err("peer_short_fingerprint must be 1..=64 printable ASCII bytes");
+        }
+        if !fp
+            .bytes()
+            .all(|b| b.is_ascii_graphic() || b == b' ' || b == b':')
+        {
+            return Err("peer_short_fingerprint contains non-printable bytes");
+        }
+        Ok(())
+    }
+}
+
 /// Semantic proximity status payload rendered by `gpui` and `srx-sbc` hosts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProximityViewModel {
@@ -299,5 +325,55 @@ mod tests {
     fn sanitize_lane_b_strips_ansi_control_and_bidi() {
         let raw = "\x1b[31m+added\x1b[0m\tline\n\x1b]0;spoofed\x07\x1b]8;;https://evil\x1b\\ok\u{202E}rlo\u{200B}zw\x00\u{0085}café";
         assert_eq!(sanitize_lane_b_text(raw), "+added\tline\nokrlozwcafé");
+    }
+
+    #[test]
+    fn pairing_sheet_validate_fails_closed_on_invalid_fields() {
+        let valid = ProximityPairingSheet {
+            peer_short_fingerprint: "ab12cd34".to_owned(),
+            session_ttl_secs: 3_600,
+            foreground_manual_only: true,
+        };
+        assert_eq!(valid.validate(), Ok(()));
+        assert!(
+            ProximityPairingSheet {
+                foreground_manual_only: false,
+                ..valid.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ProximityPairingSheet {
+                session_ttl_secs: 0,
+                ..valid.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ProximityPairingSheet {
+                session_ttl_secs: 86_401,
+                ..valid.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ProximityPairingSheet {
+                peer_short_fingerprint: "   ".to_owned(),
+                ..valid.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ProximityPairingSheet {
+                peer_short_fingerprint: "ab\x1b[31m".to_owned(),
+                ..valid
+            }
+            .validate()
+            .is_err()
+        );
     }
 }
