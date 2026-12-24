@@ -1,5 +1,6 @@
 //! C11 ABI mirrors and optional safe wrappers over Wave 3 Shulni packages
-//! (`wave3/pn_seam`, `wave3/pn_core`, `wave3/pn_widgets`, `wave3/pn_layout`, and `wave3/pn_render`,
+//! (`wave3/pn_seam`, `wave3/pn_core`, `wave3/pn_widgets`, `wave3/pn_layout`, `wave3/pn_render`,
+//! and `wave3/pn_platform`,
 //! linked under `--features link-wave3`).
 
 use ::core::mem::{offset_of, size_of};
@@ -114,6 +115,12 @@ pub struct SrxArrU32_128 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SrxArrU8_128 {
     pub data: [u8; 128],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxArrU64_16 {
+    pub data: [u64; 16],
 }
 
 // ---------------------------------------------------------------------------
@@ -616,7 +623,122 @@ const _: () = {
     assert!(size_of::<SrxTileCache32>() == 424);
     assert!(offset_of!(SrxTileCache32, hashes) == 40);
     assert!(offset_of!(SrxTileCache32, sizes) == 296);
+
+    // wave3/pn_platform
+    assert!(size_of::<SrxArrU64_16>() == 128);
+    assert!(size_of::<SrxClipBuf256>() == 260);
+    assert!(size_of::<SrxClipTextResult>() == 264);
+    assert!(offset_of!(SrxClipTextResult, out) == 4);
+    assert!(size_of::<SrxKeyChordPod>() == 8);
+    assert!(size_of::<SrxKeymapTable32>() == 228);
+    assert!(offset_of!(SrxKeymapTable32, key_codes) == 36);
+    assert!(offset_of!(SrxKeymapTable32, mods) == 164);
+    assert!(offset_of!(SrxKeymapTable32, actions) == 196);
+    assert!(size_of::<SrxHostCapsPod>() == 4);
+    assert!(size_of::<SrxRecoveryStepOut>() == 24);
+    assert!(offset_of!(SrxRecoveryStepOut, wal_flushes) == 16);
+    assert!(size_of::<SrxGpuRecovery16>() == 152);
+    assert!(offset_of!(SrxGpuRecovery16, wal_flushes) == 8);
+    assert!(offset_of!(SrxGpuRecovery16, timestamps) == 24);
+    assert!(size_of::<SrxShmPayload64>() == 68);
+    assert!(size_of::<SrxShmFrameHeader>() == 32);
+    assert!(offset_of!(SrxShmFrameHeader, generation) == 8);
+    assert!(offset_of!(SrxShmFrameHeader, fnv1a64) == 24);
+    assert!(size_of::<SrxShmReaderState>() == 40);
+    assert!(offset_of!(SrxShmReaderState, dropped_stale_frames) == 24);
+    assert!(offset_of!(SrxShmReaderState, attempt) == 32);
 };
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxClipBuf256 {
+    pub len: u32,
+    pub bytes: SrxArrU8_256,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxClipTextResult {
+    pub status: u8,
+    pub out: SrxClipBuf256,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxKeyChordPod {
+    pub key_code: u32,
+    pub ctrl: u8,
+    pub alt: u8,
+    pub shift: u8,
+    pub meta: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxKeymapTable32 {
+    pub count: u32,
+    pub contexts: SrxArrU8_32,
+    pub key_codes: SrxArrU32_32,
+    pub mods: SrxArrU8_32,
+    pub actions: SrxArrU8_32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxHostCapsPod {
+    pub has_display: u8,
+    pub has_tty: u8,
+    pub software_fallback_ok: u8,
+    pub is_windows: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxRecoveryStepOut {
+    pub outcome: u8,
+    pub active_backend: u8,
+    pub exit_code: i32,
+    pub recent_resets: u32,
+    pub wal_flushes: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxGpuRecovery16 {
+    pub active_backend: u8,
+    pub wal_flushes: u64,
+    pub reset_count: u32,
+    pub timestamps: SrxArrU64_16,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxShmPayload64 {
+    pub len: u32,
+    pub bytes: SrxArrU8_64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxShmFrameHeader {
+    pub magic: u32,
+    pub version: u16,
+    pub generation: u64,
+    pub cols: u16,
+    pub rows: u16,
+    pub payload_len: u32,
+    pub fnv1a64: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxShmReaderState {
+    pub has_good: u8,
+    pub last_generation: u64,
+    pub last_fnv1a64: u64,
+    pub dropped_stale_frames: u64,
+    pub attempt: u32,
+}
 
 #[cfg(feature = "link-wave3")]
 #[allow(unsafe_code)]
@@ -857,6 +979,56 @@ unsafe extern "C" {
     fn sn_render_pacer_verify() -> u32;
     fn sn_render_failover_verify() -> u32;
     fn sn_render_tile_cache_verify() -> u32;
+
+    // wave3/pn_platform
+    fn sn_clipboard__clip_buf_new() -> SrxClipBuf256;
+    fn sn_clipboard__clip_buf_push(b: *mut SrxClipBuf256, byte: u8) -> u8;
+    fn sn_clipboard__clip_quarantine_text(raw: *const SrxClipBuf256) -> SrxClipTextResult;
+    fn sn_clipboard__clip_quarantine_image_magic(
+        mime_kind: u8,
+        header16: SrxArrU8_16,
+        byte_len: u32,
+    ) -> u8;
+
+    fn sn_keymap__keymap_new() -> SrxKeymapTable32;
+    fn sn_keymap__keymap_bind(
+        km: *mut SrxKeymapTable32,
+        context: u8,
+        chord: SrxKeyChordPod,
+        action: u8,
+    ) -> u8;
+    fn sn_keymap__keymap_with_defaults() -> SrxKeymapTable32;
+    fn sn_keymap__keymap_resolve(
+        km: *const SrxKeymapTable32,
+        context: u8,
+        chord: SrxKeyChordPod,
+    ) -> u8;
+
+    fn sn_recovery__recovery_new(initial_backend: u8) -> SrxGpuRecovery16;
+    fn sn_recovery__recovery_on_device_lost(
+        r: *mut SrxGpuRecovery16,
+        now_ms: u64,
+        caps: SrxHostCapsPod,
+    ) -> SrxRecoveryStepOut;
+
+    fn sn_shm__shm_payload_new() -> SrxShmPayload64;
+    fn sn_shm__shm_payload_push(p: *mut SrxShmPayload64, byte: u8) -> u8;
+    fn sn_shm__shm_viewport_fnv1a64(cols: u16, rows: u16, payload: *const SrxShmPayload64) -> u64;
+    fn sn_shm__shm_reader_new() -> SrxShmReaderState;
+    fn sn_shm__shm_reader_begin(st: *mut SrxShmReaderState) -> u32;
+    fn sn_shm__shm_reader_step(
+        st: *mut SrxShmReaderState,
+        expected_mapping_bytes: u32,
+        gen_before: u64,
+        gen_after: u64,
+        hdr: SrxShmFrameHeader,
+        payload: *const SrxShmPayload64,
+    ) -> u8;
+
+    fn sn_platform_recovery_verify() -> u32;
+    fn sn_platform_shm_verify() -> u32;
+    fn sn_platform_clipboard_verify() -> u32;
+    fn sn_platform_keymap_verify() -> u32;
 }
 
 /// Safe Rust wrappers over `wave3/pn_seam` (`libprangri_wave3.a`).
@@ -1879,6 +2051,195 @@ pub mod render {
         #[allow(unsafe_code)]
         unsafe {
             sn_render_tile_cache_verify()
+        }
+    }
+}
+
+/// Safe Rust wrappers over `wave3/pn_platform` (`libprangri_wave3.a`).
+#[cfg(feature = "link-wave3")]
+pub mod platform {
+    use super::*;
+
+    pub fn clip_buf_new() -> SrxClipBuf256 {
+        // SAFETY: Pure value constructor matching `pn_platform.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_clipboard__clip_buf_new()
+        }
+    }
+
+    pub fn clip_buf_push(b: &mut SrxClipBuf256, byte: u8) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_clipboard__clip_buf_push(b, byte) != 0
+        }
+    }
+
+    pub fn clip_quarantine_text(raw: &SrxClipBuf256) -> SrxClipTextResult {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_clipboard__clip_quarantine_text(raw)
+        }
+    }
+
+    pub fn clip_quarantine_image_magic(mime_kind: u8, header16: SrxArrU8_16, byte_len: u32) -> u8 {
+        // SAFETY: Pure value function matching `pn_platform.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_clipboard__clip_quarantine_image_magic(mime_kind, header16, byte_len)
+        }
+    }
+
+    pub fn keymap_new() -> SrxKeymapTable32 {
+        // SAFETY: Pure value constructor matching `pn_platform.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_keymap__keymap_new()
+        }
+    }
+
+    pub fn keymap_bind(
+        km: &mut SrxKeymapTable32,
+        context: u8,
+        chord: SrxKeyChordPod,
+        action: u8,
+    ) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_keymap__keymap_bind(km, context, chord, action) != 0
+        }
+    }
+
+    pub fn keymap_with_defaults() -> SrxKeymapTable32 {
+        // SAFETY: Pure value constructor matching `pn_platform.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_keymap__keymap_with_defaults()
+        }
+    }
+
+    pub fn keymap_resolve(km: &SrxKeymapTable32, context: u8, chord: SrxKeyChordPod) -> u8 {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_keymap__keymap_resolve(km, context, chord)
+        }
+    }
+
+    pub fn recovery_new(initial_backend: u8) -> SrxGpuRecovery16 {
+        // SAFETY: Pure value constructor matching `pn_platform.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_recovery__recovery_new(initial_backend)
+        }
+    }
+
+    pub fn recovery_on_device_lost(
+        r: &mut SrxGpuRecovery16,
+        now_ms: u64,
+        caps: SrxHostCapsPod,
+    ) -> SrxRecoveryStepOut {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_recovery__recovery_on_device_lost(r, now_ms, caps)
+        }
+    }
+
+    pub fn shm_payload_new() -> SrxShmPayload64 {
+        // SAFETY: Pure value constructor matching `pn_platform.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_shm__shm_payload_new()
+        }
+    }
+
+    pub fn shm_payload_push(p: &mut SrxShmPayload64, byte: u8) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_shm__shm_payload_push(p, byte) != 0
+        }
+    }
+
+    pub fn shm_viewport_fnv1a64(cols: u16, rows: u16, payload: &SrxShmPayload64) -> u64 {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_shm__shm_viewport_fnv1a64(cols, rows, payload)
+        }
+    }
+
+    pub fn shm_reader_new() -> SrxShmReaderState {
+        // SAFETY: Pure value constructor matching `pn_platform.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_shm__shm_reader_new()
+        }
+    }
+
+    pub fn shm_reader_begin(st: &mut SrxShmReaderState) -> u32 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_shm__shm_reader_begin(st)
+        }
+    }
+
+    pub fn shm_reader_step(
+        st: &mut SrxShmReaderState,
+        expected_mapping_bytes: u32,
+        gen_before: u64,
+        gen_after: u64,
+        hdr: SrxShmFrameHeader,
+        payload: &SrxShmPayload64,
+    ) -> u8 {
+        // SAFETY: Shared/exclusive references are non-null, aligned, and valid.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_shm__shm_reader_step(
+                st,
+                expected_mapping_bytes,
+                gen_before,
+                gen_after,
+                hdr,
+                payload,
+            )
+        }
+    }
+
+    pub fn recovery_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_platform_recovery_verify()
+        }
+    }
+
+    pub fn shm_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_platform_shm_verify()
+        }
+    }
+
+    pub fn clipboard_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_platform_clipboard_verify()
+        }
+    }
+
+    pub fn keymap_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_platform_keymap_verify()
         }
     }
 }

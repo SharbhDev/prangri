@@ -1,0 +1,174 @@
+pub use clipboard::CLIP_ERR_BLOCKED_MIME
+pub use clipboard::CLIP_ERR_BRACKETED_PASTE
+pub use clipboard::CLIP_ERR_CONTROL
+pub use clipboard::CLIP_ERR_INVALID_UTF8
+pub use clipboard::CLIP_ERR_MAGIC
+pub use clipboard::CLIP_ERR_OVERSIZED
+pub use clipboard::CLIP_OK
+pub use clipboard::ClipBuf256
+pub use clipboard::ClipTextResult
+pub use clipboard::MAX_CLIPBOARD_IMAGE_BYTES
+pub use clipboard::MAX_CLIP_INLINE_BYTES
+pub use clipboard::MIME_JPEG
+pub use clipboard::MIME_OTHER
+pub use clipboard::MIME_PNG
+pub use clipboard::MIME_WEBP
+pub use clipboard::clip_buf_new
+pub use clipboard::clip_buf_push
+pub use clipboard::clip_quarantine_image_magic
+pub use clipboard::clip_quarantine_text
+pub use keymap::ACT_CONFIRM_SAFETY
+pub use keymap::ACT_DISMISS_OVERLAY
+pub use keymap::ACT_FOCUS_NEXT
+pub use keymap::ACT_FOCUS_PREV
+pub use keymap::ACT_MORPH_WORKSPACE
+pub use keymap::ACT_NONE
+pub use keymap::ACT_OPEN_PALETTE
+pub use keymap::ACT_TOGGLE_RAIL
+pub use keymap::CTX_EDITOR
+pub use keymap::CTX_GLOBAL
+pub use keymap::CTX_SAFETY_MODAL
+pub use keymap::CTX_TERMINAL
+pub use keymap::KEY_BACK_TAB
+pub use keymap::KEY_CHAR_BASE
+pub use keymap::KEY_ENTER
+pub use keymap::KEY_ESCAPE
+pub use keymap::KEY_TAB
+pub use keymap::KeyChordPod
+pub use keymap::KeymapTable32
+pub use keymap::MAX_KEYBINDINGS
+pub use keymap::keymap_bind
+pub use keymap::keymap_new
+pub use keymap::keymap_resolve
+pub use keymap::keymap_with_defaults
+pub use recovery::BACKEND_CPU
+pub use recovery::BACKEND_DX12
+pub use recovery::BACKEND_METAL
+pub use recovery::BACKEND_VULKAN
+pub use recovery::BACKEND_VULKAN_LAVAPIPE
+pub use recovery::BACKEND_WARP
+pub use recovery::GPU_RESET_LIMIT
+pub use recovery::GPU_RESET_WINDOW_MS
+pub use recovery::GpuRecovery16
+pub use recovery::HostCapsPod
+pub use recovery::MAX_RESET_TIMESTAMPS
+pub use recovery::OUTCOME_CONTINUE_HW
+pub use recovery::OUTCOME_CRASH_DIALOG
+pub use recovery::OUTCOME_EXIT_NONZERO
+pub use recovery::OUTCOME_LAUNCH_TUI
+pub use recovery::OUTCOME_SWITCH_SOFTWARE
+pub use recovery::RecoveryStepOut
+pub use recovery::recovery_new
+pub use recovery::recovery_on_device_lost
+pub use shm::MAX_SEQLOCK_RETRIES
+pub use shm::MAX_SHM_INLINE_BYTES
+pub use shm::MAX_VIEWPORT_PAYLOAD_BYTES
+pub use shm::PACKED_VIEWPORT_MAGIC
+pub use shm::PACKED_VIEWPORT_VERSION
+pub use shm::SHM_ERR_CHECKSUM
+pub use shm::SHM_ERR_EXHAUSTED
+pub use shm::SHM_ERR_MAGIC
+pub use shm::SHM_ERR_RETRY
+pub use shm::SHM_ERR_SIZE
+pub use shm::SHM_ERR_VERSION
+pub use shm::SHM_OK
+pub use shm::ShmFrameHeader
+pub use shm::ShmPayload64
+pub use shm::ShmReaderState
+pub use shm::shm_payload_new
+pub use shm::shm_payload_push
+pub use shm::shm_reader_begin
+pub use shm::shm_reader_new
+pub use shm::shm_reader_step
+pub use shm::shm_viewport_fnv1a64
+
+pub fn platform_recovery_verify() -> U32 ! {} {
+    let r = recovery_new(BACKEND_VULKAN)
+    let caps = HostCapsPod { has_display: true, has_tty: true, software_fallback_ok: true, is_windows: false }
+    let s1 = recovery_on_device_lost(&mut r, 1000, caps)
+    let s2 = recovery_on_device_lost(&mut r, 2000, caps)
+    let s3 = recovery_on_device_lost(&mut r, 3000, caps)
+    if s1.outcome != OUTCOME_CONTINUE_HW || s2.outcome != OUTCOME_CONTINUE_HW {
+        return 0
+    }
+    if s3.outcome != OUTCOME_SWITCH_SOFTWARE || s3.active_backend != BACKEND_VULKAN_LAVAPIPE {
+        return 0
+    }
+    if s3.recent_resets != 3 || s3.wal_flushes != 3 {
+        return 0
+    }
+    1
+}
+
+pub fn platform_shm_verify() -> U32 ! {} {
+    let p = shm_payload_new()
+    let _p0 = shm_payload_push(&mut p, 72)
+    let _p1 = shm_payload_push(&mut p, 105)
+    let hash = shm_viewport_fnv1a64(80, 24, &p)
+    let hdr = ShmFrameHeader { magic: PACKED_VIEWPORT_MAGIC, version: PACKED_VIEWPORT_VERSION, generation: 2, cols: 80, rows: 24, payload_len: 2, fnv1a64: hash }
+    let st = shm_reader_new()
+    let _b = shm_reader_begin(&mut st)
+    if shm_reader_step(&mut st, 64, 2, 2, hdr, &p) != SHM_OK || !st.has_good {
+        return 0
+    }
+    let _b2 = shm_reader_begin(&mut st)
+    if shm_reader_step(&mut st, 64, 1, 1, hdr, &p) != SHM_ERR_RETRY {
+        return 0
+    }
+    if shm_reader_step(&mut st, 64, 1, 1, hdr, &p) != SHM_ERR_RETRY {
+        return 0
+    }
+    if shm_reader_step(&mut st, 64, 1, 1, hdr, &p) != SHM_ERR_RETRY {
+        return 0
+    }
+    if shm_reader_step(&mut st, 64, 1, 1, hdr, &p) != SHM_ERR_EXHAUSTED || st.dropped_stale_frames != 1 {
+        return 0
+    }
+    1
+}
+
+pub fn platform_clipboard_verify() -> U32 ! {} {
+    let raw = clip_buf_new()
+    let _c0 = clip_buf_push(&mut raw, 65)
+    let _c1 = clip_buf_push(&mut raw, 13)
+    let _c2 = clip_buf_push(&mut raw, 10)
+    let _c3 = clip_buf_push(&mut raw, 66)
+    let res = clip_quarantine_text(&raw)
+    if res.status != CLIP_OK || res.out.len != 3 || res.out.bytes[1] != 10 {
+        return 0
+    }
+    let bad = clip_buf_new()
+    let _e0 = clip_buf_push(&mut bad, 27)
+    let _e1 = clip_buf_push(&mut bad, 91)
+    let _e2 = clip_buf_push(&mut bad, 50)
+    let _e3 = clip_buf_push(&mut bad, 48)
+    let _e4 = clip_buf_push(&mut bad, 48)
+    let _e5 = clip_buf_push(&mut bad, 126)
+    if clip_quarantine_text(&bad).status != CLIP_ERR_BRACKETED_PASTE {
+        return 0
+    }
+    let png: [U8; 16] = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 0]
+    if clip_quarantine_image_magic(MIME_PNG, png, 16) != CLIP_OK {
+        return 0
+    }
+    if clip_quarantine_image_magic(MIME_OTHER, png, 16) != CLIP_ERR_BLOCKED_MIME {
+        return 0
+    }
+    1
+}
+
+pub fn platform_keymap_verify() -> U32 ! {} {
+    let km = keymap_with_defaults()
+    let ctrl_p = KeyChordPod { key_code: KEY_CHAR_BASE + 112, ctrl: true, alt: false, shift: false, meta: false }
+    if keymap_resolve(&km, CTX_EDITOR, ctrl_p) != ACT_OPEN_PALETTE {
+        return 0
+    }
+    if keymap_resolve(&km, CTX_SAFETY_MODAL, ctrl_p) != ACT_NONE {
+        return 0
+    }
+    let enter = KeyChordPod { key_code: KEY_ENTER, ctrl: false, alt: false, shift: false, meta: false }
+    if keymap_resolve(&km, CTX_SAFETY_MODAL, enter) != ACT_CONFIRM_SAFETY {
+        return 0
+    }
+    1
+}

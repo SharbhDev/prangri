@@ -5,26 +5,33 @@
 #![cfg(feature = "link-wave3")]
 
 use pn_core::{
-    DisplayOp, NormalizedTileGrid, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
+    DisplayOp, GpuBackend, NormalizedTileGrid, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
     RenderBackend, RenderBand, SrxDisplayList, TileSlot, UiTelemetryEvent, UiTelemetrySink,
     WebGpuFallbackReason, WebRenderBackend, oled_shift_px,
 };
 use pn_diff::{PixelDiffConfig, diff_surfaces};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU32_8, SrxSplitRect, core as sn_core, layout as sn_layout,
-    render as sn_render, seam as sn_seam, widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod, SrxShmFrameHeader, SrxSplitRect,
+    core as sn_core, layout as sn_layout, platform as sn_platform, render as sn_render,
+    seam as sn_seam, widgets as sn_widgets,
 };
 use pn_layout::{
     ByteOffset, CharOffset, FlexDirection, HeightIndex, LineRenderPath, OwnerId, SignalGraph,
     Utf16UnitOffset, byte_to_char_offset, byte_to_utf16_offset, char_to_byte_offset, classify_line,
     display_cell_width, split_pane_rects, utf16_to_byte_offset, wrap_line_cells,
 };
+use pn_platform::{
+    ClipboardPayload, GpuRecoveryController, HostCapabilities, KeyAction, KeyChord, KeyContext,
+    KeybindingResolver, MAX_SEQLOCK_RETRIES, PACKED_VIEWPORT_MAGIC, PACKED_VIEWPORT_VERSION,
+    PackedViewportFrameV1, PackedViewportReader, QuarantineError, RecoveryOutcome,
+    SanitizedClipboard, ShmError, quarantine_clipboard, viewport_fnv1a64,
+};
 use pn_render::{
     CachedTile, FramePacer, PacingMode, SoftwareCompositor, VectorTileCache, WebGpuFailoverMachine,
 };
 use pn_sbc::{
-    GLYPH_HEIGHT, GLYPH_WIDTH, PaneId, RiskTier, SbcThemeId, WorkspaceKind, build_theme_palette,
-    theme_swatches,
+    GLYPH_HEIGHT, GLYPH_WIDTH, KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind,
+    build_theme_palette, theme_swatches,
 };
 use pn_seam::{FrameArena, IntentQueue, MAX_INTENT_QUEUE, PaneEpochArena, UiIntent};
 use pn_widgets::{
@@ -1390,4 +1397,368 @@ fn pn_render_dual_run_matches_rust_oracle() {
     assert_eq!(s_c.hits, r_c.hits());
     assert_eq!(s_c.misses, r_c.misses());
     assert_eq!(s_c.evictions, r_c.evictions());
+}
+
+#[test]
+fn pn_platform_dual_run_matches_rust_oracle() {
+    assert_eq!(sn_platform::recovery_verify(), 1);
+    assert_eq!(sn_platform::shm_verify(), 1);
+    assert_eq!(sn_platform::clipboard_verify(), 1);
+    assert_eq!(sn_platform::keymap_verify(), 1);
+
+    // GpuRecoveryController across all 5 CUJ 2 outcomes + 60 s sliding window expiry.
+    let mut sink = NoopTelemetrySink;
+    let scenarios = [
+        (
+            HostCapabilities {
+                has_display: true,
+                has_tty: true,
+                software_fallback_ok: true,
+                is_windows: false,
+            },
+            1u8,
+            3u8,
+            0i32,
+        ),
+        (
+            HostCapabilities {
+                has_display: true,
+                has_tty: true,
+                software_fallback_ok: true,
+                is_windows: true,
+            },
+            1u8,
+            4u8,
+            0i32,
+        ),
+        (
+            HostCapabilities {
+                has_display: false,
+                has_tty: true,
+                software_fallback_ok: false,
+                is_windows: false,
+            },
+            2u8,
+            1u8,
+            0i32,
+        ),
+        (
+            HostCapabilities {
+                has_display: false,
+                has_tty: false,
+                software_fallback_ok: false,
+                is_windows: false,
+            },
+            3u8,
+            1u8,
+            75i32,
+        ),
+        (
+            HostCapabilities {
+                has_display: true,
+                has_tty: false,
+                software_fallback_ok: false,
+                is_windows: false,
+            },
+            4u8,
+            1u8,
+            0i32,
+        ),
+    ];
+    for &(caps, exp_out, exp_backend, exp_exit) in &scenarios {
+        let mut r_rec = GpuRecoveryController::new("sess-1", GpuBackend::Vulkan);
+        let mut s_rec = sn_platform::recovery_new(1);
+        let s_caps = SrxHostCapsPod {
+            has_display: u8::from(caps.has_display),
+            has_tty: u8::from(caps.has_tty),
+            software_fallback_ok: u8::from(caps.software_fallback_ok),
+            is_windows: u8::from(caps.is_windows),
+        };
+        for ts in [1_000u64, 2_000, 3_000] {
+            let r_out = r_rec.on_device_lost(ts, caps, &mut sink);
+            let s_out = sn_platform::recovery_on_device_lost(&mut s_rec, ts, s_caps);
+            let r_code = match r_out {
+                RecoveryOutcome::ContinueHardware => 0u8,
+                RecoveryOutcome::SwitchSoftware(_) => 1u8,
+                RecoveryOutcome::LaunchTui { .. } => 2u8,
+                RecoveryOutcome::ExitNonZeroWithAttachLog { .. } => 3u8,
+                RecoveryOutcome::ShowCrashSafeDialog { .. } => 4u8,
+            };
+            assert_eq!(s_out.outcome, r_code);
+            assert_eq!(s_out.recent_resets as usize, r_rec.recent_reset_count());
+            assert_eq!(s_out.wal_flushes, r_rec.wal_flushes());
+            if ts == 3_000 {
+                assert_eq!(s_out.outcome, exp_out);
+                assert_eq!(s_out.active_backend, exp_backend);
+                assert_eq!(s_out.exit_code, exp_exit);
+            }
+        }
+        // After 60 s window expires, recent reset count resets to 1 (ContinueHardware).
+        let r_exp = r_rec.on_device_lost(100_000, caps, &mut sink);
+        let s_exp = sn_platform::recovery_on_device_lost(&mut s_rec, 100_000, s_caps);
+        assert_eq!(r_exp, RecoveryOutcome::ContinueHardware);
+        assert_eq!(s_exp.outcome, 0);
+        assert_eq!(s_exp.recent_resets, 1);
+    }
+
+    // PackedViewportReader seqlock parity + FNV-1a checksum parity.
+    let bytes = b"hello world";
+    let mut s_payload = sn_platform::shm_payload_new();
+    for &b in bytes {
+        assert!(sn_platform::shm_payload_push(&mut s_payload, b));
+    }
+    let r_hash = viewport_fnv1a64(80, 24, bytes);
+    let s_hash = sn_platform::shm_viewport_fnv1a64(80, 24, &s_payload);
+    assert_eq!(s_hash, r_hash);
+
+    let r_frame = PackedViewportFrameV1 {
+        magic: PACKED_VIEWPORT_MAGIC,
+        version: PACKED_VIEWPORT_VERSION,
+        generation: 2,
+        cols: 80,
+        rows: 24,
+        payload: bytes.to_vec(),
+        fnv1a64: r_hash,
+    };
+    let s_hdr = SrxShmFrameHeader {
+        magic: PACKED_VIEWPORT_MAGIC,
+        version: PACKED_VIEWPORT_VERSION,
+        generation: 2,
+        cols: 80,
+        rows: 24,
+        payload_len: bytes.len() as u32,
+        fnv1a64: s_hash,
+    };
+    let mut r_reader = PackedViewportReader::new();
+    let mut s_reader = sn_platform::shm_reader_new();
+    assert!(
+        r_reader
+            .read_consistent(64, |_| (2, 2, r_frame.clone()))
+            .is_ok()
+    );
+    let _ = sn_platform::shm_reader_begin(&mut s_reader);
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 2, 2, s_hdr, &s_payload),
+        0
+    );
+    assert_eq!(s_reader.has_good, 1);
+    assert_eq!(s_reader.last_fnv1a64, r_hash);
+
+    // 4-retry exhaustion preserves last_good and increments dropped_stale_frames.
+    let r_err = r_reader.read_consistent(64, |_| (1, 1, r_frame.clone()));
+    assert_eq!(
+        r_err,
+        Err(ShmError::SeqlockExhausted {
+            retries: MAX_SEQLOCK_RETRIES
+        })
+    );
+    let _ = sn_platform::shm_reader_begin(&mut s_reader);
+    for attempt in 0..MAX_SEQLOCK_RETRIES {
+        let code = sn_platform::shm_reader_step(&mut s_reader, 64, 1, 1, s_hdr, &s_payload);
+        if attempt + 1 < MAX_SEQLOCK_RETRIES {
+            assert_eq!(code, 4);
+        } else {
+            assert_eq!(code, 6);
+        }
+    }
+    assert_eq!(
+        s_reader.dropped_stale_frames,
+        r_reader.dropped_stale_frames()
+    );
+
+    // Bad magic / version / size / checksum checks.
+    let mut bad_hdr = s_hdr;
+    bad_hdr.magic = 0xDEAD_BEEF;
+    let _ = sn_platform::shm_reader_begin(&mut s_reader);
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 2, 2, bad_hdr, &s_payload),
+        1
+    );
+    let mut bad_ver = s_hdr;
+    bad_ver.version = 99;
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 2, 2, bad_ver, &s_payload),
+        2
+    );
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 4, 2, 2, s_hdr, &s_payload),
+        3
+    );
+    let mut bad_sum = s_hdr;
+    bad_sum.fnv1a64 ^= 1;
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 2, 2, bad_sum, &s_payload),
+        5
+    );
+
+    // Clipboard quarantine parity (CRLF norm, bracketed paste, controls, C1, invalid UTF-8, images).
+    let text_cases: &[(&[u8], u8)] = &[
+        (b"hello\r\nworld\r!", 0),
+        (b"\x1b[200~evil\x1b[201~", 3),
+        (b"esc\x1b[31mred", 4),
+        (b"del\x7fbyte", 4),
+        (b"c1\xc2\x85next", 4),
+        (&[0xFF, 0xFE], 2),
+    ];
+    for &(raw, expected_code) in text_cases {
+        let mut s_buf = sn_platform::clip_buf_new();
+        for &b in raw {
+            assert!(sn_platform::clip_buf_push(&mut s_buf, b));
+        }
+        let s_res = sn_platform::clip_quarantine_text(&s_buf);
+        let r_res = quarantine_clipboard(ClipboardPayload::PlainText(raw.to_vec()));
+        let r_code = match &r_res {
+            Ok(_) => 0u8,
+            Err(QuarantineError::OversizedPayload { .. }) => 1u8,
+            Err(QuarantineError::InvalidUtf8) => 2u8,
+            Err(QuarantineError::BracketedPasteEscape) => 3u8,
+            Err(QuarantineError::ControlInjection) => 4u8,
+            Err(QuarantineError::BlockedMime) => 5u8,
+            Err(QuarantineError::MagicBytesMismatch) => 6u8,
+        };
+        assert_eq!(s_res.status, expected_code);
+        assert_eq!(s_res.status, r_code);
+        if let Ok(SanitizedClipboard::Text(t)) = r_res {
+            assert_eq!(
+                &s_res.out.bytes.data[..s_res.out.len as usize],
+                t.as_bytes()
+            );
+        }
+    }
+
+    let png_hdr = [
+        0x89u8, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n', 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    let jpg_hdr = [0xFFu8, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let webp_hdr = [
+        b'R', b'I', b'F', b'F', 1, 2, 3, 4, b'W', b'E', b'B', b'P', 0, 0, 0, 0,
+    ];
+    assert_eq!(
+        sn_platform::clip_quarantine_image_magic(1, SrxArrU8_16 { data: png_hdr }, 16),
+        0
+    );
+    assert_eq!(
+        sn_platform::clip_quarantine_image_magic(2, SrxArrU8_16 { data: jpg_hdr }, 16),
+        0
+    );
+    assert_eq!(
+        sn_platform::clip_quarantine_image_magic(3, SrxArrU8_16 { data: webp_hdr }, 16),
+        0
+    );
+    assert_eq!(
+        sn_platform::clip_quarantine_image_magic(1, SrxArrU8_16 { data: jpg_hdr }, 16),
+        6
+    );
+    assert_eq!(
+        sn_platform::clip_quarantine_image_magic(0, SrxArrU8_16 { data: png_hdr }, 16),
+        5
+    );
+    assert!(
+        quarantine_clipboard(ClipboardPayload::Image {
+            mime: "image/svg+xml".to_owned(),
+            bytes: png_hdr.to_vec(),
+        })
+        .is_err()
+    );
+
+    // KeybindingResolver parity and SafetyModal isolation.
+    let r_km = KeybindingResolver::with_defaults();
+    let s_km = sn_platform::keymap_with_defaults();
+    let map_act = |a: Option<KeyAction>| -> u8 {
+        match a {
+            None => 0,
+            Some(KeyAction::FocusNext) => 1,
+            Some(KeyAction::FocusPrev) => 2,
+            Some(KeyAction::ToggleRail) => 3,
+            Some(KeyAction::MorphWorkspace) => 4,
+            Some(KeyAction::OpenCommandPalette) => 5,
+            Some(KeyAction::DismissOverlay) => 6,
+            Some(KeyAction::ConfirmSafetyModal) => 7,
+        }
+    };
+    let chords = [
+        (
+            KeyChord::plain(KeyEvent::Tab),
+            SrxKeyChordPod {
+                key_code: 1,
+                ctrl: 0,
+                alt: 0,
+                shift: 0,
+                meta: 0,
+            },
+        ),
+        (
+            KeyChord::plain(KeyEvent::BackTab),
+            SrxKeyChordPod {
+                key_code: 2,
+                ctrl: 0,
+                alt: 0,
+                shift: 0,
+                meta: 0,
+            },
+        ),
+        (
+            KeyChord::plain(KeyEvent::Escape),
+            SrxKeyChordPod {
+                key_code: 3,
+                ctrl: 0,
+                alt: 0,
+                shift: 0,
+                meta: 0,
+            },
+        ),
+        (
+            KeyChord::plain(KeyEvent::Enter),
+            SrxKeyChordPod {
+                key_code: 4,
+                ctrl: 0,
+                alt: 0,
+                shift: 0,
+                meta: 0,
+            },
+        ),
+        (
+            KeyChord::ctrl(KeyEvent::Char('b')),
+            SrxKeyChordPod {
+                key_code: 256 + u32::from(b'b'),
+                ctrl: 1,
+                alt: 0,
+                shift: 0,
+                meta: 0,
+            },
+        ),
+        (
+            KeyChord::ctrl(KeyEvent::Char('m')),
+            SrxKeyChordPod {
+                key_code: 256 + u32::from(b'm'),
+                ctrl: 1,
+                alt: 0,
+                shift: 0,
+                meta: 0,
+            },
+        ),
+        (
+            KeyChord::ctrl(KeyEvent::Char('p')),
+            SrxKeyChordPod {
+                key_code: 256 + u32::from(b'p'),
+                ctrl: 1,
+                alt: 0,
+                shift: 0,
+                meta: 0,
+            },
+        ),
+    ];
+    for &(r_ctx, s_ctx) in &[
+        (KeyContext::Global, 0u8),
+        (KeyContext::Editor, 1u8),
+        (KeyContext::Terminal, 2u8),
+        (KeyContext::SafetyModal, 3u8),
+    ] {
+        for &(r_ch, s_ch) in &chords {
+            assert_eq!(
+                sn_platform::keymap_resolve(&s_km, s_ctx, s_ch),
+                map_act(r_km.resolve(r_ctx, r_ch))
+            );
+        }
+    }
 }

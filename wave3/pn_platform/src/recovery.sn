@@ -1,0 +1,108 @@
+pub struct HostCapsPod {
+    has_display: Bool,
+    has_tty: Bool,
+    software_fallback_ok: Bool,
+    is_windows: Bool,
+}
+
+pub struct RecoveryStepOut {
+    outcome: U8,
+    active_backend: U8,
+    exit_code: I32,
+    recent_resets: U32,
+    wal_flushes: U64,
+}
+
+pub struct GpuRecovery16 {
+    active_backend: U8,
+    wal_flushes: U64,
+    reset_count: U32,
+    timestamps: [U64; 16],
+}
+
+pub const GPU_RESET_LIMIT: U32 = 3
+
+pub const GPU_RESET_WINDOW_MS: U64 = 60000
+
+pub const MAX_RESET_TIMESTAMPS: U32 = 16
+
+pub const BACKEND_METAL: U8 = 0
+
+pub const BACKEND_VULKAN: U8 = 1
+
+pub const BACKEND_DX12: U8 = 2
+
+pub const BACKEND_VULKAN_LAVAPIPE: U8 = 3
+
+pub const BACKEND_WARP: U8 = 4
+
+pub const BACKEND_CPU: U8 = 5
+
+pub const OUTCOME_CONTINUE_HW: U8 = 0
+
+pub const OUTCOME_SWITCH_SOFTWARE: U8 = 1
+
+pub const OUTCOME_LAUNCH_TUI: U8 = 2
+
+pub const OUTCOME_EXIT_NONZERO: U8 = 3
+
+pub const OUTCOME_CRASH_DIALOG: U8 = 4
+
+pub fn recovery_new(initial_backend: U8) -> GpuRecovery16 ! {} {
+    GpuRecovery16 { active_backend: initial_backend, wal_flushes: 0, reset_count: 0, timestamps: [0; 16] }
+}
+
+pub fn recovery_on_device_lost(r: &mut GpuRecovery16, now_ms: U64, caps: HostCapsPod) -> RecoveryStepOut ! {} {
+    r.wal_flushes = r.wal_flushes + 1
+    let cutoff: U64 = if now_ms >= GPU_RESET_WINDOW_MS {
+        now_ms - GPU_RESET_WINDOW_MS
+    } else {
+        0
+    }
+    let write_idx: U32 = 0
+    let read_idx: U32 = 0
+    while read_idx < r.reset_count {
+        let ts = r.timestamps[read_idx]
+        if ts >= cutoff {
+            r.timestamps[write_idx] = ts
+            write_idx = write_idx + 1
+        }
+        read_idx = read_idx + 1
+    }
+    if write_idx >= MAX_RESET_TIMESTAMPS {
+        let shift: U32 = 0
+        while shift + 1 < MAX_RESET_TIMESTAMPS {
+            r.timestamps[shift] = r.timestamps[shift + 1]
+            shift = shift + 1
+        }
+        r.timestamps[MAX_RESET_TIMESTAMPS - 1] = now_ms
+        r.reset_count = MAX_RESET_TIMESTAMPS
+    } else {
+        r.timestamps[write_idx] = now_ms
+        r.reset_count = write_idx + 1
+    }
+    let outcome: U8 = OUTCOME_CONTINUE_HW
+    let exit_code: I32 = 0
+    if r.reset_count >= GPU_RESET_LIMIT {
+        if caps.has_display && caps.software_fallback_ok {
+            if caps.is_windows {
+                r.active_backend = BACKEND_WARP
+            } else {
+                r.active_backend = BACKEND_VULKAN_LAVAPIPE
+            }
+            outcome = OUTCOME_SWITCH_SOFTWARE
+        } else {
+            if !caps.has_display && caps.has_tty {
+                outcome = OUTCOME_LAUNCH_TUI
+            } else {
+                if !caps.has_display && !caps.has_tty {
+                    outcome = OUTCOME_EXIT_NONZERO
+                    exit_code = 75
+                } else {
+                    outcome = OUTCOME_CRASH_DIALOG
+                }
+            }
+        }
+    }
+    RecoveryStepOut { outcome: outcome, active_backend: r.active_backend, exit_code: exit_code, recent_resets: r.reset_count, wal_flushes: r.wal_flushes }
+}

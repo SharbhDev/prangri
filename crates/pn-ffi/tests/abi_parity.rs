@@ -1755,6 +1755,153 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
             ],
         },
     );
+    // wave3/pn_platform
+    m.insert(
+        "srx_arr_u64_16_t",
+        StructLayout {
+            size: size_of::<SrxArrU64_16>(),
+            offsets: &[("data", offset_of!(SrxArrU64_16, data))],
+        },
+    );
+    m.insert(
+        "srx_clipboard__ClipBuf256_t",
+        StructLayout {
+            size: size_of::<SrxClipBuf256>(),
+            offsets: &[
+                ("len", offset_of!(SrxClipBuf256, len)),
+                ("bytes", offset_of!(SrxClipBuf256, bytes)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_clipboard__ClipTextResult_t",
+        StructLayout {
+            size: size_of::<SrxClipTextResult>(),
+            offsets: &[
+                ("status", offset_of!(SrxClipTextResult, status)),
+                ("out", offset_of!(SrxClipTextResult, out)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_keymap__KeyChordPod_t",
+        StructLayout {
+            size: size_of::<SrxKeyChordPod>(),
+            offsets: &[
+                ("key_code", offset_of!(SrxKeyChordPod, key_code)),
+                ("ctrl", offset_of!(SrxKeyChordPod, ctrl)),
+                ("alt", offset_of!(SrxKeyChordPod, alt)),
+                ("shift", offset_of!(SrxKeyChordPod, shift)),
+                ("meta", offset_of!(SrxKeyChordPod, meta)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_keymap__KeymapTable32_t",
+        StructLayout {
+            size: size_of::<SrxKeymapTable32>(),
+            offsets: &[
+                ("count", offset_of!(SrxKeymapTable32, count)),
+                ("contexts", offset_of!(SrxKeymapTable32, contexts)),
+                ("key_codes", offset_of!(SrxKeymapTable32, key_codes)),
+                ("mods", offset_of!(SrxKeymapTable32, mods)),
+                ("actions", offset_of!(SrxKeymapTable32, actions)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_recovery__HostCapsPod_t",
+        StructLayout {
+            size: size_of::<SrxHostCapsPod>(),
+            offsets: &[
+                ("has_display", offset_of!(SrxHostCapsPod, has_display)),
+                ("has_tty", offset_of!(SrxHostCapsPod, has_tty)),
+                (
+                    "software_fallback_ok",
+                    offset_of!(SrxHostCapsPod, software_fallback_ok),
+                ),
+                ("is_windows", offset_of!(SrxHostCapsPod, is_windows)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_recovery__RecoveryStepOut_t",
+        StructLayout {
+            size: size_of::<SrxRecoveryStepOut>(),
+            offsets: &[
+                ("outcome", offset_of!(SrxRecoveryStepOut, outcome)),
+                (
+                    "active_backend",
+                    offset_of!(SrxRecoveryStepOut, active_backend),
+                ),
+                ("exit_code", offset_of!(SrxRecoveryStepOut, exit_code)),
+                (
+                    "recent_resets",
+                    offset_of!(SrxRecoveryStepOut, recent_resets),
+                ),
+                ("wal_flushes", offset_of!(SrxRecoveryStepOut, wal_flushes)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_recovery__GpuRecovery16_t",
+        StructLayout {
+            size: size_of::<SrxGpuRecovery16>(),
+            offsets: &[
+                (
+                    "active_backend",
+                    offset_of!(SrxGpuRecovery16, active_backend),
+                ),
+                ("wal_flushes", offset_of!(SrxGpuRecovery16, wal_flushes)),
+                ("reset_count", offset_of!(SrxGpuRecovery16, reset_count)),
+                ("timestamps", offset_of!(SrxGpuRecovery16, timestamps)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_shm__ShmPayload64_t",
+        StructLayout {
+            size: size_of::<SrxShmPayload64>(),
+            offsets: &[
+                ("len", offset_of!(SrxShmPayload64, len)),
+                ("bytes", offset_of!(SrxShmPayload64, bytes)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_shm__ShmFrameHeader_t",
+        StructLayout {
+            size: size_of::<SrxShmFrameHeader>(),
+            offsets: &[
+                ("magic", offset_of!(SrxShmFrameHeader, magic)),
+                ("version", offset_of!(SrxShmFrameHeader, version)),
+                ("generation", offset_of!(SrxShmFrameHeader, generation)),
+                ("cols", offset_of!(SrxShmFrameHeader, cols)),
+                ("rows", offset_of!(SrxShmFrameHeader, rows)),
+                ("payload_len", offset_of!(SrxShmFrameHeader, payload_len)),
+                ("fnv1a64", offset_of!(SrxShmFrameHeader, fnv1a64)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_shm__ShmReaderState_t",
+        StructLayout {
+            size: size_of::<SrxShmReaderState>(),
+            offsets: &[
+                ("has_good", offset_of!(SrxShmReaderState, has_good)),
+                (
+                    "last_generation",
+                    offset_of!(SrxShmReaderState, last_generation),
+                ),
+                ("last_fnv1a64", offset_of!(SrxShmReaderState, last_fnv1a64)),
+                (
+                    "dropped_stale_frames",
+                    offset_of!(SrxShmReaderState, dropped_stale_frames),
+                ),
+                ("attempt", offset_of!(SrxShmReaderState, attempt)),
+            ],
+        },
+    );
     m
 }
 
@@ -1768,7 +1915,14 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
     let mut size_checks = 0usize;
     let mut offset_checks = 0usize;
 
-    for pkg in ["pn_seam", "pn_core", "pn_widgets", "pn_layout", "pn_render"] {
+    for pkg in [
+        "pn_seam",
+        "pn_core",
+        "pn_widgets",
+        "pn_layout",
+        "pn_render",
+        "pn_platform",
+    ] {
         let header_path = repo_root.join(format!("wave3/{pkg}/abi/{pkg}.h"));
         let src = fs::read_to_string(&header_path)
             .map_err(|e| format!("read {}: {e}", header_path.display()))?;

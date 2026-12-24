@@ -1,5 +1,5 @@
-//! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, and `pn_render`
-//! under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
+//! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, `pn_render`,
+//! and `pn_platform` under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
 
 #![deny(unsafe_code)]
 #![deny(clippy::unwrap_used)]
@@ -9,8 +9,9 @@ use std::time::Instant;
 
 use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU32_8, SrxSplitRect, core as sn_core, layout as sn_layout,
-    render as sn_render, seam as sn_seam, widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod, SrxShmFrameHeader, SrxSplitRect,
+    core as sn_core, layout as sn_layout, platform as sn_platform, render as sn_render,
+    seam as sn_seam, widgets as sn_widgets,
 };
 
 const DEFAULT_ITERS: u32 = 500;
@@ -381,6 +382,81 @@ fn run_render_iter() -> (u64, u64) {
     (ops, mismatches)
 }
 
+fn run_platform_iter() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    if sn_platform::recovery_verify() != 1
+        || sn_platform::shm_verify() != 1
+        || sn_platform::clipboard_verify() != 1
+        || sn_platform::keymap_verify() != 1
+    {
+        mismatches += 1;
+    }
+    ops += 4;
+
+    let mut rec = sn_platform::recovery_new(1);
+    let caps = SrxHostCapsPod {
+        has_display: 1,
+        has_tty: 1,
+        software_fallback_ok: 1,
+        is_windows: 0,
+    };
+    let s1 = sn_platform::recovery_on_device_lost(&mut rec, 1_000, caps);
+    let s2 = sn_platform::recovery_on_device_lost(&mut rec, 2_000, caps);
+    let s3 = sn_platform::recovery_on_device_lost(&mut rec, 3_000, caps);
+    if s1.outcome != 0 || s2.outcome != 0 || s3.outcome != 1 || s3.active_backend != 3 {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let mut payload = sn_platform::shm_payload_new();
+    let _ = sn_platform::shm_payload_push(&mut payload, b'o');
+    let _ = sn_platform::shm_payload_push(&mut payload, b'k');
+    let hash = sn_platform::shm_viewport_fnv1a64(80, 24, &payload);
+    let hdr = SrxShmFrameHeader {
+        magic: 0x5352_5856,
+        version: 1,
+        generation: 2,
+        cols: 80,
+        rows: 24,
+        payload_len: 2,
+        fnv1a64: hash,
+    };
+    let mut reader = sn_platform::shm_reader_new();
+    let _ = sn_platform::shm_reader_begin(&mut reader);
+    if sn_platform::shm_reader_step(&mut reader, 64, 2, 2, hdr, &payload) != 0 {
+        mismatches += 1;
+    }
+    ops += 2;
+
+    let mut clip = sn_platform::clip_buf_new();
+    let _ = sn_platform::clip_buf_push(&mut clip, b'a');
+    let _ = sn_platform::clip_buf_push(&mut clip, b'\r');
+    let _ = sn_platform::clip_buf_push(&mut clip, b'\n');
+    let _ = sn_platform::clip_buf_push(&mut clip, b'b');
+    let res = sn_platform::clip_quarantine_text(&clip);
+    if res.status != 0 || res.out.len != 3 {
+        mismatches += 1;
+    }
+    ops += 1;
+
+    let km = sn_platform::keymap_with_defaults();
+    let ctrl_p = SrxKeyChordPod {
+        key_code: 256 + u32::from(b'p'),
+        ctrl: 1,
+        alt: 0,
+        shift: 0,
+        meta: 0,
+    };
+    if sn_platform::keymap_resolve(&km, 3, ctrl_p) != 0
+        || sn_platform::keymap_resolve(&km, 1, ctrl_p) != 5
+    {
+        mismatches += 1;
+    }
+    ops += 2;
+    (ops, mismatches)
+}
+
 fn main() {
     let backend = match RuntimeBackend::from_env_or(RuntimeBackend::DualVerify) {
         Ok(b) => b,
@@ -403,6 +479,7 @@ fn main() {
     let mut layout_ops = 0u64;
     let mut widget_ops = 0u64;
     let mut render_ops = 0u64;
+    let mut platform_ops = 0u64;
     let mut mismatches = 0u64;
 
     for i in 0..iters {
@@ -412,17 +489,20 @@ fn main() {
         let (lo, lm) = run_layout_iter();
         let (wo, wm) = run_widget_iter();
         let (ro, rm) = run_render_iter();
+        let (po, pm) = run_platform_iter();
         seam_ops = seam_ops.saturating_add(so);
         core_ops = core_ops.saturating_add(co);
         layout_ops = layout_ops.saturating_add(lo);
         widget_ops = widget_ops.saturating_add(wo);
         render_ops = render_ops.saturating_add(ro);
+        platform_ops = platform_ops.saturating_add(po);
         mismatches = mismatches
             .saturating_add(sm)
             .saturating_add(cm)
             .saturating_add(lm)
             .saturating_add(wm)
-            .saturating_add(rm);
+            .saturating_add(rm)
+            .saturating_add(pm);
         let elapsed_us = start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
         samples_us.push(elapsed_us);
     }
@@ -444,6 +524,7 @@ fn main() {
         layout_ops,
         widget_ops,
         render_ops,
+        platform_ops,
         mismatches,
         p99_us,
         budget_us: BUDGET_120HZ_US,

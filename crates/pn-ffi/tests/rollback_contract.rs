@@ -53,6 +53,7 @@ fn rollback_soak_summary_emits_expected_json_fields() {
         layout_ops: 7500,
         widget_ops: 11500,
         render_ops: 5500,
+        platform_ops: 4500,
         mismatches: 0,
         p99_us: 42,
         budget_us: 8_333,
@@ -66,6 +67,7 @@ fn rollback_soak_summary_emits_expected_json_fields() {
     assert!(json.contains("\"layout_ops\":7500"));
     assert!(json.contains("\"widget_ops\":11500"));
     assert!(json.contains("\"render_ops\":5500"));
+    assert!(json.contains("\"platform_ops\":4500"));
     assert!(json.contains("\"mismatches\":0"));
     assert!(json.contains("\"p99_us\":42"));
     assert!(json.contains("\"budget_us\":8333"));

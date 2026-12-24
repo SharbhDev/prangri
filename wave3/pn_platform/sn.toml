@@ -1,0 +1,4 @@
+[package]
+name = "pn_platform"
+version = "0.0.1"
+entry = "src/lib.sn"

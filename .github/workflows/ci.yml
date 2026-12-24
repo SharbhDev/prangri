@@ -200,6 +200,17 @@ jobs:
           diff -u wave3/pn_render/abi/pn_render.h /tmp/w3_render/abi/pn_render.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_render/abi /tmp/w3_render/out/pn_render.c wave3/pn_render/pn_render_harness.c -o /tmp/w3_render/pn_render_parity
           /tmp/w3_render/pn_render_parity
+          "$SN_BIN" fmt --check wave3/pn_platform/src/recovery.sn
+          "$SN_BIN" fmt --check wave3/pn_platform/src/shm.sn
+          "$SN_BIN" fmt --check wave3/pn_platform/src/clipboard.sn
+          "$SN_BIN" fmt --check wave3/pn_platform/src/keymap.sn
+          "$SN_BIN" fmt --check wave3/pn_platform/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_platform/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_platform/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_platform/out --abi-dir /tmp/w3_platform/abi wave3/pn_platform/sn.toml
+          diff -u wave3/pn_platform/abi/pn_platform.h /tmp/w3_platform/abi/pn_platform.h
+          cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_platform/abi /tmp/w3_platform/out/pn_platform.c wave3/pn_platform/pn_platform_harness.c -o /tmp/w3_platform/pn_platform_parity
+          /tmp/w3_platform/pn_platform_parity
           RAW_TOTAL=0
           GZ_TOTAL=0
           for mod in sbc runtime layout seam render web platform widgets text slab; do
@@ -217,7 +228,7 @@ jobs:
             RAW_TOTAL=$((RAW_TOTAL + rb))
             GZ_TOTAL=$((GZ_TOTAL + gb))
           done
-          for pkg in pn_seam pn_core pn_widgets pn_layout pn_render; do
+          for pkg in pn_seam pn_core pn_widgets pn_layout pn_render pn_platform; do
             "$SN_BIN" pkg-emit-wasm --locked --out-dir "/tmp/pn_wasm_gate/w3_${pkg}" "wave3/${pkg}/sn.toml"
             wf="/tmp/pn_wasm_gate/w3_${pkg}/${pkg}.wasm"
             test -f "$wf"
@@ -237,7 +248,7 @@ jobs:
           SRX_SN_BIN="$SN_BIN" cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3 --all-targets -- -D warnings
           SRX_SN_BIN="$SN_BIN" cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3
           SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 500
-          rm -rf /tmp/sbc_probe /tmp/sbc_w2 /tmp/rt_w2 /tmp/layout_w2 /tmp/seam_w2 /tmp/render_w2 /tmp/web_w2 /tmp/platform_w2 /tmp/widgets_w2 /tmp/text_w2 /tmp/slab_w2 /tmp/w3_seam /tmp/w3_core /tmp/w3_widgets /tmp/w3_layout /tmp/w3_render /tmp/pn_wasm_gate
+          rm -rf /tmp/sbc_probe /tmp/sbc_w2 /tmp/rt_w2 /tmp/layout_w2 /tmp/seam_w2 /tmp/render_w2 /tmp/web_w2 /tmp/platform_w2 /tmp/widgets_w2 /tmp/text_w2 /tmp/slab_w2 /tmp/w3_seam /tmp/w3_core /tmp/w3_widgets /tmp/w3_layout /tmp/w3_render /tmp/w3_platform /tmp/pn_wasm_gate
 
   rust-workspace:
     name: rust-${{ matrix.os }}

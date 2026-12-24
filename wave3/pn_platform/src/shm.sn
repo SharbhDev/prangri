@@ -1,0 +1,128 @@
+pub struct ShmPayload64 {
+    len: U32,
+    bytes: [U8; 64],
+}
+
+pub struct ShmFrameHeader {
+    magic: U32,
+    version: U16,
+    generation: U64,
+    cols: U16,
+    rows: U16,
+    payload_len: U32,
+    fnv1a64: U64,
+}
+
+pub struct ShmReaderState {
+    has_good: Bool,
+    last_generation: U64,
+    last_fnv1a64: U64,
+    dropped_stale_frames: U64,
+    attempt: U32,
+}
+
+pub const PACKED_VIEWPORT_MAGIC: U32 = 1397905494
+
+pub const PACKED_VIEWPORT_VERSION: U16 = 1
+
+pub const MAX_SEQLOCK_RETRIES: U32 = 4
+
+pub const MAX_VIEWPORT_PAYLOAD_BYTES: U32 = 4194304
+
+pub const MAX_SHM_INLINE_BYTES: U32 = 64
+
+pub const SHM_OK: U8 = 0
+
+pub const SHM_ERR_MAGIC: U8 = 1
+
+pub const SHM_ERR_VERSION: U8 = 2
+
+pub const SHM_ERR_SIZE: U8 = 3
+
+pub const SHM_ERR_RETRY: U8 = 4
+
+pub const SHM_ERR_CHECKSUM: U8 = 5
+
+pub const SHM_ERR_EXHAUSTED: U8 = 6
+
+const FNV1A_OFFSET_BASIS: U64 = 14695981039346656037
+
+const FNV1A_PRIME: U64 = 1099511628211
+
+fn fnv1a_byte(hash: U64, byte: U8) -> U64 {
+    let b: U64 = byte
+    (hash ^ b) * FNV1A_PRIME
+}
+
+pub fn shm_payload_new() -> ShmPayload64 ! {} {
+    ShmPayload64 { len: 0, bytes: [0; 64] }
+}
+
+pub fn shm_payload_push(p: &mut ShmPayload64, byte: U8) -> Bool ! {} {
+    if p.len >= MAX_SHM_INLINE_BYTES {
+        return false
+    }
+    p.bytes[p.len] = byte
+    p.len = p.len + 1
+    true
+}
+
+pub fn shm_viewport_fnv1a64(cols: U16, rows: U16, payload: &ShmPayload64) -> U64 ! {} {
+    let c0: U8 = cols & 255
+    let c1: U8 = cols >> 8 & 255
+    let r0: U8 = rows & 255
+    let r1: U8 = rows >> 8 & 255
+    let h = FNV1A_OFFSET_BASIS
+    h = fnv1a_byte(h, c0)
+    h = fnv1a_byte(h, c1)
+    h = fnv1a_byte(h, r0)
+    h = fnv1a_byte(h, r1)
+    let limit: U32 = if payload.len > MAX_SHM_INLINE_BYTES {
+        MAX_SHM_INLINE_BYTES
+    } else {
+        payload.len
+    }
+    let i: U32 = 0
+    while i < limit {
+        h = fnv1a_byte(h, payload.bytes[i])
+        i = i + 1
+    }
+    h
+}
+
+pub fn shm_reader_new() -> ShmReaderState ! {} {
+    ShmReaderState { has_good: false, last_generation: 0, last_fnv1a64: 0, dropped_stale_frames: 0, attempt: 0 }
+}
+
+pub fn shm_reader_begin(st: &mut ShmReaderState) -> U32 ! {} {
+    st.attempt = 0
+    0
+}
+
+pub fn shm_reader_step(st: &mut ShmReaderState, expected_mapping_bytes: U32, gen_before: U64, gen_after: U64, hdr: ShmFrameHeader, payload: &ShmPayload64) -> U8 ! {} {
+    if hdr.magic != PACKED_VIEWPORT_MAGIC {
+        return SHM_ERR_MAGIC
+    }
+    if hdr.version != PACKED_VIEWPORT_VERSION {
+        return SHM_ERR_VERSION
+    }
+    if hdr.payload_len > expected_mapping_bytes || hdr.payload_len > MAX_VIEWPORT_PAYLOAD_BYTES || hdr.payload_len != payload.len {
+        return SHM_ERR_SIZE
+    }
+    if gen_before % 2 == 1 || gen_before != gen_after || gen_after != hdr.generation {
+        st.attempt = st.attempt + 1
+        if st.attempt >= MAX_SEQLOCK_RETRIES {
+            st.dropped_stale_frames = st.dropped_stale_frames + 1
+            return SHM_ERR_EXHAUSTED
+        }
+        return SHM_ERR_RETRY
+    }
+    let expected = shm_viewport_fnv1a64(hdr.cols, hdr.rows, payload)
+    if hdr.fnv1a64 != expected {
+        return SHM_ERR_CHECKSUM
+    }
+    st.has_good = true
+    st.last_generation = hdr.generation
+    st.last_fnv1a64 = hdr.fnv1a64
+    SHM_OK
+}
