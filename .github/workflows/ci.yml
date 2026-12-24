@@ -66,13 +66,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/shulni/target
-          key: shulni-${{ runner.os }}-314bb166b7ccda0c841f2da3c9320a77baa86ee5
+          key: shulni-${{ runner.os }}-a360c5ec59c0c89c156273bef35facf8b8a8a4f8
 
       - name: Build srx-sn from SharbhDev/shulni and verify SBC ABI and UBSan parity
         shell: bash
         run: |
           set -euo pipefail
-          SHULNI_SHA="314bb166b7ccda0c841f2da3c9320a77baa86ee5"
+          SHULNI_SHA="a360c5ec59c0c89c156273bef35facf8b8a8a4f8"
           if [ ! -d /tmp/shulni/.git ]; then
             git init /tmp/shulni
             git -C /tmp/shulni remote add origin https://github.com/SharbhDev/shulni.git
@@ -570,13 +570,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/shulni/target
-          key: shulni-${{ runner.os }}-314bb166b7ccda0c841f2da3c9320a77baa86ee5
+          key: shulni-${{ runner.os }}-a360c5ec59c0c89c156273bef35facf8b8a8a4f8
 
       - name: Verify standalone Shulni starter template (C11 UBSan and wasm32)
         shell: bash
         run: |
           set -euo pipefail
-          SHULNI_SHA="314bb166b7ccda0c841f2da3c9320a77baa86ee5"
+          SHULNI_SHA="a360c5ec59c0c89c156273bef35facf8b8a8a4f8"
           if [ ! -d /tmp/shulni/.git ]; then
             git init /tmp/shulni
             git -C /tmp/shulni remote add origin https://github.com/SharbhDev/shulni.git
