@@ -39,9 +39,9 @@ pub fn sbc_unpack_rgb565(pixel: U16) -> Rgb8Pod ! {} {
     let r5_u16: U16 = pixel >> 11 & 31
     let g6_u16: U16 = pixel >> 5 & 63
     let b5_u16: U16 = pixel & 31
-    let r5: U8 = r5_u16
-    let g6: U8 = g6_u16
-    let b5: U8 = b5_u16
+    let r5: U8 = r5_u16 & 255
+    let g6: U8 = g6_u16 & 255
+    let b5: U8 = b5_u16 & 255
     let r: U8 = r5 << 3 | r5 >> 2
     let g: U8 = g6 << 2 | g6 >> 4
     let b: U8 = b5 << 3 | b5 >> 2
@@ -73,7 +73,7 @@ pub fn c8_palette_push(p: &mut C8Palette256, argb: U32) -> PaletteSlotOut ! {} {
         return PaletteSlotOut { slot: 0, status: PAL_ERR_FULL }
     }
     let idx: U32 = p.len
-    let slot: U8 = idx
+    let slot: U8 = idx & 255
     p.entries[idx] = argb
     p.len = idx + 1
     PaletteSlotOut { slot: slot, status: PAL_OK }
@@ -88,7 +88,7 @@ pub fn c8_palette_find_exact(p: &C8Palette256, argb: U32) -> PaletteSlotOut ! {}
     let i: U32 = 0
     while i < limit {
         if p.entries[i] == argb {
-            let slot: U8 = i
+            let slot: U8 = i & 255
             return PaletteSlotOut { slot: slot, status: PAL_OK }
         }
         i = i + 1
@@ -113,9 +113,9 @@ pub fn c8_palette_find_nearest(p: &C8Palette256, argb: U32) -> U8 ! {} {
     let tr_u: U32 = argb >> 16 & 255
     let tg_u: U32 = argb >> 8 & 255
     let tb_u: U32 = argb & 255
-    let tr: I32 = tr_u
-    let tg: I32 = tg_u
-    let tb: I32 = tb_u
+    let tr: I32 = tr_u & 255
+    let tg: I32 = tg_u & 255
+    let tb: I32 = tb_u & 255
     let best_idx: U8 = BG_CANVAS_SLOT
     let best_dist: U32 = 4294967295
     let i: U32 = 0
@@ -124,17 +124,17 @@ pub fn c8_palette_find_nearest(p: &C8Palette256, argb: U32) -> U8 ! {} {
         let er_u: U32 = entry >> 16 & 255
         let eg_u: U32 = entry >> 8 & 255
         let eb_u: U32 = entry & 255
-        let er: I32 = er_u
-        let eg: I32 = eg_u
-        let eb: I32 = eb_u
+        let er: I32 = er_u & 255
+        let eg: I32 = eg_u & 255
+        let eb: I32 = eb_u & 255
         let dr: I32 = tr - er
         let dg: I32 = tg - eg
         let db: I32 = tb - eb
         let dist_i: I32 = dr * dr + dg * dg + db * db
-        let dist: U32 = dist_i
+        let dist: U32 = dist_i & 2147483647
         if dist < best_dist {
             best_dist = dist
-            let slot: U8 = i
+            let slot: U8 = i & 255
             best_idx = slot
         }
         i = i + 1

@@ -60,7 +60,7 @@ pub fn palette_append_label_byte(p: &mut Palette32, item_idx: U32, b: U8) -> Boo
     }
     let slot: U32 = item_idx * MAX_LABEL_BYTES + len
     p.labels[slot] = b
-    p.label_lens[item_idx] = len + 1
+    p.label_lens[item_idx] = len + 1 & 255
     true
 }
 
@@ -102,7 +102,7 @@ pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U
                     let pen: I32 = if ci > 20 {
                         20
                     } else {
-                        ci
+                        ci & 255
                     }
                     score -= pen
                 }

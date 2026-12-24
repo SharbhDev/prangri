@@ -39,7 +39,7 @@ pub fn viewport_push_line(v: &mut VirtualViewport128, height_px: U32) -> Bool ! 
     let next: U32 = if next_u64 > 4294967295 {
         4294967295
     } else {
-        next_u64
+        next_u64 & 4294967295
     }
     v.prefix[idx + 1] = next
     v.line_count = idx + 1
@@ -73,7 +73,7 @@ pub fn viewport_scroll_by(v: &mut VirtualViewport128, delta_px: I32) -> U32 ! {}
             next
         }
     }
-    v.scroll_y_px = clamped
+    v.scroll_y_px = clamped & 4294967295
     v.scroll_y_px
 }
 
@@ -140,7 +140,7 @@ pub fn viewport_visible_range(v: &VirtualViewport128) -> VisibleRange ! {} {
     let end_y: U32 = if end_y_u64 > 4294967295 {
         4294967295
     } else {
-        end_y_u64
+        end_y_u64 & 4294967295
     }
     let end_idx = line_at_y(v, end_y)
     let end = if end_idx < v.line_count {
@@ -156,7 +156,8 @@ pub fn viewport_scrollbar_thumb(v: &VirtualViewport128, bx: I32, by: I32, bw: U3
     if total <= v.viewport_h_px || bw < SCROLLBAR_W_PX || bh == 0 {
         return ThumbRect { visible: false, bar_x: 0, thumb_y: 0, thumb_h: 0 }
     }
-    let bar_x: I32 = bx + bw - SCROLLBAR_W_PX
+    let bw_off: I32 = bw - SCROLLBAR_W_PX & 2147483647
+    let bar_x: I32 = bx + bw_off
     let bh64: U64 = bh
     let vh64: U64 = v.viewport_h_px
     let tot64: U64 = total
@@ -183,6 +184,7 @@ pub fn viewport_scrollbar_thumb(v: &VirtualViewport128, bx: I32, by: I32, bw: U3
     } else {
         0
     }
-    let thumb_y: I32 = by + off64
-    ThumbRect { visible: true, bar_x: bar_x, thumb_y: thumb_y, thumb_h: thumb_h64 }
+    let off32: I32 = off64 & 2147483647
+    let thumb_y: I32 = by + off32
+    ThumbRect { visible: true, bar_x: bar_x, thumb_y: thumb_y, thumb_h: thumb_h64 & 4294967295 }
 }

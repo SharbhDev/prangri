@@ -49,7 +49,7 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
     let main_avail: U32 = if total_gap_u64 >= main_u64 {
         0
     } else {
-        main_u64 - total_gap_u64
+        main_u64 - total_gap_u64 & 4294967295
     }
     let sum_u64: U64 = 0
     for i in 0..n {
@@ -71,7 +71,7 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
             let ma_u64: U64 = main_avail
             let cw_u64: U64 = clamp_weight_permille(weights[i])
             let raw_u64: U64 = ma_u64 * cw_u64 / sum_u64
-            let raw_u32: U32 = raw_u64
+            let raw_u32: U32 = raw_u64 & 4294967295
             if raw_u32 > rem {
                 rem
             } else {
@@ -91,7 +91,7 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
             out.height[i] = container.height
         }
         let step_u32: U32 = span + gap_px
-        let step_i32: I32 = step_u32
+        let step_i32: I32 = step_u32 & 2147483647
         cursor += step_i32
     }
     out

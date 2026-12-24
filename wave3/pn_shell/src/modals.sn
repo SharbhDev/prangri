@@ -46,7 +46,7 @@ pub fn shell_modal_safety_bounds(width: U32, height: U32) -> ModalBoundsPod ! {}
     let w: U32 = if w_scaled < 16 {
         16
     } else {
-        w_scaled
+        w_scaled & 4294967295
     }
     let h_raw: U32 = height / 2
     let h: U32 = if h_raw < 16 {
@@ -64,8 +64,8 @@ pub fn shell_modal_safety_bounds(width: U32, height: U32) -> ModalBoundsPod ! {}
     } else {
         0
     }
-    let x: I32 = dx
-    let y: I32 = dy
+    let x: I32 = dx & 2147483647
+    let y: I32 = dy & 2147483647
     ModalBoundsPod { x: x, y: y, w: w, h: h }
 }
 
@@ -92,8 +92,8 @@ pub fn shell_modal_palette_bounds(width: U32, height: U32) -> ModalBoundsPod ! {
     } else {
         0
     }
-    let x: I32 = dx
-    let y: I32 = dy
+    let x: I32 = dx & 2147483647
+    let y: I32 = dy & 2147483647
     ModalBoundsPod { x: x, y: y, w: w, h: h }
 }
 

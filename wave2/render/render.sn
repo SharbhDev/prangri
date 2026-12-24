@@ -136,9 +136,9 @@ pub fn fnv1a64_step(hash: U64, byte: U8) -> U64 ! {} {
 
 fn abs_diff_u8(a: U32, b: U32) -> U8 ! {} {
     if a >= b {
-        a - b
+        a - b & 255
     } else {
-        b - a
+        b - a & 255
     }
 }
 
@@ -174,7 +174,7 @@ pub fn diff_ratio_ppm(diff_pixels: U64, total_pixels: U64) -> U32 ! {} {
             if diff_pixels > 18446744073709 {
                 1000000
             } else {
-                diff_pixels * 1000000 / total_pixels
+                diff_pixels * 1000000 / total_pixels & 4294967295
             }
         }
     }

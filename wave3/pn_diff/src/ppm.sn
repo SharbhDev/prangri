@@ -57,7 +57,7 @@ fn fnv1a_u32_decimal(hash: U64, val: U32) -> U64 {
     while n > 0 && pos > 0 {
         pos = pos - 1
         let d: U32 = n % 10
-        let ch: U8 = 48 + d
+        let ch: U8 = 48 + d & 255
         digits[pos] = ch
         n = n / 10
     }
@@ -187,7 +187,7 @@ pub fn ppm_parse_header_and_hash(buf: &PpmBuf256, total_bytes: U32) -> PpmHeader
     let w64: U64 = width
     let h64: U64 = height
     let expected64: U64 = w64 * h64 * 3
-    let expected: U32 = expected64
+    let expected: U32 = expected64 & 4294967295
     let actual: U32 = if total_bytes >= pos {
         total_bytes - pos
     } else {
@@ -223,7 +223,7 @@ pub fn ppm_pixel_argb(buf: &PpmBuf256, data_offset: U32, width: U32, x: U32, y: 
     if base64 + 2 >= lim64 {
         return 0
     }
-    let base: U32 = base64
+    let base: U32 = base64 & 4294967295
     let r: U32 = buf.bytes[base]
     let g: U32 = buf.bytes[base + 1]
     let b: U32 = buf.bytes[base + 2]

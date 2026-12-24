@@ -60,7 +60,7 @@ pub fn dirty_grid_mark_span(g: &mut DirtyGrid64, row: U32, col_start: U32, col_c
     let clamped_end_col: U32 = if end_col64 > cols64 {
         g.cols
     } else {
-        end_col64
+        end_col64 & 4294967295
     }
     let x1: U32 = clamped_end_col * SBC_GLYPH_WIDTH
     if x1 > width_px {

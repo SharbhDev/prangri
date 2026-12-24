@@ -107,7 +107,7 @@ pub fn web_camera_stop_all(state: CameraGuardState) -> CameraGuardState ! {} {
     let next_stopped: U32 = if stopped_sum > max_u32 {
         4294967295
     } else {
-        stopped_sum
+        stopped_sum & 4294967295
     }
     CameraGuardState { active_tracks: 0, stopped_tracks: next_stopped, explicit_user_click: state.explicit_user_click, pad0: 0, pad1: 0 }
 }
@@ -123,7 +123,7 @@ pub fn web_camera_request_track(state: CameraGuardState, user_clicked: Bool, per
         let next_active: U32 = if active_sum > max_u32 {
             4294967295
         } else {
-            active_sum
+            active_sum & 4294967295
         }
         let next_state = CameraGuardState { active_tracks: next_active, stopped_tracks: state.stopped_tracks, explicit_user_click: true, pad0: 0, pad1: 0 }
         CameraRequestResult { state: next_state, error_code: WebOk, pad0: 0 }

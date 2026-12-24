@@ -129,7 +129,7 @@ fn slab_epoch_gen_lo(epoch: U64) -> U32 ! {} {
     if raw == 0 {
         1
     } else {
-        raw
+        raw & 4294967295
     }
 }
 
@@ -242,8 +242,8 @@ pub fn slab_arena_alloc_aligned(cur: SlabArenaCursor, byte_len: U32, align_bytes
             let next_cur = SlabArenaCursor { arena_id: cur.arena_id, cap_bytes: cur.cap_bytes, cursor_bytes: cur.cursor_bytes, peak_bytes: cur.peak_bytes, alloc_count: cur.alloc_count, reset_count: cur.reset_count, oom_rejects: cur.oom_rejects + 1, pad0: 0 }
             SlabArenaAllocResult { cursor: next_cur, region: zero_region(cur.arena_id), status: SlabOutOfMemory, pad0: 0 }
         } else {
-            let off32: U32 = aligned_off
-            let end32: U32 = end_u64
+            let off32: U32 = aligned_off & 4294967295
+            let end32: U32 = end_u64 & 4294967295
             let next_peak: U32 = if end32 > cur.peak_bytes {
                 end32
             } else {

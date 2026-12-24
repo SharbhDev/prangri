@@ -23,15 +23,18 @@ pub enum SplitAxis {
 }
 
 fn clamp_i64_to_i32(v: I64) -> I32 ! {} {
-    let min_i32: I64 = -2147483647 - 1
-    let max_i32: I64 = 2147483647
-    if v < min_i32 {
-        min_i32
+    if v <= -2147483647 - 1 {
+        -2147483647 - 1
     } else {
-        if v > max_i32 {
-            max_i32
+        if v >= 2147483647 {
+            2147483647
         } else {
-            v
+            if v < 0 {
+                let mag: I32 = -v & 2147483647
+                return 0 - mag
+            } else {
+                v & 2147483647
+            }
         }
     }
 }
@@ -52,7 +55,7 @@ fn add_sat_u32(a: U32, b: U32) -> U32 ! {} {
     if sum > max_u32 {
         4294967295
     } else {
-        sum
+        sum & 4294967295
     }
 }
 
@@ -137,8 +140,8 @@ pub fn rect_clip_intersect(a: RectPod, b: RectPod) -> RectPod ! {} {
         } else {
             let w_i64: I64 = x1 - x0
             let h_i64: I64 = y1 - y0
-            let w: U32 = w_i64
-            let h: U32 = h_i64
+            let w: U32 = w_i64 & 4294967295
+            let h: U32 = h_i64 & 4294967295
             RectPod { x: clamp_i64_to_i32(x0), y: clamp_i64_to_i32(y0), width: w, height: h }
         }
     }
@@ -179,7 +182,7 @@ pub fn split_rect_2(container: RectPod, axis: U32, first_weight: U32, second_wei
     let avail: U32 = sub_sat_u32(main_span, gap_px)
     let avail_u64: U64 = avail
     let first_span_u64: U64 = avail_u64 * w1 / total_w
-    let first_span: U32 = first_span_u64
+    let first_span: U32 = first_span_u64 & 4294967295
     let second_span: U32 = sub_sat_u32(avail, first_span)
     if is_row {
         let cx: I64 = container.x
@@ -211,7 +214,7 @@ pub fn scroll_clamp_signed(scroll_y: U32, delta_px: I32, max_scroll: U32) -> U32
         if next >= lim {
             max_scroll
         } else {
-            next
+            next & 4294967295
         }
     }
 }
@@ -219,8 +222,8 @@ pub fn scroll_clamp_signed(scroll_y: U32, delta_px: I32, max_scroll: U32) -> U32
 pub fn tv_safe_inset_rect(viewport: RectPod) -> RectPod ! {} {
     let vw: U64 = viewport.width
     let vh: U64 = viewport.height
-    let inset_x: U32 = vw * 5 / 100
-    let inset_y: U32 = vh * 5 / 100
+    let inset_x: U32 = vw * 5 / 100 & 4294967295
+    let inset_y: U32 = vh * 5 / 100 & 4294967295
     let ins = InsetsPod { top: inset_y, right: inset_x, bottom: inset_y, left: inset_x }
     rect_inset(viewport, ins)
 }

@@ -77,11 +77,11 @@ pub fn swatch_sheet_op(index: U32, colors: SwatchColorsPod, low: SafetyCardColor
         let is_inner = index % 2 == 1
         let x_u32: U32 = 8 + i * 62
         if !is_inner {
-            let x: I32 = x_u32
+            let x: I32 = x_u32 & 2147483647
             return SwatchRectOp { x: x, y: 8, w: 56, h: 64, color_argb: colors.border, radius_px: 4, band: SWATCH_BAND_CHROME, valid: true }
         }
         let inner_x_u32: U32 = x_u32 + 2
-        let inner_x: I32 = inner_x_u32
+        let inner_x: I32 = inner_x_u32 & 2147483647
         return SwatchRectOp { x: inner_x, y: 10, w: 52, h: 60, color_argb: pick_core_color(colors, i), radius_px: 2, band: SWATCH_BAND_CHROME, valid: true }
     }
     let k: U32 = index - 12
@@ -90,15 +90,15 @@ pub fn swatch_sheet_op(index: U32, colors: SwatchColorsPod, low: SafetyCardColor
     let card = pick_card(ci, low, med, high, blocked)
     let cx_u32: U32 = 8 + ci * 94
     if part == 0 {
-        let cx0: I32 = cx_u32
+        let cx0: I32 = cx_u32 & 2147483647
         return SwatchRectOp { x: cx0, y: 84, w: 86, h: 68, color_argb: card.border, radius_px: 4, band: SWATCH_BAND_OVERLAY, valid: true }
     }
     if part == 1 {
         let cx1_u32: U32 = cx_u32 + 2
-        let cx1: I32 = cx1_u32
+        let cx1: I32 = cx1_u32 & 2147483647
         return SwatchRectOp { x: cx1, y: 86, w: 82, h: 64, color_argb: card.bg, radius_px: 3, band: SWATCH_BAND_OVERLAY, valid: true }
     }
     let cx2_u32: U32 = cx_u32 + 10
-    let cx2: I32 = cx2_u32
+    let cx2: I32 = cx2_u32 & 2147483647
     SwatchRectOp { x: cx2, y: 108, w: 66, h: 20, color_argb: card.fg, radius_px: 2, band: SWATCH_BAND_OVERLAY, valid: true }
 }

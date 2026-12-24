@@ -76,7 +76,7 @@ pub fn editor_scroll_by(e: &mut CodeEditor128, delta_px: I32) -> U32 ! {} {
             next
         }
     }
-    e.scroll_y_px = clamped
+    e.scroll_y_px = clamped & 4294967295
     e.scroll_y_px
 }
 

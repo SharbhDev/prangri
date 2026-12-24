@@ -64,7 +64,7 @@ fn fnv1a_u32_decimal(hash: U64, val: U32) -> U64 {
     while n > 0 && pos > 0 {
         pos = pos - 1
         let d: U32 = n % 10
-        let ch: U8 = 48 + d
+        let ch: U8 = 48 + d & 255
         digits[pos] = ch
         n = n / 10
     }
@@ -179,24 +179,24 @@ pub fn pixeldiff_finish(acc: &PixelDiffAcc) -> PixelDiffReportPod ! {} {
     let total_pixels: U64 = w64 * h64
     let diff_ratio_ppm: U32 = if total_pixels > 0 {
         let num: U64 = acc.diff_pixels * 1000000
-        num / total_pixels
+        num / total_pixels & 4294967295
     } else {
         0
     }
     let mean_abs_delta_x100: U32 = if total_pixels > 0 {
         let num2: U64 = acc.sum_delta * 100
-        num2 / total_pixels
+        num2 / total_pixels & 4294967295
     } else {
         0
     }
     let has_bbox = acc.diff_pixels > 0
     let bbox_x: I32 = if has_bbox {
-        acc.min_x
+        acc.min_x & 2147483647
     } else {
         0
     }
     let bbox_y: I32 = if has_bbox {
-        acc.min_y
+        acc.min_y & 2147483647
     } else {
         0
     }

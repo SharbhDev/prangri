@@ -62,20 +62,20 @@ pub fn workbench_pane_rect(width: U32, height: U32, workspace: U8, pane: U8) -> 
     if width < 16 || body_h < 16 {
         return invisible_rect()
     }
-    let body_y: I32 = body_y_u
+    let body_y: I32 = body_y_u & 2147483647
     let bh64: U64 = body_h
-    let top_h: U32 = bh64 * 670 / 1000
+    let top_h: U32 = bh64 * 670 / 1000 & 4294967295
     let term_h: U32 = body_h - top_h
-    let top_h_i: I32 = top_h
+    let top_h_i: I32 = top_h & 2147483647
     if workspace == WS_IDE_FULL {
         let w64: U64 = width
-        let rail_w: U32 = w64 * 200 / 1000
+        let rail_w: U32 = w64 * 200 / 1000 & 4294967295
         let main_w: U32 = width - rail_w
         let main_w64: U64 = main_w
-        let ed_w: U32 = main_w64 * 500 / 1000
+        let ed_w: U32 = main_w64 * 500 / 1000 & 4294967295
         let diff_w: U32 = main_w - ed_w
-        let rail_w_i: I32 = rail_w
-        let ed_w_i: I32 = ed_w
+        let rail_w_i: I32 = rail_w & 2147483647
+        let ed_w_i: I32 = ed_w & 2147483647
         if pane == PANE_RAIL {
             return PaneRectPod { x: 0, y: body_y, w: rail_w, h: body_h, visible: true }
         }

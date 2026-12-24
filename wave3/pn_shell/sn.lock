@@ -12,7 +12,7 @@ imports = []
 [[module]]
 name = "modals"
 path = "src/modals.sn"
-sha256 = "445e1038e47a29f3cd8980f08afe80506104efe883daf356e9a3dcb7d111a701"
+sha256 = "4d8dfb0a669f3d1a87ee860df4dc4077907b28e566f618e6709b1343433596da"
 imports = []
 
 [[module]]
@@ -24,11 +24,11 @@ imports = ["gates", "modals", "posture", "workbench"]
 [[module]]
 name = "posture"
 path = "src/posture.sn"
-sha256 = "76e73f60a1719e71bac5da4f7e996c9d191d10b501dd16b4f274b1862dcd75bf"
+sha256 = "308ec053559460755674764841b9544f0f938270d261961229a4882f915d8612"
 imports = []
 
 [[module]]
 name = "workbench"
 path = "src/workbench.sn"
-sha256 = "6414e2113649e74b9a217c7902d8e79036618e3dc05800e42681761e635b9a2d"
+sha256 = "9d4cf8cacb73c5db18fbb0292424851814e35bd7d25904e711cf19369c00480d"
 imports = []

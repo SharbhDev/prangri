@@ -168,7 +168,7 @@ pub fn text_height_uniform_visible_range(line_count: U32, line_height_px: U32, s
             let bottom: U64 = sy + vh
             let end_u64: U64 = (bottom + lh - 1) / lh
             let end: U32 = if end_u64 < lc {
-                end_u64
+                end_u64 & 4294967295
             } else {
                 line_count
             }

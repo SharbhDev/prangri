@@ -36,7 +36,7 @@ pub fn height_index_push(idx: &mut HeightIndex128, height_px: U32) -> Bool ! {} 
     let next: U32 = if next_u64 > 4294967295 {
         4294967295
     } else {
-        next_u64
+        next_u64 & 4294967295
     }
     idx.prefix[cur_i + 1] = next
     idx.line_count = cur_i + 1
@@ -96,7 +96,7 @@ pub fn height_index_visible_range(idx: &HeightIndex128, scroll_y_px: U32, viewpo
     } else {
         sum_u64 - 1
     }
-    let end_y: U32 = end_y_u64
+    let end_y: U32 = end_y_u64 & 4294967295
     let er = height_index_line_at_y(idx, end_y)
     let end: U32 = if er.found {
         let cand: U32 = er.line_idx + 1

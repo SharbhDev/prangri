@@ -94,8 +94,8 @@ pub fn tv_safe_inset(vx: I32, vy: I32, vw: U32, vh: U32) -> TvSafeRect ! {} {
     } else {
         0
     }
-    let ix: I32 = inset_x
-    let iy: I32 = inset_y
+    let ix: I32 = inset_x & 2147483647
+    let iy: I32 = inset_y & 2147483647
     TvSafeRect { x: vx + ix, y: vy + iy, w: safe_w, h: safe_h }
 }
 
@@ -126,7 +126,7 @@ pub fn tv_tile_rect(safe: TvSafeRect, cols: U32, rows: U32, col: U32, row: U32, 
     }
     let cell_w: U32 = safe.w / c
     let cell_h: U32 = safe.h / r
-    let ox: I32 = col * cell_w
-    let oy: I32 = row * cell_h
+    let ox: I32 = col * cell_w & 2147483647
+    let oy: I32 = row * cell_h & 2147483647
     TvSafeRect { x: safe.x + dx + ox, y: safe.y + dy + oy, w: col_span * cell_w, h: row_span * cell_h }
 }

@@ -6,7 +6,7 @@ manifest_sha256 = "5195132991422b4263109434960c9a0aaaca123e0804ae2c65560a4a21ba6
 [[module]]
 name = "pixeldiff"
 path = "src/pixeldiff.sn"
-sha256 = "0b8ac9311f0a90dd411e9e536198b3b91a6a92f26fc2b7f6adaaba41c14b0460"
+sha256 = "dbfb091f952210dcfce41568c61ccf2e4eff82e98f3bd7b3234ba0e21ef0f312"
 imports = []
 
 [[module]]
@@ -18,11 +18,11 @@ imports = ["pixeldiff", "ppm", "swatch"]
 [[module]]
 name = "ppm"
 path = "src/ppm.sn"
-sha256 = "a387b35a26df32d8e4d8031f4a0749fc4c6143367840a3eb50d50592592c9b01"
+sha256 = "5bdd17e69a62af1869f0d76254c83769a42c7f1c6c191056190b87225f9704ff"
 imports = []
 
 [[module]]
 name = "swatch"
 path = "src/swatch.sn"
-sha256 = "4c966784616048bdb107a199f6aea902db9c362a44a13e98ba3812ffbb076fe2"
+sha256 = "e28fa83c3ba504cd344ce86612ba42f27d3826f38933b2cb008a95ede87fa22a"
 imports = []

@@ -6,7 +6,7 @@ manifest_sha256 = "b83eb8ae9ef1025d76215667a4be010021053f4cb92528ff802aae56b4488
 [[module]]
 name = "color"
 path = "src/color.sn"
-sha256 = "30caabecce7b9f3cf6aefebebea9a2231749a92f9d45015ce76faddca868976d"
+sha256 = "a162ea5fa0008b957c2a97e8bf7a74ea30087c803df1816a400cfe2cd2cf730e"
 imports = []
 
 [[module]]
@@ -18,7 +18,7 @@ imports = []
 [[module]]
 name = "grid"
 path = "src/grid.sn"
-sha256 = "b6f3ff60cdf96fbb054305316ff4594ae0c795d47ff22618bae411ad6b02e5fb"
+sha256 = "b54a6fa4e4e46db5343c7968529e19bad267acd161e229e9ca7497a963d895f6"
 imports = []
 
 [[module]]

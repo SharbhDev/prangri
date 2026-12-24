@@ -67,15 +67,18 @@ const TV_OVERSCAN_PERCENT: U32 = 5
 const GLYPH_HEIGHT_PX: U32 = 16
 
 fn clamp_i64_to_i32(v: I64) -> I32 ! {} {
-    let min_i32: I64 = -2147483647 - 1
-    let max_i32: I64 = 2147483647
-    if v < min_i32 {
-        min_i32
+    if v <= -2147483647 - 1 {
+        -2147483647 - 1
     } else {
-        if v > max_i32 {
-            max_i32
+        if v >= 2147483647 {
+            2147483647
         } else {
-            v
+            if v < 0 {
+                let mag: I32 = -v & 2147483647
+                return 0 - mag
+            } else {
+                v & 2147483647
+            }
         }
     }
 }
@@ -105,9 +108,9 @@ pub fn viewport_scroll_by(st: ViewportScrollState, delta_px: I32) -> ViewportScr
         0
     } else {
         if next >= max_s {
-            max_s
+            max_s & 4294967295
         } else {
-            next
+            next & 4294967295
         }
     }
     ViewportScrollState { total_height_px: st.total_height_px, viewport_h_px: st.viewport_h_px, scroll_y_px: clamped, pad0: 0 }
@@ -137,7 +140,7 @@ pub fn viewport_ensure_line_visible(st: ViewportScrollState, line_top_px: U32, l
             }
             let max_u64: U64 = max_s
             let target: U32 = if raw < max_u64 {
-                raw
+                raw & 4294967295
             } else {
                 max_s
             }
@@ -160,7 +163,7 @@ pub fn viewport_scrollbar_thumb(st: ViewportScrollState, bounds_x: I32, bounds_y
         let bh_u64: U64 = bounds_h
         let tot_u64: U64 = st.total_height_px
         let prop_u64: U64 = vh_u64 * bh_u64 / tot_u64
-        let prop: U32 = prop_u64
+        let prop: U32 = prop_u64 & 4294967295
         let floored: U32 = if prop > MIN_THUMB_HEIGHT_PX {
             prop
         } else {
@@ -174,11 +177,12 @@ pub fn viewport_scrollbar_thumb(st: ViewportScrollState, bounds_x: I32, bounds_y
         let travel: U64 = sub_sat_u32(bounds_h, thumb_h)
         let max_s: U64 = viewport_max_scroll(st)
         let sy_u64: U64 = st.scroll_y_px
-        let thumb_off: I64 = if max_s == 0 {
+        let thumb_off_u64: U64 = if max_s == 0 {
             0
         } else {
             sy_u64 * travel / max_s
         }
+        let thumb_off: I64 = thumb_off_u64 & 4294967295
         let thumb_y = clamp_i64_to_i32(by + thumb_off)
         ScrollbarThumbPod { visible: true, pad0: 0, pad1: 0, bar_x: bar_x, thumb_y: thumb_y, thumb_h: thumb_h }
     }
@@ -286,7 +290,7 @@ pub fn fuzzy_step_match(st: FuzzyScoreState, cand_idx: U32, prev_is_sep: Bool) -
     let lead_pen: I32 = if st.has_last_match {
         0
     } else {
-        lead_pen_u32
+        lead_pen_u32 & 255
     }
     let cur_score: I32 = st.score
     let next_score: I32 = cur_score + base + boundary + consec - lead_pen
@@ -304,8 +308,8 @@ pub fn safety_risk_tag_len(tier: U32) -> U32 ! {} {
 pub fn tv_tile_cell_rect(viewport_x: I32, viewport_y: I32, viewport_w: U32, viewport_h: U32, cols: U32, rows: U32, tile_col: U32, tile_row: U32, col_span: U32, row_span: U32, oled_dx: I32, oled_dy: I32) -> TileCellPod ! {} {
     let vw_u64: U64 = viewport_w
     let vh_u64: U64 = viewport_h
-    let inset_x: U32 = vw_u64 * TV_OVERSCAN_PERCENT / 100
-    let inset_y: U32 = vh_u64 * TV_OVERSCAN_PERCENT / 100
+    let inset_x: U32 = vw_u64 * TV_OVERSCAN_PERCENT / 100 & 4294967295
+    let inset_y: U32 = vh_u64 * TV_OVERSCAN_PERCENT / 100 & 4294967295
     let safe_w: U32 = sub_sat_u32(viewport_w, inset_x * 2)
     let safe_h: U32 = sub_sat_u32(viewport_h, inset_y * 2)
     let c: U32 = if cols == 0 {
@@ -341,12 +345,12 @@ pub fn tv_tile_cell_rect(viewport_x: I32, viewport_y: I32, viewport_w: U32, view
     let w: U32 = if w_u64 > 4294967295 {
         4294967295
     } else {
-        w_u64
+        w_u64 & 4294967295
     }
     let h: U32 = if h_u64 > 4294967295 {
         4294967295
     } else {
-        h_u64
+        h_u64 & 4294967295
     }
     TileCellPod { x: x, y: y, width: w, height: h }
 }
