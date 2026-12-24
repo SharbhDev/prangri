@@ -55,6 +55,18 @@ pub struct PlanChecklistWidget {
     viewport: VirtualViewport,
 }
 
+const fn is_bidi_or_invisible(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 impl PlanChecklistWidget {
     /// Creates a checklist widget whose scrollable body sits below a `16 px` header bar.
     #[must_use]
@@ -163,7 +175,7 @@ impl PlanChecklistWidget {
             .collect()
     }
 
-    /// Formats one checklist row with control characters replaced by spaces.
+    /// Formats one checklist row with control characters replaced by spaces and BiDi controls stripped.
     #[must_use]
     pub fn format_row(&self, index: usize) -> Option<String> {
         let item = self.items.get(index)?;
@@ -172,7 +184,15 @@ impl PlanChecklistWidget {
         let clean: String = item
             .summary
             .chars()
-            .map(|ch| if ch.is_control() { ' ' } else { ch })
+            .filter_map(|ch| {
+                if is_bidi_or_invisible(ch) {
+                    None
+                } else if ch.is_control() {
+                    Some(' ')
+                } else {
+                    Some(ch)
+                }
+            })
             .collect();
         Some(format!(
             "{marker} [{check}] {} {} {clean}",
@@ -332,5 +352,30 @@ impl A11yNodeSpec for PlanChecklistWidget {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_row_strips_bidi_and_invisible_controls() {
+        let widget = PlanChecklistWidget::new(
+            1,
+            "Plan",
+            vec![PlanStepItem {
+                id: 1,
+                kind: PlanStepKind::Run,
+                summary: "rm -rf \u{202E}safe\u{2066}\u{200B}\nnext".to_owned(),
+                selected: true,
+                risk: RiskTier::High,
+            }],
+            64,
+        );
+        assert_eq!(
+            widget.format_row(0).as_deref(),
+            Some("> [x] [EXEC] [HIGH] rm -rf safe next")
+        );
     }
 }
