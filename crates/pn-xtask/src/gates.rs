@@ -1,11 +1,126 @@
 //! Validates `.srx/gates.yaml` against `crates/pn-shell/src/gates.rs` and local evidence paths.
 
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::path::Path;
 
 const EXPECTED_LIVE_GATES: usize = 20;
 const EXPECTED_ROADMAP_GATES: usize = 8;
 const VALID_STATUSES: &[&str] = &["planned", "scaffold", "harness_ready", "pass", "blocked"];
+const MAX_GATE_FILE_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_GATE_SCAN_ENTRIES: usize = 16_384;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x1_0000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+}
+
+fn is_real_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "path '{}' must be a regular non-symlink file",
+            path.display()
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path).map_err(|e| e.to_string())?;
+    let fmeta = file.metadata().map_err(|e| e.to_string())?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!("path '{}' is not a regular file", path.display()));
+    }
+    if fmeta.len() > max_bytes {
+        return Err(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        ));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        ));
+    }
+    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8: {e}"))
+}
 
 #[derive(Debug, Default)]
 pub struct GateReport {
@@ -16,8 +131,9 @@ pub struct GateReport {
 }
 
 pub fn check(repo_root: &Path) -> Result<(), String> {
-    let gates_raw = fs::read_to_string(repo_root.join(".srx/gates.yaml"))
-        .map_err(|e| format!("Failed reading .srx/gates.yaml: {e}"))?;
+    let gates_raw =
+        read_regular_utf8_capped(&repo_root.join(".srx/gates.yaml"), MAX_GATE_FILE_BYTES)
+            .map_err(|e| format!("Failed reading .srx/gates.yaml: {e}"))?;
     let report = inspect_gates(&gates_raw, repo_root);
     if report.live_ids.len() != EXPECTED_LIVE_GATES
         || report.roadmap_ids.len() != EXPECTED_ROADMAP_GATES
@@ -42,7 +158,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     }
 
     let shell_gates_path = repo_root.join("crates/pn-shell/src/gates.rs");
-    let shell_gates = fs::read_to_string(&shell_gates_path)
+    let shell_gates = read_regular_utf8_capped(&shell_gates_path, MAX_GATE_FILE_BYTES)
         .map_err(|e| format!("Failed reading crates/pn-shell/src/gates.rs: {e}"))?;
     let mut missing_in_code = Vec::new();
     for id in &report.live_ids {
@@ -83,17 +199,17 @@ const PROHIBITED_ENTITLEMENT_TOKENS: &[&str] = &[
 pub fn check_zero_entitlement_boundary(repo_root: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
     let root_manifest = repo_root.join("Cargo.toml");
-    if root_manifest.is_file()
-        && let Ok(text) = fs::read_to_string(&root_manifest)
+    if is_real_file(&root_manifest)
+        && let Ok(text) = read_regular_utf8_capped(&root_manifest, MAX_GATE_FILE_BYTES)
         && text.contains("sharbh-enterprise")
     {
         errors.push("Prohibited reference to 'sharbh-enterprise' in Cargo.toml.".to_owned());
     }
 
     let crates_dir = repo_root.join("crates");
-    if crates_dir.is_dir() {
+    if is_real_dir(&crates_dir) {
         for manifest in read_crate_manifests(&crates_dir) {
-            if let Ok(text) = fs::read_to_string(&manifest)
+            if let Ok(text) = read_regular_utf8_capped(&manifest, MAX_GATE_FILE_BYTES)
                 && text.contains("sharbh-enterprise")
             {
                 let rel = manifest
@@ -105,7 +221,8 @@ pub fn check_zero_entitlement_boundary(repo_root: &Path) -> Result<(), String> {
                 ));
             }
         }
-        walk_zero_entitlement_rs(repo_root, &crates_dir, 0, &mut errors);
+        let mut visited = 0usize;
+        walk_zero_entitlement_rs(repo_root, &crates_dir, 0, &mut visited, &mut errors);
     }
 
     if !errors.is_empty() {
@@ -119,11 +236,11 @@ fn read_crate_manifests(crates_dir: &Path) -> Vec<std::path::PathBuf> {
     let Ok(entries) = fs::read_dir(crates_dir) else {
         return manifests;
     };
-    for entry in entries.flatten() {
+    for entry in entries.take(MAX_GATE_SCAN_ENTRIES).flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        if is_real_dir(&path) {
             let manifest = path.join("Cargo.toml");
-            if manifest.is_file() {
+            if is_real_file(&manifest) {
                 manifests.push(manifest);
             }
         }
@@ -132,14 +249,27 @@ fn read_crate_manifests(crates_dir: &Path) -> Vec<std::path::PathBuf> {
     manifests
 }
 
-fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: &mut Vec<String>) {
-    if depth > MAX_WALK_DEPTH {
+fn walk_zero_entitlement_rs(
+    repo_root: &Path,
+    dir: &Path,
+    depth: usize,
+    visited: &mut usize,
+    errors: &mut Vec<String>,
+) {
+    if depth > MAX_WALK_DEPTH || *visited >= MAX_GATE_SCAN_ENTRIES {
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
-    let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    let mut paths = Vec::new();
+    for entry in entries.flatten() {
+        if *visited >= MAX_GATE_SCAN_ENTRIES {
+            break;
+        }
+        *visited += 1;
+        paths.push(entry.path());
+    }
     paths.sort();
 
     let self_validator = repo_root.join("crates/pn-xtask/src/gates.rs");
@@ -156,7 +286,7 @@ fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: 
             if path.file_name().and_then(|n| n.to_str()) == Some("target") {
                 continue;
             }
-            walk_zero_entitlement_rs(repo_root, &path, depth + 1, errors);
+            walk_zero_entitlement_rs(repo_root, &path, depth + 1, visited, errors);
             continue;
         }
         if !meta.is_file() || path.extension().and_then(|e| e.to_str()) != Some("rs") {
@@ -171,7 +301,7 @@ fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: 
         if !rel.components().any(|c| c.as_os_str() == "src") {
             continue;
         }
-        let Ok(text) = fs::read_to_string(&path) else {
+        let Ok(text) = read_regular_utf8_capped(&path, MAX_GATE_FILE_BYTES) else {
             continue;
         };
         for token in PROHIBITED_ENTITLEMENT_TOKENS {
@@ -270,6 +400,32 @@ mod zero_entitlement_tests {
             Err(e) => e,
         };
         assert_eq!(err.lines().count(), 3, "unexpected errors:\n{err}");
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn read_regular_utf8_capped_enforces_limit_and_rejects_symlinks()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!(
+            "pn-gates-cap-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        fs::create_dir_all(&dir)?;
+        let f = dir.join("gates.yaml");
+        fs::write(&f, "live_gates: []\n")?;
+        assert!(super::read_regular_utf8_capped(&f, 64).is_ok());
+        assert!(super::read_regular_utf8_capped(&f, 4).is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link = dir.join("link.yaml");
+            symlink(&f, &link)?;
+            assert!(super::read_regular_utf8_capped(&link, 64).is_err());
+        }
 
         let _ = fs::remove_dir_all(&dir);
         Ok(())
