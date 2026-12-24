@@ -1,0 +1,4 @@
+[package]
+name = "hello_sn"
+version = "0.0.1"
+entry = "src/lib.sn"

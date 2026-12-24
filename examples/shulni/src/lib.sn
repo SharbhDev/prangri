@@ -1,0 +1,22 @@
+pub use counter::CounterCard
+pub use counter::counter_in_bounds
+pub use counter::counter_new
+pub use counter::counter_reset
+pub use counter::counter_step
+
+pub fn hello_sn_verify() -> U32 ! {} {
+    let c = counter_new(5, 0, 10)
+    if !counter_in_bounds(&c) || c.value != 5 || c.clamped {
+        return 0
+    }
+    if counter_step(&mut c, 8) != 10 || !c.clamped || c.steps != 1 {
+        return 0
+    }
+    if counter_step(&mut c, -25) != 0 || !c.clamped || c.steps != 2 {
+        return 0
+    }
+    if counter_reset(&mut c, 3) != 3 || c.clamped || c.steps != 0 {
+        return 0
+    }
+    1
+}

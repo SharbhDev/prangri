@@ -1,0 +1,71 @@
+pub struct CounterCard {
+    value: I32,
+    min_val: I32,
+    max_val: I32,
+    steps: U32,
+    clamped: Bool,
+}
+
+pub fn counter_new(initial: I32, min_val: I32, max_val: I32) -> CounterCard ! {} {
+    let lo: I32 = if min_val <= max_val {
+        min_val
+    } else {
+        max_val
+    }
+    let hi: I32 = if min_val <= max_val {
+        max_val
+    } else {
+        min_val
+    }
+    let v: I32 = initial
+    let clamped = false
+    if v < lo {
+        v = lo
+        clamped = true
+    } else {
+        if v > hi {
+            v = hi
+            clamped = true
+        }
+    }
+    CounterCard { value: v, min_val: lo, max_val: hi, steps: 0, clamped: clamped }
+}
+
+pub fn counter_step(c: &mut CounterCard, delta: I32) -> I32 ! {} {
+    let next: I32 = c.value + delta
+    c.clamped = false
+    if next < c.min_val {
+        c.value = c.min_val
+        c.clamped = true
+    } else {
+        if next > c.max_val {
+            c.value = c.max_val
+            c.clamped = true
+        } else {
+            c.value = next
+        }
+    }
+    c.steps = c.steps + 1
+    c.value
+}
+
+pub fn counter_reset(c: &mut CounterCard, value: I32) -> I32 ! {} {
+    c.clamped = false
+    if value < c.min_val {
+        c.value = c.min_val
+        c.clamped = true
+    } else {
+        if value > c.max_val {
+            c.value = c.max_val
+            c.clamped = true
+        } else {
+            c.value = value
+        }
+    }
+    c.steps = 0
+    c.value
+}
+
+pub fn counter_in_bounds(c: &CounterCard) -> Bool ! {} {
+    c.value >= c.min_val && c.value <= c.max_val
+}
