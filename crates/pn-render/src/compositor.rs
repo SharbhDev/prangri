@@ -303,33 +303,39 @@ impl SoftwareCompositor {
     #[allow(clippy::too_many_arguments)]
     fn draw_line(
         &mut self,
-        mut x0: i32,
-        mut y0: i32,
+        x0: i32,
+        y0: i32,
         x1: i32,
         y1: i32,
         argb: u32,
         clip: Rect,
         damage: &[Rect],
     ) {
-        let dx = (x1 - x0).abs();
-        let sx = if x0 < x1 { 1 } else { -1 };
-        let dy = -(y1 - y0).abs();
-        let sy = if y0 < y1 { 1 } else { -1 };
+        let mut cx = i64::from(x0);
+        let mut cy = i64::from(y0);
+        let tx = i64::from(x1);
+        let ty = i64::from(y1);
+        let dx = (tx - cx).abs();
+        let sx = if cx < tx { 1i64 } else { -1i64 };
+        let dy = -(ty - cy).abs();
+        let sy = if cy < ty { 1i64 } else { -1i64 };
         let mut err = dx + dy;
-        let max_steps = (dx.saturating_sub(dy)).saturating_add(1).min(16_384);
+        let max_steps = dx.saturating_sub(dy).saturating_add(1).min(16_384);
         for _ in 0..max_steps {
-            self.write_pixel(x0, y0, argb, clip, damage);
-            if x0 == x1 && y0 == y1 {
+            if let (Ok(px), Ok(py)) = (i32::try_from(cx), i32::try_from(cy)) {
+                self.write_pixel(px, py, argb, clip, damage);
+            }
+            if cx == tx && cy == ty {
                 break;
             }
             let e2 = err.saturating_mul(2);
             if e2 >= dy {
                 err += dy;
-                x0 += sx;
+                cx += sx;
             }
             if e2 <= dx {
                 err += dx;
-                y0 += sy;
+                cy += sy;
             }
         }
     }
@@ -427,7 +433,13 @@ impl SoftwareCompositor {
             }
             for rx in 0..GLYPH_WIDTH {
                 if (bits & (0x80u8 >> rx)) != 0 {
-                    self.write_pixel(ox + rx as i32, oy + ry as i32, fg_argb, clip, damage);
+                    self.write_pixel(
+                        ox.saturating_add(rx as i32),
+                        oy.saturating_add(ry as i32),
+                        fg_argb,
+                        clip,
+                        damage,
+                    );
                 }
             }
         }
@@ -585,36 +597,81 @@ fn intersect_rect(a: Rect, b: Rect) -> Rect {
 }
 
 fn point_in_rounded_rect(x: i32, y: i32, rect: Rect, radius: i32) -> bool {
-    let x1 = rect.x.saturating_add(rect.width as i32) - 1;
-    let y1 = rect.y.saturating_add(rect.height as i32) - 1;
-    let left_c = rect.x + radius;
-    let right_c = x1 - radius;
-    let top_c = rect.y + radius;
-    let bot_c = y1 - radius;
+    let x0 = i64::from(rect.x);
+    let y0 = i64::from(rect.y);
+    let x1 = x0 + i64::from(rect.width) - 1;
+    let y1 = y0 + i64::from(rect.height) - 1;
+    let r = i64::from(radius);
+    let left_c = x0 + r;
+    let right_c = x1 - r;
+    let top_c = y0 + r;
+    let bot_c = y1 - r;
+    let px = i64::from(x);
+    let py = i64::from(y);
 
-    let (cx, cy) = if x < left_c && y < top_c {
+    let (cx, cy) = if px < left_c && py < top_c {
         (left_c, top_c)
-    } else if x > right_c && y < top_c {
+    } else if px > right_c && py < top_c {
         (right_c, top_c)
-    } else if x < left_c && y > bot_c {
+    } else if px < left_c && py > bot_c {
         (left_c, bot_c)
-    } else if x > right_c && y > bot_c {
+    } else if px > right_c && py > bot_c {
         (right_c, bot_c)
     } else {
         return true;
     };
-    let dx = i64::from(x - cx);
-    let dy = i64::from(y - cy);
-    let r = i64::from(radius);
-    dx * dx + dy * dy <= r * r
+    let dx = px - cx;
+    let dy = py - cy;
+    dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy)) <= r.saturating_mul(r)
 }
 
 fn rect_distance_axis(v: i32, start: i32, end_excl: i32) -> i32 {
-    if v < start {
-        start - v
+    let dist = if v < start {
+        i64::from(start) - i64::from(v)
     } else if v >= end_excl {
-        v - end_excl + 1
+        i64::from(v) - i64::from(end_excl) + 1
     } else {
         0
+    };
+    i32::try_from(dist).unwrap_or(i32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn draw_line_and_geometry_helpers_do_not_overflow_on_extreme_i32_coords() {
+        let Ok(mut comp) = SoftwareCompositor::new(32, 32, 0xFF00_0000) else {
+            panic!("compositor init failed");
+        };
+        let mut list = SrxDisplayList::new();
+        assert!(
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::HairlineRule {
+                    x0: i32::MIN,
+                    y0: i32::MIN,
+                    x1: i32::MAX,
+                    y1: i32::MAX,
+                    color_argb: 0xFFFF_FFFF,
+                },
+            )
+            .is_ok()
+        );
+        assert!(
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::FillRect {
+                    rect: Rect::new(i32::MIN + 2, i32::MIN + 2, 100, 100),
+                    color_argb: 0xFFFF_0000,
+                    radius_px: 10,
+                },
+            )
+            .is_ok()
+        );
+        assert!(comp.submit_frame(&list, &[]).is_ok());
+        assert_eq!(rect_distance_axis(i32::MIN, i32::MAX, i32::MAX), i32::MAX);
+        assert_eq!(rect_distance_axis(i32::MAX, i32::MIN, i32::MIN), i32::MAX);
     }
 }
