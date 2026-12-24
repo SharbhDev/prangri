@@ -106,6 +106,15 @@ pub fn quarantine_clipboard(
     }
 }
 
+const fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+const ACTIVE_HTML_BLOCK_TAGS: &[&str] = &["script", "style", "iframe", "object", "svg", "math"];
+
 fn sanitize_text_bytes(raw: &[u8]) -> Result<String, QuarantineError> {
     if raw.len() > MAX_CLIPBOARD_TEXT_BYTES {
         return Err(QuarantineError::OversizedPayload {
@@ -114,7 +123,11 @@ fn sanitize_text_bytes(raw: &[u8]) -> Result<String, QuarantineError> {
         });
     }
     let text = core::str::from_utf8(raw).map_err(|_| QuarantineError::InvalidUtf8)?;
-    if text.contains("\x1b[200~") || text.contains("\x1b[201~") {
+    if text.contains("\x1b[200~")
+        || text.contains("\x1b[201~")
+        || text.contains("\u{009B}200~")
+        || text.contains("\u{009B}201~")
+    {
         return Err(QuarantineError::BracketedPasteEscape);
     }
     let mut out = String::with_capacity(text.len());
@@ -129,11 +142,32 @@ fn sanitize_text_bytes(raw: &[u8]) -> Result<String, QuarantineError> {
                 out.push('\n');
             }
             '\n' | '\t' => out.push(ch),
-            c if c.is_control() => return Err(QuarantineError::ControlInjection),
+            c if c.is_control() || is_bidi_override(c) => {
+                return Err(QuarantineError::ControlInjection);
+            }
             c => out.push(c),
         }
     }
     Ok(out)
+}
+
+fn match_active_open_tag(lower_bytes: &[u8]) -> Option<&'static str> {
+    if lower_bytes.first() != Some(&b'<') {
+        return None;
+    }
+    for &tag in ACTIVE_HTML_BLOCK_TAGS {
+        let tb = tag.as_bytes();
+        if lower_bytes.len() > 1 + tb.len()
+            && &lower_bytes[1..1 + tb.len()] == tb
+            && matches!(
+                lower_bytes[1 + tb.len()],
+                b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r'
+            )
+        {
+            return Some(tag);
+        }
+    }
+    None
 }
 
 fn strip_html_to_text(html: &str) -> String {
@@ -152,12 +186,8 @@ fn strip_html_to_text(html: &str) -> String {
             }
             continue;
         }
-        if lower_bytes[i..].starts_with(b"<script") {
-            i = skip_block_element(&lower, i, "</script>");
-            continue;
-        }
-        if lower_bytes[i..].starts_with(b"<style") {
-            i = skip_block_element(&lower, i, "</style>");
+        if let Some(tag) = match_active_open_tag(&lower_bytes[i..]) {
+            i = skip_block_element(&lower, i, tag);
             continue;
         }
         if bytes[i] == b'<' {
@@ -178,12 +208,21 @@ fn strip_html_to_text(html: &str) -> String {
     out
 }
 
-fn skip_block_element(lower: &str, start: usize, close_tag: &str) -> usize {
-    if let Some(end_off) = lower[start..].find(close_tag) {
-        start + end_off + close_tag.len()
-    } else {
-        lower.len()
+fn skip_block_element(lower: &str, start: usize, tag: &str) -> usize {
+    let needle = format!("</{tag}");
+    let bytes = lower.as_bytes();
+    let mut search = start;
+    while let Some(rel) = lower[search..].find(&needle) {
+        let mut cursor = search + rel + needle.len();
+        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        if cursor < bytes.len() && bytes[cursor] == b'>' {
+            return cursor + 1;
+        }
+        search = cursor;
     }
+    lower.len()
 }
 
 fn decode_basic_entities(text: &str) -> String {
@@ -214,4 +253,38 @@ fn decode_basic_entities(text: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quarantine_blocks_bidi_c1_paste_and_active_html_blocks() {
+        assert_eq!(
+            quarantine_clipboard(ClipboardPayload::PlainText(
+                "safe\u{202E}evil".as_bytes().to_vec()
+            )),
+            Err(QuarantineError::ControlInjection)
+        );
+        assert_eq!(
+            quarantine_clipboard(ClipboardPayload::PlainText(
+                "x\u{009B}200~y".as_bytes().to_vec()
+            )),
+            Err(QuarantineError::BracketedPasteEscape)
+        );
+
+        let html = concat!(
+            "<p>ok</p>",
+            "<script>alert(1)</script >",
+            "<iframe>hidden-frame</iframe>",
+            "<svg><text>hidden-svg</text></svg>",
+            "<math><mi>hidden-math</mi></math>",
+            "<p>end</p>"
+        );
+        assert_eq!(
+            quarantine_clipboard(ClipboardPayload::Html(html.as_bytes().to_vec())),
+            Ok(SanitizedClipboard::Text("okend".to_owned()))
+        );
+    }
 }
