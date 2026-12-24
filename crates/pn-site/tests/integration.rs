@@ -840,8 +840,8 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
 }
 
 #[test]
-fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta()
--> Result<(), Box<dyn Error>> {
+fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result<(), Box<dyn Error>>
+{
     let repo = repo_root();
     let data = pn_site::prangri::ingest::ingest_repo(&repo)?;
     let wave2_count = data.wave2_modules.len();
@@ -899,7 +899,9 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta()
         "style=\"",
     ] {
         assert!(
-            !gh_home.to_ascii_lowercase().contains(&banned.to_ascii_lowercase()),
+            !gh_home
+                .to_ascii_lowercase()
+                .contains(&banned.to_ascii_lowercase()),
             "gh-pages home contains banned token '{banned}'"
         );
     }

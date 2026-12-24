@@ -69,13 +69,12 @@ const README_INV_END: &str = "<!-- srx:sync:end:readme_inventory -->";
 
 pub fn sync(repo_root: &Path) -> Result<(), String> {
     let readme_path = repo_root.join("README.md");
-    let current = fs::read_to_string(&readme_path)
-        .map_err(|e| format!("Failed reading README.md: {e}"))?;
+    let current =
+        fs::read_to_string(&readme_path).map_err(|e| format!("Failed reading README.md: {e}"))?;
     let block = render_readme_inventory_block(repo_root)?;
     let updated = replace_sync_block(&current, README_INV_START, README_INV_END, &block)?;
     if updated != current {
-        fs::write(&readme_path, updated)
-            .map_err(|e| format!("Failed writing README.md: {e}"))?;
+        fs::write(&readme_path, updated).map_err(|e| format!("Failed writing README.md: {e}"))?;
         println!("OK: synced README.md inventory block.");
     } else {
         println!("OK: README.md inventory block already up to date.");
@@ -782,8 +781,8 @@ fn check_readme_inventory_sync(repo_root: &Path, errors: &mut Vec<String>) -> Re
     if !readme_path.is_file() {
         return Ok(());
     }
-    let current = fs::read_to_string(&readme_path)
-        .map_err(|e| format!("Failed reading README.md: {e}"))?;
+    let current =
+        fs::read_to_string(&readme_path).map_err(|e| format!("Failed reading README.md: {e}"))?;
     let expected = render_readme_inventory_block(repo_root)?;
     match replace_sync_block(&current, README_INV_START, README_INV_END, &expected) {
         Ok(synced) if synced == current => {}

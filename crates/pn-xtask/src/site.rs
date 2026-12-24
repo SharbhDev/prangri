@@ -22,7 +22,9 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
             .status()
             .map_err(|e| format!("Failed running pn-site check ({target}): {e}"))?;
         if !status.success() {
-            return Err(format!("pn-site check --target {target} exited with {status}."));
+            return Err(format!(
+                "pn-site check --target {target} exited with {status}."
+            ));
         }
     }
     Ok(())
