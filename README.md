@@ -8,7 +8,7 @@
   <strong>Render <code>.sn</code> UI on desktop, web, TV, and ARM.</strong><br />
   <code>512 MiB</code> ARM boards, mobile, tablet, <code>120 Hz</code> desktops, thin Web (<code>&lt;= 2.0 MiB</code> gzip), and <code>10-foot</code> TV &mdash; zero Electron bloat, zero embedded royalties.<br />
   Pronounced <strong><code>PRAHN-gree</code></strong> (<code>/ˈprɑːŋɡriː/</code>) · <a href="./brand/VOICE.md">Verbal Identity Kit</a>.<br />
-  Built as the <strong>gated Act-2 UI toolkit (<code>pn</code>)</strong> of the Sharbh Trinity under <a href="./adr/0003-shulni-exclusive.md"><strong>ADR-0003</strong></a> and <a href="./adr/0004-shulni-evolution.md"><strong>ADR-0004</strong></a>.
+  Built as the <strong>gated Act-2 UI toolkit (<code>pn</code>)</strong> of the Sharbh Trika under <a href="./adr/0003-shulni-exclusive.md"><strong>ADR-0003</strong></a> and <a href="./adr/0004-shulni-evolution.md"><strong>ADR-0004</strong></a>.
 </p>
 
 <p align="center">
@@ -39,7 +39,7 @@
 
 > **In one line:** Security-hardened `Apache-2.0` UI toolkit in **Shulni (`.sn`)** for every screen — from `512 MiB` ARM boards to mobile, tablet, `120 Hz` desktops, browsers (`<= 2.0 MiB` gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules.
 
-**Prangri (`pn`, pronounced `PRAHN-gree`)** is the gated Act-2 UI toolkit in the **Sharbh Trinity**, paired with [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`) and [**Shulni**](https://shulni.dev/) (`sn` / `.sn`).
+**Prangri (`pn`, pronounced `PRAHN-gree`)** is the gated Act-2 UI toolkit in the **Sharbh Trika**, paired with [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`) and [**Shulni**](https://shulni.dev/) (`sn` / `.sn`).
 
 * **Any-screen footprint & zero royalties (`Apache-2.0`):** Targets `512 MiB` SBCs (`<= 32 MiB` RSS, `Target`), mobile (`>= 44 pt`), tablet, `120 Hz` desktops (`<= 180 MiB` PSS, `Target`), thin Web (`<= 2.0 MiB` gzip, `Target`), and `10-foot` TV (`>= 64 pt`).
 * **Shulni (`.sn`) core + thin native leaves (`ADR-0003` / `ADR-0004`):** `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`, `pn_layout`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`), and the `120 Hz` `pn-ffi` dual-run leaf ship today; OS, GPU, IME, and ARIA leaves stay native.
@@ -237,7 +237,7 @@ cargo xtask site check
 
 | Path | Purpose |
 | :--- | :--- |
-| `brand/assets/` | Official Prangri hero, face card, marks, architecture/budget SVGs, and Trinity banners. |
+| `brand/assets/` | Official Prangri hero, face card, marks, architecture/budget SVGs, and Trika banners. |
 | `brand/social/` | Platform-sized social media kits for X, YouTube, Instagram, Threads, and LinkedIn. |
 | `brand/themes/prangri.toml` | Canonical `prangri-dark` and `prangri-light` OKLCH theme definitions. |
 | `brand/drafts/` | Archived visual drafts and exploration renders for Prangri. |
@@ -287,14 +287,14 @@ cargo xtask site check
 In classical Indian iconography, **Pratyangira** is a fierce guardian that confronts threats directly. **Prangri** (`PRAHN-gree`) applies that discipline to user interfaces: it isolates untrusted external inputs and keeps every rendered surface strictly contained. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for artwork and token rules.
 
 <p align="center">
-  <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity banner showing luminous fair-emerald Shulni rising inward from the left, harmonized Sharbh atop Mount Mandara (Mandar Parvat) with bipedal winged lion-minotaurs at the center apex, and cosmic sapphire-blue Prangri descending inward from the right" width="100%" />
+  <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trika banner showing luminous fair-emerald Shulni rising inward from the left, harmonized Sharbh atop Mount Mandara (Mandar Parvat) with bipedal winged lion-minotaurs at the center apex, and cosmic sapphire-blue Prangri descending inward from the right" width="100%" />
 </p>
 
 <p align="center">
   <img src="./brand/assets/social-preview.png" alt="Prangri (pn) social preview card: Render .sn UI on desktop, web, TV, and ARM. Circular winged sapphire emblem on deep Indranila grid canvas." width="100%" />
 </p>
 
-Explore the full Trinity: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center ADE kernel), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`, systems and UI language), and [**Prangri**](https://prangri.dev/) (`pn`, Shulni-exclusive UI toolkit).
+Explore the full Trika: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center ADE kernel), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`, systems and UI language), and [**Prangri**](https://prangri.dev/) (`pn`, Shulni-exclusive UI toolkit).
 
 ---
 

@@ -213,6 +213,16 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         );
     }
     let llms_txt = fs::read_to_string(out.join("llms.txt"))?;
+    assert!(index_html.contains("Sharbh Trika"));
+    assert!(!index_html.contains("Sharbh Trinity"));
+    let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
+    assert!(brand_html.contains("Sharbh Trika"));
+    assert!(!brand_html.contains("Sharbh Trinity"));
+    let glossary_html = fs::read_to_string(out.join("glossary/index.html"))?;
+    assert!(glossary_html.contains("Sharbh Trika"));
+    assert!(!glossary_html.contains("Sharbh Trinity"));
+    assert!(llms_txt.contains("## Sharbh Trika"));
+    assert!(!llms_txt.contains("Sharbh Trinity"));
     for url in ["https://sharbh.dev/", "https://shulni.dev/"] {
         assert!(index_html.contains(url), "index.html missing {url}");
         assert!(llms_txt.contains(url), "llms.txt missing {url}");

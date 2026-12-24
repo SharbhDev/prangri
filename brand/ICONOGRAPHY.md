@@ -7,7 +7,7 @@
 * **Date:** 2026-12-22
 * **References:** [Verbal Identity Kit](./VOICE.md) | [Visual Design System](./DESIGN.md) | [Tokens Manifest](./tokens.toml) | [Sharbh Iconography](https://github.com/SharbhDev/sharbh/blob/main/brand/ICONOGRAPHY.md)
 
-This specification defines Prangri's vector marks, UI icon rules, Safety Capsule sigils, and classical Trinity artwork rules. Brand mythology stays confined to Section 4 so technical docs stay clear for first-time engineers.
+This specification defines Prangri's vector marks, UI icon rules, Safety Capsule sigils, and classical Trika artwork rules. Brand mythology stays confined to Section 4 so technical docs stay clear for first-time engineers.
 
 ---
 
@@ -17,7 +17,7 @@ This specification defines Prangri's vector marks, UI icon rules, Safety Capsule
 | :--- | :--- | :--- |
 | Primary geometric mark | `brand/assets/mark.svg` | README header, `prangri.dev` navbar, app icon overlay (`Indranila` sapphire wing blades + upright crescent moon). |
 | Monochrome mark | `brand/assets/mono.svg` | High-contrast documentation, CLI banners, single-color print, and dark/light mask templates. |
-| Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg` | Open Graph cards and cross-Trinity showcase strips. |
+| Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg` | Open Graph cards and cross-Trika showcase strips. |
 | Print & sticker vector pack | [Print Vector Pack](./print/README.md) (`mark-dark.svg`, `mark-light.svg`, `sticker-diecut.svg`) | Print-flattened Register A masters for personal laptop stickers and free meetup giveaways. |
 
 Keep crisp vector proportions at `16 px`, `24 px`, `32 px`, and `76 px` render sizes. Never distort aspect ratios or apply drop shadows inside SVG files.
@@ -49,9 +49,9 @@ Never encode security or diff semantics by color alone:
 
 ---
 
-## 4. Classical Trinity Origin and Artwork Rules
+## 4. Classical Trika Origin and Artwork Rules
 
-In classical Indian iconography, **Pratyangira** (*Maha-Pratyangira*) forms the fierce second wing of Sharabheshwara. Within the Sharbh Trinity, **Prangri (`pn`)** represents the Left-Hand Path (*Vamacara / Aghora*): confronting hostile external inputs directly and keeping every rendered surface strictly contained.
+In classical Indian iconography, **Pratyangira** (*Maha-Pratyangira*) forms the fierce second wing of Sharabheshwara. Within the Sharbh Trika, **Prangri (`pn`)** represents the Left-Hand Path (*Vamacara / Aghora*): confronting hostile external inputs directly and keeping every rendered surface strictly contained.
 
 | Rule | Specification |
 | :--- | :--- |

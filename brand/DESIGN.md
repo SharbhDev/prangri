@@ -9,9 +9,9 @@
 
 This document defines the visual grammar, semantic colors, hardware quantization rules, typography, motion limits, and anti-spoofing contracts for **Prangri (`pn`)** across all six screens: Desktop, Web, Mobile, Tablet, TV (`10-foot`), and `512 MiB` SBC.
 
-Brand ownership splits cleanly with the Sharbh Trinity:
+Brand ownership splits cleanly with the Sharbh Trika:
 * **Prangri owns** `brand/tokens.toml` (Prangri wing manifest, Safety Capsule hardware banks, `RGB565`/`C8` quantization contract), `brand/themes/prangri.toml` (`prangri-dark` and `prangri-light` palettes), `brand/DESIGN.md`, and `brand/ICONOGRAPHY.md`.
-* **Sharbh owns** the other nine Trinity theme families in `SharbhDev/sharbh/brand/tokens.toml`. Prangri does not fork all 22 theme definitions here.
+* **Sharbh owns** the other nine Trika theme families in `SharbhDev/sharbh/brand/tokens.toml`. Prangri does not fork all 22 theme definitions here.
 
 ---
 
