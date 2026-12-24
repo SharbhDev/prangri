@@ -30,4 +30,5 @@ milestone = "v0.3.0"
 * Added standalone `probes/web/` (`pn-web-wasm` and `pn-web-bundle-check`) with zero external crates and a `web-wasm-probe` CI job.
 * Measured `pn_web_wasm.wasm` (`wasm32-unknown-unknown --release`): `58,425 B` raw and `24,778 B` gzip (`<= 2,097,152 B`), with zero `wgpu`, `naga`, or font bytes.
 * Verified `SRX-WEB-E01` origin isolation, `GPUDevice.lost` failover with intact session state, UTF-16 IME bounds, monotonic ARIA sequence numbers, virtualized `Cmd+F`, CSP headers, WGSL contract, and camera teardown.
+* Added `wave3/pn_web/` Shulni package (`pn_web.wasm`: `12,284 B` raw / `4,257 B` gzip) with `CameraGuard32`, `DomBridge256`, and `security.sn`, linked and soak-tested in `pn-ffi`.
 * Live cross-browser verification in Chromium, Firefox, and Safari stays open before task closure.
