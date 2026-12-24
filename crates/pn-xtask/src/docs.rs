@@ -15,6 +15,7 @@ const DOC_DIRS: &[&str] = &[
     "research",
     "plan",
     "learn",
+    "examples",
     "scripts",
     "CHANGELOG.d",
 ];

@@ -547,6 +547,65 @@ jobs:
           cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g14-bench -- --frames 300
           cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g13-soak -- --frames 1000
 
+  examples-check:
+    name: examples-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Verify standalone Rust starter template
+        run: |
+          cargo fmt --manifest-path examples/rust/Cargo.toml -- --check
+          cargo clippy --manifest-path examples/rust/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path examples/rust/Cargo.toml
+          cargo run --release --manifest-path examples/rust/Cargo.toml
+
+      - name: Cache Shulni compiler build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/shulni/target
+          key: shulni-${{ runner.os }}-314bb166b7ccda0c841f2da3c9320a77baa86ee5
+
+      - name: Verify standalone Shulni starter template (C11 UBSan and wasm32)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHULNI_SHA="314bb166b7ccda0c841f2da3c9320a77baa86ee5"
+          if [ ! -d /tmp/shulni/.git ]; then
+            git init /tmp/shulni
+            git -C /tmp/shulni remote add origin https://github.com/SharbhDev/shulni.git
+          fi
+          git -C /tmp/shulni fetch --depth 1 origin "$SHULNI_SHA"
+          git -C /tmp/shulni checkout --detach "$SHULNI_SHA"
+          cargo build --manifest-path /tmp/shulni/Cargo.toml
+          SN_BIN="/tmp/shulni/target/debug/srx-sn"
+          "$SN_BIN" fmt --check examples/shulni/src/counter.sn examples/shulni/src/lib.sn
+          "$SN_BIN" pkg-lock --check examples/shulni/sn.toml
+          "$SN_BIN" pkg-check examples/shulni/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/ex_sn/out --abi-dir /tmp/ex_sn/abi examples/shulni/sn.toml
+          diff -u examples/shulni/abi/hello_sn.h /tmp/ex_sn/abi/hello_sn.h
+          cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/ex_sn/abi /tmp/ex_sn/out/hello_sn.c examples/shulni/hello_sn_harness.c -o /tmp/ex_sn/hello_sn_parity
+          /tmp/ex_sn/hello_sn_parity
+          "$SN_BIN" pkg-emit-wasm --locked --out-dir /tmp/ex_sn/wasm examples/shulni/sn.toml
+          wf="/tmp/ex_sn/wasm/hello_sn.wasm"
+          test -f "$wf"
+          magic="$(od -An -tx1 -N8 "$wf" | tr -d ' \n')"
+          test "$magic" = "0061736d01000000"
+          if strings "$wf" | grep -qiE 'wgpu|naga'; then
+            echo "ERROR: forbidden wgpu/naga string in $wf"
+            exit 1
+          fi
+          rb="$(wc -c < "$wf" | tr -d ' ')"
+          gb="$(gzip -9 -c "$wf" | wc -c | tr -d ' ')"
+          echo "hello_sn.wasm: raw=${rb} gz=${gb}"
+          rm -rf /tmp/ex_sn
+
   provenance:
     uses: SharbhDev/.github/.github/workflows/reusable-provenance.yml@60f94c3b86e02cbf44efe76e8b26c6605d9ef1ba # reusable-provenance
     with:

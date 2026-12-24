@@ -274,7 +274,7 @@ fn collect_sbom_packages(repo_root: &Path, version: &str) -> Result<Vec<SbomPack
     if root_cargo.is_file() {
         manifests.push(root_cargo);
     }
-    for dir_name in ["crates", "probes"] {
+    for dir_name in ["crates", "probes", "examples"] {
         let dir = repo_root.join(dir_name);
         if !dir.is_dir() {
             continue;
@@ -377,7 +377,9 @@ pub fn sbom(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let version = read_version(repo_root)?;
     let packages = collect_sbom_packages(repo_root, &version)?;
     if packages.is_empty() {
-        return Err("No Cargo package manifests found under crates/ or probes/.".to_owned());
+        return Err(
+            "No Cargo package manifests found under crates/, probes/, or examples/.".to_owned(),
+        );
     }
     let license_path = repo_root.join("LICENSE");
     let license_sha256 = if license_path.is_file() {
