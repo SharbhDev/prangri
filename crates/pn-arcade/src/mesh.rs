@@ -181,6 +181,10 @@ pub fn build_all_meshes() -> Vec<MeshData> {
     arch.add_box(Vec3::new(-4.4, 2.2, 0.0), Vec3::new(0.45, 2.6, 0.45));
     arch.add_box(Vec3::new(4.4, 2.2, 0.0), Vec3::new(0.45, 2.6, 0.45));
     arch.add_box(Vec3::new(0.0, 4.6, 0.0), Vec3::new(4.85, 0.4, 0.5));
+    for sx in [-1.0f32, 1.0] {
+        arch.add_box(Vec3::new(sx * 3.75, 4.05, 0.0), Vec3::new(0.35, 0.35, 0.52));
+        arch.add_box(Vec3::new(sx * 4.4, 0.25, 0.0), Vec3::new(0.62, 0.25, 0.62));
+    }
     let mut rail = MeshData::empty(MeshId::GuideRail);
     rail.add_box(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.06, 0.08, 22.0));
     let mut torus = MeshData::empty(MeshId::DoubleTorus);
@@ -188,6 +192,8 @@ pub fn build_all_meshes() -> Vec<MeshData> {
     add_torus(&mut torus, (0.44, 0.09), (14, 6), 1.57);
     let mut shield = MeshData::empty(MeshId::ShieldWall);
     shield.add_box(Vec3::new(0.0, 0.7, 0.0), Vec3::new(1.05, 0.9, 0.08));
+    shield.add_box(Vec3::new(0.0, 1.62, 0.0), Vec3::new(1.12, 0.09, 0.14));
+    shield.add_box(Vec3::new(0.0, 0.08, 0.0), Vec3::new(1.12, 0.09, 0.14));
     let mut floor = MeshData::empty(MeshId::FloorGrid);
     floor.add_box(Vec3::new(0.0, -0.1, 0.0), Vec3::new(4.4, 0.1, 24.0));
     vec![

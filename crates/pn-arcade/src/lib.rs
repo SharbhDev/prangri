@@ -237,6 +237,8 @@ mod tests {
     fn meshes_are_non_empty_and_indices_in_bounds() {
         let meshes = build_all_meshes();
         assert_eq!(meshes.len(), 8);
+        assert!(meshes[0].vertex_count() >= 168);
+        assert!(meshes[5].vertex_count() >= 72);
         for m in meshes {
             let vc = m.vertex_count() as u16;
             assert!(vc > 0);
@@ -560,5 +562,15 @@ mod tests {
         b.player_lane = 1;
         out.clear();
         assert!(b.emit_draw_commands(&mut out, 16.0 / 9.0) > 0);
+        b.reduced_motion = false;
+        b.shield_flash[1] = 0.8;
+        b.payloads[1].mutated = true;
+        out.clear();
+        let fx_draws = b.emit_draw_commands(&mut out, 16.0 / 9.0);
+        b.reduced_motion = true;
+        b.shield_flash[1] = 0.0;
+        b.payloads[1].mutated = false;
+        out.clear();
+        assert!(fx_draws > b.emit_draw_commands(&mut out, 16.0 / 9.0));
     }
 }

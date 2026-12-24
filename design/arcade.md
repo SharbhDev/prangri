@@ -20,14 +20,15 @@ The arcade targets two outcomes:
 
 JavaScript and WebAssembly ship only on `prangri.dev/play/{capsule,tile,contrast,seam,text,input}/` when `--arcade-dir` is active. The `/play/` hub and every other route on `prangri.dev` stay permanently at `0 B` JS and `0 B` WASM with `script-src 'none'`. Together with `srx-arcade` and `sn-arcade`, the Sharbh Trinity ships 18 games total.
 
-M3 to M9 add these visual and gameplay upgrades:
+M3 to M14 add these visual and gameplay upgrades:
 
-* Dual-light Cook-Torrance GGX shading, a dynamic gate point light, energy-vein shimmer, horizon depth glow, and ACES tone mapping.
-* HiDPI Retina viewport resize, dual-voice harmonic WebAudio, and optional DualSense `dual-rumble` haptics.
-* Live `streak`, `grade`, and `rule` HUD fields, tactile action buttons, and a `CVD-Safe` toggle.
-* Per-title `TitleSpec` tuning, Wave-4 multi-hit Boss encounters (`3` HP with halo ring), precision gate-timing bonuses, and Overdrive streak atmosphere.
-* Procedural lane chevrons, vault ceiling light bars, contact ambient occlusion, and a visual gate precision band.
-* 3D boss armor pips, 3D target lock-on halos, intercept laser beams, touch-swipe lane input, and reactive stage bezels.
+* Dual-light Cook-Torrance GGX shading, a dynamic gate point light, iridescent specular highlights, clearcoat sheen, and ACES tone mapping.
+* HiDPI Retina viewport resize, dual-voice harmonic WebAudio, perfect-hit chimes, and optional DualSense `dual-rumble` haptics.
+* Live `streak`, `mult`, `grade`, and `rule` HUD fields, tactile action buttons, a `CVD-Safe` toggle, and a 6-game switcher.
+* Per-title `TitleSpec` tuning, Wave-4 multi-hit Boss encounters (`3` HP with halo, armor pips, and crimson spire), and Overdrive conduits.
+* Wet-obsidian floor reflections, horizon plasma glow, dual-ring shockwaves, contact ambient occlusion, and a visual gate precision band.
+* Sculpted vault arches, framed shield emitters, diegetic 3D integrity and focus gauges, mutation alert rings, and ambient corridor motes.
+* 3D target lock-on halos, lane sightlines, intercept beams, touch-swipe input, pure-CSS tactical callouts, and reactive stage bezels.
 
 ### Key Terms
 

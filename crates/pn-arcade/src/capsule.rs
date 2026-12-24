@@ -1220,6 +1220,39 @@ impl CapsuleGame {
                 );
             }
         }
+        let hp_f = (self.hp.clamp(0, 100) as f32) / 100.0;
+        let foc_f = (self.focus.clamp(0, 100) as f32) / 100.0;
+        let hp_col = if danger {
+            [0.98, 0.24, 0.20, 1.0]
+        } else if hp_f > 0.6 {
+            [0.29, 0.87, 0.50, 1.0]
+        } else {
+            [0.98, 0.75, 0.14, 1.0]
+        };
+        let foc_col = if self.focus_timer > 0.0 {
+            [0.22, 0.74, 0.97, 1.0]
+        } else if self.focus >= 50 {
+            [1.0, 0.88, 0.25, 1.0]
+        } else {
+            [0.28, 0.48, 0.68, 1.0]
+        };
+        for (gx, frac, gcol, em) in [
+            (-3.72f32, hp_f, hp_col, if danger { 0.88 } else { 0.52 }),
+            (
+                3.72f32,
+                foc_f,
+                foc_col,
+                if self.focus >= 50 { 0.82 } else { 0.42 },
+            ),
+        ] {
+            let h = (frac * 1.9).max(0.08);
+            draw(
+                MeshId::HexPrism,
+                Mat4::translation(gx, 0.15 + h * 0.5, -5.5).combine(Mat4::scale(0.14, h, 0.14)),
+                gcol,
+                [0.85, 0.2, em, self.flash_timer * 3.0],
+            );
+        }
         let lock_idx = self
             .payloads
             .iter()
@@ -1312,6 +1345,17 @@ impl CapsuleGame {
                     );
                 }
             }
+            if flash > 0.08 && !self.reduced_motion {
+                let rs = 0.85 + (1.0 - flash) * 1.15;
+                draw(
+                    MeshId::DoubleTorus,
+                    Mat4::translation(lx, 0.85, INTERCEPT_Z + z_off)
+                        .combine(Mat4::rotate_x(1.57))
+                        .combine(Mat4::scale(rs, rs, rs * 0.35)),
+                    col,
+                    [0.9, 0.15, flash * 0.9, flash],
+                );
+            }
         }
         if self.recoil > 0.12 && !self.reduced_motion {
             let blen = ((INTERCEPT_Z - self.last_hit_z).abs() / 44.0).max(0.03);
@@ -1402,6 +1446,16 @@ impl CapsuleGame {
                     [0.9, 0.12, if in_perf { 0.92 } else { 0.55 }, 0.0],
                 );
             }
+            if p.mutated && p.boss_hp == 0 {
+                draw(
+                    MeshId::DoubleTorus,
+                    pos.combine(Mat4::rotate_y(-self.time_s * 5.2))
+                        .combine(Mat4::rotate_x(self.time_s * 3.6))
+                        .combine(Mat4::scale(1.12, 1.12, 1.12)),
+                    [0.98, 0.35, 0.22, 1.0],
+                    [0.9, 0.16, 0.85, self.flash_timer * 4.0],
+                );
+            }
             if p.boss_hp > 0 {
                 draw(
                     MeshId::DoubleTorus,
@@ -1439,6 +1493,30 @@ impl CapsuleGame {
                 s.color,
                 [0.8, 0.2, 0.5, 0.0],
             );
+        }
+        if !self.reduced_motion {
+            let m_col = if danger {
+                [0.98, 0.30, 0.24, 1.0]
+            } else if overdrive {
+                [1.0, 0.86, 0.28, 1.0]
+            } else {
+                [0.22, 0.74, 0.97, 1.0]
+            };
+            for m in 0..6u32 {
+                let mf = m as f32;
+                let mx =
+                    if m % 2 == 0 { -3.15 } else { 3.15 } + (self.time_s * 1.4 + mf).sin() * 0.35;
+                let my = 1.45 + (self.time_s * 1.9 + mf * 1.3).cos() * 0.65;
+                let mz = -4.0 - ((mf * 4.8 + self.time_s * (2.2 + mf * 0.25)) % 28.0);
+                draw(
+                    MeshId::Shard,
+                    Mat4::translation(mx, my, mz)
+                        .combine(Mat4::rotate_y(self.time_s * 2.5 + mf))
+                        .combine(Mat4::scale(0.38, 0.38, 0.38)),
+                    m_col,
+                    [0.85, 0.2, 0.65, 0.0],
+                );
+            }
         }
         draws
     }
