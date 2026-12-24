@@ -1940,6 +1940,7 @@ fn render_pitch_walkthrough_section(
 <a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r4/SHA256SUMS\" rel=\"noopener noreferrer\">SHA256SUMS</a> &middot; \
 <a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r4/SHA256SUMS.sig\" rel=\"noopener noreferrer\">SHA256SUMS.sig</a></p>\n\
 <p class=\"pitch-links\">Verify without trust: <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a> &middot; <a href=\"https://sharbh.dev/docs/guides/diligence/\" rel=\"noopener noreferrer\">90-Second Diligence</a></p>\n\
+<p class=\"pitch-links\">Run offline in 10 seconds: <code>srx scan --path .</code> &middot; <code>srx wrap --dry-run -- claude</code> &middot; <code>srx demo</code></p>\n\
 </div>\n\
 </section>\n",
         html_escape(cta_href),

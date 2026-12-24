@@ -228,6 +228,16 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
             "index.html missing Sharbh funnel link {url}"
         );
     }
+    for cmd in [
+        "srx scan --path .",
+        "srx wrap --dry-run -- claude",
+        "srx demo",
+    ] {
+        assert!(
+            index_html.contains(cmd),
+            "index.html missing Sharbh wedge command {cmd}"
+        );
+    }
     let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
     assert!(brand_html.contains("gallery-card--full"));
     assert!(brand_html.contains("Emblems &amp; Marks"));
