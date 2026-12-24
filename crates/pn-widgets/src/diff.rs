@@ -66,10 +66,49 @@ impl DiffHunkRisk {
     }
 }
 
+fn contains_unsafe_keyword(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let needle = "unsafe";
+    let mut offset = 0usize;
+    while let Some(rel) = text[offset..].find(needle) {
+        let start = offset + rel;
+        let end = start + needle.len();
+        let prev_ok =
+            start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
+        let next_ok = bytes
+            .get(end)
+            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'{');
+        if prev_ok && next_ok {
+            return true;
+        }
+        offset = end;
+    }
+    false
+}
+
 /// Classifies a diff hunk into `High`, `Normal`, or `Boilerplate` for risk-first review.
 #[must_use]
 pub fn classify_hunk_risk(path: &str, text: &str) -> DiffHunkRisk {
-    let lower = path.to_ascii_lowercase();
+    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    let high_path = lower.ends_with(".cedar")
+        || lower.contains("security")
+        || lower.contains("policy")
+        || lower.contains("auth")
+        || lower.contains("crypto")
+        || lower.contains("sandbox")
+        || lower.contains(".github/workflows/")
+        || lower.ends_with("cargo.toml")
+        || lower.ends_with("deny.toml")
+        || lower.ends_with("containerfile")
+        || lower.ends_with("dockerfile");
+    let high_text = contains_unsafe_keyword(text)
+        || text.contains("BypassSandbox")
+        || text.contains("0.0.0.0")
+        || text.contains("permit(")
+        || text.contains("forbid(");
+    if high_path || high_text {
+        return DiffHunkRisk::High;
+    }
     let is_boilerplate = lower.ends_with("cargo.lock")
         || lower.ends_with("package-lock.json")
         || lower.ends_with("pnpm-lock.yaml")
@@ -82,27 +121,7 @@ pub fn classify_hunk_risk(path: &str, text: &str) -> DiffHunkRisk {
         || lower.contains("/dist/")
         || lower.starts_with("dist/");
     if is_boilerplate {
-        return DiffHunkRisk::Boilerplate;
-    }
-    let high_path = lower.ends_with(".cedar")
-        || lower.contains("security")
-        || lower.contains("policy")
-        || lower.contains("auth")
-        || lower.contains("crypto")
-        || lower.contains("sandbox")
-        || lower.contains(".github/workflows/")
-        || lower.ends_with("cargo.toml")
-        || lower.ends_with("deny.toml")
-        || lower.ends_with("containerfile")
-        || lower.ends_with("dockerfile");
-    let high_text = text.contains("unsafe ")
-        || text.contains("unsafe{")
-        || text.contains("BypassSandbox")
-        || text.contains("0.0.0.0")
-        || text.contains("permit(")
-        || text.contains("forbid(");
-    if high_path || high_text {
-        DiffHunkRisk::High
+        DiffHunkRisk::Boilerplate
     } else {
         DiffHunkRisk::Normal
     }
@@ -433,5 +452,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn high_risk_paths_and_content_cannot_hide_under_boilerplate_dirs() {
+        assert_eq!(
+            classify_hunk_risk("generated/exploit.rs", "+unsafe\t{ ptr::read(p) }"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("src/dist/bypass.rs", "+BypassSandbox"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("dist/override.cedar", "+permit(principal);"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk(r".github\workflows\release.yml", "+run: echo hi"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("src/lib.rs", "+unsafe\n{ foo(); }"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("src/lib.rs", "+let is_unsafe_mode = false;"),
+            DiffHunkRisk::Normal
+        );
+        assert_eq!(
+            classify_hunk_risk("generated/table.rs", "+const X: u32 = 1;"),
+            DiffHunkRisk::Boilerplate
+        );
     }
 }
