@@ -57,7 +57,19 @@ cargo xtask abi check
 cargo xtask sbom --check --out /tmp/prangri-sbom.spdx.json
 ```
 
-## 4. `Target` vs. `Measured` Boundary
+## 4. Standalone Starter Templates
+
+Run the standalone pure-Rust and Shulni starter templates in `examples/rust/` and `examples/shulni/`:
+
+```bash
+cargo test --manifest-path examples/rust/Cargo.toml
+cargo run --release --manifest-path examples/rust/Cargo.toml -- --theme dark --cvd-safe --out /tmp/starter.ppm
+"$SN_BIN" pkg-lock --check examples/shulni/sn.toml
+"$SN_BIN" pkg-check examples/shulni/sn.toml
+"$SN_BIN" pkg-emit-wasm --locked --out-dir /tmp/ex_sn/wasm examples/shulni/sn.toml
+```
+
+## 5. `Target` vs. `Measured` Boundary
 
 Keep every performance claim labeled `Target` or `Measured (<hardware>, <command>)` (`P-04`).
 External package publication on crates.io and standalone Shulni registries awaits Shulni `G8` self-hosting and `v0.4.0`-`v1.0.0`.

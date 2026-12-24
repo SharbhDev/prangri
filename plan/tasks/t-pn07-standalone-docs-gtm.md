@@ -29,4 +29,5 @@ milestone = "v0.4.0"
 
 * Added `learn/quickstart.md` covering the ten-crate pure-Rust oracle, standalone probe harnesses (`probes/sbc`, `probes/web`, `probes/graduation`), Wave 2/3 ABI parity, and SBOM verification.
 * Aligned `learn/README.md` and `learn/manager.md` to `Apache-2.0` licensing.
-* External starter templates and Phase 3 GTM benchmark posts stay gated on Shulni `G8` self-hosting and live device measurements.
+* Added standalone starter templates `examples/rust/` (`pn-example-rust`, bit-exact `320x180` PPM roundtrip across `4` themes x `cvd_safe`) and `examples/shulni/` (`hello_sn`, strict C11 UBSan parity, `1,162 B` raw / `666 B` gzip `wasm32`), wired into `pn-xtask` docs/SBOM checks (`21` packages) and the `examples-check` CI job.
+* External package publication and Phase 3 GTM benchmark posts stay gated on Shulni `G8` self-hosting and live device measurements.
