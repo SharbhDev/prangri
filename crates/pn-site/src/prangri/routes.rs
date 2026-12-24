@@ -1853,7 +1853,8 @@ fn render_pitch_walkthrough_section(
 
 fn render_investors_page(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver) -> String {
     use crate::core::nx::{
-        NxCompare, NxCompareRow, NxGauge, NxTone, render_compare, render_gauges,
+        NxCompare, NxCompareRow, NxFlow, NxFlowNode, NxGauge, NxTone, render_compare, render_flow,
+        render_gauges,
     };
 
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
@@ -1942,6 +1943,40 @@ fn render_investors_page(data: &SiteData, proofs: &ProofBundle, resolver: &UrlRe
             aria_label: "Zero Cargo edges into Sharbh Track A",
         },
     ]);
+    let ui_flow = render_flow(&NxFlow {
+        id: "pn-inv-flow",
+        aria_label: "Prangri deterministic UI rendering pipeline",
+        nodes: &[
+            NxFlowNode {
+                id: "pn-if-1",
+                eyebrow: "01 Model",
+                title: "ViewModel (.sn)",
+                sub: "StranglerSeam",
+                tone: NxTone::Info,
+            },
+            NxFlowNode {
+                id: "pn-if-2",
+                eyebrow: "02 Audit",
+                title: "44-State CVD",
+                sub: "APCA & WCAG",
+                tone: NxTone::Ok,
+            },
+            NxFlowNode {
+                id: "pn-if-3",
+                eyebrow: "03 Raster",
+                title: "Display List",
+                sub: "Zero Electron",
+                tone: NxTone::Accent,
+            },
+            NxFlowNode {
+                id: "pn-if-4",
+                eyebrow: "04 Target",
+                title: "512 MiB SBC",
+                sub: "120 Hz Leaf",
+                tone: NxTone::Warn,
+            },
+        ],
+    });
     format!(
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Investors</p>\n\
 <div class=\"alert alert-note\"><span class=\"alert-head\"><strong>Informational Thesis Only:</strong></span> \
@@ -1968,7 +2003,7 @@ Entity formation targets Pilot #1 LOI. Qualified legal counsel must review publi
 {walkthrough}\
 <section class=\"nx-section\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">EMBEDDED &amp; UI ECONOMICS</div><h2>Electron GUI vs. Prangri SBC Target</h2></div></div>\n\
-{compare}\n{gauges}\n\
+{ui_flow}\n{compare}\n{gauges}\n\
 </section>\n\
 <section>\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">90/10 GOVERNANCE</div><h2>Trinity Priority Split &amp; Cross-Site Briefs</h2></div></div>\n\
