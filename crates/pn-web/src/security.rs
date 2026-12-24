@@ -84,26 +84,102 @@ pub const fn document_headers() -> [(&'static str, &'static str); 4] {
     ]
 }
 
+fn is_invisible_or_bidi(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'
+            | '\u{1160}'
+            | '\u{17B4}'
+            | '\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn is_valid_port(port: &str) -> bool {
+    !port.is_empty()
+        && port.len() <= 5
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && port.parse::<u16>().is_ok_and(|p| p >= 1)
+}
+
+fn is_valid_hostname(host: &str) -> bool {
+    !host.is_empty()
+        && !host.starts_with('.')
+        && !host.ends_with('.')
+        && !host.starts_with('-')
+        && !host.ends_with('-')
+        && !host.contains("..")
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+}
+
 fn is_valid_relay_origin(origin: &str) -> bool {
     if origin.is_empty()
-        || origin
-            .bytes()
-            .any(|b| b.is_ascii_whitespace() || b == b';' || b == b'*' || b == b'\r' || b == b'\n')
+        || !origin.bytes().all(|b| (0x21..=0x7E).contains(&b))
+        || origin.bytes().any(|b| {
+            matches!(
+                b,
+                b';' | b'*' | b',' | b'\'' | b'"' | b'\\' | b'@' | b'?' | b'#'
+            )
+        })
     {
         return false;
     }
-    let allowed_scheme = origin.starts_with("https://")
-        || origin.starts_with("wss://")
-        || origin.starts_with("http://127.0.0.1")
-        || origin.starts_with("ws://127.0.0.1");
-    if !allowed_scheme {
+    let Some((scheme, authority)) = origin.split_once("://") else {
+        return false;
+    };
+    if authority.is_empty() || authority.contains('/') {
         return false;
     }
-    // Reject trailing path/query delimiters in origin entries.
-    if let Some((_, rest)) = origin.split_once("://") {
-        !rest.is_empty() && !rest.contains('/') && !rest.contains('?') && !rest.contains('#')
+    let (host, port_opt) = if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ipv6, tail)) = after_open.split_once(']') else {
+            return false;
+        };
+        if ipv6.is_empty()
+            || !ipv6.contains(':')
+            || !ipv6
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.')
+        {
+            return false;
+        }
+        let port_opt = if tail.is_empty() {
+            None
+        } else if let Some(port) = tail.strip_prefix(':') {
+            Some(port)
+        } else {
+            return false;
+        };
+        (ipv6, port_opt)
+    } else if let Some((h, p)) = authority.split_once(':') {
+        if p.contains(':') {
+            return false;
+        }
+        (h, Some(p))
     } else {
-        false
+        (authority, None)
+    };
+    if let Some(port) = port_opt
+        && !is_valid_port(port)
+    {
+        return false;
+    }
+    match scheme {
+        "https" | "wss" => authority.starts_with('[') || is_valid_hostname(host),
+        "http" | "ws" => host == "127.0.0.1",
+        _ => false,
     }
 }
 
@@ -166,9 +242,12 @@ pub fn validate_relay_dial(
 ) -> Result<(), WebErrorCode> {
     if airgap_local
         || url.is_empty()
-        || url
-            .bytes()
-            .any(|b| b.is_ascii_whitespace() || b == b';' || b == b'*' || b == b'\r' || b == b'\n')
+        || url.chars().any(|c| {
+            c.is_control()
+                || c.is_whitespace()
+                || is_invisible_or_bidi(c)
+                || matches!(c, ';' | '*' | '\\' | '\'' | '"')
+        })
     {
         return Err(WebErrorCode::RelayConnectBlocked);
     }
@@ -335,6 +414,52 @@ mod dtn_hud_tests {
         assert_eq!(
             render_dtn_spool_hud_html(false, true, Some("L2CAP"), 5, 2, 3, 1),
             "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
+        );
+    }
+
+    #[test]
+    fn relay_origin_and_dial_reject_loopback_prefix_userinfo_backslash_and_csp_injection() {
+        assert!(worker_csp(&["http://127.0.0.1", "ws://127.0.0.1:8080"]).is_ok());
+        assert!(worker_csp(&["https://[::1]:8443", "wss://relay.sharbh.dev:443"]).is_ok());
+        for bad in [
+            "http://127.0.0.1.evil.com",
+            "ws://127.0.0.1.nip.io:8080",
+            "http://127.0.0.1@evil.com",
+            "https://relay.sharbh.dev@evil.com",
+            "https://relay.sharbh.dev\\evil.com",
+            "https://relay.sharbh.dev,evil.com",
+            "https://relay.sharbh.dev'unsafe-inline'",
+            "https://:443",
+            "https://relay.sharbh.dev:",
+            "https://relay.sharbh.dev:0",
+            "https://relay.sharbh.dev:99999",
+            "https://relay.sharbh.dev:abc",
+            "https://[::1",
+            "https://relay.sharbh.dev\0",
+        ] {
+            assert_eq!(
+                worker_csp(&[bad]),
+                Err(WebErrorCode::RelayConnectBlocked),
+                "expected bad origin rejected: {bad}"
+            );
+            assert_eq!(
+                validate_relay_dial(bad, &[bad], false),
+                Err(WebErrorCode::RelayConnectBlocked),
+                "expected bad dial rejected: {bad}"
+            );
+        }
+        let allow = ["https://relay.sharbh.dev"];
+        assert_eq!(
+            validate_relay_dial("https://relay.sharbh.dev/\\evil.com", &allow, false),
+            Err(WebErrorCode::RelayConnectBlocked)
+        );
+        assert_eq!(
+            validate_relay_dial("https://relay.sharbh.dev/r/ok\u{202E}", &allow, false),
+            Err(WebErrorCode::RelayConnectBlocked)
+        );
+        assert_eq!(
+            validate_relay_dial("https://relay.sharbh.dev/r/ok\0", &allow, false),
+            Err(WebErrorCode::RelayConnectBlocked)
         );
     }
 }
