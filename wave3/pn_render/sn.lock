@@ -1,0 +1,28 @@
+schema_version = 1
+package_name = "pn_render"
+package_version = "0.0.1"
+manifest_sha256 = "d0d0ca16bf31dbd6acf6c71e545c1b8b7fed2d46aaaa41a6700cb43499ac75fe"
+
+[[module]]
+name = "cache"
+path = "src/cache.sn"
+sha256 = "2d2d19304822626a0d0302ff837ffe1e216217cbb08c0d43ce61b9d8d867cdd9"
+imports = []
+
+[[module]]
+name = "failover"
+path = "src/failover.sn"
+sha256 = "2f62613a832440292928bd5b8ef13b06a9fb79f1b441e324d3e60d90b3a5e42f"
+imports = []
+
+[[module]]
+name = "pacer"
+path = "src/pacer.sn"
+sha256 = "df9d73f86d4c07414fc80ede018d6fbc4490e9318c22133f29e2487a5144cf3c"
+imports = []
+
+[[module]]
+name = "pn_render"
+path = "src/lib.sn"
+sha256 = "fca4b61ab85178422c201d6b5667ff8d88f08f9fb7a879e5b77257908cb8159f"
+imports = ["cache", "failover", "pacer"]

@@ -1680,6 +1680,81 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
             ],
         },
     );
+    // wave3/pn_render
+    m.insert(
+        "srx_pacer__DeadlineResult_t",
+        StructLayout {
+            size: size_of::<SrxDeadlineResult>(),
+            offsets: &[
+                ("has_deadline", offset_of!(SrxDeadlineResult, has_deadline)),
+                ("deadline_us", offset_of!(SrxDeadlineResult, deadline_us)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_pacer__FramePacerState_t",
+        StructLayout {
+            size: size_of::<SrxFramePacerState>(),
+            offsets: &[
+                ("mode", offset_of!(SrxFramePacerState, mode)),
+                (
+                    "has_last_present",
+                    offset_of!(SrxFramePacerState, has_last_present),
+                ),
+                (
+                    "last_present_us",
+                    offset_of!(SrxFramePacerState, last_present_us),
+                ),
+            ],
+        },
+    );
+    m.insert(
+        "srx_failover__WebGpuFailoverState_t",
+        StructLayout {
+            size: size_of::<SrxWebGpuFailoverState>(),
+            offsets: &[
+                ("backend", offset_of!(SrxWebGpuFailoverState, backend)),
+                ("losses", offset_of!(SrxWebGpuFailoverState, losses)),
+                (
+                    "atlas_rebuilds",
+                    offset_of!(SrxWebGpuFailoverState, atlas_rebuilds),
+                ),
+                (
+                    "fallback_reason",
+                    offset_of!(SrxWebGpuFailoverState, fallback_reason),
+                ),
+                (
+                    "has_failover_ms",
+                    offset_of!(SrxWebGpuFailoverState, has_failover_ms),
+                ),
+                (
+                    "last_failover_ms",
+                    offset_of!(SrxWebGpuFailoverState, last_failover_ms),
+                ),
+                (
+                    "session_intact",
+                    offset_of!(SrxWebGpuFailoverState, session_intact),
+                ),
+            ],
+        },
+    );
+    m.insert(
+        "srx_cache__TileCache32_t",
+        StructLayout {
+            size: size_of::<SrxTileCache32>(),
+            offsets: &[
+                ("max_tiles", offset_of!(SrxTileCache32, max_tiles)),
+                ("max_bytes", offset_of!(SrxTileCache32, max_bytes)),
+                ("count", offset_of!(SrxTileCache32, count)),
+                ("used_bytes", offset_of!(SrxTileCache32, used_bytes)),
+                ("hits", offset_of!(SrxTileCache32, hits)),
+                ("misses", offset_of!(SrxTileCache32, misses)),
+                ("evictions", offset_of!(SrxTileCache32, evictions)),
+                ("hashes", offset_of!(SrxTileCache32, hashes)),
+                ("sizes", offset_of!(SrxTileCache32, sizes)),
+            ],
+        },
+    );
     m
 }
 
@@ -1693,7 +1768,7 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
     let mut size_checks = 0usize;
     let mut offset_checks = 0usize;
 
-    for pkg in ["pn_seam", "pn_core", "pn_widgets", "pn_layout"] {
+    for pkg in ["pn_seam", "pn_core", "pn_widgets", "pn_layout", "pn_render"] {
         let header_path = repo_root.join(format!("wave3/{pkg}/abi/{pkg}.h"));
         let src = fs::read_to_string(&header_path)
             .map_err(|e| format!("read {}: {e}", header_path.display()))?;

@@ -11,7 +11,7 @@ use std::process::Command;
 const WAVE2_MODULES: &[&str] = &[
     "sbc", "runtime", "layout", "seam", "render", "web", "platform", "widgets", "text", "slab",
 ];
-const WAVE3_PACKAGES: &[&str] = &["pn_seam", "pn_core", "pn_widgets", "pn_layout"];
+const WAVE3_PACKAGES: &[&str] = &["pn_seam", "pn_core", "pn_widgets", "pn_layout", "pn_render"];
 
 fn main() {
     if let Err(err) = run() {

@@ -1,0 +1,86 @@
+pub struct DeadlineResult {
+    has_deadline: Bool,
+    deadline_us: U64,
+}
+
+pub struct FramePacerState {
+    mode: U8,
+    has_last_present: Bool,
+    last_present_us: U64,
+}
+
+pub const MODE_INTERACTIVE_120HZ: U8 = 0
+
+pub const MODE_STREAM_15HZ: U8 = 1
+
+pub const MODE_TV_WALLBOARD_2HZ: U8 = 2
+
+pub const MODE_DORMANT_0HZ: U8 = 3
+
+pub const INTERVAL_120HZ_US: U64 = 8333
+
+pub const INTERVAL_15HZ_US: U64 = 66667
+
+pub const INTERVAL_2HZ_US: U64 = 500000
+
+const U64_MAX: U64 = 18446744073709551615
+
+pub fn pacer_new(mode: U8) -> FramePacerState ! {} {
+    FramePacerState { mode: mode, has_last_present: false, last_present_us: 0 }
+}
+
+pub fn pacer_set_mode(p: &mut FramePacerState, mode: U8) -> U8 ! {} {
+    p.mode = mode
+    p.mode
+}
+
+pub fn pacer_interval_us(mode: U8) -> U64 ! {} {
+    if mode == MODE_INTERACTIVE_120HZ {
+        INTERVAL_120HZ_US
+    } else {
+        if mode == MODE_STREAM_15HZ {
+            INTERVAL_15HZ_US
+        } else {
+            if mode == MODE_TV_WALLBOARD_2HZ {
+                INTERVAL_2HZ_US
+            } else {
+                0
+            }
+        }
+    }
+}
+
+pub fn pacer_next_deadline_us(p: &FramePacerState, now_us: U64, dirty: Bool) -> DeadlineResult ! {} {
+    if !dirty {
+        return DeadlineResult { has_deadline: false, deadline_us: 0 }
+    }
+    let interval = pacer_interval_us(p.mode)
+    if interval == 0 {
+        return DeadlineResult { has_deadline: false, deadline_us: 0 }
+    }
+    if !p.has_last_present {
+        return DeadlineResult { has_deadline: true, deadline_us: now_us }
+    }
+    let earliest: U64 = if p.last_present_us > U64_MAX - interval {
+        U64_MAX
+    } else {
+        p.last_present_us + interval
+    }
+    let dl: U64 = if now_us >= earliest {
+        now_us
+    } else {
+        earliest
+    }
+    DeadlineResult { has_deadline: true, deadline_us: dl }
+}
+
+pub fn pacer_record_present(p: &mut FramePacerState, now_us: U64) -> U64 ! {} {
+    p.has_last_present = true
+    p.last_present_us = now_us
+    p.last_present_us
+}
+
+pub fn pacer_idle_timers(p: &FramePacerState) -> U32 ! {} {
+    let _m = p.mode
+    0
+}

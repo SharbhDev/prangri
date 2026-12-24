@@ -27,5 +27,5 @@ milestone = "v0.2.0"
 
 ## Progress
 
-* Landed multi-module `wave3/pn_core` (`G12`, `INV-GUI-08`, `VER-SURF-50`) and `wave3/pn_layout` (`VER-SURF-36` UTF-8/UTF-16 offsets, complex classification, cell wrap, `O(log N)` `HeightIndex`, and `G12` multi-pane integer splits).
-* Verified bit-exact dual-run parity (`pn_core_dual_run_matches_rust_oracle`, `pn_layout_dual_run_matches_rust_oracle`) and 4-package `pn-wave3-soak` (`SRX_GUI_BACKEND` rollback switch, `500` iterations, `8,000` `layout_ops`, `0` mismatches, `p99_us=337 < 8,333`). Duplicate Rust retirement stays deferred until soak sign-off.
+* Landed multi-module `wave3/pn_core` (`G12`, `INV-GUI-08`, `VER-SURF-50`), `wave3/pn_layout` (`VER-SURF-36` UTF-8/UTF-16 offsets, complex classification, cell wrap, `O(log N)` `HeightIndex`, and `G12` multi-pane integer splits), and `wave3/pn_render` (`FramePacerState`, `WebGpuFailoverState`, and `TileCache32` LRU cache; `5/10` runtime crates hosted).
+* Verified bit-exact dual-run parity (`pn_core_dual_run_matches_rust_oracle`, `pn_layout_dual_run_matches_rust_oracle`, `pn_render_dual_run_matches_rust_oracle`) and 5-package `pn-wave3-soak` (`SRX_GUI_BACKEND` rollback switch, `500` iterations, `8,000` `layout_ops`, `6,500` `render_ops`, `0` mismatches, `p99_us=16 < 8,333`). Duplicate Rust retirement stays deferred until soak sign-off.

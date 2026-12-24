@@ -1,4 +1,4 @@
-//! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, `pn_layout`, and `pn_widgets`
+//! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, and `pn_render`
 //! under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
 
 #![deny(unsafe_code)]
@@ -9,8 +9,8 @@ use std::time::Instant;
 
 use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU32_8, SrxSplitRect, core as sn_core, layout as sn_layout, seam as sn_seam,
-    widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU32_8, SrxSplitRect, core as sn_core, layout as sn_layout,
+    render as sn_render, seam as sn_seam, widgets as sn_widgets,
 };
 
 const DEFAULT_ITERS: u32 = 500;
@@ -339,6 +339,48 @@ fn run_widget_iter() -> (u64, u64) {
     (ops, mismatches)
 }
 
+fn run_render_iter() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    if sn_render::pacer_verify() != 1
+        || sn_render::failover_verify() != 1
+        || sn_render::tile_cache_verify() != 1
+    {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let mut p = sn_render::pacer_new(0);
+    let _ = sn_render::pacer_record_present(&mut p, 1_000);
+    let dl = sn_render::pacer_next_deadline_us(&p, 2_000, true);
+    if sn_render::pacer_idle_timers(&p) != 0 || dl.has_deadline == 0 || dl.deadline_us != 9_333 {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let mut f = sn_render::failover_new();
+    if sn_render::failover_on_device_lost(&mut f, 200) != 0
+        || sn_render::failover_on_device_lost(&mut f, 900) != 1
+        || f.session_intact == 0
+    {
+        mismatches += 1;
+    }
+    ops += 2;
+
+    let mut c = sn_render::tile_cache_new(2, 100);
+    if !sn_render::tile_cache_insert(&mut c, 1, 40)
+        || !sn_render::tile_cache_insert(&mut c, 2, 40)
+        || !sn_render::tile_cache_get(&mut c, 1)
+        || !sn_render::tile_cache_insert(&mut c, 3, 40)
+        || c.evictions != 1
+        || sn_render::tile_cache_get(&mut c, 2)
+    {
+        mismatches += 1;
+    }
+    ops += 5;
+    (ops, mismatches)
+}
+
 fn main() {
     let backend = match RuntimeBackend::from_env_or(RuntimeBackend::DualVerify) {
         Ok(b) => b,
@@ -360,6 +402,7 @@ fn main() {
     let mut core_ops = 0u64;
     let mut layout_ops = 0u64;
     let mut widget_ops = 0u64;
+    let mut render_ops = 0u64;
     let mut mismatches = 0u64;
 
     for i in 0..iters {
@@ -368,15 +411,18 @@ fn main() {
         let (co, cm) = run_core_iter();
         let (lo, lm) = run_layout_iter();
         let (wo, wm) = run_widget_iter();
+        let (ro, rm) = run_render_iter();
         seam_ops = seam_ops.saturating_add(so);
         core_ops = core_ops.saturating_add(co);
         layout_ops = layout_ops.saturating_add(lo);
         widget_ops = widget_ops.saturating_add(wo);
+        render_ops = render_ops.saturating_add(ro);
         mismatches = mismatches
             .saturating_add(sm)
             .saturating_add(cm)
             .saturating_add(lm)
-            .saturating_add(wm);
+            .saturating_add(wm)
+            .saturating_add(rm);
         let elapsed_us = start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
         samples_us.push(elapsed_us);
     }
@@ -397,6 +443,7 @@ fn main() {
         core_ops,
         layout_ops,
         widget_ops,
+        render_ops,
         mismatches,
         p99_us,
         budget_us: BUDGET_120HZ_US,

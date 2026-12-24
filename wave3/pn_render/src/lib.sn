@@ -1,0 +1,101 @@
+pub use cache::MAX_TILE_CACHE_SLOTS
+pub use cache::TileCache32
+pub use cache::tile_cache_get
+pub use cache::tile_cache_insert
+pub use cache::tile_cache_new
+pub use failover::BACKEND_CANVAS2D
+pub use failover::BACKEND_WEBGPU
+pub use failover::MAX_FAILOVER_MS
+pub use failover::MAX_REINIT_MS
+pub use failover::REASON_ADAPTER_INIT_FAILED
+pub use failover::REASON_DEVICE_LOST_TWICE
+pub use failover::REASON_NONE
+pub use failover::REASON_NO_NAVIGATOR_GPU
+pub use failover::REASON_USER_FORCED
+pub use failover::WebGpuFailoverState
+pub use failover::failover_force_canvas2d
+pub use failover::failover_new
+pub use failover::failover_on_device_lost
+pub use failover::failover_on_no_navigator_gpu
+pub use pacer::DeadlineResult
+pub use pacer::FramePacerState
+pub use pacer::INTERVAL_120HZ_US
+pub use pacer::INTERVAL_15HZ_US
+pub use pacer::INTERVAL_2HZ_US
+pub use pacer::MODE_DORMANT_0HZ
+pub use pacer::MODE_INTERACTIVE_120HZ
+pub use pacer::MODE_STREAM_15HZ
+pub use pacer::MODE_TV_WALLBOARD_2HZ
+pub use pacer::pacer_idle_timers
+pub use pacer::pacer_interval_us
+pub use pacer::pacer_new
+pub use pacer::pacer_next_deadline_us
+pub use pacer::pacer_record_present
+pub use pacer::pacer_set_mode
+
+pub fn render_pacer_verify() -> U32 ! {} {
+    let p = pacer_new(MODE_INTERACTIVE_120HZ)
+    if pacer_idle_timers(&p) != 0 || pacer_interval_us(MODE_INTERACTIVE_120HZ) != 8333 {
+        return 0
+    }
+    let clean = pacer_next_deadline_us(&p, 1000, false)
+    if clean.has_deadline {
+        return 0
+    }
+    let d0 = pacer_next_deadline_us(&p, 1000, true)
+    if !d0.has_deadline || d0.deadline_us != 1000 {
+        return 0
+    }
+    let _r = pacer_record_present(&mut p, 1000)
+    let d1 = pacer_next_deadline_us(&p, 2000, true)
+    if !d1.has_deadline || d1.deadline_us != 9333 {
+        return 0
+    }
+    let _m = pacer_set_mode(&mut p, MODE_DORMANT_0HZ)
+    let dorm = pacer_next_deadline_us(&p, 50000, true)
+    if dorm.has_deadline {
+        return 0
+    }
+    1
+}
+
+pub fn render_failover_verify() -> U32 ! {} {
+    let s = failover_new()
+    if s.backend != BACKEND_WEBGPU || !s.session_intact {
+        return 0
+    }
+    if failover_on_device_lost(&mut s, 200) != BACKEND_WEBGPU || s.atlas_rebuilds != 1 {
+        return 0
+    }
+    if failover_on_device_lost(&mut s, 800) != BACKEND_CANVAS2D || s.fallback_reason != REASON_DEVICE_LOST_TWICE {
+        return 0
+    }
+    let s2 = failover_new()
+    if failover_on_device_lost(&mut s2, 600) != BACKEND_CANVAS2D || s2.fallback_reason != REASON_ADAPTER_INIT_FAILED {
+        return 0
+    }
+    1
+}
+
+pub fn render_tile_cache_verify() -> U32 ! {} {
+    let c = tile_cache_new(2, 100)
+    if tile_cache_insert(&mut c, 1, 120) {
+        return 0
+    }
+    if !tile_cache_insert(&mut c, 10, 40) || !tile_cache_insert(&mut c, 20, 40) {
+        return 0
+    }
+    if !tile_cache_get(&mut c, 10) || c.hits != 1 {
+        return 0
+    }
+    if !tile_cache_insert(&mut c, 30, 40) || c.evictions != 1 {
+        return 0
+    }
+    if tile_cache_get(&mut c, 20) || c.misses != 1 {
+        return 0
+    }
+    if !tile_cache_get(&mut c, 10) || !tile_cache_get(&mut c, 30) {
+        return 0
+    }
+    1
+}

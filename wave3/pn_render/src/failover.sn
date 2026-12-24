@@ -1,0 +1,67 @@
+pub struct WebGpuFailoverState {
+    backend: U8,
+    losses: U32,
+    atlas_rebuilds: U32,
+    fallback_reason: U8,
+    has_failover_ms: Bool,
+    last_failover_ms: U64,
+    session_intact: Bool,
+}
+
+pub const BACKEND_WEBGPU: U8 = 0
+
+pub const BACKEND_CANVAS2D: U8 = 1
+
+pub const REASON_NONE: U8 = 0
+
+pub const REASON_NO_NAVIGATOR_GPU: U8 = 1
+
+pub const REASON_ADAPTER_INIT_FAILED: U8 = 2
+
+pub const REASON_DEVICE_LOST_TWICE: U8 = 3
+
+pub const REASON_USER_FORCED: U8 = 4
+
+pub const MAX_REINIT_MS: U64 = 500
+
+pub const MAX_FAILOVER_MS: U64 = 1500
+
+pub fn failover_new() -> WebGpuFailoverState ! {} {
+    WebGpuFailoverState { backend: BACKEND_WEBGPU, losses: 0, atlas_rebuilds: 0, fallback_reason: REASON_NONE, has_failover_ms: false, last_failover_ms: 0, session_intact: true }
+}
+
+fn latch_fallback(st: &mut WebGpuFailoverState, reason: U8, failover_ms: U64) -> U8 {
+    st.backend = BACKEND_CANVAS2D
+    st.fallback_reason = reason
+    st.has_failover_ms = true
+    st.last_failover_ms = failover_ms
+    st.session_intact = true
+    st.backend
+}
+
+pub fn failover_on_no_navigator_gpu(st: &mut WebGpuFailoverState) -> U8 ! {} {
+    latch_fallback(st, REASON_NO_NAVIGATOR_GPU, 0)
+}
+
+pub fn failover_force_canvas2d(st: &mut WebGpuFailoverState) -> U8 ! {} {
+    latch_fallback(st, REASON_USER_FORCED, 0)
+}
+
+pub fn failover_on_device_lost(st: &mut WebGpuFailoverState, reinit_or_failover_ms: U64) -> U8 ! {} {
+    if st.losses < 4294967295 {
+        st.losses = st.losses + 1
+    }
+    if st.backend == BACKEND_CANVAS2D {
+        return st.backend
+    }
+    if st.losses == 1 {
+        if reinit_or_failover_ms <= MAX_REINIT_MS {
+            if st.atlas_rebuilds < 4294967295 {
+                st.atlas_rebuilds = st.atlas_rebuilds + 1
+            }
+            return st.backend
+        }
+        return latch_fallback(st, REASON_ADAPTER_INIT_FAILED, reinit_or_failover_ms)
+    }
+    latch_fallback(st, REASON_DEVICE_LOST_TWICE, reinit_or_failover_ms)
+}

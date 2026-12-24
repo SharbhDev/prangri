@@ -6,19 +6,22 @@
 
 use pn_core::{
     DisplayOp, NormalizedTileGrid, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
-    RenderBackend, RenderBand, SrxDisplayList, TileSlot, oled_shift_px,
+    RenderBackend, RenderBand, SrxDisplayList, TileSlot, UiTelemetryEvent, UiTelemetrySink,
+    WebGpuFallbackReason, WebRenderBackend, oled_shift_px,
 };
 use pn_diff::{PixelDiffConfig, diff_surfaces};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU32_8, SrxSplitRect, core as sn_core, layout as sn_layout, seam as sn_seam,
-    widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU32_8, SrxSplitRect, core as sn_core, layout as sn_layout,
+    render as sn_render, seam as sn_seam, widgets as sn_widgets,
 };
 use pn_layout::{
     ByteOffset, CharOffset, FlexDirection, HeightIndex, LineRenderPath, OwnerId, SignalGraph,
     Utf16UnitOffset, byte_to_char_offset, byte_to_utf16_offset, char_to_byte_offset, classify_line,
     display_cell_width, split_pane_rects, utf16_to_byte_offset, wrap_line_cells,
 };
-use pn_render::SoftwareCompositor;
+use pn_render::{
+    CachedTile, FramePacer, PacingMode, SoftwareCompositor, VectorTileCache, WebGpuFailoverMachine,
+};
 use pn_sbc::{
     GLYPH_HEIGHT, GLYPH_WIDTH, PaneId, RiskTier, SbcThemeId, WorkspaceKind, build_theme_palette,
     theme_swatches,
@@ -1237,4 +1240,154 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
     s_ed_comp.submit_frame(&s_ed_list, &zero_damage)?;
     assert_frames_bit_exact("CodeEditorWidget", &r_ed_comp, &s_ed_comp)?;
     Ok(())
+}
+
+struct NoopTelemetrySink;
+
+impl UiTelemetrySink for NoopTelemetrySink {
+    fn record(&mut self, _event: UiTelemetryEvent) {}
+}
+
+#[test]
+fn pn_render_dual_run_matches_rust_oracle() {
+    assert_eq!(sn_render::pacer_verify(), 1);
+    assert_eq!(sn_render::failover_verify(), 1);
+    assert_eq!(sn_render::tile_cache_verify(), 1);
+
+    // FramePacer across all 4 pacing modes, clean/dirty, before/after present, and idle timers.
+    let modes = [
+        (PacingMode::Interactive120Hz, 0u8),
+        (PacingMode::Stream15Hz, 1u8),
+        (PacingMode::TvWallboard2Hz, 2u8),
+        (PacingMode::Dormant0Hz, 3u8),
+    ];
+    for &(r_mode, s_mode) in &modes {
+        let mut r_p = FramePacer::new(r_mode);
+        let mut s_p = sn_render::pacer_new(s_mode);
+        assert_eq!(
+            sn_render::pacer_interval_us(s_mode),
+            r_p.interval_us().unwrap_or(0)
+        );
+        assert_eq!(sn_render::pacer_idle_timers(&s_p), r_p.idle_timers());
+
+        for dirty in [false, true] {
+            let r_dl = r_p.next_deadline_us(1_000, dirty);
+            let s_dl = sn_render::pacer_next_deadline_us(&s_p, 1_000, dirty);
+            assert_eq!(s_dl.has_deadline != 0, r_dl.is_some());
+            assert_eq!(s_dl.deadline_us, r_dl.unwrap_or(0));
+        }
+
+        r_p.record_present(10_000);
+        assert_eq!(sn_render::pacer_record_present(&mut s_p, 10_000), 10_000);
+        for now_us in [12_000u64, 50_000, 600_000] {
+            let r_dl = r_p.next_deadline_us(now_us, true);
+            let s_dl = sn_render::pacer_next_deadline_us(&s_p, now_us, true);
+            assert_eq!(s_dl.has_deadline != 0, r_dl.is_some());
+            assert_eq!(s_dl.deadline_us, r_dl.unwrap_or(0));
+        }
+
+        r_p.set_mode(PacingMode::Dormant0Hz);
+        assert_eq!(sn_render::pacer_set_mode(&mut s_p, 3), 3);
+        assert_eq!(
+            sn_render::pacer_next_deadline_us(&s_p, 999_999, true).has_deadline,
+            0
+        );
+        assert!(r_p.next_deadline_us(999_999, true).is_none());
+    }
+
+    // WebGpuFailoverMachine across all 4 fallback reasons.
+    let mut sink = NoopTelemetrySink;
+    let map_backend = |b: WebRenderBackend| -> u8 {
+        match b {
+            WebRenderBackend::WebGpu => 0,
+            WebRenderBackend::Canvas2dFallback => 1,
+        }
+    };
+    let map_reason = |r: Option<WebGpuFallbackReason>| -> u8 {
+        match r {
+            None => 0,
+            Some(WebGpuFallbackReason::NoNavigatorGpu) => 1,
+            Some(WebGpuFallbackReason::AdapterInitFailed) => 2,
+            Some(WebGpuFallbackReason::DeviceLostTwice) => 3,
+            Some(WebGpuFallbackReason::UserForced) => 4,
+        }
+    };
+
+    let mut r_f1 = WebGpuFailoverMachine::new();
+    let mut s_f1 = sn_render::failover_new();
+    assert_eq!(
+        sn_render::failover_on_device_lost(&mut s_f1, 250),
+        map_backend(r_f1.on_device_lost(1_000, 250, &mut sink))
+    );
+    assert_eq!(s_f1.atlas_rebuilds, r_f1.atlas_rebuilds());
+    assert_eq!(
+        sn_render::failover_on_device_lost(&mut s_f1, 900),
+        map_backend(r_f1.on_device_lost(2_000, 900, &mut sink))
+    );
+    assert_eq!(s_f1.fallback_reason, map_reason(r_f1.fallback_reason()));
+    assert_eq!(s_f1.session_intact != 0, r_f1.session_intact());
+
+    let mut r_f2 = WebGpuFailoverMachine::new();
+    let mut s_f2 = sn_render::failover_new();
+    assert_eq!(
+        sn_render::failover_on_device_lost(&mut s_f2, 700),
+        map_backend(r_f2.on_device_lost(1_000, 700, &mut sink))
+    );
+    assert_eq!(s_f2.fallback_reason, map_reason(r_f2.fallback_reason()));
+
+    let mut r_f3 = WebGpuFailoverMachine::new();
+    let mut s_f3 = sn_render::failover_new();
+    r_f3.on_no_navigator_gpu(1_000, &mut sink);
+    assert_eq!(sn_render::failover_on_no_navigator_gpu(&mut s_f3), 1);
+    assert_eq!(s_f3.fallback_reason, map_reason(r_f3.fallback_reason()));
+
+    let mut r_f4 = WebGpuFailoverMachine::new();
+    let mut s_f4 = sn_render::failover_new();
+    r_f4.force_canvas2d(1_000, &mut sink);
+    assert_eq!(sn_render::failover_force_canvas2d(&mut s_f4), 1);
+    assert_eq!(s_f4.fallback_reason, map_reason(r_f4.fallback_reason()));
+
+    // VectorTileCache LRU eviction, MRU hit promotion, duplicate update, and byte-cap parity.
+    let mut r_c = VectorTileCache::new(3, 128);
+    let mut s_c = sn_render::tile_cache_new(3, 128);
+    let make_tile = |hash: u64, bytes: u32| CachedTile {
+        tile_hash: hash,
+        width: bytes / 4,
+        height: 1,
+        pixels: vec![0u8; bytes as usize],
+    };
+
+    assert!(!r_c.insert(make_tile(999, 256)));
+    assert!(!sn_render::tile_cache_insert(&mut s_c, 999, 256));
+
+    for (h, sz) in [(10u64, 40u32), (20, 40), (30, 40)] {
+        assert!(r_c.insert(make_tile(h, sz)));
+        assert!(sn_render::tile_cache_insert(&mut s_c, h, sz));
+    }
+    assert_eq!(s_c.used_bytes as usize, r_c.used_bytes());
+
+    // Hit 10 to promote to MRU, then insert 40 (evicts 20).
+    assert_eq!(
+        r_c.get(10).is_some(),
+        sn_render::tile_cache_get(&mut s_c, 10)
+    );
+    assert!(r_c.insert(make_tile(40, 40)));
+    assert!(sn_render::tile_cache_insert(&mut s_c, 40, 40));
+    assert_eq!(
+        r_c.get(20).is_some(),
+        sn_render::tile_cache_get(&mut s_c, 20)
+    );
+    assert_eq!(
+        r_c.get(10).is_some(),
+        sn_render::tile_cache_get(&mut s_c, 10)
+    );
+
+    // Refresh 30 with larger byte size (60 B -> evicts LRU 40 to stay <= 128 B).
+    assert!(r_c.insert(make_tile(30, 60)));
+    assert!(sn_render::tile_cache_insert(&mut s_c, 30, 60));
+    assert_eq!(s_c.count as usize, r_c.len());
+    assert_eq!(s_c.used_bytes as usize, r_c.used_bytes());
+    assert_eq!(s_c.hits, r_c.hits());
+    assert_eq!(s_c.misses, r_c.misses());
+    assert_eq!(s_c.evictions, r_c.evictions());
 }

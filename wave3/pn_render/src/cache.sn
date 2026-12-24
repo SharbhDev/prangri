@@ -1,0 +1,97 @@
+pub struct TileCache32 {
+    max_tiles: U32,
+    max_bytes: U32,
+    count: U32,
+    used_bytes: U32,
+    hits: U64,
+    misses: U64,
+    evictions: U64,
+    hashes: [U64; 32],
+    sizes: [U32; 32],
+}
+
+pub const MAX_TILE_CACHE_SLOTS: U32 = 32
+
+pub fn tile_cache_new(max_tiles: U32, max_bytes: U32) -> TileCache32 ! {} {
+    let cap: U32 = if max_tiles > MAX_TILE_CACHE_SLOTS {
+        MAX_TILE_CACHE_SLOTS
+    } else {
+        max_tiles
+    }
+    TileCache32 { max_tiles: cap, max_bytes: max_bytes, count: 0, used_bytes: 0, hits: 0, misses: 0, evictions: 0, hashes: [0; 32], sizes: [0; 32] }
+}
+
+fn cache_remove_at(c: &mut TileCache32, idx: U32) -> Unit {
+    let old_sz = c.sizes[idx]
+    if c.used_bytes >= old_sz {
+        c.used_bytes = c.used_bytes - old_sz
+    } else {
+        c.used_bytes = 0
+    }
+    let last: U32 = c.count - 1
+    let i: U32 = idx
+    while i < last {
+        c.hashes[i] = c.hashes[i + 1]
+        c.sizes[i] = c.sizes[i + 1]
+        i = i + 1
+    }
+    c.hashes[last] = 0
+    c.sizes[last] = 0
+    c.count = last
+}
+
+pub fn tile_cache_insert(c: &mut TileCache32, tile_hash: U64, byte_size: U32) -> Bool ! {} {
+    if c.max_tiles == 0 || byte_size == 0 || byte_size > c.max_bytes {
+        return false
+    }
+    let i: U32 = 0
+    while i < c.count {
+        if c.hashes[i] == tile_hash {
+            cache_remove_at(c, i)
+            i = c.count
+        } else {
+            i = i + 1
+        }
+    }
+    let new_sz64: U64 = byte_size
+    let max_b64: U64 = c.max_bytes
+    while c.count > 0 {
+        let used64: U64 = c.used_bytes
+        if c.count >= c.max_tiles || used64 + new_sz64 > max_b64 {
+            cache_remove_at(c, 0)
+            c.evictions = c.evictions + 1
+        } else {
+            break
+        }
+    }
+    let slot = c.count
+    c.hashes[slot] = tile_hash
+    c.sizes[slot] = byte_size
+    c.count = slot + 1
+    c.used_bytes = c.used_bytes + byte_size
+    true
+}
+
+pub fn tile_cache_get(c: &mut TileCache32, tile_hash: U64) -> Bool ! {} {
+    let i: U32 = 0
+    while i < c.count {
+        if c.hashes[i] == tile_hash {
+            let h = c.hashes[i]
+            let sz = c.sizes[i]
+            let last: U32 = c.count - 1
+            let j: U32 = i
+            while j < last {
+                c.hashes[j] = c.hashes[j + 1]
+                c.sizes[j] = c.sizes[j + 1]
+                j = j + 1
+            }
+            c.hashes[last] = h
+            c.sizes[last] = sz
+            c.hits = c.hits + 1
+            return true
+        }
+        i = i + 1
+    }
+    c.misses = c.misses + 1
+    false
+}
