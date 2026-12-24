@@ -1,0 +1,232 @@
+pub struct PixelDiffAcc {
+    diff_pixels: U64,
+    sum_delta: U64,
+    left_fnv1a64: U64,
+    right_fnv1a64: U64,
+    width: U32,
+    height: U32,
+    max_diff_ratio_ppm: U32,
+    idx: U32,
+    min_x: U32,
+    min_y: U32,
+    max_x: U32,
+    max_y: U32,
+    max_channel_delta: U8,
+    max_delta_obs: U8,
+}
+
+pub struct PixelDiffReportPod {
+    total_pixels: U64,
+    diff_pixels: U64,
+    left_fnv1a64: U64,
+    right_fnv1a64: U64,
+    width: U32,
+    height: U32,
+    diff_ratio_ppm: U32,
+    mean_abs_delta_x100: U32,
+    bbox_x: I32,
+    bbox_y: I32,
+    bbox_w: U32,
+    bbox_h: U32,
+    max_channel_delta_observed: U8,
+    has_bbox: Bool,
+    passed: Bool,
+}
+
+pub const DIFF_OK: U8 = 0
+
+pub const DIFF_ERR_DIM_MISMATCH: U8 = 1
+
+pub const HEATMAP_HIGH_ARGB: U32 = 4294955366
+
+pub const HEATMAP_LOW_ARGB: U32 = 4294910112
+
+pub const OPAQUE_ALPHA_MASK: U32 = 4278190080
+
+pub const U32_MAX_SENTINEL: U32 = 4294967295
+
+const FNV1A_OFFSET_BASIS: U64 = 14695981039346656037
+
+const FNV1A_PRIME: U64 = 1099511628211
+
+fn fnv1a_byte(hash: U64, byte: U8) -> U64 {
+    let b: U64 = byte
+    (hash ^ b) * FNV1A_PRIME
+}
+
+fn fnv1a_u32_decimal(hash: U64, val: U32) -> U64 {
+    if val == 0 {
+        return fnv1a_byte(hash, 48)
+    }
+    let digits: [U8; 10] = [0; 10]
+    let pos: U32 = 10
+    let n: U32 = val
+    while n > 0 && pos > 0 {
+        pos = pos - 1
+        let d: U32 = n % 10
+        let ch: U8 = 48 + d
+        digits[pos] = ch
+        n = n / 10
+    }
+    let h: U64 = hash
+    let i: U32 = pos
+    while i < 10 {
+        h = fnv1a_byte(h, digits[i])
+        i = i + 1
+    }
+    h
+}
+
+fn abs_diff_u8(a: U8, b: U8) -> U8 {
+    if a >= b {
+        a - b
+    } else {
+        b - a
+    }
+}
+
+pub fn pixeldiff_check_dims(lw: U32, lh: U32, rw: U32, rh: U32) -> U8 ! {} {
+    if lw == rw && lh == rh {
+        DIFF_OK
+    } else {
+        DIFF_ERR_DIM_MISMATCH
+    }
+}
+
+pub fn pixeldiff_ppm_header_fnv1a64(width: U32, height: U32) -> U64 ! {} {
+    let h: U64 = FNV1A_OFFSET_BASIS
+    h = fnv1a_byte(h, 80)
+    h = fnv1a_byte(h, 54)
+    h = fnv1a_byte(h, 10)
+    h = fnv1a_u32_decimal(h, width)
+    h = fnv1a_byte(h, 32)
+    h = fnv1a_u32_decimal(h, height)
+    h = fnv1a_byte(h, 10)
+    h = fnv1a_byte(h, 50)
+    h = fnv1a_byte(h, 53)
+    h = fnv1a_byte(h, 53)
+    h = fnv1a_byte(h, 10)
+    h
+}
+
+pub fn pixeldiff_max_delta(lr: U8, lg: U8, lb: U8, la: U8, rr: U8, rg: U8, rb: U8, ra: U8) -> U8 ! {} {
+    let dr = abs_diff_u8(lr, rr)
+    let dg = abs_diff_u8(lg, rg)
+    let db = abs_diff_u8(lb, rb)
+    let da = abs_diff_u8(la, ra)
+    let m = if dr >= dg {
+        dr
+    } else {
+        dg
+    }
+    if db > m {
+        m = db
+    }
+    if da > m {
+        m = da
+    }
+    m
+}
+
+pub fn pixeldiff_init(width: U32, height: U32, max_channel_delta: U8, max_diff_ratio_ppm: U32) -> PixelDiffAcc ! {} {
+    let seed = pixeldiff_ppm_header_fnv1a64(width, height)
+    PixelDiffAcc { diff_pixels: 0, sum_delta: 0, left_fnv1a64: seed, right_fnv1a64: seed, width: width, height: height, max_diff_ratio_ppm: max_diff_ratio_ppm, idx: 0, min_x: U32_MAX_SENTINEL, min_y: U32_MAX_SENTINEL, max_x: 0, max_y: 0, max_channel_delta: max_channel_delta, max_delta_obs: 0 }
+}
+
+pub fn pixeldiff_step(acc: &mut PixelDiffAcc, lr: U8, lg: U8, lb: U8, la: U8, rr: U8, rg: U8, rb: U8, ra: U8) -> U8 ! {} {
+    let lh: U64 = acc.left_fnv1a64
+    lh = fnv1a_byte(lh, lr)
+    lh = fnv1a_byte(lh, lg)
+    lh = fnv1a_byte(lh, lb)
+    acc.left_fnv1a64 = lh
+    let rh: U64 = acc.right_fnv1a64
+    rh = fnv1a_byte(rh, rr)
+    rh = fnv1a_byte(rh, rg)
+    rh = fnv1a_byte(rh, rb)
+    acc.right_fnv1a64 = rh
+    let delta = pixeldiff_max_delta(lr, lg, lb, la, rr, rg, rb, ra)
+    if delta > acc.max_delta_obs {
+        acc.max_delta_obs = delta
+    }
+    let delta_u64: U64 = delta
+    acc.sum_delta = acc.sum_delta + delta_u64
+    if delta > acc.max_channel_delta {
+        acc.diff_pixels = acc.diff_pixels + 1
+        if acc.width > 0 {
+            let x: U32 = acc.idx % acc.width
+            let y: U32 = acc.idx / acc.width
+            if x < acc.min_x {
+                acc.min_x = x
+            }
+            if y < acc.min_y {
+                acc.min_y = y
+            }
+            if x > acc.max_x {
+                acc.max_x = x
+            }
+            if y > acc.max_y {
+                acc.max_y = y
+            }
+        }
+    }
+    acc.idx = acc.idx + 1
+    delta
+}
+
+pub fn pixeldiff_finish(acc: &PixelDiffAcc) -> PixelDiffReportPod ! {} {
+    let w64: U64 = acc.width
+    let h64: U64 = acc.height
+    let total_pixels: U64 = w64 * h64
+    let diff_ratio_ppm: U32 = if total_pixels > 0 {
+        let num: U64 = acc.diff_pixels * 1000000
+        num / total_pixels
+    } else {
+        0
+    }
+    let mean_abs_delta_x100: U32 = if total_pixels > 0 {
+        let num2: U64 = acc.sum_delta * 100
+        num2 / total_pixels
+    } else {
+        0
+    }
+    let has_bbox = acc.diff_pixels > 0
+    let bbox_x: I32 = if has_bbox {
+        acc.min_x
+    } else {
+        0
+    }
+    let bbox_y: I32 = if has_bbox {
+        acc.min_y
+    } else {
+        0
+    }
+    let bbox_w: U32 = if has_bbox {
+        acc.max_x - acc.min_x + 1
+    } else {
+        0
+    }
+    let bbox_h: U32 = if has_bbox {
+        acc.max_y - acc.min_y + 1
+    } else {
+        0
+    }
+    let passed = diff_ratio_ppm <= acc.max_diff_ratio_ppm
+    PixelDiffReportPod { total_pixels: total_pixels, diff_pixels: acc.diff_pixels, left_fnv1a64: acc.left_fnv1a64, right_fnv1a64: acc.right_fnv1a64, width: acc.width, height: acc.height, diff_ratio_ppm: diff_ratio_ppm, mean_abs_delta_x100: mean_abs_delta_x100, bbox_x: bbox_x, bbox_y: bbox_y, bbox_w: bbox_w, bbox_h: bbox_h, max_channel_delta_observed: acc.max_delta_obs, has_bbox: has_bbox, passed: passed }
+}
+
+pub fn pixeldiff_heatmap_argb(lr: U8, lg: U8, lb: U8, la: U8, rr: U8, rg: U8, rb: U8, ra: U8, max_channel_delta: U8) -> U32 ! {} {
+    let delta = pixeldiff_max_delta(lr, lg, lb, la, rr, rg, rb, ra)
+    if delta > max_channel_delta {
+        if delta > 32 {
+            HEATMAP_HIGH_ARGB
+        } else {
+            HEATMAP_LOW_ARGB
+        }
+    } else {
+        let r32: U32 = lr
+        let g32: U32 = lg
+        let b32: U32 = lb
+        let lum: U32 = (r32 + g32 + b32) / 12
+        OPAQUE_ALPHA_MASK | lum << 16 | lum << 8 | lum
+    }
+}

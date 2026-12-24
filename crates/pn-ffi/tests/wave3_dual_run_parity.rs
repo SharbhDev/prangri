@@ -9,11 +9,15 @@ use pn_core::{
     RenderBackend, RenderBand, SrxDisplayList, TileSlot, UiTelemetryEvent, UiTelemetrySink,
     WebGpuFallbackReason, WebRenderBackend, oled_shift_px,
 };
-use pn_diff::{PixelDiffConfig, diff_surfaces};
+use pn_diff::{
+    DiffError, PixelDiffConfig, PpmError, SWATCH_SHEET_HEIGHT, SWATCH_SHEET_WIDTH, decode_ppm,
+    diff_surfaces, render_diff_heatmap, render_theme_swatch_sheet,
+};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod, SrxShmFrameHeader, SrxSplitRect,
-    core as sn_core, layout as sn_layout, platform as sn_platform, render as sn_render,
-    seam as sn_seam, widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod,
+    SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core, diff as sn_diff,
+    layout as sn_layout, platform as sn_platform, render as sn_render, seam as sn_seam,
+    widgets as sn_widgets,
 };
 use pn_layout::{
     ByteOffset, CharOffset, FlexDirection, HeightIndex, LineRenderPath, OwnerId, SignalGraph,
@@ -27,11 +31,12 @@ use pn_platform::{
     SanitizedClipboard, ShmError, quarantine_clipboard, viewport_fnv1a64,
 };
 use pn_render::{
-    CachedTile, FramePacer, PacingMode, SoftwareCompositor, VectorTileCache, WebGpuFailoverMachine,
+    CachedTile, FramePacer, PacingMode, RgbaSurface, SoftwareCompositor, VectorTileCache,
+    WebGpuFailoverMachine,
 };
 use pn_sbc::{
-    GLYPH_HEIGHT, GLYPH_WIDTH, KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind,
-    build_theme_palette, theme_swatches,
+    ALL_THEMES, GLYPH_HEIGHT, GLYPH_WIDTH, KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind,
+    build_theme_palette, sbc_safety_badge, theme_swatches,
 };
 use pn_seam::{FrameArena, IntentQueue, MAX_INTENT_QUEUE, PaneEpochArena, UiIntent};
 use pn_widgets::{
@@ -1761,4 +1766,245 @@ fn pn_platform_dual_run_matches_rust_oracle() {
             );
         }
     }
+}
+
+#[test]
+fn pn_diff_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(sn_diff::pixeldiff_verify(), 1);
+    assert_eq!(sn_diff::ppm_verify(), 1);
+    assert_eq!(sn_diff::swatch_verify(), 1);
+
+    // Dimension mismatch parity.
+    let small = RgbaSurface::new(8, 8)?;
+    let mut left = RgbaSurface::new(16, 16)?;
+    left.clear(0xFF10_1820);
+    assert!(matches!(
+        diff_surfaces(&left, &small, PixelDiffConfig::default()),
+        Err(DiffError::DimensionMismatch { .. })
+    ));
+    assert_eq!(sn_diff::pixeldiff_check_dims(16, 16, 8, 8), 1);
+    assert_eq!(sn_diff::pixeldiff_check_dims(16, 16, 16, 16), 0);
+
+    // Helper comparing Shulni streaming pixeldiff + heatmap against Rust oracle.
+    let check_diff = |l: &RgbaSurface,
+                      r: &RgbaSurface,
+                      cfg: PixelDiffConfig|
+     -> Result<(), Box<dyn std::error::Error>> {
+        let rr = diff_surfaces(l, r, cfg)?;
+        let rh = render_diff_heatmap(l, r, cfg.max_channel_delta)?;
+        let mut acc = sn_diff::pixeldiff_init(
+            l.width(),
+            l.height(),
+            cfg.max_channel_delta,
+            cfg.max_diff_ratio_ppm,
+        );
+        for y in 0..l.height() {
+            for x in 0..l.width() {
+                let lp = l.get_pixel(x, y).ok_or("missing left pixel")?;
+                let rp = r.get_pixel(x, y).ok_or("missing right pixel")?;
+                let _ = sn_diff::pixeldiff_step(
+                    &mut acc, lp[0], lp[1], lp[2], lp[3], rp[0], rp[1], rp[2], rp[3],
+                );
+                let got_argb = sn_diff::pixeldiff_heatmap_argb(
+                    lp[0],
+                    lp[1],
+                    lp[2],
+                    lp[3],
+                    rp[0],
+                    rp[1],
+                    rp[2],
+                    rp[3],
+                    cfg.max_channel_delta,
+                );
+                let hp = rh.get_pixel(x, y).ok_or("missing heatmap pixel")?;
+                let exp_argb = (u32::from(hp[3]) << 24)
+                    | (u32::from(hp[0]) << 16)
+                    | (u32::from(hp[1]) << 8)
+                    | u32::from(hp[2]);
+                assert_eq!(got_argb, exp_argb, "heatmap mismatch at ({x},{y})");
+            }
+        }
+        let sr = sn_diff::pixeldiff_finish(&acc);
+        assert_eq!(sr.width, rr.width);
+        assert_eq!(sr.height, rr.height);
+        assert_eq!(sr.total_pixels, rr.total_pixels);
+        assert_eq!(sr.diff_pixels, rr.diff_pixels);
+        assert_eq!(sr.diff_ratio_ppm, rr.diff_ratio_ppm);
+        assert_eq!(sr.max_channel_delta_observed, rr.max_channel_delta_observed);
+        assert_eq!(sr.mean_abs_delta_x100, rr.mean_abs_delta_x100);
+        assert_eq!(sr.left_fnv1a64, rr.left_fnv1a64);
+        assert_eq!(sr.right_fnv1a64, rr.right_fnv1a64);
+        assert_eq!(sr.passed != 0, rr.passed);
+        match rr.diff_bbox {
+            None => assert_eq!(sr.has_bbox, 0),
+            Some(bbox) => {
+                assert_eq!(sr.has_bbox, 1);
+                assert_eq!(sr.bbox_x, bbox.x);
+                assert_eq!(sr.bbox_y, bbox.y);
+                assert_eq!(sr.bbox_w, bbox.width);
+                assert_eq!(sr.bbox_h, bbox.height);
+            }
+        }
+        Ok(())
+    };
+
+    let mut right = left.clone();
+    check_diff(&left, &right, PixelDiffConfig::default())?;
+
+    // Single-pixel +10 red delta (tolerated and strict).
+    let _ = right.blend_pixel(10, 12, 0xFF1A_1820);
+    check_diff(
+        &left,
+        &right,
+        PixelDiffConfig {
+            max_channel_delta: 10,
+            max_diff_ratio_ppm: 0,
+        },
+    )?;
+    check_diff(&left, &right, PixelDiffConfig::default())?;
+
+    // Add a high-delta pixel (+80 green) to exercise gold heatmap & multi-pixel bbox.
+    let _ = right.blend_pixel(2, 4, 0xFF10_6820);
+    check_diff(&left, &right, PixelDiffConfig::default())?;
+
+    // PPM decoder parity.
+    let load_ppm = |bytes: &[u8]| {
+        let mut b = sn_diff::ppm_buf_new();
+        for &byte in bytes {
+            assert!(sn_diff::ppm_buf_push(&mut b, byte));
+        }
+        b
+    };
+    let mut tiny = RgbaSurface::new(4, 3)?;
+    tiny.clear(0xFF10_2030);
+    let _ = tiny.blend_pixel(2, 1, 0xFFE0_8040);
+    let encoded = tiny.encode_ppm();
+    let r_dec = decode_ppm(&encoded)?;
+    let s_buf = load_ppm(&encoded);
+    let s_hdr = sn_diff::ppm_parse_header_and_hash(&s_buf, encoded.len() as u32);
+    assert_eq!(s_hdr.status, 0);
+    assert_eq!(s_hdr.width, r_dec.width());
+    assert_eq!(s_hdr.height, r_dec.height());
+    assert_eq!(s_hdr.fnv1a64, r_dec.fnv1a64());
+    for y in 0..r_dec.height() {
+        for x in 0..r_dec.width() {
+            let p = r_dec.get_pixel(x, y).ok_or("missing ppm pixel")?;
+            let exp = (u32::from(p[3]) << 24)
+                | (u32::from(p[0]) << 16)
+                | (u32::from(p[1]) << 8)
+                | u32::from(p[2]);
+            assert_eq!(
+                sn_diff::ppm_pixel_argb(&s_buf, s_hdr.data_offset, s_hdr.width, x, y),
+                exp
+            );
+        }
+    }
+
+    let mut with_comment = b"P6\n# generated by test\n2 1\n# maxval\n255\n".to_vec();
+    with_comment.extend_from_slice(&[10, 20, 30, 40, 50, 60]);
+    let rc = decode_ppm(&with_comment)?;
+    let sc_buf = load_ppm(&with_comment);
+    let sc_hdr = sn_diff::ppm_parse_header_and_hash(&sc_buf, with_comment.len() as u32);
+    assert_eq!(sc_hdr.status, 0);
+    assert_eq!(sc_hdr.fnv1a64, rc.fnv1a64());
+
+    let p3 = b"P3\n1 1\n255\n0 0 0";
+    assert_eq!(decode_ppm(p3), Err(PpmError::InvalidMagic));
+    assert_eq!(
+        sn_diff::ppm_parse_header_and_hash(&load_ppm(p3), p3.len() as u32).status,
+        1
+    );
+    let mv = b"P6\n1 1\n65535\n\x00\x00\x00";
+    assert_eq!(decode_ppm(mv), Err(PpmError::UnsupportedMaxval(65535)));
+    assert_eq!(
+        sn_diff::ppm_parse_header_and_hash(&load_ppm(mv), mv.len() as u32).status,
+        3
+    );
+    let zdim = b"P6\n0 1\n255\n";
+    assert_eq!(
+        decode_ppm(zdim),
+        Err(PpmError::DimensionsOutOfBounds {
+            width: 0,
+            height: 1
+        })
+    );
+    assert_eq!(
+        sn_diff::ppm_parse_header_and_hash(&load_ppm(zdim), zdim.len() as u32).status,
+        4
+    );
+    let short_payload = b"P6\n2 2\n255\n\x01\x02\x03";
+    assert_eq!(
+        decode_ppm(short_payload),
+        Err(PpmError::PayloadLengthMismatch {
+            expected: 12,
+            actual: 3
+        })
+    );
+    assert_eq!(
+        sn_diff::ppm_parse_header_and_hash(&load_ppm(short_payload), short_payload.len() as u32)
+            .status,
+        5
+    );
+
+    // Bit-exact swatch sheet parity across all 44 (theme, cvd_safe) states.
+    for &theme in ALL_THEMES.iter() {
+        let sw = theme_swatches(theme);
+        let pal = build_theme_palette(theme);
+        let colors = SrxSwatchColorsPod {
+            bg_canvas: sw.bg_canvas,
+            bg_recessed: sw.bg_recessed,
+            fg_primary: sw.fg_primary,
+            fg_muted: sw.fg_muted,
+            border: sw.border,
+            accent: sw.accent,
+        };
+        for cvd_safe in [false, true] {
+            let (rust_surf, rust_sum) = render_theme_swatch_sheet(theme, cvd_safe)?;
+            let card_for = |tier: RiskTier| {
+                let badge = sbc_safety_badge(tier as u32, cvd_safe);
+                SrxSafetyCardColorsPod {
+                    bg: pal.get(badge.bg_lut_idx).unwrap_or(0xFF3A_1010),
+                    fg: pal.get(badge.fg_lut_idx).unwrap_or(0xFFFF_FFFF),
+                    border: pal.get(badge.border_lut_idx).unwrap_or(0xFFFF_D166),
+                }
+            };
+            let low = card_for(RiskTier::Low);
+            let med = card_for(RiskTier::Medium);
+            let high = card_for(RiskTier::High);
+            let blocked = card_for(RiskTier::Blocked);
+
+            let mut list = SrxDisplayList::new();
+            for i in 0..24u32 {
+                let op = sn_diff::swatch_sheet_op(i, colors, low, med, high, blocked);
+                assert_eq!(op.valid, 1);
+                let band = if op.band == 1 {
+                    RenderBand::Chrome
+                } else {
+                    RenderBand::Overlay
+                };
+                list.push(
+                    band,
+                    DisplayOp::FillRect {
+                        rect: Rect::new(op.x, op.y, op.w, op.h),
+                        color_argb: op.color_argb,
+                        radius_px: op.radius_px,
+                    },
+                )?;
+            }
+            let mut comp =
+                SoftwareCompositor::new(SWATCH_SHEET_WIDTH, SWATCH_SHEET_HEIGHT, sw.bg_canvas)?;
+            comp.submit_frame(
+                &list,
+                &[Rect::new(0, 0, SWATCH_SHEET_WIDTH, SWATCH_SHEET_HEIGHT)],
+            )?;
+            let shulni_surf = comp.surface();
+            let rep = diff_surfaces(&rust_surf, shulni_surf, PixelDiffConfig::default())?;
+            assert_eq!(
+                rep.diff_pixels, 0,
+                "swatch sheet pixel mismatch for {theme:?} cvd={cvd_safe}"
+            );
+            assert_eq!(rep.right_fnv1a64, rust_sum.fnv1a64);
+        }
+    }
+    Ok(())
 }

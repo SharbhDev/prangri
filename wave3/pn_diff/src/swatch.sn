@@ -1,0 +1,104 @@
+pub struct SwatchColorsPod {
+    bg_canvas: U32,
+    bg_recessed: U32,
+    fg_primary: U32,
+    fg_muted: U32,
+    border: U32,
+    accent: U32,
+}
+
+pub struct SafetyCardColorsPod {
+    bg: U32,
+    fg: U32,
+    border: U32,
+}
+
+pub struct SwatchRectOp {
+    x: I32,
+    y: I32,
+    w: U32,
+    h: U32,
+    color_argb: U32,
+    radius_px: U16,
+    band: U8,
+    valid: Bool,
+}
+
+pub const SWATCH_SHEET_WIDTH: U32 = 384
+
+pub const SWATCH_SHEET_HEIGHT: U32 = 160
+
+pub const SWATCH_OP_COUNT: U32 = 24
+
+pub const SWATCH_PALETTE_ENTRIES: U32 = 10
+
+pub const SWATCH_BAND_CHROME: U8 = 1
+
+pub const SWATCH_BAND_OVERLAY: U8 = 2
+
+fn pick_core_color(colors: SwatchColorsPod, idx: U32) -> U32 {
+    if idx == 0 {
+        return colors.bg_canvas
+    }
+    if idx == 1 {
+        return colors.bg_recessed
+    }
+    if idx == 2 {
+        return colors.fg_primary
+    }
+    if idx == 3 {
+        return colors.fg_muted
+    }
+    if idx == 4 {
+        return colors.border
+    }
+    colors.accent
+}
+
+fn pick_card(idx: U32, low: SafetyCardColorsPod, med: SafetyCardColorsPod, high: SafetyCardColorsPod, blocked: SafetyCardColorsPod) -> SafetyCardColorsPod {
+    if idx == 0 {
+        return low
+    }
+    if idx == 1 {
+        return med
+    }
+    if idx == 2 {
+        return high
+    }
+    blocked
+}
+
+pub fn swatch_sheet_op(index: U32, colors: SwatchColorsPod, low: SafetyCardColorsPod, med: SafetyCardColorsPod, high: SafetyCardColorsPod, blocked: SafetyCardColorsPod) -> SwatchRectOp ! {} {
+    if index >= SWATCH_OP_COUNT {
+        return SwatchRectOp { x: 0, y: 0, w: 0, h: 0, color_argb: 0, radius_px: 0, band: 0, valid: false }
+    }
+    if index < 12 {
+        let i: U32 = index / 2
+        let is_inner = index % 2 == 1
+        let x_u32: U32 = 8 + i * 62
+        if !is_inner {
+            let x: I32 = x_u32
+            return SwatchRectOp { x: x, y: 8, w: 56, h: 64, color_argb: colors.border, radius_px: 4, band: SWATCH_BAND_CHROME, valid: true }
+        }
+        let inner_x_u32: U32 = x_u32 + 2
+        let inner_x: I32 = inner_x_u32
+        return SwatchRectOp { x: inner_x, y: 10, w: 52, h: 60, color_argb: pick_core_color(colors, i), radius_px: 2, band: SWATCH_BAND_CHROME, valid: true }
+    }
+    let k: U32 = index - 12
+    let ci: U32 = k / 3
+    let part: U32 = k % 3
+    let card = pick_card(ci, low, med, high, blocked)
+    let cx_u32: U32 = 8 + ci * 94
+    if part == 0 {
+        let cx0: I32 = cx_u32
+        return SwatchRectOp { x: cx0, y: 84, w: 86, h: 68, color_argb: card.border, radius_px: 4, band: SWATCH_BAND_OVERLAY, valid: true }
+    }
+    if part == 1 {
+        let cx1_u32: U32 = cx_u32 + 2
+        let cx1: I32 = cx1_u32
+        return SwatchRectOp { x: cx1, y: 86, w: 82, h: 64, color_argb: card.bg, radius_px: 3, band: SWATCH_BAND_OVERLAY, valid: true }
+    }
+    let cx2_u32: U32 = cx_u32 + 10
+    let cx2: I32 = cx2_u32
+    SwatchRectOp { x: cx2, y: 108, w: 66, h: 20, color_argb: card.fg, radius_px: 2, band: SWATCH_BAND_OVERLAY, valid: true }
+}

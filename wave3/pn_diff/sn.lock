@@ -1,0 +1,28 @@
+schema_version = 1
+package_name = "pn_diff"
+package_version = "0.0.1"
+manifest_sha256 = "5195132991422b4263109434960c9a0aaaca123e0804ae2c65560a4a21ba654f"
+
+[[module]]
+name = "pixeldiff"
+path = "src/pixeldiff.sn"
+sha256 = "0b8ac9311f0a90dd411e9e536198b3b91a6a92f26fc2b7f6adaaba41c14b0460"
+imports = []
+
+[[module]]
+name = "pn_diff"
+path = "src/lib.sn"
+sha256 = "c4ab8233856f05c9242a6d7359cf790b62c90bd1e031c171c8dcf064c25e73f4"
+imports = ["pixeldiff", "ppm", "swatch"]
+
+[[module]]
+name = "ppm"
+path = "src/ppm.sn"
+sha256 = "a387b35a26df32d8e4d8031f4a0749fc4c6143367840a3eb50d50592592c9b01"
+imports = []
+
+[[module]]
+name = "swatch"
+path = "src/swatch.sn"
+sha256 = "4c966784616048bdb107a199f6aea902db9c362a44a13e98ba3812ffbb076fe2"
+imports = []

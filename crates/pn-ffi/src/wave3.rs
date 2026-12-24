@@ -1,6 +1,6 @@
 //! C11 ABI mirrors and optional safe wrappers over Wave 3 Shulni packages
 //! (`wave3/pn_seam`, `wave3/pn_core`, `wave3/pn_widgets`, `wave3/pn_layout`, `wave3/pn_render`,
-//! and `wave3/pn_platform`,
+//! `wave3/pn_platform`, and `wave3/pn_diff`,
 //! linked under `--features link-wave3`).
 
 use ::core::mem::{offset_of, size_of};
@@ -647,6 +647,31 @@ const _: () = {
     assert!(size_of::<SrxShmReaderState>() == 40);
     assert!(offset_of!(SrxShmReaderState, dropped_stale_frames) == 24);
     assert!(offset_of!(SrxShmReaderState, attempt) == 32);
+
+    // wave3/pn_diff
+    assert!(size_of::<SrxPixelDiffAcc>() == 72);
+    assert!(offset_of!(SrxPixelDiffAcc, width) == 32);
+    assert!(offset_of!(SrxPixelDiffAcc, max_channel_delta) == 64);
+    assert!(offset_of!(SrxPixelDiffAcc, max_delta_obs) == 65);
+    assert!(size_of::<SrxPixelDiffReportPod>() == 72);
+    assert!(offset_of!(SrxPixelDiffReportPod, bbox_x) == 48);
+    assert!(offset_of!(SrxPixelDiffReportPod, max_channel_delta_observed) == 64);
+    assert!(offset_of!(SrxPixelDiffReportPod, has_bbox) == 65);
+    assert!(offset_of!(SrxPixelDiffReportPod, passed) == 66);
+    assert!(size_of::<SrxPpmBuf256>() == 260);
+    assert!(offset_of!(SrxPpmBuf256, bytes) == 4);
+    assert!(size_of::<SrxPpmHeaderOut>() == 40);
+    assert!(offset_of!(SrxPpmHeaderOut, status) == 32);
+    assert!(size_of::<SrxTokenParseOut>() == 12);
+    assert!(offset_of!(SrxTokenParseOut, ok) == 8);
+    assert!(size_of::<SrxSwatchColorsPod>() == 24);
+    assert!(offset_of!(SrxSwatchColorsPod, accent) == 20);
+    assert!(size_of::<SrxSafetyCardColorsPod>() == 12);
+    assert!(offset_of!(SrxSafetyCardColorsPod, border) == 8);
+    assert!(size_of::<SrxSwatchRectOp>() == 24);
+    assert!(offset_of!(SrxSwatchRectOp, radius_px) == 20);
+    assert!(offset_of!(SrxSwatchRectOp, band) == 22);
+    assert!(offset_of!(SrxSwatchRectOp, valid) == 23);
 };
 
 #[repr(C)]
@@ -738,6 +763,105 @@ pub struct SrxShmReaderState {
     pub last_fnv1a64: u64,
     pub dropped_stale_frames: u64,
     pub attempt: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxPixelDiffAcc {
+    pub diff_pixels: u64,
+    pub sum_delta: u64,
+    pub left_fnv1a64: u64,
+    pub right_fnv1a64: u64,
+    pub width: u32,
+    pub height: u32,
+    pub max_diff_ratio_ppm: u32,
+    pub idx: u32,
+    pub min_x: u32,
+    pub min_y: u32,
+    pub max_x: u32,
+    pub max_y: u32,
+    pub max_channel_delta: u8,
+    pub max_delta_obs: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxPixelDiffReportPod {
+    pub total_pixels: u64,
+    pub diff_pixels: u64,
+    pub left_fnv1a64: u64,
+    pub right_fnv1a64: u64,
+    pub width: u32,
+    pub height: u32,
+    pub diff_ratio_ppm: u32,
+    pub mean_abs_delta_x100: u32,
+    pub bbox_x: i32,
+    pub bbox_y: i32,
+    pub bbox_w: u32,
+    pub bbox_h: u32,
+    pub max_channel_delta_observed: u8,
+    pub has_bbox: u8,
+    pub passed: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxPpmBuf256 {
+    pub len: u32,
+    pub bytes: SrxArrU8_256,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxPpmHeaderOut {
+    pub fnv1a64: u64,
+    pub width: u32,
+    pub height: u32,
+    pub maxval: u32,
+    pub data_offset: u32,
+    pub expected_payload: u32,
+    pub actual_payload: u32,
+    pub status: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxTokenParseOut {
+    pub next_pos: u32,
+    pub value: u32,
+    pub ok: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxSwatchColorsPod {
+    pub bg_canvas: u32,
+    pub bg_recessed: u32,
+    pub fg_primary: u32,
+    pub fg_muted: u32,
+    pub border: u32,
+    pub accent: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxSafetyCardColorsPod {
+    pub bg: u32,
+    pub fg: u32,
+    pub border: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxSwatchRectOp {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    pub color_argb: u32,
+    pub radius_px: u16,
+    pub band: u8,
+    pub valid: u8,
 }
 
 #[cfg(feature = "link-wave3")]
@@ -1029,6 +1153,79 @@ unsafe extern "C" {
     fn sn_platform_shm_verify() -> u32;
     fn sn_platform_clipboard_verify() -> u32;
     fn sn_platform_keymap_verify() -> u32;
+
+    // wave3/pn_diff
+    fn sn_pixeldiff__pixeldiff_check_dims(lw: u32, lh: u32, rw: u32, rh: u32) -> u8;
+    fn sn_pixeldiff__pixeldiff_ppm_header_fnv1a64(width: u32, height: u32) -> u64;
+    #[allow(clippy::too_many_arguments)]
+    fn sn_pixeldiff__pixeldiff_max_delta(
+        lr: u8,
+        lg: u8,
+        lb: u8,
+        la: u8,
+        rr: u8,
+        rg: u8,
+        rb: u8,
+        ra: u8,
+    ) -> u8;
+    fn sn_pixeldiff__pixeldiff_init(
+        width: u32,
+        height: u32,
+        max_channel_delta: u8,
+        max_diff_ratio_ppm: u32,
+    ) -> SrxPixelDiffAcc;
+    #[allow(clippy::too_many_arguments)]
+    fn sn_pixeldiff__pixeldiff_step(
+        acc: *mut SrxPixelDiffAcc,
+        lr: u8,
+        lg: u8,
+        lb: u8,
+        la: u8,
+        rr: u8,
+        rg: u8,
+        rb: u8,
+        ra: u8,
+    ) -> u8;
+    fn sn_pixeldiff__pixeldiff_finish(acc: *const SrxPixelDiffAcc) -> SrxPixelDiffReportPod;
+    #[allow(clippy::too_many_arguments)]
+    fn sn_pixeldiff__pixeldiff_heatmap_argb(
+        lr: u8,
+        lg: u8,
+        lb: u8,
+        la: u8,
+        rr: u8,
+        rg: u8,
+        rb: u8,
+        ra: u8,
+        max_channel_delta: u8,
+    ) -> u32;
+
+    fn sn_ppm__ppm_buf_new() -> SrxPpmBuf256;
+    fn sn_ppm__ppm_buf_push(b: *mut SrxPpmBuf256, byte: u8) -> u8;
+    fn sn_ppm__ppm_parse_header_and_hash(
+        buf: *const SrxPpmBuf256,
+        total_bytes: u32,
+    ) -> SrxPpmHeaderOut;
+    fn sn_ppm__ppm_pixel_argb(
+        buf: *const SrxPpmBuf256,
+        data_offset: u32,
+        width: u32,
+        x: u32,
+        y: u32,
+    ) -> u32;
+
+    fn sn_swatch__swatch_sheet_op(
+        index: u32,
+        colors: SrxSwatchColorsPod,
+        low: SrxSafetyCardColorsPod,
+        med: SrxSafetyCardColorsPod,
+        high: SrxSafetyCardColorsPod,
+        blocked: SrxSafetyCardColorsPod,
+    ) -> SrxSwatchRectOp;
+
+    fn sn_diff_pixeldiff_verify() -> u32;
+    fn sn_diff_ppm_verify() -> u32;
+    fn sn_diff_swatch_verify() -> u32;
 }
 
 /// Safe Rust wrappers over `wave3/pn_seam` (`libprangri_wave3.a`).
@@ -2240,6 +2437,176 @@ pub mod platform {
         #[allow(unsafe_code)]
         unsafe {
             sn_platform_keymap_verify()
+        }
+    }
+}
+
+/// Safe Rust wrappers over `wave3/pn_diff` (`libprangri_wave3.a`).
+#[cfg(feature = "link-wave3")]
+pub mod diff {
+    use super::*;
+
+    pub fn pixeldiff_check_dims(lw: u32, lh: u32, rw: u32, rh: u32) -> u8 {
+        // SAFETY: Pure scalar function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pixeldiff__pixeldiff_check_dims(lw, lh, rw, rh)
+        }
+    }
+
+    pub fn pixeldiff_ppm_header_fnv1a64(width: u32, height: u32) -> u64 {
+        // SAFETY: Pure scalar function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pixeldiff__pixeldiff_ppm_header_fnv1a64(width, height)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn pixeldiff_max_delta(
+        lr: u8,
+        lg: u8,
+        lb: u8,
+        la: u8,
+        rr: u8,
+        rg: u8,
+        rb: u8,
+        ra: u8,
+    ) -> u8 {
+        // SAFETY: Pure scalar function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pixeldiff__pixeldiff_max_delta(lr, lg, lb, la, rr, rg, rb, ra)
+        }
+    }
+
+    pub fn pixeldiff_init(
+        width: u32,
+        height: u32,
+        max_channel_delta: u8,
+        max_diff_ratio_ppm: u32,
+    ) -> SrxPixelDiffAcc {
+        // SAFETY: Pure value constructor matching `pn_diff.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pixeldiff__pixeldiff_init(width, height, max_channel_delta, max_diff_ratio_ppm)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn pixeldiff_step(
+        acc: &mut SrxPixelDiffAcc,
+        lr: u8,
+        lg: u8,
+        lb: u8,
+        la: u8,
+        rr: u8,
+        rg: u8,
+        rb: u8,
+        ra: u8,
+    ) -> u8 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pixeldiff__pixeldiff_step(acc, lr, lg, lb, la, rr, rg, rb, ra)
+        }
+    }
+
+    pub fn pixeldiff_finish(acc: &SrxPixelDiffAcc) -> SrxPixelDiffReportPod {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pixeldiff__pixeldiff_finish(acc)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn pixeldiff_heatmap_argb(
+        lr: u8,
+        lg: u8,
+        lb: u8,
+        la: u8,
+        rr: u8,
+        rg: u8,
+        rb: u8,
+        ra: u8,
+        max_channel_delta: u8,
+    ) -> u32 {
+        // SAFETY: Pure scalar function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pixeldiff__pixeldiff_heatmap_argb(lr, lg, lb, la, rr, rg, rb, ra, max_channel_delta)
+        }
+    }
+
+    pub fn ppm_buf_new() -> SrxPpmBuf256 {
+        // SAFETY: Pure value constructor matching `pn_diff.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_ppm__ppm_buf_new()
+        }
+    }
+
+    pub fn ppm_buf_push(b: &mut SrxPpmBuf256, byte: u8) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_ppm__ppm_buf_push(b, byte) != 0
+        }
+    }
+
+    pub fn ppm_parse_header_and_hash(buf: &SrxPpmBuf256, total_bytes: u32) -> SrxPpmHeaderOut {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_ppm__ppm_parse_header_and_hash(buf, total_bytes)
+        }
+    }
+
+    pub fn ppm_pixel_argb(buf: &SrxPpmBuf256, data_offset: u32, width: u32, x: u32, y: u32) -> u32 {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_ppm__ppm_pixel_argb(buf, data_offset, width, x, y)
+        }
+    }
+
+    pub fn swatch_sheet_op(
+        index: u32,
+        colors: SrxSwatchColorsPod,
+        low: SrxSafetyCardColorsPod,
+        med: SrxSafetyCardColorsPod,
+        high: SrxSafetyCardColorsPod,
+        blocked: SrxSafetyCardColorsPod,
+    ) -> SrxSwatchRectOp {
+        // SAFETY: Pure value function matching `pn_diff.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_swatch__swatch_sheet_op(index, colors, low, med, high, blocked)
+        }
+    }
+
+    pub fn pixeldiff_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_diff_pixeldiff_verify()
+        }
+    }
+
+    pub fn ppm_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_diff_ppm_verify()
+        }
+    }
+
+    pub fn swatch_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_diff_swatch_verify()
         }
     }
 }

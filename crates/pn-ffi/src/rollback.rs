@@ -91,6 +91,7 @@ pub struct RollbackSoakSummary {
     pub widget_ops: u64,
     pub render_ops: u64,
     pub platform_ops: u64,
+    pub diff_ops: u64,
     pub mismatches: u64,
     pub p99_us: u64,
     pub budget_us: u64,
@@ -102,7 +103,7 @@ impl RollbackSoakSummary {
     #[must_use]
     pub fn to_json(&self) -> String {
         format!(
-            "{{\"backend\":\"{}\",\"iterations\":{},\"seam_ops\":{},\"core_ops\":{},\"layout_ops\":{},\"widget_ops\":{},\"render_ops\":{},\"platform_ops\":{},\"mismatches\":{},\"p99_us\":{},\"budget_us\":{},\"passed\":{}}}",
+            "{{\"backend\":\"{}\",\"iterations\":{},\"seam_ops\":{},\"core_ops\":{},\"layout_ops\":{},\"widget_ops\":{},\"render_ops\":{},\"platform_ops\":{},\"diff_ops\":{},\"mismatches\":{},\"p99_us\":{},\"budget_us\":{},\"passed\":{}}}",
             self.backend.as_str(),
             self.iterations,
             self.seam_ops,
@@ -111,6 +112,7 @@ impl RollbackSoakSummary {
             self.widget_ops,
             self.render_ops,
             self.platform_ops,
+            self.diff_ops,
             self.mismatches,
             self.p99_us,
             self.budget_us,

@@ -1,0 +1,138 @@
+pub use pixeldiff::DIFF_ERR_DIM_MISMATCH
+pub use pixeldiff::DIFF_OK
+pub use pixeldiff::HEATMAP_HIGH_ARGB
+pub use pixeldiff::HEATMAP_LOW_ARGB
+pub use pixeldiff::OPAQUE_ALPHA_MASK
+pub use pixeldiff::PixelDiffAcc
+pub use pixeldiff::PixelDiffReportPod
+pub use pixeldiff::U32_MAX_SENTINEL
+pub use pixeldiff::pixeldiff_check_dims
+pub use pixeldiff::pixeldiff_finish
+pub use pixeldiff::pixeldiff_heatmap_argb
+pub use pixeldiff::pixeldiff_init
+pub use pixeldiff::pixeldiff_max_delta
+pub use pixeldiff::pixeldiff_ppm_header_fnv1a64
+pub use pixeldiff::pixeldiff_step
+pub use ppm::MAX_PPM_INLINE_BYTES
+pub use ppm::MAX_SURFACE_HEIGHT
+pub use ppm::MAX_SURFACE_WIDTH
+pub use ppm::PPM_ERR_DIMENSIONS
+pub use ppm::PPM_ERR_INVALID_HEADER
+pub use ppm::PPM_ERR_INVALID_MAGIC
+pub use ppm::PPM_ERR_PAYLOAD_LEN
+pub use ppm::PPM_ERR_UNSUPPORTED_MAXVAL
+pub use ppm::PPM_OK
+pub use ppm::PpmBuf256
+pub use ppm::PpmHeaderOut
+pub use ppm::ppm_buf_new
+pub use ppm::ppm_buf_push
+pub use ppm::ppm_parse_header_and_hash
+pub use ppm::ppm_pixel_argb
+pub use swatch::SWATCH_BAND_CHROME
+pub use swatch::SWATCH_BAND_OVERLAY
+pub use swatch::SWATCH_OP_COUNT
+pub use swatch::SWATCH_PALETTE_ENTRIES
+pub use swatch::SWATCH_SHEET_HEIGHT
+pub use swatch::SWATCH_SHEET_WIDTH
+pub use swatch::SafetyCardColorsPod
+pub use swatch::SwatchColorsPod
+pub use swatch::SwatchRectOp
+pub use swatch::swatch_sheet_op
+
+pub fn diff_pixeldiff_verify() -> U32 ! {} {
+    if pixeldiff_check_dims(2, 2, 2, 2) != DIFF_OK {
+        return 0
+    }
+    if pixeldiff_check_dims(2, 2, 3, 2) != DIFF_ERR_DIM_MISMATCH {
+        return 0
+    }
+    let acc = pixeldiff_init(2, 2, 0, 0)
+    let _d0 = pixeldiff_step(&mut acc, 10, 20, 30, 255, 10, 20, 30, 255)
+    let _d1 = pixeldiff_step(&mut acc, 10, 20, 30, 255, 20, 20, 30, 255)
+    let _d2 = pixeldiff_step(&mut acc, 10, 20, 30, 255, 10, 20, 30, 255)
+    let _d3 = pixeldiff_step(&mut acc, 10, 20, 30, 255, 10, 20, 30, 255)
+    let rep = pixeldiff_finish(&acc)
+    if rep.total_pixels != 4 || rep.diff_pixels != 1 || rep.diff_ratio_ppm != 250000 {
+        return 0
+    }
+    if rep.max_channel_delta_observed != 10 || rep.mean_abs_delta_x100 != 250 {
+        return 0
+    }
+    if !rep.has_bbox || rep.bbox_x != 1 || rep.bbox_y != 0 || rep.bbox_w != 1 || rep.bbox_h != 1 {
+        return 0
+    }
+    if rep.passed || rep.left_fnv1a64 == rep.right_fnv1a64 {
+        return 0
+    }
+    if pixeldiff_heatmap_argb(10, 20, 30, 255, 20, 20, 30, 255, 0) != HEATMAP_LOW_ARGB {
+        return 0
+    }
+    if pixeldiff_heatmap_argb(10, 20, 30, 255, 90, 20, 30, 255, 0) != HEATMAP_HIGH_ARGB {
+        return 0
+    }
+    1
+}
+
+pub fn diff_ppm_verify() -> U32 ! {} {
+    let b = ppm_buf_new()
+    let _ = ppm_buf_push(&mut b, 80)
+    let _ = ppm_buf_push(&mut b, 54)
+    let _ = ppm_buf_push(&mut b, 10)
+    let _ = ppm_buf_push(&mut b, 35)
+    let _ = ppm_buf_push(&mut b, 99)
+    let _ = ppm_buf_push(&mut b, 10)
+    let _ = ppm_buf_push(&mut b, 49)
+    let _ = ppm_buf_push(&mut b, 32)
+    let _ = ppm_buf_push(&mut b, 49)
+    let _ = ppm_buf_push(&mut b, 10)
+    let _ = ppm_buf_push(&mut b, 50)
+    let _ = ppm_buf_push(&mut b, 53)
+    let _ = ppm_buf_push(&mut b, 53)
+    let _ = ppm_buf_push(&mut b, 10)
+    let _ = ppm_buf_push(&mut b, 10)
+    let _ = ppm_buf_push(&mut b, 20)
+    let _ = ppm_buf_push(&mut b, 30)
+    let out = ppm_parse_header_and_hash(&b, 17)
+    if out.status != PPM_OK || out.width != 1 || out.height != 1 || out.maxval != 255 {
+        return 0
+    }
+    if out.data_offset != 14 || out.expected_payload != 3 || out.actual_payload != 3 {
+        return 0
+    }
+    if ppm_pixel_argb(&b, out.data_offset, out.width, 0, 0) != 4278850590 {
+        return 0
+    }
+    let bad = ppm_buf_new()
+    let _ = ppm_buf_push(&mut bad, 80)
+    let _ = ppm_buf_push(&mut bad, 51)
+    if ppm_parse_header_and_hash(&bad, 2).status != PPM_ERR_INVALID_MAGIC {
+        return 0
+    }
+    1
+}
+
+pub fn diff_swatch_verify() -> U32 ! {} {
+    let colors = SwatchColorsPod { bg_canvas: 1, bg_recessed: 2, fg_primary: 3, fg_muted: 4, border: 5, accent: 6 }
+    let card = SafetyCardColorsPod { bg: 7, fg: 8, border: 9 }
+    let op0 = swatch_sheet_op(0, colors, card, card, card, card)
+    let op1 = swatch_sheet_op(1, colors, card, card, card, card)
+    let op12 = swatch_sheet_op(12, colors, card, card, card, card)
+    let op23 = swatch_sheet_op(23, colors, card, card, card, card)
+    let op24 = swatch_sheet_op(24, colors, card, card, card, card)
+    if !op0.valid || op0.band != SWATCH_BAND_CHROME || op0.x != 8 || op0.y != 8 || op0.color_argb != 5 {
+        return 0
+    }
+    if !op1.valid || op1.x != 10 || op1.y != 10 || op1.color_argb != 1 {
+        return 0
+    }
+    if !op12.valid || op12.band != SWATCH_BAND_OVERLAY || op12.x != 8 || op12.y != 84 || op12.color_argb != 9 {
+        return 0
+    }
+    if !op23.valid || op23.band != SWATCH_BAND_OVERLAY || op23.x != 300 || op23.y != 108 || op23.color_argb != 8 {
+        return 0
+    }
+    if op24.valid {
+        return 0
+    }
+    1
+}

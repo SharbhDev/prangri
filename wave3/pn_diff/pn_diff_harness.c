@@ -1,0 +1,60 @@
+#include <stdio.h>
+#include "pn_diff.h"
+
+int main(void) {
+    if (sn_diff_pixeldiff_verify() != 1u) {
+        fprintf(stderr, "diff_pixeldiff_verify failed\n");
+        return 1;
+    }
+    if (sn_diff_ppm_verify() != 1u) {
+        fprintf(stderr, "diff_ppm_verify failed\n");
+        return 1;
+    }
+    if (sn_diff_swatch_verify() != 1u) {
+        fprintf(stderr, "diff_swatch_verify failed\n");
+        return 1;
+    }
+
+    srx_pixeldiff__PixelDiffAcc_t acc = sn_pixeldiff__pixeldiff_init(2u, 2u, 10u, 0u);
+    (void)sn_pixeldiff__pixeldiff_step(&acc, 10u, 20u, 30u, 255u, 20u, 20u, 30u, 255u);
+    (void)sn_pixeldiff__pixeldiff_step(&acc, 10u, 20u, 30u, 255u, 10u, 20u, 30u, 255u);
+    (void)sn_pixeldiff__pixeldiff_step(&acc, 10u, 20u, 30u, 255u, 10u, 20u, 30u, 255u);
+    (void)sn_pixeldiff__pixeldiff_step(&acc, 10u, 20u, 30u, 255u, 10u, 20u, 30u, 255u);
+    srx_pixeldiff__PixelDiffReportPod_t rep = sn_pixeldiff__pixeldiff_finish(&acc);
+    if (rep.passed != 1u || rep.diff_pixels != 0u || rep.max_channel_delta_observed != 10u) {
+        fprintf(stderr, "pixeldiff tolerance mismatch\n");
+        return 1;
+    }
+    if (rep.has_bbox != 0u) {
+        fprintf(stderr, "pixeldiff unexpected bbox\n");
+        return 1;
+    }
+    uint32_t dim_px = sn_pixeldiff__pixeldiff_heatmap_argb(12u, 12u, 12u, 255u, 12u, 12u, 12u, 255u, 0u);
+    if (dim_px != 0xFF030303u) {
+        fprintf(stderr, "heatmap dimmed pixel mismatch: 0x%08x\n", dim_px);
+        return 1;
+    }
+
+    srx_ppm__PpmBuf256_t bad = sn_ppm__ppm_buf_new();
+    const uint8_t bad_hdr[] = {'P', '6', '\n', '0', ' ', '1', '\n', '2', '5', '5', '\n'};
+    for (uint32_t i = 0u; i < 11u; ++i) {
+        (void)sn_ppm__ppm_buf_push(&bad, bad_hdr[i]);
+    }
+    if (sn_ppm__ppm_parse_header_and_hash(&bad, 11u).status != 4u) {
+        fprintf(stderr, "ppm zero-dim check failed\n");
+        return 1;
+    }
+
+    srx_ppm__PpmBuf256_t mv = sn_ppm__ppm_buf_new();
+    const uint8_t mv_hdr[] = {'P', '6', '\n', '1', ' ', '1', '\n', '6', '5', '5', '3', '5', '\n'};
+    for (uint32_t i = 0u; i < 13u; ++i) {
+        (void)sn_ppm__ppm_buf_push(&mv, mv_hdr[i]);
+    }
+    if (sn_ppm__ppm_parse_header_and_hash(&mv, 13u).status != 3u) {
+        fprintf(stderr, "ppm maxval check failed\n");
+        return 1;
+    }
+
+    printf("OK wave3/pn_diff C11 UBSan parity passed\n");
+    return 0;
+}

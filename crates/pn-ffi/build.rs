@@ -18,6 +18,7 @@ const WAVE3_PACKAGES: &[&str] = &[
     "pn_layout",
     "pn_render",
     "pn_platform",
+    "pn_diff",
 ];
 
 fn main() {

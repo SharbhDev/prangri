@@ -1,0 +1,231 @@
+pub struct PpmBuf256 {
+    len: U32,
+    bytes: [U8; 256],
+}
+
+pub struct PpmHeaderOut {
+    fnv1a64: U64,
+    width: U32,
+    height: U32,
+    maxval: U32,
+    data_offset: U32,
+    expected_payload: U32,
+    actual_payload: U32,
+    status: U8,
+}
+
+struct TokenParseOut {
+    next_pos: U32,
+    value: U32,
+    ok: Bool,
+}
+
+pub const MAX_SURFACE_WIDTH: U32 = 3840
+
+pub const MAX_SURFACE_HEIGHT: U32 = 2160
+
+pub const MAX_PPM_INLINE_BYTES: U32 = 256
+
+pub const PPM_OK: U8 = 0
+
+pub const PPM_ERR_INVALID_MAGIC: U8 = 1
+
+pub const PPM_ERR_INVALID_HEADER: U8 = 2
+
+pub const PPM_ERR_UNSUPPORTED_MAXVAL: U8 = 3
+
+pub const PPM_ERR_DIMENSIONS: U8 = 4
+
+pub const PPM_ERR_PAYLOAD_LEN: U8 = 5
+
+const FNV1A_OFFSET_BASIS: U64 = 14695981039346656037
+
+const FNV1A_PRIME: U64 = 1099511628211
+
+fn fnv1a_byte(hash: U64, byte: U8) -> U64 {
+    let b: U64 = byte
+    (hash ^ b) * FNV1A_PRIME
+}
+
+fn fnv1a_u32_decimal(hash: U64, val: U32) -> U64 {
+    if val == 0 {
+        return fnv1a_byte(hash, 48)
+    }
+    let digits: [U8; 10] = [0; 10]
+    let pos: U32 = 10
+    let n: U32 = val
+    while n > 0 && pos > 0 {
+        pos = pos - 1
+        let d: U32 = n % 10
+        let ch: U8 = 48 + d
+        digits[pos] = ch
+        n = n / 10
+    }
+    let h: U64 = hash
+    let i: U32 = pos
+    while i < 10 {
+        h = fnv1a_byte(h, digits[i])
+        i = i + 1
+    }
+    h
+}
+
+fn header_seed_hash(width: U32, height: U32) -> U64 {
+    let h: U64 = FNV1A_OFFSET_BASIS
+    h = fnv1a_byte(h, 80)
+    h = fnv1a_byte(h, 54)
+    h = fnv1a_byte(h, 10)
+    h = fnv1a_u32_decimal(h, width)
+    h = fnv1a_byte(h, 32)
+    h = fnv1a_u32_decimal(h, height)
+    h = fnv1a_byte(h, 10)
+    h = fnv1a_byte(h, 50)
+    h = fnv1a_byte(h, 53)
+    h = fnv1a_byte(h, 53)
+    h = fnv1a_byte(h, 10)
+    h
+}
+
+fn is_ascii_ws(b: U8) -> Bool {
+    b == 32 || b == 9 || b == 10 || b == 12 || b == 13
+}
+
+fn skip_ws_and_comments(buf: &PpmBuf256, limit: U32, start_pos: U32) -> U32 {
+    let pos: U32 = start_pos
+    while pos < limit {
+        let b = buf.bytes[pos]
+        if is_ascii_ws(b) {
+            pos = pos + 1
+        } else {
+            if b == 35 {
+                pos = pos + 1
+                while pos < limit && buf.bytes[pos] != 10 {
+                    pos = pos + 1
+                }
+            } else {
+                return pos
+            }
+        }
+    }
+    pos
+}
+
+fn parse_u32_token(buf: &PpmBuf256, limit: U32, start_pos: U32) -> TokenParseOut {
+    let pos: U32 = skip_ws_and_comments(buf, limit, start_pos)
+    let first: U32 = pos
+    let acc: U32 = 0
+    while pos < limit {
+        let b = buf.bytes[pos]
+        if b < 48 || b > 57 {
+            break
+        }
+        let digit: U32 = b - 48
+        if acc > 429496729 || acc == 429496729 && digit > 5 {
+            return TokenParseOut { next_pos: pos, value: 0, ok: false }
+        }
+        acc = acc * 10 + digit
+        pos = pos + 1
+    }
+    if pos == first {
+        return TokenParseOut { next_pos: pos, value: 0, ok: false }
+    }
+    TokenParseOut { next_pos: pos, value: acc, ok: true }
+}
+
+fn err_out(status: U8, width: U32, height: U32, maxval: U32, data_offset: U32, expected: U32, actual: U32) -> PpmHeaderOut {
+    PpmHeaderOut { fnv1a64: 0, width: width, height: height, maxval: maxval, data_offset: data_offset, expected_payload: expected, actual_payload: actual, status: status }
+}
+
+pub fn ppm_buf_new() -> PpmBuf256 ! {} {
+    PpmBuf256 { len: 0, bytes: [0; 256] }
+}
+
+pub fn ppm_buf_push(b: &mut PpmBuf256, byte: U8) -> Bool ! {} {
+    if b.len >= MAX_PPM_INLINE_BYTES {
+        return false
+    }
+    b.bytes[b.len] = byte
+    b.len = b.len + 1
+    true
+}
+
+pub fn ppm_parse_header_and_hash(buf: &PpmBuf256, total_bytes: U32) -> PpmHeaderOut ! {} {
+    let limit: U32 = if buf.len > MAX_PPM_INLINE_BYTES {
+        MAX_PPM_INLINE_BYTES
+    } else {
+        buf.len
+    }
+    if limit < 2 || buf.bytes[0] != 80 || buf.bytes[1] != 54 {
+        return err_out(PPM_ERR_INVALID_MAGIC, 0, 0, 0, 0, 0, 0)
+    }
+    let tw = parse_u32_token(buf, limit, 2)
+    if !tw.ok {
+        return err_out(PPM_ERR_INVALID_HEADER, 0, 0, 0, 0, 0, 0)
+    }
+    let th = parse_u32_token(buf, limit, tw.next_pos)
+    if !th.ok {
+        return err_out(PPM_ERR_INVALID_HEADER, tw.value, 0, 0, 0, 0, 0)
+    }
+    let tm = parse_u32_token(buf, limit, th.next_pos)
+    if !tm.ok {
+        return err_out(PPM_ERR_INVALID_HEADER, tw.value, th.value, 0, 0, 0, 0)
+    }
+    let width = tw.value
+    let height = th.value
+    let maxval = tm.value
+    let pos = tm.next_pos
+    if maxval != 255 {
+        return err_out(PPM_ERR_UNSUPPORTED_MAXVAL, width, height, maxval, 0, 0, 0)
+    }
+    if width == 0 || height == 0 || width > MAX_SURFACE_WIDTH || height > MAX_SURFACE_HEIGHT {
+        return err_out(PPM_ERR_DIMENSIONS, width, height, maxval, 0, 0, 0)
+    }
+    if pos >= limit || !is_ascii_ws(buf.bytes[pos]) {
+        return err_out(PPM_ERR_INVALID_HEADER, width, height, maxval, 0, 0, 0)
+    }
+    pos = pos + 1
+    let w64: U64 = width
+    let h64: U64 = height
+    let expected64: U64 = w64 * h64 * 3
+    let expected: U32 = expected64
+    let actual: U32 = if total_bytes >= pos {
+        total_bytes - pos
+    } else {
+        0
+    }
+    if actual != expected {
+        return err_out(PPM_ERR_PAYLOAD_LEN, width, height, maxval, pos, expected, actual)
+    }
+    let hash: U64 = 0
+    if total_bytes <= limit {
+        hash = header_seed_hash(width, height)
+        let i: U32 = pos
+        while i < total_bytes {
+            hash = fnv1a_byte(hash, buf.bytes[i])
+            i = i + 1
+        }
+    }
+    PpmHeaderOut { fnv1a64: hash, width: width, height: height, maxval: maxval, data_offset: pos, expected_payload: expected, actual_payload: actual, status: PPM_OK }
+}
+
+pub fn ppm_pixel_argb(buf: &PpmBuf256, data_offset: U32, width: U32, x: U32, y: U32) -> U32 ! {} {
+    let limit: U32 = if buf.len > MAX_PPM_INLINE_BYTES {
+        MAX_PPM_INLINE_BYTES
+    } else {
+        buf.len
+    }
+    let idx64: U64 = y
+    let w64: U64 = width
+    let x64: U64 = x
+    let off64: U64 = data_offset
+    let base64: U64 = off64 + (idx64 * w64 + x64) * 3
+    let lim64: U64 = limit
+    if base64 + 2 >= lim64 {
+        return 0
+    }
+    let base: U32 = base64
+    let r: U32 = buf.bytes[base]
+    let g: U32 = buf.bytes[base + 1]
+    let b: U32 = buf.bytes[base + 2]
+    4278190080 | r << 16 | g << 8 | b
+}

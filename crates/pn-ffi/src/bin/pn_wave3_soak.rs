@@ -1,5 +1,5 @@
 //! Wave 3 rollback soak binary verifying `pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, `pn_render`,
-//! and `pn_platform` under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
+//! `pn_platform`, and `pn_diff` under the `120 Hz` (`8,333 us`) frame budget with zero external dependencies.
 
 #![deny(unsafe_code)]
 #![deny(clippy::unwrap_used)]
@@ -9,9 +9,10 @@ use std::time::Instant;
 
 use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod, SrxShmFrameHeader, SrxSplitRect,
-    core as sn_core, layout as sn_layout, platform as sn_platform, render as sn_render,
-    seam as sn_seam, widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU32_8, SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod,
+    SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core, diff as sn_diff,
+    layout as sn_layout, platform as sn_platform, render as sn_render, seam as sn_seam,
+    widgets as sn_widgets,
 };
 
 const DEFAULT_ITERS: u32 = 500;
@@ -457,6 +458,67 @@ fn run_platform_iter() -> (u64, u64) {
     (ops, mismatches)
 }
 
+fn run_diff_iter() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    if sn_diff::pixeldiff_verify() != 1
+        || sn_diff::ppm_verify() != 1
+        || sn_diff::swatch_verify() != 1
+    {
+        mismatches += 1;
+    }
+    ops += 3;
+
+    let mut acc = sn_diff::pixeldiff_init(2, 2, 0, 0);
+    let _ = sn_diff::pixeldiff_step(&mut acc, 10, 20, 30, 255, 10, 20, 30, 255);
+    let _ = sn_diff::pixeldiff_step(&mut acc, 10, 20, 30, 255, 50, 20, 30, 255);
+    let _ = sn_diff::pixeldiff_step(&mut acc, 10, 20, 30, 255, 10, 20, 30, 255);
+    let _ = sn_diff::pixeldiff_step(&mut acc, 10, 20, 30, 255, 10, 20, 30, 255);
+    let rep = sn_diff::pixeldiff_finish(&acc);
+    if rep.diff_pixels != 1 || rep.bbox_x != 1 || rep.bbox_w != 1 || rep.passed != 0 {
+        mismatches += 1;
+    }
+    let heat = sn_diff::pixeldiff_heatmap_argb(10, 20, 30, 255, 50, 20, 30, 255, 0);
+    if heat != 0xFFFF_D166 {
+        mismatches += 1;
+    }
+    ops += 7;
+
+    let mut ppm = sn_diff::ppm_buf_new();
+    for &b in b"P6\n1 1\n255\n\x0a\x14\x1e" {
+        let _ = sn_diff::ppm_buf_push(&mut ppm, b);
+    }
+    let hdr = sn_diff::ppm_parse_header_and_hash(&ppm, 14);
+    if hdr.status != 0
+        || sn_diff::ppm_pixel_argb(&ppm, hdr.data_offset, hdr.width, 0, 0) != 0xFF0A_141E
+    {
+        mismatches += 1;
+    }
+    ops += 2;
+
+    let colors = SrxSwatchColorsPod {
+        bg_canvas: 0xFF0E_1116,
+        bg_recessed: 0xFF15_1921,
+        fg_primary: 0xFFF0_F3F8,
+        fg_muted: 0xFF98_A2B3,
+        border: 0xFF2B_3340,
+        accent: 0xFF3E_B489,
+    };
+    let card = SrxSafetyCardColorsPod {
+        bg: 0xFF3A_1010,
+        fg: 0xFFFF_FFFF,
+        border: 0xFFFF_D166,
+    };
+    for i in 0..24u32 {
+        let op = sn_diff::swatch_sheet_op(i, colors, card, card, card, card);
+        if op.valid != 1 {
+            mismatches += 1;
+        }
+        ops += 1;
+    }
+    (ops, mismatches)
+}
+
 fn main() {
     let backend = match RuntimeBackend::from_env_or(RuntimeBackend::DualVerify) {
         Ok(b) => b,
@@ -480,6 +542,7 @@ fn main() {
     let mut widget_ops = 0u64;
     let mut render_ops = 0u64;
     let mut platform_ops = 0u64;
+    let mut diff_ops = 0u64;
     let mut mismatches = 0u64;
 
     for i in 0..iters {
@@ -490,19 +553,22 @@ fn main() {
         let (wo, wm) = run_widget_iter();
         let (ro, rm) = run_render_iter();
         let (po, pm) = run_platform_iter();
+        let (dfo, dfm) = run_diff_iter();
         seam_ops = seam_ops.saturating_add(so);
         core_ops = core_ops.saturating_add(co);
         layout_ops = layout_ops.saturating_add(lo);
         widget_ops = widget_ops.saturating_add(wo);
         render_ops = render_ops.saturating_add(ro);
         platform_ops = platform_ops.saturating_add(po);
+        diff_ops = diff_ops.saturating_add(dfo);
         mismatches = mismatches
             .saturating_add(sm)
             .saturating_add(cm)
             .saturating_add(lm)
             .saturating_add(wm)
             .saturating_add(rm)
-            .saturating_add(pm);
+            .saturating_add(pm)
+            .saturating_add(dfm);
         let elapsed_us = start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
         samples_us.push(elapsed_us);
     }
@@ -525,6 +591,7 @@ fn main() {
         widget_ops,
         render_ops,
         platform_ops,
+        diff_ops,
         mismatches,
         p99_us,
         budget_us: BUDGET_120HZ_US,

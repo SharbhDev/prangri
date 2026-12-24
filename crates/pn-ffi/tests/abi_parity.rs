@@ -1902,6 +1902,163 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
             ],
         },
     );
+    // wave3/pn_diff
+    m.insert(
+        "srx_pixeldiff__PixelDiffAcc_t",
+        StructLayout {
+            size: size_of::<SrxPixelDiffAcc>(),
+            offsets: &[
+                ("diff_pixels", offset_of!(SrxPixelDiffAcc, diff_pixels)),
+                ("sum_delta", offset_of!(SrxPixelDiffAcc, sum_delta)),
+                ("left_fnv1a64", offset_of!(SrxPixelDiffAcc, left_fnv1a64)),
+                ("right_fnv1a64", offset_of!(SrxPixelDiffAcc, right_fnv1a64)),
+                ("width", offset_of!(SrxPixelDiffAcc, width)),
+                ("height", offset_of!(SrxPixelDiffAcc, height)),
+                (
+                    "max_diff_ratio_ppm",
+                    offset_of!(SrxPixelDiffAcc, max_diff_ratio_ppm),
+                ),
+                ("idx", offset_of!(SrxPixelDiffAcc, idx)),
+                ("min_x", offset_of!(SrxPixelDiffAcc, min_x)),
+                ("min_y", offset_of!(SrxPixelDiffAcc, min_y)),
+                ("max_x", offset_of!(SrxPixelDiffAcc, max_x)),
+                ("max_y", offset_of!(SrxPixelDiffAcc, max_y)),
+                (
+                    "max_channel_delta",
+                    offset_of!(SrxPixelDiffAcc, max_channel_delta),
+                ),
+                ("max_delta_obs", offset_of!(SrxPixelDiffAcc, max_delta_obs)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_pixeldiff__PixelDiffReportPod_t",
+        StructLayout {
+            size: size_of::<SrxPixelDiffReportPod>(),
+            offsets: &[
+                (
+                    "total_pixels",
+                    offset_of!(SrxPixelDiffReportPod, total_pixels),
+                ),
+                (
+                    "diff_pixels",
+                    offset_of!(SrxPixelDiffReportPod, diff_pixels),
+                ),
+                (
+                    "left_fnv1a64",
+                    offset_of!(SrxPixelDiffReportPod, left_fnv1a64),
+                ),
+                (
+                    "right_fnv1a64",
+                    offset_of!(SrxPixelDiffReportPod, right_fnv1a64),
+                ),
+                ("width", offset_of!(SrxPixelDiffReportPod, width)),
+                ("height", offset_of!(SrxPixelDiffReportPod, height)),
+                (
+                    "diff_ratio_ppm",
+                    offset_of!(SrxPixelDiffReportPod, diff_ratio_ppm),
+                ),
+                (
+                    "mean_abs_delta_x100",
+                    offset_of!(SrxPixelDiffReportPod, mean_abs_delta_x100),
+                ),
+                ("bbox_x", offset_of!(SrxPixelDiffReportPod, bbox_x)),
+                ("bbox_y", offset_of!(SrxPixelDiffReportPod, bbox_y)),
+                ("bbox_w", offset_of!(SrxPixelDiffReportPod, bbox_w)),
+                ("bbox_h", offset_of!(SrxPixelDiffReportPod, bbox_h)),
+                (
+                    "max_channel_delta_observed",
+                    offset_of!(SrxPixelDiffReportPod, max_channel_delta_observed),
+                ),
+                ("has_bbox", offset_of!(SrxPixelDiffReportPod, has_bbox)),
+                ("passed", offset_of!(SrxPixelDiffReportPod, passed)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_ppm__PpmBuf256_t",
+        StructLayout {
+            size: size_of::<SrxPpmBuf256>(),
+            offsets: &[
+                ("len", offset_of!(SrxPpmBuf256, len)),
+                ("bytes", offset_of!(SrxPpmBuf256, bytes)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_ppm__PpmHeaderOut_t",
+        StructLayout {
+            size: size_of::<SrxPpmHeaderOut>(),
+            offsets: &[
+                ("fnv1a64", offset_of!(SrxPpmHeaderOut, fnv1a64)),
+                ("width", offset_of!(SrxPpmHeaderOut, width)),
+                ("height", offset_of!(SrxPpmHeaderOut, height)),
+                ("maxval", offset_of!(SrxPpmHeaderOut, maxval)),
+                ("data_offset", offset_of!(SrxPpmHeaderOut, data_offset)),
+                (
+                    "expected_payload",
+                    offset_of!(SrxPpmHeaderOut, expected_payload),
+                ),
+                (
+                    "actual_payload",
+                    offset_of!(SrxPpmHeaderOut, actual_payload),
+                ),
+                ("status", offset_of!(SrxPpmHeaderOut, status)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_ppm__TokenParseOut_t",
+        StructLayout {
+            size: size_of::<SrxTokenParseOut>(),
+            offsets: &[
+                ("next_pos", offset_of!(SrxTokenParseOut, next_pos)),
+                ("value", offset_of!(SrxTokenParseOut, value)),
+                ("ok", offset_of!(SrxTokenParseOut, ok)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_swatch__SwatchColorsPod_t",
+        StructLayout {
+            size: size_of::<SrxSwatchColorsPod>(),
+            offsets: &[
+                ("bg_canvas", offset_of!(SrxSwatchColorsPod, bg_canvas)),
+                ("bg_recessed", offset_of!(SrxSwatchColorsPod, bg_recessed)),
+                ("fg_primary", offset_of!(SrxSwatchColorsPod, fg_primary)),
+                ("fg_muted", offset_of!(SrxSwatchColorsPod, fg_muted)),
+                ("border", offset_of!(SrxSwatchColorsPod, border)),
+                ("accent", offset_of!(SrxSwatchColorsPod, accent)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_swatch__SafetyCardColorsPod_t",
+        StructLayout {
+            size: size_of::<SrxSafetyCardColorsPod>(),
+            offsets: &[
+                ("bg", offset_of!(SrxSafetyCardColorsPod, bg)),
+                ("fg", offset_of!(SrxSafetyCardColorsPod, fg)),
+                ("border", offset_of!(SrxSafetyCardColorsPod, border)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_swatch__SwatchRectOp_t",
+        StructLayout {
+            size: size_of::<SrxSwatchRectOp>(),
+            offsets: &[
+                ("x", offset_of!(SrxSwatchRectOp, x)),
+                ("y", offset_of!(SrxSwatchRectOp, y)),
+                ("w", offset_of!(SrxSwatchRectOp, w)),
+                ("h", offset_of!(SrxSwatchRectOp, h)),
+                ("color_argb", offset_of!(SrxSwatchRectOp, color_argb)),
+                ("radius_px", offset_of!(SrxSwatchRectOp, radius_px)),
+                ("band", offset_of!(SrxSwatchRectOp, band)),
+                ("valid", offset_of!(SrxSwatchRectOp, valid)),
+            ],
+        },
+    );
     m
 }
 
@@ -1922,6 +2079,7 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
         "pn_layout",
         "pn_render",
         "pn_platform",
+        "pn_diff",
     ] {
         let header_path = repo_root.join(format!("wave3/{pkg}/abi/{pkg}.h"));
         let src = fs::read_to_string(&header_path)
@@ -1980,8 +2138,8 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
         layouts.len()
     );
     assert!(
-        offset_checks >= 95,
-        "expected >= 95 Wave 3 offset checks, got {offset_checks}"
+        offset_checks >= 150,
+        "expected >= 150 Wave 3 offset checks, got {offset_checks}"
     );
     Ok(())
 }

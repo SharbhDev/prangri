@@ -3,7 +3,7 @@
 schema_version: 1
 srx_abi_version: 1
 pn_version: "0.0.1"
-header_count: 16
+header_count: 17
 headers:
   - path: "wave2/layout/abi/layout.h"
     wave: 2
@@ -71,6 +71,12 @@ headers:
     bytes: 9418
     static_asserts: 42
     exports: 21
+  - path: "wave3/pn_diff/abi/pn_diff.h"
+    wave: 3
+    sha256: "60be3d81674ff2f5c849094b306649a56e63b90521e47e75e2f1647df3b9e0fc"
+    bytes: 12043
+    static_asserts: 70
+    exports: 15
   - path: "wave3/pn_layout/abi/pn_layout.h"
     wave: 3
     sha256: "b66953b26aabfaf37d5f42aa18f70b54bfbcb43a06a719ee6a9156cc4981f114"
