@@ -2,10 +2,198 @@
 
 use crate::sha256::{sha256_file, sha256_hex};
 use crate::{read_version, to_posix};
-use std::fs;
+use std::fs::{self, DirEntry, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const GOLDEN_REL: &str = ".srx/abi-golden.yaml";
+const MAX_ABI_FILE_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_DIR_ENTRIES: usize = 4096;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x1_0000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+}
+
+fn is_real_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn reject_symlink_or_nonfile(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(format!(
+                    "path '{}' must be a regular non-symlink file",
+                    path.display()
+                ));
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("failed inspecting '{}': {e}", path.display())),
+    }
+}
+
+fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "path '{}' must be a regular non-symlink file",
+            path.display()
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path).map_err(|e| e.to_string())?;
+    let fmeta = file.metadata().map_err(|e| e.to_string())?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!("path '{}' is not a regular file", path.display()));
+    }
+    if fmeta.len() > max_bytes {
+        return Err(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        ));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        ));
+    }
+    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in '{}': {e}", path.display()))
+}
+
+fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    reject_symlink_or_nonfile(path)?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("abi");
+    let pid = std::process::id();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
+
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let mut file = opts
+        .open(&tmp)
+        .map_err(|e| format!("failed creating temp file '{}': {e}", tmp.display()))?;
+    if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed writing temp file '{}': {e}", tmp.display()));
+    }
+    drop(file);
+
+    if let Err(e) = reject_symlink_or_nonfile(path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed replacing '{}': {e}", path.display()));
+    }
+    Ok(())
+}
+
+fn read_dir_bounded(dir: &Path, label: &str, max_entries: usize) -> Result<Vec<DirEntry>, String> {
+    if !is_real_dir(dir) {
+        return Err(format!("{label} must be a regular non-symlink directory"));
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| format!("Failed reading {label}: {e}"))? {
+        if out.len() >= max_entries {
+            return Err(format!("{label} exceeds {max_entries} entry limit"));
+        }
+        let entry = entry.map_err(|e| format!("Failed iterating {label}: {e}"))?;
+        out.push(entry);
+    }
+    out.sort_by_key(DirEntry::file_name);
+    Ok(out)
+}
 
 const ALLOWED_LICENSES: &[&str] = &[
     "Apache-2.0",
@@ -48,40 +236,32 @@ pub fn collect_abi_headers(repo_root: &Path) -> Result<Vec<AbiHeaderEntry>, Stri
     let mut entries = Vec::new();
     for (dir_name, wave) in [("wave2", 2u8), ("wave3", 3u8)] {
         let base = repo_root.join(dir_name);
-        if !base.is_dir() {
+        if !base.exists() {
             continue;
         }
-        let mut children = fs::read_dir(&base)
-            .map_err(|e| format!("Failed reading {dir_name}/: {e}"))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("Failed iterating {dir_name}/: {e}"))?;
-        children.sort_by_key(|e| e.file_name());
+        let children = read_dir_bounded(&base, &format!("{dir_name}/"), MAX_DIR_ENTRIES)?;
         for child in children {
             let abi_dir = child.path().join("abi");
-            if !abi_dir.is_dir() {
+            if !abi_dir.exists() {
                 continue;
             }
-            let mut headers = fs::read_dir(&abi_dir)
-                .map_err(|e| format!("Failed reading {}: {e}", abi_dir.display()))?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| format!("Failed iterating {}: {e}", abi_dir.display()))?;
-            headers.sort_by_key(|e| e.file_name());
+            let headers =
+                read_dir_bounded(&abi_dir, &abi_dir.display().to_string(), MAX_DIR_ENTRIES)?;
             for header in headers {
                 let path = header.path();
-                if path.extension().and_then(|e| e.to_str()) != Some("h") || !path.is_file() {
+                if path.extension().and_then(|e| e.to_str()) != Some("h") || !is_real_file(&path) {
                     continue;
                 }
                 let rel = path
                     .strip_prefix(repo_root)
                     .map(to_posix)
                     .unwrap_or_else(|_| to_posix(&path));
-                let raw = fs::read_to_string(&path)
+                let raw = read_regular_utf8_capped(&path, MAX_ABI_FILE_BYTES)
                     .map_err(|e| format!("Failed reading '{rel}': {e}"))?;
                 if !raw.contains("#define SRX_ABI_VERSION 1u") {
                     return Err(format!("{rel}: missing '#define SRX_ABI_VERSION 1u'."));
                 }
-                let sha256 =
-                    sha256_file(&path).map_err(|e| format!("Failed hashing '{rel}': {e}"))?;
+                let sha256 = sha256_hex(raw.as_bytes());
                 let bytes = raw.len() as u64;
                 let static_asserts = raw
                     .lines()
@@ -150,7 +330,8 @@ pub fn sync(repo_root: &Path) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
     }
-    fs::write(&target, rendered).map_err(|e| format!("Failed writing {GOLDEN_REL}: {e}"))?;
+    write_atomic_nofollow(&target, rendered.as_bytes())
+        .map_err(|e| format!("Failed writing {GOLDEN_REL}: {e}"))?;
     println!(
         "OK: abi sync wrote {GOLDEN_REL} ({} headers, SRX_ABI_VERSION=1u).",
         entries.len()
@@ -167,11 +348,11 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     }
     let expected = render_golden_yaml(&version, &entries);
     let target = repo_root.join(GOLDEN_REL);
-    if !target.is_file() {
+    if !is_real_file(&target) {
         return Err(format!("Missing {GOLDEN_REL}. Run 'cargo xtask abi sync'."));
     }
-    let actual =
-        fs::read_to_string(&target).map_err(|e| format!("Failed reading {GOLDEN_REL}: {e}"))?;
+    let actual = read_regular_utf8_capped(&target, MAX_ABI_FILE_BYTES)
+        .map_err(|e| format!("Failed reading {GOLDEN_REL}: {e}"))?;
     if actual != expected {
         return Err(format!(
             "{GOLDEN_REL} drifted from tracked C11 ABI headers. Run 'cargo xtask abi sync'."
@@ -196,7 +377,8 @@ fn parse_package_manifest(
     rel: &str,
     repo_version: &str,
 ) -> Result<Option<SbomPackage>, String> {
-    let raw = fs::read_to_string(path).map_err(|e| format!("Failed reading '{rel}': {e}"))?;
+    let raw = read_regular_utf8_capped(path, MAX_ABI_FILE_BYTES)
+        .map_err(|e| format!("Failed reading '{rel}': {e}"))?;
     let mut in_package = false;
     let mut name: Option<String> = None;
     let mut version: Option<String> = None;
@@ -258,7 +440,7 @@ fn parse_package_manifest(
             "{rel}: license '{pkg_license}' is outside the permissive allowlist."
         ));
     }
-    let manifest_sha256 = sha256_file(path).map_err(|e| format!("Failed hashing '{rel}': {e}"))?;
+    let manifest_sha256 = sha256_hex(raw.as_bytes());
     Ok(Some(SbomPackage {
         name: pkg_name,
         version: pkg_version,
@@ -271,22 +453,18 @@ fn parse_package_manifest(
 fn collect_sbom_packages(repo_root: &Path, version: &str) -> Result<Vec<SbomPackage>, String> {
     let mut manifests: Vec<PathBuf> = Vec::new();
     let root_cargo = repo_root.join("Cargo.toml");
-    if root_cargo.is_file() {
+    if is_real_file(&root_cargo) {
         manifests.push(root_cargo);
     }
     for dir_name in ["crates", "probes", "examples"] {
         let dir = repo_root.join(dir_name);
-        if !dir.is_dir() {
+        if !dir.exists() {
             continue;
         }
-        let mut children = fs::read_dir(&dir)
-            .map_err(|e| format!("Failed reading {dir_name}/: {e}"))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("Failed iterating {dir_name}/: {e}"))?;
-        children.sort_by_key(|e| e.file_name());
+        let children = read_dir_bounded(&dir, &format!("{dir_name}/"), MAX_DIR_ENTRIES)?;
         for child in children {
             let cargo = child.path().join("Cargo.toml");
-            if cargo.is_file() {
+            if is_real_file(&cargo) {
                 manifests.push(cargo);
             }
         }
@@ -382,7 +560,7 @@ pub fn sbom(repo_root: &Path, args: &[String]) -> Result<(), String> {
         );
     }
     let license_path = repo_root.join("LICENSE");
-    let license_sha256 = if license_path.is_file() {
+    let license_sha256 = if is_real_file(&license_path) {
         sha256_file(&license_path).map_err(|e| format!("Failed hashing LICENSE: {e}"))?
     } else {
         "missing".to_owned()
@@ -410,7 +588,7 @@ pub fn sbom(repo_root: &Path, args: &[String]) -> Result<(), String> {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
         }
-        fs::write(&target, &rendered)
+        write_atomic_nofollow(&target, rendered.as_bytes())
             .map_err(|e| format!("Failed writing SBOM '{}': {e}", target.display()))?;
     }
 
@@ -420,4 +598,48 @@ pub fn sbom(repo_root: &Path, args: &[String]) -> Result<(), String> {
         packages.len()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::env;
+
+    #[test]
+    fn abi_sync_check_and_hardened_io_caps() {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = env::temp_dir().join(format!(
+            "pn-xtask-abi-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(dir.join("wave2/demo/abi")).is_ok());
+        assert!(fs::write(dir.join("VERSION"), "0.1.0\n").is_ok());
+        assert!(
+            fs::write(
+                dir.join("wave2/demo/abi/demo.h"),
+                "#define SRX_ABI_VERSION 1u\nint sn_demo(void);\n",
+            )
+            .is_ok()
+        );
+
+        assert!(sync(&dir).is_ok());
+        assert!(check(&dir).is_ok());
+
+        let hdr = dir.join("wave2/demo/abi/demo.h");
+        assert!(read_regular_utf8_capped(&hdr, 8).is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let golden = dir.join(GOLDEN_REL);
+            let real = dir.join("real-golden.yaml");
+            assert!(fs::rename(&golden, &real).is_ok());
+            assert!(symlink(&real, &golden).is_ok());
+            assert!(check(&dir).is_err());
+            assert!(sync(&dir).is_err());
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
