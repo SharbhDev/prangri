@@ -6,7 +6,11 @@ use std::process::Command;
 use pn_core::{OverlayEntry, OverlayLayer, Rect};
 use pn_platform::{ClipboardPayload, KeyAction, KeyChord, QuarantineError};
 use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
-use pn_shell::{PrangriWorkbench, WorkbenchError, run_all_gates};
+use pn_seam::ProximityPairingSheet;
+use pn_shell::{
+    AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, PrangriWorkbench,
+    ProximityViewModel, RadioAdvisory, WorkbenchError, run_all_gates,
+};
 use pn_widgets::UsageSnapshot;
 
 fn snap_pane_rgba(wb: &PrangriWorkbench, pane: PaneId) -> Vec<u8> {
@@ -312,5 +316,83 @@ fn workbench_ambient_usage_badge_updates_chrome_without_breaking_idle_or_panes()
     let idle_after = wb.step_frame(30_000)?;
     assert!(!idle_after.painted);
     assert_eq!(idle_after.idle_timers, 0);
+    Ok(())
+}
+
+#[test]
+fn workbench_dtn_spool_hud_isolates_content_panes_and_enforces_airgap_override()
+-> Result<(), WorkbenchError> {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        true,
+    )?;
+    let first = wb.step_frame(0)?;
+    assert!(first.painted);
+    let idle = wb.step_frame(10_000)?;
+    assert!(!idle.painted);
+    assert_eq!(idle.ops_submitted, 0);
+    assert_eq!(idle.idle_timers, 0);
+
+    let editor_before = snap_pane_rgba(&wb, PaneId::Editor);
+
+    // Under default AirgapLocal, L2CAP HUD and pairing modal must stay fail-closed.
+    wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 5,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 1,
+    });
+    assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+    assert!(!wb.open_proximity_pairing_modal(ProximityPairingSheet {
+        peer_short_fingerprint: "ab12cd34".to_owned(),
+        session_ttl_secs: 900,
+        foreground_manual_only: true,
+    })?);
+
+    // Under LanVpnMesh + active BLE, updating the DTN HUD repaints chrome only.
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Partial,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(900, None));
+    wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 5,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 1,
+    });
+    let rep = wb.step_frame(20_000)?;
+    assert!(rep.painted);
+    assert_eq!(rep.dirty_panes, 0);
+    assert_eq!(rep.untouched_panes, 4);
+    assert_eq!(rep.frame_arena_used_after_reset, 0);
+    assert_eq!(snap_pane_rgba(&wb, PaneId::Editor), editor_before);
+    assert_eq!(
+        wb.header_badge_text(),
+        "[LAN:MESH] [BLE:ACTIVE] [BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1"
+    );
+
+    let idle_after = wb.step_frame(30_000)?;
+    assert!(!idle_after.painted);
+    assert_eq!(idle_after.idle_timers, 0);
+
+    // Returning to AirgapLocal clears proximity and DTN HUD without touching content panes.
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::AirgapLocal,
+        RadioAdvisory::Clear,
+    ));
+    let reset_rep = wb.step_frame(40_000)?;
+    assert!(reset_rep.painted);
+    assert_eq!(reset_rep.dirty_panes, 0);
+    assert_eq!(reset_rep.untouched_panes, 4);
+    assert_eq!(snap_pane_rgba(&wb, PaneId::Editor), editor_before);
+    assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+    assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
     Ok(())
 }
