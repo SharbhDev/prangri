@@ -1,0 +1,28 @@
+schema_version = 1
+package_name = "pn_web"
+package_version = "0.0.1"
+manifest_sha256 = "a70bce5de14db4902b157aa4a7dfc4f69788bbe0ab5f8f3497dace7195892834"
+
+[[module]]
+name = "camera"
+path = "src/camera.sn"
+sha256 = "a1e76f9fd32809c57cef77342add66bfa9830058f278eded63b03882a5af0eff"
+imports = []
+
+[[module]]
+name = "dom"
+path = "src/dom.sn"
+sha256 = "45a38313558a3cdc25236da10f13d45131e5a8f0ee5fcdfa27783fcf8c1af1f2"
+imports = []
+
+[[module]]
+name = "pn_web"
+path = "src/lib.sn"
+sha256 = "596d3adf163b77b4d9b834be85ee5a705220d534837e931b656aacd2b3d607ee"
+imports = ["camera", "dom", "security"]
+
+[[module]]
+name = "security"
+path = "src/security.sn"
+sha256 = "7876a144627be50976472856dd3b2124e88dd560e654efd6e93b26dd05634a24"
+imports = []

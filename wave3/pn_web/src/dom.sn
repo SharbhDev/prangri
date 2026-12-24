@@ -1,0 +1,113 @@
+pub struct DomBridge256 {
+    focused: Bool,
+    preedit_active: Bool,
+    caret_x_px: I32,
+    caret_y_px: I32,
+    caret_h_px: U32,
+    sel_u16_start: U32,
+    sel_u16_end: U32,
+    aria_seq: U64,
+    last_aria_len: U32,
+    buf_len: U32,
+    buf: [U8; 256],
+}
+
+pub struct FindStats {
+    count: U32,
+    first_start: U32,
+    first_end: U32,
+    found: Bool,
+}
+
+pub const MAX_DOM_BUF: U32 = 256
+
+pub fn dom_new() -> DomBridge256 ! {} {
+    DomBridge256 { focused: false, preedit_active: false, caret_x_px: 0, caret_y_px: 0, caret_h_px: 0, sel_u16_start: 0, sel_u16_end: 0, aria_seq: 0, last_aria_len: 0, buf_len: 0, buf: [0; 256] }
+}
+
+pub fn dom_set_focus(d: &mut DomBridge256, focused: Bool) -> Bool ! {} {
+    d.focused = focused
+    d.focused
+}
+
+pub fn dom_set_preedit(d: &mut DomBridge256, active: Bool) -> Bool ! {} {
+    d.preedit_active = active
+    d.preedit_active
+}
+
+pub fn dom_sync_selection(d: &mut DomBridge256, x_px: I32, y_px: I32, height_px: U32, u16_a: U32, u16_b: U32) -> U32 ! {} {
+    let lo: U32 = if u16_a <= u16_b {
+        u16_a
+    } else {
+        u16_b
+    }
+    let hi: U32 = if u16_a <= u16_b {
+        u16_b
+    } else {
+        u16_a
+    }
+    d.caret_x_px = x_px
+    d.caret_y_px = y_px
+    d.caret_h_px = height_px
+    d.sel_u16_start = lo
+    d.sel_u16_end = hi
+    hi - lo
+}
+
+pub fn dom_announce_live(d: &mut DomBridge256, msg_len: U32) -> U64 ! {} {
+    d.aria_seq = d.aria_seq + 1
+    d.last_aria_len = msg_len
+    d.aria_seq
+}
+
+pub fn dom_buf_clear(d: &mut DomBridge256) -> Unit ! {} {
+    d.buf_len = 0
+}
+
+pub fn dom_buf_push(d: &mut DomBridge256, byte: U8) -> Bool ! {} {
+    if d.buf_len >= MAX_DOM_BUF {
+        return false
+    }
+    let idx = d.buf_len
+    d.buf[idx] = byte
+    d.buf_len = idx + 1
+    true
+}
+
+pub fn dom_find_needle(d: &DomBridge256, needle: [U8; 32], nlen: U32, max_matches: U32) -> FindStats ! {} {
+    if nlen == 0 || nlen > 32 || max_matches == 0 || nlen > d.buf_len {
+        return FindStats { count: 0, first_start: 0, first_end: 0, found: false }
+    }
+    let count: U32 = 0
+    let first_start: U32 = 0
+    let first_end: U32 = 0
+    let found = false
+    let pos: U32 = 0
+    let limit: U32 = d.buf_len - nlen
+    while pos <= limit {
+        let matched = true
+        let j: U32 = 0
+        while j < nlen {
+            if d.buf[pos + j] != needle[j] {
+                matched = false
+                break
+            }
+            j = j + 1
+        }
+        if matched {
+            if !found {
+                found = true
+                first_start = pos
+                first_end = pos + nlen
+            }
+            count = count + 1
+            if count >= max_matches {
+                break
+            }
+            pos = pos + nlen
+        } else {
+            pos = pos + 1
+        }
+    }
+    FindStats { count: count, first_start: first_start, first_end: first_end, found: found }
+}

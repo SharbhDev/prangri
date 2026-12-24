@@ -1,0 +1,140 @@
+pub use camera::CameraGuard32
+pub use camera::MAX_CAMERA_TRACKS
+pub use camera::WEB_ERR_CAMERA_ABORTED
+pub use camera::WEB_ERR_INNER_E2EE
+pub use camera::WEB_ERR_ORIGIN_ISOLATION
+pub use camera::WEB_ERR_PAIRING_TICKET
+pub use camera::WEB_ERR_RELAY_BLOCKED
+pub use camera::WEB_OK
+pub use camera::camera_active_count
+pub use camera::camera_new
+pub use camera::camera_request_track
+pub use camera::camera_stop_all
+pub use camera::camera_stopped_total
+pub use dom::DomBridge256
+pub use dom::FindStats
+pub use dom::MAX_DOM_BUF
+pub use dom::dom_announce_live
+pub use dom::dom_buf_clear
+pub use dom::dom_buf_push
+pub use dom::dom_find_needle
+pub use dom::dom_new
+pub use dom::dom_set_focus
+pub use dom::dom_set_preedit
+pub use dom::dom_sync_selection
+pub use security::MAX_PAIRING_TTL_SECS
+pub use security::MAX_SLUG_LEN
+pub use security::MAX_TV_SOAK_SLOPE_BYTES
+pub use security::MAX_WEB_BUNDLE_GZIP_BYTES
+pub use security::SEC_ERR_ORIGIN_ISOLATION
+pub use security::SEC_ERR_PAIRING_TICKET
+pub use security::SEC_ERR_RELAY_BLOCKED
+pub use security::SEC_WEB_OK
+pub use security::TV_SOAK_MIN_HOURS
+pub use security::security_check_bundle_budget
+pub use security::security_check_tv_slope
+pub use security::security_validate_origin
+pub use security::security_validate_pairing
+pub use security::security_validate_relay
+
+pub fn web_camera_verify() -> U32 ! {} {
+    let g = camera_new()
+    if camera_request_track(&mut g, 1, false, true) != WEB_ERR_CAMERA_ABORTED {
+        return 0
+    }
+    if camera_request_track(&mut g, 10, true, true) != WEB_OK {
+        return 0
+    }
+    if camera_request_track(&mut g, 10, true, true) != WEB_OK || camera_active_count(&g) != 1 {
+        return 0
+    }
+    if camera_request_track(&mut g, 20, true, true) != WEB_OK || camera_active_count(&g) != 2 {
+        return 0
+    }
+    if camera_request_track(&mut g, 30, true, false) != WEB_ERR_CAMERA_ABORTED {
+        return 0
+    }
+    if camera_active_count(&g) != 0 || camera_stopped_total(&g) != 2 {
+        return 0
+    }
+    1
+}
+
+pub fn web_dom_verify() -> U32 ! {} {
+    let d = dom_new()
+    let _f = dom_set_focus(&mut d, true)
+    let _p = dom_set_preedit(&mut d, true)
+    let span = dom_sync_selection(&mut d, 12, 24, 16, 5, 2)
+    if span != 3 || d.sel_u16_start != 2 || d.sel_u16_end != 5 {
+        return 0
+    }
+    if dom_announce_live(&mut d, 8) != 1 || dom_announce_live(&mut d, 8) != 2 {
+        return 0
+    }
+    dom_buf_clear(&mut d)
+    let _b0 = dom_buf_push(&mut d, 97)
+    let _b1 = dom_buf_push(&mut d, 98)
+    let _b2 = dom_buf_push(&mut d, 97)
+    let _b3 = dom_buf_push(&mut d, 98)
+    let _b4 = dom_buf_push(&mut d, 88)
+    let _b5 = dom_buf_push(&mut d, 97)
+    let _b6 = dom_buf_push(&mut d, 98)
+    let needle: [U8; 32] = [0; 32]
+    needle[0] = 97
+    needle[1] = 98
+    let res = dom_find_needle(&d, needle, 2, 10)
+    if !res.found || res.count != 3 || res.first_start != 0 || res.first_end != 2 {
+        return 0
+    }
+    let capped = dom_find_needle(&d, needle, 2, 2)
+    if capped.count != 2 {
+        return 0
+    }
+    1
+}
+
+pub fn web_security_verify() -> U32 ! {} {
+    if security_validate_origin(true, true) != SEC_WEB_OK {
+        return 0
+    }
+    if security_validate_origin(false, true) != SEC_ERR_ORIGIN_ISOLATION {
+        return 0
+    }
+    let slug: [U8; 64] = [0; 64]
+    slug[0] = 97
+    slug[1] = 45
+    slug[2] = 57
+    if security_validate_pairing(60, false, false, slug, 3) != SEC_WEB_OK {
+        return 0
+    }
+    if security_validate_pairing(121, false, false, slug, 3) != SEC_ERR_PAIRING_TICKET {
+        return 0
+    }
+    slug[1] = 47
+    if security_validate_pairing(10, false, false, slug, 3) != SEC_ERR_PAIRING_TICKET {
+        return 0
+    }
+    let url: [U8; 128] = [0; 128]
+    url[0] = 104
+    url[1] = 116
+    if security_validate_relay(url, 2, false, true) != SEC_WEB_OK {
+        return 0
+    }
+    if security_validate_relay(url, 2, true, true) != SEC_ERR_RELAY_BLOCKED {
+        return 0
+    }
+    url[1] = 42
+    if security_validate_relay(url, 2, false, true) != SEC_ERR_RELAY_BLOCKED {
+        return 0
+    }
+    if !security_check_bundle_budget(24778, false, false, false) {
+        return 0
+    }
+    if security_check_bundle_budget(2097153, false, false, false) {
+        return 0
+    }
+    if !security_check_tv_slope(1000, 2000, 72) || security_check_tv_slope(1000, 2000, 71) {
+        return 0
+    }
+    1
+}
