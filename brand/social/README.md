@@ -28,5 +28,7 @@ This directory stores platform-sized social media assets for **Prangri (`pn`)** 
 | LinkedIn | `linkedin-banner-company.jpg` | JPEG, `1128×191` | `N/A (visual asset)` | `Register B (pending Register A export)` | Company page cover banner with safe-band framing. |
 | LinkedIn | `linkedin-banner-personal.jpg` | JPEG, `1584×396` (`4:1`) | `N/A (visual asset)` | `Register B (pending Register A export)` | Personal profile banner with safe-band framing. |
 | LinkedIn | `linkedin-post.jpg` | JPEG, `1200×627` (`1.91:1`) | `N/A (visual asset)` | `Register B (pending Register A export)` | Link preview and post share image. |
+| X | `x-header-trinity.jpg` | JPEG, `1500×500` (`3:1`) | `N/A (visual asset)` | `Register B (pending Register A export)` | Trinity panoramic profile header banner variant. |
+| LinkedIn | `linkedin-banner-trinity.jpg` | JPEG, `1584×396` (`4:1`) | `N/A (visual asset)` | `Register B (pending Register A export)` | Trinity panoramic personal banner variant. |
 | Open Graph | `og-trinity-1200x630.jpg` | JPEG, `1200×630` (`1.91:1`) | `og_title, og_description` | `Register B (pending Register A export)` | Trinity link preview card with gradient hairlines. |
 | Open Graph | `og-prangri-1200x630.jpg` | JPEG, `1200×630` (`1.91:1`) | `og_title, og_description` | `Register B (pending Register A export)` | Prangri link preview card with sapphire-gold hairlines. |
