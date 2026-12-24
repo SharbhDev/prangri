@@ -577,6 +577,11 @@ mod tests {
         out.clear();
         assert!(fx_draws > b.emit_draw_commands(&mut out, 16.0 / 9.0));
         let mut ov = CapsuleGame::new_for(GameKind::Capsule, 20_809, 0);
+        assert_eq!(
+            crate::math::Mat4::trs([1.0, 2.0, 3.0], [2.0, 3.0, 4.0]),
+            crate::math::Mat4::translation(1.0, 2.0, 3.0)
+                .combine(crate::math::Mat4::scale(2.0, 3.0, 4.0))
+        );
         ov.streak = 5;
         ov.hp = 80;
         ov.payloads.clear();
@@ -589,8 +594,44 @@ mod tests {
             active: true,
             boss_hp: 0,
         });
+        ov.payloads.push(Payload {
+            kind: PayloadKind::ClipboardSpoof,
+            lane: 0,
+            z: -10.0,
+            speed: 3.4,
+            mutated: false,
+            active: true,
+            boss_hp: 0,
+        });
         ov.apply_action(Action::Shield, &mut Vec::new());
         assert_eq!((ov.streak, ov.hp), (6, 85));
+        assert!(ov.shield_flash[0] >= 0.45);
+        assert!(ov.payloads[1].z < -11.0);
+        ov.wave = 1;
+        ov.wave_cleared_count = 2;
+        ov.player_lane = 0;
+        ov.apply_action(Action::Shield, &mut Vec::new());
+        assert_eq!(ov.wave, 2);
+        assert!(ov.wave_flash > 0.5);
+        ov.reduced_motion = false;
+        ov.wave_flash = 0.8;
+        out.clear();
+        let wf_draws = ov.emit_draw_commands(&mut out, 16.0 / 9.0);
+        ov.wave_flash = 0.0;
+        out.clear();
+        assert!(wf_draws > ov.emit_draw_commands(&mut out, 16.0 / 9.0));
+        ov.wave_flash = 0.8;
+        ov.hitstop_timer = 0.0;
+        ov.tick(
+            0.1,
+            InputState {
+                lane_click: 255,
+                preset_choice: 255,
+                ..InputState::default()
+            },
+            &mut Vec::new(),
+        );
+        assert!(ov.wave_flash < 0.8);
         let mut pr = CapsuleGame::new_for(GameKind::Capsule, 20_809, 0);
         pr.active_preset = Some(SeamPreset::LockOverlayZ);
         pr.payloads.clear();

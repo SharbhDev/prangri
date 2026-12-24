@@ -66,6 +66,19 @@ impl Mat4 {
         Self(out)
     }
 
+    pub const fn trs(t: [f32; 3], s: [f32; 3]) -> Self {
+        Self([
+            s[0], 0.0, 0.0, 0.0, 0.0, s[1], 0.0, 0.0, 0.0, 0.0, s[2], 0.0, t[0], t[1], t[2], 1.0,
+        ])
+    }
+
+    pub fn trrs(t: [f32; 3], ry: f32, rx: f32, s: [f32; 3]) -> Self {
+        Self::translation(t[0], t[1], t[2])
+            .combine(Self::rotate_y(ry))
+            .combine(Self::rotate_x(rx))
+            .combine(Self::scale(s[0], s[1], s[2]))
+    }
+
     pub fn translation(x: f32, y: f32, z: f32) -> Self {
         let mut m = Self::identity();
         m.0[12] = x;
