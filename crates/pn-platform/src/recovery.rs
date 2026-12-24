@@ -8,6 +8,28 @@ pub const GPU_RESET_LIMIT: usize = 3;
 /// Sliding window for repeated GPU `device_lost_events` (`60 s`).
 pub const GPU_RESET_WINDOW_MS: u64 = 60_000;
 
+/// Hard upper bound on retained reset timestamps in one sliding window.
+pub const MAX_TRACKED_GPU_RESETS: usize = 1_024;
+
+const MAX_SESSION_ID_LEN: usize = 128;
+
+fn sanitize_session_id(raw: &str) -> String {
+    let valid = !raw.is_empty()
+        && raw.len() <= MAX_SESSION_ID_LEN
+        && !raw.starts_with('-')
+        && raw != "."
+        && raw != ".."
+        && !raw.contains("..")
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    if valid {
+        raw.to_owned()
+    } else {
+        "unknown".to_owned()
+    }
+}
+
 /// Observed host capabilities when handling repeated GPU resets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostCapabilities {
@@ -40,8 +62,9 @@ impl GpuRecoveryController {
     /// Creates a recovery controller bound to `session_id` and `initial_backend`.
     #[must_use]
     pub fn new(session_id: impl Into<String>, initial_backend: GpuBackend) -> Self {
+        let raw_id = session_id.into();
         Self {
-            session_id: session_id.into(),
+            session_id: sanitize_session_id(&raw_id),
             reset_timestamps_ms: Vec::new(),
             wal_flushes: 0,
             active_backend: initial_backend,
@@ -76,6 +99,13 @@ impl GpuRecoveryController {
         self.wal_flushes = self.wal_flushes.saturating_add(1);
         let cutoff = now_ms.saturating_sub(GPU_RESET_WINDOW_MS);
         self.reset_timestamps_ms.retain(|&ts| ts >= cutoff);
+        if self.reset_timestamps_ms.len() >= MAX_TRACKED_GPU_RESETS {
+            let overflow = self
+                .reset_timestamps_ms
+                .len()
+                .saturating_sub(MAX_TRACKED_GPU_RESETS - 1);
+            self.reset_timestamps_ms.drain(..overflow);
+        }
         self.reset_timestamps_ms.push(now_ms);
 
         let attach_cmd = format!("srx tui --attach {}", self.session_id);
@@ -122,5 +152,65 @@ impl GpuRecoveryController {
         });
 
         outcome
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct TestSink(Vec<UiTelemetryEvent>);
+
+    impl UiTelemetrySink for TestSink {
+        fn record(&mut self, event: UiTelemetryEvent) {
+            self.0.push(event);
+        }
+    }
+
+    #[test]
+    fn session_id_sanitization_blocks_shell_flag_and_bidi_injection() {
+        let mut sink = TestSink::default();
+        let caps = HostCapabilities {
+            has_display: false,
+            has_tty: true,
+            software_fallback_ok: false,
+            is_windows: false,
+        };
+        let mut ctrl = GpuRecoveryController::new("sess-1; rm -rf /\n\u{202E}", GpuBackend::Vulkan);
+        let _ = ctrl.on_device_lost(1_000, caps, &mut sink);
+        let _ = ctrl.on_device_lost(2_000, caps, &mut sink);
+        assert_eq!(
+            ctrl.on_device_lost(3_000, caps, &mut sink),
+            RecoveryOutcome::LaunchTui {
+                attach_cmd: "srx tui --attach unknown".to_owned()
+            }
+        );
+
+        let mut flag_ctrl = GpuRecoveryController::new("--exec=evil", GpuBackend::Vulkan);
+        let _ = flag_ctrl.on_device_lost(1_000, caps, &mut sink);
+        let _ = flag_ctrl.on_device_lost(2_000, caps, &mut sink);
+        assert_eq!(
+            flag_ctrl.on_device_lost(3_000, caps, &mut sink),
+            RecoveryOutcome::LaunchTui {
+                attach_cmd: "srx tui --attach unknown".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn reset_history_stays_bounded_under_storm() {
+        let mut sink = TestSink::default();
+        let caps = HostCapabilities {
+            has_display: true,
+            has_tty: true,
+            software_fallback_ok: true,
+            is_windows: false,
+        };
+        let mut ctrl = GpuRecoveryController::new("sess-storm", GpuBackend::Vulkan);
+        for i in 0..2_000u64 {
+            let _ = ctrl.on_device_lost(10_000 + i, caps, &mut sink);
+        }
+        assert_eq!(ctrl.recent_reset_count(), MAX_TRACKED_GPU_RESETS);
     }
 }
