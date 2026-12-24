@@ -828,3 +828,121 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
     let _ = fs::remove_dir_all(&big_out);
     Ok(())
 }
+
+#[test]
+fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta()
+-> Result<(), Box<dyn Error>> {
+    let repo = repo_root();
+
+    // 1. gh-pages target stays strictly 0 B JS / 0 B WASM and cushions studio CTAs.
+    let gh_out = temp_out("parity-gh-pages");
+    let gh_m = build_site(&BuildOptions {
+        repo: repo.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io/prangri".to_owned(),
+        base_path: "/prangri/".to_owned(),
+        arcade_dir: None,
+        island_dir: None,
+        target: SiteTarget::GhPages,
+    })?;
+    assert_eq!(gh_m.js_file_count, 0);
+    assert_eq!(gh_m.wasm_file_count, 0);
+    let gh_home = fs::read_to_string(gh_out.join("index.html"))?;
+    let gh_crates = fs::read_to_string(gh_out.join("crates/index.html"))?;
+    let gh_llms = fs::read_to_string(gh_out.join("llms.txt"))?;
+    for expected in [
+        ">19<",
+        "10 Wave 2",
+        "9 Wave 3",
+        "pn_core",
+        "pn_diff",
+        "pn_layout",
+        "pn_platform",
+        "pn_render",
+        "pn_sbc",
+        "pn_seam",
+        "pn_web",
+        "pn_widgets",
+        "AirgapViewModel",
+        "ProximityPairingSheet",
+        "SyncFrontier",
+        "LaneBQuarantineView",
+        "abi check",
+        "sbom --check",
+        "Inspect 0 B JS Visual Proofs",
+        "nx-island-cta",
+    ] {
+        assert!(
+            gh_home.contains(expected),
+            "gh-pages home missing expected token '{expected}'"
+        );
+    }
+    for banned in [
+        "3 Wave 3",
+        "next-gen",
+        "Launch Live WASM Studio",
+        "<script",
+        "style=\"",
+    ] {
+        assert!(
+            !gh_home.to_ascii_lowercase().contains(&banned.to_ascii_lowercase()),
+            "gh-pages home contains banned token '{banned}'"
+        );
+    }
+    assert!(gh_crates.contains("9 Wave 3"));
+    assert!(!gh_crates.contains("3 Wave 3"));
+    assert!(gh_llms.contains("9 Wave 3"));
+    assert!(!gh_llms.contains("3 Wave 3"));
+    let _ = fs::remove_dir_all(&gh_out);
+
+    // 2. Website target with staged island activates the live studio CTA while keeping / script-free.
+    let stage = temp_out("parity-island-stage");
+    fs::create_dir_all(&stage)?;
+    fs::write(stage.join("pn_island.wasm"), b"\0asm\x01\0\0\0")?;
+    fs::write(stage.join("boot.js"), b"export const ok=1;\n")?;
+    let web_out = temp_out("parity-website");
+    build_site(&BuildOptions {
+        repo: repo.clone(),
+        out: web_out.clone(),
+        origin: "https://prangri.dev".to_owned(),
+        base_path: "/".to_owned(),
+        arcade_dir: None,
+        island_dir: Some(stage.clone()),
+        target: SiteTarget::Website,
+    })?;
+    let web_home = fs::read_to_string(web_out.join("index.html"))?;
+    assert!(web_home.contains("Launch Live WASM Studio"));
+    assert!(web_home.contains("href=\"/play/studio/\""));
+    assert!(!web_home.to_ascii_lowercase().contains("<script"));
+    let _ = fs::remove_dir_all(&stage);
+    let _ = fs::remove_dir_all(&web_out);
+
+    // 3. README parity check.
+    let readme = fs::read_to_string(repo.join("README.md"))?;
+    for expected in [
+        "<!-- srx:sync:start:readme_inventory -->",
+        "<!-- srx:sync:end:readme_inventory -->",
+        "https://prangri.dev/play/studio/",
+        "https://prangri.dev/showcase/",
+        "pn-island",
+        "AirgapViewModel",
+        "ProximityPairingSheet",
+        "SyncFrontier",
+        "LaneBQuarantineView",
+        "cargo xtask abi check",
+        "cargo xtask sbom --check",
+        "0007-airgap-proximity.md",
+    ] {
+        assert!(
+            readme.contains(expected),
+            "README.md missing expected token '{expected}'"
+        );
+    }
+    for banned in ["/tmp/prangri-preview.ppm", "/learn/play/", "next-gen"] {
+        assert!(
+            !readme.contains(banned),
+            "README.md contains banned token '{banned}'"
+        );
+    }
+    Ok(())
+}

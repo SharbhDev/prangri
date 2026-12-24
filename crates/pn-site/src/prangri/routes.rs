@@ -79,6 +79,8 @@ pub fn emit_site(
         git_sha,
     };
 
+    let island_enabled = island.is_some() && target == SiteTarget::Website;
+
     // Flagship Home
     pages.insert(
         "/".to_owned(),
@@ -88,7 +90,7 @@ pub fn emit_site(
             "Prangri",
             "UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.",
             false,
-            &render_home(data, proofs, target, resolver),
+            &render_home(data, proofs, target, island_enabled, resolver),
         ),
     );
 
@@ -117,7 +119,9 @@ pub fn emit_site(
             "/crates/",
             "Crates & SBC ABI",
             &format!(
-                "10 Wave 2 .sn modules, 3 Wave 3 multi-module .sn packages, 120 Hz pn-ffi leaf, and {} zero-dependency Rust differential oracle crates.",
+                "{} Wave 2 .sn modules, {} Wave 3 multi-module .sn packages, 120 Hz pn-ffi leaf, and {} zero-dependency Rust differential oracle crates.",
+                data.wave2_modules.len(),
+                data.wave3_packages.len(),
                 data.crates.len()
             ),
             false,
@@ -481,7 +485,7 @@ pub fn emit_site(
             "Prangri Arcade Hub",
             "Live Rust-WASM SBC studio and six interactive 3D WebGL2 safety games for Prangri.",
             false,
-            &render_play_hub(resolver),
+            &render_play_hub(island_enabled, resolver),
         ),
     );
     {
@@ -653,9 +657,20 @@ fn trinity_arcades_section() -> &'static str {
 </section>\n"
 }
 
-fn render_play_hub(resolver: &UrlResolver) -> String {
+fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
+    let (studio_desc, studio_foot) = if island_enabled {
+        (
+            "Interactive event-driven <code>pn-sbc</code> studio: switch all 22 themes, CVD-safe bank, C8 PLTE / RGB565, risk tiers, and live pixeldiff heatmap.",
+            "Launch Live Studio",
+        )
+    } else {
+        (
+            "Static 0 B JS / 0 B WASM build: view the studio specification and build-time fallback proofs. Rebuild with <code>--island-dir</code> to activate live rendering.",
+            "Inspect Studio Spec (0 B JS)",
+        )
+    };
     let mut cards = format!(
-        "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">Interactive event-driven <code>pn-sbc</code> studio: switch all 22 themes, CVD-safe bank, C8 PLTE / RGB565, risk tiers, and live pixeldiff heatmap.</p></div><span class=\"card-foot\">Launch Live Studio</span></a>\n",
+        "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">{studio_desc}</p></div><span class=\"card-foot\">{studio_foot}</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
@@ -1304,6 +1319,7 @@ fn render_prangri_nx_sections(
     gates_passed: usize,
     gates_total: usize,
     states_checked: usize,
+    island_enabled: bool,
     resolver: &UrlResolver,
 ) -> String {
     use crate::core::nx::{
@@ -1493,33 +1509,60 @@ fn render_prangri_nx_sections(
         ],
     );
 
-    let island = render_island_cta(&NxIslandCta {
-        eyebrow: "Interactive Proofs & Live Studio",
-        title: "Launch the Live Rust-WASM SBC Studio",
-        body: "This homepage ships 0 B JavaScript and 0 B WebAssembly. Open the airlocked /play/studio/ island to drive all 44 CVD theme states in real Rust WASM, or play the six WebGL2 toolkit games.",
-        primary_href: &resolver.href("/play/studio/"),
-        primary_label: "Launch Live WASM Studio",
-        secondary_href: Some(&resolver.href("/play/")),
-        secondary_label: Some("Play 6 Arcade Games"),
-        badges: &[
-            NxBadge {
-                label: "SHA-256 SRI",
-                tone: NxTone::Ok,
-            },
-            NxBadge {
-                label: "0 Hz Idle",
-                tone: NxTone::Info,
-            },
-            NxBadge {
-                label: "<= 120 KiB WASM",
-                tone: NxTone::Accent,
-            },
-        ],
-    });
+    let gates_badge = format!("{gates_passed}/{gates_total} Gates");
+    let island = if island_enabled {
+        render_island_cta(&NxIslandCta {
+            eyebrow: "Interactive Proofs & Live Studio",
+            title: "Launch the Live Rust-WASM SBC Studio",
+            body: "This homepage ships 0 B JavaScript and 0 B WebAssembly. Open the airlocked /play/studio/ island (script-src 'self' 'wasm-unsafe-eval', connect-src 'self', worker-src 'none') to drive all 44 CVD theme states in real Rust WASM, or play the six WebGL2 toolkit games.",
+            primary_href: &resolver.href("/play/studio/"),
+            primary_label: "Launch Live WASM Studio",
+            secondary_href: Some(&resolver.href("/play/")),
+            secondary_label: Some("Play 6 Arcade Games"),
+            badges: &[
+                NxBadge {
+                    label: "SHA-256 SRI",
+                    tone: NxTone::Ok,
+                },
+                NxBadge {
+                    label: "0 Hz Idle",
+                    tone: NxTone::Info,
+                },
+                NxBadge {
+                    label: "<= 120 KiB WASM",
+                    tone: NxTone::Accent,
+                },
+            ],
+        })
+    } else {
+        render_island_cta(&NxIslandCta {
+            eyebrow: "Zero-JS Static Build",
+            title: "Inspect Build-Time Visual Proofs",
+            body: "This build ships 0 B JavaScript and 0 B WebAssembly. Inspect deterministic framebuffer PNG proofs, open the zero-JS Morph Showcase across six screens, or run cargo run --bin srx-gui -- gates --json locally.",
+            primary_href: &resolver.href("/proofs/"),
+            primary_label: "Inspect 0 B JS Visual Proofs",
+            secondary_href: Some(&resolver.href("/showcase/")),
+            secondary_label: Some("Open Morph Showcase"),
+            badges: &[
+                NxBadge {
+                    label: "0 B JS",
+                    tone: NxTone::Ok,
+                },
+                NxBadge {
+                    label: "0 B WASM",
+                    tone: NxTone::Info,
+                },
+                NxBadge {
+                    label: &gates_badge,
+                    tone: NxTone::Accent,
+                },
+            ],
+        })
+    };
 
     format!(
         "<section class=\"reveal-card nx-section\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">STANDARDIZED RENDER PIPELINE</div><h2>Trace One Frame From .sn Layout to StranglerSeam</h2><p class=\"muted\">Shared Trinity next-gen stepper across sharbh.dev, prangri.dev, and shulni.dev — zero JavaScript.</p></div></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">STANDARDIZED RENDER PIPELINE</div><h2>Trace One Frame From .sn Layout to StranglerSeam</h2><p class=\"muted\">Shared Trinity zero-JavaScript render stepper across sharbh.dev, prangri.dev, and shulni.dev.</p></div></div>\n\
 {stepper}\n</section>\n\
 <section class=\"reveal-card nx-section\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">HEAD-TO-HEAD COMPARISON</div><h2>Heavy WebView / Qt vs. Prangri Native</h2><p class=\"muted\">Toggle Split, Electron / Qt, or Prangri Target to inspect footprint, license, and defense trade-offs.</p></div></div>\n\
@@ -1538,6 +1581,7 @@ fn render_home(
     data: &SiteData,
     proofs: &ProofBundle,
     target: SiteTarget,
+    island_enabled: bool,
     resolver: &UrlResolver,
 ) -> String {
     let pitch_section = if target == SiteTarget::Website {
@@ -1555,6 +1599,33 @@ fn render_home(
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
     let gates_total = proofs.gate_report.gates.len();
     let zero_dep_crates = data.crates.iter().filter(|c| c.external_deps == 0).count();
+    let wave2_count = data.wave2_modules.len();
+    let wave3_count = data.wave3_packages.len();
+    let total_sn_modules = wave2_count + wave3_count;
+    let wave3_code_list = data
+        .wave3_packages
+        .iter()
+        .map(|p| format!("<code>{}</code>", html_escape(p)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let (hero_second_href, hero_second_label) = if island_enabled {
+        (resolver.href("/play/studio/"), "Launch Live Studio")
+    } else {
+        (resolver.href("/showcase/"), "Open Morph Showcase")
+    };
+    let studio_card_body = if island_enabled {
+        format!(
+            "Inspect zero-JS adaptive tiers on <a href=\"{}\">/showcase/</a> or launch the SRI-pinned <code>pn-island</code> studio on <a href=\"{}\">/play/studio/</a> (&le; 120 KiB gzip WASM, 0 Hz idle).",
+            html_escape(&resolver.href("/showcase/")),
+            html_escape(&resolver.href("/play/studio/")),
+        )
+    } else {
+        format!(
+            "Inspect zero-JS adaptive tiers on <a href=\"{}\">/showcase/</a> or deterministic 0 B JS / 0 B WASM framebuffer PNG proofs on <a href=\"{}\">/proofs/</a>.",
+            html_escape(&resolver.href("/showcase/")),
+            html_escape(&resolver.href("/proofs/")),
+        )
+    };
     let active_docs = data.design_docs.iter().filter(|d| !d.is_superseded).count()
         + data.spec_docs.len()
         + data.adr_docs.len()
@@ -1628,7 +1699,7 @@ fn render_home(
 <p class=\"lead\">Build fast, accessible, hostile-input-hardened interfaces in Shulni (.sn) for 512 MiB ARM boards, mobile, tablet, 120 Hz desktops, browsers (&le; 2.0 MiB gzip), and TV &mdash; under Apache-2.0 with zero Electron bloat and zero embedded royalties.</p>\n\
 <div class=\"btn-row\">\
 <a class=\"btn btn-primary\" href=\"{}\">{} Inspect Live Proofs {}</a>\
-<a class=\"btn\" href=\"{}\">{} Play 6 Arcade Games</a>\
+<a class=\"btn\" href=\"{}\">{} {hero_second_label}</a>\
 <a class=\"btn\" href=\"{}\">{} Explore .sn &amp; Crates</a>\
 <a class=\"btn\" href=\"{}\">Read Docs ({active_docs})</a>\
 </div>\n\
@@ -1681,7 +1752,7 @@ fn render_home(
 </section>\n\
 <section class=\"telemetry-rail\"><div class=\"rail-grid\">\
 <div class=\"rail-cell\"><span class=\"rail-num\">6</span><span class=\"rail-lbl\">Target Screens</span></div>\
-<div class=\"rail-cell\"><span class=\"rail-num\">13</span><span class=\"rail-lbl\">Shulni UI Modules</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">{total_sn_modules}</span><span class=\"rail-lbl\">Shulni UI Modules</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{gates_passed}/{gates_total}</span><span class=\"rail-lbl\">Live Gates Pass</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">CVD Contrast States</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">&le;32 MiB</span><span class=\"rail-lbl\">SBC Target RSS</span></div>\
@@ -1710,9 +1781,18 @@ fn render_home(
 </div>\n\
 </section>\n\
 <section class=\"reveal-card\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">VERIFIED TOOLKIT CAPABILITIES</div><h2>Four Pillars Shipping on main</h2><p class=\"muted\">Every claim links to tracked modules, automated gates, or pure-Rust xtask checks.</p></div><a class=\"btn\" href=\"{crates_href}\">Explore Crates {arrow_r}</a></div>\n\
+<div class=\"grid grid-2\">\
+<div class=\"card\"><div class=\"eyebrow\">WAVE 2 &amp; WAVE 3 &middot; .SN CORE</div><h3>{wave2_count} Wave 2 + {wave3_count} Wave 3 Packages</h3><p class=\"muted\">Compiled Shulni modules ({total_sn_modules} total) pair with the 120 Hz <code>pn-ffi</code> dual-run leaf and {gates_passed}/{gates_total} passing verification gates.</p></div>\
+<div class=\"card\"><div class=\"eyebrow\">ADR-0007 &middot; SAFETYMODAL</div><h3>Four Posture &amp; Quarantine Views</h3><p class=\"muted\">Ships <code>AirgapViewModel</code> with <code>AirgapReceiptPrompt</code>, <code>ProximityPairingSheet</code> with <code>DtnSpoolHudView</code>, optical <code>SyncFrontier</code> QR with <code>CameraGuard32</code>, and <code>LaneBQuarantineView</code>.</p></div>\
+<div class=\"card\"><div class=\"eyebrow\">SUPPLY CHAIN &middot; ABI LOCK</div><h3>C11 ABI Golden Lock &amp; SPDX 2.3 SBOM</h3><p class=\"muted\">Run <code>cargo xtask abi check</code> to validate <code>.srx/abi-golden.yaml</code> across Wave 2 and Wave 3 headers, and <code>cargo xtask sbom --check</code> for deterministic <code>SPDX 2.3</code> audits.</p></div>\
+<div class=\"card\"><div class=\"eyebrow\">SIX SCREENS &middot; ADAPTIVE</div><h3>Morph Showcase &amp; Sandboxed Studio</h3><p class=\"muted\">{studio_card_body}</p></div>\
+</div>\n\
+</section>\n\
+<section class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">BUILD MATURITY LEDGER</div><h2>What Ships Today (v{}) vs. Roadmap</h2></div><a class=\"btn\" href=\"{}\">Crate Specs {}</a></div>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Capability</th><th>Status</th><th>Details</th></tr></thead><tbody>\
-<tr><td>Shulni (<code>.sn</code>) Core (Wave 2 &amp; Wave 3)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>10 Wave 2 <code>.sn</code> modules (<code>sbc</code>..<code>slab</code>), 3 Wave 3 multi-module packages (<code>pn_seam</code>, <code>pn_core</code>, <code>pn_widgets</code>), and 120 Hz <code>pn-ffi</code> dual-run leaf</td></tr>\
+<tr><td>Shulni (<code>.sn</code>) Core (Wave 2 &amp; Wave 3)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{wave2_count} Wave 2 <code>.sn</code> modules (<code>sbc</code>..<code>slab</code>), {wave3_count} Wave 3 multi-module packages ({wave3_code_list}), and 120 Hz <code>pn-ffi</code> dual-run leaf</td></tr>\
 <tr><td>Differential Verification Oracle</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{zero_dep_crates} zero-dependency Rust crates (<code>#![forbid(unsafe_code)]</code>) enforcing {gates_passed}/{gates_total} automated gates and pixeldiff checks</td></tr>\
 <tr><td>SBC Framebuffer &amp; G13 Contrast</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td><code>wave2/sbc/sbc.sn</code> + <code>pn-sbc</code> blitter, Apache-2.0 8&times;16 font ROM, and 44-state <code>RGB565</code>/<code>C8</code> CVD contrast audit</td></tr>\
 <tr><td>Zero-wgpu Web Adapter (<code>pn-web</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Static WGSL <code>GlyphGrid</code> + <code>Canvas2D</code> failover, DOM IME/ARIA bridge, hostile-HTML sanitizer, and &le;2.0 MiB gzip target</td></tr>\
@@ -1765,7 +1845,7 @@ fn render_home(
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
 <pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">git clone https://github.com/SharbhDev/prangri.git &amp;&amp; cd prangri</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo test --workspace &amp;&amp; cargo run --bin srx-gui -- gates --json</span></span>\n\
-<span class=\"cli-line\"><span class=\"cli-cmd\">cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .</span></span></code></pre></div>\
+<span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask abi check &amp;&amp; cargo xtask sbom --check &amp;&amp; cargo xtask site check</span></span></code></pre></div>\
 </div>\n\
 </section>\n",
         render_hero_crest_svg(),
@@ -1773,7 +1853,7 @@ fn render_home(
         html_escape(&resolver.href("/proofs/")),
         icon("eye"),
         icon("arrow-right"),
-        html_escape(&resolver.href("/play/")),
+        html_escape(&hero_second_href),
         icon("zap"),
         html_escape(&resolver.href("/crates/")),
         icon("cpu"),
@@ -1809,8 +1889,11 @@ fn render_home(
             gates_passed,
             gates_total,
             proofs.g13_audit.states_checked,
+            island_enabled,
             resolver,
         ),
+        crates_href = html_escape(&resolver.href("/crates/")),
+        arrow_r = icon("arrow-right"),
     )
 }
 
@@ -3153,7 +3236,7 @@ fn render_glossary_page(resolver: &UrlResolver) -> String {
         (
             "INV-GUI-08",
             "Security",
-            "Fail-closed overlay occlusion rule ensuring Band 2 SafetyModals occlude embedded views and trap focus.",
+            "Fail-closed overlay occlusion rule so Band 2 SafetyModals occlude embedded views and trap focus.",
         ),
         (
             "K-INV-12",
@@ -3260,7 +3343,9 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
     let gates_total = proofs.gate_report.gates.len();
     let mut out = format!(
-        "# Prangri\n\n> Security-hardened Apache-2.0 UI toolkit in Shulni (.sn) for every screen — from 512 MiB ARM boards to mobile, tablet, 120 Hz desktops, browsers (<= 2.0 MiB gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules. 10 Wave 2 .sn modules, 3 Wave 3 .sn packages, 120 Hz pn-ffi leaf, 6 Arcade games. Version: {}. Gates: {gates_passed}/{gates_total} passed.\n\n## Key Pages\n",
+        "# Prangri\n\n> Security-hardened Apache-2.0 UI toolkit in Shulni (.sn) for every screen — from 512 MiB ARM boards to mobile, tablet, 120 Hz desktops, browsers (<= 2.0 MiB gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules. {} Wave 2 .sn modules, {} Wave 3 .sn packages, 120 Hz pn-ffi leaf, 6 Arcade games. Version: {}. Gates: {gates_passed}/{gates_total} passed.\n\n## Key Pages\n",
+        data.wave2_modules.len(),
+        data.wave3_packages.len(),
         data.version
     );
     for (route, label) in [

@@ -10,6 +10,7 @@ fn usage() {
     println!(
         "Usage: cargo xtask <command>\n\n\
          Commands:\n  \
+           docs sync        Regenerate <!-- srx:sync:* --> blocks in README.md from disk.\n  \
            docs check       Validate headers, versions, links, Mermaid, arXiv, and STE prose.\n  \
            plan sync        Regenerate plan/README.md blocks from plan/epics and plan/tasks.\n  \
            plan check       Verify acyclic plan DAG and zero drift in plan/README.md.\n  \
@@ -41,6 +42,7 @@ fn run() -> Result<(), String> {
         args[0].as_str(),
         args.get(1).map(String::as_str).unwrap_or(""),
     ) {
+        ("docs", "sync") => docs::sync(&root),
         ("docs", "check") => docs::check(&root),
         ("plan", "sync") => plan::sync(&root),
         ("plan", "check") => plan::check(&root),

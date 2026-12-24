@@ -63,6 +63,25 @@ const BANNED_WORKFLOW_TOKENS: &[&str] = &[
     "reviewed via egm",
 ];
 
+const README_INV_START: &str = "<!-- srx:sync:start:readme_inventory -->";
+const README_INV_END: &str = "<!-- srx:sync:end:readme_inventory -->";
+
+pub fn sync(repo_root: &Path) -> Result<(), String> {
+    let readme_path = repo_root.join("README.md");
+    let current = fs::read_to_string(&readme_path)
+        .map_err(|e| format!("Failed reading README.md: {e}"))?;
+    let block = render_readme_inventory_block(repo_root)?;
+    let updated = replace_sync_block(&current, README_INV_START, README_INV_END, &block)?;
+    if updated != current {
+        fs::write(&readme_path, updated)
+            .map_err(|e| format!("Failed writing README.md: {e}"))?;
+        println!("OK: synced README.md inventory block.");
+    } else {
+        println!("OK: README.md inventory block already up to date.");
+    }
+    Ok(())
+}
+
 pub fn check(repo_root: &Path) -> Result<(), String> {
     let version = read_version(repo_root)?;
     let mut errors = Vec::new();
@@ -71,6 +90,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     check_no_shell_scripts(repo_root, &mut errors)?;
     check_wave2_abi_headers(repo_root, &mut errors)?;
     check_wave3_packages(repo_root, &mut errors)?;
+    check_readme_inventory_sync(repo_root, &mut errors)?;
 
     let mut files = Vec::new();
     for rel in ROOT_DOCS {
@@ -560,4 +580,239 @@ pub fn check_wave3_packages(repo_root: &Path, errors: &mut Vec<String>) -> Resul
         }
     }
     Ok(())
+}
+
+#[derive(Debug, Clone)]
+struct RepoInventory {
+    wave2_modules: Vec<String>,
+    wave3_packages: Vec<String>,
+    oracle_crates: usize,
+    adr_count: usize,
+    adr_first: String,
+    adr_last: String,
+    live_gate_count: usize,
+}
+
+fn collect_repo_inventory(repo_root: &Path) -> Result<RepoInventory, String> {
+    let wave2_modules = collect_wave2_modules(repo_root)?;
+    let wave3_packages = collect_wave3_packages(repo_root)?;
+    let oracle_crates = count_workspace_members(repo_root)?;
+    let (adr_count, adr_first, adr_last) = collect_adr_summary(repo_root)?;
+    let live_gate_count = count_live_gates(repo_root)?;
+    Ok(RepoInventory {
+        wave2_modules,
+        wave3_packages,
+        oracle_crates,
+        adr_count,
+        adr_first,
+        adr_last,
+        live_gate_count,
+    })
+}
+
+fn collect_wave2_modules(repo_root: &Path) -> Result<Vec<String>, String> {
+    let wave2 = repo_root.join("wave2");
+    if !wave2.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(&wave2).map_err(|e| format!("Failed reading wave2/: {e}"))? {
+        let entry = entry.map_err(|e| format!("Failed iterating wave2/: {e}"))?;
+        let mod_dir = entry.path();
+        if !mod_dir.is_dir() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if mod_dir.join(format!("{name}.sn")).is_file() {
+            out.push(name);
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn collect_wave3_packages(repo_root: &Path) -> Result<Vec<String>, String> {
+    let wave3 = repo_root.join("wave3");
+    if !wave3.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(&wave3).map_err(|e| format!("Failed reading wave3/: {e}"))? {
+        let entry = entry.map_err(|e| format!("Failed iterating wave3/: {e}"))?;
+        let pkg_dir = entry.path();
+        if !pkg_dir.is_dir() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if pkg_dir.join("sn.toml").is_file() {
+            out.push(name);
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn count_workspace_members(repo_root: &Path) -> Result<usize, String> {
+    let cargo_path = repo_root.join("Cargo.toml");
+    let text = fs::read_to_string(&cargo_path)
+        .map_err(|e| format!("Failed reading root Cargo.toml: {e}"))?;
+    let mut in_members = false;
+    let mut count = 0usize;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("members") && trimmed.contains('[') {
+            in_members = true;
+            continue;
+        }
+        if in_members {
+            if trimmed.starts_with(']') {
+                break;
+            }
+            let cleaned = trimmed.trim_end_matches(',').trim().trim_matches('"');
+            if !cleaned.is_empty() {
+                count += 1;
+            }
+        }
+    }
+    Ok(count)
+}
+
+fn collect_adr_summary(repo_root: &Path) -> Result<(usize, String, String), String> {
+    let adr_dir = repo_root.join("adr");
+    if !adr_dir.is_dir() {
+        return Ok((0, "0000".to_owned(), "0000".to_owned()));
+    }
+    let mut ids = Vec::new();
+    for entry in fs::read_dir(&adr_dir).map_err(|e| format!("Failed reading adr/: {e}"))? {
+        let entry = entry.map_err(|e| format!("Failed iterating adr/: {e}"))?;
+        if !entry.path().is_file() {
+            continue;
+        }
+        let Some(fname) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if fname.ends_with(".md")
+            && fname.len() >= 8
+            && fname.as_bytes()[4] == b'-'
+            && fname.as_bytes()[..4].iter().all(u8::is_ascii_digit)
+        {
+            ids.push(fname[..4].to_owned());
+        }
+    }
+    ids.sort();
+    let first = ids.first().cloned().unwrap_or_else(|| "0000".to_owned());
+    let last = ids.last().cloned().unwrap_or_else(|| "0000".to_owned());
+    Ok((ids.len(), first, last))
+}
+
+fn count_live_gates(repo_root: &Path) -> Result<usize, String> {
+    let gates_path = repo_root.join(".srx/gates.yaml");
+    if !gates_path.is_file() {
+        return Ok(0);
+    }
+    let text = fs::read_to_string(&gates_path)
+        .map_err(|e| format!("Failed reading .srx/gates.yaml: {e}"))?;
+    let mut in_live = false;
+    let mut count = 0usize;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if !line.starts_with(' ') && !line.starts_with('\t') && trimmed.ends_with(':') {
+            in_live = trimmed == "live_gates:";
+            continue;
+        }
+        if in_live && trimmed.starts_with("- id:") {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+pub fn render_readme_inventory_block(repo_root: &Path) -> Result<String, String> {
+    let inv = collect_repo_inventory(repo_root)?;
+    let total_sn = inv.wave2_modules.len() + inv.wave3_packages.len();
+    let wave3_list = inv
+        .wave3_packages
+        .iter()
+        .map(|p| format!("`{p}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Ok(format!(
+        "**Verified repository inventory (`cargo xtask docs sync`):** `{}` Wave 2 `.sn` modules, `{}` Wave 3 multi-module `.sn` packages ({wave3_list}), `{total_sn}` total Shulni UI modules/packages, `{}` zero-dependency Rust differential oracle crates, `{}/{}` live verification gates (`.srx/gates.yaml`), and `{}` ADRs (`{}`–`{}`).",
+        inv.wave2_modules.len(),
+        inv.wave3_packages.len(),
+        inv.oracle_crates,
+        inv.live_gate_count,
+        inv.live_gate_count,
+        inv.adr_count,
+        inv.adr_first,
+        inv.adr_last,
+    ))
+}
+
+fn replace_sync_block(
+    content: &str,
+    start_marker: &str,
+    end_marker: &str,
+    replacement: &str,
+) -> Result<String, String> {
+    let start_pos = content
+        .find(start_marker)
+        .ok_or_else(|| format!("Missing sync start marker '{start_marker}'."))?;
+    let body_start = start_pos + start_marker.len();
+    let end_rel = content[body_start..]
+        .find(end_marker)
+        .ok_or_else(|| format!("Missing sync end marker '{end_marker}'."))?;
+    let end_pos = body_start + end_rel;
+    let mut out = String::with_capacity(content.len() + replacement.len());
+    out.push_str(&content[..body_start]);
+    out.push('\n');
+    out.push_str(replacement);
+    out.push('\n');
+    out.push_str(&content[end_pos..]);
+    Ok(out)
+}
+
+fn check_readme_inventory_sync(repo_root: &Path, errors: &mut Vec<String>) -> Result<(), String> {
+    let readme_path = repo_root.join("README.md");
+    if !readme_path.is_file() {
+        return Ok(());
+    }
+    let current = fs::read_to_string(&readme_path)
+        .map_err(|e| format!("Failed reading README.md: {e}"))?;
+    let expected = render_readme_inventory_block(repo_root)?;
+    match replace_sync_block(&current, README_INV_START, README_INV_END, &expected) {
+        Ok(synced) if synced == current => {}
+        Ok(_) => errors.push(
+            "README.md: readme_inventory sync block is out of date. Run `cargo xtask docs sync`."
+                .to_owned(),
+        ),
+        Err(err) => errors.push(format!("README.md: {err}")),
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{README_INV_END, README_INV_START, replace_sync_block};
+
+    #[test]
+    fn sync_block_replaces_content_and_detects_drift() -> Result<(), String> {
+        let input = format!("head\n{README_INV_START}\nstale\n{README_INV_END}\ntail\n");
+        let updated = replace_sync_block(&input, README_INV_START, README_INV_END, "fresh")?;
+        assert_eq!(
+            updated,
+            format!("head\n{README_INV_START}\nfresh\n{README_INV_END}\ntail\n")
+        );
+        assert_ne!(updated, input);
+
+        let idempotent = replace_sync_block(&updated, README_INV_START, README_INV_END, "fresh")?;
+        assert_eq!(idempotent, updated);
+
+        assert!(replace_sync_block("no markers", README_INV_START, README_INV_END, "x").is_err());
+        Ok(())
+    }
 }

@@ -51,6 +51,8 @@ pub struct SiteData {
     pub version: String,
     pub changelog_md: String,
     pub crates: Vec<CrateInfo>,
+    pub wave2_modules: Vec<String>,
+    pub wave3_packages: Vec<String>,
     pub probe_c_loc: usize,
     pub abi_version: String,
     pub abi_struct_count: usize,
@@ -80,6 +82,8 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
     let wallpapers = discover_wallpapers(repo_root);
 
     let crates = ingest_workspace_crates(repo_root)?;
+    let wave2_modules = discover_wave2_modules(repo_root);
+    let wave3_packages = discover_wave3_packages(repo_root);
 
     let probe_c = fs::read_to_string(repo_root.join("probes/sbc/main.c")).unwrap_or_default();
     let probe_c_loc = probe_c.lines().count();
@@ -130,6 +134,8 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
         version,
         changelog_md,
         crates,
+        wave2_modules,
+        wave3_packages,
         probe_c_loc,
         abi_version,
         abi_struct_count,
@@ -220,6 +226,56 @@ fn ingest_workspace_crates(repo_root: &Path) -> Result<Vec<CrateInfo>, SiteError
         });
     }
     Ok(out)
+}
+
+fn discover_wave2_modules(repo_root: &Path) -> Vec<String> {
+    let dir = repo_root.join("wave2");
+    if !dir.is_dir() {
+        return Vec::new();
+    }
+    let Ok(rd) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in rd.filter_map(Result::ok) {
+        let mod_dir = entry.path();
+        if !mod_dir.is_dir() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if mod_dir.join(format!("{name}.sn")).is_file() {
+            out.push(name);
+        }
+    }
+    out.sort();
+    out
+}
+
+fn discover_wave3_packages(repo_root: &Path) -> Vec<String> {
+    let dir = repo_root.join("wave3");
+    if !dir.is_dir() {
+        return Vec::new();
+    }
+    let Ok(rd) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in rd.filter_map(Result::ok) {
+        let pkg_dir = entry.path();
+        if !pkg_dir.is_dir() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if pkg_dir.join("sn.toml").is_file() {
+            out.push(name);
+        }
+    }
+    out.sort();
+    out
 }
 
 fn ingest_dir_docs(repo_root: &Path, dir_rel: &str) -> Result<Vec<DocPage>, SiteError> {

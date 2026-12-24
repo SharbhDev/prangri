@@ -21,6 +21,8 @@
 
 <p align="center">
   <a href="https://prangri.dev/"><strong>Website</strong></a> &nbsp;·&nbsp;
+  <a href="https://prangri.dev/play/studio/">Live Studio</a> &nbsp;·&nbsp;
+  <a href="https://prangri.dev/showcase/">Morph Showcase</a> &nbsp;·&nbsp;
   <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
   <a href="#problem-statement">Problem</a> &nbsp;·&nbsp;
   <a href="#crate-architecture">Crates</a> &nbsp;·&nbsp;
@@ -45,6 +47,10 @@
 
 > [!NOTE]
 > **Release status (`VERSION 0.0.1`):** Per [ADR-0003](./adr/0003-shulni-exclusive.md) and [ADR-0004](./adr/0004-shulni-evolution.md), pure **Prangri (`pn`)** UI logic compiles from **Shulni (`.sn`)** behind flat-slab C11 ABI seams (`pn-ffi`), while thin OS, GPU, IME, and ARIA leaves remain native. Today this repository ships `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`, `pn_layout`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`), `pn-ffi`, `10` zero-dependency Rust differential verification oracle crates (`20/20` gates), and the dedicated website ([prangri.dev](https://prangri.dev/)). The Shulni compiler (`srx-sn`) lives in [SharbhDev/shulni](https://github.com/SharbhDev/shulni). The host ADE lives in [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh).
+
+<!-- srx:sync:start:readme_inventory -->
+**Verified repository inventory (`cargo xtask docs sync`):** `10` Wave 2 `.sn` modules, `9` Wave 3 multi-module `.sn` packages (`pn_core`, `pn_diff`, `pn_layout`, `pn_platform`, `pn_render`, `pn_sbc`, `pn_seam`, `pn_web`, `pn_widgets`), `19` total Shulni UI modules/packages, `10` zero-dependency Rust differential oracle crates, `20/20` live verification gates (`.srx/gates.yaml`), and `7` ADRs (`0001`–`0007`).
+<!-- srx:sync:end:readme_inventory -->
 
 ---
 
@@ -109,9 +115,13 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 | `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `20`-gate verification suite, and `diff-ppm` / `swatch-sheet` CLI. |
 | `crates/pn-site` | *(excluded)* | Pure-Rust zero-JS static site generator for `prangri.dev`. |
 | `crates/pn-xtask` | *(excluded)* | Pure-Rust repository checks, docs sync, plan DAG, ABI, SBOM, and site CLI. |
-| `crates/pn-arcade` | *(excluded)* | Interactive browser arcade game core compiled to WASM for `/learn/play/`. |
+| `crates/pn-arcade` | *(excluded)* | Interactive browser arcade game core compiled to WASM for `/play/`. |
 | `crates/pn-arcade-sys` | *(excluded)* | Thin `wasm32` bindings and WebGL2 host bridge for `pn-arcade`. |
+| `crates/pn-island` | *(excluded)* | Event-driven Rust-WASM SBC studio core for `/play/studio/` (`44` CVD theme states, RGB565/C8, pixeldiff heatmap). |
+| `crates/pn-island-sys` | *(excluded)* | Thin `wasm32` bindings and SRI boot loader for `pn-island` (`<= 120 KiB` gzip cap). |
 | `crates/pn-ffi` | *(excluded)* | C-ABI facade and header contract for external host embedding. |
+
+Core routes on [prangri.dev](https://prangri.dev/) and `gh-pages` ship `0 B` JavaScript and `0 B` WebAssembly (`script-src 'none'`). Opt-in `/play/studio/` and `/play/<game>/` islands on `prangri.dev` run behind SHA-256 SRI and scoped CSP headers (`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`, `worker-src 'none'`).
 
 ---
 
@@ -177,6 +187,12 @@ Prangri treats every OS event, clipboard byte, font table, and embedded view as 
 4. **Read-only shared memory framing:** `pn-platform` maps viewport frames read-only (`PROT_READ`) with bounded seqlock retries.
 5. **Zero-unsafe bootstrap boundary:** All `10` Rust bootstrap oracle crates enforce `#![forbid(unsafe_code)]`, `unwrap_used = "deny"`, and `expect_used = "deny"`.
 
+### Verified Toolkit Capabilities
+
+* **Four `SafetyModal` posture views ([ADR-0007](./adr/0007-airgap-proximity.md)):** `AirgapViewModel` with `AirgapReceiptPrompt`, `ProximityPairingSheet` with `DtnSpoolHudView` (`crates/pn-seam/src/posture.rs`), optical `SyncFrontier` QR summary sheet (`crates/pn-shell/src/workbench.rs`) with `CameraGuard32` teardown (`crates/pn-web/src/security.rs` and `wave3/pn_web/`), and `LaneBQuarantineView` with `LaneBDecision` approval/rejection gate (`crates/pn-shell/src/workbench.rs`).
+* **C11 ABI golden lock and SPDX 2.3 SBOM:** `cargo xtask abi check` verifies `.srx/abi-golden.yaml` against all Wave 2 and Wave 3 C11 headers. `cargo xtask sbom --check` verifies permissive license compliance and emits a deterministic `SPDX 2.3` JSON SBOM.
+* **Live WASM Studio and Morph Showcase:** [`/play/studio/`](https://prangri.dev/play/studio/) runs `pn-island` (`<= 120 KiB` gzip WASM, `0 Hz` idle), and [`/showcase/`](https://prangri.dev/showcase/) presents zero-JS adaptive screen tiers across all six surfaces.
+
 ---
 
 ## Quick Start
@@ -193,10 +209,13 @@ cargo run --bin srx-sbc -- workloads --json
 cargo run --bin srx-gui -- gates --json
 
 # Render a deterministic proof frame to PPM
-cargo run --bin srx-gui -- preview-ppm --out /tmp/prangri-preview.ppm
+cargo run --bin srx-gui -- preview-ppm --out target/prangri-preview.ppm
 
-# Verify the zero-JS static website (prangri.dev) and governance checks
-cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
+# Verify docs sync, C11 ABI lock, SPDX 2.3 SBOM, and dual-target static site (website + gh-pages)
+cargo xtask docs check
+cargo xtask abi check
+cargo xtask sbom --check
+cargo xtask site check
 ```
 
 ---
@@ -224,7 +243,7 @@ cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
 | `brand/drafts/` | Archived visual drafts and exploration renders for Prangri. |
 | `design/` | Toolkit architecture briefs, layout studies, website design, and competitive audits (`gui.md`, `portal.md`, `renderer.md`, `sbc.md`). |
 | `specs/` | Normative scene-graph, GPU compositor, input, accessibility, and SBC specifications (`renderer.md`, `sbc.md`). |
-| `adr/` | Architecture Decision Records (`0001-toolkit.md`–`0006-os-leaf-ime-dpi-a11y.md`). |
+| `adr/` | Architecture Decision Records (`0001-toolkit.md`–`0007-airgap-proximity.md`). |
 | `principles/` | Ten normative constitutional principles (`P-01`–`P-10`) with `M-01` precedence. |
 | `features/` | Six-surface capability matrix, sensible defaults, freeze ledger (`PN-F-001`–`032`), and YAML ledger. |
 | `dossiers/` | Sixteen contemporary GUI toolkit dossiers across language, IDE, and Misery-Floor lineages. |
@@ -291,7 +310,7 @@ Explore the full Trinity: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, cente
 | [brand/DESIGN.md](./brand/DESIGN.md) | Prangri visual design system, quantized palette rules, and iconography. |
 | [brand/VOICE.md](./brand/VOICE.md) | Canonical verbal identity kit, locked taglines, phonetics, and copy caps. |
 | [specs/README.md](./specs/README.md) | Normative `pn` toolkit specification index. |
-| [adr/README.md](./adr/README.md) | Architecture Decision Records (`0001`–`0005`). |
+| [adr/README.md](./adr/README.md) | Architecture Decision Records (`0001`–`0007`). |
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, naming, and ASD-STE100 standard. |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Worktree workflow, commit signing, hooks, and review rules. |
 | [SECURITY.md](./SECURITY.md) | Vulnerability reporting process and security scope. |
