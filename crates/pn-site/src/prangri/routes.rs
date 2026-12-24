@@ -14,7 +14,6 @@ use crate::prangri::ingest::{DocPage, SiteData};
 use crate::prangri::proofs::{ProofArtifact, ProofBundle};
 use crate::prangri::theme::icon;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 const REPO_URL: &str = "https://github.com/SharbhDev/prangri";
@@ -558,7 +557,10 @@ pub fn emit_site(
     let mut sitemap_urls = Vec::new();
     for (route, html) in &pages {
         if route == "/404.html" {
-            fs::write(out_dir.join("404.html"), html)?;
+            crate::prangri::proofs::write_regular_atomic(
+                &out_dir.join("404.html"),
+                html.as_bytes(),
+            )?;
             continue;
         }
         let rel_dir = route.trim_matches('/');
@@ -567,8 +569,8 @@ pub fn emit_site(
         } else {
             out_dir.join(rel_dir)
         };
-        fs::create_dir_all(&dir)?;
-        fs::write(dir.join("index.html"), html)?;
+        crate::prangri::proofs::ensure_real_dir(&dir)?;
+        crate::prangri::proofs::write_regular_atomic(&dir.join("index.html"), html.as_bytes())?;
         if !html.contains("content=\"noindex, follow\"") {
             sitemap_urls.push(resolver.canonical(route));
         }
@@ -600,9 +602,9 @@ pub fn emit_site(
     for (rel, content) in &static_files {
         let dest = out_dir.join(rel);
         if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent)?;
+            crate::prangri::proofs::ensure_real_dir(parent)?;
         }
-        fs::write(dest, content)?;
+        crate::prangri::proofs::write_regular_atomic(&dest, content.as_bytes())?;
     }
 
     Ok(pages.len())
