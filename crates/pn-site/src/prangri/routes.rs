@@ -964,6 +964,7 @@ fn page_shell(
         ("/play/", "Play"),
         ("/brand/", "Brand"),
         ("/glossary/", "Glossary"),
+        ("/investors/", "Investors"),
     ];
     let mut nav_links = String::new();
     let mut mobile_links = String::new();
@@ -973,9 +974,18 @@ fn page_shell(
         } else {
             ""
         };
-        let url = html_escape(&resolver.href(path));
-        nav_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
-        mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
+        let url = if target == SiteTarget::GhPages && path == "/investors/" {
+            "https://sharbh.dev/investors/#labs".to_owned()
+        } else {
+            html_escape(&resolver.href(path))
+        };
+        let rel_attr = if target == SiteTarget::GhPages && path == "/investors/" {
+            " rel=\"noopener noreferrer\""
+        } else {
+            ""
+        };
+        nav_links.push_str(&format!("<a href=\"{url}\"{current}{rel_attr}>{label}</a>"));
+        mobile_links.push_str(&format!("<a href=\"{url}\"{current}{rel_attr}>{label}</a>"));
     }
     nav_links
         .push_str("<a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Market</a>");
@@ -1786,9 +1796,15 @@ fn render_pitch_walkthrough_section(
 }
 
 fn render_investors_page(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver) -> String {
+    use crate::core::nx::{NxCompare, NxCompareRow, NxGauge, NxTone, render_compare, render_gauges};
+
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
     let gates_total = proofs.gate_report.gates.len();
     let crate_count = data.crates.len();
+    let gates_val = format!("{gates_passed}/{gates_total}");
+    let gates_pct = (gates_passed * 100)
+        .checked_div(gates_total)
+        .map_or(0, |v| v.min(100) as u8);
     let walkthrough = render_pitch_walkthrough_section(
         "walkthrough",
         "pitch-embed",
@@ -1796,6 +1812,78 @@ fn render_investors_page(data: &SiteData, proofs: &ProofBundle, resolver: &UrlRe
         "Open Full Sharbh Deck",
         None,
     );
+    let compare = render_compare(&NxCompare {
+        id: "pn-inv-compare",
+        baseline_name: "Electron GUI Baseline",
+        native_name: "Prangri SBC Target",
+        rows: &[
+            NxCompareRow {
+                metric: "Idle Memory Footprint (Target)",
+                baseline_label: "741+ MiB",
+                baseline_pct: 95,
+                native_label: "<= 32 MiB SBC",
+                native_pct: 10,
+                delta: "Target <= 5%",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Per-Device Embedded Royalties",
+                baseline_label: "Commercial Fees",
+                baseline_pct: 70,
+                native_label: "0 (Apache-2.0)",
+                native_pct: 100,
+                delta: "Zero Royalties",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Contrast Audit States",
+                baseline_label: "Ad-hoc themes",
+                baseline_pct: 40,
+                native_label: "44 Verified States",
+                native_pct: 100,
+                delta: "Automated",
+                tone: NxTone::Info,
+            },
+        ],
+        evidence_summary: Some("Provenance: Target Budgets & Framebuffer Proofs"),
+        evidence_body: Some(
+            "SBC idle RSS targets stay bounded behind physical G14 hardware receipts (Pi Zero 2 W). Contrast and framebuffer PNGs run on every CI build under /proofs/.",
+        ),
+    });
+    let gauges = render_gauges(&[
+        NxGauge {
+            value: &gates_val,
+            label: "Verified CI Gates",
+            status: "Measured",
+            pct: gates_pct,
+            tone: NxTone::Ok,
+            aria_label: "Verified Prangri continuous integration gates",
+        },
+        NxGauge {
+            value: "512 MiB",
+            label: "SBC Hardware Floor",
+            status: "G14 Target",
+            pct: 100,
+            tone: NxTone::Info,
+            aria_label: "512 MiB single-board computer memory floor",
+        },
+        NxGauge {
+            value: "120 Hz",
+            label: "Leaf Frame Target",
+            status: "Design Goal",
+            pct: 100,
+            tone: NxTone::Accent,
+            aria_label: "120 Hertz leaf frame target",
+        },
+        NxGauge {
+            value: "0",
+            label: "Track-A Cargo Edges",
+            status: "CI Blocked",
+            pct: 100,
+            tone: NxTone::Ok,
+            aria_label: "Zero Cargo edges into Sharbh Track A",
+        },
+    ]);
     format!(
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Investors</p>\n\
 <div class=\"alert alert-note\"><span class=\"alert-head\"><strong>Informational Thesis Only:</strong></span> \
@@ -1820,12 +1908,16 @@ Entity formation targets Pilot #1 LOI. Qualified legal counsel must review publi
 </div>\n\
 </section>\n\
 {walkthrough}\
+<section class=\"nx-section\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">EMBEDDED &amp; UI ECONOMICS</div><h2>Electron GUI vs. Prangri SBC Target</h2></div></div>\n\
+{compare}\n{gauges}\n\
+</section>\n\
 <section>\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">90/10 GOVERNANCE</div><h2>Trinity Priority Split &amp; Stop-Loss Rules</h2></div></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">90/10 GOVERNANCE</div><h2>Trinity Priority Split &amp; Cross-Site Briefs</h2></div></div>\n\
 <div class=\"grid grid-3\">\
-<div class=\"card\"><div class=\"eyebrow\">90% ACT-1 CORE</div><h3>Sharbh (sr / srx)</h3><p class=\"muted\">Primary pure-Rust Agentic Development Environment and local-first enterprise control plane. Ships independently with zero Track B build or runtime dependency.</p></div>\
-<div class=\"card card--active\"><div class=\"eyebrow\">10% ACT-2 R&amp;D</div><h3>Prangri (pn)</h3><p class=\"muted\">Secondary UI toolkit R&amp;D targeting deterministic framebuffer rendering, 44-state contrast checks, and 512 MiB embedded displays without Electron overhead.</p></div>\
-<div class=\"card\"><div class=\"eyebrow\">STOP-LOSS GATES</div><h3>Public ADR-0009 Rules</h3><p class=\"muted\">All Prangri milestones pass public measurable gates with zero Cargo edges into Sharbh Track A. If a gate stalls, Act-1 Sharbh continues unblocked.</p></div>\
+<div class=\"card\"><div class=\"eyebrow\">90% ACT-1 CORE</div><h3>Sharbh (sr / srx)</h3><p class=\"muted\">Primary pure-Rust Agentic Development Environment and local-first enterprise control plane. Ships independently with zero Track B build or runtime dependency.</p><a class=\"btn btn-sm\" href=\"https://sharbh.dev/investors/\" rel=\"noopener noreferrer\">Open Sharbh Brief {}</a></div>\
+<div class=\"card\"><div class=\"eyebrow\">10% ACT-2 R&amp;D</div><h3>Shulni (sn / .sn)</h3><p class=\"muted\">Explicit-effect systems language emitting strict ISO C11 and WASI 0.3 for constrained boards, MCUs, and local AI.</p><a class=\"btn btn-sm\" href=\"https://shulni.dev/investors/\" rel=\"noopener noreferrer\">Open Shulni Brief {}</a></div>\
+<div class=\"card card--active\"><div class=\"eyebrow\">10% ACT-2 R&amp;D</div><h3>Prangri (pn)</h3><p class=\"muted\">Secondary UI toolkit R&amp;D targeting deterministic framebuffer rendering, 44-state contrast checks, and 512 MiB embedded displays without Electron overhead.</p><a class=\"btn btn-sm\" href=\"#walkthrough\">Viewing Active Brief</a></div>\
 </div>\n\
 </section>\n\
 <section>\n\
@@ -1852,6 +1944,8 @@ Entity formation targets Pilot #1 LOI. Qualified legal counsel must review publi
         icon("eye"),
         html_escape(&resolver.href("/crates/")),
         icon("cpu"),
+        icon("arrow-right"),
+        icon("arrow-right"),
         html_escape(&resolver.href("/proofs/")),
         html_escape(&resolver.href("/crates/")),
         html_escape(&resolver.href("/docs/")),
