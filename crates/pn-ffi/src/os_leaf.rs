@@ -94,11 +94,14 @@ fn read_wayland_string(bytes: &[u8], cursor: &mut usize) -> Result<String, OsLea
         return Err(OsLeafError::StringTooLong(raw_len));
     }
     let padded = (raw_len + 3) & !3;
+    let payload_end = cursor
+        .checked_add(raw_len)
+        .ok_or(OsLeafError::FrameTooShort)?;
     let end = cursor
         .checked_add(padded)
         .ok_or(OsLeafError::FrameTooShort)?;
     let payload = bytes
-        .get(*cursor..(*cursor + raw_len))
+        .get(*cursor..payload_end)
         .ok_or(OsLeafError::FrameTooShort)?;
     if bytes.len() < end {
         return Err(OsLeafError::FrameTooShort);
@@ -108,6 +111,9 @@ fn read_wayland_string(bytes: &[u8], cursor: &mut usize) -> Result<String, OsLea
         return Err(OsLeafError::MissingNulTerminator);
     }
     let text_bytes = &payload[..raw_len - 1];
+    if text_bytes.contains(&0) {
+        return Err(OsLeafError::InvalidUtf8);
+    }
     std::str::from_utf8(text_bytes)
         .map(str::to_owned)
         .map_err(|_| OsLeafError::InvalidUtf8)
@@ -136,6 +142,7 @@ pub fn decode_wayland_ti3_frame(bytes: &[u8]) -> Result<WaylandTi3WireEvent, OsL
             let text = read_wayland_string(bytes, &mut cursor)?;
             let cursor_begin = read_u32_le(bytes, &mut cursor)? as i32;
             let cursor_end = read_u32_le(bytes, &mut cursor)? as i32;
+            validate_preedit_cursor(&text, cursor_begin, cursor_end)?;
             WaylandTi3WireEvent::PreeditString {
                 text,
                 cursor_begin,
@@ -516,7 +523,7 @@ impl Dpi1xGridHint {
     /// Disables subpixel font smoothing at `<= 1.0x` display scale.
     #[must_use]
     pub fn should_smooth_fonts(scale_factor: f32) -> bool {
-        scale_factor > 1.0
+        scale_factor.is_finite() && scale_factor > 1.0
     }
 
     /// Snaps a baseline coordinate to the nearest integer pixel at `1x` scale.
@@ -583,5 +590,102 @@ impl EditableA11yThrottle {
             return true;
         }
         false
+    }
+}
+
+fn validate_preedit_cursor(
+    text: &str,
+    cursor_begin: i32,
+    cursor_end: i32,
+) -> Result<(), OsLeafError> {
+    if cursor_begin == -1 && cursor_end == -1 {
+        return Ok(());
+    }
+    let len = text.len();
+    let Ok(begin) = usize::try_from(cursor_begin) else {
+        return Err(OsLeafError::OutOfBounds { offset: 0, len });
+    };
+    let Ok(end) = usize::try_from(cursor_end) else {
+        return Err(OsLeafError::OutOfBounds { offset: begin, len });
+    };
+    if begin > len {
+        return Err(OsLeafError::OutOfBounds { offset: begin, len });
+    }
+    if end > len || begin > end {
+        return Err(OsLeafError::OutOfBounds { offset: end, len });
+    }
+    if !text.is_char_boundary(begin) || !text.is_char_boundary(end) {
+        return Err(OsLeafError::InvalidUtf8);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::*;
+
+    fn wl_frame(opcode: u16, payload: &[u8]) -> Vec<u8> {
+        let total = 8 + payload.len();
+        let mut out = Vec::with_capacity(total);
+        out.extend_from_slice(&1u32.to_le_bytes());
+        out.extend_from_slice(&(((total as u32) << 16) | u32::from(opcode)).to_le_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn wl_str(raw: &[u8]) -> Vec<u8> {
+        let len = raw.len() as u32;
+        let padded = (raw.len() + 3) & !3;
+        let mut out = Vec::with_capacity(4 + padded);
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(raw);
+        out.resize(4 + padded, 0);
+        out
+    }
+
+    #[test]
+    fn decode_wayland_rejects_embedded_nul_and_invalid_preedit_cursors() {
+        let nul_payload = wl_str(b"ok hidden ");
+        assert_eq!(
+            decode_wayland_ti3_frame(&wl_frame(3, &nul_payload)),
+            Err(OsLeafError::InvalidUtf8)
+        );
+
+        // Out-of-bounds cursor
+        let mut oob = wl_str(b"hi ");
+        oob.extend_from_slice(&0i32.to_le_bytes());
+        oob.extend_from_slice(&99i32.to_le_bytes());
+        assert!(matches!(
+            decode_wayland_ti3_frame(&wl_frame(2, &oob)),
+            Err(OsLeafError::OutOfBounds { .. })
+        ));
+
+        // Inverted cursor (begin > end)
+        let mut inv = wl_str(b"hi ");
+        inv.extend_from_slice(&2i32.to_le_bytes());
+        inv.extend_from_slice(&1i32.to_le_bytes());
+        assert!(matches!(
+            decode_wayland_ti3_frame(&wl_frame(2, &inv)),
+            Err(OsLeafError::OutOfBounds { .. })
+        ));
+
+        // Mid-UTF-8 char boundary on 3-byte kanji
+        let mut mid = wl_str("日 ".as_bytes());
+        mid.extend_from_slice(&1i32.to_le_bytes());
+        mid.extend_from_slice(&3i32.to_le_bytes());
+        assert_eq!(
+            decode_wayland_ti3_frame(&wl_frame(2, &mid)),
+            Err(OsLeafError::InvalidUtf8)
+        );
+
+        // Hidden cursor (-1, -1) remains valid per Wayland spec
+        let mut hidden = wl_str(b"hi ");
+        hidden.extend_from_slice(&(-1i32).to_le_bytes());
+        hidden.extend_from_slice(&(-1i32).to_le_bytes());
+        assert!(decode_wayland_ti3_frame(&wl_frame(2, &hidden)).is_ok());
+
+        // Non-finite scale factors fail closed
+        assert!(!Dpi1xGridHint::should_smooth_fonts(f32::INFINITY));
+        assert!(!Dpi1xGridHint::should_smooth_fonts(f32::NAN));
     }
 }
