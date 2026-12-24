@@ -1917,9 +1917,9 @@ fn render_investors_page(data: &SiteData, proofs: &ProofBundle, resolver: &UrlRe
             aria_label: "Verified Prangri continuous integration gates",
         },
         NxGauge {
-            value: "512 MiB",
+            value: "512M",
             label: "SBC Hardware Floor",
-            status: "G14 Target",
+            status: "512 MiB G14 Floor",
             pct: 100,
             tone: NxTone::Info,
             aria_label: "512 MiB single-board computer memory floor",
