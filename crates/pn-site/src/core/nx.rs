@@ -121,6 +121,24 @@ pub struct NxPopover<'a> {
     pub link_label: Option<&'a str>,
 }
 
+/// One stage node inside a 4-stage inline SVG [`NxFlow`] pipeline.
+#[derive(Debug, Clone, Copy)]
+pub struct NxFlowNode<'a> {
+    pub id: &'a str,
+    pub eyebrow: &'a str,
+    pub title: &'a str,
+    pub sub: &'a str,
+    pub tone: NxTone,
+}
+
+/// Standardized 4-stage inline SVG flow diagram (`0 B` JS, live `data-state` hooks).
+#[derive(Debug, Clone, Copy)]
+pub struct NxFlow<'a> {
+    pub id: &'a str,
+    pub aria_label: &'a str,
+    pub nodes: &'a [NxFlowNode<'a>],
+}
+
 /// Standardized airlocked interactive studio / lab launch card.
 #[derive(Debug, Clone, Copy)]
 pub struct NxIslandCta<'a> {
@@ -452,6 +470,51 @@ pub fn render_island_cta(cta: &NxIslandCta<'_>) -> String {
     out
 }
 
+/// Renders a 4-stage inline SVG pipeline schematic with semantic `data-state` attributes.
+pub fn render_flow(flow: &NxFlow<'_>) -> String {
+    let fid = safe_id(flow.id);
+    let mut out = format!(
+        "<div class=\"nx-flow-wrap\"><svg class=\"nx-flow-svg\" id=\"{fid}\" viewBox=\"0 0 800 120\" role=\"img\" aria-label=\"{}\">\n",
+        esc(flow.aria_label),
+    );
+    let box_w = 180i32;
+    let gap = 22i32;
+    for (idx, node) in flow.nodes.iter().take(4).enumerate() {
+        let x = 7 + (idx as i32) * (box_w + gap);
+        let nid = safe_id(node.id);
+        let tone = node.tone.suffix();
+        let _ = writeln!(
+            out,
+            "<g class=\"nx-flow-node\" id=\"{nid}\" data-state=\"{tone}\">\
+<rect class=\"nx-flow-box\" x=\"{x}\" y=\"14\" width=\"{box_w}\" height=\"92\" rx=\"12\"/>\
+<circle class=\"nx-flow-dot\" cx=\"{}\" cy=\"34\" r=\"5\"/>\
+<text class=\"nx-flow-eye\" x=\"{}\" y=\"38\">{}</text>\
+<text class=\"nx-flow-title\" x=\"{}\" y=\"65\">{}</text>\
+<text class=\"nx-flow-sub\" id=\"{nid}-sub\" x=\"{}\" y=\"88\">{}</text>\
+</g>",
+            x + 18,
+            x + 30,
+            esc(node.eyebrow),
+            x + 14,
+            esc(node.title),
+            x + 14,
+            esc(node.sub),
+        );
+        if idx < flow.nodes.len().min(4) - 1 {
+            let ex0 = x + box_w;
+            let ex1 = ex0 + gap - 4;
+            let ax = ex0 + gap;
+            let _ = writeln!(
+                out,
+                "<path class=\"nx-flow-edge\" d=\"M{ex0} 60H{ex1}\"/>\
+<path class=\"nx-flow-arrow\" d=\"M{ex1} 55L{ax} 60L{ex1} 65Z\"/>"
+            );
+        }
+    }
+    out.push_str("</svg></div>\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -598,5 +661,50 @@ mod tests {
         });
         assert_clean_html(&island);
         assert!(island.contains("nx-island-cta"));
+    }
+
+    #[test]
+    fn flow_diagram_escapes_and_emits_clean_svg() {
+        let nodes = [
+            NxFlowNode {
+                id: "n1\"bad",
+                eyebrow: "01",
+                title: "Input <x>",
+                sub: "sub-1",
+                tone: NxTone::Info,
+            },
+            NxFlowNode {
+                id: "n2",
+                eyebrow: "02",
+                title: "Gate",
+                sub: "inv-2",
+                tone: NxTone::Danger,
+            },
+            NxFlowNode {
+                id: "n3",
+                eyebrow: "03",
+                title: "Tier",
+                sub: "Tier2",
+                tone: NxTone::Warn,
+            },
+            NxFlowNode {
+                id: "n4",
+                eyebrow: "04",
+                title: "Result",
+                sub: "DENY",
+                tone: NxTone::Ok,
+            },
+        ];
+        let svg = render_flow(&NxFlow {
+            id: "test-flow",
+            aria_label: "Pipeline",
+            nodes: &nodes,
+        });
+        assert_clean_html(&svg);
+        assert!(svg.contains("id=\"test-flow\""));
+        assert!(svg.contains("id=\"n1bad\" data-state=\"info\""));
+        assert!(svg.contains("id=\"n2-sub\""));
+        assert!(svg.contains("Input &lt;x&gt;"));
+        assert_eq!(svg.matches("nx-flow-edge").count(), 3);
     }
 }

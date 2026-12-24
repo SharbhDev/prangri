@@ -4,6 +4,7 @@ pub mod highlight;
 pub mod markdown;
 pub mod mermaid;
 pub mod nx;
+pub mod og;
 pub mod pages_deploy;
 pub mod png;
 pub mod theme_toml;

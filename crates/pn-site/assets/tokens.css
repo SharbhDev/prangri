@@ -496,7 +496,7 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .forge-beam:hover::before,
-  .forge-beam:focus-within::before { animation: orbit-beam 9s linear infinite; opacity: 1; }
+  .forge-beam:focus-within::before { animation: orbit-beam 9s linear 2; opacity: 1; }
 }
 
 .ade-stage { background: var(--pn-panel); border: 1px solid var(--pn-border); border-radius: var(--pn-r-lg); padding: 0.85rem; box-shadow: var(--pn-shadow-lg); }
@@ -623,7 +623,7 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
   .ade-stage:hover .ipc-packet,
   .ade-stage:focus-within .ipc-packet,
   .topo-svg:hover .ipc-packet,
-  .topo-svg:focus-within .ipc-packet { animation: packet-flow 3.6s linear infinite; }
+  .topo-svg:focus-within .ipc-packet { animation: packet-flow 3.6s linear 2; }
 }
 .pkt-gold { stroke: var(--pn-accent); }
 .pkt-ok { stroke: var(--pn-ok); }

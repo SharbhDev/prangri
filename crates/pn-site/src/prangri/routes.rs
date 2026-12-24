@@ -95,13 +95,17 @@ pub fn emit_site(
     // Visual Proofs & Live Verification Gate Suite
     pages.insert(
         "/proofs/".to_owned(),
-        page_shell(
-            &ctx,
-            "/proofs/",
-            "Visual Proofs & Gates",
-            "Build-time deterministic framebuffer PNG proofs, G13 44-state palette audit, and live verification gates.",
-            false,
-            &render_proofs_page(proofs, resolver),
+        swap_og_image(
+            page_shell(
+                &ctx,
+                "/proofs/",
+                "Visual Proofs & Gates",
+                "Build-time deterministic framebuffer PNG proofs, G13 44-state palette audit, and live verification gates.",
+                false,
+                &render_proofs_page(proofs, resolver),
+            ),
+            resolver,
+            "og/proofs.png",
         ),
     );
 
@@ -502,7 +506,10 @@ pub fn emit_site(
                 .replace("0 B JS &middot; 0 B WASM", "Scoped Rust-WASM Studio")
                 .replace("</body>", &format!("{script}</body>"));
         }
-        pages.insert("/play/studio/".to_owned(), html);
+        pages.insert(
+            "/play/studio/".to_owned(),
+            swap_og_image(html, resolver, "og/studio.png"),
+        );
     }
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         let route = format!("/play/{slug}/");
@@ -668,6 +675,20 @@ fn render_play_hub(resolver: &UrlResolver) -> String {
     )
 }
 
+fn swap_og_image(html: String, resolver: &UrlResolver, rel: &str) -> String {
+    let old = format!(
+        "<meta property=\"og:image\" content=\"{}{}\">",
+        resolver.origin,
+        resolver.asset("brand/social-banner.jpg")
+    );
+    let new = format!(
+        "<meta property=\"og:image\" content=\"{}{}\">",
+        resolver.origin,
+        resolver.asset(rel)
+    );
+    html.replace(&old, &new)
+}
+
 fn render_studio_page(
     proofs: &ProofBundle,
     island_enabled: bool,
@@ -720,12 +741,46 @@ fn render_studio_page(
 <label class=\"studio-field\" for=\"st-fmt\">Pixel Format<select id=\"st-fmt\" class=\"studio-select\"><option value=\"0\" selected>C8 Indexed PLTE</option><option value=\"1\">RGB565 (5-6-5)</option></select></label>\n\
 <label class=\"studio-field\" for=\"st-risk\">Safety Capsule Risk Tier<select id=\"st-risk\" class=\"studio-select\"><option value=\"0\">Low</option><option value=\"1\">Medium</option><option value=\"2\" selected>High</option><option value=\"3\">Blocked</option></select></label>\n\
 <label class=\"studio-field\" for=\"st-view\">View Mode<select id=\"st-view\" class=\"studio-select\"><option value=\"0\" selected>Live Framebuffer</option><option value=\"1\">Normal vs. CVD Pixeldiff Heatmap</option></select></label>\n\
-<output id=\"studio-status\" class=\"nx-island-output\" aria-live=\"polite\">{initial_status}</output>\n\
+<output id=\"studio-status\" class=\"nx-studio-banner\" data-state=\"ok\" aria-live=\"polite\">{initial_status}</output>\n\
 <a class=\"btn\" href=\"{}\">Back to Arcade Hub</a>\n\
-</div>\n</div>\n<!--/email_off-->\n",
+</div>\n</div>\n{flow_svg}<!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/play/")),
         html_escape(&resolver.href("/play/")),
+        flow_svg = crate::core::nx::render_flow(&crate::core::nx::NxFlow {
+            id: "pn-flow",
+            aria_label: "Prangri SBC rendering pipeline",
+            nodes: &[
+                crate::core::nx::NxFlowNode {
+                    id: "pn-f1",
+                    eyebrow: "01 Palette",
+                    title: "Theme & CVD",
+                    sub: "PrangriDark",
+                    tone: crate::core::nx::NxTone::Info,
+                },
+                crate::core::nx::NxFlowNode {
+                    id: "pn-f2",
+                    eyebrow: "02 Format",
+                    title: "Pixel Format",
+                    sub: "C8 Indexed PLTE",
+                    tone: crate::core::nx::NxTone::Accent,
+                },
+                crate::core::nx::NxFlowNode {
+                    id: "pn-f3",
+                    eyebrow: "03 Capsule",
+                    title: "Risk Tier",
+                    sub: "High",
+                    tone: crate::core::nx::NxTone::Warn,
+                },
+                crate::core::nx::NxFlowNode {
+                    id: "pn-f4",
+                    eyebrow: "04 Output",
+                    title: "APCA & View",
+                    sub: "Live Framebuffer",
+                    tone: crate::core::nx::NxTone::Ok,
+                },
+            ],
+        }),
     )
 }
 
@@ -1796,7 +1851,9 @@ fn render_pitch_walkthrough_section(
 }
 
 fn render_investors_page(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver) -> String {
-    use crate::core::nx::{NxCompare, NxCompareRow, NxGauge, NxTone, render_compare, render_gauges};
+    use crate::core::nx::{
+        NxCompare, NxCompareRow, NxGauge, NxTone, render_compare, render_gauges,
+    };
 
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
     let gates_total = proofs.gate_report.gates.len();

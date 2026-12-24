@@ -3,62 +3,44 @@
 /// Zero-dependency ES module that fetches the SRI-pinned `pn_island.wasm`,
 /// renders via `Canvas2D` `putImageData` strictly on user control events, and
 /// leaves the static normal-DOM fallback visible on failure.
-pub const STUDIO_BOOT_JS: &str = r#"const s=document.querySelector('script[data-island="studio"]');
-const st=document.getElementById("studio-status");
-const cv=document.getElementById("studio-canvas");
-const sg=document.getElementById("studio-stage");
-const th=document.getElementById("st-theme");
-const cd=document.getElementById("st-cvd");
-const fm=document.getElementById("st-fmt");
-const rk=document.getElementById("st-risk");
-const vw=document.getElementById("st-view");
-const say=(m)=>{if(st)st.textContent=m;};
+pub const STUDIO_BOOT_JS: &str = r##"const $=i=>document.getElementById(i),s=document.querySelector('script[data-island="studio"]');
+const st=$("studio-status"),cv=$("studio-canvas"),sg=$("studio-stage"),th=$("st-theme"),cd=$("st-cvd"),fm=$("st-fmt"),rk=$("st-risk"),vw=$("st-view");
+const say=(m,k)=>{if(st){st.textContent=m;if(k)st.dataset.state=k;}};
+const node=(id,sub,k)=>{const g=$(id),t=$(id+"-sub");if(g&&k)g.dataset.state=k;if(t)t.textContent=sub;};
+const lbl=el=>el&&el.options[el.selectedIndex]?el.options[el.selectedIndex].text:"";
 if(!s||!cv||!th||!cd||!fm||!rk||!vw){
-  say("Studio controls unavailable; showing static proof.");
+  say("Studio controls unavailable; showing static proof.","warn");
 }else{
-  const wu=s.dataset.wasmUrl||"";
-  const wi=s.dataset.wasmIntegrity||"";
-  const ctx=cv.getContext("2d");
-  if(!ctx||!wu||!wi){
-    say("Canvas2D or integrity metadata unavailable; showing static proof.");
-  }else{
-    (async()=>{
-      try{
-        const res=await fetch(wu,{integrity:wi,credentials:"same-origin"});
-        if(!res.ok)throw new Error("HTTP "+res.status);
-        const buf=await res.arrayBuffer();
-        const {instance}=await WebAssembly.instantiate(buf,{});
-        const ex=instance.exports;
-        const W=640,H=360;
-        if(!ex.studio_init(W,H))throw new Error("init failed");
-        const td=new TextDecoder();
-        const draw=()=>{
-          const ok=ex.studio_render(
-            +th.value||0,
-            cd.checked?1:0,
-            +fm.value||0,
-            +rk.value||0,
-            +vw.value||0
-          );
-          if(!ok){say("Render failed; showing static proof.");return;}
-          const p=ex.studio_rgba_ptr();
-          const n=ex.studio_rgba_len();
-          const m=ex.memory.buffer;
-          if(n===W*H*4){
-            const px=new Uint8ClampedArray(m,p,n);
-            ctx.putImageData(new ImageData(px,W,H),0,0);
-            if(sg)sg.classList.add("studio-stage-live");
-          }
-          const sp=ex.studio_status_ptr();
-          const sn=ex.studio_status_len();
-          say(td.decode(new Uint8Array(m,sp,sn)));
-        };
-        for(const el of [th,cd,fm,rk,vw])el.addEventListener("change",draw);
-        draw();
-      }catch(e){
-        say("WASM studio failed ("+(e&&e.message?e.message:"error")+"); showing static proof.");
-      }
-    })();
-  }
+  const wu=s.dataset.wasmUrl||"",wi=s.dataset.wasmIntegrity||"",ctx=cv.getContext("2d");
+  if(!ctx||!wu||!wi){say("Canvas2D or integrity metadata unavailable; showing static proof.","warn");}
+  else{(async()=>{try{
+    const res=await fetch(wu,{integrity:wi,credentials:"same-origin"});
+    if(!res.ok)throw new Error("HTTP "+res.status);
+    const {instance}=await WebAssembly.instantiate(await res.arrayBuffer(),{});
+    const ex=instance.exports,W=640,H=360;
+    if(!ex.studio_init(W,H))throw new Error("init failed");
+    const td=new TextDecoder();
+    const draw=(sync)=>{
+      const t=+th.value||0,c=cd.checked?1:0,f=+fm.value||0,r=+rk.value||0,v=+vw.value||0;
+      if(!ex.studio_render(t,c,f,r,v)){say("Render failed; showing static proof.","danger");return;}
+      const m=ex.memory.buffer,p=ex.studio_rgba_ptr(),n=ex.studio_rgba_len();
+      if(n===W*H*4){ctx.putImageData(new ImageData(new Uint8ClampedArray(m,p,n),W,H),0,0);if(sg)sg.classList.add("studio-stage-live");}
+      const msg=td.decode(new Uint8Array(m,ex.studio_status_ptr(),ex.studio_status_len()));
+      const rkTone=r===3?"danger":r===2?"warn":r===1?"info":"ok";
+      say(msg,rkTone);
+      node("pn-f1",(lbl(th)+(c?" + CVD":"")).slice(0,24),c?"ok":"info");
+      node("pn-f2",f===1?"RGB565 (5-6-5)":"C8 Indexed PLTE","accent");
+      node("pn-f3",lbl(rk),rkTone);
+      node("pn-f4",v===1?"Pixeldiff Heatmap":"Live Framebuffer",v===1?"warn":"ok");
+      if(sync)history.replaceState(null,"","#t="+t+"&cvd="+c+"&fmt="+f+"&risk="+r+"&view="+v);
+    };
+    const hp=new URLSearchParams(location.hash.slice(1));
+    if(hp.has("t")){
+      th.value=hp.get("t")||"0";cd.checked=hp.get("cvd")==="1";
+      fm.value=hp.get("fmt")||"0";rk.value=hp.get("risk")||"2";vw.value=hp.get("view")||"0";
+    }
+    for(const el of [th,cd,fm,rk,vw])el.addEventListener("change",()=>draw(1));
+    draw(0);
+  }catch(e){say("WASM studio failed ("+(e&&e.message?e.message:"error")+"); showing static proof.","warn");}})();}
 }
-"#;
+"##;
