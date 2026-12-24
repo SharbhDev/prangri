@@ -105,6 +105,26 @@
   --nx-font-mono: var(--pn-font-mono);
 }
 
+/* Wave 2A: Live Airlocked Prangri Studio (/play/studio/) controls */
+.studio-canvas-wrap { position: relative; display: grid; gap: 0.6rem; align-content: start; }
+.studio-fallback { display: grid; gap: 0.5rem; }
+.studio-stage-live .studio-fallback { display: none; }
+.studio-canvas-wrap:not(.studio-stage-live) .nx-island-canvas { display: none; }
+.studio-field { display: grid; gap: 0.3rem; font-size: 0.84rem; font-weight: 600; color: var(--pn-prose); }
+.studio-select {
+  width: 100%; padding: 0.48rem 0.68rem; border-radius: var(--pn-r-sm);
+  border: 1px solid var(--pn-border); background: var(--pn-panel); color: var(--pn-ink);
+  font: inherit; font-size: 0.86rem;
+}
+.studio-check {
+  display: flex; align-items: center; gap: 0.55rem; padding: 0.48rem 0.68rem;
+  border-radius: var(--pn-r-sm); border: 1px solid var(--pn-border);
+  background: var(--pn-panel); color: var(--pn-ink); font-size: 0.86rem; font-weight: 600; cursor: pointer;
+}
+@media (pointer: coarse) {
+  .studio-select, .studio-check { min-height: 44px; }
+}
+
 @media (prefers-color-scheme: light) {
   :root:has(#theme-auto:checked) {
     color-scheme: light;

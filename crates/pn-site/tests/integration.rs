@@ -53,6 +53,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::Website,
     };
     let manifest = build_site(&opts)?;
@@ -250,6 +251,7 @@ fn build_is_bit_for_bit_deterministic() -> Result<(), Box<dyn Error>> {
         origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::Website,
     })?;
     build_site(&BuildOptions {
@@ -258,6 +260,7 @@ fn build_is_bit_for_bit_deterministic() -> Result<(), Box<dyn Error>> {
         origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -288,6 +291,7 @@ fn origin_override_removes_default_hostname() -> Result<(), Box<dyn Error>> {
         origin: "https://prangri.example".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -339,6 +343,7 @@ fn arcade_airlock_pins_sri_and_blocks_tampering() -> Result<(), Box<dyn Error>> 
         origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: Some(stage.clone()),
+        island_dir: None,
         target: SiteTarget::Website,
     })?;
     assert_eq!(manifest.js_file_count, 1);
@@ -426,6 +431,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
         origin: "https://sharbhdev.github.io".to_owned(),
         base_path: "/prangri".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::GhPages,
     })?;
     assert_eq!(manifest.js_file_count, 0);
@@ -471,6 +477,7 @@ fn pages_deploy_dry_run_builds_valid_manifest_without_edge_configs() -> Result<(
         origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -522,6 +529,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
         origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::Website,
     })?;
     assert!(
@@ -566,6 +574,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
         origin: "https://sharbhdev.github.io".to_owned(),
         base_path: "/prangri".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::GhPages,
     })?;
     assert!(!gh_out.join("assets/wallpapers").exists());
@@ -593,6 +602,7 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
         origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -639,6 +649,7 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -688,6 +699,7 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
         origin: "https://prangri.dev".to_owned(),
         base_path: "/".to_owned(),
         arcade_dir: None,
+        island_dir: None,
         target: SiteTarget::Website,
     })?;
     let index = fs::read_to_string(out.join("index.html"))?;
@@ -706,5 +718,113 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
     assert!(!index.to_ascii_lowercase().contains("<script"));
     assert!(!index.contains("style=\""));
     let _ = fs::remove_dir_all(&out);
+    Ok(())
+}
+
+#[test]
+fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
+-> Result<(), Box<dyn Error>> {
+    use pn_site::core::edge::sha256_hex12;
+    use pn_site::core::verify::{ISLAND_WASM_GZIP_HARD_CAP, verify_site_full};
+
+    let repo = repo_root();
+
+    // 1. Default zero-JS build emits /play/studio/ with normal-DOM fallback and zero scripts.
+    let def_out = temp_out("island-default");
+    let def_m = build_site(&BuildOptions {
+        repo: repo.clone(),
+        out: def_out.clone(),
+        origin: "https://prangri.dev".to_owned(),
+        base_path: "/".to_owned(),
+        arcade_dir: None,
+        island_dir: None,
+        target: SiteTarget::Website,
+    })?;
+    assert_eq!(def_m.js_file_count, 0);
+    assert_eq!(def_m.wasm_file_count, 0);
+    let def_studio = fs::read_to_string(def_out.join("play/studio/index.html"))?;
+    assert!(def_studio.contains("nx-island-stage"));
+    assert!(def_studio.contains("studio-fallback"));
+    assert!(!def_studio.to_ascii_lowercase().contains("<script"));
+    assert!(!def_studio.to_ascii_lowercase().contains("<noscript"));
+    let def_headers = fs::read_to_string(def_out.join("_headers"))?;
+    assert!(!def_headers.contains("/play/studio/*"));
+    let _ = fs::remove_dir_all(&def_out);
+
+    // 2. Opt-in island build emits content-addressed /assets/islands/<sha12>-*.{wasm,js}.
+    let stage = temp_out("island-stage");
+    fs::create_dir_all(&stage)?;
+    let wasm_bytes = b"\0asm\x01\0\0\0";
+    let boot_bytes = b"export const ok=1;\n";
+    fs::write(stage.join("pn_island.wasm"), wasm_bytes)?;
+    fs::write(stage.join("boot.js"), boot_bytes)?;
+    let wasm_name = format!("{}-pn_island.wasm", sha256_hex12(wasm_bytes));
+    let boot_name = format!("{}-pn_island.js", sha256_hex12(boot_bytes));
+
+    let out = temp_out("island-live");
+    let m = build_site(&BuildOptions {
+        repo: repo.clone(),
+        out: out.clone(),
+        origin: "https://prangri.dev".to_owned(),
+        base_path: "/".to_owned(),
+        arcade_dir: None,
+        island_dir: Some(stage.clone()),
+        target: SiteTarget::Website,
+    })?;
+    assert_eq!(m.js_file_count, 1);
+    assert_eq!(m.wasm_file_count, 1);
+    assert!(out.join("assets/islands").join(&wasm_name).is_file());
+    assert!(out.join("assets/islands").join(&boot_name).is_file());
+    let home = fs::read_to_string(out.join("index.html"))?;
+    assert!(!home.to_ascii_lowercase().contains("<script"));
+    let hub = fs::read_to_string(out.join("play/index.html"))?;
+    assert!(!hub.to_ascii_lowercase().contains("<script"));
+    let studio = fs::read_to_string(out.join("play/studio/index.html"))?;
+    assert!(studio.contains("data-island=\"studio\""));
+    assert!(studio.contains(&wasm_name));
+    assert!(studio.contains(&boot_name));
+    assert!(studio.contains("integrity=\"sha256-"));
+    assert!(studio.contains("data-wasm-integrity=\"sha256-"));
+    let headers = fs::read_to_string(out.join("_headers"))?;
+    assert!(headers.contains("/play/studio/*"));
+    assert!(headers.contains("wasm-unsafe-eval"));
+
+    // 3. Tampering WASM bytes breaks both content-address prefix and SRI check.
+    let wasm_path = out.join("assets/islands").join(&wasm_name);
+    fs::write(&wasm_path, b"\0asm\x01\0\0\x01")?;
+    assert!(
+        verify_site_full(&repo, &out, "/", false, true, SiteTarget::Website).is_err(),
+        "tampered island wasm must fail verification"
+    );
+    fs::write(&wasm_path, wasm_bytes)?;
+    assert!(verify_site_full(&repo, &out, "/", false, true, SiteTarget::Website).is_ok());
+
+    // 4. Oversized island WASM exceeding 120 KiB gzip must fail verification.
+    let mut big = Vec::with_capacity(ISLAND_WASM_GZIP_HARD_CAP + 8192);
+    let mut seed: u32 = 0x1234_5678;
+    for _ in 0..(ISLAND_WASM_GZIP_HARD_CAP + 8192) {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        big.push((seed >> 24) as u8);
+    }
+    let big_stage = temp_out("island-big");
+    fs::create_dir_all(&big_stage)?;
+    fs::write(big_stage.join("pn_island.wasm"), &big)?;
+    fs::write(big_stage.join("boot.js"), boot_bytes)?;
+    let big_out = temp_out("island-big-out");
+    let big_res = build_site(&BuildOptions {
+        repo,
+        out: big_out.clone(),
+        origin: "https://prangri.dev".to_owned(),
+        base_path: "/".to_owned(),
+        arcade_dir: None,
+        island_dir: Some(big_stage.clone()),
+        target: SiteTarget::Website,
+    });
+    assert!(big_res.is_err(), "oversized island wasm must fail build");
+
+    let _ = fs::remove_dir_all(&stage);
+    let _ = fs::remove_dir_all(&out);
+    let _ = fs::remove_dir_all(&big_stage);
+    let _ = fs::remove_dir_all(&big_out);
     Ok(())
 }

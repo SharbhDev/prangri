@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "pn-island-sys"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "Apache-2.0"
+repository = "https://github.com/SharbhDev/prangri"
+authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+description = "Minimal cdylib C-ABI leaf exporting the 6 pn-island WASM studio functions."
+publish = false
+
+[lib]
+name = "pn_island_sys"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+pn-island = { path = "../pn-island", version = "0.0.1" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[lints.rust]
+unsafe_code = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"

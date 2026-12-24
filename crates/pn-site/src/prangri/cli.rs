@@ -13,6 +13,7 @@ pub struct BuildOptions {
     pub origin: String,
     pub base_path: String,
     pub arcade_dir: Option<PathBuf>,
+    pub island_dir: Option<PathBuf>,
     pub target: SiteTarget,
 }
 
@@ -23,6 +24,7 @@ pub struct CheckOptions {
     pub origin: String,
     pub base_path: String,
     pub arcade_dir: Option<PathBuf>,
+    pub island_dir: Option<PathBuf>,
     pub target: SiteTarget,
 }
 
@@ -37,8 +39,8 @@ pub enum Command {
 
 pub fn usage_text() -> &'static str {
     "Usage:
-  pn-site build --repo <dir> --out <dir> [--origin <url>] [--base-path <path>] [--arcade-dir <dir>] [--target <website|gh-pages>]
-  pn-site check --repo <dir> [--out <dir>] [--origin <url>] [--base-path <path>] [--arcade-dir <dir>] [--target <website|gh-pages>]
+  pn-site build --repo <dir> --out <dir> [--origin <url>] [--base-path <path>] [--arcade-dir <dir>] [--island-dir <dir>] [--target <website|gh-pages>]
+  pn-site check --repo <dir> [--out <dir>] [--origin <url>] [--base-path <path>] [--arcade-dir <dir>] [--island-dir <dir>] [--target <website|gh-pages>]
   pn-site deploy --dir <dir> --project <name> [--branch <name>] [--account-id <id>] [--commit-hash <sha>] [--dry-run]
   pn-site --help | --version"
 }
@@ -76,6 +78,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     let mut origin = DEFAULT_ORIGIN.to_owned();
     let mut base_path = DEFAULT_BASE_PATH.to_owned();
     let mut arcade_dir: Option<PathBuf> = None;
+    let mut island_dir: Option<PathBuf> = None;
     let mut target = SiteTarget::Website;
 
     let mut i = 0;
@@ -88,6 +91,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
             "--origin" => origin = next_value(args, &mut i, flag)?,
             "--base-path" => base_path = next_value(args, &mut i, flag)?,
             "--arcade-dir" => arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
+            "--island-dir" => island_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
             "--target" => target = SiteTarget::parse(&next_value(args, &mut i, flag)?)?,
             other => {
                 return Err(SiteError::CliUsage(format!(
@@ -106,6 +110,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
         origin,
         base_path,
         arcade_dir,
+        island_dir,
         target,
     }))
 }
@@ -116,6 +121,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     let mut origin = DEFAULT_ORIGIN.to_owned();
     let mut base_path = DEFAULT_BASE_PATH.to_owned();
     let mut arcade_dir: Option<PathBuf> = None;
+    let mut island_dir: Option<PathBuf> = None;
     let mut target = SiteTarget::Website;
 
     let mut i = 0;
@@ -128,6 +134,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
             "--origin" => origin = next_value(args, &mut i, flag)?,
             "--base-path" => base_path = next_value(args, &mut i, flag)?,
             "--arcade-dir" => arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
+            "--island-dir" => island_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
             "--target" => target = SiteTarget::parse(&next_value(args, &mut i, flag)?)?,
             other => {
                 return Err(SiteError::CliUsage(format!(
@@ -144,6 +151,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
         origin,
         base_path,
         arcade_dir,
+        island_dir,
         target,
     }))
 }

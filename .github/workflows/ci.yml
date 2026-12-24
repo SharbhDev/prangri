@@ -364,24 +364,33 @@ jobs:
             crates/pn-site
             crates/pn-arcade
             crates/pn-arcade-sys
+            crates/pn-island
+            crates/pn-island-sys
 
-      - name: Check pn-site and arcade formatting
+      - name: Check pn-site, arcade, and island formatting
         run: |
           cargo fmt --manifest-path crates/pn-site/Cargo.toml -- --check
           cargo fmt --manifest-path crates/pn-arcade/Cargo.toml -- --check
           cargo fmt --manifest-path crates/pn-arcade-sys/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/pn-island/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/pn-island-sys/Cargo.toml -- --check
 
-      - name: Run pn-site and arcade Clippy (host and wasm32)
+      - name: Run pn-site, arcade, and island Clippy (host and wasm32)
         run: |
           cargo clippy --manifest-path crates/pn-site/Cargo.toml --all-targets -- -D warnings
           cargo clippy --manifest-path crates/pn-arcade/Cargo.toml --all-targets -- -D warnings
           cargo clippy --manifest-path crates/pn-arcade-sys/Cargo.toml --all-targets -- -D warnings
           cargo clippy --manifest-path crates/pn-arcade-sys/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
+          cargo clippy --manifest-path crates/pn-island/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/pn-island-sys/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/pn-island-sys/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
 
-      - name: Run pn-site and arcade release tests
+      - name: Run pn-site, arcade, and island release tests
         run: |
           cargo test --release --manifest-path crates/pn-arcade/Cargo.toml
           cargo test --release --manifest-path crates/pn-arcade-sys/Cargo.toml
+          cargo test --release --manifest-path crates/pn-island/Cargo.toml
+          cargo test --release --manifest-path crates/pn-island-sys/Cargo.toml
           cargo test --release --manifest-path crates/pn-site/Cargo.toml
 
       - name: Build pn-arcade WASM and boot.js
@@ -391,10 +400,17 @@ jobs:
           cp crates/pn-arcade-sys/target/wasm32-unknown-unknown/release/pn_arcade_sys.wasm target/arcade/pn_arcade.wasm
           cargo run --release --manifest-path crates/pn-arcade/Cargo.toml --bin pn-arcade-boot -- --out target/arcade/boot.js
 
-      - name: Run pn-site full build verification (slim and arcade)
+      - name: Build pn-island WASM studio and boot.js
+        run: |
+          mkdir -p target/island
+          cargo build --manifest-path crates/pn-island-sys/Cargo.toml --target wasm32-unknown-unknown --release
+          cp crates/pn-island-sys/target/wasm32-unknown-unknown/release/pn_island_sys.wasm target/island/pn_island.wasm
+          cargo run --release --manifest-path crates/pn-island/Cargo.toml --bin pn-island-boot -- --out target/island/boot.js
+
+      - name: Run pn-site full build verification (slim, arcade, and island)
         run: |
           cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
-          cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo . --arcade-dir target/arcade
+          cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo . --arcade-dir target/arcade --island-dir target/island
           cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo . --target gh-pages --origin https://sharbhdev.github.io --base-path /prangri
 
       - name: Run cargo-deny on pn-site

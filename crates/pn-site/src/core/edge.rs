@@ -60,6 +60,12 @@ pub const CLOUDFLARE_HEADERS_ARCADE_SECTION: &str = "\
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
 ";
 
+pub const CLOUDFLARE_HEADERS_ISLAND_SECTION: &str = "\
+\n/play/studio/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
+";
+
 pub const CLOUDFLARE_REDIRECTS: &str = "\
 /design/* /docs/design/:splat 301
 /specs/* /docs/specs/:splat 301
@@ -577,4 +583,15 @@ pub fn base64_encode(bytes: &[u8]) -> String {
 /// Compute `sha256-<base64>` SRI digest for an asset byte slice.
 pub fn sha256_sri(bytes: &[u8]) -> String {
     format!("sha256-{}", base64_encode(&sha256_bytes(bytes)))
+}
+
+/// Compute lowercase 12-hex-char SHA-256 content-address prefix.
+pub fn sha256_hex12(bytes: &[u8]) -> String {
+    let digest = sha256_bytes(bytes);
+    let mut out = String::with_capacity(12);
+    for byte in &digest[..6] {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
 }

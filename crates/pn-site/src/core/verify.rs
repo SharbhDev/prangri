@@ -14,6 +14,13 @@ pub const SITE_TOTAL_HARD_CAP: u64 = 12 * 1024 * 1024;
 pub const WEBSITE_TOTAL_HARD_CAP: u64 = 32 * 1024 * 1024;
 pub const ARCADE_WASM_GZIP_HARD_CAP: usize = 512_000;
 pub const ARCADE_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
+pub const ISLAND_WASM_GZIP_HARD_CAP: usize = 122_880;
+pub const ISLAND_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
+const ISLAND_ROUTE_REL: &str = "play/studio/index.html";
+const ISLAND_HEADER_PAT: &str = "/play/studio/*";
+const ISLAND_PREFIX: &str = "assets/islands/";
+const ISLAND_JS_SUFFIX: &str = "-pn_island.js";
+const ISLAND_WASM_SUFFIX: &str = "-pn_island.wasm";
 const ARCADE_ROUTES: &[(&str, &str, &str)] = &[
     ("play/capsule/index.html", "/play/capsule/*", "1"),
     ("play/tile/index.html", "/play/tile/*", "2"),
@@ -80,6 +87,17 @@ pub fn verify_site_for_target(
     arcade_active: bool,
     target: SiteTarget,
 ) -> Result<VerifyStats, SiteError> {
+    verify_site_full(repo_root, out_dir, base_path, arcade_active, false, target)
+}
+
+pub fn verify_site_full(
+    repo_root: &Path,
+    out_dir: &Path,
+    base_path: &str,
+    arcade_active: bool,
+    island_active: bool,
+    target: SiteTarget,
+) -> Result<VerifyStats, SiteError> {
     let repo_js = count_repo_js_files(repo_root)?;
     if repo_js > 0 {
         return Err(SiteError::SecurityViolation(format!(
@@ -90,20 +108,58 @@ pub fn verify_site_for_target(
     let mut acc = WalkAcc::default();
     walk_out(out_dir, out_dir, &mut acc)?;
 
+    let mut island_js_rels = Vec::new();
+    let mut island_wasm_rels = Vec::new();
     for rel in &acc.js_files {
-        if !(arcade_active && rel == ARCADE_BOOT_REL) {
-            return Err(SiteError::SecurityViolation(format!(
-                "Unexpected .js file '{rel}' in static output."
-            )));
+        if arcade_active && rel == ARCADE_BOOT_REL {
+            continue;
         }
+        if island_active && rel.starts_with(ISLAND_PREFIX) && rel.ends_with(ISLAND_JS_SUFFIX) {
+            island_js_rels.push(rel.clone());
+            continue;
+        }
+        return Err(SiteError::SecurityViolation(format!(
+            "Unexpected .js file '{rel}' in static output."
+        )));
     }
     for rel in &acc.wasm_files {
-        if !(arcade_active && rel == ARCADE_WASM_REL) {
+        if arcade_active && rel == ARCADE_WASM_REL {
+            continue;
+        }
+        if island_active && rel.starts_with(ISLAND_PREFIX) && rel.ends_with(ISLAND_WASM_SUFFIX) {
+            island_wasm_rels.push(rel.clone());
+            continue;
+        }
+        return Err(SiteError::SecurityViolation(format!(
+            "Unexpected .wasm file '{rel}' in static output."
+        )));
+    }
+    let island_pair = if island_active {
+        if island_js_rels.len() != 1 || island_wasm_rels.len() != 1 {
             return Err(SiteError::SecurityViolation(format!(
-                "Unexpected .wasm file '{rel}' in static output."
+                "Island mode expects exactly 1 JS and 1 WASM under {ISLAND_PREFIX}, found js={} wasm={}.",
+                island_js_rels.len(),
+                island_wasm_rels.len()
             )));
         }
-    }
+        let js_rel = island_js_rels[0].clone();
+        let wasm_rel = island_wasm_rels[0].clone();
+        verify_content_addressed_island(
+            out_dir,
+            &js_rel,
+            ISLAND_JS_SUFFIX,
+            ISLAND_BOOT_JS_GZIP_HARD_CAP,
+        )?;
+        verify_content_addressed_island(
+            out_dir,
+            &wasm_rel,
+            ISLAND_WASM_SUFFIX,
+            ISLAND_WASM_GZIP_HARD_CAP,
+        )?;
+        Some((js_rel, wasm_rel))
+    } else {
+        None
+    };
     if arcade_active {
         let wasm_path = out_dir.join(ARCADE_WASM_REL);
         let boot_path = out_dir.join(ARCADE_BOOT_REL);
@@ -173,7 +229,7 @@ pub fn verify_site_for_target(
                 ));
             }
             let headers = fs::read_to_string(&headers_path)?;
-            verify_cloudflare_headers(&headers, arcade_active)?;
+            verify_cloudflare_headers(&headers, arcade_active, island_active)?;
         }
         SiteTarget::GhPages => {
             if !out_dir.join(".nojekyll").is_file() {
@@ -217,6 +273,15 @@ pub fn verify_site_for_target(
 
         if arcade_active && let Some((_, _, expected_gid)) = arcade_route_meta(&rel_out) {
             verify_arcade_script_tag(out_dir, &rel_out, &html, expected_gid)?;
+            if lower.contains("<noscript") {
+                return Err(SiteError::SecurityViolation(format!(
+                    "{rel_out}: forbidden <noscript> tag; use normal-DOM fallback."
+                )));
+            }
+        } else if let Some((ref js_rel, ref wasm_rel)) = island_pair
+            && rel_out == ISLAND_ROUTE_REL
+        {
+            verify_island_script_tag(out_dir, &rel_out, &html, js_rel, wasm_rel)?;
             if lower.contains("<noscript") {
                 return Err(SiteError::SecurityViolation(format!(
                     "{rel_out}: forbidden <noscript> tag; use normal-DOM fallback."
@@ -336,7 +401,11 @@ pub fn verify_site_for_target(
     })
 }
 
-fn verify_cloudflare_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteError> {
+fn verify_cloudflare_headers(
+    headers: &str,
+    allow_arcade: bool,
+    allow_island: bool,
+) -> Result<(), SiteError> {
     let mut sections: Vec<(String, Vec<String>)> = Vec::new();
     for line in headers.lines() {
         let trimmed = line.trim();
@@ -401,7 +470,7 @@ fn verify_cloudflare_headers(headers: &str, allow_arcade: bool) -> Result<(), Si
                 }
             }
         }
-    } else if headers.contains("wasm-unsafe-eval")
+    } else if (!allow_island && headers.contains("wasm-unsafe-eval"))
         || ARCADE_ROUTES
             .iter()
             .any(|&(_, pat, _)| sections.iter().any(|(p, _)| p == pat))
@@ -410,6 +479,39 @@ fn verify_cloudflare_headers(headers: &str, allow_arcade: bool) -> Result<(), Si
             "Non-arcade _headers must not contain wasm-unsafe-eval or arcade route override."
                 .to_owned(),
         ));
+    }
+    if allow_island {
+        let (_, lines) = sections
+            .iter()
+            .find(|(p, _)| p == ISLAND_HEADER_PAT)
+            .ok_or_else(|| {
+                SiteError::SecurityViolation(format!(
+                    "_headers missing '{ISLAND_HEADER_PAT}' section."
+                ))
+            })?;
+        let joined = lines.join("\n");
+        for req in [
+            "! Content-Security-Policy",
+            "'wasm-unsafe-eval'",
+            "connect-src 'self'",
+            "worker-src 'none'",
+            "frame-ancestors 'none'",
+        ] {
+            if !joined.contains(req) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "_headers '{ISLAND_HEADER_PAT}' missing '{req}'."
+                )));
+            }
+        }
+        if joined.contains("blob:") || joined.contains("data:") {
+            return Err(SiteError::SecurityViolation(format!(
+                "_headers '{ISLAND_HEADER_PAT}' must not allow blob: or data:."
+            )));
+        }
+    } else if sections.iter().any(|(p, _)| p == ISLAND_HEADER_PAT) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Non-island _headers must not contain '{ISLAND_HEADER_PAT}'."
+        )));
     }
     let (_, islands_lines) = sections
         .iter()
@@ -422,6 +524,116 @@ fn verify_cloudflare_headers(headers: &str, allow_arcade: bool) -> Result<(), Si
         return Err(SiteError::SecurityViolation(
             "_headers '/assets/islands/*' must detach Cache-Control and set immutable.".to_owned(),
         ));
+    }
+    Ok(())
+}
+
+fn verify_content_addressed_island(
+    out_dir: &Path,
+    rel: &str,
+    suffix: &str,
+    gzip_cap: usize,
+) -> Result<(), SiteError> {
+    let name = rel
+        .strip_prefix(ISLAND_PREFIX)
+        .ok_or_else(|| SiteError::SecurityViolation(format!("Bad island path '{rel}'.")))?;
+    let prefix = name
+        .strip_suffix(suffix)
+        .ok_or_else(|| SiteError::SecurityViolation(format!("Bad island suffix '{rel}'.")))?;
+    if prefix.len() != 12 || !prefix.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Island asset '{rel}' must use a 12-hex content-address prefix."
+        )));
+    }
+    let bytes = fs::read(out_dir.join(rel))?;
+    let actual = crate::core::edge::sha256_hex12(&bytes);
+    if prefix != actual {
+        return Err(SiteError::SecurityViolation(format!(
+            "Island content-address mismatch for '{rel}': filename has '{prefix}', SHA-256 is '{actual}'."
+        )));
+    }
+    let gz = deterministic_gzip_len(&bytes)?;
+    if gz > gzip_cap {
+        return Err(SiteError::BudgetExceeded(format!(
+            "Island asset '{rel}' gzip {gz} B exceeds {gzip_cap} B cap."
+        )));
+    }
+    Ok(())
+}
+
+fn verify_island_script_tag(
+    out_dir: &Path,
+    rel_out: &str,
+    html: &str,
+    js_rel: &str,
+    wasm_rel: &str,
+) -> Result<(), SiteError> {
+    let lower = html.to_ascii_lowercase();
+    let count = lower.matches("<script").count();
+    if count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: expected exactly 1 <script> tag on studio page, found {count}."
+        )));
+    }
+    let start = lower.find("<script").unwrap_or(0);
+    let end_open = html[start..]
+        .find('>')
+        .ok_or_else(|| SiteError::SecurityViolation("Unclosed <script> tag.".to_owned()))?;
+    let tag = &html[start..start + end_open + 1];
+    let after_open = &html[start + end_open + 1..];
+    let Some(close_idx) = after_open.to_ascii_lowercase().find("</script>") else {
+        return Err(SiteError::SecurityViolation(
+            "Missing </script> closing tag on studio page.".to_owned(),
+        ));
+    };
+    if !after_open[..close_idx].trim().is_empty() {
+        return Err(SiteError::SecurityViolation(
+            "Studio <script> tag must have an empty body.".to_owned(),
+        ));
+    }
+    for req in [
+        "type=\"module\"",
+        "data-island=\"studio\"",
+        "crossorigin=\"anonymous\"",
+        "data-wasm-url=\"",
+        "data-wasm-integrity=\"sha256-",
+        "integrity=\"sha256-",
+    ] {
+        if !tag.contains(req) {
+            return Err(SiteError::SecurityViolation(format!(
+                "Studio <script> tag missing '{req}'."
+            )));
+        }
+    }
+    let src = parse_str_attr(tag, "src=\"")
+        .ok_or_else(|| SiteError::SecurityViolation("Missing studio script src.".to_owned()))?;
+    let wasm_url = parse_str_attr(tag, "data-wasm-url=\"")
+        .ok_or_else(|| SiteError::SecurityViolation("Missing studio wasm URL.".to_owned()))?;
+    if !src.contains(js_rel) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Studio script src '{src}' does not reference '{js_rel}'."
+        )));
+    }
+    if !wasm_url.contains(wasm_rel) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Studio wasm URL '{wasm_url}' does not reference '{wasm_rel}'."
+        )));
+    }
+    let boot_sri = parse_str_attr(tag, "integrity=\"")
+        .ok_or_else(|| SiteError::SecurityViolation("Missing studio JS integrity.".to_owned()))?;
+    let wasm_sri = parse_str_attr(tag, "data-wasm-integrity=\"")
+        .ok_or_else(|| SiteError::SecurityViolation("Missing studio WASM integrity.".to_owned()))?;
+    let expected_boot = crate::core::edge::sha256_sri(&fs::read(out_dir.join(js_rel))?);
+    let expected_wasm = crate::core::edge::sha256_sri(&fs::read(out_dir.join(wasm_rel))?);
+    if boot_sri != expected_boot {
+        return Err(SiteError::SecurityViolation(format!(
+            "Studio JS SRI mismatch: HTML has '{boot_sri}', disk is '{expected_boot}'."
+        )));
+    }
+    if wasm_sri != expected_wasm {
+        return Err(SiteError::SecurityViolation(format!(
+            "Studio WASM SRI mismatch: HTML has '{wasm_sri}', disk is '{expected_wasm}'."
+        )));
     }
     Ok(())
 }

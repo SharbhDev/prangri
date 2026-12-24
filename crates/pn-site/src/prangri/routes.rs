@@ -1,6 +1,7 @@
 use crate::core::edge::{
-    CLOUDFLARE_HEADERS, CLOUDFLARE_HEADERS_ARCADE_SECTION, CLOUDFLARE_REDIRECTS, GH_PAGES_CSP,
-    SiteTarget, build_changelog_rss, build_robots_txt_for_target, build_sitemap_xml,
+    CLOUDFLARE_HEADERS, CLOUDFLARE_HEADERS_ARCADE_SECTION, CLOUDFLARE_HEADERS_ISLAND_SECTION,
+    CLOUDFLARE_REDIRECTS, GH_PAGES_CSP, SiteTarget, build_changelog_rss,
+    build_robots_txt_for_target, build_sitemap_xml,
 };
 use crate::core::error::SiteError;
 use crate::core::markdown::{MarkdownContext, html_escape, protect_emails, render_markdown_doc};
@@ -28,6 +29,17 @@ pub struct ArcadeAssets {
     pub boot_js_gzip_bytes: usize,
 }
 
+#[derive(Debug, Clone)]
+pub struct IslandAssets {
+    pub wasm_rel: String,
+    pub boot_rel: String,
+    pub wasm_sri: String,
+    pub boot_sri: String,
+    pub wasm_gzip_bytes: usize,
+    pub boot_js_gzip_bytes: usize,
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn emit_site(
     data: &SiteData,
     proofs: &ProofBundle,
@@ -35,6 +47,7 @@ pub fn emit_site(
     resolver: &UrlResolver,
     git_sha: &str,
     arcade: Option<&ArcadeAssets>,
+    island: Option<&IslandAssets>,
     out_dir: &Path,
 ) -> Result<usize, SiteError> {
     let route_map = build_route_map(data);
@@ -46,6 +59,9 @@ pub fn emit_site(
             let mut headers = CLOUDFLARE_HEADERS.to_owned();
             if arcade.is_some() {
                 headers.push_str(CLOUDFLARE_HEADERS_ARCADE_SECTION);
+            }
+            if island.is_some() {
+                headers.push_str(CLOUDFLARE_HEADERS_ISLAND_SECTION);
             }
             static_files.insert("_headers".to_owned(), headers);
             static_files.insert("_redirects".to_owned(), CLOUDFLARE_REDIRECTS.to_owned());
@@ -452,18 +468,42 @@ pub fn emit_site(
         ),
     );
 
-    // Zero-JS Prangri Arcade Hub (/play/) + 6 dedicated WebGL2 game routes
+    // Zero-JS Prangri Arcade Hub (/play/) + Live Rust-WASM Studio (/play/studio/) + 6 WebGL2 games
     pages.insert(
         "/play/".to_owned(),
         page_shell(
             &ctx,
             "/play/",
             "Prangri Arcade Hub",
-            "Six interactive 3D WebGL2 and pure-HTML/CSS safety games for Prangri.",
+            "Live Rust-WASM SBC studio and six interactive 3D WebGL2 safety games for Prangri.",
             false,
             &render_play_hub(resolver),
         ),
     );
+    {
+        let studio_body = render_studio_page(proofs, island.is_some(), resolver);
+        let mut html = page_shell(
+            &ctx,
+            "/play/studio/",
+            "Live WASM Studio",
+            "Event-driven pure-Rust pn-sbc studio rendering 44 CVD theme states, RGB565, and live pixeldiff heatmaps.",
+            false,
+            &studio_body,
+        );
+        if let Some(assets) = island {
+            let script = format!(
+                "<script type=\"module\" data-island=\"studio\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-wasm-url=\"{}\" data-wasm-integrity=\"{}\"></script>\n",
+                html_escape(&resolver.asset(&assets.boot_rel)),
+                html_escape(&assets.boot_sri),
+                html_escape(&resolver.asset(&assets.wasm_rel)),
+                html_escape(&assets.wasm_sri),
+            );
+            html = html
+                .replace("0 B JS &middot; 0 B WASM", "Scoped Rust-WASM Studio")
+                .replace("</body>", &format!("{script}</body>"));
+        }
+        pages.insert("/play/studio/".to_owned(), html);
+    }
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         let route = format!("/play/{slug}/");
         let body = render_arcade_game_page(slug, arcade.is_some(), resolver);
@@ -607,7 +647,10 @@ fn trinity_arcades_section() -> &'static str {
 }
 
 fn render_play_hub(resolver: &UrlResolver) -> String {
-    let mut cards = String::new();
+    let mut cards = format!(
+        "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">Interactive event-driven <code>pn-sbc</code> studio: switch all 22 themes, CVD-safe bank, C8 PLTE / RGB565, risk tiers, and live pixeldiff heatmap.</p></div><span class=\"card-foot\">Launch Live Studio</span></a>\n",
+        html_escape(&resolver.href("/play/studio/")),
+    );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
             "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">GAME {gid} &middot; PN-ARCADE</div><h3>{title}</h3><p class=\"muted\">{desc}</p></div><span class=\"card-foot\">Launch {title}</span></a>\n",
@@ -622,6 +665,67 @@ fn render_play_hub(resolver: &UrlResolver) -> String {
 <div class=\"grid grid-2\">\n{cards}</div>\n{}<!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
+    )
+}
+
+fn render_studio_page(
+    proofs: &ProofBundle,
+    island_enabled: bool,
+    resolver: &UrlResolver,
+) -> String {
+    let fallback_img = match find_proof(proofs, "c8-dark") {
+        Some(p) => format!(
+            "<img class=\"proof-img\" src=\"{}\" alt=\"{}\" width=\"{}\" height=\"{}\">",
+            html_escape(&resolver.asset(&p.rel_asset)),
+            html_escape(p.alt),
+            p.width,
+            p.height,
+        ),
+        None => String::new(),
+    };
+    let mut theme_opts = String::new();
+    for (idx, theme) in pn_sbc::ALL_THEMES.iter().enumerate() {
+        let sel = if *theme == pn_sbc::SbcThemeId::PrangriDark {
+            " selected"
+        } else {
+            ""
+        };
+        theme_opts.push_str(&format!(
+            "<option value=\"{idx}\"{sel}>{}</option>",
+            html_escape(theme.slug())
+        ));
+    }
+    let canvas_html = if island_enabled {
+        "<canvas id=\"studio-canvas\" class=\"nx-island-canvas\" width=\"640\" height=\"360\" aria-hidden=\"true\"></canvas>"
+    } else {
+        ""
+    };
+    let initial_status = if island_enabled {
+        "Initializing SRI-pinned pn-island WASM studio (0 Hz idle)..."
+    } else {
+        "Static build (0 B JS / 0 B WASM). Rebuild with --island-dir to activate live Canvas2D rendering."
+    };
+    format!(
+        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Play</a> / Live Studio</p>\n\
+<div class=\"eyebrow\">WAVE 2A &middot; EVENT-DRIVEN RUST-WASM ISLAND &middot; 0 HZ IDLE</div>\n\
+<h1>Prangri Live SBC Studio</h1>\n\
+<p class=\"lead\">Runs the real pure-Rust <code>pn-sbc</code> framebuffer engine inside a sandboxed WebAssembly island with zero <code>requestAnimationFrame</code> loops. Switch themes, CVD bank, pixel format, risk tier, or live pixeldiff heatmap.</p>\n\
+<div class=\"nx-island-stage\">\n\
+<div id=\"studio-stage\" class=\"studio-canvas-wrap\">{canvas_html}\
+<div class=\"studio-fallback\">{fallback_img}<p class=\"muted\">Build-time static proof frame from <code>pn-sbc</code> (PrangriDark C8 PLTE). Zero <code>&lt;noscript&gt;</code> tags used.</p></div>\
+</div>\n\
+<div class=\"nx-island-controls\">\n\
+<label class=\"studio-field\" for=\"st-theme\">Theme (22 Trinity Palettes)<select id=\"st-theme\" class=\"studio-select\">{theme_opts}</select></label>\n\
+<label class=\"studio-check\" for=\"st-cvd\"><input type=\"checkbox\" id=\"st-cvd\"><span>CVD-Safe Bank (16..32)</span></label>\n\
+<label class=\"studio-field\" for=\"st-fmt\">Pixel Format<select id=\"st-fmt\" class=\"studio-select\"><option value=\"0\" selected>C8 Indexed PLTE</option><option value=\"1\">RGB565 (5-6-5)</option></select></label>\n\
+<label class=\"studio-field\" for=\"st-risk\">Safety Capsule Risk Tier<select id=\"st-risk\" class=\"studio-select\"><option value=\"0\">Low</option><option value=\"1\">Medium</option><option value=\"2\" selected>High</option><option value=\"3\">Blocked</option></select></label>\n\
+<label class=\"studio-field\" for=\"st-view\">View Mode<select id=\"st-view\" class=\"studio-select\"><option value=\"0\" selected>Live Framebuffer</option><option value=\"1\">Normal vs. CVD Pixeldiff Heatmap</option></select></label>\n\
+<output id=\"studio-status\" class=\"nx-island-output\" aria-live=\"polite\">{initial_status}</output>\n\
+<a class=\"btn\" href=\"{}\">Back to Arcade Hub</a>\n\
+</div>\n</div>\n<!--/email_off-->\n",
+        html_escape(&resolver.href("/")),
+        html_escape(&resolver.href("/play/")),
+        html_escape(&resolver.href("/play/")),
     )
 }
 
@@ -1130,9 +1234,8 @@ fn render_prangri_nx_sections(
     resolver: &UrlResolver,
 ) -> String {
     use crate::core::nx::{
-        NxAccordionItem, NxBadge, NxCompare, NxCompareRow, NxGauge, NxIslandCta, NxStep,
-        NxStepper, NxTone, render_accordion, render_compare, render_gauges, render_island_cta,
-        render_stepper,
+        NxAccordionItem, NxBadge, NxCompare, NxCompareRow, NxGauge, NxIslandCta, NxStep, NxStepper,
+        NxTone, render_accordion, render_compare, render_gauges, render_island_cta, render_stepper,
     };
 
     let stepper = render_stepper(&NxStepper {
@@ -1146,8 +1249,14 @@ fn render_prangri_nx_sections(
                 body: "Pure UI layout runs in Shulni (.sn) with integer Flex and Split geometry and zero heap allocations per frame.",
                 code: Some("wave2/layout -> pn_core::layout_frame(arena, viewport)"),
                 badges: &[
-                    NxBadge { label: "Zero Heap Churn", tone: NxTone::Ok },
-                    NxBadge { label: "Flat-Slab ABI", tone: NxTone::Info },
+                    NxBadge {
+                        label: "Zero Heap Churn",
+                        tone: NxTone::Ok,
+                    },
+                    NxBadge {
+                        label: "Flat-Slab ABI",
+                        tone: NxTone::Info,
+                    },
                 ],
             },
             NxStep {
@@ -1157,8 +1266,14 @@ fn render_prangri_nx_sections(
                 body: "pn-platform isolates hostile strings, strips control sequences, and locks safety labels inside unspoofable capsules.",
                 code: Some("pn-platform::quarantine_input(raw) -> SanitizedRun"),
                 badges: &[
-                    NxBadge { label: "INV-GUI-08", tone: NxTone::Warn },
-                    NxBadge { label: "BiDi Hardened", tone: NxTone::Ok },
+                    NxBadge {
+                        label: "INV-GUI-08",
+                        tone: NxTone::Warn,
+                    },
+                    NxBadge {
+                        label: "BiDi Hardened",
+                        tone: NxTone::Ok,
+                    },
                 ],
             },
             NxStep {
@@ -1168,8 +1283,14 @@ fn render_prangri_nx_sections(
                 body: "The 3-band compositor separates chrome, workspace, and SafetyModal overlays so idle frames hold steady at 0 Hz.",
                 code: Some("pn-render::compose_bands(dirty_grid) -> C8 | RGB565 | WGSL"),
                 badges: &[
-                    NxBadge { label: "0 Hz Idle", tone: NxTone::Ok },
-                    NxBadge { label: "44 CVD States", tone: NxTone::Accent },
+                    NxBadge {
+                        label: "0 Hz Idle",
+                        tone: NxTone::Ok,
+                    },
+                    NxBadge {
+                        label: "44 CVD States",
+                        tone: NxTone::Accent,
+                    },
                 ],
             },
             NxStep {
@@ -1179,8 +1300,14 @@ fn render_prangri_nx_sections(
                 body: "Output renders through KMS/DRM on SBCs, native GPU leaves on desktop, and zero-wgpu WGSL plus Canvas2D on the web.",
                 code: Some("pn-seam::present(surface, frame) -> DualRunReceipt"),
                 badges: &[
-                    NxBadge { label: "ABI v1", tone: NxTone::Info },
-                    NxBadge { label: "Canvas2D Failover", tone: NxTone::Ok },
+                    NxBadge {
+                        label: "ABI v1",
+                        tone: NxTone::Info,
+                    },
+                    NxBadge {
+                        label: "Canvas2D Failover",
+                        tone: NxTone::Ok,
+                    },
                 ],
             },
         ],
@@ -1235,7 +1362,9 @@ fn render_prangri_nx_sections(
             },
         ],
         evidence_summary: Some("Methodology: Measured facts vs. Target budgets"),
-        evidence_body: Some("Electron idle memory (741-2,397 MiB) and GPUI web WASM (~23 MB) reflect measured/reported baselines. Prangri SBC (<=32 MiB), desktop (<=180 MiB), and web (<=2.0 MiB gzip) values are architectural targets. Gate counts and G13 CVD proofs execute at site build time."),
+        evidence_body: Some(
+            "Electron idle memory (741-2,397 MiB) and GPUI web WASM (~23 MB) reflect measured/reported baselines. Prangri SBC (<=32 MiB), desktop (<=180 MiB), and web (<=2.0 MiB gzip) values are architectural targets. Gate counts and G13 CVD proofs execute at site build time.",
+        ),
     });
 
     let gauges = render_gauges(&[
@@ -1292,17 +1421,26 @@ fn render_prangri_nx_sections(
     );
 
     let island = render_island_cta(&NxIslandCta {
-        eyebrow: "Interactive Proofs & Labs",
-        title: "Explore Six Airlocked Games and the Morph Showcase",
-        body: "This homepage ships 0 B JavaScript and 0 B WebAssembly. Launch the SRI-pinned WebGL2 toolkit arcade or open the zero-JS Morph Fidelity playground to inspect every rendering tier.",
-        primary_href: &resolver.href("/play/"),
-        primary_label: "Play 6 Arcade Games",
-        secondary_href: Some(&resolver.href("/showcase/")),
-        secondary_label: Some("Open Morph Showcase"),
+        eyebrow: "Interactive Proofs & Live Studio",
+        title: "Launch the Live Rust-WASM SBC Studio",
+        body: "This homepage ships 0 B JavaScript and 0 B WebAssembly. Open the airlocked /play/studio/ island to drive all 44 CVD theme states in real Rust WASM, or play the six WebGL2 toolkit games.",
+        primary_href: &resolver.href("/play/studio/"),
+        primary_label: "Launch Live WASM Studio",
+        secondary_href: Some(&resolver.href("/play/")),
+        secondary_label: Some("Play 6 Arcade Games"),
         badges: &[
-            NxBadge { label: "SHA-256 SRI", tone: NxTone::Ok },
-            NxBadge { label: "0 Hz Idle", tone: NxTone::Info },
-            NxBadge { label: "Apache-2.0", tone: NxTone::Accent },
+            NxBadge {
+                label: "SHA-256 SRI",
+                tone: NxTone::Ok,
+            },
+            NxBadge {
+                label: "0 Hz Idle",
+                tone: NxTone::Info,
+            },
+            NxBadge {
+                label: "<= 120 KiB WASM",
+                tone: NxTone::Accent,
+            },
         ],
     });
 

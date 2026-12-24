@@ -3,18 +3,20 @@
 pub mod core;
 pub mod prangri;
 
-use crate::core::edge::{BuildManifest, ManifestVal, SiteTarget, resolve_git_sha, sha256_sri};
+use crate::core::edge::{
+    BuildManifest, ManifestVal, SiteTarget, resolve_git_sha, sha256_hex12, sha256_sri,
+};
 use crate::core::error::SiteError;
 pub use crate::core::pages_deploy::{DeployOptions, DeployReport, deploy_pages};
 use crate::core::url::{UrlResolver, compute_asset_versions};
 use crate::core::verify::{
     deterministic_gzip_len, verify_brand_token_parity, verify_doc_headers, verify_plan_dag,
-    verify_site_for_target,
+    verify_site_full,
 };
 use crate::prangri::cli::{BuildOptions, CheckOptions};
 use crate::prangri::ingest::ingest_repo;
 use crate::prangri::proofs::generate_proofs;
-use crate::prangri::routes::{ArcadeAssets, emit_site};
+use crate::prangri::routes::{ArcadeAssets, IslandAssets, emit_site};
 use crate::prangri::theme::{prune_unreferenced_brand_assets, write_theme_and_assets};
 use std::collections::BTreeMap;
 use std::fs;
@@ -50,10 +52,46 @@ fn stage_arcade_assets(arcade_dir: &Path, out_dir: &Path) -> Result<ArcadeAssets
     })
 }
 
+fn stage_island_assets(island_dir: &Path, out_dir: &Path) -> Result<IslandAssets, SiteError> {
+    let wasm_src = island_dir.join("pn_island.wasm");
+    let boot_src = island_dir.join("boot.js");
+    if !wasm_src.is_file() {
+        return Err(SiteError::InvalidInput(format!(
+            "Missing staged island WASM '{}'.",
+            wasm_src.display()
+        )));
+    }
+    if !boot_src.is_file() {
+        return Err(SiteError::InvalidInput(format!(
+            "Missing staged island boot.js '{}'.",
+            boot_src.display()
+        )));
+    }
+    let wasm_bytes = fs::read(&wasm_src)?;
+    let boot_bytes = fs::read(&boot_src)?;
+    let wasm_name = format!("{}-pn_island.wasm", sha256_hex12(&wasm_bytes));
+    let boot_name = format!("{}-pn_island.js", sha256_hex12(&boot_bytes));
+    let dst_dir = out_dir.join("assets/islands");
+    fs::create_dir_all(&dst_dir)?;
+    fs::write(dst_dir.join(&wasm_name), &wasm_bytes)?;
+    fs::write(dst_dir.join(&boot_name), &boot_bytes)?;
+    Ok(IslandAssets {
+        wasm_rel: format!("islands/{wasm_name}"),
+        boot_rel: format!("islands/{boot_name}"),
+        wasm_sri: sha256_sri(&wasm_bytes),
+        boot_sri: sha256_sri(&boot_bytes),
+        wasm_gzip_bytes: deterministic_gzip_len(&wasm_bytes)?,
+        boot_js_gzip_bytes: deterministic_gzip_len(&boot_bytes)?,
+    })
+}
+
 pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
-    if opts.target == SiteTarget::GhPages && opts.arcade_dir.is_some() {
+    if opts.target == SiteTarget::GhPages
+        && (opts.arcade_dir.is_some() || opts.island_dir.is_some())
+    {
         return Err(SiteError::CliUsage(
-            "gh-pages target is strictly 0 B JS / 0 B WASM and cannot use --arcade-dir.".to_owned(),
+            "gh-pages target is strictly 0 B JS / 0 B WASM and cannot use --arcade-dir or --island-dir."
+                .to_owned(),
         ));
     }
     let data = ingest_repo(&opts.repo)?;
@@ -80,8 +118,12 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         Some(dir) => Some(stage_arcade_assets(dir, &opts.out)?),
         None => None,
     };
+    let island = match (opts.target, opts.island_dir.as_deref()) {
+        (SiteTarget::Website, Some(dir)) => Some(stage_island_assets(dir, &opts.out)?),
+        _ => None,
+    };
 
-    // Compute asset version hashes AFTER proofs, CSS, and arcade assets are emitted.
+    // Compute asset version hashes AFTER proofs, CSS, arcade, and island assets are emitted.
     let asset_versions = compute_asset_versions(&opts.out.join("assets"))?;
     let resolver =
         UrlResolver::new(&opts.origin, &opts.base_path).with_asset_versions(asset_versions);
@@ -94,15 +136,17 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         &resolver,
         &git_sha,
         arcade.as_ref(),
+        island.as_ref(),
         &opts.out,
     )?;
     prune_unreferenced_brand_assets(&opts.out)?;
 
-    let stats = verify_site_for_target(
+    let stats = verify_site_full(
         &opts.repo,
         &opts.out,
         &resolver.base_path,
         arcade.is_some(),
+        island.is_some(),
         opts.target,
     )?;
 
@@ -138,6 +182,16 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         extras.insert(
             "arcade_boot_js_gzip_bytes".to_owned(),
             ManifestVal::Int(a.boot_js_gzip_bytes as u64),
+        );
+    }
+    if let Some(i) = &island {
+        extras.insert(
+            "island_wasm_gzip_bytes".to_owned(),
+            ManifestVal::Int(i.wasm_gzip_bytes as u64),
+        );
+        extras.insert(
+            "island_boot_js_gzip_bytes".to_owned(),
+            ManifestVal::Int(i.boot_js_gzip_bytes as u64),
         );
     }
     extras.insert(
@@ -204,6 +258,7 @@ pub fn check_site(opts: &CheckOptions) -> Result<BuildManifest, SiteError> {
         origin: opts.origin.clone(),
         base_path: opts.base_path.clone(),
         arcade_dir: opts.arcade_dir.clone(),
+        island_dir: opts.island_dir.clone(),
         target: opts.target,
     };
     let manifest = build_site(&build_opts)?;
