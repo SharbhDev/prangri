@@ -833,6 +833,13 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
 fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta()
 -> Result<(), Box<dyn Error>> {
     let repo = repo_root();
+    let data = pn_site::prangri::ingest::ingest_repo(&repo)?;
+    let wave2_count = data.wave2_modules.len();
+    let wave3_count = data.wave3_packages.len();
+    let total_sn = wave2_count + wave3_count;
+    let total_cell = format!(">{total_sn}<");
+    let wave2_label = format!("{wave2_count} Wave 2");
+    let wave3_label = format!("{wave3_count} Wave 3");
 
     // 1. gh-pages target stays strictly 0 B JS / 0 B WASM and cushions studio CTAs.
     let gh_out = temp_out("parity-gh-pages");
@@ -851,18 +858,9 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta()
     let gh_crates = fs::read_to_string(gh_out.join("crates/index.html"))?;
     let gh_llms = fs::read_to_string(gh_out.join("llms.txt"))?;
     for expected in [
-        ">19<",
-        "10 Wave 2",
-        "9 Wave 3",
-        "pn_core",
-        "pn_diff",
-        "pn_layout",
-        "pn_platform",
-        "pn_render",
-        "pn_sbc",
-        "pn_seam",
-        "pn_web",
-        "pn_widgets",
+        total_cell.as_str(),
+        wave2_label.as_str(),
+        wave3_label.as_str(),
         "AirgapViewModel",
         "ProximityPairingSheet",
         "SyncFrontier",
@@ -877,6 +875,12 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta()
             "gh-pages home missing expected token '{expected}'"
         );
     }
+    for pkg in &data.wave3_packages {
+        assert!(
+            gh_home.contains(pkg),
+            "gh-pages home missing Wave 3 package '{pkg}'"
+        );
+    }
     for banned in [
         "3 Wave 3",
         "next-gen",
@@ -889,9 +893,9 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta()
             "gh-pages home contains banned token '{banned}'"
         );
     }
-    assert!(gh_crates.contains("9 Wave 3"));
+    assert!(gh_crates.contains(&wave3_label));
     assert!(!gh_crates.contains("3 Wave 3"));
-    assert!(gh_llms.contains("9 Wave 3"));
+    assert!(gh_llms.contains(&wave3_label));
     assert!(!gh_llms.contains("3 Wave 3"));
     let _ = fs::remove_dir_all(&gh_out);
 
