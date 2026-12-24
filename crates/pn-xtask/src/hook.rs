@@ -6,6 +6,20 @@ use std::process::Command;
 
 pub const HOOK_NAMES: &[&str] = &["pre-commit", "commit-msg", "pre-push"];
 
+pub const STANDALONE_FMT_MANIFESTS: &[&str] = &[
+    "crates/pn-xtask/Cargo.toml",
+    "crates/pn-ffi/Cargo.toml",
+    "crates/pn-site/Cargo.toml",
+    "crates/pn-arcade/Cargo.toml",
+    "crates/pn-arcade-sys/Cargo.toml",
+    "crates/pn-island/Cargo.toml",
+    "crates/pn-island-sys/Cargo.toml",
+    "probes/web/Cargo.toml",
+    "probes/graduation/Cargo.toml",
+    "probes/sbc/Cargo.toml",
+    "examples/rust/Cargo.toml",
+];
+
 pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
     let status = Command::new("git")
         .current_dir(repo_root)
@@ -103,6 +117,22 @@ pub fn pre_commit(repo_root: &Path) -> Result<(), String> {
     if !status.success() {
         return Err("cargo fmt --all -- --check failed.".to_owned());
     }
+    for rel in STANDALONE_FMT_MANIFESTS {
+        let manifest = repo_root.join(rel);
+        if !manifest.is_file() {
+            continue;
+        }
+        let s = Command::new("cargo")
+            .current_dir(repo_root)
+            .args(["fmt", "--manifest-path", rel, "--", "--check"])
+            .status()
+            .map_err(|e| format!("Failed running cargo fmt for {rel}: {e}"))?;
+        if !s.success() {
+            return Err(format!(
+                "cargo fmt --manifest-path {rel} -- --check failed."
+            ));
+        }
+    }
     println!("OK: pre-commit checks passed.");
     Ok(())
 }
@@ -113,7 +143,22 @@ pub fn pre_tool() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_dco_message;
+    use super::{STANDALONE_FMT_MANIFESTS, validate_dco_message};
+    use std::path::PathBuf;
+
+    #[test]
+    fn standalone_fmt_manifests_exist_in_repo() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap_or_default();
+        for rel in STANDALONE_FMT_MANIFESTS {
+            assert!(
+                root.join(rel).is_file(),
+                "missing standalone manifest {rel}"
+            );
+        }
+    }
 
     #[test]
     fn dco_accepts_valid_and_noreply_trailers() {
