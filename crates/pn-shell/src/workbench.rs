@@ -490,8 +490,12 @@ impl PrangriWorkbench {
         now_ms: u64,
     ) -> Result<bool, WorkbenchError> {
         let sanitized = sanitize_lane_b_text(raw_diff);
-        let raw_bytes_stripped = sanitized != raw_diff;
-        let bundle_id = bundle_id.into();
+        let raw_bundle_id = bundle_id.into();
+        let bundle_id: String = sanitize_lane_b_text(&raw_bundle_id)
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect();
+        let raw_bytes_stripped = sanitized != raw_diff || bundle_id != raw_bundle_id;
         let w = (self.width * 2 / 3).max(16);
         let h = (self.height / 2).max(16);
         let x = ((self.width.saturating_sub(w)) / 2) as i32;
@@ -542,8 +546,13 @@ impl PrangriWorkbench {
         mut sheet: OpticalFrontierSheet,
         now_ms: u64,
     ) -> Result<bool, WorkbenchError> {
-        if sheet.workspace_id.trim().is_empty()
-            || sheet.repo_head_short.trim().is_empty()
+        let invalid_meta = |field: &str| {
+            field.trim().is_empty()
+                || field.chars().any(char::is_control)
+                || sanitize_lane_b_text(field) != field
+        };
+        if invalid_meta(&sheet.workspace_id)
+            || invalid_meta(&sheet.repo_head_short)
             || sheet.frame_count == 0
             || sheet.frame_count > 8
         {
@@ -1553,5 +1562,47 @@ mod tests {
             wb.render_web_dtn_spool_hud_html(),
             "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
         );
+    }
+
+    #[test]
+    fn lane_b_and_optical_modals_sanitize_or_reject_control_and_bidi_metadata() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        assert_eq!(
+            wb.open_lane_b_quarantine_diff("bundle-\x1b[31m1\x1b[0m\u{202E}\n", "+ok", 10),
+            Ok(true)
+        );
+        assert_eq!(
+            wb.lane_b_quarantine_view().map(|v| v.bundle_id.as_str()),
+            Some("bundle-1")
+        );
+        let _ = wb.resolve_lane_b_quarantine(LaneBDecision::Approved);
+
+        for (ws, head) in [
+            ("ws\nverified=true", "e2bd4ded"),
+            ("ws\u{202E}spoof", "e2bd4ded"),
+            ("sharbh-main", "e2bd\x1b[31m4ded"),
+        ] {
+            let sheet = OpticalFrontierSheet {
+                workspace_id: ws.to_owned(),
+                repo_head_short: head.to_owned(),
+                frame_count: 2,
+                signature_verified: false,
+                airgap_enforced: false,
+            };
+            assert_eq!(
+                wb.open_optical_frontier_modal(sheet, 20),
+                Ok(false),
+                "expected rejection for ({ws:?}, {head:?})"
+            );
+        }
     }
 }
