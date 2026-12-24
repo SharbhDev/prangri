@@ -27,13 +27,14 @@ Cloudflare Pages (`prangri-web`) hosts the site via the zero-Node pure-Rust `pn-
    * `src/core/` holds domain-agnostic code: Markdown, Mermaid flowchart SVG compilation, syntax highlighting, PNG encoding, image header probing, TOML theme parsing, URL resolution, edge headers, and fail-closed verification.
    * `src/prangri/` holds Prangri ingestion, live proof emission, architecture SVG diagrams, route templates, and CLI commands.
 6. **Palette single source of truth:** `SbcThemeId::PrangriDark` and `PrangriLight` in `crates/pn-sbc/src/theme.rs` match `brand/themes/prangri.toml` exactly.
-7. **Zero-JS interactivity:** Discrete witness states (dark, light, `CVD`, `RGB565`, `C8`, and `INV-GUI-08` modal overlay) switch through native HTML radio inputs and CSS `:checked` rules.
+7. **Zero-JS interactivity:** Discrete witness states (dark, light, `CVD`, `RGB565`, `C8`, and `INV-GUI-08` modal overlay) switch through native HTML radio inputs and CSS `:checked` rules. The global header `FX` popover Morph Slider (`popover="auto"`, `name="srx-morph"`) selects `F0` through `F4` CSS `:has()` tiers with `0 B` JS and `0 B` WASM.
 
 ## Routes and Artifacts
 
 | Route | Purpose |
 | :--- | :--- |
 | `/` | Overview, live verification stage, ships-today matrix, Trinity strip, and featured proof. |
+| `/showcase/` | Zero-JS adaptive fidelity playground for `F0`–`F4` visual morph tiers, glass telemetry, and color proofs under `script-src 'none'`. |
 | `/proofs/` | Eight build-time PNG proof specimens, live 20-gate table, and `G13` 44-state theme audit. |
 | `/crates/` | Ten Wave 2 `.sn` modules, three Wave 3 `.sn` packages, `pn-ffi` leaf, ten Rust differential oracle crates, and `sbc.h` ABI layout. |
 | `/play/` | Zero-JS Prangri Arcade hub linking six dedicated `/play/<game>/` routes with scoped WebGL2 WASM and pure-HTML/CSS fallback drills. |
