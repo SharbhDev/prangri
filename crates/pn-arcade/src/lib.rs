@@ -517,6 +517,7 @@ mod tests {
         b.apply_action(Action::Shield, &mut Vec::new());
         assert_eq!(b.payloads[0].boss_hp, 2);
         assert_eq!(b.payloads[0].lane, 2);
+        assert!(b.shield_flash[2] >= 0.85);
         assert!(b.payloads[0].z < -10.0);
         b.player_lane = 2;
         b.payloads[0].z = -5.0;
@@ -610,10 +611,19 @@ mod tests {
         assert!(ov.payloads[1].z < -11.0);
         ov.wave = 1;
         ov.wave_cleared_count = 2;
+        ov.focus = 40;
         ov.player_lane = 0;
         ov.apply_action(Action::Shield, &mut Vec::new());
         assert_eq!(ov.wave, 2);
+        assert!(ov.focus >= 65);
         assert!(ov.wave_flash > 0.5);
+        ov.victory = false;
+        ov.perfect_hits = 2;
+        out.clear();
+        let chain_draws = ov.emit_draw_commands(&mut out, 16.0 / 9.0);
+        ov.perfect_hits = 0;
+        out.clear();
+        assert!(chain_draws > ov.emit_draw_commands(&mut out, 16.0 / 9.0));
         ov.reduced_motion = false;
         ov.wave_flash = 0.8;
         out.clear();

@@ -948,7 +948,7 @@ fn render_arcade_game_page(slug: &str, arcade_enabled: bool, resolver: &UrlResol
 <p class=\"lead\">{lead}</p>\n\
 <div id=\"arcade-root\" class=\"arcade-root\">\n\
 <div class=\"arcade-stage\" aria-label=\"{title} 3D WebGL2 Arcade\">\n\
-<div class=\"arcade-canvas-wrap\">\n\
+<div class=\"arcade-canvas-wrap\" tabindex=\"0\">\n\
 <canvas id=\"arcade-canvas\" class=\"arcade-canvas\" width=\"960\" height=\"540\" aria-label=\"{title} 3D viewport\"></canvas>\n\
 <div class=\"arcade-veil\" role=\"alert\">{veil}</div>\n\
 <div class=\"arcade-result arcade-result--win\" role=\"status\">FRAME SEALED &mdash; Click to Replay or Copy Rank Summary</div>\n\
@@ -971,13 +971,15 @@ fn render_arcade_game_page(slug: &str, arcade_enabled: bool, resolver: &UrlResol
 <span><strong>Octahedron</strong> Shield (F/1)</span>\
 <span><strong>Hex Prism</strong> Pass (P/2)</span>\
 <span><strong>Double Torus</strong> Audit (E/3)</span>\
-<span><strong>Gold Ring</strong> Perfect (+150)</span>\
+<span><strong>Gold Ring</strong> Perfect (+150/+250)</span>\
 <span><strong>Click / Swipe</strong> Switch Lane</span>\
 </div>\n\
 <div class=\"arcade-controls\" role=\"group\" aria-label=\"Tactical actions\">\n\
+<button type=\"button\" class=\"btn\" data-act=\"1\" aria-label=\"Lane left\">&larr; Lane</button>\n\
 <button type=\"button\" class=\"btn\" data-act=\"4\">Shield (F)</button>\n\
 <button type=\"button\" class=\"btn\" data-act=\"8\">Pass (P)</button>\n\
 <button type=\"button\" class=\"btn\" data-act=\"16\">Audit (E)</button>\n\
+<button type=\"button\" class=\"btn\" data-act=\"2\" aria-label=\"Lane right\">Lane &rarr;</button>\n\
 <button type=\"button\" class=\"btn\" data-act=\"32\">Focus (Space)</button>\n\
 <button type=\"button\" id=\"arcade-cvd\" class=\"btn\" aria-pressed=\"false\">CVD-Safe</button>\n\
 </div>\n\

@@ -776,6 +776,8 @@ impl CapsuleGame {
                     self.payloads[idx].speed *= 1.25;
                 }
                 self.payloads[idx].lane = (p.lane + 1) % 3;
+                let nl = usize::from((p.lane + 1) % 3);
+                self.shield_flash[nl] = self.shield_flash[nl].max(0.85);
                 self.payloads[idx].z = (p.z - 6.5).max(SPAWN_Z);
                 self.score += 400;
                 self.spawn_shards(lane, p.z, color);
@@ -834,6 +836,7 @@ impl CapsuleGame {
         };
         if let Some(w) = next {
             self.wave = w;
+            self.focus = (self.focus + 25).min(100);
             audio.push(AudioCue::WaveClear as u8);
             self.wave_flash = 1.0;
             self.ripple = 0.02;
@@ -1355,6 +1358,14 @@ impl CapsuleGame {
                         [0.9, 0.18, if lock_perfect { 0.9 } else { 0.45 }, flash],
                     );
                 }
+                if self.perfect_hits >= 2 && !self.victory {
+                    draw(
+                        MeshId::DoubleTorus,
+                        Mat4::trrs([lx, 2.38, z], t * 3.4, 0.35, [0.55; 3]),
+                        [1.0, 0.88, 0.25, 1.0],
+                        [0.92, 0.14, 0.9, flash],
+                    );
+                }
             }
             if flash > 0.08 && !self.reduced_motion {
                 let rs = 0.85 + (1.0 - flash) * 1.15;
@@ -1573,28 +1584,17 @@ impl CapsuleGame {
         let boss_hp = self
             .payloads
             .iter()
-            .filter(|p| p.active)
-            .map(|p| p.boss_hp)
-            .max()
-            .unwrap_or(0);
+            .fold(0u8, |m, p| if p.active { m.max(p.boss_hp) } else { m });
         let focus_on = self.focus_timer > 0.0;
         let overdrive = self.streak >= 6;
         let perfect = self.perfect_timer > 0.0;
         let mult = self.streak.clamp(1, 4);
+        let (w, hp, sc, fc) = (self.wave, self.hp, self.score, self.focus);
+        let (st, ph, vl) = (self.streak, self.perfect_hits, self.veil_active);
+        let (pr, xr, ov) = (self.preset_open, self.xray, self.game_over);
+        let (wn, cp) = (self.victory, self.caption);
         format!(
-            "{{\"wave\":{},\"hp\":{},\"score\":{},\"focus\":{},\"streak\":{},\"grade\":\"{grade}\",\"veil\":{},\"preset\":{},\"xray\":{},\"focus_on\":{focus_on},\"overdrive\":{overdrive},\"boss_hp\":{boss_hp},\"perfect\":{perfect},\"mult\":{mult},\"perf_hits\":{},\"over\":{},\"won\":{},\"caption\":\"{}\",\"rule_pg\":\"{rule}\",\"summary\":\"{summary}\"}}",
-            self.wave,
-            self.hp,
-            self.score,
-            self.focus,
-            self.streak,
-            self.veil_active,
-            self.preset_open,
-            self.xray,
-            self.perfect_hits,
-            self.game_over,
-            self.victory,
-            self.caption
+            "{{\"wave\":{w},\"hp\":{hp},\"score\":{sc},\"focus\":{fc},\"streak\":{st},\"grade\":\"{grade}\",\"veil\":{vl},\"preset\":{pr},\"xray\":{xr},\"focus_on\":{focus_on},\"overdrive\":{overdrive},\"boss_hp\":{boss_hp},\"perfect\":{perfect},\"mult\":{mult},\"perf_hits\":{ph},\"over\":{ov},\"won\":{wn},\"caption\":\"{cp}\",\"rule_pg\":\"{rule}\",\"summary\":\"{summary}\"}}"
         )
     }
 }

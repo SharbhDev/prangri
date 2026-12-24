@@ -231,6 +231,16 @@
   transition: transform 80ms ease, border-color 140ms ease;
 }
 
+.arcade-controls .btn[data-act] {
+  border-left-width: 3px;
+}
+.arcade-controls .btn[data-act="4"] { border-left-color: var(--pn-danger, #f87171); }
+.arcade-controls .btn[data-act="8"] { border-left-color: var(--pn-ok, #4ade80); }
+.arcade-controls .btn[data-act="16"] { border-left-color: var(--pn-warn, #f59e0b); }
+.arcade-controls .btn[data-act="32"] { border-left-color: var(--pn-info, #38bdf8); }
+.arcade-controls .btn[data-act="1"],
+.arcade-controls .btn[data-act="2"] { border-left-color: var(--pn-accent, #38bdf8); }
+
 .arcade-controls .btn:hover,
 .arcade-presets .btn:hover {
   border-color: var(--pn-accent, #38bdf8);
