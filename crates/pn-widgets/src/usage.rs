@@ -18,6 +18,18 @@ pub struct UsageSnapshot {
     pub breaker_state: String,
 }
 
+const fn is_bidi_or_invisible(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 /// Formats a compact ambient token, USD spend, and circuit-breaker status badge.
 ///
 /// Returns `(label, alert)` where `alert` is `true` when spend reaches `>= 80%`
@@ -51,8 +63,21 @@ pub fn format_ambient_usage_badge(
         spend_str
     };
     let near_cap = task_usd_cap_micros > 0
-        && total_usd_micros.saturating_mul(100) >= task_usd_cap_micros.saturating_mul(80);
-    let breaker_trim = breaker_state.trim();
+        && u128::from(total_usd_micros) * 100 >= u128::from(task_usd_cap_micros) * 80;
+    let breaker_clean: String = breaker_state
+        .trim()
+        .chars()
+        .filter_map(|ch| {
+            if is_bidi_or_invisible(ch) {
+                None
+            } else if ch.is_control() {
+                Some(' ')
+            } else {
+                Some(ch)
+            }
+        })
+        .collect();
+    let breaker_trim = breaker_clean.trim();
     let breaker_ok = breaker_trim.is_empty()
         || breaker_trim.eq_ignore_ascii_case("closed")
         || breaker_trim.eq_ignore_ascii_case("ok")
@@ -228,5 +253,26 @@ impl A11yNodeSpec for AmbientUsageBadge {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn near_cap_avoids_u64_saturation_false_positive_and_sanitizes_breaker() {
+        let cap = u64::MAX / 50;
+        let spend = u64::MAX / 90;
+        let (_label, alert) = format_ambient_usage_badge(10, 5, spend, cap, "closed");
+        assert!(
+            !alert,
+            "55% of large cap must not saturate into false alert"
+        );
+
+        let (label, breaker_alert) =
+            format_ambient_usage_badge(10, 5, 0, 1_000_000, "open\u{202E}\n\x1Btrip");
+        assert!(breaker_alert);
+        assert!(label.ends_with("[OPEN  TRIP]"), "got label: {label}");
     }
 }
