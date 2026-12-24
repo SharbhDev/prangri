@@ -100,6 +100,13 @@ impl ProximityPairingSheet {
         if self.session_ttl_secs == 0 || self.session_ttl_secs > Self::MAX_TTL_SECS {
             return Err("proximity pairing session_ttl_secs must be within 1..=86400");
         }
+        if self
+            .peer_short_fingerprint
+            .chars()
+            .any(|c| c.is_control() || is_bidi_or_invisible(c))
+        {
+            return Err("peer_short_fingerprint contains control or invisible characters");
+        }
         let fp = self.peer_short_fingerprint.trim();
         if fp.is_empty() || fp.len() > 64 {
             return Err("peer_short_fingerprint must be 1..=64 printable ASCII bytes");
@@ -175,7 +182,27 @@ const fn is_bidi_or_invisible(ch: char) -> bool {
     )
 }
 
-/// Strips ANSI CSI/OSC escapes, C0/C1 control chars (except `\n` and `\t`), and BiDi/invisible chars.
+fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    for c in chars.by_ref() {
+        if ('@'..='~').contains(&c) {
+            break;
+        }
+    }
+}
+
+fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_bel: bool) {
+    while let Some(c) = chars.next() {
+        if (allow_bel && c == '\x07') || c == '\u{009C}' {
+            break;
+        }
+        if c == '\x1b' && chars.peek().copied() == Some('\\') {
+            let _ = chars.next();
+            break;
+        }
+    }
+}
+
+/// Strips 7-bit/8-bit ANSI CSI/OSC/DCS/SOS/PM/APC escapes, C0/C1 control chars (except `\n` and `\t`), and BiDi/invisible chars.
 pub fn sanitize_lane_b_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
@@ -184,26 +211,30 @@ pub fn sanitize_lane_b_text(input: &str) -> String {
             match chars.peek().copied() {
                 Some('[') => {
                     let _ = chars.next();
-                    for c in chars.by_ref() {
-                        if ('@'..='~').contains(&c) {
-                            break;
-                        }
-                    }
+                    skip_csi_sequence(&mut chars);
                 }
                 Some(']') => {
                     let _ = chars.next();
-                    while let Some(c) = chars.next() {
-                        if c == '\x07' {
-                            break;
-                        }
-                        if c == '\x1b' && chars.peek().copied() == Some('\\') {
-                            let _ = chars.next();
-                            break;
-                        }
-                    }
+                    skip_st_sequence(&mut chars, true);
+                }
+                Some('P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    skip_st_sequence(&mut chars, false);
                 }
                 _ => {}
             }
+            continue;
+        }
+        if ch == '\u{009B}' {
+            skip_csi_sequence(&mut chars);
+            continue;
+        }
+        if ch == '\u{009D}' {
+            skip_st_sequence(&mut chars, true);
+            continue;
+        }
+        if matches!(ch, '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}') {
+            skip_st_sequence(&mut chars, false);
             continue;
         }
         let code = ch as u32;
@@ -451,5 +482,26 @@ mod tests {
             gatt.summary_badge().as_deref(),
             Some("[BLE:GATT] q=8 ctrl=1 bulk=2 tomb=0")
         );
+    }
+
+    #[test]
+    fn sanitize_lane_b_strips_c1_csi_and_ecma48_string_sequences() {
+        let raw = "\u{009B}31mred\x1bP+q544e\x1b\\\x1b_apc\u{009C}\u{009D}0;title\x07safe";
+        assert_eq!(sanitize_lane_b_text(raw), "redsafe");
+    }
+
+    #[test]
+    fn pairing_sheet_rejects_trimmed_control_and_bidi_chars() {
+        for bad_fp in ["\nab12cd34\r", "ab12cd34\t", "ab12\u{202E}cd34"] {
+            let sheet = ProximityPairingSheet {
+                peer_short_fingerprint: bad_fp.to_owned(),
+                session_ttl_secs: 3_600,
+                foreground_manual_only: true,
+            };
+            assert!(
+                sheet.validate().is_err(),
+                "expected rejection for fingerprint {bad_fp:?}"
+            );
+        }
     }
 }
