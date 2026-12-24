@@ -29,7 +29,23 @@ const FRAME_ARENA_BYTES: usize = 64 * 1024;
 const COMMAND_PALETTE_OVERLAY_ID: u64 = 100;
 const AIRGAP_RECEIPT_MODAL_ID: u64 = 201;
 const PROXIMITY_PAIRING_MODAL_ID: u64 = 202;
+const LANE_B_QUARANTINE_MODAL_ID: u64 = 203;
 const AMBIENT_USAGE_BADGE_A11Y_ID: u64 = 900;
+
+/// Operator decision on a quarantined Lane B diff review.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaneBDecision {
+    Approved,
+    Rejected,
+}
+
+/// Active Lane B diff quarantine state isolated behind `OverlayLayer::SafetyModal`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaneBQuarantineView {
+    pub bundle_id: String,
+    pub raw_bytes_stripped: bool,
+    pub active: bool,
+}
 
 /// Unified error type emitted by [`PrangriWorkbench`] operations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +140,7 @@ pub struct PrangriWorkbench {
     focused: PaneId,
     airgap_view: AirgapViewModel,
     proximity_view: ProximityViewModel,
+    lane_b_quarantine: Option<LaneBQuarantineView>,
     pane_text: [String; 4],
     dirty_panes: [bool; 4],
     chrome_dirty: bool,
@@ -173,6 +190,7 @@ impl PrangriWorkbench {
                 RadioAdvisory::Partial,
             ),
             proximity_view: ProximityViewModel::disabled(),
+            lane_b_quarantine: None,
             pane_text: [String::new(), String::new(), String::new(), String::new()],
             dirty_panes: [true, true, true, true],
             chrome_dirty: true,
@@ -393,6 +411,74 @@ impl PrangriWorkbench {
             .join(" ")
     }
 
+    /// Opens a sanitized Lane B diff inside `PaneId::Diff` behind a `SafetyModal` isolation barrier.
+    ///
+    /// Returns `Ok(true)` when ANSI, BiDi, or control hazards were stripped from `raw_diff`.
+    pub fn open_lane_b_quarantine_diff(
+        &mut self,
+        bundle_id: impl Into<String>,
+        raw_diff: &str,
+        now_ms: u64,
+    ) -> Result<bool, WorkbenchError> {
+        let sanitized = sanitize_lane_b_text(raw_diff);
+        let raw_bytes_stripped = sanitized != raw_diff;
+        let bundle_id = bundle_id.into();
+        let w = (self.width * 2 / 3).max(16);
+        let h = (self.height / 2).max(16);
+        let x = ((self.width.saturating_sub(w)) / 2) as i32;
+        let y = ((self.height.saturating_sub(h)) / 2) as i32;
+        let _ = self.overlays.dismiss(LANE_B_QUARANTINE_MODAL_ID);
+        self.overlays.push(OverlayEntry {
+            id: LANE_B_QUARANTINE_MODAL_ID,
+            layer: OverlayLayer::SafetyModal,
+            title: "Lane B Quarantine Diff".to_owned(),
+            bounds: Rect::new(x, y, w, h),
+            traps_focus: true,
+        })?;
+        self.set_pane_text(PaneId::Diff, sanitized);
+        self.focused = PaneId::Diff;
+        self.lane_b_quarantine = Some(LaneBQuarantineView {
+            bundle_id: bundle_id.clone(),
+            raw_bytes_stripped,
+            active: true,
+        });
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        let alert = if raw_bytes_stripped {
+            format!("Lane B diff quarantined ({bundle_id}, hazards stripped)")
+        } else {
+            format!("Lane B diff quarantined ({bundle_id})")
+        };
+        let _ = self.a11y.push_input_update(
+            LANE_B_QUARANTINE_MODAL_ID,
+            A11yRole::TextInput,
+            "Lane B Quarantine".to_owned(),
+            alert,
+            now_ms,
+        );
+        Ok(raw_bytes_stripped)
+    }
+
+    /// Returns the active Lane B diff quarantine state, if any.
+    #[must_use]
+    pub fn lane_b_quarantine_view(&self) -> Option<&LaneBQuarantineView> {
+        self.lane_b_quarantine.as_ref()
+    }
+
+    /// Resolves the active Lane B quarantine review and dismisses its `SafetyModal` barrier.
+    pub fn resolve_lane_b_quarantine(&mut self, decision: LaneBDecision) -> Option<String> {
+        let view = self.lane_b_quarantine.take()?;
+        let _ = self.overlays.dismiss(LANE_B_QUARANTINE_MODAL_ID);
+        if decision == LaneBDecision::Rejected {
+            self.set_pane_text(PaneId::Diff, "[Lane B diff rejected]");
+        } else {
+            self.dirty_panes[PaneId::Diff as usize] = true;
+        }
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        Some(view.bundle_id)
+    }
+
     /// Computes non-overlapping pixel geometry for `pane` below the `16 px` header bar.
     #[must_use]
     pub fn pane_rect(&self, pane: PaneId) -> Option<Rect> {
@@ -528,6 +614,9 @@ impl PrangriWorkbench {
         payload: ClipboardPayload,
         now_ms: u64,
     ) -> Result<bool, WorkbenchError> {
+        if self.lane_b_quarantine.as_ref().is_some_and(|q| q.active) {
+            return Ok(false);
+        }
         let sanitized = quarantine_clipboard(payload)?;
         if let SanitizedClipboard::Text(text) = sanitized {
             self.pane_text[PaneId::Editor as usize].push_str(&text);
@@ -1056,5 +1145,69 @@ mod tests {
         assert!(lines[1].contains("Bluetooth controller"));
         assert!(lines[2].contains("900s"));
         assert!(lines[3].contains("srx bundle export --change <id>"));
+    }
+
+    #[test]
+    fn lane_b_quarantine_strips_hazards_blocks_clipboard_and_resolves() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        let raw = "\x1b[31m+fn safe()\x1b[0m\u{202E}ok\x00";
+        assert_eq!(
+            wb.open_lane_b_quarantine_diff("bundle-42", raw, 10),
+            Ok(true)
+        );
+        assert_eq!(wb.pane_text[PaneId::Diff as usize], "+fn safe()ok");
+        assert!(wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+        assert_eq!(wb.handle_escape(), None);
+        assert_eq!(
+            wb.lane_b_quarantine_view(),
+            Some(&LaneBQuarantineView {
+                bundle_id: "bundle-42".to_owned(),
+                raw_bytes_stripped: true,
+                active: true,
+            })
+        );
+
+        // Clipboard paste into Editor is blocked while Lane B quarantine is active.
+        assert_eq!(
+            wb.handle_clipboard(ClipboardPayload::PlainText(b"blocked".to_vec()), 20),
+            Ok(false)
+        );
+        assert!(wb.pane_text[PaneId::Editor as usize].is_empty());
+
+        // Approve keeps sanitized diff visible and lifts the barrier.
+        assert_eq!(
+            wb.resolve_lane_b_quarantine(LaneBDecision::Approved),
+            Some("bundle-42".to_owned())
+        );
+        assert!(wb.lane_b_quarantine_view().is_none());
+        assert!(!wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+        assert_eq!(wb.pane_text[PaneId::Diff as usize], "+fn safe()ok");
+        assert_eq!(
+            wb.handle_clipboard(ClipboardPayload::PlainText(b"allowed".to_vec()), 30),
+            Ok(true)
+        );
+
+        // Reject replaces Diff text with explicit marker.
+        assert_eq!(
+            wb.open_lane_b_quarantine_diff("bundle-43", "+clean", 40),
+            Ok(false)
+        );
+        assert_eq!(
+            wb.resolve_lane_b_quarantine(LaneBDecision::Rejected),
+            Some("bundle-43".to_owned())
+        );
+        assert_eq!(
+            wb.pane_text[PaneId::Diff as usize],
+            "[Lane B diff rejected]"
+        );
     }
 }
