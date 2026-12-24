@@ -279,3 +279,62 @@ pub const fn check_tv_soak_slope(
     elapsed_hours >= TV_SOAK_MIN_HOURS
         && rss_end_bytes.saturating_sub(rss_start_bytes) <= MAX_TV_SOAK_RSS_SLOPE_BYTES
 }
+
+/// Renders a fail-closed DTN spool HUD badge for the pure-Rust web shell.
+///
+/// Returns an empty string when `airgap_local` is true, `radio_active` is false,
+/// or `transport_label` is not `"GATT"` or `"L2CAP"`.
+#[must_use]
+pub fn render_dtn_spool_hud_html(
+    airgap_local: bool,
+    radio_active: bool,
+    transport_label: Option<&str>,
+    queued: u32,
+    control: u32,
+    bulk: u32,
+    tombstones: u32,
+) -> String {
+    if airgap_local || !radio_active {
+        return String::new();
+    }
+    let Some(label) = transport_label else {
+        return String::new();
+    };
+    if !matches!(label, "GATT" | "L2CAP") {
+        return String::new();
+    }
+    let effective_queued = queued.max(control.saturating_add(bulk));
+    format!(
+        "<span class=\"pn-dtn-hud\" data-transport=\"{label}\">[BLE:{label}] q={effective_queued} ctrl={control} bulk={bulk} tomb={tombstones}</span>"
+    )
+}
+
+#[cfg(test)]
+mod dtn_hud_tests {
+    use super::*;
+
+    #[test]
+    fn dtn_spool_hud_html_fails_closed_under_airgap_and_invalid_labels() {
+        assert_eq!(
+            render_dtn_spool_hud_html(true, true, Some("L2CAP"), 3, 1, 2, 0),
+            ""
+        );
+        assert_eq!(
+            render_dtn_spool_hud_html(false, false, Some("GATT"), 3, 1, 2, 0),
+            ""
+        );
+        assert_eq!(
+            render_dtn_spool_hud_html(false, true, Some("INVALID"), 3, 1, 2, 0),
+            ""
+        );
+        assert_eq!(render_dtn_spool_hud_html(false, true, None, 3, 1, 2, 0), "");
+        assert_eq!(
+            render_dtn_spool_hud_html(false, true, Some("GATT"), 1, 2, 1, 4),
+            "<span class=\"pn-dtn-hud\" data-transport=\"GATT\">[BLE:GATT] q=3 ctrl=2 bulk=1 tomb=4</span>"
+        );
+        assert_eq!(
+            render_dtn_spool_hud_html(false, true, Some("L2CAP"), 5, 2, 3, 1),
+            "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
+        );
+    }
+}

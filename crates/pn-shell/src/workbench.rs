@@ -17,10 +17,10 @@ use pn_sbc::{
     GLYPH_HEIGHT, GLYPH_WIDTH, KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind,
     build_theme_palette, sbc_safety_badge, theme_swatches,
 };
-use pn_seam::{
-    AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, FrameArena, IntentQueue,
-    PaneEpochArena, ProximityPairingSheet, ProximityViewModel, RadioAdvisory, RenderGuard,
-    SeamError, sanitize_lane_b_text,
+pub use pn_seam::{
+    AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, DtnSpoolHudView, DtnTransportMode,
+    FrameArena, IntentQueue, PaneEpochArena, ProximityPairingSheet, ProximityViewModel,
+    RadioAdvisory, RenderGuard, SeamError, sanitize_lane_b_text,
 };
 use pn_widgets::{AmbientUsageBadge, UsageSnapshot};
 
@@ -124,39 +124,6 @@ pub struct WorkbenchFrameReport {
     pub frame_arena_used_after_reset: usize,
     pub idle_timers: u32,
     pub webview_occluded: bool,
-}
-
-/// Active proximity transport mode surfaced in the workbench DTN spool HUD.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum DtnTransportMode {
-    #[default]
-    Disabled,
-    Gatt,
-    L2capCoc,
-}
-
-/// Read-only DTN carrier spool telemetry snapshot for [`PrangriWorkbench`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DtnSpoolHudView {
-    pub transport: DtnTransportMode,
-    pub queued_bundles: u32,
-    pub control_bundles: u32,
-    pub bulk_bundles: u32,
-    pub tombstones: u32,
-}
-
-impl DtnSpoolHudView {
-    /// Returns a fail-closed zeroed HUD state with transport disabled.
-    #[must_use]
-    pub const fn disabled() -> Self {
-        Self {
-            transport: DtnTransportMode::Disabled,
-            queued_bundles: 0,
-            control_bundles: 0,
-            bulk_bundles: 0,
-            tombstones: 0,
-        }
-    }
 }
 
 /// Complete headless workbench coordinating layout, input, overlays, arenas, and rendering.
@@ -402,18 +369,7 @@ impl PrangriWorkbench {
         {
             return None;
         }
-        let label = match self.dtn_spool_hud.transport {
-            DtnTransportMode::Disabled => return None,
-            DtnTransportMode::Gatt => "GATT",
-            DtnTransportMode::L2capCoc => "L2CAP",
-        };
-        Some(format!(
-            "[BLE:{label}] q={} ctrl={} bulk={} tomb={}",
-            self.dtn_spool_hud.queued_bundles,
-            self.dtn_spool_hud.control_bundles,
-            self.dtn_spool_hud.bulk_bundles,
-            self.dtn_spool_hud.tombstones
-        ))
+        self.dtn_spool_hud.summary_badge()
     }
 
     /// Returns active posture badge labels without allowing `AIRGAP:LOCAL` and `BLE:ACTIVE` together.
@@ -499,11 +455,19 @@ impl PrangriWorkbench {
     /// Formats active posture badges as bracketed header labels separated by a single space.
     #[must_use]
     pub fn header_badge_text(&self) -> String {
-        self.posture_badges()
+        let mut text = self
+            .posture_badges()
             .into_iter()
             .map(|label| format!("[{label}]"))
             .collect::<Vec<_>>()
-            .join(" ")
+            .join(" ");
+        if let Some(hud) = self.dtn_spool_hud_summary() {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&hud);
+        }
+        text
     }
 
     /// Opens a sanitized Lane B diff inside `PaneId::Diff` behind a `SafetyModal` isolation barrier.
@@ -1467,6 +1431,10 @@ mod tests {
             wb.dtn_spool_hud_summary().as_deref(),
             Some("[BLE:GATT] q=3 ctrl=2 bulk=1 tomb=4")
         );
+        assert_eq!(
+            wb.header_badge_text(),
+            "[LAN:MESH] [BLE:ACTIVE] [BLE:GATT] q=3 ctrl=2 bulk=1 tomb=4"
+        );
 
         wb.set_dtn_spool_hud(DtnSpoolHudView {
             transport: DtnTransportMode::L2capCoc,
@@ -1478,6 +1446,10 @@ mod tests {
         assert_eq!(
             wb.dtn_spool_hud_summary().as_deref(),
             Some("[BLE:L2CAP] q=6 ctrl=1 bulk=2 tomb=3")
+        );
+        assert_eq!(
+            wb.header_badge_text(),
+            "[LAN:MESH] [BLE:ACTIVE] [BLE:L2CAP] q=6 ctrl=1 bulk=2 tomb=3"
         );
 
         wb.set_proximity_view(ProximityViewModel::disabled());
@@ -1500,5 +1472,6 @@ mod tests {
         ));
         assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
         assert_eq!(wb.dtn_spool_hud_summary(), None);
+        assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
     }
 }

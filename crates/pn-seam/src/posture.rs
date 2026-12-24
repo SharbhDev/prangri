@@ -192,6 +192,53 @@ pub fn sanitize_lane_b_text(input: &str) -> String {
     out
 }
 
+/// Active proximity transport mode surfaced in DTN spool HUD views.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DtnTransportMode {
+    #[default]
+    Disabled,
+    Gatt,
+    L2capCoc,
+}
+
+/// Read-only DTN carrier spool telemetry snapshot shared across Prangri shells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DtnSpoolHudView {
+    pub transport: DtnTransportMode,
+    pub queued_bundles: u32,
+    pub control_bundles: u32,
+    pub bulk_bundles: u32,
+    pub tombstones: u32,
+}
+
+impl DtnSpoolHudView {
+    /// Returns a fail-closed zeroed HUD state with transport disabled.
+    #[must_use]
+    pub const fn disabled() -> Self {
+        Self {
+            transport: DtnTransportMode::Disabled,
+            queued_bundles: 0,
+            control_bundles: 0,
+            bulk_bundles: 0,
+            tombstones: 0,
+        }
+    }
+
+    /// Formats a compact DTN spool HUD badge when transport is active.
+    #[must_use]
+    pub fn summary_badge(&self) -> Option<String> {
+        let label = match self.transport {
+            DtnTransportMode::Disabled => return None,
+            DtnTransportMode::Gatt => "GATT",
+            DtnTransportMode::L2capCoc => "L2CAP",
+        };
+        Some(format!(
+            "[BLE:{label}] q={} ctrl={} bulk={} tomb={}",
+            self.queued_bundles, self.control_bundles, self.bulk_bundles, self.tombstones
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
