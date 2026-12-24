@@ -194,6 +194,7 @@ mod tests {
         assert!(FS_SRC.contains("gp.xz"));
         assert!(FS_SRC.contains("irid"));
         assert!(FS_SRC.contains("vPos.y - 1.6"));
+        assert!(FS_SRC.contains("reflect(-V,N)"));
         let js = render_boot_js();
         assert!(js.contains("arcade_init"));
         assert!(js.contains("webgl2"));
@@ -572,5 +573,49 @@ mod tests {
         b.payloads[1].mutated = false;
         out.clear();
         assert!(fx_draws > b.emit_draw_commands(&mut out, 16.0 / 9.0));
+        let mut ov = CapsuleGame::new_for(GameKind::Capsule, 20_809, 0);
+        ov.streak = 5;
+        ov.hp = 80;
+        ov.payloads.clear();
+        ov.payloads.push(Payload {
+            kind: PayloadKind::ClipboardSpoof,
+            lane: 1,
+            z: -2.2,
+            speed: 3.4,
+            mutated: false,
+            active: true,
+            boss_hp: 0,
+        });
+        ov.apply_action(Action::Shield, &mut Vec::new());
+        assert_eq!((ov.streak, ov.hp), (6, 85));
+        let mut pr = CapsuleGame::new_for(GameKind::Capsule, 20_809, 0);
+        pr.active_preset = Some(SeamPreset::LockOverlayZ);
+        pr.payloads.clear();
+        pr.payloads.push(Payload {
+            kind: PayloadKind::ClickjackVeil,
+            lane: 0,
+            z: -5.5,
+            speed: 3.4,
+            mutated: false,
+            active: true,
+            boss_hp: 0,
+        });
+        pr.recoil = 0.0;
+        pr.ripple = 0.0;
+        pr.shield_flash = [0.0; 3];
+        pr.tick(
+            0.05,
+            InputState {
+                lane_click: 255,
+                preset_choice: 255,
+                ..InputState::default()
+            },
+            &mut Vec::new(),
+        );
+        assert!(pr.recoil > 0.0 && pr.ripple > 0.0 && pr.shield_flash[0] > 0.0);
+        let seal_draws = pr.emit_draw_commands(&mut out, 16.0 / 9.0);
+        pr.active_preset = None;
+        out.clear();
+        assert!(seal_draws > pr.emit_draw_commands(&mut out, 16.0 / 9.0));
     }
 }

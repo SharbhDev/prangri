@@ -525,19 +525,10 @@ pub fn score_grade(score: i32) -> &'static str {
 }
 
 pub fn score_grade_for(kind: GameKind, score: i32) -> &'static str {
-    let idx = if score >= 9_500 {
-        0
-    } else if score >= 7_500 {
-        1
-    } else if score >= 5_500 {
-        2
-    } else if score >= 3_500 {
-        3
-    } else if score >= 1_500 {
-        4
-    } else {
-        5
-    };
+    let idx = [9_500, 7_500, 5_500, 3_500, 1_500]
+        .iter()
+        .position(|&min| score >= min)
+        .unwrap_or(5);
     kind.spec().grades[idx]
 }
 
@@ -698,21 +689,22 @@ impl CapsuleGame {
         }
     }
 
+    fn target_in_lane(&self, lane: u8) -> Option<usize> {
+        self.payloads
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.active && p.lane == lane && p.z > INTERCEPT_Z - 14.0)
+            .max_by(|(_, a), (_, b)| a.z.total_cmp(&b.z))
+            .map(|(i, _)| i)
+    }
+
     pub fn apply_action(&mut self, action: Action, audio: &mut Vec<u8>) {
         if self.game_over || self.veil_active {
             return;
         }
         let lane = self.player_lane;
         self.shield_flash[usize::from(lane.min(2))] = 1.0;
-        let mut best_idx: Option<usize> = None;
-        let mut best_z = -999.0f32;
-        for (idx, p) in self.payloads.iter().enumerate() {
-            if p.active && p.lane == lane && p.z > INTERCEPT_Z - 14.0 && p.z > best_z {
-                best_z = p.z;
-                best_idx = Some(idx);
-            }
-        }
-        let Some(idx) = best_idx else {
+        let Some(idx) = self.target_in_lane(lane) else {
             return;
         };
         let p = self.payloads[idx];
@@ -740,6 +732,9 @@ impl CapsuleGame {
                 self.perfect_hits += 1;
                 audio.push(AudioCue::PresetApply as u8);
                 self.spawn_shards(lane, p.z, [1.0, 0.92, 0.45, 1.0]);
+                if self.streak >= 6 && self.hp < 100 {
+                    self.hp = (self.hp + 5).min(100);
+                }
             }
             if p.boss_hp > 1 {
                 self.payloads[idx].boss_hp -= 1;
@@ -1054,6 +1049,12 @@ impl CapsuleGame {
                 self.score += self.payloads[i].kind.points();
                 self.wave_cleared_count += 1;
                 self.spawn_shards(lane, z, col);
+                self.shield_flash[usize::from(lane.min(2))] = 0.85;
+                self.recoil = 0.7;
+                self.ripple = 0.02;
+                self.last_hit_lane = lane;
+                self.last_hit_z = z;
+                self.last_hit_color = col;
                 audio.push(AudioCue::ShieldSlam as u8);
                 continue;
             }
@@ -1253,13 +1254,18 @@ impl CapsuleGame {
                 [0.85, 0.2, em, self.flash_timer * 3.0],
             );
         }
-        let lock_idx = self
-            .payloads
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.active && p.lane == self.player_lane && p.z > INTERCEPT_Z - 14.0)
-            .max_by(|(_, a), (_, b)| a.z.total_cmp(&b.z))
-            .map(|(i, _)| i);
+        if self.active_preset.is_some() {
+            draw(
+                MeshId::DoubleTorus,
+                Mat4::translation(0.0, 3.75, INTERCEPT_Z)
+                    .combine(Mat4::rotate_y(self.time_s * 2.2))
+                    .combine(Mat4::rotate_x(1.57))
+                    .combine(Mat4::scale(1.35, 1.35, 0.45)),
+                [0.29, 0.87, 0.50, 1.0],
+                [0.9, 0.14, 0.82, self.flash_timer * 3.0],
+            );
+        }
+        let lock_idx = self.target_in_lane(self.player_lane);
         let lock_perfect = lock_idx
             .is_some_and(|i| (INTERCEPT_Z - 2.2..=INTERCEPT_Z + 0.6).contains(&self.payloads[i].z));
         let mut lane_warn = [0.0f32; 3];
@@ -1483,6 +1489,16 @@ impl CapsuleGame {
                     [1.0, 0.28, 0.22, 1.0],
                     [0.92, 0.14, 0.9, self.flash_timer * 4.0],
                 );
+                if p.z > -16.0 && !self.reduced_motion {
+                    let tlen = ((BREACH_Z - p.z).abs() / 44.0).max(0.02);
+                    draw(
+                        MeshId::GuideRail,
+                        Mat4::translation(x + weave, 0.95 + bob, (p.z + BREACH_Z) * 0.5)
+                            .combine(Mat4::scale(1.25, 1.1, tlen)),
+                        [1.0, 0.22, 0.18, 1.0],
+                        [0.92, 0.12, 0.92, self.flash_timer * 4.0],
+                    );
+                }
             }
         }
         for s in &self.shards {

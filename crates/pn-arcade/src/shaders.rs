@@ -93,6 +93,7 @@ void main(){
   vec3 irid = 0.5 + 0.5 * cos(6.283 * (ndv * 0.7 + vec3(0.0, 0.33, 0.67)));
   spec += irid * F * ndl * metal * 0.22;
   spec += vec3(1.0) * ggx(ndh, 0.08) * ndl * (0.06 + 0.16 * metal);
+  spec += mix(vec3(0.03,0.05,0.08),rimTint*.38,clamp(reflect(-V,N).y*.5+.5,0.,1.))*F*metal;
   vec3 diff = base * (1.0 - metal) * (hemi + vec3(1.0, 0.96, 0.90) * ndl * 0.88 + rimTint * ndl2 * 0.34 + gateTint * ndlg * att * 0.55);
   float rim = pow(1.0 - ndv, 3.0);
   vec3 rimCol = rimTint * rim * 0.60;
