@@ -604,7 +604,7 @@
 }
 
 @media (forced-colors: active) {
-  .nx-badge, .nx-step-btn, .nx-cmp-btn, .nx-acc-item, .nx-popover, .nx-pop-btn { border: 1px solid ButtonText; }
+  .nx-badge, .nx-step-btn, .nx-cmp-btn, .nx-acc-item, .nx-popover, .nx-pop-btn, .nx-studio-btn { border: 1px solid ButtonText; }
   .nx-step-fill, .nx-cmp-fill { background: Highlight; }
   .nx-gauge-arc { stroke: Highlight; }
 }
@@ -647,6 +647,9 @@
 .nx-studio-banner[data-state="warn"] { border-left-color: var(--nx-warn); }
 .nx-studio-banner[data-state="danger"] { border-left-color: var(--nx-danger); }
 .nx-studio-banner[data-state="accent"] { border-left-color: var(--nx-accent); }
+.nx-studio-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.45rem 0 0.65rem; }
+.nx-studio-btn { min-height: 2.25rem; padding: 0.35rem 0.78rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+@media (max-width: 768px) { .nx-studio-btn { min-height: 44px; } }
 h1, h2, h3 { text-wrap: balance; }
 p, li { text-wrap: pretty; }
 .nx-cmp-val, .nx-gauge-val, table td { font-variant-numeric: tabular-nums; }

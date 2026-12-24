@@ -57,6 +57,42 @@ pub fn deterministic_gzip_len(bytes: &[u8]) -> Result<usize, SiteError> {
     Ok(encoder.finish()?.len())
 }
 
+const OG_CARD_HARD_CAP: usize = 65_536;
+
+fn verify_route_og_cards(out_dir: &Path) -> Result<(), SiteError> {
+    let og_dir = out_dir.join("assets/og");
+    for name in ["studio.png", "proofs.png"] {
+        let p = og_dir.join(name);
+        if !p.is_file() {
+            return Err(SiteError::InvalidInput(format!(
+                "Missing required route OG card 'assets/og/{name}'."
+            )));
+        }
+    }
+    for entry in fs::read_dir(&og_dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("png") {
+            continue;
+        }
+        let bytes = fs::read(&path)?;
+        if bytes.is_empty() || bytes.len() > OG_CARD_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "OG card '{}' size {} B is out of range (1..={OG_CARD_HARD_CAP} B).",
+                path.display(),
+                bytes.len()
+            )));
+        }
+        if !bytes.starts_with(PNG_SIGNATURE) {
+            return Err(SiteError::InvalidInput(format!(
+                "OG card '{}' has invalid PNG signature.",
+                path.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub fn verify_site(
     repo_root: &Path,
     out_dir: &Path,
@@ -209,6 +245,8 @@ pub fn verify_site_full(
             }
         }
     }
+
+    verify_route_og_cards(out_dir)?;
 
     let total_cap = match target {
         SiteTarget::Website => WEBSITE_TOTAL_HARD_CAP,

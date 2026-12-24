@@ -4,7 +4,7 @@
 /// renders via `Canvas2D` `putImageData` strictly on user control events, and
 /// leaves the static normal-DOM fallback visible on failure.
 pub const STUDIO_BOOT_JS: &str = r##"const $=i=>document.getElementById(i),s=document.querySelector('script[data-island="studio"]');
-const st=$("studio-status"),cv=$("studio-canvas"),sg=$("studio-stage"),th=$("st-theme"),cd=$("st-cvd"),fm=$("st-fmt"),rk=$("st-risk"),vw=$("st-view");
+const st=$("studio-status"),cv=$("studio-canvas"),sg=$("studio-stage"),th=$("st-theme"),cd=$("st-cvd"),fm=$("st-fmt"),rk=$("st-risk"),vw=$("st-view"),cp=$("studio-copy"),rs=$("studio-reset");
 const say=(m,k)=>{if(st){st.textContent=m;if(k)st.dataset.state=k;}};
 const node=(id,sub,k)=>{const g=$(id),t=$(id+"-sub");if(g&&k)g.dataset.state=k;if(t)t.textContent=sub;};
 const lbl=el=>el&&el.options[el.selectedIndex]?el.options[el.selectedIndex].text:"";
@@ -40,6 +40,15 @@ if(!s||!cv||!th||!cd||!fm||!rk||!vw){
       fm.value=hp.get("fmt")||"0";rk.value=hp.get("risk")||"2";vw.value=hp.get("view")||"0";
     }
     for(const el of [th,cd,fm,rk,vw])el.addEventListener("change",()=>draw(1));
+    if(cp)cp.addEventListener("click",()=>{
+      draw(1);const ok=navigator.clipboard?.writeText;
+      if(!ok){say("Copy URL from address bar.","warn");return;}
+      navigator.clipboard.writeText(location.href).then(()=>{cp.textContent="Copied";say("Permalink copied.","info");setTimeout(()=>cp.textContent="Copy Permalink",1500);}).catch(()=>say("Copy URL from address bar.","warn"));
+    });
+    if(rs)rs.addEventListener("click",()=>{
+      history.replaceState(null,"",location.pathname+location.search);
+      th.value="0";cd.checked=false;fm.value="0";rk.value="2";vw.value="0";draw(0);
+    });
     draw(0);
   }catch(e){say("WASM studio failed ("+(e&&e.message?e.message:"error")+"); showing static proof.","warn");}})();}
 }

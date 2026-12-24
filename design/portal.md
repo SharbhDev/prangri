@@ -28,6 +28,7 @@ Cloudflare Pages (`prangri-web`) hosts the site via the zero-Node pure-Rust `pn-
    * `src/prangri/` holds Prangri ingestion, live proof emission, architecture SVG diagrams, route templates, and CLI commands.
 6. **Palette single source of truth:** `SbcThemeId::PrangriDark` and `PrangriLight` in `crates/pn-sbc/src/theme.rs` match `brand/themes/prangri.toml` exactly.
 7. **Zero-JS interactivity:** Discrete witness states (dark, light, `CVD`, `RGB565`, `C8`, and `INV-GUI-08` modal overlay) switch through native HTML radio inputs and CSS `:checked` rules. The global header `FX` popover Morph Slider (`popover="auto"`, `name="srx-morph"`) selects `F0` through `F4` CSS `:has()` tiers with `0 B` JS and `0 B` WASM.
+8. **Shared Trinity `nx` component kit:** `crates/pn-site/assets/nx.css` and `crates/pn-site/src/core/nx.rs` stay byte-identical with `sharbh` and `shulni`. The kit provides `nx-flow` inline SVG pipelines, `.nx-studio-banner`, `.nx-studio-actions`, cross-document `@view-transition`, and `:target` deep-link flash under `prefers-reduced-motion: no-preference`. Legacy non-F4 CSS animations use finite iterations for true `0 Hz` idle rest.
 
 ## Routes and Artifacts
 
@@ -38,6 +39,7 @@ Cloudflare Pages (`prangri-web`) hosts the site via the zero-Node pure-Rust `pn-
 | `/proofs/` | Eight build-time PNG proof specimens, live 20-gate table, and `G13` 44-state theme audit. |
 | `/crates/` | Ten Wave 2 `.sn` modules, three Wave 3 `.sn` packages, `pn-ffi` leaf, ten Rust differential oracle crates, and `sbc.h` ABI layout. |
 | `/play/` | Zero-JS Prangri Arcade hub linking six dedicated `/play/<game>/` routes with scoped WebGL2 WASM and pure-HTML/CSS fallback drills. |
+| `/play/studio/` | Airlocked `pn-island` Rust-WASM SBC studio (`0 Hz` idle, `worker-src 'none'`, SHA-256 SRI, live `nx-flow` SVG, hash permalinks with Copy/Reset buttons, zero `<noscript>`). |
 | `/docs/` | Filterable documentation hub with rendered `principles/`, `design/`, `specs/`, `adr/`, `features/`, `brand/`, `dossiers/`, `plan/`, and guides. |
 | `/brand/` | Live `prangri.toml` swatch studio, contrast proofs, vector marks, and origin story. |
 | `/glossary/` | Plain-English index for gates, invariants, tracks, and Trinity prefixes. |
@@ -47,7 +49,8 @@ Edge and machine outputs include `_headers`, `_redirects`, `sitemap.xml`, `robot
 
 ## Security and Verification Gates
 
-* **Zero client code on docs/proofs:** Fail if any unexpected `.js`, `.mjs`, or `.wasm` file exists outside the six scoped `/play/<game>/` arcade routes (`boot.js` and `pn_arcade.wasm` with SRI hashes).
+* **Zero client code on docs/proofs:** Fail if any unexpected `.js`, `.mjs`, or `.wasm` file exists outside `/play/studio/` (`assets/islands/<sha12>-pn_island.{js,wasm}`) and the six scoped `/play/<game>/` arcade routes (`boot.js` and `pn_arcade.wasm` with SRI hashes).
+* **Route OG card gate:** Emit deterministic pure-Rust `1200x630` PNG cards under `assets/og/` (`studio.png`, `proofs.png`). Verify valid PNG signatures and `<= 64 KiB` size on every build.
 * **Strict CSP headers:** Emit `default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'` and `X-Frame-Options: DENY`.
 * **Banned HTML checks:** Reject `<script`, `javascript:`, `<iframe`, `<object`, `<embed`, `<applet`, `style="`, and any `on[a-z]+=` attribute.
 * **Email protection:** Wrap every `@` in `<!--email_off-->...<!--/email_off-->` across text, inline code, fenced code blocks, and metadata.
@@ -59,7 +62,7 @@ Edge and machine outputs include `_headers`, `_redirects`, `sitemap.xml`, `robot
 
 ## Non-Goals
 
-* No client JavaScript, `wasm32` bundles, or external fonts outside the six opt-in `/play/<game>/` WebGL2 arcade routes on `prangri.dev`.
+* No client JavaScript, `wasm32` bundles, or external fonts outside the opt-in `/play/studio/` island and six `/play/<game>/` WebGL2 arcade routes on `prangri.dev`.
 * No live GPU initialization or hardware timing runs during CI site builds.
 * No cross-repo `../../` Cargo dependencies or clones of `SharbhDev/sharbh`.
 * No checked-in generated proof PNGs in Git.

@@ -741,6 +741,7 @@ fn render_studio_page(
 <label class=\"studio-field\" for=\"st-fmt\">Pixel Format<select id=\"st-fmt\" class=\"studio-select\"><option value=\"0\" selected>C8 Indexed PLTE</option><option value=\"1\">RGB565 (5-6-5)</option></select></label>\n\
 <label class=\"studio-field\" for=\"st-risk\">Safety Capsule Risk Tier<select id=\"st-risk\" class=\"studio-select\"><option value=\"0\">Low</option><option value=\"1\">Medium</option><option value=\"2\" selected>High</option><option value=\"3\">Blocked</option></select></label>\n\
 <label class=\"studio-field\" for=\"st-view\">View Mode<select id=\"st-view\" class=\"studio-select\"><option value=\"0\" selected>Live Framebuffer</option><option value=\"1\">Normal vs. CVD Pixeldiff Heatmap</option></select></label>\n\
+<div class=\"nx-studio-actions\"><button type=\"button\" class=\"btn nx-studio-btn\" id=\"studio-copy\">Copy Permalink</button><button type=\"button\" class=\"btn nx-studio-btn\" id=\"studio-reset\">Reset Defaults</button></div>\n\
 <output id=\"studio-status\" class=\"nx-studio-banner\" data-state=\"ok\" aria-live=\"polite\">{initial_status}</output>\n\
 <a class=\"btn\" href=\"{}\">Back to Arcade Hub</a>\n\
 </div>\n</div>\n{flow_svg}<!--/email_off-->\n",
@@ -2058,11 +2059,47 @@ fn render_proofs_page(proofs: &ProofBundle, resolver: &UrlResolver) -> String {
         ));
     }
 
+    let flow_svg = crate::core::nx::render_flow(&crate::core::nx::NxFlow {
+        id: "proofs-flow",
+        aria_label: "Prangri deterministic proof pipeline",
+        nodes: &[
+            crate::core::nx::NxFlowNode {
+                id: "p-f1",
+                eyebrow: "1 · TOKENS",
+                title: "44-State Palette",
+                sub: "Dark, Light, HC, CVD",
+                tone: crate::core::nx::NxTone::Info,
+            },
+            crate::core::nx::NxFlowNode {
+                id: "p-f2",
+                eyebrow: "2 · AUDIT",
+                title: "APCA + Delta-E",
+                sub: "G13 contrast gate",
+                tone: crate::core::nx::NxTone::Ok,
+            },
+            crate::core::nx::NxFlowNode {
+                id: "p-f3",
+                eyebrow: "3 · COMPOSE",
+                title: "3-Band Renderer",
+                sub: "C8 PLTE / RGB565",
+                tone: crate::core::nx::NxTone::Accent,
+            },
+            crate::core::nx::NxFlowNode {
+                id: "p-f4",
+                eyebrow: "4 · VERIFY",
+                title: "Pixeldiff Proof",
+                sub: "0 Hz deterministic PNG",
+                tone: crate::core::nx::NxTone::Ok,
+            },
+        ],
+    });
+
     format!(
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Proofs</p>\n\
 <div class=\"eyebrow\">{} BUILD-TIME VERIFICATION &amp; REAL FRAMEBUFFERS</div>\n\
 <h1>Visual Proofs &amp; Live {gates_total}-Gate Ledger</h1>\n\
 <p class=\"lead\">Every PNG below is encoded at build time directly from <code>pn-sbc</code>, <code>pn-diff</code>, <code>pn-render</code>, and <code>pn-shell</code> pixels. Hardware target budgets stay separate from measured in-process gates.</p>\n\
+{flow_svg}\
 <section class=\"telemetry-rail\"><div class=\"rail-grid\">\
 <div class=\"rail-cell\"><span class=\"rail-num\">{gates_passed}/{gates_total}</span><span class=\"rail-lbl\">Gates Passed</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">G13 States</span></div>\
