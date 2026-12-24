@@ -2,9 +2,117 @@ use crate::core::error::SiteError;
 use flate2::write::ZlibEncoder;
 use flate2::{Compression, Crc};
 use std::collections::HashSet;
-use std::fs;
-use std::io::Write;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
 use std::path::Path;
+
+const MAX_PROBE_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x1_0000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+pub(crate) fn read_regular_file_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, SiteError> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(SiteError::SecurityViolation(format!(
+            "file '{}' must be a regular non-symlink file",
+            path.display()
+        )));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path)?;
+    let fmeta = file.metadata()?;
+    if !fmeta.file_type().is_file() {
+        return Err(SiteError::SecurityViolation(format!(
+            "file '{}' is not a regular file",
+            path.display()
+        )));
+    }
+    if fmeta.len() > max_bytes {
+        return Err(SiteError::BudgetExceeded(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        )));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)?;
+    if buf.len() as u64 > max_bytes {
+        return Err(SiteError::BudgetExceeded(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        )));
+    }
+    Ok(buf)
+}
 
 pub const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
@@ -183,7 +291,7 @@ pub fn has_multiple_colors_rgba(rgba: &[u8]) -> bool {
 
 /// Reads real intrinsic `(width, height)` from PNG `IHDR`, JPEG `SOF0`/`SOF1`/`SOF2`, GIF header, or SVG `viewBox`.
 pub fn probe_image_dimensions(path: &Path) -> Option<(u32, u32)> {
-    let bytes = fs::read(path).ok()?;
+    let bytes = read_regular_file_capped(path, MAX_PROBE_IMAGE_BYTES).ok()?;
     let ext = path
         .extension()
         .and_then(|e| e.to_str())

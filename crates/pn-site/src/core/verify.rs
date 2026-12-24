@@ -1,11 +1,33 @@
 use crate::core::edge::SiteTarget;
 use crate::core::error::SiteError;
-use crate::core::png::{PNG_SIGNATURE, probe_image_dimensions, probe_png_dims};
+use crate::core::png::{
+    PNG_SIGNATURE, probe_image_dimensions, probe_png_dims, read_regular_file_capped,
+};
 use flate2::{Compression, GzBuilder};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+const MAX_VERIFY_SCAN_DEPTH: usize = 32;
+const MAX_VERIFY_SCAN_ENTRIES: usize = 32_768;
+const MAX_VERIFY_ASSET_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_VERIFY_TEXT_BYTES: u64 = 8 * 1024 * 1024;
+
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+}
+
+fn is_real_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn read_verify_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteError> {
+    let bytes = read_regular_file_capped(path, max_bytes)?;
+    String::from_utf8(bytes).map_err(|e| {
+        SiteError::InvalidInput(format!("file '{}' is not valid UTF-8: {e}", path.display()))
+    })
+}
 
 pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
@@ -61,21 +83,32 @@ const OG_CARD_HARD_CAP: usize = 65_536;
 
 fn verify_route_og_cards(out_dir: &Path) -> Result<(), SiteError> {
     let og_dir = out_dir.join("assets/og");
+    if !is_real_dir(&og_dir) {
+        return Err(SiteError::SecurityViolation(
+            "OG card directory 'assets/og' must be a regular non-symlink directory.".to_owned(),
+        ));
+    }
     for name in ["studio.png", "proofs.png"] {
         let p = og_dir.join(name);
-        if !p.is_file() {
+        if !is_real_file(&p) {
             return Err(SiteError::InvalidInput(format!(
                 "Missing required route OG card 'assets/og/{name}'."
             )));
         }
     }
-    for entry in fs::read_dir(&og_dir)? {
+    for (idx, entry) in fs::read_dir(&og_dir)?.enumerate() {
+        if idx >= MAX_VERIFY_SCAN_ENTRIES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "OG card directory '{}' exceeded {MAX_VERIFY_SCAN_ENTRIES} entries.",
+                og_dir.display()
+            )));
+        }
         let entry = entry?;
         let path = entry.path();
         if path.extension().and_then(|s| s.to_str()) != Some("png") {
             continue;
         }
-        let bytes = fs::read(&path)?;
+        let bytes = read_regular_file_capped(&path, OG_CARD_HARD_CAP as u64)?;
         if bytes.is_empty() || bytes.len() > OG_CARD_HARD_CAP {
             return Err(SiteError::BudgetExceeded(format!(
                 "OG card '{}' size {} B is out of range (1..={OG_CARD_HARD_CAP} B).",
@@ -142,7 +175,8 @@ pub fn verify_site_full(
     }
 
     let mut acc = WalkAcc::default();
-    walk_out(out_dir, out_dir, &mut acc)?;
+    let mut visited = 0usize;
+    walk_out(out_dir, out_dir, 0, &mut visited, &mut acc)?;
 
     let mut island_js_rels = Vec::new();
     let mut island_wasm_rels = Vec::new();
@@ -199,13 +233,19 @@ pub fn verify_site_full(
     if arcade_active {
         let wasm_path = out_dir.join(ARCADE_WASM_REL);
         let boot_path = out_dir.join(ARCADE_BOOT_REL);
-        if !wasm_path.is_file() || !boot_path.is_file() {
+        if !is_real_file(&wasm_path) || !is_real_file(&boot_path) {
             return Err(SiteError::SecurityViolation(
                 "Arcade mode enabled but staged assets/arcade/ files are missing.".to_owned(),
             ));
         }
-        let wasm_gz = deterministic_gzip_len(&fs::read(&wasm_path)?)?;
-        let boot_gz = deterministic_gzip_len(&fs::read(&boot_path)?)?;
+        let wasm_gz = deterministic_gzip_len(&read_regular_file_capped(
+            &wasm_path,
+            MAX_VERIFY_ASSET_BYTES,
+        )?)?;
+        let boot_gz = deterministic_gzip_len(&read_regular_file_capped(
+            &boot_path,
+            MAX_VERIFY_TEXT_BYTES,
+        )?)?;
         if wasm_gz > ARCADE_WASM_GZIP_HARD_CAP {
             return Err(SiteError::BudgetExceeded(format!(
                 "{ARCADE_WASM_REL} gzip {wasm_gz} B exceeds {ARCADE_WASM_GZIP_HARD_CAP} B cap."
@@ -231,7 +271,7 @@ pub fn verify_site_full(
         }
         if rel.starts_with("assets/proofs/") && rel.ends_with(".png") {
             let full = out_dir.join(rel);
-            let bytes = fs::read(&full)?;
+            let bytes = read_regular_file_capped(&full, PROOF_PNG_HARD_CAP)?;
             if bytes.len() as u64 > PROOF_PNG_HARD_CAP {
                 return Err(SiteError::BudgetExceeded(format!(
                     "Proof PNG {rel} ({} B) exceeds {PROOF_PNG_HARD_CAP} B cap.",
@@ -261,21 +301,21 @@ pub fn verify_site_full(
     match target {
         SiteTarget::Website => {
             let headers_path = out_dir.join("_headers");
-            if !headers_path.is_file() {
+            if !is_real_file(&headers_path) {
                 return Err(SiteError::SecurityViolation(
                     "Output missing Cloudflare _headers file.".to_owned(),
                 ));
             }
-            let headers = fs::read_to_string(&headers_path)?;
+            let headers = read_verify_utf8_capped(&headers_path, MAX_VERIFY_TEXT_BYTES)?;
             verify_cloudflare_headers(&headers, arcade_active, island_active)?;
         }
         SiteTarget::GhPages => {
-            if !out_dir.join(".nojekyll").is_file() {
+            if !is_real_file(&out_dir.join(".nojekyll")) {
                 return Err(SiteError::SecurityViolation(
                     "gh-pages output missing .nojekyll file.".to_owned(),
                 ));
             }
-            if out_dir.join("_headers").exists() {
+            if fs::symlink_metadata(out_dir.join("_headers")).is_ok() {
                 return Err(SiteError::SecurityViolation(
                     "gh-pages output must not include Cloudflare _headers.".to_owned(),
                 ));
@@ -284,8 +324,8 @@ pub fn verify_site_full(
     }
 
     let css_path = out_dir.join("assets/site.css");
-    if css_path.is_file() {
-        let css = fs::read_to_string(&css_path)?;
+    if is_real_file(&css_path) {
+        let css = read_verify_utf8_capped(&css_path, MAX_VERIFY_TEXT_BYTES)?;
         check_duplicate_keyframes(&css_path, &css)?;
         let gz_len = deterministic_gzip_len(css.as_bytes())?;
         if gz_len > SITE_CSS_GZIP_HARD_CAP {
@@ -301,7 +341,7 @@ pub fn verify_site_full(
     let mut seen_titles: BTreeSet<String> = BTreeSet::new();
 
     for path in &html_files {
-        let bytes = fs::read(path)?;
+        let bytes = read_regular_file_capped(path, MAX_VERIFY_TEXT_BYTES)?;
         let html = String::from_utf8_lossy(&bytes).into_owned();
         let lower = html.to_ascii_lowercase();
         let rel_out = path
@@ -653,7 +693,7 @@ fn verify_content_addressed_island(
             "Island asset '{rel}' must use a 12-hex content-address prefix."
         )));
     }
-    let bytes = fs::read(out_dir.join(rel))?;
+    let bytes = read_regular_file_capped(&out_dir.join(rel), MAX_VERIFY_ASSET_BYTES)?;
     let actual = crate::core::edge::sha256_hex12(&bytes);
     if prefix != actual {
         return Err(SiteError::SecurityViolation(format!(
@@ -731,8 +771,14 @@ fn verify_island_script_tag(
         .ok_or_else(|| SiteError::SecurityViolation("Missing studio JS integrity.".to_owned()))?;
     let wasm_sri = parse_str_attr(tag, "data-wasm-integrity=\"")
         .ok_or_else(|| SiteError::SecurityViolation("Missing studio WASM integrity.".to_owned()))?;
-    let expected_boot = crate::core::edge::sha256_sri(&fs::read(out_dir.join(js_rel))?);
-    let expected_wasm = crate::core::edge::sha256_sri(&fs::read(out_dir.join(wasm_rel))?);
+    let expected_boot = crate::core::edge::sha256_sri(&read_regular_file_capped(
+        &out_dir.join(js_rel),
+        MAX_VERIFY_TEXT_BYTES,
+    )?);
+    let expected_wasm = crate::core::edge::sha256_sri(&read_regular_file_capped(
+        &out_dir.join(wasm_rel),
+        MAX_VERIFY_ASSET_BYTES,
+    )?);
     if boot_sri != expected_boot {
         return Err(SiteError::SecurityViolation(format!(
             "Studio JS SRI mismatch: HTML has '{boot_sri}', disk is '{expected_boot}'."
@@ -793,8 +839,14 @@ fn verify_arcade_script_tag(
     let wasm_sri = parse_str_attr(tag, "data-wasm-integrity=\"").ok_or_else(|| {
         SiteError::SecurityViolation("Missing pn_arcade.wasm integrity.".to_owned())
     })?;
-    let expected_boot = crate::core::edge::sha256_sri(&fs::read(out_dir.join(ARCADE_BOOT_REL))?);
-    let expected_wasm = crate::core::edge::sha256_sri(&fs::read(out_dir.join(ARCADE_WASM_REL))?);
+    let expected_boot = crate::core::edge::sha256_sri(&read_regular_file_capped(
+        &out_dir.join(ARCADE_BOOT_REL),
+        MAX_VERIFY_TEXT_BYTES,
+    )?);
+    let expected_wasm = crate::core::edge::sha256_sri(&read_regular_file_capped(
+        &out_dir.join(ARCADE_WASM_REL),
+        MAX_VERIFY_ASSET_BYTES,
+    )?);
     if boot_sri != expected_boot {
         return Err(SiteError::SecurityViolation(format!(
             "boot.js SRI mismatch: HTML has '{boot_sri}', disk is '{expected_boot}'."
@@ -825,15 +877,37 @@ struct WalkAcc {
 
 fn count_repo_js_files(repo_root: &Path) -> Result<usize, SiteError> {
     let mut count = 0usize;
-    walk_repo_for_js(repo_root, &mut count)?;
+    let mut visited = 0usize;
+    walk_repo_for_js(repo_root, 0, &mut visited, &mut count)?;
     Ok(count)
 }
 
-fn walk_repo_for_js(dir: &Path, count: &mut usize) -> Result<(), SiteError> {
-    if !dir.is_dir() {
+fn walk_repo_for_js(
+    dir: &Path,
+    depth: usize,
+    visited: &mut usize,
+    count: &mut usize,
+) -> Result<(), SiteError> {
+    if depth > MAX_VERIFY_SCAN_DEPTH {
+        return Err(SiteError::BudgetExceeded(format!(
+            "Repository JS scan depth exceeded {MAX_VERIFY_SCAN_DEPTH} at '{}'.",
+            dir.display()
+        )));
+    }
+    if !is_real_dir(dir) {
         return Ok(());
     }
-    let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        if *visited >= MAX_VERIFY_SCAN_ENTRIES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "Repository JS scan exceeded {MAX_VERIFY_SCAN_ENTRIES} entries at '{}'.",
+                dir.display()
+            )));
+        }
+        *visited += 1;
+        entries.push(entry?);
+    }
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let name = entry.file_name();
@@ -842,9 +916,15 @@ fn walk_repo_for_js(dir: &Path, count: &mut usize) -> Result<(), SiteError> {
             continue;
         }
         let path = entry.path();
-        if path.is_dir() {
-            walk_repo_for_js(&path, count)?;
-        } else if path.is_file()
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.file_type().is_dir() {
+            walk_repo_for_js(&path, depth + 1, visited, count)?;
+        } else if meta.file_type().is_file()
             && matches!(
                 path.extension().and_then(|e| e.to_str()),
                 Some("js") | Some("mjs")
@@ -856,16 +936,51 @@ fn walk_repo_for_js(dir: &Path, count: &mut usize) -> Result<(), SiteError> {
     Ok(())
 }
 
-fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError> {
-    let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+fn walk_out(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    visited: &mut usize,
+    acc: &mut WalkAcc,
+) -> Result<(), SiteError> {
+    if depth > MAX_VERIFY_SCAN_DEPTH {
+        return Err(SiteError::BudgetExceeded(format!(
+            "Output scan depth exceeded {MAX_VERIFY_SCAN_DEPTH} at '{}'.",
+            dir.display()
+        )));
+    }
+    let dir_meta = fs::symlink_metadata(dir)?;
+    if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+        return Err(SiteError::SecurityViolation(format!(
+            "Output directory '{}' must be a regular non-symlink directory.",
+            dir.display()
+        )));
+    }
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        if *visited >= MAX_VERIFY_SCAN_ENTRIES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "Output scan exceeded {MAX_VERIFY_SCAN_ENTRIES} entries at '{}'.",
+                dir.display()
+            )));
+        }
+        *visited += 1;
+        entries.push(entry?);
+    }
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let path = entry.path();
-        let meta = entry.metadata()?;
-        if meta.is_dir() {
-            walk_out(root, &path, acc)?;
-        } else if meta.is_file() {
-            acc.total_bytes += meta.len();
+        let meta = fs::symlink_metadata(&path)?;
+        if meta.file_type().is_symlink() {
+            return Err(SiteError::SecurityViolation(format!(
+                "Output entry '{}' must not be a symlink.",
+                path.display()
+            )));
+        }
+        if meta.file_type().is_dir() {
+            walk_out(root, &path, depth + 1, visited, acc)?;
+        } else if meta.file_type().is_file() {
+            acc.total_bytes = acc.total_bytes.saturating_add(meta.len());
             let rel = path
                 .strip_prefix(root)
                 .unwrap_or(&path)
@@ -1280,7 +1395,7 @@ pub fn verify_brand_token_parity(
     themes: &std::collections::BTreeMap<String, crate::core::theme_toml::ParsedTheme>,
 ) -> Result<(), SiteError> {
     let tokens_path = repo_root.join("brand/tokens.toml");
-    let raw = fs::read_to_string(&tokens_path).map_err(|_| {
+    let raw = read_verify_utf8_capped(&tokens_path, MAX_VERIFY_TEXT_BYTES).map_err(|_| {
         SiteError::InvalidInput("Missing canonical brand/tokens.toml manifest.".to_owned())
     })?;
 
@@ -1333,4 +1448,53 @@ pub fn verify_brand_token_parity(
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_dir(tag: &str) -> PathBuf {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "pn-site-verify-{tag}-{}-{nanos}-{seq}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn read_regular_file_capped_enforces_limit() {
+        let dir = unique_temp_dir("cap");
+        let _ = fs::create_dir_all(&dir);
+        let f = dir.join("sample.txt");
+        let _ = fs::write(&f, b"0123456789");
+        assert!(read_regular_file_capped(&f, 10).is_ok());
+        assert!(read_regular_file_capped(&f, 9).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn walk_out_rejects_symlinks() {
+        use std::os::unix::fs::symlink;
+
+        let dir = unique_temp_dir("sym");
+        let out = dir.join("out");
+        let _ = fs::create_dir_all(&out);
+        let outside = dir.join("outside.html");
+        let _ = fs::write(&outside, b"<html></html>");
+        let _ = symlink(&outside, out.join("index.html"));
+
+        let mut acc = WalkAcc::default();
+        let mut visited = 0usize;
+        assert!(walk_out(&out, &out, 0, &mut visited, &mut acc).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
