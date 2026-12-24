@@ -25,7 +25,7 @@ Keep crisp vector proportions at `16 px`, `24 px`, `32 px`, and `76 px` render s
 
 ## 2. UI Icon Contract
 
-* **Permissive source:** Use inline `Lucide`-style geometric SVGs (`ISC` license) on a `24 x 24` viewBox with `2 px` rounded strokes.
+* **Permissive source:** Use clean-room `Apache-2.0` geometric SVGs aligned with `srx-icons` on a `24 x 24` viewBox with `2 px` rounded strokes.
 * **No emoji chrome:** Never substitute platform emoji for security warnings, status pills, or navigation icons.
 * **Accessible labels:** Pair decorative icons with `aria-hidden="true"`. Give standalone icon buttons an explicit accessible label (`aria-label` or `AccessKit` name).
 * **Terminal and SBC fallback:** Render crisp ASCII or clean-room `8x16` box-drawing glyphs when `TERM=dumb`, `NO_COLOR=1`, or KMS/DRM monochrome mode is active.

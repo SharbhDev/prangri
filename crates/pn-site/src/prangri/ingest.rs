@@ -254,6 +254,7 @@ fn ingest_brand_docs(repo_root: &Path) -> Result<Vec<DocPage>, SiteError> {
     for (rel, slug) in [
         ("brand/DESIGN.md", "design-system"),
         ("brand/ICONOGRAPHY.md", "iconography"),
+        ("brand/VOICE.md", "voice-kit"),
     ] {
         if repo_root.join(rel).is_file() {
             out.push(parse_doc(repo_root, rel, slug)?);

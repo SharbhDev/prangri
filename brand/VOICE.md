@@ -29,7 +29,7 @@
 
 * **Pronunciation:** `PRAHN-gree` (`/ˈprɑːŋɡriː/`).
 * **Spelling:** Write `Prangri` and `Shulni` (not `Shulini` or `Shoolini`).
-* **Prefixes:** Keep `srx`, `sn`, and `pn` out of brand-layer copy. `Prangri` permits the `.sn` file extension. `pg` is retired; use `pn` instead. See the [`prx` ban in Sharbh TRADEMARKS.md](https://github.com/SharbhDev/sharbh/blob/main/TRADEMARKS.md#technical-prefix-notice-srx-sn-pn-and-prx-ban).
+* **Prefixes:** Keep `srx`, `sn`, and `pn` out of brand-layer copy. `Prangri` permits the `.sn` file extension. `pg` is retired; use `pn` instead. See the [legacy prefix ban in Sharbh TRADEMARKS.md](https://github.com/SharbhDev/sharbh/blob/main/TRADEMARKS.md).
 * **Author string:** Use plain ASCII `Sarvex Jatasra` in public, legal, and brand docs. Keep `Sarvex ☠ Jatasra` for Git commits only.
 * **Origin notes:** Archival imagery rules stay in [Iconography](./ICONOGRAPHY.md) (`viewer-right`, sapphire wing in `trinity-banner.jpg`).
 * **Style:** Follow `ASD-STE100 Issue 9` (no contractions, no filler verbs, no promotional adjectives, no mythic terms in headlines).

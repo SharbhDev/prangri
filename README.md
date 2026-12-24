@@ -93,7 +93,7 @@ flowchart TD
 
 ## Crate Architecture
 
-Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsafe_code)]`) until Shulni (`.sn`) ports pass all `20` gates per [ADR-0003](./adr/0003-shulni-exclusive.md), plus one excluded static site generator:
+Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsafe_code)]`) until Shulni (`.sn`) ports pass all `20` gates per [ADR-0003](./adr/0003-shulni-exclusive.md), plus excluded tooling and support crates:
 
 | Crate | Binary | Purpose |
 | :--- | :--- | :--- |
@@ -108,6 +108,10 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 | `crates/pn-widgets` | — | Pull-based virtual viewport, code editor, unified diff, command palette, sealed `SafetyCapsuleCard`, and TV tile wallboard. |
 | `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `20`-gate verification suite, and `diff-ppm` / `swatch-sheet` CLI. |
 | `crates/pn-site` | *(excluded)* | Pure-Rust zero-JS static site generator for `prangri.dev`. |
+| `crates/pn-xtask` | *(excluded)* | Pure-Rust repository checks, docs sync, plan DAG, ABI, SBOM, and site CLI. |
+| `crates/pn-arcade` | *(excluded)* | Interactive browser arcade game core compiled to WASM for `/learn/play/`. |
+| `crates/pn-arcade-sys` | *(excluded)* | Thin `wasm32` bindings and WebGL2 host bridge for `pn-arcade`. |
+| `crates/pn-ffi` | *(excluded)* | C-ABI facade and header contract for external host embedding. |
 
 ---
 

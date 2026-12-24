@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri print mark for dark substrates: sapphire wing blades, faceted shield spine, and upright crescent moon">
+  <g>
+    <path d="M130 142 C156 120 180 96 198 68 C186 108 164 138 136 158 Z" fill="#38BDF8" />
+    <path d="M132 166 C158 152 178 134 190 114 C178 144 158 168 132 180 Z" fill="#1D4ED8" />
+  </g>
+  <g fill="#F8FAFC">
+    <path d="M111.5 96 L111.5 198 L108 218 L104.5 198 L104.5 96 Z" />
+    <path d="M108 36 L136 52 L130 92 L108 112 L86 92 L80 52 Z" />
+    <rect x="97" y="114" width="22" height="6" rx="3" />
+  </g>
+  <path d="M108 46 L127 57 L122.5 87 L108 101 L93.5 87 L89 57 Z" fill="#051925" />
+  <path d="M108 58 L118 73 L108 88 L98 73 Z" fill="#2563EB" />
+  <path d="M76 134 C80 156 92 169 108 169 C124 169 136 156 140 134 C139 160 126 177 108 177 C90 177 77 160 76 134 Z" fill="#F8FAFC" />
+</svg>

@@ -12,6 +12,7 @@ This repository is licensed under `Apache-2.0` (`LICENSE`). Under Section 6 of `
 * **Technical prefix note:** `srx` serves strictly as a technical CLI, daemon, and crate prefix pending Juniper Networks Class 9/42 trademark clearance (`OQ-S3(b)`). `sn` (`Shulni`, `.sn`) and `pn` (`Prangri`) serve strictly as technical crate and file prefixes. Do not use `prx` as a binary, crate, or documentation prefix.
 * **Modified forks:** Forks that modify source code must rename binary display brands and remove official emblems so users do not confuse the fork with an official release.
 * **Nominative use:** Accurate factual statements such as "compatible with Prangri" or "built on Prangri" are permitted.
+* **Personal and non-commercial community printing:** Individuals and non-profit meetups may print unmodified official Register A vector marks from `brand/assets/` or `brand/print/` for personal laptop stickers or free giveaways while keeping original proportions and clear-space. Commercial resale and modified marks remain prohibited.
 
 ## Visual Marks
 
