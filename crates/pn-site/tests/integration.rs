@@ -568,9 +568,14 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
             .is_file()
     );
     assert!(web_out.join("assets/brand/social-preview.png").is_file());
+    assert!(web_out.join("assets/brand/foundry-hero.jpg").is_file());
+    assert!(web_out.join("assets/brand/lockup-dark.svg").is_file());
     let web_brand = fs::read_to_string(web_out.join("brand/index.html"))?;
     assert!(web_brand.contains("gallery-img--portrait"));
     assert!(web_brand.contains("social-preview.png"));
+    assert!(web_brand.contains("foundry-hero.jpg"));
+    assert!(web_brand.contains("lockup-dark.svg"));
+    assert!(web_brand.contains("guardrail-card--do"));
     assert!(web_brand.contains("<h3>Wallpapers</h3>"));
     assert!(web_brand.contains("brand-carousel"));
     assert!(web_brand.contains("carousel-track"));

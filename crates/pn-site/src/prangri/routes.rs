@@ -2916,6 +2916,13 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
             false,
         ),
         (
+            "foundry-hero.jpg",
+            "Register A — Indranila Foundry 3D",
+            "gallery-img--wide",
+            false,
+            false,
+        ),
+        (
             "social-preview.png",
             "GitHub Social Preview",
             "gallery-img--banner",
@@ -3192,6 +3199,16 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <figure class=\"gallery-card\"><div class=\"carousel-media carousel-media--square carousel-media--contain print-media--light\"><span class=\"carousel-badge\">256&times;256 &middot; SVG</span><img src=\"{print_light_url}\" alt=\"Prangri light-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Light Substrate Mark</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{print_light_url}\" download=\"prangri-mark-light.svg\">Download</a></span></figcaption></figure>\n\
 <figure class=\"gallery-card\"><div class=\"carousel-media carousel-media--square carousel-media--contain print-media--dark\"><span class=\"carousel-badge\">300&times;300 &middot; SVG</span><img src=\"{print_sticker_url}\" alt=\"Prangri die-cut sticker artwork with bleed and cut contour\" width=\"300\" height=\"300\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Die-Cut Sticker</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{print_sticker_url}\" download=\"prangri-sticker-diecut.svg\">Download</a></span></figcaption></figure>\n\
 </div>\n\
+<h2 id=\"lockups\">Wordmark Lockups &amp; Guardrails</h2>\n\
+<p class=\"muted\">Official horizontal SVG lockups pairing the geometric mark with the <code>PRAHN-gree</code> wordmark. Use on headers, slides, and docs with at least 20% clear space.</p>\n\
+<div class=\"lockup-grid\">\n\
+<figure class=\"gallery-card\"><div class=\"lockup-stage lockup-stage--dark\"><img src=\"{lockup_dark_url}\" alt=\"Prangri horizontal wordmark lockup for dark backgrounds\" width=\"520\" height=\"128\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Dark Background Lockup</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{lockup_dark_url}\" download=\"prangri-lockup-dark.svg\">Download SVG</a></span></figcaption></figure>\n\
+<figure class=\"gallery-card\"><div class=\"lockup-stage lockup-stage--light\"><img src=\"{lockup_light_url}\" alt=\"Prangri horizontal wordmark lockup for light backgrounds\" width=\"520\" height=\"128\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Light Background Lockup</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{lockup_light_url}\" download=\"prangri-lockup-light.svg\">Download SVG</a></span></figcaption></figure>\n\
+</div>\n\
+<div class=\"guardrail-grid\">\n\
+<div class=\"guardrail-card guardrail-card--do\"><h4>Do</h4><ul><li>Pronounce <strong>PRAHN-gree</strong> and use prefix <code>pn</code>.</li><li>State license as <code>Apache-2.0</code>.</li><li>Keep the silver crescent moon upright with horns pointing up.</li><li>Preserve at least 20% empty clear space around the outer tile.</li></ul></div>\n\
+<div class=\"guardrail-card guardrail-card--dont\"><h4>Do Not</h4><ul><li>Do not use retired legacy two-letter or banned three-letter prefixes.</li><li>Do not rotate, stretch, or add drop shadows to SVG marks.</li><li>Do not place text or UI badges inside raster artwork.</li><li>Do not ship <code>brand/drafts/</code> or <code>brand/social/</code> in public sites.</li></ul></div>\n\
+</div>\n\
 <h2 id=\"origin\">Why the Name Prangri?</h2>\n\
 <div class=\"card prose\">\
 <p>In classical Indian iconography, <strong>Pratyangira</strong> (<em>Maha-Pratyangira</em>) forms the fierce second wing of Sharabheshwara. In the Sharbh Trika, Prangri stands for the Left-Hand Path (<em>Vamacara / Aghora</em>): confronting untrusted external inputs directly and keeping every rendered surface strictly contained.</p>\
@@ -3202,6 +3219,8 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
         print_dark_url = html_escape(&resolver.asset("print/mark-dark.svg")),
         print_light_url = html_escape(&resolver.asset("print/mark-light.svg")),
         print_sticker_url = html_escape(&resolver.asset("print/sticker-diecut.svg")),
+        lockup_dark_url = html_escape(&resolver.asset("brand/lockup-dark.svg")),
+        lockup_light_url = html_escape(&resolver.asset("brand/lockup-light.svg")),
     )
 }
 

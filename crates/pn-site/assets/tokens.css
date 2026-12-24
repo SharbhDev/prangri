@@ -773,6 +773,23 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .gallery-img--mono { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: contain; padding: 1rem; background: transparent; filter: invert(0.94); }
 .gallery-label { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: auto; padding: 0.6rem 0.85rem; border-top: 1px solid var(--pn-border); font-size: 0.82rem; }
 
+/* Lockups & Brand Guardrails */
+.lockup-grid { display: grid; gap: 1rem; grid-template-columns: 1fr; margin: 1rem 0 1.4rem; }
+@media (min-width: 760px) { .lockup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.lockup-stage { display: flex; align-items: center; justify-content: center; padding: 1.5rem 1.25rem; min-height: 152px; }
+.lockup-stage img { display: block; width: 100%; max-width: 460px; height: auto; }
+.lockup-stage--dark { background: #070B12; }
+.lockup-stage--light { background: #F8FAFC; }
+.guardrail-grid { display: grid; gap: 0.9rem; grid-template-columns: 1fr; margin: 0.9rem 0 1.4rem; }
+@media (min-width: 760px) { .guardrail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.guardrail-card { background: var(--pn-panel); border: 1px solid var(--pn-border); border-radius: var(--pn-r-md); padding: 1rem 1.15rem; }
+.guardrail-card h4 { margin: 0 0 0.55rem; font-size: 0.92rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.guardrail-card ul { margin: 0; padding-left: 1.1rem; font-size: 0.86rem; color: var(--pn-prose); line-height: 1.55; }
+.guardrail-card--do { border-left: 3px solid var(--pn-ok); }
+.guardrail-card--do h4 { color: var(--pn-ok); }
+.guardrail-card--dont { border-left: 3px solid var(--pn-danger); }
+.guardrail-card--dont h4 { color: var(--pn-danger); }
+
 /* Footer */
 .site-footer { border-top: 1px solid var(--pn-border); background: var(--pn-band); margin-top: 3rem; }
 .footer-cols { max-width: 1240px; margin: 0 auto; padding: 2.2rem clamp(14px, 3.6vw, 24px); display: grid; gap: 1.5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }

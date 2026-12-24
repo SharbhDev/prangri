@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" width="520" height="128" role="img" aria-label="Prangri horizontal wordmark lockup for light backgrounds">
+  <defs>
+    <linearGradient id="pn-ll-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0B2435" />
+      <stop offset="100%" stop-color="#051925" />
+    </linearGradient>
+    <linearGradient id="pn-ll-wing" x1="85%" y1="0%" x2="10%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC" />
+      <stop offset="100%" stop-color="#1D4ED8" />
+    </linearGradient>
+    <linearGradient id="pn-ll-rule" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1D4ED8" />
+      <stop offset="55%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#B45309" stop-opacity="0.35" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(16 16) scale(0.375)">
+    <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#pn-ll-bg)" stroke="#1D4ED8" stroke-width="5" />
+    <path d="M130 142 C156 120 180 96 198 68 C186 108 164 138 136 158 Z" fill="url(#pn-ll-wing)" />
+    <path d="M132 166 C158 152 178 134 190 114 C178 144 158 168 132 180 Z" fill="url(#pn-ll-wing)" opacity="0.9" />
+    <g fill="#F8FAFC">
+      <path d="M111.5 96 L111.5 198 L108 218 L104.5 198 L104.5 96 Z" />
+      <path d="M108 36 L136 52 L130 92 L108 112 L86 92 L80 52 Z" />
+      <rect x="97" y="114" width="22" height="6" rx="3" />
+    </g>
+    <path d="M108 46 L127 57 L122.5 87 L108 101 L93.5 87 L89 57 Z" fill="#051925" />
+    <path d="M108 58 L118 73 L108 88 L98 73 Z" fill="#2563EB" />
+    <path d="M76 134 C80 156 92 169 108 169 C124 169 136 156 140 134 C139 160 126 177 108 177 C90 177 77 160 76 134 Z" fill="#F8FAFC" />
+  </g>
+  <line x1="132" y1="28" x2="132" y2="100" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="156" y="70" font-family="SF Pro Display, Helvetica Neue, Arial, sans-serif" font-size="48" font-weight="800" letter-spacing="5" fill="#0F172A">PRANGRI</text>
+  <rect x="156" y="81" width="336" height="2" rx="1" fill="url(#pn-ll-rule)" />
+  <text x="156" y="102" font-family="SF Mono, Menlo, Monaco, monospace" font-size="12.5" font-weight="600" letter-spacing="1.6" fill="#1E40AF">PRAHN-gree &#183; .sn UI TOOLKIT</text>
+</svg>
