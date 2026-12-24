@@ -1,11 +1,177 @@
 //! Logical `ui-state.v1.json` store with schema validation and `.bak` rotation (`VER-SURF-29`).
 
 use core::fmt;
-use std::fs;
-use std::io;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use pn_sbc::WorkspaceKind;
+
+const MAX_UI_STATE_BYTES: usize = 1024 * 1024;
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(target_os = "linux")]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0x800;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
+fn check_regular_target_or_missing(path: &Path) -> Result<(), io::Error> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!(
+                        "refusing to access symlink or non-regular path {}",
+                        path.display()
+                    ),
+                ));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err),
+    }
+}
+
+fn check_parent_dir_not_symlink(path: &Path) -> Result<(), io::Error> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        let meta = fs::symlink_metadata(parent)?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "refusing to write under symlink or non-directory parent {}",
+                    parent.display()
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn read_regular_file_capped_nofollow(path: &Path, max_bytes: usize) -> Result<Vec<u8>, io::Error> {
+    let pre = fs::symlink_metadata(path)?;
+    if pre.file_type().is_symlink() || !pre.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "refusing to read symlink or non-regular ui-state path {}",
+                path.display()
+            ),
+        ));
+    }
+    if pre.len() > max_bytes as u64 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "ui-state file {} exceeds {max_bytes} byte cap ({} bytes)",
+                path.display(),
+                pre.len()
+            ),
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
+    }
+    let file = opts.open(path)?;
+    let post = file.metadata()?;
+    if !post.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "opened ui-state descriptor {} is not regular",
+                path.display()
+            ),
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if pre.dev() != post.dev() || pre.ino() != post.ino() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("ui-state path {} changed while opening", path.display()),
+            ));
+        }
+    }
+    if post.len() > max_bytes as u64 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "ui-state file {} exceeds {max_bytes} byte cap ({} bytes)",
+                path.display(),
+                post.len()
+            ),
+        ));
+    }
+    let cap = (max_bytes as u64).saturating_add(1);
+    let mut buf = Vec::with_capacity((post.len() as usize).min(max_bytes));
+    file.take(cap).read_to_end(&mut buf)?;
+    if buf.len() > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "ui-state file {} exceeded {max_bytes} byte cap while reading",
+                path.display()
+            ),
+        ));
+    }
+    Ok(buf)
+}
 
 /// Current supported `ui-state.v1.json` schema version.
 pub const UI_STATE_SCHEMA_VERSION: u32 = 1;
@@ -176,30 +342,87 @@ pub struct UiStateStore;
 impl UiStateStore {
     /// Loads `path`, or rotates corrupt/unsupported files to `<path>.bak` and returns defaults.
     pub fn load_or_rotate(path: &Path) -> Result<(UiStateRecord, bool), io::Error> {
-        let raw = match fs::read_to_string(path) {
-            Ok(s) => s,
+        let bytes = match read_regular_file_capped_nofollow(path, MAX_UI_STATE_BYTES) {
+            Ok(b) => b,
             Err(err) if err.kind() == io::ErrorKind::NotFound => {
                 return Ok((UiStateRecord::default(), false));
             }
             Err(err) => return Err(err),
         };
+        let raw = String::from_utf8(bytes)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
 
         match decode_ui_state_json(&raw) {
             Ok(rec) => Ok((rec, false)),
             Err(_) => {
+                check_parent_dir_not_symlink(path)?;
                 let bak = sibling_with_suffix(path, ".bak");
+                check_regular_target_or_missing(&bak)?;
+                check_regular_target_or_missing(path)?;
                 fs::rename(path, bak)?;
                 Ok((UiStateRecord::default(), true))
             }
         }
     }
 
-    /// Persists `state` atomically via a temporary sibling file and rename.
+    /// Persists `state` atomically via a unique temporary sibling file and rename.
     pub fn save_atomic(path: &Path, state: &UiStateRecord) -> Result<(), io::Error> {
-        let tmp = sibling_with_suffix(path, ".tmp");
+        check_parent_dir_not_symlink(path)?;
+        check_regular_target_or_missing(path)?;
         let encoded = encode_ui_state_json(state);
-        fs::write(&tmp, encoded.as_bytes())?;
-        fs::rename(tmp, path)
+        let pid = std::process::id();
+        let mut opened = None;
+        for _ in 0..64u32 {
+            let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let tmp = sibling_with_suffix(path, &format!(".tmp.{pid}.{seq}"));
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt as _;
+                opts.mode(0o600)
+                    .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
+            }
+            match opts.open(&tmp) {
+                Ok(file) => {
+                    opened = Some((tmp, file));
+                    break;
+                }
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(err),
+            }
+        }
+        let Some((tmp, mut file)) = opened else {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("failed allocating unique temp file for {}", path.display()),
+            ));
+        };
+        let write_res = (|| -> Result<(), io::Error> {
+            let meta = file.metadata()?;
+            if !meta.file_type().is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("temp file {} is not regular", tmp.display()),
+                ));
+            }
+            file.write_all(encoded.as_bytes())?;
+            file.sync_all()
+        })();
+        drop(file);
+        if let Err(err) = write_res {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        if let Err(err) = check_regular_target_or_missing(path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        if let Err(err) = fs::rename(&tmp, path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        Ok(())
     }
 }
 
@@ -441,5 +664,60 @@ impl<'a> JsonParser<'a> {
             }
             _ => Err(StateDecodeError::InvalidJson),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "pn-platform-state-{tag}-{}-{nanos}-{seq}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn load_rejects_oversized_state_file() -> Result<(), io::Error> {
+        let dir = unique_temp_dir("oversized");
+        fs::create_dir_all(&dir)?;
+        let path = dir.join("ui-state.v1.json");
+        fs::write(&path, vec![b' '; MAX_UI_STATE_BYTES + 1])?;
+        let err = UiStateStore::load_or_rotate(&path);
+        assert!(err.is_err());
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_state_and_symlink_backup() -> Result<(), io::Error> {
+        use std::os::unix::fs::symlink;
+
+        let dir = unique_temp_dir("symlink");
+        fs::create_dir_all(&dir)?;
+        let victim = dir.join("victim.txt");
+        fs::write(&victim, "keep")?;
+        let state_link = dir.join("ui-state.v1.json");
+        symlink(&victim, &state_link)?;
+        assert!(UiStateStore::load_or_rotate(&state_link).is_err());
+        assert!(UiStateStore::save_atomic(&state_link, &UiStateRecord::default()).is_err());
+        assert_eq!(fs::read_to_string(&victim)?, "keep");
+
+        let _ = fs::remove_file(&state_link);
+        fs::write(&state_link, "{corrupt")?;
+        let bak_link = sibling_with_suffix(&state_link, ".bak");
+        symlink(&victim, &bak_link)?;
+        assert!(UiStateStore::load_or_rotate(&state_link).is_err());
+        assert_eq!(fs::read_to_string(&victim)?, "keep");
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
