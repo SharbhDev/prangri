@@ -56,7 +56,7 @@ const fn pow_2_4_const(x: f64) -> f64 {
 
 pub fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
     let raw = hex.trim().strip_prefix('#')?;
-    if raw.len() != 6 {
+    if raw.len() != 6 || !raw.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let r = u8::from_str_radix(&raw[0..2], 16).ok()?;
@@ -174,4 +174,16 @@ fn strip_comment(line: &str) -> &str {
         }
     }
     line
+}
+
+#[cfg(test)]
+mod hex_utf8_tests {
+    use super::parse_hex_rgb;
+
+    #[test]
+    fn parse_hex_rgb_rejects_non_ascii_without_utf8_panic() {
+        assert_eq!(parse_hex_rgb("#\u{1f600}aa"), None);
+        assert_eq!(parse_hex_rgb("#\u{00e9}\u{00e9}\u{00e9}"), None);
+        assert_eq!(parse_hex_rgb("#0f172a"), Some((0x0f, 0x17, 0x2a)));
+    }
 }
