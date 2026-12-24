@@ -1219,11 +1219,13 @@ fn page_shell(
 <head>\n\
 <meta charset=\"utf-8\">\n\
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+<meta name=\"color-scheme\" content=\"dark light\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"{}\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"{}\">\n\
 {meta_csp}{robots_meta}<title>{}</title>\n\
 <meta name=\"description\" content=\"{}\">\n\
 <link rel=\"canonical\" href=\"{}\">\n\
+<meta property=\"og:site_name\" content=\"Prangri\">\n\
 <meta property=\"og:title\" content=\"{}\">\n\
 <meta property=\"og:description\" content=\"{}\">\n\
 <meta property=\"og:url\" content=\"{}\">\n\
@@ -1231,8 +1233,10 @@ fn page_shell(
 <meta property=\"og:image\" content=\"{}\">\n\
 <meta property=\"og:image:width\" content=\"1200\">\n\
 <meta property=\"og:image:height\" content=\"630\">\n\
+<meta property=\"og:image:alt\" content=\"{}\">\n\
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
 <meta name=\"twitter:image\" content=\"{}\">\n\
+<link rel=\"alternate\" type=\"application/rss+xml\" title=\"Prangri Changelog\" href=\"{}\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
 </head>\n\
@@ -1300,7 +1304,9 @@ fn page_shell(
         html_escape(description),
         html_escape(&canonical),
         html_escape(&og_image),
+        html_escape(&page_title),
         html_escape(&og_image),
+        html_escape(&resolver.href("/rss.xml")),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
         html_escape(&resolver.href("/")),
@@ -3363,6 +3369,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         ("/docs/plan/", "Feature Backlog & Plan DAG"),
         ("/brand/", "Brand & Theme Studio"),
         ("/showcase/", "Morph Fidelity Showcase"),
+        ("/play/studio/", "Live SBC Studio (WASM)"),
         ("/glossary/", "Glossary & Gate Index"),
     ] {
         out.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
