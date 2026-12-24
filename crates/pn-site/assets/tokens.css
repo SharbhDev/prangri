@@ -69,6 +69,40 @@
   --pn-r-md: 12px;
   --pn-r-lg: 20px;
   --pn-r-pill: 999px;
+  /* Unified Trinity Next-Gen Component Kit (--nx-*) token bridge */
+  --nx-bg: var(--pn-bg);
+  --nx-band: var(--pn-band);
+  --nx-panel: var(--pn-panel);
+  --nx-elevated: var(--pn-elevated);
+  --nx-ink: var(--pn-ink);
+  --nx-prose: var(--pn-prose);
+  --nx-muted: var(--pn-muted);
+  --nx-border: var(--pn-border);
+  --nx-border-strong: var(--pn-border-strong);
+  --nx-specular: var(--pn-specular);
+  --nx-accent: var(--pn-accent);
+  --nx-accent-hi: var(--pn-accent-hi);
+  --nx-accent-ink: var(--pn-accent-ink);
+  --nx-accent-soft: var(--pn-accent-soft);
+  --nx-ok: var(--pn-ok);
+  --nx-ok-soft: var(--pn-ok-soft);
+  --nx-warn: var(--pn-warn);
+  --nx-warn-soft: var(--pn-warn-soft);
+  --nx-danger: var(--pn-danger);
+  --nx-danger-soft: var(--pn-danger-soft);
+  --nx-info: var(--pn-info);
+  --nx-info-soft: var(--pn-info-soft);
+  --nx-focus: var(--pn-focus);
+  --nx-r-sm: var(--pn-r-sm);
+  --nx-r-md: var(--pn-r-md);
+  --nx-r-lg: var(--pn-r-lg);
+  --nx-r-pill: var(--pn-r-pill);
+  --nx-ease: var(--pn-ease);
+  --nx-shadow-md: var(--pn-shadow-md);
+  --nx-shadow-lg: var(--pn-shadow-lg);
+  --nx-shadow-glow: var(--pn-shadow-glow);
+  --nx-font-sans: var(--pn-font-sans);
+  --nx-font-mono: var(--pn-font-mono);
 }
 
 @media (prefers-color-scheme: light) {

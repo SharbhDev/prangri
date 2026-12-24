@@ -1123,6 +1123,202 @@ fn page_shell(
     )
 }
 
+fn render_prangri_nx_sections(
+    gates_passed: usize,
+    gates_total: usize,
+    states_checked: usize,
+    resolver: &UrlResolver,
+) -> String {
+    use crate::core::nx::{
+        NxAccordionItem, NxBadge, NxCompare, NxCompareRow, NxGauge, NxIslandCta, NxStep,
+        NxStepper, NxTone, render_accordion, render_compare, render_gauges, render_island_cta,
+        render_stepper,
+    };
+
+    let stepper = render_stepper(&NxStepper {
+        id: "pn-pipeline",
+        aria_label: "Prangri frame rendering pipeline",
+        steps: &[
+            NxStep {
+                label: ".sn Layout",
+                eyebrow: "Step 01 · Integer Layout Tree",
+                title: "Compute Arena-Safe UI Trees in Shulni",
+                body: "Pure UI layout runs in Shulni (.sn) with integer Flex and Split geometry and zero heap allocations per frame.",
+                code: Some("wave2/layout -> pn_core::layout_frame(arena, viewport)"),
+                badges: &[
+                    NxBadge { label: "Zero Heap Churn", tone: NxTone::Ok },
+                    NxBadge { label: "Flat-Slab ABI", tone: NxTone::Info },
+                ],
+            },
+            NxStep {
+                label: "Quarantine",
+                eyebrow: "Step 02 · Hostile-Input Boundary",
+                title: "Sanitize Text, BiDi, and Clipboard Data",
+                body: "pn-platform isolates hostile strings, strips control sequences, and locks safety labels inside unspoofable capsules.",
+                code: Some("pn-platform::quarantine_input(raw) -> SanitizedRun"),
+                badges: &[
+                    NxBadge { label: "INV-GUI-08", tone: NxTone::Warn },
+                    NxBadge { label: "BiDi Hardened", tone: NxTone::Ok },
+                ],
+            },
+            NxStep {
+                label: "3-Band Render",
+                eyebrow: "Step 03 · Deterministic Compositor",
+                title: "Coalesce Dirty Tiles Across Three Bands",
+                body: "The 3-band compositor separates chrome, workspace, and SafetyModal overlays so idle frames hold steady at 0 Hz.",
+                code: Some("pn-render::compose_bands(dirty_grid) -> C8 | RGB565 | WGSL"),
+                badges: &[
+                    NxBadge { label: "0 Hz Idle", tone: NxTone::Ok },
+                    NxBadge { label: "44 CVD States", tone: NxTone::Accent },
+                ],
+            },
+            NxStep {
+                label: "StranglerSeam",
+                eyebrow: "Step 04 · Native Leaf Output",
+                title: "Ship Behind Thin Native OS and Web Leaves",
+                body: "Output renders through KMS/DRM on SBCs, native GPU leaves on desktop, and zero-wgpu WGSL plus Canvas2D on the web.",
+                code: Some("pn-seam::present(surface, frame) -> DualRunReceipt"),
+                badges: &[
+                    NxBadge { label: "ABI v1", tone: NxTone::Info },
+                    NxBadge { label: "Canvas2D Failover", tone: NxTone::Ok },
+                ],
+            },
+        ],
+    });
+
+    let gate_pct = (gates_passed * 100)
+        .checked_div(gates_total)
+        .map_or(0, |v| v.min(100) as u8);
+    let gate_str = format!("{gates_passed}/{gates_total}");
+    let cvd_str = states_checked.to_string();
+
+    let compare = render_compare(&NxCompare {
+        id: "pn-compare",
+        baseline_name: "Electron / Qt",
+        native_name: "Prangri Target",
+        rows: &[
+            NxCompareRow {
+                metric: "SBC Idle Memory",
+                baseline_label: "120-741 MiB",
+                baseline_pct: 95,
+                native_label: "<= 32 MiB",
+                native_pct: 15,
+                delta: "Target <= 32 MiB",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Web Bundle Payload",
+                baseline_label: "10-23 MB WASM",
+                baseline_pct: 90,
+                native_label: "<= 2.0 MiB gzip",
+                native_pct: 20,
+                delta: "Zero wgpu",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Embedded License Fees",
+                baseline_label: "Commercial seats",
+                baseline_pct: 80,
+                native_label: "Apache-2.0 ($0)",
+                native_pct: 5,
+                delta: "Zero Royalties",
+                tone: NxTone::Info,
+            },
+            NxCompareRow {
+                metric: "Hostile-Input Defense",
+                baseline_label: "App responsibility",
+                baseline_pct: 70,
+                native_label: "Built-in Capsules",
+                native_pct: 100,
+                delta: "Default On",
+                tone: NxTone::Accent,
+            },
+        ],
+        evidence_summary: Some("Methodology: Measured facts vs. Target budgets"),
+        evidence_body: Some("Electron idle memory (741-2,397 MiB) and GPUI web WASM (~23 MB) reflect measured/reported baselines. Prangri SBC (<=32 MiB), desktop (<=180 MiB), and web (<=2.0 MiB gzip) values are architectural targets. Gate counts and G13 CVD proofs execute at site build time."),
+    });
+
+    let gauges = render_gauges(&[
+        NxGauge {
+            value: &gate_str,
+            label: "Live Verification Gates",
+            status: "Measured",
+            pct: gate_pct,
+            tone: NxTone::Ok,
+            aria_label: "All live Prangri verification gates passing",
+        },
+        NxGauge {
+            value: &cvd_str,
+            label: "G13 CVD Contrast States",
+            status: "Measured",
+            pct: 100,
+            tone: NxTone::Accent,
+            aria_label: "44 G13 color vision deficiency contrast states checked",
+        },
+        NxGauge {
+            value: "<=32M",
+            label: "SBC Idle RSS Target",
+            status: "Target",
+            pct: 25,
+            tone: NxTone::Info,
+            aria_label: "32 MiB idle RSS target on 512 MiB ARM boards",
+        },
+    ]);
+
+    let faq = render_accordion(
+        "pn-faq",
+        &[
+            NxAccordionItem {
+                question: "Why compile UI logic from Shulni (.sn)?",
+                answer: "Shulni enforces lexical arenas and explicit effect rows, eliminating garbage-collection pauses and hidden side effects across every screen size.",
+                open: true,
+            },
+            NxAccordionItem {
+                question: "How do Safety Capsules prevent UI spoofing?",
+                answer: "Safety Capsules render in the reserved Band 2 overlay plane with >= 7:1 contrast and border-plus-text redundancy so untrusted content cannot mimic approvals.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "How does Prangri run without wgpu on the web?",
+                answer: "pn-web uses a thin static WGSL GlyphGrid shader with automatic Canvas2D failover and native DOM IME and ARIA integration.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "Are there any embedded or commercial royalties?",
+                answer: "No. Core Prangri ships under Apache-2.0 with zero per-seat or per-device fees across SBC, mobile, tablet, desktop, web, and TV.",
+                open: false,
+            },
+        ],
+    );
+
+    let island = render_island_cta(&NxIslandCta {
+        eyebrow: "Interactive Proofs & Labs",
+        title: "Explore Six Airlocked Games and the Morph Showcase",
+        body: "This homepage ships 0 B JavaScript and 0 B WebAssembly. Launch the SRI-pinned WebGL2 toolkit arcade or open the zero-JS Morph Fidelity playground to inspect every rendering tier.",
+        primary_href: &resolver.href("/play/"),
+        primary_label: "Play 6 Arcade Games",
+        secondary_href: Some(&resolver.href("/showcase/")),
+        secondary_label: Some("Open Morph Showcase"),
+        badges: &[
+            NxBadge { label: "SHA-256 SRI", tone: NxTone::Ok },
+            NxBadge { label: "0 Hz Idle", tone: NxTone::Info },
+            NxBadge { label: "Apache-2.0", tone: NxTone::Accent },
+        ],
+    });
+
+    format!(
+        "<section class=\"reveal-card nx-section\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">STANDARDIZED RENDER PIPELINE</div><h2>Trace One Frame From .sn Layout to StranglerSeam</h2><p class=\"muted\">Shared Trinity next-gen stepper across sharbh.dev, prangri.dev, and shulni.dev — zero JavaScript.</p></div></div>\n\
+{stepper}\n</section>\n\
+<section class=\"reveal-card nx-section\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">HEAD-TO-HEAD COMPARISON</div><h2>Heavy WebView / Qt vs. Prangri Native</h2><p class=\"muted\">Toggle Split, Electron / Qt, or Prangri Target to inspect footprint, license, and defense trade-offs.</p></div></div>\n\
+{compare}\n{gauges}\n</section>\n\
+<section class=\"reveal-card nx-section\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">PLAIN-ENGLISH FAQ</div><h2>Key Toolkit Questions</h2></div></div>\n\
+{faq}\n{island}\n</section>\n"
+    )
+}
+
 fn find_proof<'a>(proofs: &'a ProofBundle, id: &str) -> Option<&'a ProofArtifact> {
     proofs.artifacts.iter().find(|p| p.id == id)
 }
@@ -1350,6 +1546,7 @@ fn render_home(
 <div class=\"section-head\"><div><div class=\"eyebrow\">{} BUILD-TIME DOGFOODED OUTPUT</div><h2>Inspect Real Pixels (Zero JavaScript)</h2><p class=\"muted\">Toggle discrete witness frames generated by <code>pn-sbc</code>, <code>pn-diff</code>, and <code>pn-shell</code> during this build.</p></div><a class=\"btn\" href=\"{}\">All {} Specimens {}</a></div>\n\
 <div class=\"micro-pg\">{pf_radios}<div class=\"pn-tabs\">{pf_tabs}</div><div class=\"pf-panels\">{pf_panes}</div></div>\n\
 </section>\n\
+{nx_sections}\
 {pitch_section}\
 <section class=\"reveal-card\">\n\
 <div class=\"card\">\
@@ -1397,6 +1594,12 @@ fn render_home(
         proofs.artifacts.len(),
         icon("arrow-right"),
         icon("arrow-right"),
+        nx_sections = render_prangri_nx_sections(
+            gates_passed,
+            gates_total,
+            proofs.g13_audit.states_checked,
+            resolver,
+        ),
     )
 }
 

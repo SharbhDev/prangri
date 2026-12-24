@@ -677,3 +677,34 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     let _ = fs::remove_dir_all(&out);
     Ok(())
 }
+
+#[test]
+fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box<dyn Error>> {
+    let repo = repo_root();
+    let out = temp_out("nx-kit");
+    build_site(&BuildOptions {
+        repo,
+        out: out.clone(),
+        origin: "https://prangri.dev".to_owned(),
+        base_path: "/".to_owned(),
+        arcade_dir: None,
+        target: SiteTarget::Website,
+    })?;
+    let index = fs::read_to_string(out.join("index.html"))?;
+    let css = fs::read_to_string(out.join("assets/site.css"))?;
+    for cls in [
+        "nx-stepper",
+        "nx-compare",
+        "nx-gauges",
+        "nx-accordion",
+        "nx-island-cta",
+    ] {
+        assert!(index.contains(cls), "prangri index missing {cls}");
+    }
+    assert!(css.contains("--nx-accent"));
+    assert!(css.contains("nx-step-enter"));
+    assert!(!index.to_ascii_lowercase().contains("<script"));
+    assert!(!index.contains("style=\""));
+    let _ = fs::remove_dir_all(&out);
+    Ok(())
+}
