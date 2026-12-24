@@ -207,6 +207,24 @@ jobs:
             arcade_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${apath}")
             echo "$arcade_headers" | grep -iq "wasm-unsafe-eval"
           done
+          studio_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/play/studio/")
+          echo "$studio_headers" | grep -iq "worker-src 'none'"
+          for isl_path in dist/website/assets/islands/*-pn_island.wasm dist/website/assets/islands/*-pn_island.js; do
+            [ -f "$isl_path" ] || continue
+            isl="$(basename "$isl_path")"
+            isl_code="000"
+            for isl_try in 1 2 3 4 5 6; do
+              isl_code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}/assets/islands/${isl}")
+              echo "${base}/assets/islands/${isl} -> HTTP ${isl_code} (attempt ${isl_try})"
+              if [ "$isl_code" -eq 200 ]; then
+                break
+              fi
+              sleep 5
+            done
+            test "$isl_code" -eq 200
+            isl_hdrs=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/islands/${isl}")
+            echo "$isl_hdrs" | grep -iq "immutable"
+          done
           for check_path in "/" "/investors/" "/docs/design/renderer/"; do
             html=$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "${base}${check_path}")
             if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js|cloudflareinsights\.com|rocket-loader'; then
