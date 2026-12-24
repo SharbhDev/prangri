@@ -214,143 +214,147 @@ impl LayoutTree {
         for (idx, item) in out.iter_mut().enumerate() {
             item.id = LayoutNodeId(idx);
         }
-        self.layout_node(root, viewport, true, &mut out);
-        Ok(out)
-    }
+        let mut stack = vec![(root, viewport, true)];
+        while let Some((id, rect, ancestor_vis)) = stack.pop() {
+            let Some(node) = self.nodes.get(id.0) else {
+                continue;
+            };
+            let visible = ancestor_vis && !node.style.hidden;
+            if !visible {
+                out[id.0] = ComputedBox {
+                    id,
+                    rect: Rect::new(0, 0, 0, 0),
+                    visible: false,
+                };
+                for &child in node.children.iter().rev() {
+                    stack.push((child, Rect::new(0, 0, 0, 0), false));
+                }
+                continue;
+            }
 
-    fn layout_node(
-        &self,
-        id: LayoutNodeId,
-        rect: Rect,
-        ancestor_vis: bool,
-        out: &mut [ComputedBox],
-    ) {
-        let Some(node) = self.nodes.get(id.0) else {
-            return;
-        };
-        let visible = ancestor_vis && !node.style.hidden;
-        if !visible {
             out[id.0] = ComputedBox {
                 id,
-                rect: Rect::new(0, 0, 0, 0),
-                visible: false,
+                rect,
+                visible: true,
             };
-            for &child in &node.children {
-                self.layout_node(child, Rect::new(0, 0, 0, 0), false, out);
-            }
-            return;
-        }
-
-        out[id.0] = ComputedBox {
-            id,
-            rect,
-            visible: true,
-        };
-        let visible_children: Vec<LayoutNodeId> = node
-            .children
-            .iter()
-            .copied()
-            .filter(|c| self.nodes.get(c.0).is_some_and(|n| !n.style.hidden))
-            .collect();
-        for &child in &node.children {
-            if self.nodes.get(child.0).is_some_and(|n| n.style.hidden) {
-                self.layout_node(child, Rect::new(0, 0, 0, 0), false, out);
-            }
-        }
-        if visible_children.is_empty() {
-            return;
-        }
-
-        let pad = node.style.padding;
-        let inner_x = rect.x.saturating_add(pad.left as i32);
-        let inner_y = rect.y.saturating_add(pad.top as i32);
-        let inner_w = rect
-            .width
-            .saturating_sub(pad.left.saturating_add(pad.right));
-        let inner_h = rect
-            .height
-            .saturating_sub(pad.top.saturating_add(pad.bottom));
-        let n = visible_children.len();
-        let total_gap = node.style.gap.saturating_mul(n.saturating_sub(1) as u32);
-        let is_row = node.style.direction == FlexDirection::Row;
-        let main_avail = if is_row { inner_w } else { inner_h }.saturating_sub(total_gap);
-
-        let mut sizes = vec![0u32; n];
-        let mut used_fixed = 0u32;
-        let mut total_weight = 0u64;
-        let mut last_fill_idx: Option<usize> = None;
-
-        for (i, &cid) in visible_children.iter().enumerate() {
-            let spec = if is_row {
-                self.nodes[cid.0].style.width
-            } else {
-                self.nodes[cid.0].style.height
-            };
-            match spec {
-                SizeSpec::Fixed(v) => {
-                    let take = v.min(main_avail.saturating_sub(used_fixed));
-                    sizes[i] = take;
-                    used_fixed = used_fixed.saturating_add(take);
-                }
-                SizeSpec::MinMax { min, max } => {
-                    let clamped_min = min.min(max.max(min));
-                    let take = clamped_min.min(main_avail.saturating_sub(used_fixed));
-                    sizes[i] = take;
-                    used_fixed = used_fixed.saturating_add(take);
-                }
-                SizeSpec::Fill(weight) => {
-                    total_weight = total_weight.saturating_add(u64::from(weight.max(1)));
-                    last_fill_idx = Some(i);
+            let visible_children: Vec<LayoutNodeId> = node
+                .children
+                .iter()
+                .copied()
+                .filter(|c| self.nodes.get(c.0).is_some_and(|n| !n.style.hidden))
+                .collect();
+            for &child in node.children.iter().rev() {
+                if self.nodes.get(child.0).is_some_and(|n| n.style.hidden) {
+                    stack.push((child, Rect::new(0, 0, 0, 0), false));
                 }
             }
-        }
+            if visible_children.is_empty() {
+                continue;
+            }
 
-        let remaining = main_avail.saturating_sub(used_fixed);
-        if total_weight > 0 && remaining > 0 {
-            let mut distributed = 0u32;
+            let pad = node.style.padding;
+            let inner_x = saturating_add_u32(rect.x, pad.left);
+            let inner_y = saturating_add_u32(rect.y, pad.top);
+            let inner_w = rect
+                .width
+                .saturating_sub(pad.left.saturating_add(pad.right));
+            let inner_h = rect
+                .height
+                .saturating_sub(pad.top.saturating_add(pad.bottom));
+            let n = visible_children.len();
+            let gap_count = u32::try_from(n.saturating_sub(1)).unwrap_or(u32::MAX);
+            let total_gap = node.style.gap.saturating_mul(gap_count);
+            let is_row = node.style.direction == FlexDirection::Row;
+            let main_avail = if is_row { inner_w } else { inner_h }.saturating_sub(total_gap);
+
+            let mut sizes = vec![0u32; n];
+            let mut used_fixed = 0u32;
+            let mut total_weight = 0u64;
+            let mut last_fill_idx: Option<usize> = None;
+
             for (i, &cid) in visible_children.iter().enumerate() {
                 let spec = if is_row {
                     self.nodes[cid.0].style.width
                 } else {
                     self.nodes[cid.0].style.height
                 };
-                if let SizeSpec::Fill(weight) = spec {
-                    let share = if last_fill_idx == Some(i) {
-                        remaining.saturating_sub(distributed)
-                    } else {
-                        ((u64::from(remaining) * u64::from(weight.max(1))) / total_weight) as u32
-                    };
-                    sizes[i] = share;
-                    distributed = distributed.saturating_add(share);
+                match spec {
+                    SizeSpec::Fixed(v) => {
+                        let take = v.min(main_avail.saturating_sub(used_fixed));
+                        sizes[i] = take;
+                        used_fixed = used_fixed.saturating_add(take);
+                    }
+                    SizeSpec::MinMax { min, max } => {
+                        let clamped_min = min.min(max);
+                        let take = clamped_min.min(main_avail.saturating_sub(used_fixed));
+                        sizes[i] = take;
+                        used_fixed = used_fixed.saturating_add(take);
+                    }
+                    SizeSpec::Fill(weight) => {
+                        total_weight = total_weight.saturating_add(u64::from(weight.max(1)));
+                        last_fill_idx = Some(i);
+                    }
                 }
             }
-        }
 
-        let mut cursor = if is_row { inner_x } else { inner_y };
-        for (i, &cid) in visible_children.iter().enumerate() {
-            let child_rect = if is_row {
-                let h = match self.nodes[cid.0].style.height {
-                    SizeSpec::Fixed(v) => v.min(inner_h),
-                    SizeSpec::MinMax { min, max } => {
-                        inner_h.clamp(min.min(max), max.max(min)).min(inner_h)
+            let remaining = main_avail.saturating_sub(used_fixed);
+            if total_weight > 0 && remaining > 0 {
+                let mut distributed = 0u32;
+                for (i, &cid) in visible_children.iter().enumerate() {
+                    let spec = if is_row {
+                        self.nodes[cid.0].style.width
+                    } else {
+                        self.nodes[cid.0].style.height
+                    };
+                    if let SizeSpec::Fill(weight) = spec {
+                        let share = if last_fill_idx == Some(i) {
+                            remaining.saturating_sub(distributed)
+                        } else {
+                            ((u64::from(remaining) * u64::from(weight.max(1))) / total_weight)
+                                as u32
+                        };
+                        sizes[i] = share;
+                        distributed = distributed.saturating_add(share);
                     }
-                    SizeSpec::Fill(_) => inner_h,
+                }
+            }
+
+            let mut cursor = if is_row { inner_x } else { inner_y };
+            let mut child_jobs = Vec::with_capacity(n);
+            for (i, &cid) in visible_children.iter().enumerate() {
+                let child_rect = if is_row {
+                    let h = match self.nodes[cid.0].style.height {
+                        SizeSpec::Fixed(v) => v.min(inner_h),
+                        SizeSpec::MinMax { min, max } => {
+                            inner_h.clamp(min.min(max), max.max(min)).min(inner_h)
+                        }
+                        SizeSpec::Fill(_) => inner_h,
+                    };
+                    Rect::new(cursor, inner_y, sizes[i], h)
+                } else {
+                    let w = match self.nodes[cid.0].style.width {
+                        SizeSpec::Fixed(v) => v.min(inner_w),
+                        SizeSpec::MinMax { min, max } => {
+                            inner_w.clamp(min.min(max), max.max(min)).min(inner_w)
+                        }
+                        SizeSpec::Fill(_) => inner_w,
+                    };
+                    Rect::new(inner_x, cursor, w, sizes[i])
                 };
-                Rect::new(cursor, inner_y, sizes[i], h)
-            } else {
-                let w = match self.nodes[cid.0].style.width {
-                    SizeSpec::Fixed(v) => v.min(inner_w),
-                    SizeSpec::MinMax { min, max } => {
-                        inner_w.clamp(min.min(max), max.max(min)).min(inner_w)
-                    }
-                    SizeSpec::Fill(_) => inner_w,
-                };
-                Rect::new(inner_x, cursor, w, sizes[i])
-            };
-            self.layout_node(cid, child_rect, true, out);
-            cursor = cursor.saturating_add(sizes[i].saturating_add(node.style.gap) as i32);
+                child_jobs.push((cid, child_rect, true));
+                cursor = saturating_add_u32(cursor, sizes[i].saturating_add(node.style.gap));
+            }
+            for job in child_jobs.into_iter().rev() {
+                stack.push(job);
+            }
         }
+        Ok(out)
     }
+}
+
+fn saturating_add_u32(coord: i32, delta: u32) -> i32 {
+    let sum = i64::from(coord).saturating_add(i64::from(delta));
+    i32::try_from(sum).unwrap_or(if sum < 0 { i32::MIN } else { i32::MAX })
 }
 
 /// Partitions `container` into non-overlapping rects matching clamped ratios (`0.05..=0.95`).
@@ -365,7 +369,8 @@ pub fn split_pane_rects(
         return Vec::new();
     }
     let n = ratios.len();
-    let total_gap = gap_px.saturating_mul(n.saturating_sub(1) as u32);
+    let gap_count = u32::try_from(n.saturating_sub(1)).unwrap_or(u32::MAX);
+    let total_gap = gap_px.saturating_mul(gap_count);
     let is_row = direction == FlexDirection::Row;
     let main_avail = if is_row {
         container.width
@@ -405,7 +410,81 @@ pub fn split_pane_rects(
             Rect::new(container.x, cursor, container.width, span)
         };
         out.push(rect);
-        cursor = cursor.saturating_add(span.saturating_add(gap_px) as i32);
+        cursor = saturating_add_u32(cursor, span.saturating_add(gap_px));
     }
     out
+}
+
+#[cfg(test)]
+mod tree_hardening_tests {
+    use super::*;
+
+    #[test]
+    fn large_padding_and_spans_saturate_without_negative_wraparound() -> Result<(), LayoutError> {
+        let mut tree = LayoutTree::new();
+        let root = tree.add_root(LayoutStyle {
+            direction: FlexDirection::Row,
+            padding: Insets {
+                top: u32::MAX,
+                right: 0,
+                bottom: 0,
+                left: (i32::MAX as u32) + 50,
+            },
+            gap: (i32::MAX as u32) + 10,
+            ..LayoutStyle::default()
+        })?;
+        let a = tree.add_child(
+            root,
+            LayoutStyle {
+                width: SizeSpec::Fixed(100),
+                ..LayoutStyle::default()
+            },
+        )?;
+        let b = tree.add_child(
+            root,
+            LayoutStyle {
+                width: SizeSpec::Fixed(100),
+                ..LayoutStyle::default()
+            },
+        )?;
+        let boxes = tree.compute(Rect::new(0, 0, u32::MAX, u32::MAX))?;
+        assert_eq!(boxes[a.0].rect.x, i32::MAX);
+        assert_eq!(boxes[a.0].rect.y, i32::MAX);
+        assert_eq!(boxes[b.0].rect.x, i32::MAX);
+
+        let splits = split_pane_rects(
+            Rect::new(0, 0, u32::MAX, 100),
+            FlexDirection::Row,
+            &[0.5, 0.5],
+            (i32::MAX as u32) + 100,
+        );
+        assert_eq!(splits.len(), 2);
+        assert!(splits[1].x >= splits[0].x);
+        Ok(())
+    }
+
+    #[test]
+    fn inverted_minmax_clamps_to_lower_bound_and_deep_chain_completes() -> Result<(), LayoutError> {
+        let mut tree = LayoutTree::new();
+        let root = tree.add_root(LayoutStyle::default())?;
+        let child = tree.add_child(
+            root,
+            LayoutStyle {
+                width: SizeSpec::MinMax { min: 250, max: 60 },
+                ..LayoutStyle::default()
+            },
+        )?;
+        let boxes = tree.compute(Rect::new(0, 0, 500, 100))?;
+        assert_eq!(boxes[child.0].rect.width, 60);
+
+        let mut deep = LayoutTree::new();
+        let mut parent = deep.add_root(LayoutStyle::default())?;
+        for _ in 0..5_000 {
+            parent = deep.add_child(parent, LayoutStyle::default())?;
+        }
+        let deep_boxes = deep.compute(Rect::new(0, 0, 400, 300))?;
+        assert_eq!(deep_boxes.len(), 5_001);
+        assert!(deep_boxes[5_000].visible);
+        Ok(())
+    }
 }
