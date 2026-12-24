@@ -672,3 +672,14 @@ p, li { text-wrap: pretty; }
     .nx-flow-edge { stroke-dasharray: 24; animation: nx-arc-draw linear both; animation-timeline: view(); animation-range: entry 5% cover 35%; }
   }
 }
+
+/* 11. Print & Save-as-PDF Polish */
+@media print {
+  body { background: #fff !important; color: #0b1017 !important; }
+  header, footer, nav, .skip-link, .morph-trigger, .mode-switch, .nx-studio-actions, .nx-pop-btn, .nx-popover, .arcade-stage, .btn-row { display: none !important; }
+  .nx-bento-card, .nx-gauge-card, .nx-flow-wrap, .nx-studio-banner, .card, table, pre { break-inside: avoid; }
+  .nx-flow-box { fill: #fff !important; stroke: #1e293b !important; }
+  .nx-flow-title, .nx-flow-sub, .nx-flow-eye { fill: #0b1017 !important; }
+  .nx-flow-edge { stroke: #334155 !important; }
+  .nx-studio-banner { background: #f8fafc !important; color: #0b1017 !important; border-color: #334155 !important; }
+}

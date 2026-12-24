@@ -225,6 +225,20 @@ jobs:
             isl_hdrs=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/islands/${isl}")
             echo "$isl_hdrs" | grep -iq "immutable"
           done
+          for og_rel in "og/studio.png" "og/proofs.png"; do
+            og_code="000"
+            for og_try in 1 2 3 4 5 6; do
+              og_code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}/assets/${og_rel}")
+              echo "${base}/assets/${og_rel} -> HTTP ${og_code} (attempt ${og_try})"
+              if [ "$og_code" -eq 200 ]; then
+                break
+              fi
+              sleep 5
+            done
+            test "$og_code" -eq 200
+            og_hdrs=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/${og_rel}")
+            echo "$og_hdrs" | grep -iq "content-type: image/png"
+          done
           for check_path in "/" "/investors/" "/docs/design/renderer/"; do
             html=$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "${base}${check_path}")
             if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js|cloudflareinsights\.com|rocket-loader'; then

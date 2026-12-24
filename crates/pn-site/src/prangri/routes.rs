@@ -676,17 +676,20 @@ fn render_play_hub(resolver: &UrlResolver) -> String {
 }
 
 fn swap_og_image(html: String, resolver: &UrlResolver, rel: &str) -> String {
-    let old = format!(
-        "<meta property=\"og:image\" content=\"{}{}\">",
+    let old_url = format!(
+        "{}{}",
         resolver.origin,
         resolver.asset("brand/social-banner.jpg")
     );
-    let new = format!(
-        "<meta property=\"og:image\" content=\"{}{}\">",
-        resolver.origin,
-        resolver.asset(rel)
-    );
-    html.replace(&old, &new)
+    let new_url = format!("{}{}", resolver.origin, resolver.asset(rel));
+    html.replace(
+        &format!("<meta property=\"og:image\" content=\"{old_url}\">"),
+        &format!("<meta property=\"og:image\" content=\"{new_url}\">"),
+    )
+    .replace(
+        &format!("<meta name=\"twitter:image\" content=\"{old_url}\">"),
+        &format!("<meta name=\"twitter:image\" content=\"{new_url}\">"),
+    )
 }
 
 fn render_studio_page(
@@ -1211,7 +1214,10 @@ fn page_shell(
 <meta property=\"og:url\" content=\"{}\">\n\
 <meta property=\"og:type\" content=\"website\">\n\
 <meta property=\"og:image\" content=\"{}\">\n\
+<meta property=\"og:image:width\" content=\"1200\">\n\
+<meta property=\"og:image:height\" content=\"630\">\n\
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
+<meta name=\"twitter:image\" content=\"{}\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
 </head>\n\
@@ -1278,6 +1284,7 @@ fn page_shell(
         html_escape(&page_title),
         html_escape(description),
         html_escape(&canonical),
+        html_escape(&og_image),
         html_escape(&og_image),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
