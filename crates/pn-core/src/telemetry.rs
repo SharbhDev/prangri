@@ -70,10 +70,9 @@ pub fn scrub_k_inv_12(input: &str) -> String {
 
     while let Some((idx, ch)) = chars.next() {
         let rest = &input[idx..];
-        let lower_rest = rest.to_ascii_lowercase();
 
         // Redact "Bearer <token>" (case-insensitive).
-        if lower_rest.starts_with("bearer ") && at_word_boundary(bytes, idx) {
+        if starts_with_ignore_ascii_case(rest, "bearer ") && at_word_boundary(bytes, idx) {
             out.push_str(&rest[..7]);
             out.push_str("[REDACTED]");
             let skip_len = 7 + rest[7..]
@@ -84,7 +83,7 @@ pub fn scrub_k_inv_12(input: &str) -> String {
         }
 
         // Redact key=value secret fields (case-insensitive key prefix).
-        if let Some(key_len) = match_secret_kv(&lower_rest)
+        if let Some(key_len) = match_secret_kv(rest)
             && at_word_boundary(bytes, idx)
         {
             out.push_str(&rest[..key_len]);
@@ -125,9 +124,16 @@ fn at_word_boundary(bytes: &[u8], idx: usize) -> bool {
     !(prev.is_ascii_alphanumeric() || prev == b'_')
 }
 
-fn match_secret_kv(lower: &str) -> Option<usize> {
+fn starts_with_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
+    haystack
+        .as_bytes()
+        .get(..needle.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(needle.as_bytes()))
+}
+
+fn match_secret_kv(rest: &str) -> Option<usize> {
     for prefix in ["password=", "token=", "secret=", "api_key="] {
-        if lower.starts_with(prefix) {
+        if starts_with_ignore_ascii_case(rest, prefix) {
             return Some(prefix.len());
         }
     }
@@ -244,5 +250,30 @@ impl UiTelemetrySink for RingTelemetrySink {
         }
         self.approx_bytes = self.approx_bytes.saturating_add(size);
         self.events.push_back(event);
+    }
+}
+
+#[cfg(test)]
+mod scrub_tests {
+    use super::scrub_k_inv_12;
+
+    #[test]
+    fn scrubs_case_insensitive_secrets_and_utf8_in_linear_time() {
+        let sample = "caf\u{00e9} BEARER tok123, Password=hunter2; API_KEY=xyz sk-abcdef123456 ok";
+        let scrubbed = scrub_k_inv_12(sample);
+        assert!(!scrubbed.contains("tok123"));
+        assert!(!scrubbed.contains("hunter2"));
+        assert!(!scrubbed.contains("xyz"));
+        assert!(!scrubbed.contains("sk-abcdef123456"));
+        assert!(scrubbed.contains("BEARER [REDACTED]"));
+        assert!(scrubbed.contains("Password=[REDACTED]"));
+        assert!(scrubbed.contains("API_KEY=[REDACTED]"));
+        assert!(scrubbed.contains("caf\u{00e9}"));
+
+        let mut large = "a".repeat(65_536);
+        large.push_str(" token=secret999 tail");
+        let large_scrubbed = scrub_k_inv_12(&large);
+        assert!(!large_scrubbed.contains("secret999"));
+        assert!(large_scrubbed.ends_with(" token=[REDACTED] tail"));
     }
 }
