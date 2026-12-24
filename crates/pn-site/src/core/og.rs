@@ -1,5 +1,6 @@
 //! Deterministic pure-Rust `1200x630` OpenGraph PNG cards for `prangri.dev` routes.
 
+use crate::core::edge::write_atomic_nofollow;
 use crate::core::error::SiteError;
 use crate::core::png::encode_rgb8;
 use std::fs;
@@ -163,7 +164,7 @@ pub fn write_route_og_cards(out_dir: &Path) -> Result<(), SiteError> {
             ("04 AUDIT", "APCA DIFF", DANGER),
         ],
     )?;
-    fs::write(dir.join("studio.png"), studio)?;
+    write_atomic_nofollow(&dir.join("studio.png"), &studio)?;
     let proofs = render_card(
         "PRANGRI // VISUAL PROOFS",
         "DETERMINISTIC PROOFS",
@@ -175,7 +176,7 @@ pub fn write_route_og_cards(out_dir: &Path) -> Result<(), SiteError> {
             ("JS", "0 B ZERO", OK),
         ],
     )?;
-    fs::write(dir.join("proofs.png"), proofs)?;
+    write_atomic_nofollow(&dir.join("proofs.png"), &proofs)?;
     Ok(())
 }
 
