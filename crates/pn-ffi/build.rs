@@ -4,9 +4,117 @@
 //! Default builds stay standalone and require neither `srx-sn` nor a C compiler.
 
 use std::env;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+const MAX_HEADER_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_DIR_ENTRIES: usize = 4096;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0x1_0000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn read_regular_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "path '{}' must be a regular non-symlink file",
+            path.display()
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path).map_err(|e| e.to_string())?;
+    let fmeta = file.metadata().map_err(|e| e.to_string())?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!("path '{}' is not a regular file", path.display()));
+    }
+    if fmeta.len() > max_bytes {
+        return Err(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        ));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(format!(
+            "file '{}' exceeds {max_bytes} byte limit",
+            path.display()
+        ));
+    }
+    Ok(buf)
+}
 
 const WAVE2_MODULES: &[&str] = &[
     "sbc", "runtime", "layout", "seam", "render", "web", "platform", "widgets", "text", "slab",
@@ -152,15 +260,28 @@ fn build_wave3(
         println!("cargo:rerun-if-changed={}", tracked_hdr.display());
 
         let src_dir = pkg_root.join("src");
-        if src_dir.is_dir() {
-            let mut entries = fs::read_dir(&src_dir)
+        if fs::symlink_metadata(&src_dir)
+            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+        {
+            let mut entries = Vec::new();
+            for entry in fs::read_dir(&src_dir)
                 .map_err(|e| format!("read dir {}: {e}", src_dir.display()))?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| format!("iterate dir {}: {e}", src_dir.display()))?;
+            {
+                if entries.len() >= MAX_DIR_ENTRIES {
+                    return Err(format!(
+                        "dir {} exceeds {MAX_DIR_ENTRIES} entry limit",
+                        src_dir.display()
+                    ));
+                }
+                entries.push(entry.map_err(|e| format!("iterate dir {}: {e}", src_dir.display()))?);
+            }
             entries.sort_by_key(|e| e.file_name());
             for entry in entries {
                 let p = entry.path();
-                if p.extension().and_then(|e| e.to_str()) == Some("sn") {
+                if fs::symlink_metadata(&p)
+                    .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                    && p.extension().and_then(|e| e.to_str()) == Some("sn")
+                {
                     println!("cargo:rerun-if-changed={}", p.display());
                 }
             }
@@ -213,10 +334,10 @@ fn verify_header_and_compile(
     obj_file: &Path,
 ) -> Result<(), String> {
     let emitted_hdr_path = abi_out_dir.join(format!("{label}.h"));
-    let emitted_hdr = fs::read(&emitted_hdr_path)
+    let emitted_hdr = read_regular_bytes_capped(&emitted_hdr_path, MAX_HEADER_BYTES)
         .map_err(|e| format!("read {}: {e}", emitted_hdr_path.display()))?;
-    let tracked_hdr_bytes =
-        fs::read(tracked_hdr).map_err(|e| format!("read {}: {e}", tracked_hdr.display()))?;
+    let tracked_hdr_bytes = read_regular_bytes_capped(tracked_hdr, MAX_HEADER_BYTES)
+        .map_err(|e| format!("read {}: {e}", tracked_hdr.display()))?;
     if emitted_hdr != tracked_hdr_bytes {
         return Err(format!(
             "ABI header drift detected for {rel_hdr}; regenerate and commit header"
@@ -249,7 +370,13 @@ fn verify_header_and_compile(
 
 fn archive_objects(out_dir: &Path, lib_name: &str, objects: &[PathBuf]) -> Result<(), String> {
     let archive = out_dir.join(format!("lib{lib_name}.a"));
-    if archive.exists() {
+    if let Ok(meta) = fs::symlink_metadata(&archive) {
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(format!(
+                "archive path '{}' must be a regular non-symlink file",
+                archive.display()
+            ));
+        }
         fs::remove_file(&archive).map_err(|e| format!("remove {}: {e}", archive.display()))?;
     }
 
