@@ -696,7 +696,7 @@ fn swap_og_image(html: String, resolver: &UrlResolver, rel: &str) -> String {
     let old_url = format!(
         "{}{}",
         resolver.origin,
-        resolver.asset("brand/social-banner.jpg")
+        resolver.asset("brand/social-preview.png")
     );
     let new_url = format!("{}{}", resolver.origin, resolver.asset(rel));
     html.replace(
@@ -706,6 +706,14 @@ fn swap_og_image(html: String, resolver: &UrlResolver, rel: &str) -> String {
     .replace(
         &format!("<meta name=\"twitter:image\" content=\"{old_url}\">"),
         &format!("<meta name=\"twitter:image\" content=\"{new_url}\">"),
+    )
+    .replace(
+        "<meta property=\"og:image:width\" content=\"1280\">",
+        "<meta property=\"og:image:width\" content=\"1200\">",
+    )
+    .replace(
+        "<meta property=\"og:image:height\" content=\"640\">",
+        "<meta property=\"og:image:height\" content=\"630\">",
     )
 }
 
@@ -1197,7 +1205,7 @@ fn page_shell(
     let og_image = format!(
         "{}{}",
         resolver.origin,
-        resolver.asset("brand/social-banner.jpg")
+        resolver.asset("brand/social-preview.png")
     );
     let dark_tc = data
         .themes
@@ -1230,8 +1238,8 @@ fn page_shell(
 <meta property=\"og:url\" content=\"{}\">\n\
 <meta property=\"og:type\" content=\"website\">\n\
 <meta property=\"og:image\" content=\"{}\">\n\
-<meta property=\"og:image:width\" content=\"1200\">\n\
-<meta property=\"og:image:height\" content=\"630\">\n\
+<meta property=\"og:image:width\" content=\"1280\">\n\
+<meta property=\"og:image:height\" content=\"640\">\n\
 <meta property=\"og:image:alt\" content=\"{}\">\n\
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
 <meta name=\"twitter:image\" content=\"{}\">\n\
@@ -1309,7 +1317,7 @@ fn page_shell(
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
         html_escape(&resolver.href("/")),
-        html_escape(&resolver.asset("brand/mark.svg")),
+        html_escape(&resolver.asset("brand/icon.jpg")),
         html_escape(&data.version),
         icon("sun"),
         icon("sun-moon"),

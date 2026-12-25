@@ -1,73 +1,128 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri geometric mark: left aegis-spear spine, upright crescent moon, and right cosmic sapphire wing blades">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri 3D geometric mark: floating brushed-titanium Trishula on top with cosmic sapphire inlay, wide upright silver crescent moon, faceted cosmic sapphire crystal hooded cobra (Naga), and right sapphire crystal wing blades">
   <defs>
     <linearGradient id="prangri-bg" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#0B2435" />
       <stop offset="100%" stop-color="#051925" />
     </linearGradient>
-    <linearGradient id="prangri-rim" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.72" />
-      <stop offset="50%" stop-color="#1D4ED8" stop-opacity="0.75" />
+    <linearGradient id="prangri-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.78" />
+      <stop offset="50%" stop-color="#1D4ED8" stop-opacity="0.72" />
       <stop offset="100%" stop-color="#0B2435" stop-opacity="0.65" />
     </linearGradient>
-    <radialGradient id="prangri-glow" cx="50%" cy="48%" r="46%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22" />
+    <radialGradient id="prangri-glow" cx="56%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28" />
       <stop offset="58%" stop-color="#2563EB" stop-opacity="0.12" />
       <stop offset="100%" stop-color="#051925" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="prangri-wing" x1="85%" y1="0%" x2="10%" y2="100%">
-      <stop offset="0%" stop-color="#BAE6FD" />
-      <stop offset="46%" stop-color="#38BDF8" />
-      <stop offset="100%" stop-color="#1D4ED8" />
-    </linearGradient>
-    <linearGradient id="prangri-steel" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="pn-sthi" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="55%" stop-color="#E2E8F0" />
-      <stop offset="100%" stop-color="#6C7F8A" />
-    </linearGradient>
-    <linearGradient id="prangri-crescent" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="60%" stop-color="#E2E8F0" />
       <stop offset="100%" stop-color="#CBD5E1" />
     </linearGradient>
-    <linearGradient id="prangri-sapphire" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#7DD3FC" />
-      <stop offset="50%" stop-color="#2563EB" />
+    <linearGradient id="pn-stlo" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#94A3B8" />
+      <stop offset="65%" stop-color="#64748B" />
+      <stop offset="100%" stop-color="#475569" />
+    </linearGradient>
+    <linearGradient id="pn-moon-hi" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="55%" stop-color="#E2E8F0" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </linearGradient>
+    <linearGradient id="pn-moon-lo" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#CBD5E1" />
+      <stop offset="100%" stop-color="#475569" />
+    </linearGradient>
+    <linearGradient id="pn-sa-hi" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#BAE6FD" />
+      <stop offset="100%" stop-color="#7DD3FC" />
+    </linearGradient>
+    <linearGradient id="pn-sa-mid" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+    <linearGradient id="pn-sa-lo" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1D4ED8" />
       <stop offset="100%" stop-color="#1E3A8A" />
     </linearGradient>
   </defs>
 
-  <!-- Sculpted Indranila midnight-sapphire squircle tile -->
   <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#prangri-bg)" stroke="url(#prangri-rim)" stroke-width="2" />
   <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#prangri-glow)" />
-
-  <!-- Subtle top inner glass specular highlight -->
   <path d="M66 15 H190" stroke="#7DD3FC" stroke-opacity="0.42" stroke-width="1.5" stroke-linecap="round" />
 
-  <!-- Right two swept cosmic sapphire raptor wing blades (exact mirror of shulni-mark) -->
-  <g fill="url(#prangri-wing)">
-    <path d="M130 142 C156 120 180 96 198 68 C186 108 164 138 136 158 Z" />
-    <path d="M132 166 C158 152 178 134 190 114 C178 144 158 168 132 180 Z" opacity="0.90" />
+  <!-- Layer 1: Four multi-faceted cosmic sapphire crystal raptor wing blades right -->
+  <g>
+    <polygon points="218,56 146,112 156,120" fill="url(#pn-sa-hi)" />
+    <polygon points="218,56 156,120 176,104" fill="url(#pn-sa-lo)" />
+    <polygon points="224,96 148,130 154,138" fill="url(#pn-sa-hi)" />
+    <polygon points="224,96 154,138 184,126" fill="url(#pn-sa-mid)" />
+    <polygon points="212,136 142,148 148,156" fill="url(#pn-sa-mid)" />
+    <polygon points="212,136 148,156 178,152" fill="url(#pn-sa-lo)" />
+    <polygon points="190,168 134,164 140,172" fill="url(#pn-sa-mid)" />
+    <polygon points="190,168 140,172 164,176" fill="url(#pn-sa-lo)" />
   </g>
 
-  <!-- Left-biased brushed-steel spine (x=108 center) topped by faceted lion-aegis shield crest -->
-  <g fill="url(#prangri-steel)">
-    <!-- Vertical tapered spine -->
-    <path d="M111.5 96 L111.5 198 L108 218 L104.5 198 L104.5 96 Z" />
-    <!-- Faceted lion-aegis shield crest -->
-    <path d="M108 36 L136 52 L130 92 L108 112 L86 92 L80 52 Z" />
-    <!-- Crossbar collar -->
-    <rect x="97" y="114" width="22" height="6" rx="3" />
+  <!-- Layer 2: Wide bold 3D-beveled upright silver Crescent Moon (Chandra, centered on spine x=112) -->
+  <g>
+    <path d="M60,72 C60,120 82,149 112,149 C142,149 164,120 164,72 C157,110 138,132 112,132 C86,132 67,110 60,72 Z" fill="url(#pn-moon-lo)" />
+    <path d="M60,72 C63,115 84,141 112,141 C140,141 161,115 164,72 C157,108 138,130 112,130 C86,130 67,108 60,72 Z" fill="url(#pn-moon-hi)" />
   </g>
-  <!-- Inner dark shield recess and cosmic sapphire diamond core -->
-  <path d="M108 46 L127 57 L122.5 87 L108 101 L93.5 87 L89 57 Z" fill="#051925" />
-  <path d="M108 58 L118 73 L108 88 L98 73 Z" fill="url(#prangri-sapphire)" />
 
-  <!-- Upright silver crescent moon cradling the lower shaft -->
-  <path
-    d="M76 134
-       C80 156 92 169 108 169
-       C124 169 136 156 140 134
-       C139 160 126 177 108 177
-       C90 177 77 160 76 134 Z"
-    fill="url(#prangri-crescent)"
-  />
+  <!-- Layer 3: Rear faceted sapphire crystal coils -->
+  <g stroke="#051925" stroke-width="1" stroke-linejoin="round">
+    <polygon points="88,178 112,170 112,184 90,192" fill="url(#pn-sa-lo)" />
+    <polygon points="136,174 112,170 112,184 134,188" fill="url(#pn-sa-lo)" />
+    <polygon points="90,192 112,184 112,196 96,202" fill="url(#pn-sa-mid)" />
+    <polygon points="134,188 112,184 112,196 128,202" fill="url(#pn-sa-mid)" />
+  </g>
+
+  <!-- Layer 4: Vertical brushed-titanium lower shaft and floating ferrule (ZERO base) -->
+  <g>
+    <polygon points="108.5,104 112,104 112,208 108.5,208" fill="url(#pn-sthi)" />
+    <polygon points="112,104 115.5,104 115.5,208 112,208" fill="url(#pn-stlo)" />
+    <polygon points="106,208 112,205 112,228" fill="url(#pn-sthi)" />
+    <polygon points="112,205 118,208 112,228" fill="url(#pn-stlo)" />
+    <rect x="106.5" y="206" width="11" height="3.5" rx="1.5" fill="url(#pn-sthi)" />
+  </g>
+
+  <!-- Layer 5: Sculpted angular faceted cosmic sapphire crystal hooded cobra (Naga) -->
+  <g stroke="#051925" stroke-width="1.1" stroke-linejoin="round">
+    <polygon points="112,133 98,140 89,154 98,167 112,162" fill="url(#pn-sa-mid)" />
+    <polygon points="112,133 98,140 103,150 112,147" fill="url(#pn-sa-hi)" />
+    <polygon points="89,154 103,150 98,167" fill="url(#pn-sa-lo)" />
+    <polygon points="103,150 112,147 112,162 98,167" fill="url(#pn-sa-hi)" />
+    <polygon points="112,133 126,140 135,154 126,167 112,162" fill="url(#pn-sa-mid)" />
+    <polygon points="112,133 126,140 121,150 112,147" fill="url(#pn-sa-hi)" />
+    <polygon points="135,154 121,150 126,167" fill="url(#pn-sa-lo)" />
+    <polygon points="121,150 112,147 112,162 126,167" fill="url(#pn-sa-hi)" />
+    <polygon points="112,134 104,141 112,148 112,141" fill="#7DD3FC" />
+    <polygon points="112,134 120,141 112,148 112,141" fill="#38BDF8" />
+    <polygon points="112,139 108,143 112,148 116,143" fill="#051925" />
+    <circle cx="107.5" cy="142.5" r="1.6" fill="#BAE6FD" stroke="none" />
+    <circle cx="116.5" cy="142.5" r="1.6" fill="#BAE6FD" stroke="none" />
+    <polygon points="98,167 112,162 112,173 92,179" fill="url(#pn-sa-hi)" />
+    <polygon points="92,179 112,173 124,180 104,188" fill="url(#pn-sa-mid)" />
+    <polygon points="112,173 126,167 136,179 122,186" fill="url(#pn-sa-hi)" />
+    <polygon points="122,186 136,179 132,195 114,194" fill="url(#pn-sa-mid)" />
+    <polygon points="114,194 132,195 118,205 103,200" fill="url(#pn-sa-lo)" />
+    <polygon points="103,200 118,205 100,212 94,203" fill="url(#pn-sa-hi)" />
+    <polygon points="94,203 100,212 92,217" fill="url(#pn-sa-lo)" />
+  </g>
+
+  <!-- Layer 6: 3-Prong Brushed-Titanium TRIDENT (Trishula) ALWAYS ON TOP with sapphire diamond inlay -->
+  <g>
+    <polygon points="112,20 100,66 112,58" fill="url(#pn-sthi)" />
+    <polygon points="112,20 124,66 112,58" fill="url(#pn-stlo)" />
+    <polygon points="108,56 112,58 112,108 108,108" fill="url(#pn-sthi)" />
+    <polygon points="112,58 116,56 116,108 112,108" fill="url(#pn-stlo)" />
+    <path d="M110,102 C90,102 79,88 78,64 L80,44 L90,66 C89,82 96,92 110,92 Z" fill="url(#pn-sthi)" />
+    <path d="M114,102 C134,102 145,88 146,64 L144,44 L134,66 C135,82 128,92 114,92 Z" fill="url(#pn-stlo)" />
+    <rect x="99" y="96" width="26" height="5" rx="2.5" fill="url(#pn-sthi)" />
+    <rect x="101" y="102" width="22" height="4.5" rx="2" fill="url(#pn-stlo)" />
+    <!-- Faceted glowing cosmic sapphire diamond inlaid in central Trishula collar -->
+    <polygon points="112,56 119,69 112,82 105,69" fill="#051925" />
+    <polygon points="112,58 117.5,69 112,80 112,69" fill="#38BDF8" />
+    <polygon points="112,58 106.5,69 112,80 112,69" fill="#BAE6FD" />
+  </g>
 </svg>
