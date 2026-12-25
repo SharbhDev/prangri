@@ -52,12 +52,14 @@ jobs:
           TAG="v${VERSION}"
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             REF_TAG="${GITHUB_REF#refs/tags/}"
-            if [[ "${REF_TAG}" != "${TAG}" ]]; then
+            if [[ "${REF_TAG}" == "${TAG}" || "${REF_TAG}" =~ ^v${VERSION//./\\.}-r[0-9]+$ ]]; then
+              TAG="${REF_TAG}"
+            else
               echo "ERROR: Git tag '${REF_TAG}' does not match VERSION '${VERSION}'."
               exit 1
             fi
           fi
-          if [[ "${VERSION}" == *"-alpha."* ]]; then
+          if [[ "${VERSION}" == *"-alpha."* || "${TAG}" == *"-r"* ]]; then
             PRERELEASE="true"
             CHANNEL="alpha"
           elif [[ "${VERSION}" == *"-beta."* ]]; then
@@ -87,7 +89,7 @@ jobs:
   build-macos:
     needs: plan
     if: inputs.skip_macos != true
-    runs-on: macos-15
+    runs-on: macos-latest
     env:
       CARGO_INCREMENTAL: 0
     steps:
@@ -389,6 +391,7 @@ jobs:
           set -euo pipefail
           OUT="dist/v${{ needs.plan.outputs.version }}"
           export SHARBH_PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export SHARBH_RELEASE_TAG="${{ needs.plan.outputs.tag }}"
           if [[ -n "${SHARBH_RELEASE_SSH_KEY}" ]]; then
             KEY_FILE="$(mktemp)"
             trap 'rm -f "${KEY_FILE:-}"' EXIT
@@ -486,7 +489,7 @@ jobs:
           mkdir -p homebrew-tap/Formula
           if [[ "${PRERELEASE}" == "true" ]]; then
             cp release-bundle/manifests/homebrew/prangri-alpha.rb homebrew-tap/Formula/prangri-alpha.rb
-            if ! [[ -f homebrew-tap/Formula/prangri.rb ]] || ! grep -Eq '^[[:space:]]*version "[0-9]+\.[0-9]+\.[0-9]+"' homebrew-tap/Formula/prangri.rb; then
+            if ! [[ -f homebrew-tap/Formula/prangri.rb ]] || ! grep -Eq '^[[:space:]]*version "([1-9][0-9]*\.[0-9]+\.[0-9]+|0\.[1-9][0-9]*\.[0-9]+)"' homebrew-tap/Formula/prangri.rb; then
               cp release-bundle/manifests/homebrew/prangri.rb homebrew-tap/Formula/prangri.rb
             fi
           else
@@ -531,7 +534,7 @@ jobs:
           mkdir -p scoop-bucket/bucket
           if [[ "${PRERELEASE}" == "true" ]]; then
             cp release-bundle/manifests/scoop/prangri-alpha.json scoop-bucket/bucket/prangri-alpha.json
-            if ! [[ -f scoop-bucket/bucket/prangri.json ]] || ! grep -Eq '"version":[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+"' scoop-bucket/bucket/prangri.json; then
+            if ! [[ -f scoop-bucket/bucket/prangri.json ]] || ! grep -Eq '"version":[[:space:]]*"([1-9][0-9]*\.[0-9]+\.[0-9]+|0\.[1-9][0-9]*\.[0-9]+)"' scoop-bucket/bucket/prangri.json; then
               cp release-bundle/manifests/scoop/prangri.json scoop-bucket/bucket/prangri.json
             fi
           else

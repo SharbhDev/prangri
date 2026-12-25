@@ -534,8 +534,39 @@ fn hash_or_pending(map: &BTreeMap<String, Artifact>, file: &str) -> String {
         .unwrap_or_else(|| PENDING.to_owned())
 }
 
+pub fn resolve_release_tag(version: &str, override_tag: Option<&str>) -> String {
+    if let Some(raw) = override_tag {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty()
+            && trimmed.starts_with('v')
+            && trimmed
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
+        {
+            return trimmed.to_owned();
+        }
+    }
+    format!("v{version}")
+}
+
+pub fn release_tag_for_version(version: &str) -> String {
+    resolve_release_tag(version, env::var("SHARBH_RELEASE_TAG").ok().as_deref())
+}
+
+pub fn channel_for_release(version: &str, tag: &str) -> &'static str {
+    let base = channel_for_version(version);
+    if base != "stable" {
+        base
+    } else if tag.contains("-r") {
+        "alpha"
+    } else {
+        "stable"
+    }
+}
+
 fn dl_url(version: &str, file: &str) -> String {
-    format!("{REPO_URL}/releases/download/v{version}/{file}")
+    let tag = release_tag_for_version(version);
+    format!("{REPO_URL}/releases/download/{tag}/{file}")
 }
 
 pub fn render_homebrew_formula(
@@ -738,7 +769,8 @@ pub fn assemble_dir(version: &str, out_dir: &Path) -> Result<(), String> {
     validate_version(version)?;
     fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
     let artifacts = scan_archives(version, out_dir)?;
-    let channel = channel_for_version(version);
+    let tag = release_tag_for_version(version);
+    let channel = channel_for_release(version, &tag);
     let published_at = env::var("SHARBH_PUBLISHED_AT")
         .ok()
         .filter(|s| !s.trim().is_empty())
@@ -890,6 +922,10 @@ mod tests {
         assert_eq!(channel_for_version("0.1.0-beta.2"), "beta");
         assert_eq!(channel_for_version("0.1.0-rc.1"), "rc");
         assert_eq!(channel_for_version("0.1.0"), "stable");
+        assert_eq!(resolve_release_tag("0.0.1", Some("v0.0.1-r1")), "v0.0.1-r1");
+        assert_eq!(resolve_release_tag("0.0.1", Some("invalid")), "v0.0.1");
+        assert_eq!(channel_for_release("0.0.1", "v0.0.1-r1"), "alpha");
+        assert_eq!(channel_for_release("0.0.1", "v0.0.1"), "stable");
 
         let ver = "0.1.0-alpha.1";
         let dir = env::temp_dir().join(format!("pn-xtask-rel-test-{}", std::process::id()));
