@@ -32,3 +32,8 @@ This directory stores platform-sized social media assets for **Prangri (`pn`)** 
 | LinkedIn | `linkedin-banner-trinity.jpg` | JPEG, `1584×396` (`4:1`) | `N/A (visual asset)` | `Register B (pending Register A export)` | Trinity panoramic personal banner variant. |
 | Open Graph | `og-trinity-1200x630.jpg` | JPEG, `1200×630` (`1.91:1`) | `og_title, og_description` | `Register B (pending Register A export)` | Trinity link preview card with gradient hairlines. |
 | Open Graph | `og-prangri-1200x630.jpg` | JPEG, `1200×630` (`1.91:1`) | `og_title, og_description` | `Register B (pending Register A export)` | Prangri link preview card with sapphire-gold hairlines. |
+| X | `x-header-foundry.jpg` | JPEG, `1500×500` (`3:1`) | `N/A (visual asset)` | `Register A` | Profile header banner with Register A foundry render and dark-mode lockup. |
+| YouTube | `youtube-banner-foundry.jpg` | JPEG, `2560×1440` | `N/A (visual asset)` | `Register A` | Channel art with Register A foundry render and lockup inside the `1546×423` safe band. |
+| LinkedIn | `linkedin-banner-foundry.jpg` | JPEG, `1584×396` (`4:1`) | `N/A (visual asset)` | `Register A` | Personal profile banner with dark-mode lockup on the right half. |
+| Open Graph | `og-foundry-1200x630.jpg` | JPEG, `1200×630` (`1.91:1`) | `og_title, og_description` | `Register A` | Link preview card with Register A foundry render and sapphire hairlines. |
+| Avatar | `avatar-mark-512.png` | PNG, `512×512` (`1:1`) | `bio_x, bio_linkedin_co` | `Register A` | Minimalist geometric mark on `#070A0F` obsidian canvas. |
