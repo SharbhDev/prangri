@@ -7,6 +7,9 @@ use crate::display_list::Rect;
 /// Maximum number of concurrent overlays retained by [`OverlayDispatcher`].
 pub const MAX_OVERLAYS: usize = 32;
 
+/// Maximum UTF-8 byte length permitted for an overlay title.
+pub const MAX_OVERLAY_TITLE_BYTES: usize = 256;
+
 /// Strict stacking order where `SafetyModal` always supersedes lower surfaces.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -35,6 +38,10 @@ pub enum OverlayError {
     StackFull { max: usize },
     /// An overlay with the same `id` is already active.
     DuplicateId(u64),
+    /// Overlay title is empty, untrimmed, oversized, or contains unsafe control/invisible chars.
+    InvalidTitle,
+    /// Overlay bounds have zero width or zero height.
+    InvalidBounds,
 }
 
 impl fmt::Display for OverlayError {
@@ -42,8 +49,35 @@ impl fmt::Display for OverlayError {
         match self {
             Self::StackFull { max } => write!(f, "overlay stack is full (max {max})"),
             Self::DuplicateId(id) => write!(f, "duplicate overlay id {id}"),
+            Self::InvalidTitle => f.write_str("overlay title is empty, oversized, or unsafe"),
+            Self::InvalidBounds => f.write_str("overlay bounds must have non-zero area"),
         }
     }
+}
+
+fn is_unsafe_title_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+fn validate_overlay_title(title: &str) -> Result<(), OverlayError> {
+    if title.is_empty()
+        || title.len() > MAX_OVERLAY_TITLE_BYTES
+        || title.trim() != title
+        || title.chars().any(is_unsafe_title_char)
+    {
+        return Err(OverlayError::InvalidTitle);
+    }
+    Ok(())
 }
 
 impl core::error::Error for OverlayError {}
@@ -71,8 +105,12 @@ impl OverlayDispatcher {
         }
     }
 
-    /// Inserts an overlay entry, rejecting duplicates and capacity overflows.
+    /// Inserts an overlay entry, rejecting invalid titles/bounds, duplicates, and capacity overflows.
     pub fn push(&mut self, entry: OverlayEntry) -> Result<(), OverlayError> {
+        validate_overlay_title(&entry.title)?;
+        if entry.bounds.width == 0 || entry.bounds.height == 0 {
+            return Err(OverlayError::InvalidBounds);
+        }
         if self.entries.len() >= MAX_OVERLAYS {
             return Err(OverlayError::StackFull { max: MAX_OVERLAYS });
         }
@@ -199,5 +237,33 @@ mod tests {
         assert_eq!(stack.dismiss(3).map(|e| e.id), Some(3));
         assert!(!stack.contains_layer(OverlayLayer::SafetyModal));
         assert_eq!(stack.pop_protected().map(|e| e.id), Some(1));
+    }
+
+    #[test]
+    fn push_rejects_unsafe_titles_and_zero_area_bounds() {
+        let mut stack = OverlayDispatcher::new();
+        for bad_title in [
+            String::new(),
+            " leading".to_owned(),
+            "trailing ".to_owned(),
+            "bidi\u{202E}spoof".to_owned(),
+            "zwsp\u{200B}hidden".to_owned(),
+            "tag\u{E0001}hidden".to_owned(),
+            "ctrl\nline".to_owned(),
+            "x".repeat(MAX_OVERLAY_TITLE_BYTES + 1),
+        ] {
+            let mut e = entry(10, OverlayLayer::SafetyModal);
+            e.title = bad_title;
+            assert_eq!(stack.push(e), Err(OverlayError::InvalidTitle));
+        }
+
+        let mut zero_w = entry(11, OverlayLayer::SafetyModal);
+        zero_w.bounds = Rect::new(0, 0, 0, 40);
+        assert_eq!(stack.push(zero_w), Err(OverlayError::InvalidBounds));
+
+        let mut zero_h = entry(12, OverlayLayer::SafetyModal);
+        zero_h.bounds = Rect::new(0, 0, 120, 0);
+        assert_eq!(stack.push(zero_h), Err(OverlayError::InvalidBounds));
+        assert!(stack.is_empty());
     }
 }
