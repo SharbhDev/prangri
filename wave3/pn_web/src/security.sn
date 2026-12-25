@@ -60,7 +60,7 @@ pub fn security_validate_relay(url: [U8; 128], url_len: U32, airgap_local: Bool,
     let i: U32 = 0
     while i < url_len {
         let b = url[i & 127]
-        if b <= 32 || b == 59 || b == 42 || b == 127 {
+        if b <= 32 || b >= 127 || b == 34 || b == 39 || b == 42 || b == 44 || b == 59 || b == 60 || b == 62 || b == 92 {
             return SEC_ERR_RELAY_BLOCKED
         }
         i = i + 1
