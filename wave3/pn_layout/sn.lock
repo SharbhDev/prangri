@@ -24,5 +24,5 @@ imports = ["flex", "heights", "text"]
 [[module]]
 name = "text"
 path = "src/text.sn"
-sha256 = "2e8382acb096e545080cb3451f6090987570125e6a742b904e1a28b14b78eee4"
+sha256 = "7762352688c1d21c479ab4ab8b15fa4bc427800ee690286c52e462c1660bcf4f"
 imports = []

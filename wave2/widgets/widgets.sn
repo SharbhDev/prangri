@@ -77,11 +77,6 @@ fn div_or_zero_u32(a: U32, b: U32) -> U32 ! {} requires b > 0 else 0 {
 }
 
 @no_trap
-fn rem_or_zero_u32(a: U32, b: U32) -> U32 ! {} requires b > 0 else 0 {
-    a % b
-}
-
-@no_trap
 fn rem_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
     a % b
 }
@@ -401,14 +396,24 @@ pub fn tv_tile_cell_rect(viewport_x: I32, viewport_y: I32, viewport_w: U32, view
     let x: I32 = if x_off_u64 > 4294967296 {
         2147483647
     } else {
-        let x_off: I64 = x_off_u64
-        clamp_i64_to_i32(vx + ix + dx + x_off)
+        if x_off_u64 == 4294967296 {
+            clamp_i64_to_i32(vx + ix + dx + 4294967296)
+        } else {
+            let x_off_u32: U32 = x_off_u64 & 4294967295
+            let x_off: I64 = x_off_u32
+            clamp_i64_to_i32(vx + ix + dx + x_off)
+        }
     }
     let y: I32 = if y_off_u64 > 4294967296 {
         2147483647
     } else {
-        let y_off: I64 = y_off_u64
-        clamp_i64_to_i32(vy + iy + dy + y_off)
+        if y_off_u64 == 4294967296 {
+            clamp_i64_to_i32(vy + iy + dy + 4294967296)
+        } else {
+            let y_off_u32: U32 = y_off_u64 & 4294967295
+            let y_off: I64 = y_off_u32
+            clamp_i64_to_i32(vy + iy + dy + y_off)
+        }
     }
     let cs_u64: U64 = col_span
     let rs_u64: U64 = row_span

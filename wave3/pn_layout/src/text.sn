@@ -220,8 +220,13 @@ pub fn utf16_to_byte_offset(l: &Utf8Line256, u16_off: U32) -> OffsetResult ! {} 
 }
 
 @no_trap
+fn is_zero_width_format(cp: U32) -> Bool ! {} {
+    cp >= 768 && cp <= 879 || cp == 1564 || cp >= 8203 && cp <= 8207 || cp >= 8234 && cp <= 8238 || cp == 8288 || cp >= 8294 && cp <= 8297 || cp >= 65024 && cp <= 65039 || cp == 65279 || cp >= 917504 && cp <= 917999
+}
+
+@no_trap
 pub fn display_cell_width(code: U32) -> U32 ! {} {
-    if code < 32 || code >= 127 && code <= 159 || code == 8205 || code >= 768 && code <= 879 {
+    if code < 32 || code >= 127 && code <= 159 || is_zero_width_format(code) {
         return 0
     }
     let is_wide_cjk = code >= 11904 && code <= 40959 || code >= 44032 && code <= 55215
@@ -242,13 +247,12 @@ pub fn classify_line(l: &Utf8Line256) -> U32 ! {} {
             return PATH_MONOSPACE
         }
         let c = st.codepoint
-        let c_comb = c >= 768 && c <= 879
+        let c_zw = is_zero_width_format(c)
         let c_rtl = c >= 1424 && c <= 2303
-        let c_zwj = c == 8205
         let c_cjk = c >= 11904 && c <= 40959 || c >= 44032 && c <= 55215
         let c_compat = c >= 63744 && c <= 64255 || c >= 64285 && c <= 65279
         let c_fw = c >= 65281 && c <= 65376
-        if c_comb || c_rtl || c_zwj || c_cjk || c_compat || c_fw || c >= 126976 {
+        if c_zw || c_rtl || c_cjk || c_compat || c_fw || c >= 126976 {
             return PATH_SHAPED_COMPLEX
         }
         idx += st.byte_len

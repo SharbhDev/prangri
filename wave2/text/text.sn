@@ -33,33 +33,34 @@ pub enum LinePathKind {
 }
 
 @no_trap
+fn is_zero_width_format(cp: U32) -> Bool ! {} {
+    cp >= 768 && cp <= 879 || cp == 1564 || cp >= 8203 && cp <= 8207 || cp >= 8234 && cp <= 8238 || cp == 8288 || cp >= 8294 && cp <= 8297 || cp >= 65024 && cp <= 65039 || cp == 65279 || cp >= 917504 && cp <= 917999
+}
+
+@no_trap
 pub fn text_is_complex_codepoint(cp: U32) -> Bool ! {} {
-    if cp >= 768 && cp <= 879 {
+    if is_zero_width_format(cp) {
         true
     } else {
         if cp >= 1424 && cp <= 2303 {
             true
         } else {
-            if cp == 8205 {
+            if cp >= 11904 && cp <= 40959 {
                 true
             } else {
-                if cp >= 11904 && cp <= 40959 {
+                if cp >= 44032 && cp <= 55215 {
                     true
                 } else {
-                    if cp >= 44032 && cp <= 55215 {
+                    if cp >= 63744 && cp <= 64255 {
                         true
                     } else {
-                        if cp >= 63744 && cp <= 64255 {
+                        if cp >= 64285 && cp <= 65279 {
                             true
                         } else {
-                            if cp >= 64285 && cp <= 65279 {
+                            if cp >= 65281 && cp <= 65376 {
                                 true
                             } else {
-                                if cp >= 65281 && cp <= 65376 {
-                                    true
-                                } else {
-                                    cp >= 126976
-                                }
+                                cp >= 126976
                             }
                         }
                     }
@@ -71,7 +72,7 @@ pub fn text_is_complex_codepoint(cp: U32) -> Bool ! {} {
 
 @no_trap
 pub fn text_display_cell_width(cp: U32) -> U32 ! {} {
-    if cp <= 31 || cp >= 127 && cp <= 159 || cp == 8205 || cp >= 768 && cp <= 879 {
+    if cp <= 31 || cp >= 127 && cp <= 159 || is_zero_width_format(cp) {
         0
     } else {
         if cp >= 11904 && cp <= 40959 || cp >= 44032 && cp <= 55215 || cp >= 63744 && cp <= 64255 || cp >= 65281 && cp <= 65376 || cp >= 126976 {
