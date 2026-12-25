@@ -7,9 +7,9 @@
 * **Date:** 2026-12-22
 * **References:** [Features Index](./README.md) | [YAML Ledger](./ledger.yaml) | [Plan Backlog](../plan/README.md)
 
-This ledger freezes the `33` committed Prangri features (`PN-F-001`–`PN-F-033`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
+This ledger freezes the `36` committed Prangri features (`PN-F-001`–`PN-F-036`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
 
-## 1. Frozen Features (`PN-F-001`–`PN-F-033`)
+## 1. Frozen Features (`PN-F-001`–`PN-F-036`)
 
 | ID | Feature | Owner | Wave | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -46,6 +46,9 @@ This ledger freezes the `33` committed Prangri features (`PN-F-001`–`PN-F-033`
 | `PN-F-031` | Physical `512 MiB` Pi Zero 2 W `G14` validation | `pn-sbc` | `0.1.0` | `planned` |
 | `PN-F-032` | `< 200 LOC` OS CJK IME/`1x`-DPI spike + `pn-ffi` leaf | `pn-ffi` | `0.2.0` | `done` |
 | `PN-F-033` | Lean offline `dump-state` and `replay` CLI (`ADR-0008`) | `pn-shell` | `0.1.0` | `done` |
+| `PN-F-034` | Layer 1 widget primitives, sealed `PaintContext`, `C8` `37..=52`, `DisplayListCellBackend` | `pn-widgets` | `0.2.0` | `planned` |
+| `PN-F-035` | Core controls (`TextField`, `ActionList`, `SplitTabStrip`) & `pn-web` ARIA mirror | `pn-widgets` | `0.2.0` | `planned` |
+| `PN-F-036` | Factorized showcase runner & `VER-SURF-68` component catalog gate | `pn-shell` | `0.2.0` | `planned` |
 
 ## 2. Refused Anti-Features (`PN-AF-001`–`PN-AF-010`)
 

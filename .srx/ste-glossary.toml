@@ -30,6 +30,16 @@ Measured = "Reproducible metric captured on named hardware with an exact command
 CiTier = "Path-scoped CI execution tier (CiTier 1 PR/staging, CiTier 2 nightly)"
 TddReplay = "Stateless merge_base plus test-diff Red-First verification gate"
 SoftwareCompositor = "Deterministic CPU compositor in pn-render for offline frame checks"
+PaintContext = "Shared UTF-8 byte-indexed display list painting context with sealed Band 2"
+HitMap = "Bounded per-frame pointer hit-testing table ordered by band and paint order"
+PointerCapture = "Drag state tracker with 4 px dead-zone and SafetyModal cooldown"
+FocusScope = "Ordered focusable widget ring with landmark cycling"
+EscPrecedence = "Five-step Escape handling chain placing unminimized SafetyModal first"
+ComponentTokens = "Extended G13-audited semantic control colors stored in C8Palette slots 37..=52"
+WidgetSpec = "Rust const catalog entry defining role, band, and six-surface degradation"
+AriaMirrorNode = "Pull-only sanitized accessibility mirror descriptor without agent IPC"
+AriaShadowPatch = "Deterministic DOM ARIA delta emitted for sr-only mirror nodes"
+DisplayListCellBackend = "pn-render backend lowering SrxDisplayList onto pn-sbc DirtyGrid"
 
 [technical_verbs]
 coalesce = "Combine adjacent dirty spans or rapid stream events"

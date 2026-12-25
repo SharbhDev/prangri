@@ -12,8 +12,8 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 9 | **Tasks:** 21 (`12` done, `9` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
-* **Next Ready Task:** none
+* **Epics:** 10 | **Tasks:** 25 (`12` done, `9` in progress, `0` in review, `0` blocked, `4` todo, `0` backlog, `0` cancelled)
+* **Next Ready Task:** `t-pn09-m1-primitives` (Implement M1 widget primitives, sanitizer, tokens, and cell backend)
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -30,6 +30,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | [`e-pn06-web-tv-graduation`](./epics/e-pn06-web-tv-graduation.md) | `in_progress` | `p2` | `v0.3.0` | `0/2` | Web Bundle, TV Soak, and Sharbh gpui Beat-Gates |
 | [`e-pn07-standalone-ga`](./epics/e-pn07-standalone-ga.md) | `in_progress` | `p2` | `v1.0.0` | `0/2` | Standalone Shulni and Prangri Ecosystem and 1.0 ABI Freeze |
 | [`e-pn08-hardening`](./epics/e-pn08-hardening.md) | `done` | `p1` | `v0.1.0` | `3/3` | Agentic UI Hardening, Dossier Batch 1, and ADR-0008 |
+| [`e-pn09-component-architecture`](./epics/e-pn09-component-architecture.md) | `todo` | `p1` | `v0.2.0` | `0/4` | Three-Layer Component Architecture and Single Visual Authority |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
@@ -54,6 +55,10 @@ flowchart TD
     n_t_pn08_adr0008["[DONE] t-pn08-adr0008"]
     n_t_pn08_batch1["[DONE] t-pn08-batch1"]
     n_t_pn08_phase0["[DONE] t-pn08-phase0"]
+    n_t_pn09_m1_primitives["[TODO] t-pn09-m1-primitives"]
+    n_t_pn09_m2_core_controls["[TODO] t-pn09-m2-core-controls"]
+    n_t_pn09_m3_migration["[TODO] t-pn09-m3-migration"]
+    n_t_pn09_m4_verification["[TODO] t-pn09-m4-verification"]
     n_t_pn06_tv_soak_and_gpui_beat["[WIP] t-pn06-tv-soak-and-gpui-beat"]
     n_t_pn06_web_bundle_failover["[WIP] t-pn06-web-bundle-failover"]
     n_t_pn07_standalone_docs_gtm["[WIP] t-pn07-standalone-docs-gtm"]
@@ -74,6 +79,10 @@ flowchart TD
     n_t_pn05_migrate_layout_core --> n_t_pn05_migrate_widgets
     n_t_pn08_batch1 --> n_t_pn08_adr0008
     n_t_pn08_phase0 --> n_t_pn08_batch1
+    n_t_pn08_adr0008 --> n_t_pn09_m1_primitives
+    n_t_pn09_m1_primitives --> n_t_pn09_m2_core_controls
+    n_t_pn09_m2_core_controls --> n_t_pn09_m3_migration
+    n_t_pn09_m3_migration --> n_t_pn09_m4_verification
     n_t_pn05_migrate_widgets --> n_t_pn06_tv_soak_and_gpui_beat
     n_t_pn06_web_bundle_failover --> n_t_pn06_tv_soak_and_gpui_beat
     n_t_pn03_sn_prereq_3 --> n_t_pn06_web_bundle_failover
@@ -105,6 +114,10 @@ flowchart TD
 | [`t-pn08-adr0008`](./tasks/t-pn08-adr0008.md) | `done` | `p1` | `e-pn08-hardening` | `v0.1.0` | - | t-pn08-batch1 | Wire SRX_CORE_BACKEND, accept ADR-0008, and implement SBC_SLAB parity and offline CLI |
 | [`t-pn08-batch1`](./tasks/t-pn08-batch1.md) | `done` | `p1` | `e-pn08-hardening` | `v0.1.0` | - | t-pn08-phase0 | Add gpui-kit and libghostty Foundation dossiers (Batch 1) |
 | [`t-pn08-phase0`](./tasks/t-pn08-phase0.md) | `done` | `p1` | `e-pn08-hardening` | `v0.1.0` | - | - | Phase 0 SafetyModal, scrubber, WGSL atlas, gate, and doc fixes |
+| [`t-pn09-m1-primitives`](./tasks/t-pn09-m1-primitives.md) | `todo` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn08-adr0008 | Implement M1 widget primitives, sanitizer, tokens, and cell backend |
+| [`t-pn09-m2-core-controls`](./tasks/t-pn09-m2-core-controls.md) | `todo` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m1-primitives | Implement M2 core controls and pn-web ARIA shadow mirror |
+| [`t-pn09-m3-migration`](./tasks/t-pn09-m3-migration.md) | `todo` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m2-core-controls | Migrate existing widgets to PaintContext and seal Band 2 |
+| [`t-pn09-m4-verification`](./tasks/t-pn09-m4-verification.md) | `todo` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m3-migration | Add M4 showcase runner and VER-SURF-68 gate |
 | [`t-pn06-tv-soak-and-gpui-beat`](./tasks/t-pn06-tv-soak-and-gpui-beat.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn05-migrate-widgets, t-pn06-web-bundle-failover | Complete 72 h TV soak and W1-W5 gpui graduation benchmarks |
 | [`t-pn06-web-bundle-failover`](./tasks/t-pn06-web-bundle-failover.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn03-sn-prereq-3 | Measure browser <= 2.0 MiB Web bundle and GPUDevice.lost failover |
 | [`t-pn07-standalone-docs-gtm`](./tasks/t-pn07-standalone-docs-gtm.md) | `in_progress` | `p2` | `e-pn07-standalone-ga` | `v0.4.0` | - | t-pn02-kms-g13-soak, t-pn06-tv-soak-and-gpui-beat | Publish standalone Rust/Shulni quickstart and Phase 3 GTM kit |

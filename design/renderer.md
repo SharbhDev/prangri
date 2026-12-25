@@ -196,6 +196,9 @@ flowchart LR
 
 ### 3. Single-Bundle `srx-web` (`v0.3.0`, Zero `wgpu`/`naga`)
 
+> [!NOTE]
+> **Amendment ([ADR-0010](../adr/0010-component-architecture.md)):** On `pn-web`, [component-architecture.md](./component-architecture.md) supersedes live interactive DOM chrome (`leptos`) with single-authority `SrxDisplayList` painting, a non-visual `sr-only` ARIA shadow mirror, and a hidden IME `<textarea>` under `style-src 'self'`.
+
 `srx-web` renders only the instanced `GlyphGrid` on WebGPU (static vertex+fragment WGSL shader; zero compute shaders, zero `naga` translation).
 
 * **Direct `web-sys` WebGPU shim:** Drive `navigator.gpu` via an isolated internal module (~400–800 LOC covering async `requestAdapter`/`requestDevice`, `device.lost`, `ResizeObserver`, shelf-packed atlas `writeTexture`, dynamic buffers, and Safari/Firefox quirks). Own the standalone WGSL shader inside `srx-web` (share with `srx-gui-render` only if Phase B2 triggers). Isolate `--cfg=web_sys_unstable_apis` in `benches/gui/web/.cargo/config.toml` (`RUSTFLAGS`) with pinned `web-sys = "0.3"` minor upgrades.
