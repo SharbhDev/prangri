@@ -45,6 +45,18 @@ impl KeyChord {
             meta: false,
         }
     }
+
+    /// Creates an `Alt`-modified key chord.
+    #[must_use]
+    pub const fn alt(key: KeyEvent) -> Self {
+        Self {
+            key,
+            ctrl: false,
+            alt: true,
+            shift: false,
+            meta: false,
+        }
+    }
 }
 
 /// Logical UI actions triggered by key chords.
@@ -56,6 +68,7 @@ pub enum KeyAction {
     MorphWorkspace,
     OpenCommandPalette,
     DismissOverlay,
+    MinimizeSafetyModal,
     ConfirmSafetyModal,
 }
 
@@ -109,9 +122,19 @@ impl KeybindingResolver {
             KeyAction::DismissOverlay,
         );
         r.bind(
+            KeyContext::Global,
+            KeyChord::alt(KeyEvent::Char('a')),
+            KeyAction::MinimizeSafetyModal,
+        );
+        r.bind(
             KeyContext::SafetyModal,
             KeyChord::plain(KeyEvent::Enter),
             KeyAction::ConfirmSafetyModal,
+        );
+        r.bind(
+            KeyContext::SafetyModal,
+            KeyChord::alt(KeyEvent::Char('a')),
+            KeyAction::MinimizeSafetyModal,
         );
         r.bind(
             KeyContext::SafetyModal,

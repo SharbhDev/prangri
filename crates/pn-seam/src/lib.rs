@@ -9,7 +9,7 @@ pub mod posture;
 
 pub use arena::{AtlasSlab, AtlasStats, FrameArena, ObserverHandle, PaneEpochArena};
 pub use host::{RenderGuard, SeamHost, StepReport};
-pub use intent::{IntentQueue, MAX_INTENT_QUEUE, SeamError, UiIntent};
+pub use intent::{DrainError, IntentQueue, MAX_INTENT_QUEUE, SeamError, UiIntent};
 pub use posture::{
     AIRGAP_BADGE_LOCAL, AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, DtnSpoolHudView,
     DtnTransportMode, PROXIMITY_BADGE_ACTIVE, PROXIMITY_CONTROLLER_POWER_DISCLOSURE,

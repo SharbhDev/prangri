@@ -210,7 +210,9 @@ fn pn_core_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
         r_ov.active_focus_owner(),
         sn_core::overlay_active_focus_owner(&s_ov).ok()
     );
-    let _ = r_ov.dismiss(30);
+    // Phase 0 guards OverlayDispatcher::dismiss against SafetyModal; Stage 3 ADR-0008 guards sn_core::overlay_dismiss.
+    assert_eq!(r_ov.dismiss(30), None);
+    let _ = r_ov.resolve_safety_modal(30, pn_core::SafetyDecision::Allow);
     assert!(sn_core::overlay_dismiss(&mut s_ov, 30).is_ok());
     assert_eq!(
         r_ov.active_focus_owner(),

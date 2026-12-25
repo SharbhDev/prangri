@@ -1,16 +1,16 @@
-# P-01: Clean-Room MIT and Permissive Dependency Boundary
+# P-01: Clean-Room Apache-2.0 and Permissive Dependency Boundary
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 1 — Hard Boundary
-* **Scope:** `MIT` core, closed SPDX allowlist, zero embedded commercial fees, and zero copyleft links.
+* **Scope:** `Apache-2.0` core, closed SPDX allowlist, zero embedded commercial fees, and zero copyleft links.
 * **References:** [Principles Index](./README.md) | [Slint Dossier](../dossiers/slint/README.md) | [Qt/QML Dossier](../dossiers/qt-qml/README.md) | [Sharbh P-01](https://github.com/SharbhDev/sharbh/blob/main/principles/cleanroom.md)
 
 ## 1. Normative Rule
 
-All first-party Prangri code ships under the `MIT` license (`LICENSE`). Runtime workspace crates link strictly zero external crates where pure Rust suffices, and only closed-allowlist permissive dependencies otherwise.
+All first-party Prangri code ships under the `Apache-2.0` license (`LICENSE`). Runtime workspace crates link strictly zero external crates where pure Rust suffices, and only closed-allowlist permissive dependencies otherwise.
 
 * **Allowed SPDX licenses:** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`.
 * **Forbidden licenses:** `GPL`, `AGPL`, `LGPL`, `MPL-2.0`, `EPL`, `BSD-4-Clause`, `OFL-1.1` bundled fonts, `BSL-1.1`, `FSL`, `SUL-1.0`, and mandatory embedded commercial fees.

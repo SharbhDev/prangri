@@ -99,15 +99,27 @@ impl SafetyCapsuleCard {
         &self.summary
     }
 
-    /// Emits shadow (when permitted by theme), sealed border, fill, header, and optional `Esc` hint.
+    /// Emits shadow (when permitted by theme), sealed border, fill, header, summary, and optional `Esc` hint.
     pub fn paint(
         &self,
         bounds: Rect,
         theme: SbcThemeId,
         list: &mut SrxDisplayList,
     ) -> Result<(), DisplayListError> {
+        let _ = self.paint_with_offset(bounds, theme, 0, list)?;
+        Ok(())
+    }
+
+    /// Paints the capsule starting glyph offsets at `glyph_offset` and returns concatenated glyph text.
+    pub fn paint_with_offset(
+        &self,
+        bounds: Rect,
+        theme: SbcThemeId,
+        glyph_offset: u32,
+        list: &mut SrxDisplayList,
+    ) -> Result<String, DisplayListError> {
         if self.minimized {
-            return Ok(());
+            return Ok(String::new());
         }
         let palette = build_theme_palette(theme);
         let badge = self.badge();
@@ -149,17 +161,22 @@ impl SafetyCapsuleCard {
             },
         )?;
 
+        let mut glyph_text = String::new();
+        let mut cursor = glyph_offset;
+        let mut row_idx = 0i32;
+
         let header = format!("{} {}", risk_tier_tag(self.risk_tier), self.title);
         let cols = (inner.width / (GLYPH_WIDTH as u32))
             .max(1)
             .min(u16::MAX as u32) as u16;
-        let char_len = header.chars().count().min(u32::MAX as usize) as u32;
+        let header_len = header.chars().count().min(u32::MAX as usize) as u32;
+        glyph_text.push_str(&header);
         list.push(
             RenderBand::Overlay,
             DisplayOp::GlyphSlab {
                 rect: Rect::new(
                     inner.x.saturating_add(4),
-                    inner.y.saturating_add(4),
+                    inner.y.saturating_add(4 + row_idx * GLYPH_HEIGHT as i32),
                     inner.width.saturating_sub(8),
                     GLYPH_HEIGHT as u32,
                 ),
@@ -169,21 +186,22 @@ impl SafetyCapsuleCard {
                 cell_h: GLYPH_HEIGHT as u16,
                 fg_argb: fg,
                 bg_argb: bg,
-                glyph_offset: 0,
-                glyph_len: char_len,
+                glyph_offset: cursor,
+                glyph_len: header_len,
             },
         )?;
-        if self.esc_hint_visible {
-            let hint_len = APPROVAL_ESC_MICRO_HINT
-                .chars()
-                .count()
-                .min(u32::MAX as usize) as u32;
+        cursor = cursor.saturating_add(header_len);
+        row_idx += 1;
+
+        if !self.summary.is_empty() {
+            let summary_len = self.summary.chars().count().min(u32::MAX as usize) as u32;
+            glyph_text.push_str(&self.summary);
             list.push(
                 RenderBand::Overlay,
                 DisplayOp::GlyphSlab {
                     rect: Rect::new(
                         inner.x.saturating_add(4),
-                        inner.y.saturating_add(4 + GLYPH_HEIGHT as i32),
+                        inner.y.saturating_add(4 + row_idx * GLYPH_HEIGHT as i32),
                         inner.width.saturating_sub(8),
                         GLYPH_HEIGHT as u32,
                     ),
@@ -193,12 +211,41 @@ impl SafetyCapsuleCard {
                     cell_h: GLYPH_HEIGHT as u16,
                     fg_argb: fg,
                     bg_argb: bg,
-                    glyph_offset: char_len,
+                    glyph_offset: cursor,
+                    glyph_len: summary_len,
+                },
+            )?;
+            cursor = cursor.saturating_add(summary_len);
+            row_idx += 1;
+        }
+
+        if self.esc_hint_visible {
+            let hint_len = APPROVAL_ESC_MICRO_HINT
+                .chars()
+                .count()
+                .min(u32::MAX as usize) as u32;
+            glyph_text.push_str(APPROVAL_ESC_MICRO_HINT);
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::GlyphSlab {
+                    rect: Rect::new(
+                        inner.x.saturating_add(4),
+                        inner.y.saturating_add(4 + row_idx * GLYPH_HEIGHT as i32),
+                        inner.width.saturating_sub(8),
+                        GLYPH_HEIGHT as u32,
+                    ),
+                    cols,
+                    rows: 1,
+                    cell_w: GLYPH_WIDTH as u16,
+                    cell_h: GLYPH_HEIGHT as u16,
+                    fg_argb: fg,
+                    bg_argb: bg,
+                    glyph_offset: cursor,
                     glyph_len: hint_len,
                 },
             )?;
         }
-        Ok(())
+        Ok(glyph_text)
     }
 }
 
@@ -387,5 +434,48 @@ impl A11yNodeSpec for TileWallboardWidget {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safety_capsule_paints_summary_hint_and_gates_shadows() {
+        let mut card = SafetyCapsuleCard::new(
+            42,
+            "Quarantine",
+            "Bundle hazards stripped",
+            RiskTier::High,
+            true,
+        );
+        let _ = card.handle_escape_blocked();
+
+        for theme in [
+            SbcThemeId::ShunyaDark,
+            SbcThemeId::HcDark,
+            SbcThemeId::HcLight,
+        ] {
+            let mut list = SrxDisplayList::new();
+            let text = card
+                .paint_with_offset(Rect::new(0, 0, 480, 120), theme, 4, &mut list)
+                .unwrap_or_else(|e| panic!("paint failed: {e}"));
+            assert!(text.contains("[HIGH] Quarantine"));
+            assert!(text.contains("Bundle hazards stripped"));
+            assert!(text.contains(APPROVAL_ESC_MICRO_HINT));
+            assert!(
+                !list
+                    .ops()
+                    .iter()
+                    .any(|t| matches!(t.op, DisplayOp::ShadowRect { .. }))
+            );
+            let slabs = list
+                .ops()
+                .iter()
+                .filter(|t| matches!(t.op, DisplayOp::GlyphSlab { .. }))
+                .count();
+            assert_eq!(slabs, 3);
+        }
     }
 }

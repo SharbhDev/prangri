@@ -25,6 +25,8 @@ pub use security::{
     validate_pairing_ticket, validate_relay_dial, worker_csp,
 };
 pub use wgsl::{
-    GLYPH_GRID_WGSL, GLYPH_INSTANCE_BYTES, GlyphInstance, MAX_WGSL_BYTES, encode_instance_bytes,
-    pack_glyph_instances, validate_wgsl_static_contract,
+    ASCII_GLYPH_ROM_BYTES, FONT_ATLAS_COLS, FONT_ATLAS_HEIGHT_PX, FONT_ATLAS_ROWS,
+    FONT_ATLAS_WIDTH_PX, GLYPH_GRID_WGSL, GLYPH_INSTANCE_BYTES, GlyphInstance, MAX_WGSL_BYTES,
+    build_ascii_rom_1bit, encode_instance_bytes, pack_glyph_instances, unpack_ascii_atlas_r8unorm,
+    validate_wgsl_static_contract,
 };

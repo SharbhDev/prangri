@@ -506,7 +506,7 @@ fn emit_workbench_rgba(
 
     wb.set_pane_text(
         PaneId::Rail,
-        "CRATES\npg-core\npg-diff\npg-layout\npg-platform\npg-render\npg-sbc\npg-seam\npg-shell\npg-web\npg-widgets",
+        "CRATES\npn-core\npn-diff\npn-layout\npn-platform\npn-render\npn-sbc\npn-seam\npn-shell\npn-web\npn-widgets",
     );
     wb.set_pane_text(
         PaneId::Editor,

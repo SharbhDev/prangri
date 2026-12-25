@@ -379,13 +379,32 @@ fn escape_json_str(s: &str) -> String {
         match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
+            '\x08' => out.push_str("\\b"),
+            '\x0C' => out.push_str("\\f"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let code = c as u32;
+                let _ = core::fmt::Write::write_fmt(&mut out, format_args!("\\u{code:04x}"));
+            }
             c => out.push(c),
         }
     }
     out
+}
+
+#[cfg(test)]
+mod json_escape_tests {
+    use super::escape_json_str;
+
+    #[test]
+    fn escapes_rfc8259_c0_control_characters() {
+        assert_eq!(
+            escape_json_str("a\x00b\x08c\x0cd\x1be\nf\rg\th\"\\"),
+            r#"a\u0000b\bc\fd\u001be\nf\rg\th\"\\"#
+        );
+    }
 }
 
 struct JsonParser<'a> {

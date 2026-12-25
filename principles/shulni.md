@@ -39,7 +39,7 @@ Prangri evolves its pure logic (scene IR, layout, reactive signals, widgets, Saf
 ## 5. Trade-Offs and Conflict Precedence
 
 * **Accepted cost:** Versioned flat-slab ABI design and cross-language stack traces add upfront engineering work relative to pure Rust.
-* **Conflict precedence:** Under `M-01`, `P-06` holds Rank 3. `P-01` (MIT/SPDX), `P-02` (`pn-ffi` isolation), and `P-04` (parity proof) gate every `.sn` migration step.
+* **Conflict precedence:** Under `M-01`, `P-06` holds Rank 3. `P-01` (Apache-2.0/SPDX), `P-02` (`pn-ffi` isolation), and `P-04` (parity proof) gate every `.sn` migration step.
 
 ## 6. Cross-References
 

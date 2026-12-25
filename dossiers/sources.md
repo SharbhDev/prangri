@@ -19,7 +19,7 @@ This ledger tracks upstream URLs, license classifications, and verification date
 | `slint` | https://github.com/slint-ui/slint | GPLv3 / Royalty-free / Commercial (embedded) |
 | `qt-qml` | https://github.com/qt/qtbase | GPL / LGPL / Commercial |
 | `makepad` | https://github.com/makepad/makepad | `MIT OR Apache-2.0` (bundled `OFL-1.1` fonts) |
-| `gpui` | https://github.com/zed-industries/zed (`crates/gpui` & standalone `gpui`) | `Apache-2.0` (`cbindgen` build dep) |
+| `gpui` | https://github.com/zed-industries/zed (`crates/gpui`) | `Apache-2.0` (`cbindgen` build dep) |
 | `xilem-masonry` | https://github.com/linebender/xilem | `Apache-2.0` |
 | `iced` | https://github.com/iced-rs/iced | `MIT` |
 | `floem` | https://github.com/lapce/floem | `MIT` |
@@ -36,8 +36,8 @@ This ledger tracks upstream URLs, license classifications, and verification date
 | :--- | :--- | :--- |
 | **Lynx (`ByteDance`)** | https://github.com/lynx-family/lynx | `Apache-2.0` dual-thread UI/logic runtime with Rust components; validates thread isolation, JS engine adds bloat. |
 | **DVUI** | https://github.com/david-vanderson/dvui | `MIT` Zig immediate/retained hybrid GUI; useful low-footprint comparison. |
-| **Vizia** | https://github.com/vizia/vizia | `MIT` Rust CSS-like GUI (`morphorm`); OpenGL legacy limits GPU portability. |
+| **Vizia** | https://github.com/vizia/vizia | `MIT` Rust CSS-like GUI (`morphorm`, Skia / `skia-safe` renderer). |
 | **Ribir** | https://github.com/RibirX/Ribir | `MIT` Rust reactive macro UI; heavy compile overhead. |
 | **KAS** | https://github.com/kas-gui/kas | `Apache-2.0` Rust widget toolkit; small contributor base. |
-| **Freya** | https://github.com/marc2332/freya | `MIT` Dioxus + Skia desktop GUI; pulls C++ Skia binary weight. |
+| **Freya** | https://github.com/freya-rs/freya | `MIT` Dioxus + Skia desktop GUI; pulls C++ Skia binary weight. |
 | **Ratatui** | https://github.com/ratatui/ratatui | `MIT` terminal UI used by Sharbh `srx-tui` (separate from Prangri graphical surfaces). |

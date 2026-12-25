@@ -21,6 +21,28 @@ pub enum OverlayLayer {
     SafetyModal = 4,
 }
 
+/// Visibility state of an active overlay entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OverlayState {
+    Active,
+    Minimized,
+}
+
+/// Explicit operator decision required to resolve a [`OverlayLayer::SafetyModal`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SafetyDecision {
+    Allow,
+    Deny,
+}
+
+/// Rendering metadata attached to a sealed [`OverlayLayer::SafetyModal`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SafetyModalMeta {
+    pub summary: String,
+    pub risk_tier_code: u8,
+    pub cvd_safe: bool,
+}
+
 /// Single overlay descriptor tracked by [`OverlayDispatcher`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OverlayEntry {
@@ -86,6 +108,8 @@ impl core::error::Error for OverlayError {}
 struct StoredOverlay {
     order: u64,
     entry: OverlayEntry,
+    state: OverlayState,
+    safety_meta: Option<SafetyModalMeta>,
 }
 
 /// Layered LIFO overlay stack enforcing focus ownership and `INV-GUI-08` occlusion.
@@ -107,6 +131,23 @@ impl OverlayDispatcher {
 
     /// Inserts an overlay entry, rejecting invalid titles/bounds, duplicates, and capacity overflows.
     pub fn push(&mut self, entry: OverlayEntry) -> Result<(), OverlayError> {
+        self.push_internal(entry, None)
+    }
+
+    /// Inserts a sealed [`OverlayLayer::SafetyModal`] with summary and risk metadata.
+    pub fn push_safety_modal(
+        &mut self,
+        entry: OverlayEntry,
+        meta: SafetyModalMeta,
+    ) -> Result<(), OverlayError> {
+        self.push_internal(entry, Some(meta))
+    }
+
+    fn push_internal(
+        &mut self,
+        entry: OverlayEntry,
+        safety_meta: Option<SafetyModalMeta>,
+    ) -> Result<(), OverlayError> {
         validate_overlay_title(&entry.title)?;
         if entry.bounds.width == 0 || entry.bounds.height == 0 {
             return Err(OverlayError::InvalidBounds);
@@ -119,36 +160,146 @@ impl OverlayDispatcher {
         }
         let order = self.next_order;
         self.next_order = self.next_order.saturating_add(1);
-        self.entries.push(StoredOverlay { order, entry });
+        self.entries.push(StoredOverlay {
+            order,
+            entry,
+            state: OverlayState::Active,
+            safety_meta,
+        });
         Ok(())
     }
 
-    /// Removes and returns the most recently pushed overlay.
+    /// Removes and returns the most recently pushed non-`SafetyModal` overlay.
+    ///
+    /// Fails closed (returns `None`) if the most recently pushed overlay is a `SafetyModal`.
     pub fn pop(&mut self) -> Option<OverlayEntry> {
+        if self
+            .entries
+            .last()
+            .is_some_and(|s| s.entry.layer == OverlayLayer::SafetyModal)
+        {
+            return None;
+        }
         self.entries.pop().map(|s| s.entry)
     }
 
-    /// Removes and returns the overlay matching `id`, if active.
+    /// Removes and returns the non-`SafetyModal` overlay matching `id`, if present.
+    ///
+    /// Fails closed (returns `None`) for [`OverlayLayer::SafetyModal`]. Use
+    /// [`Self::resolve_safety_modal`] for explicit `Allow` or `Deny` resolution.
     pub fn dismiss(&mut self, id: u64) -> Option<OverlayEntry> {
         let pos = self.entries.iter().position(|s| s.entry.id == id)?;
+        if self.entries[pos].entry.layer == OverlayLayer::SafetyModal {
+            return None;
+        }
         Some(self.entries.remove(pos).entry)
     }
 
-    /// Reports whether any active overlay occupies `layer`.
+    /// Resolves and removes a [`OverlayLayer::SafetyModal`] (active or minimized).
+    pub fn resolve_safety_modal(
+        &mut self,
+        id: u64,
+        decision: SafetyDecision,
+    ) -> Option<(OverlayEntry, SafetyDecision)> {
+        let pos = self
+            .entries
+            .iter()
+            .position(|s| s.entry.id == id && s.entry.layer == OverlayLayer::SafetyModal)?;
+        Some((self.entries.remove(pos).entry, decision))
+    }
+
+    /// Returns the visibility state of overlay `id`, if present.
+    #[must_use]
+    pub fn overlay_state(&self, id: u64) -> Option<OverlayState> {
+        self.entries
+            .iter()
+            .find(|s| s.entry.id == id)
+            .map(|s| s.state)
+    }
+
+    /// Returns attached [`SafetyModalMeta`] for overlay `id`, if present.
+    #[must_use]
+    pub fn safety_meta(&self, id: u64) -> Option<&SafetyModalMeta> {
+        self.entries
+            .iter()
+            .find(|s| s.entry.id == id)
+            .and_then(|s| s.safety_meta.as_ref())
+    }
+
+    /// Sets minimized state for a [`OverlayLayer::SafetyModal`] without removing it.
+    pub fn set_minimized(&mut self, id: u64, minimized: bool) -> bool {
+        if let Some(slot) = self
+            .entries
+            .iter_mut()
+            .find(|s| s.entry.id == id && s.entry.layer == OverlayLayer::SafetyModal)
+        {
+            slot.state = if minimized {
+                OverlayState::Minimized
+            } else {
+                OverlayState::Active
+            };
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Minimizes the top active `SafetyModal`, or restores the latest minimized `SafetyModal`.
+    pub fn toggle_minimize_top_safety_modal(&mut self) -> Option<(u64, OverlayState)> {
+        if let Some((idx, _)) = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| {
+                s.entry.layer == OverlayLayer::SafetyModal && s.state == OverlayState::Active
+            })
+            .max_by_key(|(_, s)| s.order)
+        {
+            self.entries[idx].state = OverlayState::Minimized;
+            return Some((self.entries[idx].entry.id, OverlayState::Minimized));
+        }
+        let id = self.restore_minimized_safety_modal()?;
+        Some((id, OverlayState::Active))
+    }
+
+    /// Restores the most recently pushed minimized [`OverlayLayer::SafetyModal`] to `Active`.
+    pub fn restore_minimized_safety_modal(&mut self) -> Option<u64> {
+        let (idx, _) = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| {
+                s.entry.layer == OverlayLayer::SafetyModal && s.state == OverlayState::Minimized
+            })
+            .max_by_key(|(_, s)| s.order)?;
+        self.entries[idx].state = OverlayState::Active;
+        Some(self.entries[idx].entry.id)
+    }
+
+    /// Reports whether any [`OverlayLayer::SafetyModal`] is currently minimized.
+    #[must_use]
+    pub fn has_minimized_safety_modal(&self) -> bool {
+        self.entries.iter().any(|s| {
+            s.entry.layer == OverlayLayer::SafetyModal && s.state == OverlayState::Minimized
+        })
+    }
+
+    /// Reports whether any overlay (active or minimized) occupies `layer`.
     #[must_use]
     pub fn contains_layer(&self, layer: OverlayLayer) -> bool {
         self.entries.iter().any(|s| s.entry.layer == layer)
     }
 
-    /// Pops the highest-priority overlay unless it is a sealed [`OverlayLayer::SafetyModal`].
+    /// Pops the highest-priority active overlay unless it is a sealed [`OverlayLayer::SafetyModal`].
     ///
     /// Strictly blocks `Esc` dismissal of pending approvals (`VER-SURF-27`).
-    /// Use [`Self::dismiss`] for explicit `Alt+A` minimize or Allow/Deny decisions.
+    /// Use [`Self::set_minimized`] for `Alt+A` minimize or [`Self::resolve_safety_modal`] for Allow/Deny.
     pub fn pop_protected(&mut self) -> Option<OverlayEntry> {
         let (idx, entry) = self
             .entries
             .iter()
             .enumerate()
+            .filter(|(_, s)| s.state == OverlayState::Active)
             .max_by_key(|(_, s)| (s.entry.layer, s.order))?;
         if entry.entry.layer == OverlayLayer::SafetyModal {
             return None;
@@ -156,13 +307,13 @@ impl OverlayDispatcher {
         Some(self.entries.remove(idx).entry)
     }
 
-    /// Returns the number of active overlays.
+    /// Returns the number of tracked overlays (active and minimized).
     #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
-    /// Reports whether zero overlays are active.
+    /// Reports whether zero overlays are tracked.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
@@ -173,21 +324,24 @@ impl OverlayDispatcher {
     pub fn top(&self) -> Option<&OverlayEntry> {
         self.entries
             .iter()
+            .filter(|s| s.state == OverlayState::Active)
             .max_by_key(|s| (s.entry.layer, s.order))
             .map(|s| &s.entry)
     }
 
-    /// Returns the ID of the highest-layer overlay that traps focus.
+    /// Returns the ID of the highest-layer active overlay that traps focus.
     #[must_use]
     pub fn active_focus_owner(&self) -> Option<u64> {
         self.entries
             .iter()
-            .filter(|s| s.entry.traps_focus)
+            .filter(|s| s.state == OverlayState::Active && s.entry.traps_focus)
             .max_by_key(|s| (s.entry.layer, s.order))
             .map(|s| s.entry.id)
     }
 
     /// Reports whether an out-of-process `EmbeddedWebView` must be occluded (`INV-GUI-08`).
+    ///
+    /// Remains `true` while a `SafetyModal` is minimized so approvals cannot be bypassed.
     #[must_use]
     pub fn is_webview_occluded(&self) -> bool {
         self.entries
@@ -195,10 +349,14 @@ impl OverlayDispatcher {
             .any(|s| s.entry.layer > OverlayLayer::EmbeddedWebView)
     }
 
-    /// Returns overlays sorted ascending by `(layer, insertion_order)` so top layers paint last.
+    /// Returns active overlays sorted ascending by `(layer, insertion_order)` so top layers paint last.
     #[must_use]
     pub fn render_order(&self) -> Vec<&OverlayEntry> {
-        let mut refs: Vec<&StoredOverlay> = self.entries.iter().collect();
+        let mut refs: Vec<&StoredOverlay> = self
+            .entries
+            .iter()
+            .filter(|s| s.state == OverlayState::Active)
+            .collect();
         refs.sort_by_key(|s| (s.entry.layer, s.order));
         refs.into_iter().map(|s| &s.entry).collect()
     }
@@ -219,7 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn pop_protected_blocks_safety_modal_and_dismiss_allows_explicit_minimize() {
+    fn pop_dismiss_and_pop_protected_guard_safety_modal_without_priority_inversion() {
         let mut stack = OverlayDispatcher::new();
         assert!(stack.push(entry(1, OverlayLayer::ContextMenu)).is_ok());
         assert!(stack.push(entry(2, OverlayLayer::CommandPalette)).is_ok());
@@ -231,12 +389,43 @@ mod tests {
         assert!(stack.push(entry(3, OverlayLayer::SafetyModal)).is_ok());
         assert!(stack.contains_layer(OverlayLayer::SafetyModal));
         assert_eq!(stack.pop_protected(), None);
+        assert_eq!(stack.pop(), None);
+        assert_eq!(stack.dismiss(3), None);
         assert_eq!(stack.len(), 2);
 
-        // Explicit dismiss removes the SafetyModal on Alt+A minimize or decision.
-        assert_eq!(stack.dismiss(3).map(|e| e.id), Some(3));
+        // Lower-layer overlay pushed after SafetyModal cannot invert priority on Escape.
+        assert!(stack.push(entry(4, OverlayLayer::Tooltip)).is_ok());
+        assert_eq!(stack.top().map(|e| e.id), Some(3));
+        assert_eq!(stack.pop_protected(), None);
+        assert_eq!(stack.len(), 3);
+
+        // Minimize yields focus/paint while keeping SafetyModal occlusion active.
+        assert_eq!(
+            stack.toggle_minimize_top_safety_modal(),
+            Some((3, OverlayState::Minimized))
+        );
+        assert!(stack.has_minimized_safety_modal());
+        assert!(stack.contains_layer(OverlayLayer::SafetyModal));
+        assert!(stack.is_webview_occluded());
+        assert_eq!(stack.top().map(|e| e.id), Some(1));
+
+        // Restore brings SafetyModal back to top focus.
+        assert_eq!(
+            stack.toggle_minimize_top_safety_modal(),
+            Some((3, OverlayState::Active))
+        );
+        assert_eq!(stack.top().map(|e| e.id), Some(3));
+
+        // Only resolve_safety_modal removes SafetyModal.
+        assert_eq!(
+            stack
+                .resolve_safety_modal(3, SafetyDecision::Allow)
+                .map(|(e, d)| (e.id, d)),
+            Some((3, SafetyDecision::Allow))
+        );
         assert!(!stack.contains_layer(OverlayLayer::SafetyModal));
         assert_eq!(stack.pop_protected().map(|e| e.id), Some(1));
+        assert_eq!(stack.pop_protected().map(|e| e.id), Some(4));
     }
 
     #[test]

@@ -24,7 +24,7 @@ use pn_sbc::{
     TARGET_SBC_PROBE_RSS_BYTES, WorkspaceKind, audit_all_quantized_themes, evaluate_g14_budget,
     run_sbc_workloads,
 };
-use pn_seam::{AtlasSlab, IntentQueue, MAX_INTENT_QUEUE, SeamError, UiIntent};
+use pn_seam::{AtlasSlab, DrainError, IntentQueue, MAX_INTENT_QUEUE, SeamError, UiIntent};
 use pn_web::{
     BrowserCapabilities, CameraGuard, CaretOverlayRect, GLYPH_GRID_WGSL,
     MAX_TV_SOAK_RSS_SLOPE_BYTES, MAX_WEB_BUNDLE_GZIP_BYTES, PAIRING_TICKET_MAX_TTL_SECS,
@@ -59,23 +59,29 @@ pub struct GateSuiteReport {
     pub all_passed: bool,
 }
 
-fn push_json_escaped(out: &mut String, input: &str) {
+/// Writes RFC 8259 JSON-escaped text to any [`core::fmt::Write`] sink with zero per-call allocation.
+pub fn write_json_escaped<W: core::fmt::Write>(out: &mut W, input: &str) -> core::fmt::Result {
     for ch in input.chars() {
         match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\x08' => out.push_str("\\b"),
-            '\x0C' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
+            '"' => out.write_str("\\\"")?,
+            '\\' => out.write_str("\\\\")?,
+            '\x08' => out.write_str("\\b")?,
+            '\x0C' => out.write_str("\\f")?,
+            '\n' => out.write_str("\\n")?,
+            '\r' => out.write_str("\\r")?,
+            '\t' => out.write_str("\\t")?,
             c if (c as u32) < 0x20 => {
                 let code = c as u32;
-                let _ = std::fmt::Write::write_fmt(out, format_args!("\\u{code:04x}"));
+                write!(out, "\\u{code:04x}")?;
             }
-            c => out.push(c),
+            c => out.write_char(c)?,
         }
     }
+    Ok(())
+}
+
+fn push_json_escaped(out: &mut String, input: &str) {
+    let _ = write_json_escaped(out, input);
 }
 
 impl GateSuiteReport {
@@ -463,17 +469,32 @@ fn gate_g11_intent_reentrancy() -> GateResult {
     }
     let full_err = queue.push(UiIntent::FocusPane(PaneId::Terminal)) == Err(SeamError::QueueFull);
     let drained = queue.drain_with(|_| Ok(()));
-    let _ = queue.push(UiIntent::FocusPane(PaneId::Rail));
-    let reent = queue.drain_with(|_| Err(SeamError::ReentrantDrain));
+    let recursive = IntentQueue::new();
+    let _ = recursive.push_shared(UiIntent::FocusPane(PaneId::Rail));
+    let reent = recursive.drain_with_shared(|_| {
+        recursive
+            .drain_with_shared(|_| Ok(()))
+            .map(|_| ())
+            .map_err(|err| err.cause)
+    });
     let passed = pushed == MAX_INTENT_QUEUE
         && full_err
         && drained == Ok(MAX_INTENT_QUEUE)
-        && reent == Err(SeamError::ReentrantDrain)
-        && !queue.is_draining();
+        && matches!(
+            reent,
+            Err(DrainError {
+                failed_index: 0,
+                intent: Some(UiIntent::FocusPane(PaneId::Rail)),
+                cause: SeamError::ReentrantDrain,
+                remaining: 0,
+            })
+        )
+        && !recursive.is_draining();
     GateResult {
         id: "G11-intent-reentrancy",
         passed,
-        detail: "IntentQueue cap and re-entrant error unwind verified".to_owned(),
+        detail: "IntentQueue cap and recursive drain_with re-entrancy rejection verified"
+            .to_owned(),
     }
 }
 
@@ -503,7 +524,7 @@ fn gate_g14_sbc_workloads() -> GateResult {
     GateResult {
         id: "G14-sbc-workloads",
         passed,
-        detail: "W1-W4 SBC workloads and Misery-Floor budget passed".to_owned(),
+        detail: "G14a_BudgetFormula (Target, simulated W1-W4; physical Pi Zero 2 W tracked under G14-HW-PI-ZERO)".to_owned(),
     }
 }
 

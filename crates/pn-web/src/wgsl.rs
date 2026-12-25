@@ -1,6 +1,7 @@
 //! Static WGSL `GlyphGrid` shader contract and instanced byte packing (zero `wgpu`/`naga`).
 
 use pn_core::{DisplayOp, SrxDisplayList};
+use pn_render::{FALLBACK_GLYPH, GLYPH_HEIGHT, GLYPH_WIDTH, glyph_8x16};
 
 /// Maximum allowed byte length for the static `GlyphGrid` WGSL source (`8 KiB`).
 pub const MAX_WGSL_BYTES: usize = 8 * 1024;
@@ -8,16 +9,81 @@ pub const MAX_WGSL_BYTES: usize = 8 * 1024;
 /// Encoded byte size of one [`GlyphInstance`] record.
 pub const GLYPH_INSTANCE_BYTES: usize = 32;
 
+/// Columns in the built-in ASCII `8x16` font atlas (`96` slots total: `0x20..=0x7E` + fallback).
+pub const FONT_ATLAS_COLS: u32 = 16;
+
+/// Rows in the built-in ASCII `8x16` font atlas.
+pub const FONT_ATLAS_ROWS: u32 = 6;
+
+/// Packed 1-bit monochrome ROM size for `96` clean-room `8x16` glyphs (`1,536 B < 2 KiB`, `Target`).
+pub const ASCII_GLYPH_ROM_BYTES: usize = 96 * GLYPH_HEIGHT;
+
+/// Pixel width of the unpacked `r8unorm` font atlas texture.
+pub const FONT_ATLAS_WIDTH_PX: u32 = FONT_ATLAS_COLS * (GLYPH_WIDTH as u32);
+
+/// Pixel height of the unpacked `r8unorm` font atlas texture.
+pub const FONT_ATLAS_HEIGHT_PX: u32 = FONT_ATLAS_ROWS * (GLYPH_HEIGHT as u32);
+
+/// Packs the clean-room `8x16` ASCII font ROM (`0x20..=0x7E` plus fallback) into `1,536` bytes.
+#[must_use]
+pub const fn build_ascii_rom_1bit() -> [u8; ASCII_GLYPH_ROM_BYTES] {
+    let mut rom = [0u8; ASCII_GLYPH_ROM_BYTES];
+    let mut slot = 0usize;
+    while slot < 96 {
+        let glyph = if slot < 95 {
+            glyph_8x16((0x20u8 + slot as u8) as char)
+        } else {
+            FALLBACK_GLYPH
+        };
+        let base = slot * GLYPH_HEIGHT;
+        let mut row = 0usize;
+        while row < GLYPH_HEIGHT {
+            rom[base + row] = glyph[row];
+            row += 1;
+        }
+        slot += 1;
+    }
+    rom
+}
+
+/// Unpacks the clean-room `8x16` ASCII font ROM into an `r8unorm` alpha texture (`128 x 96`).
+#[must_use]
+pub fn unpack_ascii_atlas_r8unorm() -> Vec<u8> {
+    let rom = build_ascii_rom_1bit();
+    let atlas_w = FONT_ATLAS_WIDTH_PX as usize;
+    let atlas_h = FONT_ATLAS_HEIGHT_PX as usize;
+    let cols = FONT_ATLAS_COLS as usize;
+    let mut tex = vec![0u8; atlas_w * atlas_h];
+
+    for slot in 0..96usize {
+        let cell_x = (slot % cols) * GLYPH_WIDTH;
+        let cell_y = (slot / cols) * GLYPH_HEIGHT;
+        let base = slot * GLYPH_HEIGHT;
+        for row in 0..GLYPH_HEIGHT {
+            let bits = rom[base + row];
+            let dst_row = (cell_y + row) * atlas_w + cell_x;
+            for col in 0..GLYPH_WIDTH {
+                if (bits & (0x80u8 >> col)) != 0 {
+                    tex[dst_row + col] = 0xFFu8;
+                }
+            }
+        }
+    }
+    tex
+}
+
 /// Static vertex and fragment WGSL shader for instanced monospace `GlyphGrid` rendering.
 ///
-/// Contains zero compute shaders and requires zero runtime `naga` translation.
+/// Samples the clean-room `r8unorm` `8x16` font atlas and requires zero runtime `naga` translation.
 pub const GLYPH_GRID_WGSL: &str = r#"
 struct Viewport {
     size_px: vec2<f32>,
     atlas_grid: vec2<f32>,
 };
 
-@group(0) @binding(0) var<uniform> viewport: Viewport;
+@group(0) @binding(0) var glyph_atlas: texture_2d<f32>;
+@group(0) @binding(1) var glyph_sampler: sampler;
+@group(0) @binding(2) var<uniform> viewport: Viewport;
 
 struct VertexOut {
     @builtin(position) pos: vec4<f32>,
@@ -68,8 +134,8 @@ fn vs_main(
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let bg = unpack_argb(in.bg_argb);
     let fg = unpack_argb(in.fg_argb);
-    let edge = step(0.1, in.uv.x) * step(0.1, in.uv.y);
-    return mix(bg, fg, edge * 0.0);
+    let alpha = textureSample(glyph_atlas, glyph_sampler, in.uv).r;
+    return mix(bg, fg, alpha);
 }
 "#;
 
@@ -104,8 +170,7 @@ impl GlyphInstance {
     }
 }
 
-/// Validates that WGSL source is non-empty, within [`MAX_WGSL_BYTES`], has vertex and fragment
-/// entry points, and contains zero compute entry points.
+/// Validates WGSL source bounds, entry points, `r8unorm` atlas bindings, and return derivation.
 #[must_use]
 pub fn validate_wgsl_static_contract(src: &str) -> bool {
     !src.is_empty()
@@ -113,6 +178,15 @@ pub fn validate_wgsl_static_contract(src: &str) -> bool {
         && src.contains("@vertex")
         && src.contains("@fragment")
         && !src.contains("@compute")
+        && src.contains("@group(0) @binding(0)")
+        && src.contains("texture_2d<f32>")
+        && src.contains("@group(0) @binding(1)")
+        && src.contains("sampler")
+        && src.contains("@group(0) @binding(2)")
+        && src.contains("var<uniform>")
+        && src.contains("textureSample(")
+        && src.contains("return mix(")
+        && !src.contains("* 0.0")
 }
 
 /// Extracts shelf-packed [`GlyphInstance`] records from all `DisplayOp::GlyphSlab` entries.
@@ -191,4 +265,26 @@ pub fn encode_instance_bytes(instances: &[GlyphInstance]) -> Vec<u8> {
         bytes.extend_from_slice(&inst.to_le_bytes());
     }
     bytes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wgsl_contract_samples_r8unorm_atlas_and_rejects_stub() {
+        assert!(validate_wgsl_static_contract(GLYPH_GRID_WGSL));
+        assert!(!validate_wgsl_static_contract(
+            "@vertex fn v() {} @fragment fn f() { return mix(a, b, e * 0.0); }"
+        ));
+        assert_eq!(ASCII_GLYPH_ROM_BYTES, 1_536);
+        const { assert!(ASCII_GLYPH_ROM_BYTES < 2_048) };
+        let tex = unpack_ascii_atlas_r8unorm();
+        assert_eq!(
+            tex.len(),
+            (FONT_ATLAS_WIDTH_PX * FONT_ATLAS_HEIGHT_PX) as usize
+        );
+        assert!(tex.contains(&0xFF));
+        assert!(tex.contains(&0x00));
+    }
 }

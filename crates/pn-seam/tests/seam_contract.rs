@@ -2,8 +2,8 @@
 
 use pn_sbc::{C8Palette, PaneId, PixelColor, PlaneCaps, RiskTier, SbcFramebuffer, WorkspaceKind};
 use pn_seam::{
-    AtlasSlab, FrameArena, IntentQueue, MAX_INTENT_QUEUE, PaneEpochArena, SeamError, SeamHost,
-    UiIntent,
+    AtlasSlab, DrainError, FrameArena, IntentQueue, MAX_INTENT_QUEUE, PaneEpochArena, SeamError,
+    SeamHost, UiIntent,
 };
 
 #[test]
@@ -26,17 +26,51 @@ fn intent_queue_blocks_reentrant_drain_and_enforces_cap() -> Result<(), SeamErro
     assert!(queue.is_empty());
     assert!(!queue.is_draining());
 
-    // Simulate re-entrant drain error path using a nested call check via separate queue check.
-    let mut q2 = IntentQueue::new();
-    q2.push(UiIntent::FocusPane(PaneId::Rail))?;
-    let mut saw_err = false;
-    let res = q2.drain_with(|_| {
-        saw_err = true;
-        Err(SeamError::ReentrantDrain)
+    // True recursive re-entrant drain call via shared reference.
+    let q2 = IntentQueue::new();
+    q2.push_shared(UiIntent::FocusPane(PaneId::Rail))?;
+    let mut saw_recursive = false;
+    let res = q2.drain_with_shared(|_| {
+        saw_recursive = true;
+        q2.drain_with_shared(|_| Ok(()))
+            .map(|_| ())
+            .map_err(|err| err.cause)
     });
-    assert!(saw_err);
-    assert_eq!(res, Err(SeamError::ReentrantDrain));
+    assert!(saw_recursive);
+    assert_eq!(
+        res,
+        Err(DrainError {
+            failed_index: 0,
+            intent: Some(UiIntent::FocusPane(PaneId::Rail)),
+            cause: SeamError::ReentrantDrain,
+            remaining: 0,
+        })
+    );
     assert!(!q2.is_draining());
+
+    // DrainError preserves failed_index, intent, cause, and remaining count.
+    let mut q3 = IntentQueue::new();
+    q3.push(UiIntent::FocusPane(PaneId::Rail))?;
+    q3.push(UiIntent::FocusPane(PaneId::Editor))?;
+    q3.push(UiIntent::FocusPane(PaneId::Diff))?;
+    let err = q3.drain_with(|intent| {
+        if intent == UiIntent::FocusPane(PaneId::Editor) {
+            Err(SeamError::OutOfMemory)
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(
+        err,
+        Err(DrainError {
+            failed_index: 1,
+            intent: Some(UiIntent::FocusPane(PaneId::Editor)),
+            cause: SeamError::OutOfMemory,
+            remaining: 1,
+        })
+    );
+    assert_eq!(q3.len(), 1);
+    assert!(!q3.is_draining());
 
     // Verify FrameArena bounds and reset.
     let mut frame = FrameArena::new(8);

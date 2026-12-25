@@ -1,5 +1,6 @@
 //! Bounded non-reentrant `UiIntent` queue (`G11`).
 
+use core::cell::{Cell, RefCell};
 use core::fmt;
 use std::collections::VecDeque;
 
@@ -43,6 +44,35 @@ impl fmt::Display for SeamError {
 
 impl core::error::Error for SeamError {}
 
+/// Rich error returned by [`IntentQueue::drain_with`] and [`IntentQueue::drain_with_shared`].
+///
+/// Preserves the failing intent and queue state so callers decide retry or drop policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DrainError {
+    pub failed_index: usize,
+    pub intent: Option<UiIntent>,
+    pub cause: SeamError,
+    pub remaining: usize,
+}
+
+impl From<DrainError> for SeamError {
+    fn from(err: DrainError) -> Self {
+        err.cause
+    }
+}
+
+impl fmt::Display for DrainError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "intent drain failed at index {} (remaining {}): {}",
+            self.failed_index, self.remaining, self.cause
+        )
+    }
+}
+
+impl core::error::Error for DrainError {}
+
 /// Headless semantic user-interface commands routed across `StranglerSeam`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiIntent {
@@ -65,11 +95,19 @@ pub enum UiIntent {
     InvalidatePane(PaneId),
 }
 
+struct DrainFlagGuard<'a>(&'a Cell<bool>);
+
+impl Drop for DrainFlagGuard<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
 /// Bounded FIFO intent queue that rejects re-entrant drain calls fail-closed.
 #[derive(Clone, Debug)]
 pub struct IntentQueue {
-    items: VecDeque<UiIntent>,
-    draining: bool,
+    items: RefCell<VecDeque<UiIntent>>,
+    draining: Cell<bool>,
 }
 
 impl Default for IntentQueue {
@@ -83,66 +121,86 @@ impl IntentQueue {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            items: VecDeque::new(),
-            draining: false,
+            items: RefCell::new(VecDeque::new()),
+            draining: Cell::new(false),
         }
     }
 
     /// Returns the number of queued intents.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.items.len()
+        self.items.borrow().len()
     }
 
     /// Reports whether the queue holds zero intents.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
+        self.items.borrow().is_empty()
     }
 
     /// Reports whether a batch drain is currently executing.
     #[must_use]
-    pub const fn is_draining(&self) -> bool {
-        self.draining
+    pub fn is_draining(&self) -> bool {
+        self.draining.get()
     }
 
     /// Enqueues one [`UiIntent`], failing closed at [`MAX_INTENT_QUEUE`].
     pub fn push(&mut self, intent: UiIntent) -> Result<(), SeamError> {
-        if self.items.len() >= MAX_INTENT_QUEUE {
+        self.push_shared(intent)
+    }
+
+    /// Enqueues one [`UiIntent`] via shared reference, failing closed at [`MAX_INTENT_QUEUE`].
+    pub fn push_shared(&self, intent: UiIntent) -> Result<(), SeamError> {
+        let mut items = self.items.borrow_mut();
+        if items.len() >= MAX_INTENT_QUEUE {
             return Err(SeamError::QueueFull);
         }
-        self.items.push_back(intent);
+        items.push_back(intent);
         Ok(())
     }
 
     /// Drains the current batch iteratively while rejecting re-entrant calls.
-    pub fn drain_with<F>(&mut self, mut f: F) -> Result<usize, SeamError>
+    pub fn drain_with<F>(&mut self, f: F) -> Result<usize, DrainError>
     where
         F: FnMut(UiIntent) -> Result<(), SeamError>,
     {
-        if self.draining {
-            return Err(SeamError::ReentrantDrain);
+        self.drain_with_shared(f)
+    }
+
+    /// Drains the current batch via shared reference so recursive re-entry is rejected at runtime.
+    pub fn drain_with_shared<F>(&self, mut f: F) -> Result<usize, DrainError>
+    where
+        F: FnMut(UiIntent) -> Result<(), SeamError>,
+    {
+        if self.draining.get() {
+            return Err(DrainError {
+                failed_index: 0,
+                intent: None,
+                cause: SeamError::ReentrantDrain,
+                remaining: self.items.borrow().len(),
+            });
         }
-        self.draining = true;
-        let batch_len = self.items.len();
+        self.draining.set(true);
+        let _guard = DrainFlagGuard(&self.draining);
+        let batch_len = self.items.borrow().len();
         let mut applied = 0usize;
-        let mut first_err = None;
 
         while applied < batch_len {
-            let Some(intent) = self.items.pop_front() else {
+            let next_intent = self.items.borrow_mut().pop_front();
+            let Some(intent) = next_intent else {
                 break;
             };
-            if let Err(err) = f(intent) {
-                first_err = Some(err);
-                break;
+            if let Err(cause) = f(intent) {
+                return Err(DrainError {
+                    failed_index: applied,
+                    intent: Some(intent),
+                    cause,
+                    remaining: self.items.borrow().len(),
+                });
             }
             applied += 1;
         }
 
-        self.draining = false;
-        match first_err {
-            Some(err) => Err(err),
-            None => Ok(applied),
-        }
+        Ok(applied)
     }
 }

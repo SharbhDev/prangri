@@ -402,7 +402,7 @@ fn cmd_preview_ppm(args: &[String]) -> ExitCode {
 
     wb.set_pane_text(
         PaneId::Rail,
-        "EXPLORER\npg-core\npg-diff\npg-layout\npg-platform\npg-render\npg-sbc\npg-seam\npg-shell\npg-web\npg-widgets",
+        "EXPLORER\npn-core\npn-diff\npn-layout\npn-platform\npn-render\npn-sbc\npn-seam\npn-shell\npn-web\npn-widgets",
     );
     wb.set_pane_text(
         PaneId::Editor,

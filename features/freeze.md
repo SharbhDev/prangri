@@ -44,7 +44,7 @@ This ledger freezes the `32` committed Prangri features (`PN-F-001`–`PN-F-032`
 | `PN-F-029` | Binary `P6` PPM decoder, `pixeldiff`, heatmap, swatch sheets | `pn-diff` | `0.0.1` | `done` |
 | `PN-F-030` | `PrangriWorkbench` & `20`-gate `srx-gui` CLI | `pn-shell` | `0.0.1` | `done` |
 | `PN-F-031` | Physical `512 MiB` Pi Zero 2 W `G14` validation | `pn-sbc` | `0.1.0` | `planned` |
-| `PN-F-032` | `< 200 LOC` OS CJK IME/`1x`-DPI spike + `pn-ffi` leaf | `pn-ffi` | `0.2.0` | `planned` |
+| `PN-F-032` | `< 200 LOC` OS CJK IME/`1x`-DPI spike + `pn-ffi` leaf | `pn-ffi` | `0.2.0` | `done` |
 
 ## 2. Refused Anti-Features (`PN-AF-001`–`PN-AF-010`)
 
@@ -53,8 +53,8 @@ This ledger freezes the `32` committed Prangri features (`PN-F-001`–`PN-F-032`
 | `PN-AF-001` | Embedded Chromium / Electron / WebView primary shell | Breaks `<= 32 MiB` SBC and `<= 180 MiB` desktop budgets; expands CVE surface. |
 | `PN-AF-002` | Linking `wgpu` or `naga` inside `pn-web` `wasm32` | Blows `<= 2.0 MiB` gzip cap and degrades browser `Cmd+F`/IME/ARIA. |
 | `PN-AF-003` | Bundling `OFL-1.1` or `Bitstream-Vera` font binaries | Outside the closed SPDX allowlist (`P-01`). |
-| `PN-AF-004` | Linking `GPL`, `AGPL`, `LGPL`, `MPL-2.0`, or `cbindgen` | Violates clean-room `MIT` license boundary (`P-01`). |
-| `PN-AF-005` | Commercial royalties for embedded SBC/MCU deployments | Directly refutes the `MIT` Misery-Floor wedge against `Slint`/`Qt`. |
+| `PN-AF-004` | Linking `GPL`, `AGPL`, `LGPL`, `MPL-2.0`, or `cbindgen` | Violates clean-room `Apache-2.0` license boundary (`P-01`). |
+| `PN-AF-005` | Commercial royalties for embedded SBC/MCU deployments | Directly refutes the `Apache-2.0` Misery-Floor wedge against `Slint`/`Qt`. |
 | `PN-AF-006` | Unscoped `unsafe` blocks inside pure logic crates | Violates `#![forbid(unsafe_code)]` and `pn-ffi` leaf isolation (`P-02`). |
 | `PN-AF-007` | Periodic `60 Hz`/`120 Hz` timers when UI is dormant | Violates `0 Hz` tickless idle contract (`P-07`). |
 | `PN-AF-008` | Permanent dual Rust and `.sn` module implementations | Guarantees divergence and double bug surface (`P-06`). |

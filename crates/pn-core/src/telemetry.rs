@@ -61,7 +61,33 @@ impl UiTelemetryEvent {
     }
 }
 
-/// Redacts common credential patterns before telemetry persistence (`K-INV-12`).
+/// Bounded security and rejection counters retained on [`RingTelemetrySink`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SecurityCounters {
+    pub safety_modal_esc_blocks: u64,
+    pub overlay_errors: u64,
+    pub sanitized_payload_count: u64,
+    pub stale_handle_rejects: u64,
+}
+
+const REDACTED_MARKER: &str = "[REDACTED:secret]";
+
+const SECRET_KEYS: &[&str] = &[
+    "password",
+    "token",
+    "secret",
+    "api_key",
+    "apikey",
+    "access_token",
+    "auth_token",
+    "private_key",
+];
+
+const TOKEN_PREFIXES: &[&str] = &[
+    "sk-", "ghp_", "gho_", "ghs_", "glpat-", "xoxb-", "AIza", "AKIA",
+];
+
+/// Redacts common credential patterns linearly with zero regex allocations (`K-INV-12`).
 #[must_use]
 pub fn scrub_k_inv_12(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -71,49 +97,244 @@ pub fn scrub_k_inv_12(input: &str) -> String {
     while let Some((idx, ch)) = chars.next() {
         let rest = &input[idx..];
 
+        // Redact PEM private key blocks in one pass; redact to EOF if unclosed.
+        if let Some(skip_len) = match_pem_private_key_block(rest) {
+            out.push_str(REDACTED_MARKER);
+            advance_past(&mut chars, idx + skip_len);
+            continue;
+        }
+
+        // Redact URL userinfo credentials (`://user:pass@`).
+        if let Some(skip_len) = match_url_userinfo(rest) {
+            out.push_str("://");
+            out.push_str(REDACTED_MARKER);
+            out.push('@');
+            advance_past(&mut chars, idx + skip_len);
+            continue;
+        }
+
+        // Redact "Authorization: <value>" headers (case-insensitive).
+        if starts_with_ignore_ascii_case(rest, "authorization:") && at_word_boundary(bytes, idx) {
+            let mut prefix_len = "authorization:".len();
+            while matches!(rest.as_bytes().get(prefix_len), Some(b' ' | b'\t')) {
+                prefix_len += 1;
+            }
+            out.push_str(&rest[..prefix_len]);
+            out.push_str(REDACTED_MARKER);
+            let val_end = rest[prefix_len..]
+                .find(['\r', '\n', ',', ';', '"', '\''])
+                .unwrap_or(rest.len() - prefix_len);
+            advance_past(&mut chars, idx + prefix_len + val_end);
+            continue;
+        }
+
         // Redact "Bearer <token>" (case-insensitive).
         if starts_with_ignore_ascii_case(rest, "bearer ") && at_word_boundary(bytes, idx) {
             out.push_str(&rest[..7]);
-            out.push_str("[REDACTED]");
+            out.push_str(REDACTED_MARKER);
             let skip_len = 7 + rest[7..]
-                .find(|c: char| c.is_whitespace() || c == ',' || c == ';' || c == '"' || c == '\'')
+                .find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | '}'))
                 .unwrap_or(rest.len() - 7);
             advance_past(&mut chars, idx + skip_len);
             continue;
         }
 
-        // Redact key=value secret fields (case-insensitive key prefix).
-        if let Some(key_len) = match_secret_kv(rest)
-            && at_word_boundary(bytes, idx)
+        // Redact JSON quoted key-value secrets (`"token":"..."`).
+        if ch == '"'
+            && let Some((prefix_len, skip_len)) = match_json_quoted_secret(rest)
         {
-            out.push_str(&rest[..key_len]);
-            out.push_str("[REDACTED]");
-            let val = &rest[key_len..];
-            let val_len = val
-                .find(|c: char| c.is_whitespace() || c == '&' || c == ',' || c == ';' || c == '"')
-                .unwrap_or(val.len());
-            advance_past(&mut chars, idx + key_len + val_len);
+            out.push_str(&rest[..prefix_len]);
+            out.push_str(REDACTED_MARKER);
+            advance_past(&mut chars, idx + skip_len);
             continue;
         }
 
-        // Redact prefixed API tokens (`sk-`, `ghp_`, `AKIA`).
-        if (rest.starts_with("sk-") || rest.starts_with("ghp_") || rest.starts_with("AKIA"))
+        // Redact key=value or key:value secret fields (case-insensitive key prefix).
+        if let Some((prefix_len, skip_len)) = match_secret_kv(rest)
             && at_word_boundary(bytes, idx)
         {
+            out.push_str(&rest[..prefix_len]);
+            out.push_str(REDACTED_MARKER);
+            advance_past(&mut chars, idx + skip_len);
+            continue;
+        }
+
+        // Redact prefixed API tokens (`sk-`, `ghp_`, `gho_`, `ghs_`, `glpat-`, `xoxb-`, `AIza`).
+        if TOKEN_PREFIXES.iter().any(|p| rest.starts_with(p)) && at_word_boundary(bytes, idx) {
             let tok_len = rest
-                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.'))
+                .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
                 .unwrap_or(rest.len());
             if tok_len >= 8 {
-                out.push_str("[REDACTED]");
+                out.push_str(REDACTED_MARKER);
                 advance_past(&mut chars, idx + tok_len);
                 continue;
             }
+        }
+
+        // Redact JWT tokens (`eyJ<header>.<payload>.<sig>`).
+        if rest.starts_with("eyJ")
+            && at_word_boundary(bytes, idx)
+            && let Some(jwt_len) = match_jwt(rest)
+        {
+            out.push_str(REDACTED_MARKER);
+            advance_past(&mut chars, idx + jwt_len);
+            continue;
         }
 
         out.push(ch);
     }
 
     out
+}
+
+fn match_pem_private_key_block(rest: &str) -> Option<usize> {
+    if !rest.starts_with("-----BEGIN ") {
+        return None;
+    }
+    let header_end = rest.find('\n').unwrap_or(rest.len()).min(80);
+    let header = &rest[..header_end];
+    if !header.contains("PRIVATE KEY-----") {
+        return None;
+    }
+    let after_begin = header.find("-----").map_or(header_end, |p| {
+        header[p + 5..]
+            .find("-----")
+            .map_or(header_end, |q| p + 5 + q + 5)
+    });
+    let body = &rest[after_begin..];
+    if let Some(end_pos) = body.find("-----END ") {
+        let end_tail = &body[end_pos..];
+        let line_end = end_tail.find('\n').unwrap_or(end_tail.len()).min(80);
+        if end_tail[..line_end].contains("PRIVATE KEY-----") {
+            let marker_end = end_tail[..line_end]
+                .find("PRIVATE KEY-----")
+                .map_or(line_end, |p| p + "PRIVATE KEY-----".len());
+            return Some(after_begin + end_pos + marker_end);
+        }
+    }
+    // Unclosed PEM private key block: redact to EOF without backtracking.
+    Some(rest.len())
+}
+
+fn match_url_userinfo(rest: &str) -> Option<usize> {
+    if !rest.starts_with("://") {
+        return None;
+    }
+    let authority = &rest[3..];
+    let mut saw_colon = false;
+    for (offset, b) in authority.bytes().enumerate() {
+        match b {
+            b'@' => {
+                if saw_colon && offset > 0 {
+                    return Some(3 + offset + 1);
+                }
+                return None;
+            }
+            b':' => saw_colon = true,
+            b'/' | b'?' | b'#' | b'"' | b'\'' | b' ' | b'\t' | b'\r' | b'\n' => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn match_json_quoted_secret(rest: &str) -> Option<(usize, usize)> {
+    let bytes = rest.as_bytes();
+    if bytes.first() != Some(&b'"') {
+        return None;
+    }
+    let after_quote = &rest[1..];
+    for key in SECRET_KEYS {
+        if starts_with_ignore_ascii_case(after_quote, key)
+            && after_quote.as_bytes().get(key.len()) == Some(&b'"')
+        {
+            let mut pos = 1 + key.len() + 1;
+            while matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+                pos += 1;
+            }
+            if bytes.get(pos) != Some(&b':') {
+                return None;
+            }
+            pos += 1;
+            while matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+                pos += 1;
+            }
+            if bytes.get(pos) == Some(&b'"') {
+                let prefix_len = pos + 1;
+                let val = &rest[prefix_len..];
+                let mut i = 0usize;
+                let vb = val.as_bytes();
+                while i < vb.len() {
+                    if vb[i] == b'\\' {
+                        i = i.saturating_add(2);
+                        continue;
+                    }
+                    if vb[i] == b'"' {
+                        return Some((prefix_len, prefix_len + i));
+                    }
+                    i += 1;
+                }
+                return Some((prefix_len, rest.len()));
+            }
+            let val_len = rest[pos..]
+                .find(|c: char| c.is_whitespace() || matches!(c, ',' | '}' | ']'))
+                .unwrap_or(rest.len() - pos);
+            if val_len > 0 {
+                return Some((pos, pos + val_len));
+            }
+            return None;
+        }
+    }
+    None
+}
+
+fn match_secret_kv(rest: &str) -> Option<(usize, usize)> {
+    let bytes = rest.as_bytes();
+    for key in SECRET_KEYS {
+        if !starts_with_ignore_ascii_case(rest, key) {
+            continue;
+        }
+        let sep = *bytes.get(key.len())?;
+        if sep != b'=' && sep != b':' {
+            continue;
+        }
+        let mut prefix_len = key.len() + 1;
+        if sep == b':' {
+            while matches!(bytes.get(prefix_len), Some(b' ' | b'\t')) {
+                prefix_len += 1;
+            }
+        }
+        if bytes.get(prefix_len) == Some(&b'"') {
+            let inner = prefix_len + 1;
+            let val_len = rest[inner..].find('"').unwrap_or(rest.len() - inner);
+            return Some((inner, inner + val_len));
+        }
+        let val_len = rest[prefix_len..]
+            .find(|c: char| c.is_whitespace() || matches!(c, '&' | ',' | ';' | '"' | '\'' | '}'))
+            .unwrap_or(rest.len() - prefix_len);
+        return Some((prefix_len, prefix_len + val_len));
+    }
+    None
+}
+
+fn match_jwt(rest: &str) -> Option<usize> {
+    let mut dots = 0u8;
+    let mut len = 0usize;
+    for b in rest.bytes() {
+        if b == b'.' {
+            dots = dots.saturating_add(1);
+            len += 1;
+        } else if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'=') {
+            len += 1;
+        } else {
+            break;
+        }
+    }
+    if dots == 2 && len >= 16 {
+        Some(len)
+    } else {
+        None
+    }
 }
 
 fn at_word_boundary(bytes: &[u8], idx: usize) -> bool {
@@ -129,15 +350,6 @@ fn starts_with_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
         .as_bytes()
         .get(..needle.len())
         .is_some_and(|prefix| prefix.eq_ignore_ascii_case(needle.as_bytes()))
-}
-
-fn match_secret_kv(rest: &str) -> Option<usize> {
-    for prefix in ["password=", "token=", "secret=", "api_key="] {
-        if starts_with_ignore_ascii_case(rest, prefix) {
-            return Some(prefix.len());
-        }
-    }
-    None
 }
 
 fn advance_past(chars: &mut core::iter::Peekable<core::str::CharIndices<'_>>, target_idx: usize) {
@@ -165,6 +377,7 @@ pub struct RingTelemetrySink {
     device_lost_seen: u32,
     last_device_lost_ms: Option<u64>,
     dropped_rate_limited: u64,
+    security_counters: SecurityCounters,
 }
 
 impl Default for RingTelemetrySink {
@@ -185,6 +398,7 @@ impl RingTelemetrySink {
             device_lost_seen: 0,
             last_device_lost_ms: None,
             dropped_rate_limited: 0,
+            security_counters: SecurityCounters::default(),
         }
     }
 
@@ -210,6 +424,42 @@ impl RingTelemetrySink {
     #[must_use]
     pub const fn dropped_rate_limited(&self) -> u64 {
         self.dropped_rate_limited
+    }
+
+    /// Returns accumulated bounded security and rejection counters.
+    #[must_use]
+    pub const fn security_counters(&self) -> SecurityCounters {
+        self.security_counters
+    }
+
+    /// Increments the counter of blocked `Escape` presses on a `SafetyModal`.
+    pub fn record_safety_modal_esc_block(&mut self) {
+        self.security_counters.safety_modal_esc_blocks = self
+            .security_counters
+            .safety_modal_esc_blocks
+            .saturating_add(1);
+    }
+
+    /// Increments the counter of rejected overlay push/state errors.
+    pub fn record_overlay_error(&mut self) {
+        self.security_counters.overlay_errors =
+            self.security_counters.overlay_errors.saturating_add(1);
+    }
+
+    /// Increments the counter of sanitized untrusted payloads.
+    pub fn record_sanitized_payload(&mut self) {
+        self.security_counters.sanitized_payload_count = self
+            .security_counters
+            .sanitized_payload_count
+            .saturating_add(1);
+    }
+
+    /// Increments the counter of rejected stale handle operations.
+    pub fn record_stale_handle_reject(&mut self) {
+        self.security_counters.stale_handle_rejects = self
+            .security_counters
+            .stale_handle_rejects
+            .saturating_add(1);
     }
 }
 
@@ -265,15 +515,52 @@ mod scrub_tests {
         assert!(!scrubbed.contains("hunter2"));
         assert!(!scrubbed.contains("xyz"));
         assert!(!scrubbed.contains("sk-abcdef123456"));
-        assert!(scrubbed.contains("BEARER [REDACTED]"));
-        assert!(scrubbed.contains("Password=[REDACTED]"));
-        assert!(scrubbed.contains("API_KEY=[REDACTED]"));
+        assert!(scrubbed.contains("BEARER [REDACTED:secret]"));
+        assert!(scrubbed.contains("Password=[REDACTED:secret]"));
+        assert!(scrubbed.contains("API_KEY=[REDACTED:secret]"));
         assert!(scrubbed.contains("caf\u{00e9}"));
 
         let mut large = "a".repeat(65_536);
         large.push_str(" token=secret999 tail");
         let large_scrubbed = scrub_k_inv_12(&large);
         assert!(!large_scrubbed.contains("secret999"));
-        assert!(large_scrubbed.ends_with(" token=[REDACTED] tail"));
+        assert!(large_scrubbed.ends_with(" token=[REDACTED:secret] tail"));
+    }
+
+    #[test]
+    fn scrubs_extended_patterns_and_unclosed_pem_to_eof() {
+        let extended = concat!(
+            r#"{"token":"json_sec_123"} "#,
+            "Authorization: Basic dXNlcjpwYXNz\n",
+            "gho_12345678 ghs_87654321 glpat-abcdef12 xoxb-99999999 AIzaSyDummyKey ",
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U ",
+            "https://alice:s3cr3t@example.com/path ",
+            "secret:colonval ",
+            "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after"
+        );
+        let out = scrub_k_inv_12(extended);
+        for leak in [
+            "json_sec_123",
+            "dXNlcjpwYXNz",
+            "gho_12345678",
+            "ghs_87654321",
+            "glpat-abcdef12",
+            "xoxb-99999999",
+            "AIzaSyDummyKey",
+            "eyJhbGciOiJIUzI1NiJ9",
+            "s3cr3t",
+            "colonval",
+            "MIIE",
+        ] {
+            assert!(!out.contains(leak), "leaked {leak} in: {out}");
+        }
+        assert!(out.contains(r#""token":"[REDACTED:secret]""#));
+        assert!(out.contains("Authorization: [REDACTED:secret]"));
+        assert!(out.contains("https://[REDACTED:secret]@example.com/path"));
+        assert!(out.ends_with("[REDACTED:secret] after"));
+
+        let unclosed = "before -----BEGIN PRIVATE KEY-----\nUNCLOSED_BODY_DATA_98765";
+        let unclosed_out = scrub_k_inv_12(unclosed);
+        assert_eq!(unclosed_out, "before [REDACTED:secret]");
     }
 }

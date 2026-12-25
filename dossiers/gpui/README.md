@@ -7,7 +7,7 @@
 * **Lineage:** B — Flagship IDE / Editor / Desktop-Driven Rust Toolkits
 * **Canonical Verdict:** `Foundation`
 * **License:** `Apache-2.0` (`cbindgen` `MPL-2.0` build dep requires checked-in `scene.h` patch)
-* **Upstream:** https://github.com/zed-industries/zed
+* **Upstream:** https://github.com/zed-industries/zed (`crates/gpui`)
 
 ## Overview and Evolutionary Lineage
 

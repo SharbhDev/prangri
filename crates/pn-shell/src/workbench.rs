@@ -3,9 +3,10 @@
 use core::fmt;
 
 use pn_core::{
-    A11yCoalescer, A11yRole, DisplayListError, DisplayOp, GpuBackend, OverlayDispatcher,
-    OverlayEntry, OverlayError, OverlayLayer, Rect, RenderBackend, RenderBand, RenderError,
-    RingTelemetrySink, SrxDisplayList,
+    A11yCoalescer, A11yCommit, A11yRole, DisplayListError, DisplayOp, GpuBackend,
+    OverlayDispatcher, OverlayEntry, OverlayError, OverlayLayer, Rect, RenderBackend, RenderBand,
+    RenderError, RingTelemetrySink, SafetyDecision, SafetyModalMeta, SrxDisplayList,
+    UiTelemetryEvent, UiTelemetrySink,
 };
 use pn_layout::{FlexDirection, split_pane_rects};
 use pn_platform::{
@@ -20,9 +21,9 @@ use pn_sbc::{
 pub use pn_seam::{
     AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, DtnSpoolHudView, DtnTransportMode,
     FrameArena, IntentQueue, PaneEpochArena, ProximityPairingSheet, ProximityViewModel,
-    RadioAdvisory, RenderGuard, SeamError, sanitize_lane_b_text,
+    RadioAdvisory, RenderGuard, SeamError, UiIntent, sanitize_lane_b_text,
 };
-use pn_widgets::{AmbientUsageBadge, UsageSnapshot};
+use pn_widgets::{AmbientUsageBadge, SafetyCapsuleCard, UsageSnapshot};
 
 const HEADER_HEIGHT_PX: u32 = 16;
 const FRAME_ARENA_BYTES: usize = 64 * 1024;
@@ -190,6 +191,9 @@ pub struct PrangriWorkbench {
     dirty_panes: [bool; 4],
     chrome_dirty: bool,
     overlay_dirty: bool,
+    left_rail_open: bool,
+    safety_esc_hint_visible: bool,
+    last_a11y_commit: Option<A11yCommit>,
     usage_badge: Option<AmbientUsageBadge>,
 }
 
@@ -244,8 +248,53 @@ impl PrangriWorkbench {
             dirty_panes: [true, true, true, true],
             chrome_dirty: true,
             overlay_dirty: false,
+            left_rail_open: workspace == WorkspaceKind::IdeFull,
+            safety_esc_hint_visible: false,
+            last_a11y_commit: None,
             usage_badge: None,
         })
+    }
+
+    /// Reports whether the left explorer rail is open in `IdeFull` mode.
+    #[must_use]
+    pub const fn left_rail_open(&self) -> bool {
+        self.left_rail_open
+    }
+
+    /// Reports whether the `SafetyModal` `Escape`-blocked micro-hint is visible.
+    #[must_use]
+    pub const fn is_safety_esc_hint_visible(&self) -> bool {
+        self.safety_esc_hint_visible
+    }
+
+    /// Returns the most recent [`A11yCommit`] emitted by workbench actions.
+    #[must_use]
+    pub const fn last_a11y_commit(&self) -> Option<&A11yCommit> {
+        self.last_a11y_commit.as_ref()
+    }
+
+    fn record_security_event(&mut self, timestamp_ms: u64, note: impl Into<String>) {
+        self.telemetry.record(UiTelemetryEvent {
+            backend: GpuBackend::Cpu,
+            adapter_name: "workbench".to_owned(),
+            is_software_fallback: false,
+            device_lost_events: 0,
+            web_gpu_fallback_reason: None,
+            frame_p99_us: 0,
+            untouched_pane_repaints: 0,
+            timestamp_ms,
+            is_startup: false,
+            note: note.into(),
+        });
+    }
+
+    const fn risk_tier_from_code(code: u8) -> RiskTier {
+        match code {
+            0 => RiskTier::Low,
+            1 => RiskTier::Medium,
+            2 => RiskTier::High,
+            _ => RiskTier::Blocked,
+        }
     }
 
     #[must_use]
@@ -439,14 +488,26 @@ impl PrangriWorkbench {
         let h = (self.height / 2).max(16);
         let x = ((self.width.saturating_sub(w)) / 2) as i32;
         let y = ((self.height.saturating_sub(h)) / 2) as i32;
-        self.overlays.push(OverlayEntry {
-            id: AIRGAP_RECEIPT_MODAL_ID,
-            layer: OverlayLayer::SafetyModal,
-            title: "Airgap Export Receipt".to_owned(),
-            bounds: Rect::new(x, y, w, h),
-            traps_focus: true,
-        })?;
+        let summary = sanitize_lane_b_text(&format!(
+            "Receipt {} (expires {}s)",
+            prompt.receipt_id, prompt.expires_in_secs
+        ));
+        self.overlays.push_safety_modal(
+            OverlayEntry {
+                id: AIRGAP_RECEIPT_MODAL_ID,
+                layer: OverlayLayer::SafetyModal,
+                title: "Airgap Export Receipt".to_owned(),
+                bounds: Rect::new(x, y, w, h),
+                traps_focus: true,
+            },
+            SafetyModalMeta {
+                summary,
+                risk_tier_code: RiskTier::High as u8,
+                cvd_safe: self.cvd_safe,
+            },
+        )?;
         self.airgap_view.pending_receipt = Some(prompt);
+        self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
         self.chrome_dirty = true;
         Ok(())
@@ -468,14 +529,26 @@ impl PrangriWorkbench {
         let h = (self.height / 2).max(16);
         let x = ((self.width.saturating_sub(w)) / 2) as i32;
         let y = ((self.height.saturating_sub(h)) / 2) as i32;
-        self.overlays.push(OverlayEntry {
-            id: PROXIMITY_PAIRING_MODAL_ID,
-            layer: OverlayLayer::SafetyModal,
-            title: "Proximity Pairing".to_owned(),
-            bounds: Rect::new(x, y, w, h),
-            traps_focus: true,
-        })?;
+        let summary = sanitize_lane_b_text(&format!(
+            "Peer {} (TTL {}s)",
+            sheet.peer_short_fingerprint, sheet.session_ttl_secs
+        ));
+        self.overlays.push_safety_modal(
+            OverlayEntry {
+                id: PROXIMITY_PAIRING_MODAL_ID,
+                layer: OverlayLayer::SafetyModal,
+                title: "Proximity Pairing".to_owned(),
+                bounds: Rect::new(x, y, w, h),
+                traps_focus: true,
+            },
+            SafetyModalMeta {
+                summary,
+                risk_tier_code: RiskTier::Medium as u8,
+                cvd_safe: self.cvd_safe,
+            },
+        )?;
         self.proximity_view.pairing_sheet = Some(sheet);
+        self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
         self.chrome_dirty = true;
         Ok(true)
@@ -527,11 +600,11 @@ impl PrangriWorkbench {
         let sanitized = sanitize_lane_b_text(raw_diff);
         let raw_bytes_stripped = sanitized != raw_diff;
         let bundle_id_raw = bundle_id.into();
-        let cleaned_id: String = sanitize_lane_b_text(&bundle_id_raw)
-            .trim()
-            .chars()
-            .take(64)
-            .collect();
+        let cleaned_id_full = sanitize_lane_b_text(&bundle_id_raw);
+        if raw_bytes_stripped || cleaned_id_full != bundle_id_raw {
+            self.telemetry.record_sanitized_payload();
+        }
+        let cleaned_id: String = cleaned_id_full.trim().chars().take(64).collect();
         let bundle_id = if cleaned_id.is_empty() {
             "unknown-bundle".to_owned()
         } else {
@@ -541,35 +614,45 @@ impl PrangriWorkbench {
         let h = (self.height / 2).max(16);
         let x = ((self.width.saturating_sub(w)) / 2) as i32;
         let y = ((self.height.saturating_sub(h)) / 2) as i32;
-        let _ = self.overlays.dismiss(LANE_B_QUARANTINE_MODAL_ID);
-        self.overlays.push(OverlayEntry {
-            id: LANE_B_QUARANTINE_MODAL_ID,
-            layer: OverlayLayer::SafetyModal,
-            title: "Lane B Quarantine Diff".to_owned(),
-            bounds: Rect::new(x, y, w, h),
-            traps_focus: true,
-        })?;
-        self.set_pane_text(PaneId::Diff, sanitized);
-        self.focused = PaneId::Diff;
-        self.lane_b_quarantine = Some(LaneBQuarantineView {
-            bundle_id: bundle_id.clone(),
-            raw_bytes_stripped,
-            active: true,
-        });
-        self.overlay_dirty = true;
-        self.chrome_dirty = true;
+        let _ = self
+            .overlays
+            .resolve_safety_modal(LANE_B_QUARANTINE_MODAL_ID, SafetyDecision::Deny);
         let alert = if raw_bytes_stripped {
             format!("Lane B diff quarantined ({bundle_id}, hazards stripped)")
         } else {
             format!("Lane B diff quarantined ({bundle_id})")
         };
-        let _ = self.a11y.push_input_update(
+        self.overlays.push_safety_modal(
+            OverlayEntry {
+                id: LANE_B_QUARANTINE_MODAL_ID,
+                layer: OverlayLayer::SafetyModal,
+                title: "Lane B Quarantine Diff".to_owned(),
+                bounds: Rect::new(x, y, w, h),
+                traps_focus: true,
+            },
+            SafetyModalMeta {
+                summary: alert.clone(),
+                risk_tier_code: RiskTier::High as u8,
+                cvd_safe: self.cvd_safe,
+            },
+        )?;
+        self.set_pane_text(PaneId::Diff, sanitized);
+        self.focused = PaneId::Diff;
+        self.lane_b_quarantine = Some(LaneBQuarantineView {
+            bundle_id,
+            raw_bytes_stripped,
+            active: true,
+        });
+        self.safety_esc_hint_visible = false;
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        self.last_a11y_commit = Some(self.a11y.push_input_update(
             LANE_B_QUARANTINE_MODAL_ID,
-            A11yRole::TextInput,
+            A11yRole::SafetyBanner,
             "Lane B Quarantine".to_owned(),
             alert,
             now_ms,
-        );
+        ));
         Ok(raw_bytes_stripped)
     }
 
@@ -595,28 +678,38 @@ impl PrangriWorkbench {
         let h = (self.height / 2).max(16);
         let x = ((self.width.saturating_sub(w)) / 2) as i32;
         let y = ((self.height.saturating_sub(h)) / 2) as i32;
-        let _ = self.overlays.dismiss(OPTICAL_FRONTIER_MODAL_ID);
-        self.overlays.push(OverlayEntry {
-            id: OPTICAL_FRONTIER_MODAL_ID,
-            layer: OverlayLayer::SafetyModal,
-            title: "Optical SyncFrontier QR".to_owned(),
-            bounds: Rect::new(x, y, w, h),
-            traps_focus: true,
-        })?;
-        let summary = format!(
+        let _ = self
+            .overlays
+            .resolve_safety_modal(OPTICAL_FRONTIER_MODAL_ID, SafetyDecision::Deny);
+        let summary = sanitize_lane_b_text(&format!(
             "Optical SyncFrontier {} @ {} ({} frame(s), verified={})",
             sheet.workspace_id, sheet.repo_head_short, sheet.frame_count, sheet.signature_verified
-        );
+        ));
+        self.overlays.push_safety_modal(
+            OverlayEntry {
+                id: OPTICAL_FRONTIER_MODAL_ID,
+                layer: OverlayLayer::SafetyModal,
+                title: "Optical SyncFrontier QR".to_owned(),
+                bounds: Rect::new(x, y, w, h),
+                traps_focus: true,
+            },
+            SafetyModalMeta {
+                summary: summary.clone(),
+                risk_tier_code: RiskTier::Medium as u8,
+                cvd_safe: self.cvd_safe,
+            },
+        )?;
         self.optical_frontier = Some(sheet);
+        self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
         self.chrome_dirty = true;
-        let _ = self.a11y.push_input_update(
+        self.last_a11y_commit = Some(self.a11y.push_input_update(
             OPTICAL_FRONTIER_MODAL_ID,
-            A11yRole::TextInput,
+            A11yRole::ModalDialog,
             "Optical SyncFrontier QR".to_owned(),
             summary,
             now_ms,
-        );
+        ));
         Ok(true)
     }
 
@@ -679,11 +772,72 @@ impl PrangriWorkbench {
         self.optical_qr_camera.active_track_count()
     }
 
+    /// Resolves a `SafetyModal` by ID with explicit `Allow` or `Deny`, clearing backing state.
+    pub fn resolve_safety_modal(
+        &mut self,
+        id: u64,
+        decision: SafetyDecision,
+    ) -> Option<OverlayEntry> {
+        let (entry, resolved_decision) = self.overlays.resolve_safety_modal(id, decision)?;
+        match id {
+            LANE_B_QUARANTINE_MODAL_ID => {
+                let _ = self.lane_b_quarantine.take();
+                if resolved_decision == SafetyDecision::Deny {
+                    self.set_pane_text(PaneId::Diff, "[Lane B diff rejected]");
+                } else {
+                    self.dirty_panes[PaneId::Diff as usize] = true;
+                }
+            }
+            OPTICAL_FRONTIER_MODAL_ID => {
+                self.abort_optical_qr_scan();
+                let _ = self.optical_frontier.take();
+            }
+            AIRGAP_RECEIPT_MODAL_ID => {
+                let _ = self.airgap_view.pending_receipt.take();
+            }
+            PROXIMITY_PAIRING_MODAL_ID => {
+                let _ = self.proximity_view.pairing_sheet.take();
+            }
+            _ => {}
+        }
+        self.safety_esc_hint_visible = false;
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        self.dirty_panes = [true, true, true, true];
+        Some(entry)
+    }
+
+    /// Resolves the highest-priority active `SafetyModal` with explicit `Allow` or `Deny`.
+    pub fn resolve_active_safety_modal(
+        &mut self,
+        decision: SafetyDecision,
+    ) -> Option<OverlayEntry> {
+        let id = self
+            .overlays
+            .top()
+            .filter(|e| e.layer == OverlayLayer::SafetyModal)
+            .map(|e| e.id)?;
+        self.resolve_safety_modal(id, decision)
+    }
+
+    /// Re-opens the most recently minimized `SafetyModal` (Command Palette action).
+    pub fn reopen_minimized_safety_modal(&mut self) -> Option<u64> {
+        let id = self.overlays.restore_minimized_safety_modal()?;
+        self.safety_esc_hint_visible = false;
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        self.dirty_panes = [true, true, true, true];
+        Some(id)
+    }
+
     /// Dismisses the active optical `SyncFrontier` QR sheet, aborts any camera scan, and clears `SafetyModal`.
     pub fn dismiss_optical_frontier_modal(&mut self) -> Option<OpticalFrontierSheet> {
         self.abort_optical_qr_scan();
         let prev = self.optical_frontier.take()?;
-        let _ = self.overlays.dismiss(OPTICAL_FRONTIER_MODAL_ID);
+        let _ = self
+            .overlays
+            .resolve_safety_modal(OPTICAL_FRONTIER_MODAL_ID, SafetyDecision::Deny);
+        self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
         self.chrome_dirty = true;
         Some(prev)
@@ -692,12 +846,19 @@ impl PrangriWorkbench {
     /// Resolves the active Lane B quarantine review and dismisses its `SafetyModal` barrier.
     pub fn resolve_lane_b_quarantine(&mut self, decision: LaneBDecision) -> Option<String> {
         let view = self.lane_b_quarantine.take()?;
-        let _ = self.overlays.dismiss(LANE_B_QUARANTINE_MODAL_ID);
+        let safety_decision = match decision {
+            LaneBDecision::Approved => SafetyDecision::Allow,
+            LaneBDecision::Rejected => SafetyDecision::Deny,
+        };
+        let _ = self
+            .overlays
+            .resolve_safety_modal(LANE_B_QUARANTINE_MODAL_ID, safety_decision);
         if decision == LaneBDecision::Rejected {
             self.set_pane_text(PaneId::Diff, "[Lane B diff rejected]");
         } else {
             self.dirty_panes[PaneId::Diff as usize] = true;
         }
+        self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
         self.chrome_dirty = true;
         Some(view.bundle_id)
@@ -714,14 +875,18 @@ impl PrangriWorkbench {
         let body = Rect::new(0, body_y as i32, self.width, body_h);
         match self.workspace {
             WorkspaceKind::IdeFull => {
-                let cols = split_pane_rects(body, FlexDirection::Row, &[0.2, 0.8], 0);
-                let (rail, main) = (cols.first().copied()?, cols.get(1).copied()?);
+                let (rail, main) = if self.left_rail_open {
+                    let cols = split_pane_rects(body, FlexDirection::Row, &[0.2, 0.8], 0);
+                    (cols.first().copied(), cols.get(1).copied()?)
+                } else {
+                    (None, body)
+                };
                 let rows = split_pane_rects(main, FlexDirection::Column, &[0.67, 0.33], 0);
                 let (top, term) = (rows.first().copied()?, rows.get(1).copied()?);
                 let top_cols = split_pane_rects(top, FlexDirection::Row, &[0.5, 0.5], 0);
                 let (editor, diff) = (top_cols.first().copied()?, top_cols.get(1).copied()?);
                 match pane {
-                    PaneId::Rail => Some(rail),
+                    PaneId::Rail => rail,
                     PaneId::Editor => Some(editor),
                     PaneId::Diff => Some(diff),
                     PaneId::Terminal => Some(term),
@@ -748,6 +913,9 @@ impl PrangriWorkbench {
     /// Sanitizes untrusted Lane B text before placing it into `pane`.
     pub fn set_pane_text_sanitized(&mut self, pane: PaneId, raw: &str) {
         let sanitized = sanitize_lane_b_text(raw);
+        if sanitized != raw {
+            self.telemetry.record_sanitized_payload();
+        }
         self.set_pane_text(pane, sanitized);
     }
 
@@ -773,6 +941,9 @@ impl PrangriWorkbench {
                     } else {
                         WorkspaceKind::IdeFull
                     };
+                    if self.intents.push(UiIntent::MorphWorkspace(next)).is_ok() {
+                        let _ = self.intents.drain_with(|_| Ok(()));
+                    }
                     self.morph_workspace(next);
                 }
                 KeyAction::OpenCommandPalette => {
@@ -781,32 +952,62 @@ impl PrangriWorkbench {
                         let h = (self.height / 3).max(16);
                         let x = ((self.width.saturating_sub(w)) / 2) as i32;
                         let y = ((self.height.saturating_sub(h)) / 2) as i32;
-                        let _ = self.overlays.push(OverlayEntry {
+                        if let Err(err) = self.overlays.push(OverlayEntry {
                             id: COMMAND_PALETTE_OVERLAY_ID,
                             layer: OverlayLayer::CommandPalette,
                             title: "Command Palette".to_owned(),
                             bounds: Rect::new(x, y, w, h),
                             traps_focus: true,
-                        });
-                        self.overlay_dirty = true;
+                        }) {
+                            self.telemetry.record_overlay_error();
+                            self.record_security_event(
+                                now_ms,
+                                format!("open command palette failed: {err}"),
+                            );
+                        } else {
+                            self.overlay_dirty = true;
+                        }
                     }
                 }
-                KeyAction::DismissOverlay | KeyAction::ConfirmSafetyModal => {
-                    if self.overlays.pop().is_some() {
+                KeyAction::DismissOverlay => {
+                    if self.overlays.pop_protected().is_some() {
+                        self.overlay_dirty = true;
+                        self.chrome_dirty = true;
+                        self.dirty_panes = [true, true, true, true];
+                    } else if ctx == KeyContext::SafetyModal {
+                        self.safety_esc_hint_visible = true;
+                        self.overlay_dirty = true;
+                        self.telemetry.record_safety_modal_esc_block();
+                        self.record_security_event(now_ms, "safety modal Escape blocked");
+                    }
+                }
+                KeyAction::MinimizeSafetyModal => {
+                    if self.overlays.toggle_minimize_top_safety_modal().is_some() {
+                        self.safety_esc_hint_visible = false;
                         self.overlay_dirty = true;
                         self.chrome_dirty = true;
                         self.dirty_panes = [true, true, true, true];
                     }
                 }
-                KeyAction::FocusNext => self.cycle_focus(true),
-                KeyAction::FocusPrev => self.cycle_focus(false),
+                KeyAction::ConfirmSafetyModal => {
+                    let _ = self.resolve_active_safety_modal(SafetyDecision::Allow);
+                }
+                KeyAction::FocusNext => {
+                    self.cycle_focus(true);
+                    if self.intents.push(UiIntent::FocusPane(self.focused)).is_ok() {
+                        let _ = self.intents.drain_with(|_| Ok(()));
+                    }
+                }
+                KeyAction::FocusPrev => {
+                    self.cycle_focus(false);
+                    if self.intents.push(UiIntent::FocusPane(self.focused)).is_ok() {
+                        let _ = self.intents.drain_with(|_| Ok(()));
+                    }
+                }
                 KeyAction::ToggleRail => {
-                    let next = if self.workspace == WorkspaceKind::IdeFull {
-                        WorkspaceKind::ThreadFirst
-                    } else {
-                        WorkspaceKind::IdeFull
-                    };
-                    self.morph_workspace(next);
+                    self.left_rail_open = !self.left_rail_open;
+                    self.chrome_dirty = true;
+                    self.dirty_panes = [true, true, true, true];
                 }
             }
             return Some(action);
@@ -818,16 +1019,28 @@ impl PrangriWorkbench {
             && !chord.meta
             && let KeyEvent::Char(ch) = chord.key
         {
+            if self
+                .intents
+                .push(UiIntent::InsertChar {
+                    pane: PaneId::Editor,
+                    col: 0,
+                    row: 0,
+                    ch,
+                })
+                .is_ok()
+            {
+                let _ = self.intents.drain_with(|_| Ok(()));
+            }
             self.pane_text[PaneId::Editor as usize].push(ch);
             self.dirty_panes[PaneId::Editor as usize] = true;
             self.render_guard.record_edit();
-            let _ = self.a11y.push_input_update(
+            self.last_a11y_commit = Some(self.a11y.push_input_update(
                 PaneId::Editor as u64 + 1,
                 A11yRole::TextInput,
                 "Editor".to_owned(),
                 self.pane_text[PaneId::Editor as usize].clone(),
                 now_ms,
-            );
+            ));
         }
         None
     }
@@ -846,21 +1059,29 @@ impl PrangriWorkbench {
             self.pane_text[PaneId::Editor as usize].push_str(&text);
             self.dirty_panes[PaneId::Editor as usize] = true;
             self.render_guard.record_edit();
-            let _ = self.a11y.push_input_update(
+            self.last_a11y_commit = Some(self.a11y.push_input_update(
                 PaneId::Editor as u64 + 1,
                 A11yRole::TextInput,
                 "Editor".to_owned(),
                 self.pane_text[PaneId::Editor as usize].clone(),
                 now_ms,
-            );
+            ));
             return Ok(true);
         }
         Ok(false)
     }
 
-    /// Pushes an overlay entry and marks the overlay band dirty.
-    pub fn open_overlay(&mut self, entry: OverlayEntry) -> Result<(), WorkbenchError> {
-        self.overlays.push(entry)?;
+    /// Pushes an overlay entry with boundary title sanitization and marks the overlay band dirty.
+    pub fn open_overlay(&mut self, mut entry: OverlayEntry) -> Result<(), WorkbenchError> {
+        let cleaned = sanitize_lane_b_text(&entry.title);
+        if cleaned != entry.title {
+            self.telemetry.record_sanitized_payload();
+            entry.title = cleaned;
+        }
+        if let Err(err) = self.overlays.push(entry) {
+            self.telemetry.record_overlay_error();
+            return Err(err.into());
+        }
         self.overlay_dirty = true;
         Ok(())
     }
@@ -1079,7 +1300,6 @@ impl PrangriWorkbench {
             repainted_panes = repainted_panes.saturating_add(1);
             self.render_guard.record_pane_repaint(pane);
         }
-        self.compositor.set_glyph_buffer(glyph_buf);
 
         let webview_occluded = self.overlays.is_webview_occluded();
         if self.overlay_dirty || !self.overlays.is_empty() || self.render_guard.ime_preedit_active()
@@ -1088,23 +1308,49 @@ impl PrangriWorkbench {
                 if entry.layer == OverlayLayer::EmbeddedWebView && webview_occluded {
                     continue;
                 }
-                let fill = match entry.layer {
-                    OverlayLayer::SafetyModal => {
-                        palette.get(badge.bg_lut_idx).unwrap_or(0xFF40_1010)
+                if entry.layer == OverlayLayer::SafetyModal {
+                    let (summary, tier, cvd_safe) = match self.overlays.safety_meta(entry.id) {
+                        Some(meta) => (
+                            meta.summary.as_str(),
+                            Self::risk_tier_from_code(meta.risk_tier_code),
+                            meta.cvd_safe,
+                        ),
+                        None => ("", self.risk_tier, self.cvd_safe),
+                    };
+                    let mut card = SafetyCapsuleCard::new(
+                        entry.id,
+                        sanitize_lane_b_text(&entry.title),
+                        sanitize_lane_b_text(summary),
+                        tier,
+                        cvd_safe,
+                    );
+                    if self.safety_esc_hint_visible {
+                        let _ = card.handle_escape_blocked();
                     }
+                    let text =
+                        card.paint_with_offset(entry.bounds, self.theme, glyph_cursor, &mut list)?;
+                    let chars = text.chars().count().min(u32::MAX as usize) as u32;
+                    glyph_buf.push_str(&text);
+                    glyph_cursor = glyph_cursor.saturating_add(chars);
+                    damage.push(entry.bounds);
+                    continue;
+                }
+                let fill = match entry.layer {
                     OverlayLayer::CommandPalette => swatches.bg_recessed,
                     OverlayLayer::EmbeddedWebView => 0xFF18_2028,
                     _ => swatches.border,
                 };
-                list.push(
-                    RenderBand::Overlay,
-                    DisplayOp::ShadowRect {
-                        rect: entry.bounds,
-                        spread_px: 2,
-                        blur_px: 4,
-                        color_argb: 0x6600_0000,
-                    },
-                )?;
+                if self.theme.allows_elevation_shadow() {
+                    list.push(
+                        RenderBand::Overlay,
+                        DisplayOp::ShadowRect {
+                            rect: entry.bounds,
+                            spread_px: 2,
+                            blur_px: 4,
+                            color_argb: 0x6600_0000,
+                        },
+                    )?;
+                }
                 list.push(
                     RenderBand::Overlay,
                     DisplayOp::FillRect {
@@ -1132,7 +1378,9 @@ impl PrangriWorkbench {
                 damage.push(u_rect);
             }
         }
+        self.compositor.set_glyph_buffer(glyph_buf);
 
+        list.finalize()?;
         let ops_submitted = list.len();
         self.compositor.submit_frame(&list, &damage)?;
         self.pacer.record_present(now_us);
@@ -1384,7 +1632,11 @@ mod tests {
         assert_eq!(wb.airgap_view().pending_receipt, Some(receipt));
         assert!(wb.overlays.contains_layer(OverlayLayer::SafetyModal));
         assert_eq!(wb.handle_escape(), None);
-        assert!(wb.overlays.pop().is_some());
+        assert_eq!(wb.overlays.pop(), None);
+        assert!(
+            wb.resolve_safety_modal(AIRGAP_RECEIPT_MODAL_ID, SafetyDecision::Allow)
+                .is_some()
+        );
 
         // Pairing sheet fails closed under AirgapLocal and without foreground_manual_only.
         let sheet = ProximityPairingSheet {
@@ -1775,5 +2027,94 @@ mod tests {
             wb.render_web_dtn_spool_hud_html(),
             "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
         );
+    }
+
+    #[test]
+    fn phase0_safety_modal_escape_minimize_rail_toggle_and_a11y_roles() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::ShunyaDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::High,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        // ToggleRail is independent of MorphWorkspace.
+        assert!(wb.left_rail_open());
+        assert!(wb.pane_rect(PaneId::Rail).is_some());
+        assert_eq!(
+            wb.handle_key_chord(KeyChord::ctrl(KeyEvent::Char('b')), 1),
+            Some(KeyAction::ToggleRail)
+        );
+        assert!(!wb.left_rail_open());
+        assert_eq!(wb.workspace(), WorkspaceKind::IdeFull);
+        assert!(wb.pane_rect(PaneId::Rail).is_none());
+
+        // Open Lane B quarantine SafetyModal and verify SafetyBanner A11y role retained.
+        assert_eq!(
+            wb.open_lane_b_quarantine_diff("bundle-99", "\x1b[31m+patch", 10),
+            Ok(true)
+        );
+        assert_eq!(
+            wb.last_a11y_commit().map(|c| c.role),
+            Some(A11yRole::SafetyBanner)
+        );
+        assert_eq!(
+            wb.telemetry().security_counters().sanitized_payload_count,
+            1
+        );
+
+        // Escape cannot dismiss SafetyModal even with a lower-layer Tooltip pushed afterward.
+        assert!(
+            wb.open_overlay(OverlayEntry {
+                id: 777,
+                layer: OverlayLayer::Tooltip,
+                title: "Hint".to_owned(),
+                bounds: Rect::new(10, 10, 100, 30),
+                traps_focus: false,
+            })
+            .is_ok()
+        );
+        assert_eq!(
+            wb.handle_key_chord(KeyChord::plain(KeyEvent::Escape), 20),
+            Some(KeyAction::DismissOverlay)
+        );
+        assert!(wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+        assert!(wb.is_safety_esc_hint_visible());
+        assert_eq!(
+            wb.telemetry().security_counters().safety_modal_esc_blocks,
+            1
+        );
+        assert!(!wb.telemetry().events().is_empty());
+
+        // Alt+A minimizes SafetyModal while keeping quarantine clipboard blocking active.
+        assert_eq!(
+            wb.handle_key_chord(KeyChord::alt(KeyEvent::Char('a')), 30),
+            Some(KeyAction::MinimizeSafetyModal)
+        );
+        assert!(wb.overlays.has_minimized_safety_modal());
+        assert!(!wb.is_safety_esc_hint_visible());
+        assert_eq!(
+            wb.handle_clipboard(ClipboardPayload::PlainText(b"blocked".to_vec()), 35),
+            Ok(false)
+        );
+
+        // Reopen restores SafetyModal; Allow resolves backing state so paste succeeds.
+        assert_eq!(
+            wb.reopen_minimized_safety_modal(),
+            Some(LANE_B_QUARANTINE_MODAL_ID)
+        );
+        assert_eq!(
+            wb.handle_key_chord(KeyChord::plain(KeyEvent::Enter), 40),
+            Some(KeyAction::ConfirmSafetyModal)
+        );
+        assert!(wb.lane_b_quarantine_view().is_none());
+        assert_eq!(
+            wb.handle_clipboard(ClipboardPayload::PlainText(b"ok".to_vec()), 50),
+            Ok(true)
+        );
+        assert!(wb.step_frame(100_000).is_ok());
     }
 }

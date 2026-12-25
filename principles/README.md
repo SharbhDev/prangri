@@ -31,7 +31,7 @@ This directory is the normative constitution of **Prangri (`pn`)**. Each princip
 
 | ID | Title | Precedence | Status | Scope |
 | :--- | :--- | :--- | :--- | :--- |
-| [P-01](./cleanroom.md) | Clean-Room MIT and Permissive Dependency Boundary | Rank 1 — Hard Boundary | **Normative** | `MIT` core, closed SPDX allowlist, zero embedded commercial fees, zero copyleft links. |
+| [P-01](./cleanroom.md) | Clean-Room Apache-2.0 and Permissive Dependency Boundary | Rank 1 — Hard Boundary | **Normative** | `Apache-2.0` core, closed SPDX allowlist, zero embedded commercial fees, zero copyleft links. |
 | [P-02](./confinement.md) | Hostile-Boundary Confinement and Input Quarantine | Rank 1 — Hard Boundary | **Normative** | `INV-GUI-02` clipboard quarantine, `VER-SURF-67` CSP, `PROT_READ` SHM, `unsafe` leaf isolation. |
 | [P-03](./capsules.md) | Unoccludable Safety Capsules and Risk Visibility | Rank 1 — Hard Boundary | **Normative** | `INV-GUI-08` non-occlusion, Band 2 focus trap, 44-state sealed WCAG/CVD capsule palettes. |
 | [P-04](./determinism.md) | Deterministic Proofs and Honest Benchmarks | Rank 2 — Epistemic Integrity | **Normative** | 20+ automated gates, `pn-diff` heatmaps, `Target` vs. `Measured` reporting discipline. |

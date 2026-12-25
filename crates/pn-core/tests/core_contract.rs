@@ -247,7 +247,13 @@ fn overlay_dispatcher_inv_gui_08_occludes_webview_under_safety_modal() -> Result
         .collect();
     assert_eq!(ids, vec![1, 4, 2, 3]);
 
-    assert_eq!(dispatcher.dismiss(3).map(|e| e.id), Some(3));
+    assert_eq!(dispatcher.dismiss(3), None);
+    assert_eq!(
+        dispatcher
+            .resolve_safety_modal(3, pn_core::SafetyDecision::Allow)
+            .map(|(e, d)| (e.id, d)),
+        Some((3, pn_core::SafetyDecision::Allow))
+    );
     assert_eq!(dispatcher.active_focus_owner(), Some(2));
     assert!(dispatcher.is_webview_occluded());
     assert_eq!(dispatcher.dismiss(4).map(|e| e.id), Some(4));
@@ -466,7 +472,7 @@ fn telemetry_sink_pins_startup_scrubs_k_inv_12_rate_limits_and_rotates_ring() {
     assert!(!scrubbed.contains("xyz987"));
     assert!(!scrubbed.contains("top"));
     assert!(!scrubbed.contains("k123"));
-    assert!(scrubbed.contains("[REDACTED]"));
+    assert!(scrubbed.contains("[REDACTED:secret]"));
 
     let mut sink = RingTelemetrySink::new(260);
     // Keep WebRenderBackend referenced cleanly in contract verification.
