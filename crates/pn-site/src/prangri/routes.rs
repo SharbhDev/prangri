@@ -110,17 +110,16 @@ pub fn emit_site(
     // Visual Proofs & Live Verification Gate Suite
     pages.insert(
         "/proofs/".to_owned(),
-        swap_og_image(
-            page_shell(
-                &ctx,
-                "/proofs/",
-                "Visual Proofs & Gates",
-                "Build-time deterministic framebuffer PNG proofs, G13 44-state palette audit, and live verification gates.",
-                false,
-                &render_proofs_page(proofs, resolver),
-            ),
-            resolver,
-            "og/proofs.png",
+        page_shell_with_meta(
+            &ctx,
+            "/proofs/",
+            "Visual Proofs & Gates",
+            "Build-time deterministic framebuffer PNG proofs, G13 44-state palette audit, and live verification gates.",
+            &render_proofs_page(proofs, resolver),
+            ShellMeta {
+                og_image: Some("og/proofs.png"),
+                ..ShellMeta::default()
+            },
         ),
     );
 
@@ -503,48 +502,69 @@ pub fn emit_site(
     );
     {
         let studio_body = render_studio_page(proofs, island.is_some(), resolver);
-        let mut html = page_shell(
-            &ctx,
-            "/play/studio/",
-            "Live WASM Studio",
-            "Event-driven pure-Rust pn-sbc studio rendering 44 CVD theme states, RGB565, and live pixeldiff heatmaps.",
-            false,
-            &studio_body,
-        );
-        if let Some(assets) = island {
-            let script = format!(
-                "<script type=\"module\" data-island=\"studio\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-wasm-url=\"{}\" data-wasm-integrity=\"{}\"></script>\n",
-                html_escape(&resolver.asset(&assets.boot_rel)),
-                html_escape(&assets.boot_sri),
-                html_escape(&resolver.asset(&assets.wasm_rel)),
-                html_escape(&assets.wasm_sri),
-            );
-            html = html
-                .replace("0 B JS &middot; 0 B WASM", "Scoped Rust-WASM Studio")
-                .replace("</body>", &format!("{script}</body>"));
-        }
+        let (script, footer_mode) = if let Some(assets) = island {
+            (
+                format!(
+                    "<script type=\"module\" data-island=\"studio\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-wasm-url=\"{}\" data-wasm-integrity=\"{}\"></script>\n",
+                    html_escape(&resolver.asset(&assets.boot_rel)),
+                    html_escape(&assets.boot_sri),
+                    html_escape(&resolver.asset(&assets.wasm_rel)),
+                    html_escape(&assets.wasm_sri),
+                ),
+                Some("Scoped Rust-WASM Studio"),
+            )
+        } else {
+            (String::new(), None)
+        };
         pages.insert(
             "/play/studio/".to_owned(),
-            swap_og_image(html, resolver, "og/studio.png"),
+            page_shell_with_meta(
+                &ctx,
+                "/play/studio/",
+                "Live WASM Studio",
+                "Event-driven pure-Rust pn-sbc studio rendering 44 CVD theme states, RGB565, and live pixeldiff heatmaps.",
+                &studio_body,
+                ShellMeta {
+                    og_image: Some("og/studio.png"),
+                    extra_script: &script,
+                    footer_mode,
+                    ..ShellMeta::default()
+                },
+            ),
         );
     }
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         let route = format!("/play/{slug}/");
         let body = render_arcade_game_page(slug, arcade.is_some(), resolver);
-        let mut html = page_shell(&ctx, &route, title, desc, false, &body);
-        if let Some(assets) = arcade {
-            let script = format!(
-                "<script type=\"module\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-game-id=\"{gid}\" data-wasm-url=\"{}\" data-wasm-integrity=\"{}\"></script>\n",
-                html_escape(&resolver.asset("arcade/boot.js")),
-                html_escape(&assets.boot_sri),
-                html_escape(&resolver.asset("arcade/pn_arcade.wasm")),
-                html_escape(&assets.wasm_sri),
-            );
-            html = html
-                .replace("0 B JS &middot; 0 B WASM", "Scoped WebGL2 Arcade")
-                .replace("</body>", &format!("{script}</body>"));
-        }
-        pages.insert(route, html);
+        let (script, footer_mode) = if let Some(assets) = arcade {
+            (
+                format!(
+                    "<script type=\"module\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-game-id=\"{gid}\" data-wasm-url=\"{}\" data-wasm-integrity=\"{}\"></script>\n",
+                    html_escape(&resolver.asset("arcade/boot.js")),
+                    html_escape(&assets.boot_sri),
+                    html_escape(&resolver.asset("arcade/pn_arcade.wasm")),
+                    html_escape(&assets.wasm_sri),
+                ),
+                Some("Scoped WebGL2 Arcade"),
+            )
+        } else {
+            (String::new(), None)
+        };
+        pages.insert(
+            route.clone(),
+            page_shell_with_meta(
+                &ctx,
+                &route,
+                title,
+                desc,
+                &body,
+                ShellMeta {
+                    extra_script: &script,
+                    footer_mode,
+                    ..ShellMeta::default()
+                },
+            ),
+        );
     }
     for &(slug, gid, grid, title, desc) in &[
         (
@@ -565,27 +585,42 @@ pub fn emit_site(
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
         let body = render_flagship_body(slug, fs_active, resolver);
-        let mut html = page_shell(&ctx, &route, title, desc, false, &body);
-        if let Some(assets) = flagship
+        let (fcss, script, footer_mode) = if let Some(assets) = flagship
             && target == SiteTarget::Website
         {
-            let fcss = format!(
-                "<link rel=\"stylesheet\" href=\"{}\">\n</head>",
-                html_escape(&resolver.asset("flagship.css"))
-            );
-            let script = format!(
-                "<script type=\"module\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-game-id=\"{gid}\" data-grid=\"{grid}\" data-wasm=\"{}\" data-wasm-sri=\"{}\"></script>\n",
-                html_escape(&resolver.asset(&assets.boot_rel)),
-                html_escape(&assets.boot_sri),
-                html_escape(&resolver.asset(&assets.wasm_rel)),
-                html_escape(&assets.wasm_sri),
-            );
-            html = html
-                .replacen("</head>", &fcss, 1)
-                .replace("0 B JS &middot; 0 B WASM", "WebGL2 PBR Flagship")
-                .replace("</body>", &format!("{script}</body>"));
-        }
-        pages.insert(route, html);
+            (
+                format!(
+                    "<link rel=\"stylesheet\" href=\"{}\">\n",
+                    html_escape(&resolver.asset("flagship.css"))
+                ),
+                format!(
+                    "<script type=\"module\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-game-id=\"{gid}\" data-grid=\"{grid}\" data-wasm=\"{}\" data-wasm-sri=\"{}\"></script>\n",
+                    html_escape(&resolver.asset(&assets.boot_rel)),
+                    html_escape(&assets.boot_sri),
+                    html_escape(&resolver.asset(&assets.wasm_rel)),
+                    html_escape(&assets.wasm_sri),
+                ),
+                Some("WebGL2 PBR Flagship"),
+            )
+        } else {
+            (String::new(), String::new(), None)
+        };
+        pages.insert(
+            route.clone(),
+            page_shell_with_meta(
+                &ctx,
+                &route,
+                title,
+                desc,
+                &body,
+                ShellMeta {
+                    extra_head: &fcss,
+                    extra_script: &script,
+                    footer_mode,
+                    ..ShellMeta::default()
+                },
+            ),
+        );
     }
 
     // 404
@@ -838,31 +873,6 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
         html_escape(&resolver.href(&format!("/play/{alt_slug}/"))),
         icon("arrow-right"),
         trinity_arcades_section(),
-    )
-}
-
-fn swap_og_image(html: String, resolver: &UrlResolver, rel: &str) -> String {
-    let old_url = format!(
-        "{}{}",
-        resolver.origin,
-        resolver.asset("brand/social-preview.png")
-    );
-    let new_url = format!("{}{}", resolver.origin, resolver.asset(rel));
-    html.replace(
-        &format!("<meta property=\"og:image\" content=\"{old_url}\">"),
-        &format!("<meta property=\"og:image\" content=\"{new_url}\">"),
-    )
-    .replace(
-        &format!("<meta name=\"twitter:image\" content=\"{old_url}\">"),
-        &format!("<meta name=\"twitter:image\" content=\"{new_url}\">"),
-    )
-    .replace(
-        "<meta property=\"og:image:width\" content=\"1280\">",
-        "<meta property=\"og:image:width\" content=\"1200\">",
-    )
-    .replace(
-        "<meta property=\"og:image:height\" content=\"640\">",
-        "<meta property=\"og:image:height\" content=\"630\">",
     )
 }
 
@@ -1177,6 +1187,15 @@ struct ShellCtx<'a> {
     git_sha: &'a str,
 }
 
+#[derive(Default, Clone, Copy)]
+struct ShellMeta<'a> {
+    noindex: bool,
+    og_image: Option<&'a str>,
+    extra_head: &'a str,
+    extra_script: &'a str,
+    footer_mode: Option<&'a str>,
+}
+
 fn page_shell(
     ctx: &ShellCtx<'_>,
     route: &str,
@@ -1185,6 +1204,35 @@ fn page_shell(
     noindex: bool,
     body_html: &str,
 ) -> String {
+    page_shell_with_meta(
+        ctx,
+        route,
+        title,
+        description,
+        body_html,
+        ShellMeta {
+            noindex,
+            ..ShellMeta::default()
+        },
+    )
+}
+
+fn page_shell_with_meta(
+    ctx: &ShellCtx<'_>,
+    route: &str,
+    title: &str,
+    description: &str,
+    body_html: &str,
+    meta: ShellMeta<'_>,
+) -> String {
+    let ShellMeta {
+        noindex,
+        og_image: og_rel,
+        extra_head,
+        extra_script,
+        footer_mode,
+    } = meta;
+    let footer_mode_lbl = footer_mode.unwrap_or("0 B JS &middot; 0 B WASM");
     let ShellCtx {
         data,
         proofs,
@@ -1313,7 +1361,7 @@ fn page_shell(
 </div>\
 <div class=\"footer-bottom\"><div class=\"footer-inner\">\
 <span><strong>PRANGRI</strong> v{} &middot; Apache-2.0 License &middot; {gates_passed}/{gates_total} Pure-CPU Oracle Verified; Hardware G14 Planned</span>\
-<span class=\"nowrap\">0 B JS &middot; 0 B WASM &middot; <code>{}</code></span>\
+<span class=\"nowrap\">{footer_mode_lbl} &middot; <code>{}</code></span>\
 </div></div></footer>\n",
         html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/proofs/")),
@@ -1351,11 +1399,22 @@ fn page_shell(
         icon("eye"),
     );
 
-    let og_image = format!(
-        "{}{}",
-        resolver.origin,
-        resolver.asset("brand/social-preview.png")
-    );
+    let (og_image, og_width, og_height) = match og_rel {
+        Some(rel) => (
+            format!("{}{}", resolver.origin, resolver.asset(rel)),
+            "1200",
+            "630",
+        ),
+        None => (
+            format!(
+                "{}{}",
+                resolver.origin,
+                resolver.asset("brand/social-preview.png")
+            ),
+            "1280",
+            "640",
+        ),
+    };
     let dark_tc = data
         .themes
         .get("prangri-dark")
@@ -1387,15 +1446,15 @@ fn page_shell(
 <meta property=\"og:url\" content=\"{}\">\n\
 <meta property=\"og:type\" content=\"website\">\n\
 <meta property=\"og:image\" content=\"{}\">\n\
-<meta property=\"og:image:width\" content=\"1280\">\n\
-<meta property=\"og:image:height\" content=\"640\">\n\
+<meta property=\"og:image:width\" content=\"{og_width}\">\n\
+<meta property=\"og:image:height\" content=\"{og_height}\">\n\
 <meta property=\"og:image:alt\" content=\"{}\">\n\
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
 <meta name=\"twitter:image\" content=\"{}\">\n\
 <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Prangri Changelog\" href=\"{}\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
-</head>\n\
+{extra_head}</head>\n\
 <body>\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-light\">\
@@ -1449,7 +1508,7 @@ fn page_shell(
 {body_html}\n\
 </div></main>\n\
 {footer_html}\
-</body>\n\
+{extra_script}</body>\n\
 </html>\n",
         html_escape(dark_tc),
         html_escape(light_tc),
