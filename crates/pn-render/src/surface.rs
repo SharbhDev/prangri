@@ -171,7 +171,12 @@ impl RgbaAtlas {
         let expected = (width as usize)
             .checked_mul(height as usize)
             .and_then(|px| px.checked_mul(4))?;
-        if width == 0 || height == 0 || pixels.len() != expected {
+        if width == 0
+            || height == 0
+            || width > MAX_SURFACE_WIDTH
+            || height > MAX_SURFACE_HEIGHT
+            || pixels.len() != expected
+        {
             return None;
         }
         Some(Self {
@@ -265,6 +270,8 @@ impl VectorTileCache {
         if self.max_tiles == 0
             || tile.width == 0
             || tile.height == 0
+            || tile.width > MAX_SURFACE_WIDTH
+            || tile.height > MAX_SURFACE_HEIGHT
             || tile.pixels.len() != expected
             || expected > self.max_bytes
         {
@@ -344,5 +351,27 @@ impl VectorTileCache {
     #[must_use]
     pub const fn evictions(&self) -> u64 {
         self.evictions
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atlas_and_tile_cache_reject_dimensions_above_4k_ceiling() {
+        let wide_atlas = RgbaAtlas::new(1, MAX_SURFACE_WIDTH + 1, 1, vec![0u8; 4 * 3841]);
+        assert!(wide_atlas.is_none());
+        let tall_atlas = RgbaAtlas::new(2, 1, MAX_SURFACE_HEIGHT + 1, vec![0u8; 4 * 2161]);
+        assert!(tall_atlas.is_none());
+
+        let mut cache = VectorTileCache::new(4, 64 * 1024);
+        assert!(!cache.insert(CachedTile {
+            tile_hash: 7,
+            width: MAX_SURFACE_WIDTH + 1,
+            height: 1,
+            pixels: vec![0u8; 4 * 3841],
+        }));
+        assert!(cache.is_empty());
     }
 }
