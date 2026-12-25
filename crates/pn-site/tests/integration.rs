@@ -116,13 +116,13 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
 
     // Root homepage emits dark and light theme-color meta tags.
     let headers = fs::read_to_string(out.join("_headers"))?;
-    assert!(headers.contains("\n/investors/*\n"));
+    assert!(!headers.contains("https://sharbh.dev"));
+    assert!(headers.contains("media-src 'none'"));
+    assert!(headers.contains("bluetooth=()"));
     let investors_html = fs::read_to_string(out.join("investors/index.html"))?;
     for needle in [
-        "<video",
-        "crossorigin=\"anonymous\"",
+        "https://sharbh.dev/investors/#labs",
         "investors@sharbh.dev",
-        "pitch-v0.0.1-r5",
         "id=\"proof-strip\"",
         "id=\"studio-cta\"",
         "id=\"faq\"",
@@ -135,6 +135,8 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
             "investors/index.html missing {needle}"
         );
     }
+    assert!(!investors_html.contains("<video"));
+    assert!(!investors_html.contains("<audio"));
     let home_html = fs::read_to_string(out.join("index.html"))?;
     assert!(
         home_html.contains(
@@ -261,27 +263,11 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         assert!(index_html.contains(url), "index.html missing {url}");
         assert!(llms_txt.contains(url), "llms.txt missing {url}");
     }
-    for url in [
-        "https://sharbh.dev/contain/",
-        "https://sharbh.dev/benchmarks/",
-        "https://sharbh.dev/docs/guides/proof/",
-        "https://sharbh.dev/docs/guides/diligence/",
-    ] {
-        assert!(
-            index_html.contains(url),
-            "index.html missing Sharbh funnel link {url}"
-        );
-    }
-    for cmd in [
-        "srx scan --path .",
-        "srx wrap --dry-run -- claude",
-        "srx demo",
-    ] {
-        assert!(
-            index_html.contains(cmd),
-            "index.html missing Sharbh wedge command {cmd}"
-        );
-    }
+    assert!(index_html.contains("https://sharbh.dev/investors/#labs"));
+    assert!(!index_html.contains("<video"));
+    assert!(!index_html.contains("srx scan --path ."));
+    assert!(!index_html.contains("srx wrap --dry-run -- claude"));
+    assert!(!index_html.contains("srx demo"));
     let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
     assert!(brand_html.contains("gallery-card--full"));
     assert!(brand_html.contains("Emblems &amp; Marks"));
@@ -503,7 +489,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
     assert!(!out.join("investors/index.html").exists());
 
     let robots = fs::read_to_string(out.join("robots.txt"))?;
-    assert_eq!(robots, "User-agent: *\nDisallow: /\n");
+    assert_eq!(robots, "User-agent: *\nAllow: /\n");
 
     let index = fs::read_to_string(out.join("index.html"))?;
     assert!(index.contains("href=\"/prangri/proofs/\""));

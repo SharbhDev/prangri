@@ -1,4 +1,5 @@
 [workspace]
+resolver = "3"
 
 [package]
 name = "pn-site"
@@ -8,7 +9,7 @@ edition = "2024"
 rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/SharbhDev/prangri"
-authors = ["Sarvex <sarvex.jatasra@gmail.com>"]
+authors = ["Sarvex Jatasra <sarvex.jatasra@gmail.com>"]
 description = "Pure-Rust static site generator for Prangri (prangri.dev) with live build-time framebuffer proofs."
 
 [dependencies]

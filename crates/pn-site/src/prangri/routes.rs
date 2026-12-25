@@ -1066,14 +1066,9 @@ fn page_shell(
         nav_links.push_str(&format!("<a href=\"{url}\"{current}{rel_attr}>{label}</a>"));
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}{rel_attr}>{label}</a>"));
     }
-    nav_links
-        .push_str("<a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Market</a>");
     mobile_links.push_str(
-        "<a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a>\
-<a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a>\
-<a href=\"https://app.prangri.dev/\" rel=\"noopener noreferrer\">Prangri App</a>\
-<a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh (ADE)</a>\
-<a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
+        "<a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a>\
+<a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a>",
     );
     mobile_links.push_str(&format!(
         "<a href=\"{REPO_URL}\" rel=\"noopener noreferrer\">GitHub Source</a>"
@@ -1141,13 +1136,11 @@ fn page_shell(
 <li><a href=\"{}\">Accepted ADRs</a></li>\
 </ul></div>\
 <div class=\"footer-col\"><h4>Sharbh Trika</h4><ul>\
-<li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh (sr)</a></li>\
-<li><a href=\"{}\">Prangri (pn)</a></li>\
-<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (sn)</a></li>\
-<li><a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a></li>\
-<li><a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a></li>\
-<li><a href=\"https://app.prangri.dev/\" rel=\"noopener noreferrer\">Prangri App</a></li>\
+<li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a></li>\
+<li><a href=\"{}\">Prangri</a></li>\
+<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a></li>\
 <li>{investors_link}</li>\
+<li><a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">Sharbh Labs Deck</a></li>\
 <li><a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a></li>\
 <li><a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a></li>\
 <li><a href=\"{}\">Brand &amp; Origin</a></li>\
@@ -1161,7 +1154,7 @@ fn page_shell(
 </ul></div>\
 </div>\
 <div class=\"footer-bottom\"><div class=\"footer-inner\">\
-<span><strong>PRANGRI</strong> v{} &middot; Apache-2.0 License &middot; {gates_passed}/{gates_total} Gates</span>\
+<span><strong>PRANGRI</strong> v{} &middot; Apache-2.0 License &middot; {gates_passed}/{gates_total} Pure-CPU Oracle Verified; Hardware G14 Planned</span>\
 <span class=\"nowrap\">0 B JS &middot; 0 B WASM &middot; <code>{}</code></span>\
 </div></div></footer>\n",
         html_escape(&resolver.href("/")),
@@ -1591,22 +1584,11 @@ fn find_proof<'a>(proofs: &'a ProofBundle, id: &str) -> Option<&'a ProofArtifact
 fn render_home(
     data: &SiteData,
     proofs: &ProofBundle,
-    target: SiteTarget,
+    _target: SiteTarget,
     island_enabled: bool,
     resolver: &UrlResolver,
 ) -> String {
-    let pitch_section = if target == SiteTarget::Website {
-        let brief_href = resolver.href("/investors/");
-        render_pitch_walkthrough_section(
-            "pitch",
-            "pitch-embed reveal-card",
-            "https://sharbh.dev/investors/#labs",
-            "Open 10-Slide Deck",
-            Some((&brief_href, "Prangri Investor Brief")),
-        )
-    } else {
-        String::new()
-    };
+    let pitch_section = String::new();
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
     let gates_total = proofs.gate_report.gates.len();
     let zero_dep_crates = data.crates.iter().filter(|c| c.external_deps == 0).count();
@@ -1764,7 +1746,7 @@ fn render_home(
 <section class=\"telemetry-rail\"><div class=\"rail-grid\">\
 <div class=\"rail-cell\"><span class=\"rail-num\">6</span><span class=\"rail-lbl\">Target Screens</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{total_sn_modules}</span><span class=\"rail-lbl\">Shulni UI Modules</span></div>\
-<div class=\"rail-cell\"><span class=\"rail-num\">{gates_passed}/{gates_total}</span><span class=\"rail-lbl\">Live Gates Pass</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">{gates_passed}/{gates_total}</span><span class=\"rail-lbl\">Pure-CPU Oracle Verified; Hardware G14 Planned</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">CVD Contrast States</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">&le;32 MiB</span><span class=\"rail-lbl\">SBC Target RSS</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">Apache-2.0</span><span class=\"rail-lbl\">Zero Royalties</span></div>\
@@ -1936,26 +1918,8 @@ fn render_pitch_walkthrough_section(
     format!(
         "<section id=\"{section_id}\" class=\"{section_class}\" aria-label=\"Sharbh Trika Presentation Walkthrough\">\n\
 <div class=\"card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA &middot; INFORMATIONAL THESIS</div><h2>Narrated Presentation Walkthrough</h2><p class=\"muted\">Informational thesis only &mdash; pre-revenue and pre-incorporation at <code>0.0.1</code>. Audio provenance: Kokoro-82M INT8 (Apache-2.0) local neural narration.</p></div><div class=\"btn-row\">{secondary_html}<a class=\"btn\" href=\"{}\" rel=\"noopener noreferrer\">{}</a></div></div>\n\
-<figure class=\"pitch-media\">\n\
-<video class=\"pitch-video\" controls preload=\"none\" crossorigin=\"anonymous\" poster=\"https://sharbh.dev/assets/pitch/media/4d62a1e37dd698e0021bdd02d0040f802c1da0ff4b4a06cd57abf384e3741725-poster.png\">\n\
-<source src=\"https://sharbh.dev/assets/pitch/media/e6c770862c7c1d597bf72bff3560aee0c7462ed892a448ab8686f4f2d5f50e5d-sharbh-pitch.mp4\" type=\"video/mp4\">\n\
-<track kind=\"captions\" src=\"https://sharbh.dev/assets/pitch/media/a9dce047d506b00d11a0448f23cffbc004b9811a41da9e558de4e7d791436054-captions.vtt\" srclang=\"en\" label=\"English\" default>\n\
-</video>\n\
-</figure>\n\
-<div class=\"pitch-media\">\n\
-<audio class=\"pitch-audio\" controls preload=\"none\">\n\
-<source src=\"https://sharbh.dev/assets/pitch/media/e0dff8329416279f8a1897751463cd28f692e37aa78b7cb9ad51c85080869ce1-sharbh-pitch.m4a\" type=\"audio/mp4\">\n\
-<source src=\"https://sharbh.dev/assets/pitch/media/5b2476879917d1fc8ca918a0b954556b4528fdc51aea4d663723eb21867bcaa9-sharbh-pitch.opus\" type=\"audio/ogg; codecs=opus\">\n\
-</audio>\n\
-</div>\n\
-<p class=\"pitch-links\">Signed release <code>pitch-v0.0.1-r5</code> (<code>a2999564e6a4</code>): \
-<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r5/sharbh-pitch-0.0.1.pptx\" rel=\"noopener noreferrer\">PowerPoint (.pptx)</a> &middot; \
-<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r5/sharbh-pitch-0.0.1.pdf\" rel=\"noopener noreferrer\">Tagged PDF (.pdf)</a> &middot; \
-<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r5/SHA256SUMS\" rel=\"noopener noreferrer\">SHA256SUMS</a> &middot; \
-<a href=\"https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r5/SHA256SUMS.sig\" rel=\"noopener noreferrer\">SHA256SUMS.sig</a></p>\n\
-<p class=\"pitch-links\">Verify without trust: <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a> &middot; <a href=\"https://sharbh.dev/docs/guides/diligence/\" rel=\"noopener noreferrer\">90-Second Diligence</a></p>\n\
-<p class=\"pitch-links\">Run offline in 10 seconds: <code>srx scan --path .</code> &middot; <code>srx wrap --dry-run -- claude</code> &middot; <code>srx demo</code></p>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA &middot; INFORMATIONAL THESIS</div><h2>Presentation Deck &amp; Media</h2><p class=\"muted\">Informational thesis only &mdash; pre-revenue and pre-incorporation at <code>0.0.1</code>. Video, audio, captions, and the 10-slide deck are hosted solely on <code>sharbh.dev</code> to keep <code>prangri.dev</code> strictly standalone with zero cross-origin requests.</p></div><div class=\"btn-row\">{secondary_html}<a class=\"btn btn-primary\" href=\"{}\" rel=\"noopener noreferrer\">{}</a></div></div>\n\
+<p class=\"pitch-links\">Open verified media on <a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">sharbh.dev/investors/#labs</a> &middot; <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a></p>\n\
 </div>\n\
 </section>\n",
         html_escape(cta_href),
@@ -3368,7 +3332,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 </div>\n\
 <h2 id=\"origin\">Why the Name Prangri?</h2>\n\
 <div class=\"card prose\">\
-<p>In classical Indian iconography, <strong>Pratyangira</strong> (<em>Maha-Pratyangira</em>) forms the fierce second wing of Sharabheshwara. In the Sharbh Trika, Prangri stands for the Left-Hand Path (<em>Vamacara / Aghora</em>): confronting untrusted external inputs directly and keeping every rendered surface strictly contained.</p>\
+<p>In the Sharbh Trika, <strong>Prangri</strong> (<code>PRAHN-gree</code>) represents disciplined interface containment: isolating untrusted external inputs and keeping every rendered surface deterministic and bounded.</p>\
 <p class=\"muted\">Trika brand kits: <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a>. Exploration drafts and social media packs are excluded from public site builds.</p>\
 </div>\n",
         html_escape(&resolver.href("/")),
@@ -3554,7 +3518,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
     ] {
         out.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
     }
-    out.push_str("\n## Sharbh Trika\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.dev)](https://prangri.dev/)\n- [Shulni (shulni.dev)](https://shulni.dev/)\n- [Sharbh Hub (hub.sharbh.dev)](https://hub.sharbh.dev/)\n- [Sharbh Marketplace (market.sharbh.dev)](https://market.sharbh.dev/)\n- [Sharbh App (app.sharbh.dev)](https://app.sharbh.dev/)\n- [Shulni Hub (hub.shulni.dev)](https://hub.shulni.dev/)\n- [Shulni Marketplace (market.shulni.dev)](https://market.shulni.dev/)\n- [Shulni App (app.shulni.dev)](https://app.shulni.dev/)\n- [Prangri Hub (hub.prangri.dev)](https://hub.prangri.dev/)\n- [Prangri Marketplace (market.prangri.dev)](https://market.prangri.dev/)\n- [Prangri App (app.prangri.dev)](https://app.prangri.dev/)\n");
+    out.push_str("\n## Sharbh Trika\n- [Sharbh](https://sharbh.dev/)\n- [Prangri](https://prangri.dev/)\n- [Shulni](https://shulni.dev/)\n- [Sharbh Labs Deck](https://sharbh.dev/investors/#labs)\n");
     out.push_str("\n## Design & Specifications\n");
     for d in data.design_docs.iter().filter(|d| !d.is_superseded) {
         out.push_str(&format!(

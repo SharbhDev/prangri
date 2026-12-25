@@ -1,6 +1,6 @@
 # Prangri Iconography and UI Glyph Specification
 
-* **Author:** Sarvex ☠ Jatasra
+* **Author:** Sarvex Jatasra
 * **Version:** `0.0.1`
 * **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9

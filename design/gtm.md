@@ -1,6 +1,6 @@
 # Prangri Go-To-Market Strategy and Competitive Positioning
 
-* **Author:** Sarvex ☠ Jatasra
+* **Author:** Sarvex Jatasra
 * **Version:** `0.0.1`
 * **Status:** Active Strategy
 * **Standard:** ASD-STE100 Issue 9
@@ -15,7 +15,7 @@ Prangri does **not** market a pre-`0.1.0` toolkit against mature desktop framewo
 
 | Phase | Target Version | Wedge & Primary Audience | Proof Artifact Required Before Launch |
 | :--- | :--- | :--- | :--- |
-| **Phase 0: Proof Wedge** | `v0.0.x` | Transparent engineering showcase for Rust and Shulni UI engineers on `prangri.dev`. | Live `0 B JS` docs/proofs + scoped WebGL2 Arcade (6 games), `10` Wave 2 `.sn` modules, `3` Wave 3 `.sn` packages, `pn-ffi`, `20/20` automated gate JSON output, and build-time `pn-diff` 44-state swatch/heatmap PNGs. Every claim tagged `Target` vs. `Measured`. |
+| **Phase 0: Proof Wedge** | `v0.0.x` | Transparent engineering showcase for Rust and Shulni UI engineers on `prangri.dev`. | Live `0 B JS` docs/proofs + scoped WebGL2 Arcade (6 games), `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi`, `20/20` automated gate JSON output (Pure-CPU Oracle Verified; Hardware G14 Planned), and build-time `pn-diff` 44-state swatch/heatmap PNGs. Every claim tagged `Target` vs. `Measured`. |
 | **Phase 1: Embedded / SBC Wedge** | `v0.1.0` | **Embedded Linux, ARM SBC, and industrial HMI teams** blocked by `Slint` embedded commercial licensing and `Qt` LGPL/GPL compliance. | Measured `G14` run on physical `512 MiB` Raspberry Pi Zero 2 W (`<= 32 MiB` `VmRSS`, `< 0.5%` dormant CPU, `1,000` tear-free KMS/DRM frames) under permissive `Apache-2.0`. |
 | **Phase 2: Sharbh Graduation Wedge** | `v0.2.0`–`v0.3.0` | **Agentic ADE and developer-tool builders** wanting zero-Electron, hostile-input-hardened multi-surface UIs. | Reproducible head-to-head `W1`–`W5` benchmark report vs. `gpui 0.3.x` and Electron, verified `< 200 LOC` CJK IME/`1x`-DPI spike, and live `srx-web` `<= 2.0 MiB` gzip demo. |
 | **Phase 3: Standalone Ecosystem** | `v0.4.0`–`v1.0.0` | **External Shulni (`.sn`) and Rust application teams** building dashboards, terminals, kiosks, and secure tools. | Self-hosted Shulni (`G8`), `SN-PREREQ-1..3` complete, frozen `1.0` ABI golden tests, starter templates, and package registry releases. |

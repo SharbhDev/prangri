@@ -29,6 +29,7 @@ fn read_verify_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteEr
     })
 }
 
+pub const PAGE_GZIP_SOFT_WARN: usize = 61_440;
 pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
 pub const PROOF_PNG_HARD_CAP: u64 = 102_400;
@@ -377,6 +378,10 @@ pub fn verify_site_full(
             "src=\"javascript:",
             "action=\"javascript:",
             "formaction=\"javascript:",
+            "vbscript:",
+            "data:text/html",
+            "<base",
+            "srcdoc=",
             "<iframe",
             "<object",
             "<embed",
@@ -419,14 +424,22 @@ pub fn verify_site_full(
             }
         }
 
-        let allow_sharbh_pitch_media = target == SiteTarget::Website
-            && (rel_out == "index.html" || rel_out == "investors/index.html");
-        check_external_assets(&rel_out, &html, allow_sharbh_pitch_media)?;
+        check_external_assets(&rel_out, &html)?;
+        check_pre_ga_html_links(&rel_out, &html)?;
         check_img_dimensions(&rel_out, out_dir, &html, base_path)?;
         check_internal_links(out_dir, &rel_out, &html, base_path, &mut broken)?;
         check_unguarded_emails(&rel_out, &html)?;
 
         let visible = strip_style_and_svg(&html).to_ascii_lowercase();
+        if rel_out == "index.html" {
+            check_zone1_terms(&rel_out, &visible)?;
+        } else if rel_out == "brand/index.html"
+            && let Some(origin_idx) = visible.find("id=\"origin\"")
+        {
+            let slice = &visible[origin_idx..];
+            let end = slice.find("</main>").unwrap_or(slice.len());
+            check_zone1_terms("brand/index.html#origin", &slice[..end])?;
+        }
         if contains_word_token(&visible, "prx") {
             return Err(SiteError::SecurityViolation(format!(
                 "{rel_out}: forbidden legacy prefix 'prx' detected in visible text."
@@ -449,6 +462,11 @@ pub fn verify_site_full(
         if gz_len > max_gzip {
             max_gzip = gz_len;
         }
+        if gz_len > PAGE_GZIP_SOFT_WARN && gz_len <= PAGE_GZIP_HARD_CAP {
+            eprintln!(
+                "WARN: {rel_out} gzip size {gz_len} B exceeds soft target {PAGE_GZIP_SOFT_WARN} B."
+            );
+        }
         if gz_len > PAGE_GZIP_HARD_CAP {
             return Err(SiteError::BudgetExceeded(format!(
                 "{rel_out} gzip size {gz_len} B exceeds {PAGE_GZIP_HARD_CAP} B cap."
@@ -463,6 +481,13 @@ pub fn verify_site_full(
                 "Duplicate <title> '{title}' detected in '{rel_out}'."
             )));
         }
+    }
+
+    let llms_path = out_dir.join("llms.txt");
+    if is_real_file(&llms_path) {
+        let llms = read_verify_utf8_capped(&llms_path, MAX_VERIFY_TEXT_BYTES)?;
+        check_pre_ga_markdown_links("llms.txt", &llms)?;
+        check_zone1_terms("llms.txt", &llms.to_ascii_lowercase())?;
     }
 
     if broken > 0 {
@@ -504,16 +529,26 @@ fn verify_cloudflare_headers(
         .ok_or_else(|| SiteError::SecurityViolation("_headers missing '/*' section.".to_owned()))?;
     for required in [
         "script-src 'none'",
+        "img-src 'self'",
+        "media-src 'none'",
         "font-src 'self'",
         "frame-ancestors 'none'",
         "form-action 'none'",
         "X-Frame-Options: DENY",
+        "Cross-Origin-Opener-Policy: same-origin",
+        "Strict-Transport-Security: max-age=31536000",
+        "bluetooth=()",
     ] {
         if !global.contains(required) {
             return Err(SiteError::SecurityViolation(format!(
                 "_headers '/*' missing required directive '{required}'."
             )));
         }
+    }
+    if headers.contains("https://sharbh.dev") {
+        return Err(SiteError::SecurityViolation(
+            "_headers must remain standalone and must not allow https://sharbh.dev.".to_owned(),
+        ));
     }
     if allow_arcade {
         for &(_, pat, _) in ARCADE_ROUTES {
@@ -1039,11 +1074,7 @@ fn find_inline_event_handler(lower_html: &str) -> Option<String> {
     None
 }
 
-fn check_external_assets(
-    rel_out: &str,
-    html: &str,
-    allow_sharbh_pitch_media: bool,
-) -> Result<(), SiteError> {
+fn check_external_assets(rel_out: &str, html: &str) -> Result<(), SiteError> {
     for attr in ["src=\"", "srcset=\""] {
         let mut rest = html;
         while let Some(pos) = rest.find(attr) {
@@ -1051,15 +1082,78 @@ fn check_external_assets(
             let Some(end) = after.find('"') else { break };
             let val = &after[..end];
             let lower = val.to_ascii_lowercase();
-            if (lower.starts_with("http://") || lower.starts_with("https://"))
-                && !(allow_sharbh_pitch_media
-                    && val.starts_with("https://sharbh.dev/assets/pitch/media/"))
-            {
+            if lower.starts_with("http://") || lower.starts_with("https://") {
                 return Err(SiteError::SecurityViolation(format!(
                     "{rel_out}: external asset reference '{val}'."
                 )));
             }
             rest = &after[end + 1..];
+        }
+    }
+    Ok(())
+}
+
+const PRE_GA_BLOCKED_ORIGINS: &[&str] = &[
+    "https://app.",
+    "https://hub.",
+    "https://market.",
+    "https://sharbh.shop",
+];
+
+const ZONE1_BANNED_TERMS: &[&str] = &[
+    "sharabheshwara",
+    "mundamala",
+    "shulini",
+    "pratyangira",
+    "ugra-shulini",
+    "dakshinacara",
+    "maha-pratyangira",
+    "vamacara",
+    "aghora",
+];
+
+fn check_pre_ga_html_links(rel_out: &str, html: &str) -> Result<(), SiteError> {
+    let mut rest = html;
+    while let Some(pos) = rest.find("href=\"") {
+        let after = &rest[pos + 6..];
+        let Some(end) = after.find('"') else { break };
+        let val = after[..end].to_ascii_lowercase();
+        for prefix in PRE_GA_BLOCKED_ORIGINS {
+            if val.starts_with(prefix) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "{rel_out}: clickable pre-GA staged link '{val}' is forbidden at 0.0.1."
+                )));
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    Ok(())
+}
+
+fn check_pre_ga_markdown_links(rel_out: &str, md: &str) -> Result<(), SiteError> {
+    let mut rest = md;
+    while let Some(pos) = rest.find("](") {
+        let after = &rest[pos + 2..];
+        let Some(end) = after.find(')') else { break };
+        let val = after[..end].trim().to_ascii_lowercase();
+        for prefix in PRE_GA_BLOCKED_ORIGINS {
+            if val.starts_with(prefix) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "{rel_out}: clickable pre-GA staged link '{val}' is forbidden at 0.0.1."
+                )));
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    Ok(())
+}
+
+fn check_zone1_terms(rel_out: &str, lower_visible: &str) -> Result<(), SiteError> {
+    for term in ZONE1_BANNED_TERMS {
+        if contains_word_token(lower_visible, term) {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: forbidden Zone-1 term '{term}' detected on front door."
+            )));
         }
     }
     Ok(())
@@ -1173,9 +1267,9 @@ fn check_unguarded_emails(rel_out: &str, html: &str) -> Result<(), SiteError> {
     while !rest.is_empty() {
         if let Some(off_start) = rest.find("<!--email_off-->") {
             let before = strip_tags(&rest[..off_start]);
-            if before.contains('@') {
+            if before.contains('@') || before.to_ascii_lowercase().contains("&#64;") {
                 return Err(SiteError::SecurityViolation(format!(
-                    "{rel_out}: unguarded '@' found outside <!--email_off-->."
+                    "{rel_out}: unguarded '@' or '&#64;' found outside <!--email_off-->."
                 )));
             }
             let after_start = &rest[off_start + 16..];
@@ -1188,9 +1282,9 @@ fn check_unguarded_emails(rel_out: &str, html: &str) -> Result<(), SiteError> {
             }
         } else {
             let tail = strip_tags(rest);
-            if tail.contains('@') {
+            if tail.contains('@') || tail.to_ascii_lowercase().contains("&#64;") {
                 return Err(SiteError::SecurityViolation(format!(
-                    "{rel_out}: unguarded '@' found outside <!--email_off-->."
+                    "{rel_out}: unguarded '@' or '&#64;' found outside <!--email_off-->."
                 )));
             }
             break;
@@ -1496,5 +1590,45 @@ mod hardening_tests {
         let mut visited = 0usize;
         assert!(walk_out(&out, &out, 0, &mut visited, &mut acc).is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pre_ga_links_reject_clickable_and_allow_plain_text() {
+        assert!(
+            check_pre_ga_html_links("index.html", "<a href=\"https://app.prangri.dev/\">App</a>")
+                .is_err()
+        );
+        assert!(
+            check_pre_ga_html_links("index.html", "<a href=\"https://sharbh.shop/\">Shop</a>")
+                .is_err()
+        );
+        assert!(
+            check_pre_ga_html_links("roadmap/index.html", "<p>app.prangri.dev (Planned)</p>")
+                .is_ok()
+        );
+        assert!(
+            check_pre_ga_markdown_links("llms.txt", "- [Hub](https://hub.prangri.dev/)").is_err()
+        );
+        assert!(check_pre_ga_markdown_links("llms.txt", "- Prangri Hub (Planned)").is_ok());
+    }
+
+    #[test]
+    fn zone1_and_encoded_email_and_headers_checks() {
+        assert!(check_zone1_terms("index.html", "fierce pratyangira guardian").is_err());
+        assert!(check_zone1_terms("index.html", "prangri ui toolkit").is_ok());
+        assert!(check_unguarded_emails("index.html", "<body>a&#64;b.dev</body>").is_err());
+        assert!(
+            check_unguarded_emails(
+                "index.html",
+                "<body><!--email_off-->a&#64;b.dev<!--/email_off--></body>"
+            )
+            .is_ok()
+        );
+        assert!(
+            verify_cloudflare_headers(crate::core::edge::CLOUDFLARE_HEADERS, false, false).is_ok()
+        );
+        let bad = crate::core::edge::CLOUDFLARE_HEADERS
+            .replace("media-src 'none'; ", "media-src https://sharbh.dev; ");
+        assert!(verify_cloudflare_headers(&bad, false, false).is_err());
     }
 }

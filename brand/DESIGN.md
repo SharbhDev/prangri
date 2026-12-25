@@ -1,6 +1,6 @@
 # Prangri Visual Design System
 
-* **Author:** Sarvex ☠ Jatasra
+* **Author:** Sarvex Jatasra
 * **Version:** `0.0.1`
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9
@@ -67,7 +67,7 @@ Low-memory displays cannot assume 32-bit `RGBA8` framebuffers. Prangri verifies 
 ## 5. Anti-Spoofing Rules
 
 * Untrusted repository configs must never override `Safety Capsule` palettes, focus rings, `reduced_motion`, or `cvd_safe` modes.
-* `pn-site` copies `brand/assets/` plus the single allowlisted Open Graph card (`brand/social/og-prangri-1200x630.jpg` as `assets/brand/og-prangri-1200x630.jpg`) into public output. Draft archives (`brand/drafts/`) and all other social media packs (`brand/social/`) stay excluded from site builds.
+* `pn-site` copies only `brand/assets/` into public output and generates deterministic Open Graph PNG cards into `assets/og/`. Draft archives (`brand/drafts/`) and social media packs (`brand/social/`) stay excluded from site builds.
 
 ---
 

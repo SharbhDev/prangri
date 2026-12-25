@@ -16,7 +16,7 @@
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-1D4ED8?style=flat-square" alt="License: Apache-2.0" /></a>
   <a href="./adr/0003-shulni-exclusive.md"><img src="https://img.shields.io/badge/Runtime-Shulni_(.sn)_%C2%B7_ADR--0003%2F0004-030F17?style=flat-square" alt="Runtime: Shulni (.sn), ADR-0003 and ADR-0004" /></a>
-  <a href="./crates/pn-shell/src/gates.rs"><img src="https://img.shields.io/badge/Gates-20_Verified-047857?style=flat-square" alt="20 verified gates" /></a>
+  <a href="./crates/pn-shell/src/gates.rs"><img src="https://img.shields.io/badge/Gates-20_CPU_Oracle_%C2%B7_G14_Planned-047857?style=flat-square" alt="20 pure-CPU oracle gates verified; hardware G14 planned" /></a>
   <a href="#architecture"><img src="https://img.shields.io/badge/Targets-SBC_%C2%B7_Mobile_%C2%B7_Tablet_%C2%B7_Desktop_%C2%B7_Web_%C2%B7_TV-0B2435?style=flat-square" alt="Targets: SBC, Mobile, Tablet, Desktop, Web, and TV" /></a>
   <a href="https://github.com/SharbhDev/prangri/actions/workflows/ci.yml"><img src="https://github.com/SharbhDev/prangri/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
 </p>
@@ -35,9 +35,18 @@
 </p>
 
 <p align="center">
-  <img src="./brand/assets/demo.gif" alt="Animated Prangri demo showing real srx-gui workbench, Safety Capsule modal, CVD-safe palette, 512 MiB SBC framebuffer renders, and 20 passing verification gates" width="100%" />
+  <img src="./brand/assets/demo.gif" alt="Animated Prangri demo showing workbench preview, Safety Capsule modal, CVD-safe palette, 512 MiB SBC framebuffer renders, and 20 pure-CPU oracle gates" width="100%" />
 </p>
-<p align="center"><sub>Live <code>srx-gui</code> and <code>srx-sbc</code> framebuffer captures with all <code>20/20</code> automated verification gates passing.</sub></p>
+<p align="center"><sub>Build-time framebuffer captures: <strong>Pure-CPU Oracle Verified; Hardware G14 Planned</strong> (<code>20/20</code> CPU oracle gates).</sub></p>
+
+## `0.0.1` Trust Strip
+
+| Status Tier | What Exists Today (`VERSION 0.0.1`) | Proof Time &amp; Command |
+| :--- | :--- | :--- |
+| **`Docs & Specs Today`** | Architecture specs, `10` principles, `7` ADRs, `18` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
+| **`Source-Build Experimental (0.0.1)`** | `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi`, and `10` zero-dependency Rust differential oracle crates (`Pure-CPU Oracle Verified; Hardware G14 Planned`). | Minutes from local clone (Rust `1.92.0+`): `cargo run --bin srx-sbc -- workloads --json` |
+| **`Target v0.1.0+`** | Physical `512 MiB` Raspberry Pi Zero 2 W hardware gate (`G14`), packaged binaries, and `app.*`/`hub.*`/`market.*` origins (not live at `0.0.1`). | Tracked in [design/roadmap.md](./design/roadmap.md). |
+| **`License & Privacy`** | Clean-room `Apache-2.0`, zero CLA (DCO `Signed-off-by:`), zero cookies, zero third-party telemetry, `0 B JS / 0 B WASM` primary pages. | [LICENSE](./LICENSE) · [SECURITY.md](./SECURITY.md) |
 
 > **In one line:** Security-hardened `Apache-2.0` UI toolkit in **Shulni (`.sn`)** for every screen — from `512 MiB` ARM boards to mobile, tablet, `120 Hz` desktops, browsers (`<= 2.0 MiB` gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules.
 
@@ -283,14 +292,14 @@ cargo xtask site check
 </p>
 
 <p align="center">
-  <img src="./brand/assets/hero.jpg" alt="Prangri: Eight-armed luminous fair cosmic sapphire-blue winged guardian swooping downward with hooked raptor wings, viewer-right silver crescent moon, bare-neck hooded cobra, short ivory Mundamala, and four uniform crowned companions" width="100%" />
+  <img src="./brand/assets/hero.jpg" alt="Prangri: Eight-armed luminous fair cosmic sapphire-blue winged guardian swooping downward with hooked raptor wings, viewer-right silver crescent moon, bare-neck hooded cobra, short ivory bead garland, and four uniform crowned companions" width="100%" />
 </p>
 
 <p align="center">
   <img src="./brand/assets/face.jpg" alt="Prangri close-up dark-oil face card portrait in cosmic sapphire-blue living-human realism with viewer-right silver crescent moon and bare-neck cobra" width="360" />
 </p>
 
-In classical Indian iconography, **Pratyangira** is a fierce guardian that confronts threats directly. **Prangri** (`PRAHN-gree`) applies that discipline to user interfaces: it isolates untrusted external inputs and keeps every rendered surface strictly contained. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for artwork and token rules.
+**Prangri** (`PRAHN-gree`) applies disciplined containment to user interfaces: it isolates untrusted external inputs and keeps every rendered surface deterministic and bounded. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for artwork and token rules.
 
 <p align="center">
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trika banner showing luminous fair-emerald Shulni rising inward from the left, harmonized Sharbh atop Mount Mandara (Mandar Parvat) with bipedal winged lion-minotaurs at the center apex, and cosmic sapphire-blue Prangri descending inward from the right" width="100%" />
@@ -329,33 +338,4 @@ Apache-2.0 License — Copyright 2026 Sarvex Jatasra (`sarvex.jatasra@gmail.com`
 
 * **Community:** [CONDUCT.md](./CONDUCT.md) · [SUPPORT.md](./SUPPORT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [CHANGELOG.md](./CHANGELOG.md).
 * **Writing standard:** Version `0.0.1` · Active Scaffold · Simplified Technical English (`ASD-STE100 Issue 9`).
-* **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `0.0.1`. Signed release [`pitch-v0.0.1-r5`](https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r5) · Audio provenance: Kokoro-82M INT8 (Apache-2.0) local neural narration.
-
-https://github.com/user-attachments/assets/2a4a2815-9c7b-4dc9-84e3-d514aa394561
-
-<p align="center">
-  <a href="https://sharbh.dev/assets/pitch/media/e6c770862c7c1d597bf72bff3560aee0c7462ed892a448ab8686f4f2d5f50e5d-sharbh-pitch.mp4"><strong>Watch 1080p Video (.mp4)</strong></a> &middot;
-  <a href="https://sharbh.dev/assets/pitch/media/e0dff8329416279f8a1897751463cd28f692e37aa78b7cb9ad51c85080869ce1-sharbh-pitch.m4a">Listen Audio (.m4a)</a> &middot;
-  <a href="https://sharbh.dev/assets/pitch/media/5b2476879917d1fc8ca918a0b954556b4528fdc51aea4d663723eb21867bcaa9-sharbh-pitch.opus">Listen Audio (.opus)</a> &middot;
-  <a href="https://sharbh.dev/assets/pitch/media/a9dce047d506b00d11a0448f23cffbc004b9811a41da9e558de4e7d791436054-captions.vtt">Captions (.vtt)</a> &middot;
-  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r5/sharbh-pitch-0.0.1.pptx">PowerPoint (.pptx)</a> &middot;
-  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r5/sharbh-pitch-0.0.1.pdf">Tagged PDF (.pdf)</a> &middot;
-  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r5/SHA256SUMS">SHA256SUMS</a> &middot;
-  <a href="https://sharbh.dev/investors/#labs">Interactive Web Deck</a>
-</p>
-
-<details>
-<summary><strong>Preview all 10 slides (Register A SVGs)</strong></summary>
-
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-01-light.svg" /><img alt="Slide 01 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-01.svg" width="720" /></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-02-light.svg" /><img alt="Slide 02 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-02.svg" width="720" /></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-03-light.svg" /><img alt="Slide 03 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-03.svg" width="720" /></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-04-light.svg" /><img alt="Slide 04 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-04.svg" width="720" /></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-05-light.svg" /><img alt="Slide 05 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-05.svg" width="720" /></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-06-light.svg" /><img alt="Slide 06 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-06.svg" width="720" /></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-07-light.svg" /><img alt="Slide 07 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-07.svg" width="720" /></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-08-light.svg" /><img alt="Slide 08 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-08.svg" width="720" /></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-09-light.svg" /><img alt="Slide 09 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-09.svg" width="720" /></picture></p>
-<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-10-light.svg" /><img alt="Slide 10 of 10" src="https://raw.githubusercontent.com/SharbhDev/sharbh/main/pitch/assets/slide-10.svg" width="720" /></picture></p>
-
-</details>
+* **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `0.0.1`. Hosted solely on Sharbh to keep this repository standalone: [sharbh.dev/investors/#labs](https://sharbh.dev/investors/#labs).

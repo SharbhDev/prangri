@@ -159,21 +159,13 @@ pub(crate) fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), Sit
 
 pub const CLOUDFLARE_HEADERS: &str = "\
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'none'; font-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
-  Permissions-Policy: camera=(), microphone=(), geolocation=()
-
-/
-  ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self' https://sharbh.dev; font-src 'self'; media-src https://sharbh.dev; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
-
-/investors/*
-  ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self' https://sharbh.dev; font-src 'self'; media-src https://sharbh.dev; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), browsing-topics=(), bluetooth=()
 
 /assets/*
   Cache-Control: public, max-age=300, must-revalidate
@@ -245,7 +237,7 @@ pub fn build_sitemap_xml(urls: &[String]) -> String {
     out
 }
 
-pub const GH_PAGES_CSP: &str = "default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+pub const GH_PAGES_CSP: &str = "default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'none'; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SiteTarget {
@@ -290,7 +282,7 @@ pub fn build_robots_txt_for_target(resolver: &UrlResolver, target: SiteTarget) -
             "User-agent: *\nAllow: /\nSitemap: {}\n",
             resolver.canonical("/sitemap.xml")
         ),
-        SiteTarget::GhPages => "User-agent: *\nDisallow: /\n".to_owned(),
+        SiteTarget::GhPages => "User-agent: *\nAllow: /\n".to_owned(),
     }
 }
 
