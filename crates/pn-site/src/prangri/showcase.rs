@@ -2,10 +2,41 @@
 
 use crate::core::markdown::html_escape;
 
+fn sanitize_href(raw: &str, fallback: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("//")
+        || trimmed.contains('\\')
+        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return html_escape(fallback);
+    }
+    let allowed = if trimmed.starts_with('/')
+        || trimmed.starts_with("./")
+        || trimmed.starts_with("../")
+        || trimmed.starts_with('#')
+    {
+        true
+    } else if let Some(rest) = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+    {
+        !rest.is_empty() && !rest.starts_with('/')
+    } else {
+        let first_delim = trimmed.find(['/', '?', '#']).unwrap_or(trimmed.len());
+        !trimmed[..first_delim].contains(':')
+    };
+    if allowed {
+        html_escape(trimmed)
+    } else {
+        html_escape(fallback)
+    }
+}
+
 /// Renders the `/showcase/` page demonstrating `F0`–`F4`, Three-Zone contrast locks, and VRR pacing.
 pub fn render_showcase_page(docs_href: &str, proofs_href: &str) -> String {
-    let docs = html_escape(docs_href);
-    let proofs = html_escape(proofs_href);
+    let docs = sanitize_href(docs_href, "/docs/");
+    let proofs = sanitize_href(proofs_href, "/proofs/");
     format!(
         "<section class=\"section\">\n\
 <span class=\"status-pill status-pill--accent\">0 B JS &middot; 0 B WASM &middot; Layer A CSS</span>\n\
@@ -81,4 +112,26 @@ pub fn render_showcase_page(docs_href: &str, proofs_href: &str) -> String {
 <p class=\"muted\">Same zero-JS Layer A morph engine across <a href=\"https://sharbh.dev/showcase/\" rel=\"noopener noreferrer\">sharbh.dev/showcase/</a>, <a href=\"https://shulni.dev/showcase/\" rel=\"noopener noreferrer\">shulni.dev/showcase/</a>, and <a href=\"https://prangri.dev/\">prangri.dev</a>.</p>\n\
 </section>\n"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_showcase_page;
+
+    #[test]
+    fn showcase_blocks_unsafe_href_schemes_and_protocol_relative_urls() {
+        let html = render_showcase_page("javascript:alert(1)", "//evil.example/proofs");
+        assert!(html.contains("href=\"/docs/\""));
+        assert!(html.contains("href=\"/proofs/\""));
+        assert!(!html.contains("javascript:"));
+        assert!(!html.contains("evil.example"));
+
+        let data_html = render_showcase_page("data:text/html,<svg>", "vbscript:msgbox(1)");
+        assert!(data_html.contains("href=\"/docs/\""));
+        assert!(data_html.contains("href=\"/proofs/\""));
+
+        let valid = render_showcase_page("../docs/", "https://prangri.dev/proofs/");
+        assert!(valid.contains("href=\"../docs/\""));
+        assert!(valid.contains("href=\"https://prangri.dev/proofs/\""));
+    }
 }
