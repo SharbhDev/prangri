@@ -172,10 +172,8 @@ impl NormalizedTileGrid {
             .filter_map(|t| {
                 let end_col = u16::from(t.col).saturating_add(u16::from(t.col_span));
                 let end_row = u16::from(t.row).saturating_add(u16::from(t.row_span));
-                let v_overlap = t.row < src_end_row.min(u16::from(u8::MAX)) as u8
-                    && end_row > u16::from(src.row);
-                let h_overlap = t.col < src_end_col.min(u16::from(u8::MAX)) as u8
-                    && end_col > u16::from(src.col);
+                let v_overlap = u16::from(t.row) < src_end_row && end_row > u16::from(src.row);
+                let h_overlap = u16::from(t.col) < src_end_col && end_col > u16::from(src.col);
                 match dir {
                     Direction::Right if v_overlap && u16::from(t.col) >= src_end_col => {
                         Some(((u16::from(t.col) - src_end_col), t.row, t.col, t.id))
@@ -358,4 +356,45 @@ pub fn oled_shift_px(tick: u64, width: u32, height: u32) -> (i32, i32) {
     let dx = (tri(phase_x) * 3 / 2).clamp(-max_shift, max_shift);
     let dy = (tri(phase_y) * 3 / 2).clamp(-max_shift, max_shift);
     (dx, dy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neighbor_handles_row_and_col_255_without_u8_truncation() -> Result<(), TvGridError> {
+        let tiles = vec![
+            TileSlot {
+                id: 1,
+                col: 253,
+                row: 254,
+                col_span: 1,
+                row_span: 1,
+                stale: false,
+            },
+            TileSlot {
+                id: 2,
+                col: 254,
+                row: 254,
+                col_span: 1,
+                row_span: 1,
+                stale: false,
+            },
+            TileSlot {
+                id: 3,
+                col: 253,
+                row: 253,
+                col_span: 1,
+                row_span: 1,
+                stale: false,
+            },
+        ];
+        let grid = NormalizedTileGrid::new(255, 255, tiles)?;
+        assert_eq!(grid.neighbor(1, Direction::Right), Some(2));
+        assert_eq!(grid.neighbor(2, Direction::Left), Some(1));
+        assert_eq!(grid.neighbor(3, Direction::Down), Some(1));
+        assert_eq!(grid.neighbor(1, Direction::Up), Some(3));
+        Ok(())
+    }
 }
