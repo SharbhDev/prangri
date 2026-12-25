@@ -160,6 +160,24 @@ fn zero_region(arena_id: U32) -> SlabRegionPod ! {} {
 }
 
 @no_trap
+fn sat_inc_u32(v: U32) -> U32 ! {} {
+    if v == 4294967295 {
+        4294967295
+    } else {
+        v + 1
+    }
+}
+
+@no_trap
+fn sat_inc_u64(v: U64) -> U64 ! {} {
+    if v == 18446744073709551615 {
+        18446744073709551615
+    } else {
+        v + 1
+    }
+}
+
+@no_trap
 pub fn slab_table_init(capacity: U32) -> SlabTableState ! {} {
     let cap: U32 = if capacity > MAX_SLAB_HANDLES {
         MAX_SLAB_HANDLES
@@ -171,10 +189,15 @@ pub fn slab_table_init(capacity: U32) -> SlabTableState ! {} {
 
 @no_trap
 pub fn slab_table_alloc(st: SlabTableState, kind: U16, flags: U16) -> SlabAllocResult ! {} {
-    let can_bump = st.next_bump_slot < st.capacity
+    let eff_cap: U32 = if st.capacity > MAX_SLAB_HANDLES {
+        MAX_SLAB_HANDLES
+    } else {
+        st.capacity
+    }
+    let can_bump = st.next_bump_slot < eff_cap
     let can_reuse = st.free_count > 0
-    if st.live_count >= st.capacity || !can_bump && !can_reuse {
-        let next_st = SlabTableState { capacity: st.capacity, live_count: st.live_count, free_count: st.free_count, next_bump_slot: st.next_bump_slot, epoch: st.epoch, alloc_ops: st.alloc_ops, free_ops: st.free_ops, stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects + 1 }
+    if st.live_count >= eff_cap || !can_bump && !can_reuse {
+        let next_st = SlabTableState { capacity: st.capacity, live_count: st.live_count, free_count: st.free_count, next_bump_slot: st.next_bump_slot, epoch: st.epoch, alloc_ops: st.alloc_ops, free_ops: st.free_ops, stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects, overflow_rejects: sat_inc_u64(st.overflow_rejects) }
         SlabAllocResult { state: next_st, handle: zero_handle(), status: SlabFull, pad0: 0 }
     } else {
         let slot_idx: U32 = if can_bump {
@@ -194,7 +217,7 @@ pub fn slab_table_alloc(st: SlabTableState, kind: U16, flags: U16) -> SlabAllocR
         }
         let gen: U32 = slab_epoch_gen_lo(st.epoch)
         let handle = SlabHandlePod { index: slot_idx, generation: gen, kind: kind, flags: flags, reserved: 0 }
-        let next_st = SlabTableState { capacity: st.capacity, live_count: st.live_count + 1, free_count: next_free, next_bump_slot: next_bump, epoch: st.epoch, alloc_ops: st.alloc_ops + 1, free_ops: st.free_ops, stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects }
+        let next_st = SlabTableState { capacity: st.capacity, live_count: st.live_count + 1, free_count: next_free, next_bump_slot: next_bump, epoch: st.epoch, alloc_ops: sat_inc_u64(st.alloc_ops), free_ops: st.free_ops, stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects }
         SlabAllocResult { state: next_st, handle: handle, status: SlabOk, pad0: 0 }
     }
 }
@@ -220,11 +243,11 @@ pub fn slab_table_validate_handle(st: SlabTableState, h: SlabHandlePod, slot_gen
 pub fn slab_table_free(st: SlabTableState, h: SlabHandlePod, slot_gen: U32, slot_live: Bool) -> SlabAllocResult ! {} {
     let status = slab_table_validate_handle(st, h, slot_gen, slot_live)
     if status == SlabOutOfBounds {
-        let next_st = SlabTableState { capacity: st.capacity, live_count: st.live_count, free_count: st.free_count, next_bump_slot: st.next_bump_slot, epoch: st.epoch, alloc_ops: st.alloc_ops, free_ops: st.free_ops, stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects + 1, overflow_rejects: st.overflow_rejects }
+        let next_st = SlabTableState { capacity: st.capacity, live_count: st.live_count, free_count: st.free_count, next_bump_slot: st.next_bump_slot, epoch: st.epoch, alloc_ops: st.alloc_ops, free_ops: st.free_ops, stale_rejects: st.stale_rejects, oob_rejects: sat_inc_u64(st.oob_rejects), overflow_rejects: st.overflow_rejects }
         SlabAllocResult { state: next_st, handle: h, status: status, pad0: 0 }
     } else {
         if status != SlabOk {
-            let next_st = SlabTableState { capacity: st.capacity, live_count: st.live_count, free_count: st.free_count, next_bump_slot: st.next_bump_slot, epoch: st.epoch, alloc_ops: st.alloc_ops, free_ops: st.free_ops, stale_rejects: st.stale_rejects + 1, oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects }
+            let next_st = SlabTableState { capacity: st.capacity, live_count: st.live_count, free_count: st.free_count, next_bump_slot: st.next_bump_slot, epoch: st.epoch, alloc_ops: st.alloc_ops, free_ops: st.free_ops, stale_rejects: sat_inc_u64(st.stale_rejects), oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects }
             SlabAllocResult { state: next_st, handle: h, status: status, pad0: 0 }
         } else {
             let next_live: U32 = if st.live_count > 0 {
@@ -232,7 +255,12 @@ pub fn slab_table_free(st: SlabTableState, h: SlabHandlePod, slot_gen: U32, slot
             } else {
                 0
             }
-            let next_st = SlabTableState { capacity: st.capacity, live_count: next_live, free_count: st.free_count + 1, next_bump_slot: st.next_bump_slot, epoch: st.epoch, alloc_ops: st.alloc_ops, free_ops: st.free_ops + 1, stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects }
+            let next_free: U32 = if st.free_count < st.capacity {
+                sat_inc_u32(st.free_count)
+            } else {
+                st.free_count
+            }
+            let next_st = SlabTableState { capacity: st.capacity, live_count: next_live, free_count: next_free, next_bump_slot: st.next_bump_slot, epoch: st.epoch, alloc_ops: st.alloc_ops, free_ops: sat_inc_u64(st.free_ops), stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects }
             SlabAllocResult { state: next_st, handle: h, status: SlabOk, pad0: 0 }
         }
     }
@@ -264,7 +292,7 @@ pub fn slab_arena_alloc_aligned(cur: SlabArenaCursor, byte_len: U32, align_bytes
         let end_u64: U64 = aligned_off + len_u64
         let cap_u64: U64 = cur.cap_bytes
         if end_u64 > cap_u64 {
-            let next_cur = SlabArenaCursor { arena_id: cur.arena_id, cap_bytes: cur.cap_bytes, cursor_bytes: cur.cursor_bytes, peak_bytes: cur.peak_bytes, alloc_count: cur.alloc_count, reset_count: cur.reset_count, oom_rejects: cur.oom_rejects + 1, pad0: 0 }
+            let next_cur = SlabArenaCursor { arena_id: cur.arena_id, cap_bytes: cur.cap_bytes, cursor_bytes: cur.cursor_bytes, peak_bytes: cur.peak_bytes, alloc_count: cur.alloc_count, reset_count: cur.reset_count, oom_rejects: sat_inc_u32(cur.oom_rejects), pad0: 0 }
             SlabArenaAllocResult { cursor: next_cur, region: zero_region(cur.arena_id), status: SlabOutOfMemory, pad0: 0 }
         } else {
             let off32: U32 = aligned_off & 4294967295
@@ -274,7 +302,7 @@ pub fn slab_arena_alloc_aligned(cur: SlabArenaCursor, byte_len: U32, align_bytes
             } else {
                 cur.peak_bytes
             }
-            let next_cur = SlabArenaCursor { arena_id: cur.arena_id, cap_bytes: cur.cap_bytes, cursor_bytes: end32, peak_bytes: next_peak, alloc_count: cur.alloc_count + 1, reset_count: cur.reset_count, oom_rejects: cur.oom_rejects, pad0: 0 }
+            let next_cur = SlabArenaCursor { arena_id: cur.arena_id, cap_bytes: cur.cap_bytes, cursor_bytes: end32, peak_bytes: next_peak, alloc_count: sat_inc_u32(cur.alloc_count), reset_count: cur.reset_count, oom_rejects: cur.oom_rejects, pad0: 0 }
             let reg = SlabRegionPod { arena_id: cur.arena_id, byte_offset: off32, byte_len: byte_len, align_bytes: align_bytes }
             SlabArenaAllocResult { cursor: next_cur, region: reg, status: SlabOk, pad0: 0 }
         }
@@ -283,7 +311,7 @@ pub fn slab_arena_alloc_aligned(cur: SlabArenaCursor, byte_len: U32, align_bytes
 
 @no_trap
 pub fn slab_arena_reset(cur: SlabArenaCursor) -> SlabArenaCursor ! {} {
-    SlabArenaCursor { arena_id: cur.arena_id, cap_bytes: cur.cap_bytes, cursor_bytes: 0, peak_bytes: cur.peak_bytes, alloc_count: cur.alloc_count, reset_count: cur.reset_count + 1, oom_rejects: cur.oom_rejects, pad0: 0 }
+    SlabArenaCursor { arena_id: cur.arena_id, cap_bytes: cur.cap_bytes, cursor_bytes: 0, peak_bytes: cur.peak_bytes, alloc_count: cur.alloc_count, reset_count: sat_inc_u32(cur.reset_count), oom_rejects: cur.oom_rejects, pad0: 0 }
 }
 
 @no_trap
