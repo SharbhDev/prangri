@@ -91,12 +91,13 @@ impl VirtualViewport {
             .y_of_line(line_idx.saturating_add(1))
             .unwrap_or_else(|| self.heights.total_height_px());
         let line_h = next_top.saturating_sub(top);
+        let view_end = u64::from(self.scroll_y_px) + u64::from(self.viewport_h_px);
         if top < self.scroll_y_px {
             self.set_scroll_y(top);
-        } else if next_top > self.scroll_y_px.saturating_add(self.viewport_h_px) {
-            let target = top
-                .saturating_add(line_h)
-                .saturating_sub(self.viewport_h_px);
+        } else if u64::from(next_top) > view_end {
+            let target = (u64::from(top) + u64::from(line_h))
+                .saturating_sub(u64::from(self.viewport_h_px))
+                .min(u64::from(u32::MAX)) as u32;
             self.set_scroll_y(target);
         }
     }
@@ -126,9 +127,9 @@ impl VirtualViewport {
         if total <= self.viewport_h_px || bounds.width < SCROLLBAR_WIDTH_PX || bounds.height == 0 {
             return Ok(());
         }
-        let bar_x = bounds
-            .x
-            .saturating_add(bounds.width.saturating_sub(SCROLLBAR_WIDTH_PX) as i32);
+        let avail_w = bounds.width.saturating_sub(SCROLLBAR_WIDTH_PX);
+        let bar_off = i32::try_from(avail_w).unwrap_or(i32::MAX);
+        let bar_x = bounds.x.saturating_add(bar_off);
         list.push(
             RenderBand::Chrome,
             DisplayOp::FillRect {
@@ -151,12 +152,13 @@ impl VirtualViewport {
                 / u64::from(max_scroll)) as u32
         };
 
+        let thumb_off = i32::try_from(thumb_offset).unwrap_or(i32::MAX);
         list.push(
             RenderBand::Chrome,
             DisplayOp::FillRect {
                 rect: Rect::new(
                     bar_x,
-                    bounds.y.saturating_add(thumb_offset as i32),
+                    bounds.y.saturating_add(thumb_off),
                     SCROLLBAR_WIDTH_PX,
                     thumb_h,
                 ),
@@ -164,5 +166,27 @@ impl VirtualViewport {
                 radius_px: 2,
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn emit_scrollbar_clamps_large_bounds_without_negative_wrap() {
+        let mut vp = VirtualViewport::from_line_heights(&[1_000, 1_000, 1_000], 500);
+        vp.set_scroll_y(vp.max_scroll_y_px());
+        let bounds = Rect::new(10, 20, u32::MAX, u32::MAX);
+        let mut list = SrxDisplayList::new();
+        let res = vp.emit_scrollbar(bounds, 0xFF11_1111, 0xFF99_9999, &mut list);
+        assert!(res.is_ok());
+        assert_eq!(list.ops().len(), 2);
+        for tagged in list.ops() {
+            if let DisplayOp::FillRect { rect, .. } = tagged.op {
+                assert!(rect.x >= bounds.x);
+                assert!(rect.y >= bounds.y);
+            }
+        }
     }
 }
