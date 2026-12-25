@@ -113,6 +113,8 @@ pub enum DisplayListError {
     UnbalancedClipPop,
     /// `finalize` found unclosed clip pushes.
     UnclosedClips { depth: u16 },
+    /// Sealed safety region rejected a blurred shadow or translucent foreground.
+    SealedSafetyViolation,
 }
 
 impl fmt::Display for DisplayListError {
@@ -127,6 +129,9 @@ impl fmt::Display for DisplayListError {
             Self::UnbalancedClipPop => f.write_str("unbalanced ClipPop with empty clip stack"),
             Self::UnclosedClips { depth } => {
                 write!(f, "display list finalized with {depth} unclosed clips")
+            }
+            Self::SealedSafetyViolation => {
+                f.write_str("sealed safety region rejected blur or translucent foreground")
             }
         }
     }
@@ -177,6 +182,26 @@ pub struct SrxDisplayList {
     clip_depth: u16,
     band_clip_depth: [u16; 3],
     band_counts: [usize; 3],
+    safety_seal_start: Option<usize>,
+}
+
+const fn is_sealed_safety_op_allowed(op: DisplayOp) -> bool {
+    match op {
+        DisplayOp::ShadowRect {
+            blur_px,
+            color_argb,
+            ..
+        } => blur_px == 0 && (color_argb >> 24) == 0xFF,
+        DisplayOp::FillRect { color_argb, .. }
+        | DisplayOp::HairlineRule { color_argb, .. }
+        | DisplayOp::ImeUnderline { color_argb, .. } => (color_argb >> 24) == 0xFF,
+        DisplayOp::AtlasQuad { tint_argb, .. } => (tint_argb >> 24) == 0xFF,
+        DisplayOp::ShapedRun { fg_argb, .. } => (fg_argb >> 24) == 0xFF,
+        DisplayOp::GlyphSlab { fg_argb, .. } => (fg_argb >> 24) == 0xFF,
+        DisplayOp::ClipPush { .. } | DisplayOp::ClipPop | DisplayOp::CachedVectorTile { .. } => {
+            true
+        }
+    }
 }
 
 impl SrxDisplayList {
@@ -188,7 +213,27 @@ impl SrxDisplayList {
             clip_depth: 0,
             band_clip_depth: [0, 0, 0],
             band_counts: [0, 0, 0],
+            safety_seal_start: None,
         }
+    }
+
+    /// Activates the one-way `SealedSafety` cursor starting at the current operation count.
+    pub fn begin_sealed_safety(&mut self) {
+        if self.safety_seal_start.is_none() {
+            self.safety_seal_start = Some(self.ops.len());
+        }
+    }
+
+    /// Returns the operation index where `SealedSafety` started, if sealed.
+    #[must_use]
+    pub const fn safety_seal_start(&self) -> Option<usize> {
+        self.safety_seal_start
+    }
+
+    /// Reports whether the display list is currently sealed for safety overlays.
+    #[must_use]
+    pub const fn is_safety_sealed(&self) -> bool {
+        self.safety_seal_start.is_some()
     }
 
     /// Appends one tagged draw primitive, rejecting overflows and per-band unbalanced pops.
@@ -197,6 +242,9 @@ impl SrxDisplayList {
             return Err(DisplayListError::CapacityExceeded {
                 max: MAX_DISPLAY_OPS,
             });
+        }
+        if self.safety_seal_start.is_some() && !is_sealed_safety_op_allowed(op) {
+            return Err(DisplayListError::SealedSafetyViolation);
         }
         let band_idx = band as usize;
         match op {
@@ -263,12 +311,13 @@ impl SrxDisplayList {
         self.band_counts
     }
 
-    /// Clears recorded operations and resets clip depth and band counts.
+    /// Clears recorded operations and resets clip depth, band counts, and safety seal.
     pub fn clear(&mut self) {
         self.ops.clear();
         self.clip_depth = 0;
         self.band_clip_depth = [0, 0, 0];
         self.band_counts = [0, 0, 0];
+        self.safety_seal_start = None;
     }
 }
 
@@ -303,6 +352,104 @@ mod tests {
 
         list.push(RenderBand::Chrome, DisplayOp::ClipPop)?;
         list.finalize()?;
+        Ok(())
+    }
+
+    #[test]
+    fn sealed_safety_rejects_blur_and_translucent_foregrounds() -> Result<(), DisplayListError> {
+        let mut list = SrxDisplayList::new();
+        let rect = Rect::new(0, 0, 80, 40);
+        // Pre-seal non-safety overlay shadow remains allowed.
+        list.push(
+            RenderBand::Overlay,
+            DisplayOp::ShadowRect {
+                rect,
+                spread_px: 2,
+                blur_px: 6,
+                color_argb: 0x8800_0000,
+            },
+        )?;
+        list.begin_sealed_safety();
+        assert!(list.is_safety_sealed());
+        assert_eq!(list.safety_seal_start(), Some(1));
+
+        // Zero-blur opaque shadow and opaque fill remain allowed.
+        list.push(
+            RenderBand::Overlay,
+            DisplayOp::ShadowRect {
+                rect,
+                spread_px: 1,
+                blur_px: 0,
+                color_argb: 0xFF00_0000,
+            },
+        )?;
+        list.push(
+            RenderBand::Overlay,
+            DisplayOp::FillRect {
+                rect,
+                color_argb: 0xFF10_2030,
+                radius_px: 0,
+            },
+        )?;
+        // GlyphSlab with transparent bg_argb is allowed when fg_argb is opaque.
+        list.push(
+            RenderBand::Overlay,
+            DisplayOp::GlyphSlab {
+                rect,
+                cols: 10,
+                rows: 1,
+                cell_w: 8,
+                cell_h: 16,
+                fg_argb: 0xFFFF_FFFF,
+                bg_argb: 0x0000_0000,
+                glyph_offset: 0,
+                glyph_len: 4,
+            },
+        )?;
+        // Reject blur > 0 and translucent foregrounds.
+        assert_eq!(
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::ShadowRect {
+                    rect,
+                    spread_px: 1,
+                    blur_px: 4,
+                    color_argb: 0xFF00_0000,
+                },
+            ),
+            Err(DisplayListError::SealedSafetyViolation)
+        );
+        assert_eq!(
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::FillRect {
+                    rect,
+                    color_argb: 0xCC10_2030,
+                    radius_px: 0,
+                },
+            ),
+            Err(DisplayListError::SealedSafetyViolation)
+        );
+        assert_eq!(
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::GlyphSlab {
+                    rect,
+                    cols: 10,
+                    rows: 1,
+                    cell_w: 8,
+                    cell_h: 16,
+                    fg_argb: 0x80FF_FFFF,
+                    bg_argb: 0xFF00_0000,
+                    glyph_offset: 0,
+                    glyph_len: 4,
+                },
+            ),
+            Err(DisplayListError::SealedSafetyViolation)
+        );
+        list.clear();
+        assert!(!list.is_safety_sealed());
+        assert_eq!(list.safety_seal_start(), None);
         Ok(())
     }
 }

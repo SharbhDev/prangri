@@ -14,6 +14,7 @@ pub enum A11yRole {
     SafetyBanner,
     ModalDialog,
     Tile,
+    Slider,
 }
 
 /// Compile-time contract requiring an ID, role, and non-empty label on accessible widgets.

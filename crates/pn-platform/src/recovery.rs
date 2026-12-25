@@ -1,6 +1,6 @@
 //! CUJ 2 GPU reset recovery controller (`3`-in-`60 s` threshold and safe fallbacks).
 
-use pn_core::{GpuBackend, UiTelemetryEvent, UiTelemetrySink};
+use pn_core::{FidelityClampMask, GpuBackend, UiTelemetryEvent, UiTelemetrySink};
 
 /// Reset count inside [`GPU_RESET_WINDOW_MS`] that triggers fallback.
 pub const GPU_RESET_LIMIT: usize = 3;
@@ -81,6 +81,17 @@ impl GpuRecoveryController {
     #[must_use]
     pub const fn active_backend(&self) -> GpuBackend {
         self.active_backend
+    }
+
+    /// Returns [`FidelityClampMask::SOFTWARE_BACKEND`] when recovery selects a software backend.
+    #[must_use]
+    pub const fn software_fallback_clamp_mask(&self) -> FidelityClampMask {
+        match self.active_backend {
+            GpuBackend::VulkanLavapipe | GpuBackend::Warp | GpuBackend::Cpu => {
+                FidelityClampMask::SOFTWARE_BACKEND
+            }
+            GpuBackend::Metal | GpuBackend::Vulkan | GpuBackend::DirectX => FidelityClampMask::NONE,
+        }
     }
 
     /// Returns reset count retained in the active `60 s` window.
@@ -212,5 +223,13 @@ mod tests {
             let _ = ctrl.on_device_lost(10_000 + i, caps, &mut sink);
         }
         assert_eq!(ctrl.recent_reset_count(), MAX_TRACKED_GPU_RESETS);
+        assert_eq!(
+            ctrl.software_fallback_clamp_mask(),
+            FidelityClampMask::SOFTWARE_BACKEND
+        );
+        assert_eq!(
+            GpuRecoveryController::new("hw", GpuBackend::Vulkan).software_fallback_clamp_mask(),
+            FidelityClampMask::NONE
+        );
     }
 }

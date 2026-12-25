@@ -20,6 +20,7 @@ pub enum PacingMode {
 pub struct FramePacer {
     mode: PacingMode,
     last_present_us: Option<u64>,
+    last_present_ns: Option<u64>,
 }
 
 impl FramePacer {
@@ -29,6 +30,7 @@ impl FramePacer {
         Self {
             mode,
             last_present_us: None,
+            last_present_ns: None,
         }
     }
 
@@ -83,6 +85,48 @@ impl FramePacer {
         self.last_present_us = Some(now_us);
     }
 
+    /// Returns the exact nanosecond frame interval (`1..=1_000 Hz`), or `None` in `Dormant0Hz`.
+    #[must_use]
+    pub const fn interval_ns(&self) -> Option<u64> {
+        match self.mode {
+            PacingMode::Interactive120Hz => Some(8_333_333),
+            PacingMode::InteractiveNative { refresh_mhz } => {
+                Some(pn_core::RefreshRate::from_millihertz(refresh_mhz).interval_ns())
+            }
+            PacingMode::Stream15Hz => Some(66_666_667),
+            PacingMode::TvWallboard2Hz => Some(500_000_000),
+            PacingMode::Dormant0Hz => None,
+        }
+    }
+
+    /// Returns the next frame deadline in nanoseconds, or `None` when clean or dormant.
+    #[must_use]
+    pub const fn next_deadline_ns(&self, now_ns: u64, dirty: bool) -> Option<u64> {
+        if !dirty {
+            return None;
+        }
+        let Some(interval) = self.interval_ns() else {
+            return None;
+        };
+        let Some(last) = self.last_present_ns else {
+            return Some(now_ns);
+        };
+        if now_ns < last {
+            return Some(now_ns);
+        }
+        let earliest = last.saturating_add(interval);
+        if now_ns >= earliest {
+            Some(now_ns)
+        } else {
+            Some(earliest)
+        }
+    }
+
+    /// Records the nanosecond timestamp of a completed frame presentation.
+    pub const fn record_present_ns(&mut self, now_ns: u64) {
+        self.last_present_ns = Some(now_ns);
+    }
+
     /// Always returns `0` to enforce tickless dormant idle.
     #[must_use]
     pub const fn idle_timers(&self) -> u32 {
@@ -126,5 +170,26 @@ mod tests {
         let dormant = FramePacer::new(PacingMode::Dormant0Hz);
         assert_eq!(dormant.interval_us(), None);
         assert_eq!(dormant.idle_timers(), 0);
+    }
+
+    #[test]
+    fn interactive_native_ns_helpers_and_clock_regression_guard() {
+        let mut pacer = FramePacer::new(PacingMode::InteractiveNative {
+            refresh_mhz: 480_000,
+        });
+        assert_eq!(pacer.interval_ns(), Some(2_083_333));
+        pacer.record_present_ns(10_000_000);
+        assert_eq!(pacer.next_deadline_ns(11_000_000, true), Some(12_083_333));
+        // Clock regression returns immediately instead of stalling.
+        assert_eq!(pacer.next_deadline_ns(500, true), Some(500));
+        assert_eq!(pacer.next_deadline_ns(500, false), None);
+
+        let clamped_hi = FramePacer::new(PacingMode::InteractiveNative {
+            refresh_mhz: 2_000_000,
+        });
+        assert_eq!(clamped_hi.interval_ns(), Some(1_000_000));
+        let dormant = FramePacer::new(PacingMode::Dormant0Hz);
+        assert_eq!(dormant.interval_ns(), None);
+        assert_eq!(dormant.next_deadline_ns(100, true), None);
     }
 }

@@ -1,7 +1,8 @@
 //! `WebGPU`-to-`Canvas2D` failover state machine (`VER-SURF-44`).
 
 use pn_core::{
-    GpuBackend, UiTelemetryEvent, UiTelemetrySink, WebGpuFallbackReason, WebRenderBackend,
+    FidelityClampMask, GpuBackend, UiTelemetryEvent, UiTelemetrySink, WebGpuFallbackReason,
+    WebRenderBackend,
 };
 
 /// Maximum allowed duration for a first-loss `WebGPU` adapter re-initialization (`500 ms`).
@@ -75,6 +76,15 @@ impl WebGpuFailoverMachine {
     #[must_use]
     pub const fn session_intact(&self) -> bool {
         self.session_intact
+    }
+
+    /// Returns [`FidelityClampMask::SOFTWARE_BACKEND`] once `Canvas2dFallback` latches.
+    #[must_use]
+    pub const fn software_fallback_clamp_mask(&self) -> FidelityClampMask {
+        match self.backend {
+            WebRenderBackend::Canvas2dFallback => FidelityClampMask::SOFTWARE_BACKEND,
+            WebRenderBackend::WebGpu => FidelityClampMask::NONE,
+        }
     }
 
     /// Latches `Canvas2dFallback` when `navigator.gpu` is absent.
@@ -192,5 +202,13 @@ mod tests {
         );
         assert_eq!(machine.last_failover_ms(), Some(MAX_REINIT_MS + 10));
         assert_eq!(sink.events().len(), 1);
+        assert_eq!(
+            machine.software_fallback_clamp_mask(),
+            FidelityClampMask::SOFTWARE_BACKEND
+        );
+        assert_eq!(
+            WebGpuFailoverMachine::new().software_fallback_clamp_mask(),
+            FidelityClampMask::NONE
+        );
     }
 }

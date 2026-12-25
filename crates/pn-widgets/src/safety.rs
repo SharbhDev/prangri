@@ -120,7 +120,7 @@ impl SafetyCapsuleCard {
         &self.summary
     }
 
-    /// Emits shadow (when permitted by theme), sealed border, fill, header, summary, and optional `Esc` hint.
+    /// Emits sealed border, fill, header, summary, and optional `Esc` hint (zero blur/shadows).
     pub fn paint(
         &self,
         bounds: Rect,
@@ -148,17 +148,6 @@ impl SafetyCapsuleCard {
         let fg = palette.get(badge.fg_lut_idx).unwrap_or(0xFFFF_FFFF);
         let border = palette.get(badge.border_lut_idx).unwrap_or(0xFFFF_D166);
 
-        if theme.allows_elevation_shadow() {
-            list.push(
-                RenderBand::Overlay,
-                DisplayOp::ShadowRect {
-                    rect: bounds,
-                    spread_px: 2,
-                    blur_px: 6,
-                    color_argb: 0x8800_0000,
-                },
-            )?;
-        }
         list.push(
             RenderBand::Overlay,
             DisplayOp::FillRect {
@@ -473,11 +462,14 @@ mod tests {
         let _ = card.handle_escape_blocked();
 
         for theme in [
+            SbcThemeId::SharbhDark,
+            SbcThemeId::PrangriDark,
             SbcThemeId::ShunyaDark,
             SbcThemeId::HcDark,
             SbcThemeId::HcLight,
         ] {
             let mut list = SrxDisplayList::new();
+            list.begin_sealed_safety();
             let text = card
                 .paint_with_offset(Rect::new(0, 0, 480, 120), theme, 4, &mut list)
                 .unwrap_or_else(|e| panic!("paint failed: {e}"));

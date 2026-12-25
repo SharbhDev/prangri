@@ -1,0 +1,41 @@
+# Prangri Adaptive Fidelity Conformance Vectors (v1)
+# Schema (pipe-delimited, 26 fields):
+# id|min_tier|max_tier|refresh_mhz|adapter|power|thermal|remote|probe_ok|backdrop_mode|theme_idx|red_motion|red_trans|hc|oled|mem_press|sw_fb|req_mode|host_ceil|frames_spec|exp_tier|exp_mask_hex|exp_opaque|exp_osc|exp_latched|exp_ewma_min
+# adapter: hw_d|hw_i|sw|headless
+# power: ac|bat|low|unk
+# thermal: nom|fair|ser|crit
+# remote: local|rdp|vnc|ssh|headless
+# backdrop_mode: auto|opaque|scrim|vib
+# req_mode: auto|p0|p1|p2|p3|p4
+# host_ceil: none|0..4
+# frames_spec: none | count:frame_us:step_ms[:start_ms] (semicolon-separated stages)
+# exp_opaque: 0 (translucent scrim) | 1 (opaque occluded)
+#
+V01_refresh_zero_default|2|4|0|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|none|4|0x0000|0|0|0|0
+V02_refresh_low_clamp_1hz|2|4|500|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|none|4|0x0000|0|0|0|0
+V03_refresh_480hz_opaque|2|4|480000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|none|4|0x0000|1|0|0|0
+V04_refresh_high_clamp_1000hz|2|4|2000000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|none|4|0x0000|1|0|0|0
+V05_inverted_range_fail_closed|4|2|60000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|none|2|0x0000|1|0|0|0
+V06_sbc_pin_f4_clamps_f1|0|1|60000|hw_i|ac|nom|local|1|auto|0|0|0|0|0|0|0|p4|none|none|1|0x0001|1|0|0|0
+V07_software_backend_f1_opaque|2|4|60000|sw|ac|nom|local|1|auto|0|0|0|0|0|0|1|p4|none|none|1|0x0002|1|0|0|0
+V08_remote_rdp_cap_f2|2|4|60000|hw_d|ac|nom|rdp|1|auto|0|0|0|0|0|0|0|auto|none|none|2|0x0004|1|0|0|0
+V09_remote_vnc_cap_f2|2|4|60000|hw_d|ac|nom|vnc|1|auto|0|0|0|0|0|0|0|auto|none|none|2|0x0004|1|0|0|0
+V10_remote_ssh_cap_f0|2|4|60000|hw_d|ac|nom|ssh|1|auto|0|0|0|0|0|0|0|auto|none|none|0|0x0004|1|0|0|0
+V11_remote_headless_cap_f0|2|4|60000|headless|ac|nom|headless|1|auto|0|0|0|0|0|0|0|auto|none|none|0|0x0004|1|0|0|0
+V12_probe_unsupported_cap_f3|2|4|60000|hw_d|ac|nom|local|0|auto|0|0|0|0|0|0|0|auto|none|none|3|0x0008|0|0|0|0
+V13_shunya_dark_oled_opaque|2|4|60000|hw_d|ac|nom|local|1|auto|6|0|0|0|1|0|0|auto|none|none|2|0x0080|1|0|0|0
+V14_hc_dark_opaque_f2|2|4|60000|hw_d|ac|nom|local|1|auto|20|0|0|1|0|0|0|auto|none|none|2|0x0040|1|0|0|0
+V15_hc_light_opaque_f2|2|4|60000|hw_d|ac|nom|local|1|auto|21|0|0|1|0|0|0|auto|none|none|2|0x0040|1|0|0|0
+V16_reduced_motion_trans_f3|2|4|60000|hw_d|ac|nom|local|1|auto|0|1|1|0|0|0|0|auto|none|none|3|0x0030|1|0|0|0
+V17_backdrop_144hz_allows_scrim|2|4|144000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|none|4|0x0000|0|0|0|0
+V18_backdrop_145hz_opaque|2|4|145000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|none|4|0x0000|1|0|0|0
+V19_battery_and_low_power|2|4|60000|hw_d|low|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|none|2|0x0200|1|0|0|0
+V20_thermal_serious_f2|2|4|60000|hw_d|ac|ser|local|1|auto|0|0|0|0|0|0|0|auto|none|none|2|0x0400|1|0|0|0
+V21_thermal_critical_f1|2|4|60000|hw_d|ac|crit|local|1|auto|0|0|0|0|0|0|0|auto|none|none|1|0x0400|1|0|0|0
+V22_memory_pressure_f1|2|4|60000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|1|0|auto|none|none|1|0x0800|1|0|0|0
+V23_host_policy_no_backoff|2|4|60000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|3|none|3|0x2000|0|0|0|0
+V24_1000hz_first_ewma_direct|2|4|1000000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|750:1000:1|4|0x0000|1|0|0|1000
+V25_budget_osc_latch_4windows|2|4|60000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|4:40000:750|2|0x1000|1|4|1|31000
+V26_dormant_wake_step_up|2|4|60000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|1:40000:750;1:8000:40000;35:8000:200|4|0x0000|0|1|0|0
+V27_webgpu_f2_f3_scrim_only|2|3|60000|hw_i|ac|nom|local|1|scrim|18|0|0|0|0|0|0|p4|none|none|3|0x0001|0|0|0|0
+V28_web_canvas2d_f1_opaque|0|1|60000|sw|ac|nom|local|1|opaque|18|0|0|0|0|0|1|p4|none|none|1|0x0002|1|0|0|0

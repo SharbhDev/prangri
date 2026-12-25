@@ -6,6 +6,7 @@
 
 pub mod diff;
 pub mod editor;
+pub mod fidelity;
 pub mod palette;
 pub mod plan;
 pub mod safety;
@@ -18,6 +19,7 @@ pub use diff::{
     classify_hunk_risk, diff_row_bg,
 };
 pub use editor::{CaretPos, CodeEditorWidget, EditorPaintStats};
+pub use fidelity::{FidelityControlWidget, fidelity_tier_tag};
 pub use palette::{CommandPaletteWidget, PaletteItem, ScoredMatch, fuzzy_score};
 pub use plan::{PlanChecklistWidget, PlanStepItem, PlanStepKind};
 pub use safety::{

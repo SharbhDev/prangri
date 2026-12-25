@@ -3,7 +3,10 @@
 use core::fmt;
 
 use pn_core::{
-    Rect, RenderBackend, RenderError, RingTelemetrySink, SrxDisplayList, WebRenderBackend,
+    EffectiveBackdropPresentation, FidelityAdapterKind, FidelityBackdropMode, FidelityControlState,
+    FidelityEffectIntent, FidelityHostSnapshot, FidelityMode, FidelityPolicyKernel,
+    FidelityPressureEvent, Rect, RenderBackend, RenderError, RingTelemetrySink, SrxDisplayList,
+    TierRange, WebRenderBackend,
 };
 use pn_render::WebGpuFailoverMachine;
 
@@ -65,6 +68,7 @@ impl core::error::Error for WebHostError {}
 #[derive(Clone, Debug)]
 pub struct WebSurfaceHost {
     failover: WebGpuFailoverMachine,
+    fidelity: FidelityPolicyKernel,
     canvas: Canvas2dBackend,
     dom: WebDomBridge,
     camera: CameraGuard,
@@ -87,11 +91,30 @@ impl WebSurfaceHost {
         let canvas = Canvas2dBackend::new(width, height)?;
         let mut failover = WebGpuFailoverMachine::new();
         let mut telemetry = RingTelemetrySink::default();
+        let snap = FidelityHostSnapshot {
+            surface_range: TierRange::WEB_GPU,
+            backdrop_mode: FidelityBackdropMode::ScrimOnly,
+            adapter_kind: FidelityAdapterKind::HardwareIntegrated,
+            software_fallback: !caps.has_navigator_gpu,
+            ..FidelityHostSnapshot::default()
+        };
+        let mut fidelity = FidelityPolicyKernel::new(snap, now_ms);
         if !caps.has_navigator_gpu {
             failover.on_no_navigator_gpu(now_ms, &mut telemetry);
+            if !failover.software_fallback_clamp_mask().is_empty() {
+                let _ = fidelity.apply_external_pressure(
+                    FidelityPressureEvent {
+                        software_fallback: true,
+                        pressure_active: true,
+                        ..FidelityPressureEvent::default()
+                    },
+                    now_ms,
+                );
+            }
         }
         Ok(Self {
             failover,
+            fidelity,
             canvas,
             dom: WebDomBridge::new(),
             camera: CameraGuard::new(),
@@ -104,8 +127,43 @@ impl WebSurfaceHost {
 
     /// Injects a `GPUDevice.lost` event (`window.__srxInjectGpuLoss`) while preserving session state.
     pub fn inject_gpu_loss(&mut self, now_ms: u64, recovery_ms: u64) -> WebRenderBackend {
-        self.failover
-            .on_device_lost(now_ms, recovery_ms, &mut self.telemetry)
+        let backend = self
+            .failover
+            .on_device_lost(now_ms, recovery_ms, &mut self.telemetry);
+        if !self.failover.software_fallback_clamp_mask().is_empty() {
+            let _ = self.fidelity.apply_external_pressure(
+                FidelityPressureEvent {
+                    software_fallback: true,
+                    pressure_active: true,
+                    ..FidelityPressureEvent::default()
+                },
+                now_ms,
+            );
+        }
+        backend
+    }
+
+    /// Returns the active [`FidelityControlState`] for this web host.
+    #[must_use]
+    pub fn fidelity_state(&self) -> FidelityControlState {
+        self.fidelity.state()
+    }
+
+    /// Returns the resolved [`FidelityEffectIntent`] for this web host.
+    #[must_use]
+    pub fn effect_intent(&self) -> FidelityEffectIntent {
+        self.fidelity.effect_intent()
+    }
+
+    /// Updates user-requested [`FidelityMode`] clamped to `WEB_GPU` (`F2..=F3`) or `Canvas2d` (`F0..=F1`).
+    pub fn set_fidelity_mode(&mut self, mode: FidelityMode, now_ms: u64) -> FidelityControlState {
+        self.fidelity.set_mode(mode, now_ms)
+    }
+
+    /// Reports whether the web host backdrop is clamped to opaque occlusion.
+    #[must_use]
+    pub fn is_backdrop_opaque(&self) -> bool {
+        self.fidelity.state().backdrop == EffectiveBackdropPresentation::OpaqueOccluded
     }
 
     /// Submits a finalized display list to either the WGSL `GlyphGrid` packer or `Canvas2dBackend`.
@@ -179,5 +237,66 @@ impl WebSurfaceHost {
     #[must_use]
     pub const fn telemetry(&self) -> &RingTelemetrySink {
         &self.telemetry
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wgsl::{GLYPH_GRID_WGSL, MAX_WGSL_BYTES};
+    use pn_core::{FidelityClampMask, FidelityProfile};
+
+    fn isolated_caps(has_navigator_gpu: bool) -> BrowserCapabilities {
+        BrowserCapabilities {
+            cross_origin_isolated: true,
+            web_crypto: true,
+            has_navigator_gpu,
+            airgap_local: false,
+        }
+    }
+
+    #[test]
+    fn webgpu_clamps_to_f2_f3_scrim_only_and_failover_latches_f1_opaque() -> Result<(), WebHostError>
+    {
+        assert!(GLYPH_GRID_WGSL.len() <= MAX_WGSL_BYTES);
+        assert!(!GLYPH_GRID_WGSL.contains("@compute"));
+
+        let session = WebSessionState {
+            auth_token_hash: 7,
+            manifest_id: 9,
+            tv_mode: false,
+        };
+        let mut host = WebSurfaceHost::init(&isolated_caps(true), 640, 360, session, 0)?;
+        let st = host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F4), 10);
+        assert_eq!(st.effective, FidelityProfile::F3);
+        assert!(!host.is_backdrop_opaque());
+
+        assert_eq!(host.inject_gpu_loss(20, 100), WebRenderBackend::WebGpu);
+        assert_eq!(host.fidelity_state().effective, FidelityProfile::F3);
+
+        assert_eq!(
+            host.inject_gpu_loss(30, 100),
+            WebRenderBackend::Canvas2dFallback
+        );
+        let fb = host.fidelity_state();
+        assert!(fb.effective <= FidelityProfile::F1);
+        assert!(fb.clamp_mask.contains(FidelityClampMask::SOFTWARE_BACKEND));
+        assert!(host.is_backdrop_opaque());
+        assert_eq!(host.effect_intent().tier, fb.effective);
+
+        let pinned = host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F4), 500);
+        assert!(pinned.effective <= FidelityProfile::F1);
+        assert!(host.is_backdrop_opaque());
+
+        let no_gpu = WebSurfaceHost::init(&isolated_caps(false), 320, 240, session, 0)?;
+        assert!(no_gpu.fidelity_state().effective <= FidelityProfile::F1);
+        assert!(
+            no_gpu
+                .fidelity_state()
+                .clamp_mask
+                .contains(FidelityClampMask::SOFTWARE_BACKEND)
+        );
+        assert!(no_gpu.is_backdrop_opaque());
+        Ok(())
     }
 }

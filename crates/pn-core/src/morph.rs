@@ -1,12 +1,11 @@
-//! Pure-data, domain-free adaptive fidelity policy engine ported from `srx-kit::morph`.
+//! Pure-data, domain-free adaptive fidelity policy engine (`ADR-0009`, `ADR-0011`).
 //!
-//! Zero external dependencies, `#![forbid(unsafe_code)]`, and deterministic fixed-point
-//! integer arithmetic (`u16` basis points and microsecond durations) matching all 18
-//! canonical YAML golden vectors (`ADR-0009`).
+//! Zero external dependencies, `#![forbid(unsafe_code)]`, zero heap-allocated ring buffers
+//! or per-frame allocations, and deterministic fixed-point integer arithmetic (`u16` basis points
+//! and microsecond durations) matching all 18 canonical YAML golden vectors and all 28
+//! curated `FidelityPolicyKernel` conformance vectors.
 
-use std::collections::VecDeque;
-
-/// Canonical `F0`-`F4` adaptive fidelity profiles.
+/// Canonical `F0`-`F4` adaptive fidelity profiles shared across all six Prangri surfaces.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
 pub enum FidelityProfile {
@@ -18,7 +17,21 @@ pub enum FidelityProfile {
     Full = 4,
 }
 
+/// Alias matching Wave 3 and `specs/morph.md` terminology for [`FidelityProfile`].
+pub type FidelityTier = FidelityProfile;
+
 impl FidelityProfile {
+    /// Wire/spec alias for [`Self::Terminal`] (`F0`).
+    pub const F0: Self = Self::Terminal;
+    /// Wire/spec alias for [`Self::Embedded`] (`F1`).
+    pub const F1: Self = Self::Embedded;
+    /// Wire/spec alias for [`Self::Flat`] (`F2`).
+    pub const F2: Self = Self::Flat;
+    /// Wire/spec alias for [`Self::Balanced`] (`F3`).
+    pub const F3: Self = Self::Balanced;
+    /// Wire/spec alias for [`Self::Full`] (`F4`).
+    pub const F4: Self = Self::Full;
+
     /// Wire slug used in golden conformance vectors and logs.
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -27,6 +40,70 @@ impl FidelityProfile {
             Self::Flat => "flat",
             Self::Balanced => "balanced",
             Self::Full => "full",
+        }
+    }
+
+    /// Returns the numeric tier index (`0..=4`).
+    #[must_use]
+    pub const fn as_u8(self) -> u8 {
+        self as u8
+    }
+
+    /// Returns the canonical display tier name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Terminal => "Terminal",
+            Self::Embedded => "Embedded",
+            Self::Flat => "Flat",
+            Self::Balanced => "Balanced",
+            Self::Full => "Full",
+        }
+    }
+
+    /// Reports whether non-safety elevation shadows are allowed at this tier.
+    #[must_use]
+    pub const fn allows_shadows(self) -> bool {
+        (self as u8) >= (Self::Balanced as u8)
+    }
+
+    /// Reports whether APCA-verified contrast scrims are allowed at this tier.
+    #[must_use]
+    pub const fn allows_scrim(self) -> bool {
+        (self as u8) >= (Self::Balanced as u8)
+    }
+
+    /// Reports whether host OS vibrancy is allowed at this tier.
+    #[must_use]
+    pub const fn allows_vibrancy(self) -> bool {
+        (self as u8) == (Self::Full as u8)
+    }
+
+    /// Reports whether finite transitions are allowed at this tier.
+    #[must_use]
+    pub const fn allows_motion(self) -> bool {
+        (self as u8) >= (Self::Flat as u8)
+    }
+
+    /// Steps down one tier, saturating at [`Self::Terminal`].
+    #[must_use]
+    pub const fn step_down(self) -> Self {
+        match self {
+            Self::Terminal | Self::Embedded => Self::Terminal,
+            Self::Flat => Self::Embedded,
+            Self::Balanced => Self::Flat,
+            Self::Full => Self::Balanced,
+        }
+    }
+
+    /// Steps up one tier, saturating at [`Self::Full`].
+    #[must_use]
+    pub const fn step_up(self) -> Self {
+        match self {
+            Self::Terminal => Self::Embedded,
+            Self::Embedded => Self::Flat,
+            Self::Flat => Self::Balanced,
+            Self::Balanced | Self::Full => Self::Full,
         }
     }
 
@@ -88,10 +165,67 @@ pub struct TierRange {
 }
 
 impl TierRange {
-    /// Creates a bounded range; clamps `max` upward to `min` when inverted.
+    /// SBC (`pn-sbc`) ceiling: `F0..=F1`.
+    pub const SBC: Self = Self {
+        min: FidelityProfile::Terminal,
+        max: FidelityProfile::Embedded,
+    };
+
+    /// Software rasterizer ceiling: `F0..=F1`.
+    pub const SOFTWARE: Self = Self {
+        min: FidelityProfile::Terminal,
+        max: FidelityProfile::Embedded,
+    };
+
+    /// Mobile host ceiling: `F1..=F3`.
+    pub const MOBILE: Self = Self {
+        min: FidelityProfile::Embedded,
+        max: FidelityProfile::Balanced,
+    };
+
+    /// Tablet host ceiling: `F1..=F3`.
+    pub const TABLET: Self = Self {
+        min: FidelityProfile::Embedded,
+        max: FidelityProfile::Balanced,
+    };
+
+    /// WebGPU scrim-only ceiling: `F2..=F3`.
+    pub const WEB_GPU: Self = Self {
+        min: FidelityProfile::Flat,
+        max: FidelityProfile::Balanced,
+    };
+
+    /// Web Canvas2D fallback ceiling: `F0..=F1`.
+    pub const WEB_CANVAS2D: Self = Self {
+        min: FidelityProfile::Terminal,
+        max: FidelityProfile::Embedded,
+    };
+
+    /// `10-foot` TV wallboard fixed tier: `F2..=F2`.
+    pub const TV: Self = Self {
+        min: FidelityProfile::Flat,
+        max: FidelityProfile::Flat,
+    };
+
+    /// Desktop hardware GPU range: `F2..=F4`.
+    pub const DESKTOP_HW: Self = Self {
+        min: FidelityProfile::Flat,
+        max: FidelityProfile::Full,
+    };
+
+    /// Unrestricted range: `F0..=F4`.
+    pub const FULL: Self = Self {
+        min: FidelityProfile::Terminal,
+        max: FidelityProfile::Full,
+    };
+
+    /// Creates a bounded range; inverted bounds collapse fail-closed to `max..=max`.
     pub const fn new(min: FidelityProfile, max: FidelityProfile) -> Self {
-        let hi = if (max as u8) < (min as u8) { min } else { max };
-        Self { min, max: hi }
+        if (min as u8) > (max as u8) {
+            Self { min: max, max }
+        } else {
+            Self { min, max }
+        }
     }
 
     /// Clamps `profile` strictly inside `[self.min, self.max]`.
@@ -559,23 +693,31 @@ pub fn resolve_backdrop_vibrancy(
     }
 }
 
-/// Deterministic, integer-only adaptive fidelity state machine.
+/// Deterministic, allocation-free integer adaptive fidelity state machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MorphPolicyEngine {
     tier_range: TierRange,
     current_profile: FidelityProfile,
-    samples: VecDeque<(u64, u64)>,
+    histogram: TumblingHistogram,
+    sample_count: u32,
+    window_start_ms: Option<u64>,
+    last_sample_ms: Option<u64>,
+    last_budget_us: u64,
     ewma_p95_us: u64,
     miss_started_ms: Option<u64>,
     stable_started_ms: Option<u64>,
-    demotion_timestamps_ms: VecDeque<u64>,
+    demotion_timestamps_ms: [u64; 4],
+    demotion_count: u8,
     backoff_step: u8,
     cooldown_until_ms: u64,
     session_latched: bool,
     last_transition_ms: Option<u64>,
     frames_missed_deadline: u32,
     active_yield: Option<YieldSignal>,
-    pending_transitions: Vec<MorphTransitionRecord>,
+    last_clamp_mask: FidelityClampMask,
+    pending_transitions: [Option<MorphTransitionRecord>; MAX_MORPH_TRANSITION_RECORDS],
+    transition_head: u8,
+    transition_len: u8,
 }
 
 impl MorphPolicyEngine {
@@ -584,18 +726,26 @@ impl MorphPolicyEngine {
         Self {
             tier_range,
             current_profile: initial,
-            samples: VecDeque::new(),
+            histogram: TumblingHistogram::new(),
+            sample_count: 0,
+            window_start_ms: None,
+            last_sample_ms: None,
+            last_budget_us: 16_670,
             ewma_p95_us: 0,
             miss_started_ms: None,
             stable_started_ms: None,
-            demotion_timestamps_ms: VecDeque::new(),
+            demotion_timestamps_ms: [0u64; 4],
+            demotion_count: 0,
             backoff_step: 0,
             cooldown_until_ms: 0,
             session_latched: false,
             last_transition_ms: None,
             frames_missed_deadline: 0,
             active_yield: None,
-            pending_transitions: Vec::new(),
+            last_clamp_mask: FidelityClampMask::NONE,
+            pending_transitions: [None; MAX_MORPH_TRANSITION_RECORDS],
+            transition_head: 0,
+            transition_len: 0,
         }
     }
 
@@ -619,11 +769,44 @@ impl MorphPolicyEngine {
         self.session_latched
     }
 
+    /// Returns the active [`FidelityClampMask`] recorded by the last [`Self::evaluate`].
+    #[must_use]
+    pub const fn clamp_mask(&self) -> FidelityClampMask {
+        self.last_clamp_mask
+    }
+
+    /// Returns the static APCA-verified scrim opacity in basis points for `theme_idx`.
+    #[must_use]
+    pub const fn scrim_alpha_bps(&self, theme_idx: usize) -> u16 {
+        if theme_idx >= THEME_COUNT {
+            Bps::MAX
+        } else {
+            theme_scrim_min_bps(theme_idx as u8).value()
+        }
+    }
+
+    /// Returns the number of buffered transition records (`0..=10`).
+    #[must_use]
+    pub const fn transition_count(&self) -> usize {
+        self.transition_len as usize
+    }
+
+    /// Returns the buffered transition record at chronological index `idx` without allocating.
+    #[must_use]
+    pub fn transition_at(&self, idx: usize) -> Option<&MorphTransitionRecord> {
+        if idx >= usize::from(self.transition_len) {
+            return None;
+        }
+        let slot = (usize::from(self.transition_head) + idx) % MAX_MORPH_TRANSITION_RECORDS;
+        self.pending_transitions[slot].as_ref()
+    }
+
     pub fn reset_backoff(&mut self) {
         self.session_latched = false;
         self.backoff_step = 0;
         self.cooldown_until_ms = 0;
-        self.demotion_timestamps_ms.clear();
+        self.demotion_timestamps_ms = [0u64; 4];
+        self.demotion_count = 0;
         self.miss_started_ms = None;
         self.stable_started_ms = None;
         self.frames_missed_deadline = 0;
@@ -631,32 +814,51 @@ impl MorphPolicyEngine {
     }
 
     pub fn drain_transitions(&mut self) -> Vec<MorphTransitionRecord> {
-        core::mem::take(&mut self.pending_transitions)
+        let mut out = Vec::with_capacity(usize::from(self.transition_len));
+        for idx in 0..usize::from(self.transition_len) {
+            let slot = (usize::from(self.transition_head) + idx) % MAX_MORPH_TRANSITION_RECORDS;
+            if let Some(rec) = self.pending_transitions[slot].take() {
+                out.push(rec);
+            }
+        }
+        self.transition_head = 0;
+        self.transition_len = 0;
+        out
     }
 
+    /// Records one frame duration in microseconds using the last evaluated frame budget.
     pub fn record_frame_time_us(&mut self, frame_us: u64, now_ms: u64) {
-        self.samples.push_back((now_ms, frame_us));
-        let cutoff = now_ms.saturating_sub(WINDOW_MS);
-        while self.samples.front().is_some_and(|(t, _)| *t < cutoff) {
-            self.samples.pop_front();
+        self.record_frame_time_with_budget_us(frame_us, self.last_budget_us, now_ms);
+    }
+
+    /// Records one frame duration in microseconds against an explicit `budget_us` (`O(1)`, zero-alloc).
+    pub fn record_frame_time_with_budget_us(&mut self, frame_us: u64, budget_us: u64, now_ms: u64) {
+        let safe_budget = budget_us.max(1);
+        self.last_budget_us = safe_budget;
+        if let Some(prev) = self.last_sample_ms
+            && now_ms < prev
+        {
+            self.histogram.clear();
+            self.window_start_ms = Some(now_ms);
+            self.last_sample_ms = Some(now_ms);
+            self.sample_count = 0;
+            return;
         }
-        let p95 = self.compute_percentile(95);
+        let win_start = *self.window_start_ms.get_or_insert(now_ms);
+        if now_ms.saturating_sub(win_start) >= WINDOW_MS {
+            self.histogram.clear();
+            self.window_start_ms = Some(now_ms);
+        }
+        self.last_sample_ms = Some(now_ms);
+        self.histogram.record(frame_us, safe_budget);
+        self.sample_count = self.sample_count.saturating_add(1);
+        let p95 = self.histogram.p95_upper_us(safe_budget).unwrap_or(0);
         if self.ewma_p95_us == 0 {
-            self.ewma_p95_us = (EWMA_WEIGHT_BPS * p95) / 10_000;
+            self.ewma_p95_us = p95;
         } else {
             self.ewma_p95_us =
                 (EWMA_WEIGHT_BPS * p95 + (10_000 - EWMA_WEIGHT_BPS) * self.ewma_p95_us) / 10_000;
         }
-    }
-
-    fn compute_percentile(&self, pct: usize) -> u64 {
-        if self.samples.is_empty() {
-            return 0;
-        }
-        let mut vals: Vec<u64> = self.samples.iter().map(|(_, v)| *v).collect();
-        vals.sort_unstable();
-        let idx = ((vals.len().saturating_sub(1)) * pct) / 100;
-        vals[idx]
     }
 
     const fn cooldown_for_step(step: u8) -> (u64, bool) {
@@ -666,6 +868,32 @@ impl MorphPolicyEngine {
             2 => (600_000, false),
             _ => (u64::MAX, true),
         }
+    }
+
+    fn record_demotion_timestamp(&mut self, now_ms: u64) -> usize {
+        let cutoff = now_ms.saturating_sub(BACKOFF_WINDOW_MS);
+        let mut kept = [0u64; 4];
+        let mut kept_len = 0usize;
+        for &ts in self
+            .demotion_timestamps_ms
+            .iter()
+            .take(usize::from(self.demotion_count))
+        {
+            if ts >= cutoff && kept_len < kept.len() {
+                kept[kept_len] = ts;
+                kept_len += 1;
+            }
+        }
+        if kept_len < kept.len() {
+            kept[kept_len] = now_ms;
+            kept_len += 1;
+        } else {
+            kept.copy_within(1.., 0);
+            kept[3] = now_ms;
+        }
+        self.demotion_timestamps_ms = kept;
+        self.demotion_count = kept_len as u8;
+        kept_len
     }
 
     fn push_transition(
@@ -696,14 +924,23 @@ impl MorphPolicyEngine {
             cooldown_ms,
             reported_display_hz: display_hz,
             active_pacing_hz: active_hz,
-            p99_frame_us: self.compute_percentile(99),
+            p99_frame_us: self
+                .histogram
+                .p95_upper_us(self.last_budget_us)
+                .unwrap_or(self.ewma_p95_us),
             frames_missed_deadline: self.frames_missed_deadline,
             timestamp_ms: now_ms,
         };
-        if self.pending_transitions.len() >= MAX_MORPH_TRANSITION_RECORDS {
-            self.pending_transitions.remove(0);
+        if usize::from(self.transition_len) < MAX_MORPH_TRANSITION_RECORDS {
+            let slot = (usize::from(self.transition_head) + usize::from(self.transition_len))
+                % MAX_MORPH_TRANSITION_RECORDS;
+            self.pending_transitions[slot] = Some(rec);
+            self.transition_len = self.transition_len.saturating_add(1);
+        } else {
+            let slot = usize::from(self.transition_head);
+            self.pending_transitions[slot] = Some(rec);
+            self.transition_head = ((slot + 1) % MAX_MORPH_TRANSITION_RECORDS) as u8;
         }
-        self.pending_transitions.push(rec);
         self.last_transition_ms = Some(now_ms);
     }
 
@@ -727,19 +964,22 @@ impl MorphPolicyEngine {
         let mut ceiling = self.tier_range.max;
         let mut reason: Option<ClampReason> = None;
         let mut immediate = false;
+        let mut clamp_mask = FidelityClampMask::NONE;
 
-        let mut apply_cap = |cap: FidelityProfile, r: ClampReason, is_imm: bool| {
-            let clamped = self.tier_range.clamp(cap);
-            if (clamped as u8) < (ceiling as u8)
-                || (clamped == ceiling
-                    && reason.is_none()
-                    && (clamped as u8) < (self.tier_range.max as u8))
-            {
-                ceiling = clamped;
-                reason = Some(r);
-                immediate = immediate || is_imm;
-            }
-        };
+        let mut apply_cap =
+            |cap: FidelityProfile, r: ClampReason, is_imm: bool, flag: FidelityClampMask| {
+                let clamped = self.tier_range.clamp(cap);
+                clamp_mask.insert(flag);
+                if (clamped as u8) < (ceiling as u8)
+                    || (clamped == ceiling
+                        && reason.is_none()
+                        && (clamped as u8) < (self.tier_range.max as u8))
+                {
+                    ceiling = clamped;
+                    reason = Some(r);
+                    immediate = immediate || is_imm;
+                }
+            };
 
         if !matches!(snapshot.health.gpu, ProbeHealth::Live)
             || !matches!(snapshot.health.memory, ProbeHealth::Live)
@@ -749,26 +989,47 @@ impl MorphPolicyEngine {
                 FidelityProfile::Balanced,
                 ClampReason::UnverifiedCompositor,
                 false,
+                FidelityClampMask::PROBE_UNSUPPORTED,
             );
         }
 
         if snapshot.gpu_kind == GpuAdapterKind::Software {
-            apply_cap(FidelityProfile::Flat, ClampReason::SoftwareRasterizer, true);
+            apply_cap(
+                FidelityProfile::Flat,
+                ClampReason::SoftwareRasterizer,
+                true,
+                FidelityClampMask::SOFTWARE_BACKEND,
+            );
         } else if snapshot.gpu_kind == GpuAdapterKind::Virtual {
-            apply_cap(FidelityProfile::Flat, ClampReason::RemoteSession, false);
+            apply_cap(
+                FidelityProfile::Flat,
+                ClampReason::RemoteSession,
+                false,
+                FidelityClampMask::REMOTE_SESSION,
+            );
         }
 
         if matches!(
             snapshot.remote_session,
             RemoteKind::Ssh | RemoteKind::Rdp | RemoteKind::VirtualDisplay
         ) {
-            apply_cap(FidelityProfile::Flat, ClampReason::RemoteSession, true);
+            apply_cap(
+                FidelityProfile::Flat,
+                ClampReason::RemoteSession,
+                true,
+                FidelityClampMask::REMOTE_SESSION,
+            );
         }
 
         if avail_bytes.is_some_and(|b| b < CRITICAL_AVAILABLE_RAM_BYTES)
             || psi_bps >= CRITICAL_PSI_BPS
         {
-            apply_cap(FidelityProfile::Flat, ClampReason::MemoryCritical, true);
+            apply_cap(
+                FidelityProfile::Flat,
+                ClampReason::MemoryCritical,
+                true,
+                FidelityClampMask::MEMORY_PRESSURE,
+            );
         } else if avail_bytes.is_some_and(|b| b < ELEVATED_AVAILABLE_RAM_BYTES)
             || psi_bps >= ELEVATED_PSI_BPS
         {
@@ -776,6 +1037,7 @@ impl MorphPolicyEngine {
                 FidelityProfile::Balanced,
                 ClampReason::MemoryCritical,
                 false,
+                FidelityClampMask::MEMORY_PRESSURE,
             );
         }
 
@@ -783,50 +1045,101 @@ impl MorphPolicyEngine {
             snapshot.thermal_state,
             ThermalLevel::Serious | ThermalLevel::Critical
         ) {
-            apply_cap(FidelityProfile::Flat, ClampReason::ThermalSerious, true);
+            apply_cap(
+                FidelityProfile::Flat,
+                ClampReason::ThermalSerious,
+                true,
+                FidelityClampMask::THERMAL_PRESSURE,
+            );
         }
 
         if matches!(
             snapshot.power_source,
             PowerSource::Battery | PowerSource::LowPower
         ) {
-            apply_cap(FidelityProfile::Balanced, ClampReason::BatterySaver, false);
+            apply_cap(
+                FidelityProfile::Balanced,
+                ClampReason::BatterySaver,
+                false,
+                if snapshot.power_source == PowerSource::LowPower {
+                    FidelityClampMask::LOW_POWER_MODE
+                } else {
+                    FidelityClampMask::BATTERY_POWER
+                },
+            );
         }
 
         if llm_active {
-            apply_cap(FidelityProfile::Balanced, ClampReason::LlmYield, false);
+            apply_cap(
+                FidelityProfile::Balanced,
+                ClampReason::LlmYield,
+                false,
+                FidelityClampMask::HOST_POLICY,
+            );
         }
         if let Some(yield_sig) = self.active_yield {
-            apply_cap(yield_sig.target_ceiling, ClampReason::LlmYield, true);
+            apply_cap(
+                yield_sig.target_ceiling,
+                ClampReason::LlmYield,
+                true,
+                FidelityClampMask::HOST_POLICY,
+            );
         }
 
         if snapshot.os_reduced_motion {
-            apply_cap(FidelityProfile::Balanced, ClampReason::ReducedMotion, true);
+            apply_cap(
+                FidelityProfile::Balanced,
+                ClampReason::ReducedMotion,
+                true,
+                FidelityClampMask::REDUCED_MOTION,
+            );
         }
         if snapshot.os_reduced_transparency {
             apply_cap(
                 FidelityProfile::Balanced,
                 ClampReason::ReducedTransparency,
                 true,
+                FidelityClampMask::REDUCED_TRANSPARENCY,
             );
         }
         if snapshot.high_contrast {
-            apply_cap(FidelityProfile::Flat, ClampReason::HighContrast, true);
+            apply_cap(
+                FidelityProfile::Flat,
+                ClampReason::HighContrast,
+                true,
+                FidelityClampMask::HIGH_CONTRAST,
+            );
         }
         if snapshot.true_black_oled {
-            apply_cap(FidelityProfile::Balanced, ClampReason::TrueBlackOled, true);
+            apply_cap(
+                FidelityProfile::Balanced,
+                ClampReason::TrueBlackOled,
+                true,
+                FidelityClampMask::TRUE_BLACK_OLED,
+            );
         }
         if let Some(mdm) = snapshot.org_mdm_max_fidelity {
-            apply_cap(mdm, ClampReason::OrgMdmCap, true);
+            apply_cap(
+                mdm,
+                ClampReason::OrgMdmCap,
+                true,
+                FidelityClampMask::HOST_POLICY,
+            );
         }
         if let Some(user_cap) = slider.user_ceiling() {
-            apply_cap(user_cap, ClampReason::UserPin, false);
+            apply_cap(
+                user_cap,
+                ClampReason::UserPin,
+                false,
+                FidelityClampMask::SURFACE_CEILING,
+            );
         }
 
         let budget_us = target_budget_us(snapshot.display_refresh_mhz);
+        self.last_budget_us = budget_us;
         let miss_threshold = (9_000 * budget_us) / 10_000;
         let step_up_threshold = (5_500 * budget_us) / 10_000;
-        let has_samples = !self.samples.is_empty();
+        let has_samples = self.sample_count > 0;
 
         let prev = self.current_profile;
         let mut next = prev;
@@ -856,21 +1169,14 @@ impl MorphPolicyEngine {
                 };
                 next = self.tier_range.clamp(next);
                 next_reason = Some(ClampReason::FrameDeadlineMiss);
+                clamp_mask.insert(FidelityClampMask::FRAME_BUDGET);
                 self.frames_missed_deadline = self.frames_missed_deadline.saturating_add(1);
                 self.miss_started_ms = None;
 
-                let cutoff = now_ms.saturating_sub(BACKOFF_WINDOW_MS);
-                while self
-                    .demotion_timestamps_ms
-                    .front()
-                    .is_some_and(|t| *t < cutoff)
-                {
-                    self.demotion_timestamps_ms.pop_front();
-                }
-                self.demotion_timestamps_ms.push_back(now_ms);
-                if self.demotion_timestamps_ms.len() >= 2 {
+                if self.record_demotion_timestamp(now_ms) >= 2 {
                     self.backoff_step = self.backoff_step.saturating_add(1);
-                    self.demotion_timestamps_ms.clear();
+                    self.demotion_timestamps_ms = [0u64; 4];
+                    self.demotion_count = 0;
                 }
                 let (cd, latched) = Self::cooldown_for_step(self.backoff_step);
                 self.session_latched = latched;
@@ -917,6 +1223,8 @@ impl MorphPolicyEngine {
                 self.stable_started_ms = None;
             }
         }
+
+        self.last_clamp_mask = clamp_mask;
 
         if next != prev {
             self.current_profile = next;
@@ -1181,4 +1489,1343 @@ pub fn canonical_golden_vectors_yaml() -> String {
         append_vector_yaml(&mut out, name, snapshot, intent);
     }
     out
+}
+
+// ===========================================================================
+// Allocation-free Wave-3-parity FidelityPolicyKernel & APCA scrim LUT
+// (`ADR-0011`, mirrors `wave3/pn_core/src/fidelity.sn` bit-for-bit)
+// ===========================================================================
+
+/// Number of canonical Trinity themes aligned with `pn_sbc::ALL_THEMES`.
+pub const THEME_COUNT: usize = 22;
+
+/// Number of budget-relative bins in the `750 ms` tumbling histogram (`64 B` POD).
+pub const HISTOGRAM_BINS: usize = 32;
+
+/// Duration of one tumbling frame-time measurement window in milliseconds.
+pub const WINDOW_DURATION_MS: u64 = 750;
+
+/// Minimum clean active time required before stepping up one fidelity tier (`5 s`).
+pub const STEP_UP_CLEAN_ACTIVE_MS: u64 = 5_000;
+
+/// Minimum clean active frame count required before stepping up one fidelity tier.
+pub const STEP_UP_CLEAN_ACTIVE_FRAMES: u32 = 30;
+
+/// Rate limit for non-urgent transitions in milliseconds.
+pub const RATE_LIMIT_MS: u64 = 350;
+
+/// Capacity of the inline transition history ring (zero heap allocation).
+pub const TRANSITION_RING_CAP: usize = 10;
+
+/// First-level `FRAME_BUDGET` oscillation cooldown (`30 s`).
+pub const COOLDOWN_L1_MS: u64 = 30_000;
+
+/// Second-level `FRAME_BUDGET` oscillation cooldown (`120 s`).
+pub const COOLDOWN_L2_MS: u64 = 120_000;
+
+/// Third-level `FRAME_BUDGET` oscillation cooldown (`600 s`).
+pub const COOLDOWN_L3_MS: u64 = 600_000;
+
+/// Transient `HostPolicyCeiling` preemption cooldown (`5 s`, never latches session).
+pub const HOST_POLICY_COOLDOWN_MS: u64 = 5_000;
+
+/// Scrim opacity threshold above which values snap to fully opaque `10_000 bps`.
+pub const SCRIM_OPAQUE_SNAP_THRESHOLD_BPS: u16 = 9_200;
+
+/// Static APCA-W3 verified minimum scrim opacity in basis points (`0..=10_000`).
+///
+/// Order matches `pn_sbc::ALL_THEMES`:
+/// `0 SharbhDark`, `1 SharbhLight`, `2 PatraDark`, `3 PatraLight`,
+/// `4 SandhyaDark`, `5 SandhyaLight`, `6 ShunyaDark`, `7 ShunyaLight`,
+/// `8 SutraDark`, `9 SutraLight`, `10 AranyaDark`, `11 AranyaLight`,
+/// `12 NalandaDark`, `13 NalandaLight`, `14 YantraDark`, `15 YantraLight`,
+/// `16 ShulniDark`, `17 ShulniLight`, `18 PrangriDark`, `19 PrangriLight`,
+/// `20 HcDark`, `21 HcLight`.
+///
+/// Verified by `crates/pn-render/tests/fidelity_scrim_oracle.rs` against both `#000000`
+/// and `#FFFFFF` backdrops in both linear light and `8`-bit sRGB blending.
+pub const THEME_SCRIM_MIN_BPS: [u16; THEME_COUNT] = [
+    8_660, 8_780, 8_790, 8_740, 8_850, 8_810, 10_000, 8_490, 8_880, 8_730, 8_750, 8_730, 8_870,
+    8_890, 8_710, 8_780, 8_840, 8_860, 8_730, 8_750, 10_000, 10_000,
+];
+
+/// Display refresh rate encoded in millihertz (`[1_000..=1_000_000]`).
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RefreshRate(u32);
+
+impl RefreshRate {
+    /// Minimum supported refresh rate (`1 Hz`).
+    pub const MIN_MHZ: u32 = 1_000;
+
+    /// Maximum supported refresh rate (`1,000 Hz`).
+    pub const MAX_MHZ: u32 = 1_000_000;
+
+    /// Default refresh rate when host reports `0 mHz` (`60 Hz`).
+    pub const DEFAULT_MHZ: u32 = 60_000;
+
+    /// Refresh rate threshold above which `FidelityBackdropMode::Auto` latches `Opaque` (`144 Hz`).
+    pub const HIGH_RATE_BACKDROP_THRESHOLD_MHZ: u32 = 144_000;
+
+    /// Constructs a bounded refresh rate in millihertz (`0` maps to `60_000 mHz`).
+    #[must_use]
+    pub const fn from_millihertz(mhz: u32) -> Self {
+        if mhz == 0 {
+            Self(Self::DEFAULT_MHZ)
+        } else if mhz < Self::MIN_MHZ {
+            Self(Self::MIN_MHZ)
+        } else if mhz > Self::MAX_MHZ {
+            Self(Self::MAX_MHZ)
+        } else {
+            Self(mhz)
+        }
+    }
+
+    /// Constructs a bounded refresh rate from whole Hertz (`0` maps to `60 Hz`).
+    #[must_use]
+    pub const fn from_hz(hz: u32) -> Self {
+        Self::from_millihertz(hz.saturating_mul(1_000))
+    }
+
+    /// Returns the clamped refresh rate in millihertz.
+    #[must_use]
+    pub const fn millihertz(self) -> u32 {
+        self.0
+    }
+
+    /// Computes exact integer frame interval in nanoseconds (`1e12 / millihertz`).
+    #[must_use]
+    pub const fn interval_ns(self) -> u64 {
+        let divisor = if self.0 < Self::MIN_MHZ {
+            Self::DEFAULT_MHZ as u64
+        } else {
+            self.0 as u64
+        };
+        1_000_000_000_000u64 / divisor
+    }
+
+    /// Computes integer frame interval in microseconds (`interval_ns / 1_000`).
+    #[must_use]
+    pub const fn interval_us(self) -> u64 {
+        self.interval_ns() / 1_000
+    }
+
+    /// Reports whether this rate exceeds `144 Hz` (direct-to-display opaque threshold).
+    #[must_use]
+    pub const fn is_high_rate_opaque(self) -> bool {
+        self.0 > Self::HIGH_RATE_BACKDROP_THRESHOLD_MHZ
+    }
+}
+
+impl Default for RefreshRate {
+    fn default() -> Self {
+        Self(Self::DEFAULT_MHZ)
+    }
+}
+
+/// Opacity or ratio in basis points (`0..=10_000`).
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Bps(u16);
+
+impl Bps {
+    /// Maximum basis-point value (`100.00%`).
+    pub const MAX: u16 = 10_000;
+
+    /// Fully opaque basis-point constant.
+    pub const OPAQUE: Self = Self(Self::MAX);
+
+    /// Zero basis-point constant.
+    pub const ZERO: Self = Self(0);
+
+    /// Constructs a clamped basis-point value in `[0..=10_000]`.
+    #[must_use]
+    pub const fn new(raw: u16) -> Self {
+        if raw > Self::MAX {
+            Self(Self::MAX)
+        } else {
+            Self(raw)
+        }
+    }
+
+    /// Returns the raw basis-point value (`0..=10_000`).
+    #[must_use]
+    pub const fn value(self) -> u16 {
+        self.0
+    }
+
+    /// Reports whether the value represents full opacity (`10_000 bps`).
+    #[must_use]
+    pub const fn is_opaque(self) -> bool {
+        self.0 == Self::MAX
+    }
+}
+
+/// Returns the static APCA-verified scrim opacity for `theme_index` (`0..22`).
+///
+/// Out-of-range indices fail closed to [`Bps::OPAQUE`].
+#[must_use]
+pub const fn theme_scrim_min_bps(theme_index: u8) -> Bps {
+    let idx = theme_index as usize;
+    if idx >= THEME_COUNT {
+        Bps::OPAQUE
+    } else {
+        let raw = THEME_SCRIM_MIN_BPS[idx];
+        if raw >= SCRIM_OPAQUE_SNAP_THRESHOLD_BPS {
+            Bps::OPAQUE
+        } else {
+            Bps::new(raw)
+        }
+    }
+}
+
+/// User-selected fidelity mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FidelityMode {
+    Auto,
+    Pinned(FidelityProfile),
+}
+
+/// Bitmask explaining every active ceiling or clamp applied to the effective tier.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct FidelityClampMask(pub u16);
+
+impl FidelityClampMask {
+    pub const NONE: Self = Self(0);
+    pub const SURFACE_CEILING: Self = Self(1 << 0);
+    pub const SOFTWARE_BACKEND: Self = Self(1 << 1);
+    pub const REMOTE_SESSION: Self = Self(1 << 2);
+    pub const PROBE_UNSUPPORTED: Self = Self(1 << 3);
+    pub const REDUCED_MOTION: Self = Self(1 << 4);
+    pub const REDUCED_TRANSPARENCY: Self = Self(1 << 5);
+    pub const HIGH_CONTRAST: Self = Self(1 << 6);
+    pub const TRUE_BLACK_OLED: Self = Self(1 << 7);
+    pub const BATTERY_POWER: Self = Self(1 << 8);
+    pub const LOW_POWER_MODE: Self = Self(1 << 9);
+    pub const THERMAL_PRESSURE: Self = Self(1 << 10);
+    pub const MEMORY_PRESSURE: Self = Self(1 << 11);
+    pub const FRAME_BUDGET: Self = Self(1 << 12);
+    pub const HOST_POLICY: Self = Self(1 << 13);
+    pub const VRAM_PRESSURE: Self = Self(1 << 14);
+    pub const SHADER_BREAKER: Self = Self(1 << 15);
+
+    /// Wraps raw bit flags.
+    #[must_use]
+    pub const fn from_bits(bits: u16) -> Self {
+        Self(bits)
+    }
+
+    /// Returns raw bit flags.
+    #[must_use]
+    pub const fn bits(self) -> u16 {
+        self.0
+    }
+
+    /// Reports whether zero clamp flags are active.
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Reports whether all bits in `flag` are set.
+    #[must_use]
+    pub const fn contains(self, flag: Self) -> bool {
+        (self.0 & flag.0) == flag.0
+    }
+
+    /// Sets `flag` in place.
+    pub const fn insert(&mut self, flag: Self) {
+        self.0 |= flag.0;
+    }
+
+    /// Clears `flag` in place.
+    pub const fn remove(&mut self, flag: Self) {
+        self.0 &= !flag.0;
+    }
+
+    /// Returns the union of two masks.
+    #[must_use]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+/// Opaque host-supplied ceiling keeping domain-specific rules out of `pn-core`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct HostPolicyCeiling {
+    pub max_tier: FidelityProfile,
+    pub domain_id: u16,
+    pub reason_code: u16,
+}
+
+/// Requested backdrop presentation mode for [`FidelityPolicyKernel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FidelityBackdropMode {
+    Auto,
+    Opaque,
+    ScrimOnly,
+    Vibrancy,
+}
+
+/// Window-creation latched backdrop capability.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LatchedBackdropCap {
+    Opaque,
+    ScrimOnly,
+    Vibrancy,
+}
+
+/// Effective per-frame backdrop presentation without recreating the OS window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EffectiveBackdropPresentation {
+    OpaqueOccluded,
+    TranslucentWithScrim { scrim_min_bps: Bps },
+}
+
+/// Health status for one host telemetry probe in [`FidelityPolicyKernel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FidelityProbeHealth {
+    Ok,
+    Degraded,
+    Unsupported,
+    Failed,
+}
+
+/// Health status map across all five host capability probe channels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FidelityProbeHealthMap {
+    pub gpu: FidelityProbeHealth,
+    pub display: FidelityProbeHealth,
+    pub power: FidelityProbeHealth,
+    pub thermal: FidelityProbeHealth,
+    pub memory: FidelityProbeHealth,
+}
+
+impl FidelityProbeHealthMap {
+    /// Returns a map reporting all probes operational.
+    #[must_use]
+    pub const fn all_ok() -> Self {
+        Self {
+            gpu: FidelityProbeHealth::Ok,
+            display: FidelityProbeHealth::Ok,
+            power: FidelityProbeHealth::Ok,
+            thermal: FidelityProbeHealth::Ok,
+            memory: FidelityProbeHealth::Ok,
+        }
+    }
+
+    /// Returns the default headless fail-closed probe map.
+    #[must_use]
+    pub const fn headless_unsupported() -> Self {
+        Self {
+            gpu: FidelityProbeHealth::Unsupported,
+            display: FidelityProbeHealth::Unsupported,
+            power: FidelityProbeHealth::Unsupported,
+            thermal: FidelityProbeHealth::Unsupported,
+            memory: FidelityProbeHealth::Unsupported,
+        }
+    }
+
+    /// Reports whether any probe is `Unsupported` or `Failed`.
+    #[must_use]
+    pub const fn any_unsupported_or_failed(self) -> bool {
+        matches!(
+            self.gpu,
+            FidelityProbeHealth::Unsupported | FidelityProbeHealth::Failed
+        ) || matches!(
+            self.display,
+            FidelityProbeHealth::Unsupported | FidelityProbeHealth::Failed
+        ) || matches!(
+            self.power,
+            FidelityProbeHealth::Unsupported | FidelityProbeHealth::Failed
+        ) || matches!(
+            self.thermal,
+            FidelityProbeHealth::Unsupported | FidelityProbeHealth::Failed
+        ) || matches!(
+            self.memory,
+            FidelityProbeHealth::Unsupported | FidelityProbeHealth::Failed
+        )
+    }
+}
+
+/// Host graphics adapter class for [`FidelityPolicyKernel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FidelityAdapterKind {
+    HardwareDiscrete,
+    HardwareIntegrated,
+    Software,
+    Headless,
+}
+
+/// Host power source state for [`FidelityPolicyKernel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FidelityPowerSource {
+    Ac,
+    Battery,
+    LowPowerBattery,
+    Unknown,
+}
+
+/// Host thermal pressure state for [`FidelityPolicyKernel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FidelityThermalLevel {
+    Nominal,
+    Fair,
+    Serious,
+    Critical,
+}
+
+/// Session transport classification for [`FidelityPolicyKernel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FidelityRemoteKind {
+    Local,
+    Rdp,
+    Vnc,
+    Ssh,
+    Headless,
+}
+
+/// Kernel shader pass identifiers for Phase-B GPU backends.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FidelityShaderPass {
+    None = 0,
+    ScrimTint = 1,
+    KawaseDown = 2,
+    KawaseUp = 3,
+    VibrancyComposite = 4,
+}
+
+/// Copyable pure-data host snapshot for [`FidelityPolicyKernel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FidelityHostSnapshot {
+    pub surface_range: TierRange,
+    pub refresh_rate: RefreshRate,
+    pub adapter_kind: FidelityAdapterKind,
+    pub power_source: FidelityPowerSource,
+    pub thermal_level: FidelityThermalLevel,
+    pub remote_kind: FidelityRemoteKind,
+    pub probe_health: FidelityProbeHealthMap,
+    pub backdrop_mode: FidelityBackdropMode,
+    pub theme_index: u8,
+    pub reduced_motion: bool,
+    pub reduced_transparency: bool,
+    pub high_contrast: bool,
+    pub true_black_oled: bool,
+    pub memory_pressure: bool,
+    pub software_fallback: bool,
+}
+
+impl Default for FidelityHostSnapshot {
+    fn default() -> Self {
+        Self {
+            surface_range: TierRange::DESKTOP_HW,
+            refresh_rate: RefreshRate::default(),
+            adapter_kind: FidelityAdapterKind::HardwareDiscrete,
+            power_source: FidelityPowerSource::Ac,
+            thermal_level: FidelityThermalLevel::Nominal,
+            remote_kind: FidelityRemoteKind::Local,
+            probe_health: FidelityProbeHealthMap::all_ok(),
+            backdrop_mode: FidelityBackdropMode::Auto,
+            theme_index: 0,
+            reduced_motion: false,
+            reduced_transparency: false,
+            high_contrast: false,
+            true_black_oled: false,
+            memory_pressure: false,
+            software_fallback: false,
+        }
+    }
+}
+
+/// External host pressure update routed through `PrangriWorkbench` host methods.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FidelityPressureEvent {
+    pub host_ceiling: Option<HostPolicyCeiling>,
+    pub software_fallback: bool,
+    pub memory_pressure: bool,
+    pub thermal_level: Option<FidelityThermalLevel>,
+    pub power_source: Option<FidelityPowerSource>,
+    pub pressure_active: bool,
+}
+
+/// Externally observable fidelity state snapshot from [`FidelityPolicyKernel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FidelityControlState {
+    pub mode: FidelityMode,
+    pub requested: FidelityProfile,
+    pub effective: FidelityProfile,
+    pub clamp_mask: FidelityClampMask,
+    pub latched_backdrop: LatchedBackdropCap,
+    pub backdrop: EffectiveBackdropPresentation,
+    pub oscillation_level: u8,
+    pub session_latched: bool,
+    pub ewma_p95_us: u64,
+}
+
+/// Resolved rendering intent derived from [`FidelityControlState`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FidelityEffectIntent {
+    pub tier: FidelityProfile,
+    pub allow_shadows: bool,
+    pub allow_motion: bool,
+    pub transition_ms: u16,
+    pub backdrop: EffectiveBackdropPresentation,
+    pub shader_pass: FidelityShaderPass,
+}
+
+/// One inline transition log entry stored inside [`FidelityPolicyKernel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FidelityTransitionRecord {
+    pub from: FidelityProfile,
+    pub to: FidelityProfile,
+    pub clamp_mask: FidelityClampMask,
+    pub timestamp_ms: u64,
+    pub urgent_bypass: bool,
+}
+
+impl FidelityTransitionRecord {
+    const EMPTY: Self = Self {
+        from: FidelityProfile::Terminal,
+        to: FidelityProfile::Terminal,
+        clamp_mask: FidelityClampMask::NONE,
+        timestamp_ms: 0,
+        urgent_bypass: false,
+    };
+}
+
+/// Initial startup verdict latched when [`FidelityPolicyKernel::new`] executes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FidelityStartupVerdict {
+    pub initial_tier: FidelityProfile,
+    pub clamp_mask: FidelityClampMask,
+    pub latched_backdrop: LatchedBackdropCap,
+    pub timestamp_ms: u64,
+}
+
+/// Fixed-size `64 B` POD `32`-bin budget-relative frame histogram.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TumblingHistogram {
+    bins: [u16; HISTOGRAM_BINS],
+}
+
+impl Default for TumblingHistogram {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TumblingHistogram {
+    /// Creates a zeroed `32`-bin histogram.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            bins: [0u16; HISTOGRAM_BINS],
+        }
+    }
+
+    /// Inserts one frame duration in `O(1)` using budget-relative binning (`u128` safe).
+    ///
+    /// Exact on-budget frames (`frame_us == budget_us`) land in bin `15` (upper bound
+    /// `== budget_us`), while any frame strictly over budget (`frame_us > budget_us`)
+    /// lands in bin `16+` (upper bound `> budget_us`, fail-closed).
+    pub fn record(&mut self, frame_us: u64, budget_us: u64) {
+        let safe_budget = if budget_us == 0 { 1 } else { budget_us };
+        let scaled = if frame_us == 0 {
+            0u128
+        } else {
+            (u128::from(frame_us).saturating_mul(16)).saturating_sub(1) / u128::from(safe_budget)
+        };
+        let idx = if scaled >= (HISTOGRAM_BINS as u128) {
+            HISTOGRAM_BINS - 1
+        } else {
+            scaled as usize
+        };
+        self.bins[idx] = self.bins[idx].saturating_add(1);
+    }
+
+    /// Extracts the upper-bound fail-closed `p95` duration in microseconds across `32` bins.
+    #[must_use]
+    pub fn p95_upper_us(&self, budget_us: u64) -> Option<u64> {
+        let safe_budget = if budget_us == 0 { 1 } else { budget_us };
+        let mut total = 0u64;
+        for &count in &self.bins {
+            total = total.saturating_add(u64::from(count));
+        }
+        if total == 0 {
+            return None;
+        }
+        let target_rank = (total.saturating_mul(95)).div_ceil(100);
+        let mut cum = 0u64;
+        let mut chosen_bin = HISTOGRAM_BINS - 1;
+        for (idx, &count) in self.bins.iter().enumerate() {
+            cum = cum.saturating_add(u64::from(count));
+            if cum >= target_rank {
+                chosen_bin = idx;
+                break;
+            }
+        }
+        let upper = (u128::from(chosen_bin as u64 + 1).saturating_mul(u128::from(safe_budget)))
+            .div_ceil(16);
+        Some(if upper > u128::from(u64::MAX) {
+            u64::MAX
+        } else {
+            upper as u64
+        })
+    }
+
+    /// Resets all `32` bins to zero.
+    pub fn clear(&mut self) {
+        self.bins = [0u16; HISTOGRAM_BINS];
+    }
+}
+
+/// Computes the window-creation latched backdrop capability.
+#[must_use]
+pub const fn latch_backdrop_cap(
+    mode: FidelityBackdropMode,
+    refresh_rate: RefreshRate,
+    surface_range: TierRange,
+) -> LatchedBackdropCap {
+    if (surface_range.max as u8) < (FidelityProfile::Balanced as u8) {
+        return LatchedBackdropCap::Opaque;
+    }
+    match mode {
+        FidelityBackdropMode::Opaque => LatchedBackdropCap::Opaque,
+        FidelityBackdropMode::ScrimOnly => LatchedBackdropCap::ScrimOnly,
+        FidelityBackdropMode::Vibrancy => {
+            if refresh_rate.is_high_rate_opaque()
+                || (surface_range.max as u8) < (FidelityProfile::Full as u8)
+            {
+                LatchedBackdropCap::Opaque
+            } else {
+                LatchedBackdropCap::Vibrancy
+            }
+        }
+        FidelityBackdropMode::Auto => {
+            if refresh_rate.is_high_rate_opaque() {
+                LatchedBackdropCap::Opaque
+            } else if (surface_range.max as u8) >= (FidelityProfile::Full as u8) {
+                LatchedBackdropCap::Vibrancy
+            } else {
+                LatchedBackdropCap::ScrimOnly
+            }
+        }
+    }
+}
+
+fn evaluate_kernel_ceiling(
+    snapshot: &FidelityHostSnapshot,
+    host_ceiling: Option<HostPolicyCeiling>,
+) -> (FidelityProfile, FidelityClampMask) {
+    let mut cap = snapshot.surface_range.max;
+    let mut mask = FidelityClampMask::NONE;
+
+    if snapshot.software_fallback || snapshot.adapter_kind == FidelityAdapterKind::Software {
+        if (FidelityProfile::Embedded as u8) < (cap as u8) {
+            cap = FidelityProfile::Embedded;
+        }
+        mask.insert(FidelityClampMask::SOFTWARE_BACKEND);
+    }
+
+    match snapshot.remote_kind {
+        FidelityRemoteKind::Local => {}
+        FidelityRemoteKind::Rdp | FidelityRemoteKind::Vnc => {
+            if (FidelityProfile::Flat as u8) < (cap as u8) {
+                cap = FidelityProfile::Flat;
+            }
+            mask.insert(FidelityClampMask::REMOTE_SESSION);
+        }
+        FidelityRemoteKind::Ssh | FidelityRemoteKind::Headless => {
+            cap = FidelityProfile::Terminal;
+            mask.insert(FidelityClampMask::REMOTE_SESSION);
+        }
+    }
+
+    if snapshot.adapter_kind == FidelityAdapterKind::Headless {
+        cap = FidelityProfile::Terminal;
+        mask.insert(FidelityClampMask::REMOTE_SESSION);
+    }
+
+    if snapshot.probe_health.any_unsupported_or_failed() {
+        if (FidelityProfile::Balanced as u8) < (cap as u8) {
+            cap = FidelityProfile::Balanced;
+        }
+        mask.insert(FidelityClampMask::PROBE_UNSUPPORTED);
+    }
+
+    if snapshot.reduced_motion {
+        if (FidelityProfile::Balanced as u8) < (cap as u8) {
+            cap = FidelityProfile::Balanced;
+        }
+        mask.insert(FidelityClampMask::REDUCED_MOTION);
+    }
+
+    if snapshot.reduced_transparency {
+        if (FidelityProfile::Balanced as u8) < (cap as u8) {
+            cap = FidelityProfile::Balanced;
+        }
+        mask.insert(FidelityClampMask::REDUCED_TRANSPARENCY);
+    }
+
+    if snapshot.high_contrast {
+        if (FidelityProfile::Flat as u8) < (cap as u8) {
+            cap = FidelityProfile::Flat;
+        }
+        mask.insert(FidelityClampMask::HIGH_CONTRAST);
+    }
+
+    if snapshot.true_black_oled {
+        if (FidelityProfile::Flat as u8) < (cap as u8) {
+            cap = FidelityProfile::Flat;
+        }
+        mask.insert(FidelityClampMask::TRUE_BLACK_OLED);
+    }
+
+    match snapshot.power_source {
+        FidelityPowerSource::Ac | FidelityPowerSource::Unknown => {}
+        FidelityPowerSource::Battery => {
+            if (FidelityProfile::Balanced as u8) < (cap as u8) {
+                cap = FidelityProfile::Balanced;
+            }
+            mask.insert(FidelityClampMask::BATTERY_POWER);
+        }
+        FidelityPowerSource::LowPowerBattery => {
+            if (FidelityProfile::Flat as u8) < (cap as u8) {
+                cap = FidelityProfile::Flat;
+            }
+            mask.insert(FidelityClampMask::LOW_POWER_MODE);
+        }
+    }
+
+    match snapshot.thermal_level {
+        FidelityThermalLevel::Nominal | FidelityThermalLevel::Fair => {}
+        FidelityThermalLevel::Serious => {
+            if (FidelityProfile::Flat as u8) < (cap as u8) {
+                cap = FidelityProfile::Flat;
+            }
+            mask.insert(FidelityClampMask::THERMAL_PRESSURE);
+        }
+        FidelityThermalLevel::Critical => {
+            if (FidelityProfile::Embedded as u8) < (cap as u8) {
+                cap = FidelityProfile::Embedded;
+            }
+            mask.insert(FidelityClampMask::THERMAL_PRESSURE);
+        }
+    }
+
+    if snapshot.memory_pressure {
+        if (FidelityProfile::Embedded as u8) < (cap as u8) {
+            cap = FidelityProfile::Embedded;
+        }
+        mask.insert(FidelityClampMask::MEMORY_PRESSURE);
+    }
+
+    if let Some(policy) = host_ceiling {
+        if (policy.max_tier as u8) < (cap as u8) {
+            cap = policy.max_tier;
+        }
+        mask.insert(FidelityClampMask::HOST_POLICY);
+    }
+
+    let min_floor = snapshot.surface_range.min;
+    let effective_cap = if (cap as u8) < (min_floor as u8)
+        && !mask.contains(FidelityClampMask::SOFTWARE_BACKEND)
+        && !mask.contains(FidelityClampMask::MEMORY_PRESSURE)
+        && !mask.contains(FidelityClampMask::REMOTE_SESSION)
+        && !mask.contains(FidelityClampMask::THERMAL_PRESSURE)
+        && !mask.contains(FidelityClampMask::HOST_POLICY)
+    {
+        min_floor
+    } else {
+        cap
+    };
+
+    (effective_cap, mask)
+}
+
+fn resolve_kernel_backdrop(
+    tier: FidelityProfile,
+    latched: LatchedBackdropCap,
+    snapshot: &FidelityHostSnapshot,
+) -> EffectiveBackdropPresentation {
+    if (tier as u8) <= (FidelityProfile::Flat as u8)
+        || latched == LatchedBackdropCap::Opaque
+        || snapshot.software_fallback
+        || snapshot.adapter_kind == FidelityAdapterKind::Software
+        || snapshot.high_contrast
+        || snapshot.true_black_oled
+        || snapshot.reduced_transparency
+        || snapshot.refresh_rate.is_high_rate_opaque()
+    {
+        return EffectiveBackdropPresentation::OpaqueOccluded;
+    }
+    let scrim = theme_scrim_min_bps(snapshot.theme_index);
+    if scrim.is_opaque() {
+        EffectiveBackdropPresentation::OpaqueOccluded
+    } else {
+        EffectiveBackdropPresentation::TranslucentWithScrim {
+            scrim_min_bps: scrim,
+        }
+    }
+}
+
+const fn is_urgent_mask(mask: FidelityClampMask) -> bool {
+    mask.contains(FidelityClampMask::SOFTWARE_BACKEND)
+        || mask.contains(FidelityClampMask::MEMORY_PRESSURE)
+        || mask.contains(FidelityClampMask::THERMAL_PRESSURE)
+        || mask.contains(FidelityClampMask::HIGH_CONTRAST)
+        || mask.contains(FidelityClampMask::TRUE_BLACK_OLED)
+        || mask.contains(FidelityClampMask::HOST_POLICY)
+        || mask.contains(FidelityClampMask::REMOTE_SESSION)
+}
+
+const fn kernel_cooldown_for_level(level: u8) -> u64 {
+    match level {
+        0 => 0,
+        1 => COOLDOWN_L1_MS,
+        2 => COOLDOWN_L2_MS,
+        _ => COOLDOWN_L3_MS,
+    }
+}
+
+/// Fixed-layout `Copy` adaptive fidelity policy kernel mirroring `wave3/pn_core/src/fidelity.sn`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FidelityPolicyKernel {
+    snapshot: FidelityHostSnapshot,
+    mode: FidelityMode,
+    effective: FidelityProfile,
+    budget_tier: FidelityProfile,
+    clamp_mask: FidelityClampMask,
+    host_ceiling: Option<HostPolicyCeiling>,
+    latched_backdrop: LatchedBackdropCap,
+    histogram: TumblingHistogram,
+    window_start_ms: u64,
+    ewma_p95_us: u64,
+    ewma_initialized: bool,
+    last_timestamp_ms: u64,
+    last_transition_ms: u64,
+    quiescent_wall_ms: u64,
+    clean_active_ms: u64,
+    clean_active_frames: u32,
+    active_cooldown_ms: u64,
+    oscillation_level: u8,
+    session_latched: bool,
+    transitions: [FidelityTransitionRecord; TRANSITION_RING_CAP],
+    transition_head: usize,
+    transition_len: usize,
+    startup_verdict: FidelityStartupVerdict,
+}
+
+impl FidelityPolicyKernel {
+    /// Initializes a new policy kernel from a host snapshot and monotonic timestamp.
+    #[must_use]
+    pub fn new(snapshot: FidelityHostSnapshot, now_ms: u64) -> Self {
+        let latched_backdrop = latch_backdrop_cap(
+            snapshot.backdrop_mode,
+            snapshot.refresh_rate,
+            snapshot.surface_range,
+        );
+        let (cap, mut mask) = evaluate_kernel_ceiling(&snapshot, None);
+        let requested = snapshot.surface_range.max;
+        let effective = if (requested as u8) > (cap as u8) {
+            if mask.is_empty() {
+                mask.insert(FidelityClampMask::SURFACE_CEILING);
+            }
+            cap
+        } else {
+            requested
+        };
+        let startup_verdict = FidelityStartupVerdict {
+            initial_tier: effective,
+            clamp_mask: mask,
+            latched_backdrop,
+            timestamp_ms: now_ms,
+        };
+        Self {
+            snapshot,
+            mode: FidelityMode::Auto,
+            effective,
+            budget_tier: effective,
+            clamp_mask: mask,
+            host_ceiling: None,
+            latched_backdrop,
+            histogram: TumblingHistogram::new(),
+            window_start_ms: now_ms,
+            ewma_p95_us: 0,
+            ewma_initialized: false,
+            last_timestamp_ms: now_ms,
+            last_transition_ms: now_ms,
+            quiescent_wall_ms: 0,
+            clean_active_ms: 0,
+            clean_active_frames: 0,
+            active_cooldown_ms: 0,
+            oscillation_level: 0,
+            session_latched: false,
+            transitions: [FidelityTransitionRecord::EMPTY; TRANSITION_RING_CAP],
+            transition_head: 0,
+            transition_len: 0,
+            startup_verdict,
+        }
+    }
+
+    fn advance_clock(&mut self, now_ms: u64) -> u64 {
+        if now_ms < self.last_timestamp_ms {
+            self.last_timestamp_ms = now_ms;
+            self.window_start_ms = now_ms;
+            self.last_transition_ms = now_ms;
+            return 0;
+        }
+        let dt = now_ms.saturating_sub(self.last_timestamp_ms);
+        self.last_timestamp_ms = now_ms;
+        self.quiescent_wall_ms = self.quiescent_wall_ms.saturating_add(dt);
+        dt
+    }
+
+    fn record_transition(
+        &mut self,
+        from: FidelityProfile,
+        to: FidelityProfile,
+        mask: FidelityClampMask,
+        now_ms: u64,
+        urgent_bypass: bool,
+    ) {
+        let rec = FidelityTransitionRecord {
+            from,
+            to,
+            clamp_mask: mask,
+            timestamp_ms: now_ms,
+            urgent_bypass,
+        };
+        let slot = (self.transition_head + self.transition_len) % TRANSITION_RING_CAP;
+        if self.transition_len < TRANSITION_RING_CAP {
+            self.transitions[slot] = rec;
+            self.transition_len += 1;
+        } else {
+            self.transitions[self.transition_head] = rec;
+            self.transition_head = (self.transition_head + 1) % TRANSITION_RING_CAP;
+        }
+        self.last_transition_ms = now_ms;
+    }
+
+    fn recompute(&mut self, now_ms: u64, bypass_rate_limit: bool) -> FidelityControlState {
+        let requested = match self.mode {
+            FidelityMode::Auto => self.snapshot.surface_range.max,
+            FidelityMode::Pinned(tier) => tier,
+        };
+        let (cap, mut mask) = evaluate_kernel_ceiling(&self.snapshot, self.host_ceiling);
+        let mut target = requested;
+
+        if (target as u8) > (cap as u8) {
+            if mask.is_empty() {
+                mask.insert(FidelityClampMask::SURFACE_CEILING);
+            }
+            target = cap;
+        } else if (target as u8) > (self.snapshot.surface_range.max as u8) {
+            mask.insert(FidelityClampMask::SURFACE_CEILING);
+            target = self.snapshot.surface_range.max;
+        }
+
+        if matches!(self.mode, FidelityMode::Auto) && (self.budget_tier as u8) < (target as u8) {
+            target = self.budget_tier;
+            mask.insert(FidelityClampMask::FRAME_BUDGET);
+        }
+
+        if (target as u8) < (self.snapshot.surface_range.min as u8)
+            && !mask.contains(FidelityClampMask::SOFTWARE_BACKEND)
+            && !mask.contains(FidelityClampMask::MEMORY_PRESSURE)
+            && !mask.contains(FidelityClampMask::REMOTE_SESSION)
+            && !mask.contains(FidelityClampMask::THERMAL_PRESSURE)
+            && !mask.contains(FidelityClampMask::HOST_POLICY)
+        {
+            target = self.snapshot.surface_range.min;
+        }
+
+        let prev = self.effective;
+        let urgent = bypass_rate_limit || ((target as u8) < (prev as u8) && is_urgent_mask(mask));
+        let elapsed_since_tx = now_ms.saturating_sub(self.last_transition_ms);
+
+        if target != prev && (urgent || elapsed_since_tx >= RATE_LIMIT_MS) {
+            self.effective = target;
+            self.record_transition(prev, target, mask, now_ms, urgent);
+        }
+        self.clamp_mask = mask;
+        self.state()
+    }
+
+    /// Updates user-requested [`FidelityMode`] (`Auto` or `Pinned(tier)`).
+    pub fn set_mode(&mut self, mode: FidelityMode, now_ms: u64) -> FidelityControlState {
+        let _ = self.advance_clock(now_ms);
+        self.mode = mode;
+        if let FidelityMode::Pinned(tier) = mode {
+            self.budget_tier = tier;
+        }
+        self.recompute(now_ms, true)
+    }
+
+    /// Replaces the host capability snapshot while preserving `latched_backdrop`.
+    pub fn update_snapshot(
+        &mut self,
+        snapshot: FidelityHostSnapshot,
+        now_ms: u64,
+    ) -> FidelityControlState {
+        let _ = self.advance_clock(now_ms);
+        self.snapshot = snapshot;
+        self.recompute(now_ms, false)
+    }
+
+    /// Applies an external pressure update with `0 ms` downward bypass and zero backoff churn.
+    pub fn apply_external_pressure(
+        &mut self,
+        event: FidelityPressureEvent,
+        now_ms: u64,
+    ) -> FidelityControlState {
+        let _ = self.advance_clock(now_ms);
+        let prev_host_ceiling = self.host_ceiling;
+
+        if event.software_fallback {
+            self.snapshot.software_fallback = true;
+        }
+        if event.memory_pressure {
+            self.snapshot.memory_pressure = true;
+        }
+        if let Some(thermal) = event.thermal_level {
+            self.snapshot.thermal_level = thermal;
+        }
+        if let Some(power) = event.power_source {
+            self.snapshot.power_source = power;
+        }
+        if event.pressure_active {
+            if let Some(ceiling) = event.host_ceiling {
+                self.host_ceiling = Some(ceiling);
+                if prev_host_ceiling.is_none() && self.active_cooldown_ms < HOST_POLICY_COOLDOWN_MS
+                {
+                    self.active_cooldown_ms = HOST_POLICY_COOLDOWN_MS;
+                }
+                self.quiescent_wall_ms = 0;
+                self.clean_active_ms = 0;
+                self.clean_active_frames = 0;
+            }
+        } else if event.host_ceiling.is_some() || prev_host_ceiling.is_some() {
+            self.host_ceiling = None;
+        }
+
+        self.recompute(now_ms, true)
+    }
+
+    /// Records one completed frame duration and evaluates `750 ms` tumbling hysteresis.
+    pub fn record_frame(&mut self, frame_us: u64, now_ms: u64) -> FidelityControlState {
+        let dt_ms = self.advance_clock(now_ms);
+        let budget_us = self.snapshot.refresh_rate.interval_us().max(1);
+
+        self.histogram.record(frame_us, budget_us);
+        let active_dt = if dt_ms > WINDOW_DURATION_MS {
+            WINDOW_DURATION_MS
+        } else {
+            dt_ms
+        };
+        if frame_us <= budget_us {
+            self.clean_active_ms = self.clean_active_ms.saturating_add(active_dt);
+            self.clean_active_frames = self.clean_active_frames.saturating_add(1);
+        } else {
+            self.clean_active_ms = 0;
+            self.clean_active_frames = 0;
+        }
+
+        let window_elapsed = now_ms.saturating_sub(self.window_start_ms);
+        if window_elapsed >= WINDOW_DURATION_MS {
+            let window_p95 = self.histogram.p95_upper_us(budget_us);
+            if let Some(p95) = window_p95 {
+                if !self.ewma_initialized {
+                    self.ewma_p95_us = p95;
+                    self.ewma_initialized = true;
+                } else {
+                    self.ewma_p95_us =
+                        (self.ewma_p95_us.saturating_mul(3).saturating_add(p95) + 2) / 4;
+                }
+            }
+            self.histogram.clear();
+            self.window_start_ms = now_ms;
+
+            if matches!(self.mode, FidelityMode::Auto) && self.ewma_initialized {
+                let current_over = window_p95.is_some_and(|p95| p95 > budget_us);
+                let over_budget = current_over && self.ewma_p95_us > budget_us;
+                if over_budget {
+                    self.clean_active_ms = 0;
+                    self.clean_active_frames = 0;
+                    self.quiescent_wall_ms = 0;
+                    if (self.budget_tier as u8) > (self.snapshot.surface_range.min as u8) {
+                        self.budget_tier = self.budget_tier.step_down();
+                    }
+                    self.oscillation_level = self.oscillation_level.saturating_add(1);
+                    if self.oscillation_level >= 4 {
+                        self.session_latched = true;
+                        self.active_cooldown_ms = COOLDOWN_L3_MS;
+                    } else {
+                        self.active_cooldown_ms = kernel_cooldown_for_level(self.oscillation_level);
+                    }
+                    return self.recompute(now_ms, true);
+                } else if !self.session_latched
+                    && self.ewma_p95_us <= budget_us
+                    && self.quiescent_wall_ms >= self.active_cooldown_ms
+                    && self.clean_active_ms >= STEP_UP_CLEAN_ACTIVE_MS
+                    && self.clean_active_frames >= STEP_UP_CLEAN_ACTIVE_FRAMES
+                    && (self.budget_tier as u8) < (self.snapshot.surface_range.max as u8)
+                {
+                    self.budget_tier = self.budget_tier.step_up();
+                    self.clean_active_ms = 0;
+                    self.clean_active_frames = 0;
+                    self.quiescent_wall_ms = 0;
+                    return self.recompute(now_ms, false);
+                }
+            }
+        }
+
+        self.recompute(now_ms, false)
+    }
+
+    /// Returns the current externally observable [`FidelityControlState`].
+    #[must_use]
+    pub fn state(&self) -> FidelityControlState {
+        let requested = match self.mode {
+            FidelityMode::Auto => self.snapshot.surface_range.max,
+            FidelityMode::Pinned(tier) => tier,
+        };
+        let backdrop =
+            resolve_kernel_backdrop(self.effective, self.latched_backdrop, &self.snapshot);
+        FidelityControlState {
+            mode: self.mode,
+            requested,
+            effective: self.effective,
+            clamp_mask: self.clamp_mask,
+            latched_backdrop: self.latched_backdrop,
+            backdrop,
+            oscillation_level: self.oscillation_level,
+            session_latched: self.session_latched,
+            ewma_p95_us: self.ewma_p95_us,
+        }
+    }
+
+    /// Returns the resolved [`FidelityEffectIntent`] for the active fidelity tier.
+    #[must_use]
+    pub fn effect_intent(&self) -> FidelityEffectIntent {
+        let backdrop =
+            resolve_kernel_backdrop(self.effective, self.latched_backdrop, &self.snapshot);
+        let allow_shadows = self.effective.allows_shadows()
+            && !self.snapshot.high_contrast
+            && !self.snapshot.true_black_oled
+            && !self.snapshot.software_fallback;
+        let allow_motion = self.effective.allows_motion() && !self.snapshot.reduced_motion;
+        let transition_ms = if !allow_motion {
+            0
+        } else if self.effective == FidelityProfile::Full {
+            180
+        } else {
+            120
+        };
+        let shader_pass = match (self.effective, backdrop) {
+            (FidelityProfile::Full, EffectiveBackdropPresentation::TranslucentWithScrim { .. }) => {
+                FidelityShaderPass::VibrancyComposite
+            }
+            (
+                FidelityProfile::Balanced,
+                EffectiveBackdropPresentation::TranslucentWithScrim { .. },
+            ) => FidelityShaderPass::ScrimTint,
+            _ => FidelityShaderPass::None,
+        };
+        FidelityEffectIntent {
+            tier: self.effective,
+            allow_shadows,
+            allow_motion,
+            transition_ms,
+            backdrop,
+            shader_pass,
+        }
+    }
+
+    /// Returns the startup verdict captured at kernel initialization.
+    #[must_use]
+    pub const fn startup_verdict(&self) -> FidelityStartupVerdict {
+        self.startup_verdict
+    }
+
+    /// Returns the current EWMA `p95` frame duration in microseconds.
+    #[must_use]
+    pub const fn ewma_p95_us(&self) -> u64 {
+        self.ewma_p95_us
+    }
+
+    /// Returns the retained inline transition history in chronological order.
+    #[must_use]
+    pub fn transitions(&self) -> Vec<FidelityTransitionRecord> {
+        let mut out = Vec::with_capacity(self.transition_len);
+        for offset in 0..self.transition_len {
+            let idx = (self.transition_head + offset) % TRANSITION_RING_CAP;
+            out.push(self.transitions[idx]);
+        }
+        out
+    }
+
+    /// Returns the retained transition count (`0..=10`).
+    #[must_use]
+    pub const fn transition_len(&self) -> usize {
+        self.transition_len
+    }
+}
+
+#[cfg(test)]
+mod fidelity_kernel_tests {
+    use super::*;
+
+    #[test]
+    fn refresh_rate_bounds_and_default() {
+        assert_eq!(RefreshRate::from_millihertz(0).millihertz(), 60_000);
+        assert_eq!(RefreshRate::from_millihertz(500).millihertz(), 1_000);
+        assert_eq!(
+            RefreshRate::from_millihertz(2_000_000).millihertz(),
+            1_000_000
+        );
+        assert_eq!(RefreshRate::from_hz(120).interval_us(), 8_333);
+        assert_eq!(RefreshRate::from_hz(480).interval_ns(), 2_083_333);
+        assert_eq!(RefreshRate::from_hz(480).interval_us(), 2_083);
+        assert!(!RefreshRate::from_hz(144).is_high_rate_opaque());
+        assert!(RefreshRate::from_hz(145).is_high_rate_opaque());
+    }
+
+    #[test]
+    fn inverted_tier_range_normalizes_fail_closed() {
+        let range = TierRange::new(FidelityProfile::F4, FidelityProfile::F2);
+        assert_eq!(range.min, FidelityProfile::F2);
+        assert_eq!(range.max, FidelityProfile::F2);
+        assert_eq!(range.clamp(FidelityProfile::F4), FidelityProfile::F2);
+        assert_eq!(range.clamp(FidelityProfile::F0), FidelityProfile::F2);
+    }
+
+    #[test]
+    fn histogram_handles_1000hz_and_initializes_ewma_directly() {
+        let snap = FidelityHostSnapshot {
+            refresh_rate: RefreshRate::from_hz(1_000),
+            ..FidelityHostSnapshot::default()
+        };
+        let mut engine = FidelityPolicyKernel::new(snap, 0);
+
+        for i in 1u64..=750 {
+            let _ = engine.record_frame(1_000, i);
+        }
+        assert!(engine.ewma_p95_us() >= 1_000);
+        assert!(engine.ewma_p95_us() <= 1_100);
+    }
+
+    #[test]
+    fn host_policy_bypasses_rate_limit_without_advancing_oscillation() {
+        let mut engine = FidelityPolicyKernel::new(FidelityHostSnapshot::default(), 1_000);
+        assert_eq!(engine.state().effective, FidelityProfile::F4);
+
+        let st = engine.apply_external_pressure(
+            FidelityPressureEvent {
+                host_ceiling: Some(HostPolicyCeiling {
+                    max_tier: FidelityProfile::F3,
+                    domain_id: 1,
+                    reason_code: 42,
+                }),
+                pressure_active: true,
+                ..FidelityPressureEvent::default()
+            },
+            1_050,
+        );
+        assert_eq!(st.effective, FidelityProfile::F3);
+        assert!(st.clamp_mask.contains(FidelityClampMask::HOST_POLICY));
+        assert_eq!(st.oscillation_level, 0);
+        assert!(!st.session_latched);
+        assert_eq!(engine.transition_len(), 1);
+    }
+
+    #[test]
+    fn frame_budget_oscillation_escalates_and_latches_session() {
+        let snap = FidelityHostSnapshot {
+            refresh_rate: RefreshRate::from_hz(60),
+            ..FidelityHostSnapshot::default()
+        };
+        let mut engine = FidelityPolicyKernel::new(snap, 0);
+        let mut now_ms = 0u64;
+
+        for _ in 0..4 {
+            now_ms += WINDOW_DURATION_MS;
+            let _ = engine.record_frame(40_000, now_ms);
+        }
+        let st = engine.state();
+        assert_eq!(st.effective, FidelityProfile::F2);
+        assert_eq!(st.oscillation_level, 4);
+        assert!(st.session_latched);
+    }
+
+    #[test]
+    fn dormant_wake_and_clean_active_step_up_require_both_counters() {
+        let snap = FidelityHostSnapshot {
+            refresh_rate: RefreshRate::from_hz(60),
+            ..FidelityHostSnapshot::default()
+        };
+        let mut engine = FidelityPolicyKernel::new(snap, 0);
+        let _ = engine.record_frame(40_000, WINDOW_DURATION_MS);
+        assert_eq!(engine.state().effective, FidelityProfile::F3);
+        assert_eq!(engine.state().oscillation_level, 1);
+
+        let mut now = WINDOW_DURATION_MS + 40_000;
+        let _ = engine.record_frame(8_000, now);
+        assert_eq!(engine.state().effective, FidelityProfile::F3);
+
+        for _ in 0..35 {
+            now += 200;
+            let _ = engine.record_frame(8_000, now);
+        }
+        assert_eq!(engine.state().effective, FidelityProfile::F4);
+    }
+
+    #[test]
+    fn clock_regression_does_not_corrupt_state() {
+        let mut engine = FidelityPolicyKernel::new(FidelityHostSnapshot::default(), 50_000);
+        let st = engine.record_frame(8_000, 1_000);
+        assert_eq!(st.effective, FidelityProfile::F4);
+    }
+
+    #[test]
+    fn theme_scrim_table_snaps_high_values_to_opaque() {
+        assert_eq!(theme_scrim_min_bps(6), Bps::OPAQUE);
+        assert_eq!(theme_scrim_min_bps(20), Bps::OPAQUE);
+        assert_eq!(theme_scrim_min_bps(21), Bps::OPAQUE);
+        assert_eq!(theme_scrim_min_bps(99), Bps::OPAQUE);
+    }
+
+    #[test]
+    fn histogram_is_64_byte_pod_and_morph_ring_wraps_cleanly() {
+        assert_eq!(core::mem::size_of::<TumblingHistogram>(), 64);
+        let mut engine =
+            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let snap = HostCapabilitySnapshot::default();
+        let slider_flat = MorphSliderState {
+            auto: false,
+            level_pct: 0,
+            preferred_profile: Some(FidelityProfile::Flat),
+            ..MorphSliderState::default()
+        };
+        let slider_full = MorphSliderState {
+            auto: false,
+            level_pct: 100,
+            preferred_profile: Some(FidelityProfile::Full),
+            ..MorphSliderState::default()
+        };
+        for i in 0..15u64 {
+            let s = if i % 2 == 0 {
+                &slider_flat
+            } else {
+                &slider_full
+            };
+            let _ = engine.evaluate(&snap, s, &[], i * 10_000);
+        }
+        assert!(engine.transition_count() <= MAX_MORPH_TRANSITION_RECORDS);
+        let drained = engine.drain_transitions();
+        assert!(drained.len() <= MAX_MORPH_TRANSITION_RECORDS);
+        assert_eq!(engine.transition_count(), 0);
+    }
 }
