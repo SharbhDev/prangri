@@ -30,5 +30,5 @@ imports = []
 [[module]]
 name = "workbench"
 path = "src/workbench.sn"
-sha256 = "dd49378be24af8146fda2056177aade03766fa2d697ed157b20579cea8734fe4"
+sha256 = "94a932ec2b0c4dcfb4c362427e4957e08848e1bbd15c39cf4306c53db6e3ccf3"
 imports = []

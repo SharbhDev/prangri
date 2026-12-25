@@ -49,6 +49,14 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: large viewport dimensions must saturate pane x/y to INT32_MAX instead of wrapping */
+    srx_workbench__PaneRectPod_t diff_big = sn_workbench__workbench_pane_rect(4000000000u, 3500000000u, 1u, 2u);
+    srx_workbench__PaneRectPod_t term_big = sn_workbench__workbench_pane_rect(4000000000u, 3500000000u, 1u, 3u);
+    if (diff_big.visible != 1u || diff_big.x != 2147483647 || term_big.visible != 1u || term_big.y != 2147483647) {
+        fprintf(stderr, "workbench_pane_rect saturation regression: diff.x=%d term.y=%d\n", diff_big.x, term_big.y);
+        return 1;
+    }
+
     printf("OK wave3/pn_shell C11 UBSan parity passed\n");
     return 0;
 }
