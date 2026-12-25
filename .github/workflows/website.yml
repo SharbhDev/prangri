@@ -219,8 +219,15 @@ jobs:
           for wf_path in dist/website/assets/fonts/*.woff; do
             [ -f "$wf_path" ] || continue
             wf="$(basename "$wf_path")"
-            wf_code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}/assets/fonts/${wf}")
-            echo "${base}/assets/fonts/${wf} -> HTTP ${wf_code}"
+            wf_code="000"
+            for wf_try in 1 2 3 4 5 6; do
+              wf_code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}/assets/fonts/${wf}")
+              echo "${base}/assets/fonts/${wf} -> HTTP ${wf_code} (attempt ${wf_try})"
+              if [ "$wf_code" -eq 200 ]; then
+                break
+              fi
+              sleep 5
+            done
             test "$wf_code" -eq 200
             wf_hdrs=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/fonts/${wf}")
             echo "$wf_hdrs" | grep -iq "content-type: font/woff"
