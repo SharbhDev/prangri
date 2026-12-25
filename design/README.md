@@ -21,6 +21,7 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [sbc.md](./sbc.md) | Active | Low-memory SBC GUI architecture, Misery Floor budgets, and `G13`/`G14` gates. |
 | [portal.md](./portal.md) | Approved | Dedicated pure-Rust static website (`pn-site`) and `prangri.dev` architecture. |
 | [arcade.md](./arcade.md) | Proposed | Standalone procedural 3D WebGL2 arcade (`pn-arcade`) and `CAPSULE: OCCLUDE` design. |
-| [agentic-ui-hardening.md](./agentic-ui-hardening.md) | Proposed | Phase 0 remediation, Dossier Batch 1, Wave 3 retirement gate, and ADR-0008 design. |
+| [agentic-ui-hardening.md](./agentic-ui-hardening.md) | Implemented | Phase 0 remediation, Dossier Batch 1, Wave 3 retirement gate, and ADR-0008 design. |
+| [wave3-oracle-retirement.md](./wave3-oracle-retirement.md) | Proposed | Gated post-soak Wave 3 Rust oracle submodule retirement plan, `SBC_SLAB` vs. `DESKTOP_ARENA` matrix, and rollback protocol. |
 | [component-architecture.md](./component-architecture.md) | Proposed | Three-layer zero-dependency `pn-widgets` component architecture, single visual authority, 6-surface degradation, and Milestones M0–M4 plan. |
 | [gui.md](./gui.md) | Superseded by [renderer.md](./renderer.md) | Legacy audit of 29 Rust GUI libraries and benchmark criteria. |

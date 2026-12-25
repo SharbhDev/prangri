@@ -1,10 +1,10 @@
-# Prangri (`pn`) Deterministic Hardening, Wave 3 Retirement Gate, and `ADR-0008` (Proposed)
+# Prangri (`pn`) Deterministic Hardening, Wave 3 Retirement Gate, and `ADR-0008`
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Proposed
+* **Status:** Implemented
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** 2026-12-25
+* **Date:** 2026-12-26
 * **References:** [Core Principles](../principles/README.md) | [Architecture](./architecture.md) | [Roadmap](./roadmap.md) | [Feature Freeze](../features/freeze.md) | [Toolkit Dossiers](../dossiers/README.md) | [ADR Index](../adr/README.md) | [Plan Backlog](../plan/README.md) | [ABI Spec](../specs/abi.md) | [Seam Spec](../specs/seam.md) | [Renderer Spec](../specs/renderer.md)
 
 ---
@@ -20,7 +20,7 @@ The plan keeps the **Sharbh Trinity** boundary and fixed invariants:
 * Flat-slab C11 ABI (`SRX_ABI_VERSION = 1u`) isolated inside `pn-ffi`, with `#![forbid(unsafe_code)]` across the ten bootstrap crates.
 * Security and governance contracts: `INV-GUI-02`, `INV-GUI-08`, `VER-SURF-27`, `K-INV-12`, and `PN-AF-001`–`PN-AF-010`.
 
-`ADR-0008` is **proposed and not yet created** under [adr/](../adr/README.md). `ADR-0009` (scoped `AgentSnapshot` accessibility delivery) is deferred until `srx` specifies concrete consumer intents. Excluded web/arcade crates (`pn-arcade*`, `pn-island*`) are outside Phase 0 scope.
+`ADR-0008` is **Accepted** (`875eae1`) under [adr/](../adr/README.md). Stages 0 through 3 (`19cff14`, `b2549e1`, `875eae1`, `ea09602`) and follow-up parity fixes (`f7e2e37`, `125c2b7`) are merged on `main`. Post-soak Rust oracle retirement is defined in [wave3-oracle-retirement.md](./wave3-oracle-retirement.md). Deferred scoped `AgentSnapshot` accessibility delivery stays outside this scope until `srx` specifies concrete consumer intents. Excluded web/arcade crates (`pn-arcade*`, `pn-island*`) are outside Phase 0 scope.
 
 The plan tracks four execution stages in order:
 
@@ -370,8 +370,8 @@ All budgets below are **`Target`** until measured on named hardware (`PN-AF-010`
 
 ## Future Improvements
 
-* **Deferred `ADR-0009` (Scoped A11y Delivery and `AgentSnapshot`):** Re-evaluate when `srx` specifies concrete agent consumer intents. Covers `A11yNodeSnapshot`, `SurfaceId`/`surface_epoch`, `buffer_rev` CAS, `ExportAudience` allowlist, `dispatch_a11y_action`, and `EditableA11yThrottle` consolidation.
-* **Conditional `ADR-0010` (Binary TLV Card IR and `OpOrigin`):** Re-evaluate only if `srx`-side translation onto existing `pn` widgets hits a measured gap.
+* **Deferred Scoped A11y Delivery and `AgentSnapshot`:** Re-evaluate when `srx` specifies concrete agent consumer intents. Assign the next free ADR number when promoted (`ADR-0009` is now morph policy). Covers `A11yNodeSnapshot`, `SurfaceId`/`surface_epoch`, `buffer_rev` CAS, `ExportAudience` allowlist, `dispatch_a11y_action`, and `EditableA11yThrottle` consolidation.
+* **Conditional Binary TLV Card IR and `OpOrigin`:** Re-evaluate only if `srx`-side translation onto existing `pn` widgets hits a measured gap. Assign the next free ADR number when promoted (`ADR-0010` is now testing adoption).
 * **Physical `G14b_HardwareMeasured` Runner (`PN-F-031`):** Attach timed `512 MiB` Pi Zero 2 W runs to promote `G14b` out of `roadmap_gates`.
 * **Downstream `srx-telemetry` Ring Attachment:** Attach host telemetry aggregation downstream of `RingTelemetrySink`.
 * **Upstream `.sn` `--output-json` Diagnostics:** Track compiler diagnostics and LLM first-pass compile harnesses in `SharbhDev/shulni` and `SharbhDev/sharbh`.

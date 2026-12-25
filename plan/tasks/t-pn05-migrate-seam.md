@@ -28,4 +28,5 @@ milestone = "v0.2.0"
 ## Progress
 
 * Landed multi-module `wave3/pn_seam` package and opt-in `pn-ffi --features link-wave3` dual-run parity tests (`pn_seam_dual_run_matches_rust_oracle`) covering `G11`, `FrameArena`, and `W4` 50-morph reclamation. Duplicate Rust deletion stays gated on rollback soak.
-* Added `SRX_GUI_BACKEND` rollback switch (`crates/pn-ffi/src/rollback.rs`) and `pn-wave3-soak` (`500` iterations, `p99=31 us < 8,333 us`, `0` mismatches in CI).
+* Added `SRX_CORE_BACKEND` rollback switch (`crates/pn-ffi/src/rollback.rs`) and `pn-wave3-soak` (`500` iterations, `p99=31 us < 8,333 us`, `0` mismatches in CI).
+* Completed `100,000`-iteration `DualVerify` soak (`125c2b7`, `Measured (macOS, SRX_CORE_BACKEND=dual SRX_SN_BIN=/opt/homebrew/bin/srx-sn cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 100000)`): `1,500,000` `seam_ops`, `0` mismatches, `p99_us=44 < 8,333 us` `Target`. Post-soak Rust oracle deletion stays gated per [wave3-oracle-retirement.md](../../design/wave3-oracle-retirement.md).
