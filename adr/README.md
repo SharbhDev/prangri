@@ -20,3 +20,4 @@ This directory stores sequential Architecture Decision Records named `NNNN-<slug
 | [ADR-0009](./0009-morph.md) | Adaptive Fidelity and Morph Policy Integration | **Accepted** | `pn-core::morph` 18-vector parity, `InteractiveNative` VRR pacer, `pn-seam`/`pn-shell`, `pn-ffi` ABI pods |
 | [ADR-0010](./0010-component-architecture.md) | Three-Layer Component Architecture and Single Visual Authority | **Accepted** | `pn-widgets` 3-layer catalog, `DisplayListCellBackend`, `pn-web` ARIA mirror, `PN-F-034`–`PN-F-036` |
 | [ADR-0010](./0010-testing.md) | Trika TDD Adoption, OverlayDispatcher Hit-Tests, and Shulni Lock | **Proposed** | `pn-shell` hit-tests, `SoftwareCompositor`/`pn-diff`, `.srx/shulni.lock` |
+| [ADR-0011](./0011-adaptive-fidelity-unification.md) | Adaptive Fidelity Unification, `SealedSafety`, and Wave 3 `.sn` Parity | **Accepted** | Allocation-free `pn-core::morph`, `SealedSafety`, `22`-theme LUT, `G17`/`G18`, `fidelity.sn`, `pn-site` proofs |

@@ -1,0 +1,69 @@
+# Normative Specification: Adaptive Fidelity, VRR Pacing, and `SealedSafety`
+
+* **Author:** Sarvex ☠ Jatasra
+* **Version:** `0.0.1`
+* **Status:** Normative
+* **Standard:** ASD-STE100 Issue 9
+* **Date:** 2026-12-26
+* **References:** [Specs Index](./README.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [ABI Spec](./abi.md) | [Renderer Spec](./renderer.md) | [Seam Spec](./seam.md) | [Adaptive Fidelity Design](../design/morph.md)
+
+This specification defines normative contracts for the unified `pn-core::morph` module, `pn-render::pacer`, `SrxDisplayList::begin_sealed_safety()`, Wave 3 `.sn` POD layouts, and `.srx/morph-vectors-v1.txt`.
+
+## 1. `FidelityClampMask` Bit Layout (`u16`)
+
+| Bit | Name | Ceiling / Effect |
+| ---: | :--- | :--- |
+| `0` | `SURFACE_CEILING` | Clamps to `TierRange::max`. |
+| `1` | `SOFTWARE_BACKEND` | Clamps to `<= F1` opaque. |
+| `2` | `REMOTE_SESSION` | `RDP`/`VNC <= F2`; `SSH`/`Headless <= F0`. |
+| `3` | `PROBE_UNSUPPORTED` | Fails closed to `<= F3`. |
+| `4` | `REDUCED_MOTION` | Sets `allow_motion = false`; caps `<= F3`. |
+| `5` | `REDUCED_TRANSPARENCY` | Forces `OpaqueOccluded`; caps `<= F3`. |
+| `6` | `HIGH_CONTRAST` | Forces `OpaqueOccluded`, zero shadows; caps `<= F2`. |
+| `7` | `TRUE_BLACK_OLED` | Forces `OpaqueOccluded`, zero shadows; caps `<= F2`. |
+| `8` | `BATTERY_POWER` | Caps `<= F3`. |
+| `9` | `LOW_POWER_MODE` | Caps `<= F2`. |
+| `10` | `THERMAL_PRESSURE` | `Serious <= F2`; `Critical <= F1`. |
+| `11` | `MEMORY_PRESSURE` | Caps `<= F1`. |
+| `12` | `FRAME_BUDGET` | Drives oscillation backoff (`30 s -> 120 s -> 600 s -> latched`). |
+| `13` | `HOST_POLICY` | Opaque `HostPolicyCeiling`, `0 ms` bypass, zero backoff churn. |
+| `14` | `VRAM_PRESSURE` | Reserved Phase-B hook (`<= F3`). |
+| `15` | `SHADER_BREAKER` | Reserved Phase-B hook (`<= F3`). |
+
+## 2. Histogram, EWMA, and Hysteresis
+
+* Use one `750 ms` tumbling window with `32` `u16` budget-relative bins (`64 B` POD).
+* Map `frame_us == 0` to bin `0`. Map exact on-budget frames (`frame_us == budget_us`) to bin `15`. Map `frame_us > budget_us` to bins `16..=31`.
+* Extract `p95` upper bound (`((chosen_bin + 1) * budget_us).div_ceil(16)`). Initialize `ewma_p95_us` directly on the first window in `FidelityPolicyKernel`. Update later windows with `(ewma * 3 + p95 + 2) / 4`.
+* Clamp backward timestamps (`now_ms < last_timestamp_ms`) to `dt = 0` and re-anchor timers.
+* Demote on `FRAME_BUDGET` only when both `window_p95 > budget_us` and `ewma_p95_us > budget_us`. Increment `oscillation_level` and latch `session_latched = true` at level `>= 4`.
+* Step up only when `!session_latched`, `ewma_p95_us <= budget_us`, `quiescent_wall_ms >= active_cooldown_ms`, `clean_active_ms >= 5_000`, and `clean_active_frames >= 30`.
+
+## 3. APCA-W3 Scrim Table and `SealedSafety`
+
+* `THEME_SCRIM_MIN_BPS` stores `22` `u16` values (`44 B`) matching `pn_sbc::ALL_THEMES`.
+* Verify each entry against `#000000` and `#FFFFFF` in linear light and `8`-bit sRGB blending (`|Lc| >= 75.0` code, `>= 90.0` high contrast).
+* Snap values `>= 9_200 bps` to `10_000 bps`. Force `ShunyaDark`, `HcDark`, and `HcLight` to `10_000 bps` (`OpaqueOccluded`).
+* `SrxDisplayList::begin_sealed_safety()` activates a one-way seal per frame. Reject `blur_px > 0` and foreground `alpha < 255` with `DisplayListError::SealedSafetyViolation`. Allow transparent `GlyphSlab.bg_argb`.
+
+## 4. Wave 3 C11 POD Layouts (`SRX_ABI_VERSION = 1u`)
+
+| C Struct | Size (Bytes) | Package |
+| :--- | ---: | :--- |
+| `srx_pacer__NativeFramePacerState_t` | `16` | `wave3/pn_render` |
+| `srx_pacer__NativeDeadlineResult_t` | `16` | `wave3/pn_render` |
+| `srx_fidelity__FidelitySnapshotPod_t` | `24` | `wave3/pn_core` |
+| `srx_fidelity__FidelityPressurePod_t` | `9` | `wave3/pn_core` |
+| `srx_fidelity__FidelityStateOut_t` | `24` | `wave3/pn_core` |
+| `srx_fidelity__FidelityPolicyState_t` | `296` | `wave3/pn_core` |
+
+## 5. Normative Phase-B Three-Rung Fault Ladder
+
+1. **Rung 1 (Phase B):** `ShaderCircuitBreaker` drops `F4 -> F3` on GPU shader failure.
+2. **Rung 2 (Phase B):** `OffscreenTargets` yields scratch surfaces under VRAM pressure.
+3. **Rung 3 (Active in Phase A):** `GpuRecoveryController` and `WebGpuFailoverMachine` assert `SOFTWARE_BACKEND` (`<= F1` opaque).
+
+## 6. Conformance Vector Suites
+
+* `crates/pn-core/tests/fixtures/morph_golden_vectors.yaml`: `18` canonical YAML golden vectors (`ADR-0009`).
+* `.srx/morph-vectors-v1.txt`: `28` curated pipe-delimited deterministic vectors (`V01`–`V28`, `26` fields) verified identically by `crates/pn-core/tests/morph_vectors.rs` and `crates/pn-ffi/tests/wave3_dual_run_parity.rs` (`ADR-0011`).

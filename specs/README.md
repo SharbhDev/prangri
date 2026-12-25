@@ -14,3 +14,4 @@ This directory stores normative specifications for the scene graph, GPU composit
 | [abi.md](./abi.md) | Normative | `SRX_ABI_VERSION`, `srx_slice_t` flat-slab layout, `wave2/{sbc,runtime,layout}` headers, and `pn-ffi` boundary. |
 | [seam.md](./seam.md) | Normative | `IntentQueue`, `FrameArena`, `PaneEpochArena`, rollback switch, and `gpui` graduation gate. |
 | [web.md](./web.md) | Normative | Zero-`wgpu` `pn-web` CSP/failover contracts and `10-foot` TV Tarjan SCC / OLED shift rules. |
+| [morph.md](./morph.md) | Normative | Adaptive fidelity (`F0`–`F4`), `FidelityClampMask`, APCA scrim table, `SealedSafety`, and Wave 3 POD ABI. |

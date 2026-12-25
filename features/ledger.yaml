@@ -39,6 +39,7 @@ features:
   - { id: PN-F-034, owner: pn-widgets, wave: "0.2.0", status: planned, gate: G13, title: "Layer 1 widget primitives, sealed PaintContext, and DisplayListCellBackend" }
   - { id: PN-F-035, owner: pn-widgets, wave: "0.2.0", status: planned, gate: VER-SURF-67, title: "Core controls (TextField, ActionList, SplitTabStrip) and pn-web ARIA mirror" }
   - { id: PN-F-036, owner: pn-shell, wave: "0.2.0", status: planned, gate: VER-SURF-68, title: "Factorized showcase runner and VER-SURF-68 component catalog gate" }
+  - { id: PN-F-037, owner: pn-core, wave: "0.0.1", status: done, gate: G17/G18, title: "Allocation-free adaptive fidelity unification, SealedSafety, APCA scrim LUT, and Wave 3 .sn parity" }
 
 anti_features:
   - { id: PN-AF-001, title: "Embedded Chromium, Electron, or WebView primary shell" }

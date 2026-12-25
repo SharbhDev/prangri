@@ -12,7 +12,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 10 | **Tasks:** 25 (`12` done, `9` in progress, `0` in review, `0` blocked, `4` todo, `0` backlog, `0` cancelled)
+* **Epics:** 11 | **Tasks:** 28 (`15` done, `9` in progress, `0` in review, `0` blocked, `4` todo, `0` backlog, `0` cancelled)
 * **Next Ready Task:** `t-pn09-m1-primitives` (Implement M1 widget primitives, sanitizer, tokens, and cell backend)
 <!-- srx:plan:end:summary -->
 
@@ -31,6 +31,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | [`e-pn07-standalone-ga`](./epics/e-pn07-standalone-ga.md) | `in_progress` | `p2` | `v1.0.0` | `0/2` | Standalone Shulni and Prangri Ecosystem and 1.0 ABI Freeze |
 | [`e-pn08-hardening`](./epics/e-pn08-hardening.md) | `done` | `p1` | `v0.1.0` | `3/3` | Agentic UI Hardening, Dossier Batch 1, and ADR-0008 |
 | [`e-pn09-component-architecture`](./epics/e-pn09-component-architecture.md) | `todo` | `p1` | `v0.2.0` | `0/4` | Three-Layer Component Architecture and Single Visual Authority |
+| [`e-pn10-adaptive-fidelity`](./epics/e-pn10-adaptive-fidelity.md) | `done` | `p1` | `v0.0.1` | `3/3` | Adaptive Fidelity Unification, SealedSafety, and Wave 3 Parity |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
@@ -59,6 +60,9 @@ flowchart TD
     n_t_pn09_m2_core_controls["[TODO] t-pn09-m2-core-controls"]
     n_t_pn09_m3_migration["[TODO] t-pn09-m3-migration"]
     n_t_pn09_m4_verification["[TODO] t-pn09-m4-verification"]
+    n_t_pn10_fidelity_core["[DONE] t-pn10-fidelity-core"]
+    n_t_pn10_fidelity_gates["[DONE] t-pn10-fidelity-gates"]
+    n_t_pn10_fidelity_wave3["[DONE] t-pn10-fidelity-wave3"]
     n_t_pn06_tv_soak_and_gpui_beat["[WIP] t-pn06-tv-soak-and-gpui-beat"]
     n_t_pn06_web_bundle_failover["[WIP] t-pn06-web-bundle-failover"]
     n_t_pn07_standalone_docs_gtm["[WIP] t-pn07-standalone-docs-gtm"]
@@ -83,6 +87,9 @@ flowchart TD
     n_t_pn09_m1_primitives --> n_t_pn09_m2_core_controls
     n_t_pn09_m2_core_controls --> n_t_pn09_m3_migration
     n_t_pn09_m3_migration --> n_t_pn09_m4_verification
+    n_t_pn08_adr0008 --> n_t_pn10_fidelity_core
+    n_t_pn10_fidelity_core --> n_t_pn10_fidelity_gates
+    n_t_pn10_fidelity_gates --> n_t_pn10_fidelity_wave3
     n_t_pn05_migrate_widgets --> n_t_pn06_tv_soak_and_gpui_beat
     n_t_pn06_web_bundle_failover --> n_t_pn06_tv_soak_and_gpui_beat
     n_t_pn03_sn_prereq_3 --> n_t_pn06_web_bundle_failover
@@ -118,6 +125,9 @@ flowchart TD
 | [`t-pn09-m2-core-controls`](./tasks/t-pn09-m2-core-controls.md) | `todo` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m1-primitives | Implement M2 core controls and pn-web ARIA shadow mirror |
 | [`t-pn09-m3-migration`](./tasks/t-pn09-m3-migration.md) | `todo` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m2-core-controls | Migrate existing widgets to PaintContext and seal Band 2 |
 | [`t-pn09-m4-verification`](./tasks/t-pn09-m4-verification.md) | `todo` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m3-migration | Add M4 showcase runner and VER-SURF-68 gate |
+| [`t-pn10-fidelity-core`](./tasks/t-pn10-fidelity-core.md) | `done` | `p1` | `e-pn10-adaptive-fidelity` | `v0.0.1` | - | t-pn08-adr0008 | Unify allocation-free pn-core::morph, SealedSafety, VRR helpers, and widgets |
+| [`t-pn10-fidelity-gates`](./tasks/t-pn10-fidelity-gates.md) | `done` | `p1` | `e-pn10-adaptive-fidelity` | `v0.0.1` | - | t-pn10-fidelity-core | Wire workbench fidelity, morph-probe, G17/G18 gates, and xtask morph |
+| [`t-pn10-fidelity-wave3`](./tasks/t-pn10-fidelity-wave3.md) | `done` | `p1` | `e-pn10-adaptive-fidelity` | `v0.0.1` | - | t-pn10-fidelity-gates | Ship Wave 3 fidelity.sn, native VRR pacer, DualVerify, and pn-site proofs |
 | [`t-pn06-tv-soak-and-gpui-beat`](./tasks/t-pn06-tv-soak-and-gpui-beat.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn05-migrate-widgets, t-pn06-web-bundle-failover | Complete 72 h TV soak and W1-W5 gpui graduation benchmarks |
 | [`t-pn06-web-bundle-failover`](./tasks/t-pn06-web-bundle-failover.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn03-sn-prereq-3 | Measure browser <= 2.0 MiB Web bundle and GPUDevice.lost failover |
 | [`t-pn07-standalone-docs-gtm`](./tasks/t-pn07-standalone-docs-gtm.md) | `in_progress` | `p2` | `e-pn07-standalone-ga` | `v0.4.0` | - | t-pn02-kms-g13-soak, t-pn06-tv-soak-and-gpui-beat | Publish standalone Rust/Shulni quickstart and Phase 3 GTM kit |

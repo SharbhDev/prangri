@@ -5,7 +5,7 @@
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-23
-* **References:** [Renderer Spec](./renderer.md) | [P-05 Seam](../principles/seam.md) | [ADR-0004](../adr/0004-shulni-evolution.md) | [Gates Ledger](../.srx/gates.yaml)
+* **References:** [Renderer Spec](./renderer.md) | [Morph Spec](./morph.md) | [P-05 Seam](../principles/seam.md) | [ADR-0004](../adr/0004-shulni-evolution.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [Gates Ledger](../.srx/gates.yaml)
 
 This specification defines the headless `pn-seam` boundary that decouples domain state and Sharbh hosts from concrete UI backends (`gpui`, `pn-render`, `pn-sbc`, or migrated `.sn` modules).
 
@@ -25,6 +25,7 @@ This specification defines the headless `pn-seam` boundary that decouples domain
 * `wave2/seam/seam.sn` implements pure `! {}` state machines for `IntentQueueState`, `FrameArenaState`, `PaneEpochState`, and `RenderGuardState`.
 * `wave2/seam/abi/seam.h` tracks the `SRX_ABI_VERSION = 1u` C11 ABI header verified against `srx-sn emit-c11`.
 * `wave2/seam/seam_harness.c` verifies `G11`, `W4`, and `VER-SURF-26` invariants under strict ISO C11 `-fsanitize=undefined`.
+* `pn-seam` preserves `UiIntent::SetMorphLevel` (`ADR-0009`), while `PrangriWorkbench` host methods handle external pressure and theme clamps (`ADR-0011`).
 
 ## 3. Backend Switching and Rollback
 

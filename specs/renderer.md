@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
-* **Cross-References:** [Specs Index](./README.md) | [Renderer Design](../design/renderer.md) | [GUI Audit](../design/gui.md) | [ADR-0001](../adr/0001-toolkit.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [Sharbh Surfaces Spec](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md)
+* **Cross-References:** [Specs Index](./README.md) | [Morph Spec](./morph.md) | [Renderer Design](../design/renderer.md) | [GUI Audit](../design/gui.md) | [ADR-0001](../adr/0001-toolkit.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [Sharbh Surfaces Spec](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md)
 
 This specification defines the normative toolkit boundary for Prangri (`pn`). It links the desktop `StranglerSeam`, software fallback rules, and SBC display artifacts.
 
@@ -41,7 +41,8 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 
 ## 5. Renderer IR and Surface Contracts (`crates/pn-core`)
 
-* `src/display_list.rs`: closed ten-primitive `SrxDisplayList` (`MAX_DISPLAY_OPS = 65_536`, `MAX_CLIP_DEPTH = 32`) and `RenderBackend` trait.
+* `src/display_list.rs`: closed ten-primitive `SrxDisplayList` (`MAX_DISPLAY_OPS = 65_536`, `MAX_CLIP_DEPTH = 32`), one-way `begin_sealed_safety()` cursor, and `RenderBackend` trait.
+* `src/morph.rs`: unified zero-dependency `F0`–`F4` `MorphPolicyEngine` and `FidelityPolicyKernel`, `64 B` `TumblingHistogram`, inline `10`-entry transition ring, and `22`-theme APCA scrim table.
 * `src/overlay.rs`: layered `OverlayDispatcher` (`INV-GUI-08` WebView occlusion under `SafetyModal` and strict focus ownership).
 * `src/tv.rs`: `NormalizedTileGrid` with Tarjan SCC reachability (`VER-SURF-50`), `(row, col)` spanning tie-break, `60 s` stale retention (`VER-SURF-49`), and clamped OLED pixel shift.
 * `src/a11y.rs`: `A11yNodeSpec` checks and `A11yCoalescer` (`0 ms` input flush, `<= 15 Hz` stream cap, and `BufferRev` CAS guard, `VER-SURF-06`).
@@ -51,7 +52,7 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 
 * `src/surface.rs`: bounded `RgbaSurface` (`3840 x 2160` max, integer source-over blending, `P6` PPM export), `RgbaAtlas`, and LRU `VectorTileCache`.
 * `src/compositor.rs`: three-band `SoftwareCompositor` implementing `pn_core::RenderBackend` with strict clip stacks and damage-rectangle scissoring.
-* `src/pacer.rs`: demand-driven `FramePacer` (`120 Hz`, `15 Hz`, `2 Hz`, and `0 Hz` dormant with zero timers).
+* `src/pacer.rs`: demand-driven `FramePacer` (`Interactive120Hz`, `InteractiveNative { refresh_mhz }` for `1–1,000 Hz` with nanosecond helpers, `15 Hz`, `2 Hz`, and `0 Hz` dormant with zero timers).
 * `src/failover.rs`: `WebGpuFailoverMachine` (`<= 500 ms` reinit, `<= 1,500 ms` `Canvas2D` latch, `VER-SURF-44`).
 
 ## 7. Platform Boundary and Recovery (`crates/pn-platform`)

@@ -5,7 +5,7 @@
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-23
-* **References:** [ADR-0004](../adr/0004-shulni-evolution.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [SBC Spec](./sbc.md) | [Architecture](./../design/architecture.md) | [P-06 Shulni](../principles/shulni.md)
+* **References:** [ADR-0004](../adr/0004-shulni-evolution.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [Morph Spec](./morph.md) | [SBC Spec](./sbc.md) | [Architecture](./../design/architecture.md) | [P-06 Shulni](../principles/shulni.md)
 
 This specification defines the handle-indexed flat-slab C11 ABI shared between **Shulni (`.sn`)** modules under `wave2/` and future Rust host calls inside `pn-ffi`.
 
@@ -56,7 +56,9 @@ All ten Wave 2 modules share the exact 16-byte handle-indexed slab descriptor:
 ## 5. Wave 3 Multi-Module Shulni Packages
 
 * `wave3/pn_seam/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_seam.h`, and `pn_seam_harness.c`) implementing mutable `IntentRing256`, `FrameSlab4096`, and `ObserverTable64` (`Handle<U64>`) contracts against `G11` and `W4`.
-* `wave3/pn_core/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_core.h`, and `pn_core_harness.c`) implementing mutable `SignalGraph64` (`G12`), `OverlayStack32` (`INV-GUI-08`), and `TvGrid16` (`VER-SURF-50` and `VER-SURF-49`).
+* `wave3/pn_core/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_core.h`, and `pn_core_harness.c`) implementing mutable `SignalGraph64` (`G12`), `OverlayStack32` (`INV-GUI-08`), `TvGrid16` (`VER-SURF-50` and `VER-SURF-49`), and `fidelity.sn` (`FidelityPolicyState_t`, `296 B`).
+* `wave3/pn_render/`: adds `pacer_deadline_core` clock-regression guard and additive `16 B` `srx_pacer__NativeFramePacerState_t` plus `srx_pacer__NativeDeadlineResult_t` (`SRX_ABI_VERSION = 1u`).
+* `wave3/pn_shell/`: sets `TOTAL_PRANGRI_GATES = 22` matching `G17-adaptive-fidelity` and `G18-optical-safety`.
 * `wave3/pn_widgets/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_widgets.h`, and `pn_widgets_harness.c`) with `viewport.sn`, `diff.sn`, `palette.sn`, `safety.sn`, and `editor.sn` covering all `6/6` widgets (`VirtualViewport128`, `UnifiedDiff64`, `Palette32`, `SafetyCapsuleState`, `TileWallboard`, `CodeEditor128`).
 * `wave3/pn_layout/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_layout.h`, and `pn_layout_harness.c`) covering `VER-SURF-36` (typed UTF-8/Char/UTF-16 offsets, complex classification, cell wrap, `O(log N)` `HeightIndex128`) and `G12` (`SplitOut8` integer split).
 * `wave3/pn_render/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_render.h`, and `pn_render_harness.c`) implementing `FramePacerState` (`0 Hz` dormant idle), `WebGpuFailoverState` (`VER-SURF-44`), and `TileCache32` bounded LRU eviction.
@@ -66,7 +68,7 @@ All ten Wave 2 modules share the exact 16-byte handle-indexed slab descriptor:
 * `wave3/pn_sbc/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_sbc.h`, and `pn_sbc_harness.c`) implementing `RGB565`/`C8Palette256`, age-2 `DirtyGrid64`, `FocusRing8` SCC, `AnsiBuf64` key decoder, `G14` budget evaluator, and `SbcSwapState`.
 * `wave3/pn_shell/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_shell.h`, and `pn_shell_harness.c`) implementing `PostureState`, `ShellModalState`, `WorkbenchState` geometry and frame steps, and `GateSuiteState` (`10/10` Prangri runtime crates hosted).
 * `crates/pn-ffi/src/rollback.rs`: `SRX_CORE_BACKEND=rust|shulni|dual` runtime rollback switch paired with `pn-wave3-soak`, covering all 10 Wave 3 packages (`pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`).
-* Backend Tier 2 `wasm32` gate (`SN-PREREQ-3`): CI compiles all 10 `wave2/*` modules and all 10 `wave3/*` packages to valid `.wasm` artifacts with zero `wgpu`/`naga` references and total `gzip -9` size at or below `2,097,152` bytes (`76,884 B` gzip total, `168,153 B` raw, `pn_web.wasm` `2,781 B` gzip, `pn_sbc.wasm` `8,671 B` gzip, `pn_shell.wasm` `4,525 B` gzip under `SHULNI_SHA=e071bb120d92f61a3131a36e91b7ab3d8552c1c3`). All `10` Wave 2 modules (`168/168` functions, `60/60` obligations), all `10` Wave 3 packages (`319/319` functions, `519/519` obligations), and `examples/shulni/` (`5/5` functions) pass `sn-verify --strict-no-trap` (`0` unknown, `0` refuted).
+* Backend Tier 2 `wasm32` gate (`SN-PREREQ-3`): CI compiles all 10 `wave2/*` modules and all 10 `wave3/*` packages to valid `.wasm` artifacts with zero `wgpu`/`naga` references and total `gzip -9` size at or below `2,097,152` bytes (`76,884 B` gzip total, `168,153 B` raw, `pn_web.wasm` `2,781 B` gzip, `pn_sbc.wasm` `8,671 B` gzip, `pn_shell.wasm` `4,525 B` gzip under `SHULNI_SHA=e071bb120d92f61a3131a36e91b7ab3d8552c1c3`). All `10` Wave 2 modules (`168/168` functions, `60/60` obligations), all `10` Wave 3 packages (`356/356` functions, `575/575` obligations), and `examples/shulni/` (`5/5` functions) pass `sn-verify --strict-no-trap` (`0` unknown, `0` refuted).
 
 ## 6. `SBC_SLAB` Parity Scope and Overlay Safety (`ADR-0008`)
 
