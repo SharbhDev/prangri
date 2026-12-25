@@ -9,6 +9,25 @@ use pn_sbc::{
     sbc_safety_badge, theme_swatches,
 };
 
+const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn sanitize_safety_text(raw: &str) -> String {
+    raw.chars()
+        .filter(|&c| !c.is_control() && !is_disallowed_invisible_or_bidi(c))
+        .collect()
+}
+
 /// Mandatory overscan safe margin along all four TV edges (`5%`).
 pub const TV_OVERSCAN_PERCENT: u32 = 5;
 
@@ -49,10 +68,12 @@ impl SafetyCapsuleCard {
         risk_tier: RiskTier,
         cvd_safe: bool,
     ) -> Self {
+        let title_str = title.into();
+        let summary_str = summary.into();
         Self {
             a11y_id,
-            title: title.into(),
-            summary: summary.into(),
+            title: sanitize_safety_text(&title_str),
+            summary: sanitize_safety_text(&summary_str),
             risk_tier,
             cvd_safe,
             minimized: false,
@@ -262,11 +283,13 @@ impl TileWallboardWidget {
     /// Computes the `5%` overscan-safe bounding rectangle inside `viewport`.
     #[must_use]
     pub fn safe_inset_rect(viewport: Rect) -> Rect {
-        let inset_x = (viewport.width.saturating_mul(TV_OVERSCAN_PERCENT)) / 100;
-        let inset_y = (viewport.height.saturating_mul(TV_OVERSCAN_PERCENT)) / 100;
+        let inset_x = ((u64::from(viewport.width) * u64::from(TV_OVERSCAN_PERCENT)) / 100) as u32;
+        let inset_y = ((u64::from(viewport.height) * u64::from(TV_OVERSCAN_PERCENT)) / 100) as u32;
+        let dx = i32::try_from(inset_x).unwrap_or(i32::MAX);
+        let dy = i32::try_from(inset_y).unwrap_or(i32::MAX);
         Rect::new(
-            viewport.x.saturating_add(inset_x as i32),
-            viewport.y.saturating_add(inset_y as i32),
+            viewport.x.saturating_add(dx),
+            viewport.y.saturating_add(dy),
             viewport.width.saturating_sub(inset_x.saturating_mul(2)),
             viewport.height.saturating_sub(inset_y.saturating_mul(2)),
         )
@@ -387,5 +410,30 @@ impl A11yNodeSpec for TileWallboardWidget {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safety_capsule_strips_control_and_bidi_chars_and_overscan_uses_u64() {
+        let card = SafetyCapsuleCard::new(
+            1,
+            "Allow\x1b[31m\u{202E}Exec",
+            "Run\u{200B}cmd\u{E0041}",
+            RiskTier::High,
+            false,
+        );
+        assert_eq!(card.a11y_label(), "Allow[31mExec");
+        assert_eq!(card.summary(), "Runcmd");
+
+        let huge = Rect::new(0, 0, 1_000_000_000, 1_000_000_000);
+        let inset = TileWallboardWidget::safe_inset_rect(huge);
+        assert_eq!(inset.x, 50_000_000);
+        assert_eq!(inset.y, 50_000_000);
+        assert_eq!(inset.width, 900_000_000);
+        assert_eq!(inset.height, 900_000_000);
     }
 }
