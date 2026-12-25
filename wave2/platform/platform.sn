@@ -141,6 +141,24 @@ fn fnv1a_byte(hash: U64, byte: U8) -> U64 ! {} {
 }
 
 @no_trap
+fn sat_inc_u32(v: U32) -> U32 ! {} {
+    if v == 4294967295 {
+        4294967295
+    } else {
+        v + 1
+    }
+}
+
+@no_trap
+fn sat_inc_u64(v: U64) -> U64 ! {} {
+    if v == 18446744073709551615 {
+        18446744073709551615
+    } else {
+        v + 1
+    }
+}
+
+@no_trap
 pub fn shm_reader_init() -> SeqlockReaderState ! {} {
     SeqlockReaderState { has_last_good: false, pad0: 0, pad1: 0, consecutive_retries: 0, last_good_generation: 0, last_good_fnv1a64: 0, dropped_stale_frames: 0 }
 }
@@ -165,9 +183,9 @@ pub fn shm_validate_sample(st: SeqlockReaderState, hdr: PackedViewportHeaderPod,
                 SeqlockStepResult { state: st, status: ShmSizeMismatch, pad0: 0 }
             } else {
                 if gen_before % 2 == 1 || gen_before != gen_after || gen_after != hdr.generation {
-                    let next_retries = st.consecutive_retries + 1
+                    let next_retries = sat_inc_u32(st.consecutive_retries)
                     if next_retries >= MAX_SEQLOCK_RETRIES {
-                        let next_st = SeqlockReaderState { has_last_good: st.has_last_good, pad0: 0, pad1: 0, consecutive_retries: 0, last_good_generation: st.last_good_generation, last_good_fnv1a64: st.last_good_fnv1a64, dropped_stale_frames: st.dropped_stale_frames + 1 }
+                        let next_st = SeqlockReaderState { has_last_good: st.has_last_good, pad0: 0, pad1: 0, consecutive_retries: 0, last_good_generation: st.last_good_generation, last_good_fnv1a64: st.last_good_fnv1a64, dropped_stale_frames: sat_inc_u64(st.dropped_stale_frames) }
                         SeqlockStepResult { state: next_st, status: ShmSeqlockExhausted, pad0: 0 }
                     } else {
                         let next_st = SeqlockReaderState { has_last_good: st.has_last_good, pad0: 0, pad1: 0, consecutive_retries: next_retries, last_good_generation: st.last_good_generation, last_good_fnv1a64: st.last_good_fnv1a64, dropped_stale_frames: st.dropped_stale_frames }
@@ -296,14 +314,14 @@ pub fn telemetry_init() -> TelemetryRateState ! {} {
 
 @no_trap
 pub fn telemetry_record_device_lost(st: TelemetryRateState, now_ms: U64) -> TelemetryDecision ! {} {
-    let seen = st.device_lost_seen + 1
+    let seen = sat_inc_u32(st.device_lost_seen)
     let in_burst = st.recorded_count < DEVICE_LOST_BURST_LIMIT
     let window_elapsed = now_ms >= st.last_recorded_ms && now_ms - st.last_recorded_ms >= DEVICE_LOST_RATE_LIMIT_MS
     if in_burst || window_elapsed {
-        let next = TelemetryRateState { device_lost_seen: seen, recorded_count: st.recorded_count + 1, dropped_count: st.dropped_count, pad0: 0, last_recorded_ms: now_ms }
+        let next = TelemetryRateState { device_lost_seen: seen, recorded_count: sat_inc_u32(st.recorded_count), dropped_count: st.dropped_count, pad0: 0, last_recorded_ms: now_ms }
         TelemetryDecision { state: next, accepted: true, pad0: 0, pad1: 0, pad2: 0 }
     } else {
-        let next = TelemetryRateState { device_lost_seen: seen, recorded_count: st.recorded_count, dropped_count: st.dropped_count + 1, pad0: 0, last_recorded_ms: st.last_recorded_ms }
+        let next = TelemetryRateState { device_lost_seen: seen, recorded_count: st.recorded_count, dropped_count: sat_inc_u32(st.dropped_count), pad0: 0, last_recorded_ms: st.last_recorded_ms }
         TelemetryDecision { state: next, accepted: false, pad0: 0, pad1: 0, pad2: 0 }
     }
 }
