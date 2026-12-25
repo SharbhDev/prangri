@@ -34,20 +34,26 @@ pub fn counter_new(initial: I32, min_val: I32, max_val: I32) -> CounterCard ! {}
 
 @no_trap
 pub fn counter_step(c: &mut CounterCard, delta: I32) -> I32 ! {} {
-    let next: I32 = c.value + delta
+    let v64: I64 = c.value
+    let d64: I64 = delta
+    let lo64: I64 = c.min_val
+    let hi64: I64 = c.max_val
+    let next: I64 = v64 + d64
     c.clamped = false
-    if next < c.min_val {
+    if next < lo64 {
         c.value = c.min_val
         c.clamped = true
     } else {
-        if next > c.max_val {
+        if next > hi64 {
             c.value = c.max_val
             c.clamped = true
         } else {
-            c.value = next
+            c.value = c.value + delta
         }
     }
-    c.steps = c.steps + 1
+    if c.steps < 4294967295 {
+        c.steps = c.steps + 1
+    }
     c.value
 }
 
