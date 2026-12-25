@@ -122,6 +122,27 @@ pub fn text_is_utf8_cont(b: U8) -> Bool ! {} {
 }
 
 @no_trap
+fn sat_inc_u32(v: U32) -> U32 ! {} {
+    if v == 4294967295 {
+        4294967295
+    } else {
+        v + 1
+    }
+}
+
+@no_trap
+fn sat_add_u32(a: U32, b: U32) -> U32 ! {} {
+    let a64: U64 = a
+    let b64: U64 = b
+    let sum: U64 = a64 + b64
+    if sum > 4294967295 {
+        4294967295
+    } else {
+        sum & 4294967295
+    }
+}
+
+@no_trap
 pub fn text_wrap_init() -> CellWrapState ! {} {
     CellWrapState { line_start_byte: 0, col_used: 0, wraps_emitted: 0, pad0: 0 }
 }
@@ -137,10 +158,10 @@ pub fn text_wrap_step(st: CellWrapState, cp: U32, byte_idx: U32, max_cols: U32) 
     let col_u64: U64 = st.col_used
     let w_u64: U64 = w
     if st.col_used > 0 && col_u64 + w_u64 > cap {
-        let next = CellWrapState { line_start_byte: byte_idx, col_used: w, wraps_emitted: st.wraps_emitted + 1, pad0: 0 }
+        let next = CellWrapState { line_start_byte: byte_idx, col_used: w, wraps_emitted: sat_inc_u32(st.wraps_emitted), pad0: 0 }
         CellWrapStepResult { state: next, emit_end_byte: byte_idx, wrapped: true, pad0: 0, pad1: 0 }
     } else {
-        let next = CellWrapState { line_start_byte: st.line_start_byte, col_used: st.col_used + w, wraps_emitted: st.wraps_emitted, pad0: 0 }
+        let next = CellWrapState { line_start_byte: st.line_start_byte, col_used: sat_add_u32(st.col_used, w), wraps_emitted: st.wraps_emitted, pad0: 0 }
         CellWrapStepResult { state: next, emit_end_byte: 0, wrapped: false, pad0: 0, pad1: 0 }
     }
 }
