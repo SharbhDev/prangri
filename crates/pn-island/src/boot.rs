@@ -34,10 +34,11 @@ if(!s||!cv||!th||!cd||!fm||!rk||!vw){
       node("pn-f4",v===1?"Pixeldiff Heatmap":"Live Framebuffer",v===1?"warn":"ok");
       if(sync)history.replaceState(null,"","#t="+t+"&cvd="+c+"&fmt="+f+"&risk="+r+"&view="+v);
     };
+    const pick=(el,v,d)=>{el.value=v;if(el.selectedIndex<0)el.value=d;};
     const hp=new URLSearchParams(location.hash.slice(1));
     if(hp.has("t")){
-      th.value=hp.get("t")||"0";cd.checked=hp.get("cvd")==="1";
-      fm.value=hp.get("fmt")||"0";rk.value=hp.get("risk")||"2";vw.value=hp.get("view")||"0";
+      pick(th,hp.get("t")||"0","0");cd.checked=hp.get("cvd")==="1";
+      pick(fm,hp.get("fmt")||"0","0");pick(rk,hp.get("risk")||"2","2");pick(vw,hp.get("view")||"0","0");
     }
     for(const el of [th,cd,fm,rk,vw])el.addEventListener("change",()=>draw(1));
     if(cp)cp.addEventListener("click",()=>{
@@ -53,3 +54,14 @@ if(!s||!cv||!th||!cd||!fm||!rk||!vw){
   }catch(e){say("WASM studio failed ("+(e&&e.message?e.message:"error")+"); showing static proof.","warn");}})();}
 }
 "##;
+
+#[cfg(test)]
+mod tests {
+    use super::STUDIO_BOOT_JS;
+
+    #[test]
+    fn hash_select_validation_guards_present_within_budget() {
+        assert!(STUDIO_BOOT_JS.len() < 4096);
+        assert!(STUDIO_BOOT_JS.contains("el.selectedIndex<0"));
+    }
+}
