@@ -209,7 +209,6 @@ impl SbcScene {
             let header_rect = self.paint_safety_header(fb, slot, palette)?;
             damage.push(header_rect);
             badge_repainted = true;
-            self.badge_dirty_frames -= 1;
         }
 
         for grid in self.panes.iter_mut().flatten() {
@@ -219,6 +218,10 @@ impl SbcScene {
                 cells_repainted = cells_repainted.saturating_add(painted);
                 damage.extend(pane_damage);
             }
+        }
+
+        if badge_repainted {
+            self.badge_dirty_frames = self.badge_dirty_frames.saturating_sub(1);
         }
 
         let stats = FrameStats {
@@ -275,5 +278,49 @@ fn pixel_for_lut(format: SbcFormat, lut_idx: u8, palette: &C8Palette) -> PixelCo
             let b = (argb & 0xFF) as u8;
             PixelColor::Rgb565(pack_rgb565(r, g, b))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::abi::PlaneCaps;
+    use crate::theme::{SbcThemeId, build_theme_palette};
+
+    #[test]
+    fn badge_dirty_frames_preserved_on_pane_format_mismatch_error() -> Result<(), BlitError> {
+        let palette = build_theme_palette(SbcThemeId::PrangriDark);
+        // Scene panes carry RGB565 cells, while the framebuffer uses C8 format:
+        // paint_safety_header uses C8 (succeeds), then pane flush_into fails with FormatMismatch.
+        let fg = PixelColor::Rgb565(0xFFFF);
+        let bg = PixelColor::Rgb565(0x0000);
+        let mut scene = SbcScene::new(
+            320,
+            160,
+            WorkspaceKind::IdeFull,
+            RiskTier::High,
+            false,
+            fg,
+            bg,
+        )?;
+        let mut c8_fb = SbcFramebuffer::new(320, 160, PlaneCaps::new(true, true))?;
+        let slot = c8_fb.acquire_back()?;
+        assert_eq!(
+            scene.render_dirty(&mut c8_fb, slot, &palette),
+            Err(BlitError::FormatMismatch)
+        );
+
+        // Switching to a matching RGB565 framebuffer must still repaint both swapchain slots.
+        let mut rgb_fb = SbcFramebuffer::new(320, 160, PlaneCaps::new(false, false))?;
+        let s1 = rgb_fb.acquire_back()?;
+        let (_, st1) = scene.render_dirty(&mut rgb_fb, s1, &palette)?;
+        assert!(st1.badge_repainted);
+        rgb_fb.present_back(s1)?;
+        rgb_fb.release_slot(s1 ^ 1)?;
+
+        let s2 = rgb_fb.acquire_back()?;
+        let (_, st2) = scene.render_dirty(&mut rgb_fb, s2, &palette)?;
+        assert!(st2.badge_repainted);
+        Ok(())
     }
 }
