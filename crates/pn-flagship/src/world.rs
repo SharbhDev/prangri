@@ -1,6 +1,6 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
-use crate::core::sim::WorldPack;
+use crate::core::sim::{Match3Mutator, RunnerMutator, WorldPack};
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
 #[derive(Debug, Clone, Copy, Default)]
@@ -13,6 +13,14 @@ impl WorldPack for PrangriWorld {
 
     fn match3_title(self) -> &'static str {
         "OPTICAL PRISM"
+    }
+
+    fn runner_mutator(self) -> RunnerMutator {
+        RunnerMutator::ShatterSkyway
+    }
+
+    fn match3_mutator(self) -> Match3Mutator {
+        Match3Mutator::MirrorBeams
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {

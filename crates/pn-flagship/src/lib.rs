@@ -50,4 +50,67 @@ mod tests {
         assert_eq!(m.size, 9);
         assert_eq!(m.grid.len(), 81);
     }
+
+    #[test]
+    fn skyrail_glass_panel_shatters_and_prism_mirror_fires_beam() {
+        use crate::core::match3::SpecialKind;
+        use crate::core::protocol::InputState;
+        use crate::core::runner::{Obstacle, ObstacleKind, RunnerGame};
+        use crate::core::sim::FlagshipGame;
+
+        let mut r = RunnerGame::new(PrangriWorld, 20_812, 0);
+        r.obstacles.clear();
+        r.obstacles.push(Obstacle {
+            kind: ObstacleKind::GlassPanel,
+            lane: 1,
+            z: 0.0,
+            len: 6.4,
+            phase: 0.38,
+            triggered: false,
+        });
+        r.player_y = 2.40;
+        r.grounded = true;
+        r.tick(0.016, InputState::default(), &mut Vec::new());
+        assert!(r.obstacles[0].triggered, "panel must start cracking");
+        for _ in 0..30 {
+            if let Some(p) = r.obstacles.first_mut() {
+                p.z = 0.0;
+            }
+            r.tick(0.016, InputState::default(), &mut Vec::new());
+        }
+        assert!(r.obstacles.iter().all(|o| o.phase <= 0.0));
+        assert!(r.score >= 60);
+
+        // 9x9 chromatic mirror triggers cross-beam on PrismBomb supernova.
+        let mut m = Match3Game::new(PrangriWorld, 20_812, 0, 0);
+        let mirror_pos = m.idx(4, 4);
+        m.grid[mirror_pos] = Some(crate::core::match3::Cell {
+            color: 2,
+            special: SpecialKind::None,
+            sealed: false,
+            tainted: false,
+            ingot: false,
+            mirror: true,
+        });
+        let p0 = m.idx(0, 0);
+        let p1 = m.idx(0, 1);
+        m.grid[p0] = Some(crate::core::match3::Cell {
+            color: 0,
+            special: SpecialKind::PrismBomb,
+            sealed: false,
+            tainted: false,
+            ingot: false,
+            mirror: false,
+        });
+        m.grid[p1] = Some(crate::core::match3::Cell {
+            color: 1,
+            special: SpecialKind::PrismBomb,
+            sealed: false,
+            tainted: false,
+            ingot: false,
+            mirror: false,
+        });
+        assert!(m.try_swap(0, 0, 0, 1, &mut Vec::new()));
+        assert!(m.mirror_beams_fired >= 1);
+    }
 }
