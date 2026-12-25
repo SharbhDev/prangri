@@ -1331,6 +1331,334 @@ impl WaylandTi3UnixTransport {
     }
 }
 
+/// UTF-16 character range mirroring AppKit's `NSRange` for `NSTextInputClient`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NsRange {
+    pub location: usize,
+    pub length: usize,
+}
+
+impl NsRange {
+    /// Returns the exclusive UTF-16 end offset, or `None` on overflow.
+    #[must_use]
+    pub const fn end(&self) -> Option<usize> {
+        self.location.checked_add(self.length)
+    }
+}
+
+/// Typed event dispatched into [`MacOsTextInputClient::apply_event`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MacOsTextInputEvent {
+    SetMarkedText {
+        text: String,
+        selected_range: NsRange,
+    },
+    InsertText {
+        text: String,
+    },
+    UnmarkText,
+    SetImeEnabled(bool),
+}
+
+/// Safe Rust macOS `NSTextInputClient` state machine mirroring `probes/os-leaf/macos_spike.m`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MacOsTextInputClient {
+    ime_enabled: bool,
+    committed: String,
+    marked: String,
+    marked_range: Option<NsRange>,
+    selected_range: NsRange,
+    buffer_rev: u64,
+}
+
+impl MacOsTextInputClient {
+    /// Creates a new macOS text input client with the given IME enable state.
+    #[must_use]
+    pub const fn new(ime_enabled: bool) -> Self {
+        Self {
+            ime_enabled,
+            committed: String::new(),
+            marked: String::new(),
+            marked_range: None,
+            selected_range: NsRange {
+                location: 0,
+                length: 0,
+            },
+            buffer_rev: 0,
+        }
+    }
+
+    /// Reports whether active uncommitted marked (`preedit`) text is present.
+    #[must_use]
+    pub const fn has_marked_text(&self) -> bool {
+        self.marked_range.is_some()
+    }
+
+    /// Returns the active marked range inside UTF-16 coordinates, if any.
+    #[must_use]
+    pub const fn marked_range(&self) -> Option<NsRange> {
+        self.marked_range
+    }
+
+    /// Returns the active UTF-16 selection range.
+    #[must_use]
+    pub const fn selected_range(&self) -> NsRange {
+        self.selected_range
+    }
+
+    /// Enables or disables IME composition, clearing active marked text when disabled.
+    pub fn set_ime_enabled(&mut self, enabled: bool) {
+        self.ime_enabled = enabled;
+        if !enabled {
+            self.marked.clear();
+            self.marked_range = None;
+        }
+    }
+
+    /// Stages marked (`preedit`) text with fail-closed UTF-16 surrogate validation.
+    ///
+    /// Never increments `buffer_rev`; rejects invalid ranges without mutating active state.
+    pub fn set_marked_text(
+        &mut self,
+        text: impl Into<String>,
+        selected_range: NsRange,
+    ) -> Result<(), OsLeafError> {
+        if !self.ime_enabled {
+            self.marked.clear();
+            self.marked_range = None;
+            return Ok(());
+        }
+        let text = text.into();
+        let utf16_len = text.encode_utf16().count();
+        if selected_range.location > utf16_len {
+            return Err(OsLeafError::OutOfBounds {
+                offset: selected_range.location,
+                len: utf16_len,
+            });
+        }
+        if utf16_to_utf8_offset(&text, selected_range.location).is_none() {
+            return Err(OsLeafError::SplitSurrogate(selected_range.location));
+        }
+        let Some(end) = selected_range.end() else {
+            return Err(OsLeafError::OutOfBounds {
+                offset: usize::MAX,
+                len: utf16_len,
+            });
+        };
+        if end > utf16_len {
+            return Err(OsLeafError::OutOfBounds {
+                offset: end,
+                len: utf16_len,
+            });
+        }
+        if utf16_to_utf8_offset(&text, end).is_none() {
+            return Err(OsLeafError::SplitSurrogate(end));
+        }
+        self.marked = text;
+        self.marked_range = if utf16_len == 0 {
+            None
+        } else {
+            Some(NsRange {
+                location: self.committed.encode_utf16().count(),
+                length: utf16_len,
+            })
+        };
+        self.selected_range = selected_range;
+        Ok(())
+    }
+
+    /// Clears active marked text without mutating `committed` or `buffer_rev`.
+    pub fn unmark_text(&mut self) {
+        self.marked.clear();
+        self.marked_range = None;
+    }
+
+    /// Commits text into the document buffer and increments `buffer_rev` once.
+    pub fn insert_text(&mut self, text: impl Into<String>) -> bool {
+        if !self.ime_enabled {
+            self.marked.clear();
+            self.marked_range = None;
+            return false;
+        }
+        let s = text.into();
+        self.committed.push_str(&s);
+        self.marked.clear();
+        self.marked_range = None;
+        self.selected_range = NsRange {
+            location: self.committed.encode_utf16().count(),
+            length: 0,
+        };
+        self.buffer_rev = self.buffer_rev.saturating_add(1);
+        true
+    }
+
+    /// Computes `NSTextInputClient::firstRectForCharacterRange` with surrogate guarding.
+    #[must_use]
+    pub fn first_rect_for_character_range(
+        &self,
+        range: NsRange,
+        cell_w: i32,
+        cell_h: i32,
+    ) -> OsCaretRect {
+        nstext_first_rect(
+            &self.committed,
+            range.location,
+            range.length,
+            cell_w,
+            cell_h,
+        )
+    }
+
+    /// Returns the committed substring for a validated UTF-16 range, or `None` fail-closed.
+    #[must_use]
+    pub fn attributed_substring_for_proposed_range(&self, range: NsRange) -> Option<&str> {
+        let end = range.end()?;
+        let b0 = utf16_to_utf8_offset(&self.committed, range.location)?;
+        let b1 = utf16_to_utf8_offset(&self.committed, end)?;
+        self.committed.get(b0..b1)
+    }
+
+    /// Dispatches one typed macOS text input event; returns `Ok(true)` only on commit.
+    pub fn apply_event(&mut self, ev: &MacOsTextInputEvent) -> Result<bool, OsLeafError> {
+        match ev {
+            MacOsTextInputEvent::SetMarkedText {
+                text,
+                selected_range,
+            } => {
+                self.set_marked_text(text.clone(), *selected_range)?;
+                Ok(false)
+            }
+            MacOsTextInputEvent::InsertText { text } => Ok(self.insert_text(text.clone())),
+            MacOsTextInputEvent::UnmarkText => {
+                self.unmark_text();
+                Ok(false)
+            }
+            MacOsTextInputEvent::SetImeEnabled(enabled) => {
+                self.set_ime_enabled(*enabled);
+                Ok(false)
+            }
+        }
+    }
+}
+
+impl OsImeLeaf for MacOsTextInputClient {
+    fn set_ime_enabled(&mut self, enabled: bool) {
+        self.set_ime_enabled(enabled);
+    }
+
+    fn is_ime_enabled(&self) -> bool {
+        self.ime_enabled
+    }
+
+    fn preedit(&self) -> &str {
+        &self.marked
+    }
+
+    fn committed(&self) -> &str {
+        &self.committed
+    }
+
+    fn buffer_rev(&self) -> u64 {
+        self.buffer_rev
+    }
+
+    fn caret_rect(&self, cell_w: i32, cell_h: i32) -> OsCaretRect {
+        let text = if !self.marked.is_empty() {
+            self.marked.as_str()
+        } else {
+            self.committed.as_str()
+        };
+        let end_utf16 = text.encode_utf16().count();
+        nstext_first_rect(text, end_utf16, 0, cell_w, cell_h)
+    }
+}
+
+/// Unified 3-OS `ADR-0006` leaf bridge combining IME composition, `1x`-DPI policy, and `AccessKit`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OsLeafBridge<L: OsImeLeaf> {
+    leaf: L,
+    a11y: EditableA11yThrottle,
+    scale_factor: f32,
+}
+
+impl<L: OsImeLeaf> OsLeafBridge<L> {
+    /// Creates a new unified bridge wrapping one OS IME leaf backend.
+    #[must_use]
+    pub fn new(leaf: L, node_id: u64, label: impl Into<String>, scale_factor: f32) -> Self {
+        Self {
+            leaf,
+            a11y: EditableA11yThrottle::new(node_id, label),
+            scale_factor,
+        }
+    }
+
+    /// Borrows the underlying OS IME leaf backend.
+    #[must_use]
+    pub const fn leaf(&self) -> &L {
+        &self.leaf
+    }
+
+    /// Mutably borrows the underlying OS IME leaf backend.
+    pub fn leaf_mut(&mut self) -> &mut L {
+        &mut self.leaf
+    }
+
+    /// Borrows the editable `AccessKit` update coalescer.
+    #[must_use]
+    pub const fn a11y(&self) -> &EditableA11yThrottle {
+        &self.a11y
+    }
+
+    /// Returns the active display scale factor.
+    #[must_use]
+    pub const fn scale_factor(&self) -> f32 {
+        self.scale_factor
+    }
+
+    /// Updates the active display scale factor.
+    pub fn set_scale_factor(&mut self, scale_factor: f32) {
+        self.scale_factor = scale_factor;
+    }
+
+    /// Disables subpixel font smoothing at `<= 1.0x` display scale or non-finite inputs.
+    #[must_use]
+    pub fn should_smooth_fonts(&self) -> bool {
+        Dpi1xGridHint::should_smooth_fonts(self.scale_factor)
+    }
+
+    /// Snaps a baseline coordinate to integer pixels, returning `0` for non-finite values.
+    #[must_use]
+    pub fn snap_baseline(&self, baseline: f32) -> i32 {
+        if !baseline.is_finite() {
+            return 0;
+        }
+        Dpi1xGridHint::snap_baseline_1x(baseline)
+    }
+
+    /// Returns the integer caret rectangle from the wrapped OS IME leaf.
+    #[must_use]
+    pub fn caret_rect(&self, cell_w: i32, cell_h: i32) -> OsCaretRect {
+        self.leaf.caret_rect(cell_w, cell_h)
+    }
+
+    /// Emits a surrogate-guarded `AccessKit` snapshot honoring `0 ms` input and `<= 15 Hz` stream caps.
+    pub fn emit_a11y_snapshot(
+        &mut self,
+        now_ms: u64,
+        interactive: bool,
+    ) -> Option<EditableA11ySnapshot> {
+        let preedit_active = !self.leaf.preedit().is_empty();
+        let text = if preedit_active {
+            self.leaf.preedit()
+        } else {
+            self.leaf.committed()
+        };
+        let caret_utf16 = text.encode_utf16().count();
+        self.a11y
+            .build_snapshot(now_ms, interactive, text, caret_utf16, preedit_active)
+    }
+}
+
 #[cfg(test)]
 mod hardening_tests {
     use super::*;
