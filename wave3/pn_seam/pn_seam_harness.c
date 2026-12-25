@@ -82,6 +82,19 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: forged slab.cursor > FRAME_SLAB_CAP must not underflow remaining or read OOB */
+    srx_arena__FrameSlab4096_t forged_slab = sn_arena__frame_slab_new(9u);
+    forged_slab.cursor = 5000u;
+    if (sn_arena__frame_slab_remaining(&forged_slab) != 0u) {
+        fprintf(stderr, "frame_slab_remaining underflowed on forged cursor\n");
+        return 1;
+    }
+    srx_arena__FrameSlice_t oob_slice = {9u, 4096u, 4u, 0u};
+    if (sn_arena__frame_slab_read_u8(&forged_slab, oob_slice, 0u).is_ok != 0u) {
+        fprintf(stderr, "frame_slab_read_u8 allowed OOB access past FRAME_SLAB_CAP\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_seam C11 UBSan parity passed\n");
     return 0;
 }

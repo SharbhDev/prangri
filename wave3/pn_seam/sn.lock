@@ -6,7 +6,7 @@ manifest_sha256 = "5be54e76a4bd7167c42f61d9bb6af37a764bc529c74924d78c321fc6bc351
 [[module]]
 name = "arena"
 path = "src/arena.sn"
-sha256 = "f9921082c8c3f38655ab10d58d9a4fea16a35e8727821c6575b4411afc8475bf"
+sha256 = "2282aaee8615b2f1b5830e5b5b0ce2793b082d177e5f2aa1e3ccecceecdccf09"
 imports = []
 
 [[module]]
