@@ -213,7 +213,7 @@ pub fn pixeldiff_finish(acc: &PixelDiffAcc) -> PixelDiffReportPod ! {} {
     } else {
         0
     }
-    let has_bbox = acc.diff_pixels > 0
+    let has_bbox = acc.diff_pixels > 0 && acc.min_x <= acc.max_x && acc.min_y <= acc.max_y
     let bbox_x: I32 = if has_bbox {
         acc.min_x & 2147483647
     } else {
