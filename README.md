@@ -289,7 +289,7 @@ cargo xtask site check
 ## Why the Name Prangri
 
 <p align="center">
-  <img src="./brand/assets/foundry-hero.jpg" alt="Prangri Register A precision foundry 3D render in Indranila obsidian glass and machined cobalt metal" width="100%" />
+  <img src="./brand/assets/foundry-hero.jpg" alt="Prangri Hybrid Wave 5 + Cobra 3D foundry render in Indranila obsidian titanium, cobalt glass wings, Trishula on top, crescent moon, crystal cobra, and zero base" width="100%" />
 </p>
 
 <p align="center">
@@ -307,7 +307,7 @@ cargo xtask site check
 </p>
 
 <p align="center">
-  <img src="./brand/assets/social-preview.png" alt="Prangri (pn) social preview card: Render .sn UI on desktop, web, TV, and ARM. Register A precision foundry 3D emblem on deep Indranila grid canvas." width="100%" />
+  <img src="./brand/assets/social-preview.png" alt="Prangri (pn) social preview card: Render .sn UI on desktop, web, TV, and ARM. Hybrid Wave 5 + Cobra 3D foundry emblem and matching squircle icon on deep Indranila grid canvas." width="100%" />
 </p>
 
 Explore the full Trika: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center ADE kernel), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`, systems and UI language), and [**Prangri**](https://prangri.dev/) (`pn`, Shulni-exclusive UI toolkit).

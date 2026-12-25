@@ -15,9 +15,10 @@ This specification defines Prangri's vector marks, UI icon rules, Safety Capsule
 
 | Asset | File | Usage |
 | :--- | :--- | :--- |
-| Primary geometric mark | `brand/assets/mark.svg` | README header, `prangri.dev` navbar, app icon overlay (`Indranila` sapphire wing blades + upright crescent moon). |
+| Primary geometric mark | `brand/assets/mark.svg` | README header, `prangri.dev` favicon, and scalable vector mark (`Indranila` sapphire wing blades + upright crescent moon). |
+| App and navbar icon | `brand/assets/icon.jpg` | `512×512` Hybrid Wave 5 + Cobra icon for app icons and `prangri.dev` navbar chrome. |
 | Monochrome mark | `brand/assets/mono.svg` | High-contrast documentation, CLI banners, single-color print, and dark/light mask templates. |
-| Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg`, `foundry-hero.jpg` | `social-preview.png` (`1280×640`) serves as GitHub social preview and default `prangri.dev` `og:image` / `twitter:image`. `foundry-hero.jpg` holds the Register-A 3D obsidian-glass foundry render. |
+| Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg`, `foundry-hero.jpg` | `social-preview.png` (`1280×640`) serves as GitHub social preview and default `prangri.dev` `og:image` / `twitter:image`. `foundry-hero.jpg` holds the Hybrid Wave 5 + Cobra 3D foundry render (obsidian titanium, cobalt glass wings, Trishula on top, crescent moon, crystal cobra, zero base). |
 | Wordmark lockups | `brand/assets/lockup-dark.svg`, `lockup-light.svg` | Horizontal geometric crest plus `PRANGRI` wordmark (`520×128`) for dark and light surfaces. |
 | Print & sticker vector pack | [Print Vector Pack](./print/README.md) (`mark-dark.svg`, `mark-light.svg`, `sticker-diecut.svg`) | Print-flattened Register A masters for personal laptop stickers and free meetup giveaways. |
 
