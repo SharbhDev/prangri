@@ -50,6 +50,7 @@ pub const ACT_CONFIRM_SAFETY: U8 = 7
 
 pub const MAX_KEYBINDINGS: U32 = 32
 
+@no_trap
 fn pack_mods(chord: KeyChordPod) -> U8 {
     let m: U8 = 0
     if chord.ctrl {
@@ -67,40 +68,50 @@ fn pack_mods(chord: KeyChordPod) -> U8 {
     m
 }
 
+@no_trap
 fn plain_chord(key_code: U32) -> KeyChordPod {
     KeyChordPod { key_code: key_code, ctrl: false, alt: false, shift: false, meta: false }
 }
 
+@no_trap
 fn ctrl_chord(key_code: U32) -> KeyChordPod {
     KeyChordPod { key_code: key_code, ctrl: true, alt: false, shift: false, meta: false }
 }
 
+@no_trap
 pub fn keymap_new() -> KeymapTable32 ! {} {
     KeymapTable32 { count: 0, contexts: [0; 32], key_codes: [0; 32], mods: [0; 32], actions: [0; 32] }
 }
 
+@no_trap
 pub fn keymap_bind(km: &mut KeymapTable32, context: U8, chord: KeyChordPod, action: U8) -> Bool ! {} {
     let m = pack_mods(chord)
+    let n: U32 = if km.count > MAX_KEYBINDINGS {
+        MAX_KEYBINDINGS
+    } else {
+        km.count
+    }
     let i: U32 = 0
-    while i < km.count {
-        if km.contexts[i] == context && km.key_codes[i] == chord.key_code && km.mods[i] == m {
-            km.actions[i] = action
+    while i < n {
+        if km.contexts[i & 31] == context && km.key_codes[i & 31] == chord.key_code && km.mods[i & 31] == m {
+            km.actions[i & 31] = action
             return true
         }
         i = i + 1
     }
-    if km.count >= MAX_KEYBINDINGS {
+    if n >= MAX_KEYBINDINGS {
         return false
     }
-    let idx = km.count
-    km.contexts[idx] = context
-    km.key_codes[idx] = chord.key_code
-    km.mods[idx] = m
-    km.actions[idx] = action
+    let idx = n
+    km.contexts[idx & 31] = context
+    km.key_codes[idx & 31] = chord.key_code
+    km.mods[idx & 31] = m
+    km.actions[idx & 31] = action
     km.count = idx + 1
     true
 }
 
+@no_trap
 pub fn keymap_with_defaults() -> KeymapTable32 ! {} {
     let km = keymap_new()
     let _b0 = keymap_bind(&mut km, CTX_GLOBAL, plain_chord(KEY_TAB), ACT_FOCUS_NEXT)
@@ -114,12 +125,18 @@ pub fn keymap_with_defaults() -> KeymapTable32 ! {} {
     km
 }
 
+@no_trap
 pub fn keymap_resolve(km: &KeymapTable32, context: U8, chord: KeyChordPod) -> U8 ! {} {
     let m = pack_mods(chord)
+    let n: U32 = if km.count > MAX_KEYBINDINGS {
+        MAX_KEYBINDINGS
+    } else {
+        km.count
+    }
     let i: U32 = 0
-    while i < km.count {
-        if km.contexts[i] == context && km.key_codes[i] == chord.key_code && km.mods[i] == m {
-            return km.actions[i]
+    while i < n {
+        if km.contexts[i & 31] == context && km.key_codes[i & 31] == chord.key_code && km.mods[i & 31] == m {
+            return km.actions[i & 31]
         }
         i = i + 1
     }
@@ -127,9 +144,9 @@ pub fn keymap_resolve(km: &KeymapTable32, context: U8, chord: KeyChordPod) -> U8
         return ACT_NONE
     }
     let j: U32 = 0
-    while j < km.count {
-        if km.contexts[j] == CTX_GLOBAL && km.key_codes[j] == chord.key_code && km.mods[j] == m {
-            return km.actions[j]
+    while j < n {
+        if km.contexts[j & 31] == CTX_GLOBAL && km.key_codes[j & 31] == chord.key_code && km.mods[j & 31] == m {
+            return km.actions[j & 31]
         }
         j = j + 1
     }

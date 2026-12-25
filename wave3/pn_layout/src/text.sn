@@ -28,33 +28,41 @@ pub const PATH_MONOSPACE: U32 = 0
 
 pub const PATH_SHAPED_COMPLEX: U32 = 1
 
+@no_trap
 pub fn line_new() -> Utf8Line256 ! {} {
     Utf8Line256 { bytes: [0; 256], len: 0 }
 }
 
+@no_trap
 pub fn line_push_byte(l: &mut Utf8Line256, b: U8) -> Bool ! {} {
     if l.len >= MAX_LINE_BYTES {
         return false
     }
     let idx: U32 = l.len
-    l.bytes[idx] = b
+    l.bytes[idx & 255] = b
     l.len = idx + 1
     true
 }
 
+@no_trap
 pub fn decode_utf8_at(l: &Utf8Line256, byte_idx: U32) -> Utf8Step ! {} {
-    if byte_idx >= l.len {
+    let lim: U32 = if l.len > MAX_LINE_BYTES {
+        MAX_LINE_BYTES
+    } else {
+        l.len
+    }
+    if byte_idx >= lim {
         return Utf8Step { codepoint: 0, byte_len: 0, valid: false }
     }
-    let b0: U32 = l.bytes[byte_idx]
+    let b0: U32 = l.bytes[byte_idx & 255]
     if b0 < 128 {
         return Utf8Step { codepoint: b0, byte_len: 1, valid: true }
     }
     if b0 >= 194 && b0 <= 223 {
-        if byte_idx + 1 >= l.len {
+        if byte_idx + 1 >= lim {
             return Utf8Step { codepoint: 0, byte_len: 0, valid: false }
         }
-        let b1: U32 = l.bytes[byte_idx + 1]
+        let b1: U32 = l.bytes[byte_idx + 1 & 255]
         if b1 < 128 || b1 > 191 {
             return Utf8Step { codepoint: 0, byte_len: 0, valid: false }
         }
@@ -62,11 +70,11 @@ pub fn decode_utf8_at(l: &Utf8Line256, byte_idx: U32) -> Utf8Step ! {} {
         return Utf8Step { codepoint: cp, byte_len: 2, valid: true }
     }
     if b0 >= 224 && b0 <= 239 {
-        if byte_idx + 2 >= l.len {
+        if byte_idx + 2 >= lim {
             return Utf8Step { codepoint: 0, byte_len: 0, valid: false }
         }
-        let b1: U32 = l.bytes[byte_idx + 1]
-        let b2: U32 = l.bytes[byte_idx + 2]
+        let b1: U32 = l.bytes[byte_idx + 1 & 255]
+        let b2: U32 = l.bytes[byte_idx + 2 & 255]
         if b1 < 128 || b1 > 191 || b2 < 128 || b2 > 191 {
             return Utf8Step { codepoint: 0, byte_len: 0, valid: false }
         }
@@ -77,12 +85,12 @@ pub fn decode_utf8_at(l: &Utf8Line256, byte_idx: U32) -> Utf8Step ! {} {
         return Utf8Step { codepoint: cp, byte_len: 3, valid: true }
     }
     if b0 >= 240 && b0 <= 244 {
-        if byte_idx + 3 >= l.len {
+        if byte_idx + 3 >= lim {
             return Utf8Step { codepoint: 0, byte_len: 0, valid: false }
         }
-        let b1: U32 = l.bytes[byte_idx + 1]
-        let b2: U32 = l.bytes[byte_idx + 2]
-        let b3: U32 = l.bytes[byte_idx + 3]
+        let b1: U32 = l.bytes[byte_idx + 1 & 255]
+        let b2: U32 = l.bytes[byte_idx + 2 & 255]
+        let b3: U32 = l.bytes[byte_idx + 3 & 255]
         if b1 < 128 || b1 > 191 || b2 < 128 || b2 > 191 || b3 < 128 || b3 > 191 {
             return Utf8Step { codepoint: 0, byte_len: 0, valid: false }
         }
@@ -95,6 +103,7 @@ pub fn decode_utf8_at(l: &Utf8Line256, byte_idx: U32) -> Utf8Step ! {} {
     Utf8Step { codepoint: 0, byte_len: 0, valid: false }
 }
 
+@no_trap
 pub fn byte_to_char_offset(l: &Utf8Line256, byte_off: U32) -> OffsetResult ! {} {
     if byte_off > l.len {
         return OffsetResult { found: false, offset: 0 }
@@ -122,6 +131,7 @@ pub fn byte_to_char_offset(l: &Utf8Line256, byte_off: U32) -> OffsetResult ! {} 
     }
 }
 
+@no_trap
 pub fn char_to_byte_offset(l: &Utf8Line256, char_off: U32) -> OffsetResult ! {} {
     if char_off == 0 {
         return OffsetResult { found: true, offset: 0 }
@@ -146,6 +156,7 @@ pub fn char_to_byte_offset(l: &Utf8Line256, char_off: U32) -> OffsetResult ! {} 
     }
 }
 
+@no_trap
 pub fn byte_to_utf16_offset(l: &Utf8Line256, byte_off: U32) -> OffsetResult ! {} {
     if byte_off > l.len {
         return OffsetResult { found: false, offset: 0 }
@@ -178,6 +189,7 @@ pub fn byte_to_utf16_offset(l: &Utf8Line256, byte_off: U32) -> OffsetResult ! {}
     }
 }
 
+@no_trap
 pub fn utf16_to_byte_offset(l: &Utf8Line256, u16_off: U32) -> OffsetResult ! {} {
     let idx: U32 = 0
     let units: U32 = 0
@@ -207,6 +219,7 @@ pub fn utf16_to_byte_offset(l: &Utf8Line256, u16_off: U32) -> OffsetResult ! {} 
     }
 }
 
+@no_trap
 pub fn display_cell_width(code: U32) -> U32 ! {} {
     if code < 32 || code >= 127 && code <= 159 || code == 8205 || code >= 768 && code <= 879 {
         return 0
@@ -220,6 +233,7 @@ pub fn display_cell_width(code: U32) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn classify_line(l: &Utf8Line256) -> U32 ! {} {
     let idx: U32 = 0
     while idx < l.len {
@@ -242,6 +256,7 @@ pub fn classify_line(l: &Utf8Line256) -> U32 ! {} {
     PATH_MONOSPACE
 }
 
+@no_trap
 pub fn wrap_line_cells(l: &Utf8Line256, max_cols: U32) -> WrapSpans32 ! {} {
     let out = WrapSpans32 { count: 0, starts: [0; 32], ends: [0; 32] }
     if l.len == 0 {
@@ -267,8 +282,8 @@ pub fn wrap_line_cells(l: &Utf8Line256, max_cols: U32) -> WrapSpans32 ! {} {
         if col > 0 && col + w > cap {
             if out.count < MAX_WRAP_SPANS {
                 let sidx = out.count
-                out.starts[sidx] = start
-                out.ends[sidx] = idx
+                out.starts[sidx & 31] = start
+                out.ends[sidx & 31] = idx
                 out.count = sidx + 1
             }
             start = idx
@@ -279,8 +294,8 @@ pub fn wrap_line_cells(l: &Utf8Line256, max_cols: U32) -> WrapSpans32 ! {} {
     }
     if out.count < MAX_WRAP_SPANS {
         let sidx = out.count
-        out.starts[sidx] = start
-        out.ends[sidx] = l.len
+        out.starts[sidx & 31] = start
+        out.ends[sidx & 31] = l.len
         out.count = sidx + 1
     }
     out

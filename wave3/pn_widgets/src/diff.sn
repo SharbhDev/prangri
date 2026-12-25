@@ -20,6 +20,7 @@ pub const DIFF_REMOVED: U8 = 2
 
 pub const DIFF_HUNK: U8 = 3
 
+@no_trap
 pub fn diff_sigil(kind: U8) -> U8 ! {} {
     if kind == DIFF_ADDED {
         43
@@ -36,17 +37,19 @@ pub fn diff_sigil(kind: U8) -> U8 ! {} {
     }
 }
 
+@no_trap
 pub fn diff_new() -> UnifiedDiff64 ! {} {
     UnifiedDiff64 { kinds: [0; 64], sigils: [32; 64], count: 0, summary: DiffSummary { additions: 0, deletions: 0, hunks: 0, context_lines: 0 } }
 }
 
+@no_trap
 pub fn diff_push_line(d: &mut UnifiedDiff64, kind: U8) -> Bool ! {} {
     if d.count >= 64 {
         return false
     }
     let idx: U32 = d.count
-    d.kinds[idx] = kind
-    d.sigils[idx] = diff_sigil(kind)
+    d.kinds[idx & 63] = kind
+    d.sigils[idx & 63] = diff_sigil(kind)
     d.count = idx + 1
     if kind == DIFF_ADDED {
         d.summary.additions += 1
@@ -64,6 +67,7 @@ pub fn diff_push_line(d: &mut UnifiedDiff64, kind: U8) -> Bool ! {} {
     true
 }
 
+@no_trap
 pub fn diff_summary(d: &UnifiedDiff64) -> DiffSummary ! {} {
     d.summary
 }

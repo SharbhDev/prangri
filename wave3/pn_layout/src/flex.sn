@@ -15,6 +15,12 @@ pub struct SplitOut8 {
 
 pub const MAX_SPLIT_PANES: U32 = 8
 
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
 fn clamp_weight_permille(w: U32) -> U32 {
     if w < 50 {
         50
@@ -27,6 +33,7 @@ fn clamp_weight_permille(w: U32) -> U32 {
     }
 }
 
+@no_trap
 pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8], count: U32, gap_px: U32) -> SplitOut8 ! {} {
     let out = SplitOut8 { count: 0, x: [0; 8], y: [0; 8], width: [0; 8], height: [0; 8] }
     let n: U32 = if count > MAX_SPLIT_PANES {
@@ -53,7 +60,7 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
     }
     let sum_u64: U64 = 0
     for i in 0..n {
-        let cw: U64 = clamp_weight_permille(weights[i])
+        let cw: U64 = clamp_weight_permille(weights[i & 7])
         sum_u64 += cw
     }
     let cursor: I32 = if is_col {
@@ -69,8 +76,8 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
             rem
         } else {
             let ma_u64: U64 = main_avail
-            let cw_u64: U64 = clamp_weight_permille(weights[i])
-            let raw_u64: U64 = ma_u64 * cw_u64 / sum_u64
+            let cw_u64: U64 = clamp_weight_permille(weights[i & 7])
+            let raw_u64: U64 = div_or_zero_u64(ma_u64 * cw_u64, sum_u64)
             let raw_u32: U32 = raw_u64 & 4294967295
             if raw_u32 > rem {
                 rem
@@ -80,15 +87,15 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
         }
         used += span
         if is_col {
-            out.x[i] = container.x
-            out.y[i] = cursor
-            out.width[i] = container.width
-            out.height[i] = span
+            out.x[i & 7] = container.x
+            out.y[i & 7] = cursor
+            out.width[i & 7] = container.width
+            out.height[i & 7] = span
         } else {
-            out.x[i] = cursor
-            out.y[i] = container.y
-            out.width[i] = span
-            out.height[i] = container.height
+            out.x[i & 7] = cursor
+            out.y[i & 7] = container.y
+            out.width[i & 7] = span
+            out.height[i & 7] = container.height
         }
         let step_u32: U32 = span + gap_px
         let step_i32: I32 = step_u32 & 2147483647

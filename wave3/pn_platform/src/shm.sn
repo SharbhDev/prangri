@@ -49,24 +49,28 @@ const FNV1A_OFFSET_BASIS: U64 = 14695981039346656037
 
 const FNV1A_PRIME: U64 = 1099511628211
 
+@no_trap
 fn fnv1a_byte(hash: U64, byte: U8) -> U64 {
     let b: U64 = byte
     (hash ^ b) * FNV1A_PRIME
 }
 
+@no_trap
 pub fn shm_payload_new() -> ShmPayload64 ! {} {
     ShmPayload64 { len: 0, bytes: [0; 64] }
 }
 
+@no_trap
 pub fn shm_payload_push(p: &mut ShmPayload64, byte: U8) -> Bool ! {} {
     if p.len >= MAX_SHM_INLINE_BYTES {
         return false
     }
-    p.bytes[p.len] = byte
+    p.bytes[p.len & 63] = byte
     p.len = p.len + 1
     true
 }
 
+@no_trap
 pub fn shm_viewport_fnv1a64(cols: U16, rows: U16, payload: &ShmPayload64) -> U64 ! {} {
     let c0: U8 = cols & 255
     let c1: U8 = cols >> 8 & 255
@@ -84,21 +88,24 @@ pub fn shm_viewport_fnv1a64(cols: U16, rows: U16, payload: &ShmPayload64) -> U64
     }
     let i: U32 = 0
     while i < limit {
-        h = fnv1a_byte(h, payload.bytes[i])
+        h = fnv1a_byte(h, payload.bytes[i & 63])
         i = i + 1
     }
     h
 }
 
+@no_trap
 pub fn shm_reader_new() -> ShmReaderState ! {} {
     ShmReaderState { has_good: false, last_generation: 0, last_fnv1a64: 0, dropped_stale_frames: 0, attempt: 0 }
 }
 
+@no_trap
 pub fn shm_reader_begin(st: &mut ShmReaderState) -> U32 ! {} {
     st.attempt = 0
     0
 }
 
+@no_trap
 pub fn shm_reader_step(st: &mut ShmReaderState, expected_mapping_bytes: U32, gen_before: U64, gen_after: U64, hdr: ShmFrameHeader, payload: &ShmPayload64) -> U8 ! {} {
     if hdr.magic != PACKED_VIEWPORT_MAGIC {
         return SHM_ERR_MAGIC

@@ -28,6 +28,12 @@ pub const RISK_HIGH: U32 = 2
 
 pub const RISK_BLOCKED: U32 = 3
 
+@no_trap
+fn div_or_zero_u32(a: U32, b: U32) -> U32 requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
 pub fn safety_risk_tag_len(risk_tier: U32) -> U32 ! {} {
     if risk_tier == RISK_LOW {
         5
@@ -40,6 +46,7 @@ pub fn safety_risk_tag_len(risk_tier: U32) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn safety_card_new(risk_tier: U32, cvd_safe: Bool) -> SafetyCapsuleState ! {} {
     let bank: U8 = if cvd_safe {
         16
@@ -63,6 +70,7 @@ pub fn safety_card_new(risk_tier: U32, cvd_safe: Bool) -> SafetyCapsuleState ! {
     SafetyCapsuleState { risk_tier: risk_tier, cvd_safe: cvd_safe, minimized: false, esc_hint_visible: false, sealed: true, bg_lut_idx: base, fg_lut_idx: base + 1, border_lut_idx: base + 2 }
 }
 
+@no_trap
 pub fn safety_toggle_minimize(c: &mut SafetyCapsuleState) -> Bool ! {} {
     c.minimized = !c.minimized
     if c.minimized {
@@ -71,6 +79,7 @@ pub fn safety_toggle_minimize(c: &mut SafetyCapsuleState) -> Bool ! {} {
     c.minimized
 }
 
+@no_trap
 pub fn safety_handle_escape_blocked(c: &mut SafetyCapsuleState) -> Bool ! {} {
     if c.minimized {
         return false
@@ -79,6 +88,7 @@ pub fn safety_handle_escape_blocked(c: &mut SafetyCapsuleState) -> Bool ! {} {
     true
 }
 
+@no_trap
 pub fn tv_safe_inset(vx: I32, vy: I32, vw: U32, vh: U32) -> TvSafeRect ! {} {
     let inset_x: U32 = vw * TV_OVERSCAN_PERCENT / 100
     let inset_y: U32 = vh * TV_OVERSCAN_PERCENT / 100
@@ -99,6 +109,7 @@ pub fn tv_safe_inset(vx: I32, vy: I32, vw: U32, vh: U32) -> TvSafeRect ! {} {
     TvSafeRect { x: vx + ix, y: vy + iy, w: safe_w, h: safe_h }
 }
 
+@no_trap
 fn clamp_shift(v: I32) -> I32 {
     if v < -MAX_OLED_SHIFT_PX {
         -MAX_OLED_SHIFT_PX
@@ -111,6 +122,7 @@ fn clamp_shift(v: I32) -> I32 {
     }
 }
 
+@no_trap
 pub fn tv_tile_rect(safe: TvSafeRect, cols: U32, rows: U32, col: U32, row: U32, col_span: U32, row_span: U32, shift_dx: I32, shift_dy: I32) -> TvSafeRect ! {} {
     let dx = clamp_shift(shift_dx)
     let dy = clamp_shift(shift_dy)
@@ -124,8 +136,8 @@ pub fn tv_tile_rect(safe: TvSafeRect, cols: U32, rows: U32, col: U32, row: U32, 
     } else {
         1
     }
-    let cell_w: U32 = safe.w / c
-    let cell_h: U32 = safe.h / r
+    let cell_w: U32 = div_or_zero_u32(safe.w, c)
+    let cell_h: U32 = div_or_zero_u32(safe.h, r)
     let ox: I32 = col * cell_w & 2147483647
     let oy: I32 = row * cell_h & 2147483647
     TvSafeRect { x: safe.x + dx + ox, y: safe.y + dy + oy, w: col_span * cell_w, h: row_span * cell_h }

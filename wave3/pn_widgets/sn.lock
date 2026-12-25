@@ -6,35 +6,35 @@ manifest_sha256 = "e1f1d33fd5a2632ea825bfce947204d69bd6336d793020c33a68b08122888
 [[module]]
 name = "diff"
 path = "src/diff.sn"
-sha256 = "be36ebdc487920dc425eaaae4394ccb75459877ef9e329e3abcf0173accd903e"
+sha256 = "d983258d02325e0e223119be016997b967c515409b02a90ec0b061fc15e5c346"
 imports = []
 
 [[module]]
 name = "editor"
 path = "src/editor.sn"
-sha256 = "cfa774702296cb2769210cdc489d3ae05902c88acba6afc0281841f7dc2dba20"
+sha256 = "368892f77f738c0ebfd57f5f2368efc28891660a5a14e6c22347540501186bb5"
 imports = []
 
 [[module]]
 name = "palette"
 path = "src/palette.sn"
-sha256 = "c5be1ab2c4bdd7791196084538ab0c4fc58ec2bbe65b33fb0fcd1c225d0e4036"
+sha256 = "8e75c2dba548203a2ac243b9e29c4ce5193fe4e661cfee0487f3aa3816dcf757"
 imports = []
 
 [[module]]
 name = "pn_widgets"
 path = "src/lib.sn"
-sha256 = "8deb8ae5aad98480050201c2039706eb1e874020e7acdaf914fd23711a007b56"
+sha256 = "c131f48fd2446f038e94effb2d2737902636ab59a780f5ff69d6259643e749b4"
 imports = ["diff", "editor", "palette", "safety", "viewport"]
 
 [[module]]
 name = "safety"
 path = "src/safety.sn"
-sha256 = "b72ebd6455cc5dd872e15e1603cfa0f8e7ce6119d2ee9ae31ec1f110701dd85a"
+sha256 = "3dd0642532fb06e53347248b99e6759aaa156985cd340ef8caf739d9ef372a03"
 imports = []
 
 [[module]]
 name = "viewport"
 path = "src/viewport.sn"
-sha256 = "eda0d376f6c06bb7bda9447660cadbb4f4f0c9f80edadff7672863e7922c7ae4"
+sha256 = "e9512cd05cc8b9dee725fdadd258e676b8c9ee9979c6ac6c53895024c5a0a9ff"
 imports = []

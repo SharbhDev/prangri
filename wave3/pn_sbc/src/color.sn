@@ -25,6 +25,7 @@ pub const PAL_ERR_FULL: U8 = 1
 
 pub const PAL_ERR_MISSING: U8 = 2
 
+@no_trap
 pub fn sbc_pack_rgb565(r: U8, g: U8, b: U8) -> U16 ! {} {
     let r16: U16 = r
     let g16: U16 = g
@@ -35,6 +36,7 @@ pub fn sbc_pack_rgb565(r: U8, g: U8, b: U8) -> U16 ! {} {
     r5 << 11 | g6 << 5 | b5
 }
 
+@no_trap
 pub fn sbc_unpack_rgb565(pixel: U16) -> Rgb8Pod ! {} {
     let r5_u16: U16 = pixel >> 11 & 31
     let g6_u16: U16 = pixel >> 5 & 63
@@ -48,37 +50,42 @@ pub fn sbc_unpack_rgb565(pixel: U16) -> Rgb8Pod ! {} {
     Rgb8Pod { r: r, g: g, b: b, pad: 0 }
 }
 
+@no_trap
 pub fn c8_palette_new(bg_canvas_argb: U32) -> C8Palette256 ! {} {
     let p = C8Palette256 { len: 1, entries: [0; 256] }
     p.entries[0] = bg_canvas_argb
     p
 }
 
+@no_trap
 pub fn c8_palette_has(p: &C8Palette256, index: U8) -> Bool ! {} {
     let idx: U32 = index
     idx < p.len && idx < MAX_PALETTE_ENTRIES
 }
 
+@no_trap
 pub fn c8_palette_get(p: &C8Palette256, index: U8) -> U32 ! {} {
     let idx: U32 = index
     if idx < p.len && idx < MAX_PALETTE_ENTRIES {
-        p.entries[idx]
+        p.entries[idx & 255]
     } else {
         0
     }
 }
 
+@no_trap
 pub fn c8_palette_push(p: &mut C8Palette256, argb: U32) -> PaletteSlotOut ! {} {
     if p.len >= MAX_PALETTE_ENTRIES {
         return PaletteSlotOut { slot: 0, status: PAL_ERR_FULL }
     }
     let idx: U32 = p.len
     let slot: U8 = idx & 255
-    p.entries[idx] = argb
+    p.entries[idx & 255] = argb
     p.len = idx + 1
     PaletteSlotOut { slot: slot, status: PAL_OK }
 }
 
+@no_trap
 pub fn c8_palette_find_exact(p: &C8Palette256, argb: U32) -> PaletteSlotOut ! {} {
     let limit: U32 = if p.len > MAX_PALETTE_ENTRIES {
         MAX_PALETTE_ENTRIES
@@ -87,7 +94,7 @@ pub fn c8_palette_find_exact(p: &C8Palette256, argb: U32) -> PaletteSlotOut ! {}
     }
     let i: U32 = 0
     while i < limit {
-        if p.entries[i] == argb {
+        if p.entries[i & 255] == argb {
             let slot: U8 = i & 255
             return PaletteSlotOut { slot: slot, status: PAL_OK }
         }
@@ -96,6 +103,7 @@ pub fn c8_palette_find_exact(p: &C8Palette256, argb: U32) -> PaletteSlotOut ! {}
     PaletteSlotOut { slot: 0, status: PAL_ERR_MISSING }
 }
 
+@no_trap
 pub fn c8_palette_find_or_insert(p: &mut C8Palette256, argb: U32) -> PaletteSlotOut ! {} {
     let found = c8_palette_find_exact(p, argb)
     if found.status == PAL_OK {
@@ -104,6 +112,7 @@ pub fn c8_palette_find_or_insert(p: &mut C8Palette256, argb: U32) -> PaletteSlot
     c8_palette_push(p, argb)
 }
 
+@no_trap
 pub fn c8_palette_find_nearest(p: &C8Palette256, argb: U32) -> U8 ! {} {
     let limit: U32 = if p.len > MAX_PALETTE_ENTRIES {
         MAX_PALETTE_ENTRIES
@@ -120,7 +129,7 @@ pub fn c8_palette_find_nearest(p: &C8Palette256, argb: U32) -> U8 ! {} {
     let best_dist: U32 = 4294967295
     let i: U32 = 0
     while i < limit {
-        let entry = p.entries[i]
+        let entry = p.entries[i & 255]
         let er_u: U32 = entry >> 16 & 255
         let eg_u: U32 = entry >> 8 & 255
         let eb_u: U32 = entry & 255

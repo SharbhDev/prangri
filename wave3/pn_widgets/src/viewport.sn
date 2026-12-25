@@ -23,16 +23,23 @@ pub const SCROLLBAR_W_PX: U32 = 6
 
 pub const MIN_THUMB_H_PX: U32 = 16
 
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
 pub fn viewport_new(viewport_h_px: U32) -> VirtualViewport128 ! {} {
     VirtualViewport128 { line_count: 0, prefix: [0; 129], scroll_y_px: 0, viewport_h_px: viewport_h_px }
 }
 
+@no_trap
 pub fn viewport_push_line(v: &mut VirtualViewport128, height_px: U32) -> Bool ! {} {
     if v.line_count >= MAX_VIEWPORT_LINES {
         return false
     }
     let idx: U32 = v.line_count
-    let cur: U32 = v.prefix[idx]
+    let cur: U32 = v.prefix[idx % 129]
     let sum_u64: U64 = cur
     let h_u64: U64 = height_px
     let next_u64: U64 = sum_u64 + h_u64
@@ -41,15 +48,22 @@ pub fn viewport_push_line(v: &mut VirtualViewport128, height_px: U32) -> Bool ! 
     } else {
         next_u64 & 4294967295
     }
-    v.prefix[idx + 1] = next
+    v.prefix[(idx + 1) % 129] = next
     v.line_count = idx + 1
     true
 }
 
+@no_trap
 pub fn viewport_total_height(v: &VirtualViewport128) -> U32 ! {} {
-    v.prefix[v.line_count]
+    let n: U32 = if v.line_count > MAX_VIEWPORT_LINES {
+        MAX_VIEWPORT_LINES
+    } else {
+        v.line_count
+    }
+    v.prefix[n % 129]
 }
 
+@no_trap
 pub fn viewport_max_scroll(v: &VirtualViewport128) -> U32 ! {} {
     let total = viewport_total_height(v)
     if total > v.viewport_h_px {
@@ -59,6 +73,7 @@ pub fn viewport_max_scroll(v: &VirtualViewport128) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn viewport_scroll_by(v: &mut VirtualViewport128, delta_px: I32) -> U32 ! {} {
     let cur: I64 = v.scroll_y_px
     let d: I64 = delta_px
@@ -77,16 +92,22 @@ pub fn viewport_scroll_by(v: &mut VirtualViewport128, delta_px: I32) -> U32 ! {}
     v.scroll_y_px
 }
 
+@no_trap
 fn line_at_y(v: &VirtualViewport128, y_px: U32) -> U32 {
+    let n: U32 = if v.line_count > MAX_VIEWPORT_LINES {
+        MAX_VIEWPORT_LINES
+    } else {
+        v.line_count
+    }
     let total = viewport_total_height(v)
-    if v.line_count == 0 || y_px >= total {
-        return v.line_count
+    if n == 0 || y_px >= total {
+        return n
     }
     let lo: U32 = 0
-    let hi: U32 = v.line_count
+    let hi: U32 = n
     while lo < hi {
         let mid: U32 = lo + (hi - lo) / 2
-        if v.prefix[mid + 1] <= y_px {
+        if v.prefix[(mid + 1) % 129] <= y_px {
             lo = mid + 1
         } else {
             hi = mid
@@ -95,12 +116,18 @@ fn line_at_y(v: &VirtualViewport128, y_px: U32) -> U32 {
     lo
 }
 
+@no_trap
 pub fn viewport_ensure_line_visible(v: &mut VirtualViewport128, line_idx: U32) -> U32 ! {} {
-    if line_idx >= v.line_count {
+    let n: U32 = if v.line_count > MAX_VIEWPORT_LINES {
+        MAX_VIEWPORT_LINES
+    } else {
+        v.line_count
+    }
+    if line_idx >= n {
         return v.scroll_y_px
     }
-    let top: U32 = v.prefix[line_idx]
-    let next_top: U32 = v.prefix[line_idx + 1]
+    let top: U32 = v.prefix[line_idx % 129]
+    let next_top: U32 = v.prefix[(line_idx + 1) % 129]
     let max_s: U32 = viewport_max_scroll(v)
     if top < v.scroll_y_px {
         v.scroll_y_px = if top > max_s {
@@ -128,6 +155,7 @@ pub fn viewport_ensure_line_visible(v: &mut VirtualViewport128, line_idx: U32) -
     v.scroll_y_px
 }
 
+@no_trap
 pub fn viewport_visible_range(v: &VirtualViewport128) -> VisibleRange ! {} {
     let total = viewport_total_height(v)
     if v.line_count == 0 || v.viewport_h_px == 0 || v.scroll_y_px >= total {
@@ -151,6 +179,7 @@ pub fn viewport_visible_range(v: &VirtualViewport128) -> VisibleRange ! {} {
     VisibleRange { start_line: start, end_line: end }
 }
 
+@no_trap
 pub fn viewport_scrollbar_thumb(v: &VirtualViewport128, bx: I32, by: I32, bw: U32, bh: U32) -> ThumbRect ! {} {
     let total = viewport_total_height(v)
     if total <= v.viewport_h_px || bw < SCROLLBAR_W_PX || bh == 0 {
@@ -161,7 +190,7 @@ pub fn viewport_scrollbar_thumb(v: &VirtualViewport128, bx: I32, by: I32, bw: U3
     let bh64: U64 = bh
     let vh64: U64 = v.viewport_h_px
     let tot64: U64 = total
-    let raw_h: U64 = bh64 * vh64 / tot64
+    let raw_h: U64 = div_or_zero_u64(bh64 * vh64, tot64)
     let min_h: U64 = if bh < MIN_THUMB_H_PX {
         bh
     } else {
@@ -180,7 +209,7 @@ pub fn viewport_scrollbar_thumb(v: &VirtualViewport128, bx: I32, by: I32, bw: U3
     let track: U64 = bh64 - thumb_h64
     let off64: U64 = if max_s > 0 {
         let sy64: U64 = v.scroll_y_px
-        track * sy64 / max_s
+        div_or_zero_u64(track * sy64, max_s)
     } else {
         0
     }

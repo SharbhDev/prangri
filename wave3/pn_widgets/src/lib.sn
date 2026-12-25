@@ -64,6 +64,7 @@ pub use viewport::viewport_scrollbar_thumb
 pub use viewport::viewport_total_height
 pub use viewport::viewport_visible_range
 
+@no_trap
 pub fn widgets_viewport_verify() -> U32 ! {} {
     let v = viewport_new(60)
     for _i in 0..10 {
@@ -91,6 +92,7 @@ pub fn widgets_viewport_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn widgets_diff_verify() -> U32 ! {} {
     let d = diff_new()
     if !diff_push_line(&mut d, DIFF_HUNK) {
@@ -115,6 +117,7 @@ pub fn widgets_diff_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn widgets_palette_verify() -> U32 ! {} {
     let p = palette_new(4)
     let i0 = palette_push_empty_item(&mut p)
@@ -164,6 +167,7 @@ pub fn widgets_palette_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn widgets_safety_wallboard_verify() -> U32 ! {} {
     let c = safety_card_new(RISK_HIGH, true)
     if !c.sealed || c.bg_lut_idx != 24 || c.fg_lut_idx != 25 || c.border_lut_idx != 26 {
@@ -192,6 +196,7 @@ pub fn widgets_safety_wallboard_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn widgets_editor_verify() -> U32 ! {} {
     let e = editor_new(32, 16)
     if !editor_push_line(&mut e, 10, false) {

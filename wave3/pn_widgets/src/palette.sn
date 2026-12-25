@@ -21,6 +21,12 @@ pub const MAX_LABEL_BYTES: U32 = 16
 
 pub const NO_SELECTION: U32 = 4294967295
 
+@no_trap
+fn rem_or_zero_u32(a: U32, b: U32) -> U32 requires b > 0 else 0 {
+    a % b
+}
+
+@no_trap
 fn to_ascii_lower(b: U8) -> U8 {
     if b >= 65 && b <= 90 {
         b + 32
@@ -29,43 +35,49 @@ fn to_ascii_lower(b: U8) -> U8 {
     }
 }
 
+@no_trap
 fn is_word_sep(b: U8) -> Bool {
     b == 95 || b == 45 || b == 47 || b == 32
 }
 
+@no_trap
 pub fn palette_new(max_visible: U32) -> Palette32 ! {} {
     Palette32 { item_count: 0, labels: [0; 512], label_lens: [0; 32], match_count: 0, match_idx: [0; 32], match_score: [0; 32], selected: 0, max_visible: max_visible }
 }
 
+@no_trap
 pub fn palette_push_empty_item(p: &mut Palette32) -> U32 ! {} {
-    if p.item_count >= MAX_PALETTE_ITEMS {
+    if p.item_count >= MAX_PALETTE_ITEMS || p.match_count >= MAX_PALETTE_ITEMS {
         return NO_SELECTION
     }
     let idx: U32 = p.item_count
-    p.label_lens[idx] = 0
+    p.label_lens[idx & 31] = 0
     p.item_count = idx + 1
-    p.match_idx[p.match_count] = idx
-    p.match_score[p.match_count] = 0
-    p.match_count += 1
+    let mc: U32 = p.match_count
+    p.match_idx[mc & 31] = idx
+    p.match_score[mc & 31] = 0
+    p.match_count = mc + 1
     idx
 }
 
+@no_trap
 pub fn palette_append_label_byte(p: &mut Palette32, item_idx: U32, b: U8) -> Bool ! {} {
-    if item_idx >= p.item_count {
+    if item_idx >= p.item_count || item_idx >= MAX_PALETTE_ITEMS {
         return false
     }
-    let len: U32 = p.label_lens[item_idx]
+    let len: U32 = p.label_lens[item_idx & 31]
     if len >= MAX_LABEL_BYTES {
         return false
     }
     let slot: U32 = item_idx * MAX_LABEL_BYTES + len
-    p.labels[slot] = b
-    p.label_lens[item_idx] = len + 1 & 255
+    p.labels[slot & 511] = b
+    p.label_lens[item_idx & 31] = len + 1 & 255
     true
 }
 
+@no_trap
 pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U32) -> PaletteMatch ! {} {
-    if item_idx >= p.item_count {
+    if item_idx >= p.item_count || item_idx >= MAX_PALETTE_ITEMS {
         return PaletteMatch { item_idx: item_idx, score: 0, matched: false }
     }
     let eff_qlen: U32 = if qlen > MAX_LABEL_BYTES {
@@ -76,7 +88,12 @@ pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U
     if eff_qlen == 0 {
         return PaletteMatch { item_idx: item_idx, score: 0, matched: true }
     }
-    let clen: U32 = p.label_lens[item_idx]
+    let raw_clen: U32 = p.label_lens[item_idx & 31]
+    let clen: U32 = if raw_clen > MAX_LABEL_BYTES {
+        MAX_LABEL_BYTES
+    } else {
+        raw_clen
+    }
     let base: U32 = item_idx * MAX_LABEL_BYTES
     let qi: U32 = 0
     let score: I32 = 0
@@ -84,14 +101,14 @@ pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U
     let last_ci: U32 = 0
     for ci in 0..clen {
         if qi < eff_qlen {
-            let cb = to_ascii_lower(p.labels[base + ci])
-            let qb = to_ascii_lower(query[qi])
+            let cb = to_ascii_lower(p.labels[base + ci & 511])
+            let qb = to_ascii_lower(query[qi & 15])
             if cb == qb {
                 score += 10
                 if ci == 0 {
                     score += 15
                 } else {
-                    if is_word_sep(p.labels[base + ci - 1]) {
+                    if is_word_sep(p.labels[base + ci - 1 & 511]) {
                         score += 12
                     }
                 }
@@ -115,25 +132,31 @@ pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U
     PaletteMatch { item_idx: item_idx, score: score, matched: qi == eff_qlen }
 }
 
+@no_trap
 pub fn palette_filter(p: &mut Palette32, query: [U8; 16], qlen: U32) -> U32 ! {} {
+    let n: U32 = if p.item_count > MAX_PALETTE_ITEMS {
+        MAX_PALETTE_ITEMS
+    } else {
+        p.item_count
+    }
     let out_count: U32 = 0
-    for idx in 0..p.item_count {
+    for idx in 0..n {
         let m = palette_score_item(p, idx, query, qlen)
-        if m.matched {
-            p.match_idx[out_count] = idx
-            p.match_score[out_count] = m.score
+        if m.matched && out_count < MAX_PALETTE_ITEMS {
+            p.match_idx[out_count & 31] = idx
+            p.match_score[out_count & 31] = m.score
             let k: U32 = out_count
             while k > 0 {
                 let prev: U32 = k - 1
-                let ps: I32 = p.match_score[prev]
-                let cs: I32 = p.match_score[k]
-                let pi: U32 = p.match_idx[prev]
-                let ci: U32 = p.match_idx[k]
+                let ps: I32 = p.match_score[prev & 31]
+                let cs: I32 = p.match_score[k & 31]
+                let pi: U32 = p.match_idx[prev & 31]
+                let ci: U32 = p.match_idx[k & 31]
                 if cs > ps || cs == ps && ci < pi {
-                    p.match_score[prev] = cs
-                    p.match_score[k] = ps
-                    p.match_idx[prev] = ci
-                    p.match_idx[k] = pi
+                    p.match_score[prev & 31] = cs
+                    p.match_score[k & 31] = ps
+                    p.match_idx[prev & 31] = ci
+                    p.match_idx[k & 31] = pi
                     k = prev
                 } else {
                     k = 0
@@ -147,13 +170,15 @@ pub fn palette_filter(p: &mut Palette32, query: [U8; 16], qlen: U32) -> U32 ! {}
     out_count
 }
 
+@no_trap
 pub fn palette_move_down(p: &mut Palette32) -> U32 ! {} {
     if p.match_count > 0 {
-        p.selected = (p.selected + 1) % p.match_count
+        p.selected = rem_or_zero_u32(p.selected + 1, p.match_count)
     }
     p.selected
 }
 
+@no_trap
 pub fn palette_move_up(p: &mut Palette32) -> U32 ! {} {
     if p.match_count > 0 {
         if p.selected == 0 {
@@ -165,10 +190,11 @@ pub fn palette_move_up(p: &mut Palette32) -> U32 ! {} {
     p.selected
 }
 
+@no_trap
 pub fn palette_selected_item(p: &Palette32) -> U32 ! {} {
     if p.match_count == 0 || p.selected >= p.match_count {
         NO_SELECTION
     } else {
-        p.match_idx[p.selected]
+        p.match_idx[p.selected & 31]
     }
 }

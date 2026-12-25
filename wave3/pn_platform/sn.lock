@@ -6,29 +6,29 @@ manifest_sha256 = "2e6a83db060eeac10be6b7c6d74aae121b5ea38cf97f30a63a6ed26cd1cca
 [[module]]
 name = "clipboard"
 path = "src/clipboard.sn"
-sha256 = "326f8198ac096e3fd1eaa8266e0dd52c3d3c3061c68665500572ea733f0ac8cf"
+sha256 = "8df834221766268cc130a9ea31424382d5f694815fbcaec80b3ce5f09c254981"
 imports = []
 
 [[module]]
 name = "keymap"
 path = "src/keymap.sn"
-sha256 = "bc7ca2af9d2d7db5965fab9c8c206ae6ffc6620cfbc1cd4f033aa0f3102c69fe"
+sha256 = "511ed61d30887fac019568d53fc5397422dddc658cbd9e907804660f7d979d5d"
 imports = []
 
 [[module]]
 name = "pn_platform"
 path = "src/lib.sn"
-sha256 = "995a35973b4967996ca16997552caa03361cd3cebceeef2ac09fc42af8baff52"
+sha256 = "f157aad141ed2ae88ea083ce54056dd73e59f7a51dec159f07bc6c74dd3ae2c0"
 imports = ["clipboard", "keymap", "recovery", "shm"]
 
 [[module]]
 name = "recovery"
 path = "src/recovery.sn"
-sha256 = "803f7a2833ff129b23136ff81249c055a2f8bec55394bc6fbe6c1843bd8238be"
+sha256 = "c05462787497a99d6f79f1ffaf629f17dc37853133206d500c4061a6b6a3b188"
 imports = []
 
 [[module]]
 name = "shm"
 path = "src/shm.sn"
-sha256 = "43dc7eb007222c239256b31c46419a867c90a49ffc0e153d7a38dc663fb7090d"
+sha256 = "4b9a706f69a542ff127d5b95a56fcf1d37bcaa1e5a8bdfb071cc448895aa52a8"
 imports = []

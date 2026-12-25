@@ -82,6 +82,7 @@ pub use shm::shm_reader_new
 pub use shm::shm_reader_step
 pub use shm::shm_viewport_fnv1a64
 
+@no_trap
 pub fn platform_recovery_verify() -> U32 ! {} {
     let r = recovery_new(BACKEND_VULKAN)
     let caps = HostCapsPod { has_display: true, has_tty: true, software_fallback_ok: true, is_windows: false }
@@ -100,6 +101,7 @@ pub fn platform_recovery_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn platform_shm_verify() -> U32 ! {} {
     let p = shm_payload_new()
     let _p0 = shm_payload_push(&mut p, 72)
@@ -127,6 +129,7 @@ pub fn platform_shm_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn platform_clipboard_verify() -> U32 ! {} {
     let raw = clip_buf_new()
     let _c0 = clip_buf_push(&mut raw, 65)
@@ -157,6 +160,7 @@ pub fn platform_clipboard_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn platform_keymap_verify() -> U32 ! {} {
     let km = keymap_with_defaults()
     let ctrl_p = KeyChordPod { key_code: KEY_CHAR_BASE + 112, ctrl: true, alt: false, shift: false, meta: false }

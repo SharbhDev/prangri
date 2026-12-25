@@ -39,6 +39,7 @@ pub const MAX_BLITTER_PIXELS: U32 = 2073600
 
 pub const SWAP_SLOT_NONE: U8 = 255
 
+@no_trap
 pub fn g14_evaluate_budget(sample: G14SamplePod) -> G14VerdictPod ! {} {
     let w64: U64 = sample.width
     let h64: U64 = sample.height
@@ -54,10 +55,12 @@ pub fn g14_evaluate_budget(sample: G14SamplePod) -> G14VerdictPod ! {} {
     G14VerdictPod { within_probe_rss_target: within_probe_rss_target, within_dormant_cpu_target: within_dormant_cpu_target, within_1080p_cap: within_1080p_cap, stop_loss_triggered: !rss_ok || !cpu_ok, passed: passed }
 }
 
+@no_trap
 pub fn swap_state_new() -> SbcSwapState ! {} {
     SbcSwapState { frames_presented: 0, busy_write_rejects: 0, front_slot: 0, slot0_busy: true, slot1_busy: false }
 }
 
+@no_trap
 pub fn swap_can_write(st: &SbcSwapState, slot: U8) -> Bool ! {} {
     if slot == 0 {
         return !st.slot0_busy
@@ -68,6 +71,7 @@ pub fn swap_can_write(st: &SbcSwapState, slot: U8) -> Bool ! {} {
     false
 }
 
+@no_trap
 pub fn swap_acquire_back(st: &SbcSwapState) -> U8 ! {} {
     if st.front_slot == 0 {
         if !st.slot1_busy {
@@ -84,6 +88,7 @@ pub fn swap_acquire_back(st: &SbcSwapState) -> U8 ! {} {
     }
 }
 
+@no_trap
 pub fn swap_present(st: &mut SbcSwapState, slot: U8) -> Bool ! {} {
     if swap_can_write(st, slot) {
         st.front_slot = slot
@@ -99,6 +104,7 @@ pub fn swap_present(st: &mut SbcSwapState, slot: U8) -> Bool ! {} {
     false
 }
 
+@no_trap
 pub fn swap_release(st: &mut SbcSwapState, slot: U8) -> Bool ! {} {
     if slot == 0 {
         st.slot0_busy = false

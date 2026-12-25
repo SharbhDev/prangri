@@ -25,6 +25,12 @@ pub const MAX_EDITOR_LINES: U32 = 128
 
 pub const DEFAULT_LINE_HEIGHT_PX: U32 = 16
 
+@no_trap
+fn div_or_zero_u32(a: U32, b: U32) -> U32 requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
 pub fn editor_new(viewport_h_px: U32, line_height_px: U32) -> CodeEditor128 ! {} {
     let lh: U32 = if line_height_px == 0 {
         DEFAULT_LINE_HEIGHT_PX
@@ -34,13 +40,14 @@ pub fn editor_new(viewport_h_px: U32, line_height_px: U32) -> CodeEditor128 ! {}
     CodeEditor128 { line_count: 0, line_height_px: lh, viewport_h_px: viewport_h_px, scroll_y_px: 0, caret_line: 0, caret_col: 0, has_selection: false, sel_line: 0, sel_col: 0, ime_preedit_active: false, buffer_rev: 0, line_lens: [0; 128], is_complex: [0; 128] }
 }
 
+@no_trap
 pub fn editor_push_line(e: &mut CodeEditor128, byte_len: U32, complex: Bool) -> Bool ! {} {
     if e.line_count >= MAX_EDITOR_LINES {
         return false
     }
     let idx: U32 = e.line_count
-    e.line_lens[idx] = byte_len
-    e.is_complex[idx] = if complex {
+    e.line_lens[idx & 127] = byte_len
+    e.is_complex[idx & 127] = if complex {
         1
     } else {
         0
@@ -49,10 +56,12 @@ pub fn editor_push_line(e: &mut CodeEditor128, byte_len: U32, complex: Bool) -> 
     true
 }
 
+@no_trap
 pub fn editor_total_height(e: &CodeEditor128) -> U32 ! {} {
     e.line_count * e.line_height_px
 }
 
+@no_trap
 pub fn editor_max_scroll(e: &CodeEditor128) -> U32 ! {} {
     let total = editor_total_height(e)
     if total > e.viewport_h_px {
@@ -62,6 +71,7 @@ pub fn editor_max_scroll(e: &CodeEditor128) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn editor_scroll_by(e: &mut CodeEditor128, delta_px: I32) -> U32 ! {} {
     let cur: I64 = e.scroll_y_px
     let d: I64 = delta_px
@@ -80,11 +90,12 @@ pub fn editor_scroll_by(e: &mut CodeEditor128, delta_px: I32) -> U32 ! {} {
     e.scroll_y_px
 }
 
+@no_trap
 pub fn editor_set_caret(e: &mut CodeEditor128, line: U32, col: U32) -> Bool ! {} {
     if line >= e.line_count {
         return false
     }
-    if col > e.line_lens[line] {
+    if col > e.line_lens[line & 127] {
         return false
     }
     e.caret_line = line
@@ -116,6 +127,7 @@ pub fn editor_set_caret(e: &mut CodeEditor128, line: U32, col: U32) -> Bool ! {}
     true
 }
 
+@no_trap
 pub fn editor_set_selection(e: &mut CodeEditor128, has_sel: Bool, line: U32, col: U32) -> Bool ! {} {
     if !has_sel {
         e.has_selection = false
@@ -123,7 +135,7 @@ pub fn editor_set_selection(e: &mut CodeEditor128, has_sel: Bool, line: U32, col
         e.sel_col = 0
         return true
     }
-    if line >= e.line_count || col > e.line_lens[line] {
+    if line >= e.line_count || col > e.line_lens[line & 127] {
         return false
     }
     e.has_selection = true
@@ -132,11 +144,13 @@ pub fn editor_set_selection(e: &mut CodeEditor128, has_sel: Bool, line: U32, col
     true
 }
 
+@no_trap
 pub fn editor_set_ime_preedit(e: &mut CodeEditor128, active: Bool) -> Bool ! {} {
     e.ime_preedit_active = active
     e.ime_preedit_active
 }
 
+@no_trap
 pub fn editor_record_edit(e: &mut CodeEditor128) -> U64 ! {} {
     if !e.ime_preedit_active {
         e.buffer_rev += 1
@@ -144,19 +158,25 @@ pub fn editor_record_edit(e: &mut CodeEditor128) -> U64 ! {} {
     e.buffer_rev
 }
 
+@no_trap
 pub fn editor_paint_stats(e: &CodeEditor128) -> EditorPaintStats ! {} {
-    if e.line_count == 0 || e.viewport_h_px == 0 {
+    let n: U32 = if e.line_count > MAX_EDITOR_LINES {
+        MAX_EDITOR_LINES
+    } else {
+        e.line_count
+    }
+    if n == 0 || e.viewport_h_px == 0 {
         return EditorPaintStats { visible_lines: 0, glyph_slab_lines: 0, shaped_run_lines: 0, ime_underline_emitted: false }
     }
     let total = editor_total_height(e)
     if e.scroll_y_px >= total {
         return EditorPaintStats { visible_lines: 0, glyph_slab_lines: 0, shaped_run_lines: 0, ime_underline_emitted: false }
     }
-    let start: U32 = e.scroll_y_px / e.line_height_px
+    let start: U32 = div_or_zero_u32(e.scroll_y_px, e.line_height_px)
     let end_num: U32 = e.scroll_y_px + e.viewport_h_px + e.line_height_px - 1
-    let end_raw: U32 = end_num / e.line_height_px
-    let end: U32 = if end_raw > e.line_count {
-        e.line_count
+    let end_raw: U32 = div_or_zero_u32(end_num, e.line_height_px)
+    let end: U32 = if end_raw > n {
+        n
     } else {
         end_raw
     }
@@ -166,7 +186,7 @@ pub fn editor_paint_stats(e: &CodeEditor128) -> EditorPaintStats ! {} {
     let idx: U32 = start
     while idx < end {
         vis += 1
-        if e.is_complex[idx] != 0 {
+        if e.is_complex[idx & 127] != 0 {
             shaped += 1
         } else {
             slab += 1

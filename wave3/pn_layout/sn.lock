@@ -6,23 +6,23 @@ manifest_sha256 = "4ce785bdaca14787a927b143a482646b98b01379bc8efec17fcb19f68c822
 [[module]]
 name = "flex"
 path = "src/flex.sn"
-sha256 = "4b2189df600c4035cc92c8809eb3df1bdfa06a25c265564263b26ae41064af52"
+sha256 = "61ee60ef1da7f4c61b829c6eaa6bb21067d4917a62216633350fc1da755984c6"
 imports = []
 
 [[module]]
 name = "heights"
 path = "src/heights.sn"
-sha256 = "7885713bc6ea5402b474e9d51f707f5346e30a253b02dc3f655c598517e70a97"
+sha256 = "84d1ed68d072aade13ab009ce1f8003d240e2d909aafc492fcb251362ea59c57"
 imports = []
 
 [[module]]
 name = "pn_layout"
 path = "src/lib.sn"
-sha256 = "06c7b1ca99197cc902005bc931a8fdfcaf571f3c71e0cc7da3baa707b6a18b01"
+sha256 = "1d4a084c1f5b42176edf35df857a74c465a77d490d796fe2845159c1d5b07e86"
 imports = ["flex", "heights", "text"]
 
 [[module]]
 name = "text"
 path = "src/text.sn"
-sha256 = "7af1f8e5dbc809d2fa5355cda5ed77f6760e2bfa099b22fde153c3268c67d5d5"
+sha256 = "2e8382acb096e545080cb3451f6090987570125e6a742b904e1a28b14b78eee4"
 imports = []

@@ -6,29 +6,29 @@ manifest_sha256 = "b83eb8ae9ef1025d76215667a4be010021053f4cb92528ff802aae56b4488
 [[module]]
 name = "color"
 path = "src/color.sn"
-sha256 = "a162ea5fa0008b957c2a97e8bf7a74ea30087c803df1816a400cfe2cd2cf730e"
+sha256 = "fd7473bebbc5f272693031c28d8b731ab3dfcfea8efdfedaab760fcb95619819"
 imports = []
 
 [[module]]
 name = "display"
 path = "src/display.sn"
-sha256 = "777d8f8419b794964fb65d82f249f0087ec249227e90c0a3ae456ba725350451"
+sha256 = "f0745634743f5ce3e4e3a6cae1d3a289800d5bcfd1a6c74ef926ee233004cfe9"
 imports = []
 
 [[module]]
 name = "grid"
 path = "src/grid.sn"
-sha256 = "b54a6fa4e4e46db5343c7968529e19bad267acd161e229e9ca7497a963d895f6"
+sha256 = "309359b4433ee6fa11b2fe9ff982ed5c92c2e95839d344f990051e930ced3fea"
 imports = []
 
 [[module]]
 name = "input"
 path = "src/input.sn"
-sha256 = "a7a586f205b19618929cc3e3baaa27ee482618142cddb8b25414c1df6b3ef3e2"
+sha256 = "6eca2d55a2a43e5631f3c11b5d3b4d44025868b8ffe6f48bbd395de17128f417"
 imports = []
 
 [[module]]
 name = "pn_sbc"
 path = "src/lib.sn"
-sha256 = "43cf431c097120e74efb1a430050fdc456fb1f9353844b68ba034a359289bb9c"
+sha256 = "f0e870f2de255e976d5fb48394558ad3c06c31068a32cb6b2f5b123d9975c4d0"
 imports = ["color", "display", "grid", "input"]

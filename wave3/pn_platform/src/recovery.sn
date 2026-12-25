@@ -48,10 +48,12 @@ pub const OUTCOME_EXIT_NONZERO: U8 = 3
 
 pub const OUTCOME_CRASH_DIALOG: U8 = 4
 
+@no_trap
 pub fn recovery_new(initial_backend: U8) -> GpuRecovery16 ! {} {
     GpuRecovery16 { active_backend: initial_backend, wal_flushes: 0, reset_count: 0, timestamps: [0; 16] }
 }
 
+@no_trap
 pub fn recovery_on_device_lost(r: &mut GpuRecovery16, now_ms: U64, caps: HostCapsPod) -> RecoveryStepOut ! {} {
     r.wal_flushes = r.wal_flushes + 1
     let cutoff: U64 = if now_ms >= GPU_RESET_WINDOW_MS {
@@ -59,12 +61,17 @@ pub fn recovery_on_device_lost(r: &mut GpuRecovery16, now_ms: U64, caps: HostCap
     } else {
         0
     }
+    let n: U32 = if r.reset_count > MAX_RESET_TIMESTAMPS {
+        MAX_RESET_TIMESTAMPS
+    } else {
+        r.reset_count
+    }
     let write_idx: U32 = 0
     let read_idx: U32 = 0
-    while read_idx < r.reset_count {
-        let ts = r.timestamps[read_idx]
+    while read_idx < n {
+        let ts = r.timestamps[read_idx & 15]
         if ts >= cutoff {
-            r.timestamps[write_idx] = ts
+            r.timestamps[write_idx & 15] = ts
             write_idx = write_idx + 1
         }
         read_idx = read_idx + 1
@@ -72,13 +79,13 @@ pub fn recovery_on_device_lost(r: &mut GpuRecovery16, now_ms: U64, caps: HostCap
     if write_idx >= MAX_RESET_TIMESTAMPS {
         let shift: U32 = 0
         while shift + 1 < MAX_RESET_TIMESTAMPS {
-            r.timestamps[shift] = r.timestamps[shift + 1]
+            r.timestamps[shift & 15] = r.timestamps[shift + 1 & 15]
             shift = shift + 1
         }
-        r.timestamps[MAX_RESET_TIMESTAMPS - 1] = now_ms
+        r.timestamps[15] = now_ms
         r.reset_count = MAX_RESET_TIMESTAMPS
     } else {
-        r.timestamps[write_idx] = now_ms
+        r.timestamps[write_idx & 15] = now_ms
         r.reset_count = write_idx + 1
     }
     let outcome: U8 = OUTCOME_CONTINUE_HW

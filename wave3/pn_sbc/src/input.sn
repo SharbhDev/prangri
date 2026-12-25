@@ -55,34 +55,44 @@ pub const KEY_PAGEDOWN: U8 = 14
 
 pub const KEY_CTRL: U8 = 15
 
+@no_trap
+fn rem_or_zero_u32(a: U32, b: U32) -> U32 requires b > 0 else 0 {
+    a % b
+}
+
+@no_trap
 pub fn focus_ring_new() -> FocusRing8 ! {} {
     FocusRing8 { len: 0, index: 0, panes: [0; 8] }
 }
 
+@no_trap
 pub fn focus_ring_push(r: &mut FocusRing8, pane_id: U32) -> Bool ! {} {
     if r.len >= MAX_FOCUS_PANES {
         return false
     }
-    r.panes[r.len] = pane_id
+    r.panes[r.len & 7] = pane_id
     r.len = r.len + 1
     true
 }
 
+@no_trap
 pub fn focus_ring_active(r: &FocusRing8) -> U32 ! {} {
     if r.len == 0 || r.index >= r.len || r.index >= MAX_FOCUS_PANES {
         return FOCUS_PANE_NONE
     }
-    r.panes[r.index]
+    r.panes[r.index & 7]
 }
 
+@no_trap
 pub fn focus_ring_next(r: &mut FocusRing8) -> U32 ! {} {
     if r.len == 0 {
         return FOCUS_PANE_NONE
     }
-    r.index = (r.index + 1) % r.len
+    r.index = rem_or_zero_u32(r.index + 1, r.len)
     focus_ring_active(r)
 }
 
+@no_trap
 pub fn focus_ring_prev(r: &mut FocusRing8) -> U32 ! {} {
     if r.len == 0 {
         return FOCUS_PANE_NONE
@@ -95,6 +105,7 @@ pub fn focus_ring_prev(r: &mut FocusRing8) -> U32 ! {} {
     focus_ring_active(r)
 }
 
+@no_trap
 pub fn focus_ring_focus(r: &mut FocusRing8, pane_id: U32) -> Bool ! {} {
     let limit: U32 = if r.len > MAX_FOCUS_PANES {
         MAX_FOCUS_PANES
@@ -103,7 +114,7 @@ pub fn focus_ring_focus(r: &mut FocusRing8, pane_id: U32) -> Bool ! {} {
     }
     let i: U32 = 0
     while i < limit {
-        if r.panes[i] == pane_id {
+        if r.panes[i & 7] == pane_id {
             r.index = i
             return true
         }
@@ -112,10 +123,16 @@ pub fn focus_ring_focus(r: &mut FocusRing8, pane_id: U32) -> Bool ! {} {
     false
 }
 
+@no_trap
 fn find_pane_pos(r: &FocusRing8, limit: U32, pane_id: U32) -> U32 {
+    let lim: U32 = if limit > MAX_FOCUS_PANES {
+        MAX_FOCUS_PANES
+    } else {
+        limit
+    }
     let i: U32 = 0
-    while i < limit {
-        if r.panes[i] == pane_id {
+    while i < lim {
+        if r.panes[i & 7] == pane_id {
             return i
         }
         i = i + 1
@@ -123,6 +140,7 @@ fn find_pane_pos(r: &FocusRing8, limit: U32, pane_id: U32) -> U32 {
     FOCUS_PANE_NONE
 }
 
+@no_trap
 pub fn focus_ring_verify_scc(r: &FocusRing8) -> Bool ! {} {
     let n: U32 = if r.len > MAX_FOCUS_PANES {
         MAX_FOCUS_PANES
@@ -134,7 +152,7 @@ pub fn focus_ring_verify_scc(r: &FocusRing8) -> Bool ! {} {
     }
     let s: U32 = 0
     while s < n {
-        let start_id = r.panes[s]
+        let start_id = r.panes[s & 7]
         let start_pos = find_pane_pos(r, n, start_id)
         if start_pos == FOCUS_PANE_NONE {
             return false
@@ -143,16 +161,16 @@ pub fn focus_ring_verify_scc(r: &FocusRing8) -> Bool ! {} {
         let cur: U32 = start_pos
         let step: U32 = 0
         while step < n {
-            cur = (cur + 1) % n
-            let pos = find_pane_pos(r, n, r.panes[cur])
+            cur = rem_or_zero_u32(cur + 1, n)
+            let pos = find_pane_pos(r, n, r.panes[cur & 7])
             if pos < n {
-                fwd[pos] = 1
+                fwd[pos & 7] = 1
             }
             step = step + 1
         }
         let k: U32 = 0
         while k < n {
-            if fwd[k] == 0 {
+            if fwd[k & 7] == 0 {
                 return false
             }
             k = k + 1
@@ -166,15 +184,15 @@ pub fn focus_ring_verify_scc(r: &FocusRing8) -> Bool ! {} {
             } else {
                 cur = cur - 1
             }
-            let pos2 = find_pane_pos(r, n, r.panes[cur])
+            let pos2 = find_pane_pos(r, n, r.panes[cur & 7])
             if pos2 < n {
-                rev[pos2] = 1
+                rev[pos2 & 7] = 1
             }
             step = step + 1
         }
         k = 0
         while k < n {
-            if rev[k] == 0 {
+            if rev[k & 7] == 0 {
                 return false
             }
             k = k + 1
@@ -184,32 +202,37 @@ pub fn focus_ring_verify_scc(r: &FocusRing8) -> Bool ! {} {
     true
 }
 
+@no_trap
 pub fn ansi_buf_new() -> AnsiBuf64 ! {} {
     AnsiBuf64 { len: 0, bytes: [0; 64] }
 }
 
+@no_trap
 pub fn ansi_buf_push(b: &mut AnsiBuf64, byte: U8) -> Bool ! {} {
     if b.len >= MAX_ANSI_BYTES {
         return false
     }
-    b.bytes[b.len] = byte
+    b.bytes[b.len & 63] = byte
     b.len = b.len + 1
     true
 }
 
+@no_trap
 fn push_key(out: &mut AnsiKeyList32, kind: U8, code: U32) -> U32 {
     if out.len < MAX_KEY_EVENTS {
-        out.kinds[out.len] = kind
-        out.codes[out.len] = code
+        out.kinds[out.len & 31] = kind
+        out.codes[out.len & 31] = code
         out.len = out.len + 1
     }
     out.len
 }
 
+@no_trap
 fn is_cont(b: U8) -> Bool {
     b >= 128 && b <= 191
 }
 
+@no_trap
 pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
     let out = AnsiKeyList32 { len: 0, codes: [0; 32], kinds: [0; 32] }
     let limit: U32 = if buf.len > MAX_ANSI_BYTES {
@@ -219,27 +242,27 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
     }
     let i: U32 = 0
     while i < limit {
-        let b = buf.bytes[i]
+        let b = buf.bytes[i & 63]
         if b == 27 {
             if i + 1 >= limit {
                 let _ = push_key(&mut out, KEY_ESCAPE, 0)
                 break
             }
-            let next_b = buf.bytes[i + 1]
+            let next_b = buf.bytes[i + 1 & 63]
             if next_b == 91 {
                 let start: U32 = i + 2
                 if start >= limit {
                     break
                 }
                 let end: U32 = start
-                while end < limit && (buf.bytes[end] < 64 || buf.bytes[end] > 126) {
+                while end < limit && (buf.bytes[end & 63] < 64 || buf.bytes[end & 63] > 126) {
                     end = end + 1
                 }
                 if end >= limit {
                     break
                 }
                 let param_len: U32 = end - start
-                let fin = buf.bytes[end]
+                let fin = buf.bytes[end & 63]
                 if param_len == 0 {
                     if fin == 65 {
                         let _ = push_key(&mut out, KEY_UP, 0)
@@ -270,7 +293,7 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
                     }
                 } else {
                     if param_len == 1 && fin == 126 {
-                        let p0 = buf.bytes[start]
+                        let p0 = buf.bytes[start & 63]
                         if p0 == 53 {
                             let _ = push_key(&mut out, KEY_PAGEUP, 0)
                         } else {
@@ -296,7 +319,7 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
             }
         } else {
             if b == 13 || b == 10 {
-                if b == 13 && i + 1 < limit && buf.bytes[i + 1] == 10 {
+                if b == 13 && i + 1 < limit && buf.bytes[i + 1 & 63] == 10 {
                     i = i + 2
                 } else {
                     i = i + 1
@@ -326,17 +349,17 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
                                     }
                                     i = i + 1
                                 } else {
-                                    if b >= 194 && b <= 223 && i + 1 < limit && is_cont(buf.bytes[i + 1]) {
+                                    if b >= 194 && b <= 223 && i + 1 < limit && is_cont(buf.bytes[i + 1 & 63]) {
                                         let b0_2: U32 = b & 31
-                                        let b1_2: U32 = buf.bytes[i + 1] & 63
+                                        let b1_2: U32 = buf.bytes[i + 1 & 63] & 63
                                         let cp2: U32 = b0_2 << 6 | b1_2
                                         if cp2 < 127 || cp2 > 159 {
                                             let _ = push_key(&mut out, KEY_CHAR, cp2)
                                         }
                                         i = i + 2
                                     } else {
-                                        if b >= 224 && b <= 239 && i + 2 < limit && is_cont(buf.bytes[i + 1]) && is_cont(buf.bytes[i + 2]) {
-                                            let r1_3 = buf.bytes[i + 1]
+                                        if b >= 224 && b <= 239 && i + 2 < limit && is_cont(buf.bytes[i + 1 & 63]) && is_cont(buf.bytes[i + 2 & 63]) {
+                                            let r1_3 = buf.bytes[i + 1 & 63]
                                             let ok3 = true
                                             if b == 224 && r1_3 < 160 {
                                                 ok3 = false
@@ -347,7 +370,7 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
                                             if ok3 {
                                                 let b0_3: U32 = b & 15
                                                 let b1_3: U32 = r1_3 & 63
-                                                let b2_3: U32 = buf.bytes[i + 2] & 63
+                                                let b2_3: U32 = buf.bytes[i + 2 & 63] & 63
                                                 let cp3: U32 = b0_3 << 12 | b1_3 << 6 | b2_3
                                                 let _ = push_key(&mut out, KEY_CHAR, cp3)
                                                 i = i + 3
@@ -355,8 +378,8 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
                                                 i = i + 1
                                             }
                                         } else {
-                                            if b >= 240 && b <= 244 && i + 3 < limit && is_cont(buf.bytes[i + 1]) && is_cont(buf.bytes[i + 2]) && is_cont(buf.bytes[i + 3]) {
-                                                let r1_4 = buf.bytes[i + 1]
+                                            if b >= 240 && b <= 244 && i + 3 < limit && is_cont(buf.bytes[i + 1 & 63]) && is_cont(buf.bytes[i + 2 & 63]) && is_cont(buf.bytes[i + 3 & 63]) {
+                                                let r1_4 = buf.bytes[i + 1 & 63]
                                                 let ok4 = true
                                                 if b == 240 && r1_4 < 144 {
                                                     ok4 = false
@@ -367,8 +390,8 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
                                                 if ok4 {
                                                     let b0_4: U32 = b & 7
                                                     let b1_4: U32 = r1_4 & 63
-                                                    let b2_4: U32 = buf.bytes[i + 2] & 63
-                                                    let b3_4: U32 = buf.bytes[i + 3] & 63
+                                                    let b2_4: U32 = buf.bytes[i + 2 & 63] & 63
+                                                    let b3_4: U32 = buf.bytes[i + 3 & 63] & 63
                                                     let cp4: U32 = b0_4 << 18 | b1_4 << 12 | b2_4 << 6 | b3_4
                                                     let _ = push_key(&mut out, KEY_CHAR, cp4)
                                                     i = i + 4

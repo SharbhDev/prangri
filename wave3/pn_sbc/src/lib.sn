@@ -78,6 +78,7 @@ pub use input::focus_ring_prev
 pub use input::focus_ring_push
 pub use input::focus_ring_verify_scc
 
+@no_trap
 pub fn sbc_color_verify() -> U32 ! {} {
     let packed = sbc_pack_rgb565(255, 128, 0)
     let rgb = sbc_unpack_rgb565(packed)
@@ -96,6 +97,7 @@ pub fn sbc_color_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn sbc_grid_verify() -> U32 ! {} {
     let g = dirty_grid_new(8, 16, 10, 4)
     if dirty_grid_dirty_row_count(&g) != 4 || !dirty_grid_has_pending_damage(&g) {
@@ -120,6 +122,7 @@ pub fn sbc_grid_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn sbc_input_verify() -> U32 ! {} {
     let ring = focus_ring_new()
     let _ = focus_ring_push(&mut ring, 0)
@@ -143,6 +146,7 @@ pub fn sbc_input_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn sbc_display_verify() -> U32 ! {} {
     let ok = g14_evaluate_budget(G14SamplePod { idle_rss_bytes: 20000000, width: 1280, height: 720, dormant_cpu_millipct: 200, idle_timers: 0, busy_write_rejects: 0 })
     if !ok.passed || !ok.within_probe_rss_target || !ok.within_dormant_cpu_target || ok.stop_loss_triggered {
