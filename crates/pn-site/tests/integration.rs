@@ -980,6 +980,9 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
         "cargo xtask abi check",
         "cargo xtask sbom --check",
         "0007-airgap-proximity.md",
+        "lockup-dark.svg",
+        "lockup-light.svg",
+        "foundry-hero.jpg",
     ] {
         assert!(
             readme.contains(expected),

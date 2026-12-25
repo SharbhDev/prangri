@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="./brand/assets/mark.svg" width="84" height="84" alt="Prangri geometric mark: left aegis-spear spine, upright crescent moon, and right cosmic sapphire wing blades" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/lockup-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./brand/assets/lockup-light.svg" />
+    <img src="./brand/assets/lockup-dark.svg" width="460" alt="Prangri horizontal wordmark lockup: geometric crest with PRAHN-gree UI toolkit wordmark" />
+  </picture>
 </p>
-
-<h1 align="center">Prangri</h1>
 
 <p align="center">
   <strong>Render <code>.sn</code> UI on desktop, web, TV, and ARM.</strong><br />
@@ -275,6 +277,10 @@ cargo xtask site check
 ---
 
 ## Why the Name Prangri
+
+<p align="center">
+  <img src="./brand/assets/foundry-hero.jpg" alt="Prangri Register A precision foundry 3D render in Indranila obsidian glass and machined cobalt metal" width="100%" />
+</p>
 
 <p align="center">
   <img src="./brand/assets/hero.jpg" alt="Prangri: Eight-armed luminous fair cosmic sapphire-blue winged guardian swooping downward with hooked raptor wings, viewer-right silver crescent moon, bare-neck hooded cobra, short ivory Mundamala, and four uniform crowned companions" width="100%" />
