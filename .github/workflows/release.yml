@@ -78,6 +78,11 @@ jobs:
           echo "channel=${CHANNEL}" >> "${GITHUB_OUTPUT}"
           echo "Planned Prangri release: ${TAG} (prerelease=${PRERELEASE}, channel=${CHANNEL})"
 
+      - name: Install canonical srx-flow binary
+        run: |
+          cargo install --git https://github.com/SharbhDev/sharbh.git --rev 8408ec7fb5429f924b96c3dd79a278e91604e3a2 --locked srx-flow --root "${HOME}/.local"
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+
       - name: Validate docs, plan, agents, gates, and changelog
         run: |
           cargo xtask docs check
