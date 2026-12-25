@@ -1,4 +1,4 @@
-//! Deterministic adversarial fuzz-smoke suite across all eight hostile-input boundaries.
+//! Deterministic adversarial fuzz-smoke suite across all nine hostile-input boundaries.
 //!
 //! Runs on stable Rust in CI with zero external dependencies and complements the
 //! out-of-workspace `libfuzzer-sys` harnesses under `fuzz/fuzz_targets/`.
@@ -23,6 +23,10 @@ use pn_platform::{
 };
 use pn_sbc::{decode_ansi_keys, sanitize_paste_bytes};
 use pn_seam::{AirgapReceiptPrompt, DtnSpoolHudView, ProximityPairingSheet, sanitize_lane_b_text};
+use pn_shell::{
+    DEFAULT_MAX_REPLAY_FILE_BYTES, ReplayError, SnapshotCaps, parse_replay_fixture,
+    run_replay_json, write_json_escaped,
+};
 use pn_web::{
     CameraGuard, render_dtn_spool_hud_html, validate_optical_frontier_qr_frame,
     validate_pairing_ticket, validate_relay_dial, worker_csp,
@@ -455,6 +459,90 @@ fn fuzz_smoke_text_utf16_offsets() {
                     utf16_to_byte_offset(&text, u16_off),
                     Some(ByteOffset(byte_idx))
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn fuzz_smoke_replay_and_snapshot_json() {
+    let oversized = " ".repeat(DEFAULT_MAX_REPLAY_FILE_BYTES + 1);
+    assert!(matches!(
+        parse_replay_fixture(&oversized),
+        Err(ref err) if matches!(err, ReplayError::Schema(_)) && err.exit_code() == 2
+    ));
+
+    let mut rng = SplitMix64(0x51A0_0009_0000_0009);
+    for i in 0..ITERS_PER_BOUNDARY {
+        let adv = rng.next_adversarial_text(12);
+        let mut escaped = String::new();
+        let _ = write_json_escaped(&mut escaped, &adv);
+
+        let caps = if i % 8 == 0 {
+            SnapshotCaps {
+                max_bytes: 512,
+                max_ops: 2,
+            }
+        } else {
+            SnapshotCaps {
+                max_bytes: 8_192,
+                max_ops: 64,
+            }
+        };
+
+        match i % 4 {
+            0 => {
+                let src = format!(
+                    "{{\"schema_version\":1,\"width\":320,\"height\":180,\"events\":[{{\"kind\":\"set_pane_text\",\"pane\":\"editor\",\"text\":\"{escaped} Bearer tok999 sk-secret12345678\"}},{{\"kind\":\"open_lane_b_quarantine\",\"bundle_id\":\"b-{i}\",\"diff\":\"{escaped} ghp_secret12345678\",\"now_ms\":{i}}},{{\"kind\":\"clipboard_text\",\"text\":\"password=hunter2\",\"now_ms\":{i}}},{{\"kind\":\"step_frame\",\"now_us\":{}}}]}}",
+                    i * 16_667
+                );
+                if let Ok(out) = run_replay_json(&src, None, caps) {
+                    assert!(
+                        !out.snapshot_json.chars().any(|c| (c as u32) < 0x20),
+                        "raw C0 control character escaped snapshot JSON"
+                    );
+                    for secret in [
+                        "tok999",
+                        "sk-secret12345678",
+                        "ghp_secret12345678",
+                        "hunter2",
+                    ] {
+                        assert!(
+                            !out.snapshot_json.contains(secret),
+                            "snapshot leaked secret {secret}"
+                        );
+                    }
+                    let replay2 = run_replay_json(&src, Some(out.fnv1a64), caps);
+                    assert_eq!(
+                        replay2.as_ref().map(|r| r.snapshot_json.as_str()),
+                        Ok(out.snapshot_json.as_str())
+                    );
+                }
+            }
+            1 => {
+                let bad = match i % 12 {
+                    1 => "{\"schema_version\":2,\"events\":[]}".to_owned(),
+                    5 => "{\"schema_version\":99,\"events\":[]}".to_owned(),
+                    _ => "{\"schema_version\":1,\"events\":[{\"kind\":\"exec_shell\"}]}".to_owned(),
+                };
+                assert!(matches!(
+                    parse_replay_fixture(&bad),
+                    Err(ref err) if matches!(err, ReplayError::Schema(_)) && err.exit_code() == 2
+                ));
+            }
+            2 => {
+                let corrupt = format!("{{\"schema_version\":1,\"events\":[{adv}");
+                let _ = parse_replay_fixture(&corrupt);
+                if let Ok(out) = run_replay_json(&corrupt, None, caps) {
+                    assert!(!out.snapshot_json.chars().any(|c| (c as u32) < 0x20));
+                }
+            }
+            _ => {
+                let raw = rng.next_adversarial_text(32);
+                let _ = parse_replay_fixture(&raw);
+                if let Ok(out) = run_replay_json(&raw, None, caps) {
+                    assert!(!out.snapshot_json.chars().any(|c| (c as u32) < 0x20));
+                }
             }
         }
     }
