@@ -127,6 +127,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "id=\"studio-cta\"",
         "id=\"faq\"",
         "pn-inv-faq",
+        "class=\"filter-pill\"",
         "0 B JS",
     ] {
         assert!(
