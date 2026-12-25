@@ -142,6 +142,9 @@ impl WebGpuFailoverMachine {
         failover_ms: u64,
         sink: &mut dyn UiTelemetrySink,
     ) {
+        if self.backend == WebRenderBackend::Canvas2dFallback {
+            return;
+        }
         self.backend = WebRenderBackend::Canvas2dFallback;
         self.fallback_reason = Some(reason);
         self.last_failover_ms = Some(failover_ms);
@@ -158,5 +161,36 @@ impl WebGpuFailoverMachine {
             is_startup: false,
             note: "latched Canvas2D failover with session intact".to_owned(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pn_core::RingTelemetrySink;
+
+    #[test]
+    fn latched_fallback_preserves_original_reason_latency_and_telemetry_count() {
+        let mut sink = RingTelemetrySink::new(16 * 1024);
+        let mut machine = WebGpuFailoverMachine::new();
+        assert_eq!(
+            machine.on_device_lost(100, MAX_REINIT_MS + 10, &mut sink),
+            WebRenderBackend::Canvas2dFallback
+        );
+        assert_eq!(
+            machine.fallback_reason(),
+            Some(WebGpuFallbackReason::AdapterInitFailed)
+        );
+        assert_eq!(machine.last_failover_ms(), Some(MAX_REINIT_MS + 10));
+        assert_eq!(sink.events().len(), 1);
+
+        machine.force_canvas2d(200, &mut sink);
+        machine.on_no_navigator_gpu(300, &mut sink);
+        assert_eq!(
+            machine.fallback_reason(),
+            Some(WebGpuFallbackReason::AdapterInitFailed)
+        );
+        assert_eq!(machine.last_failover_ms(), Some(MAX_REINIT_MS + 10));
+        assert_eq!(sink.events().len(), 1);
     }
 }
