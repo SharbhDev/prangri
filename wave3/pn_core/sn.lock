@@ -6,7 +6,7 @@ manifest_sha256 = "9c10a1b3ca6dd2b29c6b622b16fb1fb47378da5328398e9530cab227253cb
 [[module]]
 name = "overlay"
 path = "src/overlay.sn"
-sha256 = "36d9beb49d899d0a218d2401c0151f3a1ffdfd468cd824e413bcdca554b4916e"
+sha256 = "ee1a42f4251e2af64f4ace24e262df3d585b0fe8b56c2097379a325e30f17278"
 imports = []
 
 [[module]]
@@ -18,7 +18,7 @@ imports = ["overlay", "signals", "tv"]
 [[module]]
 name = "signals"
 path = "src/signals.sn"
-sha256 = "fb03fe3e4ddf034c3706b64173d4e1e8acf851edda2d751569bf0748e40315bf"
+sha256 = "a64ec7baadcebb1f6d1d0e75d4ced07078878577902972c00c2fdd8282def928"
 imports = []
 
 [[module]]
