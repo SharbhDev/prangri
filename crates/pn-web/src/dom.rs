@@ -2,6 +2,32 @@
 
 use pn_layout::{ByteOffset, Utf16UnitOffset, byte_to_utf16_offset};
 
+/// Maximum UTF-8 characters retained in a single [`AriaLiveAnnouncement`].
+pub const MAX_ARIA_ANNOUNCEMENT_CHARS: usize = 512;
+
+fn is_disallowed_aria_char(c: char) -> bool {
+    c.is_ascii_control()
+        || matches!(
+            c,
+            '\u{0080}'..='\u{009F}'
+                | '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+fn sanitize_aria_text(raw: impl Into<String>) -> String {
+    raw.into()
+        .chars()
+        .filter(|&c| !is_disallowed_aria_char(c))
+        .take(MAX_ARIA_ANNOUNCEMENT_CHARS)
+        .collect()
+}
+
 /// Screen-space geometry for the synchronized hidden IME textarea overlay.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CaretOverlayRect {
@@ -123,12 +149,12 @@ impl WebDomBridge {
         self.ime.focused = focused;
     }
 
-    /// Emits a counter-keyed ARIA live announcement.
+    /// Emits a sanitized, bounded, counter-keyed ARIA live announcement.
     pub fn announce_live(&mut self, text: impl Into<String>) -> AriaLiveAnnouncement {
         self.aria_seq = self.aria_seq.saturating_add(1);
         let entry = AriaLiveAnnouncement {
             seq: self.aria_seq,
-            text: text.into(),
+            text: sanitize_aria_text(text),
         };
         self.last_announcement = Some(entry.clone());
         entry
@@ -143,32 +169,69 @@ pub fn virtualized_find(lines: &[&str], query: &str, max_matches: usize) -> Vec<
     if query.is_empty() || max_matches == 0 {
         return Vec::new();
     }
+    let query_utf16_len: usize = query.chars().map(char::len_utf16).sum();
     let mut matches = Vec::new();
     for (line_idx, line) in lines.iter().enumerate() {
         let mut cursor = 0usize;
+        let mut utf16_cursor = 0usize;
         while cursor <= line.len() {
             let Some(rel) = line[cursor..].find(query) else {
                 break;
             };
             let byte_start_raw = cursor + rel;
             let byte_end_raw = byte_start_raw + query.len();
-            if let (Some(utf16_start), Some(utf16_end)) = (
-                byte_to_utf16_offset(line, ByteOffset(byte_start_raw)),
-                byte_to_utf16_offset(line, ByteOffset(byte_end_raw)),
-            ) {
-                matches.push(SearchMatch {
-                    line_idx,
-                    byte_start: ByteOffset(byte_start_raw),
-                    byte_end: ByteOffset(byte_end_raw),
-                    utf16_start,
-                    utf16_end,
-                });
-                if matches.len() >= max_matches {
-                    return matches;
-                }
+            let gap_utf16: usize = line[cursor..byte_start_raw]
+                .chars()
+                .map(char::len_utf16)
+                .sum();
+            let utf16_start = utf16_cursor.saturating_add(gap_utf16);
+            let utf16_end = utf16_start.saturating_add(query_utf16_len);
+            matches.push(SearchMatch {
+                line_idx,
+                byte_start: ByteOffset(byte_start_raw),
+                byte_end: ByteOffset(byte_end_raw),
+                utf16_start: Utf16UnitOffset(utf16_start),
+                utf16_end: Utf16UnitOffset(utf16_end),
+            });
+            if matches.len() >= max_matches {
+                return matches;
             }
             cursor = byte_end_raw;
+            utf16_cursor = utf16_end;
         }
     }
     matches
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn announce_live_strips_controls_bidi_invisibles_and_caps_length() {
+        let mut dom = WebDomBridge::new();
+        let entry = dom.announce_live("Saved\x1b[31m\u{202E} file\u{200B}!");
+        assert_eq!(entry.seq, 1);
+        assert_eq!(entry.text, "Saved[31m file!");
+
+        let long = "x".repeat(MAX_ARIA_ANNOUNCEMENT_CHARS + 128);
+        let capped = dom.announce_live(long);
+        assert_eq!(capped.seq, 2);
+        assert_eq!(capped.text.chars().count(), MAX_ARIA_ANNOUNCEMENT_CHARS);
+    }
+
+    #[test]
+    fn virtualized_find_tracks_incremental_utf16_offsets_across_surrogates() {
+        let line = "😀a中😀a";
+        let hits = virtualized_find(&[line], "a", 10);
+        assert_eq!(hits.len(), 2);
+        // First 'a': after 4-byte emoji (2 UTF-16 code units).
+        assert_eq!(hits[0].byte_start, ByteOffset(4));
+        assert_eq!(hits[0].utf16_start, Utf16UnitOffset(2));
+        assert_eq!(hits[0].utf16_end, Utf16UnitOffset(3));
+        // Second 'a': after emoji(2) + 'a'(1) + '中'(1) + emoji(2) = 6 UTF-16 units.
+        assert_eq!(hits[1].byte_start, ByteOffset(12));
+        assert_eq!(hits[1].utf16_start, Utf16UnitOffset(6));
+        assert_eq!(hits[1].utf16_end, Utf16UnitOffset(7));
+    }
 }
