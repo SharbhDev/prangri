@@ -26,7 +26,7 @@ const fn unix_o_nofollow() -> i32 {
     }
     #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
     {
-        0x1_0000
+        0o100000
     }
     #[cfg(all(
         target_os = "linux",

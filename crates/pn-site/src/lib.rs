@@ -29,7 +29,12 @@ const MAX_STAGED_ASSET_BYTES: usize = 32 * 1024 * 1024;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
 const UNIX_O_NOFOLLOW: i32 = 0x20000;
 #[cfg(any(
     target_os = "macos",
