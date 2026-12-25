@@ -56,13 +56,20 @@ pub extern "C" fn pn_web_init(
         manifest_id: 1,
         tv_mode: false,
     };
+    lock_scratch().fill(0);
     match WebSurfaceHost::init(&caps, width, height, session, 0) {
         Ok(host) => {
             *lock_host() = Some(host);
             0
         }
-        Err(WebHostError::Security(_)) => 1,
-        Err(WebHostError::Render(_)) => 2,
+        Err(WebHostError::Security(_)) => {
+            *lock_host() = None;
+            1
+        }
+        Err(WebHostError::Render(_)) => {
+            *lock_host() = None;
+            2
+        }
     }
 }
 
@@ -252,7 +259,13 @@ pub extern "C" fn pn_web_dom_sync_utf16(
     ) else {
         return u64::MAX;
     };
-    ((state.selection_utf16_start.0 as u64) << 32) | (state.selection_utf16_end.0 as u64)
+    let (Ok(start_u32), Ok(end_u32)) = (
+        u32::try_from(state.selection_utf16_start.0),
+        u32::try_from(state.selection_utf16_end.0),
+    ) else {
+        return u64::MAX;
+    };
+    (u64::from(start_u32) << 32) | u64::from(end_u32)
 }
 
 /// Emits a counter-keyed ARIA live announcement from scratch buffer UTF-8 bytes.
@@ -341,5 +354,31 @@ pub extern "C" fn pn_web_verify_contracts() -> u32 {
         1
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_reinit_clears_previous_host_and_zeroizes_scratch() {
+        assert_eq!(pn_web_init(640, 360, 1, 1, 1, 0xABCD_EF01), 0);
+        assert_eq!(pn_web_session_hash(), 0xABCD_EF01);
+        assert_eq!(pn_web_scratch_write_byte(0, b'A'), 1);
+
+        // Failed re-init (missing crossOriginIsolated) must clear prior host and scratch.
+        assert_eq!(pn_web_init(640, 360, 1, 0, 1, 0x1111), 1);
+        assert_eq!(pn_web_backend(), u32::MAX);
+        assert_eq!(pn_web_session_hash(), 0);
+        assert_eq!(lock_scratch()[0], 0);
+
+        // Re-init with invalid render dimensions must also clear prior host.
+        assert_eq!(pn_web_init(640, 360, 1, 1, 1, 0x2222), 0);
+        assert_eq!(pn_web_scratch_write_byte(0, b'B'), 1);
+        assert_eq!(pn_web_init(0, 360, 1, 1, 1, 0x3333), 2);
+        assert_eq!(pn_web_backend(), u32::MAX);
+        assert_eq!(pn_web_session_hash(), 0);
+        assert_eq!(lock_scratch()[0], 0);
     }
 }
