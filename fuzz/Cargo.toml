@@ -19,6 +19,7 @@ pn-layout = { path = "../crates/pn-layout" }
 pn-platform = { path = "../crates/pn-platform" }
 pn-sbc = { path = "../crates/pn-sbc" }
 pn-seam = { path = "../crates/pn-seam" }
+pn-shell = { path = "../crates/pn-shell" }
 pn-web = { path = "../crates/pn-web" }
 
 [[bin]]
@@ -73,6 +74,13 @@ bench = false
 [[bin]]
 name = "lane_b_posture"
 path = "fuzz_targets/lane_b_posture.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "replay_snapshot_json"
+path = "fuzz_targets/replay_snapshot_json.rs"
 test = false
 doc = false
 bench = false

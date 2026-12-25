@@ -5,7 +5,7 @@
 * **Status:** Active Canon
 * **Standard:** ASD-STE100 Issue 9
 
-This out-of-workspace crate hosts eight `cargo-fuzz` (`libfuzzer-sys`) targets for hostile-input parsers and policy checks. It adds zero dependencies to the core workspace.
+This out-of-workspace crate hosts nine `cargo-fuzz` (`libfuzzer-sys`) targets for hostile-input parsers and policy checks. It adds zero dependencies to the core workspace.
 
 ## Targets
 
@@ -19,6 +19,7 @@ This out-of-workspace crate hosts eight `cargo-fuzz` (`libfuzzer-sys`) targets f
 | `wayland_ti3_wire` | `fuzz_targets/wayland_ti3_wire.rs` | `pn_ffi::os_leaf` Wayland `zwp_text_input_v3` decoder and Windows TSF bridge (`ADR-0006`) |
 | `ansi_input` | `fuzz_targets/ansi_input.rs` | `pn_sbc::{decode_ansi_keys, sanitize_paste_bytes}` hostile byte streams |
 | `lane_b_posture` | `fuzz_targets/lane_b_posture.rs` | `pn_seam` Lane B sanitizer, DTN HUD, receipt, and pairing validators (`ADR-0007`) |
+| `replay_snapshot_json` | `fuzz_targets/replay_snapshot_json.rs` | `pn_shell` offline replay JSON parser and `K-INV-12` snapshot dumper (`ADR-0008`) |
 
 ## Usage
 
