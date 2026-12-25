@@ -43,7 +43,7 @@
 
 | Status Tier | What Exists Today (`VERSION 0.0.1`) | Proof Time &amp; Command |
 | :--- | :--- | :--- |
-| **`Docs & Specs Today`** | Architecture specs, `10` principles, `7` ADRs, `18` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
+| **`Docs & Specs Today`** | Architecture specs, `10` principles, `8` ADRs, `18` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
 | **`Source-Build Experimental (0.0.1)`** | `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi`, and `10` zero-dependency Rust differential oracle crates (`Pure-CPU Oracle Verified; Hardware G14 Planned`). | Minutes from local clone (Rust `1.92.0+`): `cargo run --bin srx-sbc -- workloads --json` |
 | **`Target v0.1.0+`** | Physical `512 MiB` Raspberry Pi Zero 2 W hardware gate (`G14`), packaged binaries, and `app.*`/`hub.*`/`market.*` origins (not live at `0.0.1`). | Tracked in [design/roadmap.md](./design/roadmap.md). |
 | **`License & Privacy`** | Clean-room `Apache-2.0`, zero CLA (DCO `Signed-off-by:`), zero cookies, zero third-party telemetry, `0 B JS / 0 B WASM` primary pages. | [LICENSE](./LICENSE) · [SECURITY.md](./SECURITY.md) |
@@ -201,6 +201,7 @@ Prangri treats every OS event, clipboard byte, font table, and embedded view as 
 ### Verified Toolkit Capabilities
 
 * **Four `SafetyModal` posture views ([ADR-0007](./adr/0007-airgap-proximity.md)):** `AirgapViewModel` with `AirgapReceiptPrompt`, `ProximityPairingSheet` with `DtnSpoolHudView` (`crates/pn-seam/src/posture.rs`), optical `SyncFrontier` QR summary sheet (`crates/pn-shell/src/workbench.rs`) with `CameraGuard32` teardown (`crates/pn-web/src/security.rs` and `wave3/pn_web/`), and `LaneBQuarantineView` with `LaneBDecision` approval/rejection gate (`crates/pn-shell/src/workbench.rs`).
+* **ABI parity, 3-OS `OsLeafBridge`, and hardening ([ADR-0008](./adr/0008-abi-parity-and-snapshot-replay.md)):** `pn-ffi` uses `SRX_CORE_BACKEND` (`rust|shulni|dual`) for Wave 3 rollback (keeping `SRX_GUI_BACKEND` for host shells), enforces guarded `SafetyModal` `overlay_pop_protected` / `overlay_dismiss`, ships the unified 3-OS `OsLeafBridge` (`ADR-0006`) with fuzz-verified `MacOsTextInputClient`, and hardens Wave 2/3 arithmetic plus `SafetyCapsuleCard` BiDi/control stripping, `CodeEditorWidget` caret/a11y, `VirtualViewport` `u64` visibility, and palette scrolling (`PN-F-033` `dump-state`/`replay` remains planned).
 * **C11 ABI golden lock and SPDX 2.3 SBOM:** `cargo xtask abi check` verifies `.srx/abi-golden.yaml` against all Wave 2 and Wave 3 C11 headers. `cargo xtask sbom --check` verifies permissive license compliance and emits a deterministic `SPDX 2.3` JSON SBOM.
 * **Live WASM Studio and Morph Showcase:** [`/play/studio/`](https://prangri.dev/play/studio/) runs `pn-island` (`<= 120 KiB` gzip WASM, `0 Hz` idle), and [`/showcase/`](https://prangri.dev/showcase/) presents zero-JS adaptive screen tiers across all six surfaces.
 
@@ -254,11 +255,11 @@ cargo xtask site check
 | `brand/drafts/` | Archived visual drafts and exploration renders for Prangri. |
 | `design/` | Toolkit architecture briefs, layout studies, website design, and competitive audits (`gui.md`, `portal.md`, `renderer.md`, `sbc.md`). |
 | `specs/` | Normative scene-graph, GPU compositor, input, accessibility, and SBC specifications (`renderer.md`, `sbc.md`). |
-| `adr/` | Architecture Decision Records (`0001-toolkit.md`–`0007-airgap-proximity.md`). |
+| `adr/` | Architecture Decision Records (`0001-toolkit.md`–`0008-abi-parity-and-snapshot-replay.md`). |
 | `principles/` | Ten normative constitutional principles (`P-01`–`P-10`) with `M-01` precedence. |
-| `features/` | Six-surface capability matrix, sensible defaults, freeze ledger (`PN-F-001`–`032`), and YAML ledger. |
-| `dossiers/` | Sixteen contemporary GUI toolkit dossiers across language, IDE, and Misery-Floor lineages. |
-| `plan/` | Git-native backlog (`8` epics, `18` tasks) with acyclic TOML dependency DAG. |
+| `features/` | Six-surface capability matrix, sensible defaults, freeze ledger (`PN-F-001`–`033`), and YAML ledger. |
+| `dossiers/` | Eighteen contemporary GUI toolkit dossiers across language, IDE, and Misery-Floor lineages. |
+| `plan/` | Git-native backlog (`9` epics, `21` tasks) with acyclic TOML dependency DAG. |
 | `probes/sbc/` | Wave 0 throwaway KMS/DRM probe (`main.sn` and `main.c`, `<= 300 LOC`). |
 | `wave2/sbc/` | Wave 2 `srx-sbc` core (`sbc.sn`), tracked ABI header (`abi/sbc.h`), and UBSan harness (`sbc_harness.c`). |
 | `wave2/runtime/` | Wave 2 Shulni runtime state machines (`runtime.sn`), tracked ABI header (`abi/runtime.h`), and UBSan parity harness (`runtime_harness.c`). |
@@ -280,7 +281,7 @@ cargo xtask site check
 | `wave3/pn_web/` | Eighth Wave 3 multi-module `sn.toml` package (`CameraGuard32`, `DomBridge256`, and `security.sn` origin/pairing/relay/budget/TV guards), deterministic `sn.lock`, tracked `abi/pn_web.h`, and UBSan harness (`pn_web_harness.c`). |
 | `wave3/pn_sbc/` | Ninth Wave 3 multi-module `sn.toml` package (`C8Palette256`, `DirtyGrid64`, `FocusRing8`, `AnsiBuf64`, `G14` evaluator, and `SbcSwapState`), deterministic `sn.lock`, tracked `abi/pn_sbc.h`, and UBSan harness (`pn_sbc_harness.c`). |
 | `wave3/pn_shell/` | Tenth Wave 3 multi-module `sn.toml` package (`PostureState`, `ShellModalState`, `WorkbenchState`, and `GateSuiteState`; `10/10` runtime crates hosted), deterministic `sn.lock`, tracked `abi/pn_shell.h`, and UBSan harness (`pn_shell_harness.c`). |
-| `crates/pn-ffi/` | Excluded `#![deny(unsafe_code)]` FFI leaf mirroring all ten Wave 2 and ten Wave 3 C11 ABI headers with `size_of`/`offset_of!` parity, `ADR-0006` `os_leaf`, `SRX_GUI_BACKEND` rollback switch, `catch_unwind` guard, opt-in `link-wave2`/`link-wave3` dual-run tests, `pn-wave3-soak`, and `pn-ffi-bench`. |
+| `crates/pn-ffi/` | Excluded `#![deny(unsafe_code)]` FFI leaf mirroring all ten Wave 2 and ten Wave 3 C11 ABI headers with `size_of`/`offset_of!` parity, 3-OS `ADR-0006` `OsLeafBridge` and fuzz-verified `MacOsTextInputClient`, `SRX_CORE_BACKEND` rollback switch (`rust|shulni|dual`), `catch_unwind` guard, opt-in `link-wave2`/`link-wave3` dual-run tests, `pn-wave3-soak`, and `pn-ffi-bench`. |
 | `crates/` | Ten temporary Rust bootstrap oracle crates and excluded `pn-site` build tooling (see [Crate Architecture](#crate-architecture) and [ADR-0003](./adr/0003-shulni-exclusive.md)). |
 
 ---
@@ -321,11 +322,11 @@ Explore the full Trika: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center 
 | [design/README.md](./design/README.md) | Vision (`prangri.md`), architecture, roadmap, GTM, workflows, journeys, and technical designs. |
 | [features/README.md](./features/README.md) | Six-surface capability matrix, sensible defaults, and feature freeze ledger. |
 | [dossiers/README.md](./dossiers/README.md) | Eighteen contemporary GUI toolkit dossiers and verdict matrix. |
-| [plan/README.md](./plan/README.md) | Git-native backlog (`8` epics, `18` tasks) and Mermaid dependency DAG. |
+| [plan/README.md](./plan/README.md) | Git-native backlog (`9` epics, `21` tasks) and Mermaid dependency DAG. |
 | [brand/DESIGN.md](./brand/DESIGN.md) | Prangri visual design system, quantized palette rules, and iconography. |
 | [brand/VOICE.md](./brand/VOICE.md) | Canonical verbal identity kit, locked taglines, phonetics, and copy caps. |
 | [specs/README.md](./specs/README.md) | Normative `pn` toolkit specification index. |
-| [adr/README.md](./adr/README.md) | Architecture Decision Records (`0001`–`0007`). |
+| [adr/README.md](./adr/README.md) | Architecture Decision Records (`0001`–`0008`). |
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, naming, and ASD-STE100 standard. |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Worktree workflow, commit signing, hooks, and review rules. |
 | [SECURITY.md](./SECURITY.md) | Vulnerability reporting process and security scope. |
@@ -338,4 +339,4 @@ Apache-2.0 License — Copyright 2026 Sarvex Jatasra (`sarvex.jatasra@gmail.com`
 
 * **Community:** [CONDUCT.md](./CONDUCT.md) · [SUPPORT.md](./SUPPORT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [CHANGELOG.md](./CHANGELOG.md).
 * **Writing standard:** Version `0.0.1` · Active Scaffold · Simplified Technical English (`ASD-STE100 Issue 9`).
-* **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `0.0.1`. Hosted solely on Sharbh to keep this repository standalone: [sharbh.dev/investors/#labs](https://sharbh.dev/investors/#labs).
+* **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `0.0.1`. Signed release [`pitch-v0.0.1-r5`](https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r5) (`SHA256SUMS` digest `a2999564e6a4`). Hosted solely on Sharbh to keep this repository standalone: [sharbh.dev/investors/#labs](https://sharbh.dev/investors/#labs).

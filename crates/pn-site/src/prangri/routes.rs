@@ -283,7 +283,7 @@ pub fn emit_site(
             &ctx,
             "/docs/dossiers/",
             "Contemporary GUI Toolkit Dossiers",
-            "Sixteen contemporary GUI toolkit dossiers across language, IDE, and Misery-Floor lineages.",
+            "Eighteen contemporary GUI toolkit dossiers across language, IDE, and Misery-Floor lineages.",
             false,
             &render_doc_index(
                 "Contemporary GUI Toolkit Dossiers",
@@ -1936,7 +1936,7 @@ fn render_home(
 <div class=\"grid grid-2\">\
 <div class=\"card\"><div class=\"eyebrow\">WAVE 2 &amp; WAVE 3 &middot; .SN CORE</div><h3>{wave2_count} Wave 2 + {wave3_count} Wave 3 Packages</h3><p class=\"muted\">Compiled Shulni modules ({total_sn_modules} total) pair with the 120 Hz <code>pn-ffi</code> dual-run leaf and {gates_passed}/{gates_total} passing verification gates.</p></div>\
 <div class=\"card\"><div class=\"eyebrow\">ADR-0007 &middot; SAFETYMODAL</div><h3>Four Posture &amp; Quarantine Views</h3><p class=\"muted\">Ships <code>AirgapViewModel</code> with <code>AirgapReceiptPrompt</code>, <code>ProximityPairingSheet</code> with <code>DtnSpoolHudView</code>, optical <code>SyncFrontier</code> QR with <code>CameraGuard32</code>, and <code>LaneBQuarantineView</code>.</p></div>\
-<div class=\"card\"><div class=\"eyebrow\">SUPPLY CHAIN &middot; ABI LOCK</div><h3>C11 ABI Golden Lock &amp; SPDX 2.3 SBOM</h3><p class=\"muted\">Run <code>cargo xtask abi check</code> to validate <code>.srx/abi-golden.yaml</code> across Wave 2 and Wave 3 headers, and <code>cargo xtask sbom --check</code> for deterministic <code>SPDX 2.3</code> audits.</p></div>\
+<div class=\"card\"><div class=\"eyebrow\">SUPPLY CHAIN &middot; ABI LOCK</div><h3><code>ADR-0008</code>, <code>OsLeafBridge</code> &amp; SBOM</h3><p class=\"muted\"><code>pn-ffi</code> uses <code>SRX_CORE_BACKEND</code> (<code>rust|shulni|dual</code>), ships 3-OS <code>OsLeafBridge</code> and fuzz-verified <code>MacOsTextInputClient</code>, and pairs with <code>cargo xtask abi check</code> and <code>sbom --check</code>.</p></div>\
 <div class=\"card\"><div class=\"eyebrow\">SIX SCREENS &middot; ADAPTIVE</div><h3>Morph Showcase &amp; Sandboxed Studio</h3><p class=\"muted\">{studio_card_body}</p></div>\
 </div>\n\
 </section>\n\
@@ -1947,13 +1947,14 @@ fn render_home(
 <tr><td>Differential Verification Oracle</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{zero_dep_crates} zero-dependency Rust crates (<code>#![forbid(unsafe_code)]</code>) enforcing {gates_passed}/{gates_total} automated gates and pixeldiff checks</td></tr>\
 <tr><td>SBC Framebuffer &amp; G13 Contrast</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td><code>wave2/sbc/sbc.sn</code> + <code>pn-sbc</code> blitter, Apache-2.0 8&times;16 font ROM, and 44-state <code>RGB565</code>/<code>C8</code> CVD contrast audit</td></tr>\
 <tr><td>Zero-wgpu Web Adapter (<code>pn-web</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Static WGSL <code>GlyphGrid</code> + <code>Canvas2D</code> failover, DOM IME/ARIA bridge, hostile-HTML sanitizer, and &le;2.0 MiB gzip target</td></tr>\
-<tr><td>Native OS &amp; Physical Hardware Hosts</td><td><span class=\"status-pill status-pill--info\">Roadmap (Target)</span></td><td>Thin OS/GPU/IME/<code>AccessKit</code> leaves (<code>ADR-0006</code>), physical Pi Zero 2 W <code>G14</code> harness, and <code>W1</code>&ndash;<code>W5</code> graduation behind <code>StranglerSeam</code></td></tr>\
+<tr><td>OS Leaf &amp; Hardening (<code>ADR-0006</code>/<code>0008</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Unified 3-OS <code>OsLeafBridge</code>, fuzz-verified <code>MacOsTextInputClient</code>, <code>SafetyCapsuleCard</code> BiDi/control stripping, and Wave 2/3 overflow guards (<code>Pure-CPU Oracle Verified</code>)</td></tr>\n\
+<tr><td>Physical Hardware &amp; Replay Hosts</td><td><span class=\"status-pill status-pill--info\">Roadmap (Target)</span></td><td>Physical Pi Zero 2 W <code>G14</code> harness, <code>PN-F-033</code> <code>dump-state</code>/<code>replay</code>, and <code>W1</code>&ndash;<code>W5</code> graduation behind <code>StranglerSeam</code></td></tr>\
 </tbody></table></div>\n\
 </section>\n\
 <section class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA</div><h2>Three Repositories, Clear Boundaries</h2></div><div class=\"btn-row\"><a class=\"btn\" href=\"{}\">Wordmark Lockups</a><a class=\"btn\" href=\"{}\">Glossary {}</a></div></div>\n\
 <div class=\"home-brand-showcase\">\
-<figure class=\"media-frame\"><a href=\"{brand_href}\"><img src=\"{foundry_url}\" alt=\"Prangri Register A precision foundry 3D render\" width=\"1344\" height=\"756\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Register A &middot; Indranila Foundry 3D</span><a href=\"{brand_href}\">Brand Studio &rarr;</a></figcaption></figure>\
+<figure class=\"media-frame\"><a href=\"{brand_href}\"><img src=\"{foundry_url}\" alt=\"Prangri 3D crystal-serpent Indranila foundry sculpture\" width=\"1344\" height=\"756\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Indranila Foundry &middot; 3D Crystal-Serpent</span><a href=\"{brand_href}\">Brand Studio &rarr;</a></figcaption></figure>\
 <figure class=\"media-frame media-frame--lockup\"><a href=\"{lockups_href}\"><img class=\"svg-dark\" src=\"{lockup_dark_url}\" alt=\"Prangri horizontal wordmark lockup\" width=\"520\" height=\"128\" loading=\"lazy\"><img class=\"svg-light\" src=\"{lockup_light_url}\" alt=\"Prangri horizontal wordmark lockup\" width=\"520\" height=\"128\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Wordmark Lockup &middot; Light / Dark</span><a href=\"{lockups_href}\">Download SVG &rarr;</a></figcaption></figure>\
 </div>\n\
 <div class=\"grid grid-3\">\
@@ -2077,7 +2078,7 @@ fn render_pitch_walkthrough_section(
         "<section id=\"{section_id}\" class=\"{section_class}\" aria-label=\"Sharbh Trika Presentation Walkthrough\">\n\
 <div class=\"card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA &middot; INFORMATIONAL THESIS</div><h2>Presentation Deck &amp; Media</h2><p class=\"muted\">Informational thesis only &mdash; pre-revenue and pre-incorporation at <code>0.0.1</code>. Video, audio, captions, and the 10-slide deck are hosted solely on <code>sharbh.dev</code> to keep <code>prangri.dev</code> strictly standalone with zero cross-origin requests.</p></div><div class=\"btn-row\">{secondary_html}<a class=\"btn btn-primary\" href=\"{}\" rel=\"noopener noreferrer\">{}</a></div></div>\n\
-<p class=\"pitch-links\">Open verified media on <a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">sharbh.dev/investors/#labs</a> &middot; <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a></p>\n\
+<p class=\"pitch-links\">Signed release <a href=\"https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r5\" rel=\"noopener noreferrer\"><code>pitch-v0.0.1-r5</code></a> (<code>a2999564e6a4</code>) &middot; Open verified media on <a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">sharbh.dev/investors/#labs</a> &middot; <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a></p>\n\
 </div>\n\
 </section>\n",
         html_escape(cta_href),
@@ -2573,9 +2574,10 @@ fn render_crates_page(data: &SiteData, resolver: &UrlResolver) -> String {
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Crates</p>\n\
 <div class=\"eyebrow\">{} PURE-RUST WORKSPACE &middot; ZERO EXTERNAL DEPS IN CORE</div>\n\
 <h1>Workspace Crates &amp; SBC ABI</h1>\n\
-<p class=\"lead\">All {} runtime crates compile with Edition 2024, resolver 3, and zero external dependencies. The static site generator (<code>pn-site</code>) stays isolated in <code>exclude = [\"crates/pn-site\"]</code>.</p>\n\
+<p class=\"lead\">All {} runtime crates compile with Edition 2024, resolver 3, and zero external dependencies. Nine excluded crates (<code>pn-ffi</code>, <code>pn-site</code>, <code>pn-arcade</code>, <code>pn-arcade-sys</code>, <code>pn-flagship</code>, <code>pn-flagship-sys</code>, <code>pn-island</code>, <code>pn-island-sys</code>, and <code>pn-xtask</code>) stay outside the core workspace.</p>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Crate</th><th>Responsibility</th><th>External Deps</th><th>Unsafe</th></tr></thead><tbody>\n{rows}\
-<tr><td><a href=\"{REPO_TREE_BASE}/crates/pn-site\" rel=\"noopener noreferrer\"><code>pn-site</code></a></td><td>Isolated static site generator for prangri.dev (<code>pulldown-cmark</code> + <code>flate2</code> only).</td><td>2</td><td><span class=\"status-pill status-pill--ok\">forbid</span></td></tr>\
+<tr><td><a href=\"{REPO_TREE_BASE}/crates/pn-ffi\" rel=\"noopener noreferrer\"><code>pn-ffi</code></a></td><td>C11 ABI dual-run leaf (<code>SRX_CORE_BACKEND</code>), 3-OS <code>OsLeafBridge</code>, and fuzz-verified <code>MacOsTextInputClient</code>.</td><td>0</td><td><span class=\"status-pill status-pill--ok\">deny</span></td></tr>\n\
+<tr><td><a href=\"{REPO_TREE_BASE}/crates/pn-site\" rel=\"noopener noreferrer\"><code>pn-site</code></a></td><td>Isolated static site generator for prangri.dev (<code>pulldown-cmark</code> + <code>flate2</code> only).</td><td>2</td><td><span class=\"status-pill status-pill--ok\">forbid</span></td></tr>\\
 </tbody></table></div>\n\
 <h2>Standalone Quickstart</h2>\n\
 {quickstart}\n\
@@ -3186,7 +3188,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
         ),
         (
             "foundry-hero.jpg",
-            "Register A — Indranila Foundry 3D",
+            "Indranila Foundry — 3D Crystal-Serpent",
             "gallery-img--wide",
             false,
             false,
@@ -3664,7 +3666,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         ("/docs/principles/", "Core Principles (P-01 to P-10)"),
         (
             "/docs/dossiers/",
-            "Sixteen Contemporary GUI Toolkit Dossiers",
+            "Eighteen Contemporary GUI Toolkit Dossiers",
         ),
         ("/docs/research/", "Verified Research Corpus (T1-T5)"),
         ("/docs/learn/", "Role-Based Learning Guides"),
