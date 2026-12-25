@@ -294,6 +294,10 @@
 
 .arcade-root.arcade-preset-open .arcade-presets {
   display: flex;
+  padding: 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--pn-accent-hi, #fde047);
+  background: var(--pn-panel, var(--pn-surface));
 }
 
 .arcade-veil {
@@ -392,6 +396,7 @@
   border-color: var(--pn-accent, #38bdf8);
   background: var(--pn-accent-soft, var(--pn-elevated));
   color: var(--pn-ink, var(--pn-fg));
+  box-shadow: 0 0 10px var(--pn-accent-soft, rgba(56, 189, 248, 0.2));
 }
 
 .arcade-classic-drill {

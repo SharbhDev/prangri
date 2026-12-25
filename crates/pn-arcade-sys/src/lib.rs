@@ -7,6 +7,16 @@ use std::sync::Mutex;
 
 static ENGINE: Mutex<Option<ArcadeEngine>> = Mutex::new(None);
 
+fn with_engine<T>(fallback: T, f: impl FnOnce(&mut ArcadeEngine) -> T) -> T {
+    match ENGINE.lock() {
+        Ok(mut guard) => guard.as_mut().map_or(fallback, f),
+        Err(poisoned) => {
+            *poisoned.into_inner() = None;
+            fallback
+        }
+    }
+}
+
 /// Initialize the singleton arcade engine for `game_id`.
 // SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
 #[allow(unsafe_code)]
@@ -22,11 +32,13 @@ pub extern "C" fn arcade_init(
         Ok(e) => e,
         Err(rc) => return rc,
     };
-    let mut guard = match ENGINE.lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    *guard = Some(engine);
+    match ENGINE.lock() {
+        Ok(mut guard) => *guard = Some(engine),
+        Err(poisoned) => {
+            *poisoned.into_inner() = Some(engine);
+            ENGINE.clear_poison();
+        }
+    }
     RC_OK
 }
 
@@ -35,14 +47,7 @@ pub extern "C" fn arcade_init(
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn arcade_resize(width: u32, height: u32) -> u32 {
-    let mut guard = match ENGINE.lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    match guard.as_mut() {
-        Some(engine) => engine.resize(width, height),
-        None => RC_UNINIT,
-    }
+    with_engine(RC_UNINIT, |engine| engine.resize(width, height))
 }
 
 /// Advance simulation by `dt_us` microseconds.
@@ -50,14 +55,7 @@ pub extern "C" fn arcade_resize(width: u32, height: u32) -> u32 {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn arcade_tick(dt_us: u32) -> u32 {
-    let mut guard = match ENGINE.lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    match guard.as_mut() {
-        Some(engine) => engine.tick(dt_us),
-        None => RC_UNINIT,
-    }
+    with_engine(RC_UNINIT, |engine| engine.tick(dt_us))
 }
 
 /// Encode the current frame command buffer and return its byte length or error code.
@@ -65,17 +63,7 @@ pub extern "C" fn arcade_tick(dt_us: u32) -> u32 {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn arcade_render() -> u32 {
-    let mut guard = match ENGINE.lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    match guard.as_mut() {
-        Some(engine) => match engine.render() {
-            Ok(len) => len,
-            Err(rc) => rc,
-        },
-        None => RC_UNINIT,
-    }
+    with_engine(RC_UNINIT, |engine| engine.render().unwrap_or_else(|rc| rc))
 }
 
 /// Return a const pointer to the command buffer in WASM linear memory.
@@ -83,14 +71,7 @@ pub extern "C" fn arcade_render() -> u32 {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn arcade_cmd_ptr() -> *const u8 {
-    let guard = match ENGINE.lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    match guard.as_ref() {
-        Some(engine) => engine.cmd_ptr(),
-        None => ptr::null(),
-    }
+    with_engine(ptr::null(), |engine| engine.cmd_ptr())
 }
 
 /// Return a mutable pointer to the fixed 64-byte input buffer in WASM linear memory.
@@ -98,14 +79,7 @@ pub extern "C" fn arcade_cmd_ptr() -> *const u8 {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn arcade_input_ptr() -> *mut u8 {
-    let mut guard = match ENGINE.lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    match guard.as_mut() {
-        Some(engine) => engine.input_ptr(),
-        None => ptr::null_mut(),
-    }
+    with_engine(ptr::null_mut(), |engine| engine.input_ptr())
 }
 
 #[cfg(test)]

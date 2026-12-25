@@ -789,6 +789,13 @@ impl CapsuleGame {
                 self.payloads[idx].boss_hp -= 1;
                 if self.payloads[idx].boss_hp == 1 {
                     self.payloads[idx].speed *= 1.25;
+                    self.ripple = 0.02;
+                    if !self.reduced_motion {
+                        self.shake_timer = 0.14;
+                    }
+                    for bl in 0..3u8 {
+                        self.spawn_shards(bl, p.z, GOLD);
+                    }
                 }
                 self.payloads[idx].lane = (p.lane + 1) % 3;
                 let nl = usize::from((p.lane + 1) % 3);
@@ -896,7 +903,7 @@ impl CapsuleGame {
         self.game_over = true;
         self.victory = won;
         if won {
-            self.score += self.hp * 10;
+            self.score += self.hp * 10 + if self.hp == 100 { 500 } else { 0 };
             self.ripple = 0.02;
             for lane in 0..3u8 {
                 self.spawn_shards(lane, INTERCEPT_Z - 3.0, GOLD);
@@ -1112,45 +1119,26 @@ impl CapsuleGame {
         let t = self.time_s;
         let boss = self.payloads.iter().find(|p| p.active && p.boss_hp > 0);
         let (boss_on, boss_near) = (boss.is_some(), boss.is_some_and(|p| p.z > -10.0));
-        let (shx, shy) = if self.reduced_motion {
-            (0.0, 0.0)
-        } else if self.shake_timer > 0.0 {
-            let amp = self.shake_timer / 0.14;
-            ((t * 65.0).sin() * 0.16 * amp, (t * 52.0).cos() * 0.10 * amp)
-        } else if boss_near {
-            ((t * 48.0).sin() * 0.035, (t * 41.0).cos() * 0.025)
+        let overdrive = self.streak >= 6;
+        let (shx, roll, fov, z_kick, cam_y) = if self.reduced_motion {
+            (0.0, 0.0, 0.92, 0.0, 3.6)
         } else {
-            (0.0, 0.0)
-        };
-        let roll = if self.reduced_motion {
-            0.0
-        } else {
-            (LANE_X[usize::from(self.player_lane.min(2))] * 0.30 - self.cam_x) * 0.08
+            let (shx, shy) = if self.shake_timer > 0.0 {
+                let amp = self.shake_timer / 0.14;
+                ((t * 65.0).sin() * 0.16 * amp, (t * 52.0).cos() * 0.10 * amp)
+            } else if boss_near {
+                ((t * 48.0).sin() * 0.035, (t * 41.0).cos() * 0.025)
+            } else {
+                (0.0, 0.0)
+            };
+            let roll = (LANE_X[usize::from(self.player_lane.min(2))] * 0.30 - self.cam_x) * 0.08;
+            let fov = if overdrive { 0.98 } else { 0.92 } + (self.perfect_timer / 0.45) * 0.04;
+            let z_kick = -self.recoil * 0.35 - if self.focus_timer > 0.0 { 0.45 } else { 0.0 }
+                + self.wave_flash * 0.35;
+            let y = 3.6 + shy - if boss_on { 0.18 } else { 0.0 };
+            (shx, roll, fov, z_kick, y)
         };
         let (rs, rc) = roll.sin_cos();
-        let overdrive = self.streak >= 6;
-        let perf_fov = if self.reduced_motion {
-            0.0
-        } else {
-            (self.perfect_timer / 0.45) * 0.04
-        };
-        let fov = (if overdrive && !self.reduced_motion {
-            0.98
-        } else {
-            0.92
-        }) + perf_fov;
-        let z_kick = if self.reduced_motion {
-            0.0
-        } else {
-            -self.recoil * 0.35 - if self.focus_timer > 0.0 { 0.45 } else { 0.0 }
-                + self.wave_flash * 0.35
-        };
-        let cam_y = 3.6 + shy
-            - if boss_on && !self.reduced_motion {
-                0.18
-            } else {
-                0.0
-            };
         let eye = Vec3::new(self.cam_x + shx, cam_y, 7.6 + z_kick);
         let vp = Mat4::perspective(fov, aspect, 0.2, 80.0).combine(Mat4::look_at(
             eye,
@@ -1238,6 +1226,30 @@ impl CapsuleGame {
             sp_col,
             [0.9, 0.15, sp_em, self.flash_timer * 3.0],
         );
+        for wi in 0..4u8 {
+            let wx = (f32::from(wi) - 1.5) * 0.72;
+            let wnum = wi + 1;
+            let (wcol, wem) = if wnum < self.wave || self.victory {
+                ([0.29, 0.87, 0.50, 1.0], 0.82)
+            } else if wnum == self.wave {
+                (
+                    if boss_on {
+                        [1.0, 0.24, 0.20, 1.0]
+                    } else {
+                        GOLD
+                    },
+                    0.88,
+                )
+            } else {
+                ([0.18, 0.24, 0.34, 1.0], 0.14)
+            };
+            draw(
+                MeshId::HexPrism,
+                Mat4::trs([wx, 4.48, INTERCEPT_Z], [0.22, 0.12, 0.22]),
+                wcol,
+                [0.88, 0.18, wem, self.flash_timer * 3.0],
+            );
+        }
         if overdrive || danger {
             let c_col = if danger {
                 [0.98, 0.24, 0.20, 1.0]
@@ -1328,26 +1340,17 @@ impl CapsuleGame {
             } else {
                 0.28 + warn * 0.42
             };
+            let sh_em = match (sel, lock_perfect, overdrive) {
+                (true, true, _) => 0.85,
+                (true, _, true) => 0.58,
+                (true, _, _) => 0.38,
+                _ => 0.06 + w_pulse * 0.60,
+            };
             draw(
                 MeshId::ShieldWall,
                 Mat4::trs([lx, 0.0, z], [1.0, sh_y, 1.0]),
                 col,
-                [
-                    0.8,
-                    0.25,
-                    if sel {
-                        if lock_perfect {
-                            0.85
-                        } else if overdrive {
-                            0.58
-                        } else {
-                            0.38
-                        }
-                    } else {
-                        0.06 + w_pulse * 0.60
-                    },
-                    flash.max(w_pulse),
-                ],
+                [0.8, 0.25, sh_em, flash.max(w_pulse)],
             );
             if sel {
                 draw(

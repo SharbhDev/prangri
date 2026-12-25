@@ -167,8 +167,11 @@ pub fn build_all_meshes() -> Vec<MeshData> {
     let mut rail = MeshData::empty(MeshId::GuideRail);
     rail.add_box([0.0, 0.0, 0.0], [0.06, 0.08, 22.0]);
     let mut torus = MeshData::empty(MeshId::DoubleTorus);
-    add_torus(&mut torus, (0.58, 0.14), (16, 8), 0.0);
-    add_torus(&mut torus, (0.44, 0.09), (14, 6), 1.57);
+    add_torus(&mut torus, (0.58, 0.14), (20, 8), 0.0);
+    add_torus(&mut torus, (0.44, 0.09), (16, 6), 1.57);
+    let mut spike = add_prism(MeshId::SpikedOctahedron, 4, 0.62, 0.2, 3.6);
+    spike.add_box([0.0, 0.0, 0.0], [0.78, 0.08, 0.14]);
+    spike.add_box([0.0, 0.0, 0.0], [0.14, 0.08, 0.78]);
     let mut shield = MeshData::empty(MeshId::ShieldWall);
     shield.add_box([0.0, 0.7, 0.0], [1.05, 0.9, 0.08]);
     shield.add_box([0.0, 1.62, 0.0], [1.12, 0.09, 0.14]);
@@ -182,7 +185,7 @@ pub fn build_all_meshes() -> Vec<MeshData> {
         arch,
         rail,
         add_prism(MeshId::HexPrism, 6, 0.58, 0.36, 1.15),
-        add_prism(MeshId::SpikedOctahedron, 4, 0.62, 0.2, 3.6),
+        spike,
         torus,
         shield,
         add_prism(MeshId::Shard, 3, 0.16, 0.14, 2.2),

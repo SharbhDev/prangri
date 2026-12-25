@@ -197,6 +197,7 @@ mod tests {
         assert!(FS_SRC.contains("reflect(-V,N)"));
         assert!(FS_SRC.contains("vPos.z*.08"));
         assert!(FS_SRC.contains("gl_FragCoord.xy"));
+        assert!(FS_SRC.contains("rough=mix(.24,.62,gl)"));
         let js = render_boot_js();
         assert!(js.contains("arcade_init"));
         assert!(js.contains("webgl2"));
@@ -222,6 +223,8 @@ mod tests {
             "R.contains",
             "dataset.seed",
             "\"r\"",
+            "er(f.frequency",
+            "k<=\"3\"",
         ] {
             assert!(js.contains(needle), "missing {needle} in boot.js");
         }
@@ -242,6 +245,8 @@ mod tests {
         let meshes = build_all_meshes();
         assert_eq!(meshes.len(), 8);
         assert!(meshes[0].vertex_count() >= 240);
+        assert!(meshes[3].vertex_count() >= 88);
+        assert!(meshes[4].vertex_count() >= 256);
         assert!(meshes[5].vertex_count() >= 120);
         for m in meshes {
             let vc = m.vertex_count() as u16;
@@ -523,8 +528,12 @@ mod tests {
         assert!(b.payloads[0].z < -10.0);
         b.player_lane = 2;
         b.payloads[0].z = -5.0;
+        b.reduced_motion = false;
+        b.ripple = 0.0;
+        b.shake_timer = 0.0;
         b.apply_action(Action::Shield, &mut Vec::new());
         assert_eq!(b.payloads[0].boss_hp, 1);
+        assert!(b.ripple > 0.0 && b.shake_timer > 0.0);
         assert!(b.payloads[0].speed > base_boss_spd);
         assert!(b.emit_draw_commands(&mut Vec::new(), 16.0 / 9.0) > 0);
         assert_eq!(b.payloads[0].lane, 0);
@@ -547,8 +556,18 @@ mod tests {
         assert!(b.hud_json().contains("\"over\":false,\"won\":false"));
         b.wave = 4;
         b.wave_cleared_count = 20;
+        b.hp = 100;
+        let pre_win_100 = b.score;
         b.apply_preset(SeamPreset::LockOverlayZ, &mut Vec::new());
         assert!(b.victory && b.game_over);
+        assert_eq!(b.score - pre_win_100, 350 + 1_500);
+        let mut b90 = CapsuleGame::new_for(GameKind::Capsule, 20_809, 0);
+        b90.wave = 4;
+        b90.wave_cleared_count = 20;
+        b90.hp = 90;
+        let pre_win_90 = b90.score;
+        b90.apply_preset(SeamPreset::LockOverlayZ, &mut Vec::new());
+        assert_eq!(b90.score - pre_win_90, 350 + 900);
         assert_eq!(
             b.header_flags() & (HDR_FLAG_VICTORY | HDR_FLAG_GAME_OVER),
             HDR_FLAG_VICTORY | HDR_FLAG_GAME_OVER
