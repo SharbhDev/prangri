@@ -113,7 +113,7 @@ pub fn shm_reader_step(st: &mut ShmReaderState, expected_mapping_bytes: U32, gen
     if hdr.version != PACKED_VIEWPORT_VERSION {
         return SHM_ERR_VERSION
     }
-    if hdr.payload_len > expected_mapping_bytes || hdr.payload_len > MAX_VIEWPORT_PAYLOAD_BYTES || hdr.payload_len != payload.len {
+    if hdr.payload_len > expected_mapping_bytes || hdr.payload_len > MAX_VIEWPORT_PAYLOAD_BYTES || hdr.payload_len > MAX_SHM_INLINE_BYTES || hdr.payload_len != payload.len {
         return SHM_ERR_SIZE
     }
     if gen_before % 2 == 1 || gen_before != gen_after || gen_after != hdr.generation {

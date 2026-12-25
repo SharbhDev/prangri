@@ -30,5 +30,5 @@ imports = []
 [[module]]
 name = "shm"
 path = "src/shm.sn"
-sha256 = "4b9a706f69a542ff127d5b95a56fcf1d37bcaa1e5a8bdfb071cc448895aa52a8"
+sha256 = "00d1066f9fd5b04715f78551d084bd67e0cc77b477c80c6e92451004e0727ebf"
 imports = []

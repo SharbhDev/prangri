@@ -46,6 +46,17 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: shm_reader_step must reject payload_len > MAX_SHM_INLINE_BYTES (64) */
+    srx_shm__ShmPayload64_t over_p = sn_shm__shm_payload_new();
+    over_p.len = 100u;
+    uint64_t over_hash = sn_shm__shm_viewport_fnv1a64(80u, 24u, &over_p);
+    srx_shm__ShmFrameHeader_t over_hdr = {1397905494u, 1u, 2u, 80u, 24u, 100u, over_hash};
+    srx_shm__ShmReaderState_t shm_st = sn_shm__shm_reader_new();
+    if (sn_shm__shm_reader_step(&shm_st, 4096u, 2u, 2u, over_hdr, &over_p) != 3u) {
+        fprintf(stderr, "shm_reader_step accepted payload exceeding inline buffer\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_platform C11 UBSan parity passed\n");
     return 0;
 }
