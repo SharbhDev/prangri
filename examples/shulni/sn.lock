@@ -6,7 +6,7 @@ manifest_sha256 = "5b85fd2c5b2e0c0da2dc45b5a5ad85e150e8b01f5ccd3046626268059b693
 [[module]]
 name = "counter"
 path = "src/counter.sn"
-sha256 = "731595d819c62954334c9078eb59389c70111158f1f44f53d109b23a0e7e83ea"
+sha256 = "38ad35a6289d547ddf2a8ff8bf1d0ab97d49b1d59eaefbfedb7614bb9436c6a1"
 imports = []
 
 [[module]]
