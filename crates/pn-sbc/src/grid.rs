@@ -35,6 +35,21 @@ pub struct DirtyGrid {
     prev_dirty_rows: Vec<DirtyRowSpan>,
 }
 
+fn is_disallowed_grid_char(c: char) -> bool {
+    c.is_ascii_control()
+        || matches!(
+            c,
+            '\u{0080}'..='\u{009F}'
+                | '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
 impl DirtyGrid {
     /// Allocates a grid aligned inside the `1080p` blitter cap and marks all rows dirty.
     pub fn new(
@@ -140,6 +155,9 @@ impl DirtyGrid {
         let mut cursor = col;
         let mut changed = 0u32;
         for ch in text.chars() {
+            if is_disallowed_grid_char(ch) {
+                continue;
+            }
             if cursor >= self.cols {
                 break;
             }
@@ -283,5 +301,26 @@ const fn union_spans(a: DirtyRowSpan, b: DirtyRowSpan) -> DirtyRowSpan {
         dirty: 1,
         pad0: 0,
         pad1: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_str_skips_controls_bidi_and_invisibles_without_shifting_columns() {
+        let fg = PixelColor::Indexed(1);
+        let bg = PixelColor::Indexed(0);
+        let fill = Cell::new(' ', fg, bg);
+        let Ok(mut grid) = DirtyGrid::new(0, 0, 10, 2, fill) else {
+            panic!("grid allocation failed");
+        };
+        let res = grid.write_str(0, 0, "A\x1b\u{202E}\u{200B}B\0C", fg, bg);
+        assert_eq!(res, Ok(3));
+        assert_eq!(grid.cell(0, 0).map(|c| c.ch), Some('A'));
+        assert_eq!(grid.cell(1, 0).map(|c| c.ch), Some('B'));
+        assert_eq!(grid.cell(2, 0).map(|c| c.ch), Some('C'));
+        assert_eq!(grid.cell(3, 0).map(|c| c.ch), Some(' '));
     }
 }
