@@ -55,6 +55,15 @@ pub fn workbench_new(width: U32, height: U32, workspace: U8) -> WorkbenchState !
 }
 
 @no_trap
+fn u64_to_i32_sat(v: U64) -> I32 {
+    if v > 2147483647 {
+        2147483647
+    } else {
+        v & 2147483647
+    }
+}
+
+@no_trap
 pub fn workbench_pane_rect(width: U32, height: U32, workspace: U8, pane: U8) -> PaneRectPod ! {} {
     let body_y_u: U32 = if HEADER_HEIGHT_PX < height {
         HEADER_HEIGHT_PX
@@ -65,20 +74,24 @@ pub fn workbench_pane_rect(width: U32, height: U32, workspace: U8, pane: U8) -> 
     if width < 16 || body_h < 16 {
         return invisible_rect()
     }
-    let body_y: I32 = body_y_u & 2147483647
+    let body_y_u64: U64 = body_y_u
+    let body_y: I32 = u64_to_i32_sat(body_y_u64)
     let bh64: U64 = body_h
-    let top_h: U32 = bh64 * 670 / 1000 & 4294967295
+    let top_h64: U64 = bh64 * 670 / 1000
+    let top_h: U32 = top_h64 & 4294967295
     let term_h: U32 = body_h - top_h
-    let top_h_i: I32 = top_h & 2147483647
+    let term_y: I32 = u64_to_i32_sat(body_y_u64 + top_h64)
     if workspace == WS_IDE_FULL {
         let w64: U64 = width
-        let rail_w: U32 = w64 * 200 / 1000 & 4294967295
+        let rail_w64: U64 = w64 * 200 / 1000
+        let rail_w: U32 = rail_w64 & 4294967295
         let main_w: U32 = width - rail_w
         let main_w64: U64 = main_w
-        let ed_w: U32 = main_w64 * 500 / 1000 & 4294967295
+        let ed_w64: U64 = main_w64 * 500 / 1000
+        let ed_w: U32 = ed_w64 & 4294967295
         let diff_w: U32 = main_w - ed_w
-        let rail_w_i: I32 = rail_w & 2147483647
-        let ed_w_i: I32 = ed_w & 2147483647
+        let rail_w_i: I32 = u64_to_i32_sat(rail_w64)
+        let diff_x: I32 = u64_to_i32_sat(rail_w64 + ed_w64)
         if pane == PANE_RAIL {
             return PaneRectPod { x: 0, y: body_y, w: rail_w, h: body_h, visible: true }
         }
@@ -86,10 +99,10 @@ pub fn workbench_pane_rect(width: U32, height: U32, workspace: U8, pane: U8) -> 
             return PaneRectPod { x: rail_w_i, y: body_y, w: ed_w, h: top_h, visible: true }
         }
         if pane == PANE_DIFF {
-            return PaneRectPod { x: rail_w_i + ed_w_i, y: body_y, w: diff_w, h: top_h, visible: true }
+            return PaneRectPod { x: diff_x, y: body_y, w: diff_w, h: top_h, visible: true }
         }
         if pane == PANE_TERMINAL {
-            return PaneRectPod { x: rail_w_i, y: body_y + top_h_i, w: main_w, h: term_h, visible: true }
+            return PaneRectPod { x: rail_w_i, y: term_y, w: main_w, h: term_h, visible: true }
         }
         return invisible_rect()
     }
@@ -97,7 +110,7 @@ pub fn workbench_pane_rect(width: U32, height: U32, workspace: U8, pane: U8) -> 
         return PaneRectPod { x: 0, y: body_y, w: width, h: top_h, visible: true }
     }
     if pane == PANE_TERMINAL {
-        return PaneRectPod { x: 0, y: body_y + top_h_i, w: width, h: term_h, visible: true }
+        return PaneRectPod { x: 0, y: term_y, w: width, h: term_h, visible: true }
     }
     invisible_rect()
 }
