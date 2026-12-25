@@ -508,7 +508,7 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 .ade-dot--g { background: #34D399; }
 .ade-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .ade-tab, .pn-tab, .filter-pill {
-  font-size: 0.76rem; font-weight: 680; padding: 0.32rem 0.74rem; border-radius: var(--pn-r-pill);
+  font-size: 0.76rem; font-weight: 680; padding: 0.32rem 0.74rem; border-radius: var(--pn-r-pill); text-decoration: none;
   border: 1px solid var(--pn-border); background: var(--pn-elevated); color: var(--pn-prose); cursor: pointer;
 }
 #wb-1:checked ~ .ade-topbar label[for="wb-1"],
