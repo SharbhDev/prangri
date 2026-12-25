@@ -12,7 +12,7 @@ path = [
   "AGENTS.md", "GEMINI.md", "README.md", "CONTRIBUTING.md", "GOVERNANCE.md", "MAINTAINERS.md",
   "SECURITY.md", "SUPPORT.md", "CONDUCT.md", "CHANGELOG.md", "DEFERRED.md",
   "LICENSE", "NOTICE", "DCO", "TRADEMARKS.md",
-  "crates/**", "fuzz/**", "probes/**", "wave2/**", "wave3/**",
+  "crates/**", "examples/**", "fuzz/**", "probes/**", "wave2/**", "wave3/**",
   "adr/**", "brand/**", "design/**", "dossiers/**", "features/**", "learn/**",
   "plan/**", "principles/**", "research/**", "scripts/**", "specs/**", "CHANGELOG.d/**"
 ]
