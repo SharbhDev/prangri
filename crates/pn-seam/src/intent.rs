@@ -116,20 +116,31 @@ impl IntentQueue {
     }
 
     /// Drains the current batch iteratively while rejecting re-entrant calls.
+    ///
+    /// Resets the re-entrancy guard even if `f` returns an error or unwinds.
     pub fn drain_with<F>(&mut self, mut f: F) -> Result<usize, SeamError>
     where
         F: FnMut(UiIntent) -> Result<(), SeamError>,
     {
+        struct DrainGuard<'a>(&'a mut bool);
+        impl Drop for DrainGuard<'_> {
+            fn drop(&mut self) {
+                *self.0 = false;
+            }
+        }
+
         if self.draining {
             return Err(SeamError::ReentrantDrain);
         }
         self.draining = true;
-        let batch_len = self.items.len();
+        let _guard = DrainGuard(&mut self.draining);
+        let items = &mut self.items;
+        let batch_len = items.len();
         let mut applied = 0usize;
         let mut first_err = None;
 
         while applied < batch_len {
-            let Some(intent) = self.items.pop_front() else {
+            let Some(intent) = items.pop_front() else {
                 break;
             };
             if let Err(err) = f(intent) {
@@ -139,10 +150,35 @@ impl IntentQueue {
             applied += 1;
         }
 
-        self.draining = false;
         match first_err {
             Some(err) => Err(err),
             None => Ok(applied),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drain_with_resets_draining_flag_after_callback_panic() {
+        let mut queue = IntentQueue::new();
+        assert_eq!(queue.push(UiIntent::FocusPane(PaneId::Editor)), Ok(()));
+        assert_eq!(queue.push(UiIntent::FocusPane(PaneId::Terminal)), Ok(()));
+
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = queue.drain_with(|_| panic!("simulated callback unwind"));
+        }));
+        assert!(panicked.is_err());
+        assert!(!queue.is_draining());
+
+        let mut drained = Vec::new();
+        let res = queue.drain_with(|intent| {
+            drained.push(intent);
+            Ok(())
+        });
+        assert_eq!(res, Ok(1));
+        assert_eq!(drained, vec![UiIntent::FocusPane(PaneId::Terminal)]);
     }
 }
