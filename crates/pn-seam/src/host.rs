@@ -233,11 +233,11 @@ impl SeamHost {
         row: u32,
         text: &str,
     ) -> Result<u32, SeamError> {
-        self.guard.commit_ime_preedit();
         let mut changed = 0u32;
         if let Some(grid) = self.scene.pane_mut(pane) {
             changed = grid.write_str(col, row, text, self.fg, self.bg)?;
         }
+        self.guard.commit_ime_preedit();
         if changed > 0 {
             self.guard.record_pane_repaint(pane);
         }
@@ -283,13 +283,16 @@ impl SeamHost {
         let summary_bytes = (intents_applied as u32).to_le_bytes();
         let _ = self.frame_arena.alloc_bytes(&summary_bytes)?;
 
-        let prev_front = fb.swap_state().front_slot;
-        let back = fb.acquire_back()?;
-        let (_, frame_stats) = self.scene.render_dirty(fb, back, palette)?;
-        fb.present_back(back)?;
-        fb.release_slot(prev_front)?;
-
+        let render_res = (|| -> Result<FrameStats, SeamError> {
+            let prev_front = fb.swap_state().front_slot;
+            let back = fb.acquire_back()?;
+            let (_, frame_stats) = self.scene.render_dirty(fb, back, palette)?;
+            fb.present_back(back)?;
+            fb.release_slot(prev_front)?;
+            Ok(frame_stats)
+        })();
         self.frame_arena.reset();
+        let frame_stats = render_res?;
         self.guard.record_frame(frame_stats.panes_repainted);
 
         Ok(StepReport {
@@ -333,14 +336,17 @@ fn apply_intent(
             }
         }
         UiIntent::ScrollUp { pane, lines } => {
-            if let Some(grid) = scene.pane_mut(pane) {
+            if lines > 0
+                && let Some(grid) = scene.pane_mut(pane)
+            {
                 grid.scroll_up_lines(lines, Cell::new(' ', fg, bg));
                 guard.record_pane_repaint(pane);
             }
         }
         UiIntent::MorphWorkspace(next) => {
+            let next_scene = SbcScene::new(width, height, next, *risk_tier, *cvd_safe, fg, bg)?;
             let _ = epoch_arena.morph_workspace(next);
-            *scene = SbcScene::new(width, height, next, *risk_tier, *cvd_safe, fg, bg)?;
+            *scene = next_scene;
         }
         UiIntent::SetSafetyTier {
             tier,
@@ -358,4 +364,67 @@ fn apply_intent(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pn_sbc::{BlitError, PlaneCaps};
+
+    #[test]
+    fn commit_ime_text_preserves_preedit_and_rev_on_oob_error() -> Result<(), SeamError> {
+        let fg = PixelColor::Indexed(15);
+        let bg = PixelColor::Indexed(0);
+        let mut host = SeamHost::new(
+            800,
+            240,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+            fg,
+            bg,
+            64,
+            16,
+        )?;
+        host.begin_ime_preedit();
+        let rev_before = host.guard().buffer_rev();
+
+        let err = host.commit_ime_text(PaneId::Editor, 0, u32::MAX, "hi");
+        assert_eq!(err, Err(SeamError::Blit(BlitError::OutOfBounds)));
+        assert!(host.guard().ime_preedit_active());
+        assert_eq!(host.guard().buffer_rev(), rev_before);
+        Ok(())
+    }
+
+    #[test]
+    fn step_frame_resets_frame_arena_on_render_failure_and_ignores_zero_scroll()
+    -> Result<(), SeamError> {
+        let palette = C8Palette::new(0xFF0A_0B0Eu32);
+        let fg = PixelColor::Indexed(15);
+        let bg = PixelColor::Indexed(0);
+        let mut host = SeamHost::new(
+            800,
+            240,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+            fg,
+            bg,
+            4,
+            16,
+        )?;
+        let mut bad_fb = SbcFramebuffer::new(64, 64, PlaneCaps::new(true, true))?;
+
+        host.enqueue(UiIntent::ScrollUp {
+            pane: PaneId::Editor,
+            lines: 0,
+        })?;
+        assert!(host.step_frame(&mut bad_fb, &palette).is_err());
+        assert_eq!(host.guard().pane_repaints(PaneId::Editor), 0);
+
+        let mut ok_fb = SbcFramebuffer::new(800, 240, PlaneCaps::new(true, true))?;
+        let rep = host.step_frame(&mut ok_fb, &palette)?;
+        assert_eq!(rep.frame_arena_used_after_reset, 0);
+        Ok(())
+    }
 }
