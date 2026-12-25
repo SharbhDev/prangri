@@ -184,6 +184,8 @@ pub struct PrangriWorkbench {
     dtn_spool_hud: DtnSpoolHudView,
     lane_b_quarantine: Option<LaneBQuarantineView>,
     optical_frontier: Option<OpticalFrontierSheet>,
+    optical_qr_camera: pn_web::CameraGuard,
+    optical_qr_collector: pn_web::OpticalQrFrameCollector,
     pane_text: [String; 4],
     dirty_panes: [bool; 4],
     chrome_dirty: bool,
@@ -236,6 +238,8 @@ impl PrangriWorkbench {
             dtn_spool_hud: DtnSpoolHudView::disabled(),
             lane_b_quarantine: None,
             optical_frontier: None,
+            optical_qr_camera: pn_web::CameraGuard::new(),
+            optical_qr_collector: pn_web::OpticalQrFrameCollector::new(),
             pane_text: [String::new(), String::new(), String::new(), String::new()],
             dirty_panes: [true, true, true, true],
             chrome_dirty: true,
@@ -622,8 +626,62 @@ impl PrangriWorkbench {
         self.optical_frontier.as_ref()
     }
 
-    /// Dismisses the active optical `SyncFrontier` QR sheet and its `SafetyModal` barrier.
+    /// Requests a camera track for optical Base45 QR scanning (requires explicit click and permission).
+    pub fn begin_optical_qr_camera_scan(
+        &mut self,
+        track_id: u64,
+        user_clicked: bool,
+        permission_granted: bool,
+    ) -> Result<(), pn_web::WebErrorCode> {
+        self.optical_qr_camera
+            .request_track(track_id, user_clicked, permission_granted)
+    }
+
+    /// Validates and buffers one scanned optical QR frame, always stopping active camera tracks.
+    pub fn ingest_optical_qr_frame(
+        &mut self,
+        frame: &str,
+    ) -> Result<(u8, u8, bool), pn_web::WebErrorCode> {
+        let progress = self
+            .optical_qr_collector
+            .ingest_scanned_frame(&mut self.optical_qr_camera, frame)?;
+        self.overlay_dirty = true;
+        self.chrome_dirty = true;
+        Ok(progress)
+    }
+
+    /// Drains all collected optical QR frames in canonical `1..=total` order.
+    pub fn take_completed_optical_qr_frames(
+        &mut self,
+    ) -> Result<Vec<String>, pn_web::WebErrorCode> {
+        self.optical_qr_collector.take_ordered_frames()
+    }
+
+    /// Stops all active QR camera tracks and clears buffered optical QR frames.
+    pub fn abort_optical_qr_scan(&mut self) {
+        let _ = self.optical_qr_camera.stop_all_tracks();
+        self.optical_qr_collector.reset();
+    }
+
+    /// Returns `(received_count, expected_total, is_complete)` for the optical QR scan collector.
+    #[must_use]
+    pub fn optical_qr_progress(&self) -> (u8, Option<u8>, bool) {
+        (
+            self.optical_qr_collector.received_count(),
+            self.optical_qr_collector.expected_total(),
+            self.optical_qr_collector.is_complete(),
+        )
+    }
+
+    /// Returns the number of currently active optical QR camera tracks.
+    #[must_use]
+    pub fn optical_qr_active_camera_tracks(&self) -> usize {
+        self.optical_qr_camera.active_track_count()
+    }
+
+    /// Dismisses the active optical `SyncFrontier` QR sheet, aborts any camera scan, and clears `SafetyModal`.
     pub fn dismiss_optical_frontier_modal(&mut self) -> Option<OpticalFrontierSheet> {
+        self.abort_optical_qr_scan();
         let prev = self.optical_frontier.take()?;
         let _ = self.overlays.dismiss(OPTICAL_FRONTIER_MODAL_ID);
         self.overlay_dirty = true;
@@ -1533,6 +1591,65 @@ mod tests {
         assert_eq!(dismissed.map(|s| s.frame_count), Some(3));
         assert!(wb.optical_frontier_sheet().is_none());
         assert!(!wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+    }
+
+    #[test]
+    fn workbench_optical_qr_scan_flow_tears_down_camera_and_collects_frames() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("new workbench failed: {e}"));
+        let f1 = "SRX-FRONTIER-V1:1/2:BB8";
+        let f2 = "SRX-FRONTIER-V1:2/2:%69 VD92EX0";
+
+        // Unclicked or denied camera requests fail closed with zero active tracks.
+        assert_eq!(
+            wb.begin_optical_qr_camera_scan(1, false, true),
+            Err(pn_web::WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(
+            wb.begin_optical_qr_camera_scan(1, true, false),
+            Err(pn_web::WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
+
+        // Out-of-order 2-frame scan stops camera track on every frame and invalid frame.
+        assert_eq!(wb.begin_optical_qr_camera_scan(10, true, true), Ok(()));
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 1);
+        assert_eq!(wb.ingest_optical_qr_frame(f2), Ok((1, 2, false)));
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
+        assert_eq!(wb.optical_qr_progress(), (1, Some(2), false));
+
+        assert_eq!(wb.begin_optical_qr_camera_scan(11, true, true), Ok(()));
+        assert_eq!(
+            wb.ingest_optical_qr_frame("SRX-FRONTIER-V1:1/2:ZZZ"),
+            Err(pn_web::WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
+        assert_eq!(wb.optical_qr_progress(), (1, Some(2), false));
+
+        assert_eq!(wb.begin_optical_qr_camera_scan(12, true, true), Ok(()));
+        assert_eq!(wb.ingest_optical_qr_frame(f1), Ok((2, 2, true)));
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
+        assert_eq!(
+            wb.take_completed_optical_qr_frames(),
+            Ok(vec![f1.to_owned(), f2.to_owned()])
+        );
+        assert_eq!(wb.optical_qr_progress(), (0, None, false));
+
+        // Dismissing the modal stops any dangling track and clears partial scan progress.
+        assert_eq!(wb.begin_optical_qr_camera_scan(13, true, true), Ok(()));
+        assert_eq!(wb.ingest_optical_qr_frame(f1), Ok((1, 2, false)));
+        assert_eq!(wb.begin_optical_qr_camera_scan(14, true, true), Ok(()));
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 1);
+        assert_eq!(wb.dismiss_optical_frontier_modal(), None);
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
+        assert_eq!(wb.optical_qr_progress(), (0, None, false));
     }
 
     #[test]
