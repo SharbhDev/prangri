@@ -45,7 +45,7 @@ This ledger freezes the `33` committed Prangri features (`PN-F-001`–`PN-F-033`
 | `PN-F-030` | `PrangriWorkbench` & `20`-gate `srx-gui` CLI | `pn-shell` | `0.0.1` | `done` |
 | `PN-F-031` | Physical `512 MiB` Pi Zero 2 W `G14` validation | `pn-sbc` | `0.1.0` | `planned` |
 | `PN-F-032` | `< 200 LOC` OS CJK IME/`1x`-DPI spike + `pn-ffi` leaf | `pn-ffi` | `0.2.0` | `done` |
-| `PN-F-033` | Lean offline `dump-state` and `replay` CLI (`ADR-0008`) | `pn-shell` | `0.1.0` | `planned` |
+| `PN-F-033` | Lean offline `dump-state` and `replay` CLI (`ADR-0008`) | `pn-shell` | `0.1.0` | `done` |
 
 ## 2. Refused Anti-Features (`PN-AF-001`–`PN-AF-010`)
 

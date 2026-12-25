@@ -9,7 +9,9 @@ pub use overlay::OverlayStack32
 pub use overlay::overlay_active_focus_owner
 pub use overlay::overlay_dismiss
 pub use overlay::overlay_is_webview_occluded
+pub use overlay::overlay_pop_protected
 pub use overlay::overlay_push
+pub use overlay::overlay_resolve_safety_modal
 pub use overlay::overlay_stack_new
 pub use signals::MAX_SIGNALS_64
 pub use signals::SignalErr
@@ -115,6 +117,14 @@ pub fn core_g12_signals_verify() -> U32 ! {} {
 }
 
 @no_trap
+fn u64_is_err(r: Result<U64, OverlayErr>) -> Bool {
+    match r {
+        Ok(_v) => false,
+        Err(_e) => true,
+    }
+}
+
+@no_trap
 pub fn core_inv_gui_08_overlay_verify() -> U32 ! {} {
     let s = overlay_stack_new()
     if !u32_eq(overlay_push(&mut s, 1, LAYER_WEBVIEW, false), 1) {
@@ -135,13 +145,19 @@ pub fn core_inv_gui_08_overlay_verify() -> U32 ! {} {
     if !overlay_is_webview_occluded(&s) || !u64_eq(overlay_active_focus_owner(&s), 3) {
         return 0
     }
-    if !u32_eq(overlay_dismiss(&mut s, 3), 2) {
+    if !u32_is_err(overlay_dismiss(&mut s, 3)) {
+        return 0
+    }
+    if !u64_is_err(overlay_pop_protected(&mut s)) {
+        return 0
+    }
+    if !u32_eq(overlay_resolve_safety_modal(&mut s, 3), 2) {
         return 0
     }
     if !overlay_is_webview_occluded(&s) || !u64_eq(overlay_active_focus_owner(&s), 2) {
         return 0
     }
-    if !u32_eq(overlay_dismiss(&mut s, 2), 1) || overlay_is_webview_occluded(&s) {
+    if !u64_eq(overlay_pop_protected(&mut s), 2) || overlay_is_webview_occluded(&s) {
         return 0
     }
     1

@@ -83,6 +83,24 @@ impl SoftwareCompositor {
         self.glyph_text = text.into();
     }
 
+    /// Borrows the retained UTF-8 glyph buffer referenced by `GlyphSlab` ops.
+    #[must_use]
+    pub fn glyph_text(&self) -> &str {
+        &self.glyph_text
+    }
+
+    /// Borrows registered `ShapedRun` text entries.
+    #[must_use]
+    pub fn shaped_runs(&self) -> &[(u64, String)] {
+        &self.shaped_runs
+    }
+
+    /// Borrows registered `RGBA8` texture atlases.
+    #[must_use]
+    pub fn atlases(&self) -> &[RgbaAtlas] {
+        &self.atlases
+    }
+
     /// Registers or updates a `ShapedRun` text payload by ID.
     pub fn register_shaped_run(&mut self, run_id: u64, text: impl Into<String>) {
         let owned = text.into();
@@ -359,12 +377,13 @@ impl SoftwareCompositor {
         if cols == 0 || rows == 0 || cell_w == 0 || cell_h == 0 {
             return;
         }
-        let chars: Vec<char> = self
-            .glyph_text
-            .chars()
-            .skip(glyph_offset as usize)
-            .take(glyph_len as usize)
-            .collect();
+        let buf_len = self.glyph_text.len();
+        let start = (glyph_offset as usize).min(buf_len);
+        let end = start.saturating_add(glyph_len as usize).min(buf_len);
+        if !self.glyph_text.is_char_boundary(start) || !self.glyph_text.is_char_boundary(end) {
+            return;
+        }
+        let chars: Vec<char> = self.glyph_text[start..end].chars().collect();
         let mut col = 0u16;
         let mut row = 0u16;
         for ch in chars {
@@ -673,5 +692,56 @@ mod tests {
         assert!(comp.submit_frame(&list, &[]).is_ok());
         assert_eq!(rect_distance_axis(i32::MIN, i32::MAX, i32::MAX), i32::MAX);
         assert_eq!(rect_distance_axis(i32::MAX, i32::MIN, i32::MIN), i32::MAX);
+    }
+
+    #[test]
+    fn glyph_slab_uses_validated_utf8_byte_offsets_and_exposes_readonly_getters() {
+        let Ok(mut comp) = SoftwareCompositor::new(64, 32, 0xFF00_0000) else {
+            panic!("compositor init failed");
+        };
+        let buf = "café─中";
+        comp.set_glyph_buffer(buf);
+        assert_eq!(comp.glyph_text(), buf);
+        assert!(comp.shaped_runs().is_empty());
+        assert!(comp.atlases().is_empty());
+
+        let mut list = SrxDisplayList::new();
+        // Valid byte slice covering "─中" starting after "café" (5 bytes).
+        assert!(
+            list.push(
+                RenderBand::GlyphGrid,
+                DisplayOp::GlyphSlab {
+                    rect: Rect::new(0, 0, 32, 16),
+                    cols: 4,
+                    rows: 1,
+                    cell_w: 8,
+                    cell_h: 16,
+                    fg_argb: 0xFFFF_FFFF,
+                    bg_argb: 0xFF00_0000,
+                    glyph_offset: "café".len() as u32,
+                    glyph_len: "─中".len() as u32,
+                },
+            )
+            .is_ok()
+        );
+        // Invalid mid-character byte offset must fail closed without panicking.
+        assert!(
+            list.push(
+                RenderBand::GlyphGrid,
+                DisplayOp::GlyphSlab {
+                    rect: Rect::new(0, 16, 32, 16),
+                    cols: 4,
+                    rows: 1,
+                    cell_w: 8,
+                    cell_h: 16,
+                    fg_argb: 0xFFFF_FFFF,
+                    bg_argb: 0xFF00_0000,
+                    glyph_offset: 4, // mid-'é'
+                    glyph_len: 2,
+                },
+            )
+            .is_ok()
+        );
+        assert!(comp.submit_frame(&list, &[]).is_ok());
     }
 }

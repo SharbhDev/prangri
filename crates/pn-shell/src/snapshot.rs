@@ -1,0 +1,306 @@
+//! Bounded deterministic RFC 8259 JSON snapshot dumper (`ADR-0008`, `PN-F-033`).
+
+use core::fmt::Write as _;
+
+use pn_core::{DisplayOp, OverlayLayer, RenderBand, scrub_k_inv_12};
+use pn_sbc::{PaneId, WorkspaceKind};
+
+use crate::gates::write_json_escaped;
+use crate::workbench::PrangriWorkbench;
+
+/// Canonical schema version emitted by [`dump_workbench_state_json`].
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+
+/// Default maximum snapshot output bytes (`ADR-0008`: `65_536`).
+pub const DEFAULT_MAX_SNAPSHOT_BYTES: usize = 65_536;
+
+/// Default maximum display-list operation summaries emitted (`ADR-0008`: `1_024`).
+pub const DEFAULT_MAX_SNAPSHOT_OPS: usize = 1_024;
+
+/// Maximum trailing telemetry event notes retained per snapshot.
+const MAX_SNAPSHOT_TELEMETRY_NOTES: usize = 16;
+
+/// Reserved trailing byte headroom so closing braces and `truncation_reason` always fit.
+const FOOTER_RESERVE_BYTES: usize = 64;
+
+/// Resource caps enforced while streaming a workbench state snapshot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SnapshotCaps {
+    pub max_bytes: usize,
+    pub max_ops: usize,
+}
+
+impl Default for SnapshotCaps {
+    fn default() -> Self {
+        Self {
+            max_bytes: DEFAULT_MAX_SNAPSHOT_BYTES,
+            max_ops: DEFAULT_MAX_SNAPSHOT_OPS,
+        }
+    }
+}
+
+fn workspace_slug(ws: WorkspaceKind) -> &'static str {
+    match ws {
+        WorkspaceKind::IdeFull => "ide_full",
+        WorkspaceKind::ThreadFirst => "thread_first",
+    }
+}
+
+fn pane_slug(pane: PaneId) -> &'static str {
+    match pane {
+        PaneId::Rail => "rail",
+        PaneId::Editor => "editor",
+        PaneId::Diff => "diff",
+        PaneId::Terminal => "terminal",
+    }
+}
+
+fn layer_slug(layer: OverlayLayer) -> &'static str {
+    match layer {
+        OverlayLayer::EmbeddedWebView => "embedded_webview",
+        OverlayLayer::Tooltip => "tooltip",
+        OverlayLayer::ContextMenu => "context_menu",
+        OverlayLayer::CommandPalette => "command_palette",
+        OverlayLayer::SafetyModal => "safety_modal",
+    }
+}
+
+fn band_slug(band: RenderBand) -> &'static str {
+    match band {
+        RenderBand::Chrome => "chrome",
+        RenderBand::GlyphGrid => "glyph_grid",
+        RenderBand::Overlay => "overlay",
+    }
+}
+
+fn op_kind_slug(op: &DisplayOp) -> &'static str {
+    match op {
+        DisplayOp::FillRect { .. } => "fill_rect",
+        DisplayOp::ShadowRect { .. } => "shadow_rect",
+        DisplayOp::HairlineRule { .. } => "hairline_rule",
+        DisplayOp::ClipPush { .. } => "clip_push",
+        DisplayOp::ClipPop => "clip_pop",
+        DisplayOp::GlyphSlab { .. } => "glyph_slab",
+        DisplayOp::ShapedRun { .. } => "shaped_run",
+        DisplayOp::ImeUnderline { .. } => "ime_underline",
+        DisplayOp::AtlasQuad { .. } => "atlas_quad",
+        DisplayOp::CachedVectorTile { .. } => "cached_vector_tile",
+    }
+}
+
+fn safe_glyph_slice(glyph_text: &str, offset: u32, len: u32) -> &str {
+    let total = glyph_text.len();
+    let start = (offset as usize).min(total);
+    let end = start.saturating_add(len as usize).min(total);
+    if !glyph_text.is_char_boundary(start) || !glyph_text.is_char_boundary(end) {
+        return "";
+    }
+    &glyph_text[start..end]
+}
+
+fn write_json_str(out: &mut String, s: &str) {
+    out.push('"');
+    let _ = write_json_escaped(out, s);
+    out.push('"');
+}
+
+/// Streams a bounded, deterministic, `K-INV-12`-scrubbed RFC 8259 JSON snapshot of `wb`.
+///
+/// Active overlays and modal state emit before `display_ops` so budget truncation never hides them.
+#[must_use]
+pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> String {
+    let max_bytes = caps.max_bytes.max(FOOTER_RESERVE_BYTES);
+    let mut out = String::with_capacity(max_bytes.min(4_096));
+
+    let _ = write!(
+        out,
+        "{{\"schema_version\":{SNAPSHOT_SCHEMA_VERSION},\"fnv1a64\":\"0x{:016x}\",\"width\":{},\"height\":{},\"workspace\":\"{}\",\"theme\":\"{}\",\"left_rail_open\":{},\"focused\":\"{}\",\"overlay_stack\":[",
+        wb.fnv1a64(),
+        wb.width(),
+        wb.height(),
+        workspace_slug(wb.workspace()),
+        wb.theme().slug(),
+        wb.left_rail_open(),
+        pane_slug(wb.focused()),
+    );
+
+    for (idx, entry) in wb.overlays().render_order().into_iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        let clean_title = scrub_k_inv_12(&entry.title);
+        let _ = write!(
+            out,
+            "{{\"id\":{},\"layer\":\"{}\",\"state\":\"active\",\"title\":",
+            entry.id,
+            layer_slug(entry.layer)
+        );
+        write_json_str(&mut out, &clean_title);
+        let _ = write!(out, ",\"traps_focus\":{}}}", entry.traps_focus);
+    }
+
+    let _ = write!(
+        out,
+        "],\"modal_state\":{{\"safety_modal_present\":{},\"safety_modal_minimized\":{},\"esc_hint_visible\":{},\"lane_b_quarantine_active\":{},\"optical_frontier_active\":{},\"airgap_pending_receipt_active\":{},\"proximity_pairing_active\":{}}},\"pane_rects\":{{",
+        wb.overlays().contains_layer(OverlayLayer::SafetyModal),
+        wb.overlays().has_minimized_safety_modal(),
+        wb.is_safety_esc_hint_visible(),
+        wb.lane_b_quarantine_view().is_some_and(|q| q.active),
+        wb.optical_frontier_sheet().is_some(),
+        wb.airgap_pending_receipt_active(),
+        wb.proximity_pairing_active(),
+    );
+
+    for (idx, pane) in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal]
+        .into_iter()
+        .enumerate()
+    {
+        if idx > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "\"{}\":", pane_slug(pane));
+        match wb.pane_rect(pane) {
+            Some(r) => {
+                let _ = write!(
+                    out,
+                    "{{\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}",
+                    r.x, r.y, r.width, r.height
+                );
+            }
+            None => out.push_str("null"),
+        }
+    }
+
+    let counters = wb.telemetry().security_counters();
+    let events = wb.telemetry().events();
+    let skip = events.len().saturating_sub(MAX_SNAPSHOT_TELEMETRY_NOTES);
+    let _ = write!(
+        out,
+        "}},\"telemetry_ring\":{{\"events_count\":{},\"dropped_rate_limited\":{},\"security_counters\":{{\"safety_modal_esc_blocks\":{},\"overlay_errors\":{},\"sanitized_payload_count\":{},\"stale_handle_rejects\":{}}},\"notes\":[",
+        events.len(),
+        wb.telemetry().dropped_rate_limited(),
+        counters.safety_modal_esc_blocks,
+        counters.overlay_errors,
+        counters.sanitized_payload_count,
+        counters.stale_handle_rejects,
+    );
+    for (idx, ev) in events.iter().skip(skip).enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        write_json_str(&mut out, &scrub_k_inv_12(&ev.note));
+    }
+
+    let ops = wb.last_display_ops();
+    let glyph_text = wb.compositor().glyph_text();
+    let _ = write!(
+        out,
+        "]}},\"display_op_count\":{},\"display_ops\":[",
+        ops.len()
+    );
+
+    let mut truncation_reason: Option<&'static str> = None;
+    for (idx, tagged) in ops.iter().enumerate() {
+        if idx >= caps.max_ops {
+            truncation_reason = Some("max_ops");
+            break;
+        }
+        let mut entry = String::new();
+        if idx > 0 {
+            entry.push(',');
+        }
+        let _ = write!(
+            entry,
+            "{{\"band\":\"{}\",\"kind\":\"{}\"",
+            band_slug(tagged.band),
+            op_kind_slug(&tagged.op)
+        );
+        if let DisplayOp::GlyphSlab {
+            glyph_offset,
+            glyph_len,
+            ..
+        } = tagged.op
+        {
+            let scrubbed = scrub_k_inv_12(safe_glyph_slice(glyph_text, glyph_offset, glyph_len));
+            entry.push_str(",\"text\":");
+            write_json_str(&mut entry, &scrubbed);
+        }
+        entry.push('}');
+
+        if out
+            .len()
+            .saturating_add(entry.len())
+            .saturating_add(FOOTER_RESERVE_BYTES)
+            > max_bytes
+        {
+            truncation_reason = Some("max_bytes");
+            break;
+        }
+        out.push_str(&entry);
+    }
+
+    out.push_str("],\"truncation_reason\":");
+    match truncation_reason {
+        Some(reason) => write_json_str(&mut out, reason),
+        None => out.push_str("null"),
+    }
+    out.push('}');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pn_core::{OverlayEntry, OverlayLayer, Rect};
+    use pn_sbc::{RiskTier, SbcThemeId};
+
+    #[test]
+    fn snapshot_is_deterministic_scrubs_secrets_and_reports_truncation() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::High,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("init failed: {e}"));
+        wb.set_pane_text(PaneId::Editor, "café token=sk-supersecret123456");
+        let _ = wb.open_overlay(OverlayEntry {
+            id: 7,
+            layer: OverlayLayer::CommandPalette,
+            title: "Palette Bearer secret_tok".to_owned(),
+            bounds: Rect::new(10, 10, 120, 40),
+            traps_focus: true,
+        });
+        assert!(wb.step_frame(0).is_ok());
+
+        let s1 = dump_workbench_state_json(&wb, SnapshotCaps::default());
+        let s2 = dump_workbench_state_json(&wb, SnapshotCaps::default());
+        assert_eq!(s1, s2);
+        assert!(s1.contains("\"schema_version\":1"));
+        assert!(!s1.contains("sk-supersecret123456"));
+        assert!(!s1.contains("secret_tok"));
+        assert!(s1.contains("[REDACTED:secret]"));
+        assert!(s1.contains("café"));
+        assert!(s1.contains("\"truncation_reason\":null"));
+
+        let trunc_ops = dump_workbench_state_json(
+            &wb,
+            SnapshotCaps {
+                max_bytes: DEFAULT_MAX_SNAPSHOT_BYTES,
+                max_ops: 2,
+            },
+        );
+        assert!(trunc_ops.contains("\"truncation_reason\":\"max_ops\""));
+
+        let trunc_bytes = dump_workbench_state_json(
+            &wb,
+            SnapshotCaps {
+                max_bytes: 512,
+                max_ops: DEFAULT_MAX_SNAPSHOT_OPS,
+            },
+        );
+        assert!(trunc_bytes.contains("\"truncation_reason\":\"max_bytes\""));
+    }
+}

@@ -35,7 +35,7 @@ features:
   - { id: PN-F-030, owner: pn-shell, wave: "0.0.1", status: done, gate: G20, title: "PrangriWorkbench and 20-gate srx-gui CLI" }
   - { id: PN-F-031, owner: pn-sbc, wave: "0.1.0", status: planned, gate: G14, title: "Physical 512 MiB Pi Zero 2 W validation" }
   - { id: PN-F-032, owner: pn-ffi, wave: "0.2.0", status: done, gate: VER-SURF-36, title: "OS CJK IME/1x-DPI spike and pn-ffi leaf" }
-  - { id: PN-F-033, owner: pn-shell, wave: "0.1.0", status: planned, gate: G20, title: "Lean offline dump-state and replay CLI (ADR-0008)" }
+  - { id: PN-F-033, owner: pn-shell, wave: "0.1.0", status: done, gate: G20, title: "Lean offline dump-state and replay CLI (ADR-0008)" }
 
 anti_features:
   - { id: PN-AF-001, title: "Embedded Chromium, Electron, or WebView primary shell" }

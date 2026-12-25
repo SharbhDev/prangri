@@ -74,6 +74,9 @@ pub fn overlay_dismiss(s: &mut OverlayStack32, id: U64) -> Result<U32, OverlayEr
     if !found || n == 0 || pos >= n {
         return Err(OverlayErr::NotFound)
     }
+    if s.layers[pos & 31] == LAYER_SAFETY_MODAL {
+        return Err(OverlayErr::NotFound)
+    }
     let last: U32 = n - 1
     for i in pos..last {
         let next: U32 = i + 1
@@ -88,6 +91,85 @@ pub fn overlay_dismiss(s: &mut OverlayStack32, id: U64) -> Result<U32, OverlayEr
     s.traps_focus[last & 31] = 0
     s.len = last
     Ok(s.len)
+}
+
+@no_trap
+pub fn overlay_resolve_safety_modal(s: &mut OverlayStack32, id: U64) -> Result<U32, OverlayErr> ! {} {
+    let n: U32 = if s.len > MAX_OVERLAYS_32 {
+        MAX_OVERLAYS_32
+    } else {
+        s.len
+    }
+    let found = false
+    let pos: U32 = 0
+    for i in 0..n {
+        if !found && s.ids[i & 31] == id {
+            found = true
+            pos = i
+        }
+    }
+    if !found || n == 0 || pos >= n {
+        return Err(OverlayErr::NotFound)
+    }
+    if s.layers[pos & 31] != LAYER_SAFETY_MODAL {
+        return Err(OverlayErr::NotFound)
+    }
+    let last: U32 = n - 1
+    for i in pos..last {
+        let next: U32 = i + 1
+        s.ids[i & 31] = s.ids[next & 31]
+        s.orders[i & 31] = s.orders[next & 31]
+        s.layers[i & 31] = s.layers[next & 31]
+        s.traps_focus[i & 31] = s.traps_focus[next & 31]
+    }
+    s.ids[last & 31] = 0
+    s.orders[last & 31] = 0
+    s.layers[last & 31] = 0
+    s.traps_focus[last & 31] = 0
+    s.len = last
+    Ok(s.len)
+}
+
+@no_trap
+pub fn overlay_pop_protected(s: &mut OverlayStack32) -> Result<U64, OverlayErr> ! {} {
+    let n: U32 = if s.len > MAX_OVERLAYS_32 {
+        MAX_OVERLAYS_32
+    } else {
+        s.len
+    }
+    if n == 0 {
+        return Err(OverlayErr::NotFound)
+    }
+    let best_pos: U32 = 0
+    let best_layer: U8 = s.layers[0]
+    let best_order: U64 = s.orders[0]
+    for i in 1..n {
+        let l = s.layers[i & 31]
+        let o = s.orders[i & 31]
+        if l > best_layer || (l == best_layer && o > best_order) {
+            best_pos = i
+            best_layer = l
+            best_order = o
+        }
+    }
+    if best_layer == LAYER_SAFETY_MODAL {
+        return Err(OverlayErr::NotFound)
+    }
+    let popped_id = s.ids[best_pos & 31]
+    let last: U32 = n - 1
+    for i in best_pos..last {
+        let next: U32 = i + 1
+        s.ids[i & 31] = s.ids[next & 31]
+        s.orders[i & 31] = s.orders[next & 31]
+        s.layers[i & 31] = s.layers[next & 31]
+        s.traps_focus[i & 31] = s.traps_focus[next & 31]
+    }
+    s.ids[last & 31] = 0
+    s.orders[last & 31] = 0
+    s.layers[last & 31] = 0
+    s.traps_focus[last & 31] = 0
+    s.len = last
+    Ok(popped_id)
 }
 
 @no_trap

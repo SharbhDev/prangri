@@ -244,7 +244,7 @@ impl CodeEditorWidget {
             match classify_line(line) {
                 LineRenderPath::MonospaceGlyphGrid => {
                     let cols = (text_w / (GLYPH_WIDTH as u32)).max(1).min(u16::MAX as u32) as u16;
-                    let char_len = line.chars().count().min(u32::MAX as usize) as u32;
+                    let char_len = line.len().min(u32::MAX as usize) as u32;
                     list.push(
                         RenderBand::GlyphGrid,
                         DisplayOp::GlyphSlab {

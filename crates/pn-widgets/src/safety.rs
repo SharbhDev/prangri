@@ -190,7 +190,7 @@ impl SafetyCapsuleCard {
         let cols = (inner.width / (GLYPH_WIDTH as u32))
             .max(1)
             .min(u16::MAX as u32) as u16;
-        let header_len = header.chars().count().min(u32::MAX as usize) as u32;
+        let header_len = header.len().min(u32::MAX as usize) as u32;
         glyph_text.push_str(&header);
         list.push(
             RenderBand::Overlay,
@@ -215,7 +215,7 @@ impl SafetyCapsuleCard {
         row_idx += 1;
 
         if !self.summary.is_empty() {
-            let summary_len = self.summary.chars().count().min(u32::MAX as usize) as u32;
+            let summary_len = self.summary.len().min(u32::MAX as usize) as u32;
             glyph_text.push_str(&self.summary);
             list.push(
                 RenderBand::Overlay,
@@ -241,10 +241,7 @@ impl SafetyCapsuleCard {
         }
 
         if self.esc_hint_visible {
-            let hint_len = APPROVAL_ESC_MICRO_HINT
-                .chars()
-                .count()
-                .min(u32::MAX as usize) as u32;
+            let hint_len = APPROVAL_ESC_MICRO_HINT.len().min(u32::MAX as usize) as u32;
             glyph_text.push_str(APPROVAL_ESC_MICRO_HINT);
             list.push(
                 RenderBand::Overlay,

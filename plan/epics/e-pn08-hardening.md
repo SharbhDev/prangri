@@ -5,7 +5,7 @@ id = "pn-e-08"
 key = "e-pn08-hardening"
 kind = "epic"
 title = "Agentic UI Hardening, Dossier Batch 1, and ADR-0008"
-status = "in_progress"
+status = "done"
 priority = "p1"
 
 [ext]
@@ -17,7 +17,7 @@ wave = "2"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Scope

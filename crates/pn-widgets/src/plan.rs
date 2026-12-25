@@ -246,7 +246,7 @@ impl PlanChecklistWidget {
             self.selected_count(),
             self.total_count()
         );
-        let hdr_len = hdr_text.chars().count().min(u32::MAX as usize) as u32;
+        let hdr_len = hdr_text.len().min(u32::MAX as usize) as u32;
         let hdr_cols = (bounds.width / (GLYPH_WIDTH as u32))
             .max(1)
             .min(u16::MAX as u32) as u16;
@@ -315,7 +315,7 @@ impl PlanChecklistWidget {
                 },
             )?;
 
-            let char_len = row_text.chars().count().min(u32::MAX as usize) as u32;
+            let char_len = row_text.len().min(u32::MAX as usize) as u32;
             list.push(
                 RenderBand::GlyphGrid,
                 DisplayOp::GlyphSlab {

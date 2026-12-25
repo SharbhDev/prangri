@@ -195,6 +195,7 @@ pub struct PrangriWorkbench {
     left_rail_open: bool,
     safety_esc_hint_visible: bool,
     last_a11y_commit: Option<A11yCommit>,
+    last_display_ops: Vec<pn_core::TaggedOp>,
     usage_badge: Option<AmbientUsageBadge>,
     morph_engine: MorphPolicyEngine,
     morph_slider: MorphSliderState,
@@ -261,6 +262,7 @@ impl PrangriWorkbench {
             left_rail_open: workspace == WorkspaceKind::IdeFull,
             safety_esc_hint_visible: false,
             last_a11y_commit: None,
+            last_display_ops: Vec::new(),
             usage_badge: None,
             morph_engine,
             morph_slider,
@@ -328,6 +330,36 @@ impl PrangriWorkbench {
             .set_mode(PacingMode::InteractiveNative { refresh_mhz });
         self.chrome_dirty = true;
         intent
+    }
+
+    /// Returns the workbench surface width in pixels.
+    #[must_use]
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Returns the workbench surface height in pixels.
+    #[must_use]
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// Borrows the display-list operations from the most recently painted frame.
+    #[must_use]
+    pub fn last_display_ops(&self) -> &[pn_core::TaggedOp] {
+        &self.last_display_ops
+    }
+
+    /// Reports whether an airgap export receipt modal payload is currently retained.
+    #[must_use]
+    pub const fn airgap_pending_receipt_active(&self) -> bool {
+        self.airgap_view.pending_receipt.is_some()
+    }
+
+    /// Reports whether a proximity pairing sheet modal payload is currently retained.
+    #[must_use]
+    pub const fn proximity_pairing_active(&self) -> bool {
+        self.proximity_view.pairing_sheet.is_some()
     }
 
     /// Reports whether the left explorer rail is open in `IdeFull` mode.
@@ -1296,6 +1328,7 @@ impl PrangriWorkbench {
         let mut glyph_buf = String::new();
         let mut glyph_cursor = 0u32;
         if let Some((_pill_rect, text_rect, pill_bg)) = badge_pill {
+            let badge_bytes = header_badges.len().min(u32::MAX as usize) as u32;
             glyph_buf.push_str(&header_badges);
             list.push(
                 RenderBand::GlyphGrid,
@@ -1308,15 +1341,16 @@ impl PrangriWorkbench {
                     fg_argb: swatches.fg_primary,
                     bg_argb: pill_bg,
                     glyph_offset: glyph_cursor,
-                    glyph_len: badge_chars,
+                    glyph_len: badge_bytes,
                 },
             )?;
-            glyph_cursor = glyph_cursor.saturating_add(badge_chars);
+            glyph_cursor = glyph_cursor.saturating_add(badge_bytes);
         }
         if self.chrome_dirty
             && let Some(usage) = &self.usage_badge
         {
             let char_len = usage.label().chars().count().min(u32::MAX as usize) as u32;
+            let byte_len = usage.label().len().min(u32::MAX as usize) as u32;
             let right_edge = badge_pill
                 .map(|(pill_rect, _, _)| (pill_rect.x as u32).saturating_sub(4))
                 .unwrap_or(self.width);
@@ -1335,7 +1369,7 @@ impl PrangriWorkbench {
                     glyph_cursor,
                     &mut list,
                 )?;
-                glyph_cursor = glyph_cursor.saturating_add(char_len);
+                glyph_cursor = glyph_cursor.saturating_add(byte_len);
             }
         }
         for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
@@ -1347,7 +1381,7 @@ impl PrangriWorkbench {
                 continue;
             }
             let text = &self.pane_text[pane as usize];
-            let char_len = text.chars().count() as u32;
+            let byte_len = text.len().min(u32::MAX as usize) as u32;
             glyph_buf.push_str(text);
             let cols = (rect.width / (GLYPH_WIDTH as u32)).max(1) as u16;
             let rows = (rect.height / (GLYPH_HEIGHT as u32)).max(1) as u16;
@@ -1367,10 +1401,10 @@ impl PrangriWorkbench {
                     fg_argb: swatches.fg_primary,
                     bg_argb: bg,
                     glyph_offset: glyph_cursor,
-                    glyph_len: char_len,
+                    glyph_len: byte_len,
                 },
             )?;
-            glyph_cursor = glyph_cursor.saturating_add(char_len);
+            glyph_cursor = glyph_cursor.saturating_add(byte_len);
             damage.push(rect);
             repainted_panes = repainted_panes.saturating_add(1);
             self.render_guard.record_pane_repaint(pane);
@@ -1404,9 +1438,9 @@ impl PrangriWorkbench {
                     }
                     let text =
                         card.paint_with_offset(entry.bounds, self.theme, glyph_cursor, &mut list)?;
-                    let chars = text.chars().count().min(u32::MAX as usize) as u32;
+                    let byte_len = text.len().min(u32::MAX as usize) as u32;
                     glyph_buf.push_str(&text);
-                    glyph_cursor = glyph_cursor.saturating_add(chars);
+                    glyph_cursor = glyph_cursor.saturating_add(byte_len);
                     damage.push(entry.bounds);
                     continue;
                 }
@@ -1458,6 +1492,7 @@ impl PrangriWorkbench {
         list.finalize()?;
         let ops_submitted = list.len();
         self.compositor.submit_frame(&list, &damage)?;
+        self.last_display_ops = list.ops().to_vec();
         self.pacer.record_present(now_us);
         self.render_guard.record_frame(repainted_panes);
         self.chrome_dirty = false;

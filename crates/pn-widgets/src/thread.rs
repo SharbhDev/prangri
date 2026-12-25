@@ -299,7 +299,7 @@ impl ThreadTimelineWidget {
                 Some(prov) => format!("{} {} ({})", card.kind.tag(), card.title, prov.chip_label()),
                 None => format!("{} {}", card.kind.tag(), card.title),
             };
-            let char_len = label_text.chars().count().min(u32::MAX as usize) as u32;
+            let char_len = label_text.len().min(u32::MAX as usize) as u32;
             let cols = (inner.width / (GLYPH_WIDTH as u32))
                 .max(1)
                 .min(u16::MAX as u32) as u16;

@@ -210,10 +210,16 @@ fn pn_core_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
         r_ov.active_focus_owner(),
         sn_core::overlay_active_focus_owner(&s_ov).ok()
     );
-    // Phase 0 guards OverlayDispatcher::dismiss against SafetyModal; Stage 3 ADR-0008 guards sn_core::overlay_dismiss.
+    // ADR-0008 parity: both Rust and Shulni reject dismiss/pop_protected on SafetyModal and resolve explicitly.
     assert_eq!(r_ov.dismiss(30), None);
-    let _ = r_ov.resolve_safety_modal(30, pn_core::SafetyDecision::Allow);
-    assert!(sn_core::overlay_dismiss(&mut s_ov, 30).is_ok());
+    assert!(sn_core::overlay_dismiss(&mut s_ov, 30).is_err());
+    assert_eq!(r_ov.pop_protected(), None);
+    assert!(sn_core::overlay_pop_protected(&mut s_ov).is_err());
+    assert!(
+        r_ov.resolve_safety_modal(30, pn_core::SafetyDecision::Allow)
+            .is_some()
+    );
+    assert!(sn_core::overlay_resolve_safety_modal(&mut s_ov, 30).is_ok());
     assert_eq!(
         r_ov.active_focus_owner(),
         sn_core::overlay_active_focus_owner(&s_ov).ok()
@@ -937,13 +943,14 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
     // Scene 2: SafetyCapsuleCard across SharbhDark (shadow) and HcDark (no shadow).
     let cap_bounds = Rect::new(16, 16, 288, 88);
     let cap_title = "Deploy Prod";
+    let cap_summary = "Confirm";
     let cap_glyphs = format!(
-        "{} {cap_title}{APPROVAL_ESC_MICRO_HINT}",
+        "{} {cap_title}{cap_summary}{APPROVAL_ESC_MICRO_HINT}",
         risk_tier_tag(RiskTier::High)
     );
     for theme in [SbcThemeId::SharbhDark, SbcThemeId::HcDark] {
         let clear = theme_swatches(theme).bg_canvas;
-        let mut r_card = SafetyCapsuleCard::new(2, cap_title, "Confirm", RiskTier::High, true);
+        let mut r_card = SafetyCapsuleCard::new(2, cap_title, cap_summary, RiskTier::High, true);
         let _ = r_card.handle_escape_blocked();
         let mut r_cap_list = SrxDisplayList::new();
         r_card.paint(cap_bounds, theme, &mut r_cap_list)?;
@@ -997,7 +1004,7 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
         let tag_len = sn_widgets::safety_risk_tag_len(s_card.risk_tier);
         let header_len = tag_len
             .saturating_add(1)
-            .saturating_add(cap_title.chars().count() as u32);
+            .saturating_add(cap_title.len() as u32);
         s_cap_list.push(
             RenderBand::Overlay,
             DisplayOp::GlyphSlab {
@@ -1017,14 +1024,34 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                 glyph_len: header_len,
             },
         )?;
+        let summary_len = cap_summary.len() as u32;
+        s_cap_list.push(
+            RenderBand::Overlay,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(
+                    inner.x.saturating_add(4),
+                    inner.y.saturating_add(4 + GLYPH_HEIGHT as i32),
+                    inner.width.saturating_sub(8),
+                    GLYPH_HEIGHT as u32,
+                ),
+                cols,
+                rows: 1,
+                cell_w: GLYPH_WIDTH as u16,
+                cell_h: GLYPH_HEIGHT as u16,
+                fg_argb: fg,
+                bg_argb: bg,
+                glyph_offset: header_len,
+                glyph_len: summary_len,
+            },
+        )?;
         if s_card.esc_hint_visible != 0 {
-            let hint_len = APPROVAL_ESC_MICRO_HINT.chars().count() as u32;
+            let hint_len = APPROVAL_ESC_MICRO_HINT.len() as u32;
             s_cap_list.push(
                 RenderBand::Overlay,
                 DisplayOp::GlyphSlab {
                     rect: Rect::new(
                         inner.x.saturating_add(4),
-                        inner.y.saturating_add(4 + GLYPH_HEIGHT as i32),
+                        inner.y.saturating_add(4 + 2 * GLYPH_HEIGHT as i32),
                         inner.width.saturating_sub(8),
                         GLYPH_HEIGHT as u32,
                     ),
@@ -1034,7 +1061,7 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                     cell_h: GLYPH_HEIGHT as u16,
                     fg_argb: fg,
                     bg_argb: bg,
-                    glyph_offset: header_len,
+                    glyph_offset: header_len.saturating_add(summary_len),
                     glyph_len: hint_len,
                 },
             )?;
@@ -1160,7 +1187,7 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
         }
         if s_ed.is_complex.data[i] == 0 {
             let cols = (text_w / (GLYPH_WIDTH as u32)).max(1).min(u16::MAX as u32) as u16;
-            let char_len = line.chars().count() as u32;
+            let char_len = line.len() as u32;
             s_ed_list.push(
                 RenderBand::GlyphGrid,
                 DisplayOp::GlyphSlab {
@@ -1685,6 +1712,7 @@ fn pn_platform_dual_run_matches_rust_oracle() {
             Some(KeyAction::OpenCommandPalette) => 5,
             Some(KeyAction::DismissOverlay) => 6,
             Some(KeyAction::ConfirmSafetyModal) => 7,
+            Some(KeyAction::MinimizeSafetyModal) => 8,
         }
     };
     let chords = [

@@ -26,6 +26,6 @@ pub use shm::{
     viewport_fnv1a64,
 };
 pub use state::{
-    StateDecodeError, UI_STATE_SCHEMA_VERSION, UiStateRecord, UiStateStore, decode_ui_state_json,
-    encode_ui_state_json,
+    JsonParser, StateDecodeError, UI_STATE_SCHEMA_VERSION, UiStateRecord, UiStateStore,
+    decode_ui_state_json, encode_ui_state_json,
 };

@@ -407,36 +407,43 @@ mod json_escape_tests {
     }
 }
 
-struct JsonParser<'a> {
+pub struct JsonParser<'a> {
     bytes: &'a [u8],
     pos: usize,
 }
 
 impl<'a> JsonParser<'a> {
-    const fn new(src: &'a str) -> Self {
+    #[must_use]
+    pub const fn new(src: &'a str) -> Self {
         Self {
             bytes: src.as_bytes(),
             pos: 0,
         }
     }
 
-    fn peek_byte(&self) -> Option<u8> {
+    #[must_use]
+    pub fn peek_byte(&self) -> Option<u8> {
         self.bytes.get(self.pos).copied()
     }
 
-    fn next_byte(&mut self) -> Option<u8> {
+    pub fn next_byte(&mut self) -> Option<u8> {
         let b = self.bytes.get(self.pos).copied()?;
         self.pos += 1;
         Some(b)
     }
 
-    fn skip_ws(&mut self) {
+    pub fn skip_ws(&mut self) {
         while matches!(self.peek_byte(), Some(b' ' | b'\n' | b'\r' | b'\t')) {
             self.pos += 1;
         }
     }
 
-    fn expect_byte(&mut self, expected: u8) -> Result<(), StateDecodeError> {
+    #[must_use]
+    pub const fn is_eof(&self) -> bool {
+        self.pos >= self.bytes.len()
+    }
+
+    pub fn expect_byte(&mut self, expected: u8) -> Result<(), StateDecodeError> {
         if self.next_byte() == Some(expected) {
             Ok(())
         } else {
@@ -444,7 +451,7 @@ impl<'a> JsonParser<'a> {
         }
     }
 
-    fn parse_string(&mut self) -> Result<String, StateDecodeError> {
+    pub fn parse_string(&mut self) -> Result<String, StateDecodeError> {
         self.expect_byte(b'"')?;
         let mut out = String::new();
         while let Some(b) = self.next_byte() {
@@ -481,7 +488,7 @@ impl<'a> JsonParser<'a> {
         Err(StateDecodeError::InvalidJson)
     }
 
-    fn parse_bool(&mut self, field: &'static str) -> Result<bool, StateDecodeError> {
+    pub fn parse_bool(&mut self, field: &'static str) -> Result<bool, StateDecodeError> {
         let rest = &self.bytes[self.pos..];
         if rest.starts_with(b"true") {
             self.pos += 4;
@@ -509,9 +516,15 @@ impl<'a> JsonParser<'a> {
             .map_err(|_| StateDecodeError::InvalidJson)
     }
 
-    fn parse_u32(&mut self, field: &'static str) -> Result<u32, StateDecodeError> {
+    pub fn parse_u32(&mut self, field: &'static str) -> Result<u32, StateDecodeError> {
         let tok = self.parse_number_token()?;
         tok.parse::<u32>()
+            .map_err(|_| StateDecodeError::InvalidValue(field))
+    }
+
+    pub fn parse_u64(&mut self, field: &'static str) -> Result<u64, StateDecodeError> {
+        let tok = self.parse_number_token()?;
+        tok.parse::<u64>()
             .map_err(|_| StateDecodeError::InvalidValue(field))
     }
 
@@ -547,7 +560,7 @@ impl<'a> JsonParser<'a> {
         }
     }
 
-    fn skip_value(&mut self, depth: usize) -> Result<(), StateDecodeError> {
+    pub fn skip_value(&mut self, depth: usize) -> Result<(), StateDecodeError> {
         if depth >= MAX_JSON_DEPTH {
             return Err(StateDecodeError::InvalidJson);
         }

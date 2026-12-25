@@ -65,6 +65,8 @@ pub enum DisplayOp {
         radius_px: u16,
     },
     ClipPop,
+    /// Monospace glyph cell slab; `glyph_offset` and `glyph_len` are UTF-8 byte offsets/lengths
+    /// validated with `is_char_boundary` by renderers.
     GlyphSlab {
         rect: Rect,
         cols: u16,

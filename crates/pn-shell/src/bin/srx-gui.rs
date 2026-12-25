@@ -243,7 +243,10 @@ use pn_diff::{
     PixelDiffConfig, decode_ppm, diff_surfaces, render_diff_heatmap, render_theme_swatch_sheet,
 };
 use pn_sbc::{PaneId, RiskTier, SbcThemeId, WorkspaceKind};
-use pn_shell::{PrangriWorkbench, run_all_gates};
+use pn_shell::{
+    DEFAULT_MAX_REPLAY_FILE_BYTES, PrangriWorkbench, SnapshotCaps, dump_workbench_state_json,
+    run_all_gates, run_replay_json,
+};
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -262,6 +265,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "gates" => cmd_gates(&args[1..]),
+        "dump-state" => cmd_dump_state(&args[1..]),
+        "replay" => cmd_replay(&args[1..]),
         "preview-ppm" => cmd_preview_ppm(&args[1..]),
         "diff-ppm" => cmd_diff_ppm(&args[1..]),
         "swatch-sheet" => cmd_swatch_sheet(&args[1..]),
@@ -279,6 +284,8 @@ fn print_help() {
          \n\
          USAGE:\n\
          \tsrx-gui gates [--json]\n\
+         \tsrx-gui dump-state [--out PATH] [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal] [--max-bytes N] [--max-ops N]\n\
+         \tsrx-gui replay --events PATH [--expected-fnv1a HEX] [--out PATH] [--max-bytes N] [--max-ops N]\n\
          \tsrx-gui preview-ppm --out PATH [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal]\n\
          \tsrx-gui diff-ppm --left PATH --right PATH [--tolerance N] [--max-ppm N] [--heatmap PATH]\n\
          \tsrx-gui swatch-sheet --theme SLUG --out PATH [--cvd]\n\
@@ -633,6 +640,222 @@ fn cmd_swatch_sheet(args: &[String]) -> ExitCode {
         summary.height,
         summary.fnv1a64
     );
+    ExitCode::SUCCESS
+}
+
+fn cmd_dump_state(args: &[String]) -> ExitCode {
+    let mut out_path: Option<String> = None;
+    let mut width = 640u32;
+    let mut height = 360u32;
+    let mut theme = SbcThemeId::PrangriDark;
+    let mut cvd_safe = false;
+    let mut safety_modal = false;
+    let mut caps = SnapshotCaps::default();
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("ERR missing value for --out");
+                    return ExitCode::from(2);
+                };
+                out_path = Some(val.clone());
+            }
+            "--width" => {
+                i += 1;
+                let Some(val) = args.get(i).and_then(|s| s.parse::<u32>().ok()) else {
+                    eprintln!("ERR invalid value for --width");
+                    return ExitCode::from(2);
+                };
+                width = val;
+            }
+            "--height" => {
+                i += 1;
+                let Some(val) = args.get(i).and_then(|s| s.parse::<u32>().ok()) else {
+                    eprintln!("ERR invalid value for --height");
+                    return ExitCode::from(2);
+                };
+                height = val;
+            }
+            "--theme" => {
+                i += 1;
+                let Some(slug) = args.get(i) else {
+                    eprintln!("ERR missing value for --theme");
+                    return ExitCode::from(2);
+                };
+                let Some(parsed) = SbcThemeId::from_slug(slug) else {
+                    eprintln!("ERR unknown theme slug: {slug}");
+                    return ExitCode::from(2);
+                };
+                theme = parsed;
+            }
+            "--max-bytes" => {
+                i += 1;
+                let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
+                    eprintln!("ERR invalid value for --max-bytes");
+                    return ExitCode::from(2);
+                };
+                caps.max_bytes = val;
+            }
+            "--max-ops" => {
+                i += 1;
+                let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
+                    eprintln!("ERR invalid value for --max-ops");
+                    return ExitCode::from(2);
+                };
+                caps.max_ops = val;
+            }
+            "--cvd" => cvd_safe = true,
+            "--safety-modal" => safety_modal = true,
+            other => {
+                eprintln!("ERR unknown flag for dump-state: {other}");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    let risk = if safety_modal {
+        RiskTier::High
+    } else {
+        RiskTier::Low
+    };
+    let mut wb =
+        match PrangriWorkbench::new(width, height, theme, WorkspaceKind::IdeFull, risk, cvd_safe) {
+            Ok(w) => w,
+            Err(err) => {
+                eprintln!("ERR workbench init failed: {err}");
+                return ExitCode::from(1);
+            }
+        };
+    wb.set_pane_text(PaneId::Rail, "EXPLORER\npn-core\npn-shell");
+    wb.set_pane_text(
+        PaneId::Editor,
+        "//! Prangri snapshot\npub fn idle() -> u32 { 0 }",
+    );
+    wb.set_pane_text(PaneId::Diff, "--- a/lib.rs\n+++ b/lib.rs");
+    wb.set_pane_text(PaneId::Terminal, "$ srx-gui dump-state");
+    if safety_modal && let Err(err) = wb.open_lane_b_quarantine_diff("snapshot-1", "+review", 0) {
+        eprintln!("ERR safety modal init failed: {err}");
+        return ExitCode::from(1);
+    }
+    if let Err(err) = wb.step_frame(0) {
+        eprintln!("ERR step_frame failed: {err}");
+        return ExitCode::from(3);
+    }
+
+    let json = dump_workbench_state_json(&wb, caps);
+    if let Some(path) = out_path {
+        if let Err(err) = write_atomic_nofollow(Path::new(&path), json.as_bytes()) {
+            eprintln!("ERR write failed for {path}: {err}");
+            return ExitCode::from(1);
+        }
+    } else {
+        println!("{json}");
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_replay(args: &[String]) -> ExitCode {
+    let mut events_path: Option<String> = None;
+    let mut out_path: Option<String> = None;
+    let mut expected_fnv1a: Option<u64> = None;
+    let mut caps = SnapshotCaps::default();
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--events" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("ERR missing value for --events");
+                    return ExitCode::from(2);
+                };
+                events_path = Some(val.clone());
+            }
+            "--out" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("ERR missing value for --out");
+                    return ExitCode::from(2);
+                };
+                out_path = Some(val.clone());
+            }
+            "--expected-fnv1a" => {
+                i += 1;
+                let Some(raw) = args.get(i) else {
+                    eprintln!("ERR missing value for --expected-fnv1a");
+                    return ExitCode::from(2);
+                };
+                let stripped = raw.trim().strip_prefix("0x").unwrap_or(raw.trim());
+                let Ok(val) = u64::from_str_radix(stripped, 16) else {
+                    eprintln!("ERR invalid hex digest for --expected-fnv1a: {raw}");
+                    return ExitCode::from(2);
+                };
+                expected_fnv1a = Some(val);
+            }
+            "--max-bytes" => {
+                i += 1;
+                let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
+                    eprintln!("ERR invalid value for --max-bytes");
+                    return ExitCode::from(2);
+                };
+                caps.max_bytes = val;
+            }
+            "--max-ops" => {
+                i += 1;
+                let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
+                    eprintln!("ERR invalid value for --max-ops");
+                    return ExitCode::from(2);
+                };
+                caps.max_ops = val;
+            }
+            other => {
+                eprintln!("ERR unknown flag for replay: {other}");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    let Some(path) = events_path else {
+        eprintln!("ERR replay requires --events PATH");
+        return ExitCode::from(2);
+    };
+    let raw_bytes =
+        match read_regular_file_capped_nofollow(Path::new(&path), DEFAULT_MAX_REPLAY_FILE_BYTES) {
+            Ok(b) => b,
+            Err(err) => {
+                eprintln!("ERR read failed for {path}: {err}");
+                return ExitCode::from(1);
+            }
+        };
+    let raw_str = match String::from_utf8(raw_bytes) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("ERR invalid UTF-8 in {path}: {err}");
+            return ExitCode::from(2);
+        }
+    };
+
+    let output = match run_replay_json(&raw_str, expected_fnv1a, caps) {
+        Ok(out) => out,
+        Err(err) => {
+            eprintln!("ERR {err}");
+            return ExitCode::from(err.exit_code());
+        }
+    };
+
+    if let Some(path) = out_path {
+        if let Err(err) = write_atomic_nofollow(Path::new(&path), output.snapshot_json.as_bytes()) {
+            eprintln!("ERR write failed for {path}: {err}");
+            return ExitCode::from(1);
+        }
+    } else {
+        println!("{}", output.snapshot_json);
+    }
     ExitCode::SUCCESS
 }
 

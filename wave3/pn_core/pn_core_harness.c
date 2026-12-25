@@ -70,13 +70,26 @@ int main(void) {
         fprintf(stderr, "focus owner must be SafetyModal\n");
         return 1;
     }
-    if (sn_overlay__overlay_dismiss(&os, 30u).is_ok == 0u) {
-        fprintf(stderr, "dismiss SafetyModal failed\n");
+    if (sn_overlay__overlay_dismiss(&os, 30u).is_ok != 0u) {
+        fprintf(stderr, "overlay_dismiss must reject SafetyModal\n");
+        return 1;
+    }
+    if (sn_overlay__overlay_pop_protected(&os).is_ok != 0u) {
+        fprintf(stderr, "overlay_pop_protected must reject SafetyModal\n");
+        return 1;
+    }
+    if (sn_overlay__overlay_resolve_safety_modal(&os, 30u).is_ok == 0u) {
+        fprintf(stderr, "overlay_resolve_safety_modal failed\n");
         return 1;
     }
     fo = sn_overlay__overlay_active_focus_owner(&os);
     if (fo.is_ok == 0u || fo.data.ok != 20u) {
         fprintf(stderr, "focus owner must fall back to CommandPalette\n");
+        return 1;
+    }
+    fo = sn_overlay__overlay_pop_protected(&os);
+    if (fo.is_ok == 0u || fo.data.ok != 20u) {
+        fprintf(stderr, "overlay_pop_protected must pop CommandPalette 20\n");
         return 1;
     }
 
