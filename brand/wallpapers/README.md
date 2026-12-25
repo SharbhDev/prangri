@@ -23,6 +23,7 @@ This directory stores desktop, ultrawide, and mobile wallpapers built from Prang
 | Ultrawide (`21:9`) | `ultrawide-prangri-foundry-3440x1440.jpg` | JPEG, `3440×1440` | Register A Foundry Hero with obsidian side fade |
 | Mobile (`9:19.5`) | `mobile-trinity-1290x2796.jpg` | JPEG, `1290×2796` | `Converging Trinity Banner` with sapphire crest |
 | Mobile (`9:19.5`) | `mobile-prangri-1290x2796.jpg` | JPEG, `1290×2796` | Prangri Descending Hero with sapphire crest |
+| Mobile (`9:19.5`) | `mobile-prangri-foundry-1290x2796.jpg` | JPEG, `1290×2796` | Register A Foundry Hero with obsidian vertical fade |
 | Mobile (`9:19.5`) | `mobile-prangri-bastion-stance-1290x2796.jpg` | JPEG, `1290×2796` | Prangri Variation B (`bastion_stance_v3`) with sapphire frame |
 | Mobile (`9:19.5`) | `mobile-prangri-crest-1290x2796.jpg` | JPEG, `1290×2796` | Prangri Face Card with sapphire frame |
 | Mobile (`9:19.5`) | `mobile-prangri-fortress-descent-1290x2796.jpg` | JPEG, `1290×2796` | Prangri fresh `v3` draft with sapphire frame |
