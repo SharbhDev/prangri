@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include "abi/slab.h"
 
@@ -125,6 +126,35 @@ int main(void) {
     srx_MarshalFrameBatchPod_t b3 = sn_slab_marshal_frame_batch(121u, 64u, 1u, 4096u, 2u);
     if (b1.fnv1a64 != b2.fnv1a64 || b1.fnv1a64 == b3.fnv1a64 || b1.fnv1a64 == 0u) {
         fprintf(stderr, "marshal_frame_batch checksum failed\n");
+        return 1;
+    }
+
+    /* Counter saturation in table and arena */
+    srx_SlabTableState_t max_tbl = { 2u, 2u, 2u, 2u, 1ull, UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX };
+    srx_SlabAllocResult_t sat_full = sn_slab_table_alloc(max_tbl, 1u, 0u);
+    if (sat_full.status != SRX_SLABSTATUS_SLABFULL || sat_full.state.overflow_rejects != UINT64_MAX) {
+        fprintf(stderr, "table overflow_rejects saturation failed\n");
+        return 1;
+    }
+    srx_SlabAllocResult_t sat_free = sn_slab_table_free(max_tbl, a0.handle, 1u, 1u);
+    if (sat_free.status != SRX_SLABSTATUS_SLABOK || sat_free.state.free_ops != UINT64_MAX || sat_free.state.free_count != 2u) {
+        fprintf(stderr, "table free counter saturation failed\n");
+        return 1;
+    }
+    srx_SlabArenaCursor_t max_cur = { 3u, 128u, 0u, 0u, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0u };
+    srx_SlabArenaAllocResult_t sat_alloc = sn_slab_arena_alloc_aligned(max_cur, 8u, 8u);
+    if (sat_alloc.status != SRX_SLABSTATUS_SLABOK || sat_alloc.cursor.alloc_count != UINT32_MAX) {
+        fprintf(stderr, "arena alloc_count saturation failed\n");
+        return 1;
+    }
+    srx_SlabArenaAllocResult_t sat_oom = sn_slab_arena_alloc_aligned(max_cur, 256u, 8u);
+    if (sat_oom.status != SRX_SLABSTATUS_SLABOUTOFMEMORY || sat_oom.cursor.oom_rejects != UINT32_MAX) {
+        fprintf(stderr, "arena oom_rejects saturation failed\n");
+        return 1;
+    }
+    srx_SlabArenaCursor_t sat_rst = sn_slab_arena_reset(max_cur);
+    if (sat_rst.reset_count != UINT32_MAX) {
+        fprintf(stderr, "arena reset_count saturation failed\n");
         return 1;
     }
 
