@@ -6,7 +6,7 @@ manifest_sha256 = "d0d0ca16bf31dbd6acf6c71e545c1b8b7fed2d46aaaa41a6700cb43499ac7
 [[module]]
 name = "cache"
 path = "src/cache.sn"
-sha256 = "e307dfb1ccf32ae9d1cfbc0cd38c7012ae07dbe984b5d9dab54c2c5bb3e16721"
+sha256 = "9d8347eb61fcba7ad67096cb8899dcf06d467fff7933681dea081b84707feb01"
 imports = []
 
 [[module]]
