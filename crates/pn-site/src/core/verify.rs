@@ -1853,10 +1853,16 @@ mod hardening_tests {
             .is_ok()
         );
         assert!(
-            verify_cloudflare_headers(crate::core::edge::CLOUDFLARE_HEADERS, false, false).is_ok()
+            verify_cloudflare_headers_all(
+                crate::core::edge::CLOUDFLARE_HEADERS,
+                false,
+                false,
+                false
+            )
+            .is_ok()
         );
         let bad = crate::core::edge::CLOUDFLARE_HEADERS
             .replace("media-src 'none'; ", "media-src https://sharbh.dev; ");
-        assert!(verify_cloudflare_headers(&bad, false, false).is_err());
+        assert!(verify_cloudflare_headers_all(&bad, false, false, false).is_err());
     }
 }
