@@ -1290,3 +1290,42 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 }
 .zone-swatch--white { background: #FFFFFF; color: #0A0C10; border: 1px solid #0A0C10; }
 .zone-swatch--magenta { background: #FF00FF; color: #0A0C10; border: 1px solid #0A0C10; }
+
+/* Dark/Light SVG swap & Homepage Brand Showcase Strip */
+.svg-light, .media-frame img.svg-light { display: none; }
+.media-frame img.svg-dark { display: block; }
+@media (prefers-color-scheme: light) {
+  :root:has(#theme-auto:checked) .svg-dark,
+  :root:not(:has(.theme-radio)) .svg-dark,
+  :root:has(#theme-auto:checked) .media-frame img.svg-dark,
+  :root:not(:has(.theme-radio)) .media-frame img.svg-dark { display: none; }
+  :root:has(#theme-auto:checked) .svg-light,
+  :root:not(:has(.theme-radio)) .svg-light,
+  :root:has(#theme-auto:checked) .media-frame img.svg-light,
+  :root:not(:has(.theme-radio)) .media-frame img.svg-light { display: block; }
+}
+:root:has(#theme-light:checked) .svg-dark,
+:root:has(#theme-light:checked) .media-frame img.svg-dark { display: none; }
+:root:has(#theme-light:checked) .svg-light,
+:root:has(#theme-light:checked) .media-frame img.svg-light { display: block; }
+
+.home-brand-showcase { display: grid; gap: 1rem; grid-template-columns: 1fr; margin: 0 0 1.25rem; align-items: stretch; }
+@media (min-width: 780px) { .home-brand-showcase { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.media-frame {
+  margin: 0; display: flex; flex-direction: column; height: 100%;
+  background: var(--pn-panel); border: 1px solid var(--pn-border-strong); border-radius: var(--pn-r-lg);
+  padding: 0.65rem; box-shadow: var(--pn-shadow-lg); overflow: hidden;
+}
+.media-frame > a { display: block; border-radius: var(--pn-r-md); overflow: hidden; }
+.media-frame img { width: 100%; height: auto; border-radius: var(--pn-r-md); display: block; }
+.media-frame--lockup > a {
+  display: flex; flex: 1 1 auto; align-items: center; justify-content: center;
+  padding: 1.5rem 1.25rem; background: var(--pn-band);
+}
+.media-frame--lockup img { max-width: 440px; width: 100%; height: auto; border-radius: 0; }
+.media-caption {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.4rem 0.75rem;
+  margin-top: auto; padding: 0.55rem 0.4rem 0.1rem; font-family: var(--pn-font-mono); font-size: 0.74rem; color: var(--pn-muted);
+}
+.media-caption a { color: var(--pn-accent-hi); text-decoration: none; font-weight: 700; }
+.media-caption a:hover { text-decoration: underline; }

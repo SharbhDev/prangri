@@ -1809,6 +1809,10 @@ fn render_home(
 </section>\n\
 <section class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA</div><h2>Three Repositories, Clear Boundaries</h2></div><div class=\"btn-row\"><a class=\"btn\" href=\"{}\">Wordmark Lockups</a><a class=\"btn\" href=\"{}\">Glossary {}</a></div></div>\n\
+<div class=\"home-brand-showcase\">\
+<figure class=\"media-frame\"><a href=\"{brand_href}\"><img src=\"{foundry_url}\" alt=\"Prangri Register A precision foundry 3D render\" width=\"1344\" height=\"756\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Register A &middot; Indranila Foundry 3D</span><a href=\"{brand_href}\">Brand Studio &rarr;</a></figcaption></figure>\
+<figure class=\"media-frame media-frame--lockup\"><a href=\"{lockups_href}\"><img class=\"svg-dark\" src=\"{lockup_dark_url}\" alt=\"Prangri horizontal wordmark lockup\" width=\"520\" height=\"128\" loading=\"lazy\"><img class=\"svg-light\" src=\"{lockup_light_url}\" alt=\"Prangri horizontal wordmark lockup\" width=\"520\" height=\"128\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Wordmark Lockup &middot; Light / Dark</span><a href=\"{lockups_href}\">Download SVG &rarr;</a></figcaption></figure>\
+</div>\n\
 <div class=\"grid grid-3\">\
 <a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">HOST ADE &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Sharbh runs local code agents across six native surfaces with Cedar policies and OS sandboxes. Track A stays permanently in stable Rust per ADR-0009.</p></div><span class=\"card-foot\">sharbh.dev {}</span></a>\
 <div class=\"card card--active\"><div><div class=\"eyebrow\">UI TOOLKIT &middot; pn (You Are Here)</div><h3>Prangri</h3><p class=\"muted\">Prangri builds security-hardened Apache-2.0 UI in Shulni (.sn) for 512 MiB boards, mobile, tablet, desktop, web, and TV. It ships Safety Capsules behind StranglerSeam per ADR-0003.</p></div><span class=\"card-foot\">prangri.dev</span></div>\
@@ -1902,6 +1906,11 @@ fn render_home(
             resolver,
         ),
         crates_href = html_escape(&resolver.href("/crates/")),
+        brand_href = html_escape(&resolver.href("/brand/")),
+        lockups_href = html_escape(&format!("{}#lockups", resolver.href("/brand/"))),
+        foundry_url = html_escape(&resolver.asset("brand/foundry-hero.jpg")),
+        lockup_dark_url = html_escape(&resolver.asset("brand/lockup-dark.svg")),
+        lockup_light_url = html_escape(&resolver.asset("brand/lockup-light.svg")),
         arrow_r = icon("arrow-right"),
     )
 }

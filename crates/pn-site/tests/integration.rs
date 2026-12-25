@@ -223,6 +223,14 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     let llms_txt = fs::read_to_string(out.join("llms.txt"))?;
     assert!(index_html.contains("Sharbh Trika"));
     assert!(!index_html.contains("Sharbh Trinity"));
+    for needle in [
+        "home-brand-showcase",
+        "foundry-hero.jpg",
+        "lockup-dark.svg",
+        "lockup-light.svg",
+    ] {
+        assert!(index_html.contains(needle), "index.html missing {needle}");
+    }
     let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
     assert!(brand_html.contains("Sharbh Trika"));
     assert!(!brand_html.contains("Sharbh Trinity"));
