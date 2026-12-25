@@ -51,10 +51,16 @@ struct SignalNode {
 }
 
 /// Owner-scoped DAG of reactive signals with cycle detection and deterministic invalidation.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct SignalGraph {
     next_id: u64,
     nodes: BTreeMap<SignalId, SignalNode>,
+}
+
+impl Default for SignalGraph {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SignalGraph {
@@ -92,8 +98,14 @@ impl SignalGraph {
                 max: MAX_SIGNAL_NODES,
             });
         }
+        let next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or(SignalError::CapacityExceeded {
+                max: MAX_SIGNAL_NODES,
+            })?;
         let id = SignalId(self.next_id);
-        self.next_id = self.next_id.saturating_add(1);
+        self.next_id = next_id;
         self.nodes.insert(
             id,
             SignalNode {
@@ -112,6 +124,11 @@ impl SignalGraph {
         owner: OwnerId,
         deps: &[SignalId],
     ) -> Result<SignalId, SignalError> {
+        if deps.len() > MAX_SIGNAL_NODES {
+            return Err(SignalError::CapacityExceeded {
+                max: MAX_SIGNAL_NODES,
+            });
+        }
         for &dep in deps {
             if !self.nodes.contains_key(&dep) {
                 return Err(SignalError::UnknownSignal(dep));
@@ -119,7 +136,7 @@ impl SignalGraph {
         }
         let id = self.create_signal(owner, 0)?;
         for &dep in deps {
-            let _ = self.add_dependency(id, dep);
+            self.add_dependency(id, dep)?;
         }
         Ok(id)
     }
@@ -228,5 +245,26 @@ impl SignalGraph {
             }
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_signal_graph_starts_at_id_1_and_guards_id_exhaustion() -> Result<(), SignalError> {
+        let mut graph = SignalGraph::default();
+        let id = graph.create_signal(OwnerId(1), 42)?;
+        assert_eq!(id, SignalId(1));
+
+        graph.next_id = u64::MAX;
+        assert_eq!(
+            graph.create_signal(OwnerId(1), 99),
+            Err(SignalError::CapacityExceeded {
+                max: MAX_SIGNAL_NODES
+            })
+        );
+        Ok(())
     }
 }
