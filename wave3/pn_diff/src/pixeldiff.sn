@@ -156,6 +156,11 @@ fn div_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
 }
 
 @no_trap
+fn rem_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
+    a % b
+}
+
+@no_trap
 pub fn pixeldiff_step(acc: &mut PixelDiffAcc, lr: U8, lg: U8, lb: U8, la: U8, rr: U8, rg: U8, rb: U8, ra: U8) -> U8 ! {} {
     let lh: U64 = acc.left_fnv1a64
     lh = fnv1a_byte(lh, lr)
@@ -201,11 +206,24 @@ pub fn pixeldiff_finish(acc: &PixelDiffAcc) -> PixelDiffReportPod ! {} {
     let w64: U64 = acc.width
     let h64: U64 = acc.height
     let total_pixels: U64 = w64 * h64
-    let diff_ratio_ppm: U32 = if total_pixels > 0 {
-        let num: U64 = acc.diff_pixels * 1000000
-        div_or_zero_u64(num, total_pixels) & 4294967295
-    } else {
+    let diff_ratio_ppm: U32 = if acc.diff_pixels == 0 || total_pixels == 0 {
         0
+    } else if acc.diff_pixels >= total_pixels {
+        1000000
+    } else {
+        let num: U64 = acc.diff_pixels * 1000000
+        let q: U64 = div_or_zero_u64(num, total_pixels)
+        let r: U64 = rem_or_zero_u64(num, total_pixels)
+        let ceil_q: U64 = if r > 0 {
+            q + 1
+        } else {
+            q
+        }
+        if ceil_q > 1000000 {
+            1000000
+        } else {
+            ceil_q & 4294967295
+        }
     }
     let mean_abs_delta_x100: U32 = if total_pixels > 0 {
         let num2: U64 = acc.sum_delta * 100

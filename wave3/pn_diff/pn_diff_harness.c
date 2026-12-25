@@ -87,6 +87,41 @@ int main(void) {
         return 1;
     }
 
+    /* Ceiling division parity checks for diff_ratio_ppm. */
+    srx_pixeldiff__PixelDiffAcc_t c3 = sn_pixeldiff__pixeldiff_init(3u, 1u, 0u, 333333u);
+    (void)sn_pixeldiff__pixeldiff_step(&c3, 10u, 10u, 10u, 255u, 11u, 10u, 10u, 255u);
+    (void)sn_pixeldiff__pixeldiff_step(&c3, 10u, 10u, 10u, 255u, 10u, 10u, 10u, 255u);
+    (void)sn_pixeldiff__pixeldiff_step(&c3, 10u, 10u, 10u, 255u, 10u, 10u, 10u, 255u);
+    srx_pixeldiff__PixelDiffReportPod_t c3_rep = sn_pixeldiff__pixeldiff_finish(&c3);
+    if (c3_rep.diff_ratio_ppm != 333334u || c3_rep.passed != 0u) {
+        fprintf(stderr, "pixeldiff 3x1 ceil mismatch: ppm=%u passed=%u\n",
+                c3_rep.diff_ratio_ppm, c3_rep.passed);
+        return 1;
+    }
+
+    srx_pixeldiff__PixelDiffAcc_t c16 = sn_pixeldiff__pixeldiff_init(16u, 16u, 0u, 3906u);
+    (void)sn_pixeldiff__pixeldiff_step(&c16, 10u, 10u, 10u, 255u, 11u, 10u, 10u, 255u);
+    for (uint32_t i = 1u; i < 256u; ++i) {
+        (void)sn_pixeldiff__pixeldiff_step(&c16, 10u, 10u, 10u, 255u, 10u, 10u, 10u, 255u);
+    }
+    srx_pixeldiff__PixelDiffReportPod_t c16_rep = sn_pixeldiff__pixeldiff_finish(&c16);
+    if (c16_rep.diff_ratio_ppm != 3907u || c16_rep.passed != 0u) {
+        fprintf(stderr, "pixeldiff 16x16 ceil mismatch: ppm=%u passed=%u\n",
+                c16_rep.diff_ratio_ppm, c16_rep.passed);
+        return 1;
+    }
+
+    srx_pixeldiff__PixelDiffAcc_t call = sn_pixeldiff__pixeldiff_init(2u, 2u, 0u, 1000000u);
+    for (uint32_t i = 0u; i < 4u; ++i) {
+        (void)sn_pixeldiff__pixeldiff_step(&call, 10u, 10u, 10u, 255u, 11u, 10u, 10u, 255u);
+    }
+    srx_pixeldiff__PixelDiffReportPod_t call_rep = sn_pixeldiff__pixeldiff_finish(&call);
+    if (call_rep.diff_ratio_ppm != 1000000u || call_rep.passed != 1u) {
+        fprintf(stderr, "pixeldiff 2x2 all-diff clamp mismatch: ppm=%u passed=%u\n",
+                call_rep.diff_ratio_ppm, call_rep.passed);
+        return 1;
+    }
+
     printf("OK wave3/pn_diff C11 UBSan parity passed\n");
     return 0;
 }
