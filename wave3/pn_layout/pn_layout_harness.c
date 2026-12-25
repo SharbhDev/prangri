@@ -77,6 +77,23 @@ int main(void) {
         return 1;
     }
 
+    /* Extreme split coordinates and widths must not overflow cursor or span+gap. */
+    srx_flex__SplitRect_t huge_rect = {2147483640, -100, 0xFFFFFFFFu, 600u};
+    srx_arr_u32_8_t hw = {{500u, 500u, 0u}};
+    srx_flex__SplitOut8_t huge_out = sn_flex__split_pane_rects_8(huge_rect, 0u, hw, 2u, 100u);
+    if (huge_out.count != 2u || huge_out.x.data[1] != 2147483647) {
+        fprintf(stderr, "split_pane_rects_8 cursor clamp failed\n");
+        return 1;
+    }
+
+    /* Negative origin split must preserve negative coordinates cleanly. */
+    srx_flex__SplitRect_t neg_rect = {-100, 0, 100u, 50u};
+    srx_flex__SplitOut8_t neg_out = sn_flex__split_pane_rects_8(neg_rect, 0u, hw, 2u, 4u);
+    if (neg_out.count != 2u || neg_out.x.data[0] != -100 || neg_out.x.data[1] != -48) {
+        fprintf(stderr, "split_pane_rects_8 negative origin failed\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_layout C11 UBSan parity passed\n");
     return 0;
 }
