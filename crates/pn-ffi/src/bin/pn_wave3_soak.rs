@@ -19,28 +19,98 @@ use pn_ffi::wave3::{
 const DEFAULT_ITERS: u32 = 500;
 const BUDGET_120HZ_US: u64 = 8_333;
 
-fn parse_iters() -> Result<u32, String> {
-    let mut args = std::env::args().skip(1);
-    let mut iters = DEFAULT_ITERS;
-    while let Some(arg) = args.next() {
-        if arg == "--iters" {
-            let val = args
-                .next()
-                .ok_or_else(|| "missing integer argument for --iters".to_owned())?;
-            let parsed = val
-                .parse::<u32>()
-                .map_err(|e| format!("invalid --iters value '{val}': {e}"))?;
-            if parsed == 0 || parsed > MAX_SOAK_ITERATIONS {
-                return Err(format!(
-                    "--iters must be in 1..={MAX_SOAK_ITERATIONS}, got {parsed}"
-                ));
-            }
-            iters = parsed;
+const fn is_invisible_or_bidi(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn sanitize_err_token(raw: &str) -> String {
+    const MAX_CHARS: usize = 64;
+    let mut out = String::new();
+    for (idx, ch) in raw.chars().enumerate() {
+        if idx >= MAX_CHARS {
+            out.push_str("...");
+            break;
+        }
+        if ch.is_control() || is_invisible_or_bidi(ch) {
+            out.push_str(&format!("\\u{{{:04X}}}", ch as u32));
         } else {
-            return Err(format!("unknown argument '{arg}' (expected --iters <N>)"));
+            out.push(ch);
         }
     }
-    Ok(iters)
+    out
+}
+
+fn parse_iters_value(val: &str) -> Result<u32, String> {
+    if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!(
+            "invalid --iters value '{}'",
+            sanitize_err_token(val)
+        ));
+    }
+    let parsed = val
+        .parse::<u32>()
+        .map_err(|e| format!("invalid --iters value '{}': {e}", sanitize_err_token(val)))?;
+    if parsed == 0 || parsed > MAX_SOAK_ITERATIONS {
+        return Err(format!(
+            "--iters must be in 1..={MAX_SOAK_ITERATIONS}, got {parsed}"
+        ));
+    }
+    Ok(parsed)
+}
+
+fn parse_iters_from(raw_args: &[String]) -> Result<Option<u32>, String> {
+    let mut iters: Option<u32> = None;
+    let mut idx = 0usize;
+    while idx < raw_args.len() {
+        let arg = raw_args[idx].as_str();
+        if matches!(arg, "-h" | "--help") {
+            if raw_args.len() > 1 {
+                return Err(format!(
+                    "unexpected argument with '{arg}' (expected only --help)"
+                ));
+            }
+            return Ok(None);
+        }
+        if arg == "--iters" {
+            if iters.is_some() {
+                return Err("duplicate --iters flag".to_owned());
+            }
+            let Some(val) = raw_args.get(idx + 1) else {
+                return Err("missing integer argument for --iters".to_owned());
+            };
+            iters = Some(parse_iters_value(val)?);
+            idx += 2;
+        } else if let Some(val) = arg.strip_prefix("--iters=") {
+            if iters.is_some() {
+                return Err("duplicate --iters flag".to_owned());
+            }
+            iters = Some(parse_iters_value(val)?);
+            idx += 1;
+        } else {
+            return Err(format!(
+                "unknown argument '{}' (expected --iters <N>)",
+                sanitize_err_token(arg)
+            ));
+        }
+    }
+    Ok(Some(iters.unwrap_or(DEFAULT_ITERS)))
+}
+
+fn parse_iters() -> Result<Option<u32>, String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    parse_iters_from(&args)
 }
 
 fn run_seam_iter(iter: u32) -> (u64, u64) {
@@ -707,7 +777,11 @@ fn main() {
         }
     };
     let iters = match parse_iters() {
-        Ok(n) => n,
+        Ok(Some(n)) => n,
+        Ok(None) => {
+            println!("Usage: pn-wave3-soak [--iters <1..={MAX_SOAK_ITERATIONS}>]");
+            return;
+        }
         Err(err) => {
             eprintln!("pn-wave3-soak error: {err}");
             std::process::exit(1);
@@ -765,7 +839,7 @@ fn main() {
     }
 
     samples_us.sort_unstable();
-    let p99_idx = ((samples_us.len()).saturating_mul(99)) / 100;
+    let p99_idx = samples_us.len().saturating_mul(99) / 100;
     let p99_us = samples_us
         .get(p99_idx)
         .copied()
@@ -794,5 +868,47 @@ fn main() {
     println!("{}", summary.to_json());
     if !passed {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DEFAULT_ITERS, MAX_SOAK_ITERATIONS, parse_iters_from};
+
+    fn s(items: &[&str]) -> Vec<String> {
+        items.iter().map(|v| (*v).to_owned()).collect()
+    }
+
+    #[test]
+    fn parses_valid_default_flag_and_help() {
+        assert_eq!(parse_iters_from(&s(&[])), Ok(Some(DEFAULT_ITERS)));
+        assert_eq!(parse_iters_from(&s(&["--iters", "42"])), Ok(Some(42)));
+        assert_eq!(parse_iters_from(&s(&["--iters=99"])), Ok(Some(99)));
+        assert_eq!(parse_iters_from(&s(&["--help"])), Ok(None));
+        assert_eq!(parse_iters_from(&s(&["-h"])), Ok(None));
+    }
+
+    #[test]
+    fn rejects_duplicate_out_of_range_signed_and_trailing_help_args() {
+        assert!(parse_iters_from(&s(&["--iters", "10", "--iters", "20"])).is_err());
+        assert!(parse_iters_from(&s(&["--iters=10", "--iters=20"])).is_err());
+        assert!(parse_iters_from(&s(&["--iters", "0"])).is_err());
+        assert!(parse_iters_from(&s(&["--iters", "+10"])).is_err());
+        assert!(parse_iters_from(&s(&["--iters="])).is_err());
+        let over = (MAX_SOAK_ITERATIONS + 1).to_string();
+        assert!(parse_iters_from(&s(&["--iters", &over])).is_err());
+        assert!(parse_iters_from(&s(&["--help", "extra"])).is_err());
+    }
+
+    #[test]
+    fn sanitizes_control_and_bidi_characters_in_error_messages() {
+        let err = match parse_iters_from(&s(&["\x1b[31m\u{202E}bad"])) {
+            Err(e) => e,
+            Ok(other) => panic!("expected error, got {other:?}"),
+        };
+        assert!(!err.contains('\x1b'));
+        assert!(!err.contains('\u{202E}'));
+        assert!(err.contains("\\u{001B}"));
+        assert!(err.contains("\\u{202E}"));
     }
 }
