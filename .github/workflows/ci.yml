@@ -167,6 +167,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_seam/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_seam/sn.toml
           "$SN_BIN" pkg-check wave3/pn_seam/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_seam/sn.toml
           "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_seam/out --abi-dir /tmp/w3_seam/abi wave3/pn_seam/sn.toml
           diff -u wave3/pn_seam/abi/pn_seam.h /tmp/w3_seam/abi/pn_seam.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_seam/abi /tmp/w3_seam/out/pn_seam.c wave3/pn_seam/pn_seam_harness.c -o /tmp/w3_seam/pn_seam_parity
@@ -177,6 +178,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_core/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_core/sn.toml
           "$SN_BIN" pkg-check wave3/pn_core/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_core/sn.toml
           "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_core/out --abi-dir /tmp/w3_core/abi wave3/pn_core/sn.toml
           diff -u wave3/pn_core/abi/pn_core.h /tmp/w3_core/abi/pn_core.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_core/abi /tmp/w3_core/out/pn_core.c wave3/pn_core/pn_core_harness.c -o /tmp/w3_core/pn_core_parity
@@ -209,6 +211,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_render/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_render/sn.toml
           "$SN_BIN" pkg-check wave3/pn_render/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_render/sn.toml
           "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_render/out --abi-dir /tmp/w3_render/abi wave3/pn_render/sn.toml
           diff -u wave3/pn_render/abi/pn_render.h /tmp/w3_render/abi/pn_render.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_render/abi /tmp/w3_render/out/pn_render.c wave3/pn_render/pn_render_harness.c -o /tmp/w3_render/pn_render_parity
@@ -230,6 +233,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_diff/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_diff/sn.toml
           "$SN_BIN" pkg-check wave3/pn_diff/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_diff/sn.toml
           "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_diff/out --abi-dir /tmp/w3_diff/abi wave3/pn_diff/sn.toml
           diff -u wave3/pn_diff/abi/pn_diff.h /tmp/w3_diff/abi/pn_diff.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_diff/abi /tmp/w3_diff/out/pn_diff.c wave3/pn_diff/pn_diff_harness.c -o /tmp/w3_diff/pn_diff_parity
@@ -240,6 +244,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_web/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_web/sn.toml
           "$SN_BIN" pkg-check wave3/pn_web/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_web/sn.toml
           "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_web/out --abi-dir /tmp/w3_web/abi wave3/pn_web/sn.toml
           diff -u wave3/pn_web/abi/pn_web.h /tmp/w3_web/abi/pn_web.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_web/abi /tmp/w3_web/out/pn_web.c wave3/pn_web/pn_web_harness.c -o /tmp/w3_web/pn_web_parity
@@ -262,6 +267,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_shell/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_shell/sn.toml
           "$SN_BIN" pkg-check wave3/pn_shell/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_shell/sn.toml
           "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_shell/out --abi-dir /tmp/w3_shell/abi wave3/pn_shell/sn.toml
           diff -u wave3/pn_shell/abi/pn_shell.h /tmp/w3_shell/abi/pn_shell.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_shell/abi /tmp/w3_shell/out/pn_shell.c wave3/pn_shell/pn_shell_harness.c -o /tmp/w3_shell/pn_shell_parity
