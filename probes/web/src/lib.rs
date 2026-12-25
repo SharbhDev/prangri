@@ -6,9 +6,12 @@ use pn_core::{DisplayOp, Rect, RenderBand, SrxDisplayList, WebRenderBackend};
 use pn_layout::ByteOffset;
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, RiskTier, SbcThemeId};
 use pn_web::{
-    BrowserCapabilities, CameraGuard, CaretOverlayRect, DOCUMENT_COEP, DOCUMENT_COOP, DOCUMENT_CSP,
-    DOCUMENT_XFO, GLYPH_GRID_WGSL, WebErrorCode, WebHostError, WebSessionState, WebSurfaceHost,
-    document_headers, validate_wgsl_static_contract, virtualized_find, worker_csp,
+    ASCII_GLYPH_ROM_BYTES, BrowserCapabilities, CameraGuard, CaretOverlayRect, DOCUMENT_COEP,
+    DOCUMENT_COOP, DOCUMENT_CSP, DOCUMENT_XFO, FONT_ATLAS_HEIGHT_PX, FONT_ATLAS_WIDTH_PX,
+    GLYPH_GRID_WGSL, OpticalQrFrameCollector, WebErrorCode, WebHostError, WebSessionState,
+    WebSurfaceHost, document_headers, render_dtn_spool_hud_html, unpack_ascii_atlas_r8unorm,
+    validate_optical_frontier_qr_frame, validate_relay_dial, validate_wgsl_static_contract,
+    virtualized_find, worker_csp,
 };
 use pn_widgets::SafetyCapsuleCard;
 
@@ -351,6 +354,100 @@ pub extern "C" fn pn_web_verify_contracts() -> u32 {
         && cam.active_track_count() == 0
         && cam.stopped_tracks() == 1;
     if headers_ok && csp_ok && wgsl_ok && cam_ok {
+        1
+    } else {
+        0
+    }
+}
+
+/// Returns the pixel width of the unpacked `r8unorm` clean-room `8x16` font atlas (`128`).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_atlas_width() -> u32 {
+    FONT_ATLAS_WIDTH_PX
+}
+
+/// Returns the pixel height of the unpacked `r8unorm` clean-room `8x16` font atlas (`96`).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_atlas_height() -> u32 {
+    FONT_ATLAS_HEIGHT_PX
+}
+
+/// Returns the packed 1-bit monochrome ROM byte size (`1,536 B < 2 KiB`).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_atlas_rom_bytes() -> u32 {
+    ASCII_GLYPH_ROM_BYTES as u32
+}
+
+/// Unpacks the clean-room `r8unorm` `8x16` font atlas and returns its FNV-1a 64-bit digest.
+///
+/// Returns `0` if dimensions or ink coverage fail validation.
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_atlas_checksum_fnv1a64() -> u64 {
+    let tex = unpack_ascii_atlas_r8unorm();
+    let expected = (FONT_ATLAS_WIDTH_PX as usize).saturating_mul(FONT_ATLAS_HEIGHT_PX as usize);
+    if tex.len() != expected || !tex.contains(&0xFF) || !tex.contains(&0x00) {
+        return 0;
+    }
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for &b in &tex {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3u64);
+    }
+    hash
+}
+
+/// Verifies optical Base45 QR camera guard, collector ordering, DTN HUD air-gap, and relay dial.
+///
+/// Returns `1` when all checks pass and `0` otherwise.
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn pn_web_verify_optical_qr_and_airgap(airgap_local: u32) -> u32 {
+    let f1 = "SRX-FRONTIER-V1:1/2:ABCD12";
+    let f2 = "SRX-FRONTIER-V1:2/2:EFGH52";
+    let frame_ok = validate_optical_frontier_qr_frame(f1) == Ok((1, 2))
+        && validate_optical_frontier_qr_frame("BAD:1/2:ZZ").is_err();
+
+    let mut cam = CameraGuard::new();
+    let mut collector = OpticalQrFrameCollector::new();
+    let scan2_ok = cam.request_track(1, true, true).is_ok()
+        && collector.ingest_scanned_frame(&mut cam, f2) == Ok((1, 2, false))
+        && cam.active_track_count() == 0;
+    let scan1_ok = cam.request_track(2, true, true).is_ok()
+        && collector.ingest_scanned_frame(&mut cam, f1) == Ok((2, 2, true))
+        && cam.active_track_count() == 0;
+    let ordered_ok = matches!(
+        collector.take_ordered_frames(),
+        Ok(frames) if frames.len() == 2 && frames[0] == f1 && frames[1] == f2
+    );
+
+    let airgap = airgap_local != 0;
+    let hud_ok = if airgap {
+        render_dtn_spool_hud_html(true, true, Some("GATT"), 2, 1, 1, 0).is_empty()
+    } else {
+        !render_dtn_spool_hud_html(false, true, Some("GATT"), 2, 1, 1, 0).is_empty()
+            && render_dtn_spool_hud_html(false, true, Some("<script>"), 2, 1, 1, 0).is_empty()
+    };
+
+    let allowlist = ["https://relay.sharbh.dev"];
+    let dial_ok = if airgap {
+        validate_relay_dial("https://relay.sharbh.dev", &allowlist, true).is_err()
+    } else {
+        validate_relay_dial("https://relay.sharbh.dev", &allowlist, false).is_ok()
+            && validate_relay_dial("https://127.0.0.1", &allowlist, false).is_err()
+            && validate_relay_dial("https://user:pass@relay.sharbh.dev", &allowlist, false).is_err()
+            && validate_relay_dial("https://relay.sharbh.dev\\evil", &allowlist, false).is_err()
+    };
+
+    if frame_ok && scan2_ok && scan1_ok && ordered_ok && hud_ok && dial_ok {
         1
     } else {
         0

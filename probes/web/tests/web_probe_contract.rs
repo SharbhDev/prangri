@@ -3,10 +3,11 @@
 use std::sync::Mutex;
 
 use pn_web_wasm::{
-    pn_web_atlas_rebuilds, pn_web_backend, pn_web_dom_announce_aria, pn_web_dom_sync_utf16,
-    pn_web_init, pn_web_inject_gpu_loss, pn_web_losses, pn_web_scratch_cap,
+    pn_web_atlas_checksum_fnv1a64, pn_web_atlas_height, pn_web_atlas_rebuilds,
+    pn_web_atlas_rom_bytes, pn_web_atlas_width, pn_web_backend, pn_web_dom_announce_aria,
+    pn_web_dom_sync_utf16, pn_web_init, pn_web_inject_gpu_loss, pn_web_losses, pn_web_scratch_cap,
     pn_web_scratch_write_byte, pn_web_session_hash, pn_web_submit_sample_frame,
-    pn_web_verify_contracts, pn_web_virtualized_find,
+    pn_web_verify_contracts, pn_web_verify_optical_qr_and_airgap, pn_web_virtualized_find,
 };
 
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -87,4 +88,19 @@ fn web_probe_origin_failover_dom_and_csp_contracts() {
         2
     );
     assert_eq!(pn_web_virtualized_find(5000, 0, 1, 1), u32::MAX);
+}
+
+#[test]
+fn web_probe_r8unorm_atlas_and_optical_qr_airgap_contracts() {
+    assert_eq!(pn_web_atlas_width(), 128);
+    assert_eq!(pn_web_atlas_height(), 96);
+    assert_eq!(pn_web_atlas_rom_bytes(), 1_536);
+
+    let digest1 = pn_web_atlas_checksum_fnv1a64();
+    let digest2 = pn_web_atlas_checksum_fnv1a64();
+    assert_ne!(digest1, 0);
+    assert_eq!(digest1, digest2);
+
+    assert_eq!(pn_web_verify_optical_qr_and_airgap(1), 1);
+    assert_eq!(pn_web_verify_optical_qr_and_airgap(0), 1);
 }
