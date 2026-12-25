@@ -1,4 +1,4 @@
-//! Integration contract tests for `pn-shell`, `PrangriWorkbench`, 20 gates, and `srx-gui`.
+//! Integration contract tests for `pn-shell`, `PrangriWorkbench`, 22 gates, and `srx-gui`.
 
 use std::fs;
 use std::process::Command;
@@ -152,9 +152,9 @@ fn workbench_safety_modal_occludes_webview_and_blocks_global_shortcuts()
 }
 
 #[test]
-fn run_all_gates_passes_all_20_prangri_gates_and_emits_valid_json() {
+fn run_all_gates_passes_all_22_prangri_gates_and_emits_valid_json() {
     let report = run_all_gates();
-    assert_eq!(report.gates.len(), 20);
+    assert_eq!(report.gates.len(), 22);
     assert!(report.tier0_pass);
     assert!(!report.hard_fail_breached);
     assert!(report.all_passed, "failed gates: {:?}", report.gates);
@@ -168,6 +168,8 @@ fn run_all_gates_passes_all_20_prangri_gates_and_emits_valid_json() {
     assert!(json.contains("\"W3-virtual-editor-50k\""));
     assert!(json.contains("\"W5-web-dom-bridge\""));
     assert!(json.contains("\"G12-layout-signals-cycle\""));
+    assert!(json.contains("\"G17-adaptive-fidelity\""));
+    assert!(json.contains("\"G18-optical-safety\""));
     assert!(json.contains("\"VER-SURF-06-widgets-a11y-palette-tv\""));
     assert!(json.contains("\"VER-SURF-36-text-offsets\""));
     assert!(json.contains("\"VER-SURF-50-tv-scc\""));

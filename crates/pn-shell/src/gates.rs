@@ -1,9 +1,13 @@
-//! Unified 20-gate Prangri verification suite emitting machine-readable JSON verdicts.
+//! Unified 22-gate Prangri verification suite emitting machine-readable JSON verdicts.
 
 use pn_core::{
-    A11yCoalescer, A11yRole, DisplayOp, NormalizedTileGrid, OverlayDispatcher, OverlayEntry,
-    OverlayLayer, Rect, RenderBand, RingTelemetrySink, SrxDisplayList, TileSlot,
-    WebGpuFallbackReason, WebRenderBackend, oled_shift_px, validate_node_spec,
+    A11yCoalescer, A11yNodeSpec, A11yRole, DisplayOp, EffectiveBackdropPresentation,
+    FidelityAdapterKind, FidelityClampMask, FidelityHostSnapshot, FidelityMode,
+    FidelityPolicyKernel, FidelityPressureEvent, FidelityProbeHealthMap, FidelityProfile,
+    HostPolicyCeiling, NormalizedTileGrid, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
+    RefreshRate, RenderBand, RingTelemetrySink, SCRIM_OPAQUE_SNAP_THRESHOLD_BPS, SrxDisplayList,
+    THEME_COUNT, THEME_SCRIM_MIN_BPS, TierRange, TileSlot, WebGpuFallbackReason, WebRenderBackend,
+    canonical_golden_vectors_yaml, oled_shift_px, theme_scrim_min_bps, validate_node_spec,
 };
 use pn_diff::{
     PixelDiffConfig, audit_all_swatch_sheets, decode_ppm, diff_surfaces, render_diff_heatmap,
@@ -13,16 +17,18 @@ use pn_layout::{
     Utf16UnitOffset, byte_to_utf16_offset, classify_line, split_pane_rects, utf16_to_byte_offset,
 };
 use pn_platform::{
-    ClipboardPayload, KeyChord, KeyContext, KeybindingResolver, UI_STATE_SCHEMA_VERSION,
-    UiStateRecord, decode_ui_state_json, encode_ui_state_json, quarantine_clipboard,
+    ClipboardPayload, GpuRecoveryController, KeyChord, KeyContext, KeybindingResolver,
+    UI_STATE_SCHEMA_VERSION, UiStateRecord, decode_ui_state_json, encode_ui_state_json,
+    quarantine_clipboard,
 };
 use pn_render::{
-    CachedTile, MAX_FAILOVER_MS, MAX_REINIT_MS, RgbaSurface, VectorTileCache, WebGpuFailoverMachine,
+    CachedTile, FramePacer, MAX_FAILOVER_MS, MAX_REINIT_MS, PacingMode, RgbaSurface,
+    VectorTileCache, WebGpuFailoverMachine,
 };
 use pn_sbc::{
-    G14BudgetSample, KeyEvent, PaneId, RiskTier, SbcThemeId, TARGET_SBC_DORMANT_CPU_MILLIPCT,
-    TARGET_SBC_PROBE_RSS_BYTES, WorkspaceKind, audit_all_quantized_themes, evaluate_g14_budget,
-    run_sbc_workloads,
+    ALL_THEMES, APCA_LC_CODE_MIN, APCA_LC_HC_MIN, G14BudgetSample, KeyEvent, PaneId, RiskTier,
+    SbcThemeId, TARGET_SBC_DORMANT_CPU_MILLIPCT, TARGET_SBC_PROBE_RSS_BYTES, WorkspaceKind,
+    apca_lc, audit_all_quantized_themes, evaluate_g14_budget, run_sbc_workloads, theme_swatches,
 };
 use pn_seam::{AtlasSlab, DrainError, IntentQueue, MAX_INTENT_QUEUE, SeamError, UiIntent};
 use pn_web::{
@@ -34,8 +40,8 @@ use pn_web::{
     validate_wgsl_static_contract, virtualized_find, worker_csp,
 };
 use pn_widgets::{
-    CodeEditorWidget, CommandPaletteWidget, DiffLine, DiffLineKind, PaletteItem, SafetyCapsuleCard,
-    TileWallboardWidget, UnifiedDiffWidget,
+    CodeEditorWidget, CommandPaletteWidget, DensityProfile, DiffLine, DiffLineKind,
+    FidelityControlWidget, PaletteItem, SafetyCapsuleCard, TileWallboardWidget, UnifiedDiffWidget,
 };
 
 use crate::workbench::PrangriWorkbench;
@@ -118,7 +124,7 @@ impl GateSuiteReport {
     }
 }
 
-/// Executes all 20 real verification gates across every Prangri crate.
+/// Executes all 22 real verification gates across every Prangri crate.
 #[must_use]
 pub fn run_all_gates() -> GateSuiteReport {
     let gates = vec![
@@ -142,6 +148,8 @@ pub fn run_all_gates() -> GateSuiteReport {
         gate_ver_surf_66_pixeldiff_pyramid(),
         gate_ver_surf_66_swatch_sheets(),
         gate_ver_surf_67_web_csp_isolation(),
+        gate_g17_adaptive_fidelity(),
+        gate_g18_optical_safety(),
     ];
     let all_passed = gates.iter().all(|g| g.passed);
     GateSuiteReport {
@@ -877,6 +885,313 @@ fn gate_ver_surf_66_swatch_sheets() -> GateResult {
         id: "VER-SURF-66-swatch-sheets",
         passed: pairs_ok,
         detail: "44 theme/CVD swatch sheets rendered with distinct digests".to_owned(),
+    }
+}
+
+/// Emits the deterministic headless adaptive fidelity probe payload in RFC 8259 JSON.
+#[must_use]
+pub fn morph_probe_json() -> String {
+    let snap = FidelityHostSnapshot {
+        surface_range: TierRange::DESKTOP_HW,
+        refresh_rate: RefreshRate::from_hz(60),
+        adapter_kind: FidelityAdapterKind::HardwareDiscrete,
+        probe_health: FidelityProbeHealthMap::headless_unsupported(),
+        ..FidelityHostSnapshot::default()
+    };
+    let engine = FidelityPolicyKernel::new(snap, 0);
+    let state = engine.state();
+    let mut out = String::with_capacity(256);
+    out.push_str("{\"source\":\"");
+    push_json_escaped(&mut out, "headless-simulated");
+    out.push_str("\",\"version\":\"");
+    push_json_escaped(&mut out, env!("CARGO_PKG_VERSION"));
+    out.push_str("\",\"effective\":\"");
+    push_json_escaped(&mut out, &format!("F{}", state.effective.as_u8()));
+    out.push_str("\",\"requested\":\"");
+    push_json_escaped(&mut out, &format!("F{}", state.requested.as_u8()));
+    out.push_str("\",\"clamp_mask\":\"");
+    push_json_escaped(&mut out, &format!("0x{:04x}", state.clamp_mask.bits()));
+    let _ = std::fmt::Write::write_fmt(
+        &mut out,
+        format_args!(
+            "\",\"refresh_mhz\":{},\"theme_count\":{THEME_COUNT},\"probe_health\":{{\"gpu\":\"unsupported\",\"display\":\"unsupported\",\"power\":\"unsupported\",\"thermal\":\"unsupported\",\"memory\":\"unsupported\"}}}}",
+            snap.refresh_rate.millihertz()
+        ),
+    );
+    out
+}
+
+fn gate_g17_adaptive_fidelity() -> GateResult {
+    let yaml_ok = canonical_golden_vectors_yaml()
+        == include_str!("../../pn-core/tests/fixtures/morph_golden_vectors.yaml");
+    let rate_ok = RefreshRate::from_millihertz(0).millihertz() == 60_000
+        && RefreshRate::from_hz(480).interval_ns() == 2_083_333
+        && RefreshRate::from_hz(1_000).interval_ns() == 1_000_000;
+
+    let mut pacer = FramePacer::new(PacingMode::InteractiveNative {
+        refresh_mhz: 480_000,
+    });
+    pacer.record_present_ns(10_000_000_000);
+    let regressed_ok = pacer.next_deadline_ns(100, true) == Some(100)
+        && pacer.next_deadline_ns(100, false).is_none();
+    pacer.set_mode(PacingMode::Dormant0Hz);
+    let dormant_ok = pacer.idle_timers() == 0 && pacer.next_deadline_ns(1_000, true).is_none();
+
+    let snap_1k = FidelityHostSnapshot {
+        refresh_rate: RefreshRate::from_hz(1_000),
+        ..FidelityHostSnapshot::default()
+    };
+    let mut eng_1k = FidelityPolicyKernel::new(snap_1k, 0);
+    for ms in 1u64..=750 {
+        let _ = eng_1k.record_frame(1_000, ms);
+    }
+    let hist_ok = eng_1k.state().effective == FidelityProfile::F4
+        && eng_1k.ewma_p95_us() >= 1_000
+        && eng_1k.ewma_p95_us() <= 1_100;
+
+    let mut eng_pol = FidelityPolicyKernel::new(FidelityHostSnapshot::default(), 1_000);
+    let pol_st = eng_pol.apply_external_pressure(
+        FidelityPressureEvent {
+            host_ceiling: Some(HostPolicyCeiling {
+                max_tier: FidelityProfile::F3,
+                domain_id: 1,
+                reason_code: 42,
+            }),
+            pressure_active: true,
+            ..FidelityPressureEvent::default()
+        },
+        1_010,
+    );
+    let policy_ok = pol_st.effective == FidelityProfile::F3
+        && pol_st.clamp_mask.contains(FidelityClampMask::HOST_POLICY)
+        && pol_st.oscillation_level == 0
+        && !pol_st.session_latched;
+
+    let mut recovery = GpuRecoveryController::new("g17", pn_core::GpuBackend::Vulkan);
+    let mut sink = RingTelemetrySink::default();
+    let caps = pn_platform::HostCapabilities {
+        has_display: true,
+        has_tty: true,
+        software_fallback_ok: true,
+        is_windows: false,
+    };
+    let _ = recovery.on_device_lost(100, caps, &mut sink);
+    let _ = recovery.on_device_lost(200, caps, &mut sink);
+    let _ = recovery.on_device_lost(300, caps, &mut sink);
+    let mut failover = WebGpuFailoverMachine::new();
+    failover.force_canvas2d(100, &mut sink);
+    let sw_ok = recovery.software_fallback_clamp_mask() == FidelityClampMask::SOFTWARE_BACKEND
+        && failover.software_fallback_clamp_mask() == FidelityClampMask::SOFTWARE_BACKEND;
+
+    let widget =
+        FidelityControlWidget::new(1701, "Visual Fidelity", pol_st, DensityProfile::Compact);
+    let a11y_ok = validate_node_spec(&widget) && widget.a11y_role() == A11yRole::Slider;
+
+    let probe = morph_probe_json();
+    let probe_ok = probe.contains("\"source\":\"headless-simulated\"")
+        && probe.contains("\"gpu\":\"unsupported\"")
+        && probe.contains("\"effective\":\"F3\"");
+
+    GateResult {
+        id: "G17-adaptive-fidelity",
+        passed: yaml_ok
+            && rate_ok
+            && regressed_ok
+            && dormant_ok
+            && hist_ok
+            && policy_ok
+            && sw_ok
+            && a11y_ok
+            && probe_ok,
+        detail: "18 YAML vectors, 1-1000Hz VRR, 0Hz idle, 1000Hz EWMA, HostPolicyCeiling, SOFTWARE_BACKEND<=F1, Slider, morph-probe verified".to_owned(),
+    }
+}
+
+fn gate_srgb_to_linear(channel: u8) -> f64 {
+    let c = f64::from(channel) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn gate_linear_to_srgb(v: f64) -> u8 {
+    let clamped = v.clamp(0.0, 1.0);
+    let s = if clamped <= 0.003_130_8 {
+        clamped * 12.92
+    } else {
+        1.055 * clamped.powf(1.0 / 2.4) - 0.055
+    };
+    (s * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
+fn gate_scrim_passes_apca(id: SbcThemeId, bps: u16) -> bool {
+    let sw = theme_swatches(id);
+    let fg = (
+        ((sw.fg_primary >> 16) & 0xFF) as u8,
+        ((sw.fg_primary >> 8) & 0xFF) as u8,
+        (sw.fg_primary & 0xFF) as u8,
+    );
+    let target_lc = if id.is_high_contrast() {
+        APCA_LC_HC_MIN
+    } else {
+        APCA_LC_CODE_MIN
+    };
+    let alpha = f64::from(bps) / 10_000.0;
+    for surface_argb in [sw.bg_canvas, sw.bg_recessed] {
+        let s = (
+            ((surface_argb >> 16) & 0xFF) as u8,
+            ((surface_argb >> 8) & 0xFF) as u8,
+            (surface_argb & 0xFF) as u8,
+        );
+        for bg in [(0u8, 0u8, 0u8), (255u8, 255u8, 255u8)] {
+            let lin = (
+                gate_linear_to_srgb(
+                    gate_srgb_to_linear(s.0) * alpha + gate_srgb_to_linear(bg.0) * (1.0 - alpha),
+                ),
+                gate_linear_to_srgb(
+                    gate_srgb_to_linear(s.1) * alpha + gate_srgb_to_linear(bg.1) * (1.0 - alpha),
+                ),
+                gate_linear_to_srgb(
+                    gate_srgb_to_linear(s.2) * alpha + gate_srgb_to_linear(bg.2) * (1.0 - alpha),
+                ),
+            );
+            let srgb = (
+                (f64::from(s.0) * alpha + f64::from(bg.0) * (1.0 - alpha))
+                    .round()
+                    .clamp(0.0, 255.0) as u8,
+                (f64::from(s.1) * alpha + f64::from(bg.1) * (1.0 - alpha))
+                    .round()
+                    .clamp(0.0, 255.0) as u8,
+                (f64::from(s.2) * alpha + f64::from(bg.2) * (1.0 - alpha))
+                    .round()
+                    .clamp(0.0, 255.0) as u8,
+            );
+            for blended in [lin, srgb] {
+                let lc = apca_lc(fg, blended);
+                let pol_ok = if id.is_dark() { lc < 0.0 } else { lc > 0.0 };
+                if !pol_ok || lc.abs() < target_lc {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn gate_g18_optical_safety() -> GateResult {
+    let mut scrim_ok = ALL_THEMES.len() == THEME_COUNT;
+    for (idx, &id) in ALL_THEMES.iter().enumerate() {
+        let bps = theme_scrim_min_bps(idx as u8).value();
+        let raw = THEME_SCRIM_MIN_BPS[idx];
+        if raw >= SCRIM_OPAQUE_SNAP_THRESHOLD_BPS && bps != 10_000 {
+            scrim_ok = false;
+        }
+        if matches!(
+            id,
+            SbcThemeId::ShunyaDark | SbcThemeId::HcDark | SbcThemeId::HcLight
+        ) && bps != 10_000
+        {
+            scrim_ok = false;
+        }
+        if !gate_scrim_passes_apca(id, bps) {
+            scrim_ok = false;
+        }
+    }
+
+    let mut sealed_list = SrxDisplayList::new();
+    sealed_list.begin_sealed_safety();
+    let blur_rejected = sealed_list
+        .push(
+            RenderBand::Overlay,
+            DisplayOp::ShadowRect {
+                rect: Rect::new(0, 0, 10, 10),
+                spread_px: 1,
+                blur_px: 4,
+                color_argb: 0xFF00_0000,
+            },
+        )
+        .is_err();
+    let card = SafetyCapsuleCard::new(18, "Approval", "Summary", RiskTier::High, true);
+    let mut cards_ok = blur_rejected;
+    for theme in [
+        SbcThemeId::SharbhDark,
+        SbcThemeId::PrangriDark,
+        SbcThemeId::ShunyaDark,
+        SbcThemeId::HcDark,
+        SbcThemeId::HcLight,
+    ] {
+        let mut l = SrxDisplayList::new();
+        l.begin_sealed_safety();
+        if card.paint(Rect::new(0, 0, 320, 96), theme, &mut l).is_err()
+            || l.ops()
+                .iter()
+                .any(|t| matches!(t.op, DisplayOp::ShadowRect { .. }))
+        {
+            cards_ok = false;
+        }
+    }
+
+    let mut opaque_ok = true;
+    for theme in [
+        SbcThemeId::ShunyaDark,
+        SbcThemeId::HcDark,
+        SbcThemeId::HcLight,
+    ] {
+        if let Ok(wb) = PrangriWorkbench::new(
+            640,
+            360,
+            theme,
+            WorkspaceKind::IdeFull,
+            RiskTier::High,
+            true,
+        ) {
+            if wb.fidelity_state().backdrop != EffectiveBackdropPresentation::OpaqueOccluded {
+                opaque_ok = false;
+            }
+        } else {
+            opaque_ok = false;
+        }
+    }
+
+    let caps = BrowserCapabilities {
+        cross_origin_isolated: true,
+        web_crypto: true,
+        has_navigator_gpu: true,
+        airgap_local: false,
+    };
+    let web_ok = match WebSurfaceHost::init(
+        &caps,
+        320,
+        180,
+        WebSessionState {
+            auth_token_hash: 1,
+            manifest_id: 2,
+            tv_mode: false,
+        },
+        0,
+    ) {
+        Ok(mut host) => {
+            let gpu = host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F4), 10);
+            let _ = host.inject_gpu_loss(20, 100);
+            let _ = host.inject_gpu_loss(30, 100);
+            let fb = host.fidelity_state();
+            gpu.effective == FidelityProfile::F3
+                && matches!(
+                    gpu.backdrop,
+                    EffectiveBackdropPresentation::TranslucentWithScrim { .. }
+                )
+                && fb.effective <= FidelityProfile::F1
+                && fb.backdrop == EffectiveBackdropPresentation::OpaqueOccluded
+        }
+        Err(_) => false,
+    };
+
+    GateResult {
+        id: "G18-optical-safety",
+        passed: scrim_ok && cards_ok && opaque_ok && web_ok,
+        detail: "22-theme/44-state APCA scrims, SealedSafety zero-blur, OpaqueOccluded, pn-web failover verified".to_owned(),
     }
 }
 

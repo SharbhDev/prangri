@@ -245,7 +245,7 @@ use pn_diff::{
 use pn_sbc::{PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_shell::{
     DEFAULT_MAX_REPLAY_FILE_BYTES, PrangriWorkbench, SnapshotCaps, dump_workbench_state_json,
-    run_all_gates, run_replay_json,
+    morph_probe_json, run_all_gates, run_replay_json,
 };
 
 fn main() -> ExitCode {
@@ -265,6 +265,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "gates" => cmd_gates(&args[1..]),
+        "morph-probe" => cmd_morph_probe(&args[1..]),
         "dump-state" => cmd_dump_state(&args[1..]),
         "replay" => cmd_replay(&args[1..]),
         "preview-ppm" => cmd_preview_ppm(&args[1..]),
@@ -284,6 +285,7 @@ fn print_help() {
          \n\
          USAGE:\n\
          \tsrx-gui gates [--json]\n\
+         \tsrx-gui morph-probe [--json]\n\
          \tsrx-gui dump-state [--out PATH] [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal] [--max-bytes N] [--max-ops N]\n\
          \tsrx-gui replay --events PATH [--expected-fnv1a HEX] [--out PATH] [--max-bytes N] [--max-ops N]\n\
          \tsrx-gui preview-ppm --out PATH [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal]\n\
@@ -326,6 +328,28 @@ fn cmd_gates(args: &[String]) -> ExitCode {
     } else {
         ExitCode::FAILURE
     }
+}
+
+fn cmd_morph_probe(args: &[String]) -> ExitCode {
+    let mut json = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            other => {
+                eprintln!("ERR unknown flag for morph-probe: {other}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+
+    if json {
+        println!("{}", morph_probe_json());
+    } else {
+        println!(
+            "source=headless-simulated effective=F3 requested=F4 clamp_mask=0x0008 probe_health=unsupported"
+        );
+    }
+    ExitCode::SUCCESS
 }
 
 fn cmd_preview_ppm(args: &[String]) -> ExitCode {
@@ -422,7 +446,7 @@ fn cmd_preview_ppm(args: &[String]) -> ExitCode {
     );
     wb.set_pane_text(
         PaneId::Diff,
-        "--- a/lib.rs\n+++ b/lib.rs\n+ // 20/20 gates passed",
+        "--- a/lib.rs\n+++ b/lib.rs\n+ // 22/22 gates passed",
     );
     wb.set_pane_text(
         PaneId::Terminal,

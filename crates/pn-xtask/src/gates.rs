@@ -4,7 +4,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Read;
 use std::path::Path;
 
-const EXPECTED_LIVE_GATES: usize = 20;
+const EXPECTED_LIVE_GATES: usize = 22;
 const EXPECTED_ROADMAP_GATES: usize = 8;
 const VALID_STATUSES: &[&str] = &["planned", "scaffold", "harness_ready", "pass", "blocked"];
 const MAX_GATE_FILE_BYTES: u64 = 4 * 1024 * 1024;

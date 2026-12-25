@@ -103,6 +103,16 @@ live_gates:
     status: "pass"
     threshold: "Document/Worker CSP split, SRX-WEB-E01..E05, camera stop, and W5 budget guard pass."
     evidence: "crates/pn-shell/src/gates.rs"
+  - id: "G17-adaptive-fidelity"
+    wave: "1"
+    status: "pass"
+    threshold: "18 YAML vectors, 28 kernel vectors, 1-1000 Hz VRR pacer with 0 Hz idle, HostPolicyCeiling without oscillation backoff, SOFTWARE_BACKEND <= F1, and A11yRole::Slider pass."
+    evidence: "crates/pn-shell/src/gates.rs"
+  - id: "G18-optical-safety"
+    wave: "1"
+    status: "pass"
+    threshold: "22-theme/44-state APCA-W3 scrim LUT, SealedSafety zero-blur SafetyModal/SafetyCapsuleCard, OpaqueOccluded high-contrast/OLED, and pn-web failover pass."
+    evidence: "crates/pn-shell/src/gates.rs"
 
 roadmap_gates:
   - id: "G14-HW-PI-ZERO"

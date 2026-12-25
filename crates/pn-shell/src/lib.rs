@@ -1,4 +1,4 @@
-//! Integrated pure-Rust Prangri workbench shell and 20-gate verification suite.
+//! Integrated pure-Rust Prangri workbench shell and 22-gate verification suite.
 
 #![forbid(unsafe_code)]
 
@@ -7,7 +7,7 @@ pub mod replay;
 pub mod snapshot;
 pub mod workbench;
 
-pub use gates::{GateResult, GateSuiteReport, run_all_gates, write_json_escaped};
+pub use gates::{GateResult, GateSuiteReport, morph_probe_json, run_all_gates, write_json_escaped};
 pub use pn_seam::{
     AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, ProximityPostureView,
     ProximityViewModel, RadioAdvisory,

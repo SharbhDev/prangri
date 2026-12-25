@@ -2,7 +2,9 @@
 
 #![forbid(unsafe_code)]
 
-use pn_xtask::{abi, agents, changelog, detect_repo_root, docs, flow, gates, hook, plan, site};
+use pn_xtask::{
+    abi, agents, changelog, detect_repo_root, docs, flow, gates, hook, morph, plan, site,
+};
 use std::env;
 use std::process::ExitCode;
 
@@ -18,6 +20,7 @@ fn usage() {
            agents check     Verify zero drift across generated agent projections via srx-flow.\n  \
            flow <subcmd>    Forward worktree, issue, and PR commands to canonical srx-flow.\n  \
            gates check      Verify .srx/gates.yaml counts, statuses, and evidence paths.\n  \
+           morph <subcmd>   Run adaptive fidelity check or headless morph-probe.\n  \
            changelog check  Validate CHANGELOG.md and CHANGELOG.d/ fragments.\n  \
            changelog fold   Fold CHANGELOG.d/ fragments into CHANGELOG.md [Unreleased].\n  \
            site check       Run crates/pn-site check --repo .\n  \
@@ -43,6 +46,7 @@ enum XtaskCommand<'a> {
     AgentsCheck,
     Flow(&'a [String]),
     GatesCheck,
+    Morph(&'a [String]),
     ChangelogCheck,
     ChangelogFold,
     SiteCheck,
@@ -68,6 +72,7 @@ fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
         ["agents", "check"] => Ok(XtaskCommand::AgentsCheck),
         ["flow", ..] => Ok(XtaskCommand::Flow(&args[1..])),
         ["gates", "check"] => Ok(XtaskCommand::GatesCheck),
+        ["morph", ..] => Ok(XtaskCommand::Morph(&args[1..])),
         ["changelog", "check"] => Ok(XtaskCommand::ChangelogCheck),
         ["changelog", "fold"] => Ok(XtaskCommand::ChangelogFold),
         ["site", "check"] => Ok(XtaskCommand::SiteCheck),
@@ -104,6 +109,7 @@ fn run() -> Result<(), String> {
         XtaskCommand::AgentsCheck => agents::check(&root),
         XtaskCommand::Flow(rest) => flow::run(&root, rest),
         XtaskCommand::GatesCheck => gates::check(&root),
+        XtaskCommand::Morph(rest) => morph::run(&root, rest),
         XtaskCommand::ChangelogCheck => changelog::check(&root),
         XtaskCommand::ChangelogFold => changelog::fold(&root),
         XtaskCommand::SiteCheck => site::check(&root),

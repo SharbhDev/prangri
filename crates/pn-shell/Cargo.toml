@@ -1,6 +1,6 @@
 [package]
 name = "pn-shell"
-description = "Pure-Rust Prangri integrated workbench shell, 20-gate verification harness, and srx-gui CLI."
+description = "Pure-Rust Prangri integrated workbench shell, 22-gate verification harness, and srx-gui CLI."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

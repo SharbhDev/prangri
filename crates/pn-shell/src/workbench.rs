@@ -4,10 +4,13 @@ use core::fmt;
 
 use pn_core::{
     A11yCoalescer, A11yCommit, A11yRole, DEFAULT_REFRESH_MHZ, DisplayListError, DisplayOp,
-    EffectIntent, FidelityProfile, GpuBackend, HostCapabilitySnapshot, MorphPolicyEngine,
-    MorphSliderState, OverlayDispatcher, OverlayEntry, OverlayError, OverlayLayer, Rect,
-    RenderBackend, RenderBand, RenderError, RingTelemetrySink, SafetyDecision, SafetyModalMeta,
-    SrxDisplayList, TierRange, UiTelemetryEvent, UiTelemetrySink,
+    EffectIntent, FidelityAdapterKind, FidelityBackdropMode, FidelityControlState,
+    FidelityEffectIntent, FidelityHostSnapshot, FidelityMode, FidelityPolicyKernel,
+    FidelityPressureEvent, FidelityProbeHealthMap, FidelityProfile, GpuBackend,
+    HostCapabilitySnapshot, MorphPolicyEngine, MorphSliderState, OverlayDispatcher, OverlayEntry,
+    OverlayError, OverlayLayer, Rect, RefreshRate, RenderBackend, RenderBand, RenderError,
+    RingTelemetrySink, SafetyDecision, SafetyModalMeta, SrxDisplayList, TierRange,
+    UiTelemetryEvent, UiTelemetrySink, scrub_k_inv_12,
 };
 use pn_layout::{FlexDirection, split_pane_rects};
 use pn_platform::{
@@ -24,11 +27,14 @@ pub use pn_seam::{
     FrameArena, IntentQueue, PaneEpochArena, ProximityPairingSheet, ProximityViewModel,
     RadioAdvisory, RenderGuard, SeamError, UiIntent, sanitize_lane_b_text,
 };
-use pn_widgets::{AmbientUsageBadge, SafetyCapsuleCard, UsageSnapshot};
+use pn_widgets::{
+    AmbientUsageBadge, DensityProfile, FidelityControlWidget, SafetyCapsuleCard, UsageSnapshot,
+};
 
 const HEADER_HEIGHT_PX: u32 = 16;
 const FRAME_ARENA_BYTES: usize = 64 * 1024;
 const COMMAND_PALETTE_OVERLAY_ID: u64 = 100;
+const FIDELITY_POPOVER_OVERLAY_ID: u64 = 101;
 const AIRGAP_RECEIPT_MODAL_ID: u64 = 201;
 const PROXIMITY_PAIRING_MODAL_ID: u64 = 202;
 const LANE_B_QUARANTINE_MODAL_ID: u64 = 203;
@@ -201,6 +207,29 @@ pub struct PrangriWorkbench {
     morph_slider: MorphSliderState,
     morph_snapshot: HostCapabilitySnapshot,
     last_morph_intent: EffectIntent,
+    fidelity_kernel: FidelityPolicyKernel,
+    fidelity_popover_open: bool,
+}
+
+fn theme_index(theme: SbcThemeId) -> u8 {
+    pn_sbc::ALL_THEMES
+        .iter()
+        .position(|&t| t == theme)
+        .unwrap_or(0) as u8
+}
+
+fn kernel_snapshot_for_theme(theme: SbcThemeId, surface_range: TierRange) -> FidelityHostSnapshot {
+    FidelityHostSnapshot {
+        surface_range,
+        refresh_rate: RefreshRate::default(),
+        adapter_kind: FidelityAdapterKind::HardwareDiscrete,
+        probe_health: FidelityProbeHealthMap::all_ok(),
+        backdrop_mode: FidelityBackdropMode::Auto,
+        theme_index: theme_index(theme),
+        high_contrast: theme.is_high_contrast(),
+        true_black_oled: theme == SbcThemeId::ShunyaDark,
+        ..FidelityHostSnapshot::default()
+    }
 }
 
 impl PrangriWorkbench {
@@ -222,8 +251,14 @@ impl PrangriWorkbench {
         let mut morph_engine =
             MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
         let morph_slider = MorphSliderState::default();
-        let morph_snapshot = HostCapabilitySnapshot::default();
+        let morph_snapshot = HostCapabilitySnapshot {
+            high_contrast: theme.is_high_contrast(),
+            true_black_oled: theme == SbcThemeId::ShunyaDark,
+            ..HostCapabilitySnapshot::default()
+        };
         let last_morph_intent = morph_engine.evaluate(&morph_snapshot, &morph_slider, &[], 0);
+        let fidelity_kernel =
+            FidelityPolicyKernel::new(kernel_snapshot_for_theme(theme, TierRange::DESKTOP_HW), 0);
         Ok(Self {
             compositor,
             pacer: FramePacer::new(PacingMode::Interactive120Hz),
@@ -268,7 +303,93 @@ impl PrangriWorkbench {
             morph_slider,
             morph_snapshot,
             last_morph_intent,
+            fidelity_kernel,
+            fidelity_popover_open: false,
         })
+    }
+
+    /// Returns the active [`FidelityControlState`] from the allocation-free kernel.
+    #[must_use]
+    pub fn fidelity_state(&self) -> FidelityControlState {
+        self.fidelity_kernel.state()
+    }
+
+    /// Returns the resolved [`FidelityEffectIntent`] from the allocation-free kernel.
+    #[must_use]
+    pub fn fidelity_effect_intent(&self) -> FidelityEffectIntent {
+        self.fidelity_kernel.effect_intent()
+    }
+
+    /// Sets the requested [`FidelityMode`] (`Auto` or `Pinned(tier)`) and marks overlays dirty.
+    pub fn set_fidelity_mode(&mut self, mode: FidelityMode, now_ms: u64) -> FidelityControlState {
+        let state = self.fidelity_kernel.set_mode(mode, now_ms);
+        self.chrome_dirty = true;
+        self.overlay_dirty = true;
+        state
+    }
+
+    /// Applies an external pressure update, scrubbing `note` via `scrub_k_inv_12` before telemetry.
+    pub fn apply_external_pressure(
+        &mut self,
+        event: FidelityPressureEvent,
+        note: &str,
+        now_ms: u64,
+    ) -> FidelityControlState {
+        let state = self.fidelity_kernel.apply_external_pressure(event, now_ms);
+        self.telemetry.record(UiTelemetryEvent {
+            backend: GpuBackend::Cpu,
+            adapter_name: "fidelity-pressure".to_owned(),
+            is_software_fallback: event.software_fallback,
+            device_lost_events: 0,
+            web_gpu_fallback_reason: None,
+            frame_p99_us: state.ewma_p95_us.min(u64::from(u32::MAX)) as u32,
+            untouched_pane_repaints: 0,
+            timestamp_ms: now_ms,
+            is_startup: false,
+            note: scrub_k_inv_12(note),
+        });
+        self.chrome_dirty = true;
+        self.overlay_dirty = true;
+        state
+    }
+
+    /// Switches the workbench theme and synchronizes OLED/high-contrast fidelity clamps.
+    pub fn set_theme(&mut self, theme: SbcThemeId, now_ms: u64) {
+        self.theme = theme;
+        self.morph_snapshot.high_contrast = theme.is_high_contrast();
+        self.morph_snapshot.true_black_oled = theme == SbcThemeId::ShunyaDark;
+        self.last_morph_intent =
+            self.morph_engine
+                .evaluate(&self.morph_snapshot, &self.morph_slider, &[], now_ms);
+        let snap = kernel_snapshot_for_theme(theme, TierRange::DESKTOP_HW);
+        let _ = self.fidelity_kernel.update_snapshot(snap, now_ms);
+        self.chrome_dirty = true;
+        self.overlay_dirty = true;
+    }
+
+    /// Opens the accessible fidelity slider popover inside `OverlayLayer::ContextMenu`.
+    pub fn open_fidelity_popover(&mut self, bounds: Rect) -> Result<(), OverlayError> {
+        let _ = self.overlays.dismiss(FIDELITY_POPOVER_OVERLAY_ID);
+        self.overlays.push(OverlayEntry {
+            id: FIDELITY_POPOVER_OVERLAY_ID,
+            layer: OverlayLayer::ContextMenu,
+            title: "Visual Fidelity".to_owned(),
+            bounds,
+            traps_focus: false,
+        })?;
+        self.fidelity_popover_open = true;
+        self.overlay_dirty = true;
+        Ok(())
+    }
+
+    /// Closes the fidelity slider popover if open.
+    pub fn close_fidelity_popover(&mut self) -> bool {
+        let removed = self.overlays.dismiss(FIDELITY_POPOVER_OVERLAY_ID).is_some();
+        self.fidelity_popover_open = false;
+        if removed {
+            self.overlay_dirty = true;
+        }
+        removed
     }
 
     /// Returns the active [`FidelityProfile`] evaluated by [`MorphPolicyEngine`].
@@ -1413,34 +1534,24 @@ impl PrangriWorkbench {
         let webview_occluded = self.overlays.is_webview_occluded();
         if self.overlay_dirty || !self.overlays.is_empty() || self.render_guard.ime_preedit_active()
         {
-            for entry in self.overlays.render_order() {
+            let order = self.overlays.render_order();
+            for entry in &order {
+                if entry.layer == OverlayLayer::SafetyModal {
+                    continue;
+                }
                 if entry.layer == OverlayLayer::EmbeddedWebView && webview_occluded {
                     continue;
                 }
-                if entry.layer == OverlayLayer::SafetyModal {
-                    let (summary, tier, cvd_safe) = match self.overlays.safety_meta(entry.id) {
-                        Some(meta) => (
-                            meta.summary.as_str(),
-                            Self::risk_tier_from_code(meta.risk_tier_code),
-                            meta.cvd_safe,
-                        ),
-                        None => ("", self.risk_tier, self.cvd_safe),
-                    };
-                    let mut card = SafetyCapsuleCard::new(
-                        entry.id,
-                        sanitize_lane_b_text(&entry.title),
-                        sanitize_lane_b_text(summary),
-                        tier,
-                        cvd_safe,
+                if entry.layer == OverlayLayer::ContextMenu
+                    && entry.id == FIDELITY_POPOVER_OVERLAY_ID
+                {
+                    let widget = FidelityControlWidget::new(
+                        FIDELITY_POPOVER_OVERLAY_ID,
+                        "Visual Fidelity",
+                        self.fidelity_kernel.state(),
+                        DensityProfile::for_workspace(self.workspace),
                     );
-                    if self.safety_esc_hint_visible {
-                        let _ = card.handle_escape_blocked();
-                    }
-                    let text =
-                        card.paint_with_offset(entry.bounds, self.theme, glyph_cursor, &mut list)?;
-                    let byte_len = text.len().min(u32::MAX as usize) as u32;
-                    glyph_buf.push_str(&text);
-                    glyph_cursor = glyph_cursor.saturating_add(byte_len);
+                    widget.paint(entry.bounds, self.theme, &mut list)?;
                     damage.push(entry.bounds);
                     continue;
                 }
@@ -1485,6 +1596,41 @@ impl PrangriWorkbench {
                     },
                 )?;
                 damage.push(u_rect);
+            }
+            let has_safety_modal = order
+                .iter()
+                .any(|entry| entry.layer == OverlayLayer::SafetyModal);
+            if has_safety_modal {
+                list.begin_sealed_safety();
+                for entry in &order {
+                    if entry.layer != OverlayLayer::SafetyModal {
+                        continue;
+                    }
+                    let (summary, tier, cvd_safe) = match self.overlays.safety_meta(entry.id) {
+                        Some(meta) => (
+                            meta.summary.as_str(),
+                            Self::risk_tier_from_code(meta.risk_tier_code),
+                            meta.cvd_safe,
+                        ),
+                        None => ("", self.risk_tier, self.cvd_safe),
+                    };
+                    let mut card = SafetyCapsuleCard::new(
+                        entry.id,
+                        sanitize_lane_b_text(&entry.title),
+                        sanitize_lane_b_text(summary),
+                        tier,
+                        cvd_safe,
+                    );
+                    if self.safety_esc_hint_visible {
+                        let _ = card.handle_escape_blocked();
+                    }
+                    let text =
+                        card.paint_with_offset(entry.bounds, self.theme, glyph_cursor, &mut list)?;
+                    let byte_len = text.len().min(u32::MAX as usize) as u32;
+                    glyph_buf.push_str(&text);
+                    glyph_cursor = glyph_cursor.saturating_add(byte_len);
+                    damage.push(entry.bounds);
+                }
             }
         }
         self.compositor.set_glyph_buffer(glyph_buf);
@@ -2270,5 +2416,68 @@ mod tests {
         let full = wb.set_morph_level(false, 100, 14_000);
         assert_eq!(full.profile, FidelityProfile::Full);
         assert_eq!(wb.morph_intent().effect_mix_bps, 10_000);
+    }
+
+    #[test]
+    fn workbench_pressure_popover_theme_sync_and_sealed_safety() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            400,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::High,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("init failed: {e}"));
+        let st = wb.apply_external_pressure(
+            FidelityPressureEvent {
+                host_ceiling: Some(pn_core::HostPolicyCeiling {
+                    max_tier: FidelityProfile::F3,
+                    domain_id: 1,
+                    reason_code: 9,
+                }),
+                pressure_active: true,
+                ..FidelityPressureEvent::default()
+            },
+            "token=sk-1234567890abcdef1234567890",
+            20,
+        );
+        assert_eq!(st.effective, FidelityProfile::F3);
+        assert!(
+            st.clamp_mask
+                .contains(pn_core::FidelityClampMask::HOST_POLICY)
+        );
+        assert_eq!(st.oscillation_level, 0);
+        assert!(!st.session_latched);
+        assert!(
+            !wb.telemetry()
+                .events()
+                .iter()
+                .any(|e| e.note.contains("sk-123456"))
+        );
+
+        let pinned = wb.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F2), 40);
+        assert_eq!(pinned.effective, FidelityProfile::F2);
+        assert!(wb.open_fidelity_popover(Rect::new(20, 20, 260, 64)).is_ok());
+        assert!(wb.overlays().contains_layer(OverlayLayer::ContextMenu));
+        assert!(wb.step_frame(50_000).is_ok());
+        assert!(wb.close_fidelity_popover());
+
+        wb.set_theme(SbcThemeId::ShunyaDark, 60);
+        assert_eq!(
+            wb.fidelity_state().backdrop,
+            pn_core::EffectiveBackdropPresentation::OpaqueOccluded
+        );
+        assert!(
+            wb.open_overlay(OverlayEntry {
+                id: 777,
+                layer: OverlayLayer::SafetyModal,
+                title: "Approval".to_owned(),
+                bounds: Rect::new(40, 40, 320, 120),
+                traps_focus: true,
+            })
+            .is_ok()
+        );
+        assert!(wb.step_frame(80_000).is_ok());
     }
 }

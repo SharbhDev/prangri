@@ -7,6 +7,7 @@ pub mod docs;
 pub mod flow;
 pub mod gates;
 pub mod hook;
+pub mod morph;
 pub mod plan;
 pub mod release;
 pub mod sha256;
