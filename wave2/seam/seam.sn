@@ -115,7 +115,11 @@ pub fn frame_arena_init(capacity: U64) -> FrameArenaState ! {} {
 
 @no_trap
 pub fn frame_arena_alloc(st: FrameArenaState, bytes: U64) -> FrameAllocResult ! {} {
-    let avail = st.capacity - st.used
+    let avail: U64 = if st.used >= st.capacity {
+        0
+    } else {
+        st.capacity - st.used
+    }
     if bytes > avail {
         let next = FrameArenaState { capacity: st.capacity, used: st.used, peak_used: st.peak_used, resets: st.resets, oom_rejects: st.oom_rejects + 1 }
         FrameAllocResult { state: next, offset: 0, status: SeamOutOfMemory, pad0: 0 }
@@ -143,7 +147,12 @@ pub fn epoch_init(workspace: U32) -> PaneEpochState ! {} {
 
 @no_trap
 pub fn epoch_register_observer(st: PaneEpochState) -> PaneEpochState ! {} {
-    PaneEpochState { epoch_rail: st.epoch_rail, epoch_editor: st.epoch_editor, epoch_diff: st.epoch_diff, epoch_terminal: st.epoch_terminal, workspace: st.workspace, active_observers: st.active_observers + 1, total_reclaimed: st.total_reclaimed }
+    let next_obs: U32 = if st.active_observers < 4294967295 {
+        st.active_observers + 1
+    } else {
+        4294967295
+    }
+    PaneEpochState { epoch_rail: st.epoch_rail, epoch_editor: st.epoch_editor, epoch_diff: st.epoch_diff, epoch_terminal: st.epoch_terminal, workspace: st.workspace, active_observers: next_obs, total_reclaimed: st.total_reclaimed }
 }
 
 @no_trap
