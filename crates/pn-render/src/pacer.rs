@@ -64,6 +64,9 @@ impl FramePacer {
         let Some(last) = self.last_present_us else {
             return Some(now_us);
         };
+        if now_us < last {
+            return Some(now_us);
+        }
         let earliest = last.saturating_add(interval);
         if now_us >= earliest {
             Some(now_us)
@@ -81,5 +84,22 @@ impl FramePacer {
     #[must_use]
     pub const fn idle_timers(&self) -> u32 {
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn next_deadline_does_not_stall_on_clock_regression() {
+        let mut pacer = FramePacer::new(PacingMode::Interactive120Hz);
+        pacer.record_present(1_000_000);
+        // Forward within interval waits until earliest.
+        assert_eq!(pacer.next_deadline_us(1_002_000, true), Some(1_008_333));
+        // Clock regression returns immediately instead of stalling to 1_008_333.
+        assert_eq!(pacer.next_deadline_us(500, true), Some(500));
+        // Clean frame still returns None even on clock regression.
+        assert_eq!(pacer.next_deadline_us(500, false), None);
     }
 }
