@@ -8,6 +8,9 @@ pub const MAX_WGSL_BYTES: usize = 8 * 1024;
 /// Encoded byte size of one [`GlyphInstance`] record.
 pub const GLYPH_INSTANCE_BYTES: usize = 32;
 
+/// Hard cap on total [`GlyphInstance`] records packed from one display list.
+pub const MAX_PACKED_GLYPH_INSTANCES: usize = 65_536;
+
 /// Static vertex and fragment WGSL shader for instanced monospace `GlyphGrid` rendering.
 ///
 /// Contains zero compute shaders and requires zero runtime `naga` translation.
@@ -104,15 +107,40 @@ impl GlyphInstance {
     }
 }
 
-/// Validates that WGSL source is non-empty, within [`MAX_WGSL_BYTES`], has vertex and fragment
-/// entry points, and contains zero compute entry points.
+fn contains_wgsl_attribute(src: &str, name: &str) -> bool {
+    let mut rest = src;
+    while let Some(pos) = rest.find('@') {
+        let after = rest[pos + 1..].trim_start_matches(|c: char| c.is_ascii_whitespace());
+        if let Some(tail) = after.strip_prefix(name) {
+            let boundary_ok = tail
+                .chars()
+                .next()
+                .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_');
+            if boundary_ok {
+                return true;
+            }
+        }
+        rest = &rest[pos + 1..];
+    }
+    false
+}
+
+/// Validates that WGSL source is non-empty, within [`MAX_WGSL_BYTES`], free of
+/// control/NUL bytes, has vertex and fragment entry points, and contains zero compute shaders.
 #[must_use]
 pub fn validate_wgsl_static_contract(src: &str) -> bool {
-    !src.is_empty()
-        && src.len() <= MAX_WGSL_BYTES
-        && src.contains("@vertex")
-        && src.contains("@fragment")
-        && !src.contains("@compute")
+    if src.is_empty() || src.len() > MAX_WGSL_BYTES {
+        return false;
+    }
+    if src
+        .chars()
+        .any(|c| c.is_ascii_control() && !matches!(c, '\n' | '\r' | '\t'))
+    {
+        return false;
+    }
+    contains_wgsl_attribute(src, "vertex")
+        && contains_wgsl_attribute(src, "fragment")
+        && !contains_wgsl_attribute(src, "compute")
 }
 
 /// Extracts shelf-packed [`GlyphInstance`] records from all `DisplayOp::GlyphSlab` entries.
@@ -148,8 +176,12 @@ pub fn pack_glyph_instances(
             continue;
         };
 
+        let remaining = MAX_PACKED_GLYPH_INSTANCES.saturating_sub(out.len());
+        if remaining == 0 {
+            break;
+        }
         let grid_cells = usize::from(cols).saturating_mul(usize::from(rows));
-        let count = grid_cells.min(glyph_len as usize);
+        let count = grid_cells.min(glyph_len as usize).min(remaining);
         let cols_usize = usize::from(cols);
         if cols_usize == 0 || count == 0 {
             continue;
@@ -191,4 +223,41 @@ pub fn encode_instance_bytes(instances: &[GlyphInstance]) -> Vec<u8> {
         bytes.extend_from_slice(&inst.to_le_bytes());
     }
     bytes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pn_core::{Rect, RenderBand};
+
+    #[test]
+    fn wgsl_contract_rejects_spaced_compute_attribute_and_nul_bytes() {
+        assert!(validate_wgsl_static_contract(GLYPH_GRID_WGSL));
+        let spaced = format!("{GLYPH_GRID_WGSL}\n@   compute fn evil() {{}}");
+        assert!(!validate_wgsl_static_contract(&spaced));
+        let with_nul = format!("{GLYPH_GRID_WGSL}\0");
+        assert!(!validate_wgsl_static_contract(&with_nul));
+    }
+
+    #[test]
+    fn pack_glyph_instances_caps_huge_slab_to_prevent_oom() {
+        let mut list = SrxDisplayList::new();
+        let res = list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(0, 0, 800, 600),
+                cols: u16::MAX,
+                rows: u16::MAX,
+                cell_w: 8,
+                cell_h: 16,
+                fg_argb: 0xFFFF_FFFF,
+                bg_argb: 0xFF00_0000,
+                glyph_offset: 0,
+                glyph_len: u32::MAX,
+            },
+        );
+        assert!(res.is_ok());
+        let packed = pack_glyph_instances(&list, 16, 16);
+        assert_eq!(packed.len(), MAX_PACKED_GLYPH_INSTANCES);
+    }
 }
