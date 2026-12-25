@@ -62,6 +62,30 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: large cols must saturate width_px instead of wrapping to 0 */
+    srx_grid__DirtyGrid64_t g_big = sn_grid__dirty_grid_new(4294967290u, 4294967290u, 536870912u, 2u);
+    if (sn_grid__dirty_grid_dirty_row_count(&g_big) != 2u) {
+        fprintf(stderr, "dirty_grid_new wrapped width_px on large cols\n");
+        return 1;
+    }
+    srx_grid__GridDamageRect_t d_big = sn_grid__dirty_grid_row_damage(&g_big, 1u);
+    if (d_big.valid != 1u || d_big.width != 4294967295u || d_big.y != 4294967295u) {
+        fprintf(stderr, "dirty_grid_row_damage saturation regression\n");
+        return 1;
+    }
+
+    /* Regression: focus_ring_next/prev clamp forged len > MAX_FOCUS_PANES */
+    srx_input__FocusRing8_t ring_forged = sn_input__focus_ring_new();
+    for (uint32_t i = 0u; i < 8u; ++i) {
+        (void)sn_input__focus_ring_push(&ring_forged, 10u + i);
+    }
+    ring_forged.len = 20u;
+    ring_forged.index = 7u;
+    if (sn_input__focus_ring_next(&ring_forged) != 10u || sn_input__focus_ring_prev(&ring_forged) != 17u) {
+        fprintf(stderr, "focus_ring clamped wrap regression\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_sbc C11 UBSan parity passed\n");
     return 0;
 }

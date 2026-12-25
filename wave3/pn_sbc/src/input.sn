@@ -85,20 +85,34 @@ pub fn focus_ring_active(r: &FocusRing8) -> U32 ! {} {
 
 @no_trap
 pub fn focus_ring_next(r: &mut FocusRing8) -> U32 ! {} {
-    if r.len == 0 {
+    let n: U32 = if r.len > MAX_FOCUS_PANES {
+        MAX_FOCUS_PANES
+    } else {
+        r.len
+    }
+    if n == 0 {
         return FOCUS_PANE_NONE
     }
-    r.index = rem_or_zero_u32(r.index + 1, r.len)
+    if r.index >= n {
+        r.index = 0
+    } else {
+        r.index = rem_or_zero_u32(r.index + 1, n)
+    }
     focus_ring_active(r)
 }
 
 @no_trap
 pub fn focus_ring_prev(r: &mut FocusRing8) -> U32 ! {} {
-    if r.len == 0 {
+    let n: U32 = if r.len > MAX_FOCUS_PANES {
+        MAX_FOCUS_PANES
+    } else {
+        r.len
+    }
+    if n == 0 {
         return FOCUS_PANE_NONE
     }
-    if r.index == 0 {
-        r.index = r.len - 1
+    if r.index == 0 || r.index >= n {
+        r.index = n - 1
     } else {
         r.index = r.index - 1
     }
