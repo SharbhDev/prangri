@@ -6,29 +6,29 @@ manifest_sha256 = "6d415336c3e4e15c1fe3820690517cf5282ca53a9b1dde02f5fb1919103b3
 [[module]]
 name = "gates"
 path = "src/gates.sn"
-sha256 = "9bde8f5b169b3b1780826713040a2b6b24d9670eeffb411ac2376e3e1cd15bfd"
+sha256 = "66d9790d7c4b47f73335e449770801c59c8e4e2f5a90a54216f7f04570128dd6"
 imports = []
 
 [[module]]
 name = "modals"
 path = "src/modals.sn"
-sha256 = "4d8dfb0a669f3d1a87ee860df4dc4077907b28e566f618e6709b1343433596da"
+sha256 = "2f868b5f085e3561217defcc265dbcdd1f7eecd35d54660ce9531cfc72756a7f"
 imports = []
 
 [[module]]
 name = "pn_shell"
 path = "src/lib.sn"
-sha256 = "de38dc4f8295ce5e6c502890892da684e75a8da7d65f4f9e93451585c8fb22b7"
+sha256 = "b15245903259e52e72ad14b55d95d6f5b14a4a75542a0f953d88c03071e0f9f4"
 imports = ["gates", "modals", "posture", "workbench"]
 
 [[module]]
 name = "posture"
 path = "src/posture.sn"
-sha256 = "308ec053559460755674764841b9544f0f938270d261961229a4882f915d8612"
+sha256 = "a7f74e24a743b43efad7e07a330d96ff2b0cbb87cd3a3c95d35fb8d9b7ca0f5c"
 imports = []
 
 [[module]]
 name = "workbench"
 path = "src/workbench.sn"
-sha256 = "9d4cf8cacb73c5db18fbb0292424851814e35bd7d25904e711cf19369c00480d"
+sha256 = "dd49378be24af8146fda2056177aade03766fa2d697ed157b20579cea8734fe4"
 imports = []

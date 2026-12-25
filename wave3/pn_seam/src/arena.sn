@@ -23,14 +23,17 @@ pub enum ArenaErr {
 
 pub const FRAME_SLAB_CAP: U32 = 4096
 
+@no_trap
 pub fn frame_slab_new(arena_id: U32) -> FrameSlab4096 ! {} {
     FrameSlab4096 { arena_id: arena_id, cursor: 0, peak: 0, resets: 0, oom_rejects: 0, buf: [0; 4096] }
 }
 
+@no_trap
 pub fn frame_slab_remaining(a: &FrameSlab4096) -> U32 ! {} {
     FRAME_SLAB_CAP - a.cursor
 }
 
+@no_trap
 fn validate_slice(a: &FrameSlab4096, s: FrameSlice) -> Result<U32, ArenaErr> {
     if s.arena_id != a.arena_id {
         return Err(ArenaErr::WrongArena)
@@ -45,6 +48,7 @@ fn validate_slice(a: &FrameSlab4096, s: FrameSlice) -> Result<U32, ArenaErr> {
     Ok(end)
 }
 
+@no_trap
 pub fn frame_slab_alloc_zeroed(a: &mut FrameSlab4096, len: U32) -> Result<FrameSlice, ArenaErr> ! {} {
     if len > FRAME_SLAB_CAP || a.cursor > FRAME_SLAB_CAP - len {
         a.oom_rejects += 1
@@ -53,7 +57,7 @@ pub fn frame_slab_alloc_zeroed(a: &mut FrameSlab4096, len: U32) -> Result<FrameS
     let start = a.cursor
     let end = start + len
     for i in start..end {
-        a.buf[i] = 0
+        a.buf[i & 4095] = 0
     }
     a.cursor = end
     if end > a.peak {
@@ -62,31 +66,34 @@ pub fn frame_slab_alloc_zeroed(a: &mut FrameSlab4096, len: U32) -> Result<FrameS
     Ok(FrameSlice { arena_id: a.arena_id, offset: start, len: len, reserved: 0 })
 }
 
+@no_trap
 pub fn frame_slab_write_u8(a: &mut FrameSlab4096, s: FrameSlice, idx: U32, val: U8) -> Result<U32, ArenaErr> ! {} {
     let end = validate_slice(a, s)?
     if idx >= s.len {
         return Err(ArenaErr::OutOfBounds)
     }
     let pos = s.offset + idx
-    if pos >= end {
+    if pos >= end || pos >= FRAME_SLAB_CAP {
         return Err(ArenaErr::OutOfBounds)
     }
-    a.buf[pos] = val
+    a.buf[pos & 4095] = val
     Ok(0)
 }
 
+@no_trap
 pub fn frame_slab_read_u8(a: &FrameSlab4096, s: FrameSlice, idx: U32) -> Result<U8, ArenaErr> ! {} {
     let end = validate_slice(a, s)?
     if idx >= s.len {
         return Err(ArenaErr::OutOfBounds)
     }
     let pos = s.offset + idx
-    if pos >= end {
+    if pos >= end || pos >= FRAME_SLAB_CAP {
         return Err(ArenaErr::OutOfBounds)
     }
-    Ok(a.buf[pos])
+    Ok(a.buf[pos & 4095])
 }
 
+@no_trap
 pub fn frame_slab_reset(a: &mut FrameSlab4096) -> Unit ! {} {
     a.cursor = 0
     a.resets += 1

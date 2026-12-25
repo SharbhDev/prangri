@@ -31,10 +31,12 @@ pub const DTN_GATT: U8 = 1
 
 pub const DTN_L2CAP_COC: U8 = 2
 
+@no_trap
 fn dtn_disabled_pod() -> DtnSpoolHudPod {
     DtnSpoolHudPod { queued_bundles: 0, control_bundles: 0, bulk_bundles: 0, tombstones: 0, transport: DTN_DISABLED }
 }
 
+@no_trap
 fn sat_add_u32(a: U32, b: U32) -> U32 {
     let sum64: U64 = a
     let b64: U64 = b
@@ -46,10 +48,12 @@ fn sat_add_u32(a: U32, b: U32) -> U32 {
     }
 }
 
+@no_trap
 pub fn posture_new() -> PostureState ! {} {
     PostureState { dtn: dtn_disabled_pod(), egress_state: EGRESS_AIRGAP_LOCAL, radio_active: false }
 }
 
+@no_trap
 pub fn posture_set_egress(st: &mut PostureState, egress_state: U8) -> U8 ! {} {
     st.egress_state = egress_state
     if st.egress_state == EGRESS_AIRGAP_LOCAL {
@@ -59,6 +63,7 @@ pub fn posture_set_egress(st: &mut PostureState, egress_state: U8) -> U8 ! {} {
     st.egress_state
 }
 
+@no_trap
 pub fn posture_set_radio(st: &mut PostureState, radio_active: Bool) -> Bool ! {} {
     if st.egress_state == EGRESS_AIRGAP_LOCAL {
         st.radio_active = false
@@ -71,6 +76,7 @@ pub fn posture_set_radio(st: &mut PostureState, radio_active: Bool) -> Bool ! {}
     st.radio_active
 }
 
+@no_trap
 pub fn posture_set_dtn(st: &mut PostureState, hud: DtnSpoolHudPod) -> DtnSpoolHudPod ! {} {
     if st.egress_state == EGRESS_AIRGAP_LOCAL || !st.radio_active || hud.transport == DTN_DISABLED {
         st.dtn = dtn_disabled_pod()
@@ -86,6 +92,7 @@ pub fn posture_set_dtn(st: &mut PostureState, hud: DtnSpoolHudPod) -> DtnSpoolHu
     st.dtn
 }
 
+@no_trap
 pub fn posture_badges(st: &PostureState, foreground_manual_only: Bool) -> PostureBadgeFlags ! {} {
     let not_airgap = st.egress_state != EGRESS_AIRGAP_LOCAL
     let show_proximity = not_airgap && st.radio_active

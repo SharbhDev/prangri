@@ -36,10 +36,12 @@ pub const SAFETY_MASK_LANE_B: U8 = 4
 
 pub const SAFETY_MASK_OPTICAL: U8 = 8
 
+@no_trap
 pub fn shell_modals_new(width: U32, height: U32) -> ShellModalState ! {} {
     ShellModalState { width: width, height: height, active_safety_mask: 0, palette_open: false, lane_b_active: false, lane_b_hazards_stripped: false, optical_active: false, optical_frames: 0, optical_sig_verified: false, optical_airgap_enforced: false, receipt_pending: false, pairing_pending: false }
 }
 
+@no_trap
 pub fn shell_modal_safety_bounds(width: U32, height: U32) -> ModalBoundsPod ! {} {
     let w64: U64 = width
     let w_scaled: U64 = w64 * 2 / 3
@@ -69,6 +71,7 @@ pub fn shell_modal_safety_bounds(width: U32, height: U32) -> ModalBoundsPod ! {}
     ModalBoundsPod { x: x, y: y, w: w, h: h }
 }
 
+@no_trap
 pub fn shell_modal_palette_bounds(width: U32, height: U32) -> ModalBoundsPod ! {} {
     let w_raw: U32 = width / 2
     let w: U32 = if w_raw < 16 {
@@ -97,14 +100,17 @@ pub fn shell_modal_palette_bounds(width: U32, height: U32) -> ModalBoundsPod ! {
     ModalBoundsPod { x: x, y: y, w: w, h: h }
 }
 
+@no_trap
 pub fn shell_modals_is_safety_active(st: &ShellModalState) -> Bool ! {} {
     st.active_safety_mask != 0
 }
 
+@no_trap
 pub fn shell_modals_clipboard_allowed(st: &ShellModalState) -> Bool ! {} {
     !st.lane_b_active
 }
 
+@no_trap
 pub fn shell_modals_open_optical(st: &mut ShellModalState, ws_non_empty: Bool, head_non_empty: Bool, frame_count: U8, sig_verified: Bool, is_airgap_local: Bool) -> Bool ! {} {
     if !ws_non_empty || !head_non_empty || frame_count < OPTICAL_MIN_FRAMES || frame_count > OPTICAL_MAX_FRAMES {
         return false
@@ -117,6 +123,7 @@ pub fn shell_modals_open_optical(st: &mut ShellModalState, ws_non_empty: Bool, h
     true
 }
 
+@no_trap
 pub fn shell_modals_dismiss_optical(st: &mut ShellModalState) -> Bool ! {} {
     if !st.optical_active {
         return false
@@ -130,6 +137,7 @@ pub fn shell_modals_dismiss_optical(st: &mut ShellModalState) -> Bool ! {} {
     true
 }
 
+@no_trap
 pub fn shell_modals_open_lane_b(st: &mut ShellModalState, hazards_stripped: Bool) -> Bool ! {} {
     st.lane_b_active = true
     st.lane_b_hazards_stripped = hazards_stripped
@@ -137,6 +145,7 @@ pub fn shell_modals_open_lane_b(st: &mut ShellModalState, hazards_stripped: Bool
     true
 }
 
+@no_trap
 pub fn shell_modals_resolve_lane_b(st: &mut ShellModalState, decision: U8) -> Bool ! {} {
     if !st.lane_b_active {
         return false
@@ -149,6 +158,7 @@ pub fn shell_modals_resolve_lane_b(st: &mut ShellModalState, decision: U8) -> Bo
     true
 }
 
+@no_trap
 pub fn shell_modals_open_proximity_pairing(st: &mut ShellModalState, is_airgap_local: Bool, foreground_manual_only: Bool) -> Bool ! {} {
     if is_airgap_local || !foreground_manual_only {
         return false
@@ -158,6 +168,7 @@ pub fn shell_modals_open_proximity_pairing(st: &mut ShellModalState, is_airgap_l
     true
 }
 
+@no_trap
 pub fn shell_modals_open_receipt(st: &mut ShellModalState) -> Bool ! {} {
     st.receipt_pending = true
     st.active_safety_mask = st.active_safety_mask | SAFETY_MASK_RECEIPT

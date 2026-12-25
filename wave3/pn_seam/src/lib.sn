@@ -27,6 +27,7 @@ pub use intent::intent_ring_new
 pub use intent::intent_ring_pop
 pub use intent::intent_ring_push
 
+@no_trap
 fn u32_is_ok<E>(r: Result<U32, E>) -> Bool {
     match r {
         Ok(_v) => true,
@@ -34,6 +35,7 @@ fn u32_is_ok<E>(r: Result<U32, E>) -> Bool {
     }
 }
 
+@no_trap
 fn u32_eq<E>(r: Result<U32, E>, want: U32) -> Bool {
     match r {
         Ok(v) => v == want,
@@ -41,6 +43,7 @@ fn u32_eq<E>(r: Result<U32, E>, want: U32) -> Bool {
     }
 }
 
+@no_trap
 fn u8_eq<E>(r: Result<U8, E>, want: U8) -> Bool {
     match r {
         Ok(v) => v == want,
@@ -48,6 +51,7 @@ fn u8_eq<E>(r: Result<U8, E>, want: U8) -> Bool {
     }
 }
 
+@no_trap
 fn u8_is_err<E>(r: Result<U8, E>) -> Bool {
     match r {
         Ok(_v) => false,
@@ -55,6 +59,7 @@ fn u8_is_err<E>(r: Result<U8, E>) -> Bool {
     }
 }
 
+@no_trap
 fn item_matches(r: Result<IntentItem, IntentErr>, tag: U32, payload: U32) -> Bool {
     match r {
         Ok(item) => item.op_tag == tag && item.payload == payload,
@@ -62,6 +67,7 @@ fn item_matches(r: Result<IntentItem, IntentErr>, tag: U32, payload: U32) -> Boo
     }
 }
 
+@no_trap
 fn slice_is_err(r: Result<FrameSlice, ArenaErr>) -> Bool {
     match r {
         Ok(_s) => false,
@@ -69,6 +75,7 @@ fn slice_is_err(r: Result<FrameSlice, ArenaErr>) -> Bool {
     }
 }
 
+@no_trap
 pub fn seam_g11_ring_fifo_verify() -> U32 ! {} {
     let q = intent_ring_new()
     for i in 0..256 {
@@ -97,6 +104,7 @@ pub fn seam_g11_ring_fifo_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn seam_slab_rw_verify() -> U32 ! {} {
     let a = frame_slab_new(7)
     let r1 = frame_slab_alloc_zeroed(&mut a, 128)
@@ -144,6 +152,7 @@ pub fn seam_slab_rw_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 fn handle_is_err(r: Result<Handle<U64>, EpochErr>) -> Bool {
     match r {
         Ok(_h) => false,
@@ -151,6 +160,7 @@ fn handle_is_err(r: Result<Handle<U64>, EpochErr>) -> Bool {
     }
 }
 
+@no_trap
 pub fn seam_w4_morph_50_verify() -> U32 ! {} {
     let t = observer_table_new(0)
     for m in 0..50 {

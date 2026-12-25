@@ -14,6 +14,7 @@ pub enum EpochErr {
 
 pub const OBSERVER_TABLE_CAP: U32 = 64
 
+@no_trap
 fn next_gen(cur: U32) -> U32 {
     let next = cur + 1 & 4294967295
     if next == 0 {
@@ -22,10 +23,12 @@ fn next_gen(cur: U32) -> U32 {
     next
 }
 
+@no_trap
 pub fn observer_table_new(workspace: U32) -> ObserverTable64 ! {} {
     ObserverTable64 { workspace: workspace, live_count: 0, total_reclaimed: 0, panes: [0; 64], gens: [1; 64], live: [0; 64] }
 }
 
+@no_trap
 pub fn observer_register(t: &mut ObserverTable64, pane: U32) -> Result<Handle<U64>, EpochErr> ! {} {
     for idx in 0..64 {
         if t.live[idx] == 0 {
@@ -42,6 +45,7 @@ pub fn observer_register(t: &mut ObserverTable64, pane: U32) -> Result<Handle<U6
     Err(EpochErr::TableFull)
 }
 
+@no_trap
 pub fn observer_is_live(t: &ObserverTable64, h: Handle<U64>) -> Bool ! {} {
     if !h.is_valid() {
         return false
@@ -50,9 +54,10 @@ pub fn observer_is_live(t: &ObserverTable64, h: Handle<U64>) -> Bool ! {} {
     if idx >= OBSERVER_TABLE_CAP {
         return false
     }
-    t.live[idx] == 1 && t.gens[idx] == h.generation()
+    t.live[idx & 63] == 1 && t.gens[idx & 63] == h.generation()
 }
 
+@no_trap
 pub fn observer_invalidate_pane(t: &mut ObserverTable64, pane: U32) -> U32 ! {} {
     let reclaimed: U32 = 0
     for idx in 0..64 {
@@ -67,6 +72,7 @@ pub fn observer_invalidate_pane(t: &mut ObserverTable64, pane: U32) -> U32 ! {} 
     reclaimed
 }
 
+@no_trap
 pub fn observer_morph_workspace(t: &mut ObserverTable64, next_workspace: U32) -> U32 ! {} {
     t.workspace = next_workspace
     let reclaimed: U32 = 0

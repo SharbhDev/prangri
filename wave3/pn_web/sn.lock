@@ -6,23 +6,23 @@ manifest_sha256 = "a70bce5de14db4902b157aa4a7dfc4f69788bbe0ab5f8f3497dace7195892
 [[module]]
 name = "camera"
 path = "src/camera.sn"
-sha256 = "a1e76f9fd32809c57cef77342add66bfa9830058f278eded63b03882a5af0eff"
+sha256 = "df372627bc4b401f90262f35ec5375dc860a3d53c75dff0ec5ab8bb756837855"
 imports = []
 
 [[module]]
 name = "dom"
 path = "src/dom.sn"
-sha256 = "45a38313558a3cdc25236da10f13d45131e5a8f0ee5fcdfa27783fcf8c1af1f2"
+sha256 = "9d315844f9f5d8205111e7a4209396d4b466a5408f0581ffa3e97d57c939aa19"
 imports = []
 
 [[module]]
 name = "pn_web"
 path = "src/lib.sn"
-sha256 = "596d3adf163b77b4d9b834be85ee5a705220d534837e931b656aacd2b3d607ee"
+sha256 = "76e4b59c8edef9cdf129f6bbfe9e02f5dc07fd11d27269dd188fcd987fd01849"
 imports = ["camera", "dom", "security"]
 
 [[module]]
 name = "security"
 path = "src/security.sn"
-sha256 = "7876a144627be50976472856dd3b2124e88dd560e654efd6e93b26dd05634a24"
+sha256 = "0b348c7ea0098007c067e4321caeb7ae7fe484312be9ae3f1103b27add00e681"
 imports = []

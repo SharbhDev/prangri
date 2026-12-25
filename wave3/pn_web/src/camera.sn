@@ -19,15 +19,21 @@ pub const WEB_ERR_INNER_E2EE: U32 = 4
 
 pub const WEB_ERR_CAMERA_ABORTED: U32 = 5
 
+@no_trap
 pub fn camera_new() -> CameraGuard32 ! {} {
     CameraGuard32 { active_count: 0, stopped_tracks: 0, explicit_user_click: false, tracks: [0; 32] }
 }
 
+@no_trap
 pub fn camera_stop_all(g: &mut CameraGuard32) -> U32 ! {} {
-    let count = g.active_count
+    let count: U32 = if g.active_count > MAX_CAMERA_TRACKS {
+        MAX_CAMERA_TRACKS
+    } else {
+        g.active_count
+    }
     let i: U32 = 0
     while i < count {
-        g.tracks[i] = 0
+        g.tracks[i & 31] = 0
         i = i + 1
     }
     let count64: U64 = count
@@ -36,15 +42,21 @@ pub fn camera_stop_all(g: &mut CameraGuard32) -> U32 ! {} {
     count
 }
 
+@no_trap
 pub fn camera_request_track(g: &mut CameraGuard32, track_id: U64, user_clicked: Bool, permission_granted: Bool) -> U32 ! {} {
     g.explicit_user_click = user_clicked
     if !user_clicked || !permission_granted {
         let _stopped = camera_stop_all(g)
         return WEB_ERR_CAMERA_ABORTED
     }
+    let active: U32 = if g.active_count > MAX_CAMERA_TRACKS {
+        MAX_CAMERA_TRACKS
+    } else {
+        g.active_count
+    }
     let i: U32 = 0
-    while i < g.active_count {
-        if g.tracks[i] == track_id {
+    while i < active {
+        if g.tracks[i & 31] == track_id {
             return WEB_OK
         }
         i = i + 1
@@ -53,15 +65,17 @@ pub fn camera_request_track(g: &mut CameraGuard32, track_id: U64, user_clicked: 
         return WEB_ERR_CAMERA_ABORTED
     }
     let idx = g.active_count
-    g.tracks[idx] = track_id
+    g.tracks[idx & 31] = track_id
     g.active_count = idx + 1
     WEB_OK
 }
 
+@no_trap
 pub fn camera_active_count(g: &CameraGuard32) -> U32 ! {} {
     g.active_count
 }
 
+@no_trap
 pub fn camera_stopped_total(g: &CameraGuard32) -> U64 ! {} {
     g.stopped_tracks
 }

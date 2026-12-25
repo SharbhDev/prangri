@@ -16,6 +16,7 @@ pub struct GateSuiteVerdict {
 
 pub const TOTAL_PRANGRI_GATES: U32 = 20
 
+@no_trap
 pub fn gate_suite_new(total_gates: U32) -> GateSuiteState ! {} {
     let clamped: U32 = if total_gates > 31 {
         31
@@ -25,11 +26,12 @@ pub fn gate_suite_new(total_gates: U32) -> GateSuiteState ! {} {
     GateSuiteState { recorded_mask: 0, passed_mask: 0, hard_fail_mask: 0, total_gates: clamped }
 }
 
+@no_trap
 pub fn gate_suite_record(st: &mut GateSuiteState, gate_idx: U32, passed: Bool, is_hard_fail: Bool) -> Bool ! {} {
     if gate_idx >= st.total_gates || gate_idx >= 31 {
         return false
     }
-    let bit: U32 = 1 << gate_idx
+    let bit: U32 = 1 << (gate_idx & 31)
     st.recorded_mask = st.recorded_mask | bit
     if passed {
         st.passed_mask = st.passed_mask | bit
@@ -47,12 +49,13 @@ pub fn gate_suite_record(st: &mut GateSuiteState, gate_idx: U32, passed: Bool, i
     true
 }
 
+@no_trap
 pub fn gate_suite_verdict(st: &GateSuiteState) -> GateSuiteVerdict ! {} {
     let passed_count: U32 = 0
     let failed_count: U32 = 0
     let i: U32 = 0
     while i < st.total_gates && i < 31 {
-        let bit: U32 = 1 << i
+        let bit: U32 = 1 << (i & 31)
         if st.passed_mask & bit != 0 {
             passed_count = passed_count + 1
         } else {

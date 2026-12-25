@@ -21,20 +21,24 @@ pub struct FindStats {
 
 pub const MAX_DOM_BUF: U32 = 256
 
+@no_trap
 pub fn dom_new() -> DomBridge256 ! {} {
     DomBridge256 { focused: false, preedit_active: false, caret_x_px: 0, caret_y_px: 0, caret_h_px: 0, sel_u16_start: 0, sel_u16_end: 0, aria_seq: 0, last_aria_len: 0, buf_len: 0, buf: [0; 256] }
 }
 
+@no_trap
 pub fn dom_set_focus(d: &mut DomBridge256, focused: Bool) -> Bool ! {} {
     d.focused = focused
     d.focused
 }
 
+@no_trap
 pub fn dom_set_preedit(d: &mut DomBridge256, active: Bool) -> Bool ! {} {
     d.preedit_active = active
     d.preedit_active
 }
 
+@no_trap
 pub fn dom_sync_selection(d: &mut DomBridge256, x_px: I32, y_px: I32, height_px: U32, u16_a: U32, u16_b: U32) -> U32 ! {} {
     let lo: U32 = if u16_a <= u16_b {
         u16_a
@@ -54,28 +58,37 @@ pub fn dom_sync_selection(d: &mut DomBridge256, x_px: I32, y_px: I32, height_px:
     hi - lo
 }
 
+@no_trap
 pub fn dom_announce_live(d: &mut DomBridge256, msg_len: U32) -> U64 ! {} {
     d.aria_seq = d.aria_seq + 1
     d.last_aria_len = msg_len
     d.aria_seq
 }
 
+@no_trap
 pub fn dom_buf_clear(d: &mut DomBridge256) -> Unit ! {} {
     d.buf_len = 0
 }
 
+@no_trap
 pub fn dom_buf_push(d: &mut DomBridge256, byte: U8) -> Bool ! {} {
     if d.buf_len >= MAX_DOM_BUF {
         return false
     }
     let idx = d.buf_len
-    d.buf[idx] = byte
+    d.buf[idx & 255] = byte
     d.buf_len = idx + 1
     true
 }
 
+@no_trap
 pub fn dom_find_needle(d: &DomBridge256, needle: [U8; 32], nlen: U32, max_matches: U32) -> FindStats ! {} {
-    if nlen == 0 || nlen > 32 || max_matches == 0 || nlen > d.buf_len {
+    let blen: U32 = if d.buf_len > MAX_DOM_BUF {
+        MAX_DOM_BUF
+    } else {
+        d.buf_len
+    }
+    if nlen == 0 || nlen > 32 || max_matches == 0 || nlen > blen {
         return FindStats { count: 0, first_start: 0, first_end: 0, found: false }
     }
     let count: U32 = 0
@@ -83,12 +96,17 @@ pub fn dom_find_needle(d: &DomBridge256, needle: [U8; 32], nlen: U32, max_matche
     let first_end: U32 = 0
     let found = false
     let pos: U32 = 0
-    let limit: U32 = d.buf_len - nlen
+    let limit: U32 = blen - nlen
     while pos <= limit {
         let matched = true
         let j: U32 = 0
         while j < nlen {
-            if d.buf[pos + j] != needle[j] {
+            let idx: U32 = pos + j
+            if idx >= MAX_DOM_BUF {
+                matched = false
+                break
+            }
+            if d.buf[idx & 255] != needle[j & 31] {
                 matched = false
                 break
             }

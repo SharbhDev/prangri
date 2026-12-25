@@ -58,6 +58,7 @@ pub use workbench::workbench_record_edit
 pub use workbench::workbench_set_ime_preedit
 pub use workbench::workbench_step_frame
 
+@no_trap
 pub fn shell_posture_verify() -> U32 ! {} {
     let st = posture_new()
     if posture_set_radio(&mut st, true) {
@@ -82,6 +83,7 @@ pub fn shell_posture_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn shell_modals_verify() -> U32 ! {} {
     let st = shell_modals_new(1280, 720)
     if shell_modals_open_optical(&mut st, false, true, 2, true, true) {
@@ -105,6 +107,7 @@ pub fn shell_modals_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn shell_workbench_verify() -> U32 ! {} {
     let wb = workbench_new(1280, 720, WS_IDE_FULL)
     let first = workbench_step_frame(&mut wb)
@@ -132,6 +135,7 @@ pub fn shell_workbench_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn shell_gates_verify() -> U32 ! {} {
     let st = gate_suite_new(TOTAL_PRANGRI_GATES)
     let i: U32 = 0

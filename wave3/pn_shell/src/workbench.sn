@@ -44,14 +44,17 @@ pub const PANE_DIFF: U8 = 2
 
 pub const PANE_TERMINAL: U8 = 3
 
+@no_trap
 fn invisible_rect() -> PaneRectPod {
     PaneRectPod { x: 0, y: 0, w: 0, h: 0, visible: false }
 }
 
+@no_trap
 pub fn workbench_new(width: U32, height: U32, workspace: U8) -> WorkbenchState ! {} {
     WorkbenchState { buffer_rev: 0, frames_painted: 0, width: width, height: height, workspace: workspace, focused: PANE_EDITOR, dirty_rail: true, dirty_editor: true, dirty_diff: true, dirty_term: true, chrome_dirty: true, overlay_dirty: false, ime_preedit: false }
 }
 
+@no_trap
 pub fn workbench_pane_rect(width: U32, height: U32, workspace: U8, pane: U8) -> PaneRectPod ! {} {
     let body_y_u: U32 = if HEADER_HEIGHT_PX < height {
         HEADER_HEIGHT_PX
@@ -99,6 +102,7 @@ pub fn workbench_pane_rect(width: U32, height: U32, workspace: U8, pane: U8) -> 
     invisible_rect()
 }
 
+@no_trap
 pub fn workbench_mark_pane_dirty(wb: &mut WorkbenchState, pane: U8) -> Bool ! {} {
     if pane == PANE_RAIL {
         wb.dirty_rail = true
@@ -119,6 +123,7 @@ pub fn workbench_mark_pane_dirty(wb: &mut WorkbenchState, pane: U8) -> Bool ! {}
     false
 }
 
+@no_trap
 pub fn workbench_record_edit(wb: &mut WorkbenchState, pane: U8) -> U64 ! {} {
     let _ = workbench_mark_pane_dirty(wb, pane)
     if !wb.ime_preedit {
@@ -127,6 +132,7 @@ pub fn workbench_record_edit(wb: &mut WorkbenchState, pane: U8) -> U64 ! {} {
     wb.buffer_rev
 }
 
+@no_trap
 pub fn workbench_set_ime_preedit(wb: &mut WorkbenchState, active: Bool) -> U64 ! {} {
     if wb.ime_preedit && !active {
         wb.buffer_rev = wb.buffer_rev + 1
@@ -136,6 +142,7 @@ pub fn workbench_set_ime_preedit(wb: &mut WorkbenchState, active: Bool) -> U64 !
     wb.buffer_rev
 }
 
+@no_trap
 pub fn workbench_morph_workspace(wb: &mut WorkbenchState, next_ws: U8) -> U32 ! {} {
     wb.workspace = next_ws
     wb.dirty_rail = true
@@ -160,23 +167,24 @@ pub fn workbench_morph_workspace(wb: &mut WorkbenchState, next_ws: U8) -> U32 ! 
     count
 }
 
+@no_trap
 pub fn workbench_cycle_focus(wb: &mut WorkbenchState, forward: Bool) -> U8 ! {} {
     let vis: [U8; 4] = [0; 4]
     let len: U32 = 0
     if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_RAIL).visible {
-        vis[len] = PANE_RAIL
+        vis[len & 3] = PANE_RAIL
         len = len + 1
     }
     if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_EDITOR).visible {
-        vis[len] = PANE_EDITOR
+        vis[len & 3] = PANE_EDITOR
         len = len + 1
     }
     if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_DIFF).visible {
-        vis[len] = PANE_DIFF
+        vis[len & 3] = PANE_DIFF
         len = len + 1
     }
     if workbench_pane_rect(wb.width, wb.height, wb.workspace, PANE_TERMINAL).visible {
-        vis[len] = PANE_TERMINAL
+        vis[len & 3] = PANE_TERMINAL
         len = len + 1
     }
     if len == 0 {
@@ -185,14 +193,18 @@ pub fn workbench_cycle_focus(wb: &mut WorkbenchState, forward: Bool) -> U8 ! {} 
     let pos: U32 = 0
     let i: U32 = 0
     while i < len {
-        if vis[i] == wb.focused {
+        if vis[i & 3] == wb.focused {
             pos = i
             break
         }
         i = i + 1
     }
     let next_pos: U32 = if forward {
-        (pos + 1) % len
+        if pos + 1 >= len {
+            0
+        } else {
+            pos + 1
+        }
     } else {
         if pos == 0 {
             len - 1
@@ -200,10 +212,11 @@ pub fn workbench_cycle_focus(wb: &mut WorkbenchState, forward: Bool) -> U8 ! {} 
             pos - 1
         }
     }
-    wb.focused = vis[next_pos]
+    wb.focused = vis[next_pos & 3]
     wb.focused
 }
 
+@no_trap
 pub fn workbench_step_frame(wb: &mut WorkbenchState) -> FrameStepOut ! {} {
     let any_dirty = wb.chrome_dirty || wb.overlay_dirty || wb.dirty_rail || wb.dirty_editor || wb.dirty_diff || wb.dirty_term
     if !any_dirty {

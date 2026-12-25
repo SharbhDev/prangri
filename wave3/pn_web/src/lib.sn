@@ -37,6 +37,7 @@ pub use security::security_validate_origin
 pub use security::security_validate_pairing
 pub use security::security_validate_relay
 
+@no_trap
 pub fn web_camera_verify() -> U32 ! {} {
     let g = camera_new()
     if camera_request_track(&mut g, 1, false, true) != WEB_ERR_CAMERA_ABORTED {
@@ -60,6 +61,7 @@ pub fn web_camera_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn web_dom_verify() -> U32 ! {} {
     let d = dom_new()
     let _f = dom_set_focus(&mut d, true)
@@ -93,6 +95,7 @@ pub fn web_dom_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn web_security_verify() -> U32 ! {} {
     if security_validate_origin(true, true) != SEC_WEB_OK {
         return 0

@@ -16,6 +16,7 @@ pub const SEC_ERR_PAIRING_TICKET: U32 = 2
 
 pub const SEC_ERR_RELAY_BLOCKED: U32 = 3
 
+@no_trap
 pub fn security_validate_origin(cross_origin_isolated: Bool, web_crypto: Bool) -> U32 ! {} {
     if cross_origin_isolated && web_crypto {
         SEC_WEB_OK
@@ -24,6 +25,7 @@ pub fn security_validate_origin(cross_origin_isolated: Bool, web_crypto: Bool) -
     }
 }
 
+@no_trap
 fn is_slug_byte(b: U8) -> Bool {
     let is_lower = b >= 97 && b <= 122
     let is_upper = b >= 65 && b <= 90
@@ -32,6 +34,7 @@ fn is_slug_byte(b: U8) -> Bool {
     is_lower || is_upper || is_digit || is_sep
 }
 
+@no_trap
 pub fn security_validate_pairing(age_secs: U64, replayed: Bool, rate_limited: Bool, slug: [U8; 64], slug_len: U32) -> U32 ! {} {
     if age_secs > MAX_PAIRING_TTL_SECS || replayed || rate_limited {
         return SEC_ERR_PAIRING_TICKET
@@ -41,7 +44,7 @@ pub fn security_validate_pairing(age_secs: U64, replayed: Bool, rate_limited: Bo
     }
     let i: U32 = 0
     while i < slug_len {
-        if !is_slug_byte(slug[i]) {
+        if !is_slug_byte(slug[i & 63]) {
             return SEC_ERR_PAIRING_TICKET
         }
         i = i + 1
@@ -49,13 +52,14 @@ pub fn security_validate_pairing(age_secs: U64, replayed: Bool, rate_limited: Bo
     SEC_WEB_OK
 }
 
+@no_trap
 pub fn security_validate_relay(url: [U8; 128], url_len: U32, airgap_local: Bool, origin_allowed: Bool) -> U32 ! {} {
     if airgap_local || !origin_allowed || url_len == 0 || url_len > 128 {
         return SEC_ERR_RELAY_BLOCKED
     }
     let i: U32 = 0
     while i < url_len {
-        let b = url[i]
+        let b = url[i & 127]
         if b <= 32 || b == 59 || b == 42 || b == 127 {
             return SEC_ERR_RELAY_BLOCKED
         }
@@ -64,10 +68,12 @@ pub fn security_validate_relay(url: [U8; 128], url_len: U32, airgap_local: Bool,
     SEC_WEB_OK
 }
 
+@no_trap
 pub fn security_check_bundle_budget(gzip_bytes: U32, has_wgpu: Bool, has_naga: Bool, has_fonts: Bool) -> Bool ! {} {
     gzip_bytes <= MAX_WEB_BUNDLE_GZIP_BYTES && !has_wgpu && !has_naga && !has_fonts
 }
 
+@no_trap
 pub fn security_check_tv_slope(rss_start: U64, rss_end: U64, elapsed_hours: U32) -> Bool ! {} {
     let delta: U64 = if rss_end > rss_start {
         rss_end - rss_start
