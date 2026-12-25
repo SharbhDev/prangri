@@ -89,24 +89,73 @@ pub fn safety_handle_escape_blocked(c: &mut SafetyCapsuleState) -> Bool ! {} {
 }
 
 @no_trap
+fn add_i32_u64_sat(base: I32, delta: U64) -> I32 {
+    if delta >= 4294967295 {
+        return 2147483647
+    }
+    let d_rem: U64 = delta
+    let res: I32 = base
+    if d_rem > 2147483647 {
+        if res >= 0 {
+            return 2147483647
+        }
+        res = res + 2147483647
+        d_rem = d_rem - 2147483647
+    }
+    let step: I32 = d_rem & 2147483647
+    if res >= 0 && step > 2147483647 - res {
+        2147483647
+    } else {
+        res + step
+    }
+}
+
+@no_trap
+fn add_i32_small_sat(base: I32, delta: I32) -> I32 {
+    if delta > 0 && base > 2147483647 - delta {
+        return 2147483647
+    }
+    if delta < 0 {
+        let neg_d: I32 = 0 - delta
+        if base < 0 && base + 2147483647 < neg_d - 1 {
+            return 0 - 2147483647 - 1
+        }
+    }
+    base + delta
+}
+
+@no_trap
+fn sat_mul_u32(a: U32, b: U32) -> U32 {
+    let a64: U64 = a
+    let b64: U64 = b
+    let p: U64 = a64 * b64
+    if p > 4294967295 {
+        4294967295
+    } else {
+        p & 4294967295
+    }
+}
+
+@no_trap
 pub fn tv_safe_inset(vx: I32, vy: I32, vw: U32, vh: U32) -> TvSafeRect ! {} {
-    let inset_x: U32 = vw * TV_OVERSCAN_PERCENT / 100
-    let inset_y: U32 = vh * TV_OVERSCAN_PERCENT / 100
-    let double_x: U32 = inset_x * 2
-    let double_y: U32 = inset_y * 2
-    let safe_w: U32 = if vw > double_x {
-        vw - double_x
+    let vw64: U64 = vw
+    let vh64: U64 = vh
+    let pct64: U64 = TV_OVERSCAN_PERCENT
+    let inset_x64: U64 = vw64 * pct64 / 100
+    let inset_y64: U64 = vh64 * pct64 / 100
+    let double_x64: U64 = inset_x64 * 2
+    let double_y64: U64 = inset_y64 * 2
+    let safe_w: U32 = if vw64 > double_x64 {
+        vw64 - double_x64 & 4294967295
     } else {
         0
     }
-    let safe_h: U32 = if vh > double_y {
-        vh - double_y
+    let safe_h: U32 = if vh64 > double_y64 {
+        vh64 - double_y64 & 4294967295
     } else {
         0
     }
-    let ix: I32 = inset_x & 2147483647
-    let iy: I32 = inset_y & 2147483647
-    TvSafeRect { x: vx + ix, y: vy + iy, w: safe_w, h: safe_h }
+    TvSafeRect { x: add_i32_u64_sat(vx, inset_x64), y: add_i32_u64_sat(vy, inset_y64), w: safe_w, h: safe_h }
 }
 
 @no_trap
@@ -138,7 +187,13 @@ pub fn tv_tile_rect(safe: TvSafeRect, cols: U32, rows: U32, col: U32, row: U32, 
     }
     let cell_w: U32 = div_or_zero_u32(safe.w, c)
     let cell_h: U32 = div_or_zero_u32(safe.h, r)
-    let ox: I32 = col * cell_w & 2147483647
-    let oy: I32 = row * cell_h & 2147483647
-    TvSafeRect { x: safe.x + dx + ox, y: safe.y + dy + oy, w: col_span * cell_w, h: row_span * cell_h }
+    let col64: U64 = col
+    let row64: U64 = row
+    let cw64: U64 = cell_w
+    let ch64: U64 = cell_h
+    let ox64: U64 = col64 * cw64
+    let oy64: U64 = row64 * ch64
+    let x_base = add_i32_small_sat(safe.x, dx)
+    let y_base = add_i32_small_sat(safe.y, dy)
+    TvSafeRect { x: add_i32_u64_sat(x_base, ox64), y: add_i32_u64_sat(y_base, oy64), w: sat_mul_u32(col_span, cell_w), h: sat_mul_u32(row_span, cell_h) }
 }

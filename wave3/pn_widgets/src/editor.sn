@@ -31,6 +31,11 @@ fn div_or_zero_u32(a: U32, b: U32) -> U32 requires b > 0 else 0 {
 }
 
 @no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
 pub fn editor_new(viewport_h_px: U32, line_height_px: U32) -> CodeEditor128 ! {} {
     let lh: U32 = if line_height_px == 0 {
         DEFAULT_LINE_HEIGHT_PX
@@ -58,7 +63,18 @@ pub fn editor_push_line(e: &mut CodeEditor128, byte_len: U32, complex: Bool) -> 
 
 @no_trap
 pub fn editor_total_height(e: &CodeEditor128) -> U32 ! {} {
-    e.line_count * e.line_height_px
+    let lines: U64 = if e.line_count > MAX_EDITOR_LINES {
+        MAX_EDITOR_LINES
+    } else {
+        e.line_count
+    }
+    let lh: U64 = e.line_height_px
+    let total: U64 = lines * lh
+    if total > 4294967295 {
+        4294967295
+    } else {
+        total & 4294967295
+    }
 }
 
 @no_trap
@@ -92,7 +108,12 @@ pub fn editor_scroll_by(e: &mut CodeEditor128, delta_px: I32) -> U32 ! {} {
 
 @no_trap
 pub fn editor_set_caret(e: &mut CodeEditor128, line: U32, col: U32) -> Bool ! {} {
-    if line >= e.line_count {
+    let limit: U32 = if e.line_count > MAX_EDITOR_LINES {
+        MAX_EDITOR_LINES
+    } else {
+        e.line_count
+    }
+    if line >= limit {
         return false
     }
     if col > e.line_lens[line & 127] {
@@ -100,28 +121,35 @@ pub fn editor_set_caret(e: &mut CodeEditor128, line: U32, col: U32) -> Bool ! {}
     }
     e.caret_line = line
     e.caret_col = col
-    let top: U32 = line * e.line_height_px
-    let bot: U32 = top + e.line_height_px
+    let line64: U64 = line
+    let lh64: U64 = e.line_height_px
+    let top64: U64 = line64 * lh64
+    let bot64: U64 = top64 + lh64
+    let scroll64: U64 = e.scroll_y_px
+    let vh64: U64 = e.viewport_h_px
     let max_s: U32 = editor_max_scroll(e)
-    if top < e.scroll_y_px {
-        e.scroll_y_px = if top > max_s {
-            max_s
+    let max_s64: U64 = max_s
+    if top64 < scroll64 {
+        let next64: U64 = if top64 > max_s64 {
+            max_s64
         } else {
-            top
+            top64
         }
+        e.scroll_y_px = next64 & 4294967295
     } else {
-        let vis_bot: U32 = e.scroll_y_px + e.viewport_h_px
-        if bot > vis_bot {
-            let target: U32 = if bot > e.viewport_h_px {
-                bot - e.viewport_h_px
+        let vis_bot64: U64 = scroll64 + vh64
+        if bot64 > vis_bot64 {
+            let target64: U64 = if bot64 > vh64 {
+                bot64 - vh64
             } else {
                 0
             }
-            e.scroll_y_px = if target > max_s {
-                max_s
+            let next64: U64 = if target64 > max_s64 {
+                max_s64
             } else {
-                target
+                target64
             }
+            e.scroll_y_px = next64 & 4294967295
         }
     }
     true
@@ -165,7 +193,7 @@ pub fn editor_paint_stats(e: &CodeEditor128) -> EditorPaintStats ! {} {
     } else {
         e.line_count
     }
-    if n == 0 || e.viewport_h_px == 0 {
+    if n == 0 || e.viewport_h_px == 0 || e.line_height_px == 0 {
         return EditorPaintStats { visible_lines: 0, glyph_slab_lines: 0, shaped_run_lines: 0, ime_underline_emitted: false }
     }
     let total = editor_total_height(e)
@@ -173,12 +201,16 @@ pub fn editor_paint_stats(e: &CodeEditor128) -> EditorPaintStats ! {} {
         return EditorPaintStats { visible_lines: 0, glyph_slab_lines: 0, shaped_run_lines: 0, ime_underline_emitted: false }
     }
     let start: U32 = div_or_zero_u32(e.scroll_y_px, e.line_height_px)
-    let end_num: U32 = e.scroll_y_px + e.viewport_h_px + e.line_height_px - 1
-    let end_raw: U32 = div_or_zero_u32(end_num, e.line_height_px)
-    let end: U32 = if end_raw > n {
+    let scroll64: U64 = e.scroll_y_px
+    let vh64: U64 = e.viewport_h_px
+    let lh64: U64 = e.line_height_px
+    let end_num64: U64 = scroll64 + vh64 + lh64 - 1
+    let end_raw64: U64 = div_or_zero_u64(end_num64, lh64)
+    let n64: U64 = n
+    let end: U32 = if end_raw64 > n64 {
         n
     } else {
-        end_raw
+        end_raw64 & 4294967295
     }
     let vis: U32 = 0
     let slab: U32 = 0
