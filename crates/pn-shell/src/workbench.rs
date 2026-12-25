@@ -43,6 +43,34 @@ pub struct OpticalFrontierSheet {
     pub airgap_enforced: bool,
 }
 
+impl OpticalFrontierSheet {
+    /// Maximum number of Base45 QR frames accepted for one `SyncFrontier` sheet.
+    pub const MAX_FRAME_COUNT: u8 = 8;
+
+    fn is_safe_workspace_byte(b: u8) -> bool {
+        b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':')
+    }
+
+    /// Validates fail-closed identifiers, short hex head, and frame count bounds.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let ws = self.workspace_id.trim();
+        if ws.is_empty() || ws.len() > 64 {
+            return Err("workspace_id must be 1..=64 safe ASCII bytes");
+        }
+        if !ws.bytes().all(Self::is_safe_workspace_byte) {
+            return Err("workspace_id contains invalid characters");
+        }
+        let head = self.repo_head_short.trim();
+        if !(4..=64).contains(&head.len()) || !head.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("repo_head_short must be 4..=64 ASCII hex characters");
+        }
+        if self.frame_count == 0 || self.frame_count > Self::MAX_FRAME_COUNT {
+            return Err("frame_count must be within 1..=8");
+        }
+        Ok(())
+    }
+}
+
 /// Operator decision on a quarantined Lane B diff review.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaneBDecision {
@@ -494,7 +522,17 @@ impl PrangriWorkbench {
     ) -> Result<bool, WorkbenchError> {
         let sanitized = sanitize_lane_b_text(raw_diff);
         let raw_bytes_stripped = sanitized != raw_diff;
-        let bundle_id = bundle_id.into();
+        let bundle_id_raw = bundle_id.into();
+        let cleaned_id: String = sanitize_lane_b_text(&bundle_id_raw)
+            .trim()
+            .chars()
+            .take(64)
+            .collect();
+        let bundle_id = if cleaned_id.is_empty() {
+            "unknown-bundle".to_owned()
+        } else {
+            cleaned_id
+        };
         let w = (self.width * 2 / 3).max(16);
         let h = (self.height / 2).max(16);
         let x = ((self.width.saturating_sub(w)) / 2) as i32;
@@ -545,11 +583,7 @@ impl PrangriWorkbench {
         mut sheet: OpticalFrontierSheet,
         now_ms: u64,
     ) -> Result<bool, WorkbenchError> {
-        if sheet.workspace_id.trim().is_empty()
-            || sheet.repo_head_short.trim().is_empty()
-            || sheet.frame_count == 0
-            || sheet.frame_count > 8
-        {
+        if sheet.validate().is_err() {
             return Ok(false);
         }
         sheet.airgap_enforced = self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
@@ -1349,7 +1383,7 @@ mod tests {
 
         let raw = "\x1b[31m+fn safe()\x1b[0m\u{202E}ok\x00";
         assert_eq!(
-            wb.open_lane_b_quarantine_diff("bundle-42", raw, 10),
+            wb.open_lane_b_quarantine_diff("\x1b[31mbundle-42\u{202E}", raw, 10),
             Ok(true)
         );
         assert_eq!(wb.pane_text[PaneId::Diff as usize], "+fn safe()ok");
@@ -1442,6 +1476,46 @@ mod tests {
             wb.open_optical_frontier_modal(
                 OpticalFrontierSheet {
                     workspace_id: "   ".to_owned(),
+                    ..base.clone()
+                },
+                3
+            ),
+            Ok(false)
+        );
+        assert_eq!(
+            wb.open_optical_frontier_modal(
+                OpticalFrontierSheet {
+                    workspace_id: "ws\x1b[31m".to_owned(),
+                    ..base.clone()
+                },
+                3
+            ),
+            Ok(false)
+        );
+        assert_eq!(
+            wb.open_optical_frontier_modal(
+                OpticalFrontierSheet {
+                    workspace_id: "a".repeat(65),
+                    ..base.clone()
+                },
+                3
+            ),
+            Ok(false)
+        );
+        assert_eq!(
+            wb.open_optical_frontier_modal(
+                OpticalFrontierSheet {
+                    repo_head_short: "xyz1".to_owned(),
+                    ..base.clone()
+                },
+                3
+            ),
+            Ok(false)
+        );
+        assert_eq!(
+            wb.open_optical_frontier_modal(
+                OpticalFrontierSheet {
+                    repo_head_short: "abc".to_owned(),
                     ..base.clone()
                 },
                 3
