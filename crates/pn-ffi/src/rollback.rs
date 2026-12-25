@@ -15,6 +15,39 @@ pub const ENV_GUI_BACKEND: &str = "SRX_GUI_BACKEND";
 /// Maximum iteration count accepted by `pn-wave3-soak`.
 pub const MAX_SOAK_ITERATIONS: u32 = 100_000;
 
+/// Maximum sanitized characters retained in [`BackendConfigError::UnknownBackend`].
+const MAX_ERROR_VALUE_CHARS: usize = 64;
+
+fn is_unsafe_display_char(ch: char) -> bool {
+    ch.is_control()
+        || matches!(
+            ch,
+            '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2069}'
+                | '\u{FEFF}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+fn sanitize_backend_value(raw: &str) -> String {
+    let mut out = String::new();
+    let mut count = 0usize;
+    for ch in raw.chars() {
+        if is_unsafe_display_char(ch) {
+            continue;
+        }
+        if count >= MAX_ERROR_VALUE_CHARS {
+            out.push_str("...");
+            break;
+        }
+        out.push(ch);
+        count += 1;
+    }
+    out
+}
+
 /// Active backend mode for Wave 3 rollback and dual-run parity soak.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RuntimeBackend {
@@ -44,7 +77,9 @@ impl RuntimeBackend {
             "rust" | "oracle" => Ok(Self::RustOracle),
             "shulni" | "wave3" => Ok(Self::ShulniWave3),
             "dual" | "dual-verify" => Ok(Self::DualVerify),
-            _ => Err(BackendConfigError::UnknownBackend(raw.to_owned())),
+            _ => Err(BackendConfigError::UnknownBackend(sanitize_backend_value(
+                raw,
+            ))),
         }
     }
 
@@ -70,10 +105,13 @@ pub enum BackendConfigError {
 impl fmt::Display for BackendConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnknownBackend(val) => write!(
-                f,
-                "invalid {ENV_GUI_BACKEND} value '{val}'; expected rust, shulni, or dual"
-            ),
+            Self::UnknownBackend(val) => {
+                let safe = sanitize_backend_value(val);
+                write!(
+                    f,
+                    "invalid {ENV_GUI_BACKEND} value '{safe}'; expected rust, shulni, or dual"
+                )
+            }
         }
     }
 }
@@ -124,5 +162,32 @@ impl RollbackSoakSummary {
             self.budget_us,
             self.passed
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_backend_error_strips_controls_bidi_and_bounds_length() {
+        let evil = format!("\x1b[31m\u{202E}evil\r\n{}", "x".repeat(200));
+        let Err(err) = RuntimeBackend::parse(&evil) else {
+            panic!("expected unknown backend error");
+        };
+        let rendered = err.to_string();
+        assert!(!rendered.contains('\x1b'));
+        assert!(!rendered.contains('\r'));
+        assert!(!rendered.contains('\n'));
+        assert!(!rendered.contains('\u{202E}'));
+        assert!(rendered.contains("..."));
+        assert!(rendered.len() < 160);
+
+        let direct = BackendConfigError::UnknownBackend("bad\x1b\u{200B}\u{E0001}val".to_owned());
+        let direct_str = direct.to_string();
+        assert!(!direct_str.contains('\x1b'));
+        assert!(!direct_str.contains('\u{200B}'));
+        assert!(!direct_str.contains('\u{E0001}'));
+        assert!(direct_str.contains("'badval'"));
     }
 }
