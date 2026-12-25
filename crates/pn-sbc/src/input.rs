@@ -62,6 +62,19 @@ impl fmt::Display for InputError {
 
 impl core::error::Error for InputError {}
 
+const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
 /// Validates untrusted paste bytes fail-closed and normalizes CRLF and CR line endings to LF.
 pub fn sanitize_paste_bytes(raw: &[u8]) -> Result<String, InputError> {
     if raw.len() > MAX_INPUT_BYTES {
@@ -87,7 +100,9 @@ pub fn sanitize_paste_bytes(raw: &[u8]) -> Result<String, InputError> {
                 out.push('\n');
             }
             '\n' | '\t' => out.push(ch),
-            c if c.is_control() => return Err(InputError::ControlInjection),
+            c if c.is_control() || is_disallowed_invisible_or_bidi(c) => {
+                return Err(InputError::ControlInjection);
+            }
             c => out.push(c),
         }
     }
@@ -122,6 +137,14 @@ pub fn decode_ansi_keys(bytes: &[u8]) -> Vec<KeyEvent> {
                 b'O' => {
                     // Skip SS3 sequence byte if present.
                     i = (i + 3).min(input.len());
+                }
+                b']' => {
+                    // Skip OSC payload up to BEL (0x07) or ST (ESC \), failing closed on EOF.
+                    i = skip_string_escape(input, i + 2, true);
+                }
+                b'P' | b'X' | b'^' | b'_' => {
+                    // Skip DCS/SOS/PM/APC payload up to ST (ESC \), failing closed on EOF.
+                    i = skip_string_escape(input, i + 2, false);
                 }
                 _ => {
                     events.push(KeyEvent::Escape);
@@ -158,7 +181,7 @@ pub fn decode_ansi_keys(bytes: &[u8]) -> Vec<KeyEvent> {
             _ => {
                 let tail = &input[i..];
                 if let Some(ch) = decode_one_utf8_char(tail) {
-                    if !ch.is_control() {
+                    if !ch.is_control() && !is_disallowed_invisible_or_bidi(ch) {
                         events.push(KeyEvent::Char(ch));
                     }
                     i += ch.len_utf8();
@@ -170,6 +193,21 @@ pub fn decode_ansi_keys(bytes: &[u8]) -> Vec<KeyEvent> {
     }
 
     events
+}
+
+fn skip_string_escape(input: &[u8], start: usize, allow_bel: bool) -> usize {
+    let mut i = start;
+    while i < input.len() {
+        let b = input[i];
+        if allow_bel && b == 0x07 {
+            return i + 1;
+        }
+        if b == 0x1b && i + 1 < input.len() && input[i + 1] == b'\\' {
+            return i + 2;
+        }
+        i += 1;
+    }
+    input.len()
 }
 
 fn decode_csi(input: &[u8], start: usize) -> (Option<KeyEvent>, usize) {
@@ -316,5 +354,44 @@ impl FocusRing {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_paste_rejects_bidi_zero_width_and_unicode_tags() {
+        for bad in [
+            "safe\u{202E}evil",
+            "safe\u{2066}iso",
+            "safe\u{200B}zwsp",
+            "\u{FEFF}bom",
+            "tag\u{E0041}x",
+        ] {
+            assert_eq!(
+                sanitize_paste_bytes(bad.as_bytes()),
+                Err(InputError::ControlInjection)
+            );
+        }
+    }
+
+    #[test]
+    fn decode_ansi_keys_skips_osc_dcs_apc_bodies_and_invisibles() {
+        let stream = concat!(
+            "a",
+            "\x1b]52;c;ZXZpbA==\x07",
+            "\x1b]0;title\x1b\\",
+            "\x1bP+q544e\x1b\\",
+            "\x1b_Gi=1\x1b\\",
+            "\u{202E}\u{200B}\u{E0041}",
+            "b",
+            "\x1b]unterminated_evil"
+        );
+        assert_eq!(
+            decode_ansi_keys(stream.as_bytes()),
+            vec![KeyEvent::Char('a'), KeyEvent::Char('b')]
+        );
     }
 }
