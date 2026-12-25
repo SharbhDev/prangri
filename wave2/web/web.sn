@@ -102,7 +102,9 @@ pub fn web_camera_init() -> CameraGuardState ! {} {
 }
 
 pub fn web_camera_stop_all(state: CameraGuardState) -> CameraGuardState ! {} {
-    let stopped_sum: U64 = state.stopped_tracks + state.active_tracks
+    let stopped64: U64 = state.stopped_tracks
+    let active64: U64 = state.active_tracks
+    let stopped_sum: U64 = stopped64 + active64
     let max_u32: U64 = 4294967295
     let next_stopped: U32 = if stopped_sum > max_u32 {
         4294967295
@@ -118,7 +120,8 @@ pub fn web_camera_request_track(state: CameraGuardState, user_clicked: Bool, per
         let stopped = web_camera_stop_all(marked)
         CameraRequestResult { state: stopped, error_code: WebCameraAccessAborted, pad0: 0 }
     } else {
-        let active_sum: U64 = state.active_tracks + 1
+        let active64: U64 = state.active_tracks
+        let active_sum: U64 = active64 + 1
         let max_u32: U64 = 4294967295
         let next_active: U32 = if active_sum > max_u32 {
             4294967295

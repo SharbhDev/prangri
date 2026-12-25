@@ -100,6 +100,18 @@ static int check_camera_guard(void) {
         fprintf(stderr, "camera no-click teardown mismatch\n");
         return 1;
     }
+    /* Regression: camera counters must saturate instead of wrapping U32 before U64 widening */
+    srx_CameraGuardState_t sat_cam = { 4294967295u, 4294967290u, 1u, 0u, 0u };
+    srx_CameraRequestResult_t sat_req = sn_web_camera_request_track(sat_cam, 1u, 1u);
+    if (sat_req.error_code != SRX_WEBERRORCODE_WEBOK || sat_req.state.active_tracks != 4294967295u) {
+        fprintf(stderr, "camera active_tracks wrapped instead of saturating\n");
+        return 1;
+    }
+    srx_CameraGuardState_t sat_stopped = sn_web_camera_stop_all(sat_cam);
+    if (sat_stopped.active_tracks != 0u || sat_stopped.stopped_tracks != 4294967295u) {
+        fprintf(stderr, "camera stopped_tracks wrapped instead of saturating\n");
+        return 1;
+    }
     return 0;
 }
 
