@@ -1,0 +1,31 @@
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+use pn_ffi::os_leaf::{
+    WaylandTextInputV3, WindowsTsfComposition, decode_wayland_ti3_frame, nstext_first_rect,
+    utf16_to_utf8_offset,
+};
+
+fuzz_target!(|data: &[u8]| {
+    if let Ok(ev) = decode_wayland_ti3_frame(data) {
+        let mut enabled = WaylandTextInputV3::new(true, 0);
+        let _ = enabled.apply_wire_event(&ev);
+        let mut disabled = WaylandTextInputV3::new(false, 0);
+        let _ = disabled.apply_wire_event(&ev);
+    }
+
+    let units: Vec<u16> = data
+        .chunks_exact(2)
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    let caret = data.first().map_or(0, |b| usize::from(*b));
+    let mut tsf = WindowsTsfComposition::new(true);
+    let _ = tsf.update_composition_utf16(&units, caret);
+    let _ = tsf.commit_composition();
+    let _ = tsf.caret_rect(8, 16);
+
+    if let Ok(text) = core::str::from_utf8(data) {
+        let _ = utf16_to_utf8_offset(text, caret);
+        let _ = nstext_first_rect(text, caret, 1, 8, 16);
+    }
+});

@@ -126,6 +126,7 @@ pub const STANDALONE_FMT_MANIFESTS: &[&str] = &[
     "probes/graduation/Cargo.toml",
     "probes/sbc/Cargo.toml",
     "examples/rust/Cargo.toml",
+    "fuzz/Cargo.toml",
 ];
 
 pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
