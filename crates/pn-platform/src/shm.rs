@@ -42,6 +42,8 @@ pub enum ShmError {
     SeqlockExhausted { retries: u32 },
     /// Payload FNV-1a checksum does not match `frame.fnv1a64`.
     ChecksumMismatch,
+    /// Viewport dimensions (`cols` or `rows`) are zero.
+    InvalidDimensions,
 }
 
 impl fmt::Display for ShmError {
@@ -54,6 +56,9 @@ impl fmt::Display for ShmError {
                 write!(f, "seqlock exhausted after {retries} torn-read retries")
             }
             Self::ChecksumMismatch => f.write_str("PackedViewportFrameV1 checksum mismatch"),
+            Self::InvalidDimensions => {
+                f.write_str("PackedViewportFrameV1 dimensions must be non-zero")
+            }
         }
     }
 }
@@ -113,6 +118,9 @@ impl PackedViewportReader {
     where
         F: FnMut(u32) -> (u64, u64, PackedViewportFrameV1),
     {
+        if expected_mapping_bytes == 0 || expected_mapping_bytes > MAX_VIEWPORT_PAYLOAD_BYTES {
+            return Err(ShmError::SizeMismatch);
+        }
         for attempt in 0..MAX_SEQLOCK_RETRIES {
             let (gen_before, gen_after, frame) = sample_fn(attempt);
             if frame.magic != PACKED_VIEWPORT_MAGIC {
@@ -121,12 +129,19 @@ impl PackedViewportReader {
             if frame.version != PACKED_VIEWPORT_VERSION {
                 return Err(ShmError::UnsupportedVersion);
             }
+            if frame.cols == 0 || frame.rows == 0 {
+                return Err(ShmError::InvalidDimensions);
+            }
             if frame.payload.len() > expected_mapping_bytes
                 || frame.payload.len() > MAX_VIEWPORT_PAYLOAD_BYTES
             {
                 return Err(ShmError::SizeMismatch);
             }
-            if gen_before % 2 == 1 || gen_before != gen_after || gen_after != frame.generation {
+            if gen_before == 0
+                || !gen_before.is_multiple_of(2)
+                || gen_before != gen_after
+                || gen_after != frame.generation
+            {
                 continue;
             }
             let expected_hash = viewport_fnv1a64(frame.cols, frame.rows, &frame.payload);
@@ -143,5 +158,60 @@ impl PackedViewportReader {
         Err(ShmError::SeqlockExhausted {
             retries: MAX_SEQLOCK_RETRIES,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_frame(cols: u16, rows: u16, generation: u64) -> PackedViewportFrameV1 {
+        let payload = b"ok".to_vec();
+        let fnv1a64 = viewport_fnv1a64(cols, rows, &payload);
+        PackedViewportFrameV1 {
+            magic: PACKED_VIEWPORT_MAGIC,
+            version: PACKED_VIEWPORT_VERSION,
+            generation,
+            cols,
+            rows,
+            payload,
+            fnv1a64,
+        }
+    }
+
+    #[test]
+    fn rejects_zero_or_oversized_mapping_zero_dims_and_uninitialized_generation() {
+        let mut reader = PackedViewportReader::new();
+        let valid = sample_frame(80, 24, 2);
+
+        assert_eq!(
+            reader.read_consistent(0, |_| (2, 2, valid.clone())),
+            Err(ShmError::SizeMismatch)
+        );
+        assert_eq!(
+            reader.read_consistent(MAX_VIEWPORT_PAYLOAD_BYTES + 1, |_| (2, 2, valid.clone())),
+            Err(ShmError::SizeMismatch)
+        );
+
+        let zero_cols = sample_frame(0, 24, 2);
+        assert_eq!(
+            reader.read_consistent(64, |_| (2, 2, zero_cols.clone())),
+            Err(ShmError::InvalidDimensions)
+        );
+
+        let zero_rows = sample_frame(80, 0, 2);
+        assert_eq!(
+            reader.read_consistent(64, |_| (2, 2, zero_rows.clone())),
+            Err(ShmError::InvalidDimensions)
+        );
+
+        let uninit = sample_frame(80, 24, 0);
+        assert_eq!(
+            reader.read_consistent(64, |_| (0, 0, uninit.clone())),
+            Err(ShmError::SeqlockExhausted {
+                retries: MAX_SEQLOCK_RETRIES,
+            })
+        );
+        assert_eq!(reader.dropped_stale_frames(), 1);
     }
 }
