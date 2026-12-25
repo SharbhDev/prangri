@@ -82,6 +82,11 @@ fn rem_or_zero_u32(a: U32, b: U32) -> U32 ! {} requires b > 0 else 0 {
 }
 
 @no_trap
+fn rem_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
+    a % b
+}
+
+@no_trap
 fn clamp_i64_to_i32(v: I64) -> I32 ! {} {
     if v <= -2147483647 - 1 {
         -2147483647 - 1
@@ -105,6 +110,24 @@ fn sub_sat_u32(a: U32, b: U32) -> U32 ! {} {
         0
     } else {
         a - b
+    }
+}
+
+@no_trap
+fn sat_inc_u32(v: U32) -> U32 ! {} {
+    if v == 4294967295 {
+        4294967295
+    } else {
+        v + 1
+    }
+}
+
+@no_trap
+fn sat_inc_u64(v: U64) -> U64 ! {} {
+    if v == 18446744073709551615 {
+        18446744073709551615
+    } else {
+        v + 1
     }
 }
 
@@ -224,10 +247,10 @@ pub fn diff_summary_init() -> DiffSummaryPod ! {} {
 @no_trap
 pub fn diff_summary_record(st: DiffSummaryPod, kind: U32) -> DiffSummaryPod ! {} {
     match kind {
-        DiffAdded => DiffSummaryPod { additions: st.additions + 1, deletions: st.deletions, hunks: st.hunks, context_lines: st.context_lines },
-        DiffRemoved => DiffSummaryPod { additions: st.additions, deletions: st.deletions + 1, hunks: st.hunks, context_lines: st.context_lines },
-        DiffHunkHeader => DiffSummaryPod { additions: st.additions, deletions: st.deletions, hunks: st.hunks + 1, context_lines: st.context_lines },
-        _ => DiffSummaryPod { additions: st.additions, deletions: st.deletions, hunks: st.hunks, context_lines: st.context_lines + 1 },
+        DiffAdded => DiffSummaryPod { additions: sat_inc_u64(st.additions), deletions: st.deletions, hunks: st.hunks, context_lines: st.context_lines },
+        DiffRemoved => DiffSummaryPod { additions: st.additions, deletions: sat_inc_u64(st.deletions), hunks: st.hunks, context_lines: st.context_lines },
+        DiffHunkHeader => DiffSummaryPod { additions: st.additions, deletions: st.deletions, hunks: sat_inc_u64(st.hunks), context_lines: st.context_lines },
+        _ => DiffSummaryPod { additions: st.additions, deletions: st.deletions, hunks: st.hunks, context_lines: sat_inc_u64(st.context_lines) },
     }
 }
 
@@ -240,14 +263,19 @@ pub fn palette_init(match_count: U32, max_visible: U32) -> PaletteSelectionState
 pub fn palette_move_down(st: PaletteSelectionState) -> PaletteSelectionState ! {} {
     let mc: U32 = st.match_count
     if mc > 0 {
-        let next_sel: U32 = rem_or_zero_u32(st.selected + 1, mc)
+        let sel_u64: U64 = st.selected
+        let mc_u64: U64 = mc
+        let next_sel_u64: U64 = rem_or_zero_u64(sel_u64 + 1, mc_u64)
+        let next_sel: U32 = next_sel_u64 & 4294967295
+        let top_u64: U64 = st.scroll_top
+        let mv_u64: U64 = st.max_visible
         let next_top: U32 = if st.max_visible == 0 {
             0
         } else {
             if next_sel < st.scroll_top {
                 next_sel
             } else {
-                if next_sel >= st.scroll_top + st.max_visible {
+                if next_sel_u64 >= top_u64 + mv_u64 {
                     next_sel - st.max_visible + 1
                 } else {
                     st.scroll_top
@@ -265,18 +293,21 @@ pub fn palette_move_up(st: PaletteSelectionState) -> PaletteSelectionState ! {} 
     if st.match_count == 0 {
         st
     } else {
-        let next_sel: U32 = if st.selected == 0 {
+        let next_sel: U32 = if st.selected == 0 || st.selected >= st.match_count {
             st.match_count - 1
         } else {
             st.selected - 1
         }
+        let next_sel_u64: U64 = next_sel
+        let top_u64: U64 = st.scroll_top
+        let mv_u64: U64 = st.max_visible
         let next_top: U32 = if st.max_visible == 0 {
             0
         } else {
             if next_sel < st.scroll_top {
                 next_sel
             } else {
-                if next_sel >= st.scroll_top + st.max_visible {
+                if next_sel_u64 >= top_u64 + mv_u64 {
                     next_sel - st.max_visible + 1
                 } else {
                     st.scroll_top
@@ -294,8 +325,8 @@ pub fn fuzzy_init() -> FuzzyScoreState ! {} {
 
 @no_trap
 pub fn fuzzy_step_match(st: FuzzyScoreState, cand_idx: U32, prev_is_sep: Bool) -> FuzzyScoreState ! {} {
-    let base: I32 = 10
-    let boundary: I32 = if cand_idx == 0 {
+    let base: I64 = 10
+    let boundary: I64 = if cand_idx == 0 {
         15
     } else {
         if prev_is_sep {
@@ -304,7 +335,9 @@ pub fn fuzzy_step_match(st: FuzzyScoreState, cand_idx: U32, prev_is_sep: Bool) -
             0
         }
     }
-    let consec: I32 = if st.has_last_match && st.last_match_idx + 1 == cand_idx {
+    let last_u64: U64 = st.last_match_idx
+    let cand_u64: U64 = cand_idx
+    let consec: I64 = if st.has_last_match && last_u64 + 1 == cand_u64 {
         8
     } else {
         0
@@ -314,14 +347,14 @@ pub fn fuzzy_step_match(st: FuzzyScoreState, cand_idx: U32, prev_is_sep: Bool) -
     } else {
         20
     }
-    let lead_pen: I32 = if st.has_last_match {
+    let lead_pen: I64 = if st.has_last_match {
         0
     } else {
         lead_pen_u32 & 255
     }
-    let cur_score: I32 = st.score
-    let next_score: I32 = cur_score + base + boundary + consec - lead_pen
-    FuzzyScoreState { score: next_score, matched_count: st.matched_count + 1, has_last_match: true, pad0: 0, pad1: 0, last_match_idx: cand_idx }
+    let cur_score: I64 = st.score
+    let next_score: I32 = clamp_i64_to_i32(cur_score + base + boundary + consec - lead_pen)
+    FuzzyScoreState { score: next_score, matched_count: sat_inc_u32(st.matched_count), has_last_match: true, pad0: 0, pad1: 0, last_match_idx: cand_idx }
 }
 
 @no_trap
@@ -359,16 +392,26 @@ pub fn tv_tile_cell_rect(viewport_x: I32, viewport_y: I32, viewport_w: U32, view
     let iy: I64 = inset_y
     let dx: I64 = oled_dx
     let dy: I64 = oled_dy
-    let tc: I64 = tile_col
-    let tr: I64 = tile_row
-    let cw_i64: I64 = cell_w
-    let ch_i64: I64 = cell_h
-    let x = clamp_i64_to_i32(vx + ix + dx + tc * cw_i64)
-    let y = clamp_i64_to_i32(vy + iy + dy + tr * ch_i64)
-    let cs_u64: U64 = col_span
-    let rs_u64: U64 = row_span
+    let tc_u64: U64 = tile_col
+    let tr_u64: U64 = tile_row
     let cw_u64: U64 = cell_w
     let ch_u64: U64 = cell_h
+    let x_off_u64: U64 = tc_u64 * cw_u64
+    let y_off_u64: U64 = tr_u64 * ch_u64
+    let x: I32 = if x_off_u64 > 4294967296 {
+        2147483647
+    } else {
+        let x_off: I64 = x_off_u64
+        clamp_i64_to_i32(vx + ix + dx + x_off)
+    }
+    let y: I32 = if y_off_u64 > 4294967296 {
+        2147483647
+    } else {
+        let y_off: I64 = y_off_u64
+        clamp_i64_to_i32(vy + iy + dy + y_off)
+    }
+    let cs_u64: U64 = col_span
+    let rs_u64: U64 = row_span
     let w_u64: U64 = cs_u64 * cw_u64
     let h_u64: U64 = rs_u64 * ch_u64
     let w: U32 = if w_u64 > 4294967295 {

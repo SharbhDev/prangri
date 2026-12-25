@@ -137,6 +137,32 @@ static int check_diff_and_palette(void) {
         fprintf(stderr, "fuzzy 'gi' mismatch: %d\n", f2.score);
         return 1;
     }
+
+    /* Overflow hardening: palette scroll_top + max_visible wrap, diff summary saturation, fuzzy saturation */
+    srx_PaletteSelectionState_t p_ovf = { 10u, 5u, 4u, UINT32_MAX };
+    srx_PaletteSelectionState_t p_ovf_d = sn_palette_move_down(p_ovf);
+    if (p_ovf_d.selected != 6u || p_ovf_d.scroll_top != 4u) {
+        fprintf(stderr, "palette down u32 overflow wrap: sel=%u top=%u\n", p_ovf_d.selected, p_ovf_d.scroll_top);
+        return 1;
+    }
+    srx_PaletteSelectionState_t p_oob = { 10u, 50u, 0u, 5u };
+    srx_PaletteSelectionState_t p_oob_u = sn_palette_move_up(p_oob);
+    if (p_oob_u.selected != 9u || p_oob_u.scroll_top != 5u) {
+        fprintf(stderr, "palette up oob clamp mismatch: sel=%u top=%u\n", p_oob_u.selected, p_oob_u.scroll_top);
+        return 1;
+    }
+    srx_DiffSummaryPod_t sum_max = { UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX };
+    sum_max = sn_diff_summary_record(sum_max, SRX_DIFFLINEKIND_DIFFADDED);
+    if (sum_max.additions != UINT64_MAX) {
+        fprintf(stderr, "diff summary additions wrapped\n");
+        return 1;
+    }
+    srx_FuzzyScoreState_t f_ovf = { INT32_MAX, UINT32_MAX, 1u, 0u, 0u, UINT32_MAX };
+    f_ovf = sn_fuzzy_step_match(f_ovf, 0u, 0u);
+    if (f_ovf.score != INT32_MAX || f_ovf.matched_count != UINT32_MAX) {
+        fprintf(stderr, "fuzzy saturation mismatch: score=%d cnt=%u\n", f_ovf.score, f_ovf.matched_count);
+        return 1;
+    }
     return 0;
 }
 
@@ -153,6 +179,11 @@ static int check_safety_and_tv_tiles(void) {
     if (tile.x != 525 || tile.y != 58 || tile.width != 864u || tile.height != 486u) {
         fprintf(stderr, "tv tile cell rect mismatch: (%d,%d,%u,%u)\n",
             tile.x, tile.y, tile.width, tile.height);
+        return 1;
+    }
+    srx_TileCellPod_t tile_ovf = sn_tv_tile_cell_rect(0, 0, UINT32_MAX, UINT32_MAX, 1u, 1u, UINT32_MAX, UINT32_MAX, 1u, 1u, 0, 0);
+    if (tile_ovf.x != INT32_MAX || tile_ovf.y != INT32_MAX) {
+        fprintf(stderr, "tv tile cell overflow saturation mismatch: (%d,%d)\n", tile_ovf.x, tile_ovf.y);
         return 1;
     }
     return 0;
