@@ -93,17 +93,29 @@ pub fn sbc_select_format(caps: PlaneCaps) -> U32 ! {} {
 }
 
 @no_trap
+fn sat_mul_u32(a: U32, b: U32) -> U32 ! {} {
+    let a64: U64 = a
+    let b64: U64 = b
+    let p: U64 = a64 * b64
+    if p > 4294967295 {
+        4294967295
+    } else {
+        p & 4294967295
+    }
+}
+
+@no_trap
 pub fn sbc_compute_swapchain(width: U32, height: U32, caps: PlaneCaps) -> SwapchainSpec ! {} {
     let fmt = sbc_select_format(caps)
     let is_c8 = fmt == FmtC8
-    let bpp = if is_c8 {
+    let bpp: U32 = if is_c8 {
         1
     } else {
         2
     }
-    let stride = width * bpp
-    let buf = stride * height
-    let dbl = buf * 2
+    let stride = sat_mul_u32(width, bpp)
+    let buf = sat_mul_u32(stride, height)
+    let dbl = sat_mul_u32(buf, 2)
     SwapchainSpec { width: width, height: height, format: fmt, stride_bytes: stride, buffer_bytes: buf, double_buffer_bytes: dbl }
 }
 
@@ -120,16 +132,21 @@ pub fn sbc_coalesce_row_span(existing: DirtyRowSpan, col: U32, count: U32, cell_
     if count == 0 || cell_w == 0 || max_w == 0 {
         existing
     } else {
-        let start_x = col * cell_w
-        if start_x >= max_w {
+        let col64: U64 = col
+        let cnt64: U64 = count
+        let cw64: U64 = cell_w
+        let max_w64: U64 = max_w
+        let start_x64: U64 = col64 * cw64
+        if start_x64 >= max_w64 {
             existing
         } else {
-            let end_col = col + count
-            let raw_end = end_col * cell_w
-            let end_x = if raw_end > max_w {
+            let start_x: U32 = start_x64 & 4294967295
+            let end_col64: U64 = col64 + cnt64
+            let raw_end64: U64 = end_col64 * cw64
+            let end_x: U32 = if raw_end64 > max_w64 {
                 max_w
             } else {
-                raw_end
+                raw_end64 & 4294967295
             }
             if existing.dirty {
                 let nx0 = if start_x < existing.x0 {
@@ -153,7 +170,7 @@ pub fn sbc_coalesce_row_span(existing: DirtyRowSpan, col: U32, count: U32, cell_
 @no_trap
 pub fn sbc_flush_row_rect(span: DirtyRowSpan, row: U32, cell_h: U32) -> DamageRect ! {} {
     if span.dirty && span.x1 > span.x0 {
-        let y = row * cell_h
+        let y = sat_mul_u32(row, cell_h)
         let w = span.x1 - span.x0
         DamageRect { x: span.x0, y: y, width: w, height: cell_h }
     } else {
@@ -258,7 +275,9 @@ pub fn sbc_select_gui_backend(prefer_sbc: Bool) -> U32 ! {} {
 
 @no_trap
 pub fn sbc_blitter_within_1080p_cap(width: U32, height: U32) -> Bool ! {} {
-    width > 0 && height > 0 && width <= 1920 && height <= 1080 && width * height <= 2073600
+    let w64: U64 = width
+    let h64: U64 = height
+    width > 0 && height > 0 && width <= 1920 && height <= 1080 && w64 * h64 <= 2073600
 }
 
 @no_trap

@@ -133,6 +133,26 @@ static int check_dirty_rect_coalescing(void) {
         fprintf(stderr, "out-of-bounds start modified span\n");
         return 1;
     }
+    /* Regression: large col/count must not wrap U32 inside sbc_coalesce_row_span or swapchain */
+    {
+        srx_DirtyRowSpan_t clean = {0u, 0u, 0u, 0u, 0u};
+        srx_DirtyRowSpan_t oob_col = sn_sbc_coalesce_row_span(clean, 536870912u, 1u, 8u, 320u);
+        if (oob_col.dirty != 0u) {
+            fprintf(stderr, "coalesce wrapped col*cell_w to 0\n");
+            return 1;
+        }
+        srx_DirtyRowSpan_t huge_cnt = sn_sbc_coalesce_row_span(clean, 2u, 4294967294u, 8u, 320u);
+        if (huge_cnt.dirty != 1u || huge_cnt.x0 != 16u || huge_cnt.x1 != 320u) {
+            fprintf(stderr, "coalesce wrapped end_col*cell_w\n");
+            return 1;
+        }
+        srx_PlaneCaps_t caps = {0u, 0u, 0u};
+        srx_SwapchainSpec_t big_sc = sn_sbc_compute_swapchain(100000u, 100000u, caps);
+        if (big_sc.buffer_bytes != 4294967295u || big_sc.double_buffer_bytes != 4294967295u) {
+            fprintf(stderr, "swapchain wrapped U32 instead of saturating\n");
+            return 1;
+        }
+    }
     return 0;
 }
 
