@@ -414,6 +414,20 @@ jobs:
           arguments: --config deny.toml
           manifest-path: crates/pn-arcade-sys/Cargo.toml
 
+      - name: Run cargo-deny on pn-flagship
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config deny.toml
+          manifest-path: crates/pn-flagship/Cargo.toml
+
+      - name: Run cargo-deny on pn-flagship-sys
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config deny.toml
+          manifest-path: crates/pn-flagship-sys/Cargo.toml
+
       - name: Run cargo-deny on pn-xtask
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
@@ -452,6 +466,8 @@ jobs:
             crates/pn-arcade-sys
             crates/pn-island
             crates/pn-island-sys
+            crates/pn-flagship
+            crates/pn-flagship-sys
 
       - name: Check pn-site, arcade, and island formatting
         run: |
@@ -460,6 +476,8 @@ jobs:
           cargo fmt --manifest-path crates/pn-arcade-sys/Cargo.toml -- --check
           cargo fmt --manifest-path crates/pn-island/Cargo.toml -- --check
           cargo fmt --manifest-path crates/pn-island-sys/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/pn-flagship/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/pn-flagship-sys/Cargo.toml -- --check
 
       - name: Run pn-site, arcade, and island Clippy (host and wasm32)
         run: |
@@ -470,6 +488,9 @@ jobs:
           cargo clippy --manifest-path crates/pn-island/Cargo.toml --all-targets -- -D warnings
           cargo clippy --manifest-path crates/pn-island-sys/Cargo.toml --all-targets -- -D warnings
           cargo clippy --manifest-path crates/pn-island-sys/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
+          cargo clippy --manifest-path crates/pn-flagship/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/pn-flagship-sys/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/pn-flagship-sys/Cargo.toml --target wasm32-unknown-unknown --lib -- -D warnings
 
       - name: Run pn-site, arcade, and island release tests
         run: |
@@ -477,6 +498,8 @@ jobs:
           cargo test --release --manifest-path crates/pn-arcade-sys/Cargo.toml
           cargo test --release --manifest-path crates/pn-island/Cargo.toml
           cargo test --release --manifest-path crates/pn-island-sys/Cargo.toml
+          cargo test --release --manifest-path crates/pn-flagship/Cargo.toml
+          cargo test --release --manifest-path crates/pn-flagship-sys/Cargo.toml
           cargo test --release --manifest-path crates/pn-site/Cargo.toml
 
       - name: Build pn-arcade WASM and boot.js
@@ -493,10 +516,17 @@ jobs:
           cp crates/pn-island-sys/target/wasm32-unknown-unknown/release/pn_island_sys.wasm target/island/pn_island.wasm
           cargo run --release --manifest-path crates/pn-island/Cargo.toml --bin pn-island-boot -- --out target/island/boot.js
 
-      - name: Run pn-site full build verification (slim, arcade, and island)
+      - name: Build pn-flagship WASM and boot.js
+        run: |
+          mkdir -p target/flagship
+          cargo build --manifest-path crates/pn-flagship-sys/Cargo.toml --target wasm32-unknown-unknown --release
+          cp crates/pn-flagship-sys/target/wasm32-unknown-unknown/release/pn_flagship_sys.wasm target/flagship/pn_flagship.wasm
+          cargo run --release --manifest-path crates/pn-flagship/Cargo.toml --bin pn-flagship-boot -- --out target/flagship/boot.js
+
+      - name: Run pn-site full build verification (slim, arcade, island, and flagship)
         run: |
           cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
-          cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo . --arcade-dir target/arcade --island-dir target/island
+          cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo . --arcade-dir target/arcade --island-dir target/island --flagship-dir target/flagship
           cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo . --target gh-pages --origin https://sharbhdev.github.io --base-path /prangri
 
       - name: Run cargo-deny on pn-site
