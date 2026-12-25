@@ -25,6 +25,10 @@ pub const LAYER_PALETTE: U8 = 3
 
 pub const LAYER_SAFETY_MODAL: U8 = 4
 
+pub const FLAG_TRAPS_FOCUS: U8 = 1
+
+pub const FLAG_MINIMIZED: U8 = 2
+
 @no_trap
 pub fn overlay_stack_new() -> OverlayStack32 ! {} {
     OverlayStack32 { ids: [0; 32], orders: [0; 32], layers: [0; 32], traps_focus: [0; 32], len: 0, next_order: 0 }
@@ -131,6 +135,71 @@ pub fn overlay_resolve_safety_modal(s: &mut OverlayStack32, id: U64) -> Result<U
 }
 
 @no_trap
+pub fn overlay_set_minimized(s: &mut OverlayStack32, id: U64, minimized: Bool) -> Bool ! {} {
+    let n: U32 = if s.len > MAX_OVERLAYS_32 {
+        MAX_OVERLAYS_32
+    } else {
+        s.len
+    }
+    for i in 0..n {
+        if s.ids[i & 31] == id && s.layers[i & 31] == LAYER_SAFETY_MODAL {
+            let cur = s.traps_focus[i & 31]
+            s.traps_focus[i & 31] = if minimized {
+                cur | FLAG_MINIMIZED
+            } else {
+                cur & FLAG_TRAPS_FOCUS
+            }
+            return true
+        }
+    }
+    false
+}
+
+@no_trap
+pub fn overlay_is_minimized(s: &OverlayStack32, id: U64) -> Bool ! {} {
+    let n: U32 = if s.len > MAX_OVERLAYS_32 {
+        MAX_OVERLAYS_32
+    } else {
+        s.len
+    }
+    for i in 0..n {
+        if s.ids[i & 31] == id {
+            return (s.traps_focus[i & 31] & FLAG_MINIMIZED) != 0
+        }
+    }
+    false
+}
+
+@no_trap
+pub fn overlay_restore_minimized_safety_modal(s: &mut OverlayStack32) -> Result<U64, OverlayErr> ! {} {
+    let n: U32 = if s.len > MAX_OVERLAYS_32 {
+        MAX_OVERLAYS_32
+    } else {
+        s.len
+    }
+    let found = false
+    let best_pos: U32 = 0
+    let best_order: U64 = 0
+    let best_id: U64 = 0
+    for i in 0..n {
+        if s.layers[i & 31] == LAYER_SAFETY_MODAL && (s.traps_focus[i & 31] & FLAG_MINIMIZED) != 0 {
+            let o = s.orders[i & 31]
+            if !found || o > best_order {
+                found = true
+                best_pos = i
+                best_order = o
+                best_id = s.ids[i & 31]
+            }
+        }
+    }
+    if !found {
+        return Err(OverlayErr::NotFound)
+    }
+    s.traps_focus[best_pos & 31] = s.traps_focus[best_pos & 31] & FLAG_TRAPS_FOCUS
+    Ok(best_id)
+}
+
+@no_trap
 pub fn overlay_pop_protected(s: &mut OverlayStack32) -> Result<U64, OverlayErr> ! {} {
     let n: U32 = if s.len > MAX_OVERLAYS_32 {
         MAX_OVERLAYS_32
@@ -140,19 +209,23 @@ pub fn overlay_pop_protected(s: &mut OverlayStack32) -> Result<U64, OverlayErr> 
     if n == 0 {
         return Err(OverlayErr::NotFound)
     }
+    let found = false
     let best_pos: U32 = 0
-    let best_layer: U8 = s.layers[0]
-    let best_order: U64 = s.orders[0]
-    for i in 1..n {
-        let l = s.layers[i & 31]
-        let o = s.orders[i & 31]
-        if l > best_layer || (l == best_layer && o > best_order) {
-            best_pos = i
-            best_layer = l
-            best_order = o
+    let best_layer: U8 = 0
+    let best_order: U64 = 0
+    for i in 0..n {
+        if (s.traps_focus[i & 31] & FLAG_MINIMIZED) == 0 {
+            let l = s.layers[i & 31]
+            let o = s.orders[i & 31]
+            if !found || l > best_layer || (l == best_layer && o > best_order) {
+                found = true
+                best_pos = i
+                best_layer = l
+                best_order = o
+            }
         }
     }
-    if best_layer == LAYER_SAFETY_MODAL {
+    if !found || best_layer == LAYER_SAFETY_MODAL {
         return Err(OverlayErr::NotFound)
     }
     let popped_id = s.ids[best_pos & 31]
@@ -199,7 +272,7 @@ pub fn overlay_active_focus_owner(s: &OverlayStack32) -> Result<U64, OverlayErr>
     let best_layer: U8 = 0
     let best_order: U64 = 0
     for i in 0..n {
-        if s.traps_focus[i & 31] == 1 {
+        if (s.traps_focus[i & 31] & FLAG_TRAPS_FOCUS) != 0 && (s.traps_focus[i & 31] & FLAG_MINIMIZED) == 0 {
             let l = s.layers[i & 31]
             let o = s.orders[i & 31]
             if !found || l > best_layer || l == best_layer && o > best_order {

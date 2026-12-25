@@ -45,6 +45,13 @@ int main(void) {
         fprintf(stderr, "keymap SafetyModal Escape mismatch\n");
         return 1;
     }
+    srx_keymap__KeyChordPod_t alt_a = {256u + 97u, 0u, 1u, 0u, 0u};
+    if (sn_keymap__keymap_resolve(&km, 3u, alt_a) != 8u ||
+        sn_keymap__keymap_resolve(&km, 1u, alt_a) != 8u ||
+        sn_keymap__keymap_resolve(&km, 0u, alt_a) != 8u) {
+        fprintf(stderr, "keymap SafetyModal Alt+A mismatch\n");
+        return 1;
+    }
 
     /* Regression: shm_reader_step must reject payload_len > MAX_SHM_INLINE_BYTES (64) */
     srx_shm__ShmPayload64_t over_p = sn_shm__shm_payload_new();

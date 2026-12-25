@@ -213,11 +213,14 @@ fn run_core_iter() -> (u64, u64) {
         || sn_core::overlay_active_focus_owner(&ov) != Ok(20)
         || sn_core::overlay_dismiss(&mut ov, 20).is_ok()
         || sn_core::overlay_pop_protected(&mut ov).is_ok()
+        || !sn_core::overlay_set_minimized(&mut ov, 20, true)
+        || !sn_core::overlay_is_minimized(&ov, 20)
+        || sn_core::overlay_restore_minimized_safety_modal(&mut ov) != Ok(20)
         || sn_core::overlay_resolve_safety_modal(&mut ov, 20).is_err()
     {
         mismatches += 1;
     }
-    ops += 7;
+    ops += 10;
 
     if let Ok(mut grid) = sn_core::tv_grid_new(2, 2) {
         if sn_core::tv_grid_add_tile(&mut grid, 1, 0, 0, 2, 1).is_err()

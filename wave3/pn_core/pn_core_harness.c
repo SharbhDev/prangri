@@ -78,18 +78,38 @@ int main(void) {
         fprintf(stderr, "overlay_pop_protected must reject SafetyModal\n");
         return 1;
     }
+    if (sn_overlay__overlay_set_minimized(&os, 30u, 1u) == 0u ||
+        sn_overlay__overlay_is_minimized(&os, 30u) == 0u ||
+        sn_overlay__overlay_is_webview_occluded(&os) == 0u) {
+        fprintf(stderr, "overlay_set_minimized must keep webview occluded\n");
+        return 1;
+    }
+    fo = sn_overlay__overlay_active_focus_owner(&os);
+    if (fo.is_ok == 0u || fo.data.ok != 20u) {
+        fprintf(stderr, "minimized SafetyModal must release focus to CommandPalette 20\n");
+        return 1;
+    }
+    if (sn_overlay__overlay_dismiss(&os, 30u).is_ok != 0u) {
+        fprintf(stderr, "overlay_dismiss must reject minimized SafetyModal\n");
+        return 1;
+    }
+    fo = sn_overlay__overlay_pop_protected(&os);
+    if (fo.is_ok == 0u || fo.data.ok != 20u) {
+        fprintf(stderr, "overlay_pop_protected must pop CommandPalette 20 while 30 minimized\n");
+        return 1;
+    }
+    fo = sn_overlay__overlay_restore_minimized_safety_modal(&os);
+    if (fo.is_ok == 0u || fo.data.ok != 30u || sn_overlay__overlay_is_minimized(&os, 30u) != 0u) {
+        fprintf(stderr, "overlay_restore_minimized_safety_modal failed\n");
+        return 1;
+    }
     if (sn_overlay__overlay_resolve_safety_modal(&os, 30u).is_ok == 0u) {
         fprintf(stderr, "overlay_resolve_safety_modal failed\n");
         return 1;
     }
     fo = sn_overlay__overlay_active_focus_owner(&os);
-    if (fo.is_ok == 0u || fo.data.ok != 20u) {
-        fprintf(stderr, "focus owner must fall back to CommandPalette\n");
-        return 1;
-    }
-    fo = sn_overlay__overlay_pop_protected(&os);
-    if (fo.is_ok == 0u || fo.data.ok != 20u) {
-        fprintf(stderr, "overlay_pop_protected must pop CommandPalette 20\n");
+    if (fo.is_ok != 0u) {
+        fprintf(stderr, "focus owner must be empty after popping 20 and resolving 30\n");
         return 1;
     }
 

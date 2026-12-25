@@ -1228,6 +1228,11 @@ unsafe extern "C" {
         id: u64,
     ) -> SrxResU32OverlayErr;
     fn sn_overlay__overlay_pop_protected(s: *mut SrxOverlayStack32) -> SrxResU64OverlayErr;
+    fn sn_overlay__overlay_set_minimized(s: *mut SrxOverlayStack32, id: u64, minimized: u8) -> u8;
+    fn sn_overlay__overlay_is_minimized(s: *const SrxOverlayStack32, id: u64) -> u8;
+    fn sn_overlay__overlay_restore_minimized_safety_modal(
+        s: *mut SrxOverlayStack32,
+    ) -> SrxResU64OverlayErr;
     fn sn_overlay__overlay_is_webview_occluded(s: *const SrxOverlayStack32) -> u8;
     fn sn_overlay__overlay_active_focus_owner(s: *const SrxOverlayStack32) -> SrxResU64OverlayErr;
 
@@ -1925,6 +1930,30 @@ pub mod core {
         // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
         #[allow(unsafe_code)]
         unsafe { sn_overlay__overlay_pop_protected(stack) }.into_result()
+    }
+
+    pub fn overlay_set_minimized(stack: &mut SrxOverlayStack32, id: u64, minimized: bool) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_overlay__overlay_set_minimized(stack, id, u8::from(minimized)) != 0
+        }
+    }
+
+    pub fn overlay_is_minimized(stack: &SrxOverlayStack32, id: u64) -> bool {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_overlay__overlay_is_minimized(stack, id) != 0
+        }
+    }
+
+    pub fn overlay_restore_minimized_safety_modal(
+        stack: &mut SrxOverlayStack32,
+    ) -> Result<u64, u64> {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe { sn_overlay__overlay_restore_minimized_safety_modal(stack) }.into_result()
     }
 
     pub fn overlay_is_webview_occluded(stack: &SrxOverlayStack32) -> bool {

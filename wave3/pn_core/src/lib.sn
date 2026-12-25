@@ -1,3 +1,5 @@
+pub use overlay::FLAG_MINIMIZED
+pub use overlay::FLAG_TRAPS_FOCUS
 pub use overlay::LAYER_MENU
 pub use overlay::LAYER_PALETTE
 pub use overlay::LAYER_SAFETY_MODAL
@@ -8,10 +10,13 @@ pub use overlay::OverlayErr
 pub use overlay::OverlayStack32
 pub use overlay::overlay_active_focus_owner
 pub use overlay::overlay_dismiss
+pub use overlay::overlay_is_minimized
 pub use overlay::overlay_is_webview_occluded
 pub use overlay::overlay_pop_protected
 pub use overlay::overlay_push
 pub use overlay::overlay_resolve_safety_modal
+pub use overlay::overlay_restore_minimized_safety_modal
+pub use overlay::overlay_set_minimized
 pub use overlay::overlay_stack_new
 pub use signals::MAX_SIGNALS_64
 pub use signals::SignalErr
@@ -149,6 +154,21 @@ pub fn core_inv_gui_08_overlay_verify() -> U32 ! {} {
         return 0
     }
     if !u64_is_err(overlay_pop_protected(&mut s)) {
+        return 0
+    }
+    if !overlay_set_minimized(&mut s, 3, true) || !overlay_is_minimized(&s, 3) {
+        return 0
+    }
+    if !overlay_is_webview_occluded(&s) || !u64_eq(overlay_active_focus_owner(&s), 2) {
+        return 0
+    }
+    if !u32_is_err(overlay_dismiss(&mut s, 3)) {
+        return 0
+    }
+    if !u64_eq(overlay_restore_minimized_safety_modal(&mut s), 3) || overlay_is_minimized(&s, 3) {
+        return 0
+    }
+    if !u64_eq(overlay_active_focus_owner(&s), 3) {
         return 0
     }
     if !u32_eq(overlay_resolve_safety_modal(&mut s, 3), 2) {

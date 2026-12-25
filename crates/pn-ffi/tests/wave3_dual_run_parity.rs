@@ -215,6 +215,37 @@ fn pn_core_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
     assert!(sn_core::overlay_dismiss(&mut s_ov, 30).is_err());
     assert_eq!(r_ov.pop_protected(), None);
     assert!(sn_core::overlay_pop_protected(&mut s_ov).is_err());
+    // Minimize parity: keeps WebView occluded, releases focus to palette 20, rejects dismiss(30), restores 30.
+    assert!(r_ov.set_minimized(30, true));
+    assert!(sn_core::overlay_set_minimized(&mut s_ov, 30, true));
+    assert_eq!(
+        r_ov.overlay_state(30),
+        Some(pn_core::OverlayState::Minimized)
+    );
+    assert!(sn_core::overlay_is_minimized(&s_ov, 30));
+    assert_eq!(
+        r_ov.is_webview_occluded(),
+        sn_core::overlay_is_webview_occluded(&s_ov)
+    );
+    assert!(r_ov.is_webview_occluded());
+    assert_eq!(r_ov.active_focus_owner(), Some(20));
+    assert_eq!(
+        r_ov.active_focus_owner(),
+        sn_core::overlay_active_focus_owner(&s_ov).ok()
+    );
+    assert_eq!(r_ov.dismiss(30), None);
+    assert!(sn_core::overlay_dismiss(&mut s_ov, 30).is_err());
+    assert_eq!(r_ov.restore_minimized_safety_modal(), Some(30));
+    assert_eq!(
+        sn_core::overlay_restore_minimized_safety_modal(&mut s_ov),
+        Ok(30)
+    );
+    assert!(!sn_core::overlay_is_minimized(&s_ov, 30));
+    assert_eq!(r_ov.active_focus_owner(), Some(30));
+    assert_eq!(
+        r_ov.active_focus_owner(),
+        sn_core::overlay_active_focus_owner(&s_ov).ok()
+    );
     assert!(
         r_ov.resolve_safety_modal(30, pn_core::SafetyDecision::Allow)
             .is_some()
@@ -1782,6 +1813,16 @@ fn pn_platform_dual_run_matches_rust_oracle() {
                 key_code: 256 + u32::from(b'p'),
                 ctrl: 1,
                 alt: 0,
+                shift: 0,
+                meta: 0,
+            },
+        ),
+        (
+            KeyChord::alt(KeyEvent::Char('a')),
+            SrxKeyChordPod {
+                key_code: 256 + u32::from(b'a'),
+                ctrl: 0,
+                alt: 1,
                 shift: 0,
                 meta: 0,
             },

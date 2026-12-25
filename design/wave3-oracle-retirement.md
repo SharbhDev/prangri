@@ -59,8 +59,8 @@ flowchart LR
 
 Close these three items before executing Wave 3B or Wave 3C deletion pull requests:
 
-1. Add `OverlayState::Minimized` (`overlay_minimize_safety_modal` and `overlay_restore_safety_modal`) in `wave3/pn_core/src/overlay.sn`. Keep `SRX_ABI_VERSION = 1u` struct layouts frozen, or keep minimize state in a thin Rust adapter.
-2. Add the `Alt+A` (`MinimizeSafetyModal`, action `8`) binding under `KeyContext::SafetyModal` in `wave3/pn_platform/src/keymap.sn` to match `crates/pn-platform/src/keymap.rs`.
+1. **Complete:** Added `OverlayState::Minimized` (`overlay_set_minimized`, `overlay_is_minimized`, and `overlay_restore_minimized_safety_modal`) in `wave3/pn_core/src/overlay.sn` using `FLAG_TRAPS_FOCUS` and `FLAG_MINIMIZED` bits with `sizeof(srx_overlay__OverlayStack32_t) == 592u` frozen.
+2. **Complete:** Added the `Alt+A` (`MinimizeSafetyModal`, action `8`) binding under `KeyContext::SafetyModal` in `wave3/pn_platform/src/keymap.sn` to match `crates/pn-platform/src/keymap.rs`.
 3. Wire `srx-sbc` first and `srx-gui` second to call `pn-ffi` behind `SRX_CORE_BACKEND=rust|shulni|dual`. Run one shadow release cycle per [roadmap.md](./roadmap.md).
 
 ---
@@ -73,7 +73,7 @@ Close these three items before executing Wave 3B or Wave 3C deletion pull reques
 | Wave 3A (`t-pn05-migrate-seam`) | `crates/pn-seam/src/arena.rs` | `wave3/pn_seam/src/arena.sn` | Split (SBC Retirable / Desktop Retained) | Host cutover and shadow soak; retain dynamic desktop `FrameArena`. |
 | Wave 3A (`t-pn05-migrate-seam`) | `crates/pn-seam/src/host.rs` | `wave3/pn_seam/src/epoch.sn` | Split (SBC Retirable / Desktop Retained) | Host cutover and shadow soak; keep thin `StranglerSeam` trait adapter. |
 | Deferred | `crates/pn-seam/src/posture.rs` | None | Rust-Authoritative Retained | Keep UTF-8 `sanitize_lane_b_text` and posture validators in Rust. |
-| Wave 3B (`t-pn05-migrate-layout-core`) | `crates/pn-core/src/overlay.rs` | `wave3/pn_core/src/overlay.sn` | Split (SBC Retirable / Desktop Retained) | Add `Minimized` sync or adapter; retain modal metadata and strings. |
+| Wave 3B (`t-pn05-migrate-layout-core`) | `crates/pn-core/src/overlay.rs` | `wave3/pn_core/src/overlay.sn` | Split (SBC Retirable / Desktop Retained) | `Minimized` parity complete; gate on host cutover and retain modal metadata and strings. |
 | Wave 3B (`t-pn05-migrate-layout-core`) | `crates/pn-core/src/tv.rs` | `wave3/pn_core/src/tv.sn` | `SBC_SLAB` Retirable | Host cutover and shadow soak on `TvGrid16` Tarjan SCC and OLED shift. |
 | Wave 3B (`t-pn05-migrate-layout-core`) | `crates/pn-layout/src/signals.rs` | `wave3/pn_core/src/signals.sn` | Split (SBC Retirable / Desktop Retained) | Host cutover and shadow soak; retain `10,000`-node desktop graph. |
 | Wave 3B (`t-pn05-migrate-layout-core`) | `crates/pn-layout/src/tree.rs` | `wave3/pn_layout/src/flex.sn` | Split (SBC Retirable / Desktop Retained) | Host cutover and shadow soak; retain dynamic flex tree. |
@@ -81,7 +81,7 @@ Close these three items before executing Wave 3B or Wave 3C deletion pull reques
 | Deferred | `crates/pn-core/src/display_list.rs`, `a11y.rs`, `telemetry.rs`, `morph.rs` | None | Rust-Authoritative Retained | Keep display list, A11y coalescer, secret scrubber, and morph policy in Rust. |
 | Wave 3C | `crates/pn-render/src/pacer.rs`, `failover.rs` | `wave3/pn_render/src/pacer.sn`, `failover.sn`, `cache.sn` | `SBC_SLAB` Retirable | Host cutover and shadow soak. |
 | Deferred | `crates/pn-render/src/compositor.rs`, `surface.rs` | None | Rust-Authoritative Retained | Keep software compositor and full-frame `RgbaSurface` in Rust. |
-| Wave 3C | `crates/pn-platform/src/recovery.rs`, `shm.rs`, `clipboard.rs`, `keymap.rs` | `wave3/pn_platform/src/recovery.sn`, `shm.sn`, `clipboard.sn`, `keymap.sn` | `SBC_SLAB` Retirable | Sync `Alt+A` (`MinimizeSafetyModal`, action `8`) in `keymap.sn` before deletion. |
+| Wave 3C | `crates/pn-platform/src/recovery.rs`, `shm.rs`, `clipboard.rs`, `keymap.rs` | `wave3/pn_platform/src/recovery.sn`, `shm.sn`, `clipboard.sn`, `keymap.sn` | `SBC_SLAB` Retirable | `Alt+A` (`MinimizeSafetyModal`, action `8`) parity complete; gate on host cutover. |
 | Deferred | `crates/pn-platform/src/state.rs` | None | Rust-Authoritative Retained | Keep bounded `JsonParser` and RFC 8259 escaper in Rust. |
 | Wave 3C | `crates/pn-diff/src/pixeldiff.rs`, `swatch.rs` | `wave3/pn_diff/src/pixeldiff.sn`, `swatch.sn` | `SBC_SLAB` Retirable | Ceiling-division parity (`f7e2e37`) complete; gate on host cutover. |
 | Wave 3C | `crates/pn-diff/src/ppm.rs` | `wave3/pn_diff/src/ppm.sn` | Split (SBC Retirable / Desktop Retained) | Retire `PpmBuf256` SBC path; retain full-frame desktop PPM decode. |

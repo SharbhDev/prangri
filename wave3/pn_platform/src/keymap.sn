@@ -48,6 +48,8 @@ pub const ACT_DISMISS_OVERLAY: U8 = 6
 
 pub const ACT_CONFIRM_SAFETY: U8 = 7
 
+pub const ACT_MINIMIZE_SAFETY: U8 = 8
+
 pub const MAX_KEYBINDINGS: U32 = 32
 
 @no_trap
@@ -76,6 +78,11 @@ fn plain_chord(key_code: U32) -> KeyChordPod {
 @no_trap
 fn ctrl_chord(key_code: U32) -> KeyChordPod {
     KeyChordPod { key_code: key_code, ctrl: true, alt: false, shift: false, meta: false }
+}
+
+@no_trap
+fn alt_chord(key_code: U32) -> KeyChordPod {
+    KeyChordPod { key_code: key_code, ctrl: false, alt: true, shift: false, meta: false }
 }
 
 @no_trap
@@ -120,8 +127,10 @@ pub fn keymap_with_defaults() -> KeymapTable32 ! {} {
     let _b3 = keymap_bind(&mut km, CTX_GLOBAL, ctrl_chord(KEY_CHAR_BASE + 109), ACT_MORPH_WORKSPACE)
     let _b4 = keymap_bind(&mut km, CTX_GLOBAL, ctrl_chord(KEY_CHAR_BASE + 112), ACT_OPEN_PALETTE)
     let _b5 = keymap_bind(&mut km, CTX_GLOBAL, plain_chord(KEY_ESCAPE), ACT_DISMISS_OVERLAY)
-    let _b6 = keymap_bind(&mut km, CTX_SAFETY_MODAL, plain_chord(KEY_ENTER), ACT_CONFIRM_SAFETY)
-    let _b7 = keymap_bind(&mut km, CTX_SAFETY_MODAL, plain_chord(KEY_ESCAPE), ACT_DISMISS_OVERLAY)
+    let _b6 = keymap_bind(&mut km, CTX_GLOBAL, alt_chord(KEY_CHAR_BASE + 97), ACT_MINIMIZE_SAFETY)
+    let _b7 = keymap_bind(&mut km, CTX_SAFETY_MODAL, plain_chord(KEY_ENTER), ACT_CONFIRM_SAFETY)
+    let _b8 = keymap_bind(&mut km, CTX_SAFETY_MODAL, plain_chord(KEY_ESCAPE), ACT_DISMISS_OVERLAY)
+    let _b9 = keymap_bind(&mut km, CTX_SAFETY_MODAL, alt_chord(KEY_CHAR_BASE + 97), ACT_MINIMIZE_SAFETY)
     km
 }
 

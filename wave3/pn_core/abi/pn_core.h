@@ -143,6 +143,8 @@ _Static_assert(sizeof(srx_res_u32_overlay__OverlayErr_t) == 16u, "srx_res_u32_ov
 srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_push(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id, uint8_t sn_v_layer, uint8_t sn_v_traps_focus);
 srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_dismiss(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id);
 srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_resolve_safety_modal(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id);
+uint8_t sn_overlay__overlay_set_minimized(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id, uint8_t sn_v_minimized);
+uint8_t sn_overlay__overlay_is_minimized(const srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id);
 typedef struct srx_res_u64_overlay__OverlayErr {
     uint8_t is_ok;
     union {
@@ -152,6 +154,7 @@ typedef struct srx_res_u64_overlay__OverlayErr {
 } srx_res_u64_overlay__OverlayErr_t;
 _Static_assert(sizeof(srx_res_u64_overlay__OverlayErr_t) == 16u, "srx_res_u64_overlay__OverlayErr_t size");
 
+srx_res_u64_overlay__OverlayErr_t sn_overlay__overlay_restore_minimized_safety_modal(srx_overlay__OverlayStack32_t * sn_v_s);
 srx_res_u64_overlay__OverlayErr_t sn_overlay__overlay_pop_protected(srx_overlay__OverlayStack32_t * sn_v_s);
 uint8_t sn_overlay__overlay_is_webview_occluded(const srx_overlay__OverlayStack32_t * sn_v_s);
 srx_res_u64_overlay__OverlayErr_t sn_overlay__overlay_active_focus_owner(const srx_overlay__OverlayStack32_t * sn_v_s);

@@ -21,6 +21,7 @@ pub use keymap::ACT_CONFIRM_SAFETY
 pub use keymap::ACT_DISMISS_OVERLAY
 pub use keymap::ACT_FOCUS_NEXT
 pub use keymap::ACT_FOCUS_PREV
+pub use keymap::ACT_MINIMIZE_SAFETY
 pub use keymap::ACT_MORPH_WORKSPACE
 pub use keymap::ACT_NONE
 pub use keymap::ACT_OPEN_PALETTE
@@ -172,6 +173,13 @@ pub fn platform_keymap_verify() -> U32 ! {} {
     }
     let enter = KeyChordPod { key_code: KEY_ENTER, ctrl: false, alt: false, shift: false, meta: false }
     if keymap_resolve(&km, CTX_SAFETY_MODAL, enter) != ACT_CONFIRM_SAFETY {
+        return 0
+    }
+    let alt_a = KeyChordPod { key_code: KEY_CHAR_BASE + 97, ctrl: false, alt: true, shift: false, meta: false }
+    if keymap_resolve(&km, CTX_SAFETY_MODAL, alt_a) != ACT_MINIMIZE_SAFETY {
+        return 0
+    }
+    if keymap_resolve(&km, CTX_EDITOR, alt_a) != ACT_MINIMIZE_SAFETY {
         return 0
     }
     1

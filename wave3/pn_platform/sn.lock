@@ -12,13 +12,13 @@ imports = []
 [[module]]
 name = "keymap"
 path = "src/keymap.sn"
-sha256 = "511ed61d30887fac019568d53fc5397422dddc658cbd9e907804660f7d979d5d"
+sha256 = "41c05a786ec2a69eca045ec937c501adda26609cf2bcb2099788263a6fb9599b"
 imports = []
 
 [[module]]
 name = "pn_platform"
 path = "src/lib.sn"
-sha256 = "f157aad141ed2ae88ea083ce54056dd73e59f7a51dec159f07bc6c74dd3ae2c0"
+sha256 = "934fab1e16e3a6abbcd094b17ddc856b9fe7475a383252f9bb2e54f6b7cdb501"
 imports = ["clipboard", "keymap", "recovery", "shm"]
 
 [[module]]
