@@ -111,13 +111,17 @@ void srx_sbc_init(srx_sbc_ctx_t *ctx, srx_plane_caps_t caps) {
 }
 
 void srx_sbc_mark_dirty(srx_sbc_ctx_t *ctx, uint32_t cell_row, uint32_t cell_col, uint32_t cols) {
-    uint32_t x0 = cell_col * SRX_CELL_W;
-    uint32_t x1 = (cell_col + cols) * SRX_CELL_W;
-    if (cell_row >= SRX_MAX_ROWS || cols == 0u) {
+    uint64_t x0_64 = (uint64_t)cell_col * (uint64_t)SRX_CELL_W;
+    uint64_t x1_64 = ((uint64_t)cell_col + (uint64_t)cols) * (uint64_t)SRX_CELL_W;
+    uint32_t x0 = 0u;
+    uint32_t x1 = 0u;
+    if (cell_row >= SRX_MAX_ROWS || cols == 0u || x0_64 >= (uint64_t)ctx->width) {
         return;
     }
-    if (x1 > ctx->width) {
-        x1 = ctx->width;
+    x0 = (uint32_t)x0_64;
+    x1 = (x1_64 > (uint64_t)ctx->width) ? ctx->width : (uint32_t)x1_64;
+    if (x1 <= x0) {
+        return;
     }
     if (ctx->rows[cell_row].dirty == 0u) {
         ctx->rows[cell_row].dirty = 1u;
@@ -157,7 +161,8 @@ static void srx_blit_stub_glyph(
             if (ctx->format == SRX_FMT_C8) {
                 ctx->fb_c8[(py * ctx->width) + px] = idx;
             } else {
-                srx_lut_entry_t e = ctx->luts[ctx->active_theme][idx];
+                uint32_t theme = ctx->active_theme % SRX_LUT_THEMES;
+                srx_lut_entry_t e = ctx->luts[theme][idx];
                 ctx->fb_rgb565[(py * ctx->width) + px] = srx_pack_rgb565(e);
             }
         }
@@ -170,13 +175,14 @@ uint32_t srx_sbc_flush_dirty(srx_sbc_ctx_t *ctx, srx_rect_t *out_rects, uint32_t
     for (r = 0u; r < SRX_MAX_ROWS; ++r) {
         uint32_t y = r * SRX_CELL_H;
         uint32_t x = 0u;
-        if (ctx->rows[r].dirty == 0u || y >= ctx->height) {
+        if (ctx->rows[r].dirty == 0u || y >= ctx->height || ctx->rows[r].x1 <= ctx->rows[r].x0) {
+            ctx->rows[r].dirty = 0u;
             continue;
         }
         for (x = ctx->rows[r].x0; x < ctx->rows[r].x1; x += SRX_CELL_W) {
             srx_blit_stub_glyph(ctx, x, y, 220u, 8u);
         }
-        if (emitted < max_rects) {
+        if (out_rects != NULL && emitted < max_rects) {
             out_rects[emitted].x = ctx->rows[r].x0;
             out_rects[emitted].y = y;
             out_rects[emitted].w = ctx->rows[r].x1 - ctx->rows[r].x0;
@@ -240,6 +246,15 @@ int main(void) {
     count = srx_sbc_flush_dirty(&g_ctx, rects, 8u);
     if (count != 1u || g_ctx.fb_rgb565[(1u * SRX_PROBE_W) + 2u] == 0u) {
         fprintf(stderr, "sbc RGB565 blit failed\n");
+        return 1;
+    }
+    /* Overflow & OOB hardening: huge cell_col/cols must not wrap or emit inverted span; out-of-range theme clamps. */
+    srx_sbc_mark_dirty(&g_ctx, 0u, 0x20000000u, 4u);
+    srx_sbc_mark_dirty(&g_ctx, 0u, 1u, UINT32_MAX);
+    g_ctx.active_theme = 999u;
+    count = srx_sbc_flush_dirty(&g_ctx, rects, 8u);
+    if (count != 1u || rects[0].x != 8u || rects[0].w != SRX_PROBE_W - 8u) {
+        fprintf(stderr, "sbc overflow/OOB clamp failed\n");
         return 1;
     }
     printf("sbc probe ok: c8+rgb565 paths verified, idle_timers=0\n");
