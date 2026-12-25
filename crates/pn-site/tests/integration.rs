@@ -54,6 +54,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     };
     let manifest = build_site(&opts)?;
@@ -272,6 +273,7 @@ fn build_is_bit_for_bit_deterministic() -> Result<(), Box<dyn Error>> {
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
     build_site(&BuildOptions {
@@ -281,6 +283,7 @@ fn build_is_bit_for_bit_deterministic() -> Result<(), Box<dyn Error>> {
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -312,6 +315,7 @@ fn origin_override_removes_default_hostname() -> Result<(), Box<dyn Error>> {
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -364,6 +368,7 @@ fn arcade_airlock_pins_sri_and_blocks_tampering() -> Result<(), Box<dyn Error>> 
         base_path: "/".to_owned(),
         arcade_dir: Some(stage.clone()),
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
     assert_eq!(manifest.js_file_count, 1);
@@ -452,6 +457,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
         base_path: "/prangri".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
     assert_eq!(manifest.js_file_count, 0);
@@ -498,6 +504,7 @@ fn pages_deploy_dry_run_builds_valid_manifest_without_edge_configs() -> Result<(
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -550,6 +557,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
     assert!(
@@ -600,6 +608,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
         base_path: "/prangri".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
     assert!(!gh_out.join("assets/wallpapers").exists());
@@ -628,6 +637,7 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -675,6 +685,7 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
 
@@ -725,6 +736,7 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
     let index = fs::read_to_string(out.join("index.html"))?;
@@ -763,6 +775,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
     assert_eq!(def_m.js_file_count, 0);
@@ -794,6 +807,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: Some(stage.clone()),
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
     assert_eq!(m.js_file_count, 1);
@@ -843,6 +857,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: Some(big_stage.clone()),
+        fonts_dir: None,
         target: SiteTarget::Website,
     });
     assert!(big_res.is_err(), "oversized island wasm must fail build");
@@ -875,6 +890,7 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
         base_path: "/prangri/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
     assert_eq!(gh_m.js_file_count, 0);
@@ -939,6 +955,7 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: Some(stage.clone()),
+        fonts_dir: None,
         target: SiteTarget::Website,
     })?;
     let web_home = fs::read_to_string(web_out.join("index.html"))?;
@@ -975,5 +992,84 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
             "README.md contains banned token '{banned}'"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn webfonts_woff1_csp_and_mono_promotion_verify_cleanly() -> Result<(), String> {
+    let repo = repo_root();
+    let fonts_dir = temp_out("webfont-stage");
+    fs::create_dir_all(&fonts_dir).map_err(|e| e.to_string())?;
+    let mut head = vec![0u8; 54];
+    head[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+    let head_off = 12u32 + 16;
+    let mut ttf = Vec::new();
+    ttf.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    ttf.extend_from_slice(&1u16.to_be_bytes());
+    ttf.extend_from_slice(&16u16.to_be_bytes());
+    ttf.extend_from_slice(&0u16.to_be_bytes());
+    ttf.extend_from_slice(&0u16.to_be_bytes());
+    ttf.extend_from_slice(b"head");
+    ttf.extend_from_slice(&0x1111_2222u32.to_be_bytes());
+    ttf.extend_from_slice(&head_off.to_be_bytes());
+    ttf.extend_from_slice(&(head.len() as u32).to_be_bytes());
+    ttf.extend_from_slice(&head);
+    ttf.extend_from_slice(&[0u8; 2]);
+    let sha: String = pn_site::core::edge::sha256_bytes(&ttf)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    fs::write(fonts_dir.join("SharbhMonoNerdFont-Regular-latin.ttf"), &ttf)
+        .map_err(|e| e.to_string())?;
+    fs::write(
+        fonts_dir.join("web-manifest.toml"),
+        format!(
+            "subset_count = 1\nspdx = \"Apache-2.0\"\n\n[[subset]]\nfilename = \"SharbhMonoNerdFont-Regular-latin.ttf\"\nfamily = \"Sharbh Mono Nerd Font\"\nweight = 400\nstyle = \"normal\"\nunicode_range = \"U+0020-007E\"\nsha256 = \"{sha}\"\n"
+        ),
+    )
+    .map_err(|e| e.to_string())?;
+
+    for (target, origin, base_path) in [
+        (SiteTarget::Website, "https://prangri.dev", "/"),
+        (
+            SiteTarget::GhPages,
+            "https://sharbhdev.github.io",
+            "/prangri",
+        ),
+    ] {
+        let out = temp_out(&format!("webfonts-{}", target.as_str()));
+        build_site(&BuildOptions {
+            repo: repo.clone(),
+            out: out.clone(),
+            origin: origin.to_owned(),
+            base_path: base_path.to_owned(),
+            arcade_dir: None,
+            island_dir: None,
+            fonts_dir: Some(fonts_dir.clone()),
+            target,
+        })
+        .map_err(|e| e.to_string())?;
+
+        let css = fs::read_to_string(out.join("assets/site.css")).map_err(|e| e.to_string())?;
+        assert!(css.contains("@font-face"));
+        assert!(css.contains("--pn-font-mono: \"Sharbh Mono Nerd Font\""));
+        let woffs: Vec<_> = fs::read_dir(out.join("assets/fonts"))
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .collect();
+        assert_eq!(woffs.len(), 1);
+        let bytes = fs::read(woffs[0].path()).map_err(|e| e.to_string())?;
+        assert!(bytes.starts_with(b"wOFF"));
+        if target == SiteTarget::Website {
+            let hdrs = fs::read_to_string(out.join("_headers")).map_err(|e| e.to_string())?;
+            assert!(hdrs.contains("font-src 'self'"));
+            assert!(hdrs.contains("/assets/fonts/*"));
+        } else {
+            let html = fs::read_to_string(out.join("index.html")).map_err(|e| e.to_string())?;
+            assert!(html.contains("font-src 'self'"));
+        }
+        let _ = fs::remove_dir_all(&out);
+    }
+    let _ = fs::remove_dir_all(&fonts_dir);
     Ok(())
 }

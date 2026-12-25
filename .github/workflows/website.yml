@@ -27,6 +27,8 @@ on:
       - "crates/pn-island-sys/**"
       - ".github/workflows/website.yml"
   workflow_dispatch:
+  repository_dispatch:
+    types: [sharbh-fonts-updated]
 
 concurrency:
   group: website
@@ -78,6 +80,19 @@ jobs:
           cp crates/pn-island-sys/target/wasm32-unknown-unknown/release/pn_island_sys.wasm target/island/pn_island.wasm
           cargo run --release --manifest-path crates/pn-island/Cargo.toml --bin pn-island-boot -- --out target/island/boot.js
 
+      - name: Checkout Sharbh font generator (sparse)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: SharbhDev/sharbh
+          ref: main
+          path: .sharbh-fonts
+          sparse-checkout: |
+            crates/srx-font
+            crates/srx-icons
+
+      - name: Build Sharbh Nerd Font web subsets
+        run: cargo run --release --manifest-path .sharbh-fonts/crates/srx-font/Cargo.toml -- web-subset --out-dir target/web-fonts
+
       - name: Build Prangri website artifact (prangri.dev)
         env:
           PN_GIT_SHA: ${{ github.sha }}
@@ -88,12 +103,14 @@ jobs:
             --origin https://prangri.dev \
             --base-path / \
             --arcade-dir target/arcade \
-            --island-dir target/island
+            --island-dir target/island \
+            --fonts-dir target/web-fonts
           test -f dist/website/_headers
           test -f dist/website/_redirects
           test -f dist/website/build-manifest.json
           test -f dist/website/assets/arcade/pn_arcade.wasm
           test -f dist/website/assets/arcade/boot.js
+          ls dist/website/assets/fonts/*.woff >/dev/null
           ls dist/website/assets/islands/*-pn_island.wasm
           ls dist/website/assets/islands/*-pn_island.js
 
@@ -196,8 +213,19 @@ jobs:
           done
           headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
           echo "$headers" | grep -iq "content-security-policy:.*script-src 'none'"
+          echo "$headers" | grep -iq "font-src 'self'"
           echo "$headers" | grep -iq "frame-ancestors 'none'"
           echo "$headers" | grep -iq "x-frame-options: DENY"
+          for wf_path in dist/website/assets/fonts/*.woff; do
+            [ -f "$wf_path" ] || continue
+            wf="$(basename "$wf_path")"
+            wf_code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}/assets/fonts/${wf}")
+            echo "${base}/assets/fonts/${wf} -> HTTP ${wf_code}"
+            test "$wf_code" -eq 200
+            wf_hdrs=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/fonts/${wf}")
+            echo "$wf_hdrs" | grep -iq "content-type: font/woff"
+            echo "$wf_hdrs" | grep -iq "immutable"
+          done
           inv_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/investors/")
           echo "$inv_headers" | grep -iq "content-security-policy:.*script-src 'none'"
           echo "$inv_headers" | grep -iq "media-src https://sharbh.dev"

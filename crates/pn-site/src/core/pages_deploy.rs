@@ -389,6 +389,7 @@ pub fn content_type_for_path(rel_path: &str) -> &'static str {
         "webp" => "image/webp",
         "ico" => "image/x-icon",
         "txt" => "text/plain; charset=utf-8",
+        "woff" => "font/woff",
         "woff2" => "font/woff2",
         _ => "application/octet-stream",
     }

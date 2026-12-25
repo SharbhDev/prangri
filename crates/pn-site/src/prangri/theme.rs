@@ -14,11 +14,18 @@ pub fn write_theme_and_assets(
     out_dir: &Path,
     themes: &BTreeMap<String, ParsedTheme>,
     target: SiteTarget,
+    fonts_dir: Option<&Path>,
 ) -> Result<(), SiteError> {
     let assets_dir = out_dir.join("assets");
     fs::create_dir_all(&assets_dir)?;
 
-    let mut css = String::from(SITE_CSS);
+    let mut css = String::new();
+    if let Some(fdir) = fonts_dir {
+        let (_emitted, font_css) = crate::core::webfont::stage_webfonts(fdir, &assets_dir)?;
+        css.push_str(&font_css);
+        css.push('\n');
+    }
+    css.push_str(SITE_CSS);
     css.push('\n');
     css.push_str(NX_CSS);
     css.push('\n');

@@ -10,3 +10,4 @@ pub mod png;
 pub mod theme_toml;
 pub mod url;
 pub mod verify;
+pub mod webfont;

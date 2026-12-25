@@ -25,6 +25,8 @@ on:
       - "crates/pn-arcade-sys/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
+  repository_dispatch:
+    types: [sharbh-fonts-updated]
 
 concurrency:
   group: pages
@@ -52,6 +54,19 @@ jobs:
         with:
           workspaces: crates/pn-site
 
+      - name: Checkout Sharbh font generator (sparse)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: SharbhDev/sharbh
+          ref: main
+          path: .sharbh-fonts
+          sparse-checkout: |
+            crates/srx-font
+            crates/srx-icons
+
+      - name: Build Sharbh Nerd Font web subsets
+        run: cargo run --release --manifest-path .sharbh-fonts/crates/srx-font/Cargo.toml -- web-subset --out-dir target/web-fonts
+
       - name: Build GitHub Pages mirror (gh-pages)
         env:
           PN_GIT_SHA: ${{ github.sha }}
@@ -61,12 +76,14 @@ jobs:
             --repo . \
             --out dist/gh-pages \
             --origin https://sharbhdev.github.io \
-            --base-path /prangri
+            --base-path /prangri \
+            --fonts-dir target/web-fonts
 
       - name: Verify gh-pages target and archive limits
         run: |
           test -f dist/gh-pages/.nojekyll
           test -f dist/gh-pages/build-manifest.json
+          ls dist/gh-pages/assets/fonts/*.woff >/dev/null
           size_bytes=$(du -sb dist/gh-pages | awk '{print $1}')
           test "$size_bytes" -lt 26214400
 

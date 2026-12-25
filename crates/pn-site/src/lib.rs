@@ -112,7 +112,13 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     }
     fs::create_dir_all(&opts.out)?;
 
-    write_theme_and_assets(&opts.repo, &opts.out, &data.themes, opts.target)?;
+    write_theme_and_assets(
+        &opts.repo,
+        &opts.out,
+        &data.themes,
+        opts.target,
+        opts.fonts_dir.as_deref(),
+    )?;
     let proofs = generate_proofs(&opts.out)?;
     crate::core::og::write_route_og_cards(&opts.out)?;
     let arcade = match opts.arcade_dir.as_deref() {
@@ -260,6 +266,7 @@ pub fn check_site(opts: &CheckOptions) -> Result<BuildManifest, SiteError> {
         base_path: opts.base_path.clone(),
         arcade_dir: opts.arcade_dir.clone(),
         island_dir: opts.island_dir.clone(),
+        fonts_dir: opts.fonts_dir.clone(),
         target: opts.target,
     };
     let manifest = build_site(&build_opts)?;

@@ -293,6 +293,7 @@ pub fn verify_site_full(
                 "assets/site.css gzip size {gz_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
             )));
         }
+        verify_webfonts_and_css_urls(out_dir, &css)?;
     }
 
     let mut broken = 0usize;
@@ -463,6 +464,7 @@ fn verify_cloudflare_headers(
         .ok_or_else(|| SiteError::SecurityViolation("_headers missing '/*' section.".to_owned()))?;
     for required in [
         "script-src 'none'",
+        "font-src 'self'",
         "frame-ancestors 'none'",
         "form-action 'none'",
         "X-Frame-Options: DENY",
@@ -551,6 +553,18 @@ fn verify_cloudflare_headers(
             "Non-island _headers must not contain '{ISLAND_HEADER_PAT}'."
         )));
     }
+    let (_, fonts_lines) = sections
+        .iter()
+        .find(|(p, _)| p == "/assets/fonts/*")
+        .ok_or_else(|| {
+            SiteError::SecurityViolation("_headers missing '/assets/fonts/*' section.".to_owned())
+        })?;
+    let fonts_joined = fonts_lines.join("\n");
+    if !fonts_joined.contains("! Cache-Control") || !fonts_joined.contains("immutable") {
+        return Err(SiteError::SecurityViolation(
+            "_headers '/assets/fonts/*' must detach Cache-Control and set immutable.".to_owned(),
+        ));
+    }
     let (_, islands_lines) = sections
         .iter()
         .find(|(p, _)| p == "/assets/islands/*")
@@ -562,6 +576,62 @@ fn verify_cloudflare_headers(
         return Err(SiteError::SecurityViolation(
             "_headers '/assets/islands/*' must detach Cache-Control and set immutable.".to_owned(),
         ));
+    }
+    Ok(())
+}
+
+fn verify_webfonts_and_css_urls(out_dir: &Path, css: &str) -> Result<(), SiteError> {
+    let fonts_dir = out_dir.join("assets/fonts");
+    let mut rest = css;
+    while let Some(idx) = rest.find("url(") {
+        let after = &rest[idx + 4..];
+        let Some(end) = after.find(')') else {
+            break;
+        };
+        let raw = after[..end].trim().trim_matches('\'').trim_matches('"');
+        if let Some(rel) = raw.strip_prefix("./fonts/") {
+            if rel.is_empty() || rel.contains("..") || rel.contains('/') || rel.contains('\\') {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Unsafe CSS webfont URL '{raw}'."
+                )));
+            }
+            let target = fonts_dir.join(rel);
+            if !target.is_file() {
+                return Err(SiteError::BrokenLink(format!(
+                    "CSS references missing webfont '{raw}'."
+                )));
+            }
+            let bytes = fs::read(&target)?;
+            if !bytes.starts_with(b"wOFF") {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Webfont '{raw}' does not have WOFF 1.0 magic header."
+                )));
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    if fonts_dir.is_dir() {
+        let mut total = 0u64;
+        for entry in fs::read_dir(&fonts_dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("woff") {
+                let bytes = fs::read(&path)?;
+                if !bytes.starts_with(b"wOFF") {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "Webfont '{}' does not have WOFF 1.0 magic header.",
+                        path.display()
+                    )));
+                }
+                total = total.saturating_add(bytes.len() as u64);
+            }
+        }
+        if total > crate::core::webfont::MAX_WEBFONT_TOTAL_BYTES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "assets/fonts/ total {total} B exceeds {} B cap.",
+                crate::core::webfont::MAX_WEBFONT_TOTAL_BYTES
+            )));
+        }
     }
     Ok(())
 }

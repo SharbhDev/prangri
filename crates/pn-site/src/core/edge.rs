@@ -26,6 +26,10 @@ pub const CLOUDFLARE_HEADERS: &str = "\
 /assets/*
   Cache-Control: public, max-age=300, must-revalidate
 
+/assets/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
 /assets/islands/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
