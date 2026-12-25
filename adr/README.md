@@ -18,3 +18,4 @@ This directory stores sequential Architecture Decision Records named `NNNN-<slug
 | [ADR-0007](./0007-airgap-proximity.md) | Zero-RF Air-Gap UI and Zero-BLE Toolkit Boundary | **Accepted** | Zero-BLE/`depot` wall, `StranglerSeam` `G16` offline views, `G4` SBC parity |
 | [ADR-0008](./0008-abi-parity-and-snapshot-replay.md) | `SBC_SLAB` Wave 3 Parity Scope, Guarded Overlay ABI, and Offline Snapshot Replay | **Accepted** | `SRX_CORE_BACKEND`, `SBC_SLAB`, guarded `overlay_dismiss`, `PN-F-033` `dump-state`/`replay` |
 | [ADR-0009](./0009-morph.md) | Adaptive Fidelity and Morph Policy Integration | **Accepted** | `pn-core::morph` 18-vector parity, `InteractiveNative` VRR pacer, `pn-seam`/`pn-shell`, `pn-ffi` ABI pods |
+| [ADR-0010](./0010-testing.md) | Trika TDD Adoption, OverlayDispatcher Hit-Tests, and Shulni Lock | **Proposed** | `pn-shell` hit-tests, `SoftwareCompositor`/`pn-diff`, `.srx/shulni.lock` |

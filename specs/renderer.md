@@ -144,3 +144,13 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 * `DisplayOp::GlyphSlab` offsets migrate from character counts to validated UTF-8 byte offsets (`is_char_boundary`) across `pn-render`, `pn-widgets`, and `pn-shell`.
 * `SoftwareCompositor` exposes read-only getters for `glyph_text`, `shaped_runs`, and `atlases` for offline inspection.
 * `srx-gui dump-state` and `srx-gui replay --events` (`PN-F-033`) emit bounded RFC 8259 JSON (`schema_version: 1`, `max_bytes = 65_536`, `max_ops = 1_024`, `max_events = 1_024`, `max_file_bytes = 262_144`) reusing `gates.rs::write_json_escaped`, `scrub_k_inv_12`, and `pn-platform::state::JsonParser`. Runtime renderer crates remain parser-free.
+
+## 21. `OverlayDispatcher` Hit-Test and Occlusion Contract (`ADR-0010`)
+
+Per proposed [ADR-0010](../adr/0010-testing.md) and [Sharbh ADR-0028](https://github.com/SharbhDev/sharbh/blob/main/adr/0028-testing.md), `crates/pn-shell/tests/hittest_and_overlay.rs` validates Band 2 pointer and focus routing:
+
+* **Modal scrim absorption:** Clicks on active modal cards must stop propagation before reaching scrim dismissal handlers.
+* **Band 2 occlusion order:** Topmost overlay entries own pointer hit-testing and focus dispatch; lower layers receive zero unintended events.
+* **Deterministic compositor diffs:** Render hit-test frames through `pn-render::SoftwareCompositor` and compare bounded state and pixel deltas via `pn-diff`.
+* **Shulni lock file:** `.srx/shulni.lock` holds one line formatted as `sha=<40-hex-commit>` with a trailing newline and zero comments.
+* **Preserved gates:** Keep `.srx/gates.yaml` (`20` core and `8` adoption gates) unchanged.
