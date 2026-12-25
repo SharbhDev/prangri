@@ -77,6 +77,8 @@ unoccludable = true
 
 [typography]
 default_profile = "system-native"
+web_mono_family = "Sharbh Mono Nerd Font"
+font_specimen_url = "https://sharbh.dev/fonts/"
 sbc_bitmap_font = "pn-sbc-8x16-ascii-box"
 sbc_glyph_count = 95
 bundled_ofl_bytes = 0

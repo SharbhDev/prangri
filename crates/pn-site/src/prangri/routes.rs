@@ -3155,6 +3155,16 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <p class=\"muted\">Looking for the full 11-family Trika theme studio? Visit <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a>.</p>\n\
 <h2>Chrome Token Swatches &amp; Computed Contrast</h2>\n\
 <div class=\"grid grid-3\">\n{swatches}</div>\n\
+<h2>Typography &amp; Sharbh Mono Nerd Font</h2>\n\
+<p class=\"muted\"><code>prangri.dev</code> serves self-hosted, subsetted <code>Apache-2.0</code> WOFF 1.0 webfonts built automatically from <code>SharbhDev/sharbh</code> (<code>0 B</code> font binaries in Git, <code>font-src 'self'</code>). Code blocks and proof tables promote <code>&quot;Sharbh Mono Nerd Font&quot;</code> and <code>&quot;Sharbh Symbols Nerd Font&quot;</code> via <code>--pn-font-mono</code>, while <code>pn-sbc</code> retains its clean-room <code>Apache-2.0</code> <code>8x16</code> monochrome bitmap ROM.</p>\n\
+<p><a class=\"btn btn-primary\" href=\"https://sharbh.dev/fonts/\" rel=\"noopener noreferrer\">Open Sharbh Live Font Specimen {arrow_r}</a></p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Target / Token</th><th>Family Stack</th><th>License</th><th>Role</th></tr></thead><tbody>\n\
+<tr><td><code>--pn-font-mono</code></td><td><code>&quot;Sharbh Mono Nerd Font&quot;, &quot;Sharbh Symbols Nerd Font&quot;, ui-monospace</code></td><td><code>Apache-2.0</code></td><td>Code blocks, proof logs, ABI signatures, and PUA icons</td></tr>\n\
+<tr><td><code>--pn-font-sans</code></td><td><code>system-ui</code> / optional <code>Sharbh Nerd Font</code> sidecar</td><td><code>Host OS</code> / <code>Apache-2.0</code></td><td>Documentation prose and desktop/web UI</td></tr>\n\
+<tr><td><code>pn-sbc</code> ROM</td><td><code>pn-sbc-8x16-ascii-box</code> (<code>95</code> ASCII + box-drawing glyphs)</td><td><code>Apache-2.0</code></td><td><code>512 MiB</code> SBC <code>RGB565</code> / <code>C8</code> framebuffer fallback</td></tr>\n\
+</tbody></table></div>\n\
+<div class=\"card prose\"><pre><code>// StranglerSeam + Safety Capsule contract\nif risk &gt;= Risk::High &amp;&amp; !capsule.is_sealed() {{\n    return GateDecision::Deny;\n}}</code></pre>\n\
+<p class=\"muted\">Install the full 14-variant desktop suite locally by running <code>cargo xtask font install</code> inside <code>SharbhDev/sharbh</code>.</p></div>\n\
 <h2>Brand Asset Gallery</h2>\n\
 <section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Brand Asset Gallery\">\n\
 <input class=\"carousel-radio\" type=\"checkbox\" id=\"art-manual\">\n\
@@ -3226,6 +3236,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 </div>\n",
         html_escape(&resolver.href("/")),
         icon("sparkles"),
+        arrow_r = icon("arrow-right"),
         print_dark_url = html_escape(&resolver.asset("print/mark-dark.svg")),
         print_light_url = html_escape(&resolver.asset("print/mark-light.svg")),
         print_sticker_url = html_escape(&resolver.asset("print/sticker-diecut.svg")),

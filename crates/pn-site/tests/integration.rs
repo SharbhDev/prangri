@@ -234,6 +234,18 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
     assert!(brand_html.contains("Sharbh Trika"));
     assert!(!brand_html.contains("Sharbh Trinity"));
+    for needle in [
+        "Typography &amp; Sharbh Mono Nerd Font",
+        "Sharbh Mono Nerd Font",
+        "Sharbh Symbols Nerd Font",
+        "--pn-font-mono",
+        "https://sharbh.dev/fonts/",
+    ] {
+        assert!(
+            brand_html.contains(needle),
+            "brand/index.html missing typography reference '{needle}'"
+        );
+    }
     let glossary_html = fs::read_to_string(out.join("glossary/index.html"))?;
     assert!(glossary_html.contains("Sharbh Trika"));
     assert!(!glossary_html.contains("Sharbh Trinity"));

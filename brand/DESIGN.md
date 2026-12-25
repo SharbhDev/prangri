@@ -55,7 +55,8 @@ Low-memory displays cannot assume 32-bit `RGBA8` framebuffers. Prangri verifies 
 
 ## 4. Typography, Spacing, and Motion
 
-* **Native OS font default:** Ship `0 B` of bundled `OFL-1.1` font binaries. Desktop, Web, Mobile, and Tablet default to `system-ui` and `ui-monospace` with tabular numerals.
+* **Self-hosted monospace webfont:** `prangri.dev` sets `--pn-font-mono` to `Sharbh Mono Nerd Font` and `Sharbh Symbols Nerd Font` (`Apache-2.0`). CI builds self-hosted WOFF 1.0 subsets from `SharbhDev/sharbh` with `0 B` of font binaries in Git. The live specimen is at `https://sharbh.dev/fonts/`.
+* **Native OS UI default:** Ship `0 B` of bundled `OFL-1.1` font binaries. Desktop, Web, Mobile, and Tablet UI prose defaults to `system-ui` with tabular numerals. Optional desktop sidecars use `Sharbh Nerd Font` (`Apache-2.0`).
 * **SBC bitmap ROM:** `pn-sbc/src/font.rs` supplies a clean-room `Apache-2.0` `8x16` monochrome font ROM (`95` printable ASCII glyphs plus edge-connecting box-drawing glyphs).
 * **Spacing grid:** Align padding, icon boxes, and pane gutters to a `4 px` base unit.
 * **Touch and TV targets:** Enforce `>= 44 pt` on compact/mobile/tablet layouts, `>= 28 pt` on expanded desktop, and `>= 64 pt` on `10-foot` TV kiosks.
