@@ -9,8 +9,9 @@
 
 use pn_diff::decode_ppm;
 use pn_ffi::os_leaf::{
-    OsLeafError, WaylandTextInputV3, WindowsTsfComposition, decode_wayland_ti3_frame,
-    nstext_first_rect, utf16_to_utf8_offset,
+    MAX_UNIX_SUN_PATH_BYTES, OsLeafError, WaylandTextInputV3, WaylandTi3WireRequest,
+    WindowsTsfComposition, decode_wayland_ti3_frame, encode_wayland_ti3_request, nstext_first_rect,
+    resolve_wayland_socket_path, utf16_to_utf8_offset,
 };
 use pn_layout::{
     ByteOffset, Utf16UnitOffset, byte_to_utf16_offset, classify_line, utf16_to_byte_offset,
@@ -167,6 +168,34 @@ fn fuzz_smoke_wayland_ti3_and_windows_tsf() {
         let text = rng.next_adversarial_text(16);
         let _ = utf16_to_utf8_offset(&text, caret);
         let _ = nstext_first_rect(&text, caret, rng.next_usize(4), 8, 16);
+
+        let cur = (rng.next_usize(text.len() + 2)) as i32;
+        if let Ok(req_frame) = encode_wayland_ti3_request(
+            1 + (i as u32),
+            &WaylandTi3WireRequest::SetSurroundingText {
+                text: text.clone(),
+                cursor: cur,
+                anchor: 0,
+            },
+        ) {
+            assert!(req_frame.len() >= 8 && req_frame.len().is_multiple_of(4));
+        }
+        if let Ok(rect_frame) = encode_wayland_ti3_request(
+            1 + (i as u32),
+            &WaylandTi3WireRequest::SetCursorRectangle {
+                x: cur,
+                y: i as i32,
+                width: (i as i32) - 4,
+                height: 16,
+            },
+        ) {
+            assert_eq!(rect_frame.len(), 24);
+        }
+        if let Ok(sock) = resolve_wayland_socket_path(Some("/run/user/1000"), Some(&text)) {
+            assert!(sock.len() <= MAX_UNIX_SUN_PATH_BYTES);
+            assert!(!sock.contains('\0'));
+            assert!(!sock.split('/').any(|seg| seg == ".."));
+        }
     }
 }
 

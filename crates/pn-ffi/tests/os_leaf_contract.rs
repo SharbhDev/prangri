@@ -5,9 +5,11 @@
 #![deny(clippy::expect_used)]
 
 use pn_ffi::os_leaf::{
-    Dpi1xGridHint, EditableA11yThrottle, MAX_WIRE_STRING_BYTES, MIN_1X_STEM_PEAK,
-    MIN_STREAM_INTERVAL_MS, OsCaretRect, OsLeafError, WaylandTextInputV3, WaylandTi3WireEvent,
-    WindowsTsfComposition, decode_wayland_ti3_frame, nstext_first_rect, utf16_to_utf8_offset,
+    Dpi1xGridHint, EditableA11yThrottle, MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_STRING_BYTES,
+    MIN_1X_STEM_PEAK, MIN_STREAM_INTERVAL_MS, OsCaretRect, OsImeLeaf, OsLeafError,
+    WaylandTextInputV3, WaylandTi3WireEvent, WaylandTi3WireRequest, WindowsTsfComposition,
+    WindowsTsfEvent, decode_wayland_ti3_frame, encode_wayland_ti3_request, nstext_first_rect,
+    resolve_wayland_socket_path, utf16_to_utf8_offset,
 };
 
 #[test]
@@ -238,4 +240,214 @@ fn windows_tsf_utf16_composition_and_vim_normal() -> Result<(), Box<dyn std::err
     assert_eq!(tsf.buffer_rev(), 1);
     assert!(!tsf.is_composing());
     Ok(())
+}
+
+fn read_header(frame: &[u8]) -> Result<(u32, u16, usize), Box<dyn std::error::Error>> {
+    let oid = u32::from_le_bytes(frame[0..4].try_into()?);
+    let word1 = u32::from_le_bytes(frame[4..8].try_into()?);
+    let opcode = (word1 & 0xFFFF) as u16;
+    let total_len = (word1 >> 16) as usize;
+    assert_eq!(total_len, frame.len());
+    assert!(total_len.is_multiple_of(4));
+    Ok((oid, opcode, total_len))
+}
+
+#[test]
+fn wayland_ti3_request_encoder_roundtrips_and_fails_closed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cases = [
+        (0u16, 8usize, WaylandTi3WireRequest::Destroy),
+        (1, 8, WaylandTi3WireRequest::Enable),
+        (2, 8, WaylandTi3WireRequest::Disable),
+        (
+            3,
+            32, // 8 hdr + 4 len + 12 padded ("日本語\0" = 10 -> 12) + 4 cursor + 4 anchor
+            WaylandTi3WireRequest::SetSurroundingText {
+                text: "日本語".to_owned(),
+                cursor: 3,
+                anchor: 0,
+            },
+        ),
+        (
+            4,
+            12,
+            WaylandTi3WireRequest::SetTextChangeCause { cause: 1 },
+        ),
+        (
+            5,
+            16,
+            WaylandTi3WireRequest::SetContentType {
+                hint: 0x1,
+                purpose: 0x2,
+            },
+        ),
+        (
+            6,
+            24,
+            WaylandTi3WireRequest::SetCursorRectangle {
+                x: 16,
+                y: 32,
+                width: 8,
+                height: 16,
+            },
+        ),
+        (7, 8, WaylandTi3WireRequest::Commit),
+    ];
+
+    for (want_op, want_len, req) in cases {
+        let frame = encode_wayland_ti3_request(42, &req)?;
+        let (oid, opcode, total_len) = read_header(&frame)?;
+        assert_eq!(oid, 42);
+        assert_eq!(opcode, want_op);
+        assert_eq!(total_len, want_len);
+    }
+
+    // Fail-closed rejections.
+    assert_eq!(
+        encode_wayland_ti3_request(0, &WaylandTi3WireRequest::Commit),
+        Err(OsLeafError::InvalidObjectId)
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetSurroundingText {
+                text: "ab\0cd".to_owned(),
+                cursor: 0,
+                anchor: 0,
+            },
+        ),
+        Err(OsLeafError::EmbeddedNul)
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetSurroundingText {
+                text: "a".repeat(MAX_WIRE_STRING_BYTES),
+                cursor: 0,
+                anchor: 0,
+            },
+        ),
+        Err(OsLeafError::StringTooLong(MAX_WIRE_STRING_BYTES + 1))
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetSurroundingText {
+                text: "日".to_owned(),
+                cursor: 1, // mid UTF-8 char
+                anchor: 0,
+            },
+        ),
+        Err(OsLeafError::OutOfBounds { offset: 1, len: 3 })
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(1, &WaylandTi3WireRequest::SetTextChangeCause { cause: 2 }),
+        Err(OsLeafError::InvalidEnumValue(2))
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetCursorRectangle {
+                x: 0,
+                y: 0,
+                width: -1,
+                height: 16,
+            },
+        ),
+        Err(OsLeafError::InvalidGeometry)
+    );
+    Ok(())
+}
+
+#[test]
+fn wayland_socket_path_validator_accepts_clean_and_rejects_traversal() {
+    assert_eq!(
+        resolve_wayland_socket_path(Some("/run/user/1000"), None),
+        Ok("/run/user/1000/wayland-0".to_owned())
+    );
+    assert_eq!(
+        resolve_wayland_socket_path(Some("/run/user/1000/"), Some("wayland-1")),
+        Ok("/run/user/1000/wayland-1".to_owned())
+    );
+    assert_eq!(
+        resolve_wayland_socket_path(None, Some("/tmp/wl-test")),
+        Ok("/tmp/wl-test".to_owned())
+    );
+
+    let too_long = format!("/{}", "a".repeat(MAX_UNIX_SUN_PATH_BYTES));
+    let rejected = [
+        (None, None),
+        (Some("relative/dir"), None),
+        (Some("/run/user/1000"), Some("../escape")),
+        (Some("/run/user/1000"), Some("sub/wayland-0")),
+        (Some("/run/user/1000"), Some(".")),
+        (Some("/run/user/../1000"), Some("wayland-0")),
+        (Some("/run/user/1000"), Some("wayland\x00bad")),
+        (Some("/run/user/1000"), Some("wayland bad")),
+        (Some("/run/user/1000"), Some(too_long.as_str())),
+    ];
+    for (dir, disp) in rejected {
+        assert_eq!(
+            resolve_wayland_socket_path(dir, disp),
+            Err(OsLeafError::InvalidSocketPath),
+            "expected rejection for dir={dir:?} disp={disp:?}"
+        );
+    }
+}
+
+fn assert_vim_normal_invariant<L: OsImeLeaf>(leaf: &mut L) {
+    assert!(leaf.is_ime_enabled());
+    leaf.set_ime_enabled(false);
+    assert!(!leaf.is_ime_enabled());
+    assert_eq!(leaf.preedit(), "");
+    assert_eq!(leaf.buffer_rev(), 0);
+    leaf.set_ime_enabled(true);
+    assert!(leaf.is_ime_enabled());
+}
+
+#[test]
+fn os_ime_leaf_trait_parity_and_windows_tsf_events() -> Result<(), Box<dyn std::error::Error>> {
+    let mut wl = WaylandTextInputV3::new(true, 1);
+    assert_vim_normal_invariant(&mut wl);
+    wl.set_commit("A🚀");
+    assert!(wl.done(2));
+    assert_eq!(wl.caret_rect(8, 16).x, 24);
+
+    let mut tsf = WindowsTsfComposition::new(true);
+    assert_vim_normal_invariant(&mut tsf);
+    assert!(!tsf.apply_event(&WindowsTsfEvent::StartComposition)?);
+    let units: Vec<u16> = "A🚀".encode_utf16().collect();
+    assert!(!tsf.apply_event(&WindowsTsfEvent::UpdateCompositionUtf16 {
+        units: units.clone(),
+        caret_utf16: 3,
+    })?);
+    assert!(tsf.apply_event(&WindowsTsfEvent::CommitComposition)?);
+    assert_eq!(tsf.caret_rect(8, 16).x, 24);
+    assert!(!tsf.apply_event(&WindowsTsfEvent::CancelComposition)?);
+    assert!(!tsf.apply_event(&WindowsTsfEvent::SetImeEnabled(false))?);
+    assert!(!tsf.is_ime_enabled());
+    assert_eq!(wl.buffer_rev(), tsf.buffer_rev());
+    Ok(())
+}
+
+#[test]
+fn editable_a11y_snapshot_guards_surrogates_and_throttles_streams() {
+    let mut throttle = EditableA11yThrottle::new(7, "editor");
+    // Mid-surrogate caret inside "🚀" (UTF-16 index 2) fails closed without bumping commits.
+    assert_eq!(throttle.build_snapshot(0, true, "A🚀日", 2, true), None);
+    assert_eq!(throttle.commits(), 0);
+
+    let s1 = throttle.build_snapshot(0, true, "A🚀日", 3, true);
+    assert!(s1.is_some());
+    assert_eq!(
+        s1.as_ref().map(|s| (s.caret_utf8_byte, s.commit_seq)),
+        Some((5, 1))
+    );
+
+    let s2 = throttle.build_snapshot(10, false, "A🚀日", 4, false);
+    assert_eq!(s2.as_ref().map(|s| s.commit_seq), Some(2));
+    // Within 67 ms window must be throttled.
+    assert_eq!(throttle.build_snapshot(25, false, "A🚀日", 4, false), None);
+    let s3 = throttle.build_snapshot(10 + MIN_STREAM_INTERVAL_MS, false, "A🚀日", 4, false);
+    assert_eq!(s3.as_ref().map(|s| s.commit_seq), Some(3));
 }
