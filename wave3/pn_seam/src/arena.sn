@@ -30,7 +30,11 @@ pub fn frame_slab_new(arena_id: U32) -> FrameSlab4096 ! {} {
 
 @no_trap
 pub fn frame_slab_remaining(a: &FrameSlab4096) -> U32 ! {} {
-    FRAME_SLAB_CAP - a.cursor
+    if a.cursor >= FRAME_SLAB_CAP {
+        0
+    } else {
+        FRAME_SLAB_CAP - a.cursor
+    }
 }
 
 @no_trap
@@ -42,7 +46,7 @@ fn validate_slice(a: &FrameSlab4096, s: FrameSlice) -> Result<U32, ArenaErr> {
         return Err(ArenaErr::SizeOverflow)
     }
     let end = s.offset + s.len
-    if end > a.cursor {
+    if end > a.cursor || end > FRAME_SLAB_CAP {
         return Err(ArenaErr::OutOfBounds)
     }
     Ok(end)
