@@ -25,24 +25,26 @@ pub const LAYER_PALETTE: U8 = 3
 
 pub const LAYER_SAFETY_MODAL: U8 = 4
 
+@no_trap
 pub fn overlay_stack_new() -> OverlayStack32 ! {} {
     OverlayStack32 { ids: [0; 32], orders: [0; 32], layers: [0; 32], traps_focus: [0; 32], len: 0, next_order: 0 }
 }
 
+@no_trap
 pub fn overlay_push(s: &mut OverlayStack32, id: U64, layer: U8, traps_focus: Bool) -> Result<U32, OverlayErr> ! {} {
     if s.len >= MAX_OVERLAYS_32 {
         return Err(OverlayErr::StackFull)
     }
     for i in 0..s.len {
-        if s.ids[i] == id {
+        if s.ids[i & 31] == id {
             return Err(OverlayErr::DuplicateId)
         }
     }
     let idx = s.len
-    s.ids[idx] = id
-    s.orders[idx] = s.next_order
-    s.layers[idx] = layer
-    s.traps_focus[idx] = if traps_focus {
+    s.ids[idx & 31] = id
+    s.orders[idx & 31] = s.next_order
+    s.layers[idx & 31] = layer
+    s.traps_focus[idx & 31] = if traps_focus {
         1
     } else {
         0
@@ -52,55 +54,73 @@ pub fn overlay_push(s: &mut OverlayStack32, id: U64, layer: U8, traps_focus: Boo
     Ok(s.len)
 }
 
+@no_trap
 pub fn overlay_dismiss(s: &mut OverlayStack32, id: U64) -> Result<U32, OverlayErr> ! {} {
+    let n: U32 = if s.len > MAX_OVERLAYS_32 {
+        MAX_OVERLAYS_32
+    } else {
+        s.len
+    }
     let found = false
     let pos: U32 = 0
-    for i in 0..s.len {
-        if !found && s.ids[i] == id {
+    for i in 0..n {
+        if !found && s.ids[i & 31] == id {
             found = true
             pos = i
         }
     }
-    if !found {
+    if !found || n == 0 || pos >= n {
         return Err(OverlayErr::NotFound)
     }
-    let last: U32 = s.len - 1
+    let last: U32 = n - 1
     for i in pos..last {
         let next: U32 = i + 1
-        s.ids[i] = s.ids[next]
-        s.orders[i] = s.orders[next]
-        s.layers[i] = s.layers[next]
-        s.traps_focus[i] = s.traps_focus[next]
+        s.ids[i & 31] = s.ids[next & 31]
+        s.orders[i & 31] = s.orders[next & 31]
+        s.layers[i & 31] = s.layers[next & 31]
+        s.traps_focus[i & 31] = s.traps_focus[next & 31]
     }
-    s.ids[last] = 0
-    s.orders[last] = 0
-    s.layers[last] = 0
-    s.traps_focus[last] = 0
+    s.ids[last & 31] = 0
+    s.orders[last & 31] = 0
+    s.layers[last & 31] = 0
+    s.traps_focus[last & 31] = 0
     s.len = last
     Ok(s.len)
 }
 
+@no_trap
 pub fn overlay_is_webview_occluded(s: &OverlayStack32) -> Bool ! {} {
-    for i in 0..s.len {
-        if s.layers[i] > LAYER_WEBVIEW {
+    let n: U32 = if s.len > MAX_OVERLAYS_32 {
+        MAX_OVERLAYS_32
+    } else {
+        s.len
+    }
+    for i in 0..n {
+        if s.layers[i & 31] > LAYER_WEBVIEW {
             return true
         }
     }
     false
 }
 
+@no_trap
 pub fn overlay_active_focus_owner(s: &OverlayStack32) -> Result<U64, OverlayErr> ! {} {
+    let n: U32 = if s.len > MAX_OVERLAYS_32 {
+        MAX_OVERLAYS_32
+    } else {
+        s.len
+    }
     let found = false
     let best_id: U64 = 0
     let best_layer: U8 = 0
     let best_order: U64 = 0
-    for i in 0..s.len {
-        if s.traps_focus[i] == 1 {
-            let l = s.layers[i]
-            let o = s.orders[i]
+    for i in 0..n {
+        if s.traps_focus[i & 31] == 1 {
+            let l = s.layers[i & 31]
+            let o = s.orders[i & 31]
             if !found || l > best_layer || l == best_layer && o > best_order {
                 found = true
-                best_id = s.ids[i]
+                best_id = s.ids[i & 31]
                 best_layer = l
                 best_order = o
             }

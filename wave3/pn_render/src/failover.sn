@@ -26,10 +26,12 @@ pub const MAX_REINIT_MS: U64 = 500
 
 pub const MAX_FAILOVER_MS: U64 = 1500
 
+@no_trap
 pub fn failover_new() -> WebGpuFailoverState ! {} {
     WebGpuFailoverState { backend: BACKEND_WEBGPU, losses: 0, atlas_rebuilds: 0, fallback_reason: REASON_NONE, has_failover_ms: false, last_failover_ms: 0, session_intact: true }
 }
 
+@no_trap
 fn latch_fallback(st: &mut WebGpuFailoverState, reason: U8, failover_ms: U64) -> U8 {
     st.backend = BACKEND_CANVAS2D
     st.fallback_reason = reason
@@ -39,14 +41,17 @@ fn latch_fallback(st: &mut WebGpuFailoverState, reason: U8, failover_ms: U64) ->
     st.backend
 }
 
+@no_trap
 pub fn failover_on_no_navigator_gpu(st: &mut WebGpuFailoverState) -> U8 ! {} {
     latch_fallback(st, REASON_NO_NAVIGATOR_GPU, 0)
 }
 
+@no_trap
 pub fn failover_force_canvas2d(st: &mut WebGpuFailoverState) -> U8 ! {} {
     latch_fallback(st, REASON_USER_FORCED, 0)
 }
 
+@no_trap
 pub fn failover_on_device_lost(st: &mut WebGpuFailoverState, reinit_or_failover_ms: U64) -> U8 ! {} {
     if st.losses < 4294967295 {
         st.losses = st.losses + 1

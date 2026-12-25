@@ -12,6 +12,7 @@ pub struct TileCache32 {
 
 pub const MAX_TILE_CACHE_SLOTS: U32 = 32
 
+@no_trap
 pub fn tile_cache_new(max_tiles: U32, max_bytes: U32) -> TileCache32 ! {} {
     let cap: U32 = if max_tiles > MAX_TILE_CACHE_SLOTS {
         MAX_TILE_CACHE_SLOTS
@@ -21,8 +22,12 @@ pub fn tile_cache_new(max_tiles: U32, max_bytes: U32) -> TileCache32 ! {} {
     TileCache32 { max_tiles: cap, max_bytes: max_bytes, count: 0, used_bytes: 0, hits: 0, misses: 0, evictions: 0, hashes: [0; 32], sizes: [0; 32] }
 }
 
+@no_trap
 fn cache_remove_at(c: &mut TileCache32, idx: U32) -> Unit {
-    let old_sz = c.sizes[idx]
+    if c.count == 0 || c.count > MAX_TILE_CACHE_SLOTS || idx >= c.count {
+        return
+    }
+    let old_sz = c.sizes[idx & 31]
     if c.used_bytes >= old_sz {
         c.used_bytes = c.used_bytes - old_sz
     } else {
@@ -31,22 +36,26 @@ fn cache_remove_at(c: &mut TileCache32, idx: U32) -> Unit {
     let last: U32 = c.count - 1
     let i: U32 = idx
     while i < last {
-        c.hashes[i] = c.hashes[i + 1]
-        c.sizes[i] = c.sizes[i + 1]
+        c.hashes[i & 31] = c.hashes[i + 1 & 31]
+        c.sizes[i & 31] = c.sizes[i + 1 & 31]
         i = i + 1
     }
-    c.hashes[last] = 0
-    c.sizes[last] = 0
+    c.hashes[last & 31] = 0
+    c.sizes[last & 31] = 0
     c.count = last
 }
 
+@no_trap
 pub fn tile_cache_insert(c: &mut TileCache32, tile_hash: U64, byte_size: U32) -> Bool ! {} {
     if c.max_tiles == 0 || byte_size == 0 || byte_size > c.max_bytes {
         return false
     }
+    if c.count > MAX_TILE_CACHE_SLOTS {
+        c.count = MAX_TILE_CACHE_SLOTS
+    }
     let i: U32 = 0
-    while i < c.count {
-        if c.hashes[i] == tile_hash {
+    while i < c.count && i < MAX_TILE_CACHE_SLOTS {
+        if c.hashes[i & 31] == tile_hash {
             cache_remove_at(c, i)
             i = c.count
         } else {
@@ -65,28 +74,37 @@ pub fn tile_cache_insert(c: &mut TileCache32, tile_hash: U64, byte_size: U32) ->
         }
     }
     let slot = c.count
-    c.hashes[slot] = tile_hash
-    c.sizes[slot] = byte_size
+    if slot >= MAX_TILE_CACHE_SLOTS {
+        return false
+    }
+    c.hashes[slot & 31] = tile_hash
+    c.sizes[slot & 31] = byte_size
     c.count = slot + 1
     c.used_bytes = c.used_bytes + byte_size
     true
 }
 
+@no_trap
 pub fn tile_cache_get(c: &mut TileCache32, tile_hash: U64) -> Bool ! {} {
+    let n: U32 = if c.count > MAX_TILE_CACHE_SLOTS {
+        MAX_TILE_CACHE_SLOTS
+    } else {
+        c.count
+    }
     let i: U32 = 0
-    while i < c.count {
-        if c.hashes[i] == tile_hash {
-            let h = c.hashes[i]
-            let sz = c.sizes[i]
-            let last: U32 = c.count - 1
+    while i < n {
+        if c.hashes[i & 31] == tile_hash {
+            let h = c.hashes[i & 31]
+            let sz = c.sizes[i & 31]
+            let last: U32 = n - 1
             let j: U32 = i
             while j < last {
-                c.hashes[j] = c.hashes[j + 1]
-                c.sizes[j] = c.sizes[j + 1]
+                c.hashes[j & 31] = c.hashes[j + 1 & 31]
+                c.sizes[j & 31] = c.sizes[j + 1 & 31]
                 j = j + 1
             }
-            c.hashes[last] = h
-            c.sizes[last] = sz
+            c.hashes[last & 31] = h
+            c.sizes[last & 31] = sz
             c.hits = c.hits + 1
             return true
         }

@@ -42,34 +42,37 @@ const FNV1A_OFFSET_BASIS: U64 = 14695981039346656037
 
 const FNV1A_PRIME: U64 = 1099511628211
 
+@no_trap
 fn fnv1a_byte(hash: U64, byte: U8) -> U64 {
     let b: U64 = byte
     (hash ^ b) * FNV1A_PRIME
 }
 
+@no_trap
 fn fnv1a_u32_decimal(hash: U64, val: U32) -> U64 {
     if val == 0 {
         return fnv1a_byte(hash, 48)
     }
-    let digits: [U8; 10] = [0; 10]
+    let digits: [U8; 16] = [0; 16]
     let pos: U32 = 10
     let n: U32 = val
     while n > 0 && pos > 0 {
         pos = pos - 1
         let d: U32 = n % 10
         let ch: U8 = 48 + d & 255
-        digits[pos] = ch
+        digits[pos & 15] = ch
         n = n / 10
     }
     let h: U64 = hash
     let i: U32 = pos
     while i < 10 {
-        h = fnv1a_byte(h, digits[i])
+        h = fnv1a_byte(h, digits[i & 15])
         i = i + 1
     }
     h
 }
 
+@no_trap
 fn header_seed_hash(width: U32, height: U32) -> U64 {
     let h: U64 = FNV1A_OFFSET_BASIS
     h = fnv1a_byte(h, 80)
@@ -86,20 +89,27 @@ fn header_seed_hash(width: U32, height: U32) -> U64 {
     h
 }
 
+@no_trap
 fn is_ascii_ws(b: U8) -> Bool {
     b == 32 || b == 9 || b == 10 || b == 12 || b == 13
 }
 
+@no_trap
 fn skip_ws_and_comments(buf: &PpmBuf256, limit: U32, start_pos: U32) -> U32 {
+    let lim: U32 = if limit > MAX_PPM_INLINE_BYTES {
+        MAX_PPM_INLINE_BYTES
+    } else {
+        limit
+    }
     let pos: U32 = start_pos
-    while pos < limit {
-        let b = buf.bytes[pos]
+    while pos < lim {
+        let b = buf.bytes[pos & 255]
         if is_ascii_ws(b) {
             pos = pos + 1
         } else {
             if b == 35 {
                 pos = pos + 1
-                while pos < limit && buf.bytes[pos] != 10 {
+                while pos < lim && buf.bytes[pos & 255] != 10 {
                     pos = pos + 1
                 }
             } else {
@@ -110,12 +120,18 @@ fn skip_ws_and_comments(buf: &PpmBuf256, limit: U32, start_pos: U32) -> U32 {
     pos
 }
 
+@no_trap
 fn parse_u32_token(buf: &PpmBuf256, limit: U32, start_pos: U32) -> TokenParseOut {
-    let pos: U32 = skip_ws_and_comments(buf, limit, start_pos)
+    let lim: U32 = if limit > MAX_PPM_INLINE_BYTES {
+        MAX_PPM_INLINE_BYTES
+    } else {
+        limit
+    }
+    let pos: U32 = skip_ws_and_comments(buf, lim, start_pos)
     let first: U32 = pos
     let acc: U32 = 0
-    while pos < limit {
-        let b = buf.bytes[pos]
+    while pos < lim {
+        let b = buf.bytes[pos & 255]
         if b < 48 || b > 57 {
             break
         }
@@ -132,23 +148,27 @@ fn parse_u32_token(buf: &PpmBuf256, limit: U32, start_pos: U32) -> TokenParseOut
     TokenParseOut { next_pos: pos, value: acc, ok: true }
 }
 
+@no_trap
 fn err_out(status: U8, width: U32, height: U32, maxval: U32, data_offset: U32, expected: U32, actual: U32) -> PpmHeaderOut {
     PpmHeaderOut { fnv1a64: 0, width: width, height: height, maxval: maxval, data_offset: data_offset, expected_payload: expected, actual_payload: actual, status: status }
 }
 
+@no_trap
 pub fn ppm_buf_new() -> PpmBuf256 ! {} {
     PpmBuf256 { len: 0, bytes: [0; 256] }
 }
 
+@no_trap
 pub fn ppm_buf_push(b: &mut PpmBuf256, byte: U8) -> Bool ! {} {
     if b.len >= MAX_PPM_INLINE_BYTES {
         return false
     }
-    b.bytes[b.len] = byte
+    b.bytes[b.len & 255] = byte
     b.len = b.len + 1
     true
 }
 
+@no_trap
 pub fn ppm_parse_header_and_hash(buf: &PpmBuf256, total_bytes: U32) -> PpmHeaderOut ! {} {
     let limit: U32 = if buf.len > MAX_PPM_INLINE_BYTES {
         MAX_PPM_INLINE_BYTES
@@ -180,7 +200,7 @@ pub fn ppm_parse_header_and_hash(buf: &PpmBuf256, total_bytes: U32) -> PpmHeader
     if width == 0 || height == 0 || width > MAX_SURFACE_WIDTH || height > MAX_SURFACE_HEIGHT {
         return err_out(PPM_ERR_DIMENSIONS, width, height, maxval, 0, 0, 0)
     }
-    if pos >= limit || !is_ascii_ws(buf.bytes[pos]) {
+    if pos >= limit || !is_ascii_ws(buf.bytes[pos & 255]) {
         return err_out(PPM_ERR_INVALID_HEADER, width, height, maxval, 0, 0, 0)
     }
     pos = pos + 1
@@ -199,15 +219,21 @@ pub fn ppm_parse_header_and_hash(buf: &PpmBuf256, total_bytes: U32) -> PpmHeader
     let hash: U64 = 0
     if total_bytes <= limit {
         hash = header_seed_hash(width, height)
+        let end: U32 = if total_bytes > limit {
+            limit
+        } else {
+            total_bytes
+        }
         let i: U32 = pos
-        while i < total_bytes {
-            hash = fnv1a_byte(hash, buf.bytes[i])
+        while i < end {
+            hash = fnv1a_byte(hash, buf.bytes[i & 255])
             i = i + 1
         }
     }
     PpmHeaderOut { fnv1a64: hash, width: width, height: height, maxval: maxval, data_offset: pos, expected_payload: expected, actual_payload: actual, status: PPM_OK }
 }
 
+@no_trap
 pub fn ppm_pixel_argb(buf: &PpmBuf256, data_offset: U32, width: U32, x: U32, y: U32) -> U32 ! {} {
     let limit: U32 = if buf.len > MAX_PPM_INLINE_BYTES {
         MAX_PPM_INLINE_BYTES
@@ -220,12 +246,12 @@ pub fn ppm_pixel_argb(buf: &PpmBuf256, data_offset: U32, width: U32, x: U32, y: 
     let off64: U64 = data_offset
     let base64: U64 = off64 + (idx64 * w64 + x64) * 3
     let lim64: U64 = limit
-    if base64 + 2 >= lim64 {
+    if base64 > 253 || base64 + 2 >= lim64 {
         return 0
     }
-    let base: U32 = base64 & 4294967295
-    let r: U32 = buf.bytes[base]
-    let g: U32 = buf.bytes[base + 1]
-    let b: U32 = buf.bytes[base + 2]
+    let base: U32 = base64 & 255
+    let r: U32 = buf.bytes[base & 255]
+    let g: U32 = buf.bytes[base + 1 & 255]
+    let b: U32 = buf.bytes[base + 2 & 255]
     4278190080 | r << 16 | g << 8 | b
 }

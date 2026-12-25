@@ -6,23 +6,23 @@ manifest_sha256 = "9c10a1b3ca6dd2b29c6b622b16fb1fb47378da5328398e9530cab227253cb
 [[module]]
 name = "overlay"
 path = "src/overlay.sn"
-sha256 = "36bc539391b3fd5c9c289418050beac2a20e11cb372562c8b47b959a7453d947"
+sha256 = "36d9beb49d899d0a218d2401c0151f3a1ffdfd468cd824e413bcdca554b4916e"
 imports = []
 
 [[module]]
 name = "pn_core"
 path = "src/lib.sn"
-sha256 = "07eee97f1346831f825f0984252c11ed177136e38999a5da5b6fa9a596ce22c3"
+sha256 = "b50516071f37d79d7619bd3897f5eb75187cb29e8de0fa17977db61f39e65d26"
 imports = ["overlay", "signals", "tv"]
 
 [[module]]
 name = "signals"
 path = "src/signals.sn"
-sha256 = "1144d68a427eb660c50b339e2ff223943b293c86f77cc9dc87b6cba45324015b"
+sha256 = "fb03fe3e4ddf034c3706b64173d4e1e8acf851edda2d751569bf0748e40315bf"
 imports = []
 
 [[module]]
 name = "tv"
 path = "src/tv.sn"
-sha256 = "a78a1b23aae4b4027d6dfadcc4725684472954e85688d9a64e2734487265b367"
+sha256 = "cf3db92295ff4259f9eb552b7395a70887858c4381412a22f2a3690af02e6e45"
 imports = []

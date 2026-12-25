@@ -17,16 +17,22 @@ pub const MAX_SIGNALS_64: U32 = 64
 
 const ALL_BITS_64: U64 = 18446744073709551615
 
+@no_trap
 fn bit_for(idx: U32) -> U64 {
+    if idx >= 64 {
+        return 0
+    }
     let one: U64 = 1
-    let shift: U64 = idx
+    let shift: U64 = idx & 63
     one << shift
 }
 
+@no_trap
 pub fn signal_graph_new() -> SignalGraph64 ! {} {
     SignalGraph64 { owners: [0; 64], values: [0; 64], live: [0; 64], dep_mask: [0; 64], parent_mask: [0; 64], live_count: 0 }
 }
 
+@no_trap
 pub fn signal_live_for_owner(g: &SignalGraph64, owner: U32) -> U32 ! {} {
     let count: U32 = 0
     for i in 0..64 {
@@ -37,6 +43,7 @@ pub fn signal_live_for_owner(g: &SignalGraph64, owner: U32) -> U32 ! {} {
     count
 }
 
+@no_trap
 pub fn signal_create(g: &mut SignalGraph64, owner: U32, initial: U64) -> Result<U32, SignalErr> ! {} {
     for i in 0..64 {
         if g.live[i] == 0 {
@@ -52,13 +59,15 @@ pub fn signal_create(g: &mut SignalGraph64, owner: U32, initial: U64) -> Result<
     Err(SignalErr::CapacityExceeded)
 }
 
+@no_trap
 pub fn signal_get(g: &SignalGraph64, id: U32) -> Result<U64, SignalErr> ! {} {
-    if id >= MAX_SIGNALS_64 || g.live[id] == 0 {
+    if id >= MAX_SIGNALS_64 || g.live[id & 63] == 0 {
         return Err(SignalErr::UnknownSignal)
     }
-    Ok(g.values[id])
+    Ok(g.values[id & 63])
 }
 
+@no_trap
 fn reaches(g: &SignalGraph64, start: U32, target: U32) -> Bool {
     let target_bit = bit_for(target)
     let visited: U64 = bit_for(start)
@@ -80,30 +89,32 @@ fn reaches(g: &SignalGraph64, start: U32, target: U32) -> Bool {
     false
 }
 
+@no_trap
 pub fn signal_add_dep(g: &mut SignalGraph64, derived: U32, dep: U32) -> Result<U32, SignalErr> ! {} {
-    if derived >= MAX_SIGNALS_64 || g.live[derived] == 0 {
+    if derived >= MAX_SIGNALS_64 || g.live[derived & 63] == 0 {
         return Err(SignalErr::UnknownSignal)
     }
-    if dep >= MAX_SIGNALS_64 || g.live[dep] == 0 {
+    if dep >= MAX_SIGNALS_64 || g.live[dep & 63] == 0 {
         return Err(SignalErr::UnknownSignal)
     }
     if derived == dep || reaches(g, derived, dep) {
         return Err(SignalErr::CycleDetected)
     }
-    g.dep_mask[dep] = g.dep_mask[dep] | bit_for(derived)
-    g.parent_mask[derived] = g.parent_mask[derived] | bit_for(dep)
+    g.dep_mask[dep & 63] = g.dep_mask[dep & 63] | bit_for(derived)
+    g.parent_mask[derived & 63] = g.parent_mask[derived & 63] | bit_for(dep)
     Ok(0)
 }
 
+@no_trap
 pub fn signal_set(g: &mut SignalGraph64, id: U32, value: U64) -> Result<U64, SignalErr> ! {} {
-    if id >= MAX_SIGNALS_64 || g.live[id] == 0 {
+    if id >= MAX_SIGNALS_64 || g.live[id & 63] == 0 {
         return Err(SignalErr::UnknownSignal)
     }
-    if g.values[id] == value {
+    if g.values[id & 63] == value {
         return Ok(0)
     }
-    g.values[id] = value
-    let invalidated: U64 = g.dep_mask[id]
+    g.values[id & 63] = value
+    let invalidated: U64 = g.dep_mask[id & 63]
     for _step in 0..64 {
         let next: U64 = invalidated
         for i in 0..64 {
@@ -119,6 +130,7 @@ pub fn signal_set(g: &mut SignalGraph64, id: U32, value: U64) -> Result<U64, Sig
     Ok(invalidated)
 }
 
+@no_trap
 pub fn signal_dispose_owner(g: &mut SignalGraph64, owner: U32) -> U32 ! {} {
     let removed_mask: U64 = 0
     let reclaimed: U32 = 0

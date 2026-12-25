@@ -25,15 +25,18 @@ pub const INTERVAL_2HZ_US: U64 = 500000
 
 const U64_MAX: U64 = 18446744073709551615
 
+@no_trap
 pub fn pacer_new(mode: U8) -> FramePacerState ! {} {
     FramePacerState { mode: mode, has_last_present: false, last_present_us: 0 }
 }
 
+@no_trap
 pub fn pacer_set_mode(p: &mut FramePacerState, mode: U8) -> U8 ! {} {
     p.mode = mode
     p.mode
 }
 
+@no_trap
 pub fn pacer_interval_us(mode: U8) -> U64 ! {} {
     if mode == MODE_INTERACTIVE_120HZ {
         INTERVAL_120HZ_US
@@ -50,6 +53,7 @@ pub fn pacer_interval_us(mode: U8) -> U64 ! {} {
     }
 }
 
+@no_trap
 pub fn pacer_next_deadline_us(p: &FramePacerState, now_us: U64, dirty: Bool) -> DeadlineResult ! {} {
     if !dirty {
         return DeadlineResult { has_deadline: false, deadline_us: 0 }
@@ -74,12 +78,14 @@ pub fn pacer_next_deadline_us(p: &FramePacerState, now_us: U64, dirty: Bool) -> 
     DeadlineResult { has_deadline: true, deadline_us: dl }
 }
 
+@no_trap
 pub fn pacer_record_present(p: &mut FramePacerState, now_us: U64) -> U64 ! {} {
     p.has_last_present = true
     p.last_present_us = now_us
     p.last_present_us
 }
 
+@no_trap
 pub fn pacer_idle_timers(p: &FramePacerState) -> U32 ! {} {
     let _m = p.mode
     0

@@ -36,6 +36,7 @@ pub const SWATCH_BAND_CHROME: U8 = 1
 
 pub const SWATCH_BAND_OVERLAY: U8 = 2
 
+@no_trap
 fn pick_core_color(colors: SwatchColorsPod, idx: U32) -> U32 {
     if idx == 0 {
         return colors.bg_canvas
@@ -55,6 +56,7 @@ fn pick_core_color(colors: SwatchColorsPod, idx: U32) -> U32 {
     colors.accent
 }
 
+@no_trap
 fn pick_card(idx: U32, low: SafetyCardColorsPod, med: SafetyCardColorsPod, high: SafetyCardColorsPod, blocked: SafetyCardColorsPod) -> SafetyCardColorsPod {
     if idx == 0 {
         return low
@@ -68,6 +70,7 @@ fn pick_card(idx: U32, low: SafetyCardColorsPod, med: SafetyCardColorsPod, high:
     blocked
 }
 
+@no_trap
 pub fn swatch_sheet_op(index: U32, colors: SwatchColorsPod, low: SafetyCardColorsPod, med: SafetyCardColorsPod, high: SafetyCardColorsPod, blocked: SafetyCardColorsPod) -> SwatchRectOp ! {} {
     if index >= SWATCH_OP_COUNT {
         return SwatchRectOp { x: 0, y: 0, w: 0, h: 0, color_argb: 0, radius_px: 0, band: 0, valid: false }

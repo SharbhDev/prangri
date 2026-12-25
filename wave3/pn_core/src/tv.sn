@@ -31,11 +31,16 @@ pub const DIR_RIGHT: U32 = 3
 
 pub const STALE_OFFLINE_SECS: U64 = 60
 
+@no_trap
 fn bit16(idx: U32) -> U32 {
+    if idx >= 16 {
+        return 0
+    }
     let one: U32 = 1
-    one << idx
+    one << (idx & 15)
 }
 
+@no_trap
 pub fn tv_grid_new(cols: U8, rows: U8) -> Result<TvGrid16, TvErr> ! {} {
     if cols == 0 || rows == 0 || cols > 8 || rows > 8 {
         return Err(TvErr::ZeroDimensions)
@@ -43,12 +48,13 @@ pub fn tv_grid_new(cols: U8, rows: U8) -> Result<TvGrid16, TvErr> ! {} {
     Ok(TvGrid16 { cols: cols, rows: rows, count: 0, has_focus: false, focused_id: 0, ids: [0; 16], tx: [0; 16], ty: [0; 16], cw: [0; 16], ch: [0; 16], stale: [0; 16], occ: [0; 64] })
 }
 
+@no_trap
 pub fn tv_grid_add_tile(g: &mut TvGrid16, id: U32, col: U8, row: U8, col_span: U8, row_span: U8) -> Result<U32, TvErr> ! {} {
     if g.count >= 16 {
         return Err(TvErr::CapacityExceeded)
     }
     for i in 0..g.count {
-        if g.ids[i] == id {
+        if g.ids[i & 15] == id {
             return Err(TvErr::DuplicateTileId)
         }
     }
@@ -59,8 +65,16 @@ pub fn tv_grid_add_tile(g: &mut TvGrid16, id: U32, col: U8, row: U8, col_span: U
     let row_u32: U32 = row
     let cs_u32: U32 = col_span
     let rs_u32: U32 = row_span
-    let cols_u32: U32 = g.cols
-    let rows_u32: U32 = g.rows
+    let cols_u32: U32 = if g.cols > 8 {
+        8
+    } else {
+        g.cols
+    }
+    let rows_u32: U32 = if g.rows > 8 {
+        8
+    } else {
+        g.rows
+    }
     let end_c: U32 = col_u32 + cs_u32
     let end_r: U32 = row_u32 + rs_u32
     if end_c > cols_u32 || end_r > rows_u32 {
@@ -69,7 +83,7 @@ pub fn tv_grid_add_tile(g: &mut TvGrid16, id: U32, col: U8, row: U8, col_span: U
     for r in row_u32..end_r {
         for c in col_u32..end_c {
             let cell: U32 = r * 8 + c
-            if g.occ[cell] != 0 {
+            if g.occ[cell & 63] != 0 {
                 return Err(TvErr::OverlappingTile)
             }
         }
@@ -77,28 +91,33 @@ pub fn tv_grid_add_tile(g: &mut TvGrid16, id: U32, col: U8, row: U8, col_span: U
     for r in row_u32..end_r {
         for c in col_u32..end_c {
             let cell: U32 = r * 8 + c
-            g.occ[cell] = 1
+            g.occ[cell & 63] = 1
         }
     }
     let idx: U32 = g.count
-    g.ids[idx] = id
-    g.tx[idx] = col
-    g.ty[idx] = row
-    g.cw[idx] = col_span
-    g.ch[idx] = row_span
-    g.stale[idx] = 0
+    g.ids[idx & 15] = id
+    g.tx[idx & 15] = col
+    g.ty[idx & 15] = row
+    g.cw[idx & 15] = col_span
+    g.ch[idx & 15] = row_span
+    g.stale[idx & 15] = 0
     g.count += 1
     if !g.has_focus {
         g.has_focus = true
         g.focused_id = id
     } else {
+        let n: U32 = if g.count > 16 {
+            16
+        } else {
+            g.count
+        }
         let best_r: U32 = 255
         let best_c: U32 = 255
         let best_id: U32 = g.focused_id
-        for i in 0..g.count {
-            let ir: U32 = g.ty[i]
-            let ic: U32 = g.tx[i]
-            let iid: U32 = g.ids[i]
+        for i in 0..n {
+            let ir: U32 = g.ty[i & 15]
+            let ic: U32 = g.tx[i & 15]
+            let iid: U32 = g.ids[i & 15]
             if ir < best_r || ir == best_r && ic < best_c || ir == best_r && ic == best_c && iid < best_id {
                 best_r = ir
                 best_c = ic
@@ -110,6 +129,7 @@ pub fn tv_grid_add_tile(g: &mut TvGrid16, id: U32, col: U8, row: U8, col_span: U
     Ok(g.count)
 }
 
+@no_trap
 fn is_better_cand(has_best: Bool, best_d: U32, best_r: U32, best_c: U32, best_id: U32, d: U32, r: U32, c: U32, id: U32) -> Bool {
     if !has_best {
         return true
@@ -126,26 +146,32 @@ fn is_better_cand(has_best: Bool, best_d: U32, best_r: U32, best_c: U32, best_id
     id < best_id
 }
 
+@no_trap
 pub fn tv_grid_neighbor_idx(g: &TvGrid16, from_idx: U32, dir: U32) -> U32 ! {} {
-    if g.count <= 1 || from_idx >= g.count {
+    let n: U32 = if g.count > 16 {
+        16
+    } else {
+        g.count
+    }
+    if n <= 1 || from_idx >= n {
         return from_idx
     }
-    let sc: U32 = g.tx[from_idx]
-    let sr: U32 = g.ty[from_idx]
-    let sec: U32 = sc + g.cw[from_idx]
-    let ser: U32 = sr + g.ch[from_idx]
+    let sc: U32 = g.tx[from_idx & 15]
+    let sr: U32 = g.ty[from_idx & 15]
+    let sec: U32 = sc + g.cw[from_idx & 15]
+    let ser: U32 = sr + g.ch[from_idx & 15]
     let has_best = false
     let best_idx: U32 = from_idx
     let best_d: U32 = 0
     let best_r: U32 = 0
     let best_c: U32 = 0
     let best_id: U32 = 0
-    for i in 0..g.count {
+    for i in 0..n {
         if i != from_idx {
-            let tc: U32 = g.tx[i]
-            let tr: U32 = g.ty[i]
-            let tec: U32 = tc + g.cw[i]
-            let ter: U32 = tr + g.ch[i]
+            let tc: U32 = g.tx[i & 15]
+            let tr: U32 = g.ty[i & 15]
+            let tec: U32 = tc + g.cw[i & 15]
+            let ter: U32 = tr + g.ch[i & 15]
             let v_ov = tr < ser && ter > sr
             let h_ov = tc < sec && tec > sc
             let ok = false
@@ -166,25 +192,25 @@ pub fn tv_grid_neighbor_idx(g: &TvGrid16, from_idx: U32, dir: U32) -> U32 ! {} {
                 ok = true
                 d = sr - ter
             }
-            if ok && is_better_cand(has_best, best_d, best_r, best_c, best_id, d, tr, tc, g.ids[i]) {
+            if ok && is_better_cand(has_best, best_d, best_r, best_c, best_id, d, tr, tc, g.ids[i & 15]) {
                 has_best = true
                 best_idx = i
                 best_d = d
                 best_r = tr
                 best_c = tc
-                best_id = g.ids[i]
+                best_id = g.ids[i & 15]
             }
         }
     }
     if has_best {
         return best_idx
     }
-    for i in 0..g.count {
+    for i in 0..n {
         if i != from_idx {
-            let tc: U32 = g.tx[i]
-            let tr: U32 = g.ty[i]
-            let tec: U32 = tc + g.cw[i]
-            let ter: U32 = tr + g.ch[i]
+            let tc: U32 = g.tx[i & 15]
+            let tr: U32 = g.ty[i & 15]
+            let tec: U32 = tc + g.cw[i & 15]
+            let ter: U32 = tr + g.ch[i & 15]
             let v_ov = tr < ser && ter > sr
             let h_ov = tc < sec && tec > sc
             let ok = false
@@ -205,13 +231,13 @@ pub fn tv_grid_neighbor_idx(g: &TvGrid16, from_idx: U32, dir: U32) -> U32 ! {} {
                 ok = true
                 d = 65535 - ter
             }
-            if ok && is_better_cand(has_best, best_d, best_r, best_c, best_id, d, tr, tc, g.ids[i]) {
+            if ok && is_better_cand(has_best, best_d, best_r, best_c, best_id, d, tr, tc, g.ids[i & 15]) {
                 has_best = true
                 best_idx = i
                 best_d = d
                 best_r = tr
                 best_c = tc
-                best_id = g.ids[i]
+                best_id = g.ids[i & 15]
             }
         }
     }
@@ -219,18 +245,27 @@ pub fn tv_grid_neighbor_idx(g: &TvGrid16, from_idx: U32, dir: U32) -> U32 ! {} {
         return best_idx
     }
     if dir == DIR_RIGHT || dir == DIR_DOWN {
-        (from_idx + 1) % g.count
+        if from_idx + 1 >= n {
+            0
+        } else {
+            from_idx + 1
+        }
     } else {
         if from_idx == 0 {
-            g.count - 1
+            n - 1
         } else {
             from_idx - 1
         }
     }
 }
 
+@no_trap
 pub fn tv_grid_scc_count(g: &TvGrid16) -> U32 ! {} {
-    let n: U32 = g.count
+    let n: U32 = if g.count > 16 {
+        16
+    } else {
+        g.count
+    }
     if n == 0 {
         return 0
     }
@@ -241,13 +276,13 @@ pub fn tv_grid_scc_count(g: &TvGrid16) -> U32 ! {} {
         mask = mask | bit16(tv_grid_neighbor_idx(g, i, DIR_DOWN))
         mask = mask | bit16(tv_grid_neighbor_idx(g, i, DIR_LEFT))
         mask = mask | bit16(tv_grid_neighbor_idx(g, i, DIR_RIGHT))
-        reach[i] = mask
+        reach[i & 15] = mask
     }
     for k in 0..n {
         let kbit: U32 = bit16(k)
         for i in 0..n {
-            if reach[i] & kbit != 0 {
-                reach[i] = reach[i] | reach[k]
+            if reach[i & 15] & kbit != 0 {
+                reach[i & 15] = reach[i & 15] | reach[k & 15]
             }
         }
     }
@@ -259,7 +294,7 @@ pub fn tv_grid_scc_count(g: &TvGrid16) -> U32 ! {} {
             sccs += 1
             for j in 0..n {
                 let jbit: U32 = bit16(j)
-                if reach[i] & jbit != 0 && reach[j] & ibit != 0 {
+                if reach[i & 15] & jbit != 0 && reach[j & 15] & ibit != 0 {
                     seen = seen | jbit
                 }
             }
@@ -268,19 +303,26 @@ pub fn tv_grid_scc_count(g: &TvGrid16) -> U32 ! {} {
     sccs
 }
 
+@no_trap
 pub fn tv_grid_is_strongly_connected(g: &TvGrid16) -> Bool ! {} {
     g.count == 0 || tv_grid_scc_count(g) == 1
 }
 
+@no_trap
 pub fn tv_grid_update_offline(g: &mut TvGrid16, offline_secs: U64) -> U32 ! {} {
     let is_stale: U8 = if offline_secs >= STALE_OFFLINE_SECS {
         1
     } else {
         0
     }
+    let n: U32 = if g.count > 16 {
+        16
+    } else {
+        g.count
+    }
     let count: U32 = 0
-    for i in 0..g.count {
-        g.stale[i] = is_stale
+    for i in 0..n {
+        g.stale[i & 15] = is_stale
         if is_stale == 1 {
             count += 1
         }

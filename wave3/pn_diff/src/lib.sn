@@ -39,6 +39,7 @@ pub use swatch::SwatchColorsPod
 pub use swatch::SwatchRectOp
 pub use swatch::swatch_sheet_op
 
+@no_trap
 pub fn diff_pixeldiff_verify() -> U32 ! {} {
     if pixeldiff_check_dims(2, 2, 2, 2) != DIFF_OK {
         return 0
@@ -73,6 +74,7 @@ pub fn diff_pixeldiff_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn diff_ppm_verify() -> U32 ! {} {
     let b = ppm_buf_new()
     let _ = ppm_buf_push(&mut b, 80)
@@ -111,6 +113,7 @@ pub fn diff_ppm_verify() -> U32 ! {} {
     1
 }
 
+@no_trap
 pub fn diff_swatch_verify() -> U32 ! {} {
     let colors = SwatchColorsPod { bg_canvas: 1, bg_recessed: 2, fg_primary: 3, fg_muted: 4, border: 5, accent: 6 }
     let card = SafetyCardColorsPod { bg: 7, fg: 8, border: 9 }
