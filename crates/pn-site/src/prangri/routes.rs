@@ -951,8 +951,8 @@ fn render_arcade_game_page(slug: &str, arcade_enabled: bool, resolver: &UrlResol
 <div class=\"arcade-canvas-wrap\" tabindex=\"0\">\n\
 <canvas id=\"arcade-canvas\" class=\"arcade-canvas\" width=\"960\" height=\"540\" aria-label=\"{title} 3D viewport\"></canvas>\n\
 <div class=\"arcade-veil\" role=\"alert\">{veil}</div>\n\
-<div class=\"arcade-result arcade-result--win\" role=\"status\">FRAME SEALED &mdash; Click to Replay or Copy Rank Summary</div>\n\
-<div class=\"arcade-result arcade-result--over\" role=\"status\">CAPSULE BREACHED &mdash; Click to Retry Daily Seed</div>\n\
+<div class=\"arcade-result arcade-result--win\" role=\"status\">FRAME SEALED &mdash; Press R or Click to Replay or Copy Rank Summary</div>\n\
+<div class=\"arcade-result arcade-result--over\" role=\"status\">CAPSULE BREACHED &mdash; Press R or Click to Retry Daily Seed</div>\n\
 </div>\n\
 <div class=\"arcade-hud\">\n\
 <div class=\"arcade-hud-metrics\">\n\

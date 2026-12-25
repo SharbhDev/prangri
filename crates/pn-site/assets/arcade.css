@@ -113,7 +113,7 @@
 }
 
 .arcade-root.arcade-perfect-open .arcade-canvas-wrap::after {
-  content: "PERFECT +150";
+  content: "PERFECT HIT";
   border-color: var(--pn-accent-hi, #fde047);
   color: var(--pn-accent-hi, #fef08a);
 }
@@ -121,6 +121,10 @@
 .arcade-root.arcade-win-open .arcade-canvas-wrap::after,
 .arcade-root.arcade-over-open .arcade-canvas-wrap::after {
   display: none;
+}
+
+.arcade-root.arcade-boss-open .arcade-hud {
+  border-color: var(--pn-danger, #f87171);
 }
 
 .arcade-root.arcade-danger-open .arcade-hud {
@@ -204,6 +208,9 @@
   transition: border-color 180ms ease;
 }
 
+.arcade-root.arcade-boss-open .arcade-status {
+  border-left-color: var(--pn-danger, #f87171);
+}
 .arcade-root.arcade-danger-open .arcade-status {
   border-left-color: var(--pn-danger, #ef4444);
 }
@@ -244,6 +251,7 @@
 .arcade-controls .btn:hover,
 .arcade-presets .btn:hover {
   border-color: var(--pn-accent, #38bdf8);
+  box-shadow: 0 0 12px var(--pn-accent-soft, rgba(56, 189, 248, 0.2));
 }
 
 .arcade-controls .btn:active {

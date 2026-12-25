@@ -80,19 +80,11 @@ impl Mat4 {
     }
 
     pub fn translation(x: f32, y: f32, z: f32) -> Self {
-        let mut m = Self::identity();
-        m.0[12] = x;
-        m.0[13] = y;
-        m.0[14] = z;
-        m
+        Self::trs([x, y, z], [1.0; 3])
     }
 
     pub fn scale(x: f32, y: f32, z: f32) -> Self {
-        let mut m = Self::identity();
-        m.0[0] = x;
-        m.0[5] = y;
-        m.0[10] = z;
-        m
+        Self::trs([0.0; 3], [x, y, z])
     }
 
     pub fn rotate_y(angle: f32) -> Self {
