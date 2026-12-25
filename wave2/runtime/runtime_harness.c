@@ -44,6 +44,14 @@ static int check_pacer(void) {
         fprintf(stderr, "15Hz simulation mismatch\n");
         return 1;
     }
+    /* Regression: pacer_should_render must not wrap last_present_us + interval near UINT64_MAX */
+    srx_FramePacerState_t near_max = sn_pacer_init(SRX_PACINGMODE_MODEINTERACTIVE120HZ);
+    near_max = sn_pacer_record_present(near_max, UINT64_MAX - 100ull);
+    near_max = sn_pacer_mark_dirty(near_max);
+    if (sn_pacer_should_render(near_max, UINT64_MAX) != 0u) {
+        fprintf(stderr, "pacer_should_render wrapped near UINT64_MAX\n");
+        return 1;
+    }
     return 0;
 }
 
@@ -196,6 +204,21 @@ static int check_recovery_and_overlay(void) {
         || sn_overlay_blocks_global_shortcut(1u) != 1u
         || sn_overlay_blocks_global_shortcut(0u) != 0u) {
         fprintf(stderr, "overlay occlusion mismatch\n");
+        return 1;
+    }
+    /* Regression: a11y and failover/recovery must not wrap deadlines or counters */
+    srx_A11yCoalescerState_t a11y_max = sn_a11y_init();
+    a11y_max = sn_a11y_push_stream(a11y_max, UINT64_MAX - 10ull);
+    a11y_max = sn_a11y_push_stream(a11y_max, UINT64_MAX);
+    if (a11y_max.flushed_commits != 1ull || a11y_max.has_pending != 1u) {
+        fprintf(stderr, "a11y_push_stream wrapped near UINT64_MAX\n");
+        return 1;
+    }
+    srx_FailoverState_t sat_f = sn_failover_init();
+    sat_f.losses = 4294967295u;
+    sat_f = sn_failover_on_device_lost(sat_f, 100ull);
+    if (sat_f.backend != SRX_WEBBACKEND_CANVAS2DFALLBACK || sat_f.losses != 4294967295u) {
+        fprintf(stderr, "failover_on_device_lost wrapped losses\n");
         return 1;
     }
     return 0;

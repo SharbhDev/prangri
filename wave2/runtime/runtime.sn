@@ -91,7 +91,7 @@ pub fn pacer_should_render(state: FramePacerState, now_us: U64) -> Bool ! {} {
         if state.frames_presented == 0 {
             true
         } else {
-            now_us >= state.last_present_us + interval
+            now_us >= state.last_present_us && now_us - state.last_present_us >= interval
         }
     }
 }
@@ -124,7 +124,11 @@ pub fn failover_on_no_gpu(state: FailoverState) -> FailoverState ! {} {
 }
 
 pub fn failover_on_device_lost(state: FailoverState, recovery_ms: U64) -> FailoverState ! {} {
-    let next_losses = state.losses + 1
+    let next_losses: U32 = if state.losses < 4294967295 {
+        state.losses + 1
+    } else {
+        4294967295
+    }
     if state.backend == Canvas2dFallback {
         FailoverState { backend: state.backend, losses: next_losses, atlas_rebuilds: state.atlas_rebuilds, reason: state.reason, last_failover_ms: state.last_failover_ms, session_intact: true, pad0: 0, pad1: 0, pad2: 0 }
     } else {
@@ -153,7 +157,7 @@ pub fn a11y_push_stream(state: A11yCoalescerState, now_ms: U64) -> A11yCoalescer
     let due = if state.has_flushed == false {
         true
     } else {
-        now_ms >= state.last_flush_ms + 67
+        now_ms >= state.last_flush_ms && now_ms - state.last_flush_ms >= 67
     }
     if due {
         A11yCoalescerState { has_flushed: true, has_pending: false, pad0: 0, pad1: 0, last_flush_ms: now_ms, flushed_commits: state.flushed_commits + 1, coalesced_drops: state.coalesced_drops }
@@ -168,7 +172,7 @@ pub fn a11y_push_stream(state: A11yCoalescerState, now_ms: U64) -> A11yCoalescer
 }
 
 pub fn a11y_poll_stream(state: A11yCoalescerState, now_ms: U64) -> A11yCoalescerState ! {} {
-    if state.has_flushed && state.has_pending && now_ms >= state.last_flush_ms + 67 {
+    if state.has_flushed && state.has_pending && now_ms >= state.last_flush_ms && now_ms - state.last_flush_ms >= 67 {
         A11yCoalescerState { has_flushed: true, has_pending: false, pad0: 0, pad1: 0, last_flush_ms: now_ms, flushed_commits: state.flushed_commits + 1, coalesced_drops: state.coalesced_drops }
     } else {
         state
@@ -247,8 +251,12 @@ pub fn recovery_on_device_lost(state: GpuRecoveryState, now_ms: U64) -> GpuRecov
     } else {
         now_ms
     }
-    let next_resets = if in_window {
-        state.resets_in_window + 1
+    let next_resets: U32 = if in_window {
+        if state.resets_in_window < 4294967295 {
+            state.resets_in_window + 1
+        } else {
+            4294967295
+        }
     } else {
         1
     }
