@@ -208,3 +208,29 @@ impl IntentQueue {
         Ok(applied)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drain_with_resets_draining_flag_after_callback_panic() {
+        let mut queue = IntentQueue::new();
+        assert_eq!(queue.push(UiIntent::FocusPane(PaneId::Editor)), Ok(()));
+        assert_eq!(queue.push(UiIntent::FocusPane(PaneId::Terminal)), Ok(()));
+
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = queue.drain_with(|_| panic!("simulated callback unwind"));
+        }));
+        assert!(panicked.is_err());
+        assert!(!queue.is_draining());
+
+        let mut drained = Vec::new();
+        let res = queue.drain_with(|intent| {
+            drained.push(intent);
+            Ok(())
+        });
+        assert_eq!(res, Ok(1));
+        assert_eq!(drained, vec![UiIntent::FocusPane(PaneId::Terminal)]);
+    }
+}
