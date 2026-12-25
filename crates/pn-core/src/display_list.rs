@@ -173,6 +173,7 @@ pub struct TaggedOp {
 pub struct SrxDisplayList {
     ops: Vec<TaggedOp>,
     clip_depth: u16,
+    band_clip_depth: [u16; 3],
     band_counts: [usize; 3],
 }
 
@@ -183,17 +184,19 @@ impl SrxDisplayList {
         Self {
             ops: Vec::new(),
             clip_depth: 0,
+            band_clip_depth: [0, 0, 0],
             band_counts: [0, 0, 0],
         }
     }
 
-    /// Appends one tagged draw primitive, rejecting overflows and unbalanced pops.
+    /// Appends one tagged draw primitive, rejecting overflows and per-band unbalanced pops.
     pub fn push(&mut self, band: RenderBand, op: DisplayOp) -> Result<(), DisplayListError> {
         if self.ops.len() >= MAX_DISPLAY_OPS {
             return Err(DisplayListError::CapacityExceeded {
                 max: MAX_DISPLAY_OPS,
             });
         }
+        let band_idx = band as usize;
         match op {
             DisplayOp::ClipPush { .. } => {
                 if self.clip_depth >= MAX_CLIP_DEPTH {
@@ -201,24 +204,26 @@ impl SrxDisplayList {
                         max: MAX_CLIP_DEPTH,
                     });
                 }
+                self.band_clip_depth[band_idx] += 1;
                 self.clip_depth += 1;
             }
             DisplayOp::ClipPop => {
-                if self.clip_depth == 0 {
+                if self.band_clip_depth[band_idx] == 0 {
                     return Err(DisplayListError::UnbalancedClipPop);
                 }
+                self.band_clip_depth[band_idx] -= 1;
                 self.clip_depth -= 1;
             }
             _ => {}
         }
-        self.band_counts[band as usize] = self.band_counts[band as usize].saturating_add(1);
+        self.band_counts[band_idx] = self.band_counts[band_idx].saturating_add(1);
         self.ops.push(TaggedOp { band, op });
         Ok(())
     }
 
-    /// Verifies that all pushed clip regions are closed before submission.
+    /// Verifies that all pushed clip regions are closed in every band before submission.
     pub fn finalize(&self) -> Result<(), DisplayListError> {
-        if self.clip_depth != 0 {
+        if self.clip_depth != 0 || self.band_clip_depth.iter().any(|&d| d != 0) {
             return Err(DisplayListError::UnclosedClips {
                 depth: self.clip_depth,
             });
@@ -260,6 +265,7 @@ impl SrxDisplayList {
     pub fn clear(&mut self) {
         self.ops.clear();
         self.clip_depth = 0;
+        self.band_clip_depth = [0, 0, 0];
         self.band_counts = [0, 0, 0];
     }
 }
@@ -268,4 +274,33 @@ impl SrxDisplayList {
 pub trait RenderBackend {
     /// Submits `list` with logical pixel `damage` regions for presentation.
     fn submit_frame(&mut self, list: &SrxDisplayList, damage: &[Rect]) -> Result<(), RenderError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_cross_band_clip_pop_and_tracks_per_band_balance() -> Result<(), DisplayListError> {
+        let mut list = SrxDisplayList::new();
+        let rect = Rect::new(0, 0, 100, 100);
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::ClipPush { rect, radius_px: 0 },
+        )?;
+
+        assert_eq!(
+            list.push(RenderBand::Overlay, DisplayOp::ClipPop),
+            Err(DisplayListError::UnbalancedClipPop)
+        );
+        assert_eq!(list.clip_depth(), 1);
+        assert_eq!(
+            list.finalize(),
+            Err(DisplayListError::UnclosedClips { depth: 1 })
+        );
+
+        list.push(RenderBand::Chrome, DisplayOp::ClipPop)?;
+        list.finalize()?;
+        Ok(())
+    }
 }
