@@ -47,7 +47,12 @@ fn cache_remove_at(c: &mut TileCache32, idx: U32) -> Unit {
 
 @no_trap
 pub fn tile_cache_insert(c: &mut TileCache32, tile_hash: U64, byte_size: U32) -> Bool ! {} {
-    if c.max_tiles == 0 || byte_size == 0 || byte_size > c.max_bytes {
+    let eff_max_tiles: U32 = if c.max_tiles > MAX_TILE_CACHE_SLOTS {
+        MAX_TILE_CACHE_SLOTS
+    } else {
+        c.max_tiles
+    }
+    if eff_max_tiles == 0 || byte_size == 0 || byte_size > c.max_bytes {
         return false
     }
     if c.count > MAX_TILE_CACHE_SLOTS {
@@ -66,7 +71,7 @@ pub fn tile_cache_insert(c: &mut TileCache32, tile_hash: U64, byte_size: U32) ->
     let max_b64: U64 = c.max_bytes
     while c.count > 0 {
         let used64: U64 = c.used_bytes
-        if c.count >= c.max_tiles || used64 + new_sz64 > max_b64 {
+        if c.count >= eff_max_tiles || used64 + new_sz64 > max_b64 {
             cache_remove_at(c, 0)
             c.evictions = c.evictions + 1
         } else {

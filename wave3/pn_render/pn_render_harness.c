@@ -43,6 +43,20 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: direct-initialized TileCache32 with max_tiles > 32 must clamp safely */
+    srx_cache__TileCache32_t c_over = sn_cache__tile_cache_new(32u, 4096u);
+    c_over.max_tiles = 64u;
+    for (uint32_t k = 1u; k <= 40u; ++k) {
+        if (sn_cache__tile_cache_insert(&c_over, (uint64_t)k, 16u) == 0u) {
+            fprintf(stderr, "tile_cache_insert clamped insert failed at %u\n", k);
+            return 1;
+        }
+    }
+    if (c_over.count != 32u || c_over.evictions != 8u) {
+        fprintf(stderr, "tile_cache_insert clamped capacity mismatch\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_render C11 UBSan parity passed\n");
     return 0;
 }
