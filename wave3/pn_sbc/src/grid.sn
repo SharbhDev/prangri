@@ -26,13 +26,37 @@ pub const SBC_GLYPH_WIDTH: U32 = 8
 pub const SBC_GLYPH_HEIGHT: U32 = 16
 
 @no_trap
+fn sat_mul_u32(a: U32, b: U32) -> U32 {
+    let a64: U64 = a
+    let b64: U64 = b
+    let p: U64 = a64 * b64
+    if p > 4294967295 {
+        4294967295
+    } else {
+        p & 4294967295
+    }
+}
+
+@no_trap
+fn sat_add_u32(a: U32, b: U32) -> U32 {
+    let a64: U64 = a
+    let b64: U64 = b
+    let sum: U64 = a64 + b64
+    if sum > 4294967295 {
+        4294967295
+    } else {
+        sum & 4294967295
+    }
+}
+
+@no_trap
 pub fn dirty_grid_new(origin_x: U32, origin_y: U32, cols: U32, rows: U32) -> DirtyGrid64 ! {} {
     let clamped_rows: U32 = if rows > MAX_GRID_ROWS {
         MAX_GRID_ROWS
     } else {
         rows
     }
-    let width_px: U32 = cols * SBC_GLYPH_WIDTH
+    let width_px: U32 = sat_mul_u32(cols, SBC_GLYPH_WIDTH)
     let g = DirtyGrid64 { origin_x: origin_x, origin_y: origin_y, cols: cols, rows: clamped_rows, cur_x0: [0; 64], cur_x1: [0; 64], prev_x0: [0; 64], prev_x1: [0; 64], cur_dirty: [0; 64], prev_dirty: [0; 64] }
     let r: U32 = 0
     while r < clamped_rows {
@@ -53,8 +77,8 @@ pub fn dirty_grid_mark_span(g: &mut DirtyGrid64, row: U32, col_start: U32, col_c
     if row >= g.rows || row >= MAX_GRID_ROWS || col_count == 0 || col_start >= g.cols {
         return false
     }
-    let width_px: U32 = g.cols * SBC_GLYPH_WIDTH
-    let x0: U32 = col_start * SBC_GLYPH_WIDTH
+    let width_px: U32 = sat_mul_u32(g.cols, SBC_GLYPH_WIDTH)
+    let x0: U32 = sat_mul_u32(col_start, SBC_GLYPH_WIDTH)
     let start64: U64 = col_start
     let count64: U64 = col_count
     let cols64: U64 = g.cols
@@ -64,7 +88,7 @@ pub fn dirty_grid_mark_span(g: &mut DirtyGrid64, row: U32, col_start: U32, col_c
     } else {
         end_col64 & 4294967295
     }
-    let x1: U32 = clamped_end_col * SBC_GLYPH_WIDTH
+    let x1: U32 = sat_mul_u32(clamped_end_col, SBC_GLYPH_WIDTH)
     if x1 > width_px {
         x1 = width_px
     }
@@ -89,7 +113,7 @@ pub fn dirty_grid_mark_span(g: &mut DirtyGrid64, row: U32, col_start: U32, col_c
 
 @no_trap
 pub fn dirty_grid_mark_all(g: &mut DirtyGrid64) -> U32 ! {} {
-    let width_px: U32 = g.cols * SBC_GLYPH_WIDTH
+    let width_px: U32 = sat_mul_u32(g.cols, SBC_GLYPH_WIDTH)
     let limit: U32 = if g.rows > MAX_GRID_ROWS {
         MAX_GRID_ROWS
     } else {
@@ -180,7 +204,7 @@ pub fn dirty_grid_row_damage(g: &DirtyGrid64, row: U32) -> GridDamageRect ! {} {
     if x1 <= x0 {
         return GridDamageRect { x: 0, y: 0, width: 0, height: 0, valid: false }
     }
-    GridDamageRect { x: g.origin_x + x0, y: g.origin_y + row * SBC_GLYPH_HEIGHT, width: x1 - x0, height: SBC_GLYPH_HEIGHT, valid: true }
+    GridDamageRect { x: sat_add_u32(g.origin_x, x0), y: sat_add_u32(g.origin_y, sat_mul_u32(row, SBC_GLYPH_HEIGHT)), width: x1 - x0, height: SBC_GLYPH_HEIGHT, valid: true }
 }
 
 @no_trap
