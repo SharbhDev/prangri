@@ -473,6 +473,10 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 .apple-hero .btn-row { justify-content: center; margin-bottom: 2rem; }
 .hero-pills { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem 0.75rem; margin-top: 0.6rem; }
 .hero-crest { margin-bottom: 0.35rem; }
+.hero-mark {
+  width: 68px; height: 68px; display: block; border-radius: 16px; object-fit: cover; margin-bottom: 1rem;
+  box-shadow: 0 12px 32px -12px var(--pn-accent-glow), 0 0 0 1px var(--pn-border-strong);
+}
 .crest-tile { stroke: var(--pn-border-strong); }
 .crest-wing { stroke: var(--pn-accent); }
 .crest-steel { stroke: var(--pn-ink); }

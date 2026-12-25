@@ -1,4 +1,5 @@
 /// Minimal inline geometric Prangri crest (left lion-aegis spine, upright crescent, right flame-gold wing blades).
+#[allow(dead_code)]
 pub fn render_hero_crest_svg() -> &'static str {
     r#"<svg class="hero-crest" viewBox="0 0 120 120" width="56" height="56" role="img" aria-label="Prangri crest mark">
   <rect class="crest-tile" x="8" y="8" width="104" height="104" rx="24" fill="none" stroke-width="1.5"/>

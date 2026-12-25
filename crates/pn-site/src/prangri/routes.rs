@@ -9,7 +9,7 @@ use crate::core::png::probe_image_dimensions;
 use crate::core::theme_toml::contrast_ratio_hex;
 use crate::core::url::UrlResolver;
 use crate::prangri::cli::DEFAULT_ORIGIN;
-use crate::prangri::diagrams::{render_hero_crest_svg, render_strangler_seam_svg};
+use crate::prangri::diagrams::render_strangler_seam_svg;
 use crate::prangri::ingest::{DocPage, SiteData};
 use crate::prangri::proofs::{ProofArtifact, ProofBundle};
 use crate::prangri::theme::icon;
@@ -2063,7 +2063,10 @@ fn render_home(
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask abi check &amp;&amp; cargo xtask sbom --check &amp;&amp; cargo xtask site check</span></span></code></pre></div>\
 </div>\n\
 </section>\n",
-        render_hero_crest_svg(),
+        format!(
+            "<img class=\"hero-mark\" src=\"{}\" alt=\"Prangri Hybrid Wave 5 + Cobra emblem\" width=\"68\" height=\"68\">",
+            html_escape(&resolver.asset("brand/icon.jpg"))
+        ),
         html_escape(&data.version),
         html_escape(&resolver.href("/proofs/")),
         icon("eye"),
