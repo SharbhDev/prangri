@@ -44,6 +44,15 @@ const FNV1A_OFFSET_BASIS: U64 = 14695981039346656037
 const FNV1A_PRIME: U64 = 1099511628211
 
 @no_trap
+fn sat_inc_u32(v: U32) -> U32 ! {} {
+    if v == 4294967295 {
+        4294967295
+    } else {
+        v + 1
+    }
+}
+
+@no_trap
 pub fn dl_init() -> DisplayListState ! {} {
     DisplayListState { op_count: 0, clip_depth: 0, pad0: 0, band_chrome: 0, band_glyph: 0, band_overlay: 0, status: DlOk }
 }
@@ -69,17 +78,17 @@ pub fn dl_push(st: DisplayListState, band: U32, op_kind: U32) -> DisplayListStat
                     }
                 }
                 let bc = if band == BandChrome {
-                    st.band_chrome + 1
+                    sat_inc_u32(st.band_chrome)
                 } else {
                     st.band_chrome
                 }
                 let bg = if band == BandGlyphGrid {
-                    st.band_glyph + 1
+                    sat_inc_u32(st.band_glyph)
                 } else {
                     st.band_glyph
                 }
                 let bo = if band == BandOverlay {
-                    st.band_overlay + 1
+                    sat_inc_u32(st.band_overlay)
                 } else {
                     st.band_overlay
                 }
@@ -186,7 +195,17 @@ pub fn diff_ratio_ppm(diff_pixels: U64, total_pixels: U64) -> U32 ! {} {
             1000000
         } else {
             if diff_pixels > 18446744073709 {
-                1000000
+                let scaled_total: U64 = total_pixels / 1000000
+                if scaled_total == 0 {
+                    1000000
+                } else {
+                    let ratio: U64 = div_or_zero_u64(diff_pixels, scaled_total)
+                    if ratio > 1000000 {
+                        1000000
+                    } else {
+                        ratio & 4294967295
+                    }
+                }
             } else {
                 div_or_zero_u64(diff_pixels * 1000000, total_pixels) & 4294967295
             }

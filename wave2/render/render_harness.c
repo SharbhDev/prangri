@@ -67,6 +67,13 @@ static int check_display_list(void) {
         fprintf(stderr, "display list capacity overflow not rejected\n");
         return 1;
     }
+
+    srx_DisplayListState_t max_band = { 0u, 0u, 0u, UINT32_MAX, UINT32_MAX, UINT32_MAX, SRX_DISPLAYLISTSTATUS_DLOK };
+    max_band = sn_dl_push(max_band, SRX_RENDERBANDKIND_BANDCHROME, SRX_DISPLAYOPKIND_OPFILLRECT);
+    if (max_band.band_chrome != UINT32_MAX) {
+        fprintf(stderr, "display list band_chrome saturation failed\n");
+        return 1;
+    }
     return 0;
 }
 
@@ -138,7 +145,8 @@ static int check_pixel_diff(void) {
     if (sn_diff_ratio_ppm(0ull, 0ull) != 0u
         || sn_diff_ratio_ppm(123ull, 1000ull) != 123000u
         || sn_diff_ratio_ppm(1000ull, 1000ull) != 1000000u
-        || sn_diff_ratio_ppm(2000ull, 1000ull) != 1000000u) {
+        || sn_diff_ratio_ppm(2000ull, 1000ull) != 1000000u
+        || sn_diff_ratio_ppm(20000000000000ull, 200000000000000ull) != 100000u) {
         fprintf(stderr, "diff_ratio_ppm mismatch\n");
         return 1;
     }
