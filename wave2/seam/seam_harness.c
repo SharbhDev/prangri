@@ -95,6 +95,13 @@ static int check_frame_arena(void) {
         fprintf(stderr, "arena reset mismatch\n");
         return 1;
     }
+    /* Regression: frame_arena_alloc must not underflow when used > capacity */
+    srx_FrameArenaState_t over = { 256ull, 512ull, 512ull, 0ull, 0ull };
+    srx_FrameAllocResult_t rej = sn_frame_arena_alloc(over, 1ull);
+    if (rej.status != SRX_SEAMSTATUS_SEAMOUTOFMEMORY || rej.state.oom_rejects != 1ull) {
+        fprintf(stderr, "frame_arena_alloc underflowed when used > capacity\n");
+        return 1;
+    }
     return 0;
 }
 
