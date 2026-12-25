@@ -257,6 +257,93 @@ impl CameraGuard {
     }
 }
 
+/// Fail-closed multi-frame collector for out-of-order optical Base45 QR scans.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpticalQrFrameCollector {
+    expected_total: Option<u8>,
+    frames: [Option<String>; OPTICAL_FRONTIER_MAX_FRAMES as usize],
+}
+
+impl Default for OpticalQrFrameCollector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl OpticalQrFrameCollector {
+    /// Creates an empty collector awaiting frames `1..=8`.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            expected_total: None,
+            frames: [const { None }; OPTICAL_FRONTIER_MAX_FRAMES as usize],
+        }
+    }
+
+    /// Returns the expected frame total once the first valid frame is ingested.
+    #[must_use]
+    pub const fn expected_total(&self) -> Option<u8> {
+        self.expected_total
+    }
+
+    /// Returns the number of unique frames currently buffered.
+    #[must_use]
+    pub fn received_count(&self) -> u8 {
+        self.frames.iter().filter(|slot| slot.is_some()).count() as u8
+    }
+
+    /// Returns `true` when all expected frames have been collected.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        matches!(self.expected_total, Some(t) if self.received_count() == t)
+    }
+
+    /// Clears all buffered frames and resets the expected total.
+    pub fn reset(&mut self) {
+        self.expected_total = None;
+        self.frames.fill(None);
+    }
+
+    /// Validates one scanned QR frame via `camera`, always stopping active tracks.
+    ///
+    /// Returns `(received_count, total, is_complete)`.
+    pub fn ingest_scanned_frame(
+        &mut self,
+        camera: &mut CameraGuard,
+        frame: &str,
+    ) -> Result<(u8, u8, bool), WebErrorCode> {
+        let (idx, total) = camera.complete_optical_qr_scan(frame)?;
+        match self.expected_total {
+            None => self.expected_total = Some(total),
+            Some(prev) if prev != total => return Err(WebErrorCode::CameraAccessAborted),
+            Some(_) => {}
+        }
+        let slot = usize::from(idx - 1);
+        if self.frames[slot].is_some() {
+            return Err(WebErrorCode::CameraAccessAborted);
+        }
+        self.frames[slot] = Some(frame.to_owned());
+        Ok((self.received_count(), total, self.is_complete()))
+    }
+
+    /// Drains all collected frames in canonical `1..=total` order and resets state.
+    pub fn take_ordered_frames(&mut self) -> Result<Vec<String>, WebErrorCode> {
+        if !self.is_complete() {
+            return Err(WebErrorCode::CameraAccessAborted);
+        }
+        let total = self
+            .expected_total
+            .ok_or(WebErrorCode::CameraAccessAborted)?;
+        let mut out = Vec::with_capacity(usize::from(total));
+        for slot in &mut self.frames[..usize::from(total)] {
+            let frame = slot.take().ok_or(WebErrorCode::CameraAccessAborted)?;
+            out.push(frame);
+        }
+        self.expected_total = None;
+        Ok(out)
+    }
+}
+
 /// Header prefix for optical Base45 QR `SyncFrontier` frames.
 pub const OPTICAL_FRONTIER_QR_PREFIX: &str = "SRX-FRONTIER-V1:";
 /// Maximum numbered optical frames permitted for one `SyncFrontier` waterline.
@@ -479,5 +566,64 @@ mod optical_qr_tests {
         );
         assert_eq!(guard.active_track_count(), 0);
         assert_eq!(guard.stopped_tracks(), 2);
+    }
+
+    #[test]
+    fn optical_qr_collector_reassembles_out_of_order_and_fails_closed() {
+        let mut guard = CameraGuard::new();
+        let mut collector = OpticalQrFrameCollector::new();
+        let f1 = "SRX-FRONTIER-V1:1/2:BB8";
+        let f2 = "SRX-FRONTIER-V1:2/2:%69 VD92EX0";
+
+        assert_eq!(
+            collector.take_ordered_frames(),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(guard.request_track(10, true, true), Ok(()));
+        assert_eq!(
+            collector.ingest_scanned_frame(&mut guard, f2),
+            Ok((1, 2, false))
+        );
+        assert_eq!(guard.active_track_count(), 0);
+        assert_eq!(collector.expected_total(), Some(2));
+        assert_eq!(
+            collector.take_ordered_frames(),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+
+        // Duplicate, inconsistent total, and malformed payload fail closed while stopping tracks.
+        assert_eq!(guard.request_track(11, true, true), Ok(()));
+        assert_eq!(
+            collector.ingest_scanned_frame(&mut guard, f2),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(guard.active_track_count(), 0);
+        assert_eq!(guard.request_track(12, true, true), Ok(()));
+        assert_eq!(
+            collector.ingest_scanned_frame(&mut guard, "SRX-FRONTIER-V1:1/3:BB8"),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(guard.active_track_count(), 0);
+        assert_eq!(guard.request_track(13, true, true), Ok(()));
+        assert_eq!(
+            collector.ingest_scanned_frame(&mut guard, "SRX-FRONTIER-V1:1/2:ZZZ"),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(guard.active_track_count(), 0);
+
+        // Second valid frame completes out-of-order set and drains in canonical order.
+        assert_eq!(guard.request_track(14, true, true), Ok(()));
+        assert_eq!(
+            collector.ingest_scanned_frame(&mut guard, f1),
+            Ok((2, 2, true))
+        );
+        assert_eq!(guard.active_track_count(), 0);
+        assert_eq!(
+            collector.take_ordered_frames(),
+            Ok(vec![f1.to_owned(), f2.to_owned()])
+        );
+        assert_eq!(collector.expected_total(), None);
+        assert_eq!(collector.received_count(), 0);
+        assert!(!collector.is_complete());
     }
 }

@@ -19,10 +19,10 @@ pub use security::{
     BrowserCapabilities, CameraGuard, DOCUMENT_COEP, DOCUMENT_COOP, DOCUMENT_CSP, DOCUMENT_XFO,
     MAX_TV_SOAK_RSS_SLOPE_BYTES, MAX_WEB_BUNDLE_GZIP_BYTES, OPTICAL_FRONTIER_MAX_BASE45_CHARS,
     OPTICAL_FRONTIER_MAX_FRAME_BYTES, OPTICAL_FRONTIER_MAX_FRAMES, OPTICAL_FRONTIER_QR_PREFIX,
-    PAIRING_TICKET_MAX_TTL_SECS, TV_SOAK_MIN_HOURS, WebBundleMetrics, WebErrorCode,
-    check_tv_soak_slope, check_w5_bundle_budget, document_headers, render_dtn_spool_hud_html,
-    validate_optical_frontier_qr_frame, validate_origin_isolation, validate_pairing_ticket,
-    validate_relay_dial, worker_csp,
+    OpticalQrFrameCollector, PAIRING_TICKET_MAX_TTL_SECS, TV_SOAK_MIN_HOURS, WebBundleMetrics,
+    WebErrorCode, check_tv_soak_slope, check_w5_bundle_budget, document_headers,
+    render_dtn_spool_hud_html, validate_optical_frontier_qr_frame, validate_origin_isolation,
+    validate_pairing_ticket, validate_relay_dial, worker_csp,
 };
 pub use wgsl::{
     GLYPH_GRID_WGSL, GLYPH_INSTANCE_BYTES, GlyphInstance, MAX_WGSL_BYTES, encode_instance_bytes,
