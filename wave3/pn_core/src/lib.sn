@@ -1,3 +1,14 @@
+pub use fidelity::FidelityPolicyState
+pub use fidelity::FidelityPressurePod
+pub use fidelity::FidelitySnapshotPod
+pub use fidelity::FidelityStateOut
+pub use fidelity::fidelity_apply_pressure
+pub use fidelity::fidelity_clamp_refresh_mhz
+pub use fidelity::fidelity_engine_new
+pub use fidelity::fidelity_record_frame
+pub use fidelity::fidelity_set_mode
+pub use fidelity::fidelity_state
+pub use fidelity::fidelity_theme_scrim_min_bps
 pub use overlay::FLAG_MINIMIZED
 pub use overlay::FLAG_TRAPS_FOCUS
 pub use overlay::LAYER_MENU
@@ -223,6 +234,59 @@ pub fn core_ver_surf_50_tv_scc_verify() -> U32 ! {} {
         return 0
     }
     if g.focused_id != 10 || g.stale[0] != 1 {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn core_fidelity_verify() -> U32 ! {} {
+    if fidelity_theme_scrim_min_bps(6) != 10000 || fidelity_theme_scrim_min_bps(20) != 10000 || fidelity_theme_scrim_min_bps(21) != 10000 {
+        return 0
+    }
+    if fidelity_clamp_refresh_mhz(0) != 60000 || fidelity_clamp_refresh_mhz(500) != 1000 || fidelity_clamp_refresh_mhz(2000000) != 1000000 {
+        return 0
+    }
+    let snap = FidelitySnapshotPod {
+        min_tier: 2,
+        max_tier: 4,
+        refresh_mhz: 60000,
+        adapter_kind: 0,
+        power_source: 0,
+        thermal_level: 0,
+        remote_kind: 0,
+        probe_ok: 1,
+        backdrop_mode: 0,
+        theme_index: 0,
+        reduced_motion: 0,
+        reduced_transparency: 0,
+        high_contrast: 0,
+        true_black_oled: 0,
+        memory_pressure: 0,
+        software_fallback: 0,
+    }
+    let eng = fidelity_engine_new(snap, 0)
+    let ev = FidelityPressurePod {
+        has_host_ceiling: 1,
+        host_max_tier: 3,
+        software_fallback: 0,
+        memory_pressure: 0,
+        has_thermal: 0,
+        thermal_level: 0,
+        has_power: 0,
+        power_source: 0,
+        pressure_active: 1,
+    }
+    let st_pol = fidelity_apply_pressure(&mut eng, ev, 50)
+    if st_pol.effective != 3 || st_pol.oscillation_level != 0 || st_pol.session_latched != 0 {
+        return 0
+    }
+    let eng2 = fidelity_engine_new(snap, 0)
+    let _w1 = fidelity_record_frame(&mut eng2, 40000, 750)
+    let _w2 = fidelity_record_frame(&mut eng2, 40000, 1500)
+    let _w3 = fidelity_record_frame(&mut eng2, 40000, 2250)
+    let w4 = fidelity_record_frame(&mut eng2, 40000, 3000)
+    if w4.effective != 2 || w4.oscillation_level != 4 || w4.session_latched != 1 {
         return 0
     }
     1

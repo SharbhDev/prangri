@@ -18,11 +18,11 @@ imports = []
 [[module]]
 name = "pacer"
 path = "src/pacer.sn"
-sha256 = "f108809f1d51e2eb6906eb9c59ef3b6a55d9f594ed5a28af5496fa70c476c357"
+sha256 = "abff5a5a6ce368f1149f69ef8e187d9f35dc6ee93192e51563708e36555317f5"
 imports = []
 
 [[module]]
 name = "pn_render"
 path = "src/lib.sn"
-sha256 = "7d83d08566a9ef04be588a9867e7d5eb660597c66a12ec3258d7c2e04817c842"
+sha256 = "3e91bb422a271cef1a9f715a3ee5f4fa215cb93cee1981ea3ac33444ec217b42"
 imports = ["cache", "failover", "pacer"]

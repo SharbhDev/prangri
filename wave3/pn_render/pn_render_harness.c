@@ -6,6 +6,10 @@ int main(void) {
         fprintf(stderr, "render_pacer_verify failed\n");
         return 1;
     }
+    if (sn_render_native_pacer_verify() != 1u) {
+        fprintf(stderr, "render_native_pacer_verify failed\n");
+        return 1;
+    }
     if (sn_render_failover_verify() != 1u) {
         fprintf(stderr, "render_failover_verify failed\n");
         return 1;
@@ -24,6 +28,29 @@ int main(void) {
     srx_pacer__DeadlineResult_t dl = sn_pacer__pacer_next_deadline_us(&p, 12000u, 1u);
     if (dl.has_deadline == 0u || dl.deadline_us != 76667u) {
         fprintf(stderr, "pacer deadline mismatch\n");
+        return 1;
+    }
+    /* Regression: legacy pacer must not stall on backward clock */
+    srx_pacer__DeadlineResult_t dl_reg = sn_pacer__pacer_next_deadline_us(&p, 500u, 1u);
+    if (dl_reg.has_deadline == 0u || dl_reg.deadline_us != 500u) {
+        fprintf(stderr, "pacer clock regression mismatch\n");
+        return 1;
+    }
+    srx_pacer__NativeFramePacerState_t np = sn_pacer__pacer_native_new(0u, 480000u);
+    if (sn_pacer__pacer_native_interval_ns(0u, 480000u) != 2083333u ||
+        sn_pacer__pacer_native_idle_timers(&np) != 0u) {
+        fprintf(stderr, "native pacer interval or idle_timers mismatch\n");
+        return 1;
+    }
+    sn_pacer__pacer_native_record_present_ns(&np, 10000000u);
+    srx_pacer__NativeDeadlineResult_t ndl = sn_pacer__pacer_native_next_deadline_ns(&np, 11000000u, 1u);
+    if (ndl.has_deadline == 0u || ndl.deadline_ns != 12083333u) {
+        fprintf(stderr, "native pacer deadline mismatch\n");
+        return 1;
+    }
+    srx_pacer__NativeDeadlineResult_t nreg = sn_pacer__pacer_native_next_deadline_ns(&np, 200u, 1u);
+    if (nreg.has_deadline == 0u || nreg.deadline_ns != 200u) {
+        fprintf(stderr, "native pacer clock regression mismatch\n");
         return 1;
     }
 

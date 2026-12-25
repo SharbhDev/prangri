@@ -996,17 +996,7 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
         let fg = palette.get(s_card.fg_lut_idx).unwrap_or(0xFFFF_FFFF);
         let border = palette.get(s_card.border_lut_idx).unwrap_or(0xFFFF_D166);
         let mut s_cap_list = SrxDisplayList::new();
-        if theme.allows_elevation_shadow() {
-            s_cap_list.push(
-                RenderBand::Overlay,
-                DisplayOp::ShadowRect {
-                    rect: cap_bounds,
-                    spread_px: 2,
-                    blur_px: 6,
-                    color_argb: 0x8800_0000,
-                },
-            )?;
-        }
+        s_cap_list.begin_sealed_safety();
         s_cap_list.push(
             RenderBand::Overlay,
             DisplayOp::FillRect {
@@ -2766,13 +2756,13 @@ fn pn_shell_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Err
     let _ = r_w.step_frame(40_000)?;
 
     // Gate suite aggregator parity.
-    let mut gs = sn_shell::gate_suite_new(20);
-    for g in 0..20u32 {
+    let mut gs = sn_shell::gate_suite_new(22);
+    for g in 0..22u32 {
         assert!(sn_shell::gate_suite_record(&mut gs, g, true, false));
     }
     let v_ok = sn_shell::gate_suite_verdict(&gs);
     assert_eq!(v_ok.all_passed, 1);
-    assert_eq!(v_ok.passed_count, 20);
+    assert_eq!(v_ok.passed_count, 22);
     assert!(sn_shell::gate_suite_record(&mut gs, 5, false, false));
     let v_soft = sn_shell::gate_suite_verdict(&gs);
     assert_eq!(v_soft.all_passed, 0);
@@ -2781,5 +2771,245 @@ fn pn_shell_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Err
     let v_hard = sn_shell::gate_suite_verdict(&gs);
     assert_eq!(v_hard.all_passed, 0);
     assert_eq!(v_hard.hard_fail_breached, 1);
+    Ok(())
+}
+
+#[test]
+fn pn_core_fidelity_and_native_pacer_dual_run_parity() -> Result<(), Box<dyn std::error::Error>> {
+    use pn_core::{
+        EffectiveBackdropPresentation, FidelityAdapterKind, FidelityBackdropMode,
+        FidelityHostSnapshot, FidelityMode, FidelityPolicyKernel, FidelityPowerSource,
+        FidelityPressureEvent, FidelityProbeHealthMap, FidelityProfile, FidelityRemoteKind,
+        FidelityThermalLevel, HostPolicyCeiling, RefreshRate, THEME_COUNT, TierRange,
+        theme_scrim_min_bps,
+    };
+    use pn_ffi::wave3::{SrxFidelityPressurePod, SrxFidelitySnapshotPod};
+
+    assert_eq!(sn_core::fidelity_verify(), 1);
+    assert_eq!(sn_render::native_pacer_verify(), 1);
+
+    // 22-theme APCA scrim LUT parity.
+    for idx in 0..THEME_COUNT {
+        assert_eq!(
+            sn_core::fidelity_theme_scrim_min_bps(idx as u8),
+            theme_scrim_min_bps(idx as u8).value()
+        );
+    }
+    assert_eq!(sn_core::fidelity_theme_scrim_min_bps(99), 10_000);
+
+    // 1..=1000 Hz VRR pacer and clock-regression parity.
+    for hz in [1u32, 60, 120, 144, 240, 480, 1_000] {
+        let rate = RefreshRate::from_hz(hz);
+        let mut r_p = FramePacer::new(PacingMode::InteractiveNative {
+            refresh_mhz: rate.millihertz(),
+        });
+        let mut s_p = sn_render::pacer_native_new(0, rate.millihertz());
+        assert_eq!(
+            sn_render::pacer_native_interval_ns(0, rate.millihertz()),
+            r_p.interval_ns().unwrap_or(0)
+        );
+        assert_eq!(sn_render::pacer_native_idle_timers(&s_p), r_p.idle_timers());
+        r_p.record_present_ns(10_000_000_000);
+        let _ = sn_render::pacer_native_record_present_ns(&mut s_p, 10_000_000_000);
+        for (now_ns, dirty) in [
+            (10_000_500_000u64, true),
+            (10_000_500_000, false),
+            (100, true),
+            (100, false),
+        ] {
+            let r_dl = r_p.next_deadline_ns(now_ns, dirty);
+            let s_dl = sn_render::pacer_native_next_deadline_ns(&s_p, now_ns, dirty);
+            assert_eq!(s_dl.has_deadline != 0, r_dl.is_some());
+            assert_eq!(s_dl.deadline_ns, r_dl.unwrap_or(0));
+        }
+    }
+
+    // All 28 curated conformance vectors bit-for-bit across Rust and Wave 3 .sn.
+    let vectors = include_str!("../../../.srx/morph-vectors-v1.txt");
+    let mut checked = 0usize;
+    for raw_line in vectors.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('|').collect();
+        assert_eq!(cols.len(), 26);
+        let id = cols[0];
+        let min_u8: u8 = cols[1].parse()?;
+        let max_u8: u8 = cols[2].parse()?;
+        let mhz: u32 = cols[3].parse()?;
+        let (adapter_r, adapter_s) = match cols[4] {
+            "hw_d" => (FidelityAdapterKind::HardwareDiscrete, 0u8),
+            "hw_i" => (FidelityAdapterKind::HardwareIntegrated, 1u8),
+            "sw" => (FidelityAdapterKind::Software, 2u8),
+            "headless" => (FidelityAdapterKind::Headless, 3u8),
+            other => panic!("{id}: bad adapter {other}"),
+        };
+        let (power_r, power_s) = match cols[5] {
+            "ac" => (FidelityPowerSource::Ac, 0u8),
+            "bat" => (FidelityPowerSource::Battery, 1u8),
+            "low" => (FidelityPowerSource::LowPowerBattery, 2u8),
+            "unk" => (FidelityPowerSource::Unknown, 3u8),
+            other => panic!("{id}: bad power {other}"),
+        };
+        let (thermal_r, thermal_s) = match cols[6] {
+            "nom" => (FidelityThermalLevel::Nominal, 0u8),
+            "fair" => (FidelityThermalLevel::Fair, 1u8),
+            "ser" => (FidelityThermalLevel::Serious, 2u8),
+            "crit" => (FidelityThermalLevel::Critical, 3u8),
+            other => panic!("{id}: bad thermal {other}"),
+        };
+        let (remote_r, remote_s) = match cols[7] {
+            "local" => (FidelityRemoteKind::Local, 0u8),
+            "rdp" => (FidelityRemoteKind::Rdp, 1u8),
+            "vnc" => (FidelityRemoteKind::Vnc, 2u8),
+            "ssh" => (FidelityRemoteKind::Ssh, 3u8),
+            "headless" => (FidelityRemoteKind::Headless, 4u8),
+            other => panic!("{id}: bad remote {other}"),
+        };
+        let probe_ok = cols[8] == "1";
+        let (bm_r, bm_s) = match cols[9] {
+            "auto" => (FidelityBackdropMode::Auto, 0u8),
+            "opaque" => (FidelityBackdropMode::Opaque, 1u8),
+            "scrim" => (FidelityBackdropMode::ScrimOnly, 2u8),
+            "vib" => (FidelityBackdropMode::Vibrancy, 3u8),
+            other => panic!("{id}: bad backdrop {other}"),
+        };
+        let theme_idx: u8 = cols[10].parse()?;
+        let rm = cols[11] == "1";
+        let rt = cols[12] == "1";
+        let hc = cols[13] == "1";
+        let oled = cols[14] == "1";
+        let mem = cols[15] == "1";
+        let sw_fb = cols[16] == "1";
+
+        let r_snap = FidelityHostSnapshot {
+            surface_range: TierRange::new(
+                FidelityProfile::from_u8(min_u8).ok_or("bad min tier")?,
+                FidelityProfile::from_u8(max_u8).ok_or("bad max tier")?,
+            ),
+            refresh_rate: RefreshRate::from_millihertz(mhz),
+            adapter_kind: adapter_r,
+            power_source: power_r,
+            thermal_level: thermal_r,
+            remote_kind: remote_r,
+            probe_health: if probe_ok {
+                FidelityProbeHealthMap::all_ok()
+            } else {
+                FidelityProbeHealthMap::headless_unsupported()
+            },
+            backdrop_mode: bm_r,
+            theme_index: theme_idx,
+            reduced_motion: rm,
+            reduced_transparency: rt,
+            high_contrast: hc,
+            true_black_oled: oled,
+            memory_pressure: mem,
+            software_fallback: sw_fb,
+        };
+        let s_snap = SrxFidelitySnapshotPod {
+            min_tier: min_u8,
+            max_tier: max_u8,
+            refresh_mhz: mhz,
+            adapter_kind: adapter_s,
+            power_source: power_s,
+            thermal_level: thermal_s,
+            remote_kind: remote_s,
+            probe_ok: u8::from(probe_ok),
+            backdrop_mode: bm_s,
+            theme_index: theme_idx,
+            reduced_motion: u8::from(rm),
+            reduced_transparency: u8::from(rt),
+            high_contrast: u8::from(hc),
+            true_black_oled: u8::from(oled),
+            memory_pressure: u8::from(mem),
+            software_fallback: u8::from(sw_fb),
+        };
+        let mut r_eng = FidelityPolicyKernel::new(r_snap, 0);
+        let mut s_eng = sn_core::fidelity_engine_new(s_snap, 0);
+
+        let (req_mode_r, req_mode_s, req_pin_s) = match cols[17] {
+            "auto" => (FidelityMode::Auto, 0u8, 0u8),
+            "p0" => (FidelityMode::Pinned(FidelityProfile::F0), 1, 0),
+            "p1" => (FidelityMode::Pinned(FidelityProfile::F1), 1, 1),
+            "p2" => (FidelityMode::Pinned(FidelityProfile::F2), 1, 2),
+            "p3" => (FidelityMode::Pinned(FidelityProfile::F3), 1, 3),
+            "p4" => (FidelityMode::Pinned(FidelityProfile::F4), 1, 4),
+            other => panic!("{id}: bad req_mode {other}"),
+        };
+        let _ = r_eng.set_mode(req_mode_r, 0);
+        let _ = sn_core::fidelity_set_mode(&mut s_eng, req_mode_s, req_pin_s, 0);
+
+        if cols[18] != "none" {
+            let max_c: u8 = cols[18].parse()?;
+            let _ = r_eng.apply_external_pressure(
+                FidelityPressureEvent {
+                    host_ceiling: Some(HostPolicyCeiling {
+                        max_tier: FidelityProfile::from_u8(max_c).ok_or("bad host ceil")?,
+                        domain_id: 1,
+                        reason_code: 1,
+                    }),
+                    pressure_active: true,
+                    ..FidelityPressureEvent::default()
+                },
+                10,
+            );
+            let _ = sn_core::fidelity_apply_pressure(
+                &mut s_eng,
+                SrxFidelityPressurePod {
+                    has_host_ceiling: 1,
+                    host_max_tier: max_c,
+                    software_fallback: 0,
+                    memory_pressure: 0,
+                    has_thermal: 0,
+                    thermal_level: 0,
+                    has_power: 0,
+                    power_source: 0,
+                    pressure_active: 1,
+                },
+                10,
+            );
+        }
+
+        if cols[19] != "none" {
+            let mut now_ms = 0u64;
+            for stage in cols[19].split(';') {
+                let parts: Vec<&str> = stage.split(':').collect();
+                let count: u32 = parts[0].parse()?;
+                let frame_us: u64 = parts[1].parse()?;
+                let step_ms: u64 = parts[2].parse()?;
+                for _ in 0..count {
+                    now_ms = now_ms.saturating_add(step_ms);
+                    let _ = r_eng.record_frame(frame_us, now_ms);
+                    let _ = sn_core::fidelity_record_frame(&mut s_eng, frame_us, now_ms);
+                }
+            }
+        }
+
+        let r_st = r_eng.state();
+        let s_st = sn_core::fidelity_state(&s_eng);
+        assert_eq!(s_st.effective, r_st.effective.as_u8(), "{id}: effective");
+        assert_eq!(s_st.clamp_mask, r_st.clamp_mask.bits(), "{id}: clamp_mask");
+        let (r_opaque, r_scrim) = match r_st.backdrop {
+            EffectiveBackdropPresentation::OpaqueOccluded => (1u8, 10_000u16),
+            EffectiveBackdropPresentation::TranslucentWithScrim { scrim_min_bps } => {
+                (0u8, scrim_min_bps.value())
+            }
+        };
+        assert_eq!(s_st.backdrop_opaque, r_opaque, "{id}: backdrop_opaque");
+        assert_eq!(s_st.scrim_min_bps, r_scrim, "{id}: scrim_min_bps");
+        assert_eq!(
+            s_st.oscillation_level, r_st.oscillation_level,
+            "{id}: oscillation_level"
+        );
+        assert_eq!(
+            s_st.session_latched != 0,
+            r_st.session_latched,
+            "{id}: session_latched"
+        );
+        assert_eq!(s_st.ewma_p95_us, r_st.ewma_p95_us, "{id}: ewma_p95_us");
+        checked += 1;
+    }
+    assert!(checked >= 25, "expected >= 25 vectors, got {checked}");
     Ok(())
 }

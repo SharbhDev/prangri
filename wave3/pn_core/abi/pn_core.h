@@ -35,6 +35,196 @@ enum srx_tv__TvErr {
     SRX_TV__TVERR_TV__CAPACITYEXCEEDED = 4u
 };
 
+typedef struct srx_arr_u16_32 {
+    uint16_t data[32u];
+} srx_arr_u16_32_t;
+_Static_assert(sizeof(srx_arr_u16_32_t) == 64u, "srx_arr_u16_32_t size");
+
+typedef struct srx_arr_u8_10 {
+    uint8_t data[10u];
+} srx_arr_u8_10_t;
+_Static_assert(sizeof(srx_arr_u8_10_t) == 10u, "srx_arr_u8_10_t size");
+
+typedef struct srx_arr_u16_10 {
+    uint16_t data[10u];
+} srx_arr_u16_10_t;
+_Static_assert(sizeof(srx_arr_u16_10_t) == 20u, "srx_arr_u16_10_t size");
+
+typedef struct srx_arr_u64_10 {
+    uint64_t data[10u];
+} srx_arr_u64_10_t;
+_Static_assert(sizeof(srx_arr_u64_10_t) == 80u, "srx_arr_u64_10_t size");
+
+typedef struct srx_fidelity__FidelityPolicyState {
+    uint8_t min_tier;
+    uint8_t max_tier;
+    uint32_t refresh_mhz;
+    uint8_t adapter_kind;
+    uint8_t power_source;
+    uint8_t thermal_level;
+    uint8_t remote_kind;
+    uint8_t probe_ok;
+    uint8_t backdrop_mode;
+    uint8_t theme_index;
+    uint8_t reduced_motion;
+    uint8_t reduced_transparency;
+    uint8_t high_contrast;
+    uint8_t true_black_oled;
+    uint8_t memory_pressure;
+    uint8_t software_fallback;
+    uint8_t mode;
+    uint8_t pinned_tier;
+    uint8_t effective;
+    uint8_t budget_tier;
+    uint16_t clamp_mask;
+    uint8_t has_host_ceiling;
+    uint8_t host_max_tier;
+    uint8_t latched_backdrop;
+    uint8_t ewma_initialized;
+    uint8_t oscillation_level;
+    uint8_t session_latched;
+    uint64_t window_start_ms;
+    uint64_t ewma_p95_us;
+    uint64_t last_timestamp_ms;
+    uint64_t last_transition_ms;
+    uint64_t quiescent_wall_ms;
+    uint64_t clean_active_ms;
+    uint32_t clean_active_frames;
+    uint64_t active_cooldown_ms;
+    srx_arr_u16_32_t bins;
+    srx_arr_u8_10_t tx_from;
+    srx_arr_u8_10_t tx_to;
+    srx_arr_u16_10_t tx_mask;
+    srx_arr_u64_10_t tx_ts;
+    uint32_t tx_head;
+    uint32_t tx_len;
+} srx_fidelity__FidelityPolicyState_t;
+_Static_assert(sizeof(srx_fidelity__FidelityPolicyState_t) == 296u, "srx_fidelity__FidelityPolicyState_t size");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, min_tier) == 0u, "srx_fidelity__FidelityPolicyState_t.min_tier");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, max_tier) == 1u, "srx_fidelity__FidelityPolicyState_t.max_tier");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, refresh_mhz) == 4u, "srx_fidelity__FidelityPolicyState_t.refresh_mhz");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, adapter_kind) == 8u, "srx_fidelity__FidelityPolicyState_t.adapter_kind");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, power_source) == 9u, "srx_fidelity__FidelityPolicyState_t.power_source");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, thermal_level) == 10u, "srx_fidelity__FidelityPolicyState_t.thermal_level");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, remote_kind) == 11u, "srx_fidelity__FidelityPolicyState_t.remote_kind");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, probe_ok) == 12u, "srx_fidelity__FidelityPolicyState_t.probe_ok");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, backdrop_mode) == 13u, "srx_fidelity__FidelityPolicyState_t.backdrop_mode");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, theme_index) == 14u, "srx_fidelity__FidelityPolicyState_t.theme_index");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, reduced_motion) == 15u, "srx_fidelity__FidelityPolicyState_t.reduced_motion");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, reduced_transparency) == 16u, "srx_fidelity__FidelityPolicyState_t.reduced_transparency");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, high_contrast) == 17u, "srx_fidelity__FidelityPolicyState_t.high_contrast");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, true_black_oled) == 18u, "srx_fidelity__FidelityPolicyState_t.true_black_oled");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, memory_pressure) == 19u, "srx_fidelity__FidelityPolicyState_t.memory_pressure");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, software_fallback) == 20u, "srx_fidelity__FidelityPolicyState_t.software_fallback");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, mode) == 21u, "srx_fidelity__FidelityPolicyState_t.mode");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, pinned_tier) == 22u, "srx_fidelity__FidelityPolicyState_t.pinned_tier");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, effective) == 23u, "srx_fidelity__FidelityPolicyState_t.effective");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, budget_tier) == 24u, "srx_fidelity__FidelityPolicyState_t.budget_tier");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, clamp_mask) == 26u, "srx_fidelity__FidelityPolicyState_t.clamp_mask");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, has_host_ceiling) == 28u, "srx_fidelity__FidelityPolicyState_t.has_host_ceiling");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, host_max_tier) == 29u, "srx_fidelity__FidelityPolicyState_t.host_max_tier");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, latched_backdrop) == 30u, "srx_fidelity__FidelityPolicyState_t.latched_backdrop");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, ewma_initialized) == 31u, "srx_fidelity__FidelityPolicyState_t.ewma_initialized");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, oscillation_level) == 32u, "srx_fidelity__FidelityPolicyState_t.oscillation_level");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, session_latched) == 33u, "srx_fidelity__FidelityPolicyState_t.session_latched");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, window_start_ms) == 40u, "srx_fidelity__FidelityPolicyState_t.window_start_ms");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, ewma_p95_us) == 48u, "srx_fidelity__FidelityPolicyState_t.ewma_p95_us");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, last_timestamp_ms) == 56u, "srx_fidelity__FidelityPolicyState_t.last_timestamp_ms");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, last_transition_ms) == 64u, "srx_fidelity__FidelityPolicyState_t.last_transition_ms");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, quiescent_wall_ms) == 72u, "srx_fidelity__FidelityPolicyState_t.quiescent_wall_ms");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, clean_active_ms) == 80u, "srx_fidelity__FidelityPolicyState_t.clean_active_ms");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, clean_active_frames) == 88u, "srx_fidelity__FidelityPolicyState_t.clean_active_frames");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, active_cooldown_ms) == 96u, "srx_fidelity__FidelityPolicyState_t.active_cooldown_ms");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, bins) == 104u, "srx_fidelity__FidelityPolicyState_t.bins");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, tx_from) == 168u, "srx_fidelity__FidelityPolicyState_t.tx_from");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, tx_to) == 178u, "srx_fidelity__FidelityPolicyState_t.tx_to");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, tx_mask) == 188u, "srx_fidelity__FidelityPolicyState_t.tx_mask");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, tx_ts) == 208u, "srx_fidelity__FidelityPolicyState_t.tx_ts");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, tx_head) == 288u, "srx_fidelity__FidelityPolicyState_t.tx_head");
+_Static_assert(offsetof(srx_fidelity__FidelityPolicyState_t, tx_len) == 292u, "srx_fidelity__FidelityPolicyState_t.tx_len");
+
+typedef struct srx_fidelity__FidelityPressurePod {
+    uint8_t has_host_ceiling;
+    uint8_t host_max_tier;
+    uint8_t software_fallback;
+    uint8_t memory_pressure;
+    uint8_t has_thermal;
+    uint8_t thermal_level;
+    uint8_t has_power;
+    uint8_t power_source;
+    uint8_t pressure_active;
+} srx_fidelity__FidelityPressurePod_t;
+_Static_assert(sizeof(srx_fidelity__FidelityPressurePod_t) == 9u, "srx_fidelity__FidelityPressurePod_t size");
+_Static_assert(offsetof(srx_fidelity__FidelityPressurePod_t, has_host_ceiling) == 0u, "srx_fidelity__FidelityPressurePod_t.has_host_ceiling");
+_Static_assert(offsetof(srx_fidelity__FidelityPressurePod_t, host_max_tier) == 1u, "srx_fidelity__FidelityPressurePod_t.host_max_tier");
+_Static_assert(offsetof(srx_fidelity__FidelityPressurePod_t, software_fallback) == 2u, "srx_fidelity__FidelityPressurePod_t.software_fallback");
+_Static_assert(offsetof(srx_fidelity__FidelityPressurePod_t, memory_pressure) == 3u, "srx_fidelity__FidelityPressurePod_t.memory_pressure");
+_Static_assert(offsetof(srx_fidelity__FidelityPressurePod_t, has_thermal) == 4u, "srx_fidelity__FidelityPressurePod_t.has_thermal");
+_Static_assert(offsetof(srx_fidelity__FidelityPressurePod_t, thermal_level) == 5u, "srx_fidelity__FidelityPressurePod_t.thermal_level");
+_Static_assert(offsetof(srx_fidelity__FidelityPressurePod_t, has_power) == 6u, "srx_fidelity__FidelityPressurePod_t.has_power");
+_Static_assert(offsetof(srx_fidelity__FidelityPressurePod_t, power_source) == 7u, "srx_fidelity__FidelityPressurePod_t.power_source");
+_Static_assert(offsetof(srx_fidelity__FidelityPressurePod_t, pressure_active) == 8u, "srx_fidelity__FidelityPressurePod_t.pressure_active");
+
+typedef struct srx_fidelity__FidelitySnapshotPod {
+    uint8_t min_tier;
+    uint8_t max_tier;
+    uint32_t refresh_mhz;
+    uint8_t adapter_kind;
+    uint8_t power_source;
+    uint8_t thermal_level;
+    uint8_t remote_kind;
+    uint8_t probe_ok;
+    uint8_t backdrop_mode;
+    uint8_t theme_index;
+    uint8_t reduced_motion;
+    uint8_t reduced_transparency;
+    uint8_t high_contrast;
+    uint8_t true_black_oled;
+    uint8_t memory_pressure;
+    uint8_t software_fallback;
+} srx_fidelity__FidelitySnapshotPod_t;
+_Static_assert(sizeof(srx_fidelity__FidelitySnapshotPod_t) == 24u, "srx_fidelity__FidelitySnapshotPod_t size");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, min_tier) == 0u, "srx_fidelity__FidelitySnapshotPod_t.min_tier");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, max_tier) == 1u, "srx_fidelity__FidelitySnapshotPod_t.max_tier");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, refresh_mhz) == 4u, "srx_fidelity__FidelitySnapshotPod_t.refresh_mhz");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, adapter_kind) == 8u, "srx_fidelity__FidelitySnapshotPod_t.adapter_kind");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, power_source) == 9u, "srx_fidelity__FidelitySnapshotPod_t.power_source");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, thermal_level) == 10u, "srx_fidelity__FidelitySnapshotPod_t.thermal_level");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, remote_kind) == 11u, "srx_fidelity__FidelitySnapshotPod_t.remote_kind");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, probe_ok) == 12u, "srx_fidelity__FidelitySnapshotPod_t.probe_ok");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, backdrop_mode) == 13u, "srx_fidelity__FidelitySnapshotPod_t.backdrop_mode");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, theme_index) == 14u, "srx_fidelity__FidelitySnapshotPod_t.theme_index");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, reduced_motion) == 15u, "srx_fidelity__FidelitySnapshotPod_t.reduced_motion");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, reduced_transparency) == 16u, "srx_fidelity__FidelitySnapshotPod_t.reduced_transparency");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, high_contrast) == 17u, "srx_fidelity__FidelitySnapshotPod_t.high_contrast");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, true_black_oled) == 18u, "srx_fidelity__FidelitySnapshotPod_t.true_black_oled");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, memory_pressure) == 19u, "srx_fidelity__FidelitySnapshotPod_t.memory_pressure");
+_Static_assert(offsetof(srx_fidelity__FidelitySnapshotPod_t, software_fallback) == 20u, "srx_fidelity__FidelitySnapshotPod_t.software_fallback");
+
+typedef struct srx_fidelity__FidelityStateOut {
+    uint8_t mode;
+    uint8_t requested;
+    uint8_t effective;
+    uint16_t clamp_mask;
+    uint8_t latched_backdrop;
+    uint8_t backdrop_opaque;
+    uint16_t scrim_min_bps;
+    uint8_t oscillation_level;
+    uint8_t session_latched;
+    uint64_t ewma_p95_us;
+} srx_fidelity__FidelityStateOut_t;
+_Static_assert(sizeof(srx_fidelity__FidelityStateOut_t) == 24u, "srx_fidelity__FidelityStateOut_t size");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, mode) == 0u, "srx_fidelity__FidelityStateOut_t.mode");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, requested) == 1u, "srx_fidelity__FidelityStateOut_t.requested");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, effective) == 2u, "srx_fidelity__FidelityStateOut_t.effective");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, clamp_mask) == 4u, "srx_fidelity__FidelityStateOut_t.clamp_mask");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, latched_backdrop) == 6u, "srx_fidelity__FidelityStateOut_t.latched_backdrop");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, backdrop_opaque) == 7u, "srx_fidelity__FidelityStateOut_t.backdrop_opaque");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, scrim_min_bps) == 8u, "srx_fidelity__FidelityStateOut_t.scrim_min_bps");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, oscillation_level) == 10u, "srx_fidelity__FidelityStateOut_t.oscillation_level");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, session_latched) == 11u, "srx_fidelity__FidelityStateOut_t.session_latched");
+_Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, ewma_p95_us) == 16u, "srx_fidelity__FidelityStateOut_t.ewma_p95_us");
+
 typedef struct srx_arr_u64_32 {
     uint64_t data[32u];
 } srx_arr_u64_32_t;
@@ -130,6 +320,13 @@ _Static_assert(offsetof(srx_tv__TvGrid16_t, ch) == 128u, "srx_tv__TvGrid16_t.ch"
 _Static_assert(offsetof(srx_tv__TvGrid16_t, stale) == 144u, "srx_tv__TvGrid16_t.stale");
 _Static_assert(offsetof(srx_tv__TvGrid16_t, occ) == 160u, "srx_tv__TvGrid16_t.occ");
 
+uint32_t sn_fidelity__fidelity_clamp_refresh_mhz(uint32_t sn_v_raw_mhz);
+uint16_t sn_fidelity__fidelity_theme_scrim_min_bps(uint8_t sn_v_theme_index);
+srx_fidelity__FidelityStateOut_t sn_fidelity__fidelity_state(const srx_fidelity__FidelityPolicyState_t * sn_v_st);
+srx_fidelity__FidelityPolicyState_t sn_fidelity__fidelity_engine_new(srx_fidelity__FidelitySnapshotPod_t sn_v_snap, uint64_t sn_v_now_ms);
+srx_fidelity__FidelityStateOut_t sn_fidelity__fidelity_set_mode(srx_fidelity__FidelityPolicyState_t * sn_v_st, uint8_t sn_v_mode, uint8_t sn_v_pinned_tier, uint64_t sn_v_now_ms);
+srx_fidelity__FidelityStateOut_t sn_fidelity__fidelity_apply_pressure(srx_fidelity__FidelityPolicyState_t * sn_v_st, srx_fidelity__FidelityPressurePod_t sn_v_ev, uint64_t sn_v_now_ms);
+srx_fidelity__FidelityStateOut_t sn_fidelity__fidelity_record_frame(srx_fidelity__FidelityPolicyState_t * sn_v_st, uint64_t sn_v_frame_us, uint64_t sn_v_now_ms);
 srx_overlay__OverlayStack32_t sn_overlay__overlay_stack_new(void);
 typedef struct srx_res_u32_overlay__OverlayErr {
     uint8_t is_ok;
@@ -210,5 +407,6 @@ uint32_t sn_tv__tv_grid_update_offline(srx_tv__TvGrid16_t * sn_v_g, uint64_t sn_
 uint32_t sn_core_g12_signals_verify(void);
 uint32_t sn_core_inv_gui_08_overlay_verify(void);
 uint32_t sn_core_ver_surf_50_tv_scc_verify(void);
+uint32_t sn_core_fidelity_verify(void);
 
 #endif /* SRX_ABI_PN_CORE_H */

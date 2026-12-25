@@ -9,6 +9,18 @@ pub struct FramePacerState {
     last_present_us: U64,
 }
 
+pub struct NativeDeadlineResult {
+    has_deadline: Bool,
+    deadline_ns: U64,
+}
+
+pub struct NativeFramePacerState {
+    mode: U8,
+    has_last_present: Bool,
+    refresh_mhz: U32,
+    last_present_ns: U64,
+}
+
 pub const MODE_INTERACTIVE_120HZ: U8 = 0
 
 pub const MODE_STREAM_15HZ: U8 = 1
@@ -23,7 +35,45 @@ pub const INTERVAL_15HZ_US: U64 = 66667
 
 pub const INTERVAL_2HZ_US: U64 = 500000
 
+pub const INTERVAL_15HZ_NS: U64 = 66667000
+
+pub const INTERVAL_2HZ_NS: U64 = 500000000
+
+pub const MIN_REFRESH_MHZ: U32 = 1000
+
+pub const MAX_REFRESH_MHZ: U32 = 1000000
+
+pub const DEFAULT_REFRESH_MHZ: U32 = 60000
+
+const ONE_SECOND_NS_X1000: U64 = 1000000000000
+
 const U64_MAX: U64 = 18446744073709551615
+
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
+fn pacer_deadline_core(interval: U64, has_last: Bool, last: U64, now: U64, dirty: Bool) -> DeadlineResult ! {} {
+    if !dirty || interval == 0 {
+        return DeadlineResult { has_deadline: false, deadline_us: 0 }
+    }
+    if !has_last || now < last {
+        return DeadlineResult { has_deadline: true, deadline_us: now }
+    }
+    let earliest: U64 = if last > U64_MAX - interval {
+        U64_MAX
+    } else {
+        last + interval
+    }
+    let dl: U64 = if now >= earliest {
+        now
+    } else {
+        earliest
+    }
+    DeadlineResult { has_deadline: true, deadline_us: dl }
+}
 
 @no_trap
 pub fn pacer_new(mode: U8) -> FramePacerState ! {} {
@@ -55,27 +105,8 @@ pub fn pacer_interval_us(mode: U8) -> U64 ! {} {
 
 @no_trap
 pub fn pacer_next_deadline_us(p: &FramePacerState, now_us: U64, dirty: Bool) -> DeadlineResult ! {} {
-    if !dirty {
-        return DeadlineResult { has_deadline: false, deadline_us: 0 }
-    }
     let interval = pacer_interval_us(p.mode)
-    if interval == 0 {
-        return DeadlineResult { has_deadline: false, deadline_us: 0 }
-    }
-    if !p.has_last_present {
-        return DeadlineResult { has_deadline: true, deadline_us: now_us }
-    }
-    let earliest: U64 = if p.last_present_us > U64_MAX - interval {
-        U64_MAX
-    } else {
-        p.last_present_us + interval
-    }
-    let dl: U64 = if now_us >= earliest {
-        now_us
-    } else {
-        earliest
-    }
-    DeadlineResult { has_deadline: true, deadline_us: dl }
+    pacer_deadline_core(interval, p.has_last_present, p.last_present_us, now_us, dirty)
 }
 
 @no_trap
@@ -87,6 +118,79 @@ pub fn pacer_record_present(p: &mut FramePacerState, now_us: U64) -> U64 ! {} {
 
 @no_trap
 pub fn pacer_idle_timers(p: &FramePacerState) -> U32 ! {} {
+    let _m = p.mode
+    0
+}
+
+@no_trap
+pub fn pacer_clamp_refresh_mhz(raw_mhz: U32) -> U32 ! {} {
+    if raw_mhz == 0 {
+        DEFAULT_REFRESH_MHZ
+    } else {
+        if raw_mhz < MIN_REFRESH_MHZ {
+            MIN_REFRESH_MHZ
+        } else {
+            if raw_mhz > MAX_REFRESH_MHZ {
+                MAX_REFRESH_MHZ
+            } else {
+                raw_mhz
+            }
+        }
+    }
+}
+
+@no_trap
+pub fn pacer_native_new(mode: U8, refresh_mhz: U32) -> NativeFramePacerState ! {} {
+    let clamped = pacer_clamp_refresh_mhz(refresh_mhz)
+    NativeFramePacerState { mode: mode, has_last_present: false, refresh_mhz: clamped, last_present_ns: 0 }
+}
+
+@no_trap
+pub fn pacer_native_set_mode(p: &mut NativeFramePacerState, mode: U8, refresh_mhz: U32) -> U8 ! {} {
+    p.mode = mode
+    p.refresh_mhz = pacer_clamp_refresh_mhz(refresh_mhz)
+    p.mode
+}
+
+@no_trap
+pub fn pacer_native_interval_ns(mode: U8, refresh_mhz: U32) -> U64 ! {} {
+    if mode == MODE_INTERACTIVE_120HZ {
+        let clamped: U32 = pacer_clamp_refresh_mhz(refresh_mhz)
+        let div: U64 = clamped
+        if div < 1000 {
+            16666666
+        } else {
+            div_or_zero_u64(ONE_SECOND_NS_X1000, div)
+        }
+    } else {
+        if mode == MODE_STREAM_15HZ {
+            INTERVAL_15HZ_NS
+        } else {
+            if mode == MODE_TV_WALLBOARD_2HZ {
+                INTERVAL_2HZ_NS
+            } else {
+                0
+            }
+        }
+    }
+}
+
+@no_trap
+pub fn pacer_native_next_deadline_ns(p: &NativeFramePacerState, now_ns: U64, dirty: Bool) -> NativeDeadlineResult ! {} {
+    let interval = pacer_native_interval_ns(p.mode, p.refresh_mhz)
+    let core = pacer_deadline_core(interval, p.has_last_present, p.last_present_ns, now_ns, dirty)
+    NativeDeadlineResult { has_deadline: core.has_deadline, deadline_ns: core.deadline_us }
+}
+
+@no_trap
+pub fn pacer_native_record_present_ns(p: &mut NativeFramePacerState, now_ns: U64) -> U64 ! {} {
+    p.has_last_present = true
+    p.last_present_ns = now_ns
+    p.last_present_ns
+}
+
+@no_trap
+pub fn pacer_native_idle_timers(p: &NativeFramePacerState) -> U32 ! {} {
     let _m = p.mode
     0
 }

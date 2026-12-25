@@ -16,6 +16,25 @@ int main(void) {
         fprintf(stderr, "core_ver_surf_50_tv_scc_verify failed\n");
         return 1;
     }
+    if (sn_core_fidelity_verify() != 1u) {
+        fprintf(stderr, "core_fidelity_verify failed\n");
+        return 1;
+    }
+    static const uint16_t want_scrim[22] = {
+        8660u, 8780u, 8790u, 8740u, 8850u, 8810u, 10000u, 8490u,
+        8880u, 8730u, 8750u, 8730u, 8870u, 8890u, 8710u, 8780u,
+        8840u, 8860u, 8730u, 8750u, 10000u, 10000u
+    };
+    for (uint8_t idx = 0u; idx < 22u; ++idx) {
+        if (sn_fidelity__fidelity_theme_scrim_min_bps(idx) != want_scrim[idx]) {
+            fprintf(stderr, "fidelity_theme_scrim_min_bps mismatch at %u\n", (unsigned)idx);
+            return 1;
+        }
+    }
+    if (sn_fidelity__fidelity_theme_scrim_min_bps(99u) != 10000u) {
+        fprintf(stderr, "fidelity_theme_scrim_min_bps out-of-range failed\n");
+        return 1;
+    }
 
     /* Direct C11 host calls on SignalGraph64 (G12) */
     srx_signals__SignalGraph64_t g = sn_signals__signal_graph_new();

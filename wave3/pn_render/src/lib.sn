@@ -17,17 +17,31 @@ pub use failover::failover_force_canvas2d
 pub use failover::failover_new
 pub use failover::failover_on_device_lost
 pub use failover::failover_on_no_navigator_gpu
+pub use pacer::DEFAULT_REFRESH_MHZ
 pub use pacer::DeadlineResult
 pub use pacer::FramePacerState
 pub use pacer::INTERVAL_120HZ_US
+pub use pacer::INTERVAL_15HZ_NS
 pub use pacer::INTERVAL_15HZ_US
+pub use pacer::INTERVAL_2HZ_NS
 pub use pacer::INTERVAL_2HZ_US
+pub use pacer::MAX_REFRESH_MHZ
+pub use pacer::MIN_REFRESH_MHZ
 pub use pacer::MODE_DORMANT_0HZ
 pub use pacer::MODE_INTERACTIVE_120HZ
 pub use pacer::MODE_STREAM_15HZ
 pub use pacer::MODE_TV_WALLBOARD_2HZ
+pub use pacer::NativeDeadlineResult
+pub use pacer::NativeFramePacerState
+pub use pacer::pacer_clamp_refresh_mhz
 pub use pacer::pacer_idle_timers
 pub use pacer::pacer_interval_us
+pub use pacer::pacer_native_idle_timers
+pub use pacer::pacer_native_interval_ns
+pub use pacer::pacer_native_new
+pub use pacer::pacer_native_next_deadline_ns
+pub use pacer::pacer_native_record_present_ns
+pub use pacer::pacer_native_set_mode
 pub use pacer::pacer_new
 pub use pacer::pacer_next_deadline_us
 pub use pacer::pacer_record_present
@@ -54,6 +68,35 @@ pub fn render_pacer_verify() -> U32 ! {} {
     }
     let _m = pacer_set_mode(&mut p, MODE_DORMANT_0HZ)
     let dorm = pacer_next_deadline_us(&p, 50000, true)
+    if dorm.has_deadline {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn render_native_pacer_verify() -> U32 ! {} {
+    let p = pacer_native_new(MODE_INTERACTIVE_120HZ, 480000)
+    if pacer_native_idle_timers(&p) != 0 || pacer_native_interval_ns(MODE_INTERACTIVE_120HZ, 480000) != 2083333 {
+        return 0
+    }
+    if pacer_native_interval_ns(MODE_INTERACTIVE_120HZ, 0) != 16666666 {
+        return 0
+    }
+    if pacer_native_interval_ns(MODE_INTERACTIVE_120HZ, 2000000) != 1000000 {
+        return 0
+    }
+    let _r = pacer_native_record_present_ns(&mut p, 10000000)
+    let dl = pacer_native_next_deadline_ns(&p, 11000000, true)
+    if !dl.has_deadline || dl.deadline_ns != 12083333 {
+        return 0
+    }
+    let reg = pacer_native_next_deadline_ns(&p, 500, true)
+    if !reg.has_deadline || reg.deadline_ns != 500 {
+        return 0
+    }
+    let _m = pacer_native_set_mode(&mut p, MODE_DORMANT_0HZ, 120000)
+    let dorm = pacer_native_next_deadline_ns(&p, 50000000, true)
     if dorm.has_deadline {
         return 0
     }

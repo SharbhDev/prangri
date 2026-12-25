@@ -83,6 +83,26 @@ _Static_assert(offsetof(srx_pacer__FramePacerState_t, mode) == 0u, "srx_pacer__F
 _Static_assert(offsetof(srx_pacer__FramePacerState_t, has_last_present) == 1u, "srx_pacer__FramePacerState_t.has_last_present");
 _Static_assert(offsetof(srx_pacer__FramePacerState_t, last_present_us) == 8u, "srx_pacer__FramePacerState_t.last_present_us");
 
+typedef struct srx_pacer__NativeDeadlineResult {
+    uint8_t has_deadline;
+    uint64_t deadline_ns;
+} srx_pacer__NativeDeadlineResult_t;
+_Static_assert(sizeof(srx_pacer__NativeDeadlineResult_t) == 16u, "srx_pacer__NativeDeadlineResult_t size");
+_Static_assert(offsetof(srx_pacer__NativeDeadlineResult_t, has_deadline) == 0u, "srx_pacer__NativeDeadlineResult_t.has_deadline");
+_Static_assert(offsetof(srx_pacer__NativeDeadlineResult_t, deadline_ns) == 8u, "srx_pacer__NativeDeadlineResult_t.deadline_ns");
+
+typedef struct srx_pacer__NativeFramePacerState {
+    uint8_t mode;
+    uint8_t has_last_present;
+    uint32_t refresh_mhz;
+    uint64_t last_present_ns;
+} srx_pacer__NativeFramePacerState_t;
+_Static_assert(sizeof(srx_pacer__NativeFramePacerState_t) == 16u, "srx_pacer__NativeFramePacerState_t size");
+_Static_assert(offsetof(srx_pacer__NativeFramePacerState_t, mode) == 0u, "srx_pacer__NativeFramePacerState_t.mode");
+_Static_assert(offsetof(srx_pacer__NativeFramePacerState_t, has_last_present) == 1u, "srx_pacer__NativeFramePacerState_t.has_last_present");
+_Static_assert(offsetof(srx_pacer__NativeFramePacerState_t, refresh_mhz) == 4u, "srx_pacer__NativeFramePacerState_t.refresh_mhz");
+_Static_assert(offsetof(srx_pacer__NativeFramePacerState_t, last_present_ns) == 8u, "srx_pacer__NativeFramePacerState_t.last_present_ns");
+
 srx_cache__TileCache32_t sn_cache__tile_cache_new(uint32_t sn_v_max_tiles, uint32_t sn_v_max_bytes);
 uint8_t sn_cache__tile_cache_insert(srx_cache__TileCache32_t * sn_v_c, uint64_t sn_v_tile_hash, uint32_t sn_v_byte_size);
 uint8_t sn_cache__tile_cache_get(srx_cache__TileCache32_t * sn_v_c, uint64_t sn_v_tile_hash);
@@ -96,7 +116,15 @@ uint64_t sn_pacer__pacer_interval_us(uint8_t sn_v_mode);
 srx_pacer__DeadlineResult_t sn_pacer__pacer_next_deadline_us(const srx_pacer__FramePacerState_t * sn_v_p, uint64_t sn_v_now_us, uint8_t sn_v_dirty);
 uint64_t sn_pacer__pacer_record_present(srx_pacer__FramePacerState_t * sn_v_p, uint64_t sn_v_now_us);
 uint32_t sn_pacer__pacer_idle_timers(const srx_pacer__FramePacerState_t * sn_v_p);
+uint32_t sn_pacer__pacer_clamp_refresh_mhz(uint32_t sn_v_raw_mhz);
+srx_pacer__NativeFramePacerState_t sn_pacer__pacer_native_new(uint8_t sn_v_mode, uint32_t sn_v_refresh_mhz);
+uint8_t sn_pacer__pacer_native_set_mode(srx_pacer__NativeFramePacerState_t * sn_v_p, uint8_t sn_v_mode, uint32_t sn_v_refresh_mhz);
+uint64_t sn_pacer__pacer_native_interval_ns(uint8_t sn_v_mode, uint32_t sn_v_refresh_mhz);
+srx_pacer__NativeDeadlineResult_t sn_pacer__pacer_native_next_deadline_ns(const srx_pacer__NativeFramePacerState_t * sn_v_p, uint64_t sn_v_now_ns, uint8_t sn_v_dirty);
+uint64_t sn_pacer__pacer_native_record_present_ns(srx_pacer__NativeFramePacerState_t * sn_v_p, uint64_t sn_v_now_ns);
+uint32_t sn_pacer__pacer_native_idle_timers(const srx_pacer__NativeFramePacerState_t * sn_v_p);
 uint32_t sn_render_pacer_verify(void);
+uint32_t sn_render_native_pacer_verify(void);
 uint32_t sn_render_failover_verify(void);
 uint32_t sn_render_tile_cache_verify(void);
 

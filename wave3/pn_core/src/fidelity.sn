@@ -1,0 +1,887 @@
+pub const FIDELITY_F0: U8 = 0
+pub const FIDELITY_F1: U8 = 1
+pub const FIDELITY_F2: U8 = 2
+pub const FIDELITY_F3: U8 = 3
+pub const FIDELITY_F4: U8 = 4
+
+pub const CLAMP_NONE: U16 = 0
+pub const CLAMP_SURFACE_CEILING: U16 = 1
+pub const CLAMP_SOFTWARE_BACKEND: U16 = 2
+pub const CLAMP_REMOTE_SESSION: U16 = 4
+pub const CLAMP_PROBE_UNSUPPORTED: U16 = 8
+pub const CLAMP_REDUCED_MOTION: U16 = 16
+pub const CLAMP_REDUCED_TRANSPARENCY: U16 = 32
+pub const CLAMP_HIGH_CONTRAST: U16 = 64
+pub const CLAMP_TRUE_BLACK_OLED: U16 = 128
+pub const CLAMP_BATTERY_POWER: U16 = 256
+pub const CLAMP_LOW_POWER_MODE: U16 = 512
+pub const CLAMP_THERMAL_PRESSURE: U16 = 1024
+pub const CLAMP_MEMORY_PRESSURE: U16 = 2048
+pub const CLAMP_FRAME_BUDGET: U16 = 4096
+pub const CLAMP_HOST_POLICY: U16 = 8192
+
+pub const BACKDROP_MODE_AUTO: U8 = 0
+pub const BACKDROP_MODE_OPAQUE: U8 = 1
+pub const BACKDROP_MODE_SCRIM_ONLY: U8 = 2
+pub const BACKDROP_MODE_VIBRANCY: U8 = 3
+
+pub const LATCHED_OPAQUE: U8 = 0
+pub const LATCHED_SCRIM_ONLY: U8 = 1
+pub const LATCHED_VIBRANCY: U8 = 2
+
+pub const MODE_AUTO: U8 = 0
+pub const MODE_PINNED: U8 = 1
+
+pub const ADAPTER_HW_DISCRETE: U8 = 0
+pub const ADAPTER_HW_INTEGRATED: U8 = 1
+pub const ADAPTER_SOFTWARE: U8 = 2
+pub const ADAPTER_HEADLESS: U8 = 3
+
+pub const POWER_AC: U8 = 0
+pub const POWER_BATTERY: U8 = 1
+pub const POWER_LOW_POWER: U8 = 2
+pub const POWER_UNKNOWN: U8 = 3
+
+pub const THERMAL_NOMINAL: U8 = 0
+pub const THERMAL_FAIR: U8 = 1
+pub const THERMAL_SERIOUS: U8 = 2
+pub const THERMAL_CRITICAL: U8 = 3
+
+pub const REMOTE_LOCAL: U8 = 0
+pub const REMOTE_RDP: U8 = 1
+pub const REMOTE_VNC: U8 = 2
+pub const REMOTE_SSH: U8 = 3
+pub const REMOTE_HEADLESS: U8 = 4
+
+pub const WINDOW_DURATION_MS: U64 = 750
+pub const STEP_UP_CLEAN_ACTIVE_MS: U64 = 5000
+pub const STEP_UP_CLEAN_ACTIVE_FRAMES: U32 = 30
+pub const RATE_LIMIT_MS: U64 = 350
+pub const COOLDOWN_L1_MS: U64 = 30000
+pub const COOLDOWN_L2_MS: U64 = 120000
+pub const COOLDOWN_L3_MS: U64 = 600000
+pub const HOST_POLICY_COOLDOWN_MS: U64 = 5000
+pub const SCRIM_OPAQUE_SNAP_BPS: U16 = 9200
+pub const HIGH_RATE_BACKDROP_MHZ: U32 = 144000
+pub const ONE_SECOND_NS_X1000: U64 = 1000000000000
+const U64_MAX: U64 = 18446744073709551615
+const U64_MAX_DIV_16: U64 = 1152921504606846975
+
+pub struct FidelitySnapshotPod {
+    min_tier: U8,
+    max_tier: U8,
+    refresh_mhz: U32,
+    adapter_kind: U8,
+    power_source: U8,
+    thermal_level: U8,
+    remote_kind: U8,
+    probe_ok: U8,
+    backdrop_mode: U8,
+    theme_index: U8,
+    reduced_motion: U8,
+    reduced_transparency: U8,
+    high_contrast: U8,
+    true_black_oled: U8,
+    memory_pressure: U8,
+    software_fallback: U8,
+}
+
+pub struct FidelityPressurePod {
+    has_host_ceiling: U8,
+    host_max_tier: U8,
+    software_fallback: U8,
+    memory_pressure: U8,
+    has_thermal: U8,
+    thermal_level: U8,
+    has_power: U8,
+    power_source: U8,
+    pressure_active: U8,
+}
+
+pub struct FidelityStateOut {
+    mode: U8,
+    requested: U8,
+    effective: U8,
+    clamp_mask: U16,
+    latched_backdrop: U8,
+    backdrop_opaque: U8,
+    scrim_min_bps: U16,
+    oscillation_level: U8,
+    session_latched: U8,
+    ewma_p95_us: U64,
+}
+
+pub struct FidelityPolicyState {
+    min_tier: U8,
+    max_tier: U8,
+    refresh_mhz: U32,
+    adapter_kind: U8,
+    power_source: U8,
+    thermal_level: U8,
+    remote_kind: U8,
+    probe_ok: U8,
+    backdrop_mode: U8,
+    theme_index: U8,
+    reduced_motion: U8,
+    reduced_transparency: U8,
+    high_contrast: U8,
+    true_black_oled: U8,
+    memory_pressure: U8,
+    software_fallback: U8,
+    mode: U8,
+    pinned_tier: U8,
+    effective: U8,
+    budget_tier: U8,
+    clamp_mask: U16,
+    has_host_ceiling: U8,
+    host_max_tier: U8,
+    latched_backdrop: U8,
+    ewma_initialized: U8,
+    oscillation_level: U8,
+    session_latched: U8,
+    window_start_ms: U64,
+    ewma_p95_us: U64,
+    last_timestamp_ms: U64,
+    last_transition_ms: U64,
+    quiescent_wall_ms: U64,
+    clean_active_ms: U64,
+    clean_active_frames: U32,
+    active_cooldown_ms: U64,
+    bins: [U16; 32],
+    tx_from: [U8; 10],
+    tx_to: [U8; 10],
+    tx_mask: [U16; 10],
+    tx_ts: [U64; 10],
+    tx_head: U32,
+    tx_len: U32,
+}
+
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
+fn sat_add_u64(a: U64, b: U64) -> U64 ! {} {
+    if a > U64_MAX - b {
+        U64_MAX
+    } else {
+        a + b
+    }
+}
+
+@no_trap
+fn sat_mul_u64(a: U64, b: U64) -> U64 ! {} {
+    if a == 0 || b == 0 {
+        0
+    } else {
+        if a > div_or_zero_u64(U64_MAX, b) {
+            U64_MAX
+        } else {
+            a * b
+        }
+    }
+}
+
+@no_trap
+fn clamp_tier(t: U8) -> U8 ! {} {
+    if t > FIDELITY_F4 {
+        FIDELITY_F4
+    } else {
+        t
+    }
+}
+
+@no_trap
+pub fn fidelity_clamp_refresh_mhz(raw_mhz: U32) -> U32 ! {} {
+    if raw_mhz == 0 {
+        60000
+    } else {
+        if raw_mhz < 1000 {
+            1000
+        } else {
+            if raw_mhz > 1000000 {
+                1000000
+            } else {
+                raw_mhz
+            }
+        }
+    }
+}
+
+@no_trap
+fn budget_us_for_mhz(mhz: U32) -> U64 ! {} {
+    let clamped: U32 = fidelity_clamp_refresh_mhz(mhz)
+    let div: U64 = clamped
+    let ns: U64 = if div < 1000 {
+        16666666
+    } else {
+        div_or_zero_u64(ONE_SECOND_NS_X1000, div)
+    }
+    let us: U64 = ns / 1000
+    if us == 0 {
+        1
+    } else {
+        us
+    }
+}
+
+@no_trap
+pub fn fidelity_theme_scrim_min_bps(theme_index: U8) -> U16 ! {} {
+    let raw: U16 = if theme_index == 0 {
+        8660
+    } else if theme_index == 1 {
+        8780
+    } else if theme_index == 2 {
+        8790
+    } else if theme_index == 3 {
+        8740
+    } else if theme_index == 4 {
+        8850
+    } else if theme_index == 5 {
+        8810
+    } else if theme_index == 6 {
+        10000
+    } else if theme_index == 7 {
+        8490
+    } else if theme_index == 8 {
+        8880
+    } else if theme_index == 9 {
+        8730
+    } else if theme_index == 10 {
+        8750
+    } else if theme_index == 11 {
+        8730
+    } else if theme_index == 12 {
+        8870
+    } else if theme_index == 13 {
+        8890
+    } else if theme_index == 14 {
+        8710
+    } else if theme_index == 15 {
+        8780
+    } else if theme_index == 16 {
+        8840
+    } else if theme_index == 17 {
+        8860
+    } else if theme_index == 18 {
+        8730
+    } else if theme_index == 19 {
+        8750
+    } else {
+        10000
+    }
+    if raw >= SCRIM_OPAQUE_SNAP_BPS {
+        10000
+    } else {
+        raw
+    }
+}
+
+@no_trap
+fn latch_backdrop(mode: U8, refresh_mhz: U32, max_tier: U8) -> U8 ! {} {
+    if max_tier < FIDELITY_F3 {
+        return LATCHED_OPAQUE
+    }
+    if mode == BACKDROP_MODE_OPAQUE {
+        LATCHED_OPAQUE
+    } else if mode == BACKDROP_MODE_SCRIM_ONLY {
+        LATCHED_SCRIM_ONLY
+    } else if mode == BACKDROP_MODE_VIBRANCY {
+        if refresh_mhz > HIGH_RATE_BACKDROP_MHZ || max_tier < FIDELITY_F4 {
+            LATCHED_OPAQUE
+        } else {
+            LATCHED_VIBRANCY
+        }
+    } else {
+        if refresh_mhz > HIGH_RATE_BACKDROP_MHZ {
+            LATCHED_OPAQUE
+        } else if max_tier >= FIDELITY_F4 {
+            LATCHED_VIBRANCY
+        } else {
+            LATCHED_SCRIM_ONLY
+        }
+    }
+}
+
+@no_trap
+fn is_urgent_mask(mask: U16) -> Bool ! {} {
+    (mask & CLAMP_SOFTWARE_BACKEND != 0)
+        || (mask & CLAMP_MEMORY_PRESSURE != 0)
+        || (mask & CLAMP_THERMAL_PRESSURE != 0)
+        || (mask & CLAMP_HIGH_CONTRAST != 0)
+        || (mask & CLAMP_TRUE_BLACK_OLED != 0)
+        || (mask & CLAMP_HOST_POLICY != 0)
+        || (mask & CLAMP_REMOTE_SESSION != 0)
+}
+
+@no_trap
+fn cooldown_for_level(level: U8) -> U64 ! {} {
+    if level == 0 {
+        0
+    } else if level == 1 {
+        COOLDOWN_L1_MS
+    } else if level == 2 {
+        COOLDOWN_L2_MS
+    } else {
+        COOLDOWN_L3_MS
+    }
+}
+
+@no_trap
+fn eval_ceiling(st: &FidelityPolicyState) -> U32 ! {} {
+    let cap: U8 = st.max_tier
+    let mask: U16 = 0
+
+    if st.software_fallback != 0 || st.adapter_kind == ADAPTER_SOFTWARE {
+        if FIDELITY_F1 < cap {
+            cap = FIDELITY_F1
+        }
+        mask = mask | CLAMP_SOFTWARE_BACKEND
+    }
+    if st.remote_kind == REMOTE_RDP || st.remote_kind == REMOTE_VNC {
+        if FIDELITY_F2 < cap {
+            cap = FIDELITY_F2
+        }
+        mask = mask | CLAMP_REMOTE_SESSION
+    } else if st.remote_kind == REMOTE_SSH || st.remote_kind == REMOTE_HEADLESS {
+        cap = FIDELITY_F0
+        mask = mask | CLAMP_REMOTE_SESSION
+    }
+    if st.adapter_kind == ADAPTER_HEADLESS {
+        cap = FIDELITY_F0
+        mask = mask | CLAMP_REMOTE_SESSION
+    }
+    if st.probe_ok == 0 {
+        if FIDELITY_F3 < cap {
+            cap = FIDELITY_F3
+        }
+        mask = mask | CLAMP_PROBE_UNSUPPORTED
+    }
+    if st.reduced_motion != 0 {
+        if FIDELITY_F3 < cap {
+            cap = FIDELITY_F3
+        }
+        mask = mask | CLAMP_REDUCED_MOTION
+    }
+    if st.reduced_transparency != 0 {
+        if FIDELITY_F3 < cap {
+            cap = FIDELITY_F3
+        }
+        mask = mask | CLAMP_REDUCED_TRANSPARENCY
+    }
+    if st.high_contrast != 0 {
+        if FIDELITY_F2 < cap {
+            cap = FIDELITY_F2
+        }
+        mask = mask | CLAMP_HIGH_CONTRAST
+    }
+    if st.true_black_oled != 0 {
+        if FIDELITY_F2 < cap {
+            cap = FIDELITY_F2
+        }
+        mask = mask | CLAMP_TRUE_BLACK_OLED
+    }
+    if st.power_source == POWER_BATTERY {
+        if FIDELITY_F3 < cap {
+            cap = FIDELITY_F3
+        }
+        mask = mask | CLAMP_BATTERY_POWER
+    } else if st.power_source == POWER_LOW_POWER {
+        if FIDELITY_F2 < cap {
+            cap = FIDELITY_F2
+        }
+        mask = mask | CLAMP_LOW_POWER_MODE
+    }
+    if st.thermal_level == THERMAL_SERIOUS {
+        if FIDELITY_F2 < cap {
+            cap = FIDELITY_F2
+        }
+        mask = mask | CLAMP_THERMAL_PRESSURE
+    } else if st.thermal_level == THERMAL_CRITICAL {
+        if FIDELITY_F1 < cap {
+            cap = FIDELITY_F1
+        }
+        mask = mask | CLAMP_THERMAL_PRESSURE
+    }
+    if st.memory_pressure != 0 {
+        if FIDELITY_F1 < cap {
+            cap = FIDELITY_F1
+        }
+        mask = mask | CLAMP_MEMORY_PRESSURE
+    }
+    if st.has_host_ceiling != 0 {
+        if st.host_max_tier < cap {
+            cap = st.host_max_tier
+        }
+        mask = mask | CLAMP_HOST_POLICY
+    }
+
+    let hard_clamp = (mask & CLAMP_SOFTWARE_BACKEND != 0)
+        || (mask & CLAMP_MEMORY_PRESSURE != 0)
+        || (mask & CLAMP_REMOTE_SESSION != 0)
+        || (mask & CLAMP_THERMAL_PRESSURE != 0)
+        || (mask & CLAMP_HOST_POLICY != 0)
+    let eff_cap: U8 = if cap < st.min_tier && !hard_clamp {
+        st.min_tier
+    } else {
+        cap
+    }
+    let cap32: U32 = eff_cap
+    let mask32: U32 = mask
+    cap32 | (mask32 << 8)
+}
+
+@no_trap
+fn advance_clock(st: &mut FidelityPolicyState, now_ms: U64) -> U64 ! {} {
+    if now_ms < st.last_timestamp_ms {
+        st.last_timestamp_ms = now_ms
+        st.window_start_ms = now_ms
+        st.last_transition_ms = now_ms
+        return 0
+    }
+    let dt: U64 = now_ms - st.last_timestamp_ms
+    st.last_timestamp_ms = now_ms
+    st.quiescent_wall_ms = sat_add_u64(st.quiescent_wall_ms, dt)
+    dt
+}
+
+@no_trap
+fn record_tx(st: &mut FidelityPolicyState, from: U8, to: U8, mask: U16, now_ms: U64) -> U32 ! {} {
+    let raw_sum: U32 = if st.tx_head > 9 || st.tx_len > 10 {
+        0
+    } else {
+        st.tx_head + st.tx_len
+    }
+    let slot: U32 = if raw_sum >= 10 {
+        raw_sum - 10
+    } else {
+        raw_sum
+    }
+    let idx: U32 = if st.tx_len < 10 {
+        slot
+    } else {
+        if st.tx_head < 10 {
+            st.tx_head
+        } else {
+            0
+        }
+    }
+    if idx < 10 {
+        if idx == 0 {
+            st.tx_from[0] = from
+            st.tx_to[0] = to
+            st.tx_mask[0] = mask
+            st.tx_ts[0] = now_ms
+        } else if idx == 1 {
+            st.tx_from[1] = from
+            st.tx_to[1] = to
+            st.tx_mask[1] = mask
+            st.tx_ts[1] = now_ms
+        } else if idx == 2 {
+            st.tx_from[2] = from
+            st.tx_to[2] = to
+            st.tx_mask[2] = mask
+            st.tx_ts[2] = now_ms
+        } else if idx == 3 {
+            st.tx_from[3] = from
+            st.tx_to[3] = to
+            st.tx_mask[3] = mask
+            st.tx_ts[3] = now_ms
+        } else if idx == 4 {
+            st.tx_from[4] = from
+            st.tx_to[4] = to
+            st.tx_mask[4] = mask
+            st.tx_ts[4] = now_ms
+        } else if idx == 5 {
+            st.tx_from[5] = from
+            st.tx_to[5] = to
+            st.tx_mask[5] = mask
+            st.tx_ts[5] = now_ms
+        } else if idx == 6 {
+            st.tx_from[6] = from
+            st.tx_to[6] = to
+            st.tx_mask[6] = mask
+            st.tx_ts[6] = now_ms
+        } else if idx == 7 {
+            st.tx_from[7] = from
+            st.tx_to[7] = to
+            st.tx_mask[7] = mask
+            st.tx_ts[7] = now_ms
+        } else if idx == 8 {
+            st.tx_from[8] = from
+            st.tx_to[8] = to
+            st.tx_mask[8] = mask
+            st.tx_ts[8] = now_ms
+        } else {
+            st.tx_from[9] = from
+            st.tx_to[9] = to
+            st.tx_mask[9] = mask
+            st.tx_ts[9] = now_ms
+        }
+    }
+    if st.tx_len < 10 {
+        st.tx_len = st.tx_len + 1
+    } else {
+        st.tx_head = if st.tx_head >= 9 {
+            0
+        } else {
+            st.tx_head + 1
+        }
+    }
+    st.last_transition_ms = now_ms
+    st.tx_len
+}
+
+@no_trap
+fn recompute(st: &mut FidelityPolicyState, now_ms: U64, bypass_rate_limit: Bool) -> FidelityStateOut ! {} {
+    let requested: U8 = if st.mode == MODE_AUTO {
+        st.max_tier
+    } else {
+        st.pinned_tier
+    }
+    let packed: U32 = eval_ceiling(st)
+    let cap: U8 = packed & 255
+    let mask: U16 = (packed >> 8) & 65535
+    let target: U8 = requested
+
+    if target > cap {
+        if mask == 0 {
+            mask = mask | CLAMP_SURFACE_CEILING
+        }
+        target = cap
+    } else if target > st.max_tier {
+        mask = mask | CLAMP_SURFACE_CEILING
+        target = st.max_tier
+    }
+
+    if st.mode == MODE_AUTO && st.budget_tier < target {
+        target = st.budget_tier
+        mask = mask | CLAMP_FRAME_BUDGET
+    }
+
+    let hard_clamp = (mask & CLAMP_SOFTWARE_BACKEND != 0)
+        || (mask & CLAMP_MEMORY_PRESSURE != 0)
+        || (mask & CLAMP_REMOTE_SESSION != 0)
+        || (mask & CLAMP_THERMAL_PRESSURE != 0)
+        || (mask & CLAMP_HOST_POLICY != 0)
+    if target < st.min_tier && !hard_clamp {
+        target = st.min_tier
+    }
+
+    let prev: U8 = st.effective
+    let urgent = bypass_rate_limit || (target < prev && is_urgent_mask(mask))
+    let elapsed_tx: U64 = if now_ms >= st.last_transition_ms {
+        now_ms - st.last_transition_ms
+    } else {
+        0
+    }
+    if target != prev && (urgent || elapsed_tx >= RATE_LIMIT_MS) {
+        st.effective = target
+        let _len = record_tx(st, prev, target, mask, now_ms)
+    }
+    st.clamp_mask = mask
+    fidelity_state(st)
+}
+
+@no_trap
+fn hist_record(st: &mut FidelityPolicyState, frame_us: U64, budget_us: U64) -> U32 ! {} {
+    let safe_budget: U64 = if budget_us == 0 {
+        1
+    } else {
+        budget_us
+    }
+    let idx: U32 = if frame_us == 0 {
+        0
+    } else if frame_us > U64_MAX_DIV_16 {
+        31
+    } else {
+        let scaled: U64 = div_or_zero_u64(frame_us * 16 - 1, safe_budget)
+        if scaled >= 31 {
+            31
+        } else {
+            scaled & 31
+        }
+    }
+    let cur: U16 = st.bins[idx & 31]
+    if cur < 65535 {
+        st.bins[idx & 31] = cur + 1
+    }
+    idx
+}
+
+@no_trap
+fn hist_p95_upper_us(st: &FidelityPolicyState, budget_us: U64) -> U64 ! {} {
+    let safe_budget: U64 = if budget_us == 0 {
+        1
+    } else {
+        budget_us
+    }
+    let total: U64 = 0
+    for i in 0..32 {
+        let c: U64 = st.bins[i & 31]
+        total = sat_add_u64(total, c)
+    }
+    if total == 0 {
+        return 0
+    }
+    let target_num: U64 = sat_add_u64(sat_mul_u64(total, 95), 99)
+    let target_rank: U64 = target_num / 100
+    let cum: U64 = 0
+    let chosen: U64 = 31
+    let found = false
+    for i in 0..32 {
+        if !found {
+            let c: U64 = st.bins[i & 31]
+            cum = sat_add_u64(cum, c)
+            if cum >= target_rank {
+                chosen = i
+                found = true
+            }
+        }
+    }
+    let mul: U64 = sat_mul_u64(sat_add_u64(chosen, 1), safe_budget)
+    let num: U64 = sat_add_u64(mul, 15)
+    num / 16
+}
+
+@no_trap
+fn hist_clear(st: &mut FidelityPolicyState) -> U32 ! {} {
+    for i in 0..32 {
+        st.bins[i & 31] = 0
+    }
+    0
+}
+
+@no_trap
+pub fn fidelity_state(st: &FidelityPolicyState) -> FidelityStateOut ! {} {
+    let requested: U8 = if st.mode == MODE_AUTO {
+        st.max_tier
+    } else {
+        st.pinned_tier
+    }
+    let force_opaque = st.effective <= FIDELITY_F2
+        || st.latched_backdrop == LATCHED_OPAQUE
+        || st.software_fallback != 0
+        || st.adapter_kind == ADAPTER_SOFTWARE
+        || st.high_contrast != 0
+        || st.true_black_oled != 0
+        || st.reduced_transparency != 0
+        || st.refresh_mhz > HIGH_RATE_BACKDROP_MHZ
+    let scrim: U16 = fidelity_theme_scrim_min_bps(st.theme_index)
+    let backdrop_opaque: U8 = if force_opaque || scrim >= 10000 {
+        1
+    } else {
+        0
+    }
+    let out_scrim: U16 = if backdrop_opaque != 0 {
+        10000
+    } else {
+        scrim
+    }
+    FidelityStateOut {
+        mode: st.mode,
+        requested: requested,
+        effective: st.effective,
+        clamp_mask: st.clamp_mask,
+        latched_backdrop: st.latched_backdrop,
+        backdrop_opaque: backdrop_opaque,
+        scrim_min_bps: out_scrim,
+        oscillation_level: st.oscillation_level,
+        session_latched: st.session_latched,
+        ewma_p95_us: st.ewma_p95_us,
+    }
+}
+
+@no_trap
+pub fn fidelity_engine_new(snap: FidelitySnapshotPod, now_ms: U64) -> FidelityPolicyState ! {} {
+    let raw_min: U8 = clamp_tier(snap.min_tier)
+    let raw_max: U8 = clamp_tier(snap.max_tier)
+    let norm_min: U8 = if raw_min > raw_max {
+        raw_max
+    } else {
+        raw_min
+    }
+    let mhz: U32 = fidelity_clamp_refresh_mhz(snap.refresh_mhz)
+    let latched: U8 = latch_backdrop(snap.backdrop_mode, mhz, raw_max)
+    let st = FidelityPolicyState {
+        min_tier: norm_min,
+        max_tier: raw_max,
+        refresh_mhz: mhz,
+        adapter_kind: snap.adapter_kind,
+        power_source: snap.power_source,
+        thermal_level: snap.thermal_level,
+        remote_kind: snap.remote_kind,
+        probe_ok: snap.probe_ok,
+        backdrop_mode: snap.backdrop_mode,
+        theme_index: snap.theme_index,
+        reduced_motion: snap.reduced_motion,
+        reduced_transparency: snap.reduced_transparency,
+        high_contrast: snap.high_contrast,
+        true_black_oled: snap.true_black_oled,
+        memory_pressure: snap.memory_pressure,
+        software_fallback: snap.software_fallback,
+        mode: MODE_AUTO,
+        pinned_tier: raw_max,
+        effective: raw_max,
+        budget_tier: raw_max,
+        clamp_mask: 0,
+        has_host_ceiling: 0,
+        host_max_tier: FIDELITY_F4,
+        latched_backdrop: latched,
+        ewma_initialized: 0,
+        oscillation_level: 0,
+        session_latched: 0,
+        window_start_ms: now_ms,
+        ewma_p95_us: 0,
+        last_timestamp_ms: now_ms,
+        last_transition_ms: now_ms,
+        quiescent_wall_ms: 0,
+        clean_active_ms: 0,
+        clean_active_frames: 0,
+        active_cooldown_ms: 0,
+        bins: [0; 32],
+        tx_from: [0; 10],
+        tx_to: [0; 10],
+        tx_mask: [0; 10],
+        tx_ts: [0; 10],
+        tx_head: 0,
+        tx_len: 0,
+    }
+    let packed: U32 = eval_ceiling(&st)
+    let cap: U8 = packed & 255
+    let mask: U16 = (packed >> 8) & 65535
+    if st.max_tier > cap {
+        if mask == 0 {
+            mask = mask | CLAMP_SURFACE_CEILING
+        }
+        st.effective = cap
+        st.budget_tier = cap
+    }
+    st.clamp_mask = mask
+    st
+}
+
+@no_trap
+pub fn fidelity_set_mode(st: &mut FidelityPolicyState, mode: U8, pinned_tier: U8, now_ms: U64) -> FidelityStateOut ! {} {
+    let _dt = advance_clock(st, now_ms)
+    if mode == MODE_PINNED {
+        let clamped_t: U8 = clamp_tier(pinned_tier)
+        st.mode = MODE_PINNED
+        st.pinned_tier = clamped_t
+        st.budget_tier = clamped_t
+    } else {
+        st.mode = MODE_AUTO
+    }
+    recompute(st, now_ms, true)
+}
+
+@no_trap
+pub fn fidelity_apply_pressure(st: &mut FidelityPolicyState, ev: FidelityPressurePod, now_ms: U64) -> FidelityStateOut ! {} {
+    let _dt = advance_clock(st, now_ms)
+    let prev_host: U8 = st.has_host_ceiling
+    if ev.software_fallback != 0 {
+        st.software_fallback = 1
+    }
+    if ev.memory_pressure != 0 {
+        st.memory_pressure = 1
+    }
+    if ev.has_thermal != 0 {
+        st.thermal_level = ev.thermal_level
+    }
+    if ev.has_power != 0 {
+        st.power_source = ev.power_source
+    }
+    if ev.pressure_active != 0 {
+        if ev.has_host_ceiling != 0 {
+            st.has_host_ceiling = 1
+            st.host_max_tier = clamp_tier(ev.host_max_tier)
+            if prev_host == 0 && st.active_cooldown_ms < HOST_POLICY_COOLDOWN_MS {
+                st.active_cooldown_ms = HOST_POLICY_COOLDOWN_MS
+            }
+            st.quiescent_wall_ms = 0
+            st.clean_active_ms = 0
+            st.clean_active_frames = 0
+        }
+    } else if ev.has_host_ceiling != 0 || prev_host != 0 {
+        st.has_host_ceiling = 0
+    }
+    recompute(st, now_ms, true)
+}
+
+@no_trap
+pub fn fidelity_record_frame(st: &mut FidelityPolicyState, frame_us: U64, now_ms: U64) -> FidelityStateOut ! {} {
+    let dt_ms: U64 = advance_clock(st, now_ms)
+    let budget_us: U64 = budget_us_for_mhz(st.refresh_mhz)
+    let _idx = hist_record(st, frame_us, budget_us)
+    let active_dt: U64 = if dt_ms > WINDOW_DURATION_MS {
+        WINDOW_DURATION_MS
+    } else {
+        dt_ms
+    }
+    if frame_us <= budget_us {
+        st.clean_active_ms = sat_add_u64(st.clean_active_ms, active_dt)
+        if st.clean_active_frames < 4294967295 {
+            st.clean_active_frames = st.clean_active_frames + 1
+        }
+    } else {
+        st.clean_active_ms = 0
+        st.clean_active_frames = 0
+    }
+
+    let elapsed_w: U64 = if now_ms >= st.window_start_ms {
+        now_ms - st.window_start_ms
+    } else {
+        0
+    }
+    if elapsed_w >= WINDOW_DURATION_MS {
+        let p95: U64 = hist_p95_upper_us(st, budget_us)
+        if p95 > 0 {
+            if st.ewma_initialized == 0 {
+                st.ewma_p95_us = p95
+                st.ewma_initialized = 1
+            } else {
+                let num: U64 = sat_add_u64(sat_add_u64(sat_mul_u64(st.ewma_p95_us, 3), p95), 2)
+                st.ewma_p95_us = num / 4
+            }
+        }
+        let _c = hist_clear(st)
+        st.window_start_ms = now_ms
+
+        if st.mode == MODE_AUTO && st.ewma_initialized != 0 {
+            let over_budget = (p95 > budget_us) && (st.ewma_p95_us > budget_us)
+            if over_budget {
+                st.clean_active_ms = 0
+                st.clean_active_frames = 0
+                st.quiescent_wall_ms = 0
+                if st.budget_tier > st.min_tier && st.budget_tier > 0 {
+                    st.budget_tier = st.budget_tier - 1
+                }
+                if st.oscillation_level < 255 {
+                    st.oscillation_level = st.oscillation_level + 1
+                }
+                if st.oscillation_level >= 4 {
+                    st.session_latched = 1
+                    st.active_cooldown_ms = COOLDOWN_L3_MS
+                } else {
+                    st.active_cooldown_ms = cooldown_for_level(st.oscillation_level)
+                }
+                return recompute(st, now_ms, true)
+            } else if st.session_latched == 0
+                && st.ewma_p95_us <= budget_us
+                && st.quiescent_wall_ms >= st.active_cooldown_ms
+                && st.clean_active_ms >= STEP_UP_CLEAN_ACTIVE_MS
+                && st.clean_active_frames >= STEP_UP_CLEAN_ACTIVE_FRAMES
+                && st.budget_tier < st.max_tier
+            {
+                st.budget_tier = st.budget_tier + 1
+                st.clean_active_ms = 0
+                st.clean_active_frames = 0
+                st.quiescent_wall_ms = 0
+                return recompute(st, now_ms, false)
+            }
+        }
+    }
+
+    recompute(st, now_ms, false)
+}

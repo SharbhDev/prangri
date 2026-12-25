@@ -184,6 +184,7 @@ fn run_core_iter() -> (u64, u64) {
     if sn_core::g12_signals_verify() != 1
         || sn_core::inv_gui_08_overlay_verify() != 1
         || sn_core::ver_surf_50_tv_scc_verify() != 1
+        || sn_core::fidelity_verify() != 1
     {
         mismatches += 1;
     }
@@ -421,6 +422,7 @@ fn run_render_iter() -> (u64, u64) {
     let mut ops = 0u64;
     let mut mismatches = 0u64;
     if sn_render::pacer_verify() != 1
+        || sn_render::native_pacer_verify() != 1
         || sn_render::failover_verify() != 1
         || sn_render::tile_cache_verify() != 1
     {
@@ -762,8 +764,8 @@ fn run_shell_iter() -> (u64, u64) {
     }
     ops += 3;
 
-    let mut gs = sn_shell::gate_suite_new(20);
-    for g in 0..20u32 {
+    let mut gs = sn_shell::gate_suite_new(22);
+    for g in 0..22u32 {
         let _ = sn_shell::gate_suite_record(&mut gs, g, true, false);
     }
     if sn_shell::gate_suite_verdict(&gs).all_passed != 1 {

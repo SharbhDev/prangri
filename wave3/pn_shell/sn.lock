@@ -6,7 +6,7 @@ manifest_sha256 = "6d415336c3e4e15c1fe3820690517cf5282ca53a9b1dde02f5fb1919103b3
 [[module]]
 name = "gates"
 path = "src/gates.sn"
-sha256 = "66d9790d7c4b47f73335e449770801c59c8e4e2f5a90a54216f7f04570128dd6"
+sha256 = "3dfee412af08f5539265601fbc388dac05e3bd0d8c701a636e7158c81377e5f1"
 imports = []
 
 [[module]]

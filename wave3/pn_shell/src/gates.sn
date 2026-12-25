@@ -14,7 +14,7 @@ pub struct GateSuiteVerdict {
     all_passed: Bool,
 }
 
-pub const TOTAL_PRANGRI_GATES: U32 = 20
+pub const TOTAL_PRANGRI_GATES: U32 = 22
 
 @no_trap
 pub fn gate_suite_new(total_gates: U32) -> GateSuiteState ! {} {

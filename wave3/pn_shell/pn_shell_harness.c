@@ -39,8 +39,8 @@ int main(void) {
         return 1;
     }
 
-    srx_gates__GateSuiteState_t gs = sn_gates__gate_suite_new(20u);
-    for (uint32_t i = 0u; i < 20u; ++i) {
+    srx_gates__GateSuiteState_t gs = sn_gates__gate_suite_new(22u);
+    for (uint32_t i = 0u; i < 22u; ++i) {
         (void)sn_gates__gate_suite_record(&gs, i, i != 2u, 0u);
     }
     srx_gates__GateSuiteVerdict_t v = sn_gates__gate_suite_verdict(&gs);

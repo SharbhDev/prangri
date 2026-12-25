@@ -1048,6 +1048,345 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
     use pn_ffi::wave3::*;
     let mut m = BTreeMap::new();
     m.insert(
+        "srx_arr_u16_32_t",
+        StructLayout {
+            size: size_of::<SrxArrU16_32>(),
+            offsets: &[("data", offset_of!(SrxArrU16_32, data))],
+        },
+    );
+    m.insert(
+        "srx_arr_u8_10_t",
+        StructLayout {
+            size: size_of::<SrxArrU8_10>(),
+            offsets: &[("data", offset_of!(SrxArrU8_10, data))],
+        },
+    );
+    m.insert(
+        "srx_arr_u16_10_t",
+        StructLayout {
+            size: size_of::<SrxArrU16_10>(),
+            offsets: &[("data", offset_of!(SrxArrU16_10, data))],
+        },
+    );
+    m.insert(
+        "srx_arr_u64_10_t",
+        StructLayout {
+            size: size_of::<SrxArrU64_10>(),
+            offsets: &[("data", offset_of!(SrxArrU64_10, data))],
+        },
+    );
+    m.insert(
+        "srx_fidelity__FidelitySnapshotPod_t",
+        StructLayout {
+            size: size_of::<SrxFidelitySnapshotPod>(),
+            offsets: &[
+                ("min_tier", offset_of!(SrxFidelitySnapshotPod, min_tier)),
+                ("max_tier", offset_of!(SrxFidelitySnapshotPod, max_tier)),
+                (
+                    "refresh_mhz",
+                    offset_of!(SrxFidelitySnapshotPod, refresh_mhz),
+                ),
+                (
+                    "adapter_kind",
+                    offset_of!(SrxFidelitySnapshotPod, adapter_kind),
+                ),
+                (
+                    "power_source",
+                    offset_of!(SrxFidelitySnapshotPod, power_source),
+                ),
+                (
+                    "thermal_level",
+                    offset_of!(SrxFidelitySnapshotPod, thermal_level),
+                ),
+                (
+                    "remote_kind",
+                    offset_of!(SrxFidelitySnapshotPod, remote_kind),
+                ),
+                ("probe_ok", offset_of!(SrxFidelitySnapshotPod, probe_ok)),
+                (
+                    "backdrop_mode",
+                    offset_of!(SrxFidelitySnapshotPod, backdrop_mode),
+                ),
+                (
+                    "theme_index",
+                    offset_of!(SrxFidelitySnapshotPod, theme_index),
+                ),
+                (
+                    "reduced_motion",
+                    offset_of!(SrxFidelitySnapshotPod, reduced_motion),
+                ),
+                (
+                    "reduced_transparency",
+                    offset_of!(SrxFidelitySnapshotPod, reduced_transparency),
+                ),
+                (
+                    "high_contrast",
+                    offset_of!(SrxFidelitySnapshotPod, high_contrast),
+                ),
+                (
+                    "true_black_oled",
+                    offset_of!(SrxFidelitySnapshotPod, true_black_oled),
+                ),
+                (
+                    "memory_pressure",
+                    offset_of!(SrxFidelitySnapshotPod, memory_pressure),
+                ),
+                (
+                    "software_fallback",
+                    offset_of!(SrxFidelitySnapshotPod, software_fallback),
+                ),
+            ],
+        },
+    );
+    m.insert(
+        "srx_fidelity__FidelityPressurePod_t",
+        StructLayout {
+            size: size_of::<SrxFidelityPressurePod>(),
+            offsets: &[
+                (
+                    "has_host_ceiling",
+                    offset_of!(SrxFidelityPressurePod, has_host_ceiling),
+                ),
+                (
+                    "host_max_tier",
+                    offset_of!(SrxFidelityPressurePod, host_max_tier),
+                ),
+                (
+                    "software_fallback",
+                    offset_of!(SrxFidelityPressurePod, software_fallback),
+                ),
+                (
+                    "memory_pressure",
+                    offset_of!(SrxFidelityPressurePod, memory_pressure),
+                ),
+                (
+                    "has_thermal",
+                    offset_of!(SrxFidelityPressurePod, has_thermal),
+                ),
+                (
+                    "thermal_level",
+                    offset_of!(SrxFidelityPressurePod, thermal_level),
+                ),
+                ("has_power", offset_of!(SrxFidelityPressurePod, has_power)),
+                (
+                    "power_source",
+                    offset_of!(SrxFidelityPressurePod, power_source),
+                ),
+                (
+                    "pressure_active",
+                    offset_of!(SrxFidelityPressurePod, pressure_active),
+                ),
+            ],
+        },
+    );
+    m.insert(
+        "srx_fidelity__FidelityStateOut_t",
+        StructLayout {
+            size: size_of::<SrxFidelityStateOut>(),
+            offsets: &[
+                ("mode", offset_of!(SrxFidelityStateOut, mode)),
+                ("requested", offset_of!(SrxFidelityStateOut, requested)),
+                ("effective", offset_of!(SrxFidelityStateOut, effective)),
+                ("clamp_mask", offset_of!(SrxFidelityStateOut, clamp_mask)),
+                (
+                    "latched_backdrop",
+                    offset_of!(SrxFidelityStateOut, latched_backdrop),
+                ),
+                (
+                    "backdrop_opaque",
+                    offset_of!(SrxFidelityStateOut, backdrop_opaque),
+                ),
+                (
+                    "scrim_min_bps",
+                    offset_of!(SrxFidelityStateOut, scrim_min_bps),
+                ),
+                (
+                    "oscillation_level",
+                    offset_of!(SrxFidelityStateOut, oscillation_level),
+                ),
+                (
+                    "session_latched",
+                    offset_of!(SrxFidelityStateOut, session_latched),
+                ),
+                ("ewma_p95_us", offset_of!(SrxFidelityStateOut, ewma_p95_us)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_fidelity__FidelityPolicyState_t",
+        StructLayout {
+            size: size_of::<SrxFidelityPolicyState>(),
+            offsets: &[
+                ("min_tier", offset_of!(SrxFidelityPolicyState, min_tier)),
+                ("max_tier", offset_of!(SrxFidelityPolicyState, max_tier)),
+                (
+                    "refresh_mhz",
+                    offset_of!(SrxFidelityPolicyState, refresh_mhz),
+                ),
+                (
+                    "adapter_kind",
+                    offset_of!(SrxFidelityPolicyState, adapter_kind),
+                ),
+                (
+                    "power_source",
+                    offset_of!(SrxFidelityPolicyState, power_source),
+                ),
+                (
+                    "thermal_level",
+                    offset_of!(SrxFidelityPolicyState, thermal_level),
+                ),
+                (
+                    "remote_kind",
+                    offset_of!(SrxFidelityPolicyState, remote_kind),
+                ),
+                ("probe_ok", offset_of!(SrxFidelityPolicyState, probe_ok)),
+                (
+                    "backdrop_mode",
+                    offset_of!(SrxFidelityPolicyState, backdrop_mode),
+                ),
+                (
+                    "theme_index",
+                    offset_of!(SrxFidelityPolicyState, theme_index),
+                ),
+                (
+                    "reduced_motion",
+                    offset_of!(SrxFidelityPolicyState, reduced_motion),
+                ),
+                (
+                    "reduced_transparency",
+                    offset_of!(SrxFidelityPolicyState, reduced_transparency),
+                ),
+                (
+                    "high_contrast",
+                    offset_of!(SrxFidelityPolicyState, high_contrast),
+                ),
+                (
+                    "true_black_oled",
+                    offset_of!(SrxFidelityPolicyState, true_black_oled),
+                ),
+                (
+                    "memory_pressure",
+                    offset_of!(SrxFidelityPolicyState, memory_pressure),
+                ),
+                (
+                    "software_fallback",
+                    offset_of!(SrxFidelityPolicyState, software_fallback),
+                ),
+                ("mode", offset_of!(SrxFidelityPolicyState, mode)),
+                (
+                    "pinned_tier",
+                    offset_of!(SrxFidelityPolicyState, pinned_tier),
+                ),
+                ("effective", offset_of!(SrxFidelityPolicyState, effective)),
+                (
+                    "budget_tier",
+                    offset_of!(SrxFidelityPolicyState, budget_tier),
+                ),
+                ("clamp_mask", offset_of!(SrxFidelityPolicyState, clamp_mask)),
+                (
+                    "has_host_ceiling",
+                    offset_of!(SrxFidelityPolicyState, has_host_ceiling),
+                ),
+                (
+                    "host_max_tier",
+                    offset_of!(SrxFidelityPolicyState, host_max_tier),
+                ),
+                (
+                    "latched_backdrop",
+                    offset_of!(SrxFidelityPolicyState, latched_backdrop),
+                ),
+                (
+                    "ewma_initialized",
+                    offset_of!(SrxFidelityPolicyState, ewma_initialized),
+                ),
+                (
+                    "oscillation_level",
+                    offset_of!(SrxFidelityPolicyState, oscillation_level),
+                ),
+                (
+                    "session_latched",
+                    offset_of!(SrxFidelityPolicyState, session_latched),
+                ),
+                (
+                    "window_start_ms",
+                    offset_of!(SrxFidelityPolicyState, window_start_ms),
+                ),
+                (
+                    "ewma_p95_us",
+                    offset_of!(SrxFidelityPolicyState, ewma_p95_us),
+                ),
+                (
+                    "last_timestamp_ms",
+                    offset_of!(SrxFidelityPolicyState, last_timestamp_ms),
+                ),
+                (
+                    "last_transition_ms",
+                    offset_of!(SrxFidelityPolicyState, last_transition_ms),
+                ),
+                (
+                    "quiescent_wall_ms",
+                    offset_of!(SrxFidelityPolicyState, quiescent_wall_ms),
+                ),
+                (
+                    "clean_active_ms",
+                    offset_of!(SrxFidelityPolicyState, clean_active_ms),
+                ),
+                (
+                    "clean_active_frames",
+                    offset_of!(SrxFidelityPolicyState, clean_active_frames),
+                ),
+                (
+                    "active_cooldown_ms",
+                    offset_of!(SrxFidelityPolicyState, active_cooldown_ms),
+                ),
+                ("bins", offset_of!(SrxFidelityPolicyState, bins)),
+                ("tx_from", offset_of!(SrxFidelityPolicyState, tx_from)),
+                ("tx_to", offset_of!(SrxFidelityPolicyState, tx_to)),
+                ("tx_mask", offset_of!(SrxFidelityPolicyState, tx_mask)),
+                ("tx_ts", offset_of!(SrxFidelityPolicyState, tx_ts)),
+                ("tx_head", offset_of!(SrxFidelityPolicyState, tx_head)),
+                ("tx_len", offset_of!(SrxFidelityPolicyState, tx_len)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_pacer__NativeDeadlineResult_t",
+        StructLayout {
+            size: size_of::<SrxNativeDeadlineResult>(),
+            offsets: &[
+                (
+                    "has_deadline",
+                    offset_of!(SrxNativeDeadlineResult, has_deadline),
+                ),
+                (
+                    "deadline_ns",
+                    offset_of!(SrxNativeDeadlineResult, deadline_ns),
+                ),
+            ],
+        },
+    );
+    m.insert(
+        "srx_pacer__NativeFramePacerState_t",
+        StructLayout {
+            size: size_of::<SrxNativeFramePacerState>(),
+            offsets: &[
+                ("mode", offset_of!(SrxNativeFramePacerState, mode)),
+                (
+                    "has_last_present",
+                    offset_of!(SrxNativeFramePacerState, has_last_present),
+                ),
+                (
+                    "refresh_mhz",
+                    offset_of!(SrxNativeFramePacerState, refresh_mhz),
+                ),
+                (
+                    "last_present_ns",
+                    offset_of!(SrxNativeFramePacerState, last_present_ns),
+                ),
+            ],
+        },
+    );
+    m.insert(
         "srx_slice_t",
         StructLayout {
             size: size_of::<SrxSlice>(),

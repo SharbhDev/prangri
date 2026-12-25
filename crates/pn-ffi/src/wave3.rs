@@ -278,6 +278,127 @@ define_sn_result!(SrxResU64SignalErr, SrxResU64SignalErrData, u64);
 define_sn_result!(SrxResTvGrid16TvErr, SrxResTvGrid16TvErrData, SrxTvGrid16);
 define_sn_result!(SrxResU32TvErr, SrxResU32TvErrData, u32);
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxArrU16_32 {
+    pub data: [u16; 32],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxArrU8_10 {
+    pub data: [u8; 10],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxArrU16_10 {
+    pub data: [u16; 10],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxArrU64_10 {
+    pub data: [u64; 10],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxFidelitySnapshotPod {
+    pub min_tier: u8,
+    pub max_tier: u8,
+    pub refresh_mhz: u32,
+    pub adapter_kind: u8,
+    pub power_source: u8,
+    pub thermal_level: u8,
+    pub remote_kind: u8,
+    pub probe_ok: u8,
+    pub backdrop_mode: u8,
+    pub theme_index: u8,
+    pub reduced_motion: u8,
+    pub reduced_transparency: u8,
+    pub high_contrast: u8,
+    pub true_black_oled: u8,
+    pub memory_pressure: u8,
+    pub software_fallback: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxFidelityPressurePod {
+    pub has_host_ceiling: u8,
+    pub host_max_tier: u8,
+    pub software_fallback: u8,
+    pub memory_pressure: u8,
+    pub has_thermal: u8,
+    pub thermal_level: u8,
+    pub has_power: u8,
+    pub power_source: u8,
+    pub pressure_active: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxFidelityStateOut {
+    pub mode: u8,
+    pub requested: u8,
+    pub effective: u8,
+    pub clamp_mask: u16,
+    pub latched_backdrop: u8,
+    pub backdrop_opaque: u8,
+    pub scrim_min_bps: u16,
+    pub oscillation_level: u8,
+    pub session_latched: u8,
+    pub ewma_p95_us: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxFidelityPolicyState {
+    pub min_tier: u8,
+    pub max_tier: u8,
+    pub refresh_mhz: u32,
+    pub adapter_kind: u8,
+    pub power_source: u8,
+    pub thermal_level: u8,
+    pub remote_kind: u8,
+    pub probe_ok: u8,
+    pub backdrop_mode: u8,
+    pub theme_index: u8,
+    pub reduced_motion: u8,
+    pub reduced_transparency: u8,
+    pub high_contrast: u8,
+    pub true_black_oled: u8,
+    pub memory_pressure: u8,
+    pub software_fallback: u8,
+    pub mode: u8,
+    pub pinned_tier: u8,
+    pub effective: u8,
+    pub budget_tier: u8,
+    pub clamp_mask: u16,
+    pub has_host_ceiling: u8,
+    pub host_max_tier: u8,
+    pub latched_backdrop: u8,
+    pub ewma_initialized: u8,
+    pub oscillation_level: u8,
+    pub session_latched: u8,
+    pub window_start_ms: u64,
+    pub ewma_p95_us: u64,
+    pub last_timestamp_ms: u64,
+    pub last_transition_ms: u64,
+    pub quiescent_wall_ms: u64,
+    pub clean_active_ms: u64,
+    pub clean_active_frames: u32,
+    pub active_cooldown_ms: u64,
+    pub bins: SrxArrU16_32,
+    pub tx_from: SrxArrU8_10,
+    pub tx_to: SrxArrU8_10,
+    pub tx_mask: SrxArrU16_10,
+    pub tx_ts: SrxArrU64_10,
+    pub tx_head: u32,
+    pub tx_len: u32,
+}
+
 // ---------------------------------------------------------------------------
 // wave3/pn_widgets
 // ---------------------------------------------------------------------------
@@ -494,6 +615,22 @@ pub struct SrxFramePacerState {
     pub mode: u8,
     pub has_last_present: u8,
     pub last_present_us: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxNativeDeadlineResult {
+    pub has_deadline: u8,
+    pub deadline_ns: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxNativeFramePacerState {
+    pub mode: u8,
+    pub has_last_present: u8,
+    pub refresh_mhz: u32,
+    pub last_present_ns: u64,
 }
 
 #[repr(C)]
@@ -1269,6 +1406,31 @@ unsafe extern "C" {
     fn sn_core_g12_signals_verify() -> u32;
     fn sn_core_inv_gui_08_overlay_verify() -> u32;
     fn sn_core_ver_surf_50_tv_scc_verify() -> u32;
+    fn sn_core_fidelity_verify() -> u32;
+
+    fn sn_fidelity__fidelity_clamp_refresh_mhz(raw_mhz: u32) -> u32;
+    fn sn_fidelity__fidelity_theme_scrim_min_bps(theme_index: u8) -> u16;
+    fn sn_fidelity__fidelity_engine_new(
+        snap: SrxFidelitySnapshotPod,
+        now_ms: u64,
+    ) -> SrxFidelityPolicyState;
+    fn sn_fidelity__fidelity_set_mode(
+        st: *mut SrxFidelityPolicyState,
+        mode: u8,
+        pinned_tier: u8,
+        now_ms: u64,
+    ) -> SrxFidelityStateOut;
+    fn sn_fidelity__fidelity_apply_pressure(
+        st: *mut SrxFidelityPolicyState,
+        ev: SrxFidelityPressurePod,
+        now_ms: u64,
+    ) -> SrxFidelityStateOut;
+    fn sn_fidelity__fidelity_record_frame(
+        st: *mut SrxFidelityPolicyState,
+        frame_us: u64,
+        now_ms: u64,
+    ) -> SrxFidelityStateOut;
+    fn sn_fidelity__fidelity_state(st: *const SrxFidelityPolicyState) -> SrxFidelityStateOut;
 
     // wave3/pn_widgets
     fn sn_diff__diff_sigil(kind: u8) -> u8;
@@ -1400,6 +1562,24 @@ unsafe extern "C" {
     ) -> SrxDeadlineResult;
     fn sn_pacer__pacer_record_present(p: *mut SrxFramePacerState, now_us: u64) -> u64;
     fn sn_pacer__pacer_idle_timers(p: *const SrxFramePacerState) -> u32;
+    fn sn_pacer__pacer_clamp_refresh_mhz(raw_mhz: u32) -> u32;
+    fn sn_pacer__pacer_native_new(mode: u8, refresh_mhz: u32) -> SrxNativeFramePacerState;
+    fn sn_pacer__pacer_native_set_mode(
+        p: *mut SrxNativeFramePacerState,
+        mode: u8,
+        refresh_mhz: u32,
+    ) -> u8;
+    fn sn_pacer__pacer_native_interval_ns(mode: u8, refresh_mhz: u32) -> u64;
+    fn sn_pacer__pacer_native_next_deadline_ns(
+        p: *const SrxNativeFramePacerState,
+        now_ns: u64,
+        dirty: u8,
+    ) -> SrxNativeDeadlineResult;
+    fn sn_pacer__pacer_native_record_present_ns(
+        p: *mut SrxNativeFramePacerState,
+        now_ns: u64,
+    ) -> u64;
+    fn sn_pacer__pacer_native_idle_timers(p: *const SrxNativeFramePacerState) -> u32;
 
     fn sn_failover__failover_new() -> SrxWebGpuFailoverState;
     fn sn_failover__failover_on_no_navigator_gpu(st: *mut SrxWebGpuFailoverState) -> u8;
@@ -1414,6 +1594,7 @@ unsafe extern "C" {
     fn sn_cache__tile_cache_get(c: *mut SrxTileCache32, tile_hash: u64) -> u8;
 
     fn sn_render_pacer_verify() -> u32;
+    fn sn_render_native_pacer_verify() -> u32;
     fn sn_render_failover_verify() -> u32;
     fn sn_render_tile_cache_verify() -> u32;
 
@@ -2100,6 +2281,86 @@ pub mod core {
             sn_core_ver_surf_50_tv_scc_verify()
         }
     }
+
+    pub fn fidelity_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_core_fidelity_verify()
+        }
+    }
+
+    pub fn fidelity_clamp_refresh_mhz(raw_mhz: u32) -> u32 {
+        // SAFETY: Pure value function matching `pn_core.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fidelity__fidelity_clamp_refresh_mhz(raw_mhz)
+        }
+    }
+
+    pub fn fidelity_theme_scrim_min_bps(theme_index: u8) -> u16 {
+        // SAFETY: Pure value function matching `pn_core.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fidelity__fidelity_theme_scrim_min_bps(theme_index)
+        }
+    }
+
+    pub fn fidelity_engine_new(
+        snap: SrxFidelitySnapshotPod,
+        now_ms: u64,
+    ) -> SrxFidelityPolicyState {
+        // SAFETY: Pure value constructor matching `pn_core.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fidelity__fidelity_engine_new(snap, now_ms)
+        }
+    }
+
+    pub fn fidelity_set_mode(
+        st: &mut SrxFidelityPolicyState,
+        mode: u8,
+        pinned_tier: u8,
+        now_ms: u64,
+    ) -> SrxFidelityStateOut {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fidelity__fidelity_set_mode(st, mode, pinned_tier, now_ms)
+        }
+    }
+
+    pub fn fidelity_apply_pressure(
+        st: &mut SrxFidelityPolicyState,
+        ev: SrxFidelityPressurePod,
+        now_ms: u64,
+    ) -> SrxFidelityStateOut {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fidelity__fidelity_apply_pressure(st, ev, now_ms)
+        }
+    }
+
+    pub fn fidelity_record_frame(
+        st: &mut SrxFidelityPolicyState,
+        frame_us: u64,
+        now_ms: u64,
+    ) -> SrxFidelityStateOut {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fidelity__fidelity_record_frame(st, frame_us, now_ms)
+        }
+    }
+
+    pub fn fidelity_state(st: &SrxFidelityPolicyState) -> SrxFidelityStateOut {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fidelity__fidelity_state(st)
+        }
+    }
 }
 
 /// Safe Rust wrappers over `wave3/pn_widgets` (`libprangri_wave3.a`).
@@ -2762,6 +3023,78 @@ pub mod render {
         #[allow(unsafe_code)]
         unsafe {
             sn_render_pacer_verify()
+        }
+    }
+
+    pub fn native_pacer_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_render_native_pacer_verify()
+        }
+    }
+
+    pub fn pacer_clamp_refresh_mhz(raw_mhz: u32) -> u32 {
+        // SAFETY: Pure value function matching `pn_render.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pacer__pacer_clamp_refresh_mhz(raw_mhz)
+        }
+    }
+
+    pub fn pacer_native_new(mode: u8, refresh_mhz: u32) -> SrxNativeFramePacerState {
+        // SAFETY: Pure value constructor matching `pn_render.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pacer__pacer_native_new(mode, refresh_mhz)
+        }
+    }
+
+    pub fn pacer_native_set_mode(
+        p: &mut SrxNativeFramePacerState,
+        mode: u8,
+        refresh_mhz: u32,
+    ) -> u8 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pacer__pacer_native_set_mode(p, mode, refresh_mhz)
+        }
+    }
+
+    pub fn pacer_native_interval_ns(mode: u8, refresh_mhz: u32) -> u64 {
+        // SAFETY: Pure value function matching `pn_render.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pacer__pacer_native_interval_ns(mode, refresh_mhz)
+        }
+    }
+
+    pub fn pacer_native_next_deadline_ns(
+        p: &SrxNativeFramePacerState,
+        now_ns: u64,
+        dirty: bool,
+    ) -> SrxNativeDeadlineResult {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pacer__pacer_native_next_deadline_ns(p, now_ns, u8::from(dirty))
+        }
+    }
+
+    pub fn pacer_native_record_present_ns(p: &mut SrxNativeFramePacerState, now_ns: u64) -> u64 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pacer__pacer_native_record_present_ns(p, now_ns)
+        }
+    }
+
+    pub fn pacer_native_idle_timers(p: &SrxNativeFramePacerState) -> u32 {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_pacer__pacer_native_idle_timers(p)
         }
     }
 
