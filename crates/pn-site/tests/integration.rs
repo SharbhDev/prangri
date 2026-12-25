@@ -195,7 +195,14 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         index_html.contains("/play/"),
         "index.html missing /play/ link"
     );
+    assert!(
+        index_html.contains("/brand/#lockups"),
+        "index.html missing /brand/#lockups link"
+    );
     let play_hub_html = fs::read_to_string(out.join("play/index.html"))?;
+    for kw in ["3D runway", "focus ring", "clutch parry", "shader dither"] {
+        assert!(play_hub_html.contains(kw), "play/index.html missing '{kw}'");
+    }
     assert!(!play_hub_html.contains("<script"));
     for slug in ["capsule", "tile", "contrast", "seam", "text", "input"] {
         assert!(

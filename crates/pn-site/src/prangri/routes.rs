@@ -683,7 +683,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
 <h1>Prangri Toolkit Arcade</h1>\n\
-<p class=\"lead\">Six interactive WebGL2 games backed by real <code>pn-platform</code>, <code>pn-layout</code>, <code>pn-render</code>, and <code>pn-sbc</code> invariants, with pure-HTML/CSS fallback drills everywhere.</p>\n\
+<p class=\"lead\">Six interactive WebGL2 games backed by real <code>pn-platform</code>, <code>pn-layout</code>, <code>pn-render</code>, and <code>pn-sbc</code> invariants. Features the M20 3D runway, lane portals, focus ring, clutch parry, shader dither, and instant <code>R</code> restart with pure-HTML/CSS fallback drills everywhere.</p>\n\
 <div class=\"grid grid-2\">\n{cards}</div>\n{}<!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1808,7 +1808,7 @@ fn render_home(
 </tbody></table></div>\n\
 </section>\n\
 <section class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA</div><h2>Three Repositories, Clear Boundaries</h2></div><a class=\"btn\" href=\"{}\">Glossary {}</a></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA</div><h2>Three Repositories, Clear Boundaries</h2></div><div class=\"btn-row\"><a class=\"btn\" href=\"{}\">Wordmark Lockups</a><a class=\"btn\" href=\"{}\">Glossary {}</a></div></div>\n\
 <div class=\"grid grid-3\">\
 <a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">HOST ADE &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Sharbh runs local code agents across six native surfaces with Cedar policies and OS sandboxes. Track A stays permanently in stable Rust per ADR-0009.</p></div><span class=\"card-foot\">sharbh.dev {}</span></a>\
 <div class=\"card card--active\"><div><div class=\"eyebrow\">UI TOOLKIT &middot; pn (You Are Here)</div><h3>Prangri</h3><p class=\"muted\">Prangri builds security-hardened Apache-2.0 UI in Shulni (.sn) for 512 MiB boards, mobile, tablet, desktop, web, and TV. It ships Safety Capsules behind StranglerSeam per ADR-0003.</p></div><span class=\"card-foot\">prangri.dev</span></div>\
@@ -1884,6 +1884,7 @@ fn render_home(
         html_escape(&data.version),
         html_escape(&resolver.href("/crates/")),
         icon("arrow-right"),
+        html_escape(&resolver.href("/brand/#lockups")),
         html_escape(&resolver.href("/glossary/")),
         icon("arrow-right"),
         icon("arrow-right"),
