@@ -123,6 +123,11 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "crossorigin=\"anonymous\"",
         "investors@sharbh.dev",
         "pitch-v0.0.1-r5",
+        "id=\"proof-strip\"",
+        "id=\"studio-cta\"",
+        "id=\"faq\"",
+        "pn-inv-faq",
+        "0 B JS",
     ] {
         assert!(
             investors_html.contains(needle),

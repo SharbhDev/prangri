@@ -440,7 +440,7 @@ pub fn emit_site(
                 "Investors — Prangri",
                 "Informational thesis for Prangri, the 10% gated Act-2 UI toolkit for Shulni (.sn) under SharbhDev.",
                 false,
-                &render_investors_page(data, proofs, resolver),
+                &render_investors_page(data, proofs, island_enabled, resolver),
             ),
         );
     }
@@ -1963,19 +1963,134 @@ fn render_pitch_walkthrough_section(
     )
 }
 
-fn render_investors_page(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver) -> String {
+fn render_investors_page(
+    data: &SiteData,
+    proofs: &ProofBundle,
+    island_enabled: bool,
+    resolver: &UrlResolver,
+) -> String {
     use crate::core::nx::{
-        NxCompare, NxCompareRow, NxFlow, NxFlowNode, NxGauge, NxTone, render_compare, render_flow,
-        render_gauges,
+        NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxFlow, NxFlowNode,
+        NxGauge, NxIslandCta, NxTone, render_accordion, render_bento, render_compare, render_flow,
+        render_gauges, render_island_cta,
     };
 
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
     let gates_total = proofs.gate_report.gates.len();
     let crate_count = data.crates.len();
     let gates_val = format!("{gates_passed}/{gates_total}");
+    let crates_val = crate_count.to_string();
     let gates_pct = (gates_passed * 100)
         .checked_div(gates_total)
         .map_or(0, |v| v.min(100) as u8);
+    let proof_strip = render_bento(&[
+        NxBentoCard {
+            span: 3,
+            eyebrow: "Measured CI",
+            title: &gates_val,
+            body: "Verified Gates",
+            foot: Some("Automated gate report"),
+            href: Some(&resolver.href("/proofs/")),
+            tone: Some(NxTone::Ok),
+        },
+        NxBentoCard {
+            span: 3,
+            eyebrow: "Zero-Dep Rust",
+            title: &crates_val,
+            body: "Oracle Crates",
+            foot: Some("Differential reference"),
+            href: Some(&resolver.href("/crates/")),
+            tone: Some(NxTone::Info),
+        },
+        NxBentoCard {
+            span: 3,
+            eyebrow: "APCA & WCAG",
+            title: "44",
+            body: "Verified CVD Contrast States",
+            foot: Some("Dark, light & CVD"),
+            href: Some(&resolver.href("/brand/")),
+            tone: Some(NxTone::Accent),
+        },
+        NxBentoCard {
+            span: 3,
+            eyebrow: "G14 Target",
+            title: "512 MiB",
+            body: "SBC Memory Floor",
+            foot: Some("Zero Electron runtime"),
+            href: Some(&resolver.href("/proofs/")),
+            tone: Some(NxTone::Ok),
+        },
+    ]);
+    let studio_cta = if island_enabled {
+        render_island_cta(&NxIslandCta {
+            eyebrow: "Airlocked Visual Studio",
+            title: "Launch the Live Rust-WASM SBC Studio",
+            body: "This brief ships 0 B JS and 0 B WASM. Open /play/studio/ to drive all 44 CVD theme states in real Rust WASM, or inspect deterministic framebuffer PNG proofs.",
+            primary_href: &resolver.href("/play/studio/"),
+            primary_label: "Launch Live WASM SBC Studio",
+            secondary_href: Some(&resolver.href("/proofs/")),
+            secondary_label: Some("Inspect Visual Proofs"),
+            badges: &[
+                NxBadge {
+                    label: "0 B JS",
+                    tone: NxTone::Ok,
+                },
+                NxBadge {
+                    label: "SHA-256 SRI",
+                    tone: NxTone::Info,
+                },
+                NxBadge {
+                    label: "0 Hz Idle",
+                    tone: NxTone::Accent,
+                },
+            ],
+        })
+    } else {
+        render_island_cta(&NxIslandCta {
+            eyebrow: "Zero-JS Visual Proofs",
+            title: "Inspect Deterministic Framebuffer Proofs",
+            body: "This build ships 0 B JS and 0 B WASM on every route. Inspect deterministic framebuffer PNG proofs and 44-state contrast checks under /proofs/.",
+            primary_href: &resolver.href("/proofs/"),
+            primary_label: "Inspect Deterministic Framebuffer Proofs",
+            secondary_href: Some(&resolver.href("/showcase/")),
+            secondary_label: Some("Open Morph Showcase"),
+            badges: &[
+                NxBadge {
+                    label: "0 B JS",
+                    tone: NxTone::Ok,
+                },
+                NxBadge {
+                    label: "0 B WASM",
+                    tone: NxTone::Info,
+                },
+            ],
+        })
+    };
+    let faq = render_accordion(
+        "pn-inv-faq",
+        &[
+            NxAccordionItem {
+                question: "Can Prangri R&D delay or destabilize Sharbh Track A?",
+                answer: "No: CI enforces 0 Cargo edges from Sharbh Track A into prangri, and Act-2 R&D is capped at 10% behind public stop-loss gates.",
+                open: true,
+            },
+            NxAccordionItem {
+                question: "What happens if the G14 512 MiB ARM hardware gate misses budget?",
+                answer: "Act-2 UI toolkit scope pauses or narrows under ADR-0009 stop-loss rules; Track A Sharbh ships natively across six surfaces without Prangri.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "Why deterministic display lists instead of Electron or WebView on embedded screens?",
+                answer: "Browser engines consume 741+ MiB idle RAM; Prangri targets <= 32 MiB SBC footprint with deterministic framebuffer proofs and 44-state APCA/WCAG contrast checks.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "Are there per-device or per-seat runtime royalties?",
+                answer: "No: core Prangri crates and Wave 2 .sn modules ship under Apache-2.0 with zero embedded royalties.",
+                open: false,
+            },
+        ],
+    );
     let walkthrough = render_pitch_walkthrough_section(
         "walkthrough",
         "pitch-embed",
@@ -2111,13 +2226,28 @@ Entity formation targets Pilot #1 LOI. Qualified legal counsel must review publi
 <a class=\"btn\" href=\"{}\">{} Inspect Visual Proofs</a>\
 <a class=\"btn\" href=\"{}\">{} Explore Crates &amp; ABI</a>\
 </div>\n\
+<nav class=\"filter-bar\" aria-label=\"Investor brief sections\">\
+<a class=\"filter-chip\" href=\"#walkthrough\">Walkthrough</a>\
+<a class=\"filter-chip\" href=\"#proof-strip\">Proof Strip</a>\
+<a class=\"filter-chip\" href=\"#economics\">Economics</a>\
+<a class=\"filter-chip\" href=\"#governance\">90/10 Split</a>\
+<a class=\"filter-chip\" href=\"#faq\">FAQ</a>\
+<a class=\"filter-chip\" href=\"#diligence\">Diligence</a>\
+</nav>\n\
 </section>\n\
 {walkthrough}\
-<section class=\"nx-section\">\n\
+<section id=\"proof-strip\" class=\"nx-section\" aria-label=\"Live Repository Proof Strip\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">LIVE REPOSITORY TELEMETRY</div><h2>Verified Counts Across Prangri</h2></div></div>\n\
+{proof_strip}\n\
+</section>\n\
+<section id=\"economics\" class=\"nx-section\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">EMBEDDED &amp; UI ECONOMICS</div><h2>Electron GUI vs. Prangri SBC Target</h2></div></div>\n\
 {ui_flow}\n{compare}\n{gauges}\n\
 </section>\n\
-<section>\n\
+<section id=\"studio-cta\" class=\"nx-section\" aria-label=\"Prangri Visual Studio\">\n\
+{studio_cta}\n\
+</section>\n\
+<section id=\"governance\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">90/10 GOVERNANCE</div><h2>Trika Priority Split &amp; Cross-Site Briefs</h2></div></div>\n\
 <div class=\"grid grid-3\">\
 <div class=\"card\"><div class=\"eyebrow\">90% ACT-1 CORE</div><h3>Sharbh (sr / srx)</h3><p class=\"muted\">Primary pure-Rust Agentic Development Environment and local-first enterprise control plane. Ships independently with zero Track B build or runtime dependency.</p><a class=\"btn btn-sm\" href=\"https://sharbh.dev/investors/\" rel=\"noopener noreferrer\">Open Sharbh Brief {}</a></div>\
@@ -2125,7 +2255,11 @@ Entity formation targets Pilot #1 LOI. Qualified legal counsel must review publi
 <div class=\"card card--active\"><div class=\"eyebrow\">10% ACT-2 R&amp;D</div><h3>Prangri (pn)</h3><p class=\"muted\">Secondary UI toolkit R&amp;D targeting deterministic framebuffer rendering, 44-state contrast checks, and 512 MiB embedded displays without Electron overhead.</p><a class=\"btn btn-sm\" href=\"#walkthrough\">Viewing Active Brief</a></div>\
 </div>\n\
 </section>\n\
-<section>\n\
+<section id=\"faq\" class=\"nx-section\" aria-label=\"Diligence Questions\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">DILIGENCE Q&amp;A</div><h2>Common Technical &amp; Governance Questions</h2></div></div>\n\
+{faq}\n\
+</section>\n\
+<section id=\"diligence\">\n\
 <div class=\"card\">\n\
 <div class=\"eyebrow\">PRIMARY DILIGENCE</div>\n\
 <h2>Inspect Proofs, ABI, and Strategic Docs</h2>\n\
