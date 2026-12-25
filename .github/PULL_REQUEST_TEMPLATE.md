@@ -4,7 +4,7 @@ State the single logical change in this pull request.
 
 ## Related Issue, Plan Task, or ADR
 
-* Issue or task:
+* Issue or task: Refs #<issue> (use `Refs #n`, never `Fixes #n`, so issues close only after `origin/main` CI turns green)
 * ADR or spec:
 
 ## Compliance Checklist

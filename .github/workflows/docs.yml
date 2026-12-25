@@ -32,6 +32,11 @@ jobs:
           cargo clippy --manifest-path crates/pn-xtask/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/pn-xtask/Cargo.toml
 
+      - name: Install canonical srx-flow binary
+        run: |
+          cargo install --git https://github.com/SharbhDev/sharbh.git --rev 8408ec7fb5429f924b96c3dd79a278e91604e3a2 --locked srx-flow --root "${HOME}/.local"
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+
       - name: Run documentation, plan, agents, gates, and changelog checks
         run: |
           cargo xtask docs check

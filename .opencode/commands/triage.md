@@ -1,8 +1,15 @@
 ---
-description: Triage failing Rust, wave2 C11 UBSan, pn-site, or gate checks into plan tasks.
+description: "Triage pending Prangri failures, plan tasks, and GitHub issues."
 ---
 
-Read the exact failing test output, C11 diagnostic, or GitHub Actions workflow log.
-Classify the defect as `OracleDrift`, `AbiMismatch`, `SteViolation`, `BudgetExceeded`, `CspLeak`, or `HardwarePending`.
-Link each actionable defect to a `plan/tasks/` item and its affected `.srx/gates.yaml` gate ID.
-Record deferred items in `DEFERRED.md` with an explicit exit criterion and owner task.
+Arguments: `$ARGUMENTS` (optional `--plan-only`, `--label <name>`, `--type <Bug|Feature>`).
+
+1. Read failing test output, wave2 C11 diagnostics, or workflow logs.
+2. Run `cargo xtask flow issue fetch --json` (passing any `--label` or `--type` filter).
+3. Classify each defect as `OracleDrift`, `AbiMismatch`, `SteViolation`, `BudgetExceeded`, `CspLeak`, or `HardwarePending`.
+4. Link actionable defects to a `plan/tasks/` item and `.srx/gates.yaml` gate ID.
+5. Record deferred items in `DEFERRED.md` with an exit criterion and owner task.
+6. Present a concise decision table and stop before writes under `--plan-only`.
+7. After explicit approval, apply `cargo xtask flow issue claim <n>` or `cargo xtask flow issue comment <n> --body "<question>" --clarify`.
+
+<!-- srx:door:generated -->

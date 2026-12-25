@@ -1,7 +1,10 @@
 ---
 name: ship
-description: Select the next ready plan/ task, implement, verify, and update the DAG.
+description: "Select the next ready plan/ task, implement, verify, and update the DAG."
+disable-model-invocation: true
 ---
 
 Check `plan/README.md` for the next ready task whose dependencies are `done`.
 Verify acceptance criteria, update task status, run `cargo xtask plan sync`, and land cleanly.
+
+<!-- srx:door:generated -->

@@ -1,0 +1,41 @@
+name: Tool Dossier Request
+description: Request a GUI toolkit or renderer dossier under dossiers/.
+title: "[dossier]: "
+labels: ["research"]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool Name and Repository URL
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: SPDX License
+      placeholder: MIT / Apache-2.0 / GPL-3.0 / Proprietary
+    validations:
+      required: true
+  - type: input
+    id: surface
+    attributes:
+      label: Primary Surface (desktop, web, mobile, tablet, tv, sbc)
+    validations:
+      required: true
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Proposed Verdict
+      options:
+        - Supersede
+        - Foundation
+        - Interop
+        - Disqualified
+    validations:
+      required: true
+  - type: textarea
+    id: justification
+    attributes:
+      label: Technical Justification
+    validations:
+      required: true

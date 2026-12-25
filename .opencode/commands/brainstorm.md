@@ -1,6 +1,8 @@
 ---
-description: Run read-only structured ideation before drafting Prangri architecture or surface specs.
+description: "Run read-only structured ideation before drafting Prangri architecture or surface specs."
 ---
 
 Stress-test proposed GUI features against `principles/` (`P-01` to `P-10`).
 Verify fit with `512 MiB` SBC limits, `StranglerSeam`, `SN-PREREQ-1..3`, and zero-`wgpu` Web budgets.
+
+<!-- srx:door:generated -->

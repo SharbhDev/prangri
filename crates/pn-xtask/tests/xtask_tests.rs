@@ -1,4 +1,4 @@
-use pn_xtask::{agents, changelog, docs, gates, plan};
+use pn_xtask::{changelog, docs, gates, plan};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -51,14 +51,6 @@ fn rejects_bare_arxiv_and_banned_tokens() {
     );
     assert!(errors.iter().any(|e| e.contains("https://arxiv.org/abs/")));
     assert!(errors.iter().any(|e| e.contains("goldfish")));
-}
-
-#[test]
-fn parses_door_front_matter() {
-    let raw = "---\ndescription: Run checks.\n---\n\nExecute cargo xtask.\n";
-    let (desc, body) = agents::parse_front_matter(raw);
-    assert_eq!(desc, "Run checks.");
-    assert!(body.contains("Execute cargo xtask."));
 }
 
 #[test]

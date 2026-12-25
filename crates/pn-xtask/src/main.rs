@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use pn_xtask::{abi, agents, changelog, detect_repo_root, docs, gates, hook, plan, site};
+use pn_xtask::{abi, agents, changelog, detect_repo_root, docs, flow, gates, hook, plan, site};
 use std::env;
 use std::process::ExitCode;
 
@@ -14,8 +14,9 @@ fn usage() {
            docs check       Validate headers, versions, links, Mermaid, arXiv, and STE prose.\n  \
            plan sync        Regenerate plan/README.md blocks from plan/epics and plan/tasks.\n  \
            plan check       Verify acyclic plan DAG and zero drift in plan/README.md.\n  \
-           agents render    Project .agents/rules/prangri.md and doors to Core 6 runtimes.\n  \
-           agents check     Verify zero drift across generated agent projections.\n  \
+           agents render    Delegate rule, door, and hook projection to canonical srx-flow.\n  \
+           agents check     Verify zero drift across generated agent projections via srx-flow.\n  \
+           flow <subcmd>    Forward worktree, issue, and PR commands to canonical srx-flow.\n  \
            gates check      Verify .srx/gates.yaml counts, statuses, and evidence paths.\n  \
            changelog check  Validate CHANGELOG.md and CHANGELOG.d/ fragments.\n  \
            changelog fold   Fold CHANGELOG.d/ fragments into CHANGELOG.md [Unreleased].\n  \
@@ -48,6 +49,7 @@ fn run() -> Result<(), String> {
         ("plan", "check") => plan::check(&root),
         ("agents", "render") => agents::render(&root),
         ("agents", "check") => agents::check(&root),
+        ("flow", _) => flow::run(&root, &args[1..]),
         ("gates", "check") => gates::check(&root),
         ("changelog", "check") => changelog::check(&root),
         ("changelog", "fold") => changelog::fold(&root),

@@ -1,8 +1,10 @@
 ---
-description: Generate concise gate, dossier, documentation, and release-readiness status reports.
+description: "Generate concise gate, dossier, documentation, and release-readiness status reports."
 ---
 
 Run `cargo xtask docs check`, `cargo xtask plan check`, `cargo xtask agents check`, `cargo xtask gates check`, and `cargo xtask changelog check`.
 Inspect `VERSION`, `plan/README.md`, `DEFERRED.md`, and `.srx/gates.yaml`.
 Report verified pass/fail counts, open blockers, and exact file paths without speculation.
 Do not present `Target` budgets or pending hardware gates as `Measured` passes.
+
+<!-- srx:door:generated -->

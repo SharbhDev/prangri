@@ -4,6 +4,7 @@ pub mod abi;
 pub mod agents;
 pub mod changelog;
 pub mod docs;
+pub mod flow;
 pub mod gates;
 pub mod hook;
 pub mod plan;

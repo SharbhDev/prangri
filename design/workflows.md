@@ -67,3 +67,15 @@ git config core.hooksPath .githooks
 ```
 
 Hooks run fast checks locally (`fmt`, `pn-site check`, or full test sweep on push) and never mutate staged files automatically.
+
+---
+
+## 5. Canonical `srx-flow` Delegation and `/fix` Pipeline
+
+Prangri delegates `cargo xtask flow` and `cargo xtask agents render|check` to the canonical zero-dependency `srx-flow` binary specified in [Sharbh unified `/fix` workflow design](https://github.com/SharbhDev/sharbh/blob/main/design/fix.md).
+The four maintenance doors stay separate:
+
+* `/fix`: Run read-only intake (`validate-intake --profile prangri`), read-only PR audit (`pr inspect` and pinned `pr review`), or clean-room `prangri-fix-<n>-<slug>` fixes.
+* `/triage`: Classify failing checks and GitHub issues into `OracleDrift`, `AbiMismatch`, `SteViolation`, `BudgetExceeded`, `CspLeak`, or `HardwarePending`.
+* `/review`: Run strictly read-only invariant checks (including `--pr <n>` via `pr inspect --diff`).
+* `/land`: Run `pre-commit`, `site check`, DCO 1.1 + SSH-signed commit, rebase, push, and worktree cleanup (supporting `--reviewed-head <40-hex>`).

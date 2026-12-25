@@ -1,5 +1,16 @@
 {
   "hooks": {
-    "PreToolUse": [{"command": "cargo xtask hook pre-tool"}]
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cargo xtask flow hook-guard --runtime codex",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
   }
 }
