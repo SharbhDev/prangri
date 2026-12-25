@@ -4,12 +4,15 @@
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 
+#[cfg(unix)]
+use pn_ffi::os_leaf::WaylandTi3UnixTransport;
 use pn_ffi::os_leaf::{
-    Dpi1xGridHint, EditableA11yThrottle, MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_STRING_BYTES,
-    MIN_1X_STEM_PEAK, MIN_STREAM_INTERVAL_MS, OsCaretRect, OsImeLeaf, OsLeafError,
-    WaylandTextInputV3, WaylandTi3WireEvent, WaylandTi3WireRequest, WindowsTsfComposition,
-    WindowsTsfEvent, decode_wayland_ti3_frame, encode_wayland_ti3_request, nstext_first_rect,
-    resolve_wayland_socket_path, utf16_to_utf8_offset,
+    Dpi1xGridHint, EditableA11yThrottle, MAX_OUTBOUND_QUEUE_FRAMES, MAX_UNIX_SUN_PATH_BYTES,
+    MAX_WIRE_BUFFER_BYTES, MAX_WIRE_FRAME_BYTES, MAX_WIRE_STRING_BYTES, MIN_1X_STEM_PEAK,
+    MIN_STREAM_INTERVAL_MS, OsCaretRect, OsImeLeaf, OsLeafError, WaylandTextInputV3,
+    WaylandTi3ClientSession, WaylandTi3WireEvent, WaylandTi3WireRequest, WaylandWireFrameBuffer,
+    WindowsTsfComposition, WindowsTsfEvent, decode_wayland_ti3_frame, encode_wayland_ti3_request,
+    nstext_first_rect, resolve_wayland_socket_path, utf16_to_utf8_offset,
 };
 
 #[test]
@@ -450,4 +453,270 @@ fn editable_a11y_snapshot_guards_surrogates_and_throttles_streams() {
     assert_eq!(throttle.build_snapshot(25, false, "A🚀日", 4, false), None);
     let s3 = throttle.build_snapshot(10 + MIN_STREAM_INTERVAL_MS, false, "A🚀日", 4, false);
     assert_eq!(s3.as_ref().map(|s| s.commit_seq), Some(3));
+}
+
+fn parse_wire_opcodes(bytes: &[u8]) -> Result<Vec<u16>, Box<dyn std::error::Error>> {
+    let mut off = 0usize;
+    let mut opcodes = Vec::new();
+    while off < bytes.len() {
+        let word1 = u32::from_le_bytes(bytes[off + 4..off + 8].try_into()?);
+        let opcode = (word1 & 0xFFFF) as u16;
+        let len = (word1 >> 16) as usize;
+        assert!(len >= 8 && len.is_multiple_of(4));
+        assert!(off + len <= bytes.len());
+        opcodes.push(opcode);
+        off += len;
+    }
+    Ok(opcodes)
+}
+
+#[test]
+fn wayland_wire_frame_buffer_handles_partial_coalesced_and_oversized_frames()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut buf = WaylandWireFrameBuffer::new();
+
+    // 1-byte trickle feed of a valid frame.
+    let f1 = encode_wl_frame(0, &7u32.to_le_bytes());
+    for (idx, byte) in f1.iter().enumerate() {
+        buf.push_bytes(core::slice::from_ref(byte))?;
+        if idx + 1 < f1.len() {
+            assert_eq!(buf.next_frame()?, None);
+        }
+    }
+    assert_eq!(buf.next_frame()?, Some(f1.clone()));
+    assert_eq!(buf.buffered_len(), 0);
+
+    // Three coalesced frames in one push drain cleanly in FIFO order.
+    let f2 = encode_wl_frame(3, &encode_wl_str("日本語".as_bytes(), true));
+    let f3 = encode_wl_frame(5, &2u32.to_le_bytes());
+    let mut coalesced = Vec::new();
+    coalesced.extend_from_slice(&f1);
+    coalesced.extend_from_slice(&f2);
+    coalesced.extend_from_slice(&f3);
+    buf.push_bytes(&coalesced)?;
+    assert_eq!(buf.next_frame()?, Some(f1));
+    assert_eq!(buf.next_frame()?, Some(f2));
+    assert_eq!(buf.next_frame()?, Some(f3));
+    assert_eq!(buf.next_frame()?, None);
+
+    // Declared length < 8, unaligned (10), and oversized fail closed and clear the buffer.
+    for bad_len in [4u32, 10u32, (MAX_WIRE_FRAME_BYTES as u32) + 4] {
+        let mut hdr = Vec::with_capacity(8);
+        hdr.extend_from_slice(&1u32.to_le_bytes());
+        hdr.extend_from_slice(&(bad_len << 16).to_le_bytes());
+        buf.push_bytes(&hdr)?;
+        assert_eq!(buf.next_frame(), Err(OsLeafError::DeclaredLengthMismatch));
+        assert_eq!(buf.buffered_len(), 0);
+    }
+
+    // Overflow past MAX_WIRE_BUFFER_BYTES leaves buffered bytes untouched.
+    buf.push_bytes(&[0u8; 16])?;
+    let too_big = vec![0u8; MAX_WIRE_BUFFER_BYTES];
+    assert_eq!(buf.push_bytes(&too_big), Err(OsLeafError::BufferOverflow));
+    assert_eq!(buf.buffered_len(), 16);
+    Ok(())
+}
+
+#[test]
+fn wayland_ti3_client_session_atomic_sync_and_vim_normal() -> Result<(), Box<dyn std::error::Error>>
+{
+    assert_eq!(
+        WaylandTi3ClientSession::new(0, true, 0),
+        Err(OsLeafError::InvalidObjectId)
+    );
+
+    let mut session = WaylandTi3ClientSession::new(9, true, 1)?;
+    assert_eq!(session.object_id(), 9);
+    assert_eq!(session.commit_serial(), 0);
+
+    // Invalid geometry and mid-UTF-8 cursor reject atomically without queueing partial frames.
+    assert_eq!(
+        session.sync_surrounding_and_caret(
+            "日本語",
+            3,
+            0,
+            OsCaretRect {
+                x: 0,
+                y: 0,
+                w: -1,
+                h: 16,
+            },
+        ),
+        Err(OsLeafError::InvalidGeometry)
+    );
+    assert_eq!(session.pending_outbound_frames(), 0);
+
+    assert_eq!(
+        session.sync_surrounding_and_caret(
+            "日本語",
+            1,
+            0,
+            OsCaretRect {
+                x: 8,
+                y: 16,
+                w: 2,
+                h: 16,
+            },
+        ),
+        Err(OsLeafError::OutOfBounds { offset: 1, len: 9 })
+    );
+    assert_eq!(session.pending_outbound_frames(), 0);
+    assert_eq!(session.commit_serial(), 0);
+
+    session.enable_and_commit()?;
+    session.sync_surrounding_and_caret(
+        "日本語",
+        3,
+        0,
+        OsCaretRect {
+            x: 8,
+            y: 16,
+            w: 2,
+            h: 16,
+        },
+    )?;
+    session.disable_and_commit()?;
+    assert!(!session.is_ime_enabled());
+    assert_eq!(session.commit_serial(), 3);
+    assert_eq!(session.pending_outbound_frames(), 7);
+
+    let bytes = session.take_outbound_bytes();
+    assert_eq!(parse_wire_opcodes(&bytes)?, vec![1, 7, 3, 6, 7, 2, 7]);
+    assert_eq!(session.pending_outbound_frames(), 0);
+
+    // Re-enable to satisfy shared OsImeLeaf Vim Normal invariant.
+    session.set_ime_enabled(true);
+    assert_vim_normal_invariant(&mut session);
+
+    // Queue cap fails closed with BufferOverflow.
+    for _ in 0..MAX_OUTBOUND_QUEUE_FRAMES {
+        session.queue_request(&WaylandTi3WireRequest::Commit)?;
+    }
+    assert_eq!(
+        session.queue_request(&WaylandTi3WireRequest::Commit),
+        Err(OsLeafError::BufferOverflow)
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+struct SocketCleanup(std::path::PathBuf);
+
+#[cfg(unix)]
+impl Drop for SocketCleanup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn wayland_ti3_unix_transport_live_socket_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixListener;
+
+    let sock_name = format!("pn-wl-{}.sock", std::process::id());
+    let sock_path = std::path::PathBuf::from("/tmp").join(&sock_name);
+    let _ = std::fs::remove_file(&sock_path);
+    let listener = UnixListener::bind(&sock_path)?;
+    let _cleanup = SocketCleanup(sock_path);
+
+    let server = std::thread::spawn(move || -> Result<Vec<u16>, String> {
+        let (mut stream, _) = listener.accept().map_err(|e| e.to_string())?;
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+            .map_err(|e| e.to_string())?;
+
+        let mut received = Vec::new();
+        let mut chunk = [0u8; 512];
+        // Client sends enable(8) + commit(8) + surrounding(32) + cursor(24) + commit(8) = 80 bytes.
+        while received.len() < 80 {
+            let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            received.extend_from_slice(&chunk[..n]);
+        }
+
+        let mut off = 0usize;
+        let mut opcodes = Vec::new();
+        while off + 8 <= received.len() {
+            let arr: [u8; 4] = received[off + 4..off + 8]
+                .try_into()
+                .map_err(|_| "header slice error".to_owned())?;
+            let word1 = u32::from_le_bytes(arr);
+            let op = (word1 & 0xFFFF) as u16;
+            let len = (word1 >> 16) as usize;
+            if len < 8 || !len.is_multiple_of(4) || off + len > received.len() {
+                return Err(format!("invalid client frame len={len}"));
+            }
+            opcodes.push(op);
+            off += len;
+        }
+
+        // Write fragmented + coalesced Enter(7), Preedit("にほん"), Done(2), Commit("日本語"), Done(3).
+        let enter = encode_wl_frame(0, &7u32.to_le_bytes());
+        let mut pre_payload = encode_wl_str("にほん".as_bytes(), true);
+        pre_payload.extend_from_slice(&0i32.to_le_bytes());
+        pre_payload.extend_from_slice(&9i32.to_le_bytes());
+        let pre = encode_wl_frame(2, &pre_payload);
+        let done2 = encode_wl_frame(5, &2u32.to_le_bytes());
+        let commit = encode_wl_frame(3, &encode_wl_str("日本語".as_bytes(), true));
+        let done3 = encode_wl_frame(5, &3u32.to_le_bytes());
+
+        let split = pre.len() / 2;
+        let mut first = Vec::new();
+        first.extend_from_slice(&enter);
+        first.extend_from_slice(&pre[..split]);
+        stream.write_all(&first).map_err(|e| e.to_string())?;
+        stream.flush().map_err(|e| e.to_string())?;
+        std::thread::sleep(std::time::Duration::from_millis(10));
+
+        let mut second = Vec::new();
+        second.extend_from_slice(&pre[split..]);
+        second.extend_from_slice(&done2);
+        second.extend_from_slice(&commit);
+        second.extend_from_slice(&done3);
+        stream.write_all(&second).map_err(|e| e.to_string())?;
+        stream.flush().map_err(|e| e.to_string())?;
+        Ok(opcodes)
+    });
+
+    let mut transport =
+        WaylandTi3UnixTransport::connect_env(Some("/tmp"), Some(&sock_name), 9, true, 1)?;
+    transport.session_mut().enable_and_commit()?;
+    transport.session_mut().sync_surrounding_and_caret(
+        "日本語",
+        3,
+        0,
+        OsCaretRect {
+            x: 8,
+            y: 16,
+            w: 2,
+            h: 16,
+        },
+    )?;
+    let flushed = transport.flush_outbound()?;
+    assert_eq!(flushed, 80);
+
+    for _ in 0..20 {
+        if transport.session().buffer_rev() == 1 {
+            break;
+        }
+        let _ = transport.poll_once()?;
+    }
+    assert_eq!(transport.session().buffer_rev(), 1);
+    assert_eq!(transport.session().committed(), "日本語");
+    assert_eq!(transport.session().preedit(), "");
+
+    let server_opcodes = server
+        .join()
+        .map_err(|_| "mock compositor thread panicked")??;
+    assert_eq!(server_opcodes, vec![1, 7, 3, 6, 7]);
+
+    assert_eq!(
+        transport.poll_once(),
+        Err(OsLeafError::Io(std::io::ErrorKind::UnexpectedEof))
+    );
+    Ok(())
 }

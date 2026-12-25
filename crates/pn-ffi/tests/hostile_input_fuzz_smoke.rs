@@ -9,8 +9,9 @@
 
 use pn_diff::decode_ppm;
 use pn_ffi::os_leaf::{
-    MAX_UNIX_SUN_PATH_BYTES, OsLeafError, WaylandTextInputV3, WaylandTi3WireRequest,
-    WindowsTsfComposition, decode_wayland_ti3_frame, encode_wayland_ti3_request, nstext_first_rect,
+    MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_BUFFER_BYTES, OsImeLeaf, OsLeafError, WaylandTextInputV3,
+    WaylandTi3ClientSession, WaylandTi3WireRequest, WaylandWireFrameBuffer, WindowsTsfComposition,
+    decode_wayland_ti3_frame, encode_wayland_ti3_request, nstext_first_rect,
     resolve_wayland_socket_path, utf16_to_utf8_offset,
 };
 use pn_layout::{
@@ -195,6 +196,29 @@ fn fuzz_smoke_wayland_ti3_and_windows_tsf() {
             assert!(sock.len() <= MAX_UNIX_SUN_PATH_BYTES);
             assert!(!sock.contains('\0'));
             assert!(!sock.split('/').any(|seg| seg == ".."));
+        }
+
+        let mut frame_buf = WaylandWireFrameBuffer::new();
+        let step = rng.next_usize(13) + 1;
+        for chunk in raw.chunks(step) {
+            if frame_buf.push_bytes(chunk).is_err() {
+                break;
+            }
+            assert!(frame_buf.buffered_len() <= MAX_WIRE_BUFFER_BYTES);
+            while let Ok(Some(frame)) = frame_buf.next_frame() {
+                assert!(frame.len() >= 8 && frame.len().is_multiple_of(4));
+            }
+        }
+
+        if let Ok(mut session) = WaylandTi3ClientSession::new(1, false, 10) {
+            for chunk in raw.chunks(step) {
+                if session.ingest_wire_bytes(chunk).is_err() {
+                    break;
+                }
+                assert!(session.buffered_rx_len() <= MAX_WIRE_BUFFER_BYTES);
+                assert!(!session.is_ime_enabled());
+                assert_eq!(session.buffer_rev(), 0);
+            }
         }
     }
 }

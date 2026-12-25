@@ -2,8 +2,8 @@
 
 use libfuzzer_sys::fuzz_target;
 use pn_ffi::os_leaf::{
-    WaylandTextInputV3, WindowsTsfComposition, decode_wayland_ti3_frame, nstext_first_rect,
-    utf16_to_utf8_offset,
+    WaylandTextInputV3, WaylandTi3ClientSession, WindowsTsfComposition, decode_wayland_ti3_frame,
+    nstext_first_rect, utf16_to_utf8_offset,
 };
 
 fuzz_target!(|data: &[u8]| {
@@ -12,6 +12,15 @@ fuzz_target!(|data: &[u8]| {
         let _ = enabled.apply_wire_event(&ev);
         let mut disabled = WaylandTextInputV3::new(false, 0);
         let _ = disabled.apply_wire_event(&ev);
+    }
+
+    if let Ok(mut session) = WaylandTi3ClientSession::new(1, true, 0) {
+        let step = data.first().map_or(1, |b| usize::from(*b % 17) + 1);
+        for chunk in data.chunks(step) {
+            if session.ingest_wire_bytes(chunk).is_err() {
+                break;
+            }
+        }
     }
 
     let units: Vec<u16> = data
