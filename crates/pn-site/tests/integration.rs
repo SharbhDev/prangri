@@ -167,6 +167,9 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "workbench-rgba-overlay.png",
         "pn-diff-swatch-dark-cvd.png",
         "pn-diff-heatmap-cvd.png",
+        "proof-fidelity-f2.png",
+        "proof-fidelity-f3.png",
+        "proof-fidelity-f4.png",
     ] {
         let bytes = fs::read(out.join("assets/proofs").join(png))?;
         assert!(
@@ -174,11 +177,16 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
             "invalid PNG signature for {png}"
         );
         assert!(bytes.len() > 200, "unexpectedly tiny PNG {png}");
+        assert!(
+            bytes.len() <= 102_400,
+            "PNG {png} exceeds 102,400 B budget: {}",
+            bytes.len()
+        );
     }
 
-    // Proofs page reflects dynamic 20-gate ledger with no stale 12-Gate heading.
+    // Proofs page reflects dynamic 22-gate ledger with no stale 12-Gate heading.
     let proofs_html = fs::read_to_string(out.join("proofs/index.html"))?;
-    assert!(proofs_html.contains("Live 20-Gate Ledger"));
+    assert!(proofs_html.contains("Live 22-Gate Ledger"));
     assert!(!proofs_html.contains("Live 12-Gate Ledger"));
 
     // Brand archive directories must never leak.
@@ -739,16 +747,19 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     assert!(css.contains("border: 1px dashed var(--pn-border-strong)"));
     assert!(css.contains("--pn-r-sm: 2px"));
     assert!(css.contains("color-mix(in srgb, var(--pn-panel) 84%, transparent)"));
-    assert!(css.contains("animation: orbit-beam 5.5s linear infinite"));
+    assert!(css.contains("animation: orbit-beam 280ms ease-out 1"));
+    assert!(!css.contains("orbit-beam 5.5s linear infinite"));
     let showcase = fs::read_to_string(out.join("showcase/index.html"))?;
     for needle in [
         "Three-Zone Optical Graph",
         "540 Hz",
         "zone-0-demo",
         "morph-pop-link",
+        "role=\"group\"",
     ] {
         assert!(showcase.contains(needle), "missing {needle}");
     }
+    assert!(!showcase.contains("srx-kit::morph"));
     assert!(!showcase.to_ascii_lowercase().contains("<script"));
 
     let _ = fs::remove_dir_all(&out);

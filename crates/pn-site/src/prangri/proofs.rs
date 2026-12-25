@@ -4,7 +4,7 @@ use crate::core::png::{
     has_multiple_colors_rgba,
 };
 use crate::core::url::fnv1a64;
-use pn_core::{OverlayEntry, OverlayLayer, Rect};
+use pn_core::{FidelityMode, FidelityProfile, OverlayEntry, OverlayLayer, Rect};
 use pn_diff::{render_diff_heatmap, render_theme_swatch_sheet};
 use pn_sbc::{
     DisplaySurface, PaneId, PlaneCaps, QuantizedPaletteAuditReport, RiskTier, SbcHost, SbcThemeId,
@@ -316,6 +316,42 @@ pub fn generate_proofs(out_dir: &Path) -> Result<ProofBundle, SiteError> {
             "High-contrast pixeldiff heatmap emitted by pn-diff comparing normal and CVD-safe swatch sheets.",
             SbcThemeId::PrangriDark,
         )?,
+        // 9. Adaptive Fidelity F2 Flat proof specimen
+        emit_fidelity_proof(
+            &proofs_dir,
+            "fidelity-f2",
+            "proof-fidelity-f2.png",
+            "Adaptive Fidelity F2 Flat",
+            "pn-shell::PrangriWorkbench + FidelityControlWidget",
+            "Sharp flat panels with zero shadows and zero blur under pinned F2 Flat mode.",
+            "PrangriWorkbench rendering the F2 Flat FidelityPopover control.",
+            FidelityProfile::F2,
+            gates_total,
+        )?,
+        // 10. Adaptive Fidelity F3 Balanced proof specimen
+        emit_fidelity_proof(
+            &proofs_dir,
+            "fidelity-f3",
+            "proof-fidelity-f3.png",
+            "Adaptive Fidelity F3 Balanced",
+            "pn-shell::PrangriWorkbench + FidelityControlWidget",
+            "Balanced tier with APCA contrast scrim and non-safety elevation shadows.",
+            "PrangriWorkbench rendering the F3 Balanced FidelityPopover control.",
+            FidelityProfile::F3,
+            gates_total,
+        )?,
+        // 11. Adaptive Fidelity F4 Full proof specimen
+        emit_fidelity_proof(
+            &proofs_dir,
+            "fidelity-f4",
+            "proof-fidelity-f4.png",
+            "Adaptive Fidelity F4 Full",
+            "pn-shell::PrangriWorkbench + FidelityControlWidget",
+            "Full desktop tier with finite settle pass and opaque SealedSafety boundary.",
+            "PrangriWorkbench rendering the F4 Full FidelityPopover control.",
+            FidelityProfile::F4,
+            gates_total,
+        )?,
     ];
 
     let g13_audit = audit_all_quantized_themes();
@@ -553,6 +589,86 @@ fn emit_workbench_rgba(
         rel_asset: format!("proofs/{filename}"),
         title,
         format_label: "RGBA8 3-Band PNG",
+        producer,
+        caption,
+        alt,
+        width: surf.width(),
+        height: surf.height(),
+        bytes,
+        fnv1a64: digest,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_fidelity_proof(
+    proofs_dir: &Path,
+    id: &'static str,
+    filename: &'static str,
+    title: &'static str,
+    producer: &'static str,
+    caption: &'static str,
+    alt: &'static str,
+    tier: FidelityProfile,
+    gates_total: usize,
+) -> Result<ProofArtifact, SiteError> {
+    let mut wb = PrangriWorkbench::new(
+        PROOF_WIDTH,
+        PROOF_HEIGHT,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .map_err(|e| SiteError::GateFailure(format!("PrangriWorkbench init ({id}): {e}")))?;
+    let _ = wb.set_fidelity_mode(FidelityMode::Pinned(tier), 0);
+    wb.set_pane_text(
+        PaneId::Rail,
+        "ADAPTIVE\nF0 Terminal\nF1 Embedded\nF2 Flat\nF3 Balanced\nF4 Full",
+    );
+    wb.set_pane_text(
+        PaneId::Editor,
+        format!(
+            "//! Adaptive Fidelity {}\npub const TIER: u8 = {};",
+            tier.name(),
+            tier.as_u8()
+        ),
+    );
+    wb.set_pane_text(
+        PaneId::Diff,
+        "--- a/pacer.rs\n+++ b/pacer.rs\n+ InteractiveNative { refresh_mhz }",
+    );
+    wb.set_pane_text(
+        PaneId::Terminal,
+        format!("$ srx-gui gates --json\nOK gates={gates_total}/{gates_total}"),
+    );
+    wb.open_fidelity_popover(Rect::new(180, 110, 280, 72))
+        .map_err(|e| SiteError::GateFailure(format!("open_fidelity_popover ({id}): {e}")))?;
+    wb.step_frame(0)
+        .map_err(|e| SiteError::GateFailure(format!("step_frame ({id}): {e}")))?;
+
+    let surf = wb.compositor().surface();
+    let pixels = surf.pixels();
+    if !has_multiple_colors_rgba(pixels) {
+        return Err(SiteError::GateFailure(format!(
+            "Proof {id} produced a blank single-color RGBA8 surface."
+        )));
+    }
+    let png = encode_rgba8(surf.width(), surf.height(), pixels)?;
+    let bytes = png.len();
+    if bytes > 102_400 {
+        return Err(SiteError::GateFailure(format!(
+            "Proof {filename} exceeds 102,400 byte budget ({bytes} bytes)."
+        )));
+    }
+    let digest = format!("{:016x}", fnv1a64(&png));
+    write_regular_atomic(&proofs_dir.join(filename), &png)?;
+
+    Ok(ProofArtifact {
+        id,
+        filename,
+        rel_asset: format!("proofs/{filename}"),
+        title,
+        format_label: "RGBA8 Fidelity PNG",
         producer,
         caption,
         alt,
