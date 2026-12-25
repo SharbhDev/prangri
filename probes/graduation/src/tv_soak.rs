@@ -153,16 +153,10 @@ pub fn run_tv_soak(cfg: TvSoakConfig) -> Result<TvSoakReport, String> {
     let mut wallboard = TileWallboardWidget::new(1, "TV Wallboard Soak", grid);
     let viewport = Rect::new(0, 0, cfg.viewport_w, cfg.viewport_h);
     let safe = TileWallboardWidget::safe_inset_rect(viewport);
-    let min_x = safe.x.saturating_sub(MAX_OLED_SHIFT_PX);
-    let min_y = safe.y.saturating_sub(MAX_OLED_SHIFT_PX);
-    let max_x = safe
-        .x
-        .saturating_add(safe.width as i32)
-        .saturating_add(MAX_OLED_SHIFT_PX);
-    let max_y = safe
-        .y
-        .saturating_add(safe.height as i32)
-        .saturating_add(MAX_OLED_SHIFT_PX);
+    let min_x = i64::from(safe.x) - i64::from(MAX_OLED_SHIFT_PX);
+    let min_y = i64::from(safe.y) - i64::from(MAX_OLED_SHIFT_PX);
+    let max_x = i64::from(safe.x) + i64::from(safe.width) + i64::from(MAX_OLED_SHIFT_PX);
+    let max_y = i64::from(safe.y) + i64::from(safe.height) + i64::from(MAX_OLED_SHIFT_PX);
 
     let dirs = [
         Direction::Right,
@@ -175,8 +169,10 @@ pub fn run_tv_soak(cfg: TvSoakConfig) -> Result<TvSoakReport, String> {
         Direction::Up,
     ];
     let mut visited_mask = 0u32;
-    if let Some(id) = wallboard.grid().focused() {
-        visited_mask |= 1u32 << id;
+    if let Some(id) = wallboard.grid().focused()
+        && let Some(bit) = 1u32.checked_shl(id)
+    {
+        visited_mask |= bit;
     }
 
     let mut dead_end_events = 0u64;
@@ -200,7 +196,9 @@ pub fn run_tv_soak(cfg: TvSoakConfig) -> Result<TvSoakReport, String> {
         let dir = dirs[(tick as usize) % dirs.len()];
         let _ = wallboard.grid_mut().move_focus(dir);
         if let Some(id) = wallboard.grid().focused() {
-            visited_mask |= 1u32 << id;
+            if let Some(bit) = 1u32.checked_shl(id) {
+                visited_mask |= bit;
+            }
         } else {
             dead_end_events = dead_end_events.saturating_add(1);
         }
@@ -219,9 +217,11 @@ pub fn run_tv_soak(cfg: TvSoakConfig) -> Result<TvSoakReport, String> {
         }
 
         for (_, rect) in wallboard.tile_rects(viewport) {
-            let rx_end = rect.x.saturating_add(rect.width as i32);
-            let ry_end = rect.y.saturating_add(rect.height as i32);
-            if rect.x < min_x || rect.y < min_y || rx_end > max_x || ry_end > max_y {
+            let rx = i64::from(rect.x);
+            let ry = i64::from(rect.y);
+            let rx_end = rx + i64::from(rect.width);
+            let ry_end = ry + i64::from(rect.height);
+            if rx < min_x || ry < min_y || rx_end > max_x || ry_end > max_y {
                 overscan_violations = overscan_violations.saturating_add(1);
             }
         }

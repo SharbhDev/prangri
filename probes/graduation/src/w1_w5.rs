@@ -37,6 +37,27 @@ pub struct GraduationBenchReport {
     pub workloads: Vec<WorkloadBench>,
 }
 
+fn json_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0C}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 impl GraduationBenchReport {
     /// Formats the benchmark report as a compact deterministic JSON line.
     #[must_use]
@@ -46,7 +67,7 @@ impl GraduationBenchReport {
             if i > 0 {
                 items.push(',');
             }
-            let detail = w.detail.replace('\\', "\\\\").replace('"', "\\\"");
+            let detail = json_escape(&w.detail);
             items.push_str(&format!(
                 "{{\"id\":\"{}\",\"iterations\":{},\"p50_us\":{},\"p99_us\":{},\"max_us\":{},\"passed\":{},\"detail\":\"{detail}\"}}",
                 w.id, w.iterations, w.p50_us, w.p99_us, w.max_us, w.passed
@@ -134,10 +155,15 @@ fn snapshot_pane(wb: &PrangriWorkbench, pane: PaneId) -> Vec<u8> {
     let Some(rect) = wb.pane_rect(pane) else {
         return Vec::new();
     };
+    let (Ok(x0), Ok(y0)) = (u32::try_from(rect.x), u32::try_from(rect.y)) else {
+        return Vec::new();
+    };
+    let y1 = y0.saturating_add(rect.height);
+    let x1 = x0.saturating_add(rect.width);
     let surf = wb.compositor().surface();
     let mut out = Vec::new();
-    for y in (rect.y as u32)..(rect.y as u32 + rect.height) {
-        for x in (rect.x as u32)..(rect.x as u32 + rect.width) {
+    for y in y0..y1 {
+        for x in x0..x1 {
             if let Some(px) = surf.get_pixel(x, y) {
                 out.extend_from_slice(&px);
             }
@@ -343,4 +369,29 @@ fn bench_w5_webgpu_failover(iters: u32) -> Result<WorkloadBench, String> {
         bad == 0,
         format!("bad_cycles={bad}"),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn to_json_escapes_control_characters_in_detail() {
+        let report = GraduationBenchReport {
+            all_passed: true,
+            budget_us: BUDGET_120HZ_US,
+            workloads: vec![WorkloadBench {
+                id: "W1",
+                iterations: 1,
+                p50_us: 1,
+                p99_us: 1,
+                max_us: 1,
+                passed: true,
+                detail: "line1\nline2\t\"q\"\\\u{0007}".to_owned(),
+            }],
+        };
+        let json = report.to_json();
+        assert!(json.contains("line1\\nline2\\t\\\"q\\\"\\\\\\u0007"));
+        assert!(!json.contains('\n'));
+    }
 }
