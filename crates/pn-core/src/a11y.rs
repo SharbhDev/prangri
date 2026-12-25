@@ -23,10 +23,31 @@ pub trait A11yNodeSpec {
     fn a11y_label(&self) -> &str;
 }
 
-/// Verifies that an [`A11yNodeSpec`] carries a non-zero ID and non-blank label.
+/// Maximum UTF-8 byte length permitted for an accessible node label.
+pub const MAX_A11Y_LABEL_BYTES: usize = 512;
+
+fn is_unsafe_a11y_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+/// Verifies that an [`A11yNodeSpec`] carries a non-zero ID and bounded, safe, non-blank label.
 #[must_use]
 pub fn validate_node_spec<T: A11yNodeSpec>(node: &T) -> bool {
-    node.a11y_id() != 0 && !node.a11y_label().trim().is_empty()
+    let label = node.a11y_label();
+    node.a11y_id() != 0
+        && !label.trim().is_empty()
+        && label.len() <= MAX_A11Y_LABEL_BYTES
+        && !label.chars().any(is_unsafe_a11y_char)
 }
 
 /// Accessibility tree commit emitted by [`A11yCoalescer`].
@@ -95,7 +116,7 @@ impl A11yCoalescer {
         };
         let due = match self.last_stream_flush_ms {
             None => true,
-            Some(last) => now_ms >= last.saturating_add(MIN_STREAM_INTERVAL_MS),
+            Some(last) => now_ms < last || now_ms >= last.saturating_add(MIN_STREAM_INTERVAL_MS),
         };
         if due {
             self.last_stream_flush_ms = Some(now_ms);
@@ -110,7 +131,7 @@ impl A11yCoalescer {
     /// Flushes a retained pending stream commit once [`MIN_STREAM_INTERVAL_MS`] elapses.
     pub fn poll_stream(&mut self, now_ms: u64) -> Option<A11yCommit> {
         let last = self.last_stream_flush_ms?;
-        if now_ms < last.saturating_add(MIN_STREAM_INTERVAL_MS) {
+        if now_ms >= last && now_ms < last.saturating_add(MIN_STREAM_INTERVAL_MS) {
             return None;
         }
         let mut commit = self.pending_stream.take()?;
@@ -123,5 +144,68 @@ impl A11yCoalescer {
     #[must_use]
     pub const fn check_buffer_rev(expected_rev: u64, current_rev: u64) -> bool {
         expected_rev == current_rev
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TestNode<'a>(u64, &'a str);
+
+    impl A11yNodeSpec for TestNode<'_> {
+        fn a11y_id(&self) -> u64 {
+            self.0
+        }
+        fn a11y_role(&self) -> A11yRole {
+            A11yRole::Button
+        }
+        fn a11y_label(&self) -> &str {
+            self.1
+        }
+    }
+
+    #[test]
+    fn validate_node_spec_rejects_oversized_and_unsafe_labels() {
+        assert!(validate_node_spec(&TestNode(1, "Submit")));
+        assert!(!validate_node_spec(&TestNode(1, "bidi\u{202E}spoof")));
+        assert!(!validate_node_spec(&TestNode(1, "zwsp\u{200B}text")));
+        assert!(!validate_node_spec(&TestNode(1, "ctrl\ntext")));
+        let huge = "a".repeat(MAX_A11Y_LABEL_BYTES + 1);
+        assert!(!validate_node_spec(&TestNode(1, &huge)));
+    }
+
+    #[test]
+    fn coalescer_reanchors_on_clock_regression() {
+        let mut c = A11yCoalescer::new();
+        assert!(
+            c.push_stream_update(
+                1,
+                A11yRole::Terminal,
+                "t".to_owned(),
+                "a".to_owned(),
+                10_000
+            )
+            .is_some()
+        );
+        // Queued within throttle window.
+        assert!(
+            c.push_stream_update(
+                1,
+                A11yRole::Terminal,
+                "t".to_owned(),
+                "b".to_owned(),
+                10_010
+            )
+            .is_none()
+        );
+        // Clock regresses to 500 -> poll_stream must not stall for 9.5s.
+        let flushed = c.poll_stream(500);
+        assert!(flushed.is_some());
+        // Direct push on further clock regression also re-anchors immediately.
+        assert!(
+            c.push_stream_update(1, A11yRole::Terminal, "t".to_owned(), "c".to_owned(), 100)
+                .is_some()
+        );
     }
 }
