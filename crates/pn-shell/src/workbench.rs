@@ -3,10 +3,11 @@
 use core::fmt;
 
 use pn_core::{
-    A11yCoalescer, A11yCommit, A11yRole, DisplayListError, DisplayOp, GpuBackend,
-    OverlayDispatcher, OverlayEntry, OverlayError, OverlayLayer, Rect, RenderBackend, RenderBand,
-    RenderError, RingTelemetrySink, SafetyDecision, SafetyModalMeta, SrxDisplayList,
-    UiTelemetryEvent, UiTelemetrySink,
+    A11yCoalescer, A11yCommit, A11yRole, DEFAULT_REFRESH_MHZ, DisplayListError, DisplayOp,
+    EffectIntent, FidelityProfile, GpuBackend, HostCapabilitySnapshot, MorphPolicyEngine,
+    MorphSliderState, OverlayDispatcher, OverlayEntry, OverlayError, OverlayLayer, Rect,
+    RenderBackend, RenderBand, RenderError, RingTelemetrySink, SafetyDecision, SafetyModalMeta,
+    SrxDisplayList, TierRange, UiTelemetryEvent, UiTelemetrySink,
 };
 use pn_layout::{FlexDirection, split_pane_rects};
 use pn_platform::{
@@ -195,6 +196,10 @@ pub struct PrangriWorkbench {
     safety_esc_hint_visible: bool,
     last_a11y_commit: Option<A11yCommit>,
     usage_badge: Option<AmbientUsageBadge>,
+    morph_engine: MorphPolicyEngine,
+    morph_slider: MorphSliderState,
+    morph_snapshot: HostCapabilitySnapshot,
+    last_morph_intent: EffectIntent,
 }
 
 impl PrangriWorkbench {
@@ -213,6 +218,11 @@ impl PrangriWorkbench {
         for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
             let _ = pane_epochs.register_observer(pane);
         }
+        let mut morph_engine =
+            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let morph_slider = MorphSliderState::default();
+        let morph_snapshot = HostCapabilitySnapshot::default();
+        let last_morph_intent = morph_engine.evaluate(&morph_snapshot, &morph_slider, &[], 0);
         Ok(Self {
             compositor,
             pacer: FramePacer::new(PacingMode::Interactive120Hz),
@@ -252,7 +262,72 @@ impl PrangriWorkbench {
             safety_esc_hint_visible: false,
             last_a11y_commit: None,
             usage_badge: None,
+            morph_engine,
+            morph_slider,
+            morph_snapshot,
+            last_morph_intent,
         })
+    }
+
+    /// Returns the active [`FidelityProfile`] evaluated by [`MorphPolicyEngine`].
+    #[must_use]
+    pub const fn morph_profile(&self) -> FidelityProfile {
+        self.morph_engine.active_profile()
+    }
+
+    /// Returns the most recently evaluated adaptive fidelity [`EffectIntent`].
+    #[must_use]
+    pub const fn morph_intent(&self) -> EffectIntent {
+        self.last_morph_intent
+    }
+
+    /// Updates the Morph Level Slider and synchronizes `FramePacer` to native VRR.
+    pub fn set_morph_level(&mut self, auto: bool, level_pct: u8, now_ms: u64) -> EffectIntent {
+        let clamped_pct = level_pct.min(100);
+        if self.morph_slider.auto != auto || self.morph_slider.level_pct != clamped_pct {
+            self.morph_slider.auto = auto;
+            self.morph_slider.level_pct = clamped_pct;
+            self.morph_slider.preferred_profile = None;
+            self.morph_engine.reset_backoff();
+        }
+        let intent =
+            self.morph_engine
+                .evaluate(&self.morph_snapshot, &self.morph_slider, &[], now_ms);
+        self.morph_slider.active_profile = intent.profile;
+        self.last_morph_intent = intent;
+        let refresh_mhz = if self.morph_snapshot.display_refresh_mhz == 0 {
+            DEFAULT_REFRESH_MHZ
+        } else {
+            self.morph_snapshot.display_refresh_mhz
+        };
+        self.pacer
+            .set_mode(PacingMode::InteractiveNative { refresh_mhz });
+        self.chrome_dirty = true;
+        intent
+    }
+
+    /// Updates the host capability snapshot and synchronizes `FramePacer` to native VRR.
+    pub fn update_morph_snapshot(
+        &mut self,
+        snapshot: HostCapabilitySnapshot,
+        now_ms: u64,
+    ) -> EffectIntent {
+        self.morph_snapshot = snapshot;
+        self.morph_engine.reset_backoff();
+        let intent =
+            self.morph_engine
+                .evaluate(&self.morph_snapshot, &self.morph_slider, &[], now_ms);
+        self.morph_slider.active_profile = intent.profile;
+        self.last_morph_intent = intent;
+        let refresh_mhz = if self.morph_snapshot.display_refresh_mhz == 0 {
+            DEFAULT_REFRESH_MHZ
+        } else {
+            self.morph_snapshot.display_refresh_mhz
+        };
+        self.pacer
+            .set_mode(PacingMode::InteractiveNative { refresh_mhz });
+        self.chrome_dirty = true;
+        intent
     }
 
     /// Reports whether the left explorer rail is open in `IdeFull` mode.
@@ -2116,5 +2191,49 @@ mod tests {
             Ok(true)
         );
         assert!(wb.step_frame(100_000).is_ok());
+    }
+
+    #[test]
+    fn workbench_morph_level_steps_and_syncs_uncapped_240hz_pacer() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            400,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("init workbench: {e}"));
+        let snap = HostCapabilitySnapshot {
+            display_refresh_mhz: 240_000,
+            gpu_kind: pn_core::GpuAdapterKind::Discrete,
+            power_source: pn_core::PowerSource::Ac,
+            thermal_state: pn_core::ThermalLevel::Nominal,
+            remote_session: pn_core::RemoteKind::Local,
+            health: pn_core::ProbeHealthMap::all_live(),
+            ..HostCapabilitySnapshot::default()
+        };
+
+        let _ = wb.update_morph_snapshot(snap, 0);
+        assert_eq!(
+            wb.pacer().mode(),
+            PacingMode::InteractiveNative {
+                refresh_mhz: 240_000
+            }
+        );
+        assert_eq!(wb.pacer().interval_us(), Some(4_166));
+
+        let flat = wb.set_morph_level(false, 0, 1_000);
+        assert_eq!(flat.profile, FidelityProfile::Flat);
+        assert_eq!(wb.morph_profile(), FidelityProfile::Flat);
+
+        let _ = wb.set_morph_level(false, 50, 2_000);
+        let balanced = wb.set_morph_level(false, 50, 7_500);
+        assert_eq!(balanced.profile, FidelityProfile::Balanced);
+
+        let _ = wb.set_morph_level(false, 100, 8_000);
+        let full = wb.set_morph_level(false, 100, 14_000);
+        assert_eq!(full.profile, FidelityProfile::Full);
+        assert_eq!(wb.morph_intent().effect_mix_bps, 10_000);
     }
 }

@@ -92,6 +92,10 @@ pub enum UiIntent {
         tier: RiskTier,
         cvd_safe: bool,
     },
+    SetMorphLevel {
+        auto: bool,
+        level_pct: u8,
+    },
     InvalidatePane(PaneId),
 }
 

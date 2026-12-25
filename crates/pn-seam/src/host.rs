@@ -356,6 +356,9 @@ fn apply_intent(
             *cvd_safe = cvd;
             scene.set_safety_badge(tier, cvd);
         }
+        UiIntent::SetMorphLevel { .. } => {
+            guard.record_edit();
+        }
         UiIntent::InvalidatePane(pane) => {
             let _ = epoch_arena.invalidate_pane(pane);
             if let Some(grid) = scene.pane_mut(pane) {

@@ -5,6 +5,7 @@
 
 pub mod a11y;
 pub mod display_list;
+pub mod morph;
 pub mod overlay;
 pub mod telemetry;
 pub mod tv;
@@ -15,6 +16,15 @@ pub use a11y::{
 pub use display_list::{
     DisplayListError, DisplayOp, MAX_CLIP_DEPTH, MAX_DISPLAY_OPS, Rect, RenderBackend, RenderBand,
     RenderError, SrxDisplayList, TaggedOp,
+};
+pub use morph::{
+    BackdropMode, ClampReason, DEFAULT_REFRESH_MHZ, EFFECT_MIX_FULL_BPS, EffectIntent,
+    ExternalPressureEvent, FidelityProfile, GpuAdapterKind, HostCapabilitySnapshot,
+    MIN_MODAL_BLUR_APCA_LC, MorphPolicyEngine, MorphSliderState, MorphTransitionRecord,
+    OffscreenTargetBudget, PowerSource, ProbeHealth, ProbeHealthMap, RemoteKind,
+    ShaderFaultBreaker, ShaderPassId, ThermalLevel, TierRange, VrrTearingMode, YieldSignal,
+    canonical_golden_vectors_yaml, evaluate_phase_b_shader_pass, format_golden_vectors_yaml,
+    resolve_backdrop_vibrancy, resolve_vrr_tearing_mode, target_budget_us, uncapped_interval_us,
 };
 pub use overlay::{
     MAX_OVERLAYS, OverlayDispatcher, OverlayEntry, OverlayError, OverlayLayer, OverlayState,

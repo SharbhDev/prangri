@@ -725,3 +725,128 @@ pub mod trampoline {
         catch_unwind(AssertUnwindSafe(|| f(ctx))).unwrap_or(SRX_FFI_PANIC_STATUS)
     }
 }
+
+// ---------------------------------------------------------------------------
+// Adaptive Fidelity / Morph pure C-ABI pods (ADR-0009, additive post-Wave-3)
+// ---------------------------------------------------------------------------
+
+/// `#[repr(C)]` snapshot POD mirroring `pn_core::morph::HostCapabilitySnapshot` flags.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxMorphSnapshotPod {
+    pub display_refresh_mhz: u32,
+    pub gpu_kind: u8,
+    pub power_source: u8,
+    pub thermal_state: u8,
+    pub remote_session: u8,
+    pub backdrop_mode: u8,
+    pub flags: u8,
+    pub health_ok_mask: u8,
+    pub reserved: u8,
+    pub psi_some_avg10_bps: u16,
+    pub pad0: u16,
+}
+
+/// `#[repr(C)]` slider POD mirroring `pn_core::morph::MorphSliderState`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxMorphSliderPod {
+    pub auto: u8,
+    pub level_pct: u8,
+    pub preferred_profile: u8,
+    pub active_profile: u8,
+}
+
+/// `#[repr(C)]` intent POD mirroring `pn_core::morph::EffectIntent`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxMorphEffectIntentPod {
+    pub profile: u8,
+    pub blur_enabled: u8,
+    pub shadow_enabled: u8,
+    pub shader_pass: u8,
+    pub effect_mix_bps: u16,
+    pub motion_horizon_ms: u16,
+}
+
+impl SrxMorphEffectIntentPod {
+    /// Converts a pure-Rust field tuple into its stable C-ABI pod representation.
+    pub const fn from_fields(
+        profile: u8,
+        effect_mix_bps: u16,
+        blur_enabled: bool,
+        shadow_enabled: bool,
+        motion_horizon_ms: u16,
+        shader_pass: u8,
+    ) -> Self {
+        Self {
+            profile,
+            blur_enabled: if blur_enabled { 1 } else { 0 },
+            shadow_enabled: if shadow_enabled { 1 } else { 0 },
+            shader_pass,
+            effect_mix_bps,
+            motion_horizon_ms,
+        }
+    }
+}
+
+const _: () = {
+    assert!(size_of::<SrxMorphSnapshotPod>() == 16);
+    assert!(offset_of!(SrxMorphSnapshotPod, gpu_kind) == 4);
+    assert!(offset_of!(SrxMorphSnapshotPod, psi_some_avg10_bps) == 12);
+    assert!(size_of::<SrxMorphSliderPod>() == 4);
+    assert!(offset_of!(SrxMorphSliderPod, active_profile) == 3);
+    assert!(size_of::<SrxMorphEffectIntentPod>() == 8);
+    assert!(offset_of!(SrxMorphEffectIntentPod, effect_mix_bps) == 4);
+    assert!(offset_of!(SrxMorphEffectIntentPod, motion_horizon_ms) == 6);
+};
+
+#[cfg(test)]
+mod morph_abi_tests {
+    use super::*;
+    use pn_core::morph::{
+        FidelityProfile, GpuAdapterKind, HostCapabilitySnapshot, MorphPolicyEngine,
+        MorphSliderState, PowerSource, ProbeHealthMap, RemoteKind, ShaderPassId, ThermalLevel,
+        TierRange,
+    };
+
+    #[test]
+    fn morph_effect_intent_pod_matches_pn_core_engine_outputs() {
+        let snap = HostCapabilitySnapshot {
+            display_refresh_mhz: 240_000,
+            gpu_kind: GpuAdapterKind::Discrete,
+            power_source: PowerSource::Ac,
+            thermal_state: ThermalLevel::Nominal,
+            remote_session: RemoteKind::Local,
+            health: ProbeHealthMap::all_live(),
+            ..HostCapabilitySnapshot::default()
+        };
+        let mut engine =
+            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let slider = MorphSliderState {
+            auto: false,
+            level_pct: 100,
+            preferred_profile: Some(FidelityProfile::Full),
+            ..MorphSliderState::default()
+        };
+        let _ = engine.evaluate(&snap, &slider, &[], 0);
+        let intent = engine.evaluate(&snap, &slider, &[], 6_000);
+        let pod = SrxMorphEffectIntentPod::from_fields(
+            intent.profile as u8,
+            intent.effect_mix_bps,
+            intent.blur_enabled,
+            intent.shadow_enabled,
+            intent.motion_horizon_ms,
+            match intent.shader_pass {
+                ShaderPassId::None => 0,
+                ShaderPassId::DualKawaseModalBlurQuarterRes => 1,
+            },
+        );
+        assert_eq!(pod.profile, FidelityProfile::Full as u8);
+        assert_eq!(pod.effect_mix_bps, 10_000);
+        assert_eq!(pod.blur_enabled, 0);
+        assert_eq!(pod.shadow_enabled, 1);
+        assert_eq!(pod.motion_horizon_ms, 250);
+        assert_eq!(pod.shader_pass, 0);
+    }
+}
