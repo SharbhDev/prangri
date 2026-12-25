@@ -22,4 +22,5 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [portal.md](./portal.md) | Approved | Dedicated pure-Rust static website (`pn-site`) and `prangri.dev` architecture. |
 | [arcade.md](./arcade.md) | Proposed | Standalone procedural 3D WebGL2 arcade (`pn-arcade`) and `CAPSULE: OCCLUDE` design. |
 | [agentic-ui-hardening.md](./agentic-ui-hardening.md) | Proposed | Phase 0 remediation, Dossier Batch 1, Wave 3 retirement gate, and ADR-0008 design. |
+| [component-architecture.md](./component-architecture.md) | Proposed | Three-layer zero-dependency `pn-widgets` component architecture, single visual authority, 6-surface degradation, and Milestones M0–M4 plan. |
 | [gui.md](./gui.md) | Superseded by [renderer.md](./renderer.md) | Legacy audit of 29 Rust GUI libraries and benchmark criteria. |
