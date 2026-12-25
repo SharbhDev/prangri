@@ -10,6 +10,44 @@ use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
 
 const GUTTER_WIDTH_PX: u32 = 40;
 
+fn is_disallowed_a11y_char(c: char) -> bool {
+    c.is_ascii_control()
+        || matches!(
+            c,
+            '\u{0080}'..='\u{009F}'
+                | '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+fn sanitize_a11y_label(raw: impl Into<String>) -> String {
+    raw.into()
+        .chars()
+        .filter(|&c| !is_disallowed_a11y_char(c))
+        .collect()
+}
+
+fn clamp_i64_to_i32(v: i64) -> i32 {
+    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
+fn clamp_u32_to_i32(v: u32) -> i32 {
+    i32::try_from(v).unwrap_or(i32::MAX)
+}
+
+fn floor_char_boundary_safe(s: &str, idx: usize) -> usize {
+    let mut i = idx.min(s.len());
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
 /// Line and UTF-8 byte column caret coordinate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CaretPos {
@@ -53,7 +91,7 @@ impl CodeEditorWidget {
         let viewport = VirtualViewport::uniform(lines.len(), line_height_px, viewport_h_px);
         Self {
             a11y_id,
-            label: label.into(),
+            label: sanitize_a11y_label(label),
             lines,
             viewport,
             caret: CaretPos {
@@ -133,7 +171,7 @@ impl CodeEditorWidget {
     ) -> Result<EditorPaintStats, DisplayListError> {
         let swatches = theme_swatches(theme);
         let gutter_w = GUTTER_WIDTH_PX.min(bounds.width / 4);
-        let text_x = bounds.x.saturating_add(gutter_w as i32);
+        let text_x = bounds.x.saturating_add(clamp_u32_to_i32(gutter_w));
         let text_w = bounds
             .width
             .saturating_sub(gutter_w)
@@ -153,7 +191,7 @@ impl CodeEditorWidget {
                 x0: text_x,
                 y0: bounds.y,
                 x1: text_x,
-                y1: bounds.y.saturating_add(bounds.height as i32),
+                y1: bounds.y.saturating_add(clamp_u32_to_i32(bounds.height)),
                 color_argb: swatches.border,
             },
         )?;
@@ -182,7 +220,7 @@ impl CodeEditorWidget {
                 continue;
             };
             let y_rel = i64::from(line_y_doc) - i64::from(scroll_y);
-            let y = bounds.y.saturating_add(y_rel as i32);
+            let y = bounds.y.saturating_add(clamp_i64_to_i32(y_rel));
             let row_rect = Rect::new(text_x, y, text_w, self.line_height_px);
             let is_caret_line = line_idx == self.caret.line;
             let row_bg = if is_caret_line {
@@ -239,9 +277,8 @@ impl CodeEditorWidget {
             }
 
             if line_idx == self.caret.line {
-                let col_chars = line[..self.caret.byte_col.0.min(line.len())]
-                    .chars()
-                    .count() as i32;
+                let col_end = floor_char_boundary_safe(line, self.caret.byte_col.0);
+                let col_chars = i32::try_from(line[..col_end].chars().count()).unwrap_or(i32::MAX);
                 let cx = text_x.saturating_add(col_chars.saturating_mul(GLYPH_WIDTH as i32));
                 list.push(
                     RenderBand::Overlay,
@@ -252,11 +289,12 @@ impl CodeEditorWidget {
                     },
                 )?;
                 if self.ime_preedit_active {
+                    let ime_off = clamp_u32_to_i32(self.line_height_px.saturating_sub(2));
                     list.push(
                         RenderBand::Overlay,
                         DisplayOp::ImeUnderline {
                             x: cx,
-                            y: y.saturating_add(self.line_height_px.saturating_sub(2) as i32),
+                            y: y.saturating_add(ime_off),
                             width: (GLYPH_WIDTH as u32).saturating_mul(2),
                             color_argb: swatches.accent,
                             dashed: true,
@@ -326,5 +364,31 @@ mod tests {
                 )
         });
         assert!(has_active_fill, "missing active caret-line highlight fill");
+    }
+
+    #[test]
+    fn sanitizes_a11y_label_and_clamps_large_coordinates_without_wrapping() {
+        let editor = CodeEditorWidget::new(
+            2,
+            "Code\x1b[31m\u{202E}Editor\u{200B}",
+            vec!["alpha".to_owned()],
+            64,
+        );
+        assert_eq!(editor.a11y_label(), "Code[31mEditor");
+
+        let bounds = Rect::new(0, 10, 320, u32::MAX);
+        let mut list = SrxDisplayList::new();
+        let res = editor.paint(bounds, SbcThemeId::SharbhDark, &mut list);
+        assert!(res.is_ok());
+        let has_positive_rule = list.ops().iter().any(|t| {
+            matches!(
+                t.op,
+                DisplayOp::HairlineRule { y0, y1, .. } if y0 == 10 && y1 == i32::MAX
+            )
+        });
+        assert!(has_positive_rule, "large height must saturate to i32::MAX");
+        assert_eq!(clamp_i64_to_i32(i64::from(u32::MAX)), i32::MAX);
+        assert_eq!(clamp_i64_to_i32(-i64::from(u32::MAX)), i32::MIN);
+        assert_eq!(floor_char_boundary_safe("a中b", 2), 1);
     }
 }
