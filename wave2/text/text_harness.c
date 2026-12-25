@@ -83,6 +83,20 @@ static int check_wrap_and_height_index(void) {
         return 1;
     }
 
+    /* Counter saturation on wraps_emitted and col_used */
+    srx_CellWrapState_t max_wrap = { 0u, 3u, UINT32_MAX, 0u };
+    srx_CellWrapStepResult_t sat_w = sn_text_wrap_step(max_wrap, 0x61u, 10u, 3u);
+    if (sat_w.wrapped != 1u || sat_w.state.wraps_emitted != UINT32_MAX) {
+        fprintf(stderr, "wraps_emitted saturation mismatch\n");
+        return 1;
+    }
+    srx_CellWrapState_t max_col = { 0u, UINT32_MAX, 0u, 0u };
+    srx_CellWrapStepResult_t sat_c = sn_text_wrap_step(max_col, 0x0301u, 11u, UINT32_MAX);
+    if (sat_c.wrapped != 0u || sat_c.state.col_used != UINT32_MAX) {
+        fprintf(stderr, "col_used saturation mismatch\n");
+        return 1;
+    }
+
     srx_LineYLookupPod_t y = sn_text_height_uniform_line_at_y(100000u, 16u, 405u);
     if (y.found != 1u || y.line_idx != 25u || y.offset_in_line_px != 5u) {
         fprintf(stderr, "line_at_y mismatch\n");
