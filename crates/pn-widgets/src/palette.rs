@@ -221,10 +221,24 @@ impl CommandPaletteWidget {
         )?;
 
         let count = self.matches.len().min(self.max_visible);
+        let window_start = if count == 0 || self.selected < count {
+            0
+        } else {
+            (self.selected + 1)
+                .saturating_sub(count)
+                .min(self.matches.len().saturating_sub(count))
+        };
         let mut painted = 0usize;
         let mut glyph_cursor = 0u32;
 
-        for (vis_idx, m) in self.matches.iter().take(count).enumerate() {
+        for (vis_idx, (match_idx, m)) in self
+            .matches
+            .iter()
+            .enumerate()
+            .skip(window_start)
+            .take(count)
+            .enumerate()
+        {
             let y = bounds
                 .y
                 .saturating_add(bar_h.saturating_add(4) as i32)
@@ -238,7 +252,7 @@ impl CommandPaletteWidget {
                 bounds.width.saturating_sub(8),
                 row_h,
             );
-            let is_sel = vis_idx == self.selected;
+            let is_sel = match_idx == self.selected;
             let row_bg = if is_sel {
                 swatches.accent
             } else {
@@ -352,5 +366,45 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn palette_scrolls_visible_window_when_selected_exceeds_max_visible()
+    -> Result<(), DisplayListError> {
+        let items: Vec<PaletteItem> = (0u32..6)
+            .map(|id| PaletteItem {
+                id,
+                label: format!("Item {id}"),
+                shortcut: String::new(),
+                category: "Test".to_owned(),
+            })
+            .collect();
+        let mut palette = CommandPaletteWidget::new(2, "Palette", items, 3);
+        for _ in 0..4 {
+            palette.move_down();
+        }
+        assert_eq!(palette.selected_item().map(|i| i.id), Some(4));
+
+        let swatches = theme_swatches(SbcThemeId::SharbhDark);
+        let mut list = SrxDisplayList::new();
+        let painted =
+            palette.paint(Rect::new(0, 0, 320, 200), SbcThemeId::SharbhDark, &mut list)?;
+        assert_eq!(painted, 3);
+        let selected_rows = list
+            .ops()
+            .iter()
+            .filter(|t| {
+                matches!(
+                    t.op,
+                    DisplayOp::FillRect {
+                        color_argb,
+                        radius_px: 2,
+                        ..
+                    } if color_argb == swatches.accent
+                )
+            })
+            .count();
+        assert_eq!(selected_rows, 1);
+        Ok(())
     }
 }
