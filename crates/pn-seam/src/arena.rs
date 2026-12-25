@@ -116,7 +116,8 @@ impl PaneEpochArena {
             pane,
             epoch: self.pane_epochs[pane as usize],
         };
-        self.next_id = self.next_id.saturating_add(1);
+        let next = self.next_id.wrapping_add(1);
+        self.next_id = if next == 0 { 1 } else { next };
         self.observers.push(handle);
         handle
     }
@@ -130,7 +131,8 @@ impl PaneEpochArena {
     /// Advances `pane`'s epoch and swap-reclaims all observers bound to `pane`.
     pub fn invalidate_pane(&mut self, pane: PaneId) -> usize {
         let idx = pane as usize;
-        self.pane_epochs[idx] = self.pane_epochs[idx].saturating_add(1);
+        let next_epoch = self.pane_epochs[idx].wrapping_add(1);
+        self.pane_epochs[idx] = if next_epoch == 0 { 1 } else { next_epoch };
         let before = self.observers.len();
         self.observers.retain(|obs| obs.pane != pane);
         let reclaimed = before.saturating_sub(self.observers.len());
@@ -193,9 +195,26 @@ impl AtlasSlab {
         })
     }
 
+    fn rebase_ticks(&mut self) {
+        let mut order: Vec<(usize, u64)> = self
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (i, e.last_used_tick))
+            .collect();
+        order.sort_by_key(|&(_, t)| t);
+        for (rank, (idx, _)) in order.into_iter().enumerate() {
+            self.entries[idx].last_used_tick = (rank as u64) + 1;
+        }
+        self.tick = self.entries.len() as u64;
+    }
+
     /// Returns a cached `8 x 16` glyph or rasterizes and inserts it with LRU eviction.
     pub fn get_or_rasterize(&mut self, ch: char, dpi_key: u16) -> [u8; GLYPH_HEIGHT] {
-        self.tick = self.tick.saturating_add(1);
+        if self.tick == u64::MAX {
+            self.rebase_ticks();
+        }
+        self.tick += 1;
         let key = (ch, dpi_key);
         for entry in &mut self.entries {
             if entry.key == key {
@@ -239,5 +258,33 @@ impl AtlasSlab {
             misses: self.misses,
             evictions: self.evictions,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pane_epoch_and_atlas_tick_do_not_freeze_at_u64_max() -> Result<(), SeamError> {
+        let mut arena = PaneEpochArena::new(WorkspaceKind::IdeFull);
+        arena.pane_epochs[PaneId::Editor as usize] = u64::MAX;
+        arena.next_id = u64::MAX;
+        let h1 = arena.register_observer(PaneId::Editor);
+        let h2 = arena.register_observer(PaneId::Editor);
+        assert_ne!(h1.id, h2.id);
+        assert_eq!(arena.invalidate_pane(PaneId::Editor), 2);
+        assert_eq!(arena.pane_epoch(PaneId::Editor), 1);
+        assert!(!arena.is_live(h1));
+
+        let mut atlas = AtlasSlab::new(2)?;
+        let _ = atlas.get_or_rasterize('A', 1);
+        let _ = atlas.get_or_rasterize('B', 1);
+        atlas.tick = u64::MAX;
+        let _ = atlas.get_or_rasterize('A', 1);
+        let _ = atlas.get_or_rasterize('C', 1);
+        assert!(atlas.entries.iter().any(|e| e.key == ('A', 1)));
+        assert!(atlas.entries.iter().any(|e| e.key == ('C', 1)));
+        Ok(())
     }
 }
