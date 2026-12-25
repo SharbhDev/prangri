@@ -16,3 +16,4 @@ This directory stores sequential Architecture Decision Records named `NNNN-<slug
 | [ADR-0005](./0005-namespace-and-governance.md) | Portable Namespace Boundary and Self-Enforcing Site Governance | **Accepted** | `pn-*` vs `srx-*`, split brand ownership, `pn-site check` verifier |
 | [ADR-0006](./0006-os-leaf-ime-dpi-a11y.md) | OS Leaf CJK IME, 1x-DPI Hinting, and AccessKit Contract | **Accepted** | `probes/os-leaf/`, `NSTextInputClient`, `zwp_text_input_v3`, `TSF`, `1x`-DPI, `AccessKit` |
 | [ADR-0007](./0007-airgap-proximity.md) | Zero-RF Air-Gap UI and Zero-BLE Toolkit Boundary | **Accepted** | Zero-BLE/`depot` wall, `StranglerSeam` `G16` offline views, `G4` SBC parity |
+| [ADR-0008](./0008-abi-parity-and-snapshot-replay.md) | `SBC_SLAB` Wave 3 Parity Scope, Guarded Overlay ABI, and Offline Snapshot Replay | **Accepted** | `SRX_CORE_BACKEND`, `SBC_SLAB`, guarded `overlay_dismiss`, `PN-F-033` `dump-state`/`replay` |

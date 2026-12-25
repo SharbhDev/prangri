@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
-* **Cross-References:** [Specs Index](./README.md) | [Renderer Design](../design/renderer.md) | [GUI Audit](../design/gui.md) | [ADR-0001](../adr/0001-toolkit.md) | [Sharbh Surfaces Spec](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md)
+* **Cross-References:** [Specs Index](./README.md) | [Renderer Design](../design/renderer.md) | [GUI Audit](../design/gui.md) | [ADR-0001](../adr/0001-toolkit.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [Sharbh Surfaces Spec](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md)
 
 This specification defines the normative toolkit boundary for Prangri (`pn`). It links the desktop `StranglerSeam`, software fallback rules, and SBC display artifacts.
 
@@ -138,3 +138,9 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 * `text.sn`: pure `! {}` Shulni ports of complex-script promotion, terminal cell width, `UTF-8`/`UTF-16` scalar lengths, continuation byte checks, `CellWrapState`, and uniform `HeightIndex` lookup and visible range math.
 * `abi/text.h`: tracked `ModuleSeam` C11 header (`SRX_ABI_VERSION = 1u`) checked byte-for-byte against `srx-sn emit-c11`.
 * `text_harness.c`: strict ISO C11 `-fsanitize=undefined` parity harness verifying combining/CJK/emoji paths, surrogate rejection, cell wrap transitions, and `100_000`-line height indexing.
+
+## 20. UTF-8 `GlyphSlab` Offsets and Offline Snapshot Replay (`ADR-0008`)
+
+* `DisplayOp::GlyphSlab` offsets migrate from character counts to validated UTF-8 byte offsets (`is_char_boundary`) across `pn-render`, `pn-widgets`, and `pn-shell`.
+* `SoftwareCompositor` exposes read-only getters for `glyph_text`, `shaped_runs`, and `atlases` for offline inspection.
+* `srx-gui dump-state` and `srx-gui replay --events` (`PN-F-033`) emit bounded RFC 8259 JSON (`schema_version: 1`, `max_bytes = 65_536`, `max_ops = 1_024`, `max_events = 1_024`, `max_file_bytes = 262_144`) reusing `gates.rs::write_json_escaped`, `scrub_k_inv_12`, and `pn-platform::state::JsonParser`. Runtime renderer crates remain parser-free.

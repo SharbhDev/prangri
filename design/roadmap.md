@@ -55,5 +55,5 @@ Prangri keeps the ten pure-Rust crates as the authoritative oracle until upstrea
 Once a `.sn` module passes dual-run equivalence against its Rust oracle across all 20+ gates, Prangri executes a strict three-step cutover:
 
 1. **Shadow parity (`1` release cycle):** Run both Rust oracle and `.sn` module under CI fixtures; assert bit-exact `SrxDisplayList` ops, layout rects, contrast audits, and FNV-1a frame digests.
-2. **Default flip with rollback flag:** Switch default to `.sn` while keeping a one-restart fallback (`SRX_GUI_BACKEND=rust|sn` or Cargo feature flag) during soak.
+2. **Default flip with rollback flag:** Switch default to `.sn` while keeping a one-restart fallback (`SRX_CORE_BACKEND=rust|shulni|dual` or Cargo feature flag) during soak.
 3. **Retire duplicate Rust logic:** Delete the superseded Rust core implementation so every module has exactly **one authoritative source** (`P-06`). Keep thin host adapters and `pn-site` proof wiring intact.

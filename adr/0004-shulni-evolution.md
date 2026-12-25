@@ -25,7 +25,7 @@ The long-term goal is to author Prangri's pure toolkit logic in **Shulni (`.sn`)
    * `SN-PREREQ-2`: Handle-indexed flat-slab arena C11 ABI (zero per-frame pointer chasing or heap aliasing across the seam).
    * `SN-PREREQ-3`: Native `wasm32` `sn-host` emitter whose compressed browser bundle stays at or below `2.0 MiB` gzip.
 3. **Isolated `#![deny(unsafe_code)]` FFI leaf:** When `.sn` migration crosses beyond SBC parity, place all `extern "C"` bindings and OS platform shims inside one dedicated leaf crate (`pn-ffi`). Keep all pure logic crates under `#![forbid(unsafe_code)]`.
-4. **One authoritative implementation per module:** After a `.sn` module passes bit-exact dual-run parity across all 20+ gates and a rollback soak, delete the duplicate Rust logic immediately. Keep one-restart rollback (`SRX_GUI_BACKEND` / feature switch) during the transition cycle.
+4. **One authoritative implementation per module:** After a `.sn` module passes bit-exact dual-run parity across all 20+ gates and a rollback soak, delete the duplicate Rust logic immediately. Keep one-restart rollback (`SRX_CORE_BACKEND=rust|shulni|dual` / feature switch) during the transition cycle.
 5. **Planned benchmark-gated Sharbh graduation:** Position Prangri to replace `gpui 0.3.x` inside Sharbh behind `StranglerSeam` without blocking Track A. Graduation requires passing a `< 200 LOC` CJK IME and `1x`-DPI legibility spike, beating `gpui` on `W1`–`W5` and `AccessKit`, and a subsequent ADR amendment to Sharbh `P-12`.
 
 ## Consequences

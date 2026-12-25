@@ -1,4 +1,4 @@
-//! Zero-dependency `SRX_GUI_BACKEND` runtime rollback switch and soak summary types.
+//! Zero-dependency `SRX_CORE_BACKEND` runtime rollback switch and soak summary types.
 //!
 //! Enables one-restart fallback between the pure-Rust oracle crates, linked Wave 3
 //! Shulni (`.sn`) packages, and dual-run verification mode (`ADR-0004`, `P-06`).
@@ -9,8 +9,8 @@
 
 use core::fmt;
 
-/// Environment variable selecting the active Prangri runtime backend.
-pub const ENV_GUI_BACKEND: &str = "SRX_GUI_BACKEND";
+/// Environment variable selecting the active Wave 3 core oracle backend.
+pub const ENV_CORE_BACKEND: &str = "SRX_CORE_BACKEND";
 
 /// Maximum iteration count accepted by `pn-wave3-soak`.
 pub const MAX_SOAK_ITERATIONS: u32 = 100_000;
@@ -70,7 +70,7 @@ impl RuntimeBackend {
         }
     }
 
-    /// Parses a `SRX_GUI_BACKEND` value, failing closed on empty or unknown strings.
+    /// Parses a `SRX_CORE_BACKEND` value, failing closed on empty or unknown strings.
     pub fn parse(raw: &str) -> Result<Self, BackendConfigError> {
         let normalized = raw.trim().to_ascii_lowercase();
         match normalized.as_str() {
@@ -83,9 +83,9 @@ impl RuntimeBackend {
         }
     }
 
-    /// Reads [`ENV_GUI_BACKEND`], returning `default` only when the variable is unset.
+    /// Reads [`ENV_CORE_BACKEND`], returning `default` only when the variable is unset.
     pub fn from_env_or(default: Self) -> Result<Self, BackendConfigError> {
-        match std::env::var(ENV_GUI_BACKEND) {
+        match std::env::var(ENV_CORE_BACKEND) {
             Ok(val) => Self::parse(&val),
             Err(std::env::VarError::NotPresent) => Ok(default),
             Err(std::env::VarError::NotUnicode(_)) => {
@@ -95,7 +95,7 @@ impl RuntimeBackend {
     }
 }
 
-/// Fail-closed configuration error for invalid `SRX_GUI_BACKEND` values.
+/// Fail-closed configuration error for invalid `SRX_CORE_BACKEND` values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BackendConfigError {
     /// Environment value does not match `rust`, `shulni`, or `dual`.
@@ -109,7 +109,7 @@ impl fmt::Display for BackendConfigError {
                 let safe = sanitize_backend_value(val);
                 write!(
                     f,
-                    "invalid {ENV_GUI_BACKEND} value '{safe}'; expected rust, shulni, or dual"
+                    "invalid {ENV_CORE_BACKEND} value '{safe}'; expected rust, shulni, or dual"
                 )
             }
         }

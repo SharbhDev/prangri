@@ -28,7 +28,7 @@ This specification defines the headless `pn-seam` boundary that decouples domain
 
 ## 3. Backend Switching and Rollback
 
-1. Select the active backend explicitly via `SRX_GUI_BACKEND` (`gpui` or `srx-sbc`, expanding to `prangri` after Track A graduation).
+1. Select the active host UI shell via `SRX_GUI_BACKEND` (`gpui` or `srx-sbc`, expanding to `prangri` after Track A graduation). Select internal Wave 3 core oracles inside `pn-ffi` via `SRX_CORE_BACKEND` (`rust`, `shulni`, or `dual`).
 2. Preserve `ui-state.v1.json` layout state, active sessions, and sealed Safety Capsules across backend switches (`VER-SURF-29-ui-state`).
 3. Keep rollback cost to `<= 1` process restart during every `.sn` module soak period (`P-06`).
 4. Never expose `gpui::Entity`, `wgpu::Device`, or raw C11 pointers inside `ViewModel` or `UiIntent`.

@@ -5,7 +5,7 @@
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-23
-* **References:** [ADR-0004](../adr/0004-shulni-evolution.md) | [SBC Spec](./sbc.md) | [Architecture](./../design/architecture.md) | [P-06 Shulni](../principles/shulni.md)
+* **References:** [ADR-0004](../adr/0004-shulni-evolution.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [SBC Spec](./sbc.md) | [Architecture](./../design/architecture.md) | [P-06 Shulni](../principles/shulni.md)
 
 This specification defines the handle-indexed flat-slab C11 ABI shared between **Shulni (`.sn`)** modules under `wave2/` and future Rust host calls inside `pn-ffi`.
 
@@ -65,5 +65,12 @@ All ten Wave 2 modules share the exact 16-byte handle-indexed slab descriptor:
 * `wave3/pn_web/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_web.h`, and `pn_web_harness.c`) implementing `CameraGuard32` (`SRX-WEB-E05`), `DomBridge256` (UTF-16 caret sync, monotonic ARIA seq, bounded `Cmd+F` scan), and `security.sn` (`SRX-WEB-E01`..`E03`, W5 bundle budget, TV soak slope guard).
 * `wave3/pn_sbc/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_sbc.h`, and `pn_sbc_harness.c`) implementing `RGB565`/`C8Palette256`, age-2 `DirtyGrid64`, `FocusRing8` SCC, `AnsiBuf64` key decoder, `G14` budget evaluator, and `SbcSwapState`.
 * `wave3/pn_shell/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_shell.h`, and `pn_shell_harness.c`) implementing `PostureState`, `ShellModalState`, `WorkbenchState` geometry and frame steps, and `GateSuiteState` (`10/10` Prangri runtime crates hosted).
-* `crates/pn-ffi/src/rollback.rs`: `SRX_GUI_BACKEND` runtime rollback switch paired with `pn-wave3-soak`, covering all 10 Wave 3 packages (`pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`).
+* `crates/pn-ffi/src/rollback.rs`: `SRX_CORE_BACKEND=rust|shulni|dual` runtime rollback switch paired with `pn-wave3-soak`, covering all 10 Wave 3 packages (`pn_seam`, `pn_core`, `pn_layout`, `pn_widgets`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`).
 * Backend Tier 2 `wasm32` gate (`SN-PREREQ-3`): CI compiles all 10 `wave2/*` modules and all 10 `wave3/*` packages to valid `.wasm` artifacts with zero `wgpu`/`naga` references and total `gzip -9` size at or below `2,097,152` bytes (`74,482 B` gzip total, `161,164 B` raw, `pn_web.wasm` `2,727 B` gzip, `pn_sbc.wasm` `8,672 B` gzip, `pn_shell.wasm` `4,566 B` gzip under `SHULNI_SHA=f862131b1d23de52f130b46531195398a8a47bf7`). All `10` Wave 2 modules (`157/157` functions, `59/59` obligations), all `10` Wave 3 packages (`306/306` functions, `475/475` obligations), and `examples/shulni/` (`5/5` functions) pass `sn-verify --strict-no-trap` (`0` unknown, `0` refuted).
+
+## 6. `SBC_SLAB` Parity Scope and Overlay Safety (`ADR-0008`)
+
+1. Preserve all frozen `SRX_ABI_VERSION = 1u` struct layouts (`srx_overlay__OverlayStack32_t = 592u`, `srx_intent__IntentItem_t = 8u`, `srx_res_* = 16u/24u`, `srx_res_tv__TvGrid16_tv__TvErr_t = 232u`).
+2. Append `sn_overlay__overlay_pop_protected` and guard `sn_overlay__overlay_dismiss` against `OverlayLayer::SafetyModal` in `wave3/pn_core`. Reconstruct bounds diagnostics caller-side inside `pn-ffi` with zero parallel `_diag` wrappers.
+3. Scope `DualVerify` (`pn-wave3-soak`, `100_000` max iterations, `0` mismatches) and submodule retirement strictly to fixed `SBC_SLAB` limits (`IntentRing256`, `FrameSlab4096`, `ObserverTable64`, `SignalGraph64`, `OverlayStack32`, `TvGrid16`, `CodeEditor128`, `UnifiedDiff64`, `Palette32`). Keep `DESKTOP_ARENA` Rust-authoritative until a later slab-backed ABI wave.
+4. Select internal Wave 3 core oracles via `SRX_CORE_BACKEND=rust|shulni|dual`, keeping `SRX_GUI_BACKEND=gpui|srx-sbc` reserved for host UI shells.

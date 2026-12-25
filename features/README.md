@@ -17,7 +17,7 @@ This directory tracks every capability of **Prangri (`pn`)** across all six scre
 | :--- | :--- |
 | [matrix.md](./matrix.md) | Six-surface capability matrix mapped to `pn-*` crates, `.sn` waves, and gate IDs. |
 | [defaults.md](./defaults.md) | Zero-config sensible defaults, fail-closed precedence, and environment respect rules. |
-| [freeze.md](./freeze.md) | Feature freeze ledger (`PN-F-001`–`PN-F-032`) and refused anti-features (`PN-AF-001`–`PN-AF-010`). |
+| [freeze.md](./freeze.md) | Feature freeze ledger (`PN-F-001`–`PN-F-033`) and refused anti-features (`PN-AF-001`–`PN-AF-010`). |
 | [ledger.yaml](./ledger.yaml) | Machine-readable YAML mirror of the feature freeze and anti-feature ledger. |
 
 ---

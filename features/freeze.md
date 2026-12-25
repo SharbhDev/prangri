@@ -7,9 +7,9 @@
 * **Date:** 2026-12-22
 * **References:** [Features Index](./README.md) | [YAML Ledger](./ledger.yaml) | [Plan Backlog](../plan/README.md)
 
-This ledger freezes the `32` committed Prangri features (`PN-F-001`–`PN-F-032`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
+This ledger freezes the `33` committed Prangri features (`PN-F-001`–`PN-F-033`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
 
-## 1. Frozen Features (`PN-F-001`–`PN-F-032`)
+## 1. Frozen Features (`PN-F-001`–`PN-F-033`)
 
 | ID | Feature | Owner | Wave | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -45,6 +45,7 @@ This ledger freezes the `32` committed Prangri features (`PN-F-001`–`PN-F-032`
 | `PN-F-030` | `PrangriWorkbench` & `20`-gate `srx-gui` CLI | `pn-shell` | `0.0.1` | `done` |
 | `PN-F-031` | Physical `512 MiB` Pi Zero 2 W `G14` validation | `pn-sbc` | `0.1.0` | `planned` |
 | `PN-F-032` | `< 200 LOC` OS CJK IME/`1x`-DPI spike + `pn-ffi` leaf | `pn-ffi` | `0.2.0` | `done` |
+| `PN-F-033` | Lean offline `dump-state` and `replay` CLI (`ADR-0008`) | `pn-shell` | `0.1.0` | `planned` |
 
 ## 2. Refused Anti-Features (`PN-AF-001`–`PN-AF-010`)
 

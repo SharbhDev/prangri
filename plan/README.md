@@ -12,7 +12,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 8 | **Tasks:** 18 (`9` done, `9` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
+* **Epics:** 9 | **Tasks:** 21 (`11` done, `10` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
 * **Next Ready Task:** none
 <!-- srx:plan:end:summary -->
 
@@ -29,6 +29,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | [`e-pn05-sn-core-migration`](./epics/e-pn05-sn-core-migration.md) | `in_progress` | `p1` | `v0.2.0` | `0/3` | Wave 3 Crate-by-Crate Shulni Core Migration |
 | [`e-pn06-web-tv-graduation`](./epics/e-pn06-web-tv-graduation.md) | `in_progress` | `p2` | `v0.3.0` | `0/2` | Web Bundle, TV Soak, and Sharbh gpui Beat-Gates |
 | [`e-pn07-standalone-ga`](./epics/e-pn07-standalone-ga.md) | `in_progress` | `p2` | `v1.0.0` | `0/2` | Standalone Shulni and Prangri Ecosystem and 1.0 ABI Freeze |
+| [`e-pn08-hardening`](./epics/e-pn08-hardening.md) | `in_progress` | `p1` | `v0.1.0` | `2/3` | Agentic UI Hardening, Dossier Batch 1, and ADR-0008 |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
@@ -50,6 +51,9 @@ flowchart TD
     n_t_pn05_migrate_layout_core["[WIP] t-pn05-migrate-layout-core"]
     n_t_pn05_migrate_seam["[WIP] t-pn05-migrate-seam"]
     n_t_pn05_migrate_widgets["[WIP] t-pn05-migrate-widgets"]
+    n_t_pn08_adr0008["[WIP] t-pn08-adr0008"]
+    n_t_pn08_batch1["[DONE] t-pn08-batch1"]
+    n_t_pn08_phase0["[DONE] t-pn08-phase0"]
     n_t_pn06_tv_soak_and_gpui_beat["[WIP] t-pn06-tv-soak-and-gpui-beat"]
     n_t_pn06_web_bundle_failover["[WIP] t-pn06-web-bundle-failover"]
     n_t_pn07_standalone_docs_gtm["[WIP] t-pn07-standalone-docs-gtm"]
@@ -68,6 +72,8 @@ flowchart TD
     n_t_pn03_sn_prereq_2 --> n_t_pn05_migrate_seam
     n_t_pn04_pn_ffi_leaf --> n_t_pn05_migrate_seam
     n_t_pn05_migrate_layout_core --> n_t_pn05_migrate_widgets
+    n_t_pn08_batch1 --> n_t_pn08_adr0008
+    n_t_pn08_phase0 --> n_t_pn08_batch1
     n_t_pn05_migrate_widgets --> n_t_pn06_tv_soak_and_gpui_beat
     n_t_pn06_web_bundle_failover --> n_t_pn06_tv_soak_and_gpui_beat
     n_t_pn03_sn_prereq_3 --> n_t_pn06_web_bundle_failover
@@ -96,6 +102,9 @@ flowchart TD
 | [`t-pn05-migrate-layout-core`](./tasks/t-pn05-migrate-layout-core.md) | `in_progress` | `p1` | `e-pn05-sn-core-migration` | `v0.2.0` | - | t-pn05-migrate-seam | Migrate pn-layout and pn-core IR into .sn with parity |
 | [`t-pn05-migrate-seam`](./tasks/t-pn05-migrate-seam.md) | `in_progress` | `p1` | `e-pn05-sn-core-migration` | `v0.2.0` | - | t-pn03-sn-prereq-2, t-pn04-pn-ffi-leaf | Migrate pn-seam arenas and intent queue into .sn |
 | [`t-pn05-migrate-widgets`](./tasks/t-pn05-migrate-widgets.md) | `in_progress` | `p1` | `e-pn05-sn-core-migration` | `v0.3.0` | - | t-pn05-migrate-layout-core | Migrate pn-widgets into .sn and retire Rust duplicates |
+| [`t-pn08-adr0008`](./tasks/t-pn08-adr0008.md) | `in_progress` | `p1` | `e-pn08-hardening` | `v0.1.0` | - | t-pn08-batch1 | Wire SRX_CORE_BACKEND, accept ADR-0008, and implement SBC_SLAB parity and offline CLI |
+| [`t-pn08-batch1`](./tasks/t-pn08-batch1.md) | `done` | `p1` | `e-pn08-hardening` | `v0.1.0` | - | t-pn08-phase0 | Add gpui-kit and libghostty Foundation dossiers (Batch 1) |
+| [`t-pn08-phase0`](./tasks/t-pn08-phase0.md) | `done` | `p1` | `e-pn08-hardening` | `v0.1.0` | - | - | Phase 0 SafetyModal, scrubber, WGSL atlas, gate, and doc fixes |
 | [`t-pn06-tv-soak-and-gpui-beat`](./tasks/t-pn06-tv-soak-and-gpui-beat.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn05-migrate-widgets, t-pn06-web-bundle-failover | Complete 72 h TV soak and W1-W5 gpui graduation benchmarks |
 | [`t-pn06-web-bundle-failover`](./tasks/t-pn06-web-bundle-failover.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn03-sn-prereq-3 | Measure browser <= 2.0 MiB Web bundle and GPUDevice.lost failover |
 | [`t-pn07-standalone-docs-gtm`](./tasks/t-pn07-standalone-docs-gtm.md) | `in_progress` | `p2` | `e-pn07-standalone-ga` | `v0.4.0` | - | t-pn02-kms-g13-soak, t-pn06-tv-soak-and-gpui-beat | Publish standalone Rust/Shulni quickstart and Phase 3 GTM kit |

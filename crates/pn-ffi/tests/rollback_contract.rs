@@ -1,10 +1,10 @@
-//! Unit tests for the `SRX_GUI_BACKEND` rollback switch and soak JSON contract.
+//! Unit tests for the `SRX_CORE_BACKEND` rollback switch and soak JSON contract.
 
 #![deny(unsafe_code)]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 
-use pn_ffi::rollback::{RollbackSoakSummary, RuntimeBackend};
+use pn_ffi::rollback::{ENV_CORE_BACKEND, RollbackSoakSummary, RuntimeBackend};
 
 #[test]
 fn runtime_backend_parses_aliases_and_fails_closed() {
@@ -37,9 +37,11 @@ fn runtime_backend_parses_aliases_and_fails_closed() {
     assert_eq!(RuntimeBackend::ShulniWave3.as_str(), "shulni");
     assert_eq!(RuntimeBackend::DualVerify.as_str(), "dual");
 
+    assert_eq!(ENV_CORE_BACKEND, "SRX_CORE_BACKEND");
     assert!(RuntimeBackend::parse("").is_err());
     assert!(RuntimeBackend::parse("   ").is_err());
-    assert!(RuntimeBackend::parse("unknown").is_err());
+    let err = RuntimeBackend::parse("unknown");
+    assert!(matches!(err, Err(e) if e.to_string().contains("SRX_CORE_BACKEND")));
     assert!(RuntimeBackend::parse("gpui").is_err());
 }
 
