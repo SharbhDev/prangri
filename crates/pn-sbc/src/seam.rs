@@ -11,6 +11,19 @@ use crate::input::{FocusRing, InputError, KeyEvent, sanitize_paste_bytes};
 use crate::scene::{FrameStats, PaneId, SbcScene};
 use crate::theme::{SLOT_FG_PRIMARY, SbcThemeId, argb_to_rgb, build_theme_palette};
 
+const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
 const FNV1A_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV1A_PRIME: u64 = 0x0000_0100_0000_01b3;
 
@@ -319,8 +332,12 @@ impl SbcHost {
                 if ws == self.workspace {
                     return Ok(false);
                 }
+                let prev_workspace = self.workspace;
                 self.workspace = ws;
-                self.rebuild_scene_preserving_lines()?;
+                if let Err(err) = self.rebuild_scene_preserving_lines() {
+                    self.workspace = prev_workspace;
+                    return Err(err.into());
+                }
                 self.pending_sync_frames = 2;
                 Ok(true)
             }
@@ -337,12 +354,16 @@ impl SbcHost {
                 if theme == self.theme {
                     return Ok(false);
                 }
+                let prev_theme = self.theme;
+                let prev_palette = self.palette.clone();
                 self.theme = theme;
                 self.palette = build_theme_palette(theme);
                 if self.display.format() == SbcFormat::C8 {
                     self.scene.set_safety_badge(self.risk_tier, self.cvd_safe);
-                } else {
-                    self.rebuild_scene_preserving_lines()?;
+                } else if let Err(err) = self.rebuild_scene_preserving_lines() {
+                    self.theme = prev_theme;
+                    self.palette = prev_palette;
+                    return Err(err.into());
                 }
                 self.pending_sync_frames = 2;
                 Ok(true)
@@ -449,7 +470,7 @@ impl SbcHost {
         match ev {
             KeyEvent::Tab => Ok(self.focus.next().is_some()),
             KeyEvent::BackTab => Ok(self.focus.prev().is_some()),
-            KeyEvent::Char(ch) if !ch.is_control() => {
+            KeyEvent::Char(ch) if !ch.is_control() && !is_disallowed_invisible_or_bidi(ch) => {
                 if let Some(last) = self.editor_lines.last_mut() {
                     last.push(ch);
                 } else {
@@ -577,11 +598,44 @@ fn write_pane_lines(
         let mut chars = text.chars();
         for c in 0..cols {
             let ch = chars.next().unwrap_or(' ');
-            let safe_ch = if ch.is_control() { ' ' } else { ch };
+            let safe_ch = if ch.is_control() || is_disallowed_invisible_or_bidi(ch) {
+                ' '
+            } else {
+                ch
+            };
             if grid.set_cell(c, r, Cell::new(safe_ch, fg, bg))? {
                 changed = true;
             }
         }
     }
     Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn handle_key_and_view_model_block_bidi_and_invisible_characters() -> Result<(), SbcHostError> {
+        let mut host = SbcHost::new(
+            320,
+            160,
+            PlaneCaps::new(true, true),
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )?;
+        assert!(!host.dispatch(SbcIntent::Key(KeyEvent::Char('\u{202E}')))?);
+        assert!(!host.dispatch(SbcIntent::Key(KeyEvent::Char('\u{200B}')))?);
+        assert!(!host.dispatch(SbcIntent::Key(KeyEvent::Char('\u{E0041}')))?);
+        assert!(host.dispatch(SbcIntent::Key(KeyEvent::Char('A')))?);
+
+        let mut vm = SbcViewModel::sample_ide(SbcThemeId::PrangriDark, false);
+        vm.editor = vec!["x\u{202E}y".to_owned()];
+        host.apply_view_model(&vm)?;
+        let editor = host.scene().pane(PaneId::Editor);
+        assert_eq!(editor.and_then(|g| g.cell(1, 0)).map(|c| c.ch), Some(' '));
+        Ok(())
+    }
 }
