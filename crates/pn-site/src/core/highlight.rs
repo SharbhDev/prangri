@@ -190,11 +190,37 @@ fn highlight_c_like(code: &str, kws: &[&str], types: &[&str], rust_attrs: bool) 
         if rust_attrs
             && ch == '#'
             && i + 1 < chars.len()
-            && (chars[i + 1] == '[' || chars[i + 1] == '!')
+            && (chars[i + 1] == '['
+                || (chars[i + 1] == '!' && i + 2 < chars.len() && chars[i + 2] == '['))
         {
             let start = i;
             let mut depth = 0i32;
             while i < chars.len() {
+                if chars[i] == '"' {
+                    i += 1;
+                    while i < chars.len() {
+                        if chars[i] == '\\' && i + 1 < chars.len() {
+                            i += 2;
+                            continue;
+                        }
+                        if chars[i] == '"' {
+                            i += 1;
+                            break;
+                        }
+                        i += 1;
+                    }
+                    continue;
+                }
+                if chars[i] == '\'' {
+                    if i + 3 < chars.len() && chars[i + 1] == '\\' && chars[i + 3] == '\'' {
+                        i += 4;
+                        continue;
+                    }
+                    if i + 2 < chars.len() && chars[i + 1] != '\'' && chars[i + 2] == '\'' {
+                        i += 3;
+                        continue;
+                    }
+                }
                 if chars[i] == '[' {
                     depth += 1;
                 } else if chars[i] == ']' {
@@ -463,4 +489,32 @@ fn highlight_shell(code: &str, has_prompt: bool) -> String {
         out.push_str(nl);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rust_attr_skips_quoted_brackets_and_char_literals() {
+        let html = highlight_code("rust", "#[doc = \"a]b\"]\nfn ok() {}");
+        assert!(html.contains("<span class=\"syn-prop\">#[doc = &quot;a]b&quot;]</span>"));
+        assert!(html.contains("<span class=\"syn-kw\">fn</span>"));
+
+        let inner = highlight_code("rust", "#![cfg(feature = \"x]y\")]\nlet c = ']';");
+        assert!(
+            inner.contains("<span class=\"syn-prop\">#![cfg(feature = &quot;x]y&quot;)]</span>")
+        );
+
+        let char_attr = highlight_code("rust", "#[attr(']')]\nfn next() {}");
+        assert!(char_attr.contains("<span class=\"syn-prop\">#[attr(&#39;]&#39;)]</span>"));
+        assert!(char_attr.contains("<span class=\"syn-kw\">fn</span>"));
+    }
+
+    #[test]
+    fn bare_shebang_is_not_treated_as_rust_attribute() {
+        let html = highlight_code("rust", "#!/usr/bin/env rust\nfn main() {}");
+        assert!(!html.contains("<span class=\"syn-prop\">#!/usr/bin/env rust</span>"));
+        assert!(html.contains("<span class=\"syn-kw\">fn</span>"));
+    }
 }
