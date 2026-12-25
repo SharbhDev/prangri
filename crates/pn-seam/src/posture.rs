@@ -43,6 +43,37 @@ pub struct AirgapReceiptPrompt {
     pub expires_in_secs: u64,
 }
 
+impl AirgapReceiptPrompt {
+    /// Maximum allowed receipt TTL (`7 days`).
+    pub const MAX_EXPIRES_IN_SECS: u64 = 7 * 86_400;
+
+    fn is_safe_id_byte(b: u8) -> bool {
+        b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':')
+    }
+
+    /// Validates fail-closed receipt fields before presenting a `SafetyModal`.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let receipt = self.receipt_id.trim();
+        if receipt.is_empty() || receipt.len() > 64 {
+            return Err("receipt_id must be 1..=64 safe ASCII bytes");
+        }
+        if !receipt.bytes().all(Self::is_safe_id_byte) {
+            return Err("receipt_id contains invalid characters");
+        }
+        let issuer = self.issuer_key_id.trim();
+        if issuer.is_empty() || issuer.len() > 128 {
+            return Err("issuer_key_id must be 1..=128 safe ASCII bytes");
+        }
+        if !issuer.bytes().all(Self::is_safe_id_byte) {
+            return Err("issuer_key_id contains invalid characters");
+        }
+        if self.expires_in_secs == 0 || self.expires_in_secs > Self::MAX_EXPIRES_IN_SECS {
+            return Err("expires_in_secs must be within 1..=604800");
+        }
+        Ok(())
+    }
+}
+
 /// Semantic air-gap status payload rendered by `gpui` and `srx-sbc` hosts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AirgapViewModel {
@@ -409,6 +440,65 @@ mod tests {
         assert!(
             ProximityPairingSheet {
                 peer_short_fingerprint: "ab\x1b[31m".to_owned(),
+                ..valid
+            }
+            .validate()
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn airgap_receipt_prompt_validate_fails_closed_on_invalid_fields() {
+        let valid = AirgapReceiptPrompt {
+            receipt_id: "rcpt-01:ab_c.1".to_owned(),
+            issuer_key_id: "org-key:2026".to_owned(),
+            org_mdm_authorized: true,
+            expires_in_secs: 3_600,
+        };
+        assert_eq!(valid.validate(), Ok(()));
+        assert!(
+            AirgapReceiptPrompt {
+                receipt_id: "   ".to_owned(),
+                ..valid.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AirgapReceiptPrompt {
+                receipt_id: "bad id".to_owned(),
+                ..valid.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AirgapReceiptPrompt {
+                issuer_key_id: "key\x1b[31m".to_owned(),
+                ..valid.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AirgapReceiptPrompt {
+                issuer_key_id: "a".repeat(129),
+                ..valid.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AirgapReceiptPrompt {
+                expires_in_secs: 0,
+                ..valid.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            AirgapReceiptPrompt {
+                expires_in_secs: AirgapReceiptPrompt::MAX_EXPIRES_IN_SECS + 1,
                 ..valid
             }
             .validate()

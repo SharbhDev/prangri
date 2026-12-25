@@ -66,6 +66,7 @@ pub enum WorkbenchError {
     Overlay(OverlayError),
     Seam(SeamError),
     Quarantine(QuarantineError),
+    InvalidReceipt(&'static str),
 }
 
 impl From<RenderError> for WorkbenchError {
@@ -106,6 +107,7 @@ impl fmt::Display for WorkbenchError {
             Self::Overlay(err) => err.fmt(f),
             Self::Seam(err) => err.fmt(f),
             Self::Quarantine(err) => err.fmt(f),
+            Self::InvalidReceipt(msg) => f.write_str(msg),
         }
     }
 }
@@ -400,6 +402,7 @@ impl PrangriWorkbench {
         &mut self,
         prompt: AirgapReceiptPrompt,
     ) -> Result<(), WorkbenchError> {
+        prompt.validate().map_err(WorkbenchError::InvalidReceipt)?;
         let w = (self.width * 2 / 3).max(16);
         let h = (self.height / 2).max(16);
         let x = ((self.width.saturating_sub(w)) / 2) as i32;
@@ -1250,13 +1253,41 @@ mod tests {
         )
         .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
 
-        // Receipt sheet traps focus under SafetyModal and resists Esc dismissal.
-        let receipt = AirgapReceiptPrompt {
+        // Invalid receipts fail closed without pushing a SafetyModal or mutating pending_receipt.
+        let base_receipt = AirgapReceiptPrompt {
             receipt_id: "rcpt-pn-1".to_owned(),
             issuer_key_id: "org-key-1".to_owned(),
             org_mdm_authorized: true,
             expires_in_secs: 600,
         };
+        for bad in [
+            AirgapReceiptPrompt {
+                receipt_id: "   ".to_owned(),
+                ..base_receipt.clone()
+            },
+            AirgapReceiptPrompt {
+                issuer_key_id: "key\x1b[31m".to_owned(),
+                ..base_receipt.clone()
+            },
+            AirgapReceiptPrompt {
+                expires_in_secs: 0,
+                ..base_receipt.clone()
+            },
+            AirgapReceiptPrompt {
+                expires_in_secs: AirgapReceiptPrompt::MAX_EXPIRES_IN_SECS + 1,
+                ..base_receipt.clone()
+            },
+        ] {
+            assert!(matches!(
+                wb.open_airgap_receipt_modal(bad),
+                Err(WorkbenchError::InvalidReceipt(_))
+            ));
+            assert!(!wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+            assert!(wb.airgap_view().pending_receipt.is_none());
+        }
+
+        // Receipt sheet traps focus under SafetyModal and resists Esc dismissal.
+        let receipt = base_receipt;
         assert!(wb.open_airgap_receipt_modal(receipt.clone()).is_ok());
         assert_eq!(wb.airgap_view().pending_receipt, Some(receipt));
         assert!(wb.overlays.contains_layer(OverlayLayer::SafetyModal));
