@@ -1,12 +1,17 @@
 //! Pure-Rust `Canvas2D` fallback command recorder implementing [`RenderBackend`].
 
-use pn_core::{DisplayOp, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList};
+use pn_core::{
+    DisplayListError, DisplayOp, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList,
+};
 
 /// Maximum supported logical canvas width (`4K` UHD).
 pub const MAX_CANVAS_WIDTH: u32 = 3_840;
 
 /// Maximum supported logical canvas height (`4K` UHD).
 pub const MAX_CANVAS_HEIGHT: u32 = 2_160;
+
+/// Maximum damage rectangles accepted per [`Canvas2dBackend::submit_frame`] call.
+pub const MAX_DAMAGE_RECTS: usize = 1_024;
 
 /// Closed command stream matching browser `CanvasRenderingContext2D` primitives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +130,13 @@ impl Canvas2dBackend {
 
 impl RenderBackend for Canvas2dBackend {
     fn submit_frame(&mut self, list: &SrxDisplayList, damage: &[Rect]) -> Result<(), RenderError> {
+        if damage.len() > MAX_DAMAGE_RECTS {
+            return Err(RenderError::InvalidDisplayList(
+                DisplayListError::CapacityExceeded {
+                    max: MAX_DAMAGE_RECTS,
+                },
+            ));
+        }
         list.finalize()?;
         self.ops.clear();
         self.last_damage.clear();
@@ -244,5 +256,50 @@ impl RenderBackend for Canvas2dBackend {
 
         self.frames_rendered = self.frames_rendered.saturating_add(1);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn submit_frame_rejects_oversized_damage_without_clobbering_prior_frame() {
+        let Ok(mut backend) = Canvas2dBackend::new(320, 180) else {
+            panic!("valid canvas dimensions must succeed");
+        };
+        let mut list = SrxDisplayList::new();
+        assert!(
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::FillRect {
+                    rect: Rect::new(0, 0, 10, 10),
+                    color_argb: 0xFFFF_FFFF,
+                    radius_px: 0,
+                },
+            )
+            .is_ok()
+        );
+        assert!(
+            backend
+                .submit_frame(&list, &[Rect::new(0, 0, 10, 10)])
+                .is_ok()
+        );
+        assert_eq!(backend.frames_rendered(), 1);
+        assert_eq!(backend.ops().len(), 1);
+        assert_eq!(backend.last_damage().len(), 1);
+
+        let too_many = vec![Rect::new(0, 0, 1, 1); MAX_DAMAGE_RECTS + 1];
+        assert_eq!(
+            backend.submit_frame(&list, &too_many),
+            Err(RenderError::InvalidDisplayList(
+                DisplayListError::CapacityExceeded {
+                    max: MAX_DAMAGE_RECTS,
+                }
+            ))
+        );
+        assert_eq!(backend.frames_rendered(), 1);
+        assert_eq!(backend.ops().len(), 1);
+        assert_eq!(backend.last_damage().len(), 1);
     }
 }
