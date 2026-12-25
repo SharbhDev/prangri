@@ -240,6 +240,9 @@ pub fn ppm_pixel_argb(buf: &PpmBuf256, data_offset: U32, width: U32, x: U32, y: 
     } else {
         buf.len
     }
+    if width == 0 || x >= width || data_offset >= limit || width > limit || y >= limit {
+        return 0
+    }
     let idx64: U64 = y
     let w64: U64 = width
     let x64: U64 = x

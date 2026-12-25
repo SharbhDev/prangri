@@ -55,6 +55,38 @@ int main(void) {
         return 1;
     }
 
+    /* Zero-width pixeldiff_step must not underflow bbox in pixeldiff_finish. */
+    srx_pixeldiff__PixelDiffAcc_t zw = sn_pixeldiff__pixeldiff_init(0u, 0u, 0u, 0u);
+    (void)sn_pixeldiff__pixeldiff_step(&zw, 0u, 0u, 0u, 255u, 255u, 0u, 0u, 255u);
+    srx_pixeldiff__PixelDiffReportPod_t zw_rep = sn_pixeldiff__pixeldiff_finish(&zw);
+    if (zw_rep.has_bbox != 0u || zw_rep.bbox_w != 0u || zw_rep.bbox_h != 0u) {
+        fprintf(stderr, "pixeldiff zero-width bbox underflow regression failed\n");
+        return 1;
+    }
+
+    /* Out-of-row x >= width and huge coordinates must return 0 without wrapping or overflowing. */
+    srx_ppm__PpmBuf256_t img = sn_ppm__ppm_buf_new();
+    const uint8_t img_bytes[] = {
+        'P', '6', '\n', '1', ' ', '2', '\n', '2', '5', '5', '\n',
+        10u, 20u, 30u,
+        40u, 50u, 60u
+    };
+    for (uint32_t i = 0u; i < 17u; ++i) {
+        (void)sn_ppm__ppm_buf_push(&img, img_bytes[i]);
+    }
+    if (sn_ppm__ppm_pixel_argb(&img, 11u, 1u, 1u, 0u) != 0u) {
+        fprintf(stderr, "ppm out-of-row x >= width wrapped onto next row\n");
+        return 1;
+    }
+    if (sn_ppm__ppm_pixel_argb(&img, 11u, 0u, 0u, 0u) != 0u) {
+        fprintf(stderr, "ppm zero-width coordinate was not rejected\n");
+        return 1;
+    }
+    if (sn_ppm__ppm_pixel_argb(&img, 11u, 0xFFFFFFFFu, 0u, 0xFFFFFFFFu) != 0u) {
+        fprintf(stderr, "ppm huge coordinate overflow guard failed\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_diff C11 UBSan parity passed\n");
     return 0;
 }
