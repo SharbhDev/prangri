@@ -32,6 +32,18 @@ int main(void) {
         return 1;
     }
 
+    /* Relay URL validator must reject CSP delimiters, quotes, angle brackets, and non-ASCII bytes. */
+    const uint8_t bad_bytes[] = {',', '"', '\'', '<', '>', '\\', 0x80u, 0xE2u};
+    for (uint32_t i = 0u; i < 8u; ++i) {
+        srx_arr_u8_128_t u = {{0}};
+        u.data[0] = 'h';
+        u.data[1] = bad_bytes[i];
+        if (sn_security__security_validate_relay(u, 2u, 0u, 1u) != 3u) {
+            fprintf(stderr, "security_validate_relay accepted unsafe byte 0x%02x\n", bad_bytes[i]);
+            return 1;
+        }
+    }
+
     printf("OK wave3/pn_web C11 UBSan parity passed\n");
     return 0;
 }
