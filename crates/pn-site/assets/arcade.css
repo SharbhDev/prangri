@@ -146,6 +146,12 @@
 .arcade-root.arcade-overdrive .arcade-hud {
   border-color: var(--pn-warn, #f59e0b);
 }
+.arcade-root.arcade-overdrive .arcade-hud-metrics span {
+  border-color: var(--pn-warn, #f59e0b);
+}
+.arcade-root.arcade-boss-open .arcade-hud-metrics span {
+  border-color: var(--pn-danger, #f87171);
+}
 
 .arcade-root.arcade-overdrive #arcade-streak,
 .arcade-root.arcade-overdrive #arcade-mult {

@@ -198,6 +198,7 @@ mod tests {
         assert!(FS_SRC.contains("vPos.z*.08"));
         assert!(FS_SRC.contains("gl_FragCoord.xy"));
         assert!(FS_SRC.contains("rough=mix(.24,.62,gl)"));
+        assert!(FS_SRC.contains("exp(-abs(vPos.x)"));
         let js = render_boot_js();
         assert!(js.contains("arcade_init"));
         assert!(js.contains("webgl2"));
@@ -225,6 +226,8 @@ mod tests {
             "\"r\"",
             "er(f.frequency",
             "k<=\"3\"",
+            "o3",
+            "\"mute\"",
         ] {
             assert!(js.contains(needle), "missing {needle} in boot.js");
         }
@@ -535,6 +538,12 @@ mod tests {
         assert_eq!(b.payloads[0].boss_hp, 1);
         assert!(b.ripple > 0.0 && b.shake_timer > 0.0);
         assert!(b.payloads[0].speed > base_boss_spd);
+        b.reduced_motion = false;
+        let draws_p2 = b.emit_draw_commands(&mut Vec::new(), 16.0 / 9.0);
+        b.payloads[0].boss_hp = 2;
+        let draws_p1 = b.emit_draw_commands(&mut Vec::new(), 16.0 / 9.0);
+        assert!(draws_p2 >= draws_p1 + 2);
+        b.payloads[0].boss_hp = 1;
         assert!(b.emit_draw_commands(&mut Vec::new(), 16.0 / 9.0) > 0);
         assert_eq!(b.payloads[0].lane, 0);
         let before_kill = b.score;
@@ -782,5 +791,42 @@ mod tests {
         pr.victory = false;
         out.clear();
         assert!(pr.emit_draw_commands(&mut out, 16.0 / 9.0) > 0);
+        let mut fc = CapsuleGame::new_for(GameKind::Capsule, 20_809, 0);
+        fc.focus = 60;
+        fc.focus_timer = 0.0;
+        fc.ripple = 0.0;
+        fc.shield_flash = [0.0; 3];
+        fc.payloads.clear();
+        fc.payloads.push(Payload {
+            kind: PayloadKind::ClipboardSpoof,
+            lane: 1,
+            z: -10.0,
+            speed: 3.4,
+            mutated: false,
+            active: true,
+            boss_hp: 0,
+        });
+        fc.tick(
+            0.016,
+            InputState {
+                actions: crate::protocol::IN_FOCUS,
+                lane_click: 255,
+                preset_choice: 255,
+                ..InputState::default()
+            },
+            &mut Vec::new(),
+        );
+        assert_eq!(fc.focus, 10);
+        assert!(fc.focus_timer > 0.0 && fc.ripple > 0.0 && fc.shield_flash[1] >= 0.9);
+        assert!(fc.payloads[0].z < -11.0);
+        fc.streak = 9;
+        fc.focus = 20;
+        fc.focus_timer = 0.0;
+        fc.veil_active = false;
+        fc.payloads[0].z = -10.0;
+        let pre_m = fc.score;
+        fc.apply_action(Action::Shield, &mut Vec::new());
+        assert_eq!((fc.streak, fc.focus), (10, 100));
+        assert_eq!(fc.score - pre_m, 200 * 4 + 300);
     }
 }

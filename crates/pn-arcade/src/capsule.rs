@@ -371,6 +371,9 @@ impl GameKind {
 
 const LANE_X: [f32; 3] = [-2.3, 0.0, 2.3];
 const GOLD: [f32; 4] = [1.0, 0.88, 0.25, 1.0];
+const RED: [f32; 4] = [0.98, 0.24, 0.20, 1.0];
+const CYAN: [f32; 4] = [0.22, 0.74, 0.97, 1.0];
+const GREEN: [f32; 4] = [0.29, 0.87, 0.50, 1.0];
 const SPAWN_Z: f32 = -32.0;
 const INTERCEPT_Z: f32 = -2.2;
 const BREACH_Z: f32 = 1.6;
@@ -740,25 +743,28 @@ impl CapsuleGame {
             let perf_bonus = if perfect { pb } else { 0 };
             self.score +=
                 p.kind.points() * mult + focus_bonus + perf_bonus + if clutch { 100 } else { 0 };
-            self.focus = (self.focus
-                + 25
-                + if perfect {
-                    10
-                } else if clutch {
-                    15
-                } else {
-                    0
-                })
-            .min(100);
+            let fb = if perfect {
+                10
+            } else if clutch {
+                15
+            } else {
+                0
+            };
+            self.focus = (self.focus + 25 + fb).min(100);
+            if self.streak % 10 == 0 {
+                self.score += 300;
+                self.focus = 100;
+                for sl in 0..3u8 {
+                    self.spawn_shards(sl, INTERCEPT_Z - 1.5, GOLD);
+                }
+            }
             let react_ms = ((BREACH_Z - p.z).max(0.1) * 45.0) as u32;
             self.fastest_ms = self.fastest_ms.min(react_ms.max(80));
             self.caption = p.kind.caption_for(self.kind);
             self.hitstop_timer = 0.04;
             self.ripple = 0.02;
             self.recoil = 1.0;
-            self.last_hit_lane = lane;
-            self.last_hit_z = p.z;
-            self.last_hit_color = color;
+            (self.last_hit_lane, self.last_hit_z, self.last_hit_color) = (lane, p.z, color);
             if perfect {
                 self.perfect_timer = 0.45;
                 self.perfect_hits += 1;
@@ -994,6 +1000,13 @@ impl CapsuleGame {
         {
             self.focus -= 50;
             self.focus_timer = 2.5;
+            self.ripple = 0.02;
+            self.shield_flash[usize::from(self.player_lane.min(2))] = 1.0;
+            for p in &mut self.payloads {
+                if p.active && p.boss_hp == 0 && p.lane == self.player_lane && p.z > SPAWN_Z + 2.0 {
+                    p.z = (p.z - 1.5).max(SPAWN_Z);
+                }
+            }
             audio.push(AudioCue::FocusEnter as u8);
         }
         if rising & IN_SHIELD != 0 {
@@ -1017,10 +1030,8 @@ impl CapsuleGame {
         self.flash_timer = (self.flash_timer - dt_s).max(0.0);
         self.flash_cooldown = (self.flash_cooldown - dt_s).max(0.0);
         if self.ripple > 0.0 {
-            self.ripple = (self.ripple + dt_s * 1.9) % 1.0;
-            if self.ripple < dt_s * 1.9 {
-                self.ripple = 0.0;
-            }
+            let nr = self.ripple + dt_s * 1.9;
+            self.ripple = if nr >= 1.0 { 0.0 } else { nr };
         }
         for sf in &mut self.shield_flash {
             *sf = (*sf - dt_s * 3.0).max(0.0);
@@ -1069,21 +1080,16 @@ impl CapsuleGame {
                 && pr.matches(self.payloads[i].kind)
                 && self.payloads[i].z > INTERCEPT_Z - 4.0
             {
-                let lane = self.payloads[i].lane;
-                let z = self.payloads[i].z;
-                let col = self.payloads[i]
-                    .kind
-                    .color(self.cvd_safe, self.high_contrast);
+                let p = self.payloads[i];
+                let col = p.kind.color(self.cvd_safe, self.high_contrast);
                 self.payloads[i].active = false;
-                self.score += self.payloads[i].kind.points();
+                self.score += p.kind.points();
                 self.wave_cleared_count += 1;
-                self.spawn_shards(lane, z, col);
-                self.shield_flash[usize::from(lane.min(2))] = 0.85;
+                self.spawn_shards(p.lane, p.z, col);
+                self.shield_flash[usize::from(p.lane.min(2))] = 0.85;
                 self.recoil = 0.7;
                 self.ripple = 0.02;
-                self.last_hit_lane = lane;
-                self.last_hit_z = z;
-                self.last_hit_color = col;
+                (self.last_hit_lane, self.last_hit_z, self.last_hit_color) = (p.lane, p.z, col);
                 audio.push(AudioCue::ShieldSlam as u8);
                 continue;
             }
@@ -1215,7 +1221,7 @@ impl CapsuleGame {
             );
         }
         let (sp_col, sp_em) = match (self.victory, danger || boss_on, overdrive) {
-            (true, _, _) => ([0.29, 0.87, 0.50, 1.0], 0.78),
+            (true, _, _) => (GREEN, 0.78),
             (_, true, _) => ([1.0, 0.22, 0.18, 1.0], 0.78),
             (_, _, true) => ([1.0, 0.86, 0.25, 1.0], 0.78),
             _ => (spec.shield_rgba, 0.32 + self.wave_flash * 0.5),
@@ -1230,16 +1236,9 @@ impl CapsuleGame {
             let wx = (f32::from(wi) - 1.5) * 0.72;
             let wnum = wi + 1;
             let (wcol, wem) = if wnum < self.wave || self.victory {
-                ([0.29, 0.87, 0.50, 1.0], 0.82)
+                (GREEN, 0.82)
             } else if wnum == self.wave {
-                (
-                    if boss_on {
-                        [1.0, 0.24, 0.20, 1.0]
-                    } else {
-                        GOLD
-                    },
-                    0.88,
-                )
+                (if boss_on { RED } else { GOLD }, 0.88)
             } else {
                 ([0.18, 0.24, 0.34, 1.0], 0.14)
             };
@@ -1251,11 +1250,7 @@ impl CapsuleGame {
             );
         }
         if overdrive || danger {
-            let c_col = if danger {
-                [0.98, 0.24, 0.20, 1.0]
-            } else {
-                [1.0, 0.84, 0.24, 1.0]
-            };
+            let c_col = if danger { RED } else { GOLD };
             for cx in [-3.85f32, 3.85] {
                 draw(
                     MeshId::GuideRail,
@@ -1267,19 +1262,15 @@ impl CapsuleGame {
         }
         let hp_f = (self.hp.clamp(0, 100) as f32) / 100.0;
         let foc_f = (self.focus.clamp(0, 100) as f32) / 100.0;
-        let hp_col = if danger {
-            [0.98, 0.24, 0.20, 1.0]
-        } else if hp_f > 0.6 {
-            [0.29, 0.87, 0.50, 1.0]
-        } else {
-            [0.98, 0.75, 0.14, 1.0]
+        let hp_col = match (danger, hp_f > 0.6) {
+            (true, _) => RED,
+            (_, true) => GREEN,
+            _ => [0.98, 0.75, 0.14, 1.0],
         };
-        let foc_col = if self.focus_timer > 0.0 {
-            [0.22, 0.74, 0.97, 1.0]
-        } else if self.focus >= 50 {
-            [1.0, 0.88, 0.25, 1.0]
-        } else {
-            [0.28, 0.48, 0.68, 1.0]
+        let foc_col = match (self.focus_timer > 0.0, self.focus >= 50) {
+            (true, _) => CYAN,
+            (_, true) => GOLD,
+            _ => [0.28, 0.48, 0.68, 1.0],
         };
         let f_em = if self.focus >= 50 { 0.82 } else { 0.42 };
         let h_em = if danger { 0.88 } else { 0.52 };
@@ -1299,7 +1290,7 @@ impl CapsuleGame {
             draw(
                 MeshId::DoubleTorus,
                 Mat4::trrs([0.0, 3.75, INTERCEPT_Z], t * 2.2, 1.57, [1.35, 1.35, 0.45]),
-                [0.29, 0.87, 0.50, 1.0],
+                GREEN,
                 [0.9, 0.14, 0.82, self.flash_timer * 3.0],
             );
         }
@@ -1317,28 +1308,27 @@ impl CapsuleGame {
             let sel = i == usize::from(self.player_lane.min(2));
             let flash = self.shield_flash[i];
             let warn = lane_warn[i];
-            let w_pulse = if self.reduced_motion {
-                warn * 0.4
-            } else {
-                warn * (0.45 + 0.45 * (self.time_s * 12.0).sin().abs())
-            };
+            let w_pulse = warn
+                * if self.reduced_motion {
+                    0.4
+                } else {
+                    0.45 + 0.45 * (t * 12.0).sin().abs()
+                };
             let col = if sel && lock_perfect {
-                [1.0, 0.88, 0.25, 1.0]
+                GOLD
             } else if sel {
                 spec.shield_rgba
             } else if warn > 0.25 {
-                [0.96, 0.28, 0.22, 1.0]
+                RED
             } else {
                 [0.14, 0.28, 0.38, 1.0]
             };
             let z_off = if sel { self.recoil * 0.22 } else { 0.0 };
             let z = INTERCEPT_Z + z_off;
-            let sh_y = if breached {
-                0.15
-            } else if sel {
-                1.0
-            } else {
-                0.28 + warn * 0.42
+            let sh_y = match (breached, sel) {
+                (true, _) => 0.15,
+                (_, true) => 1.0,
+                _ => 0.28 + warn * 0.42,
             };
             let sh_em = match (sel, lock_perfect, overdrive) {
                 (true, true, _) => 0.85,
@@ -1361,7 +1351,7 @@ impl CapsuleGame {
                 );
                 for b in 0..self.streak.min(4) {
                     let bx = lx + (b as f32 - 1.5) * 0.42;
-                    let by = 2.15 + (self.time_s * 3.2 + b as f32).sin() * 0.08;
+                    let by = 2.15 + (t * 3.2 + b as f32).sin() * 0.08;
                     draw(
                         MeshId::HexPrism,
                         Mat4::trs([bx, by, z], [0.18, 0.18, 0.18]),
@@ -1373,7 +1363,7 @@ impl CapsuleGame {
                     draw(
                         MeshId::DoubleTorus,
                         Mat4::trrs([lx, 0.9, z], t * 1.4, 0.0, [1.65; 3]),
-                        [0.22, 0.74, 0.97, 1.0],
+                        CYAN,
                         [0.85, 0.18, 0.72, 0.0],
                     );
                 }
@@ -1417,7 +1407,7 @@ impl CapsuleGame {
             draw(
                 MeshId::DoubleTorus,
                 Mat4::trrs([0.0, 1.9, fz], t * 1.6, 1.57, [3.2, 2.4, 0.35]),
-                [0.22, 0.74, 0.97, 1.0],
+                CYAN,
                 [0.9, 0.14, 0.72, 0.0],
             );
         }
@@ -1497,7 +1487,7 @@ impl CapsuleGame {
                 let pulse = if self.reduced_motion {
                     0.0
                 } else {
-                    (self.time_s * 14.0).sin() * 0.08
+                    (t * 14.0).sin() * 0.08
                 };
                 let r_sc = (if p.boss_hp > 0 {
                     2.2
@@ -1506,12 +1496,8 @@ impl CapsuleGame {
                 } else {
                     1.38
                 }) + pulse;
-                let r_col = if in_perf {
-                    [1.0, 0.88, 0.25, 1.0]
-                } else {
-                    [0.22, 0.74, 0.97, 1.0]
-                };
-                let lry = self.time_s * if in_perf { 4.2 } else { 1.8 };
+                let r_col = if in_perf { GOLD } else { CYAN };
+                let lry = t * if in_perf { 4.2 } else { 1.8 };
                 draw(
                     MeshId::DoubleTorus,
                     Mat4::trrs(pt, lry, 0.75, [r_sc; 3]),
@@ -1574,10 +1560,27 @@ impl CapsuleGame {
                 if p.boss_hp == 1 {
                     draw(
                         MeshId::DoubleTorus,
-                        Mat4::trrs(pt, self.time_s * 5.0, 1.57, [2.35; 3]),
+                        Mat4::trrs(pt, t * 5.0, 1.57, [2.35; 3]),
                         [1.0, 0.24, 0.18, 1.0],
                         [0.92, 0.12, 0.95, self.flash_timer * 4.0],
                     );
+                    if !self.reduced_motion {
+                        for s in [-1.0f32, 1.0] {
+                            let a = t * 4.5 + if s > 0.0 { 3.14159 } else { 0.0 };
+                            let (ox, oz) = (pt[0] + a.cos() * 1.45, p.z + a.sin() * 1.45);
+                            draw(
+                                MeshId::SpikedOctahedron,
+                                Mat4::trrs(
+                                    [ox, pt[1] + 0.35, oz],
+                                    -t * 6.0 * s,
+                                    t * 3.0,
+                                    [0.32; 3],
+                                ),
+                                GOLD,
+                                [0.92, 0.14, 0.92, self.flash_timer * 4.0],
+                            );
+                        }
+                    }
                 }
             }
         }
@@ -1591,22 +1594,19 @@ impl CapsuleGame {
             );
         }
         if !self.reduced_motion {
-            let m_col = if danger {
-                [0.98, 0.30, 0.24, 1.0]
-            } else if overdrive {
-                [1.0, 0.86, 0.28, 1.0]
-            } else {
-                [0.22, 0.74, 0.97, 1.0]
+            let m_col = match (danger, overdrive) {
+                (true, _) => RED,
+                (_, true) => GOLD,
+                _ => CYAN,
             };
             for m in 0..6u32 {
                 let mf = m as f32;
-                let mx =
-                    if m % 2 == 0 { -3.15 } else { 3.15 } + (self.time_s * 1.4 + mf).sin() * 0.35;
-                let my = 1.45 + (self.time_s * 1.9 + mf * 1.3).cos() * 0.65;
-                let mz = -4.0 - ((mf * 4.8 + self.time_s * (2.2 + mf * 0.25)) % 28.0);
+                let mx = if m % 2 == 0 { -3.15 } else { 3.15 } + (t * 1.4 + mf).sin() * 0.35;
+                let my = 1.45 + (t * 1.9 + mf * 1.3).cos() * 0.65;
+                let mz = -4.0 - ((mf * 4.8 + t * (2.2 + mf * 0.25)) % 28.0);
                 draw(
                     MeshId::Shard,
-                    Mat4::trrs([mx, my, mz], self.time_s * 2.5 + mf, 0.0, [0.38; 3]),
+                    Mat4::trrs([mx, my, mz], t * 2.5 + mf, 0.0, [0.38; 3]),
                     m_col,
                     [0.85, 0.2, 0.65, 0.0],
                 );
