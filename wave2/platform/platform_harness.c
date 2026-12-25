@@ -106,6 +106,18 @@ static int check_shm_seqlock(void) {
         fprintf(stderr, "shm checksum mismatch not rejected\n");
         return 1;
     }
+
+    /* Counter saturation: forged UINT32_MAX consecutive_retries and UINT64_MAX dropped_stale_frames */
+    srx_SeqlockReaderState_t max_st = exh.state;
+    max_st.consecutive_retries = UINT32_MAX;
+    max_st.dropped_stale_frames = UINT64_MAX;
+    srx_SeqlockStepResult_t sat_exh = sn_shm_validate_sample(max_st, hdr, 3ull, 3ull, 4096ull, got_hash);
+    if (sat_exh.status != SRX_SHMSTATUS_SHMSEQLOCKEXHAUSTED
+        || sat_exh.state.dropped_stale_frames != UINT64_MAX
+        || sat_exh.state.consecutive_retries != 0u) {
+        fprintf(stderr, "shm retry/drop saturation mismatch\n");
+        return 1;
+    }
     return 0;
 }
 
@@ -199,6 +211,24 @@ static int check_keymap_state_and_telemetry(void) {
         || d.state.recorded_count != 4u
         || d.state.dropped_count != 2u) {
         fprintf(stderr, "tel accept 1102 mismatch\n");
+        return 1;
+    }
+
+    /* Counter saturation: UINT32_MAX recorded_count must not wrap to 0 and bypass rate limit */
+    srx_TelemetryRateState_t t_max = { UINT32_MAX, UINT32_MAX, UINT32_MAX, 0u, 1000ull };
+    srx_TelemetryDecision_t d_drop = sn_telemetry_record_device_lost(t_max, 1500ull);
+    if (d_drop.accepted != 0u
+        || d_drop.state.device_lost_seen != UINT32_MAX
+        || d_drop.state.recorded_count != UINT32_MAX
+        || d_drop.state.dropped_count != UINT32_MAX) {
+        fprintf(stderr, "tel drop saturation mismatch\n");
+        return 1;
+    }
+    srx_TelemetryDecision_t d_acc = sn_telemetry_record_device_lost(t_max, 2500ull);
+    if (d_acc.accepted != 1u
+        || d_acc.state.device_lost_seen != UINT32_MAX
+        || d_acc.state.recorded_count != UINT32_MAX) {
+        fprintf(stderr, "tel accept saturation mismatch\n");
         return 1;
     }
     return 0;
