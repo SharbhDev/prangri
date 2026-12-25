@@ -123,6 +123,7 @@ pub fn diff_surfaces(
     let mut max_x = 0u32;
     let mut max_y = 0u32;
 
+    let width_u64 = u64::from(width);
     for (idx, (lp, rp)) in left_chunks.iter().zip(right_chunks.iter()).enumerate() {
         let delta = pixel_max_delta(lp, rp);
         if delta > max_delta_obs {
@@ -131,23 +132,35 @@ pub fn diff_surfaces(
         sum_delta = sum_delta.saturating_add(u64::from(delta));
         if delta > cfg.max_channel_delta {
             diff_pixels = diff_pixels.saturating_add(1);
-            let x = (idx as u32) % width;
-            let y = (idx as u32) / width;
-            min_x = min_x.min(x);
-            min_y = min_y.min(y);
-            max_x = max_x.max(x);
-            max_y = max_y.max(y);
+            if width_u64 > 0 {
+                let idx_u64 = idx as u64;
+                let x = (idx_u64 % width_u64) as u32;
+                let y = (idx_u64 / width_u64) as u32;
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
         }
     }
 
-    let diff_ratio_ppm = diff_pixels
-        .saturating_mul(1_000_000)
-        .checked_div(total_pixels)
-        .unwrap_or(0) as u32;
-    let mean_abs_delta_x100 = sum_delta
-        .saturating_mul(100)
-        .checked_div(total_pixels)
-        .unwrap_or(0) as u32;
+    let diff_ratio_ppm = if diff_pixels == 0 || total_pixels == 0 {
+        0
+    } else {
+        u128::from(diff_pixels)
+            .saturating_mul(1_000_000)
+            .div_ceil(u128::from(total_pixels))
+            .min(1_000_000) as u32
+    };
+    let mean_abs_delta_x100 = if total_pixels == 0 {
+        0
+    } else {
+        u128::from(sum_delta)
+            .saturating_mul(100)
+            .checked_div(u128::from(total_pixels))
+            .unwrap_or(0)
+            .min(u128::from(u32::MAX)) as u32
+    };
     let diff_bbox = if diff_pixels == 0 {
         None
     } else {
@@ -193,12 +206,14 @@ pub fn render_diff_heatmap(
     let height = left.height();
     let mut out = RgbaSurface::new(width, height)?;
 
+    let width_u64 = u64::from(width);
     let left_chunks = left.pixels().as_chunks::<4>().0;
     let right_chunks = right.pixels().as_chunks::<4>().0;
     for (idx, (lp, rp)) in left_chunks.iter().zip(right_chunks.iter()).enumerate() {
         let delta = pixel_max_delta(lp, rp);
-        let x = ((idx as u32) % width) as i32;
-        let y = ((idx as u32) / width) as i32;
+        let idx_u64 = idx as u64;
+        let x = (idx_u64 % width_u64) as i32;
+        let y = (idx_u64 / width_u64) as i32;
         let argb = if delta > max_channel_delta {
             if delta > 32 { 0xFFFF_D166 } else { 0xFFFF_20A0 }
         } else {
@@ -208,4 +223,38 @@ pub fn render_diff_heatmap(
         let _ = out.blend_pixel(x, y, argb);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_pixel_diff_above_one_megapixel_never_truncates_ratio_to_zero() -> Result<(), DiffError>
+    {
+        let mut left = RgbaSurface::new(1001, 1001)?;
+        left.clear(0xFF10_2030);
+        let mut right = left.clone();
+
+        let same = diff_surfaces(&left, &right, PixelDiffConfig::default())?;
+        assert!(same.passed);
+        assert_eq!(same.diff_ratio_ppm, 0);
+
+        let _ = right.blend_pixel(500, 500, 0xFF11_2030);
+        let strict = diff_surfaces(&left, &right, PixelDiffConfig::default())?;
+        assert_eq!(strict.diff_pixels, 1);
+        assert_eq!(strict.diff_ratio_ppm, 1);
+        assert!(!strict.passed);
+
+        let allow_one_ppm = diff_surfaces(
+            &left,
+            &right,
+            PixelDiffConfig {
+                max_channel_delta: 0,
+                max_diff_ratio_ppm: 1,
+            },
+        )?;
+        assert!(allow_one_ppm.passed);
+        Ok(())
+    }
 }
