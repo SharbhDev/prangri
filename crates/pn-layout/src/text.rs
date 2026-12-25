@@ -82,22 +82,37 @@ pub enum LineRenderPath {
     ShapedComplex,
 }
 
+const fn is_zero_width_format(code: u32) -> bool {
+    matches!(
+        code,
+        0x0300..=0x036F // Combining diacritical marks
+        | 0x061C // Arabic letter mark
+        | 0x200B..=0x200F // ZWSP, ZWNJ, ZWJ, LRM, RLM
+        | 0x202A..=0x202E // BiDi embedding/override
+        | 0x2060 // Word joiner
+        | 0x2066..=0x2069 // BiDi isolate controls
+        | 0xFE00..=0xFE0F // Variation selectors
+        | 0xFEFF // Zero-width no-break space / BOM
+        | 0xE0000..=0xE01EF // Unicode tags & variation selectors supplement
+    )
+}
+
 /// Classifies a line into fast monospace grid or complex shaped layout.
 #[must_use]
 pub fn classify_line(line: &str) -> LineRenderPath {
     for ch in line.chars() {
         let code = ch as u32;
-        let is_complex = matches!(
-            code,
-            0x0300..=0x036F // Combining diacritical marks
-            | 0x0590..=0x08FF // Hebrew, Arabic, Syriac, Thaana, etc. (BiDi RTL)
-            | 0x200D // Zero-width joiner (ZWJ)
-            | 0x2E80..=0x9FFF // CJK radicals, Kana, Han
-            | 0xAC00..=0xD7AF // Hangul syllables
-            | 0xF900..=0xFAFF // CJK compatibility ideographs
-            | 0xFB1D..=0xFEFF // Presentation forms / RTL
-            | 0xFF01..=0xFF60 // Fullwidth forms
-        ) || code >= 0x1F000; // Supplementary emoji/symbols
+        let is_complex = is_zero_width_format(code)
+            || matches!(
+                code,
+                0x0590..=0x08FF // Hebrew, Arabic, Syriac, Thaana, etc. (BiDi RTL)
+                | 0x2E80..=0x9FFF // CJK radicals, Kana, Han
+                | 0xAC00..=0xD7AF // Hangul syllables
+                | 0xF900..=0xFAFF // CJK compatibility ideographs
+                | 0xFB1D..=0xFEFF // Presentation forms / RTL
+                | 0xFF01..=0xFF60 // Fullwidth forms
+            )
+            || code >= 0x1F000; // Supplementary emoji/symbols
         if is_complex {
             return LineRenderPath::ShapedComplex;
         }
@@ -109,7 +124,7 @@ pub fn classify_line(line: &str) -> LineRenderPath {
 #[must_use]
 pub fn display_cell_width(ch: char) -> u32 {
     let code = ch as u32;
-    if ch.is_control() || code == 0x200D || (0x0300..=0x036F).contains(&code) {
+    if ch.is_control() || is_zero_width_format(code) {
         0
     } else if matches!(
         code,
@@ -223,5 +238,34 @@ impl HeightIndex {
             .line_at_y(end_y)
             .map_or(n, |(idx, _)| idx.saturating_add(1).min(n));
         start..end
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zero_width_bidi_invisibles_and_tags_have_zero_width_and_promote_shaping() {
+        for ch in [
+            '\u{061C}',
+            '\u{200B}',
+            '\u{200E}',
+            '\u{202E}',
+            '\u{2060}',
+            '\u{2066}',
+            '\u{FE0F}',
+            '\u{FEFF}',
+            '\u{E0001}',
+        ] {
+            assert_eq!(display_cell_width(ch), 0, "char U+{:04X}", ch as u32);
+            let s = format!("a{ch}b");
+            assert_eq!(classify_line(&s), LineRenderPath::ShapedComplex);
+        }
+        assert_eq!(display_cell_width('😀'), 2);
+        assert_eq!(
+            classify_line("plain ascii"),
+            LineRenderPath::MonospaceGlyphGrid
+        );
     }
 }
