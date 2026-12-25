@@ -39,6 +39,16 @@ pub const ARCADE_WASM_GZIP_HARD_CAP: usize = 512_000;
 pub const ARCADE_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
 pub const ISLAND_WASM_GZIP_HARD_CAP: usize = 122_880;
 pub const ISLAND_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
+pub const FLAGSHIP_WASM_GZIP_HARD_CAP: usize = 512_000;
+pub const FLAGSHIP_BOOT_JS_GZIP_HARD_CAP: usize = 12_288;
+pub const FLAGSHIP_CSS_GZIP_HARD_CAP: usize = 16_384;
+const FLAGSHIP_PREFIX: &str = "assets/flagship/";
+const FLAGSHIP_JS_SUFFIX: &str = "-pn_flagship.js";
+const FLAGSHIP_WASM_SUFFIX: &str = "-pn_flagship.wasm";
+const FLAGSHIP_ROUTES: &[(&str, &str, &str, &str)] = &[
+    ("play/skyrail/index.html", "/play/skyrail/*", "1", "8"),
+    ("play/prism/index.html", "/play/prism/*", "2", "9"),
+];
 const ISLAND_ROUTE_REL: &str = "play/studio/index.html";
 const ISLAND_HEADER_PAT: &str = "/play/studio/*";
 const ISLAND_PREFIX: &str = "assets/islands/";
@@ -168,6 +178,26 @@ pub fn verify_site_full(
     island_active: bool,
     target: SiteTarget,
 ) -> Result<VerifyStats, SiteError> {
+    verify_site_all(
+        repo_root,
+        out_dir,
+        base_path,
+        arcade_active,
+        island_active,
+        false,
+        target,
+    )
+}
+
+pub fn verify_site_all(
+    repo_root: &Path,
+    out_dir: &Path,
+    base_path: &str,
+    arcade_active: bool,
+    island_active: bool,
+    flagship_active: bool,
+    target: SiteTarget,
+) -> Result<VerifyStats, SiteError> {
     let repo_js = count_repo_js_files(repo_root)?;
     if repo_js > 0 {
         return Err(SiteError::SecurityViolation(format!(
@@ -175,18 +205,25 @@ pub fn verify_site_full(
         )));
     }
 
+    let allow_flagship = target == SiteTarget::Website && flagship_active;
     let mut acc = WalkAcc::default();
     let mut visited = 0usize;
     walk_out(out_dir, out_dir, 0, &mut visited, &mut acc)?;
 
     let mut island_js_rels = Vec::new();
     let mut island_wasm_rels = Vec::new();
+    let mut flagship_js_rels = Vec::new();
+    let mut flagship_wasm_rels = Vec::new();
     for rel in &acc.js_files {
         if arcade_active && rel == ARCADE_BOOT_REL {
             continue;
         }
         if island_active && rel.starts_with(ISLAND_PREFIX) && rel.ends_with(ISLAND_JS_SUFFIX) {
             island_js_rels.push(rel.clone());
+            continue;
+        }
+        if allow_flagship && rel.starts_with(FLAGSHIP_PREFIX) && rel.ends_with(FLAGSHIP_JS_SUFFIX) {
+            flagship_js_rels.push(rel.clone());
             continue;
         }
         return Err(SiteError::SecurityViolation(format!(
@@ -201,10 +238,55 @@ pub fn verify_site_full(
             island_wasm_rels.push(rel.clone());
             continue;
         }
+        if allow_flagship && rel.starts_with(FLAGSHIP_PREFIX) && rel.ends_with(FLAGSHIP_WASM_SUFFIX)
+        {
+            flagship_wasm_rels.push(rel.clone());
+            continue;
+        }
         return Err(SiteError::SecurityViolation(format!(
             "Unexpected .wasm file '{rel}' in static output."
         )));
     }
+    let flagship_pair = if allow_flagship {
+        if flagship_js_rels.len() != 1 || flagship_wasm_rels.len() != 1 {
+            return Err(SiteError::SecurityViolation(format!(
+                "Flagship mode expects 1 JS and 1 WASM under {FLAGSHIP_PREFIX}, found js={} wasm={}.",
+                flagship_js_rels.len(),
+                flagship_wasm_rels.len()
+            )));
+        }
+        let js_rel = flagship_js_rels[0].clone();
+        let wasm_rel = flagship_wasm_rels[0].clone();
+        verify_content_addressed_asset(
+            out_dir,
+            &js_rel,
+            FLAGSHIP_PREFIX,
+            FLAGSHIP_JS_SUFFIX,
+            FLAGSHIP_BOOT_JS_GZIP_HARD_CAP,
+        )?;
+        verify_content_addressed_asset(
+            out_dir,
+            &wasm_rel,
+            FLAGSHIP_PREFIX,
+            FLAGSHIP_WASM_SUFFIX,
+            FLAGSHIP_WASM_GZIP_HARD_CAP,
+        )?;
+        let fcss = out_dir.join("assets/flagship.css");
+        if !is_real_file(&fcss) {
+            return Err(SiteError::SecurityViolation(
+                "Flagship mode enabled but assets/flagship.css is missing.".to_owned(),
+            ));
+        }
+        let gz = deterministic_gzip_len(&read_regular_file_capped(&fcss, MAX_VERIFY_TEXT_BYTES)?)?;
+        if gz > FLAGSHIP_CSS_GZIP_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "assets/flagship.css gzip {gz} B exceeds {FLAGSHIP_CSS_GZIP_HARD_CAP} B cap."
+            )));
+        }
+        Some((js_rel, wasm_rel))
+    } else {
+        None
+    };
     let island_pair = if island_active {
         if island_js_rels.len() != 1 || island_wasm_rels.len() != 1 {
             return Err(SiteError::SecurityViolation(format!(
@@ -215,15 +297,17 @@ pub fn verify_site_full(
         }
         let js_rel = island_js_rels[0].clone();
         let wasm_rel = island_wasm_rels[0].clone();
-        verify_content_addressed_island(
+        verify_content_addressed_asset(
             out_dir,
             &js_rel,
+            ISLAND_PREFIX,
             ISLAND_JS_SUFFIX,
             ISLAND_BOOT_JS_GZIP_HARD_CAP,
         )?;
-        verify_content_addressed_island(
+        verify_content_addressed_asset(
             out_dir,
             &wasm_rel,
+            ISLAND_PREFIX,
             ISLAND_WASM_SUFFIX,
             ISLAND_WASM_GZIP_HARD_CAP,
         )?;
@@ -308,7 +392,7 @@ pub fn verify_site_full(
                 ));
             }
             let headers = read_verify_utf8_capped(&headers_path, MAX_VERIFY_TEXT_BYTES)?;
-            verify_cloudflare_headers(&headers, arcade_active, island_active)?;
+            verify_cloudflare_headers_all(&headers, arcade_active, island_active, allow_flagship)?;
         }
         SiteTarget::GhPages => {
             if !is_real_file(&out_dir.join(".nojekyll")) {
@@ -362,6 +446,18 @@ pub fn verify_site_full(
             && rel_out == ISLAND_ROUTE_REL
         {
             verify_island_script_tag(out_dir, &rel_out, &html, js_rel, wasm_rel)?;
+            if lower.contains("<noscript") {
+                return Err(SiteError::SecurityViolation(format!(
+                    "{rel_out}: forbidden <noscript> tag; use normal-DOM fallback."
+                )));
+            }
+        } else if let Some((ref js_rel, ref wasm_rel)) = flagship_pair
+            && let Some((_, _, gid, grid)) = FLAGSHIP_ROUTES
+                .iter()
+                .copied()
+                .find(|(r, _, _, _)| *r == rel_out)
+        {
+            verify_flagship_script_tag(out_dir, &rel_out, &html, js_rel, wasm_rel, gid, grid)?;
             if lower.contains("<noscript") {
                 return Err(SiteError::SecurityViolation(format!(
                     "{rel_out}: forbidden <noscript> tag; use normal-DOM fallback."
@@ -505,10 +601,11 @@ pub fn verify_site_full(
     })
 }
 
-fn verify_cloudflare_headers(
+fn verify_cloudflare_headers_all(
     headers: &str,
     allow_arcade: bool,
     allow_island: bool,
+    allow_flagship: bool,
 ) -> Result<(), SiteError> {
     let mut sections: Vec<(String, Vec<String>)> = Vec::new();
     for line in headers.lines() {
@@ -585,7 +682,7 @@ fn verify_cloudflare_headers(
                 }
             }
         }
-    } else if (!allow_island && headers.contains("wasm-unsafe-eval"))
+    } else if (!allow_island && !allow_flagship && headers.contains("wasm-unsafe-eval"))
         || ARCADE_ROUTES
             .iter()
             .any(|&(_, pat, _)| sections.iter().any(|(p, _)| p == pat))
@@ -652,6 +749,39 @@ fn verify_cloudflare_headers(
             "_headers '/assets/islands/*' must detach Cache-Control and set immutable.".to_owned(),
         ));
     }
+    if allow_flagship {
+        for &(_, pat, _, _) in FLAGSHIP_ROUTES {
+            let (_, lines) = sections.iter().find(|(p, _)| p == pat).ok_or_else(|| {
+                SiteError::SecurityViolation(format!("_headers missing '{pat}' section."))
+            })?;
+            let joined = lines.join("\n");
+            for req in [
+                "! Content-Security-Policy",
+                "'wasm-unsafe-eval'",
+                "connect-src 'self'",
+                "worker-src 'none'",
+                "frame-ancestors 'none'",
+            ] {
+                if !joined.contains(req) {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "_headers '{pat}' missing '{req}'."
+                    )));
+                }
+            }
+            if joined.contains("blob:") || joined.contains("data:") {
+                return Err(SiteError::SecurityViolation(format!(
+                    "_headers '{pat}' must not allow blob: or data:."
+                )));
+            }
+        }
+    } else if FLAGSHIP_ROUTES
+        .iter()
+        .any(|&(_, pat, _, _)| sections.iter().any(|(p, _)| p == pat))
+    {
+        return Err(SiteError::SecurityViolation(
+            "Non-flagship _headers must not contain flagship route override.".to_owned(),
+        ));
+    }
     Ok(())
 }
 
@@ -711,34 +841,132 @@ fn verify_webfonts_and_css_urls(out_dir: &Path, css: &str) -> Result<(), SiteErr
     Ok(())
 }
 
-fn verify_content_addressed_island(
+fn verify_content_addressed_asset(
     out_dir: &Path,
     rel: &str,
+    dir_prefix: &str,
     suffix: &str,
     gzip_cap: usize,
 ) -> Result<(), SiteError> {
     let name = rel
-        .strip_prefix(ISLAND_PREFIX)
-        .ok_or_else(|| SiteError::SecurityViolation(format!("Bad island path '{rel}'.")))?;
+        .strip_prefix(dir_prefix)
+        .ok_or_else(|| SiteError::SecurityViolation(format!("Bad asset path '{rel}'.")))?;
     let prefix = name
         .strip_suffix(suffix)
-        .ok_or_else(|| SiteError::SecurityViolation(format!("Bad island suffix '{rel}'.")))?;
+        .ok_or_else(|| SiteError::SecurityViolation(format!("Bad asset suffix '{rel}'.")))?;
     if prefix.len() != 12 || !prefix.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(SiteError::SecurityViolation(format!(
-            "Island asset '{rel}' must use a 12-hex content-address prefix."
+            "Asset '{rel}' must use a 12-hex content-address prefix."
         )));
     }
     let bytes = read_regular_file_capped(&out_dir.join(rel), MAX_VERIFY_ASSET_BYTES)?;
     let actual = crate::core::edge::sha256_hex12(&bytes);
     if prefix != actual {
         return Err(SiteError::SecurityViolation(format!(
-            "Island content-address mismatch for '{rel}': filename has '{prefix}', SHA-256 is '{actual}'."
+            "Asset content-address mismatch for '{rel}': filename has '{prefix}', SHA-256 is '{actual}'."
         )));
     }
     let gz = deterministic_gzip_len(&bytes)?;
     if gz > gzip_cap {
         return Err(SiteError::BudgetExceeded(format!(
-            "Island asset '{rel}' gzip {gz} B exceeds {gzip_cap} B cap."
+            "Asset '{rel}' gzip {gz} B exceeds {gzip_cap} B cap."
+        )));
+    }
+    Ok(())
+}
+
+fn verify_flagship_script_tag(
+    out_dir: &Path,
+    rel_out: &str,
+    html: &str,
+    js_rel: &str,
+    wasm_rel: &str,
+    expected_gid: &str,
+    expected_grid: &str,
+) -> Result<(), SiteError> {
+    let lower = html.to_ascii_lowercase();
+    let count = lower.matches("<script").count();
+    if count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: expected 1 <script> tag on flagship page, found {count}."
+        )));
+    }
+    let start = lower.find("<script").unwrap_or(0);
+    let end_open = html[start..]
+        .find('>')
+        .ok_or_else(|| SiteError::SecurityViolation("Unclosed <script> tag.".to_owned()))?;
+    let tag = &html[start..start + end_open + 1];
+    let after_open = &html[start + end_open + 1..];
+    let Some(close_idx) = after_open.to_ascii_lowercase().find("</script>") else {
+        return Err(SiteError::SecurityViolation(
+            "Missing </script> closing tag on flagship page.".to_owned(),
+        ));
+    };
+    if !after_open[..close_idx].trim().is_empty() {
+        return Err(SiteError::SecurityViolation(
+            "Flagship <script> tag must have an empty body.".to_owned(),
+        ));
+    }
+    for req in [
+        "type=\"module\"",
+        "crossorigin=\"anonymous\"",
+        "data-wasm=\"",
+        "data-wasm-sri=\"sha256-",
+        "integrity=\"sha256-",
+    ] {
+        if !tag.contains(req) {
+            return Err(SiteError::SecurityViolation(format!(
+                "Flagship <script> tag missing '{req}'."
+            )));
+        }
+    }
+    let gid_attr = format!("data-game-id=\"{expected_gid}\"");
+    if !tag.contains(&gid_attr) {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: flagship <script> tag missing '{gid_attr}'."
+        )));
+    }
+    let grid_attr = format!("data-grid=\"{expected_grid}\"");
+    if !tag.contains(&grid_attr) {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: flagship <script> tag missing '{grid_attr}'."
+        )));
+    }
+    let src = parse_str_attr(tag, "src=\"")
+        .ok_or_else(|| SiteError::SecurityViolation("Missing flagship script src.".to_owned()))?;
+    let wasm_url = parse_str_attr(tag, "data-wasm=\"")
+        .ok_or_else(|| SiteError::SecurityViolation("Missing flagship wasm URL.".to_owned()))?;
+    if !src.contains(js_rel) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Flagship script src '{src}' does not reference '{js_rel}'."
+        )));
+    }
+    if !wasm_url.contains(wasm_rel) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Flagship wasm URL '{wasm_url}' does not reference '{wasm_rel}'."
+        )));
+    }
+    let boot_sri = parse_str_attr(tag, "integrity=\"")
+        .ok_or_else(|| SiteError::SecurityViolation("Missing flagship JS integrity.".to_owned()))?;
+    let wasm_sri = parse_str_attr(tag, "data-wasm-sri=\"").ok_or_else(|| {
+        SiteError::SecurityViolation("Missing flagship WASM integrity.".to_owned())
+    })?;
+    let expected_boot = crate::core::edge::sha256_sri(&read_regular_file_capped(
+        &out_dir.join(js_rel),
+        MAX_VERIFY_TEXT_BYTES,
+    )?);
+    let expected_wasm = crate::core::edge::sha256_sri(&read_regular_file_capped(
+        &out_dir.join(wasm_rel),
+        MAX_VERIFY_ASSET_BYTES,
+    )?);
+    if boot_sri != expected_boot {
+        return Err(SiteError::SecurityViolation(format!(
+            "Flagship JS SRI mismatch: HTML has '{boot_sri}', disk is '{expected_boot}'."
+        )));
+    }
+    if wasm_sri != expected_wasm {
+        return Err(SiteError::SecurityViolation(format!(
+            "Flagship WASM SRI mismatch: HTML has '{wasm_sri}', disk is '{expected_wasm}'."
         )));
     }
     Ok(())

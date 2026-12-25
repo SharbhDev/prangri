@@ -1,7 +1,7 @@
 use crate::core::edge::{
-    CLOUDFLARE_HEADERS, CLOUDFLARE_HEADERS_ARCADE_SECTION, CLOUDFLARE_HEADERS_ISLAND_SECTION,
-    CLOUDFLARE_REDIRECTS, GH_PAGES_CSP, SiteTarget, build_changelog_rss,
-    build_robots_txt_for_target, build_sitemap_xml,
+    CLOUDFLARE_HEADERS, CLOUDFLARE_HEADERS_ARCADE_SECTION, CLOUDFLARE_HEADERS_FLAGSHIP_SECTION,
+    CLOUDFLARE_HEADERS_ISLAND_SECTION, CLOUDFLARE_REDIRECTS, GH_PAGES_CSP, SiteTarget,
+    build_changelog_rss, build_robots_txt_for_target, build_sitemap_xml,
 };
 use crate::core::error::SiteError;
 use crate::core::markdown::{MarkdownContext, html_escape, protect_emails, render_markdown_doc};
@@ -38,6 +38,16 @@ pub struct IslandAssets {
     pub boot_js_gzip_bytes: usize,
 }
 
+#[derive(Debug, Clone)]
+pub struct FlagshipAssets {
+    pub wasm_rel: String,
+    pub boot_rel: String,
+    pub wasm_sri: String,
+    pub boot_sri: String,
+    pub wasm_gzip_bytes: usize,
+    pub boot_js_gzip_bytes: usize,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn emit_site(
     data: &SiteData,
@@ -47,6 +57,7 @@ pub fn emit_site(
     git_sha: &str,
     arcade: Option<&ArcadeAssets>,
     island: Option<&IslandAssets>,
+    flagship: Option<&FlagshipAssets>,
     out_dir: &Path,
 ) -> Result<usize, SiteError> {
     let route_map = build_route_map(data);
@@ -61,6 +72,9 @@ pub fn emit_site(
             }
             if island.is_some() {
                 headers.push_str(CLOUDFLARE_HEADERS_ISLAND_SECTION);
+            }
+            if flagship.is_some() {
+                headers.push_str(CLOUDFLARE_HEADERS_FLAGSHIP_SECTION);
             }
             static_files.insert("_headers".to_owned(), headers);
             static_files.insert("_redirects".to_owned(), CLOUDFLARE_REDIRECTS.to_owned());
@@ -532,6 +546,47 @@ pub fn emit_site(
         }
         pages.insert(route, html);
     }
+    for &(slug, gid, grid, title, desc) in &[
+        (
+            "skyrail",
+            1u32,
+            8u32,
+            "GLASS SKYRAIL",
+            "Tier-2 3-lane WebGL2 PBR endless runner for Prangri.",
+        ),
+        (
+            "prism",
+            2u32,
+            9u32,
+            "OPTICAL PRISM",
+            "Tier-2 refractive 9x9 WebGL2 PBR match-3 for Prangri.",
+        ),
+    ] {
+        let route = format!("/play/{slug}/");
+        let fs_active = flagship.is_some() && target == SiteTarget::Website;
+        let body = render_flagship_body(slug, fs_active, resolver);
+        let mut html = page_shell(&ctx, &route, title, desc, false, &body);
+        if let Some(assets) = flagship
+            && target == SiteTarget::Website
+        {
+            let fcss = format!(
+                "<link rel=\"stylesheet\" href=\"{}\">\n</head>",
+                html_escape(&resolver.asset("flagship.css"))
+            );
+            let script = format!(
+                "<script type=\"module\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-game-id=\"{gid}\" data-grid=\"{grid}\" data-wasm=\"{}\" data-wasm-sri=\"{}\"></script>\n",
+                html_escape(&resolver.asset(&assets.boot_rel)),
+                html_escape(&assets.boot_sri),
+                html_escape(&resolver.asset(&assets.wasm_rel)),
+                html_escape(&assets.wasm_sri),
+            );
+            html = html
+                .replacen("</head>", &fcss, 1)
+                .replace("0 B JS &middot; 0 B WASM", "WebGL2 PBR Flagship")
+                .replace("</body>", &format!("{script}</body>"));
+        }
+        pages.insert(route, html);
+    }
 
     // 404
     let not_found = format!(
@@ -672,8 +727,12 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         )
     };
     let mut cards = format!(
-        "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">{studio_desc}</p></div><span class=\"card-foot\">{studio_foot}</span></a>\n",
+        "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">{studio_desc}</p></div><span class=\"card-foot\">{studio_foot}</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with 12-bone rig, Verlet scarf, hoverboard, and magnet.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with containment seals, taint blockers, and combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
+        html_escape(&resolver.href("/play/skyrail/")),
+        html_escape(&resolver.href("/play/prism/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -688,6 +747,96 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <p class=\"lead\">Six interactive WebGL2 games backed by real <code>pn-platform</code>, <code>pn-layout</code>, <code>pn-render</code>, and <code>pn-sbc</code> invariants. Features the M20 3D runway, lane portals, focus ring, clutch parry, shader dither, and instant <code>R</code> restart with pure-HTML/CSS fallback drills everywhere.</p>\n\
 <div class=\"grid grid-2\">\n{cards}</div>\n{}<!--/email_off-->\n",
         html_escape(&resolver.href("/")),
+        trinity_arcades_section(),
+    )
+}
+
+fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> String {
+    let (title, lead, genre_tag, start_lbl, controls_note, ma_l, mb_l, alt_slug, alt_lbl) = if slug
+        == "prism"
+    {
+        (
+            "OPTICAL PRISM",
+            "Refractive 9x9 crystal Match-3 with containment seals, taint blockers, and special combo chains.",
+            "Match-3 (9x9)",
+            "Ignite Prism",
+            "Drag or tap two adjacent prisms. Clear seals and reach the optical score target.",
+            "Moves",
+            "Seals",
+            "skyrail",
+            "Switch to GLASS SKYRAIL",
+        )
+    } else {
+        (
+            "GLASS SKYRAIL",
+            "3-lane WebGL2 PBR Endless Runner with 12-bone rig, Verlet scarf, hoverboard, and magnet.",
+            "Endless Runner",
+            "Ignite Skyrail",
+            "Arrows/WASD or swipe lanes. Space jumps, Down rolls, B activates Hoverboard.",
+            "Dist",
+            "Orbs",
+            "prism",
+            "Switch to OPTICAL PRISM",
+        )
+    };
+    let pills = if enabled {
+        "<span class=\"status-pill status-pill--accent\">WebGL2 PBR WASM</span> <span class=\"status-pill status-pill--info\">SHA-256 SRI</span>"
+    } else {
+        "<span class=\"status-pill status-pill--accent\">0 B JS Preview</span> <span class=\"status-pill status-pill--info\">Build with --flagship-dir</span>"
+    };
+    let body = if enabled {
+        format!(
+            "<div id=\"fs-root\" class=\"fs-root\">\n\
+<section class=\"fs-stage\" aria-label=\"{title} Flagship Stage\">\n\
+<div class=\"fs-canvas-wrap\"><canvas id=\"fs-canvas\" class=\"fs-canvas\" width=\"960\" height=\"540\"></canvas>\n\
+<div class=\"fs-result fs-result--win\" role=\"status\">STAGE CLEARED &mdash; Next Stage or Copy Share Card</div>\n\
+<div class=\"fs-result fs-result--over\" role=\"status\">RUN ENDED &mdash; Press R or Restart</div></div>\n\
+<div class=\"fs-hud\" aria-live=\"polite\"><div class=\"fs-metrics\">\
+<span>Score <strong id=\"fs-score\">0</strong></span>\
+<span><span id=\"fs-ma-l\">{ma_l}</span> <strong id=\"fs-ma\">0</strong></span>\
+<span><span id=\"fs-mb-l\">{mb_l}</span> <strong id=\"fs-mb\">0</strong></span>\
+</div><span class=\"status-pill status-pill--warn\">Daily Seed (UTC)</span></div>\n\
+<p id=\"fs-status\" class=\"fs-status\" aria-live=\"polite\">{controls_note}</p>\n\
+<div class=\"fs-controls\">\
+<button type=\"button\" id=\"fs-start\" class=\"btn btn-primary\">{start_lbl}</button>\
+<button type=\"button\" id=\"fs-mute\" class=\"btn\" aria-pressed=\"false\">Mute (M)</button>\
+<button type=\"button\" id=\"fs-cvd\" class=\"btn\" aria-pressed=\"false\">CVD-Safe</button>\
+<button type=\"button\" id=\"fs-restart\" class=\"btn\">Restart (R)</button>\
+<button type=\"button\" id=\"fs-next\" class=\"btn\">Next Stage</button>\
+<button type=\"button\" id=\"fs-share\" class=\"btn\">Copy Share Card</button>\
+</div></section>\n\
+<details class=\"fs-drawer\"><summary>Under the Hood &mdash; Live WebGL2 PBR Telemetry</summary>\n\
+<dl class=\"fs-telemetry\">\
+<div><dt>Instanced Draws</dt><dd id=\"fs-tel-draws\">&mdash;</dd></div>\
+<div><dt>Startup Bake</dt><dd id=\"fs-tel-bake\">&mdash;</dd></div>\
+<div><dt>Frame p90</dt><dd id=\"fs-tel-p90\">&mdash;</dd></div>\
+<div><dt>Active DPR</dt><dd id=\"fs-tel-dpr\">&mdash;</dd></div>\
+<div><dt>Shadow Map</dt><dd id=\"fs-tel-sh\">&mdash;</dd></div>\
+<div><dt>HDR Format</dt><dd id=\"fs-tel-fmt\">&mdash;</dd></div>\
+</dl>\n\
+<p class=\"muted\">Pure-Rust zero-dependency <code>pn-flagship</code> engine (<code>Apache-2.0</code>). Source: <a href=\"https://github.com/SharbhDev/prangri\" rel=\"noopener noreferrer\">SharbhDev/prangri</a>.</p>\n\
+</details></div>\n"
+        )
+    } else {
+        format!(
+            "<section class=\"card\"><p>{controls_note}</p><p class=\"muted\">Static zero-JS preview mode. Pass <code>--flagship-dir target/flagship</code> to <code>pn-site build</code> to enable the airlocked WebGL2 PBR runtime.</p></section>\n"
+        )
+    };
+    format!(
+        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Play</a> / {title}</p>\n\
+<div class=\"eyebrow\">{} TIER-2 FLAGSHIP &middot; {genre_tag}</div>\n\
+<h1>{title}</h1>\n\
+<p class=\"lead\">{lead}</p>\n\
+<div class=\"game-meta\">{pills}</div>\n\
+{body}\
+<p class=\"btn-row\"><a class=\"btn\" href=\"{}\">Play Hub</a> <a class=\"btn\" href=\"{}\">{alt_lbl} {}</a></p>\n{}\
+<!--/email_off-->\n",
+        html_escape(&resolver.href("/")),
+        html_escape(&resolver.href("/play/")),
+        icon("zap"),
+        html_escape(&resolver.href("/play/")),
+        html_escape(&resolver.href(&format!("/play/{alt_slug}/"))),
+        icon("arrow-right"),
         trinity_arcades_section(),
     )
 }

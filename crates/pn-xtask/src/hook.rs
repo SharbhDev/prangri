@@ -120,6 +120,8 @@ pub const STANDALONE_FMT_MANIFESTS: &[&str] = &[
     "crates/pn-site/Cargo.toml",
     "crates/pn-arcade/Cargo.toml",
     "crates/pn-arcade-sys/Cargo.toml",
+    "crates/pn-flagship/Cargo.toml",
+    "crates/pn-flagship-sys/Cargo.toml",
     "crates/pn-island/Cargo.toml",
     "crates/pn-island-sys/Cargo.toml",
     "probes/web/Cargo.toml",

@@ -1,0 +1,99 @@
+//! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
+
+use crate::core::sim::WorldPack;
+
+/// Clean-room Prangri biome definitions for `skyrail` and `prism`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PrangriWorld;
+
+impl WorldPack for PrangriWorld {
+    fn runner_title(self) -> &'static str {
+        "GLASS SKYRAIL"
+    }
+
+    fn match3_title(self) -> &'static str {
+        "OPTICAL PRISM"
+    }
+
+    fn runner_bg_fog(self) -> [f32; 3] {
+        [0.08, 0.11, 0.19]
+    }
+
+    fn runner_light(self) -> [f32; 3] {
+        [1.0, 0.96, 0.94]
+    }
+
+    fn runner_rail_color(self) -> [f32; 3] {
+        [0.64, 0.88, 0.98]
+    }
+
+    fn runner_train_color(self) -> [f32; 3] {
+        [0.78, 0.84, 0.94]
+    }
+
+    fn runner_courier_armor(self) -> [f32; 3] {
+        [0.92, 0.95, 1.00]
+    }
+
+    fn runner_courier_visor(self) -> [f32; 3] {
+        [0.14, 0.78, 1.00]
+    }
+
+    fn runner_scarf_color(self) -> [f32; 3] {
+        [0.96, 0.34, 0.72]
+    }
+
+    fn runner_puddle_strength(self) -> f32 {
+        0.90
+    }
+
+    fn match3_grid_size(self) -> usize {
+        9
+    }
+
+    fn match3_gem_palette(self, cvd_safe: bool) -> [[f32; 3]; 6] {
+        if cvd_safe {
+            [
+                [0.98, 0.94, 0.96],
+                [0.00, 0.45, 0.70],
+                [0.95, 0.62, 0.00],
+                [0.00, 0.64, 0.44],
+                [0.86, 0.54, 0.80],
+                [0.18, 0.22, 0.30],
+            ]
+        } else {
+            [
+                [0.98, 0.30, 0.58], // Magenta acrylic
+                [0.14, 0.76, 0.98], // Cyan prism
+                [0.98, 0.88, 0.24], // Solar quartz
+                [0.18, 0.90, 0.64], // Mint lens
+                [0.64, 0.44, 0.98], // Indigo glass
+                [0.96, 0.97, 1.00], // Frost crown
+            ]
+        }
+    }
+
+    fn match3_board_color(self) -> [f32; 3] {
+        [0.08, 0.11, 0.17]
+    }
+
+    fn match3_seal_color(self) -> [f32; 3] {
+        [0.32, 0.88, 0.98]
+    }
+
+    fn match3_taint_color(self) -> [f32; 3] {
+        [0.88, 0.24, 0.52]
+    }
+
+    fn runner_caption_start(self) -> &'static str {
+        "Swipe or use Arrows/WASD. Space jumps decks, Down rolls, B deploys Board."
+    }
+
+    fn match3_caption_start(self) -> &'static str {
+        "Drag or tap adjacent prisms (9x9 grid). Clear seals and split chromatic beams."
+    }
+
+    fn runner_easter_egg_label(self) -> &'static str {
+        "PN-09"
+    }
+}

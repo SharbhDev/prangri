@@ -178,6 +178,10 @@ pub const CLOUDFLARE_HEADERS: &str = "\
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
+/assets/flagship/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
 /build-manifest.json
   Cache-Control: no-cache, must-revalidate
 ";
@@ -210,6 +214,16 @@ pub const CLOUDFLARE_HEADERS_ARCADE_SECTION: &str = "\
 
 pub const CLOUDFLARE_HEADERS_ISLAND_SECTION: &str = "\
 \n/play/studio/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
+";
+
+pub const CLOUDFLARE_HEADERS_FLAGSHIP_SECTION: &str = "\
+\n/play/skyrail/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
+
+/play/prism/*
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
 ";

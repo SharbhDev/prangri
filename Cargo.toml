@@ -17,6 +17,8 @@ exclude = [
     "crates/pn-site",
     "crates/pn-arcade",
     "crates/pn-arcade-sys",
+    "crates/pn-flagship",
+    "crates/pn-flagship-sys",
     "crates/pn-island",
     "crates/pn-island-sys",
     "crates/pn-xtask",

@@ -10,13 +10,16 @@ use crate::core::error::SiteError;
 pub use crate::core::pages_deploy::{DeployOptions, DeployReport, deploy_pages};
 use crate::core::url::{UrlResolver, compute_asset_versions};
 use crate::core::verify::{
+    FLAGSHIP_BOOT_JS_GZIP_HARD_CAP, FLAGSHIP_CSS_GZIP_HARD_CAP, FLAGSHIP_WASM_GZIP_HARD_CAP,
     deterministic_gzip_len, verify_brand_token_parity, verify_doc_headers, verify_plan_dag,
-    verify_site_full,
+    verify_site_all,
 };
 use crate::prangri::cli::{BuildOptions, CheckOptions};
 use crate::prangri::ingest::ingest_repo;
 use crate::prangri::proofs::generate_proofs;
-use crate::prangri::routes::{ArcadeAssets, IslandAssets, emit_site};
+use crate::prangri::routes::{ArcadeAssets, FlagshipAssets, IslandAssets, emit_site};
+
+const FLAGSHIP_CSS: &str = include_str!("../assets/flagship.css");
 use crate::prangri::theme::{prune_unreferenced_brand_assets, write_theme_and_assets};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -283,12 +286,55 @@ fn stage_island_assets(island_dir: &Path, out_dir: &Path) -> Result<IslandAssets
     })
 }
 
+fn stage_flagship_assets(flagship_dir: &Path, out_dir: &Path) -> Result<FlagshipAssets, SiteError> {
+    let wasm_src = flagship_dir.join("pn_flagship.wasm");
+    let boot_src = flagship_dir.join("boot.js");
+    let wasm_bytes = read_regular_asset_capped(&wasm_src, "flagship WASM")?;
+    let boot_bytes = read_regular_asset_capped(&boot_src, "flagship boot.js")?;
+    let wasm_gz = deterministic_gzip_len(&wasm_bytes)?;
+    if wasm_gz > FLAGSHIP_WASM_GZIP_HARD_CAP {
+        return Err(SiteError::BudgetExceeded(format!(
+            "pn_flagship.wasm gzip {wasm_gz} B exceeds {FLAGSHIP_WASM_GZIP_HARD_CAP} B cap."
+        )));
+    }
+    let boot_gz = deterministic_gzip_len(&boot_bytes)?;
+    if boot_gz > FLAGSHIP_BOOT_JS_GZIP_HARD_CAP {
+        return Err(SiteError::BudgetExceeded(format!(
+            "flagship boot.js gzip {boot_gz} B exceeds {FLAGSHIP_BOOT_JS_GZIP_HARD_CAP} B cap."
+        )));
+    }
+    let css_gz = deterministic_gzip_len(FLAGSHIP_CSS.as_bytes())?;
+    if css_gz > FLAGSHIP_CSS_GZIP_HARD_CAP {
+        return Err(SiteError::BudgetExceeded(format!(
+            "flagship.css gzip {css_gz} B exceeds {FLAGSHIP_CSS_GZIP_HARD_CAP} B cap."
+        )));
+    }
+    let wasm_name = format!("{}-pn_flagship.wasm", sha256_hex12(&wasm_bytes));
+    let boot_name = format!("{}-pn_flagship.js", sha256_hex12(&boot_bytes));
+    let dst_dir = out_dir.join("assets/flagship");
+    ensure_safe_dir_nofollow(&dst_dir)?;
+    write_atomic_nofollow(&dst_dir.join(&wasm_name), &wasm_bytes)?;
+    write_atomic_nofollow(&dst_dir.join(&boot_name), &boot_bytes)?;
+    write_atomic_nofollow(
+        &out_dir.join("assets/flagship.css"),
+        FLAGSHIP_CSS.as_bytes(),
+    )?;
+    Ok(FlagshipAssets {
+        wasm_rel: format!("flagship/{wasm_name}"),
+        boot_rel: format!("flagship/{boot_name}"),
+        wasm_sri: sha256_sri(&wasm_bytes),
+        boot_sri: sha256_sri(&boot_bytes),
+        wasm_gzip_bytes: wasm_gz,
+        boot_js_gzip_bytes: boot_gz,
+    })
+}
+
 pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     if opts.target == SiteTarget::GhPages
-        && (opts.arcade_dir.is_some() || opts.island_dir.is_some())
+        && (opts.arcade_dir.is_some() || opts.island_dir.is_some() || opts.flagship_dir.is_some())
     {
         return Err(SiteError::CliUsage(
-            "gh-pages target is strictly 0 B JS / 0 B WASM and cannot use --arcade-dir or --island-dir."
+            "gh-pages target is strictly 0 B JS / 0 B WASM and cannot use --arcade-dir, --island-dir, or --flagship-dir."
                 .to_owned(),
         ));
     }
@@ -337,8 +383,12 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         (SiteTarget::Website, Some(dir)) => Some(stage_island_assets(dir, &opts.out)?),
         _ => None,
     };
+    let flagship = match (opts.target, opts.flagship_dir.as_deref()) {
+        (SiteTarget::Website, Some(dir)) => Some(stage_flagship_assets(dir, &opts.out)?),
+        _ => None,
+    };
 
-    // Compute asset version hashes AFTER proofs, CSS, arcade, and island assets are emitted.
+    // Compute asset version hashes AFTER proofs, CSS, arcade, island, and flagship assets are emitted.
     let asset_versions = compute_asset_versions(&opts.out.join("assets"))?;
     let resolver =
         UrlResolver::new(&opts.origin, &opts.base_path).with_asset_versions(asset_versions);
@@ -352,16 +402,18 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         &git_sha,
         arcade.as_ref(),
         island.as_ref(),
+        flagship.as_ref(),
         &opts.out,
     )?;
     prune_unreferenced_brand_assets(&opts.out)?;
 
-    let stats = verify_site_full(
+    let stats = verify_site_all(
         &opts.repo,
         &opts.out,
         &resolver.base_path,
         arcade.is_some(),
         island.is_some(),
+        flagship.is_some(),
         opts.target,
     )?;
 
@@ -407,6 +459,16 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         extras.insert(
             "island_boot_js_gzip_bytes".to_owned(),
             ManifestVal::Int(i.boot_js_gzip_bytes as u64),
+        );
+    }
+    if let Some(f) = &flagship {
+        extras.insert(
+            "flagship_wasm_gzip_bytes".to_owned(),
+            ManifestVal::Int(f.wasm_gzip_bytes as u64),
+        );
+        extras.insert(
+            "flagship_boot_js_gzip_bytes".to_owned(),
+            ManifestVal::Int(f.boot_js_gzip_bytes as u64),
         );
     }
     extras.insert(
@@ -474,6 +536,7 @@ pub fn check_site(opts: &CheckOptions) -> Result<BuildManifest, SiteError> {
         base_path: opts.base_path.clone(),
         arcade_dir: opts.arcade_dir.clone(),
         island_dir: opts.island_dir.clone(),
+        flagship_dir: opts.flagship_dir.clone(),
         fonts_dir: opts.fonts_dir.clone(),
         target: opts.target,
     };

@@ -54,6 +54,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     };
@@ -292,6 +293,7 @@ fn build_is_bit_for_bit_deterministic() -> Result<(), Box<dyn Error>> {
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -302,6 +304,7 @@ fn build_is_bit_for_bit_deterministic() -> Result<(), Box<dyn Error>> {
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -334,6 +337,7 @@ fn origin_override_removes_default_hostname() -> Result<(), Box<dyn Error>> {
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -387,6 +391,7 @@ fn arcade_airlock_pins_sri_and_blocks_tampering() -> Result<(), Box<dyn Error>> 
         base_path: "/".to_owned(),
         arcade_dir: Some(stage.clone()),
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -476,6 +481,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
         base_path: "/prangri".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
@@ -523,6 +529,7 @@ fn pages_deploy_dry_run_builds_valid_manifest_without_edge_configs() -> Result<(
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -576,6 +583,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -627,6 +635,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
         base_path: "/prangri".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
@@ -656,6 +665,7 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -704,6 +714,7 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -755,6 +766,7 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -794,6 +806,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -826,6 +839,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: Some(stage.clone()),
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -876,6 +890,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: Some(big_stage.clone()),
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     });
@@ -909,6 +924,7 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
         base_path: "/prangri/".to_owned(),
         arcade_dir: None,
         island_dir: None,
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
@@ -974,6 +990,7 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
         base_path: "/".to_owned(),
         arcade_dir: None,
         island_dir: Some(stage.clone()),
+        flagship_dir: None,
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
@@ -1067,6 +1084,7 @@ fn webfonts_woff1_csp_and_mono_promotion_verify_cleanly() -> Result<(), String> 
             base_path: base_path.to_owned(),
             arcade_dir: None,
             island_dir: None,
+            flagship_dir: None,
             fonts_dir: Some(fonts_dir.clone()),
             target,
         })
@@ -1093,5 +1111,89 @@ fn webfonts_woff1_csp_and_mono_promotion_verify_cleanly() -> Result<(), String> 
         let _ = fs::remove_dir_all(&out);
     }
     let _ = fs::remove_dir_all(&fonts_dir);
+    Ok(())
+}
+
+#[test]
+fn flagship_airlock_pins_sri_and_blocks_tampering() -> Result<(), String> {
+    let repo = repo_root();
+    let stage = temp_out("flagship-stage");
+    fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
+    let wasm = b"\x00asm\x01\x00\x00\x00pn-flagship-test";
+    let boot = b"export const boot = 1;\n";
+    fs::write(stage.join("pn_flagship.wasm"), wasm).map_err(|e| e.to_string())?;
+    fs::write(stage.join("boot.js"), boot).map_err(|e| e.to_string())?;
+
+    let gh_err = build_site(&BuildOptions {
+        repo: repo.clone(),
+        out: temp_out("flagship-gh-reject"),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/prangri".to_owned(),
+        arcade_dir: None,
+        island_dir: None,
+        flagship_dir: Some(stage.clone()),
+        fonts_dir: None,
+        target: SiteTarget::GhPages,
+    });
+    assert!(gh_err.is_err(), "gh-pages must reject --flagship-dir");
+
+    let out = temp_out("flagship-web");
+    let m = build_site(&BuildOptions {
+        repo: repo.clone(),
+        out: out.clone(),
+        origin: "https://prangri.dev".to_owned(),
+        base_path: "/".to_owned(),
+        arcade_dir: None,
+        island_dir: None,
+        flagship_dir: Some(stage.clone()),
+        fonts_dir: None,
+        target: SiteTarget::Website,
+    })
+    .map_err(|e| e.to_string())?;
+    assert_eq!(m.js_file_count, 1);
+    assert_eq!(m.wasm_file_count, 1);
+    assert!(out.join("assets/flagship.css").is_file());
+
+    let hub = fs::read_to_string(out.join("play/index.html")).map_err(|e| e.to_string())?;
+    assert!(!hub.to_ascii_lowercase().contains("<script"));
+    assert!(hub.contains("/play/skyrail/"));
+    assert!(hub.contains("/play/prism/"));
+
+    let skyrail =
+        fs::read_to_string(out.join("play/skyrail/index.html")).map_err(|e| e.to_string())?;
+    let prism = fs::read_to_string(out.join("play/prism/index.html")).map_err(|e| e.to_string())?;
+    let wasm_sri = pn_site::core::edge::sha256_sri(wasm);
+    let boot_sri = pn_site::core::edge::sha256_sri(boot);
+    assert!(skyrail.contains("data-game-id=\"1\""));
+    assert!(skyrail.contains("data-grid=\"8\""));
+    assert!(skyrail.contains(&wasm_sri));
+    assert!(skyrail.contains(&boot_sri));
+    assert!(prism.contains("data-game-id=\"2\""));
+    assert!(prism.contains("data-grid=\"9\""));
+    assert!(prism.contains(&wasm_sri));
+    assert!(prism.contains(&boot_sri));
+
+    let wasm_name = format!(
+        "{}-pn_flagship.wasm",
+        pn_site::core::edge::sha256_hex12(wasm)
+    );
+    let mut bad = wasm.to_vec();
+    bad[0] ^= 0xff;
+    fs::write(out.join("assets/flagship").join(wasm_name), bad).map_err(|e| e.to_string())?;
+    assert!(
+        pn_site::core::verify::verify_site_all(
+            &repo,
+            &out,
+            "/",
+            false,
+            false,
+            true,
+            SiteTarget::Website
+        )
+        .is_err()
+    );
+
+    let _ = fs::remove_dir_all(&stage);
+    let _ = fs::remove_dir_all(&out);
     Ok(())
 }
