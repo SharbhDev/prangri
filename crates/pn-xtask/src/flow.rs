@@ -2,25 +2,29 @@
 
 use std::env;
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 pub const MIN_SRX_FLOW_VERSION: (u64, u64, u64) = (0, 0, 1);
 
 const INSTALL_HINT: &str = "Install canonical srx-flow: cargo install --path crates/srx-flow --locked --force --root ~/.local";
-
-fn is_regular_non_symlink_file(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
-}
+const MAX_VERSION_STDOUT_BYTES: u64 = 8 * 1024;
+const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn is_executable_file(path: &Path) -> bool {
-    if !is_regular_non_symlink_file(path) {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
         return false;
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::metadata(path).is_ok_and(|m| (m.permissions().mode() & 0o111) != 0)
+        let mode = meta.permissions().mode();
+        (mode & 0o111) != 0 && (mode & 0o002) == 0
     }
     #[cfg(not(unix))]
     {
@@ -84,18 +88,62 @@ pub fn parse_srx_flow_semver(output: &str) -> Option<(u64, u64, u64)> {
 }
 
 fn check_version(bin: &Path) -> Result<(), String> {
-    let out = Command::new(bin)
+    let mut child = Command::new(bin)
         .arg("--version")
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .map_err(|e| format!("Failed executing '{} --version': {e}", bin.display()))?;
-    if !out.status.success() {
+    let stdout_pipe = child.stdout.take();
+    let reader = std::thread::spawn(move || -> Result<Vec<u8>, std::io::Error> {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stdout_pipe {
+            pipe.by_ref()
+                .take(MAX_VERSION_STDOUT_BYTES)
+                .read_to_end(&mut buf)?;
+            let mut drain = [0u8; 512];
+            while pipe.read(&mut drain)? > 0 {}
+        }
+        Ok(buf)
+    });
+    let deadline = Instant::now() + VERSION_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!(
+                        "'{} --version' timed out after {}s. {INSTALL_HINT}",
+                        bin.display(),
+                        VERSION_TIMEOUT.as_secs()
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "Failed waiting for '{} --version': {e}",
+                    bin.display()
+                ));
+            }
+        }
+    };
+    let raw_stdout = reader
+        .join()
+        .map_err(|_| format!("Failed reading '{} --version' stdout", bin.display()))?
+        .map_err(|e| format!("Failed reading '{} --version' stdout: {e}", bin.display()))?;
+    if !status.success() {
         return Err(format!(
-            "'{} --version' failed ({}). {INSTALL_HINT}",
-            bin.display(),
-            out.status
+            "'{} --version' failed ({status}). {INSTALL_HINT}",
+            bin.display()
         ));
     }
-    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stdout = String::from_utf8_lossy(&raw_stdout);
     let Some(ver) = parse_srx_flow_semver(&stdout) else {
         return Err(format!(
             "Could not parse srx-flow version from '{}'. {INSTALL_HINT}",
@@ -130,7 +178,9 @@ pub fn should_append_repo(args: &[String]) -> bool {
     if first == "report" && args.get(1).map(String::as_str) == Some("schema") {
         return false;
     }
-    !args.iter().any(|a| a == "--repo")
+    !args
+        .iter()
+        .any(|a| a == "--repo" || a.starts_with("--repo="))
 }
 
 /// Execute canonical `srx-flow` with safe `--repo <repo_root>` forwarding.
@@ -187,11 +237,17 @@ mod tests {
         assert!(!should_append_repo(&s(&[
             "issue", "fetch", "--repo", "/tmp/x"
         ])));
+        assert!(!should_append_repo(&s(&[
+            "issue",
+            "fetch",
+            "--repo=/tmp/x"
+        ])));
     }
 
     #[cfg(unix)]
     #[test]
-    fn rejects_symlink_override_for_srx_flow_bin() -> Result<(), Box<dyn std::error::Error>> {
+    fn rejects_symlink_and_world_writable_override_for_srx_flow_bin()
+    -> Result<(), Box<dyn std::error::Error>> {
         use std::os::unix::fs::{PermissionsExt, symlink};
         let dir = std::env::temp_dir().join(format!(
             "pn-flow-sym-{}-{}",
@@ -204,9 +260,13 @@ mod tests {
         fs::set_permissions(&real, fs::Permissions::from_mode(0o755))?;
         let link = dir.join("link-srx-flow");
         symlink(&real, &link)?;
+        let writable = dir.join("world-writable-srx-flow");
+        fs::write(&writable, "#!/bin/sh\necho ok\n")?;
+        fs::set_permissions(&writable, fs::Permissions::from_mode(0o777))?;
 
         assert!(resolve_srx_flow_bin_with(Some(real), None).is_ok());
         assert!(resolve_srx_flow_bin_with(Some(link), None).is_err());
+        assert!(resolve_srx_flow_bin_with(Some(writable), None).is_err());
 
         let _ = fs::remove_dir_all(&dir);
         Ok(())
