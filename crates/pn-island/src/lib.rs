@@ -46,14 +46,32 @@ impl StudioEngine {
         risk_idx: u32,
         view_mode: u32,
     ) -> u32 {
-        let theme = ALL_THEMES[(theme_idx as usize) % THEME_COUNT];
-        let cvd = cvd_safe != 0;
-        let rgb565 = format_mode != 0;
+        if (theme_idx as usize) >= THEME_COUNT {
+            self.status = "ERROR (unsupported theme_idx) · 0 Hz idle"
+                .as_bytes()
+                .to_vec();
+            return 0;
+        }
+        let theme = ALL_THEMES[theme_idx as usize];
+        if cvd_safe > 1 || format_mode > 1 || view_mode > 1 {
+            self.status = "ERROR (unsupported render flag) · 0 Hz idle"
+                .as_bytes()
+                .to_vec();
+            return 0;
+        }
+        let cvd = cvd_safe == 1;
+        let rgb565 = format_mode == 1;
         let (risk, risk_label) = match risk_idx {
             0 => (RiskTier::Low, "Low"),
             1 => (RiskTier::Medium, "Medium"),
             2 => (RiskTier::High, "High"),
-            _ => (RiskTier::Blocked, "Blocked"),
+            3 => (RiskTier::Blocked, "Blocked"),
+            _ => {
+                self.status = "ERROR (unsupported risk_idx) · 0 Hz idle"
+                    .as_bytes()
+                    .to_vec();
+                return 0;
+            }
         };
         let fmt_label = if rgb565 { "RGB565" } else { "C8-PLTE" };
 
@@ -271,5 +289,17 @@ mod tests {
         assert!(!js.contains("setInterval"));
         assert!(!js.contains("innerHTML"));
         assert!(!js.contains("eval("));
+    }
+
+    #[test]
+    fn render_frame_fails_closed_on_out_of_range_parameters() {
+        let mut engine = StudioEngine::new(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        assert_eq!(engine.render_frame(THEME_COUNT as u32, 0, 0, 0, 0), 0);
+        assert_eq!(engine.render_frame(0, 2, 0, 0, 0), 0);
+        assert_eq!(engine.render_frame(0, 0, 2, 0, 0), 0);
+        assert_eq!(engine.render_frame(0, 0, 0, 4, 0), 0);
+        assert_eq!(engine.render_frame(0, 0, 0, 0, 2), 0);
+        let status = std::str::from_utf8(&engine.status).unwrap_or("");
+        assert!(status.contains("ERROR"));
     }
 }
