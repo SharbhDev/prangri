@@ -9,10 +9,11 @@
 
 use pn_diff::decode_ppm;
 use pn_ffi::os_leaf::{
-    MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_BUFFER_BYTES, OsImeLeaf, OsLeafError, WaylandTextInputV3,
-    WaylandTi3ClientSession, WaylandTi3WireRequest, WaylandWireFrameBuffer, WindowsTsfComposition,
-    decode_wayland_ti3_frame, encode_wayland_ti3_request, nstext_first_rect,
-    resolve_wayland_socket_path, utf16_to_utf8_offset,
+    MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_BUFFER_BYTES, MacOsTextInputClient, NsRange, OsImeLeaf,
+    OsLeafBridge, OsLeafError, WaylandTextInputV3, WaylandTi3ClientSession, WaylandTi3WireRequest,
+    WaylandWireFrameBuffer, WindowsTsfComposition, decode_wayland_ti3_frame,
+    encode_wayland_ti3_request, nstext_first_rect, resolve_wayland_socket_path,
+    utf16_to_utf8_offset,
 };
 use pn_layout::{
     ByteOffset, Utf16UnitOffset, byte_to_utf16_offset, classify_line, utf16_to_byte_offset,
@@ -220,6 +221,28 @@ fn fuzz_smoke_wayland_ti3_and_windows_tsf() {
                 assert_eq!(session.buffer_rev(), 0);
             }
         }
+
+        let mut mac = MacOsTextInputClient::new(false);
+        let range = NsRange {
+            location: caret,
+            length: rng.next_usize(4),
+        };
+        let _ = mac.set_marked_text(text.clone(), range);
+        assert!(!mac.has_marked_text());
+        assert!(!mac.insert_text(text.clone()));
+        assert_eq!(mac.buffer_rev(), 0);
+        let _ = mac.attributed_substring_for_proposed_range(range);
+        let _ = mac.first_rect_for_character_range(range, 8, 16);
+
+        let mut mac_bridge = OsLeafBridge::new(
+            MacOsTextInputClient::new(true),
+            1,
+            "editor",
+            if i % 2 == 0 { 1.0 } else { f32::NAN },
+        );
+        let _ = mac_bridge.leaf_mut().set_marked_text(text, range);
+        let _ = mac_bridge.emit_a11y_snapshot(i as u64, i % 3 == 0);
+        assert!(!mac_bridge.should_smooth_fonts());
     }
 }
 

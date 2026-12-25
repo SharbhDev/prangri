@@ -9,10 +9,11 @@ use pn_ffi::os_leaf::WaylandTi3UnixTransport;
 use pn_ffi::os_leaf::{
     Dpi1xGridHint, EditableA11yThrottle, MAX_OUTBOUND_QUEUE_FRAMES, MAX_UNIX_SUN_PATH_BYTES,
     MAX_WIRE_BUFFER_BYTES, MAX_WIRE_FRAME_BYTES, MAX_WIRE_STRING_BYTES, MIN_1X_STEM_PEAK,
-    MIN_STREAM_INTERVAL_MS, OsCaretRect, OsImeLeaf, OsLeafError, WaylandTextInputV3,
-    WaylandTi3ClientSession, WaylandTi3WireEvent, WaylandTi3WireRequest, WaylandWireFrameBuffer,
-    WindowsTsfComposition, WindowsTsfEvent, decode_wayland_ti3_frame, encode_wayland_ti3_request,
-    nstext_first_rect, resolve_wayland_socket_path, utf16_to_utf8_offset,
+    MIN_STREAM_INTERVAL_MS, MacOsTextInputClient, MacOsTextInputEvent, NsRange, OsCaretRect,
+    OsImeLeaf, OsLeafBridge, OsLeafError, WaylandTextInputV3, WaylandTi3ClientSession,
+    WaylandTi3WireEvent, WaylandTi3WireRequest, WaylandWireFrameBuffer, WindowsTsfComposition,
+    WindowsTsfEvent, decode_wayland_ti3_frame, encode_wayland_ti3_request, nstext_first_rect,
+    resolve_wayland_socket_path, utf16_to_utf8_offset,
 };
 
 #[test]
@@ -718,5 +719,215 @@ fn wayland_ti3_unix_transport_live_socket_roundtrip() -> Result<(), Box<dyn std:
         transport.poll_once(),
         Err(OsLeafError::Io(std::io::ErrorKind::UnexpectedEof))
     );
+    Ok(())
+}
+
+#[test]
+fn macos_text_input_client_mirrors_adr_0006_spike() -> Result<(), Box<dyn std::error::Error>> {
+    let mut mac = MacOsTextInputClient::new(true);
+    mac.set_marked_text(
+        "にほんご",
+        NsRange {
+            location: 4,
+            length: 0,
+        },
+    )?;
+    assert!(mac.has_marked_text());
+    assert_eq!(
+        mac.marked_range(),
+        Some(NsRange {
+            location: 0,
+            length: 4,
+        })
+    );
+    assert_eq!(mac.buffer_rev(), 0);
+
+    // Split surrogate in marked text fails closed without mutating existing marked text.
+    assert_eq!(
+        mac.set_marked_text(
+            "A🚀",
+            NsRange {
+                location: 2,
+                length: 0,
+            },
+        ),
+        Err(OsLeafError::SplitSurrogate(2))
+    );
+    assert_eq!(mac.preedit(), "にほんご");
+
+    // Vim Normal mode rejects marked and inserted text.
+    mac.set_ime_enabled(false);
+    assert!(!mac.has_marked_text());
+    mac.set_marked_text(
+        "あ",
+        NsRange {
+            location: 1,
+            length: 0,
+        },
+    )?;
+    assert!(!mac.has_marked_text());
+    assert!(!mac.insert_text("blocked"));
+    assert_eq!(mac.buffer_rev(), 0);
+
+    // Re-enable and commit CJK + emoji.
+    mac.set_ime_enabled(true);
+    assert!(mac.insert_text("日本語"));
+    assert_eq!(mac.buffer_rev(), 1);
+    assert_eq!(mac.committed().len(), 9);
+    assert!(mac.insert_text("🚀"));
+    assert_eq!(mac.buffer_rev(), 2);
+    assert_eq!(mac.selected_range().location, 5);
+
+    // Surrogate-guarded geometry and attributed substring lookup.
+    assert_eq!(
+        mac.first_rect_for_character_range(
+            NsRange {
+                location: 4,
+                length: 1,
+            },
+            8,
+            16,
+        ),
+        OsCaretRect::empty()
+    );
+    let good = mac.first_rect_for_character_range(
+        NsRange {
+            location: 0,
+            length: 1,
+        },
+        8,
+        16,
+    );
+    assert!(good.w > 0 && good.h > 0);
+    assert_eq!(
+        mac.attributed_substring_for_proposed_range(NsRange {
+            location: 0,
+            length: 3,
+        }),
+        Some("日本語")
+    );
+    assert_eq!(
+        mac.attributed_substring_for_proposed_range(NsRange {
+            location: 4,
+            length: 1,
+        }),
+        None
+    );
+
+    // Event dispatch covers all variants.
+    assert!(!mac.apply_event(&MacOsTextInputEvent::SetMarkedText {
+        text: "あ".to_owned(),
+        selected_range: NsRange {
+            location: 1,
+            length: 0,
+        },
+    })?);
+    assert!(!mac.apply_event(&MacOsTextInputEvent::UnmarkText)?);
+    assert!(!mac.has_marked_text());
+    assert!(mac.apply_event(&MacOsTextInputEvent::InsertText {
+        text: "!".to_owned(),
+    })?);
+    assert!(!mac.apply_event(&MacOsTextInputEvent::SetImeEnabled(false))?);
+    assert!(!mac.is_ime_enabled());
+    Ok(())
+}
+
+#[test]
+fn os_leaf_bridge_enforces_three_os_parity_across_macos_wayland_and_windows()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut mac_bridge = OsLeafBridge::new(MacOsTextInputClient::new(true), 11, "editor", 1.0);
+    let mut wl_bridge =
+        OsLeafBridge::new(WaylandTi3ClientSession::new(7, true, 1)?, 11, "editor", 1.0);
+    let mut win_bridge = OsLeafBridge::new(WindowsTsfComposition::new(true), 11, "editor", 1.0);
+
+    // Identical CJK preedit ("にほん").
+    mac_bridge.leaf_mut().set_marked_text(
+        "にほん",
+        NsRange {
+            location: 3,
+            length: 0,
+        },
+    )?;
+    let mut pre_payload = encode_wl_str("にほん".as_bytes(), true);
+    pre_payload.extend_from_slice(&0i32.to_le_bytes());
+    pre_payload.extend_from_slice(&9i32.to_le_bytes());
+    wl_bridge
+        .leaf_mut()
+        .ingest_wire_bytes(&encode_wl_frame(2, &pre_payload))?;
+    wl_bridge
+        .leaf_mut()
+        .ingest_wire_bytes(&encode_wl_frame(5, &2u32.to_le_bytes()))?;
+    let pre_u16: Vec<u16> = "にほん".encode_utf16().collect();
+    assert!(win_bridge.leaf_mut().start_composition());
+    win_bridge
+        .leaf_mut()
+        .update_composition_utf16(&pre_u16, pre_u16.len())?;
+
+    assert_eq!(mac_bridge.leaf().preedit(), "にほん");
+    assert_eq!(wl_bridge.leaf().preedit(), "にほん");
+    assert_eq!(win_bridge.leaf().preedit(), "にほん");
+    assert_eq!(mac_bridge.caret_rect(8, 16), wl_bridge.caret_rect(8, 16));
+    assert_eq!(wl_bridge.caret_rect(8, 16), win_bridge.caret_rect(8, 16));
+
+    // Vim Normal mode disable and re-enable invariant across all three backends.
+    assert_vim_normal_invariant(mac_bridge.leaf_mut());
+    assert_vim_normal_invariant(wl_bridge.leaf_mut());
+    assert_vim_normal_invariant(win_bridge.leaf_mut());
+
+    // Commit identical text ("A🚀日") across all three backends.
+    assert!(mac_bridge.leaf_mut().insert_text("A🚀日"));
+    wl_bridge.leaf_mut().ingest_wire_bytes(&encode_wl_frame(
+        3,
+        &encode_wl_str("A🚀日".as_bytes(), true),
+    ))?;
+    wl_bridge
+        .leaf_mut()
+        .ingest_wire_bytes(&encode_wl_frame(5, &3u32.to_le_bytes()))?;
+    let commit_u16: Vec<u16> = "A🚀日".encode_utf16().collect();
+    assert!(win_bridge.leaf_mut().start_composition());
+    win_bridge
+        .leaf_mut()
+        .update_composition_utf16(&commit_u16, commit_u16.len())?;
+    assert!(win_bridge.leaf_mut().commit_composition());
+
+    assert_eq!(mac_bridge.leaf().committed(), "A🚀日");
+    assert_eq!(wl_bridge.leaf().committed(), "A🚀日");
+    assert_eq!(win_bridge.leaf().committed(), "A🚀日");
+    assert_eq!(mac_bridge.leaf().preedit(), "");
+    assert_eq!(wl_bridge.leaf().preedit(), "");
+    assert_eq!(win_bridge.leaf().preedit(), "");
+    assert_eq!(mac_bridge.leaf().buffer_rev(), 1);
+    assert_eq!(wl_bridge.leaf().buffer_rev(), 1);
+    assert_eq!(win_bridge.leaf().buffer_rev(), 1);
+    assert_eq!(mac_bridge.caret_rect(8, 16), wl_bridge.caret_rect(8, 16));
+    assert_eq!(wl_bridge.caret_rect(8, 16), win_bridge.caret_rect(8, 16));
+
+    // 1x-DPI policy and AccessKit throttle parity across all three bridges.
+    assert!(!mac_bridge.should_smooth_fonts());
+    assert!(!wl_bridge.should_smooth_fonts());
+    assert!(!win_bridge.should_smooth_fonts());
+    assert_eq!(mac_bridge.snap_baseline(12.6), 13);
+    assert_eq!(wl_bridge.snap_baseline(f32::NAN), 0);
+
+    let m0 = mac_bridge.emit_a11y_snapshot(0, true);
+    let w0 = wl_bridge.emit_a11y_snapshot(0, true);
+    let t0 = win_bridge.emit_a11y_snapshot(0, true);
+    assert_eq!(m0, w0);
+    assert_eq!(w0, t0);
+    assert!(m0.is_some());
+
+    let m10 = mac_bridge.emit_a11y_snapshot(10, false);
+    assert_eq!(m10, wl_bridge.emit_a11y_snapshot(10, false));
+    assert_eq!(m10, win_bridge.emit_a11y_snapshot(10, false));
+    assert!(m10.is_some());
+
+    assert_eq!(mac_bridge.emit_a11y_snapshot(20, false), None);
+    assert_eq!(wl_bridge.emit_a11y_snapshot(20, false), None);
+    assert_eq!(win_bridge.emit_a11y_snapshot(20, false), None);
+
+    let m77 = mac_bridge.emit_a11y_snapshot(77, false);
+    assert_eq!(m77, wl_bridge.emit_a11y_snapshot(77, false));
+    assert_eq!(m77, win_bridge.emit_a11y_snapshot(77, false));
+    assert_eq!(m77.as_ref().map(|s| s.commit_seq), Some(3));
     Ok(())
 }
