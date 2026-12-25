@@ -15,10 +15,9 @@ This specification defines Prangri's vector marks, UI icon rules, Safety Capsule
 
 | Asset | File | Usage |
 | :--- | :--- | :--- |
-| Primary geometric mark | `brand/assets/mark.svg` | Pure-vector 3D faceted mark: floating Trishula on top with cosmic sapphire inlay, wide silver crescent moon, sapphire crystal cobra (`Naga`), sapphire crystal wing right, zero base. Used for favicons and print. |
-| Monochrome mark | `brand/assets/mono.svg` | High-contrast documentation, CLI banners, single-color print, and dark/light mask templates (Trishula on top, crescent, cobra, zero base). |
-| Standardized 3D app icon | `brand/assets/icon.jpg` | `512×512` `Register A` sculpture crop from `foundry-hero.jpg` (zero base, full wingtips). Used in `prangri.dev` navbar, `social-preview.png`, and `avatar-mark-512.png`. |
-| Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg`, `foundry-hero.jpg` | `social-preview.png` (`1280×640`) serves as GitHub card and default `prangri.dev` `og:image`/`twitter:image`. `foundry-hero.jpg` holds the floating crystal-serpent 3D render. |
+| Primary geometric mark | `brand/assets/mark.svg` | README header, `prangri.dev` navbar, app icon overlay (`Indranila` sapphire wing blades + upright crescent moon). |
+| Monochrome mark | `brand/assets/mono.svg` | High-contrast documentation, CLI banners, single-color print, and dark/light mask templates. |
+| Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg`, `foundry-hero.jpg` | `social-preview.png` (`1280×640`) serves as GitHub social preview and default `prangri.dev` `og:image` / `twitter:image`. `foundry-hero.jpg` holds the Register-A 3D obsidian-glass foundry render. |
 | Wordmark lockups | `brand/assets/lockup-dark.svg`, `lockup-light.svg` | Horizontal geometric crest plus `PRANGRI` wordmark (`520×128`) for dark and light surfaces. |
 | Print & sticker vector pack | [Print Vector Pack](./print/README.md) (`mark-dark.svg`, `mark-light.svg`, `sticker-diecut.svg`) | Print-flattened Register A masters for personal laptop stickers and free meetup giveaways. |
 

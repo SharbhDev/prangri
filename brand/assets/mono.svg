@@ -1,22 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri monochrome mark: floating Trishula on top, wide upright crescent moon, faceted hooded cobra (Naga), and right wing blades">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri monochrome mark: left lion-aegis crest spine, upright crescent moon, and right wing blades">
   <g fill="currentColor">
-    <!-- Four swept right wing blades -->
-    <polygon points="218,56 146,112 156,122" />
-    <polygon points="224,96 148,130 156,140" />
-    <polygon points="212,136 142,148 150,158" />
-    <polygon points="190,168 134,164 142,174" />
+    <!-- Right two swept wing blades (exact mirror of shulni-mono, 20% clear-space envelope) -->
+    <path d="M130 144 C152 126 172 104 188 78 C178 112 160 138 134 156 Z" />
+    <path d="M132 166 C154 154 170 138 180 120 C170 146 154 168 132 178 Z" />
 
-    <!-- Wide bold upright crescent moon with unobstructed horns -->
-    <path d="M58,72 C58,122 80,152 112,152 C144,152 166,122 166,72 C158,111 138,134 112,134 C86,134 66,111 58,72 Z" />
+    <!-- Left-biased spine (x=108 center) and collar -->
+    <path d="M111.5 104 L111.5 190 L108 206 L104.5 190 L104.5 104 Z" />
+    <rect x="99" y="116" width="18" height="6" rx="3" />
 
-    <!-- Floating 3-prong Trishula on top (zero base) -->
-    <polygon points="112,18 99,66 107,60 107,208 112,230 117,208 117,60 125,66" />
-    <path d="M108,102 C88,102 77,88 76,62 L78,42 L89,64 C88,80 95,90 108,90 Z" />
-    <path d="M116,102 C136,102 147,88 148,62 L146,42 L135,64 C136,80 129,90 116,90 Z" />
-    <rect x="98" y="95" width="28" height="7" rx="3" />
+    <!-- Faceted lion-aegis shield crest with negative-space diamond cutout -->
+    <path
+      fill-rule="evenodd"
+      d="M108 50 L132 64 L127 96 L108 112 L89 96 L84 64 Z M108 66 L117 80 L108 94 L99 80 Z"
+    />
 
-    <!-- Angular diamond-flared hooded cobra and S-coil below crescent -->
-    <path fill-rule="evenodd" d="M112,134 L128,142 L137,156 L126,170 L112,165 L98,170 L87,156 L96,142 Z M112,140 L105,146 L112,152 L119,146 Z" />
-    <path d="M98,169 C88,176 89,186 104,189 C120,192 130,195 126,202 C122,208 108,209 96,205 L92,215 C108,220 130,216 135,203 C140,191 126,184 110,181 C100,179 98,175 104,171 Z" />
+    <!-- Upright crescent moon cradling the lower shaft -->
+    <path
+      d="M80 136
+         C84 154 94 166 108 166
+         C122 166 132 154 136 136
+         C135 158 124 174 108 174
+         C92 174 81 158 80 136 Z"
+    />
   </g>
 </svg>

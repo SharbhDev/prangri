@@ -1466,7 +1466,7 @@ fn page_shell(
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
         html_escape(&resolver.href("/")),
-        html_escape(&resolver.asset("brand/icon.jpg")),
+        html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&data.version),
         icon("sun"),
         icon("sun-moon"),

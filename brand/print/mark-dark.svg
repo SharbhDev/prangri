@@ -1,38 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri 3D faceted crystal emblem on dark substrate">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri geometric emblem on dark substrate">
   <g>
-    <polygon points="218,56 146,112 156,120" fill="#BAE6FD" />
-    <polygon points="218,56 156,120 176,104" fill="#1E3A8A" />
-    <polygon points="224,96 148,130 154,138" fill="#7DD3FC" />
-    <polygon points="224,96 154,138 184,126" fill="#2563EB" />
-    <polygon points="212,136 142,148 148,156" fill="#38BDF8" />
-    <polygon points="212,136 148,156 178,152" fill="#1D4ED8" />
-    <polygon points="190,168 134,164 140,172" fill="#38BDF8" />
-    <polygon points="190,168 140,172 164,176" fill="#1E3A8A" />
+    <path d="M130 142 C156 120 180 96 198 68 C186 108 164 138 136 158 Z" fill="#38BDF8" />
+    <path d="M132 166 C158 152 178 134 190 114 C178 144 158 168 132 180 Z" fill="#1D4ED8" />
   </g>
-  <path d="M60,72 C60,120 82,149 112,149 C142,149 164,120 164,72 C157,110 138,132 112,132 C86,132 67,110 60,72 Z" fill="#64748B" />
-  <path d="M60,72 C63,115 84,141 112,141 C140,141 161,115 164,72 C157,108 138,130 112,130 C86,130 67,108 60,72 Z" fill="#F8FAFC" />
-  <polygon points="108.5,104 112,104 112,208 108.5,208" fill="#E2E8F0" />
-  <polygon points="112,104 115.5,104 115.5,208 112,208" fill="#64748B" />
-  <polygon points="106,208 112,205 112,228" fill="#E2E8F0" />
-  <polygon points="112,205 118,208 112,228" fill="#64748B" />
-  <g stroke="#051925" stroke-width="1.2" stroke-linejoin="round">
-    <polygon points="112,133 98,140 89,154 98,167 112,162" fill="#2563EB" />
-    <polygon points="103,150 112,147 112,162 98,167" fill="#7DD3FC" />
-    <polygon points="112,133 126,140 135,154 126,167 112,162" fill="#38BDF8" />
-    <polygon points="121,150 112,147 112,162 126,167" fill="#BAE6FD" />
-    <polygon points="112,139 108,143 112,148 116,143" fill="#051925" />
-    <polygon points="98,167 112,162 112,173 92,179" fill="#7DD3FC" />
-    <polygon points="112,173 126,167 136,179 122,186" fill="#38BDF8" />
-    <polygon points="122,186 136,179 132,195 114,194" fill="#1D4ED8" />
-    <polygon points="114,194 132,195 118,205 103,200" fill="#1E3A8A" />
-    <polygon points="103,200 118,205 100,212 94,203" fill="#7DD3FC" />
+  <g fill="#F8FAFC">
+    <path d="M111.5 96 L111.5 198 L108 218 L104.5 198 L104.5 96 Z" />
+    <path d="M108 36 L136 52 L130 92 L108 112 L86 92 L80 52 Z" />
+    <rect x="97" y="114" width="22" height="6" rx="3" />
   </g>
-  <polygon points="112,20 100,66 112,58" fill="#FFFFFF" />
-  <polygon points="112,20 124,66 112,58" fill="#64748B" />
-  <path d="M110,102 C90,102 79,88 78,64 L80,44 L90,66 C89,82 96,92 110,92 Z" fill="#F8FAFC" />
-  <path d="M114,102 C134,102 145,88 146,64 L144,44 L134,66 C135,82 128,92 114,92 Z" fill="#94A3B8" />
-  <rect x="99" y="96" width="26" height="5" rx="2.5" fill="#F8FAFC" />
-  <polygon points="112,56 119,69 112,82 105,69" fill="#051925" />
-  <polygon points="112,58 117.5,69 112,80 112,69" fill="#38BDF8" />
-  <polygon points="112,58 106.5,69 112,80 112,69" fill="#BAE6FD" />
+  <path d="M108 46 L127 57 L122.5 87 L108 101 L93.5 87 L89 57 Z" fill="#051925" />
+  <path d="M108 58 L118 73 L108 88 L98 73 Z" fill="#2563EB" />
+  <path d="M76 134 C80 156 92 169 108 169 C124 169 136 156 140 134 C139 160 126 177 108 177 C90 177 77 160 76 134 Z" fill="#F8FAFC" />
 </svg>
