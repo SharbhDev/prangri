@@ -146,6 +146,42 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: editor_paint_stats must not trap on line_height_px == 0 or wrap U32 */
+    srx_editor__CodeEditor128_t ed_zero = ed;
+    ed_zero.line_height_px = 0u;
+    srx_editor__EditorPaintStats_t est_zero = sn_editor__editor_paint_stats(&ed_zero);
+    if (est_zero.visible_lines != 0u) {
+        fprintf(stderr, "editor_paint_stats line_height=0 must return empty\n");
+        return 1;
+    }
+    srx_editor__CodeEditor128_t ed_big = sn_editor__editor_new(4294967290u, 16u);
+    (void)sn_editor__editor_push_line(&ed_big, 8u, 0u);
+    (void)sn_editor__editor_push_line(&ed_big, 8u, 1u);
+    srx_editor__EditorPaintStats_t est_big = sn_editor__editor_paint_stats(&ed_big);
+    if (est_big.visible_lines != 2u) {
+        fprintf(stderr, "editor_paint_stats wrapped on large viewport_h_px\n");
+        return 1;
+    }
+
+    /* Regression: tv_safe_inset must not wrap U32 for vw > u32::MAX / 5 and must saturate I32 */
+    srx_safety__TvSafeRect_t big_safe = sn_safety__tv_safe_inset(2147483600, 0, 1000000000u, 1000000000u);
+    if (big_safe.w != 900000000u || big_safe.h != 900000000u || big_safe.x != 2147483647) {
+        fprintf(stderr, "tv_safe_inset overflow regression: x=%d w=%u h=%u\n", big_safe.x, big_safe.w, big_safe.h);
+        return 1;
+    }
+    srx_safety__TvSafeRect_t big_tile = sn_safety__tv_tile_rect(big_safe, 2u, 2u, 100u, 1u, 100u, 1u, 6, 6);
+    if (big_tile.x != 2147483647 || big_tile.w != 4294967295u) {
+        fprintf(stderr, "tv_tile_rect overflow regression: x=%d w=%u\n", big_tile.x, big_tile.w);
+        return 1;
+    }
+
+    /* Regression: viewport_scrollbar_thumb saturates I32 coordinates */
+    srx_viewport__ThumbRect_t th_sat = sn_viewport__viewport_scrollbar_thumb(&vp, 2147483600, 2147483640, 400u, 50u);
+    if (th_sat.visible == 0u || th_sat.bar_x != 2147483647 || th_sat.thumb_y != 2147483647) {
+        fprintf(stderr, "viewport_scrollbar_thumb saturation regression\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_widgets C11 UBSan parity passed\n");
     return 0;
 }

@@ -12,7 +12,7 @@ imports = []
 [[module]]
 name = "editor"
 path = "src/editor.sn"
-sha256 = "368892f77f738c0ebfd57f5f2368efc28891660a5a14e6c22347540501186bb5"
+sha256 = "8d3b45e2f65068d08f3beeca723789fd2b6acbc157725b9d66c4d9737a6149d4"
 imports = []
 
 [[module]]
@@ -30,11 +30,11 @@ imports = ["diff", "editor", "palette", "safety", "viewport"]
 [[module]]
 name = "safety"
 path = "src/safety.sn"
-sha256 = "3dd0642532fb06e53347248b99e6759aaa156985cd340ef8caf739d9ef372a03"
+sha256 = "41b8532dd357a66eec09f817eeb02ad0fac4d83de1871f6d3f99c4165855b5a8"
 imports = []
 
 [[module]]
 name = "viewport"
 path = "src/viewport.sn"
-sha256 = "e9512cd05cc8b9dee725fdadd258e676b8c9ee9979c6ac6c53895024c5a0a9ff"
+sha256 = "1851b7baf423b858f0efeb4586321634b6c24457ed981d5e04cb58b19d97ec6e"
 imports = []

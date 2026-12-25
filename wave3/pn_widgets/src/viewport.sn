@@ -180,13 +180,35 @@ pub fn viewport_visible_range(v: &VirtualViewport128) -> VisibleRange ! {} {
 }
 
 @no_trap
+fn add_i32_u64_sat(base: I32, delta: U64) -> I32 {
+    if delta >= 4294967295 {
+        return 2147483647
+    }
+    let d_rem: U64 = delta
+    let res: I32 = base
+    if d_rem > 2147483647 {
+        if res >= 0 {
+            return 2147483647
+        }
+        res = res + 2147483647
+        d_rem = d_rem - 2147483647
+    }
+    let step: I32 = d_rem & 2147483647
+    if res >= 0 && step > 2147483647 - res {
+        2147483647
+    } else {
+        res + step
+    }
+}
+
+@no_trap
 pub fn viewport_scrollbar_thumb(v: &VirtualViewport128, bx: I32, by: I32, bw: U32, bh: U32) -> ThumbRect ! {} {
     let total = viewport_total_height(v)
     if total <= v.viewport_h_px || bw < SCROLLBAR_W_PX || bh == 0 {
         return ThumbRect { visible: false, bar_x: 0, thumb_y: 0, thumb_h: 0 }
     }
-    let bw_off: I32 = bw - SCROLLBAR_W_PX & 2147483647
-    let bar_x: I32 = bx + bw_off
+    let bw_off64: U64 = bw - SCROLLBAR_W_PX
+    let bar_x: I32 = add_i32_u64_sat(bx, bw_off64)
     let bh64: U64 = bh
     let vh64: U64 = v.viewport_h_px
     let tot64: U64 = total
@@ -213,7 +235,6 @@ pub fn viewport_scrollbar_thumb(v: &VirtualViewport128, bx: I32, by: I32, bw: U3
     } else {
         0
     }
-    let off32: I32 = off64 & 2147483647
-    let thumb_y: I32 = by + off32
+    let thumb_y: I32 = add_i32_u64_sat(by, off64)
     ThumbRect { visible: true, bar_x: bar_x, thumb_y: thumb_y, thumb_h: thumb_h64 & 4294967295 }
 }
