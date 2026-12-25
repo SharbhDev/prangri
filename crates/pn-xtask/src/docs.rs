@@ -277,6 +277,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
 
     check_crate_versions(repo_root, &version, &mut errors)?;
+    check_sovereignty_guards(repo_root, &mut errors);
     check_no_shell_scripts(repo_root, &mut errors)?;
     check_wave2_abi_headers(repo_root, &mut errors)?;
     check_wave3_packages(repo_root, &mut errors)?;
@@ -326,6 +327,125 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
         files.len()
     );
     Ok(())
+}
+
+fn check_sovereignty_guards(repo_root: &Path, errors: &mut Vec<String>) {
+    // 1. .srx/allowed_signers: regular file, no private key, ssh-ed25519 present, retired key banned.
+    let signers_path = repo_root.join(".srx/allowed_signers");
+    match fs::symlink_metadata(&signers_path) {
+        Ok(m) if !m.file_type().is_symlink() && m.is_file() => {
+            if let Ok(content) = read_regular_utf8_capped(&signers_path, MAX_DOC_BYTES) {
+                if content.to_ascii_lowercase().contains("private key") {
+                    errors
+                        .push(".srx/allowed_signers must never contain a private key.".to_owned());
+                }
+                if !content.contains("ssh-ed25519 ") {
+                    errors.push(
+                        ".srx/allowed_signers missing required ssh-ed25519 entry.".to_owned(),
+                    );
+                }
+                const RETIRED_CI_KEY: &str =
+                    "AAAAC3NzaC1lZDI1NTE5AAAAIFT4YLf2P+HKJipB0rJGdey15CWgiO5mDYHEycHkpEXP";
+                let active_lines: String = content
+                    .lines()
+                    .map(|l| l.split('#').next().unwrap_or(""))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if active_lines.contains(RETIRED_CI_KEY) {
+                    errors.push(".srx/allowed_signers contains retired CI signing key.".to_owned());
+                }
+            } else {
+                errors.push("Cannot read .srx/allowed_signers.".to_owned());
+            }
+        }
+        _ => errors.push("Missing or non-regular .srx/allowed_signers file.".to_owned()),
+    }
+
+    // 2. Path-locked .github/CODEOWNERS.
+    let co_path = repo_root.join(".github/CODEOWNERS");
+    match fs::symlink_metadata(&co_path) {
+        Ok(m) if !m.file_type().is_symlink() && m.is_file() => {
+            if let Ok(content) = read_regular_utf8_capped(&co_path, MAX_DOC_BYTES) {
+                let entries: Vec<&str> = content
+                    .lines()
+                    .map(|l| l.split('#').next().unwrap_or("").trim())
+                    .filter(|l| !l.is_empty())
+                    .filter_map(|l| l.split_whitespace().next())
+                    .collect();
+                for lock in [
+                    "/LICENSE",
+                    "/NOTICE",
+                    "/DCO",
+                    "/TRADEMARKS.md",
+                    "/REUSE.toml",
+                    "/.srx/allowed_signers",
+                    "/.github/workflows/",
+                ] {
+                    if !entries.contains(&lock) {
+                        errors.push(format!(
+                            ".github/CODEOWNERS missing required sovereignty path lock '{lock}'."
+                        ));
+                    }
+                }
+            } else {
+                errors.push("Cannot read .github/CODEOWNERS.".to_owned());
+            }
+        }
+        _ => errors.push("Missing or non-regular .github/CODEOWNERS file.".to_owned()),
+    }
+
+    // 3. Crate & fuzz manifest licenses (sole Apache-2.0).
+    let crates_dir = repo_root.join("crates");
+    if let Ok(entries) = fs::read_dir(&crates_dir) {
+        let mut names = Vec::new();
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if (p.join("Cargo.toml").exists() || fs::symlink_metadata(p.join("Cargo.toml")).is_ok())
+                && let Some(n) = p.file_name().and_then(|s| s.to_str())
+            {
+                names.push(n.to_owned());
+            }
+        }
+        names.sort();
+        for name in names {
+            let rel = format!("crates/{name}/Cargo.toml");
+            check_manifest_license(&repo_root.join(&rel), &rel, errors);
+        }
+    }
+    let fuzz_manifest = repo_root.join("fuzz/Cargo.toml");
+    if fs::symlink_metadata(&fuzz_manifest).is_ok() {
+        check_manifest_license(&fuzz_manifest, "fuzz/Cargo.toml", errors);
+    }
+}
+
+fn check_manifest_license(path: &Path, rel: &str, errors: &mut Vec<String>) {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        errors.push(format!("Cannot inspect {rel}."));
+        return;
+    };
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        errors.push(format!("{rel} must be a regular non-symlink file."));
+        return;
+    }
+    let Ok(content) = read_regular_utf8_capped(path, MAX_DOC_BYTES) else {
+        errors.push(format!("Cannot read {rel}."));
+        return;
+    };
+    let normalized: String = content
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect();
+    if !normalized.contains("license.workspace=true")
+        && !normalized.contains("license=\"Apache-2.0\"")
+    {
+        errors.push(format!(
+            "{rel}: must declare `license.workspace = true` or `license = \"Apache-2.0\"`."
+        ));
+    }
 }
 
 pub fn validate_markdown_doc(
@@ -973,8 +1093,8 @@ fn check_readme_inventory_sync(repo_root: &Path, errors: &mut Vec<String>) -> Re
 #[cfg(test)]
 mod tests {
     use super::{
-        README_INV_END, README_INV_START, read_dir_bounded, read_regular_utf8_capped,
-        replace_sync_block, write_atomic_nofollow,
+        README_INV_END, README_INV_START, check_sovereignty_guards, read_dir_bounded,
+        read_regular_utf8_capped, replace_sync_block, write_atomic_nofollow,
     };
     use std::env;
     use std::fs;
@@ -1028,6 +1148,83 @@ mod tests {
             assert!(read_regular_utf8_capped(&link, 64).is_err());
             assert!(write_atomic_nofollow(&link, b"nope").is_err());
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sovereignty_guards_reject_retired_key_bare_codeowners_and_mit_manifests() {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = env::temp_dir().join(format!(
+            "pn-xtask-sov-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(dir.join(".srx")).is_ok());
+        assert!(fs::create_dir_all(dir.join(".github")).is_ok());
+        assert!(fs::create_dir_all(dir.join("crates/pn-demo")).is_ok());
+        assert!(fs::create_dir_all(dir.join("fuzz")).is_ok());
+        assert!(
+            fs::write(
+                dir.join(".srx/allowed_signers"),
+                "sarvex@sharbh namespaces=\"file,git\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFT4YLf2P+HKJipB0rJGdey15CWgiO5mDYHEycHkpEXP\n"
+            )
+            .is_ok()
+        );
+        assert!(fs::write(dir.join(".github/CODEOWNERS"), "* @sarvex\n").is_ok());
+        assert!(
+            fs::write(
+                dir.join("crates/pn-demo/Cargo.toml"),
+                "[package]\nname = \"pn-demo\"\nlicense = \"MIT\"\n"
+            )
+            .is_ok()
+        );
+        assert!(
+            fs::write(
+                dir.join("fuzz/Cargo.toml"),
+                "[package]\nname = \"pn-fuzz\"\nlicense = \"MIT\"\n"
+            )
+            .is_ok()
+        );
+        let mut errs = Vec::new();
+        check_sovereignty_guards(&dir, &mut errs);
+        assert!(errs.iter().any(|e| e.contains("retired CI signing key")));
+        assert!(errs.iter().any(|e| e.contains("CODEOWNERS missing")));
+        assert!(errs.iter().any(|e| e.contains("crates/pn-demo/Cargo.toml")));
+        assert!(errs.iter().any(|e| e.contains("fuzz/Cargo.toml")));
+
+        assert!(
+            fs::write(
+                dir.join(".srx/allowed_signers"),
+                "sarvex@sharbh namespaces=\"file,git\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGcKMrbhsbiPIB+ldrxoVjnPuZPPqbSfPUMksLO7VSTk\n"
+            )
+            .is_ok()
+        );
+        assert!(
+            fs::write(
+                dir.join(".github/CODEOWNERS"),
+                "/LICENSE @sarvex\n/NOTICE @sarvex\n/DCO @sarvex\n/TRADEMARKS.md @sarvex\n/REUSE.toml @sarvex\n/.srx/allowed_signers @sarvex\n/.github/workflows/ @sarvex\n* @sarvex\n"
+            )
+            .is_ok()
+        );
+        assert!(
+            fs::write(
+                dir.join("crates/pn-demo/Cargo.toml"),
+                "[package]\nname = \"pn-demo\"\nlicense.workspace = true\n"
+            )
+            .is_ok()
+        );
+        assert!(
+            fs::write(
+                dir.join("fuzz/Cargo.toml"),
+                "[package]\nname = \"pn-fuzz\"\nlicense = \"Apache-2.0\"\n"
+            )
+            .is_ok()
+        );
+        let mut errs = Vec::new();
+        check_sovereignty_guards(&dir, &mut errs);
+        assert!(errs.is_empty(), "expected clean guards, got {errs:?}");
+
         let _ = fs::remove_dir_all(&dir);
     }
 }
