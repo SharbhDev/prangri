@@ -4,6 +4,9 @@ use core::fmt;
 
 use pn_render::{MAX_SURFACE_HEIGHT, MAX_SURFACE_WIDTH, RgbaSurface};
 
+/// Maximum ASCII header byte length (magic, tokens, whitespace, and comments) accepted by [`decode_ppm`].
+pub const MAX_PPM_HEADER_BYTES: usize = 4_096;
+
 /// Errors emitted while parsing a binary `P6` PPM buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PpmError {
@@ -40,29 +43,44 @@ impl fmt::Display for PpmError {
 
 impl core::error::Error for PpmError {}
 
-fn skip_ws_and_comments(bytes: &[u8], pos: &mut usize) {
-    while *pos < bytes.len() {
+fn skip_ws_and_comments(bytes: &[u8], pos: &mut usize) -> Result<(), PpmError> {
+    let header_limit = bytes.len().min(MAX_PPM_HEADER_BYTES);
+    while *pos < header_limit {
         let b = bytes[*pos];
         if b.is_ascii_whitespace() {
             *pos += 1;
         } else if b == b'#' {
             *pos += 1;
-            while *pos < bytes.len() && bytes[*pos] != b'\n' {
+            while *pos < header_limit && bytes[*pos] != b'\n' {
+                let c = bytes[*pos];
+                if (c < 0x20 && c != b'\t' && c != b'\r') || c == 0x7f {
+                    return Err(PpmError::InvalidHeader);
+                }
                 *pos += 1;
             }
+            if *pos >= header_limit {
+                return Err(PpmError::InvalidHeader);
+            }
+            *pos += 1;
         } else {
-            break;
+            return Ok(());
         }
     }
+    Err(PpmError::InvalidHeader)
 }
 
 fn parse_u32_token(bytes: &[u8], pos: &mut usize) -> Result<u32, PpmError> {
-    skip_ws_and_comments(bytes, pos);
+    skip_ws_and_comments(bytes, pos)?;
+    let header_limit = bytes.len().min(MAX_PPM_HEADER_BYTES);
     let start = *pos;
-    while *pos < bytes.len() && bytes[*pos].is_ascii_digit() {
+    while *pos < header_limit && bytes[*pos].is_ascii_digit() {
         *pos += 1;
     }
-    if *pos == start {
+    if *pos == start || *pos >= header_limit {
+        return Err(PpmError::InvalidHeader);
+    }
+    let delim = bytes[*pos];
+    if !delim.is_ascii_whitespace() && delim != b'#' {
         return Err(PpmError::InvalidHeader);
     }
     let slice = core::str::from_utf8(&bytes[start..*pos]).map_err(|_| PpmError::InvalidHeader)?;
@@ -71,7 +89,10 @@ fn parse_u32_token(bytes: &[u8], pos: &mut usize) -> Result<u32, PpmError> {
 
 /// Decodes a binary `P6` (`maxval = 255`) PPM byte buffer into an opaque [`RgbaSurface`].
 pub fn decode_ppm(bytes: &[u8]) -> Result<RgbaSurface, PpmError> {
-    if bytes.len() < 2 || bytes[0] != b'P' || bytes[1] != b'6' {
+    if bytes.len() < 3 || bytes[0] != b'P' || bytes[1] != b'6' {
+        return Err(PpmError::InvalidMagic);
+    }
+    if !bytes[2].is_ascii_whitespace() && bytes[2] != b'#' {
         return Err(PpmError::InvalidMagic);
     }
     let mut pos = 2usize;
@@ -85,7 +106,7 @@ pub fn decode_ppm(bytes: &[u8]) -> Result<RgbaSurface, PpmError> {
     if width == 0 || height == 0 || width > MAX_SURFACE_WIDTH || height > MAX_SURFACE_HEIGHT {
         return Err(PpmError::DimensionsOutOfBounds { width, height });
     }
-    if pos >= bytes.len() || !bytes[pos].is_ascii_whitespace() {
+    if pos >= bytes.len() || pos >= MAX_PPM_HEADER_BYTES || !bytes[pos].is_ascii_whitespace() {
         return Err(PpmError::InvalidHeader);
     }
     // Skip the single mandatory whitespace byte separating header from binary raster data.
@@ -117,4 +138,25 @@ pub fn decode_ppm(bytes: &[u8]) -> Result<RgbaSurface, PpmError> {
         }
     }
     Ok(surface)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_missing_magic_delimiter_oversized_header_and_control_comments() {
+        assert_eq!(
+            decode_ppm(b"P61 1\n255\n\x01\x02\x03"),
+            Err(PpmError::InvalidMagic)
+        );
+        assert_eq!(
+            decode_ppm(b"P6\n1 1\n# bad\x00comment\n255\n\x01\x02\x03"),
+            Err(PpmError::InvalidHeader)
+        );
+        let mut oversized = b"P6\n# ".to_vec();
+        oversized.extend(core::iter::repeat_n(b'a', MAX_PPM_HEADER_BYTES));
+        oversized.extend_from_slice(b"\n1 1\n255\n\x01\x02\x03");
+        assert_eq!(decode_ppm(&oversized), Err(PpmError::InvalidHeader));
+    }
 }
