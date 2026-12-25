@@ -32,6 +32,7 @@ pub enum LinePathKind {
     PathShapedComplex,
 }
 
+@no_trap
 pub fn text_is_complex_codepoint(cp: U32) -> Bool ! {} {
     if cp >= 768 && cp <= 879 {
         true
@@ -68,6 +69,7 @@ pub fn text_is_complex_codepoint(cp: U32) -> Bool ! {} {
     }
 }
 
+@no_trap
 pub fn text_display_cell_width(cp: U32) -> U32 ! {} {
     if cp <= 31 || cp >= 127 && cp <= 159 || cp == 8205 || cp >= 768 && cp <= 879 {
         0
@@ -80,6 +82,7 @@ pub fn text_display_cell_width(cp: U32) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn text_utf16_len(cp: U32) -> U32 ! {} {
     if cp > 1114111 || cp >= 55296 && cp <= 57343 {
         0
@@ -92,6 +95,7 @@ pub fn text_utf16_len(cp: U32) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn text_utf8_len(cp: U32) -> U32 ! {} {
     if cp > 1114111 || cp >= 55296 && cp <= 57343 {
         0
@@ -112,14 +116,17 @@ pub fn text_utf8_len(cp: U32) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn text_is_utf8_cont(b: U8) -> Bool ! {} {
     b & 192 == 128
 }
 
+@no_trap
 pub fn text_wrap_init() -> CellWrapState ! {} {
     CellWrapState { line_start_byte: 0, col_used: 0, wraps_emitted: 0, pad0: 0 }
 }
 
+@no_trap
 pub fn text_wrap_step(st: CellWrapState, cp: U32, byte_idx: U32, max_cols: U32) -> CellWrapStepResult ! {} {
     let cap: U64 = if max_cols == 0 {
         1
@@ -138,6 +145,22 @@ pub fn text_wrap_step(st: CellWrapState, cp: U32, byte_idx: U32, max_cols: U32) 
     }
 }
 
+@no_trap
+fn div_or_zero_u32(a: U32, b: U32) -> U32 ! {} requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
+fn rem_or_zero_u32(a: U32, b: U32) -> U32 ! {} requires b > 0 else 0 {
+    a % b
+}
+
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
 pub fn text_height_uniform_line_at_y(line_count: U32, line_height_px: U32, y_px: U32) -> LineYLookupPod ! {} {
     let lc: U64 = line_count
     let lh: U64 = line_height_px
@@ -146,12 +169,13 @@ pub fn text_height_uniform_line_at_y(line_count: U32, line_height_px: U32, y_px:
     if line_count == 0 || line_height_px == 0 || y >= total {
         LineYLookupPod { found: false, pad0: 0, pad1: 0, line_idx: 0, offset_in_line_px: 0, pad2: 0 }
     } else {
-        let idx: U32 = y_px / line_height_px
-        let off: U32 = y_px % line_height_px
+        let idx: U32 = div_or_zero_u32(y_px, line_height_px)
+        let off: U32 = rem_or_zero_u32(y_px, line_height_px)
         LineYLookupPod { found: true, pad0: 0, pad1: 0, line_idx: idx, offset_in_line_px: off, pad2: 0 }
     }
 }
 
+@no_trap
 pub fn text_height_uniform_visible_range(line_count: U32, line_height_px: U32, scroll_y_px: U32, viewport_h_px: U32) -> VisibleRangePod ! {} {
     if line_count == 0 || line_height_px == 0 || viewport_h_px == 0 {
         VisibleRangePod { start_line: 0, end_line: 0 }
@@ -164,9 +188,9 @@ pub fn text_height_uniform_visible_range(line_count: U32, line_height_px: U32, s
         if sy >= total {
             VisibleRangePod { start_line: 0, end_line: 0 }
         } else {
-            let start: U32 = scroll_y_px / line_height_px
+            let start: U32 = div_or_zero_u32(scroll_y_px, line_height_px)
             let bottom: U64 = sy + vh
-            let end_u64: U64 = (bottom + lh - 1) / lh
+            let end_u64: U64 = div_or_zero_u64(bottom + lh - 1, lh)
             let end: U32 = if end_u64 < lc {
                 end_u64 & 4294967295
             } else {

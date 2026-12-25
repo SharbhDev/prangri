@@ -78,11 +78,13 @@ const FNV1A_OFFSET_BASIS: U64 = 14695981039346656037
 
 const FNV1A_PRIME: U64 = 1099511628211
 
+@no_trap
 fn fnv1a_byte(hash: U64, byte: U64) -> U64 ! {} {
     let b: U64 = byte & 255
     (hash ^ b) * FNV1A_PRIME
 }
 
+@no_trap
 fn fnv1a_u32_le(hash: U64, v: U32) -> U64 ! {} {
     let h0 = fnv1a_byte(hash, v)
     let h1 = fnv1a_byte(h0, v >> 8)
@@ -90,6 +92,7 @@ fn fnv1a_u32_le(hash: U64, v: U32) -> U64 ! {} {
     fnv1a_byte(h2, v >> 24)
 }
 
+@no_trap
 fn fnv1a_u64_le(hash: U64, v: U64) -> U64 ! {} {
     let h0 = fnv1a_byte(hash, v)
     let h1 = fnv1a_byte(h0, v >> 8)
@@ -101,6 +104,7 @@ fn fnv1a_u64_le(hash: U64, v: U64) -> U64 ! {} {
     fnv1a_byte(h6, v >> 56)
 }
 
+@no_trap
 pub fn slab_is_power_of_two(v: U32) -> Bool ! {} {
     if v == 0 {
         false
@@ -109,13 +113,24 @@ pub fn slab_is_power_of_two(v: U32) -> Bool ! {} {
     }
 }
 
+@no_trap
+fn rem_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
+    a % b
+}
+
+@no_trap
+fn rem_or_zero_u32(a: U32, b: U32) -> U32 ! {} requires b > 0 else 0 {
+    a % b
+}
+
+@no_trap
 pub fn slab_align_up(offset: U32, align: U32) -> U64 ! {} {
     if align <= 1 {
         offset
     } else {
         let o: U64 = offset
         let a: U64 = align
-        let rem: U64 = o % a
+        let rem: U64 = rem_or_zero_u64(o, a)
         if rem == 0 {
             o
         } else {
@@ -124,6 +139,7 @@ pub fn slab_align_up(offset: U32, align: U32) -> U64 ! {} {
     }
 }
 
+@no_trap
 fn slab_epoch_gen_lo(epoch: U64) -> U32 ! {} {
     let raw: U64 = epoch & 4294967295
     if raw == 0 {
@@ -133,14 +149,17 @@ fn slab_epoch_gen_lo(epoch: U64) -> U32 ! {} {
     }
 }
 
+@no_trap
 fn zero_handle() -> SlabHandlePod ! {} {
     SlabHandlePod { index: 0, generation: 0, kind: 0, flags: 0, reserved: 0 }
 }
 
+@no_trap
 fn zero_region(arena_id: U32) -> SlabRegionPod ! {} {
     SlabRegionPod { arena_id: arena_id, byte_offset: 0, byte_len: 0, align_bytes: 0 }
 }
 
+@no_trap
 pub fn slab_table_init(capacity: U32) -> SlabTableState ! {} {
     let cap: U32 = if capacity > MAX_SLAB_HANDLES {
         MAX_SLAB_HANDLES
@@ -150,6 +169,7 @@ pub fn slab_table_init(capacity: U32) -> SlabTableState ! {} {
     SlabTableState { capacity: cap, live_count: 0, free_count: 0, next_bump_slot: 0, epoch: 1, alloc_ops: 0, free_ops: 0, stale_rejects: 0, oob_rejects: 0, overflow_rejects: 0 }
 }
 
+@no_trap
 pub fn slab_table_alloc(st: SlabTableState, kind: U16, flags: U16) -> SlabAllocResult ! {} {
     let can_bump = st.next_bump_slot < st.capacity
     let can_reuse = st.free_count > 0
@@ -179,6 +199,7 @@ pub fn slab_table_alloc(st: SlabTableState, kind: U16, flags: U16) -> SlabAllocR
     }
 }
 
+@no_trap
 pub fn slab_table_validate_handle(st: SlabTableState, h: SlabHandlePod, slot_gen: U32, slot_live: Bool) -> U32 ! {} {
     if h.index >= st.capacity {
         SlabOutOfBounds
@@ -195,6 +216,7 @@ pub fn slab_table_validate_handle(st: SlabTableState, h: SlabHandlePod, slot_gen
     }
 }
 
+@no_trap
 pub fn slab_table_free(st: SlabTableState, h: SlabHandlePod, slot_gen: U32, slot_live: Bool) -> SlabAllocResult ! {} {
     let status = slab_table_validate_handle(st, h, slot_gen, slot_live)
     if status == SlabOutOfBounds {
@@ -216,6 +238,7 @@ pub fn slab_table_free(st: SlabTableState, h: SlabHandlePod, slot_gen: U32, slot
     }
 }
 
+@no_trap
 pub fn slab_table_reset_epoch(st: SlabTableState) -> SlabTableState ! {} {
     let next_epoch_raw: U64 = st.epoch + 1
     let next_epoch: U64 = if next_epoch_raw == 0 {
@@ -226,10 +249,12 @@ pub fn slab_table_reset_epoch(st: SlabTableState) -> SlabTableState ! {} {
     SlabTableState { capacity: st.capacity, live_count: 0, free_count: 0, next_bump_slot: 0, epoch: next_epoch, alloc_ops: st.alloc_ops, free_ops: st.free_ops, stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects }
 }
 
+@no_trap
 pub fn slab_arena_init(arena_id: U32, cap_bytes: U32) -> SlabArenaCursor ! {} {
     SlabArenaCursor { arena_id: arena_id, cap_bytes: cap_bytes, cursor_bytes: 0, peak_bytes: 0, alloc_count: 0, reset_count: 0, oom_rejects: 0, pad0: 0 }
 }
 
+@no_trap
 pub fn slab_arena_alloc_aligned(cur: SlabArenaCursor, byte_len: U32, align_bytes: U32) -> SlabArenaAllocResult ! {} {
     if !slab_is_power_of_two(align_bytes) || align_bytes > MAX_SLAB_ALIGN_BYTES {
         SlabArenaAllocResult { cursor: cur, region: zero_region(cur.arena_id), status: SlabInvalidAlign, pad0: 0 }
@@ -256,10 +281,12 @@ pub fn slab_arena_alloc_aligned(cur: SlabArenaCursor, byte_len: U32, align_bytes
     }
 }
 
+@no_trap
 pub fn slab_arena_reset(cur: SlabArenaCursor) -> SlabArenaCursor ! {} {
     SlabArenaCursor { arena_id: cur.arena_id, cap_bytes: cur.cap_bytes, cursor_bytes: 0, peak_bytes: cur.peak_bytes, alloc_count: cur.alloc_count, reset_count: cur.reset_count + 1, oom_rejects: cur.oom_rejects, pad0: 0 }
 }
 
+@no_trap
 pub fn slab_region_valid(reg: SlabRegionPod, cap_bytes: U32) -> Bool ! {} {
     if !slab_is_power_of_two(reg.align_bytes) || reg.align_bytes > MAX_SLAB_ALIGN_BYTES {
         false
@@ -267,10 +294,12 @@ pub fn slab_region_valid(reg: SlabRegionPod, cap_bytes: U32) -> Bool ! {} {
         let off: U64 = reg.byte_offset
         let len: U64 = reg.byte_len
         let cap: U64 = cap_bytes
-        off + len <= cap && reg.byte_offset % reg.align_bytes == 0
+        let align_u32: U32 = reg.align_bytes
+        align_u32 > 0 && off + len <= cap && rem_or_zero_u32(reg.byte_offset, align_u32) == 0
     }
 }
 
+@no_trap
 pub fn slab_marshal_frame_batch(frame_seq: U64, op_count: U32, dirty_panes: U32, slab_bytes_used: U32, handle_epoch_lo: U32) -> MarshalFrameBatchPod ! {} {
     let h0 = fnv1a_u64_le(FNV1A_OFFSET_BASIS, frame_seq)
     let h1 = fnv1a_u32_le(h0, op_count)

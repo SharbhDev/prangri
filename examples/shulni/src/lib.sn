@@ -4,6 +4,7 @@ pub use counter::counter_new
 pub use counter::counter_reset
 pub use counter::counter_step
 
+@no_trap
 pub fn hello_sn_verify() -> U32 ! {} {
     let c = counter_new(5, 0, 10)
     if !counter_in_bounds(&c) || c.value != 5 || c.clamped {

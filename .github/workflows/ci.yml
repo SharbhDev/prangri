@@ -66,13 +66,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/shulni/target
-          key: shulni-${{ runner.os }}-a360c5ec59c0c89c156273bef35facf8b8a8a4f8
+          key: shulni-${{ runner.os }}-4506f5b4a63ae426b8052f0068eaaa2bb06187a8
 
       - name: Build srx-sn from SharbhDev/shulni and verify SBC ABI and UBSan parity
         shell: bash
         run: |
           set -euo pipefail
-          SHULNI_SHA="a360c5ec59c0c89c156273bef35facf8b8a8a4f8"
+          SHULNI_SHA="4506f5b4a63ae426b8052f0068eaaa2bb06187a8"
           if [ ! -d /tmp/shulni/.git ]; then
             git init /tmp/shulni
             git -C /tmp/shulni remote add origin https://github.com/SharbhDev/shulni.git
@@ -80,67 +80,80 @@ jobs:
           git -C /tmp/shulni fetch --depth 1 origin "$SHULNI_SHA"
           git -C /tmp/shulni checkout --detach "$SHULNI_SHA"
           cargo build --manifest-path /tmp/shulni/Cargo.toml
+          cargo build --manifest-path /tmp/shulni/crates/sn-verify/Cargo.toml --target-dir /tmp/shulni/target --bin sn-verify
           SN_BIN="/tmp/shulni/target/debug/srx-sn"
+          VERIFY_BIN="/tmp/shulni/target/debug/sn-verify"
           "$SN_BIN" fmt --check probes/sbc/main.sn
           "$SN_BIN" check probes/sbc/main.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary probes/sbc/main.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/sbc_probe/out --abi-dir /tmp/sbc_probe/abi probes/sbc/main.sn
           cc -std=c11 -pedantic-errors -Werror -ffp-contract=off -I /tmp/sbc_probe/abi -c /tmp/sbc_probe/out/main.c -o /tmp/sbc_probe/out/main.o
           "$SN_BIN" fmt --check wave2/sbc/sbc.sn
           "$SN_BIN" check wave2/sbc/sbc.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/sbc/sbc.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/sbc_w2/out --abi-dir /tmp/sbc_w2/abi wave2/sbc/sbc.sn
           diff -u wave2/sbc/abi/sbc.h /tmp/sbc_w2/abi/sbc.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/sbc_w2/abi /tmp/sbc_w2/out/sbc.c wave2/sbc/sbc_harness.c -o /tmp/sbc_w2/sbc_parity
           /tmp/sbc_w2/sbc_parity
           "$SN_BIN" fmt --check wave2/runtime/runtime.sn
           "$SN_BIN" check wave2/runtime/runtime.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/runtime/runtime.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/rt_w2/out --abi-dir /tmp/rt_w2/abi wave2/runtime/runtime.sn
           diff -u wave2/runtime/abi/runtime.h /tmp/rt_w2/abi/runtime.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/rt_w2/abi /tmp/rt_w2/out/runtime.c wave2/runtime/runtime_harness.c -o /tmp/rt_w2/runtime_parity
           /tmp/rt_w2/runtime_parity
           "$SN_BIN" fmt --check wave2/layout/layout.sn
           "$SN_BIN" check wave2/layout/layout.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/layout/layout.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/layout_w2/out --abi-dir /tmp/layout_w2/abi wave2/layout/layout.sn
           diff -u wave2/layout/abi/layout.h /tmp/layout_w2/abi/layout.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/layout_w2/abi /tmp/layout_w2/out/layout.c wave2/layout/layout_harness.c -o /tmp/layout_w2/layout_parity
           /tmp/layout_w2/layout_parity
           "$SN_BIN" fmt --check wave2/seam/seam.sn
           "$SN_BIN" check wave2/seam/seam.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/seam/seam.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/seam_w2/out --abi-dir /tmp/seam_w2/abi wave2/seam/seam.sn
           diff -u wave2/seam/abi/seam.h /tmp/seam_w2/abi/seam.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/seam_w2/abi /tmp/seam_w2/out/seam.c wave2/seam/seam_harness.c -o /tmp/seam_w2/seam_parity
           /tmp/seam_w2/seam_parity
           "$SN_BIN" fmt --check wave2/render/render.sn
           "$SN_BIN" check wave2/render/render.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/render/render.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/render_w2/out --abi-dir /tmp/render_w2/abi wave2/render/render.sn
           diff -u wave2/render/abi/render.h /tmp/render_w2/abi/render.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/render_w2/abi /tmp/render_w2/out/render.c wave2/render/render_harness.c -o /tmp/render_w2/render_parity
           /tmp/render_w2/render_parity
           "$SN_BIN" fmt --check wave2/web/web.sn
           "$SN_BIN" check wave2/web/web.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/web/web.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/web_w2/out --abi-dir /tmp/web_w2/abi wave2/web/web.sn
           diff -u wave2/web/abi/web.h /tmp/web_w2/abi/web.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/web_w2/abi /tmp/web_w2/out/web.c wave2/web/web_harness.c -o /tmp/web_w2/web_parity
           /tmp/web_w2/web_parity
           "$SN_BIN" fmt --check wave2/platform/platform.sn
           "$SN_BIN" check wave2/platform/platform.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/platform/platform.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/platform_w2/out --abi-dir /tmp/platform_w2/abi wave2/platform/platform.sn
           diff -u wave2/platform/abi/platform.h /tmp/platform_w2/abi/platform.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/platform_w2/abi /tmp/platform_w2/out/platform.c wave2/platform/platform_harness.c -o /tmp/platform_w2/platform_parity
           /tmp/platform_w2/platform_parity
           "$SN_BIN" fmt --check wave2/widgets/widgets.sn
           "$SN_BIN" check wave2/widgets/widgets.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/widgets/widgets.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/widgets_w2/out --abi-dir /tmp/widgets_w2/abi wave2/widgets/widgets.sn
           diff -u wave2/widgets/abi/widgets.h /tmp/widgets_w2/abi/widgets.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/widgets_w2/abi /tmp/widgets_w2/out/widgets.c wave2/widgets/widgets_harness.c -o /tmp/widgets_w2/widgets_parity
           /tmp/widgets_w2/widgets_parity
           "$SN_BIN" fmt --check wave2/text/text.sn
           "$SN_BIN" check wave2/text/text.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/text/text.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/text_w2/out --abi-dir /tmp/text_w2/abi wave2/text/text.sn
           diff -u wave2/text/abi/text.h /tmp/text_w2/abi/text.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/text_w2/abi /tmp/text_w2/out/text.c wave2/text/text_harness.c -o /tmp/text_w2/text_parity
           /tmp/text_w2/text_parity
           "$SN_BIN" fmt --check wave2/slab/slab.sn
           "$SN_BIN" check wave2/slab/slab.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/slab/slab.sn
           "$SN_BIN" emit-c11 --out-dir /tmp/slab_w2/out --abi-dir /tmp/slab_w2/abi wave2/slab/slab.sn
           diff -u wave2/slab/abi/slab.h /tmp/slab_w2/abi/slab.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/slab_w2/abi /tmp/slab_w2/out/slab.c wave2/slab/slab_harness.c -o /tmp/slab_w2/slab_parity
@@ -570,13 +583,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/shulni/target
-          key: shulni-${{ runner.os }}-a360c5ec59c0c89c156273bef35facf8b8a8a4f8
+          key: shulni-${{ runner.os }}-4506f5b4a63ae426b8052f0068eaaa2bb06187a8
 
       - name: Verify standalone Shulni starter template (C11 UBSan and wasm32)
         shell: bash
         run: |
           set -euo pipefail
-          SHULNI_SHA="a360c5ec59c0c89c156273bef35facf8b8a8a4f8"
+          SHULNI_SHA="4506f5b4a63ae426b8052f0068eaaa2bb06187a8"
           if [ ! -d /tmp/shulni/.git ]; then
             git init /tmp/shulni
             git -C /tmp/shulni remote add origin https://github.com/SharbhDev/shulni.git
@@ -584,10 +597,13 @@ jobs:
           git -C /tmp/shulni fetch --depth 1 origin "$SHULNI_SHA"
           git -C /tmp/shulni checkout --detach "$SHULNI_SHA"
           cargo build --manifest-path /tmp/shulni/Cargo.toml
+          cargo build --manifest-path /tmp/shulni/crates/sn-verify/Cargo.toml --target-dir /tmp/shulni/target --bin sn-verify
           SN_BIN="/tmp/shulni/target/debug/srx-sn"
+          VERIFY_BIN="/tmp/shulni/target/debug/sn-verify"
           "$SN_BIN" fmt --check examples/shulni/src/counter.sn examples/shulni/src/lib.sn
           "$SN_BIN" pkg-lock --check examples/shulni/sn.toml
           "$SN_BIN" pkg-check examples/shulni/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary examples/shulni/sn.toml
           "$SN_BIN" pkg-emit-c11 --out-dir /tmp/ex_sn/out --abi-dir /tmp/ex_sn/abi examples/shulni/sn.toml
           diff -u examples/shulni/abi/hello_sn.h /tmp/ex_sn/abi/hello_sn.h
           cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/ex_sn/abi /tmp/ex_sn/out/hello_sn.c examples/shulni/hello_sn_harness.c -o /tmp/ex_sn/hello_sn_parity

@@ -22,6 +22,12 @@ pub enum SplitAxis {
     AxisColumn,
 }
 
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
 fn clamp_i64_to_i32(v: I64) -> I32 ! {} {
     if v <= -2147483647 - 1 {
         -2147483647 - 1
@@ -39,6 +45,7 @@ fn clamp_i64_to_i32(v: I64) -> I32 ! {} {
     }
 }
 
+@no_trap
 fn sub_sat_u32(a: U32, b: U32) -> U32 ! {} {
     if a <= b {
         0
@@ -47,6 +54,7 @@ fn sub_sat_u32(a: U32, b: U32) -> U32 ! {} {
     }
 }
 
+@no_trap
 fn add_sat_u32(a: U32, b: U32) -> U32 ! {} {
     let au: U64 = a
     let bu: U64 = b
@@ -59,10 +67,12 @@ fn add_sat_u32(a: U32, b: U32) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn rect_make(x: I32, y: I32, width: U32, height: U32) -> RectPod ! {} {
     RectPod { x: x, y: y, width: width, height: height }
 }
 
+@no_trap
 pub fn rect_contains_point(r: RectPod, px: I32, py: I32) -> Bool ! {} {
     if r.width == 0 || r.height == 0 {
         false
@@ -79,6 +89,7 @@ pub fn rect_contains_point(r: RectPod, px: I32, py: I32) -> Bool ! {} {
     }
 }
 
+@no_trap
 pub fn rect_intersects(a: RectPod, b: RectPod) -> Bool ! {} {
     if a.width == 0 || a.height == 0 || b.width == 0 || b.height == 0 {
         false
@@ -99,6 +110,7 @@ pub fn rect_intersects(a: RectPod, b: RectPod) -> Bool ! {} {
     }
 }
 
+@no_trap
 pub fn rect_clip_intersect(a: RectPod, b: RectPod) -> RectPod ! {} {
     if a.width == 0 || a.height == 0 || b.width == 0 || b.height == 0 {
         RectPod { x: 0, y: 0, width: 0, height: 0 }
@@ -147,6 +159,7 @@ pub fn rect_clip_intersect(a: RectPod, b: RectPod) -> RectPod ! {} {
     }
 }
 
+@no_trap
 pub fn rect_inset(r: RectPod, ins: InsetsPod) -> RectPod ! {} {
     let horiz = add_sat_u32(ins.left, ins.right)
     let vert = add_sat_u32(ins.top, ins.bottom)
@@ -161,6 +174,7 @@ pub fn rect_inset(r: RectPod, ins: InsetsPod) -> RectPod ! {} {
     RectPod { x: nx, y: ny, width: nw, height: nh }
 }
 
+@no_trap
 pub fn split_rect_2(container: RectPod, axis: U32, first_weight: U32, second_weight: U32, gap_px: U32) -> SplitPairPod ! {} {
     let w1: U64 = if first_weight == 0 {
         1
@@ -181,7 +195,7 @@ pub fn split_rect_2(container: RectPod, axis: U32, first_weight: U32, second_wei
     }
     let avail: U32 = sub_sat_u32(main_span, gap_px)
     let avail_u64: U64 = avail
-    let first_span_u64: U64 = avail_u64 * w1 / total_w
+    let first_span_u64: U64 = div_or_zero_u64(avail_u64 * w1, total_w)
     let first_span: U32 = first_span_u64 & 4294967295
     let second_span: U32 = sub_sat_u32(avail, first_span)
     if is_row {
@@ -203,6 +217,7 @@ pub fn split_rect_2(container: RectPod, axis: U32, first_weight: U32, second_wei
     }
 }
 
+@no_trap
 pub fn scroll_clamp_signed(scroll_y: U32, delta_px: I32, max_scroll: U32) -> U32 ! {} {
     let base: I64 = scroll_y
     let d: I64 = delta_px
@@ -219,6 +234,7 @@ pub fn scroll_clamp_signed(scroll_y: U32, delta_px: I32, max_scroll: U32) -> U32
     }
 }
 
+@no_trap
 pub fn tv_safe_inset_rect(viewport: RectPod) -> RectPod ! {} {
     let vw: U64 = viewport.width
     let vh: U64 = viewport.height

@@ -43,10 +43,12 @@ const FNV1A_OFFSET_BASIS: U64 = 14695981039346656037
 
 const FNV1A_PRIME: U64 = 1099511628211
 
+@no_trap
 pub fn dl_init() -> DisplayListState ! {} {
     DisplayListState { op_count: 0, clip_depth: 0, pad0: 0, band_chrome: 0, band_glyph: 0, band_overlay: 0, status: DlOk }
 }
 
+@no_trap
 pub fn dl_push(st: DisplayListState, band: U32, op_kind: U32) -> DisplayListState ! {} {
     if st.op_count >= MAX_DISPLAY_OPS {
         DisplayListState { op_count: st.op_count, clip_depth: st.clip_depth, pad0: 0, band_chrome: st.band_chrome, band_glyph: st.band_glyph, band_overlay: st.band_overlay, status: DlCapacityExceeded }
@@ -87,6 +89,7 @@ pub fn dl_push(st: DisplayListState, band: U32, op_kind: U32) -> DisplayListStat
     }
 }
 
+@no_trap
 pub fn dl_finalize(st: DisplayListState) -> U32 ! {} {
     if st.clip_depth != 0 {
         DlUnclosedClips
@@ -95,6 +98,7 @@ pub fn dl_finalize(st: DisplayListState) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn argb_blend_source_over(dst_argb: U32, src_argb: U32) -> U32 ! {} {
     let sa: U32 = src_argb >> 24 & 255
     if sa == 0 {
@@ -125,15 +129,18 @@ pub fn argb_blend_source_over(dst_argb: U32, src_argb: U32) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn fnv1a64_init() -> U64 ! {} {
     FNV1A_OFFSET_BASIS
 }
 
+@no_trap
 pub fn fnv1a64_step(hash: U64, byte: U8) -> U64 ! {} {
     let b: U64 = byte
     (hash ^ b) * FNV1A_PRIME
 }
 
+@no_trap
 fn abs_diff_u8(a: U32, b: U32) -> U8 ! {} {
     if a >= b {
         a - b & 255
@@ -142,6 +149,7 @@ fn abs_diff_u8(a: U32, b: U32) -> U8 ! {} {
     }
 }
 
+@no_trap
 pub fn pixel_max_channel_delta(a_argb: U32, b_argb: U32) -> U8 ! {} {
     let da = abs_diff_u8(a_argb >> 24 & 255, b_argb >> 24 & 255)
     let dr = abs_diff_u8(a_argb >> 16 & 255, b_argb >> 16 & 255)
@@ -164,6 +172,12 @@ pub fn pixel_max_channel_delta(a_argb: U32, b_argb: U32) -> U8 ! {} {
     }
 }
 
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
 pub fn diff_ratio_ppm(diff_pixels: U64, total_pixels: U64) -> U32 ! {} {
     if total_pixels == 0 {
         0
@@ -174,7 +188,7 @@ pub fn diff_ratio_ppm(diff_pixels: U64, total_pixels: U64) -> U32 ! {} {
             if diff_pixels > 18446744073709 {
                 1000000
             } else {
-                diff_pixels * 1000000 / total_pixels & 4294967295
+                div_or_zero_u64(diff_pixels * 1000000, total_pixels) & 4294967295
             }
         }
     }

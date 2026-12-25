@@ -52,6 +52,7 @@ pub enum WebErrorCode {
     WebCameraAccessAborted,
 }
 
+@no_trap
 pub fn web_validate_origin_isolation(caps: BrowserCapsPod) -> U32 ! {} {
     if caps.cross_origin_isolated && caps.web_crypto {
         WebOk
@@ -60,6 +61,7 @@ pub fn web_validate_origin_isolation(caps: BrowserCapsPod) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn web_validate_pairing_ticket_meta(age_secs: U64, replayed: Bool, rate_limited: Bool, slug_len: U32, slug_chars_ok: Bool) -> U32 ! {} {
     let max_ttl: U64 = 120
     if age_secs > max_ttl || replayed || rate_limited {
@@ -73,6 +75,7 @@ pub fn web_validate_pairing_ticket_meta(age_secs: U64, replayed: Bool, rate_limi
     }
 }
 
+@no_trap
 pub fn web_validate_relay_policy(airgap_local: Bool, origin_allowed: Bool, has_forbidden_chars: Bool) -> U32 ! {} {
     if airgap_local || !origin_allowed || has_forbidden_chars {
         WebRelayConnectBlocked
@@ -81,11 +84,13 @@ pub fn web_validate_relay_policy(airgap_local: Bool, origin_allowed: Bool, has_f
     }
 }
 
+@no_trap
 pub fn web_check_w5_bundle_budget(metrics: WebBundleMetricsPod) -> Bool ! {} {
     let max_bytes: U32 = 2097152
     metrics.gzip_bytes <= max_bytes && !metrics.contains_wgpu && !metrics.contains_naga && !metrics.contains_font_binaries
 }
 
+@no_trap
 pub fn web_check_tv_soak_slope(rss_start_bytes: U64, rss_end_bytes: U64, elapsed_hours: U32) -> Bool ! {} {
     let min_hours: U32 = 72
     let max_slope: U64 = 125829120
@@ -97,10 +102,12 @@ pub fn web_check_tv_soak_slope(rss_start_bytes: U64, rss_end_bytes: U64, elapsed
     elapsed_hours >= min_hours && delta <= max_slope
 }
 
+@no_trap
 pub fn web_camera_init() -> CameraGuardState ! {} {
     CameraGuardState { active_tracks: 0, stopped_tracks: 0, explicit_user_click: false, pad0: 0, pad1: 0 }
 }
 
+@no_trap
 pub fn web_camera_stop_all(state: CameraGuardState) -> CameraGuardState ! {} {
     let stopped_sum: U64 = state.stopped_tracks + state.active_tracks
     let max_u32: U64 = 4294967295
@@ -112,6 +119,7 @@ pub fn web_camera_stop_all(state: CameraGuardState) -> CameraGuardState ! {} {
     CameraGuardState { active_tracks: 0, stopped_tracks: next_stopped, explicit_user_click: state.explicit_user_click, pad0: 0, pad1: 0 }
 }
 
+@no_trap
 pub fn web_camera_request_track(state: CameraGuardState, user_clicked: Bool, permission_granted: Bool) -> CameraRequestResult ! {} {
     let marked = CameraGuardState { active_tracks: state.active_tracks, stopped_tracks: state.stopped_tracks, explicit_user_click: user_clicked, pad0: 0, pad1: 0 }
     if !user_clicked || !permission_granted {
@@ -130,10 +138,12 @@ pub fn web_camera_request_track(state: CameraGuardState, user_clicked: Bool, per
     }
 }
 
+@no_trap
 pub fn web_ime_init() -> ImeCaretState ! {} {
     ImeCaretState { x_px: 0, y_px: 0, height_px: 0, utf16_start: 0, utf16_end: 0, focused: false, preedit_active: false, pad0: 0 }
 }
 
+@no_trap
 pub fn web_ime_sync_selection(state: ImeCaretState, x_px: I32, y_px: I32, height_px: U32, utf16_a: U32, utf16_b: U32) -> ImeCaretState ! {} {
     let lo: U32 = if utf16_a <= utf16_b {
         utf16_a
@@ -148,18 +158,22 @@ pub fn web_ime_sync_selection(state: ImeCaretState, x_px: I32, y_px: I32, height
     ImeCaretState { x_px: x_px, y_px: y_px, height_px: height_px, utf16_start: lo, utf16_end: hi, focused: state.focused, preedit_active: state.preedit_active, pad0: 0 }
 }
 
+@no_trap
 pub fn web_ime_set_focus(state: ImeCaretState, focused: Bool) -> ImeCaretState ! {} {
     ImeCaretState { x_px: state.x_px, y_px: state.y_px, height_px: state.height_px, utf16_start: state.utf16_start, utf16_end: state.utf16_end, focused: focused, preedit_active: state.preedit_active, pad0: 0 }
 }
 
+@no_trap
 pub fn web_ime_set_preedit(state: ImeCaretState, active: Bool) -> ImeCaretState ! {} {
     ImeCaretState { x_px: state.x_px, y_px: state.y_px, height_px: state.height_px, utf16_start: state.utf16_start, utf16_end: state.utf16_end, focused: state.focused, preedit_active: active, pad0: 0 }
 }
 
+@no_trap
 pub fn web_aria_init() -> AriaLiveState ! {} {
     AriaLiveState { seq: 0, announcements: 0 }
 }
 
+@no_trap
 pub fn web_aria_announce(state: AriaLiveState) -> AriaLiveState ! {} {
     let next_seq: U64 = state.seq + 1
     let next_cnt: U64 = state.announcements + 1

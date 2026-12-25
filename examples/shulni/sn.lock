@@ -6,11 +6,11 @@ manifest_sha256 = "5b85fd2c5b2e0c0da2dc45b5a5ad85e150e8b01f5ccd3046626268059b693
 [[module]]
 name = "counter"
 path = "src/counter.sn"
-sha256 = "a54ea16feb256876746beb68f6c98ad169ce80a4bd44ec5393bf7f136d6bed39"
+sha256 = "731595d819c62954334c9078eb59389c70111158f1f44f53d109b23a0e7e83ea"
 imports = []
 
 [[module]]
 name = "hello_sn"
 path = "src/lib.sn"
-sha256 = "be97f872c02b3db0dd2a33655b6ce9ab66d9bd32a2014930f35bfbb8a8f7986b"
+sha256 = "2706df535cc3a924314bfe4a7aa664d92fdfe8536e238f271a4d0ed802a20a22"
 imports = ["counter"]

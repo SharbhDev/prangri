@@ -83,6 +83,7 @@ pub enum GuiBackend {
     BackendSrxSbc,
 }
 
+@no_trap
 pub fn sbc_select_format(caps: PlaneCaps) -> U32 ! {} {
     if caps.has_c8 && caps.has_gamma_lut {
         FmtC8
@@ -91,6 +92,7 @@ pub fn sbc_select_format(caps: PlaneCaps) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn sbc_compute_swapchain(width: U32, height: U32, caps: PlaneCaps) -> SwapchainSpec ! {} {
     let fmt = sbc_select_format(caps)
     let is_c8 = fmt == FmtC8
@@ -105,6 +107,7 @@ pub fn sbc_compute_swapchain(width: U32, height: U32, caps: PlaneCaps) -> Swapch
     SwapchainSpec { width: width, height: height, format: fmt, stride_bytes: stride, buffer_bytes: buf, double_buffer_bytes: dbl }
 }
 
+@no_trap
 pub fn sbc_pack_rgb565(r: U8, g: U8, b: U8) -> U16 ! {} {
     let r5 = r / 8
     let g6 = g / 4
@@ -112,6 +115,7 @@ pub fn sbc_pack_rgb565(r: U8, g: U8, b: U8) -> U16 ! {} {
     r5 * 2048 + g6 * 32 + b5
 }
 
+@no_trap
 pub fn sbc_coalesce_row_span(existing: DirtyRowSpan, col: U32, count: U32, cell_w: U32, max_w: U32) -> DirtyRowSpan ! {} {
     if count == 0 || cell_w == 0 || max_w == 0 {
         existing
@@ -146,6 +150,7 @@ pub fn sbc_coalesce_row_span(existing: DirtyRowSpan, col: U32, count: U32, cell_
     }
 }
 
+@no_trap
 pub fn sbc_flush_row_rect(span: DirtyRowSpan, row: U32, cell_h: U32) -> DamageRect ! {} {
     if span.dirty && span.x1 > span.x0 {
         let y = row * cell_h
@@ -156,6 +161,7 @@ pub fn sbc_flush_row_rect(span: DirtyRowSpan, row: U32, cell_h: U32) -> DamageRe
     }
 }
 
+@no_trap
 pub fn sbc_breakpoint_from_width(width_px: U32) -> U32 ! {} {
     if width_px < 600 {
         BpCompact
@@ -176,6 +182,7 @@ pub fn sbc_breakpoint_from_width(width_px: U32) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn sbc_min_touch_target_pt(bp: U32) -> U16 ! {} {
     match bp {
         BpCompact => 44,
@@ -187,6 +194,7 @@ pub fn sbc_min_touch_target_pt(bp: U32) -> U16 ! {} {
     }
 }
 
+@no_trap
 pub fn sbc_layout_metrics(width_px: U32) -> LayoutMetricsPod ! {} {
     let bp = sbc_breakpoint_from_width(width_px)
     let is_compact = bp == BpCompact
@@ -197,6 +205,7 @@ pub fn sbc_layout_metrics(width_px: U32) -> LayoutMetricsPod ! {} {
     LayoutMetricsPod { breakpoint: bp, min_touch_pt: touch, left_rail_open: rail, fold_breadcrumb: narrow }
 }
 
+@no_trap
 pub fn sbc_pane_visible(mode: U32, pane_kind: U32) -> Bool ! {} {
     let is_thread = mode == WsThreadFirst
     if is_thread {
@@ -206,6 +215,7 @@ pub fn sbc_pane_visible(mode: U32, pane_kind: U32) -> Bool ! {} {
     }
 }
 
+@no_trap
 pub fn sbc_safety_badge(risk_tier: U32, cvd_safe: Bool) -> SafetyBadgePod ! {} {
     let bank = if cvd_safe {
         16
@@ -223,6 +233,7 @@ pub fn sbc_safety_badge(risk_tier: U32, cvd_safe: Bool) -> SafetyBadgePod ! {} {
     SafetyBadgePod { risk_tier: risk_tier, bg_lut_idx: base, fg_lut_idx: base + 1, border_lut_idx: base + 2, sealed: true }
 }
 
+@no_trap
 pub fn sbc_frame_budget_us(is_sbc_target: Bool) -> U32 ! {} {
     if is_sbc_target {
         33333
@@ -231,10 +242,12 @@ pub fn sbc_frame_budget_us(is_sbc_target: Bool) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn sbc_idle_timer_count() -> U32 ! {} {
     0
 }
 
+@no_trap
 pub fn sbc_select_gui_backend(prefer_sbc: Bool) -> U32 ! {} {
     if prefer_sbc {
         BackendSrxSbc
@@ -243,14 +256,17 @@ pub fn sbc_select_gui_backend(prefer_sbc: Bool) -> U32 ! {} {
     }
 }
 
+@no_trap
 pub fn sbc_blitter_within_1080p_cap(width: U32, height: U32) -> Bool ! {} {
     width > 0 && height > 0 && width <= 1920 && height <= 1080 && width * height <= 2073600
 }
 
+@no_trap
 pub fn sbc_swap_init() -> FrameSwapState ! {} {
     FrameSwapState { front_slot: 0, slot0_busy: true, slot1_busy: false, pad0: 0, frames_presented: 0, busy_write_rejects: 0 }
 }
 
+@no_trap
 pub fn sbc_swap_can_write_slot(state: FrameSwapState, slot: U8) -> Bool ! {} {
     if slot == 0 {
         state.slot0_busy == false
@@ -263,6 +279,7 @@ pub fn sbc_swap_can_write_slot(state: FrameSwapState, slot: U8) -> Bool ! {} {
     }
 }
 
+@no_trap
 pub fn sbc_swap_acquire_back(state: FrameSwapState) -> U8 ! {} {
     if state.front_slot == 0 {
         if state.slot1_busy == false {
@@ -279,6 +296,7 @@ pub fn sbc_swap_acquire_back(state: FrameSwapState) -> U8 ! {} {
     }
 }
 
+@no_trap
 pub fn sbc_swap_present(state: FrameSwapState, slot: U8) -> FrameSwapState ! {} {
     let writable = sbc_swap_can_write_slot(state, slot)
     if writable {
@@ -298,6 +316,7 @@ pub fn sbc_swap_present(state: FrameSwapState, slot: U8) -> FrameSwapState ! {} 
     }
 }
 
+@no_trap
 pub fn sbc_swap_release(state: FrameSwapState, slot: U8) -> FrameSwapState ! {} {
     if slot == 0 {
         FrameSwapState { front_slot: state.front_slot, slot0_busy: false, slot1_busy: state.slot1_busy, pad0: 0, frames_presented: state.frames_presented, busy_write_rejects: state.busy_write_rejects }

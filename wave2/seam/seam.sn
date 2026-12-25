@@ -70,10 +70,12 @@ pub enum SeamPaneId {
 
 const MAX_INTENT_QUEUE: U32 = 256
 
+@no_trap
 pub fn intent_queue_init() -> IntentQueueState ! {} {
     IntentQueueState { len: 0, cap: MAX_INTENT_QUEUE, draining: false, pad0: 0, pad1: 0, total_pushed: 0, total_drained: 0, rejected_full: 0, rejected_reentrant: 0 }
 }
 
+@no_trap
 pub fn intent_queue_push(st: IntentQueueState) -> IntentOpResult ! {} {
     if st.len >= st.cap {
         let next = IntentQueueState { len: st.len, cap: st.cap, draining: st.draining, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: st.total_drained, rejected_full: st.rejected_full + 1, rejected_reentrant: st.rejected_reentrant }
@@ -84,6 +86,7 @@ pub fn intent_queue_push(st: IntentQueueState) -> IntentOpResult ! {} {
     }
 }
 
+@no_trap
 pub fn intent_queue_begin_drain(st: IntentQueueState) -> IntentOpResult ! {} {
     if st.draining {
         let next = IntentQueueState { len: st.len, cap: st.cap, draining: st.draining, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: st.total_drained, rejected_full: st.rejected_full, rejected_reentrant: st.rejected_reentrant + 1 }
@@ -94,6 +97,7 @@ pub fn intent_queue_begin_drain(st: IntentQueueState) -> IntentOpResult ! {} {
     }
 }
 
+@no_trap
 pub fn intent_queue_finish_drain(st: IntentQueueState, drained_count: U32) -> IntentQueueState ! {} {
     let actual: U32 = if drained_count < st.len {
         drained_count
@@ -104,10 +108,12 @@ pub fn intent_queue_finish_drain(st: IntentQueueState, drained_count: U32) -> In
     IntentQueueState { len: st.len - actual, cap: st.cap, draining: false, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: st.total_drained + actual_u64, rejected_full: st.rejected_full, rejected_reentrant: st.rejected_reentrant }
 }
 
+@no_trap
 pub fn frame_arena_init(capacity: U64) -> FrameArenaState ! {} {
     FrameArenaState { capacity: capacity, used: 0, peak_used: 0, resets: 0, oom_rejects: 0 }
 }
 
+@no_trap
 pub fn frame_arena_alloc(st: FrameArenaState, bytes: U64) -> FrameAllocResult ! {} {
     let avail = st.capacity - st.used
     if bytes > avail {
@@ -125,18 +131,22 @@ pub fn frame_arena_alloc(st: FrameArenaState, bytes: U64) -> FrameAllocResult ! 
     }
 }
 
+@no_trap
 pub fn frame_arena_reset(st: FrameArenaState) -> FrameArenaState ! {} {
     FrameArenaState { capacity: st.capacity, used: 0, peak_used: st.peak_used, resets: st.resets + 1, oom_rejects: st.oom_rejects }
 }
 
+@no_trap
 pub fn epoch_init(workspace: U32) -> PaneEpochState ! {} {
     PaneEpochState { epoch_rail: 1, epoch_editor: 1, epoch_diff: 1, epoch_terminal: 1, workspace: workspace, active_observers: 0, total_reclaimed: 0 }
 }
 
+@no_trap
 pub fn epoch_register_observer(st: PaneEpochState) -> PaneEpochState ! {} {
     PaneEpochState { epoch_rail: st.epoch_rail, epoch_editor: st.epoch_editor, epoch_diff: st.epoch_diff, epoch_terminal: st.epoch_terminal, workspace: st.workspace, active_observers: st.active_observers + 1, total_reclaimed: st.total_reclaimed }
 }
 
+@no_trap
 pub fn epoch_invalidate_pane(st: PaneEpochState, pane: U32, pane_observers: U32) -> PaneEpochState ! {} {
     let reclaimed: U32 = if pane_observers < st.active_observers {
         pane_observers
@@ -167,11 +177,13 @@ pub fn epoch_invalidate_pane(st: PaneEpochState, pane: U32, pane_observers: U32)
     PaneEpochState { epoch_rail: er, epoch_editor: ee, epoch_diff: ed, epoch_terminal: et, workspace: st.workspace, active_observers: st.active_observers - reclaimed, total_reclaimed: st.total_reclaimed + reclaimed_u64 }
 }
 
+@no_trap
 pub fn epoch_morph_workspace(st: PaneEpochState, next_workspace: U32) -> PaneEpochState ! {} {
     let reclaimed_u64: U64 = st.active_observers
     PaneEpochState { epoch_rail: st.epoch_rail + 1, epoch_editor: st.epoch_editor + 1, epoch_diff: st.epoch_diff + 1, epoch_terminal: st.epoch_terminal + 1, workspace: next_workspace, active_observers: 0, total_reclaimed: st.total_reclaimed + reclaimed_u64 }
 }
 
+@no_trap
 pub fn epoch_simulate_morphs(morphs: U32, observers_per_morph: U32) -> PaneEpochState ! {} {
     let st = epoch_init(0)
     for i in 0..morphs {
@@ -186,18 +198,22 @@ pub fn epoch_simulate_morphs(morphs: U32, observers_per_morph: U32) -> PaneEpoch
     st
 }
 
+@no_trap
 pub fn guard_init() -> RenderGuardState ! {} {
     RenderGuardState { buffer_rev: 0, dormant_frames: 0, repaints_rail: 0, repaints_editor: 0, repaints_diff: 0, repaints_terminal: 0, ime_preedit_active: false, pad0: 0, pad1: 0, pad2: 0 }
 }
 
+@no_trap
 pub fn guard_begin_ime_preedit(st: RenderGuardState) -> RenderGuardState ! {} {
     RenderGuardState { buffer_rev: st.buffer_rev, dormant_frames: st.dormant_frames, repaints_rail: st.repaints_rail, repaints_editor: st.repaints_editor, repaints_diff: st.repaints_diff, repaints_terminal: st.repaints_terminal, ime_preedit_active: true, pad0: 0, pad1: 0, pad2: 0 }
 }
 
+@no_trap
 pub fn guard_commit_ime_preedit(st: RenderGuardState) -> RenderGuardState ! {} {
     RenderGuardState { buffer_rev: st.buffer_rev + 1, dormant_frames: st.dormant_frames, repaints_rail: st.repaints_rail, repaints_editor: st.repaints_editor, repaints_diff: st.repaints_diff, repaints_terminal: st.repaints_terminal, ime_preedit_active: false, pad0: 0, pad1: 0, pad2: 0 }
 }
 
+@no_trap
 pub fn guard_record_edit(st: RenderGuardState) -> RenderGuardState ! {} {
     if st.ime_preedit_active {
         st
@@ -206,6 +222,7 @@ pub fn guard_record_edit(st: RenderGuardState) -> RenderGuardState ! {} {
     }
 }
 
+@no_trap
 pub fn guard_record_pane_repaint(st: RenderGuardState, pane: U32) -> RenderGuardState ! {} {
     let rr = if pane == PaneRail {
         st.repaints_rail + 1
@@ -230,6 +247,7 @@ pub fn guard_record_pane_repaint(st: RenderGuardState, pane: U32) -> RenderGuard
     RenderGuardState { buffer_rev: st.buffer_rev, dormant_frames: st.dormant_frames, repaints_rail: rr, repaints_editor: re, repaints_diff: rd, repaints_terminal: rt, ime_preedit_active: st.ime_preedit_active, pad0: 0, pad1: 0, pad2: 0 }
 }
 
+@no_trap
 pub fn guard_record_frame(st: RenderGuardState, panes_repainted: U32) -> RenderGuardState ! {} {
     let dormant_add: U64 = if panes_repainted == 0 {
         1
