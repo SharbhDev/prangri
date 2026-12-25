@@ -1,5 +1,6 @@
 //! Git hook installer and pre-commit / commit-msg / pre-tool runners.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -100,6 +101,153 @@ pub fn commit_msg(repo_root: &Path, args: &[String]) -> Result<(), String> {
     validate_dco_message(&content)
 }
 
+pub fn parse_reuse_patterns(content: &str) -> Result<Vec<String>, String> {
+    let mut patterns = Vec::new();
+    let mut in_path_array = false;
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut current = String::new();
+
+    for raw_line in content.lines() {
+        let mut chars = raw_line.chars().peekable();
+        if !in_path_array {
+            let trimmed = raw_line.trim_start();
+            if trimmed.starts_with('#') {
+                continue;
+            }
+            if let Some(rest) = trimmed.strip_prefix("path") {
+                let after_eq = rest.trim_start();
+                if let Some(rhs) = after_eq.strip_prefix('=') {
+                    let rhs = rhs.trim_start();
+                    if let Some(after_open) = rhs.strip_prefix('[') {
+                        in_path_array = true;
+                        chars = after_open.chars().peekable();
+                    } else {
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
+            } else {
+                continue;
+            }
+        }
+
+        for ch in chars {
+            if in_string {
+                if escaped {
+                    current.push(ch);
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == '"' {
+                    if current == "**" {
+                        return Err("REUSE.toml must not use a bare '**' catch-all.".to_owned());
+                    }
+                    patterns.push(std::mem::take(&mut current));
+                    in_string = false;
+                } else {
+                    current.push(ch);
+                }
+            } else {
+                match ch {
+                    '#' => break,
+                    '"' => in_string = true,
+                    ']' => {
+                        in_path_array = false;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    if in_string {
+        return Err("REUSE.toml contains an unterminated string in a path array.".to_owned());
+    }
+    if in_path_array {
+        return Err("REUSE.toml contains an unterminated path array.".to_owned());
+    }
+    if patterns.is_empty() {
+        return Err("REUSE.toml contains no path entries.".to_owned());
+    }
+    Ok(patterns)
+}
+
+pub fn reuse_pattern_matches(pattern: &str, rel_path: &str) -> bool {
+    if let Some(prefix) = pattern.strip_suffix("/**") {
+        rel_path.starts_with(prefix) && rel_path.as_bytes().get(prefix.len()) == Some(&b'/')
+    } else if let Some(prefix) = pattern.strip_suffix("/*") {
+        rel_path.starts_with(prefix)
+            && rel_path.as_bytes().get(prefix.len()) == Some(&b'/')
+            && !rel_path[prefix.len() + 1..].contains('/')
+    } else {
+        pattern == rel_path
+    }
+}
+
+fn git_file_list(repo_root: &Path, args: &[&str]) -> Result<Vec<String>, String> {
+    let output = Command::new("git")
+        .current_dir(repo_root)
+        .args(args)
+        .output()
+        .map_err(|e| format!("Failed running git {}: {e}", args.join(" ")))?;
+    if !output.status.success() {
+        return Err(format!(
+            "git {} exited with {}.",
+            args.join(" "),
+            output.status
+        ));
+    }
+    let text = String::from_utf8(output.stdout)
+        .map_err(|e| format!("Non-UTF-8 output from git {}: {e}", args.join(" ")))?;
+    Ok(text
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+pub fn check_reuse_coverage(repo_root: &Path) -> Result<(), String> {
+    let reuse_path = repo_root.join("REUSE.toml");
+    let content = fs::read_to_string(&reuse_path)
+        .map_err(|e| format!("Failed reading {}: {e}", reuse_path.display()))?;
+    let patterns = parse_reuse_patterns(&content)?;
+
+    let mut files = BTreeSet::new();
+    for path in git_file_list(repo_root, &["ls-files"])? {
+        files.insert(path);
+    }
+    for path in git_file_list(
+        repo_root,
+        &["diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+    )? {
+        files.insert(path);
+    }
+
+    let mut uncovered = Vec::new();
+    for file in &files {
+        if !patterns.iter().any(|p| reuse_pattern_matches(p, file)) {
+            uncovered.push(file.as_str());
+        }
+    }
+
+    if !uncovered.is_empty() {
+        let sample = uncovered
+            .iter()
+            .take(10)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(format!(
+            "REUSE.toml does not cover {} tracked/staged file(s): {sample}. Add explicit paths to REUSE.toml.",
+            uncovered.len()
+        ));
+    }
+    Ok(())
+}
+
 pub fn pre_commit(repo_root: &Path) -> Result<(), String> {
     crate::docs::check(repo_root)?;
     crate::plan::check(repo_root)?;
@@ -108,6 +256,7 @@ pub fn pre_commit(repo_root: &Path) -> Result<(), String> {
     crate::changelog::check(repo_root)?;
     crate::abi::check(repo_root)?;
     crate::abi::sbom(repo_root, &["--check".to_owned()])?;
+    check_reuse_coverage(repo_root)?;
 
     let status = Command::new("cargo")
         .current_dir(repo_root)
@@ -143,8 +292,47 @@ pub fn pre_tool() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{STANDALONE_FMT_MANIFESTS, validate_dco_message};
+    use super::{
+        STANDALONE_FMT_MANIFESTS, check_reuse_coverage, parse_reuse_patterns,
+        reuse_pattern_matches, validate_dco_message,
+    };
     use std::path::PathBuf;
+
+    #[test]
+    fn reuse_toml_covers_all_tracked_files() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap_or_default();
+        assert_eq!(check_reuse_coverage(&root), Ok(()));
+    }
+
+    #[test]
+    fn reuse_parser_rejects_bare_catchall_and_matches_globs() {
+        let bad = "[[annotations]]\npath = [\"**\"]\n";
+        assert!(parse_reuse_patterns(bad).is_err());
+
+        let ok = "[[annotations]]\n# path = [\"ignored\"]\npath = [\n  \"Cargo.toml\",\n  \"examples/**\", # comment\n  \"top/*\"\n]\n";
+        assert_eq!(
+            parse_reuse_patterns(ok),
+            Ok(vec![
+                "Cargo.toml".to_owned(),
+                "examples/**".to_owned(),
+                "top/*".to_owned(),
+            ])
+        );
+
+        assert!(reuse_pattern_matches("Cargo.toml", "Cargo.toml"));
+        assert!(!reuse_pattern_matches("Cargo.toml", "crates/Cargo.toml"));
+        assert!(reuse_pattern_matches("examples/**", "examples/README.md"));
+        assert!(reuse_pattern_matches(
+            "examples/**",
+            "examples/rust/src/lib.rs"
+        ));
+        assert!(!reuse_pattern_matches("examples/**", "examples2/a.rs"));
+        assert!(reuse_pattern_matches("top/*", "top/a.rs"));
+        assert!(!reuse_pattern_matches("top/*", "top/sub/a.rs"));
+    }
 
     #[test]
     fn standalone_fmt_manifests_exist_in_repo() {
