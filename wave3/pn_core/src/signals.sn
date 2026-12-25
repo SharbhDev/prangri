@@ -52,7 +52,9 @@ pub fn signal_create(g: &mut SignalGraph64, owner: U32, initial: U64) -> Result<
             g.values[i] = initial
             g.dep_mask[i] = 0
             g.parent_mask[i] = 0
-            g.live_count += 1
+            if g.live_count < MAX_SIGNALS_64 {
+                g.live_count += 1
+            }
             return Ok(i)
         }
     }
@@ -142,7 +144,9 @@ pub fn signal_dispose_owner(g: &mut SignalGraph64, owner: U32) -> U32 ! {} {
             g.values[i] = 0
             g.dep_mask[i] = 0
             g.parent_mask[i] = 0
-            g.live_count -= 1
+            if g.live_count > 0 {
+                g.live_count -= 1
+            }
             reclaimed += 1
         }
     }

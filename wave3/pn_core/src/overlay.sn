@@ -50,7 +50,9 @@ pub fn overlay_push(s: &mut OverlayStack32, id: U64, layer: U8, traps_focus: Boo
         0
     }
     s.len += 1
-    s.next_order += 1
+    if s.next_order < 18446744073709551615 {
+        s.next_order += 1
+    }
     Ok(s.len)
 }
 

@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include "pn_core.h"
 
@@ -99,6 +100,22 @@ int main(void) {
     }
     if (sn_tv__tv_grid_update_offline(&grid, 120u) != 3u || grid.focused_id != 1u) {
         fprintf(stderr, "direct tv_grid offline stale focus check failed\n");
+        return 1;
+    }
+
+    /* Forged next_order and live_count saturation/underflow hardening */
+    srx_overlay__OverlayStack32_t forged_os = sn_overlay__overlay_stack_new();
+    forged_os.next_order = UINT64_MAX;
+    if (sn_overlay__overlay_push(&forged_os, 99u, 1u, 1u).is_ok == 0u || forged_os.next_order != UINT64_MAX) {
+        fprintf(stderr, "overlay next_order saturation failed\n");
+        return 1;
+    }
+    srx_signals__SignalGraph64_t forged_g = sn_signals__signal_graph_new();
+    forged_g.live.data[0] = 1u;
+    forged_g.owners.data[0] = 7u;
+    forged_g.live_count = 0u;
+    if (sn_signals__signal_dispose_owner(&forged_g, 7u) != 1u || forged_g.live_count != 0u) {
+        fprintf(stderr, "signal dispose live_count underflow guard failed\n");
         return 1;
     }
 
