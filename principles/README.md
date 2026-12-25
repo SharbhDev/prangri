@@ -21,7 +21,7 @@ This directory is the normative constitution of **Prangri (`pn`)**. Each princip
 | `features/` | Surface behavior | Six-surface capability matrix, sensible defaults, freeze ledger, and anti-features. |
 | `design/` | Strategy & plans | Vision, architecture, roadmap, GTM, workflows, journeys, and portal design. |
 | `brand/` | Visual identity | Design tokens, quantized palettes, vector marks, and UI iconography. |
-| `dossiers/` | Market evidence | Audits of 16 contemporary GUI toolkits across three evolutionary lineages. |
+| `dossiers/` | Market evidence | Audits of 18 contemporary GUI toolkits across three evolutionary lineages. |
 | `plan/` | Execution backlog | Git-native epics and acyclic task DAG with acceptance criteria. |
 | `AGENTS.md` | Workflow rules | Clean-room rules, Git signing, worktrees, and CI verification commands. |
 

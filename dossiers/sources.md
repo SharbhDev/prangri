@@ -7,9 +7,9 @@
 * **Date:** 2026-12-22
 * **References:** [Dossiers Index](./README.md) | [Legacy GUI Audit](../design/gui.md)
 
-This ledger tracks upstream URLs, license classifications, and verification dates for Prangri's 16 dossier toolkits plus watched adjacent projects.
+This ledger tracks upstream URLs, license classifications, and verification dates for Prangri's 18 dossier toolkits plus watched adjacent projects.
 
-## 1. Core Sixteen Dossier Sources (Verified 2026-12)
+## 1. Core Eighteen Dossier Sources (Verified 2026-12)
 
 | Slug | Upstream Repository / Docs | License |
 | :--- | :--- | :--- |
@@ -20,6 +20,7 @@ This ledger tracks upstream URLs, license classifications, and verification date
 | `qt-qml` | https://github.com/qt/qtbase | GPL / LGPL / Commercial |
 | `makepad` | https://github.com/makepad/makepad | `MIT OR Apache-2.0` (bundled `OFL-1.1` fonts) |
 | `gpui` | https://github.com/zed-industries/zed (`crates/gpui`) | `Apache-2.0` (`cbindgen` build dep) |
+| `gpui-kit` | https://github.com/longbridge/gpui-kit | `Apache-2.0` code (`CC BY 4.0` docs) |
 | `xilem-masonry` | https://github.com/linebender/xilem | `Apache-2.0` |
 | `iced` | https://github.com/iced-rs/iced | `MIT` |
 | `floem` | https://github.com/lapce/floem | `MIT` |
@@ -29,6 +30,7 @@ This ledger tracks upstream URLs, license classifications, and verification date
 | `dear-imgui` | https://github.com/ocornut/imgui | `MIT` |
 | `egui` | https://github.com/emilk/egui | `MIT OR Apache-2.0` |
 | `dioxus-blitz` | https://github.com/DioxusLabs/blitz | `MIT OR Apache-2.0` (`Stylo` `MPL-2.0` dep) |
+| `libghostty` | https://github.com/ghostty-org/ghostty | `MIT` C ABI (proprietary icons excluded) |
 
 ## 2. Adjacent Watchlist (Not Yet Full Dossiers)
 

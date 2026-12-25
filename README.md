@@ -311,7 +311,7 @@ Explore the full Trika: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center 
 | [principles/README.md](./principles/README.md) | Normative constitution (`P-01`–`P-10`) and conflict precedence. |
 | [design/README.md](./design/README.md) | Vision (`prangri.md`), architecture, roadmap, GTM, workflows, journeys, and technical designs. |
 | [features/README.md](./features/README.md) | Six-surface capability matrix, sensible defaults, and feature freeze ledger. |
-| [dossiers/README.md](./dossiers/README.md) | Sixteen contemporary GUI toolkit dossiers and verdict matrix. |
+| [dossiers/README.md](./dossiers/README.md) | Eighteen contemporary GUI toolkit dossiers and verdict matrix. |
 | [plan/README.md](./plan/README.md) | Git-native backlog (`8` epics, `18` tasks) and Mermaid dependency DAG. |
 | [brand/DESIGN.md](./brand/DESIGN.md) | Prangri visual design system, quantized palette rules, and iconography. |
 | [brand/VOICE.md](./brand/VOICE.md) | Canonical verbal identity kit, locked taglines, phonetics, and copy caps. |
