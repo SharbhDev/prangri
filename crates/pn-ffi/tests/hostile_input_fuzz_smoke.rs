@@ -1,4 +1,4 @@
-//! Deterministic adversarial fuzz-smoke suite across all nine hostile-input boundaries.
+//! Deterministic adversarial fuzz-smoke suite across all ten hostile-input boundaries.
 //!
 //! Runs on stable Rust in CI with zero external dependencies and complements the
 //! out-of-workspace `libfuzzer-sys` harnesses under `fuzz/fuzz_targets/`.
@@ -7,6 +7,10 @@
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 
+use pn_core::{
+    DisplayListError, DisplayOp, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
+    RenderBackend, RenderBand, RenderError, SafetyDecision, SafetyModalMeta, SrxDisplayList,
+};
 use pn_diff::decode_ppm;
 use pn_ffi::os_leaf::{
     MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_BUFFER_BYTES, MacOsTextInputClient, NsRange, OsImeLeaf,
@@ -16,19 +20,23 @@ use pn_ffi::os_leaf::{
     utf16_to_utf8_offset,
 };
 use pn_layout::{
-    ByteOffset, Utf16UnitOffset, byte_to_utf16_offset, classify_line, utf16_to_byte_offset,
+    ByteOffset, FlexDirection, Insets, LayoutStyle, LayoutTree, SizeSpec, Utf16UnitOffset,
+    byte_to_utf16_offset, classify_line, split_pane_rects, utf16_to_byte_offset,
 };
 use pn_platform::{
     ClipboardPayload, SanitizedClipboard, decode_ui_state_json, quarantine_clipboard,
 };
+use pn_render::compositor::MAX_DAMAGE_RECTS as RENDER_MAX_DAMAGE_RECTS;
+use pn_render::{CachedTile, RgbaAtlas, SoftwareCompositor};
 use pn_sbc::{decode_ansi_keys, sanitize_paste_bytes};
 use pn_seam::{AirgapReceiptPrompt, DtnSpoolHudView, ProximityPairingSheet, sanitize_lane_b_text};
 use pn_shell::{
     DEFAULT_MAX_REPLAY_FILE_BYTES, ReplayError, SnapshotCaps, parse_replay_fixture,
     run_replay_json, write_json_escaped,
 };
+use pn_web::canvas2d::MAX_DAMAGE_RECTS as WEB_MAX_DAMAGE_RECTS;
 use pn_web::{
-    CameraGuard, render_dtn_spool_hud_html, validate_optical_frontier_qr_frame,
+    CameraGuard, Canvas2dBackend, render_dtn_spool_hud_html, validate_optical_frontier_qr_frame,
     validate_pairing_ticket, validate_relay_dial, worker_csp,
 };
 
@@ -545,5 +553,278 @@ fn fuzz_smoke_replay_and_snapshot_json() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn fuzz_smoke_display_list_compositor_overlay_and_layout() {
+    let mut rng = SplitMix64(0x0010_C0DE_5AFE_1010);
+    let Ok(mut comp) = SoftwareCompositor::new(64, 64, 0xFF00_0000) else {
+        panic!("compositor init failed");
+    };
+    let Ok(mut c2d) = Canvas2dBackend::new(64, 64) else {
+        panic!("canvas2d init failed");
+    };
+    if let Some(atlas) = RgbaAtlas::new(1, 4, 4, vec![0xCCu8; 4 * 4 * 4]) {
+        comp.register_atlas(atlas);
+    }
+    let _ = comp.tile_cache_mut().insert(CachedTile {
+        tile_hash: 1,
+        width: 4,
+        height: 4,
+        pixels: vec![0xAAu8; 4 * 4 * 4],
+    });
+
+    // Oversized damage slices fail closed on both SoftwareCompositor and Canvas2dBackend.
+    let empty_list = SrxDisplayList::new();
+    let too_many_render = vec![Rect::new(0, 0, 1, 1); RENDER_MAX_DAMAGE_RECTS + 1];
+    assert_eq!(
+        comp.submit_frame(&empty_list, &too_many_render),
+        Err(RenderError::InvalidDisplayList(
+            DisplayListError::CapacityExceeded {
+                max: RENDER_MAX_DAMAGE_RECTS,
+            }
+        ))
+    );
+    let too_many_web = vec![Rect::new(0, 0, 1, 1); WEB_MAX_DAMAGE_RECTS + 1];
+    assert_eq!(
+        c2d.submit_frame(&empty_list, &too_many_web),
+        Err(RenderError::InvalidDisplayList(
+            DisplayListError::CapacityExceeded {
+                max: WEB_MAX_DAMAGE_RECTS,
+            }
+        ))
+    );
+
+    const HOSTILE_RATIOS: &[f32] = &[
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        -1.0,
+        0.0,
+        0.5,
+        1e30,
+    ];
+    let extreme_coords = [i32::MIN, -100, -1, 0, 1, 63, i32::MAX];
+    let extreme_spans = [0u32, 1, 4, 64, (i32::MAX as u32) + 1, u32::MAX];
+
+    for i in 0..ITERS_PER_BOUNDARY {
+        let mut list = SrxDisplayList::new();
+        let text = rng.next_adversarial_text(24);
+        comp.set_glyph_buffer(text.clone());
+        comp.register_shaped_run(1, text);
+
+        if i % 16 == 0 {
+            list.begin_sealed_safety();
+        }
+        let op_count = 1 + rng.next_usize(12);
+        let mut open_clips = 0u16;
+        for _ in 0..op_count {
+            let band = match rng.next_usize(3) {
+                0 => RenderBand::Chrome,
+                1 => RenderBand::GlyphGrid,
+                _ => RenderBand::Overlay,
+            };
+            let rx = extreme_coords[rng.next_usize(extreme_coords.len())];
+            let ry = extreme_coords[rng.next_usize(extreme_coords.len())];
+            let rw = extreme_spans[rng.next_usize(extreme_spans.len())];
+            let rh = extreme_spans[rng.next_usize(extreme_spans.len())];
+            let rect = Rect::new(rx, ry, rw, rh);
+            let op = match rng.next_usize(10) {
+                0 => DisplayOp::FillRect {
+                    rect,
+                    color_argb: rng.next_u64() as u32,
+                    radius_px: rng.next_u64() as u16,
+                },
+                1 => DisplayOp::ShadowRect {
+                    rect,
+                    spread_px: (rng.next_u64() % 8) as u16,
+                    blur_px: (rng.next_u64() % 8) as u16,
+                    color_argb: rng.next_u64() as u32,
+                },
+                2 => DisplayOp::HairlineRule {
+                    x0: extreme_coords[rng.next_usize(extreme_coords.len())],
+                    y0: extreme_coords[rng.next_usize(extreme_coords.len())],
+                    x1: extreme_coords[rng.next_usize(extreme_coords.len())],
+                    y1: extreme_coords[rng.next_usize(extreme_coords.len())],
+                    color_argb: rng.next_u64() as u32,
+                },
+                3 => {
+                    if open_clips < 4 {
+                        open_clips += 1;
+                    }
+                    DisplayOp::ClipPush {
+                        rect,
+                        radius_px: rng.next_u64() as u16,
+                    }
+                }
+                4 => {
+                    open_clips = open_clips.saturating_sub(1);
+                    DisplayOp::ClipPop
+                }
+                5 => DisplayOp::GlyphSlab {
+                    rect,
+                    cols: rng.next_u64() as u16,
+                    rows: rng.next_u64() as u16,
+                    cell_w: rng.next_u64() as u16,
+                    cell_h: rng.next_u64() as u16,
+                    fg_argb: rng.next_u64() as u32,
+                    bg_argb: rng.next_u64() as u32,
+                    glyph_offset: rng.next_u64() as u32,
+                    glyph_len: rng.next_u64() as u32,
+                },
+                6 => DisplayOp::ShapedRun {
+                    rect,
+                    fg_argb: rng.next_u64() as u32,
+                    run_id: u64::from((rng.next_u64() & 1) == 0),
+                },
+                7 => DisplayOp::ImeUnderline {
+                    x: rx,
+                    y: ry,
+                    width: rw,
+                    color_argb: rng.next_u64() as u32,
+                    dashed: (rng.next_u64() & 1) != 0,
+                },
+                8 => DisplayOp::AtlasQuad {
+                    dst: rect,
+                    src: Rect::new(
+                        extreme_coords[rng.next_usize(extreme_coords.len())],
+                        extreme_coords[rng.next_usize(extreme_coords.len())],
+                        rw,
+                        rh,
+                    ),
+                    atlas_id: (rng.next_u64() & 1) as u32,
+                    tint_argb: rng.next_u64() as u32,
+                },
+                _ => DisplayOp::CachedVectorTile {
+                    rect,
+                    tile_hash: rng.next_u64() & 1,
+                },
+            };
+            let _ = list.push(band, op);
+        }
+        let damage = [Rect::new(
+            extreme_coords[rng.next_usize(extreme_coords.len())],
+            extreme_coords[rng.next_usize(extreme_coords.len())],
+            extreme_spans[rng.next_usize(extreme_spans.len())],
+            extreme_spans[rng.next_usize(extreme_spans.len())],
+        )];
+        let _ = comp.submit_frame(&list, &damage);
+        let _ = c2d.submit_frame(&list, &damage);
+
+        // OverlayDispatcher invariants under hostile coordinates and sequences.
+        let mut overlays = OverlayDispatcher::new();
+        let safety_id = 100u64 + (i as u64 % 8);
+        let _ = overlays.push(OverlayEntry {
+            id: 1,
+            layer: OverlayLayer::EmbeddedWebView,
+            title: "webview".to_owned(),
+            bounds: Rect::new(0, 0, 64, 64),
+            traps_focus: false,
+        });
+        let _ = overlays.push_safety_modal(
+            OverlayEntry {
+                id: safety_id,
+                layer: OverlayLayer::SafetyModal,
+                title: "safety".to_owned(),
+                bounds: Rect::new(10, 10, 32, 24),
+                traps_focus: true,
+            },
+            SafetyModalMeta {
+                summary: "check".to_owned(),
+                risk_tier_code: (i % 4) as u8,
+                cvd_safe: (i & 1) != 0,
+            },
+        );
+        let px = extreme_coords[rng.next_usize(extreme_coords.len())];
+        let py = extreme_coords[rng.next_usize(extreme_coords.len())];
+        let _ = overlays.hit_test(px, py);
+        let _ = overlays.dispatch_pointer_click(px, py);
+        assert!(overlays.contains_layer(OverlayLayer::SafetyModal));
+        assert!(overlays.is_webview_occluded());
+        assert_eq!(overlays.pop_protected(), None);
+        if i % 3 == 0 {
+            let _ = overlays.toggle_minimize_top_safety_modal();
+            assert!(overlays.is_webview_occluded());
+        }
+        let decision = if i % 2 == 0 {
+            SafetyDecision::Allow
+        } else {
+            SafetyDecision::Deny
+        };
+        assert!(overlays.resolve_safety_modal(safety_id, decision).is_some());
+        assert!(!overlays.contains_layer(OverlayLayer::SafetyModal));
+
+        // LayoutTree and split_pane_rects invariants with hostile ratios and bounds.
+        let mut tree = LayoutTree::new();
+        if let Ok(root) = tree.add_root(LayoutStyle {
+            direction: if i % 2 == 0 {
+                FlexDirection::Row
+            } else {
+                FlexDirection::Column
+            },
+            width: SizeSpec::Fill(1),
+            height: SizeSpec::Fill(1),
+            padding: Insets {
+                top: extreme_spans[rng.next_usize(extreme_spans.len())],
+                right: extreme_spans[rng.next_usize(extreme_spans.len())],
+                bottom: extreme_spans[rng.next_usize(extreme_spans.len())],
+                left: extreme_spans[rng.next_usize(extreme_spans.len())],
+            },
+            gap: extreme_spans[rng.next_usize(extreme_spans.len())],
+            hidden: false,
+        }) {
+            for _ in 0..(1 + rng.next_usize(4)) {
+                let spec = match rng.next_usize(3) {
+                    0 => SizeSpec::Fixed(extreme_spans[rng.next_usize(extreme_spans.len())]),
+                    1 => SizeSpec::Fill((rng.next_u64() % 4) as u16),
+                    _ => SizeSpec::MinMax {
+                        min: extreme_spans[rng.next_usize(extreme_spans.len())],
+                        max: extreme_spans[rng.next_usize(extreme_spans.len())],
+                    },
+                };
+                let _ = tree.add_child(
+                    root,
+                    LayoutStyle {
+                        width: spec,
+                        height: spec,
+                        ..LayoutStyle::default()
+                    },
+                );
+            }
+            let _ = tree.compute(Rect::new(
+                extreme_coords[rng.next_usize(extreme_coords.len())],
+                extreme_coords[rng.next_usize(extreme_coords.len())],
+                extreme_spans[rng.next_usize(extreme_spans.len())],
+                extreme_spans[rng.next_usize(extreme_spans.len())],
+            ));
+        }
+
+        let rcount = 1 + rng.next_usize(5);
+        let mut ratios = Vec::with_capacity(rcount);
+        for _ in 0..rcount {
+            ratios.push(HOSTILE_RATIOS[rng.next_usize(HOSTILE_RATIOS.len())]);
+        }
+        let dir = if i % 2 == 0 {
+            FlexDirection::Row
+        } else {
+            FlexDirection::Column
+        };
+        let container_span = 128u32;
+        let container = Rect::new(0, 0, container_span, container_span);
+        let gap = (rng.next_u64() % 8) as u32;
+        let rects = split_pane_rects(container, dir, &ratios, gap);
+        assert_eq!(rects.len(), ratios.len());
+        let total_span: u64 = rects
+            .iter()
+            .map(|r| {
+                if dir == FlexDirection::Row {
+                    u64::from(r.width)
+                } else {
+                    u64::from(r.height)
+                }
+            })
+            .sum();
+        assert!(total_span <= u64::from(container_span));
     }
 }
