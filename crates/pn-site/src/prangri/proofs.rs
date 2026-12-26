@@ -113,7 +113,32 @@ fn reject_symlink_or_nonfile(path: &Path) -> Result<(), SiteError> {
     }
 }
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 pub(crate) fn ensure_real_dir(dir: &Path) -> Result<(), SiteError> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        if let Ok(meta) = fs::symlink_metadata(ancestor)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+        {
+            return Err(SiteError::SecurityViolation(format!(
+                "directory ancestor '{}' must be a regular non-symlink directory",
+                ancestor.display()
+            )));
+        }
+    }
     reject_symlink_dir(dir)?;
     fs::create_dir_all(dir)?;
     reject_symlink_dir(dir)
@@ -804,6 +829,14 @@ mod tests {
         let _ = symlink(&outside, &link);
         assert!(write_regular_atomic(&link, b"overwrite").is_err());
         assert_eq!(fs::read(&outside).ok().as_deref(), Some(&b"keep"[..]));
+
+        let real_dir = dir.join("real-dir");
+        let _ = fs::create_dir_all(&real_dir);
+        let sym_dir = dir.join("sym-dir");
+        let _ = symlink(&real_dir, &sym_dir);
+        assert!(ensure_real_dir(&sym_dir.join("nested")).is_err());
+        assert!(!real_dir.join("nested").exists());
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

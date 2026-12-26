@@ -80,10 +80,40 @@ fn check_regular_target_or_missing(path: &Path) -> Result<(), SiteError> {
     }
 }
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn check_ancestors_no_symlink(dir: &Path) -> Result<(), SiteError> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        if let Ok(meta) = fs::symlink_metadata(ancestor)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+        {
+            return Err(SiteError::InvalidInput(format!(
+                "Refusing to write under symlink or non-directory ancestor '{}'.",
+                ancestor.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), SiteError> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
+        check_ancestors_no_symlink(parent)?;
         fs::create_dir_all(parent)?;
         let meta = fs::symlink_metadata(parent)?;
         if meta.file_type().is_symlink() || !meta.file_type().is_dir() {

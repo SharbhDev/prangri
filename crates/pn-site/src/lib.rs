@@ -165,7 +165,32 @@ fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteEr
     Ok(buf)
 }
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn ensure_safe_dir_nofollow(dir: &Path) -> Result<(), SiteError> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        if let Ok(meta) = fs::symlink_metadata(ancestor)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+        {
+            return Err(SiteError::InvalidInput(format!(
+                "Refusing symlink or non-directory ancestor '{}'.",
+                ancestor.display()
+            )));
+        }
+    }
     fs::create_dir_all(dir)?;
     let meta = fs::symlink_metadata(dir)?;
     if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
@@ -572,4 +597,25 @@ pub fn check_site(opts: &CheckOptions) -> Result<BuildManifest, SiteError> {
         let _ = fs::remove_dir_all(&out_dir);
     }
     Ok(manifest)
+}
+
+#[cfg(all(test, unix))]
+mod lib_hardening_tests {
+    use super::*;
+
+    #[test]
+    fn ensure_safe_dir_nofollow_rejects_symlink_ancestors() {
+        use std::os::unix::fs::symlink;
+
+        let base = std::env::temp_dir().join(format!("pn-site-lib-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let real = base.join("real");
+        let link = base.join("link");
+        let _ = fs::create_dir_all(&real);
+        let _ = symlink(&real, &link);
+
+        assert!(ensure_safe_dir_nofollow(&link.join("nested")).is_err());
+        assert!(!real.join("nested").exists());
+        let _ = fs::remove_dir_all(&base);
+    }
 }
