@@ -16,7 +16,7 @@
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-1D4ED8?style=flat-square" alt="License: Apache-2.0" /></a>
   <a href="./adr/0003-shulni-exclusive.md"><img src="https://img.shields.io/badge/Runtime-Shulni_(.sn)_%C2%B7_ADR--0003%2F0004-030F17?style=flat-square" alt="Runtime: Shulni (.sn), ADR-0003 and ADR-0004" /></a>
-  <a href="./crates/pn-shell/src/gates.rs"><img src="https://img.shields.io/badge/Gates-20_CPU_Oracle_%C2%B7_G14_Planned-047857?style=flat-square" alt="20 pure-CPU oracle gates verified; hardware G14 planned" /></a>
+  <a href="./crates/pn-shell/src/gates.rs"><img src="https://img.shields.io/badge/Gates-22_CPU_Oracle_%C2%B7_G14_Planned-047857?style=flat-square" alt="22 pure-CPU oracle gates verified; hardware G14 planned" /></a>
   <a href="#architecture"><img src="https://img.shields.io/badge/Targets-SBC_%C2%B7_Mobile_%C2%B7_Tablet_%C2%B7_Desktop_%C2%B7_Web_%C2%B7_TV-0B2435?style=flat-square" alt="Targets: SBC, Mobile, Tablet, Desktop, Web, and TV" /></a>
   <a href="https://github.com/SharbhDev/prangri/actions/workflows/ci.yml"><img src="https://github.com/SharbhDev/prangri/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
 </p>
@@ -35,15 +35,15 @@
 </p>
 
 <p align="center">
-  <img src="./brand/assets/demo.gif" alt="Animated Prangri demo showing workbench preview, Safety Capsule modal, CVD-safe palette, 512 MiB SBC framebuffer renders, and 20 pure-CPU oracle gates" width="100%" />
+  <img src="./brand/assets/demo.gif" alt="Animated Prangri demo showing workbench preview, Safety Capsule modal, CVD-safe palette, 512 MiB SBC framebuffer renders, and 22 pure-CPU oracle gates" width="100%" />
 </p>
-<p align="center"><sub>Build-time framebuffer captures: <strong>Pure-CPU Oracle Verified; Hardware G14 Planned</strong> (<code>20/20</code> CPU oracle gates).</sub></p>
+<p align="center"><sub>Build-time framebuffer captures: <strong>Pure-CPU Oracle Verified; Hardware G14 Planned</strong> (<code>22/22</code> CPU oracle gates).</sub></p>
 
 ## `0.0.1` Trust Strip
 
 | Status Tier | What Exists Today (`VERSION 0.0.1`) | Proof Time &amp; Command |
 | :--- | :--- | :--- |
-| **`Docs & Specs Today`** | Architecture specs, `10` principles, `8` ADRs, `18` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
+| **`Docs & Specs Today`** | Architecture specs, `10` principles, `12` ADRs (`0001`–`0011`), `18` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
 | **`Source-Build Experimental (0.0.1)`** | `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi`, and `10` zero-dependency Rust differential oracle crates (`Pure-CPU Oracle Verified; Hardware G14 Planned`). | Minutes from local clone (Rust `1.92.0+`): `cargo run --bin srx-sbc -- workloads --json` |
 | **`Target v0.1.0+`** | Physical `512 MiB` Raspberry Pi Zero 2 W hardware gate (`G14`), packaged binaries, and `app.*`/`hub.*`/`market.*` origins (not live at `0.0.1`). | Tracked in [design/roadmap.md](./design/roadmap.md). |
 | **`License & Privacy`** | Clean-room `Apache-2.0`, zero CLA (DCO `Signed-off-by:`), zero cookies, zero third-party telemetry, `0 B JS / 0 B WASM` primary pages. | [LICENSE](./LICENSE) · [SECURITY.md](./SECURITY.md) |
@@ -54,10 +54,10 @@
 
 * **Any-screen footprint & zero royalties (`Apache-2.0`):** Targets `512 MiB` SBCs (`<= 32 MiB` RSS, `Target`), mobile (`>= 44 pt`), tablet, `120 Hz` desktops (`<= 180 MiB` PSS, `Target`), thin Web (`<= 2.0 MiB` gzip, `Target`), and `10-foot` TV (`>= 64 pt`).
 * **Shulni (`.sn`) core + thin native leaves (`ADR-0003` / `ADR-0004`):** `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`, `pn_layout`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`), and the `120 Hz` `pn-ffi` dual-run leaf ship today; OS, GPU, IME, and ARIA leaves stay native.
-* **Hostile-boundary defense & `20` live gates:** Sanitizes clipboard bytes, rejects malformed fonts, enforces `PROT_READ` SHM seqlocks, and verifies `44`-state `WCAG 2.1` + `CVD` unspoofable Safety Capsules against `10` zero-dependency Rust differential oracle crates.
+* **Hostile-boundary defense & `22` live gates:** Sanitizes clipboard bytes, rejects malformed fonts, enforces `PROT_READ` SHM seqlocks, and verifies `44`-state `WCAG 2.1` + `CVD` unspoofable Safety Capsules against `10` zero-dependency Rust differential oracle crates.
 
 > [!NOTE]
-> **Release status (`VERSION 0.0.1`):** Per [ADR-0003](./adr/0003-shulni-exclusive.md) and [ADR-0004](./adr/0004-shulni-evolution.md), pure **Prangri (`pn`)** UI logic compiles from **Shulni (`.sn`)** behind flat-slab C11 ABI seams (`pn-ffi`), while thin OS, GPU, IME, and ARIA leaves remain native. Today this repository ships `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`, `pn_layout`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`), `pn-ffi`, `10` zero-dependency Rust differential verification oracle crates (`20/20` gates), and the dedicated website ([prangri.dev](https://prangri.dev/)). The Shulni compiler (`srx-sn`) lives in [SharbhDev/shulni](https://github.com/SharbhDev/shulni). The host ADE lives in [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh).
+> **Release status (`VERSION 0.0.1`):** Per [ADR-0003](./adr/0003-shulni-exclusive.md) and [ADR-0004](./adr/0004-shulni-evolution.md), pure **Prangri (`pn`)** UI logic compiles from **Shulni (`.sn`)** behind flat-slab C11 ABI seams (`pn-ffi`), while thin OS, GPU, IME, and ARIA leaves remain native. Today this repository ships `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`, `pn_layout`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`), `pn-ffi`, `10` zero-dependency Rust differential verification oracle crates (`22/22` gates), and the dedicated website ([prangri.dev](https://prangri.dev/)). The Shulni compiler (`srx-sn`) lives in [SharbhDev/shulni](https://github.com/SharbhDev/shulni). The host ADE lives in [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh).
 
 <!-- srx:sync:start:readme_inventory -->
 **Verified repository inventory (`cargo xtask docs sync`):** `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_core`, `pn_diff`, `pn_layout`, `pn_platform`, `pn_render`, `pn_sbc`, `pn_seam`, `pn_shell`, `pn_web`, `pn_widgets`), `20` total Shulni UI modules/packages, `10` zero-dependency Rust differential oracle crates, `22/22` live verification gates (`.srx/gates.yaml`), and `12` ADRs (`0001`–`0011`).
@@ -99,7 +99,7 @@ flowchart TD
     Sbc --> Diff
     Sn["wave2/sbc/sbc.sn (Shulni C11 ModuleSeam)"] --> Abi["wave2/sbc/abi/sbc.h (SRX_ABI_VERSION = 1)"]
     Abi --> Sbc
-    Render --> Shell["pn-shell (PrangriWorkbench, 20-Gate Suite, srx-gui CLI)"]
+    Render --> Shell["pn-shell (PrangriWorkbench, 22-Gate Suite, srx-gui CLI)"]
     Diff --> Shell
     Sbc --> Shell
     Web --> Shell
@@ -110,7 +110,7 @@ flowchart TD
 
 ## Crate Architecture
 
-Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsafe_code)]`) until Shulni (`.sn`) ports pass all `20` gates per [ADR-0003](./adr/0003-shulni-exclusive.md), plus excluded tooling and support crates:
+Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsafe_code)]`) until Shulni (`.sn`) ports pass all `22` gates per [ADR-0003](./adr/0003-shulni-exclusive.md), plus excluded tooling and support crates:
 
 | Crate | Binary | Purpose |
 | :--- | :--- | :--- |
@@ -123,7 +123,7 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 | `crates/pn-seam` | — | `StranglerSeam` trait contracts, retained arenas, `AtlasSlab`, and `SeamHost`. |
 | `crates/pn-web` | — | Zero-`wgpu` `GLYPH_GRID_WGSL` packer, `Canvas2dBackend`, DOM IME/ARIA/search bridge, and `VER-SURF-67` CSP guards. |
 | `crates/pn-widgets` | — | Pull-based virtual viewport, code editor, unified diff, command palette, sealed `SafetyCapsuleCard`, and TV tile wallboard. |
-| `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `20`-gate verification suite, and `diff-ppm` / `swatch-sheet` CLI. |
+| `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `22`-gate verification suite, and `diff-ppm` / `swatch-sheet` CLI. |
 | `crates/pn-site` | *(excluded)* | Pure-Rust zero-JS static site generator for `prangri.dev`. |
 | `crates/pn-xtask` | *(excluded)* | Pure-Rust repository checks, docs sync, plan DAG, ABI, SBOM, and site CLI. |
 | `crates/pn-arcade` | *(excluded)* | Interactive browser arcade game core compiled to WASM for `/play/`. |
@@ -161,7 +161,7 @@ Current GUI stacks for developer tools and code agents create five failures acro
 
 ## Performance and Gate Budgets
 
-All `20` automated gates run via `cargo run --bin srx-gui -- gates --json`, and SBC workloads run via `cargo run --bin srx-sbc -- workloads --json`:
+All `22` automated gates run via `cargo run --bin srx-gui -- gates --json`, and SBC workloads run via `cargo run --bin srx-sbc -- workloads --json`:
 
 <p align="center">
   <picture>
@@ -201,22 +201,23 @@ Prangri treats every OS event, clipboard byte, font table, and embedded view as 
 ### Verified Toolkit Capabilities
 
 * **Four `SafetyModal` posture views ([ADR-0007](./adr/0007-airgap-proximity.md)):** `AirgapViewModel` with `AirgapReceiptPrompt`, `ProximityPairingSheet` with `DtnSpoolHudView` (`crates/pn-seam/src/posture.rs`), optical `SyncFrontier` QR summary sheet (`crates/pn-shell/src/workbench.rs`) with `CameraGuard32` teardown (`crates/pn-web/src/security.rs` and `wave3/pn_web/`), and `LaneBQuarantineView` with `LaneBDecision` approval/rejection gate (`crates/pn-shell/src/workbench.rs`).
-* **ABI parity, 3-OS `OsLeafBridge`, and hardening ([ADR-0008](./adr/0008-abi-parity-and-snapshot-replay.md)):** `pn-ffi` uses `SRX_CORE_BACKEND` (`rust|shulni|dual`) for Wave 3 rollback (keeping `SRX_GUI_BACKEND` for host shells), enforces guarded `SafetyModal` `overlay_pop_protected` / `overlay_dismiss`, ships the unified 3-OS `OsLeafBridge` (`ADR-0006`) with fuzz-verified `MacOsTextInputClient`, and hardens Wave 2/3 arithmetic plus `SafetyCapsuleCard` BiDi/control stripping, `CodeEditorWidget` caret/a11y, `VirtualViewport` `u64` visibility, and palette scrolling (`PN-F-033` `dump-state`/`replay` remains planned).
+* **ABI parity, shadow cutover, and hardening ([ADR-0008](./adr/0008-abi-parity-and-snapshot-replay.md)):** `pn-ffi` drives `srx-sbc` and `srx-gui` shadow host cutover behind `SRX_CORE_BACKEND` (`rust|shulni|dual`), enforces guarded `SafetyModal` `overlay_pop_protected` / `overlay_dismiss`, ships the unified 3-OS `OsLeafBridge` (`ADR-0006`) with fuzz-verified `MacOsTextInputClient`, and passes `10` adversarial fuzz-smoke boundaries (`display_list_compositor`, `replay_snapshot_json`).
+* **Hit-testing, adaptive fidelity, and icons (`ADR-0010` / `ADR-0011`):** `OverlayDispatcher` enforces Band 2 pointer hit-testing and scrim absorption with `.srx/shulni.lock` pinning (`ADR-0010`). Unified allocation-free adaptive fidelity (`F0`–`F4`), `SealedSafety`, and native VRR pacing (`G17`/`G18`, `PN-F-037`) ship under `ADR-0011`, with `Apache-2.0` `srx-icons` IR replacing Lucide SVGs.
 * **C11 ABI golden lock and SPDX 2.3 SBOM:** `cargo xtask abi check` verifies `.srx/abi-golden.yaml` against all Wave 2 and Wave 3 C11 headers. `cargo xtask sbom --check` verifies permissive license compliance and emits a deterministic `SPDX 2.3` JSON SBOM.
-* **Live WASM Studio and Morph Showcase:** [`/play/studio/`](https://prangri.dev/play/studio/) runs `pn-island` (`<= 120 KiB` gzip WASM, `0 Hz` idle), and [`/showcase/`](https://prangri.dev/showcase/) presents zero-JS adaptive screen tiers across all six surfaces.
+* **Live WASM Studio and Morph Showcase:** [`/play/studio/`](https://prangri.dev/play/studio/) runs `pn-island` (`<= 120 KiB` gzip WASM, `0 Hz` idle) including View Mode 2 BiDi/C0 Trojan-Source sanitization, and [`/showcase/`](https://prangri.dev/showcase/) presents zero-JS adaptive screen tiers across all six surfaces.
 
 ---
 
 ## Quick Start
 
-Run the workspace checks, SBC workload gates, 20-gate suite, and static site verification locally:
+Run the workspace checks, SBC workload gates, 22-gate suite, and static site verification locally:
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# Run SBC workload gates and the 20-gate Prangri suite
+# Run SBC workload gates and the 22-gate Prangri suite
 cargo run --bin srx-sbc -- workloads --json
 cargo run --bin srx-gui -- gates --json
 

@@ -2017,8 +2017,8 @@ fn render_home(
 <div class=\"grid grid-2\">\
 <div class=\"card\"><div class=\"eyebrow\">WAVE 2 &amp; WAVE 3 &middot; .SN CORE</div><h3>{wave2_count} Wave 2 + {wave3_count} Wave 3 Packages</h3><p class=\"muted\">Compiled Shulni modules ({total_sn_modules} total) pair with the 120 Hz <code>pn-ffi</code> dual-run leaf and {gates_passed}/{gates_total} passing verification gates.</p></div>\
 <div class=\"card\"><div class=\"eyebrow\">ADR-0007 &middot; SAFETYMODAL</div><h3>Four Posture &amp; Quarantine Views</h3><p class=\"muted\">Ships <code>AirgapViewModel</code> with <code>AirgapReceiptPrompt</code>, <code>ProximityPairingSheet</code> with <code>DtnSpoolHudView</code>, optical <code>SyncFrontier</code> QR with <code>CameraGuard32</code>, and <code>LaneBQuarantineView</code>.</p></div>\
-<div class=\"card\"><div class=\"eyebrow\">SUPPLY CHAIN &middot; ABI LOCK</div><h3><code>ADR-0008</code>, <code>OsLeafBridge</code> &amp; SBOM</h3><p class=\"muted\"><code>pn-ffi</code> uses <code>SRX_CORE_BACKEND</code> (<code>rust|shulni|dual</code>), ships 3-OS <code>OsLeafBridge</code> and fuzz-verified <code>MacOsTextInputClient</code>, and pairs with <code>cargo xtask abi check</code> and <code>sbom --check</code>.</p></div>\
-<div class=\"card\"><div class=\"eyebrow\">SIX SCREENS &middot; ADAPTIVE</div><h3>Morph Showcase &amp; Sandboxed Studio</h3><p class=\"muted\">{studio_card_body}</p></div>\
+<div class=\"card\"><div class=\"eyebrow\">SUPPLY CHAIN &middot; ABI LOCK</div><h3><code>ADR-0008</code>, Shadow Cutover &amp; 10 Fuzz Targets</h3><p class=\"muted\"><code>pn-ffi</code> drives <code>srx-sbc</code>/<code>srx-gui</code> shadow cutover behind <code>SRX_CORE_BACKEND</code>, ships 3-OS <code>OsLeafBridge</code>, and passes 10 adversarial fuzz-smoke boundaries plus <code>abi check</code> and <code>sbom --check</code>.</p></div>\
+<div class=\"card\"><div class=\"eyebrow\">HIT-TESTING &amp; ADAPTIVE FIDELITY</div><h3><code>ADR-0010</code> / <code>ADR-0011</code> &amp; Studio</h3><p class=\"muted\">Band 2 <code>OverlayDispatcher</code> hit-testing, allocation-free <code>F0</code>&ndash;<code>F4</code> adaptive fidelity with native VRR pacer (<code>G17</code>/<code>G18</code>), and <code>Apache-2.0</code> <code>srx-icons</code> IR. {studio_card_body}</p></div>\
 </div>\n\
 </section>\n\
 <section class=\"reveal-card\">\n\
@@ -2028,7 +2028,8 @@ fn render_home(
 <tr><td>Differential Verification Oracle</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{zero_dep_crates} zero-dependency Rust crates (<code>#![forbid(unsafe_code)]</code>) enforcing {gates_passed}/{gates_total} automated gates and pixeldiff checks</td></tr>\
 <tr><td>SBC Framebuffer &amp; G13 Contrast</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td><code>wave2/sbc/sbc.sn</code> + <code>pn-sbc</code> blitter, Apache-2.0 8&times;16 font ROM, and 44-state <code>RGB565</code>/<code>C8</code> CVD contrast audit</td></tr>\
 <tr><td>Zero-wgpu Web Adapter (<code>pn-web</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Static WGSL <code>GlyphGrid</code> + <code>Canvas2D</code> failover, DOM IME/ARIA bridge, hostile-HTML sanitizer, and &le;2.0 MiB gzip target</td></tr>\
-<tr><td>OS Leaf &amp; Hardening (<code>ADR-0006</code>/<code>0008</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Unified 3-OS <code>OsLeafBridge</code>, fuzz-verified <code>MacOsTextInputClient</code>, <code>SafetyCapsuleCard</code> BiDi/control stripping, and Wave 2/3 overflow guards (<code>Pure-CPU Oracle Verified</code>)</td></tr>\n\
+<tr><td>OS Leaf, Fuzz &amp; Hardening (<code>ADR-0006</code>/<code>0008</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Unified 3-OS <code>OsLeafBridge</code>, <code>srx-sbc</code>/<code>srx-gui</code> shadow cutover, 10 adversarial fuzz-smoke boundaries (<code>display_list_compositor</code>, <code>replay_snapshot_json</code>), and BiDi/control stripping (<code>Pure-CPU Oracle Verified</code>)</td></tr>\
+<tr><td>Hit-Testing &amp; Fidelity (<code>ADR-0010</code>/<code>0011</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Band 2 <code>OverlayDispatcher</code> hit-testing, <code>.srx/shulni.lock</code>, <code>F0</code>&ndash;<code>F4</code> adaptive fidelity, <code>SealedSafety</code>, native VRR pacer (<code>G17</code>/<code>G18</code>, <code>PN-F-037</code>), and <code>Apache-2.0</code> <code>srx-icons</code> IR</td></tr>\n\
 <tr><td>Physical Hardware &amp; Replay Hosts</td><td><span class=\"status-pill status-pill--info\">Roadmap (Target)</span></td><td>Physical Pi Zero 2 W <code>G14</code> harness, <code>PN-F-033</code> <code>dump-state</code>/<code>replay</code>, and <code>W1</code>&ndash;<code>W5</code> graduation behind <code>StranglerSeam</code></td></tr>\
 </tbody></table></div>\n\
 </section>\n\
@@ -2085,7 +2086,7 @@ fn render_home(
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask abi check &amp;&amp; cargo xtask sbom --check &amp;&amp; cargo xtask site check</span></span></code></pre></div>\
 </div>\n\
 </section>\n",
-        format!(
+        format_args!(
             "<img class=\"hero-mark\" src=\"{}\" alt=\"Prangri Hybrid Wave 5 + Cobra emblem\" width=\"68\" height=\"68\">",
             html_escape(&resolver.asset("brand/icon.jpg"))
         ),
