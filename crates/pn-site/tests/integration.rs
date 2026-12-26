@@ -1208,3 +1208,48 @@ fn flagship_airlock_pins_sri_and_blocks_tampering() -> Result<(), String> {
     let _ = fs::remove_dir_all(&out);
     Ok(())
 }
+
+#[test]
+fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(), Box<dyn Error>> {
+    let repo = repo_root();
+    for (target, origin, base_path, label) in [
+        (SiteTarget::Website, "https://prangri.dev", "/", "min-web"),
+        (
+            SiteTarget::GhPages,
+            "https://sharbhdev.github.io",
+            "/prangri",
+            "min-gh",
+        ),
+    ] {
+        let out = temp_out(label);
+        build_site(&BuildOptions {
+            repo: repo.clone(),
+            out: out.clone(),
+            origin: origin.to_owned(),
+            base_path: base_path.to_owned(),
+            arcade_dir: None,
+            island_dir: None,
+            flagship_dir: None,
+            fonts_dir: None,
+            target,
+        })?;
+        let report = pn_site::core::verify::verify_site_all(
+            &repo, &out, base_path, false, false, false, target,
+        )?;
+        assert_eq!(report.js_file_count, 0);
+        let index = fs::read_to_string(out.join("index.html"))?;
+        assert!(index.contains("id=\"morph-f2\" checked"));
+        assert!(!index.contains("id=\"morph-auto\" checked"));
+        assert!(index.contains("name=\"pn-density\""));
+        assert!(index.contains("id=\"density-compact\""));
+        assert!(index.contains("id=\"density-normal\" checked"));
+        assert!(index.contains("id=\"density-comfortable\""));
+        assert!(!index.to_ascii_lowercase().contains("<script"));
+        let css = fs::read_to_string(out.join("assets/site.css"))?;
+        assert!(css.contains(":root:has(#density-compact:checked)"));
+        assert!(css.contains(":root:has(#density-comfortable:checked)"));
+        assert!(css.contains("--pn-pad-card"));
+        let _ = fs::remove_dir_all(&out);
+    }
+    Ok(())
+}

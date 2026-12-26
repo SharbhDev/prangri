@@ -69,6 +69,10 @@
   --pn-r-md: 12px;
   --pn-r-lg: 20px;
   --pn-r-pill: 999px;
+  --pn-pad-card: 1.05rem;
+  --pn-gap-grid: 0.9rem;
+  --pn-main-pad: 1.5rem;
+  --pn-section-gap: clamp(2.8rem, 5vw, 4.2rem);
   /* Unified Trinity Next-Gen Component Kit (--nx-*) token bridge */
   --nx-bg: var(--pn-bg);
   --nx-band: var(--pn-band);
@@ -984,7 +988,10 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 :root:has(#morph-f1:focus-visible) .morph-opt[for="morph-f1"],
 :root:has(#morph-f2:focus-visible) .morph-opt[for="morph-f2"],
 :root:has(#morph-f3:focus-visible) .morph-opt[for="morph-f3"],
-:root:has(#morph-f4:focus-visible) .morph-opt[for="morph-f4"] {
+:root:has(#morph-f4:focus-visible) .morph-opt[for="morph-f4"],
+:root:has(#density-compact:focus-visible) .density-opt[for="density-compact"],
+:root:has(#density-normal:focus-visible) .density-opt[for="density-normal"],
+:root:has(#density-comfortable:focus-visible) .density-opt[for="density-comfortable"] {
   outline: 2px solid var(--pn-focus); outline-offset: 2px;
 }
 .morph-caption { margin: 0.7rem 0 0; font-size: 0.8rem; line-height: 1.45; color: var(--pn-muted); }
@@ -1089,18 +1096,49 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 :root:has(#morph-f1:checked) .btn:hover { transform: none; box-shadow: none; }
 :root:has(#morph-f1:checked) .btn-primary { box-shadow: none; }
 
-/* F2 Flat Crisp: rounded solid panels, zero aura, zero blur, zero hover lift */
+/* F2 Flat Crisp (OpenCode minimal default): flat hairline surfaces, zero aura/blur/shadow, semantic color kept */
+:root:has(#morph-f2:checked) {
+  --pn-r-sm: 5px; --pn-r-md: 8px; --pn-r-lg: 10px;
+  --pn-shadow-md: none; --pn-shadow-lg: none; --pn-shadow-glow: none; --pn-specular: transparent;
+}
+:root:has(#morph-f2:checked) .page-backdrop,
 :root:has(#morph-f2:checked) .page-backdrop::before,
 :root:has(#morph-f2:checked) .forge-beam::before { display: none; animation: none; }
+:root:has(#morph-f2:checked) .site-header,
+:root:has(#morph-f2:checked) .header-inner { min-height: 54px; }
 :root:has(#morph-f2:checked) .site-header::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--pn-bg); }
+:root:has(#morph-f2:checked) .nav-icon-btn,
+:root:has(#morph-f2:checked) .mobile-menu-btn,
+:root:has(#morph-f2:checked) .mode-switch,
+:root:has(#morph-f2:checked) .cvd-btn,
+:root:has(#morph-f2:checked) .morph-trigger { height: 32px; border-radius: var(--pn-r-sm); transform: none; }
+:root:has(#morph-f2:checked) .gradient-text,
+:root:has(#morph-f2:checked) .mega-stat { background: none; -webkit-text-fill-color: currentColor; color: var(--pn-ink); }
+:root:has(#morph-f2:checked) .hero-mark { box-shadow: none; border: 1px solid var(--pn-border); border-radius: 10px; }
 :root:has(#morph-f2:checked) .card,
 :root:has(#morph-f2:checked) .card-link,
-:root:has(#morph-f2:checked) .stage-card {
-  background: var(--pn-panel); border: 1px solid var(--pn-border-strong); box-shadow: none;
+:root:has(#morph-f2:checked) .stage-card,
+:root:has(#morph-f2:checked) .plane-inspector {
+  background: var(--pn-panel); border: 1px solid var(--pn-border); box-shadow: none; padding: var(--pn-pad-card);
 }
 :root:has(#morph-f2:checked) .card:hover,
-:root:has(#morph-f2:checked) .card-link:hover { transform: none; box-shadow: none; }
-:root:has(#morph-f2:checked) .btn-primary { box-shadow: none; }
+:root:has(#morph-f2:checked) .card-link:hover { transform: none; box-shadow: none; border-color: var(--pn-border-strong); }
+:root:has(#morph-f2:checked) .btn { border-radius: var(--pn-r-sm); box-shadow: none; transform: none; }
+:root:has(#morph-f2:checked) .btn-primary { background: var(--pn-accent); color: var(--pn-accent-ink); box-shadow: none; }
+:root:has(#morph-f2:checked) .btn-primary:hover { background: var(--pn-accent-hi); }
+
+/* 3-mode density spacing (Compact / Normal / Comfortable) */
+:root:has(#density-compact:checked) { --pn-pad-card: 0.72rem; --pn-gap-grid: 0.6rem; --pn-main-pad: 1rem; --pn-section-gap: clamp(2rem, 3.5vw, 2.8rem); }
+:root:has(#density-comfortable:checked) { --pn-pad-card: 1.4rem; --pn-gap-grid: 1.25rem; --pn-main-pad: 2.2rem; --pn-section-gap: clamp(4rem, 7vw, 5.8rem); }
+main { padding-block: var(--pn-main-pad) 4rem; }
+.grid { gap: var(--pn-gap-grid); }
+.density-head { margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px solid var(--pn-border); font-size: 0.78rem; color: var(--pn-prose); }
+.density-slider { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px; margin-top: 0.35rem; border-radius: var(--pn-r-sm); border: 1px solid var(--pn-border); background: var(--pn-band); }
+.density-opt { display: inline-flex; align-items: center; justify-content: center; height: 28px; border-radius: 4px; font-family: var(--pn-font-mono); font-size: 0.72rem; font-weight: 700; color: var(--pn-muted); cursor: pointer; }
+.density-opt:hover { color: var(--pn-ink); }
+:root:has(#density-compact:checked) .density-opt[for="density-compact"],
+:root:has(#density-normal:checked) .density-opt[for="density-normal"],
+:root:has(#density-comfortable:checked) .density-opt[for="density-comfortable"] { background: var(--pn-cta-bg); color: var(--pn-cta-ink); }
 
 /* F3 Balanced: calm aura, light frosted header, static beam, soft elevation */
 :root:has(#morph-f3:checked) .page-backdrop::before { opacity: 0.55; }

@@ -1483,12 +1483,15 @@ fn page_shell_with_meta(
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked>\
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-dark\">\
 <input class=\"state-input\" type=\"checkbox\" id=\"cvd-safe\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\" checked>\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f1\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\" checked>\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\n\
+<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-compact\">\
+<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-normal\" checked>\
+<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-comfortable\">\n\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand-link\" href=\"{}\"><img src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
@@ -1520,10 +1523,16 @@ fn page_shell_with_meta(
 <span class=\"morph-cap morph-cap--auto\">Auto follows system motion, contrast, and display capabilities.</span>\
 <span class=\"morph-cap morph-cap--f0\">F0 Terminal switches to monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\
 <span class=\"morph-cap morph-cap--f1\">F1 Embedded keeps static flat panels for low-power devices.</span>\
-<span class=\"morph-cap morph-cap--f2\">F2 Flat disables shadows and glass blur for sharp contrast.</span>\
+<span class=\"morph-cap morph-cap--f2\">F2 Flat (default) uses calm solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\
 <span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\
 <span class=\"morph-cap morph-cap--f4\">F4 Full unlocks frosted glass cards, specular highlights, radiant auras, and a finite 280 ms settle pass.</span>\
 </p>\
+<div class=\"pop-head density-head\"><strong>Density</strong></div>\
+<div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\
+<label class=\"density-opt\" for=\"density-compact\" title=\"Compact spacing\">Compact</label>\
+<label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\
+<label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\
+</div>\
 <a class=\"morph-pop-link\" href=\"{}\">Open Interactive Showcase &rarr;</a>\
 </div>\n\
 <main id=\"content\"><div class=\"container\">\n\
