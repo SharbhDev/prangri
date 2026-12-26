@@ -48,6 +48,14 @@
 | **`Target v0.1.0+`** | Physical `512 MiB` Raspberry Pi Zero 2 W hardware gate (`G14`), packaged binaries, and `app.*`/`hub.*`/`market.*` origins (not live at `0.0.1`). | Tracked in [design/roadmap.md](./design/roadmap.md). |
 | **`License & Privacy`** | Clean-room `Apache-2.0`, zero CLA (DCO `Signed-off-by:`), zero cookies, zero third-party telemetry, `0 B JS / 0 B WASM` primary pages. | [LICENSE](./LICENSE) · [SECURITY.md](./SECURITY.md) |
 
+## Start Here (5 Minutes)
+
+| Door | What You Do | Link |
+| :--- | :--- | :--- |
+| **1. First Run** | Run the 22-gate pure-Rust suite with zero external tools. | [learn/quickstart.md](./learn/quickstart.md) |
+| **2. Learn Hub** | Role guides, key terms, and Trika links (Sharbh, Shulni, Prangri). | [learn/README.md](./learn/README.md) · [prangri.dev/learn/](https://prangri.dev/learn/) |
+| **3. Contribute** | Fork branch or portable worktree, hooks, DCO 1.1, and signing rules. | [CONTRIBUTING.md](./CONTRIBUTING.md) · [.agents/doors/start.md](./.agents/doors/start.md) |
+
 > **In one line:** Security-hardened `Apache-2.0` UI toolkit in **Shulni (`.sn`)** for every screen — from `512 MiB` ARM boards to mobile, tablet, `120 Hz` desktops, browsers (`<= 2.0 MiB` gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules.
 
 **Prangri (`pn`, pronounced `PRAHN-gree`)** is the gated Act-2 UI toolkit in the **Sharbh Trika**, paired with [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`) and [**Shulni**](https://shulni.dev/) (`sn` / `.sn`).

@@ -1,11 +1,11 @@
 # Prangri Engineering Manager Guide
 
-* **Author:** Sarvex ☠ Jatasra
+* **Author:** Sarvex Jatasra
 * **Version:** `0.0.1`
 * **Status:** Active Canon
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** 2026-12-23
-* **References:** [Learn Index](./README.md) | [Roadmap](../design/roadmap.md) | [GTM Strategy](../design/gtm.md) | [DEFERRED.md](../DEFERRED.md)
+* **Date:** 2026-12-26
+* **References:** [Learn Index](./README.md) | [CONTRIBUTING.md](../CONTRIBUTING.md) | [Roadmap](../design/roadmap.md) | [GTM Strategy](../design/gtm.md) | [DEFERRED.md](../DEFERRED.md)
 
 This guide tracks delivery governance, risk registers, licensing discipline, and phased go-to-market execution for **Prangri (`pn`)**.
 
@@ -20,6 +20,7 @@ This guide tracks delivery governance, risk registers, licensing discipline, and
 
 * Label every RAM, CPU, latency, or bundle figure as **`Target`** or **`Measured (<hardware>, <command>)`**.
 * Enforce closed-allowlist permissive `Apache-2.0` licensing via `deny.toml` and `about.toml`. Zero embedded commercial royalties.
+* Accept external pull requests with DCO 1.1 `Signed-off-by:` trailers (zero CLA). Maintainers SSH-sign commits on `main` and release tags.
 
 ## 3. Four-Phase GTM Sequence
 

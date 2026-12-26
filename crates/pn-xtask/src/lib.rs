@@ -2,6 +2,7 @@
 
 pub mod abi;
 pub mod agents;
+pub mod agents_core;
 pub mod changelog;
 pub mod docs;
 pub mod flow;

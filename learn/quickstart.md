@@ -1,28 +1,36 @@
-# Prangri Standalone Rust and Shulni Quickstart
+# Prangri Five-Minute Quickstart
 
-* **Author:** Sarvex ☠ Jatasra
+* **Author:** Sarvex Jatasra
 * **Version:** `0.0.1`
 * **Status:** Active Canon
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** 2026-12-24
-* **References:** [Learn Index](./README.md) | [Roadmap](../design/roadmap.md) | [ABI Spec](../specs/abi.md) | [Backlog](../plan/README.md)
+* **Date:** 2026-12-26
+* **References:** [Learn Index](./README.md) | [CONTRIBUTING.md](../CONTRIBUTING.md) | [ABI Spec](../specs/abi.md) | [Backlog](../plan/README.md)
 
-Use this guide to build, test, and audit **Prangri (`pn`)** locally across pure Rust, probes, and Shulni Wave 2/3 packages.
+Use this guide to build, test, and verify **Prangri (`pn`)** locally with stable Rust `1.92.0+`.
 
-## 1. Pure-Rust Oracle and Proof Commands
+## 1. Standalone Pure-Rust Check (No External Tools)
 
-Run the ten-crate pure-Rust workspace and automated proof suite:
+Run the 22-gate pure-Rust suite first. You do not need `srx-flow` or `srx-sn` for this step.
 
 ```bash
-cargo test --workspace
 cargo run --bin srx-gui -- gates --json
 cargo run --bin srx-sbc -- workloads --json
+cargo test --workspace
 cargo run --bin srx-gui -- preview-ppm --out /tmp/preview.ppm
+```
+
+Install local Git hooks and check agent projections without external binaries:
+
+```bash
+cargo xtask install-hooks
+cargo xtask agents check
+cargo xtask docs check
 ```
 
 ## 2. Zero-Dependency Probe Harnesses
 
-Run the standalone `wasm32`, TV soak, `W1`-`W5`, and SBC harnesses:
+Run the standalone `wasm32`, TV soak, `W1`–`W5`, and SBC harnesses:
 
 ```bash
 # Web W5 bundle and failover probe (<= 2.0 MiB gzip, zero wgpu/naga/fonts)
@@ -41,13 +49,13 @@ cargo run --release --manifest-path probes/graduation/Cargo.toml --bin pn-w1-w5-
 cargo test --manifest-path probes/sbc/Cargo.toml
 ```
 
-## 3. Shulni Wave 2/3 ABI, Dual-Run Parity, and Rollback
+## 3. Standalone Starter Template (Pure Rust)
 
-Set `SRX_SN_BIN` to a pinned `srx-sn` build to run live Wave 2 and Wave 3 parity checks:
+Run the pure-Rust starter template under `examples/rust/`:
 
 ```bash
-SRX_SN_BIN="$SN_BIN" cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3
-SRX_GUI_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 500
+cargo test --manifest-path examples/rust/Cargo.toml
+cargo run --release --manifest-path examples/rust/Cargo.toml -- --theme dark --cvd-safe --out /tmp/starter.ppm
 ```
 
 Verify the C11 ABI golden manifest and SPDX 2.3 SBOM:
@@ -57,19 +65,31 @@ cargo xtask abi check
 cargo xtask sbom --check --out /tmp/prangri-sbom.spdx.json
 ```
 
-## 4. Standalone Starter Templates
+## 4. Optional: Shulni Wave 2/3 Parity (`$SN_BIN`)
 
-Run the standalone pure-Rust and Shulni starter templates in `examples/rust/` and `examples/shulni/`:
+Skip this section unless you edit `.sn` modules or `wave2/`/`wave3/` ABI files.
+Set `SN_BIN` to a pinned `srx-sn` build from [SharbhDev/shulni](https://github.com/SharbhDev/shulni):
 
 ```bash
-cargo test --manifest-path examples/rust/Cargo.toml
-cargo run --release --manifest-path examples/rust/Cargo.toml -- --theme dark --cvd-safe --out /tmp/starter.ppm
+SRX_SN_BIN="$SN_BIN" cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3
+SRX_GUI_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 500
 "$SN_BIN" pkg-lock --check examples/shulni/sn.toml
 "$SN_BIN" pkg-check examples/shulni/sn.toml
 "$SN_BIN" pkg-emit-wasm --locked --out-dir /tmp/ex_sn/wasm examples/shulni/sn.toml
 ```
 
-## 5. `Target` vs. `Measured` Boundary
+## 5. AI-Assisted Contributors
 
-Keep every performance claim labeled `Target` or `Measured (<hardware>, <command>)` (`P-04`).
-External package publication on crates.io and standalone Shulni registries awaits Shulni `G8` self-hosting and `v0.4.0`-`v1.0.0`.
+Canonical agent rules and front-doors live under `.agents/`.
+Six coding-agent runtimes share the same projections (`cargo xtask agents check`).
+
+* Run `/start` ([.agents/doors/start.md](../.agents/doors/start.md)) before editing.
+* Run `/land` ([.agents/doors/land.md](../.agents/doors/land.md)) before pushing.
+* Commit every change with a DCO 1.1 trailer (`git commit -s`).
+* Review every AI-generated diff yourself before opening a pull request.
+* Do not edit generated command files directly; edit `.agents/` and run `cargo xtask agents render`.
+
+## 6. `Target` vs. `Measured` Boundary
+
+Label every performance claim `Target` or `Measured (<hardware>, <command>)` (`P-04`).
+External package publication awaits Shulni `G8` self-hosting and `v0.4.0`–`v1.0.0`.

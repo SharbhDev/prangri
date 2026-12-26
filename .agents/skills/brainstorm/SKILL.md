@@ -1,7 +1,6 @@
 ---
 name: brainstorm
 description: "Run read-only structured ideation before drafting Prangri architecture or surface specs."
-disable-model-invocation: true
 ---
 
 Stress-test proposed GUI features against `principles/` (`P-01` to `P-10`).

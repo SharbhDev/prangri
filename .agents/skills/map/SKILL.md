@@ -1,7 +1,6 @@
 ---
 name: map
 description: "Map Prangri pn-* crates, wave2/ .sn modules, gates, and plan/ DAG dependencies."
-disable-model-invocation: true
 ---
 
 Inspect `Cargo.toml`, `crates/`, `wave2/`, `plan/README.md`, and `.srx/gates.yaml`.

@@ -1,18 +1,43 @@
-# Prangri Role-Based Learning Guides
+# Prangri Learning Hub
 
-* **Author:** Sarvex ☠ Jatasra
+* **Author:** Sarvex Jatasra
 * **Version:** `0.0.1`
 * **Status:** Active Canon
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** 2026-12-23
-* **References:** [Overview](../README.md) | [AGENTS.md](../AGENTS.md) | [Principles](../principles/README.md) | [Roadmap](../design/roadmap.md)
+* **Date:** 2026-12-26
+* **References:** [Overview](../README.md) | [CONTRIBUTING.md](../CONTRIBUTING.md) | [AGENTS.md](../AGENTS.md) | [Roadmap](../design/roadmap.md)
 
-Choose the guide that matches your role inside **Prangri (`pn`)**.
+Start with **Prangri (`pn`)** in five minutes.
+Every command below runs locally with stable Rust `1.92.0+` and zero external tool downloads.
+
+## Three Entry Doors
+
+| Door | Purpose | Action |
+| :--- | :--- | :--- |
+| **1. First Run** | Run the 22-gate pure-Rust suite locally. | Follow [quickstart.md](./quickstart.md). |
+| **2. Start Work** | Open a fork branch or portable worktree and check hooks. | Run `/start` ([.agents/doors/start.md](../.agents/doors/start.md)). |
+| **3. Land Work** | Verify changes, add a DCO 1.1 trailer, rebase, and push. | Run `/land` ([.agents/doors/land.md](../.agents/doors/land.md)). |
+
+## Key Terms
+
+* **Trika:** Three sibling repositories under `SharbhDev`: `sharbh` (ADE), `shulni` (language), and `prangri` (UI toolkit).
+* **Shulni (`.sn`):** Systems and UI language that compiles to strict ISO C11 and WebAssembly.
+* **`StranglerSeam`:** Stable trait and ABI boundary between a host ADE and the Prangri UI core.
+* **Safety Capsule:** High-contrast, non-occludable prompt for high-risk actions across 44 theme and CVD states.
+* **DCO 1.1:** Developer Certificate of Origin trailer (`Signed-off-by: Name <email>`) added by `git commit -s`.
+
+## Role-Based Guides
 
 | Guide | Audience | Focus |
 | :--- | :--- | :--- |
-| [intern.md](./intern.md) | New contributors | First worktree, `cargo test`, `srx-gui gates`, reading `wave2/` `.sn` files, and SSH-signed commits. |
-| [developer.md](./developer.md) | Toolkit and ABI engineers | Ten pure-Rust oracle crates, `StranglerSeam`, `wave2/` UBSan parity, `pn-xtask`, and `pn-site`. |
-| [architect.md](./architect.md) | Systems architects | `ADR-0001`–`ADR-0005`, `P-01`–`P-10` precedence, `SN-PREREQ-1..3`, `SRX_ABI_VERSION`, and `pn-ffi`. |
-| [manager.md](./manager.md) | Engineering and product leads | `plan/` DAG governance, `DEFERRED.md`, `Target` vs. `Measured` honesty, GTM, and `Apache-2.0` licensing. |
-| [quickstart.md](./quickstart.md) | Standalone adopters | Pure-Rust oracle commands, zero-dependency probe harnesses, Wave 2/3 ABI checks, and SBOM audit. |
+| [quickstart.md](./quickstart.md) | First-time contributors | Standalone `srx-gui gates`, probe harnesses, optional `$SN_BIN` checks, and AI rules. |
+| [intern.md](./intern.md) | New contributors | Fork or worktree setup, `cargo xtask install-hooks`, first checks, and DCO commits. |
+| [developer.md](./developer.md) | Toolkit and ABI engineers | Ten pure-Rust oracle crates, `StranglerSeam`, Wave 2/3 `.sn` parity, and `pn-site`. |
+| [architect.md](./architect.md) | Systems architects | `ADR-0001`–`ADR-0011`, `P-01`–`P-10` precedence, `SRX_ABI_VERSION`, and `pn-ffi`. |
+| [manager.md](./manager.md) | Engineering and product leads | `plan/` DAG governance, `DEFERRED.md`, `Target` vs. `Measured` rules, and licensing. |
+
+## Trika Learning Portals
+
+* **Sharbh ADE (`sr` / `srx`):** [sharbh.dev/learn/](https://sharbh.dev/learn/) · [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh)
+* **Shulni Language (`sn` / `.sn`):** [shulni.dev/learn/](https://shulni.dev/learn/) · [SharbhDev/shulni](https://github.com/SharbhDev/shulni)
+* **Contributing Policy:** [CONTRIBUTING.md](../CONTRIBUTING.md)

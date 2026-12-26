@@ -1,7 +1,6 @@
 ---
 name: hyperplan
 description: "Run deep architecture planning across Prangri, Shulni ABI, and Sharbh seams."
-disable-model-invocation: true
 ---
 
 Inspect `principles/README.md`, `adr/README.md`, `specs/README.md`, and `.srx/gates.yaml`.

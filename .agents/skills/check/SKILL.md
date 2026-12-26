@@ -1,7 +1,6 @@
 ---
 name: check
 description: "Run Prangri workspace, xtask, gate, and static site verification checks."
-disable-model-invocation: true
 ---
 
 Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`.

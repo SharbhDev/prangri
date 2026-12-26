@@ -314,19 +314,47 @@ pub fn emit_site(
         ),
     );
     pages.insert(
-        "/docs/learn/".to_owned(),
+        "/learn/".to_owned(),
         page_shell(
+            &ctx,
+            "/learn/",
+            "Learn Prangri",
+            "Start with Prangri in five minutes: three entry doors, role guides, and Trika portals.",
+            false,
+            &render_learn_hub(resolver),
+        ),
+    );
+    if let Some(qs_doc) = data.learn_docs.iter().find(|d| d.slug == "quickstart") {
+        let qs_body = render_learn_quickstart(&ctx, &route_map, qs_doc);
+        pages.insert(
+            "/learn/quickstart/".to_owned(),
+            page_shell(
+                &ctx,
+                "/learn/quickstart/",
+                "Five-Minute Quickstart",
+                "Run the 22-gate pure-Rust Prangri suite locally with zero external tools.",
+                false,
+                &qs_body,
+            ),
+        );
+    }
+    pages.insert(
+        "/docs/learn/".to_owned(),
+        page_shell_with_meta(
             &ctx,
             "/docs/learn/",
             "Role-Based Learning Guides",
             "Onboarding and engineering guides for interns, developers, architects, and managers.",
-            false,
             &render_doc_index(
                 "Role-Based Learning Guides",
                 "/docs/learn",
                 &data.learn_docs,
                 resolver,
             ),
+            ShellMeta {
+                canonical_route: Some("/learn/"),
+                ..ShellMeta::default()
+            },
         ),
     );
     pages.insert(
@@ -1285,6 +1313,7 @@ struct ShellMeta<'a> {
     extra_head: &'a str,
     extra_script: &'a str,
     footer_mode: Option<&'a str>,
+    canonical_route: Option<&'a str>,
 }
 
 fn page_shell(
@@ -1322,6 +1351,7 @@ fn page_shell_with_meta(
         extra_head,
         extra_script,
         footer_mode,
+        canonical_route,
     } = meta;
     let footer_mode_lbl = footer_mode.unwrap_or("0 B JS &middot; 0 B WASM");
     let ShellCtx {
@@ -1388,7 +1418,7 @@ fn page_shell_with_meta(
     };
     let short_sha: String = git_sha.chars().take(7).collect();
     let canonical = match target {
-        SiteTarget::Website => resolver.canonical(route),
+        SiteTarget::Website => resolver.canonical(canonical_route.unwrap_or(route)),
         SiteTarget::GhPages => {
             let path = if route.starts_with('/') {
                 route.to_owned()
@@ -1435,6 +1465,7 @@ fn page_shell_with_meta(
 <li><a href=\"{}\">Glossary</a></li>\
 </ul></div>\
 <div class=\"footer-col\"><h4>Documentation</h4><ul>\
+<li><a href=\"{}\">Learn Hub</a></li>\
 <li><a href=\"{}\">Docs Hub</a></li>\
 <li><a href=\"{}\">Design Docs</a></li>\
 <li><a href=\"{}\">Normative Specs</a></li>\
@@ -1470,6 +1501,7 @@ fn page_shell_with_meta(
         html_escape(&resolver.href("/crates/")),
         html_escape(&resolver.href("/play/")),
         html_escape(&resolver.href("/glossary/")),
+        html_escape(&resolver.href("/learn/")),
         html_escape(&resolver.href("/docs/")),
         html_escape(&resolver.href("/docs/design/")),
         html_escape(&resolver.href("/docs/specs/")),
@@ -3301,18 +3333,97 @@ fn emit_doc_section(
             html_escape(&doc.rel_path),
             rendered.html,
         );
+        let canonical_route = match (section_base, doc.slug.as_str()) {
+            ("/docs/learn", "quickstart") => Some("/learn/quickstart/"),
+            _ => None,
+        };
         pages.insert(
             route.clone(),
-            page_shell(
+            page_shell_with_meta(
                 ctx,
                 &route,
                 &doc.title,
                 &doc.summary,
-                doc.is_superseded,
                 &body,
+                ShellMeta {
+                    noindex: doc.is_superseded,
+                    canonical_route,
+                    ..ShellMeta::default()
+                },
             ),
         );
     }
+}
+
+fn render_learn_hub(resolver: &UrlResolver) -> String {
+    let qs = html_escape(&resolver.href("/learn/quickstart/"));
+    let intern = html_escape(&resolver.href("/docs/learn/intern/"));
+    let dev = html_escape(&resolver.href("/docs/learn/developer/"));
+    let arch = html_escape(&resolver.href("/docs/learn/architect/"));
+    let mgr = html_escape(&resolver.href("/docs/learn/manager/"));
+    let contrib = format!("{REPO_BLOB_BASE}/CONTRIBUTING.md");
+    let start_door = format!("{REPO_BLOB_BASE}/.agents/doors/start.md");
+    let land_door = format!("{REPO_BLOB_BASE}/.agents/doors/land.md");
+    let home = html_escape(&resolver.href("/"));
+    format!(
+        "<p class=\"breadcrumb\"><a href=\"{home}\">Home</a> / Learn</p>\n\
+<h1>Learn Prangri</h1>\n\
+<p class=\"lead\">Start with Prangri (<code>pn</code>) in five minutes. Every step runs locally with stable Rust 1.92.0+ and zero external tool downloads.</p>\n\
+<h2>Three Entry Doors</h2>\n\
+<div class=\"card-grid\">\n\
+<a class=\"card-link\" href=\"{qs}\"><div><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run the 22-gate pure-Rust suite, SBC workloads, and probe harnesses with zero external tools.</p></div><span class=\"card-foot\">/learn/quickstart/</span></a>\n\
+<a class=\"card-link\" href=\"{start_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 2 &middot; START WORK</div><h3>/start Front-Door</h3><p class=\"muted\">Open a fork branch or portable worktree, install local hooks, and verify baseline checks.</p></div><span class=\"card-foot\">.agents/doors/start.md</span></a>\n\
+<a class=\"card-link\" href=\"{land_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 3 &middot; LAND WORK</div><h3>/land Front-Door</h3><p class=\"muted\">Run path-scoped checks, add a DCO 1.1 trailer, rebase onto origin/main, and push cleanly.</p></div><span class=\"card-foot\">.agents/doors/land.md</span></a>\n\
+</div>\n\
+<h2>Role-Based Guides</h2>\n\
+<div class=\"card-grid\">\n\
+<a class=\"card-link\" href=\"{intern}\"><div><div class=\"eyebrow\">INTERN</div><h3>New Contributors</h3><p class=\"muted\">Fork or worktree setup, hooks, first checks, and DCO-signed commits.</p></div><span class=\"card-foot\">/docs/learn/intern/</span></a>\n\
+<a class=\"card-link\" href=\"{dev}\"><div><div class=\"eyebrow\">DEVELOPER</div><h3>Toolkit &amp; ABI Engineers</h3><p class=\"muted\">Ten pure-Rust oracle crates, StranglerSeam, Wave 2/3 .sn parity, and pn-site.</p></div><span class=\"card-foot\">/docs/learn/developer/</span></a>\n\
+<a class=\"card-link\" href=\"{arch}\"><div><div class=\"eyebrow\">ARCHITECT</div><h3>Systems Architects</h3><p class=\"muted\">ADR-0001 to ADR-0011, P-01 to P-10 precedence, SRX_ABI_VERSION, and pn-ffi.</p></div><span class=\"card-foot\">/docs/learn/architect/</span></a>\n\
+<a class=\"card-link\" href=\"{mgr}\"><div><div class=\"eyebrow\">MANAGER</div><h3>Engineering &amp; Product Leads</h3><p class=\"muted\">Plan DAG governance, DEFERRED.md, Target vs. Measured honesty, and Apache-2.0 licensing.</p></div><span class=\"card-foot\">/docs/learn/manager/</span></a>\n\
+</div>\n\
+<h2>Sharbh Trika Learning Portals</h2>\n\
+<div class=\"card-grid\">\n\
+<a class=\"card-link\" href=\"https://sharbh.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>Sharbh Learn Hub</h3><p class=\"muted\">Pure-Rust ADE onboarding, quickstart, and architecture guides.</p></div><span class=\"card-foot\">sharbh.dev/learn/</span></a>\n\
+<a class=\"card-link\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI LANGUAGE &middot; sn / .sn</div><h3>Shulni Learn Hub</h3><p class=\"muted\">Compiler quickstart, drills, and systems language guides.</p></div><span class=\"card-foot\">shulni.dev/learn/</span></a>\n\
+<a class=\"card-link\" href=\"{contrib}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">CONTRIBUTING</div><h3>Fork &amp; Signing Policy</h3><p class=\"muted\">DCO 1.1 trailers, optional fork SSH signing, and maintainer enforcement on main.</p></div><span class=\"card-foot\">CONTRIBUTING.md</span></a>\n\
+</div>\n"
+    )
+}
+
+fn render_learn_quickstart(
+    ctx: &ShellCtx<'_>,
+    route_map: &BTreeMap<String, String>,
+    doc: &DocPage,
+) -> String {
+    let brand_assets_dir = ctx.data.repo_root.join("brand/assets");
+    let md_ctx = MarkdownContext {
+        repo_root: &ctx.data.repo_root,
+        repo_blob_base: REPO_BLOB_BASE,
+        repo_tree_base: REPO_TREE_BASE,
+        source_dir: Some(&doc.source_dir),
+        base_path: &ctx.resolver.base_path,
+        route_map,
+        asset_versions: &ctx.resolver.asset_versions,
+        brand_assets_dir: &brand_assets_dir,
+        icon_fn: &icon,
+    };
+    let rendered = render_markdown_doc(&doc.body_md, &md_ctx);
+    let home = html_escape(&ctx.resolver.href("/"));
+    let learn = html_escape(&ctx.resolver.href("/learn/"));
+    format!(
+        "<p class=\"breadcrumb\"><a href=\"{home}\">Home</a> / <a href=\"{learn}\">Learn</a> / Quickstart</p>\n\
+<article class=\"doc-article\">\n\
+<div class=\"doc-meta-bar\">\
+<span class=\"status-pill status-pill--accent\">Onboarding</span>\
+<span>{} min read</span>\
+<span>Source: <a href=\"{REPO_BLOB_BASE}/{}\" rel=\"noopener noreferrer\"><code>{}</code></a></span>\
+</div>\n{}\n</article>\n",
+        rendered.read_minutes,
+        html_escape(&doc.rel_path),
+        html_escape(&doc.rel_path),
+        rendered.html,
+    )
 }
 
 fn render_doc_sidebar(data: &SiteData, resolver: &UrlResolver, active_route: &str) -> String {
@@ -3879,7 +3990,11 @@ fn build_route_map(data: &SiteData) -> BTreeMap<String, String> {
         "research/README.md".to_owned(),
         "/docs/research/".to_owned(),
     );
-    map.insert("learn/README.md".to_owned(), "/docs/learn/".to_owned());
+    map.insert("learn/README.md".to_owned(), "/learn/".to_owned());
+    map.insert(
+        "learn/quickstart.md".to_owned(),
+        "/learn/quickstart/".to_owned(),
+    );
     map.insert("plan/README.md".to_owned(), "/docs/plan/".to_owned());
     map
 }
@@ -3904,6 +4019,8 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
             "Eighteen Contemporary GUI Toolkit Dossiers",
         ),
         ("/docs/research/", "Verified Research Corpus (T1-T5)"),
+        ("/learn/", "Learn Prangri (5-Minute Onboarding Hub)"),
+        ("/learn/quickstart/", "Five-Minute Standalone Quickstart"),
         ("/docs/learn/", "Role-Based Learning Guides"),
         ("/docs/plan/", "Feature Backlog & Plan DAG"),
         ("/brand/", "Brand & Theme Studio"),

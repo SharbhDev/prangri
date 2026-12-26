@@ -423,38 +423,164 @@ pub fn check_reuse_coverage(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Path-scoped execution plan for local `pre-commit` checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreCommitPlan {
+    pub docs: bool,
+    pub plan: bool,
+    pub agents: bool,
+    pub gates: bool,
+    pub changelog: bool,
+    pub abi: bool,
+    pub fmt: bool,
+}
+
+impl PreCommitPlan {
+    pub const fn all() -> Self {
+        Self {
+            docs: true,
+            plan: true,
+            agents: true,
+            gates: true,
+            changelog: true,
+            abi: true,
+            fmt: true,
+        }
+    }
+
+    pub const fn none() -> Self {
+        Self {
+            docs: false,
+            plan: false,
+            agents: false,
+            gates: false,
+            changelog: false,
+            abi: false,
+            fmt: false,
+        }
+    }
+}
+
+/// Select `pre-commit` checks needed for the staged path list.
+///
+/// An empty staged list runs every check. `check_reuse_coverage` and
+/// `commit_msg` DCO validation remain unconditional.
+pub fn select_pre_commit_checks(staged: &[String]) -> PreCommitPlan {
+    if staged.is_empty() {
+        return PreCommitPlan::all();
+    }
+    let mut plan = PreCommitPlan::none();
+    for raw in staged {
+        let path = raw.replace('\\', "/");
+        let is_md = path.ends_with(".md") || path == "VERSION";
+        let is_rs_or_toml = path.ends_with(".rs") || path.ends_with("Cargo.toml");
+        if is_md
+            || path.starts_with("docs/")
+            || path.starts_with("design/")
+            || path.starts_with("specs/")
+            || path.starts_with("adr/")
+            || path.starts_with("learn/")
+            || path.starts_with("principles/")
+            || path.starts_with("dossiers/")
+            || path.starts_with("brand/")
+            || path == "crates/pn-xtask/src/docs.rs"
+        {
+            plan.docs = true;
+        }
+        if path.starts_with("plan/") || path == "crates/pn-xtask/src/plan.rs" {
+            plan.plan = true;
+        }
+        if path.starts_with(".agents/")
+            || path.starts_with(".claude/")
+            || path.starts_with(".codex/")
+            || path.starts_with(".cursor/")
+            || path.starts_with(".gemini/")
+            || path.starts_with(".opencode/")
+            || path == "AGENTS.md"
+            || path == "GEMINI.md"
+            || path.starts_with("crates/pn-xtask/src/agents")
+        {
+            plan.agents = true;
+        }
+        if path.starts_with(".srx/gates")
+            || path.starts_with("crates/pn-shell/")
+            || path == "crates/pn-xtask/src/gates.rs"
+        {
+            plan.gates = true;
+        }
+        if path.starts_with("CHANGELOG") || path == "crates/pn-xtask/src/changelog.rs" {
+            plan.changelog = true;
+        }
+        if path.starts_with("wave2/")
+            || path.starts_with("wave3/")
+            || path.starts_with(".srx/abi")
+            || path.starts_with("crates/pn-ffi/")
+            || path == "Cargo.lock"
+            || path == "deny.toml"
+            || path == "crates/pn-xtask/src/abi.rs"
+        {
+            plan.abi = true;
+        }
+        if is_rs_or_toml {
+            plan.fmt = true;
+        }
+    }
+    plan
+}
+
 pub fn pre_commit(repo_root: &Path) -> Result<(), String> {
-    crate::docs::check(repo_root)?;
-    crate::plan::check(repo_root)?;
-    crate::agents::check(repo_root)?;
-    crate::gates::check(repo_root)?;
-    crate::changelog::check(repo_root)?;
-    crate::abi::check(repo_root)?;
-    crate::abi::sbom(repo_root, &["--check".to_owned()])?;
+    let staged = git_file_list(
+        repo_root,
+        &["diff", "--cached", "--name-only", "--diff-filter=ACMRD"],
+    )
+    .unwrap_or_default();
+    let plan = select_pre_commit_checks(&staged);
+
+    if plan.docs {
+        crate::docs::check(repo_root)?;
+    }
+    if plan.plan {
+        crate::plan::check(repo_root)?;
+    }
+    if plan.agents {
+        crate::agents::check(repo_root)?;
+    }
+    if plan.gates {
+        crate::gates::check(repo_root)?;
+    }
+    if plan.changelog {
+        crate::changelog::check(repo_root)?;
+    }
+    if plan.abi {
+        crate::abi::check(repo_root)?;
+        crate::abi::sbom(repo_root, &["--check".to_owned()])?;
+    }
     check_reuse_coverage(repo_root)?;
 
-    let status = Command::new("cargo")
-        .current_dir(repo_root)
-        .args(["fmt", "--all", "--", "--check"])
-        .status()
-        .map_err(|e| format!("Failed running cargo fmt: {e}"))?;
-    if !status.success() {
-        return Err("cargo fmt --all -- --check failed.".to_owned());
-    }
-    for rel in STANDALONE_FMT_MANIFESTS {
-        let manifest = repo_root.join(rel);
-        if !manifest.is_file() {
-            continue;
-        }
-        let s = Command::new("cargo")
+    if plan.fmt {
+        let status = Command::new("cargo")
             .current_dir(repo_root)
-            .args(["fmt", "--manifest-path", rel, "--", "--check"])
+            .args(["fmt", "--all", "--", "--check"])
             .status()
-            .map_err(|e| format!("Failed running cargo fmt for {rel}: {e}"))?;
-        if !s.success() {
-            return Err(format!(
-                "cargo fmt --manifest-path {rel} -- --check failed."
-            ));
+            .map_err(|e| format!("Failed running cargo fmt: {e}"))?;
+        if !status.success() {
+            return Err("cargo fmt --all -- --check failed.".to_owned());
+        }
+        for rel in STANDALONE_FMT_MANIFESTS {
+            let manifest = repo_root.join(rel);
+            if !manifest.is_file() {
+                continue;
+            }
+            let s = Command::new("cargo")
+                .current_dir(repo_root)
+                .args(["fmt", "--manifest-path", rel, "--", "--check"])
+                .status()
+                .map_err(|e| format!("Failed running cargo fmt for {rel}: {e}"))?;
+            if !s.success() {
+                return Err(format!(
+                    "cargo fmt --manifest-path {rel} -- --check failed."
+                ));
+            }
         }
     }
     println!("OK: pre-commit checks passed.");
@@ -468,8 +594,8 @@ pub fn pre_tool() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        STANDALONE_FMT_MANIFESTS, check_reuse_coverage, parse_reuse_patterns,
-        reuse_pattern_matches, validate_dco_message,
+        PreCommitPlan, STANDALONE_FMT_MANIFESTS, check_reuse_coverage, parse_reuse_patterns,
+        reuse_pattern_matches, select_pre_commit_checks, validate_dco_message,
     };
     use std::path::PathBuf;
 
@@ -591,5 +717,32 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn path_scoped_pre_commit_selects_expected_checks() {
+        assert_eq!(select_pre_commit_checks(&[]), PreCommitPlan::all());
+
+        let doc_only = select_pre_commit_checks(&["learn/quickstart.md".to_owned()]);
+        assert!(doc_only.docs);
+        assert!(!doc_only.fmt);
+        assert!(!doc_only.abi);
+        assert!(!doc_only.agents);
+
+        let door_only = select_pre_commit_checks(&[".agents/doors/start.md".to_owned()]);
+        assert!(door_only.agents);
+        assert!(door_only.docs);
+        assert!(!door_only.fmt);
+        assert!(!door_only.abi);
+
+        let abi_change = select_pre_commit_checks(&["wave3/pn_core/abi/pn_core.h".to_owned()]);
+        assert!(abi_change.abi);
+        assert!(!abi_change.fmt);
+        assert!(!abi_change.agents);
+
+        let rust_change = select_pre_commit_checks(&["crates/pn-layout/src/lib.rs".to_owned()]);
+        assert!(rust_change.fmt);
+        assert!(!rust_change.docs);
+        assert!(!rust_change.abi);
     }
 }
