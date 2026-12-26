@@ -49,22 +49,36 @@ pub fn usage_text() -> &'static str {
   pn-site --help | --version"
 }
 
-fn is_bidi_override(c: char) -> bool {
+fn is_invisible_or_bidi(c: char) -> bool {
     matches!(
         c,
-        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{2029}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
 pub fn validate_cli_path(label: &str, path: &Path) -> Result<(), SiteError> {
+    let text = path.to_string_lossy();
     if path.as_os_str().is_empty()
-        || path
-            .to_string_lossy()
+        || text.trim().is_empty()
+        || text
             .chars()
-            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+            .any(|c| c == '\0' || c.is_control() || is_invisible_or_bidi(c))
     {
         return Err(SiteError::CliUsage(format!(
-            "Invalid path for '{label}': must be non-empty without control or BiDi chars."
+            "Invalid path for '{label}': must be non-empty without control or invisible/BiDi chars."
         )));
     }
     Ok(())
@@ -74,10 +88,10 @@ fn validate_cli_token(label: &str, value: &str) -> Result<(), SiteError> {
     if value.is_empty()
         || value
             .chars()
-            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_invisible_or_bidi(c))
     {
         return Err(SiteError::CliUsage(format!(
-            "Invalid value for '{label}': must be non-empty without whitespace, control, or BiDi chars."
+            "Invalid value for '{label}': must be non-empty without whitespace, control, or invisible/BiDi chars."
         )));
     }
     Ok(())
@@ -89,7 +103,7 @@ pub fn validate_origin(origin: &str) -> Result<(), SiteError> {
         || origin.contains('\\')
         || origin
             .chars()
-            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_invisible_or_bidi(c))
     {
         return Err(SiteError::CliUsage(format!(
             "Invalid origin URL '{origin}'."
@@ -112,7 +126,7 @@ pub fn validate_origin(origin: &str) -> Result<(), SiteError> {
                 "Origin has unclosed IPv6 literal: '{origin}'."
             )));
         };
-        if ipv6.is_empty() || !ipv6.bytes().all(|b| b.is_ascii_hexdigit() || b == b':') {
+        if ipv6.parse::<std::net::Ipv6Addr>().is_err() {
             return Err(SiteError::CliUsage(format!(
                 "Origin has invalid IPv6 host: '{origin}'."
             )));
@@ -176,7 +190,7 @@ pub fn validate_base_path(base_path: &str) -> Result<(), SiteError> {
         || base_path.contains(['\\', '?', '#'])
         || base_path
             .chars()
-            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_invisible_or_bidi(c))
     {
         return Err(SiteError::CliUsage(format!(
             "Invalid base path '{base_path}'."
@@ -192,6 +206,22 @@ fn next_value(args: &[String], idx: &mut usize, flag: &str) -> Result<String, Si
         .ok_or_else(|| SiteError::CliUsage(format!("Missing value for flag '{flag}'.")))
 }
 
+fn set_flag_once<T>(slot: &mut Option<T>, flag: &str, value: T) -> Result<(), SiteError> {
+    if slot.is_some() {
+        return Err(SiteError::CliUsage(format!("Duplicate flag '{flag}'.")));
+    }
+    *slot = Some(value);
+    Ok(())
+}
+
+fn set_bool_flag_once(slot: &mut bool, flag: &str) -> Result<(), SiteError> {
+    if *slot {
+        return Err(SiteError::CliUsage(format!("Duplicate flag '{flag}'.")));
+    }
+    *slot = true;
+    Ok(())
+}
+
 pub fn parse_args(args: &[String]) -> Result<Command, SiteError> {
     let Some(first) = args.first().map(String::as_str) else {
         return Err(SiteError::CliUsage(format!(
@@ -200,8 +230,24 @@ pub fn parse_args(args: &[String]) -> Result<Command, SiteError> {
         )));
     };
     match first {
-        "-h" | "--help" | "help" => Ok(Command::Help),
-        "-V" | "--version" | "version" => Ok(Command::Version),
+        "-h" | "--help" | "help" => {
+            if args.len() > 1 {
+                return Err(SiteError::CliUsage(format!(
+                    "Unexpected trailing argument '{}' after '{first}'.",
+                    args[1]
+                )));
+            }
+            Ok(Command::Help)
+        }
+        "-V" | "--version" | "version" => {
+            if args.len() > 1 {
+                return Err(SiteError::CliUsage(format!(
+                    "Unexpected trailing argument '{}' after '{first}'.",
+                    args[1]
+                )));
+            }
+            Ok(Command::Version)
+        }
         "build" => parse_build(&args[1..]),
         "check" => parse_check(&args[1..]),
         "deploy" => parse_deploy(&args[1..]),
@@ -213,30 +259,65 @@ pub fn parse_args(args: &[String]) -> Result<Command, SiteError> {
 }
 
 fn parse_build(args: &[String]) -> Result<Command, SiteError> {
-    let mut repo = PathBuf::from(".");
+    let mut repo: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
-    let mut origin = DEFAULT_ORIGIN.to_owned();
-    let mut base_path = DEFAULT_BASE_PATH.to_owned();
+    let mut origin: Option<String> = None;
+    let mut base_path: Option<String> = None;
     let mut arcade_dir: Option<PathBuf> = None;
     let mut island_dir: Option<PathBuf> = None;
     let mut flagship_dir: Option<PathBuf> = None;
     let mut fonts_dir: Option<PathBuf> = None;
-    let mut target = SiteTarget::Website;
+    let mut target: Option<SiteTarget> = None;
 
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
         match flag {
             "-h" | "--help" => return Ok(Command::Help),
-            "--repo" => repo = PathBuf::from(next_value(args, &mut i, flag)?),
-            "--out" => out = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--origin" => origin = next_value(args, &mut i, flag)?,
-            "--base-path" => base_path = next_value(args, &mut i, flag)?,
-            "--arcade-dir" => arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--island-dir" => island_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--flagship-dir" => flagship_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--fonts-dir" => fonts_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--target" => target = SiteTarget::parse(&next_value(args, &mut i, flag)?)?,
+            "--repo" => set_flag_once(
+                &mut repo,
+                flag,
+                PathBuf::from(next_value(args, &mut i, flag)?),
+            )?,
+            "--out" => set_flag_once(
+                &mut out,
+                flag,
+                PathBuf::from(next_value(args, &mut i, flag)?),
+            )?,
+            "--origin" => set_flag_once(&mut origin, flag, next_value(args, &mut i, flag)?)?,
+            "--base-path" => set_flag_once(&mut base_path, flag, next_value(args, &mut i, flag)?)?,
+            "--arcade-dir" => {
+                set_flag_once(
+                    &mut arcade_dir,
+                    flag,
+                    PathBuf::from(next_value(args, &mut i, flag)?),
+                )?;
+            }
+            "--island-dir" => {
+                set_flag_once(
+                    &mut island_dir,
+                    flag,
+                    PathBuf::from(next_value(args, &mut i, flag)?),
+                )?;
+            }
+            "--flagship-dir" => {
+                set_flag_once(
+                    &mut flagship_dir,
+                    flag,
+                    PathBuf::from(next_value(args, &mut i, flag)?),
+                )?;
+            }
+            "--fonts-dir" => {
+                set_flag_once(
+                    &mut fonts_dir,
+                    flag,
+                    PathBuf::from(next_value(args, &mut i, flag)?),
+                )?;
+            }
+            "--target" => {
+                let parsed = SiteTarget::parse(&next_value(args, &mut i, flag)?)?;
+                set_flag_once(&mut target, flag, parsed)?;
+            }
             other => {
                 return Err(SiteError::CliUsage(format!(
                     "Unknown flag '{other}' for build."
@@ -246,6 +327,10 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
         i += 1;
     }
 
+    let repo = repo.unwrap_or_else(|| PathBuf::from("."));
+    let origin = origin.unwrap_or_else(|| DEFAULT_ORIGIN.to_owned());
+    let base_path = base_path.unwrap_or_else(|| DEFAULT_BASE_PATH.to_owned());
+    let target = target.unwrap_or(SiteTarget::Website);
     let resolved_out =
         out.ok_or_else(|| SiteError::CliUsage("build requires '--out <dir>'.".to_owned()))?;
     validate_origin(&origin)?;
@@ -261,6 +346,9 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     if let Some(ref p) = flagship_dir {
         validate_cli_path("--flagship-dir", p)?;
     }
+    if let Some(ref p) = fonts_dir {
+        validate_cli_path("--fonts-dir", p)?;
+    }
     Ok(Command::Build(BuildOptions {
         repo,
         out: resolved_out,
@@ -275,30 +363,65 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
 }
 
 fn parse_check(args: &[String]) -> Result<Command, SiteError> {
-    let mut repo = PathBuf::from(".");
+    let mut repo: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
-    let mut origin = DEFAULT_ORIGIN.to_owned();
-    let mut base_path = DEFAULT_BASE_PATH.to_owned();
+    let mut origin: Option<String> = None;
+    let mut base_path: Option<String> = None;
     let mut arcade_dir: Option<PathBuf> = None;
     let mut island_dir: Option<PathBuf> = None;
     let mut flagship_dir: Option<PathBuf> = None;
     let mut fonts_dir: Option<PathBuf> = None;
-    let mut target = SiteTarget::Website;
+    let mut target: Option<SiteTarget> = None;
 
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
         match flag {
             "-h" | "--help" => return Ok(Command::Help),
-            "--repo" => repo = PathBuf::from(next_value(args, &mut i, flag)?),
-            "--out" => out = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--origin" => origin = next_value(args, &mut i, flag)?,
-            "--base-path" => base_path = next_value(args, &mut i, flag)?,
-            "--arcade-dir" => arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--island-dir" => island_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--flagship-dir" => flagship_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--fonts-dir" => fonts_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--target" => target = SiteTarget::parse(&next_value(args, &mut i, flag)?)?,
+            "--repo" => set_flag_once(
+                &mut repo,
+                flag,
+                PathBuf::from(next_value(args, &mut i, flag)?),
+            )?,
+            "--out" => set_flag_once(
+                &mut out,
+                flag,
+                PathBuf::from(next_value(args, &mut i, flag)?),
+            )?,
+            "--origin" => set_flag_once(&mut origin, flag, next_value(args, &mut i, flag)?)?,
+            "--base-path" => set_flag_once(&mut base_path, flag, next_value(args, &mut i, flag)?)?,
+            "--arcade-dir" => {
+                set_flag_once(
+                    &mut arcade_dir,
+                    flag,
+                    PathBuf::from(next_value(args, &mut i, flag)?),
+                )?;
+            }
+            "--island-dir" => {
+                set_flag_once(
+                    &mut island_dir,
+                    flag,
+                    PathBuf::from(next_value(args, &mut i, flag)?),
+                )?;
+            }
+            "--flagship-dir" => {
+                set_flag_once(
+                    &mut flagship_dir,
+                    flag,
+                    PathBuf::from(next_value(args, &mut i, flag)?),
+                )?;
+            }
+            "--fonts-dir" => {
+                set_flag_once(
+                    &mut fonts_dir,
+                    flag,
+                    PathBuf::from(next_value(args, &mut i, flag)?),
+                )?;
+            }
+            "--target" => {
+                let parsed = SiteTarget::parse(&next_value(args, &mut i, flag)?)?;
+                set_flag_once(&mut target, flag, parsed)?;
+            }
             other => {
                 return Err(SiteError::CliUsage(format!(
                     "Unknown flag '{other}' for check."
@@ -308,6 +431,10 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
         i += 1;
     }
 
+    let repo = repo.unwrap_or_else(|| PathBuf::from("."));
+    let origin = origin.unwrap_or_else(|| DEFAULT_ORIGIN.to_owned());
+    let base_path = base_path.unwrap_or_else(|| DEFAULT_BASE_PATH.to_owned());
+    let target = target.unwrap_or(SiteTarget::Website);
     validate_origin(&origin)?;
     validate_base_path(&base_path)?;
     validate_cli_path("--repo", &repo)?;
@@ -322,6 +449,9 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     }
     if let Some(ref p) = flagship_dir {
         validate_cli_path("--flagship-dir", p)?;
+    }
+    if let Some(ref p) = fonts_dir {
+        validate_cli_path("--fonts-dir", p)?;
     }
 
     Ok(Command::Check(CheckOptions {
@@ -340,7 +470,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
 fn parse_deploy(args: &[String]) -> Result<Command, SiteError> {
     let mut dir: Option<PathBuf> = None;
     let mut project: Option<String> = None;
-    let mut branch = "main".to_owned();
+    let mut branch: Option<String> = None;
     let mut account_id: Option<String> = None;
     let mut commit_hash: Option<String> = None;
     let mut dry_run = false;
@@ -350,12 +480,20 @@ fn parse_deploy(args: &[String]) -> Result<Command, SiteError> {
         let flag = args[i].as_str();
         match flag {
             "-h" | "--help" => return Ok(Command::Help),
-            "--dir" => dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
-            "--project" => project = Some(next_value(args, &mut i, flag)?),
-            "--branch" => branch = next_value(args, &mut i, flag)?,
-            "--account-id" => account_id = Some(next_value(args, &mut i, flag)?),
-            "--commit-hash" => commit_hash = Some(next_value(args, &mut i, flag)?),
-            "--dry-run" => dry_run = true,
+            "--dir" => set_flag_once(
+                &mut dir,
+                flag,
+                PathBuf::from(next_value(args, &mut i, flag)?),
+            )?,
+            "--project" => set_flag_once(&mut project, flag, next_value(args, &mut i, flag)?)?,
+            "--branch" => set_flag_once(&mut branch, flag, next_value(args, &mut i, flag)?)?,
+            "--account-id" => {
+                set_flag_once(&mut account_id, flag, next_value(args, &mut i, flag)?)?
+            }
+            "--commit-hash" => {
+                set_flag_once(&mut commit_hash, flag, next_value(args, &mut i, flag)?)?
+            }
+            "--dry-run" => set_bool_flag_once(&mut dry_run, flag)?,
             other => {
                 return Err(SiteError::CliUsage(format!(
                     "Unknown flag '{other}' for deploy."
@@ -364,6 +502,8 @@ fn parse_deploy(args: &[String]) -> Result<Command, SiteError> {
         }
         i += 1;
     }
+
+    let branch = branch.unwrap_or_else(|| "main".to_owned());
 
     let resolved_dir =
         dir.ok_or_else(|| SiteError::CliUsage("deploy requires '--dir <dir>'.".to_owned()))?;
@@ -415,6 +555,9 @@ mod tests {
             "https://-prangri.dev",
             "https://prangri..dev",
             "https://prangri.dev<script>",
+            "https://[:::]",
+            "https://prangri.dev\u{3164}",
+            "https://prangri.dev\u{E0061}",
         ] {
             assert!(validate_origin(bad).is_err(), "origin must reject: {bad:?}");
         }
@@ -469,5 +612,43 @@ mod tests {
             "   ".to_owned(),
         ];
         assert!(parse_args(&bad_deploy).is_err());
+
+        for bad_args in [
+            vec!["--help".to_owned(), "--extra".to_owned()],
+            vec!["--version".to_owned(), "extra".to_owned()],
+            vec![
+                "build".to_owned(),
+                "--out".to_owned(),
+                "dist".to_owned(),
+                "--out".to_owned(),
+                "dist2".to_owned(),
+            ],
+            vec![
+                "build".to_owned(),
+                "--out".to_owned(),
+                "dist".to_owned(),
+                "--fonts-dir".to_owned(),
+                "   ".to_owned(),
+            ],
+            vec![
+                "check".to_owned(),
+                "--fonts-dir".to_owned(),
+                "fonts\u{3164}x".to_owned(),
+            ],
+            vec![
+                "deploy".to_owned(),
+                "--dir".to_owned(),
+                "dist".to_owned(),
+                "--project".to_owned(),
+                "prangri".to_owned(),
+                "--dry-run".to_owned(),
+                "--dry-run".to_owned(),
+            ],
+        ] {
+            assert!(
+                parse_args(&bad_args).is_err(),
+                "expected CLI reject for {bad_args:?}"
+            );
+        }
     }
 }
