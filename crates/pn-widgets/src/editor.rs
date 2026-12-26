@@ -6,31 +6,10 @@ use pn_core::{
 use pn_layout::{ByteOffset, LineRenderPath, classify_line};
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
+use crate::sanitize_a11y_label;
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
 
 const GUTTER_WIDTH_PX: u32 = 40;
-
-fn is_disallowed_a11y_char(c: char) -> bool {
-    c.is_ascii_control()
-        || matches!(
-            c,
-            '\u{0080}'..='\u{009F}'
-                | '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
-}
-
-fn sanitize_a11y_label(raw: impl Into<String>) -> String {
-    raw.into()
-        .chars()
-        .filter(|&c| !is_disallowed_a11y_char(c))
-        .collect()
-}
 
 fn clamp_i64_to_i32(v: i64) -> i32 {
     v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
@@ -89,9 +68,10 @@ impl CodeEditorWidget {
     ) -> Self {
         let line_height_px = GLYPH_HEIGHT as u32;
         let viewport = VirtualViewport::uniform(lines.len(), line_height_px, viewport_h_px);
+        let label_str = label.into();
         Self {
             a11y_id,
-            label: sanitize_a11y_label(label),
+            label: sanitize_a11y_label(&label_str),
             lines,
             viewport,
             caret: CaretPos {

@@ -8,6 +8,7 @@ use pn_core::{
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, WorkspaceKind, theme_swatches};
 
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
+use crate::{sanitize_a11y_label, sanitize_inline_text};
 
 /// Spacing density preset bound to workspace morphs and 3-mode density cycling.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -149,26 +150,6 @@ fn clamp_i64_to_i32(v: i64) -> i32 {
     v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
-const fn is_bidi_or_invisible(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{00AD}'
-            | '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
-}
-
-fn sanitize_a11y_label(raw: impl Into<String>) -> String {
-    raw.into()
-        .chars()
-        .filter(|&ch| !ch.is_control() && !is_bidi_or_invisible(ch))
-        .collect()
-}
-
 impl ChangeProvenance {
     /// Formats the compact provenance chip label (`Turn N · title · short_hex`).
     #[must_use]
@@ -177,19 +158,7 @@ impl ChangeProvenance {
         for byte in &self.change_id[..4] {
             let _ = write!(&mut short_hex, "{byte:02x}");
         }
-        let clean_title: String = self
-            .title
-            .chars()
-            .filter_map(|ch| {
-                if is_bidi_or_invisible(ch) {
-                    None
-                } else if ch.is_control() {
-                    Some(' ')
-                } else {
-                    Some(ch)
-                }
-            })
-            .collect();
+        let clean_title = sanitize_inline_text(&self.title);
         format!("Turn {} · {clean_title} · {short_hex}", self.turn_id)
     }
 }
@@ -228,9 +197,10 @@ impl ThreadTimelineWidget {
         let density = DensityProfile::for_workspace(mode);
         let viewport =
             VirtualViewport::uniform(cards.len(), density.row_height_px(), viewport_h_px);
+        let label_str = label.into();
         Self {
             a11y_id,
-            label: sanitize_a11y_label(label),
+            label: sanitize_a11y_label(&label_str),
             density,
             cards,
             viewport,
@@ -518,13 +488,13 @@ mod tests {
         let prov = ChangeProvenance {
             change_id: [0xaa, 0xbb, 0xcc, 0xdd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             turn_id: 2,
-            title: "Fix\u{202E}UI\nnext\u{200B}".to_owned(),
+            title: "Fix\u{202E}UI\nnext\u{200B}\u{E0020}\u{3164}".to_owned(),
         };
         assert_eq!(prov.chip_label(), "Turn 2 · FixUI next · aabbccdd");
 
         let timeline = ThreadTimelineWidget::new(
             8,
-            "Thread",
+            "Thread\u{202E}\u{E0001}",
             WorkspaceKind::ThreadFirst,
             vec![ThreadCard {
                 turn_id: 2,
@@ -535,6 +505,7 @@ mod tests {
             }],
             160,
         );
+        assert_eq!(timeline.a11y_label(), "Thread");
         for hc_theme in [SbcThemeId::HcDark, SbcThemeId::HcLight] {
             let mut list = SrxDisplayList::new();
             assert!(

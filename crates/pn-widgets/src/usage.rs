@@ -1,5 +1,6 @@
 //! Ambient token, USD spend, and circuit-breaker status badge widget.
 
+use crate::sanitize_inline_text;
 use pn_core::{
     A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList,
 };
@@ -16,19 +17,6 @@ pub struct UsageSnapshot {
     pub total_usd_micros: u64,
     pub task_usd_cap_micros: u64,
     pub breaker_state: String,
-}
-
-const fn is_bidi_or_invisible(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{00AD}'
-            | '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
 }
 
 /// Formats a compact ambient token, USD spend, and circuit-breaker status badge.
@@ -65,19 +53,7 @@ pub fn format_ambient_usage_badge(
     };
     let near_cap = task_usd_cap_micros > 0
         && u128::from(total_usd_micros) * 100 >= u128::from(task_usd_cap_micros) * 80;
-    let breaker_clean: String = breaker_state
-        .trim()
-        .chars()
-        .filter_map(|ch| {
-            if is_bidi_or_invisible(ch) {
-                None
-            } else if ch.is_control() {
-                Some(' ')
-            } else {
-                Some(ch)
-            }
-        })
-        .collect();
+    let breaker_clean = sanitize_inline_text(breaker_state.trim());
     let breaker_trim = breaker_clean.trim();
     let breaker_ok = breaker_trim.is_empty()
         || breaker_trim.eq_ignore_ascii_case("closed")
@@ -278,7 +254,7 @@ mod tests {
             5,
             0,
             1_000_000,
-            "open\u{202E}\u{2028}\u{E0041}\n\x1Btrip",
+            "open\u{202E}\u{2028}\u{E0041}\n\x1Btrip\u{3164}",
         );
         assert!(breaker_alert);
         assert!(label.ends_with("[OPEN  TRIP]"), "got label: {label}");

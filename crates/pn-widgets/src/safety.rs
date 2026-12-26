@@ -1,5 +1,6 @@
 //! Sealed `SafetyCapsuleCard` banner and `10-foot` TV `TileWallboardWidget`.
 
+use crate::sanitize_a11y_label;
 use pn_core::{
     A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, NormalizedTileGrid, Rect, RenderBand,
     SrxDisplayList, TileSlot, oled_shift_px,
@@ -8,25 +9,6 @@ use pn_sbc::{
     GLYPH_HEIGHT, GLYPH_WIDTH, RiskTier, SafetyBadgePod, SbcThemeId, build_theme_palette,
     sbc_safety_badge, theme_swatches,
 };
-
-const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
-}
-
-fn sanitize_safety_text(raw: &str) -> String {
-    raw.chars()
-        .filter(|&c| !c.is_control() && !is_disallowed_invisible_or_bidi(c))
-        .collect()
-}
 
 /// Mandatory overscan safe margin along all four TV edges (`5%`).
 pub const TV_OVERSCAN_PERCENT: u32 = 5;
@@ -72,8 +54,8 @@ impl SafetyCapsuleCard {
         let summary_str = summary.into();
         Self {
             a11y_id,
-            title: sanitize_safety_text(&title_str),
-            summary: sanitize_safety_text(&summary_str),
+            title: sanitize_a11y_label(&title_str),
+            summary: sanitize_a11y_label(&summary_str),
             risk_tier,
             cvd_safe,
             minimized: false,
@@ -285,9 +267,10 @@ impl TileWallboardWidget {
     /// Creates a TV wallboard wrapping a validated [`NormalizedTileGrid`].
     #[must_use]
     pub fn new(a11y_id: u64, label: impl Into<String>, grid: NormalizedTileGrid) -> Self {
+        let label_str = label.into();
         Self {
             a11y_id,
-            label: label.into(),
+            label: sanitize_a11y_label(&label_str),
             grid,
             oled_tick: 0,
         }
@@ -513,5 +496,12 @@ mod tests {
         assert_eq!(inset.y, 50_000_000);
         assert_eq!(inset.width, 900_000_000);
         assert_eq!(inset.height, 900_000_000);
+
+        let Ok(grid) = NormalizedTileGrid::new(1, 1, vec![]) else {
+            panic!("empty 1x1 grid must succeed");
+        };
+        let wallboard =
+            TileWallboardWidget::new(2, "Wall\x1b[31m\u{202E}Board\u{E0041}\u{3164}", grid);
+        assert_eq!(wallboard.a11y_label(), "Wall[31mBoard");
     }
 }

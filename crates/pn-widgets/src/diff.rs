@@ -6,6 +6,7 @@ use pn_core::{
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
+use crate::{sanitize_a11y_label, sanitize_inline_text};
 
 /// Classification of one row inside a unified diff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,45 +164,11 @@ fn clamp_i64_to_i32(v: i64) -> i32 {
     v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
-const fn is_bidi_or_invisible(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{00AD}'
-            | '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
-}
-
-fn sanitize_display_text(raw: &str) -> String {
-    raw.chars()
-        .filter_map(|ch| {
-            if is_bidi_or_invisible(ch) {
-                None
-            } else if ch.is_control() {
-                Some(' ')
-            } else {
-                Some(ch)
-            }
-        })
-        .collect()
-}
-
-fn sanitize_a11y_label(raw: impl Into<String>) -> String {
-    raw.into()
-        .chars()
-        .filter(|&ch| !ch.is_control() && !is_bidi_or_invisible(ch))
-        .collect()
-}
-
 fn flatten_sections(sections: &[DiffFileSection]) -> Vec<DiffLine> {
     let mut out = Vec::new();
     for section in sections {
         let suffix = if section.folded { " [folded]" } else { "" };
-        let clean_path = sanitize_display_text(&section.path);
+        let clean_path = sanitize_inline_text(&section.path);
         out.push(DiffLine {
             kind: DiffLineKind::HunkHeader,
             old_line: None,
@@ -241,9 +208,10 @@ impl UnifiedDiffWidget {
         viewport_h_px: u32,
     ) -> Self {
         let viewport = VirtualViewport::uniform(lines.len(), GLYPH_HEIGHT as u32, viewport_h_px);
+        let label_str = label.into();
         Self {
             a11y_id,
-            label: sanitize_a11y_label(label),
+            label: sanitize_a11y_label(&label_str),
             sections: Vec::new(),
             lines,
             viewport_h_px,
@@ -262,9 +230,10 @@ impl UnifiedDiffWidget {
         sections.sort_by_key(|s| s.risk);
         let lines = flatten_sections(&sections);
         let viewport = VirtualViewport::uniform(lines.len(), GLYPH_HEIGHT as u32, viewport_h_px);
+        let label_str = label.into();
         Self {
             a11y_id,
-            label: sanitize_a11y_label(label),
+            label: sanitize_a11y_label(&label_str),
             sections,
             lines,
             viewport_h_px,
@@ -547,5 +516,19 @@ mod tests {
         assert!(!diff.lines()[0].text.contains('\u{E0042}'));
         assert_eq!(clamp_i64_to_i32(i64::from(u32::MAX)), i32::MAX);
         assert_eq!(clamp_i64_to_i32(-i64::from(u32::MAX)), i32::MIN);
+    }
+
+    #[test]
+    fn diff_widget_sanitizes_a11y_label_for_new_and_from_sections() {
+        let plain = UnifiedDiffWidget::new(10, "Diff\x1b\u{202E}View\u{E0041}\u{3164}", vec![], 64);
+        assert_eq!(plain.a11y_label(), "DiffView");
+
+        let sectioned = UnifiedDiffWidget::from_sections(
+            11,
+            "Review\u{200B}\u{2066}Pane\n\u{FEFF}",
+            vec![],
+            64,
+        );
+        assert_eq!(sectioned.a11y_label(), "ReviewPane");
     }
 }
