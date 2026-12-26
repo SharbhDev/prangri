@@ -12,6 +12,8 @@ use pn_sbc::WorkspaceKind;
 pub const UI_STATE_SCHEMA_VERSION: u32 = 1;
 const MAX_UI_STATE_BYTES: u64 = 256 * 1024;
 const MAX_JSON_DEPTH: usize = 64;
+const MAX_SPLIT_RATIOS: usize = 64;
+const MAX_REPO_ROOT_HASH_LEN: usize = 256;
 
 #[cfg(unix)]
 const fn unix_o_nofollow() -> i32 {
@@ -78,6 +80,24 @@ const fn unix_o_nonblock() -> i32 {
     }
 }
 
+fn reject_symlink_parent(path: &Path) -> Result<(), io::Error> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        match fs::symlink_metadata(parent) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "ui-state parent must be a real non-symlink directory",
+                    ));
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
+}
+
 fn reject_symlink_or_nonfile(path: &Path) -> Result<(), io::Error> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
@@ -95,6 +115,7 @@ fn reject_symlink_or_nonfile(path: &Path) -> Result<(), io::Error> {
 }
 
 fn read_state_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, io::Error> {
+    reject_symlink_parent(path)?;
     let meta = fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
         return Err(io::Error::new(
@@ -116,6 +137,16 @@ fn read_state_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, io::Err
             io::ErrorKind::InvalidInput,
             "ui-state path is not a regular file",
         ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if fmeta.dev() != meta.dev() || fmeta.ino() != meta.ino() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "ui-state file identity changed between stat and open",
+            ));
+        }
     }
     if fmeta.len() > max_bytes {
         return Err(io::Error::new(
@@ -237,13 +268,26 @@ pub fn decode_ui_state_json(raw: &str) -> Result<UiStateRecord, StateDecodeError
 
         match key.as_str() {
             "schema_ver" => {
+                if schema_ver.is_some() {
+                    return Err(StateDecodeError::InvalidJson);
+                }
                 let n = p.parse_u32("schema_ver")?;
                 schema_ver = Some(n);
             }
             "repo_root_hash" => {
-                repo_root_hash = Some(p.parse_string()?);
+                if repo_root_hash.is_some() {
+                    return Err(StateDecodeError::InvalidJson);
+                }
+                let val = p.parse_string()?;
+                if val.len() > MAX_REPO_ROOT_HASH_LEN {
+                    return Err(StateDecodeError::InvalidValue("repo_root_hash"));
+                }
+                repo_root_hash = Some(val);
             }
             "mode" => {
+                if mode.is_some() {
+                    return Err(StateDecodeError::InvalidJson);
+                }
                 let val = p.parse_string()?;
                 let parsed = match val.as_str() {
                     "thread_first" => WorkspaceKind::ThreadFirst,
@@ -253,9 +297,15 @@ pub fn decode_ui_state_json(raw: &str) -> Result<UiStateRecord, StateDecodeError
                 mode = Some(parsed);
             }
             "left_rail_open" => {
+                if left_rail_open.is_some() {
+                    return Err(StateDecodeError::InvalidJson);
+                }
                 left_rail_open = Some(p.parse_bool("left_rail_open")?);
             }
             "split_ratios" => {
+                if split_ratios.is_some() {
+                    return Err(StateDecodeError::InvalidJson);
+                }
                 split_ratios = Some(p.parse_f32_array("split_ratios")?);
             }
             _ => {
@@ -323,6 +373,7 @@ impl UiStateStore {
     /// Persists `state` atomically via a unique sibling temp file with `O_NOFOLLOW | O_NONBLOCK`.
     pub fn save_atomic(path: &Path, state: &UiStateRecord) -> Result<(), io::Error> {
         static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+        reject_symlink_parent(path)?;
         reject_symlink_or_nonfile(path)?;
         let parent = path
             .parent()
@@ -342,7 +393,8 @@ impl UiStateStore {
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+            opts.mode(0o600)
+                .custom_flags(unix_o_nofollow() | unix_o_nonblock());
         }
         let mut file = opts.open(&tmp)?;
         if let Err(err) = file
@@ -451,6 +503,41 @@ impl<'a> JsonParser<'a> {
         }
     }
 
+    fn parse_hex4(&mut self) -> Result<u16, StateDecodeError> {
+        let mut value = 0u16;
+        for _ in 0..4 {
+            let b = self.next_byte().ok_or(StateDecodeError::InvalidJson)?;
+            let digit = match b {
+                b'0'..=b'9' => u16::from(b - b'0'),
+                b'a'..=b'f' => u16::from(b - b'a') + 10,
+                b'A'..=b'F' => u16::from(b - b'A') + 10,
+                _ => return Err(StateDecodeError::InvalidJson),
+            };
+            value = (value << 4) | digit;
+        }
+        Ok(value)
+    }
+
+    fn parse_unicode_escape(&mut self) -> Result<char, StateDecodeError> {
+        let unit = self.parse_hex4()?;
+        if (0xD800..=0xDBFF).contains(&unit) {
+            if self.next_byte() != Some(b'\\') || self.next_byte() != Some(b'u') {
+                return Err(StateDecodeError::InvalidJson);
+            }
+            let low = self.parse_hex4()?;
+            if !(0xDC00..=0xDFFF).contains(&low) {
+                return Err(StateDecodeError::InvalidJson);
+            }
+            let combined =
+                0x1_0000 + ((u32::from(unit) - 0xD800) << 10) + (u32::from(low) - 0xDC00);
+            char::from_u32(combined).ok_or(StateDecodeError::InvalidJson)
+        } else if (0xDC00..=0xDFFF).contains(&unit) {
+            Err(StateDecodeError::InvalidJson)
+        } else {
+            char::from_u32(u32::from(unit)).ok_or(StateDecodeError::InvalidJson)
+        }
+    }
+
     pub fn parse_string(&mut self) -> Result<String, StateDecodeError> {
         self.expect_byte(b'"')?;
         let mut out = String::new();
@@ -461,9 +548,12 @@ impl<'a> JsonParser<'a> {
                     Some(b'"') => out.push('"'),
                     Some(b'\\') => out.push('\\'),
                     Some(b'/') => out.push('/'),
+                    Some(b'b') => out.push('\x08'),
+                    Some(b'f') => out.push('\x0C'),
                     Some(b'n') => out.push('\n'),
                     Some(b'r') => out.push('\r'),
                     Some(b't') => out.push('\t'),
+                    Some(b'u') => out.push(self.parse_unicode_escape()?),
                     _ => return Err(StateDecodeError::InvalidJson),
                 },
                 c if c < 0x20 => return Err(StateDecodeError::InvalidJson),
@@ -503,14 +593,46 @@ impl<'a> JsonParser<'a> {
 
     fn parse_number_token(&mut self) -> Result<&'a str, StateDecodeError> {
         let start = self.pos;
-        while matches!(
-            self.peek_byte(),
-            Some(b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E')
-        ) {
+        if self.peek_byte() == Some(b'-') {
             self.pos += 1;
         }
-        if self.pos == start {
-            return Err(StateDecodeError::InvalidJson);
+        match self.peek_byte() {
+            Some(b'0') => {
+                self.pos += 1;
+                if matches!(self.peek_byte(), Some(b'0'..=b'9')) {
+                    return Err(StateDecodeError::InvalidJson);
+                }
+            }
+            Some(b'1'..=b'9') => {
+                self.pos += 1;
+                while matches!(self.peek_byte(), Some(b'0'..=b'9')) {
+                    self.pos += 1;
+                }
+            }
+            _ => return Err(StateDecodeError::InvalidJson),
+        }
+        if self.peek_byte() == Some(b'.') {
+            self.pos += 1;
+            let frac_start = self.pos;
+            while matches!(self.peek_byte(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+            if self.pos == frac_start {
+                return Err(StateDecodeError::InvalidJson);
+            }
+        }
+        if matches!(self.peek_byte(), Some(b'e' | b'E')) {
+            self.pos += 1;
+            if matches!(self.peek_byte(), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            let exp_start = self.pos;
+            while matches!(self.peek_byte(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+            if self.pos == exp_start {
+                return Err(StateDecodeError::InvalidJson);
+            }
         }
         core::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| StateDecodeError::InvalidJson)
@@ -542,7 +664,7 @@ impl<'a> JsonParser<'a> {
             let val = tok
                 .parse::<f32>()
                 .map_err(|_| StateDecodeError::InvalidValue(field))?;
-            if !val.is_finite() {
+            if !val.is_finite() || out.len() >= MAX_SPLIT_RATIOS {
                 return Err(StateDecodeError::InvalidValue(field));
             }
             out.push(val.clamp(0.05, 0.95));
@@ -686,14 +808,91 @@ mod hardening_tests {
 
         #[cfg(unix)]
         {
-            use std::os::unix::fs::symlink;
+            use std::os::unix::fs::{PermissionsExt, symlink};
             let real = dir.join("real.json");
             assert!(fs::write(&real, "{}").is_ok());
             let link = dir.join("link.json");
             assert!(symlink(&real, &link).is_ok());
             assert!(UiStateStore::load_or_rotate(&link).is_err());
             assert!(UiStateStore::save_atomic(&link, &UiStateRecord::default()).is_err());
+
+            let real_dir = dir.join("real-dir");
+            assert!(fs::create_dir_all(&real_dir).is_ok());
+            let link_dir = dir.join("link-dir");
+            assert!(symlink(&real_dir, &link_dir).is_ok());
+            let via_link_dir = link_dir.join("ui-state.v1.json");
+            assert!(UiStateStore::save_atomic(&via_link_dir, &UiStateRecord::default()).is_err());
+
+            let private_path = real_dir.join("private.json");
+            assert!(UiStateStore::save_atomic(&private_path, &UiStateRecord::default()).is_ok());
+            let mode = fs::metadata(&private_path)
+                .ok()
+                .map(|m| m.permissions().mode() & 0o777);
+            assert_eq!(mode, Some(0o600));
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn roundtrips_rfc8259_escapes_and_rejects_malformed_numbers_duplicates_and_oversized_fields() {
+        let with_escapes = UiStateRecord {
+            schema_ver: UI_STATE_SCHEMA_VERSION,
+            repo_root_hash: "a\x08b\x0cc\x1bd\u{1F680}".to_owned(),
+            mode: WorkspaceKind::IdeFull,
+            left_rail_open: true,
+            split_ratios: vec![0.25, 0.75],
+        };
+        let encoded = encode_ui_state_json(&with_escapes);
+        assert_eq!(decode_ui_state_json(&encoded), Ok(with_escapes));
+
+        let mut p = JsonParser::new(r#""\u0041\uD83D\uDE80\b\f""#);
+        assert_eq!(p.parse_string(), Ok("A\u{1F680}\x08\x0C".to_owned()));
+
+        let mut lone_hi = JsonParser::new(r#""\uD83D""#);
+        assert_eq!(lone_hi.parse_string(), Err(StateDecodeError::InvalidJson));
+        let mut lone_lo = JsonParser::new(r#""\uDE80""#);
+        assert_eq!(lone_lo.parse_string(), Err(StateDecodeError::InvalidJson));
+
+        let dup_key = r#"{"schema_ver":1,"schema_ver":1,"repo_root_hash":"a","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5]}"#;
+        assert_eq!(
+            decode_ui_state_json(dup_key),
+            Err(StateDecodeError::InvalidJson)
+        );
+
+        let leading_zero = r#"{"schema_ver":01,"repo_root_hash":"a","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5]}"#;
+        assert_eq!(
+            decode_ui_state_json(leading_zero),
+            Err(StateDecodeError::InvalidJson)
+        );
+
+        let plus_sign = r#"{"schema_ver":+1,"repo_root_hash":"a","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5]}"#;
+        assert_eq!(
+            decode_ui_state_json(plus_sign),
+            Err(StateDecodeError::InvalidJson)
+        );
+
+        let trailing_dot = r#"{"schema_ver":1,"repo_root_hash":"a","mode":"ide_full","left_rail_open":true,"split_ratios":[1.]}"#;
+        assert_eq!(
+            decode_ui_state_json(trailing_dot),
+            Err(StateDecodeError::InvalidJson)
+        );
+
+        let too_many_ratios = format!(
+            r#"{{"schema_ver":1,"repo_root_hash":"a","mode":"ide_full","left_rail_open":true,"split_ratios":[{}]}}"#,
+            vec!["0.5"; MAX_SPLIT_RATIOS + 1].join(",")
+        );
+        assert_eq!(
+            decode_ui_state_json(&too_many_ratios),
+            Err(StateDecodeError::InvalidValue("split_ratios"))
+        );
+
+        let huge_hash = format!(
+            r#"{{"schema_ver":1,"repo_root_hash":"{}","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5]}}"#,
+            "a".repeat(MAX_REPO_ROOT_HASH_LEN + 1)
+        );
+        assert_eq!(
+            decode_ui_state_json(&huge_hash),
+            Err(StateDecodeError::InvalidValue("repo_root_hash"))
+        );
     }
 }
