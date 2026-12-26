@@ -106,7 +106,9 @@ impl Sha256 {
     }
 
     pub fn update(&mut self, mut data: &[u8]) {
-        self.total_bits = self.total_bits.wrapping_add((data.len() as u64) * 8);
+        self.total_bits = self
+            .total_bits
+            .wrapping_add((data.len() as u64).wrapping_mul(8));
         if self.buf_len > 0 {
             let need = 64 - self.buf_len;
             if data.len() < need {
@@ -222,6 +224,20 @@ pub fn sha256_hex(data: &[u8]) -> String {
     hex
 }
 
+fn sha256_reader<R: Read>(reader: &mut R) -> io::Result<[u8; 32]> {
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(hasher.finalize())
+}
+
 pub fn sha256_file(path: &Path) -> io::Result<String> {
     let meta = fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -238,22 +254,24 @@ pub fn sha256_file(path: &Path) -> io::Result<String> {
         opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
     }
     let mut file = opts.open(path)?;
-    if !file.metadata()?.file_type().is_file() {
+    let fmeta = file.metadata()?;
+    if !fmeta.file_type().is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "sha256_file requires a regular file",
         ));
     }
-    let mut hasher = Sha256::new();
-    let mut buf = [0u8; 8192];
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if fmeta.dev() != meta.dev() || fmeta.ino() != meta.ino() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "sha256_file target changed identity between stat and open",
+            ));
         }
-        hasher.update(&buf[..n]);
     }
-    let digest = hasher.finalize();
+    let digest = sha256_reader(&mut file)?;
     let mut hex = String::with_capacity(64);
     for byte in digest {
         use std::fmt::Write;
@@ -294,5 +312,36 @@ mod tests {
             assert!(sha256_file(&link).is_err());
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sha256_reader_retries_eintr() {
+        struct FlakyReader<'a> {
+            data: &'a [u8],
+            pos: usize,
+            interrupted: bool,
+        }
+
+        impl Read for FlakyReader<'_> {
+            fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+                if !self.interrupted {
+                    self.interrupted = true;
+                    return Err(io::Error::new(io::ErrorKind::Interrupted, "EINTR"));
+                }
+                let rem = &self.data[self.pos..];
+                let n = rem.len().min(out.len());
+                out[..n].copy_from_slice(&rem[..n]);
+                self.pos += n;
+                Ok(n)
+            }
+        }
+
+        let mut reader = FlakyReader {
+            data: b"abc",
+            pos: 0,
+            interrupted: false,
+        };
+        let digest = sha256_reader(&mut reader).unwrap_or([0u8; 32]);
+        assert_eq!(digest, sha256_bytes(b"abc"));
     }
 }
