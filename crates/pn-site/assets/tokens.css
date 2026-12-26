@@ -270,7 +270,7 @@ img, svg { max-width: 100%; height: auto; }
 @keyframes clip-reveal { from { opacity: 0.85; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 @keyframes tab-enter { from { opacity: 0.92; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 
-html { font-size: 16px; scroll-padding-top: 84px; background: var(--pn-bg); overflow-x: clip; }
+html { font-size: 16px; scroll-padding-top: 84px; background: var(--pn-bg); overflow-x: clip; font-synthesis: none; }
 [id] { scroll-margin-top: 84px; }
 body {
   margin: 0; min-height: 100vh; background: var(--pn-bg); color: var(--pn-ink);
@@ -727,7 +727,7 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 .topo-node:hover rect { stroke: var(--pn-accent-hi); }
 
 /* Terminal, Code & Syntax Highlighting */
-.term-cinema { background: var(--pn-band); border: 1px solid var(--pn-border); border-radius: var(--pn-r-md); padding: 1rem 1.15rem; font-family: var(--pn-font-mono); font-size: 0.82rem; line-height: 1.65; overflow-x: auto; }
+.term-cinema { background: var(--pn-band); border: 1px solid var(--pn-border); border-radius: var(--pn-r-md); padding: 1rem 1.15rem; font-family: var(--pn-font-mono); font-size: 0.86rem; line-height: 1.65; overflow-x: auto; }
 .tc-line { display: block; white-space: pre-wrap; }
 .tc-ok { color: var(--pn-ok); }
 .tc-info { color: var(--pn-info); }
@@ -741,10 +741,10 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 .code-title, .cli-hint { color: var(--pn-muted); }
 .code-frame pre { margin: 0; padding: 0.95rem 1.05rem; overflow-x: auto; }
 code { font-family: var(--pn-font-mono); font-size: 0.85em; background: var(--pn-elevated); border: 1px solid var(--pn-border); border-radius: var(--pn-r-xs); padding: 0.1rem 0.36rem; color: var(--pn-ink); }
-pre code { background: none; border: 0; padding: 0; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; border: 0; padding: 0; font-size: 0.86rem; line-height: 1.58; }
 .cli-line::before { content: "$ "; color: var(--pn-accent-hi); user-select: none; }
 .cli-cmd { user-select: all; cursor: pointer; }
-.syn-kw { color: var(--pn-syn-kw); font-weight: 600; }
+.syn-kw { color: var(--pn-syn-kw); font-weight: 700; }
 .syn-ty { color: var(--pn-syn-ty); }
 .syn-fn { color: var(--pn-syn-fn); }
 .syn-str { color: var(--pn-syn-str); }
