@@ -25,8 +25,12 @@ pub mod a11y_bridge;
 pub mod shaper;
 pub mod window;
 
-pub use a11y_bridge::{ROOT_NODE_ID, build_accesskit_tree, map_a11y_role};
-pub use shaper::{MAX_SHAPED_CACHE_ENTRIES, ShapedRunCache, ShapedRunMetrics};
+pub use a11y_bridge::{
+    MAX_A11Y_LABEL_BYTES, MAX_A11Y_NODES, ROOT_NODE_ID, build_accesskit_tree, map_a11y_role,
+};
+pub use shaper::{
+    MAX_SHAPED_CACHE_ENTRIES, MAX_SHAPED_RUN_BYTES, ShapedRunCache, ShapedRunMetrics,
+};
 
 /// Outer-loop `0 Hz` dormancy counters recorded without heap allocations.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

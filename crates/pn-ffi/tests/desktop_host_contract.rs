@@ -9,7 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use accesskit::{NodeId, Role};
 use pn_core::{A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList};
-use pn_ffi::desktop_host::{DesktopHost, ROOT_NODE_ID, map_a11y_role};
+use pn_ffi::desktop_host::{
+    DesktopHost, MAX_A11Y_LABEL_BYTES, MAX_A11Y_NODES, MAX_SHAPED_CACHE_ENTRIES,
+    MAX_SHAPED_RUN_BYTES, ROOT_NODE_ID, map_a11y_role,
+};
 use pn_ffi::os_leaf::{Dpi1xGridHint, MIN_1X_STEM_PEAK};
 use pn_ffi::rollback::{GuiBackend, RuntimeBackend, record_backend_provenance};
 use pn_platform::{
@@ -211,4 +214,124 @@ fn clipboard_quarantine_ui_state_bak_and_gui_backend_provenance() {
         sink.pinned_startup()
             .is_some_and(|ev| ev.is_startup && ev.note.contains("gui_backend=prangri"))
     );
+}
+
+#[test]
+fn desktop_host_resize_syncs_dimensions_and_fails_closed_past_4k() {
+    let Ok(mut host) = DesktopHost::new(32, 32, 0xFF10_2030, "resize-test") else {
+        panic!("host init failed");
+    };
+    assert_eq!(host.dimensions(), (32, 32));
+    assert!(host.resize(32, 32).is_ok());
+
+    assert!(host.resize(96, 48).is_ok());
+    assert_eq!(host.dimensions(), (96, 48));
+    let mut big = vec![0u32; 96 * 48];
+    let mut list = SrxDisplayList::new();
+    assert!(
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: Rect::new(0, 0, 96, 48),
+                color_argb: 0xFFAA_BBCC,
+                radius_px: 0,
+            },
+        )
+        .is_ok()
+    );
+    assert!(
+        host.submit_and_blit(&list, &[Rect::new(0, 0, 96, 48)], &mut big)
+            .is_ok()
+    );
+    assert_eq!(big[47 * 96 + 95], 0x00AA_BBCC);
+
+    assert!(host.resize(16, 16).is_ok());
+    assert_eq!(host.dimensions(), (16, 16));
+    let mut small = vec![0u32; 16 * 16];
+    let mut small_list = SrxDisplayList::new();
+    assert!(
+        small_list
+            .push(
+                RenderBand::Chrome,
+                DisplayOp::FillRect {
+                    rect: Rect::new(0, 0, 16, 16),
+                    color_argb: 0xFF11_2233,
+                    radius_px: 0,
+                },
+            )
+            .is_ok()
+    );
+    assert!(
+        host.submit_and_blit(&small_list, &[Rect::new(0, 0, 16, 16)], &mut small)
+            .is_ok()
+    );
+    assert_eq!(small[0], 0x0011_2233);
+
+    assert!(host.resize(0, 16).is_err());
+    assert!(host.resize(3_841, 16).is_err());
+    assert_eq!(host.dimensions(), (16, 16));
+}
+
+#[test]
+fn accesskit_deduplicates_bounds_and_strips_hostile_controls() {
+    let Ok(host) = DesktopHost::new(32, 32, 0xFF00_0000, "a11y-harden") else {
+        panic!("host init failed");
+    };
+    let long_utf8 = "é".repeat(MAX_A11Y_LABEL_BYTES);
+    let nodes = [
+        (0, A11yRole::Button, "skip zero"),
+        (ROOT_NODE_ID, A11yRole::Button, "skip root"),
+        (2, A11yRole::Button, "ok\u{202E}bid\x1B[31m\u{E0041}\nline"),
+        (2, A11yRole::Button, "duplicate"),
+        (3, A11yRole::TextInput, "Bearer s\u{200B}k-secret123456"),
+        (4, A11yRole::Pane, long_utf8.as_str()),
+    ];
+    let update = host.build_accesskit_tree("Root\u{202E}!", false, &nodes);
+    assert_eq!(update.nodes.len(), 4);
+    assert_eq!(update.nodes[0].1.label(), Some("Root!"));
+    assert_eq!(update.nodes[1].1.label(), Some("okbid[31m line"));
+    assert!(
+        update.nodes[2]
+            .1
+            .label()
+            .is_some_and(|l| l.contains("[REDACTED:secret]"))
+    );
+    let capped_len = update.nodes[3].1.label().map_or(usize::MAX, str::len);
+    assert!(capped_len <= MAX_A11Y_LABEL_BYTES);
+    assert_eq!(capped_len % 2, 0);
+
+    let many: Vec<(u64, A11yRole, &str)> = (10..u64::try_from(MAX_A11Y_NODES + 42).unwrap_or(0))
+        .map(|id| (id, A11yRole::Tile, "item"))
+        .collect();
+    let bounded = host.build_accesskit_tree("Many", false, &many);
+    assert_eq!(bounded.nodes.len(), MAX_A11Y_NODES + 1);
+}
+
+#[test]
+fn shaper_bounds_oversized_runs_and_handles_non_finite_sizes() {
+    let Ok(mut host) = DesktopHost::new(32, 32, 0xFF00_0000, "shape-harden") else {
+        panic!("host init failed");
+    };
+    let prefix = "é".repeat(MAX_SHAPED_RUN_BYTES / 2);
+    let oversized = format!("{prefix}TAIL_BEYOND_CAP");
+    let first = host.shape_text_run(&oversized, 14.0);
+    let second = host.shape_text_run(&prefix, 14.0);
+    assert_eq!(first, second);
+    assert_eq!(host.shaper().hits(), 1);
+    assert_eq!(host.shaper().misses(), 1);
+
+    let nan_m = host.shape_text_run("NaN", f32::NAN);
+    let inf_m = host.shape_text_run("Inf", f32::INFINITY);
+    let neg_m = host.shape_text_run("Neg", -10.0);
+    let huge_m = host.shape_text_run("Huge", 9_999.0);
+    assert_eq!(nan_m.run_id, host.shape_text_run("NaN", 14.0).run_id);
+    assert_eq!(inf_m.run_id, host.shape_text_run("Inf", 14.0).run_id);
+    assert_eq!(neg_m.run_id, host.shape_text_run("Neg", 6.0).run_id);
+    assert_eq!(huge_m.run_id, host.shape_text_run("Huge", 128.0).run_id);
+
+    for idx in 0..(MAX_SHAPED_CACHE_ENTRIES + 8) {
+        let label = format!("entry-{idx}");
+        let _ = host.shape_text_run(&label, 12.0);
+    }
+    assert!(host.shaper().len() <= MAX_SHAPED_CACHE_ENTRIES);
 }

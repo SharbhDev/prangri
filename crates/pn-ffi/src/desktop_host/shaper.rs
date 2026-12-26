@@ -8,8 +8,33 @@ use swash::scale::ScaleContext;
 /// Maximum cached shaped runs retained in [`ShapedRunCache`].
 pub const MAX_SHAPED_CACHE_ENTRIES: usize = 1_024;
 
+/// Maximum UTF-8 byte length shaped for one text run.
+pub const MAX_SHAPED_RUN_BYTES: usize = 4_096;
+
 const FNV1A_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV1A_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn f32_to_clamped_u32(value: f32) -> u32 {
+    const MAX_U32_F32: f32 = u32::MAX as f32;
+    if !value.is_finite() || value <= 0.0 {
+        0
+    } else if value >= MAX_U32_F32 {
+        u32::MAX
+    } else {
+        value as u32
+    }
+}
 
 /// Summary metrics for one locally shaped text run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +51,8 @@ pub struct ShapedRunCache {
     font_cx: FontContext,
     layout_cx: LayoutContext<[u8; 4]>,
     scale_cx: ScaleContext,
-    cache: HashMap<u64, ShapedRunMetrics>,
+    cache: HashMap<u64, Vec<(u32, String, ShapedRunMetrics)>>,
+    entry_count: usize,
     hits: u64,
     misses: u64,
 }
@@ -46,6 +72,7 @@ impl ShapedRunCache {
             layout_cx: LayoutContext::new(),
             scale_cx: ScaleContext::new(),
             cache: HashMap::new(),
+            entry_count: 0,
             hits: 0,
             misses: 0,
         }
@@ -66,13 +93,13 @@ impl ShapedRunCache {
     /// Returns the number of cached shaped runs.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.cache.len()
+        self.entry_count
     }
 
     /// Reports whether the shaping cache is empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.cache.is_empty()
+        self.entry_count == 0
     }
 
     /// Borrows the internal `swash` glyph scale context for `1x`-DPI rasterization.
@@ -87,18 +114,28 @@ impl ShapedRunCache {
         } else {
             14.0
         };
-        let quantized_tenths = (clamped_px * 10.0).round() as u32;
-        let run_id = compute_run_id(text, quantized_tenths);
-        if let Some(&cached) = self.cache.get(&run_id) {
+        let bounded = truncate_utf8(text, MAX_SHAPED_RUN_BYTES);
+        let quantized_tenths = f32_to_clamped_u32((clamped_px * 10.0).round());
+        let run_id = compute_run_id(bounded, quantized_tenths);
+        if let Some(bucket) = self.cache.get(&run_id)
+            && let Some(&(_, _, cached)) = bucket
+                .iter()
+                .find(|(q, s, _)| *q == quantized_tenths && s == bounded)
+        {
             self.hits = self.hits.saturating_add(1);
             return cached;
         }
         self.misses = self.misses.saturating_add(1);
-        let metrics = self.measure_with_parley(run_id, text, clamped_px);
-        if self.cache.len() >= MAX_SHAPED_CACHE_ENTRIES {
+        let metrics = self.measure_with_parley(run_id, bounded, clamped_px);
+        if self.entry_count >= MAX_SHAPED_CACHE_ENTRIES {
             self.cache.clear();
+            self.entry_count = 0;
         }
-        self.cache.insert(run_id, metrics);
+        self.cache
+            .entry(run_id)
+            .or_default()
+            .push((quantized_tenths, bounded.to_owned(), metrics));
+        self.entry_count = self.entry_count.saturating_add(1);
         metrics
     }
 
@@ -119,10 +156,7 @@ impl ShapedRunCache {
         let mut baseline_px = 0u32;
         for (idx, line) in layout.lines().enumerate() {
             if idx == 0 {
-                let raw = line.metrics().baseline;
-                if raw.is_finite() && raw > 0.0 {
-                    baseline_px = raw.round() as u32;
-                }
+                baseline_px = f32_to_clamped_u32(line.metrics().baseline.round());
             }
             for item in line.items() {
                 if let PositionedLayoutItem::GlyphRun(run) = item {
@@ -131,16 +165,8 @@ impl ShapedRunCache {
                 }
             }
         }
-        let width_px = if layout.width().is_finite() && layout.width() > 0.0 {
-            layout.width().ceil() as u32
-        } else {
-            0
-        };
-        let height_px = if layout.height().is_finite() && layout.height() > 0.0 {
-            layout.height().ceil() as u32
-        } else {
-            0
-        };
+        let width_px = f32_to_clamped_u32(layout.width().ceil());
+        let height_px = f32_to_clamped_u32(layout.height().ceil());
         ShapedRunMetrics {
             run_id,
             width_px,

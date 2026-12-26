@@ -1,10 +1,58 @@
 //! `AccessKit` tree bridge mapping all `9` [`A11yRole`] variants (`VER-SURF-06`).
 
+use std::collections::BTreeSet;
+
 use accesskit::{Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
 use pn_core::{A11yRole, scrub_k_inv_12};
 
 /// Fixed root node identifier for the desktop host `AccessKit` tree.
 pub const ROOT_NODE_ID: u64 = 1;
+
+/// Maximum non-root nodes emitted in one `accesskit::TreeUpdate`.
+pub const MAX_A11Y_NODES: usize = 4_096;
+
+/// Maximum UTF-8 byte length retained for one scrubbed `AccessKit` node label.
+pub const MAX_A11Y_LABEL_BYTES: usize = 256;
+
+const MAX_A11Y_RAW_LABEL_BYTES: usize = 4_096;
+
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn is_stripped_a11y_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{0000}'..='\u{001F}'
+            | '\u{007F}'..='\u{009F}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn sanitize_a11y_label(raw: &str) -> String {
+    let bounded = truncate_utf8(raw, MAX_A11Y_RAW_LABEL_BYTES);
+    let mut cleaned = String::with_capacity(bounded.len());
+    for ch in bounded.chars() {
+        match ch {
+            '\t' | '\r' | '\n' => cleaned.push(' '),
+            c if is_stripped_a11y_char(c) => {}
+            c => cleaned.push(c),
+        }
+    }
+    let scrubbed = scrub_k_inv_12(&cleaned);
+    truncate_utf8(&scrubbed, MAX_A11Y_LABEL_BYTES).to_owned()
+}
 
 /// Maps all `9` [`A11yRole`] variants onto `accesskit::Role`.
 #[must_use]
@@ -31,19 +79,24 @@ pub fn build_accesskit_tree(
 ) -> TreeUpdate {
     let root_id = NodeId(ROOT_NODE_ID);
     let mut root_node = Node::new(Role::Window);
-    root_node.set_label(scrub_k_inv_12(root_label));
+    root_node.set_label(sanitize_a11y_label(root_label));
 
-    let mut children = Vec::with_capacity(nodes.len());
-    let mut out_nodes = Vec::with_capacity(nodes.len().saturating_add(1));
+    let cap = nodes.len().min(MAX_A11Y_NODES);
+    let mut seen = BTreeSet::new();
+    let mut children = Vec::with_capacity(cap);
+    let mut out_nodes = Vec::with_capacity(cap);
 
     for &(raw_id, role, raw_label) in nodes {
-        if raw_id == 0 || raw_id == ROOT_NODE_ID {
+        if children.len() >= MAX_A11Y_NODES {
+            break;
+        }
+        if raw_id == 0 || raw_id == ROOT_NODE_ID || !seen.insert(raw_id) {
             continue;
         }
         let id = NodeId(raw_id);
         children.push(id);
         let mut node = Node::new(map_a11y_role(role));
-        node.set_label(scrub_k_inv_12(raw_label));
+        node.set_label(sanitize_a11y_label(raw_label));
         let is_safety = matches!(role, A11yRole::SafetyBanner | A11yRole::ModalDialog);
         if safety_modal_active && !is_safety {
             node.set_disabled();
