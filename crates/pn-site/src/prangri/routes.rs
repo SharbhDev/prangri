@@ -1003,7 +1003,7 @@ fn render_studio_page(
 <tr><td><code>SRX_CORE_BACKEND</code></td><td>Explicit backend selection</td><td>Fail-closed switching without silent fallback</td></tr>\
 <tr><td><code>pn-ffi</code> Dual-Run Leaf</td><td>120 Hz frame handoff</td><td>Bounded C-ABI surface between Sharbh and Prangri</td></tr>\
 <tr><td><code>OverlayDispatcher</code> Band 2 (ADR-0010)</td><td>Sealed <code>SafetyModal</code> scrim rejects lower-layer clicks</td><td>Live in View Mode 3 via click &amp; keyboard probes</td></tr>\
-<tr><td><code>FidelityProfile</code> <code>F0</code>&ndash;<code>F4</code> (ADR-0011)</td><td>Deterministic shadow, scrim, vibrancy, and motion gates</td><td>Live in View Mode 4 (simulated software framebuffer)</td></tr>\
+<tr><td><code>FidelityProfile</code> <code>F0</code>&ndash;<code>F5</code> (ADR-0011)</td><td>Deterministic shadow, scrim, vibrancy, optical shader, and motion gates</td><td>Live in View Mode 4 (simulated software framebuffer)</td></tr>\
 <tr><td>Trojan-Source Sanitizer</td><td>Blocks <code>U+202E</code>, <code>U+200B</code>, and C0 escapes</td><td>Active in View Mode 2 via <code>sanitize_paste_bytes</code></td></tr>\\
 </tbody></table></div>\n\
 </section>\n{flow_svg}<!--/email_off-->\n",
@@ -1514,15 +1514,18 @@ fn page_shell_with_meta(
         .map(String::as_str)
         .unwrap_or("#E4F4FF");
 
-    let morph_radios = if route == "/showcase/" {
-        "<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
+    let morph_radios = "<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\" checked>\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f1\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\" checked>\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\n"
-    } else {
-        ""
-    };
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f5\">\n";
+    let prefs_script_tag = format!(
+        "<script src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\"></script>\n",
+        html_escape(&resolver.asset("prefs.js")),
+        html_escape(&crate::prangri::theme::prefs_js_sri()),
+    );
 
     format!(
         "<!doctype html>\n\
@@ -1560,11 +1563,13 @@ fn page_shell_with_meta(
 {morph_radios}<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-compact\">\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-normal\" checked>\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-comfortable\">\n\
+{prefs_script_tag}\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand-link\" href=\"{}\"><img src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\n\
+<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" aria-label=\"Morph fidelity level\"><span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span>FX</span><span class=\"morph-trigger-val\" aria-hidden=\"true\"></span></button>\n\
 <button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" aria-label=\"Spacing density\"><span class=\"density-trigger-dot\" aria-hidden=\"true\"></span><span>Density</span><span class=\"density-trigger-val\" aria-hidden=\"true\"></span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"theme-light\" title=\"Light mode\">{}<span class=\"sr-only\">Light</span></label>\
@@ -1576,6 +1581,32 @@ fn page_shell_with_meta(
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
 {mobile_nav}\
+<div id=\"morph-popover\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\n\
+<div class=\"pop-head\"><strong>Morph Fidelity</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"morph-auto-row\">\n\
+<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
+<span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
+</div>\n\
+<div class=\"morph-slider\" role=\"group\" aria-label=\"Morph fidelity level\">\n\
+<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\n\
+<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Plain\">F0</label>\n\
+<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Solid\">F1</label>\n\
+<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\n\
+<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\n\
+<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Layered\">F4</label>\n\
+<label class=\"morph-opt\" for=\"morph-f5\" title=\"F5 Optical\">F5</label>\n\
+</div>\n\
+<p class=\"morph-caption\">\n\
+<span class=\"morph-cap morph-cap--auto\">Auto (default) adapts to system motion, contrast, color gamut, and display capabilities.</span>\n\
+<span class=\"morph-cap morph-cap--f0\">F0 Plain uses monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\n\
+<span class=\"morph-cap morph-cap--f1\">F1 Solid uses static flat recessed panels with zero backdrop blur.</span>\n\
+<span class=\"morph-cap morph-cap--f2\">F2 Flat uses crisp solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\n\
+<span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\n\
+<span class=\"morph-cap morph-cap--f4\">F4 Layered unlocks frosted glass cards, Display-P3 accents, and a finite 280 ms settle pass.</span>\n\
+<span class=\"morph-cap morph-cap--f5\">F5 Optical unlocks specular glass, HDR/P3 highlights, radiant auras, and full visual fidelity.</span>\n\
+</p>\n\
+<a class=\"morph-pop-link\" href=\"{}\">Morph Fidelity Showcase &rarr;</a>\n\
+</div>\n\
 <div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\
 <div class=\"pop-head\"><strong>Density</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\
@@ -1613,6 +1644,7 @@ fn page_shell_with_meta(
         icon("moon"),
         icon("eye"),
         icon("github"),
+        html_escape(&resolver.href("/showcase/")),
         html_escape(&resolver.href("/showcase/")),
     )
 }

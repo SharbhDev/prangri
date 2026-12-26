@@ -340,15 +340,15 @@ pub fn generate_proofs(out_dir: &Path) -> Result<ProofBundle, SiteError> {
             FidelityProfile::F3,
             gates_total,
         )?,
-        // 11. Adaptive Fidelity F4 Full proof specimen
+        // 11. Adaptive Fidelity F4 Layered proof specimen
         emit_fidelity_proof(
             &proofs_dir,
             "fidelity-f4",
             "proof-fidelity-f4.png",
-            "Adaptive Fidelity F4 Full",
+            "Adaptive Fidelity F4 Layered",
             "pn-shell::PrangriWorkbench + FidelityControlWidget",
-            "Full desktop tier with finite settle pass and opaque SealedSafety boundary.",
-            "PrangriWorkbench rendering the F4 Full FidelityPopover control.",
+            "Layered desktop tier with finite settle pass and opaque SealedSafety boundary.",
+            "PrangriWorkbench rendering the F4 Layered FidelityPopover control.",
             FidelityProfile::F4,
             gates_total,
         )?,

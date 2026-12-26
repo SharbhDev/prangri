@@ -59,7 +59,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         target: SiteTarget::Website,
     };
     let manifest = build_site(&opts)?;
-    assert_eq!(manifest.js_file_count, 0);
+    assert_eq!(manifest.js_file_count, 1);
     assert_eq!(manifest.wasm_file_count, 0);
     assert_eq!(manifest.broken_link_count, 0);
     assert!(manifest.route_count >= 16);
@@ -229,7 +229,13 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     for kw in ["3D runway", "focus ring", "clutch parry", "shader dither"] {
         assert!(play_hub_html.contains(kw), "play/index.html missing '{kw}'");
     }
-    assert!(!play_hub_html.contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("play/index.html"),
+            &play_hub_html
+        )
+        .is_ok()
+    );
     for slug in ["capsule", "tile", "contrast", "seam", "text", "input"] {
         assert!(
             play_hub_html.contains(&format!("/play/{slug}/")),
@@ -412,7 +418,7 @@ fn arcade_airlock_pins_sri_and_blocks_tampering() -> Result<(), Box<dyn Error>> 
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
-    assert_eq!(manifest.js_file_count, 1);
+    assert_eq!(manifest.js_file_count, 2);
     assert_eq!(manifest.wasm_file_count, 1);
     assert!(manifest.extras.contains_key("arcade_wasm_gzip_bytes"));
     assert!(manifest.extras.contains_key("arcade_boot_js_gzip_bytes"));
@@ -432,9 +438,21 @@ fn arcade_airlock_pins_sri_and_blocks_tampering() -> Result<(), Box<dyn Error>> 
         assert!(!html.contains("<noscript"), "{rel}");
     }
     let play_hub = fs::read_to_string(web_out.join("play/index.html"))?;
-    assert!(!play_hub.contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("play/index.html"),
+            &play_hub
+        )
+        .is_ok()
+    );
     let proofs_html = fs::read_to_string(web_out.join("proofs/index.html"))?;
-    assert!(!proofs_html.contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("proofs/index.html"),
+            &proofs_html
+        )
+        .is_ok()
+    );
 
     // Negative 1: tampered WASM breaks SRI.
     let wasm_path = web_out.join("assets/arcade/pn_arcade.wasm");
@@ -502,7 +520,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
         fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
-    assert_eq!(manifest.js_file_count, 0);
+    assert_eq!(manifest.js_file_count, 1);
     assert_eq!(manifest.wasm_file_count, 0);
     assert_eq!(manifest.broken_link_count, 0);
 
@@ -714,7 +732,13 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
     }
     assert!(search.contains("search-match-val"));
     assert!(search.contains("az-strip"));
-    assert!(!search.to_ascii_lowercase().contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("search/index.html"),
+            &search
+        )
+        .is_ok()
+    );
 
     let _ = fs::remove_dir_all(&out);
     Ok(())
@@ -754,11 +778,14 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         5,
         "index.html must contain exactly 5 top-level home-band <section> elements inside <main>"
     );
-    assert!(!index.contains("name=\"pn-morph\""));
-    assert!(!index.contains("id=\"morph-popover\""));
+    assert!(index.contains("name=\"pn-morph\""));
+    assert!(index.contains("id=\"morph-auto\" checked"));
+    assert!(index.contains("id=\"morph-popover\""));
+    assert!(index.contains("popovertarget=\"morph-popover\""));
     assert!(index.contains("id=\"density-popover\""));
     assert!(index.contains("popovertarget=\"density-popover\""));
     assert!(index.contains("morph-pop-link"));
+    assert!(index.contains("assets/prefs.js"));
     assert!(
         pn_site::core::verify::verify_tier1_no_executable_scripts(
             std::path::Path::new("index.html"),
@@ -779,19 +806,19 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     let showcase = fs::read_to_string(out.join("showcase/index.html"))?;
     assert!(showcase.contains("name=\"pn-morph\""));
     assert!(showcase.contains("morph-thumb"));
-    assert!(!showcase.contains("id=\"morph-auto\""));
-    assert!(showcase.contains("id=\"morph-f3\" checked"));
+    assert!(showcase.contains("id=\"morph-auto\" checked"));
     for radio in [
         "id=\"morph-f0\"",
         "id=\"morph-f1\"",
         "id=\"morph-f2\"",
         "id=\"morph-f3\"",
         "id=\"morph-f4\"",
+        "id=\"morph-f5\"",
     ] {
         assert!(showcase.contains(radio), "missing morph radio {radio}");
     }
     for needle in [
-        "Single-page preview (resets on navigation).",
+        "assets/prefs.js",
         "Three-Zone Optical Graph",
         "540 Hz",
         "zone-0-demo",
@@ -801,7 +828,13 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         assert!(showcase.contains(needle), "missing {needle}");
     }
     assert!(!showcase.contains("srx-kit::morph"));
-    assert!(!showcase.to_ascii_lowercase().contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("showcase/index.html"),
+            &showcase
+        )
+        .is_ok()
+    );
 
     let _ = fs::remove_dir_all(&out);
     Ok(())
@@ -868,12 +901,18 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
-    assert_eq!(def_m.js_file_count, 0);
+    assert_eq!(def_m.js_file_count, 1);
     assert_eq!(def_m.wasm_file_count, 0);
     let def_studio = fs::read_to_string(def_out.join("play/studio/index.html"))?;
     assert!(def_studio.contains("nx-island-stage"));
     assert!(def_studio.contains("studio-fallback"));
-    assert!(!def_studio.to_ascii_lowercase().contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("play/studio/index.html"),
+            &def_studio
+        )
+        .is_ok()
+    );
     assert!(!def_studio.to_ascii_lowercase().contains("<noscript"));
     let def_headers = fs::read_to_string(def_out.join("_headers"))?;
     assert!(!def_headers.contains("/play/studio/*"));
@@ -901,7 +940,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
-    assert_eq!(m.js_file_count, 1);
+    assert_eq!(m.js_file_count, 2);
     assert_eq!(m.wasm_file_count, 1);
     assert!(out.join("assets/islands").join(&wasm_name).is_file());
     assert!(out.join("assets/islands").join(&boot_name).is_file());
@@ -914,7 +953,13 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         .is_ok()
     );
     let hub = fs::read_to_string(out.join("play/index.html"))?;
-    assert!(!hub.to_ascii_lowercase().contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("play/index.html"),
+            &hub
+        )
+        .is_ok()
+    );
     let studio = fs::read_to_string(out.join("play/studio/index.html"))?;
     assert!(studio.contains("data-island=\"studio\""));
     assert!(studio.contains(&wasm_name));
@@ -992,7 +1037,7 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
         fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
-    assert_eq!(gh_m.js_file_count, 0);
+    assert_eq!(gh_m.js_file_count, 1);
     assert_eq!(gh_m.wasm_file_count, 0);
     let gh_home = fs::read_to_string(gh_out.join("index.html"))?;
     let gh_crates = fs::read_to_string(gh_out.join("crates/index.html"))?;
@@ -1227,12 +1272,18 @@ fn flagship_airlock_pins_sri_and_blocks_tampering() -> Result<(), String> {
         target: SiteTarget::Website,
     })
     .map_err(|e| e.to_string())?;
-    assert_eq!(m.js_file_count, 1);
+    assert_eq!(m.js_file_count, 2);
     assert_eq!(m.wasm_file_count, 1);
     assert!(out.join("assets/flagship.css").is_file());
 
     let hub = fs::read_to_string(out.join("play/index.html")).map_err(|e| e.to_string())?;
-    assert!(!hub.to_ascii_lowercase().contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("play/index.html"),
+            &hub
+        )
+        .is_ok()
+    );
     assert!(hub.contains("/play/skyrail/"));
     assert!(hub.contains("/play/prism/"));
 
@@ -1302,10 +1353,10 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         let report = pn_site::core::verify::verify_site_all(
             &repo, &out, base_path, false, false, false, target,
         )?;
-        assert_eq!(report.js_file_count, 0);
+        assert_eq!(report.js_file_count, 1);
         let index = fs::read_to_string(out.join("index.html"))?;
-        assert!(!index.contains("name=\"pn-morph\""));
-        assert!(!index.contains("id=\"morph-auto\""));
+        assert!(index.contains("name=\"pn-morph\""));
+        assert!(index.contains("id=\"morph-auto\" checked"));
         assert!(index.contains("id=\"density-popover\""));
         assert!(index.contains("name=\"pn-density\""));
         assert!(index.contains("id=\"density-compact\""));
