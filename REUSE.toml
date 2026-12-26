@@ -7,7 +7,7 @@ SPDX-PackageDownloadLocation = "https://github.com/SharbhDev/prangri"
 [[annotations]]
 path = [
   "Cargo.toml", "REUSE.toml", "LICENSES/**", "Cargo.lock", "VERSION", "deny.toml", "about.toml", "rust-toolchain.toml", "rustfmt.toml",
-  ".gitattributes", ".gitignore", ".cargo/**", ".githooks/**", ".github/**", ".srx/**",
+  ".gitattributes", ".gitignore", ".gitmodules", ".cargo/**", ".githooks/**", ".github/**", ".srx/**",
   ".agents/**", ".claude/**", ".codex/**", ".cursor/**", ".gemini/**", ".opencode/**",
   "AGENTS.md", "GEMINI.md", "README.md", "CONTRIBUTING.md", "GOVERNANCE.md", "MAINTAINERS.md",
   "SECURITY.md", "SUPPORT.md", "CONDUCT.md", "CHANGELOG.md", "DEFERRED.md",
@@ -25,3 +25,15 @@ path = ["crates/pn-site/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>"
 SPDX-License-Identifier = "Apache-2.0 AND ISC"
+
+[[annotations]]
+path = ["third_party/gpui"]
+precedence = "override"
+SPDX-FileCopyrightText = "Zed Industries"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["third_party/rune"]
+precedence = "override"
+SPDX-FileCopyrightText = "Anomaly"
+SPDX-License-Identifier = "MIT"

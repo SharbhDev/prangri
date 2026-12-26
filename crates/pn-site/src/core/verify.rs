@@ -1175,7 +1175,10 @@ fn walk_repo_for_js(
     for entry in entries {
         let name = entry.file_name();
         let name_s = name.to_string_lossy();
-        if matches!(name_s.as_ref(), ".git" | "target" | "dist" | "node_modules") {
+        if matches!(
+            name_s.as_ref(),
+            ".git" | "target" | "dist" | "node_modules" | "third_party"
+        ) {
             continue;
         }
         let path = entry.path();

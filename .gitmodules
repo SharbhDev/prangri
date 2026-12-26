@@ -1,0 +1,6 @@
+[submodule "third_party/gpui"]
+	path = third_party/gpui
+	url = https://github.com/SharbhDev/gpui.git
+[submodule "third_party/rune"]
+	path = third_party/rune
+	url = https://github.com/SharbhDev/rune.git
