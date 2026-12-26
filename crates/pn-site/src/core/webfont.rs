@@ -63,7 +63,7 @@ const fn unix_o_nofollow() -> i32 {
     }
     #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
     {
-        0x1_0000
+        0o100000
     }
     #[cfg(all(
         target_os = "linux",
@@ -114,7 +114,32 @@ const fn unix_o_nonblock() -> i32 {
     }
 }
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn ensure_real_dir(dir: &Path) -> Result<(), SiteError> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        if let Ok(meta) = fs::symlink_metadata(ancestor)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+        {
+            return Err(SiteError::SecurityViolation(format!(
+                "Refusing to use non-directory or symlink ancestor '{}'.",
+                ancestor.display()
+            )));
+        }
+    }
     if let Ok(meta) = fs::symlink_metadata(dir)
         && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
     {
@@ -159,10 +184,17 @@ fn write_regular_atomic(path: &Path, data: &[u8]) -> Result<(), SiteError> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow());
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
     }
     let write_res = (|| -> Result<(), SiteError> {
         let mut f = opts.open(&tmp_path)?;
+        let fmeta = f.metadata()?;
+        if !fmeta.file_type().is_file() {
+            return Err(SiteError::SecurityViolation(format!(
+                "Temp file '{}' is not a regular file.",
+                tmp_path.display()
+            )));
+        }
         f.write_all(data)?;
         f.sync_all()?;
         Ok(())
@@ -216,6 +248,16 @@ fn read_regular_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, Sit
             "Refusing to read non-regular file '{}'.",
             path.display()
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if meta.dev() != fmeta.dev() || meta.ino() != fmeta.ino() {
+            return Err(SiteError::SecurityViolation(format!(
+                "File '{}' changed identity while opening.",
+                path.display()
+            )));
+        }
     }
     let mut buf = Vec::new();
     file.take(max_bytes.saturating_add(1))
@@ -445,10 +487,34 @@ fn validate_css_unicode_range(range: &str) -> Result<(), SiteError> {
             else {
                 return false;
             };
-            !rest.is_empty()
-                && rest
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() || matches!(b, b'-' | b'?'))
+            if rest.is_empty() {
+                return false;
+            }
+            if let Some((start, end)) = rest.split_once('-') {
+                if start.is_empty()
+                    || end.is_empty()
+                    || start.len() > 6
+                    || end.len() > 6
+                    || !start.bytes().all(|b| b.is_ascii_hexdigit())
+                    || !end.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    return false;
+                }
+                let Ok(s) = u32::from_str_radix(start, 16) else {
+                    return false;
+                };
+                let Ok(e) = u32::from_str_radix(end, 16) else {
+                    return false;
+                };
+                s <= e && e <= 0x10_FFFF
+            } else {
+                rest.len() <= 6
+                    && rest.bytes().all(|b| b.is_ascii_hexdigit() || b == b'?')
+                    && !rest.starts_with('?')
+                    && rest
+                        .find('?')
+                        .is_none_or(|idx| rest[idx..].bytes().all(|b| b == b'?'))
+            }
         })
     {
         return Err(SiteError::SecurityViolation(format!(
@@ -466,6 +532,7 @@ fn parse_web_manifest(text: &str) -> Result<Vec<ManifestSubsetEntry>, SiteError>
         ));
     }
     let mut entries = Vec::new();
+    let mut in_subset = false;
     let mut cur_filename: Option<String> = None;
     let mut cur_family: Option<String> = None;
     let mut cur_weight: Option<u16> = None;
@@ -473,7 +540,8 @@ fn parse_web_manifest(text: &str) -> Result<Vec<ManifestSubsetEntry>, SiteError>
     let mut cur_range: Option<String> = None;
     let mut cur_sha: Option<String> = None;
 
-    let flush = |filename: &mut Option<String>,
+    let flush = |active: bool,
+                 filename: &mut Option<String>,
                  family: &mut Option<String>,
                  weight: &mut Option<u16>,
                  style: &mut Option<String>,
@@ -481,9 +549,12 @@ fn parse_web_manifest(text: &str) -> Result<Vec<ManifestSubsetEntry>, SiteError>
                  sha: &mut Option<String>,
                  out: &mut Vec<ManifestSubsetEntry>|
      -> Result<(), SiteError> {
-        let Some(fname) = filename.take() else {
+        if !active {
             return Ok(());
-        };
+        }
+        let fname = filename.take().ok_or_else(|| {
+            SiteError::InvalidInput("[[subset]] block missing filename.".to_owned())
+        })?;
         validate_single_subset_filename(&fname)?;
         let fam = family
             .take()
@@ -492,6 +563,11 @@ fn parse_web_manifest(text: &str) -> Result<Vec<ManifestSubsetEntry>, SiteError>
         let wt = weight
             .take()
             .ok_or_else(|| SiteError::InvalidInput(format!("'{fname}' missing weight.")))?;
+        if !(1..=1000).contains(&wt) {
+            return Err(SiteError::InvalidInput(format!(
+                "'{fname}' has out-of-range CSS font-weight {wt}."
+            )));
+        }
         let st = style
             .take()
             .ok_or_else(|| SiteError::InvalidInput(format!("'{fname}' missing style.")))?;
@@ -507,7 +583,10 @@ fn parse_web_manifest(text: &str) -> Result<Vec<ManifestSubsetEntry>, SiteError>
         let sh = sha
             .take()
             .ok_or_else(|| SiteError::InvalidInput(format!("'{fname}' missing sha256.")))?;
-        if sh.len() != 64 || !sh.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if sh.len() != 64
+            || !sh.bytes().all(|b| b.is_ascii_hexdigit())
+            || sh.bytes().all(|b| b == b'0')
+        {
             return Err(SiteError::InvalidInput(format!(
                 "'{fname}' has invalid sha256 digest."
             )));
@@ -527,6 +606,7 @@ fn parse_web_manifest(text: &str) -> Result<Vec<ManifestSubsetEntry>, SiteError>
         let line = raw.split('#').next().unwrap_or("").trim();
         if line == "[[subset]]" {
             flush(
+                in_subset,
                 &mut cur_filename,
                 &mut cur_family,
                 &mut cur_weight,
@@ -535,28 +615,85 @@ fn parse_web_manifest(text: &str) -> Result<Vec<ManifestSubsetEntry>, SiteError>
                 &mut cur_sha,
                 &mut entries,
             )?;
+            in_subset = true;
             continue;
         }
         if let Some((k, v)) = line.split_once('=') {
             let key = k.trim();
             let val = v.trim().trim_matches('"');
+            if matches!(
+                key,
+                "filename" | "family" | "weight" | "style" | "unicode_range" | "sha256"
+            ) && !in_subset
+            {
+                return Err(SiteError::InvalidInput(format!(
+                    "web-manifest.toml key '{key}' outside [[subset]] block."
+                )));
+            }
             match key {
-                "filename" => cur_filename = Some(val.to_owned()),
-                "family" => cur_family = Some(val.to_owned()),
+                "filename" => {
+                    if cur_filename.is_some() {
+                        return Err(SiteError::InvalidInput(
+                            "web-manifest.toml duplicate key 'filename' in [[subset]] block."
+                                .to_owned(),
+                        ));
+                    }
+                    cur_filename = Some(val.to_owned());
+                }
+                "family" => {
+                    if cur_family.is_some() {
+                        return Err(SiteError::InvalidInput(
+                            "web-manifest.toml duplicate key 'family' in [[subset]] block."
+                                .to_owned(),
+                        ));
+                    }
+                    cur_family = Some(val.to_owned());
+                }
                 "weight" => {
+                    if cur_weight.is_some() {
+                        return Err(SiteError::InvalidInput(
+                            "web-manifest.toml duplicate key 'weight' in [[subset]] block."
+                                .to_owned(),
+                        ));
+                    }
                     let parsed = val.parse::<u16>().map_err(|_| {
                         SiteError::InvalidInput(format!("Invalid font weight '{val}'."))
                     })?;
                     cur_weight = Some(parsed);
                 }
-                "style" => cur_style = Some(val.to_owned()),
-                "unicode_range" => cur_range = Some(val.to_owned()),
-                "sha256" => cur_sha = Some(val.to_owned()),
+                "style" => {
+                    if cur_style.is_some() {
+                        return Err(SiteError::InvalidInput(
+                            "web-manifest.toml duplicate key 'style' in [[subset]] block."
+                                .to_owned(),
+                        ));
+                    }
+                    cur_style = Some(val.to_owned());
+                }
+                "unicode_range" => {
+                    if cur_range.is_some() {
+                        return Err(SiteError::InvalidInput(
+                            "web-manifest.toml duplicate key 'unicode_range' in [[subset]] block."
+                                .to_owned(),
+                        ));
+                    }
+                    cur_range = Some(val.to_owned());
+                }
+                "sha256" => {
+                    if cur_sha.is_some() {
+                        return Err(SiteError::InvalidInput(
+                            "web-manifest.toml duplicate key 'sha256' in [[subset]] block."
+                                .to_owned(),
+                        ));
+                    }
+                    cur_sha = Some(val.to_owned());
+                }
                 _ => {}
             }
         }
     }
     flush(
+        in_subset,
         &mut cur_filename,
         &mut cur_family,
         &mut cur_weight,
@@ -570,6 +707,15 @@ fn parse_web_manifest(text: &str) -> Result<Vec<ManifestSubsetEntry>, SiteError>
             "web-manifest.toml contains zero [[subset]] entries.".to_owned(),
         ));
     }
+    let mut seen_filenames = HashSet::new();
+    for entry in &entries {
+        if !seen_filenames.insert(entry.filename.as_str()) {
+            return Err(SiteError::InvalidInput(format!(
+                "web-manifest.toml contains duplicate subset filename '{}'.",
+                entry.filename
+            )));
+        }
+    }
     Ok(entries)
 }
 
@@ -579,6 +725,13 @@ pub fn stage_webfonts(
     fonts_dir: &Path,
     out_assets_dir: &Path,
 ) -> Result<(Vec<EmittedWebfont>, String), SiteError> {
+    let dir_meta = fs::symlink_metadata(fonts_dir)?;
+    if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+        return Err(SiteError::SecurityViolation(format!(
+            "fonts_dir '{}' must be a regular non-symlink directory.",
+            fonts_dir.display()
+        )));
+    }
     let manifest_path = fonts_dir.join("web-manifest.toml");
     let manifest_text = read_regular_utf8_capped(&manifest_path, MAX_MANIFEST_BYTES)?;
     let entries = parse_web_manifest(&manifest_text)?;
@@ -601,18 +754,21 @@ pub fn stage_webfonts(
             )));
         }
         let woff = encode_ttf_to_woff1(&ttf)?;
-        let hash8 = &hex_lower(&sha256_bytes(&woff))[..8];
-        let stem = e.filename.trim_end_matches(".ttf");
-        let out_name = format!("{stem}-{hash8}.woff");
-        let out_path = out_fonts_dir.join(&out_name);
-        write_regular_atomic(&out_path, &woff)?;
-
-        total_woff_bytes = total_woff_bytes.saturating_add(woff.len() as u64);
+        total_woff_bytes = total_woff_bytes
+            .checked_add(woff.len() as u64)
+            .ok_or_else(|| {
+                SiteError::BudgetExceeded("Emitted assets/fonts/ total size overflow.".to_owned())
+            })?;
         if total_woff_bytes > MAX_WEBFONT_TOTAL_BYTES {
             return Err(SiteError::BudgetExceeded(format!(
                 "Emitted assets/fonts/ size {total_woff_bytes} B exceeds {MAX_WEBFONT_TOTAL_BYTES} B cap."
             )));
         }
+        let hash8 = &hex_lower(&sha256_bytes(&woff))[..8];
+        let stem = e.filename.trim_end_matches(".ttf");
+        let out_name = format!("{stem}-{hash8}.woff");
+        let out_path = out_fonts_dir.join(&out_name);
+        write_regular_atomic(&out_path, &woff)?;
 
         let _ = writeln!(
             css,
@@ -703,7 +859,38 @@ mod tests {
         assert!(validate_css_font_family("Sharbh Mono").is_ok());
         assert!(validate_css_font_family("Sharbh\"; } body { color: red; } /*").is_err());
         assert!(validate_css_unicode_range("U+0020-007F, U+2500-257F").is_ok());
+        assert!(validate_css_unicode_range("U+00??, U+2500").is_ok());
         assert!(validate_css_unicode_range("U+0020; } * { display:none }").is_err());
+        assert!(validate_css_unicode_range("U+007F-0020").is_err());
+
+        let sha = "a".repeat(64);
+        for bad_manifest in [
+            format!(
+                "[[subset]]\nfilename = \"a.ttf\"\nfamily = \"Test\"\nweight = 0\nstyle = \"normal\"\nunicode_range = \"U+0020-007F\"\nsha256 = \"{sha}\"\n"
+            ),
+            format!(
+                "[[subset]]\nfilename = \"a.ttf\"\nfamily = \"Test\"\nweight = 400\nstyle = \"normal\"\nunicode_range = \"U+0020-007F\"\nsha256 = \"{sha}\"\nsha256 = \"{}\"\n",
+                "b".repeat(64)
+            ),
+            format!(
+                "[[subset]]\nfamily = \"Test\"\nweight = 400\nstyle = \"normal\"\nunicode_range = \"U+0020-007F\"\nsha256 = \"{sha}\"\n"
+            ),
+            format!(
+                "filename = \"a.ttf\"\n[[subset]]\nfilename = \"b.ttf\"\nfamily = \"Test\"\nweight = 400\nstyle = \"normal\"\nunicode_range = \"U+0020-007F\"\nsha256 = \"{sha}\"\n"
+            ),
+            format!(
+                "[[subset]]\nfilename = \"a.ttf\"\nfamily = \"Test\"\nweight = 400\nstyle = \"normal\"\nunicode_range = \"U+0020-007F\"\nsha256 = \"{}\"\n",
+                "0".repeat(64)
+            ),
+            format!(
+                "[[subset]]\nfilename = \"a.ttf\"\nfamily = \"Test\"\nweight = 400\nstyle = \"normal\"\nunicode_range = \"U+0020-007F\"\nsha256 = \"{sha}\"\n[[subset]]\nfilename = \"a.ttf\"\nfamily = \"Test\"\nweight = 700\nstyle = \"normal\"\nunicode_range = \"U+0020-007F\"\nsha256 = \"{sha}\"\n"
+            ),
+        ] {
+            assert!(
+                parse_web_manifest(&bad_manifest).is_err(),
+                "expected reject for manifest: {bad_manifest}"
+            );
+        }
 
         let dup_manifest = concat!(
             "[[subset]]\n",
@@ -744,6 +931,14 @@ mod tests {
         assert!(read_regular_bytes_capped(&link, 1024).is_err());
         assert!(write_regular_atomic(&link, b"overwrite").is_err());
         assert_eq!(fs::read(&target).ok().as_deref(), Some(&b"keep"[..]));
+
+        let outside_dir = dir.join("outside-dir");
+        assert!(fs::create_dir_all(&outside_dir).is_ok());
+        let sym_dir = dir.join("sym-dir");
+        assert!(symlink(&outside_dir, &sym_dir).is_ok());
+        assert!(ensure_real_dir(&sym_dir.join("nested")).is_err());
+        assert!(!outside_dir.join("nested").exists());
+
         let _ = fs::remove_dir_all(&dir);
     }
 }
