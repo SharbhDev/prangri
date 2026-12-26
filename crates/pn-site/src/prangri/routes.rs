@@ -843,10 +843,15 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <p class=\"lead\">Six interactive WebGL2 games backed by real <code>pn-platform</code>, <code>pn-layout</code>, <code>pn-render</code>, and <code>pn-sbc</code> invariants. Features the M20 3D runway, lane portals, focus ring, clutch parry, shader dither, and instant <code>R</code> restart with pure-HTML/CSS fallback drills everywhere.</p>\n\
 <div class=\"grid grid-2\">\n{cards}</div>\n\
 <section class=\"wave-f-proofs\" aria-label=\"OS Fidelity and Safety Capsule Receipts\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">0 B JS &middot; COMMIT-VERIFIED PROOFS</div><h2>Wave 4 OS Fidelity &amp; Safety Capsule Receipts</h2></div></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">0 B JS &middot; COMMIT-VERIFIED PROOFS</div><h2>Wave 4 OS Fidelity, DesktopHost, and Hardening Receipts</h2></div></div>\n\
+<div class=\"grid grid-2\">\n\
 <div class=\"card\"><div class=\"eyebrow\">OS PROBES &amp; SEALED SAFETY &middot; ZERO WASM DELTA</div><h3>Live OS Fidelity Probes, SealedSafety Rejection, and State Limits</h3>\
 <p class=\"muted\">Wave 4 zero-dependency live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code> (<code>crates/pn-ffi/src/os_fidelity.rs</code>). <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code> (<code>crates/pn-core/src/display_list.rs</code>). <code>ui_state</code> byte/duplicate-key limits, <code>save_atomic</code> retries, and fuzz-smoke landed in <code>76b6cbb</code>.</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
+<div class=\"card\"><div class=\"eyebrow\">DESKTOPHOST &amp; HARDENING &middot; ZERO WASM DELTA</div><h3>CPU-First DesktopHost, Site Hardening, and Onboarding</h3>\
+<p class=\"muted\">CPU-first <code>DesktopHost</code> spike, <code>SRX_GUI_BACKEND</code>, contract tests, and three-OS desktop-host CI landed in <code>eab016ed</code> and <code>ebf58ccf</code>. Linux ARM <code>O_NOFOLLOW</code>, symlink-ancestor guards, and CLI/origin validation landed in <code>6bce884b</code>, <code>8ac6cb98</code>, and <code>8c062eed</code>. Phase 1A onboarding landed in <code>302fba35</code>.</p>\
+<span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
+</div>\n\
 </section>\n\
 {}\
 <div class=\"card\"><div class=\"eyebrow\">TRIKA 3D TOWER DEFENSE TRIAD</div>\
