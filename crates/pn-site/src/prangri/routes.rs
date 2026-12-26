@@ -1932,6 +1932,8 @@ fn render_home(
         }
     }
 
+    let lockups_href_raw = format!("{}#lockups", resolver.href("/brand/"));
+
     format!(
         "<section class=\"apple-hero\">\n\
 {}\
@@ -2145,7 +2147,7 @@ fn render_home(
         ),
         crates_href = html_escape(&resolver.href("/crates/")),
         brand_href = html_escape(&resolver.href("/brand/")),
-        lockups_href = html_escape(&format!("{}#lockups", resolver.href("/brand/"))),
+        lockups_href = html_escape(&lockups_href_raw),
         foundry_url = html_escape(&resolver.asset("brand/foundry-hero.jpg")),
         lockup_dark_url = html_escape(&resolver.asset("brand/lockup-dark.svg")),
         lockup_light_url = html_escape(&resolver.asset("brand/lockup-light.svg")),

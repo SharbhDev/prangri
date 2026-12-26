@@ -15,7 +15,7 @@ description = "WASM C-ABI leaf crate for Prangri Tier-2 Flagship Arcade (<= 200 
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-pn-flagship = { path = "../pn-flagship" }
+pn-flagship = { path = "../pn-flagship", version = "0.0.1" }
 
 [profile.release]
 opt-level = "z"
