@@ -15,10 +15,10 @@
 | :--- | :--- | :--- | :--- |
 | `og_title` | `60` | `Register A` | `Prangri: Render .sn UI on desktop, web, TV, and ARM.` |
 | `slogan_readme` | `60` | `Register A` | `Render .sn UI on desktop, web, TV, and ARM.` |
-| `og_description` | `155` | `Register B (pending Register A export)` | `UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
-| `bio_x` | `160` weighted | `Register B (pending Register A export)` | `UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
-| `bio_linkedin_co` | `120` | `Register B (pending Register A export)` | `UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0.` |
-| `bio_linkedin_about` | `250` words | `Register B (pending Register A export)` | `Prangri is a UI toolkit for Shulni (.sn) across desktop, web, mobile, tablet, TV, and low-memory ARM boards. It targets one renderer interface, contrast floors, colorblind-safe palettes, and isolated security prompts across displays. Core code uses Apache-2.0. Status (v0.0.1): Bootstrap test crates in Rust and hardware probes validate behavior before native .sn ports in SharbhDev/prangri.` |
+| `og_description` | `155` | `Register A` | `UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
+| `bio_x` | `160` weighted | `Register A` | `UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
+| `bio_linkedin_co` | `120` | `Register A` | `UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0.` |
+| `bio_linkedin_about` | `250` words | `Register A` | `Prangri is a UI toolkit for Shulni (.sn) across desktop, web, mobile, tablet, TV, and low-memory ARM boards. It targets one renderer interface, contrast floors, colorblind-safe palettes, and isolated security prompts across displays. Core code uses Apache-2.0. Status (v0.0.1): Bootstrap test crates in Rust and hardware probes validate behavior before native .sn ports in SharbhDev/prangri.` |
 | `bio_github` | `350` | `Register A` | `UI toolkit built for Shulni (.sn) across desktop, web, mobile, tablet, TV, and ARM behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports.` |
 
 * **Prerelease space:** `bio_x` plus a `24`-char `t.co` URL measures `126/160` at `v0.1.0-alpha.10`.

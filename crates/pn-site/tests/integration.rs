@@ -69,8 +69,8 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "assets/site.css missing high-specificity .brand-link .nav-pill-hide rule"
     );
     assert!(
-        site_css.contains("grid-template-columns: auto minmax(0, 1fr) auto"),
-        "assets/site.css missing non-overlapping desktop header grid tracks"
+        site_css.contains("grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)"),
+        "assets/site.css missing 3-track desktop header grid tracks"
     );
 
     for rel in [
@@ -737,20 +737,28 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     })?;
 
     let index = fs::read_to_string(out.join("index.html"))?;
-    assert!(index.contains("name=\"pn-morph\""));
-    assert!(index.contains("id=\"morph-popover\""));
-    assert!(index.contains("popovertarget=\"morph-popover\""));
-    assert!(index.contains("morph-thumb"));
-    for radio in [
-        "id=\"morph-auto\"",
-        "id=\"morph-f0\"",
-        "id=\"morph-f1\"",
-        "id=\"morph-f2\"",
-        "id=\"morph-f3\"",
-        "id=\"morph-f4\"",
-    ] {
-        assert!(index.contains(radio), "missing morph radio {radio}");
+    for band in 1..=5 {
+        assert!(
+            index.contains(&format!("data-band=\"{band}\"")),
+            "index.html missing home-band data-band=\"{band}\""
+        );
     }
+    let main_start = index.find("<main").ok_or("missing <main")?;
+    let main_end = index[main_start..]
+        .find("</main>")
+        .ok_or("missing </main>")?;
+    let main_slice = &index[main_start..main_start + main_end];
+    assert_eq!(
+        main_slice.matches("class=\"home-band\"").count()
+            + main_slice.matches("class=\"home-band ").count(),
+        5,
+        "index.html must contain exactly 5 top-level home-band <section> elements inside <main>"
+    );
+    assert!(!index.contains("name=\"pn-morph\""));
+    assert!(!index.contains("id=\"morph-popover\""));
+    assert!(index.contains("id=\"density-popover\""));
+    assert!(index.contains("popovertarget=\"density-popover\""));
+    assert!(index.contains("morph-pop-link"));
     assert!(
         pn_site::core::verify::verify_tier1_no_executable_scripts(
             std::path::Path::new("index.html"),
@@ -769,7 +777,21 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     assert!(css.contains("animation: orbit-beam 280ms ease-out 1"));
     assert!(!css.contains("orbit-beam 5.5s linear infinite"));
     let showcase = fs::read_to_string(out.join("showcase/index.html"))?;
+    assert!(showcase.contains("name=\"pn-morph\""));
+    assert!(showcase.contains("morph-thumb"));
+    assert!(!showcase.contains("id=\"morph-auto\""));
+    assert!(showcase.contains("id=\"morph-f3\" checked"));
+    for radio in [
+        "id=\"morph-f0\"",
+        "id=\"morph-f1\"",
+        "id=\"morph-f2\"",
+        "id=\"morph-f3\"",
+        "id=\"morph-f4\"",
+    ] {
+        assert!(showcase.contains(radio), "missing morph radio {radio}");
+    }
     for needle in [
+        "Single-page preview (resets on navigation).",
         "Three-Zone Optical Graph",
         "540 Hz",
         "zone-0-demo",
@@ -1282,8 +1304,9 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         )?;
         assert_eq!(report.js_file_count, 0);
         let index = fs::read_to_string(out.join("index.html"))?;
-        assert!(index.contains("id=\"morph-auto\" checked"));
-        assert!(!index.contains("id=\"morph-f2\" checked"));
+        assert!(!index.contains("name=\"pn-morph\""));
+        assert!(!index.contains("id=\"morph-auto\""));
+        assert!(index.contains("id=\"density-popover\""));
         assert!(index.contains("name=\"pn-density\""));
         assert!(index.contains("id=\"density-compact\""));
         assert!(index.contains("id=\"density-normal\" checked"));

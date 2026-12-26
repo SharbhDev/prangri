@@ -1514,6 +1514,16 @@ fn page_shell_with_meta(
         .map(String::as_str)
         .unwrap_or("#E4F4FF");
 
+    let morph_radios = if route == "/showcase/" {
+        "<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f1\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\" checked>\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\n"
+    } else {
+        ""
+    };
+
     format!(
         "<!doctype html>\n\
 <html lang=\"en\">\n\
@@ -1547,13 +1557,7 @@ fn page_shell_with_meta(
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked>\
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-dark\">\
 <input class=\"state-input\" type=\"checkbox\" id=\"cvd-safe\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\" checked>\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f1\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\n\
-<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-compact\">\
+{morph_radios}<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-compact\">\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-normal\" checked>\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-comfortable\">\n\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
@@ -1561,7 +1565,7 @@ fn page_shell_with_meta(
 <a class=\"brand-link\" href=\"{}\"><img src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\n\
-<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" aria-label=\"Morph fidelity level\"><span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span>FX</span><span class=\"morph-trigger-val\" aria-hidden=\"true\"></span></button>\n\
+<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" aria-label=\"Spacing density\"><span class=\"density-trigger-dot\" aria-hidden=\"true\"></span><span>Density</span><span class=\"density-trigger-val\" aria-hidden=\"true\"></span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"theme-light\" title=\"Light mode\">{}<span class=\"sr-only\">Light</span></label>\
 <label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow OS color mode\">{}<span class=\"sr-only\">Auto</span></label>\
@@ -1572,32 +1576,14 @@ fn page_shell_with_meta(
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
 {mobile_nav}\
-<div id=\"morph-popover\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\
-<div class=\"pop-head\"><strong>Morph Fidelity</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\
-<div class=\"morph-slider\" role=\"group\" aria-label=\"Morph fidelity level\">\
-<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\
-<label class=\"morph-opt\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\
-<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Terminal\">F0</label>\
-<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Embedded\">F1</label>\
-<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\
-<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\
-<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Full\">F4</label>\
-</div>\
-<p class=\"morph-caption\">\
-<span class=\"morph-cap morph-cap--auto\">Auto applies F3 Balanced polish and clamps motion, blur, and contrast to system settings.</span>\
-<span class=\"morph-cap morph-cap--f0\">F0 Terminal switches to monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\
-<span class=\"morph-cap morph-cap--f1\">F1 Embedded keeps static flat panels for low-power devices.</span>\
-<span class=\"morph-cap morph-cap--f2\">F2 Flat uses calm solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\
-<span class=\"morph-cap morph-cap--f3\">F3 Balanced combines OpenCode restraint with soft elevation, frosted header, and tactile controls.</span>\
-<span class=\"morph-cap morph-cap--f4\">F4 Full unlocks frosted glass cards, specular highlights, radiant auras, and a finite 280 ms settle pass.</span>\
-</p>\
-<div class=\"pop-head density-head\"><strong>Density</strong></div>\
+<div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\
+<div class=\"pop-head\"><strong>Density</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\
 <label class=\"density-opt\" for=\"density-compact\" title=\"Compact spacing\">Compact</label>\
 <label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\
 <label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\
 </div>\
-<a class=\"morph-pop-link\" href=\"{}\">Open Interactive Showcase &rarr;</a>\
+<a class=\"morph-pop-link\" href=\"{}\">Morph Fidelity Showcase &rarr;</a>\
 </div>\n\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
@@ -1903,15 +1889,15 @@ fn render_prangri_nx_sections(
     };
 
     format!(
-        "<section class=\"reveal-card nx-section\">\n\
+        "<div class=\"reveal-card nx-section\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">STANDARDIZED RENDER PIPELINE</div><h2>Trace One Frame From .sn Layout to StranglerSeam</h2><p class=\"muted\">Shared Trika zero-JavaScript render stepper across sharbh.dev, prangri.dev, and shulni.dev.</p></div></div>\n\
-{stepper}\n</section>\n\
-<section class=\"reveal-card nx-section\">\n\
+{stepper}\n</div>\n\
+<div class=\"reveal-card nx-section\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">HEAD-TO-HEAD COMPARISON</div><h2>Heavy WebView / Qt vs. Prangri Native</h2><p class=\"muted\">Toggle Split, Electron / Qt, or Prangri Target to inspect footprint, license, and defense trade-offs.</p></div></div>\n\
-{compare}\n{gauges}\n</section>\n\
-<section class=\"reveal-card nx-section\">\n\
+{compare}\n{gauges}\n</div>\n\
+<div class=\"reveal-card nx-section\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">PLAIN-ENGLISH FAQ</div><h2>Key Toolkit Questions</h2></div></div>\n\
-{faq}\n{island}\n</section>\n"
+{faq}\n{island}\n</div>\n"
     )
 }
 
@@ -2032,7 +2018,8 @@ fn render_home(
     let lockups_href_raw = format!("{}#lockups", resolver.href("/brand/"));
 
     format!(
-        "<section class=\"apple-hero\">\n\
+        "<section class=\"home-band\" data-band=\"1\">\n\
+<div class=\"apple-hero\">\n\
 {}\
 <div class=\"hero-pills\"><span class=\"eyebrow\">PRANGRI &middot; SHULNI (.sn) UI TOOLKIT</span><span class=\"status-pill status-pill--ok\">v{} &middot; Apache-2.0 &middot; 6 Screens</span></div>\n\
 <h1 class=\"clip-title\"><span class=\"gradient-text\">Render .sn UI on desktop, web, TV, and ARM.</span></h1>\n\
@@ -2089,16 +2076,18 @@ fn render_home(
 <span class=\"tc-line tc-warn\">[NOTE] Site executed pure-CPU oracle crates directly; zero mocked numbers.</span>\
 </div><div class=\"term-controls\"><span>Build-time output from pn-shell::run_all_gates()</span><a href=\"{}\">Gate Ledger</a></div></div>\
 </div></div></div>\n\
-</section>\n\
-<section class=\"telemetry-rail\"><div class=\"rail-grid\">\
+</div>\n\
+<div class=\"telemetry-rail\"><div class=\"rail-grid\">\
 <div class=\"rail-cell\"><span class=\"rail-num\">6</span><span class=\"rail-lbl\">Target Screens</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{total_sn_modules}</span><span class=\"rail-lbl\">Shulni UI Modules</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{gates_passed}/{gates_total}</span><span class=\"rail-lbl\">Pure-CPU Oracle Verified; Hardware G14 Planned</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">CVD Contrast States</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">&le;32 MiB</span><span class=\"rail-lbl\">SBC Target RSS</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">Apache-2.0</span><span class=\"rail-lbl\">Zero Royalties</span></div>\
-</div></section>\n\
-<section class=\"reveal-card\">\n\
+</div></div>\n\
+</section>\n\
+<section class=\"home-band\" data-band=\"2\">\n\
+<div class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">WHY PRANGRI</div><h2>Built Without Bloat or Royalty Traps</h2><p class=\"muted\">Every number below marks <code>Target</code> vs. <code>Measured</code> per our honesty contract.</p></div><a class=\"btn\" href=\"{}\">GTM &amp; TCO {}</a></div>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Toolkit</th><th>License / Embedded Trap</th><th>Idle Memory</th><th>Web Strategy</th><th>Hostile-Input Defense</th></tr></thead><tbody>\
 <tr><td><strong>Prangri (<code>pn</code>)</strong></td><td><span class=\"status-pill status-pill--ok\">Apache-2.0</span> Zero royalties</td><td>&le;32 MiB SBC; &le;180 MiB Desktop (<code>Target</code>)</td><td>Zero-<code>wgpu</code> WGSL + Canvas2D (&le;2.0 MiB gzip, <code>Target</code>)</td><td>Clipboard quarantine &amp; unspoofable Safety Capsules</td></tr>\
@@ -2108,8 +2097,8 @@ fn render_home(
 <tr><td>GPUI (Zed)</td><td><code>Apache-2.0</code></td><td>176&ndash;234 MiB Desktop (<code>Measured</code>)</td><td>~23 MB compressed WASM (reported)</td><td>App-level responsibility</td></tr>\
 <tr><td>LVGL 9</td><td><code>MIT</code> (unsafe C memory)</td><td>64&ndash;512 KiB MCU (<code>Measured</code> vendor)</td><td>Emscripten demo only</td><td>Manual C bounds &amp; safety</td></tr>\
 </tbody></table></div>\n\
-</section>\n\
-<section class=\"reveal-card\">\n\
+</div>\n\
+<div class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SIX SCREENS, ONE CORE</div><h2>Six Screens, One Shulni Core</h2><p class=\"muted\">One arena-safe <code>.sn</code> UI core renders behind thin native OS, GPU, IME, and ARIA leaves.</p></div><a class=\"btn\" href=\"{}\">ADR-0004 {}</a></div>\n\
 <div class=\"grid grid-3\">\
 <div class=\"card\"><div class=\"eyebrow\">TARGET &le;32 MiB RSS</div><h3>512 MiB SBC</h3><p class=\"muted\">KMS/DRM blitter, C8 PLTE / RGB565 quantization, and clean-room 8&times;16 font ROM with zero GPU driver required.</p></div>\
@@ -2119,8 +2108,10 @@ fn render_home(
 <div class=\"card\"><div class=\"eyebrow\">ADAPTIVE SPLIT</div><h3>Tablet</h3><p class=\"muted\">Integer Flex/Split trees, virtual viewports, and zero-reentrant <code>UiIntent</code> queues for touch and keyboard.</p></div>\
 <div class=\"card\"><div class=\"eyebrow\">10-FOOT &ge;64 PT</div><h3>TV Kiosk</h3><p class=\"muted\">Read-only <code>NormalizedTileGrid</code> with D-pad focus rings and WCAG 2.1.2 focus-trap escape.</p></div>\
 </div>\n\
+</div>\n\
 </section>\n\
-<section class=\"reveal-card\">\n\
+<section class=\"home-band\" data-band=\"3\">\n\
+<div class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">VERIFIED TOOLKIT CAPABILITIES</div><h2>Four Pillars Shipping on main</h2><p class=\"muted\">Every claim links to tracked modules, automated gates, or pure-Rust xtask checks.</p></div><a class=\"btn\" href=\"{crates_href}\">Explore Crates {arrow_r}</a></div>\n\
 <div class=\"grid grid-2\">\
 <div class=\"card\"><div class=\"eyebrow\">WAVE 2 &amp; WAVE 3 &middot; .SN CORE</div><h3>{wave2_count} Wave 2 + {wave3_count} Wave 3 Packages</h3><p class=\"muted\">Compiled Shulni modules ({total_sn_modules} total) pair with the 120 Hz <code>pn-ffi</code> dual-run leaf and {gates_passed}/{gates_total} passing verification gates.</p></div>\
@@ -2128,8 +2119,8 @@ fn render_home(
 <div class=\"card\"><div class=\"eyebrow\">SUPPLY CHAIN &middot; ABI LOCK</div><h3><code>ADR-0008</code>, Shadow Cutover &amp; 10 Fuzz Targets</h3><p class=\"muted\"><code>pn-ffi</code> drives <code>srx-sbc</code>/<code>srx-gui</code> shadow cutover behind <code>SRX_CORE_BACKEND</code>, ships 3-OS <code>OsLeafBridge</code>, and passes 10 adversarial fuzz-smoke boundaries plus <code>abi check</code> and <code>sbom --check</code>.</p></div>\
 <div class=\"card\"><div class=\"eyebrow\">HIT-TESTING &amp; ADAPTIVE FIDELITY</div><h3><code>ADR-0011</code> / <code>ADR-0012</code> &amp; Studio</h3><p class=\"muted\">Band 2 <code>OverlayDispatcher</code> hit-testing, allocation-free <code>F0</code>&ndash;<code>F4</code> adaptive fidelity with native VRR pacer (<code>G17</code>/<code>G18</code>), and <code>Apache-2.0</code> <code>srx-icons</code> IR. {studio_card_body}</p></div>\
 </div>\n\
-</section>\n\
-<section class=\"reveal-card\">\n\
+</div>\n\
+<div class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">BUILD MATURITY LEDGER</div><h2>What Ships Today (v{}) vs. Roadmap</h2></div><a class=\"btn\" href=\"{}\">Crate Specs {}</a></div>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Capability</th><th>Status</th><th>Details</th></tr></thead><tbody>\
 <tr><td>Shulni (<code>.sn</code>) Core (Wave 2 &amp; Wave 3)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{wave2_count} Wave 2 <code>.sn</code> modules (<code>sbc</code>..<code>slab</code>), {wave3_count} Wave 3 multi-module packages ({wave3_code_list}), and 120 Hz <code>pn-ffi</code> dual-run leaf</td></tr>\
@@ -2140,8 +2131,10 @@ fn render_home(
 <tr><td>Hit-Testing &amp; Fidelity (<code>ADR-0011</code>/<code>0012</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Band 2 <code>OverlayDispatcher</code> hit-testing, <code>.srx/shulni.lock</code>, <code>F0</code>&ndash;<code>F4</code> adaptive fidelity, <code>SealedSafety</code>, native VRR pacer (<code>G17</code>/<code>G18</code>, <code>PN-F-037</code>), and <code>Apache-2.0</code> <code>srx-icons</code> IR</td></tr>\n\
 <tr><td>Physical Hardware &amp; Replay Hosts</td><td><span class=\"status-pill status-pill--info\">Roadmap (Target)</span></td><td>Physical Pi Zero 2 W <code>G14</code> harness, <code>PN-F-033</code> <code>dump-state</code>/<code>replay</code>, and <code>W1</code>&ndash;<code>W5</code> graduation behind <code>StranglerSeam</code></td></tr>\
 </tbody></table></div>\n\
+</div>\n\
 </section>\n\
-<section class=\"reveal-card\">\n\
+<section class=\"home-band\" data-band=\"4\">\n\
+<div class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA</div><h2>Three Repositories, Clear Boundaries</h2></div><div class=\"btn-row\"><a class=\"btn\" href=\"{}\">Wordmark Lockups</a><a class=\"btn\" href=\"{}\">Glossary {}</a></div></div>\n\
 <div class=\"home-brand-showcase\">\
 <figure class=\"media-frame\"><a href=\"{brand_href}\"><img src=\"{foundry_url}\" alt=\"Prangri Hybrid Wave 5 sapphire cobra foundry sculpture\" width=\"1344\" height=\"756\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Indranila Foundry &middot; Hybrid Wave 5 + Cobra</span><a href=\"{brand_href}\">Brand Studio &rarr;</a></figcaption></figure>\
@@ -2152,8 +2145,8 @@ fn render_home(
 <div class=\"card card--active\"><div><div class=\"eyebrow\">UI TOOLKIT &middot; pn (You Are Here)</div><h3>Prangri</h3><p class=\"muted\">Prangri builds security-hardened Apache-2.0 UI in Shulni (.sn) for 512 MiB boards, mobile, tablet, desktop, web, and TV. It ships Safety Capsules behind StranglerSeam per ADR-0003.</p></div><span class=\"card-foot\">prangri.dev</span></div>\
 <a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">LANGUAGE &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Shulni compiles explicit effects and lexical arenas to strict ISO C11 and WASI 0.3. It powers Prangri UIs, constrained boards, MCUs, and local AI workflows.</p></div><span class=\"card-foot\">shulni.dev {}</span></a>\
 </div>\n\
-</section>\n\
-<section class=\"stack-stage\">\n\
+</div>\n\
+<div class=\"stack-stage\">\n\
 <input class=\"pn-plane-radio\" type=\"radio\" name=\"pn-plane\" id=\"pn-plane-1\">\
 <input class=\"pn-plane-radio\" type=\"radio\" name=\"pn-plane\" id=\"pn-plane-2\">\
 <input class=\"pn-plane-radio\" type=\"radio\" name=\"pn-plane\" id=\"pn-plane-3\" checked>\
@@ -2178,14 +2171,15 @@ fn render_home(
 <label class=\"stack-layer stack-l4\" for=\"pn-plane-4\"><span class=\"stack-tag\">LAYER 04 &middot; SEAM</span><span class=\"stack-title\">pn-seam &middot; pn-ffi &middot; {gates_total} Gates</span></label>\
 </div></div>\
 </div>\n\
-</section>\n\
-<section id=\"featured-proofs\" class=\"reveal-card\">\n\
+</div>\n\
+<div id=\"featured-proofs\" class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">{} BUILD-TIME DOGFOODED OUTPUT</div><h2>Inspect Real Pixels (Zero JavaScript)</h2><p class=\"muted\">Toggle discrete witness frames generated by <code>pn-sbc</code>, <code>pn-diff</code>, and <code>pn-shell</code> during this build.</p></div><a class=\"btn\" href=\"{}\">All {} Specimens {}</a></div>\n\
 <div class=\"micro-pg\">{pf_radios}<div class=\"pn-tabs\">{pf_tabs}</div><div class=\"pf-panels\">{pf_panes}</div></div>\n\
-</section>\n\
+</div>\n\
 {nx_sections}\
 {pitch_section}\
-<section class=\"reveal-card\">\n\
+</section>\n\
+<section class=\"home-band reveal-card\" data-band=\"5\">\n\
 <div class=\"card\">\
 <div class=\"section-head section-head--tight\"><div><div class=\"eyebrow\">VERIFY LOCALLY</div><h2>Reproduce Every Proof on Your Machine</h2><p class=\"muted\">Run the workspace tests, {gates_total}-gate runner, and static site generator with zero Node or npm tools.</p></div><a class=\"btn btn-primary\" href=\"{REPO_URL}\" rel=\"noopener noreferrer\">GitHub Source {}</a></div>\
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
