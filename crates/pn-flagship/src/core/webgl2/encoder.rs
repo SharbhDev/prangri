@@ -6,8 +6,11 @@ use crate::core::mesh::{MeshData, build_all_meshes};
 use crate::core::protocol::{
     CMD_FRAME_CAP, CMD_INIT_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_METRO, GAME_ID_VAULT, HEADER_SIZE, InputState, MAX_AUDIO_EVENTS, MESH_COUNT, MeshId,
-    RC_INVALID_GAME, RC_OK, RC_OVERFLOW, push_f32, push_mat4, push_u32,
+    OPT_CVD_SAFE, OPT_HIGH_CONTRAST, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK,
+    RC_OVERFLOW, push_f32, push_mat4, push_u32,
 };
+
+const ALL_INIT_OPT_FLAGS: u32 = OPT_CVD_SAFE | OPT_HIGH_CONTRAST | OPT_REDUCED_MOTION;
 use crate::core::runner::RunnerGame;
 use crate::core::scene::{InstanceDraw, SceneFrame};
 use crate::core::sim::{FlagshipGame, WorldPack};
@@ -73,9 +76,10 @@ impl<W: WorldPack> FlagshipEngine<W> {
         height: u32,
         flags: u32,
     ) -> Result<Self, u32> {
+        let safe_flags = flags & ALL_INIT_OPT_FLAGS;
         let game = match game_id {
-            GAME_ID_METRO => ActiveGame::Runner(RunnerGame::new(world, utc_day, flags)),
-            GAME_ID_VAULT => ActiveGame::Match3(Match3Game::new(world, utc_day, 0, flags)),
+            GAME_ID_METRO => ActiveGame::Runner(RunnerGame::new(world, utc_day, safe_flags)),
+            GAME_ID_VAULT => ActiveGame::Match3(Match3Game::new(world, utc_day, 0, safe_flags)),
             _ => return Err(RC_INVALID_GAME),
         };
         Ok(Self {
@@ -101,16 +105,19 @@ impl<W: WorldPack> FlagshipEngine<W> {
     pub fn tick(&mut self, dt_us: u32) -> u32 {
         let clamped = dt_us.min(100_000);
         self.accum_us = self.accum_us.saturating_add(clamped);
-        let input = InputState::decode(&self.input_buf);
+        let mut step_input = InputState::decode(&self.input_buf);
         let dt_s = (TICK_US as f32) / 1_000_000.0;
         let mut stepped = false;
         while self.accum_us >= TICK_US {
             self.accum_us -= TICK_US;
-            self.game.tick(dt_s, input, &mut self.audio_events);
+            self.game.tick(dt_s, step_input, &mut self.audio_events);
+            // Edge-triggered actions and restart must fire at most once per host frame.
+            step_input.actions = 0;
+            step_input.options &= !OPT_RESTART;
             stepped = true;
         }
-        if !stepped && (input.actions != 0 || input.options != 0) {
-            self.game.tick(0.0, input, &mut self.audio_events);
+        if !stepped && (step_input.actions != 0 || step_input.options != 0) {
+            self.game.tick(0.0, step_input, &mut self.audio_events);
         }
         if self.audio_events.len() > MAX_AUDIO_EVENTS {
             self.audio_events.truncate(MAX_AUDIO_EVENTS);
@@ -339,5 +346,95 @@ impl<W: WorldPack> FlagshipEngine<W> {
             self.cmd_buf[30],
             self.cmd_buf[31],
         ])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::protocol::{AudioCue, IN_LEFT};
+    use crate::core::sim::{Match3Mutator, RunnerMutator, WorldPack};
+
+    #[derive(Clone, Copy)]
+    struct TestWorld;
+
+    impl WorldPack for TestWorld {
+        fn runner_title(self) -> &'static str {
+            "TEST"
+        }
+        fn match3_title(self) -> &'static str {
+            "TEST"
+        }
+        fn runner_mutator(self) -> RunnerMutator {
+            RunnerMutator::SwitchTracks
+        }
+        fn match3_mutator(self) -> Match3Mutator {
+            Match3Mutator::ContainmentTaint
+        }
+        fn runner_bg_fog(self) -> [f32; 3] {
+            [0.1; 3]
+        }
+        fn runner_light(self) -> [f32; 3] {
+            [1.0; 3]
+        }
+        fn runner_rail_color(self) -> [f32; 3] {
+            [0.5; 3]
+        }
+        fn runner_train_color(self) -> [f32; 3] {
+            [0.4; 3]
+        }
+        fn runner_courier_armor(self) -> [f32; 3] {
+            [0.8; 3]
+        }
+        fn runner_courier_visor(self) -> [f32; 3] {
+            [0.2, 0.9, 1.0]
+        }
+        fn runner_scarf_color(self) -> [f32; 3] {
+            [1.0, 0.4, 0.2]
+        }
+        fn runner_puddle_strength(self) -> f32 {
+            0.5
+        }
+        fn match3_grid_size(self) -> usize {
+            8
+        }
+        fn match3_gem_palette(self, _: bool) -> [[f32; 3]; 6] {
+            [[0.5; 3]; 6]
+        }
+        fn match3_board_color(self) -> [f32; 3] {
+            [0.1; 3]
+        }
+        fn match3_seal_color(self) -> [f32; 3] {
+            [0.8; 3]
+        }
+        fn match3_taint_color(self) -> [f32; 3] {
+            [0.6; 3]
+        }
+        fn runner_caption_start(self) -> &'static str {
+            "start"
+        }
+        fn match3_caption_start(self) -> &'static str {
+            "start"
+        }
+        fn runner_easter_egg_label(self) -> &'static str {
+            "egg"
+        }
+    }
+
+    #[test]
+    fn multi_substep_tick_fires_edge_triggered_actions_only_once() {
+        let mut eng = match FlagshipEngine::new(TestWorld, GAME_ID_METRO, 20_812, 960, 540, 0) {
+            Ok(e) => e,
+            Err(rc) => panic!("init failed: {rc}"),
+        };
+        eng.input_buf[0..4].copy_from_slice(&IN_LEFT.to_le_bytes());
+        // 50 ms frame triggers 3 fixed-timestep sub-steps; IN_LEFT must only shift once.
+        assert_eq!(eng.tick(50_000), RC_OK);
+        let lane_shifts = eng
+            .audio_events
+            .iter()
+            .filter(|&&c| c == AudioCue::LaneShift as u8)
+            .count();
+        assert_eq!(lane_shifts, 1);
     }
 }
