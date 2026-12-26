@@ -44,7 +44,7 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 * `THEME_SCRIM_MIN_BPS` stores `22` `u16` values (`44 B`) matching `pn_sbc::ALL_THEMES`.
 * Verify each entry against `#000000` and `#FFFFFF` in linear light and `8`-bit sRGB blending (`|Lc| >= 75.0` code, `>= 90.0` high contrast).
 * Snap values `>= 9_200 bps` to `10_000 bps`. Force `ShunyaDark`, `HcDark`, and `HcLight` to `10_000 bps` (`OpaqueOccluded`).
-* `SrxDisplayList::begin_sealed_safety()` activates a one-way seal per frame. Reject `blur_px > 0` and foreground `alpha < 255` with `DisplayListError::SealedSafetyViolation`. Allow transparent `GlyphSlab.bg_argb`.
+* `SrxDisplayList::begin_sealed_safety()` activates a one-way seal per frame. Reject `blur_px > 0`, foreground `alpha < 255`, and `DisplayOp::CachedVectorTile` with `DisplayListError::SealedSafetyViolation`. Allow transparent `GlyphSlab.bg_argb`.
 
 ## 4. Wave 3 C11 POD Layouts (`SRX_ABI_VERSION = 1u`)
 

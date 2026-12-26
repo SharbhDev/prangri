@@ -210,9 +210,8 @@ const fn is_sealed_safety_op_allowed(op: DisplayOp) -> bool {
         DisplayOp::AtlasQuad { tint_argb, .. } => (tint_argb >> 24) == 0xFF,
         DisplayOp::ShapedRun { fg_argb, .. } => (fg_argb >> 24) == 0xFF,
         DisplayOp::GlyphSlab { fg_argb, .. } => (fg_argb >> 24) == 0xFF,
-        DisplayOp::ClipPush { .. } | DisplayOp::ClipPop | DisplayOp::CachedVectorTile { .. } => {
-            true
-        }
+        DisplayOp::ClipPush { .. } | DisplayOp::ClipPop => true,
+        DisplayOp::CachedVectorTile { .. } => false,
     }
 }
 
@@ -456,6 +455,13 @@ mod tests {
                     glyph_offset: 0,
                     glyph_len: 4,
                 },
+            ),
+            Err(DisplayListError::SealedSafetyViolation)
+        );
+        assert_eq!(
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::CachedVectorTile { rect, tile_hash: 1 },
             ),
             Err(DisplayListError::SealedSafetyViolation)
         );
