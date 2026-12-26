@@ -199,6 +199,59 @@ pub struct NarrativeConfig {
     pub trinity_prangri: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefCmd {
+    pub binary: String,
+    pub subcommand: String,
+    pub anchor: String,
+    pub maturity: String,
+    pub flags: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefCrate {
+    pub name: String,
+    pub zero_dep: bool,
+    pub maturity: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefDiag {
+    pub code: String,
+    pub category: String,
+    pub fix_kind: String,
+    pub auto_fix: bool,
+    pub maturity: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefEnv {
+    pub name: String,
+    pub maturity: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReferenceFacts {
+    pub cmds: Vec<RefCmd>,
+    pub crates: Vec<RefCrate>,
+    pub diags: Vec<RefDiag>,
+    pub envs: Vec<RefEnv>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AbiHeaderEntry {
+    pub path: String,
+    pub wave: String,
+    pub sha256: String,
+    pub bytes: String,
+    pub static_asserts: String,
+    pub exports: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct SiteData {
     pub repo_root: PathBuf,
@@ -211,6 +264,8 @@ pub struct SiteData {
     pub probe_c_loc: usize,
     pub abi_version: String,
     pub abi_struct_count: usize,
+    pub abi_headers: Vec<AbiHeaderEntry>,
+    pub ref_facts: ReferenceFacts,
     pub themes: BTreeMap<String, ParsedTheme>,
     pub wallpapers: Vec<WallpaperEntry>,
     pub guide_docs: Vec<DocPage>,
@@ -299,6 +354,20 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
     let research_docs = ingest_dir_docs(repo_root, "research")?;
     let learn_docs = ingest_dir_docs(repo_root, "learn")?;
     let (plan_docs, plan_nodes) = ingest_plan_docs(repo_root)?;
+    let abi_golden_path = repo_root.join(".srx/abi-golden.yaml");
+    let abi_headers = if is_real_file(&abi_golden_path) {
+        let raw = read_regular_utf8_capped(&abi_golden_path, MAX_INGEST_FILE_BYTES)?;
+        parse_abi_golden_headers(&raw)
+    } else {
+        Vec::new()
+    };
+    let ref_facts_path = repo_root.join(".srx/reference-facts.yaml");
+    let ref_facts = if is_real_file(&ref_facts_path) {
+        let raw = read_regular_utf8_capped(&ref_facts_path, MAX_INGEST_FILE_BYTES)?;
+        parse_reference_facts(&raw)?
+    } else {
+        ReferenceFacts::default()
+    };
 
     Ok(SiteData {
         repo_root: repo_root.to_path_buf(),
@@ -311,6 +380,8 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
         probe_c_loc,
         abi_version,
         abi_struct_count,
+        abi_headers,
+        ref_facts,
         themes,
         wallpapers,
         guide_docs,
@@ -663,8 +734,148 @@ fn parse_plan_meta(md: &str, rel_path: &str) -> Option<PlanMeta> {
     })
 }
 
+fn strip_front_matter(md: &str) -> &str {
+    let norm = md.strip_prefix('\u{feff}').unwrap_or(md);
+    if !norm.starts_with("---\n") && !norm.starts_with("---\r\n") {
+        return md;
+    }
+    let after_open = if norm.starts_with("---\r\n") { 5 } else { 4 };
+    let rest = &norm[after_open..];
+    let mut offset = 0usize;
+    for line in rest.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        offset += line.len();
+        if trimmed == "---" {
+            return &rest[offset..];
+        }
+    }
+    md
+}
+
+fn parse_abi_golden_headers(raw: &str) -> Vec<AbiHeaderEntry> {
+    let mut out = Vec::new();
+    let mut cur: Option<AbiHeaderEntry> = None;
+    for line in raw.lines() {
+        let t = line.trim();
+        if let Some(val) = t.strip_prefix("- path:") {
+            if let Some(prev) = cur.take() {
+                out.push(prev);
+            }
+            cur = Some(AbiHeaderEntry {
+                path: val.trim().trim_matches('"').to_owned(),
+                wave: String::new(),
+                sha256: String::new(),
+                bytes: String::new(),
+                static_asserts: String::new(),
+                exports: String::new(),
+            });
+        } else if let Some(entry) = cur.as_mut() {
+            if let Some(val) = t.strip_prefix("wave:") {
+                entry.wave = val.trim().to_owned();
+            } else if let Some(val) = t.strip_prefix("sha256:") {
+                entry.sha256 = val.trim().trim_matches('"').to_owned();
+            } else if let Some(val) = t.strip_prefix("bytes:") {
+                entry.bytes = val.trim().to_owned();
+            } else if let Some(val) = t.strip_prefix("static_asserts:") {
+                entry.static_asserts = val.trim().to_owned();
+            } else if let Some(val) = t.strip_prefix("exports:") {
+                entry.exports = val.trim().to_owned();
+            }
+        }
+    }
+    if let Some(last) = cur {
+        out.push(last);
+    }
+    out
+}
+
+fn parse_reference_facts(raw: &str) -> Result<ReferenceFacts, SiteError> {
+    if raw.chars().any(|c| {
+        let code = c as u32;
+        (c.is_control() && c != '\n' && c != '\t')
+            || matches!(
+                code,
+                0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069 | 0x061C
+            )
+    }) {
+        return Err(SiteError::SecurityViolation(
+            "Disallowed control or BiDi character in .srx/reference-facts.yaml.".to_owned(),
+        ));
+    }
+    let mut facts = ReferenceFacts::default();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with('#')
+            || trimmed.starts_with("schema:")
+            || trimmed.starts_with("repo:")
+            || trimmed.starts_with("version:")
+        {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("cmd: ") {
+            let parts: Vec<&str> = rest.split('|').collect();
+            if parts.len() != 6 {
+                return Err(SiteError::InvalidInput(
+                    "Invalid cmd record in .srx/reference-facts.yaml.".to_owned(),
+                ));
+            }
+            facts.cmds.push(RefCmd {
+                binary: parts[0].to_owned(),
+                subcommand: parts[1].to_owned(),
+                anchor: parts[2].to_owned(),
+                maturity: parts[3].to_owned(),
+                flags: parts[4].to_owned(),
+                summary: parts[5].to_owned(),
+            });
+        } else if let Some(rest) = trimmed.strip_prefix("crate: ") {
+            let parts: Vec<&str> = rest.split('|').collect();
+            if parts.len() != 4 {
+                return Err(SiteError::InvalidInput(
+                    "Invalid crate record in .srx/reference-facts.yaml.".to_owned(),
+                ));
+            }
+            facts.crates.push(RefCrate {
+                name: parts[0].to_owned(),
+                zero_dep: parts[1] == "true",
+                maturity: parts[2].to_owned(),
+                summary: parts[3].to_owned(),
+            });
+        } else if let Some(rest) = trimmed.strip_prefix("diag: ") {
+            let parts: Vec<&str> = rest.split('|').collect();
+            if parts.len() != 6 {
+                return Err(SiteError::InvalidInput(
+                    "Invalid diag record in .srx/reference-facts.yaml.".to_owned(),
+                ));
+            }
+            facts.diags.push(RefDiag {
+                code: parts[0].to_owned(),
+                category: parts[1].to_owned(),
+                fix_kind: parts[2].to_owned(),
+                auto_fix: parts[3] == "true",
+                maturity: parts[4].to_owned(),
+                summary: parts[5].to_owned(),
+            });
+        } else if let Some(rest) = trimmed.strip_prefix("env: ") {
+            let parts: Vec<&str> = rest.split('|').collect();
+            if parts.len() != 3 {
+                return Err(SiteError::InvalidInput(
+                    "Invalid env record in .srx/reference-facts.yaml.".to_owned(),
+                ));
+            }
+            facts.envs.push(RefEnv {
+                name: parts[0].to_owned(),
+                maturity: parts[1].to_owned(),
+                summary: parts[2].to_owned(),
+            });
+        }
+    }
+    Ok(facts)
+}
+
 fn parse_doc(repo_root: &Path, rel_path: &str, slug: &str) -> Result<DocPage, SiteError> {
-    let md = read_regular_utf8_capped(&repo_root.join(rel_path), MAX_INGEST_FILE_BYTES)?;
+    let raw_md = read_regular_utf8_capped(&repo_root.join(rel_path), MAX_INGEST_FILE_BYTES)?;
+    let md = strip_front_matter(&raw_md).to_owned();
     let stripped = crate::core::markdown::strip_leading_metadata(&md);
     let title = stripped
         .lines()

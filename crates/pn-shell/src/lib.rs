@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod gates;
+pub mod ref_catalog;
 pub mod replay;
 pub mod snapshot;
 pub mod workbench;

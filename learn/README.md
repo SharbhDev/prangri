@@ -30,7 +30,9 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 
 | Guide | Audience | Focus |
 | :--- | :--- | :--- |
-| [quickstart.md](./quickstart.md) | First-time contributors | Standalone `srx-gui gates`, probe harnesses, optional `$SN_BIN` checks, and AI rules. |
+| [quickstart.md](./quickstart.md) | First-time contributors | Standalone `srx-gui gates`, probe harnesses, optional `SRX_SN_BIN` checks, and AI rules. |
+| [cookbook-gates.md](./cookbook-gates.md) | First-time contributors | Run 22 live gates, SBC workloads, ABI check, and docs check offline. |
+| [troubleshooting.md](./troubleshooting.md) | All contributors | Four-part cards for ABI drift, `REUSE.toml`, DCO hooks, and `SRX_SN_BIN`. |
 | [intern.md](./intern.md) | New contributors | Fork or worktree setup, `cargo xtask install-hooks`, first checks, and DCO commits. |
 | [developer.md](./developer.md) | Toolkit and ABI engineers | Ten pure-Rust oracle crates, `StranglerSeam`, Wave 2/3 `.sn` parity, and `pn-site`. |
 | [architect.md](./architect.md) | Systems architects | `ADR-0001`–`ADR-0011`, `P-01`–`P-10` precedence, `SRX_ABI_VERSION`, and `pn-ffi`. |

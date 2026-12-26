@@ -46,6 +46,32 @@ use pn_widgets::{
 
 use crate::workbench::PrangriWorkbench;
 
+/// Canonical IDs for all 22 live Prangri verification gates.
+pub const GATE_IDS: &[&str] = &[
+    "W1-dormant-0hz",
+    "W2-keystroke-isolation",
+    "W3-pty-a11y-throttle",
+    "W4-morph-50-zero-leak",
+    "W5-webgpu-failover",
+    "W5-web-dom-bridge",
+    "VER-SURF-67-web-csp-isolation",
+    "G11-intent-reentrancy",
+    "G13-theme-44-state",
+    "G14-sbc-workloads",
+    "INV-GUI-02-clipboard",
+    "INV-GUI-08-occlusion",
+    "VER-SURF-29-ui-state",
+    "VER-SURF-50-tv-scc",
+    "G12-layout-signals-cycle",
+    "VER-SURF-36-text-offsets",
+    "W3-virtual-editor-50k",
+    "VER-SURF-06-widgets-a11y-palette-tv",
+    "VER-SURF-66-pixeldiff-pyramid",
+    "VER-SURF-66-swatch-sheets",
+    "G17-adaptive-fidelity",
+    "G18-optical-safety",
+];
+
 /// Outcome of one named Prangri verification gate.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GateResult {

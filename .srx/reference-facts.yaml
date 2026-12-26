@@ -1,0 +1,59 @@
+schema: 1
+repo: prangri
+version: "0.0.1"
+cmd: cargo|xtask abi check|cargo-xtask-abi-check|shipped||Verify Wave 2 and Wave 3 C11 headers against .srx/abi-golden.yaml.
+cmd: cargo|xtask agents check|cargo-xtask-agents-check|shipped||Verify projected agent configs match canonical .agents sources.
+cmd: cargo|xtask docs check|cargo-xtask-docs-check|shipped||Run doc headers, links, ABI, ASD-STE100, and refcheck checks offline.
+cmd: cargo|xtask gates check|cargo-xtask-gates-check|shipped||Validate .srx/gates.yaml and zero-entitlement invariants.
+cmd: cargo|xtask install-hooks|cargo-xtask-install-hooks|shipped||Configure Git core.hooksPath to use .githooks.
+cmd: cargo|xtask sbom|cargo-xtask-sbom|shipped|--check,--out|Generate or verify the SPDX 2.3 software bill of materials.
+cmd: cargo|xtask site check|cargo-xtask-site-check|shipped||Build and verify website and gh-pages static outputs.
+cmd: srx-gui|diff-ppm|srx-gui-diff-ppm|shipped|--heatmap,--left,--max-ppm,--right,--tolerance|Compare two PPM images with pixel tolerances and optional heatmap.
+cmd: srx-gui|dump-state|srx-gui-dump-state|shipped|--cvd,--height,--max-bytes,--max-ops,--out,--safety-modal,--theme,--width|Emit a deterministic JSON snapshot of workbench state.
+cmd: srx-gui|gates|srx-gui-gates|shipped|--json|Run all 22 live pure-Rust Prangri verification gates.
+cmd: srx-gui|morph-probe|srx-gui-morph-probe|shipped|--json|Emit adaptive fidelity morph probe diagnostics as JSON.
+cmd: srx-gui|preview-ppm|srx-gui-preview-ppm|shipped|--cvd,--height,--out,--safety-modal,--theme,--width|Render a deterministic workbench frame to a PPM image.
+cmd: srx-gui|replay|srx-gui-replay|shipped|--events,--expected-fnv1a,--max-bytes,--max-ops,--out|Replay a JSON event fixture and check its FNV-1a digest.
+cmd: srx-gui|swatch-sheet|srx-gui-swatch-sheet|shipped|--cvd,--out,--theme|Render a theme swatch sheet to a PPM image.
+cmd: srx-sbc|audit-themes|srx-sbc-audit-themes|shipped|--json|Audit all quantized SBC themes for APCA contrast compliance.
+cmd: srx-sbc|g14-check|srx-sbc-g14-check|shipped|--busy-rejects,--cpu-millipct,--height,--idle-timers,--json,--rss-bytes,--width|Evaluate G14 memory, CPU, and idle-timer budget samples.
+cmd: srx-sbc|render-ppm|srx-sbc-render-ppm|shipped|--cvd,--height,--out,--rgb565,--theme,--width|Render one headless SBC display frame to a PPM image.
+cmd: srx-sbc|workloads|srx-sbc-workloads|shipped|--json|Run headless SBC reference workloads and report timings.
+crate: pn-core|true|shipped|Display list, overlay, accessibility, TV grid, and morph fidelity core.
+crate: pn-diff|true|shipped|Deterministic PPM decoder, pixel diff pyramid, and swatch auditor.
+crate: pn-ffi|true|shipped|Wave 2/3 C11 ABI mirror, DesktopHost leaf, and rollback harness.
+crate: pn-layout|true|shipped|Reactive signal graph, height index, and UTF-8/UTF-16 layout math.
+crate: pn-platform|true|shipped|Clipboard quarantine, keybinding resolver, and UI state codecs.
+crate: pn-render|true|shipped|Software compositor, frame pacer, and WebGPU failover machine.
+crate: pn-sbc|true|shipped|Pure-Rust SBC renderer, dirty grid, and srx-sbc CLI.
+crate: pn-seam|true|shipped|Renderer-agnostic ViewModel, IntentQueue, and AtlasSlab boundary.
+crate: pn-shell|true|shipped|Integrated workbench shell, 22-gate suite, and srx-gui CLI.
+crate: pn-site|false|shipped|Static documentation and reference site generator for prangri.dev.
+crate: pn-web|true|shipped|Browser capability bridge, CSP contracts, and WGSL glyph grid rules.
+crate: pn-widgets|true|shipped|Core widgets including Safety Capsule, diff view, palette, and editor.
+crate: pn-xtask|true|shipped|Zero-dependency ABI, hook, docs, SBOM, and refcheck automation crate.
+diag: G11-intent-reentrancy|seam|gate_check|false|shipped|IntentQueue rejects reentrant drain calls safely.
+diag: G12-layout-signals-cycle|layout|gate_check|false|shipped|SignalGraph breaks reactive cycles fail-closed.
+diag: G13-theme-44-state|color|gate_check|false|shipped|All 44 theme and CVD states meet APCA contrast floors.
+diag: G14-sbc-workloads|sbc|gate_check|false|shipped|SBC workloads stay inside RAM and CPU ceilings.
+diag: G17-adaptive-fidelity|morph|gate_check|false|shipped|Adaptive fidelity kernel switches F0-F5 cleanly.
+diag: G18-optical-safety|security|gate_check|false|shipped|Sealed safety band blocks translucent overrides.
+diag: INV-GUI-02-clipboard|security|gate_check|false|shipped|Clipboard quarantine strips unsafe payloads.
+diag: INV-GUI-08-occlusion|security|gate_check|false|shipped|Safety modal occludes lower bands unconditionally.
+diag: VER-SURF-06-widgets-a11y-palette-tv|widgets|gate_check|false|shipped|Widgets preserve roles, palette, and TV focus.
+diag: VER-SURF-29-ui-state|state|gate_check|false|shipped|UI state codec enforces schema and byte bounds.
+diag: VER-SURF-36-text-offsets|layout|gate_check|false|shipped|UTF-8 byte and UTF-16 unit offsets round-trip.
+diag: VER-SURF-50-tv-scc|tv|gate_check|false|shipped|TV tile navigation handles spanning grids without loops.
+diag: VER-SURF-66-pixeldiff-pyramid|diff|gate_check|false|shipped|Pixel diff pyramid detects localized regressions.
+diag: VER-SURF-66-swatch-sheets|diff|gate_check|false|shipped|Theme swatch sheets match quantized expectations.
+diag: VER-SURF-67-web-csp-isolation|security|gate_check|false|shipped|Web CSP headers isolate scripts and workers.
+diag: W1-dormant-0hz|perf|gate_check|false|shipped|Dormant shell emits zero idle frames per second.
+diag: W2-keystroke-isolation|perf|gate_check|false|shipped|Keystroke input path avoids unrelated pane redraws.
+diag: W3-pty-a11y-throttle|a11y|gate_check|false|shipped|High-rate PTY accessibility stream stays throttled.
+diag: W3-virtual-editor-50k|widgets|gate_check|false|shipped|Virtual editor handles 50k lines within bounds.
+diag: W4-morph-50-zero-leak|memory|gate_check|false|shipped|Fifty morph cycles leave zero leaked observers.
+diag: W5-web-dom-bridge|web|gate_check|false|shipped|DOM bridge preserves UTF-16 caret and ARIA live state.
+diag: W5-webgpu-failover|web|gate_check|false|shipped|WebGPU loss fails over deterministically to Canvas2D.
+env: SRX_CORE_BACKEND|shipped|Canonical backend selector (rust, shulni, or dual) for shadow cutover.
+env: SRX_SN_BIN|shipped|Path to pinned srx-sn binary for optional Wave 2/3 parity tests.
+env: SRX_UPDATE_FACTS|shipped|Rewrite .srx/reference-facts.yaml during reference_facts golden test.

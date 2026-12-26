@@ -10,6 +10,8 @@ pub mod gates;
 pub mod hook;
 pub mod morph;
 pub mod plan;
+pub mod refcheck;
+pub mod refcheck_core;
 pub mod release;
 pub mod sha256;
 pub mod site;

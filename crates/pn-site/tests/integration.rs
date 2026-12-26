@@ -732,6 +732,35 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
     }
     assert!(search.contains("search-match-val"));
     assert!(search.contains("az-strip"));
+    for sym_id in [
+        "id=\"cmd-srx-gui-gates\"",
+        "id=\"crate-pn-shell\"",
+        "id=\"diag-G14-sbc-workloads\"",
+        "id=\"env-SRX_CORE_BACKEND\"",
+    ] {
+        assert!(search.contains(sym_id), "missing reference anchor {sym_id}");
+    }
+    let reference = fs::read_to_string(out.join("reference/index.html"))?;
+    assert!(reference.contains("id=\"cmd-srx-gui-gates\""));
+    assert!(reference.contains("id=\"env-SRX_CORE_BACKEND\""));
+    assert!(reference.contains("<!--email_off-->"));
+    let ref_abi = fs::read_to_string(out.join("reference/abi/index.html"))?;
+    assert!(ref_abi.contains("wave2/layout/abi/layout.h"));
+    assert!(ref_abi.contains("<!--email_off-->"));
+    let crates_html = fs::read_to_string(out.join("crates/index.html"))?;
+    assert!(
+        crates_html.contains("<link rel=\"canonical\" href=\"https://prangri.dev/reference/\">")
+    );
+    let glossary_html = fs::read_to_string(out.join("glossary/index.html"))?;
+    assert!(
+        glossary_html.contains("<link rel=\"canonical\" href=\"https://prangri.dev/reference/\">")
+    );
+    let tb_html = fs::read_to_string(out.join("learn/troubleshooting/index.html"))?;
+    assert!(tb_html.contains("ABI_DRIFT"));
+    assert!(!tb_html.contains("diataxis: troubleshooting"));
+    let cb_html = fs::read_to_string(out.join("learn/cookbook-gates/index.html"))?;
+    assert!(cb_html.contains("srx-gui gates --json"));
+    assert!(!cb_html.contains("diataxis: howto"));
     assert!(
         pn_site::core::verify::verify_tier1_no_executable_scripts(
             std::path::Path::new("search/index.html"),

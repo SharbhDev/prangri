@@ -483,6 +483,8 @@ pub fn select_pre_commit_checks(staged: &[String]) -> PreCommitPlan {
             || path.starts_with("principles/")
             || path.starts_with("dossiers/")
             || path.starts_with("brand/")
+            || path == ".srx/reference-facts.yaml"
+            || path.starts_with("crates/pn-xtask/src/refcheck")
             || path == "crates/pn-xtask/src/docs.rs"
         {
             plan.docs = true;
@@ -744,5 +746,10 @@ mod tests {
         assert!(rust_change.fmt);
         assert!(!rust_change.docs);
         assert!(!rust_change.abi);
+
+        let facts_change = select_pre_commit_checks(&[".srx/reference-facts.yaml".to_owned()]);
+        assert!(facts_change.docs);
+        assert!(!facts_change.fmt);
+        assert!(!facts_change.abi);
     }
 }

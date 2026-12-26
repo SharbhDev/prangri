@@ -40,6 +40,18 @@ WidgetSpec = "Rust const catalog entry defining role, band, and six-surface degr
 AriaMirrorNode = "Pull-only sanitized accessibility mirror descriptor without agent IPC"
 AriaShadowPatch = "Deterministic DOM ARIA delta emitted for sr-only mirror nodes"
 DisplayListCellBackend = "pn-render backend lowering SrxDisplayList onto pn-sbc DirtyGrid"
+Troubleshooting = "Structured four-part guide mapping exact errors to fixes and checks"
+Quickstart = "Short first-run path for local verification with zero external tools"
+Cookbook = "Metadata-checked task recipe using tagged shell fences"
+Subcommand = "Named action accepted by a CLI binary such as srx-gui or srx-sbc"
+"Exit code" = "Numeric process status returned on command completion"
+Lockfile = "Deterministic pinned dependency manifest such as sn.lock or Cargo.lock"
+Toolchain = "Compiler, standard library, and linker suite for a target platform"
+Worktree = "Isolated Git working directory sharing one repository object store"
+Symlink = "Filesystem link rejected by O_NOFOLLOW root-confined reads"
+Reproducer = "Minimal standalone input that triggers one specific error or gate"
+"ABI header" = "Strict ISO C11 interface header locked in .srx/abi-golden.yaml"
+"Diagnostic code" = "Stable identifier emitted by compiler or gate checks"
 
 [technical_verbs]
 coalesce = "Combine adjacent dirty spans or rapid stream events"

@@ -131,7 +131,7 @@ pub fn emit_site(
     // Crates & Wave 0/2 SBC ABI
     pages.insert(
         "/crates/".to_owned(),
-        page_shell(
+        page_shell_with_meta(
             &ctx,
             "/crates/",
             "Crates & SBC ABI",
@@ -141,8 +141,33 @@ pub fn emit_site(
                 data.wave3_packages.len(),
                 data.crates.len()
             ),
-            false,
             &render_crates_page(data, resolver),
+            ShellMeta {
+                canonical_route: Some("/reference/"),
+                ..ShellMeta::default()
+            },
+        ),
+    );
+    pages.insert(
+        "/reference/".to_owned(),
+        page_shell(
+            &ctx,
+            "/reference/",
+            "Prangri Reference",
+            "Source-verified CLI commands, crates, 22 live gates, and canonical environment variables.",
+            false,
+            &render_reference_page(data, resolver),
+        ),
+    );
+    pages.insert(
+        "/reference/abi/".to_owned(),
+        page_shell(
+            &ctx,
+            "/reference/abi/",
+            "C11 ABI Golden Manifest",
+            "All 20 Wave 2 and Wave 3 strict ISO C11 headers locked in .srx/abi-golden.yaml.",
+            false,
+            &render_reference_abi_page(data, resolver),
         ),
     );
 
@@ -338,6 +363,34 @@ pub fn emit_site(
             ),
         );
     }
+    if let Some(tb_doc) = data.learn_docs.iter().find(|d| d.slug == "troubleshooting") {
+        let tb_body = render_learn_doc_page(&ctx, &route_map, tb_doc, "Troubleshooting");
+        pages.insert(
+            "/learn/troubleshooting/".to_owned(),
+            page_shell(
+                &ctx,
+                "/learn/troubleshooting/",
+                "Troubleshooting Guide",
+                "Four-part cards for ABI drift, REUSE.toml, DCO hooks, and optional SRX_SN_BIN parity.",
+                false,
+                &tb_body,
+            ),
+        );
+    }
+    if let Some(cb_doc) = data.learn_docs.iter().find(|d| d.slug == "cookbook-gates") {
+        let cb_body = render_learn_doc_page(&ctx, &route_map, cb_doc, "Cookbook: Gates");
+        pages.insert(
+            "/learn/cookbook-gates/".to_owned(),
+            page_shell(
+                &ctx,
+                "/learn/cookbook-gates/",
+                "Cookbook: Gates and ABI",
+                "Run the 22 live gates, SBC workloads, C11 ABI check, and docs check offline.",
+                false,
+                &cb_body,
+            ),
+        );
+    }
     pages.insert(
         "/docs/learn/".to_owned(),
         page_shell_with_meta(
@@ -511,13 +564,16 @@ pub fn emit_site(
     // Glossary & Gate Index
     pages.insert(
         "/glossary/".to_owned(),
-        page_shell(
+        page_shell_with_meta(
             &ctx,
             "/glossary/",
             "Glossary & Gate Index",
             "Plain-English definitions for Prangri gates, invariants, tracks, and Sharbh Trika prefixes.",
-            false,
             &render_glossary_page(resolver),
+            ShellMeta {
+                canonical_route: Some("/reference/"),
+                ..ShellMeta::default()
+            },
         ),
     );
 
@@ -3234,6 +3290,153 @@ fn render_search_directory(data: &SiteData, resolver: &UrlResolver) -> String {
         ));
     }
     s.push_str("</nav></div>\n</div>\n");
+    if !data.ref_facts.cmds.is_empty()
+        || !data.ref_facts.crates.is_empty()
+        || !data.ref_facts.diags.is_empty()
+        || !data.ref_facts.envs.is_empty()
+    {
+        s.push_str(
+            "<!--email_off-->\n<h2>Reference Symbols (CLI, Crates, Gates, Environment)</h2>\n\
+<p class=\"muted\">Flat uncollapsed table for native browser find (Ctrl+F or Cmd+F) with JavaScript off.</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Kind</th><th>Symbol</th><th>Details</th></tr></thead><tbody>\n",
+        );
+        let ref_href = html_escape(&resolver.href("/reference/"));
+        for c in &data.ref_facts.cmds {
+            s.push_str(&format!(
+                "<tr id=\"cmd-{}\"><td>cmd</td><td><a href=\"{ref_href}#cmd-{}\"><code>{} {}</code></a></td><td>{}</td></tr>\n",
+                html_escape(&c.anchor),
+                html_escape(&c.anchor),
+                html_escape(&c.binary),
+                html_escape(&c.subcommand),
+                html_escape(&c.summary),
+            ));
+        }
+        for cr in &data.ref_facts.crates {
+            s.push_str(&format!(
+                "<tr id=\"crate-{}\"><td>crate</td><td><a href=\"{ref_href}#crate-{}\"><code>{}</code></a></td><td>{}</td></tr>\n",
+                html_escape(&cr.name),
+                html_escape(&cr.name),
+                html_escape(&cr.name),
+                html_escape(&cr.summary),
+            ));
+        }
+        for d in &data.ref_facts.diags {
+            s.push_str(&format!(
+                "<tr id=\"diag-{}\"><td>gate</td><td><a href=\"{ref_href}#diag-{}\"><code>{}</code></a></td><td>{} &middot; {}</td></tr>\n",
+                html_escape(&d.code),
+                html_escape(&d.code),
+                html_escape(&d.code),
+                html_escape(&d.category),
+                html_escape(&d.summary),
+            ));
+        }
+        for e in &data.ref_facts.envs {
+            s.push_str(&format!(
+                "<tr id=\"env-{}\"><td>env</td><td><a href=\"{ref_href}#env-{}\"><code>{}</code></a></td><td>{}</td></tr>\n",
+                html_escape(&e.name),
+                html_escape(&e.name),
+                html_escape(&e.name),
+                html_escape(&e.summary),
+            ));
+        }
+        s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
+    }
+    s
+}
+
+fn render_reference_page(data: &SiteData, resolver: &UrlResolver) -> String {
+    let home = html_escape(&resolver.href("/"));
+    let abi_href = html_escape(&resolver.href("/reference/abi/"));
+    let crates_href = html_escape(&resolver.href("/crates/"));
+    let glossary_href = html_escape(&resolver.href("/glossary/"));
+    let tb_href = html_escape(&resolver.href("/learn/troubleshooting/"));
+    let mut s = format!(
+        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{home}\">Home</a> / Reference</p>\n\
+<h1>Prangri Reference</h1>\n\
+<p class=\"lead\">Source-verified facts exported from <code>.srx/reference-facts.yaml</code>. Related pages: <a href=\"{abi_href}\">C11 ABI Golden Manifest</a> &middot; <a href=\"{crates_href}\">Crates &amp; SBC ABI</a> &middot; <a href=\"{glossary_href}\">Glossary</a> &middot; <a href=\"{tb_href}\">Troubleshooting</a>.</p>\n\
+<h2>CLI Subcommands</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Command</th><th>Flags</th><th>Summary</th></tr></thead><tbody>\n",
+    );
+    for c in &data.ref_facts.cmds {
+        let flags = if c.flags.is_empty() {
+            "none".to_owned()
+        } else {
+            c.flags.replace(',', " ")
+        };
+        s.push_str(&format!(
+            "<tr id=\"cmd-{}\"><td><code>{} {}</code></td><td><code>{}</code></td><td>{}</td></tr>\n",
+            html_escape(&c.anchor),
+            html_escape(&c.binary),
+            html_escape(&c.subcommand),
+            html_escape(&flags),
+            html_escape(&c.summary),
+        ));
+    }
+    s.push_str(
+        "</tbody></table></div>\n<h2>Crates</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Crate</th><th>Zero-Dep</th><th>Summary</th></tr></thead><tbody>\n",
+    );
+    for cr in &data.ref_facts.crates {
+        s.push_str(&format!(
+            "<tr id=\"crate-{}\"><td><code>{}</code></td><td>{}</td><td>{}</td></tr>\n",
+            html_escape(&cr.name),
+            html_escape(&cr.name),
+            if cr.zero_dep { "yes" } else { "no" },
+            html_escape(&cr.summary),
+        ));
+    }
+    s.push_str(
+        "</tbody></table></div>\n<h2>Live Verification Gates (22)</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Gate ID</th><th>Category</th><th>Summary</th></tr></thead><tbody>\n",
+    );
+    for d in &data.ref_facts.diags {
+        s.push_str(&format!(
+            "<tr id=\"diag-{}\"><td><code>{}</code></td><td>{}</td><td>{}</td></tr>\n",
+            html_escape(&d.code),
+            html_escape(&d.code),
+            html_escape(&d.category),
+            html_escape(&d.summary),
+        ));
+    }
+    s.push_str(
+        "</tbody></table></div>\n<h2>Environment Variables</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Variable</th><th>Status</th><th>Summary</th></tr></thead><tbody>\n",
+    );
+    for e in &data.ref_facts.envs {
+        s.push_str(&format!(
+            "<tr id=\"env-{}\"><td><code>{}</code></td><td>{}</td><td>{}</td></tr>\n",
+            html_escape(&e.name),
+            html_escape(&e.name),
+            html_escape(&e.maturity),
+            html_escape(&e.summary),
+        ));
+    }
+    s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
+    s
+}
+
+fn render_reference_abi_page(data: &SiteData, resolver: &UrlResolver) -> String {
+    let home = html_escape(&resolver.href("/"));
+    let ref_href = html_escape(&resolver.href("/reference/"));
+    let mut s = format!(
+        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{home}\">Home</a> / <a href=\"{ref_href}\">Reference</a> / ABI</p>\n\
+<h1>C11 ABI Golden Manifest ({} Headers)</h1>\n\
+<p class=\"lead\">Wave 2 and Wave 3 strict ISO C11 headers locked inside <code>.srx/abi-golden.yaml</code>. Verify offline with <code>cargo xtask abi check</code>.</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Header Path</th><th>Wave</th><th>Bytes</th><th>Static Asserts</th><th>Exports</th><th>SHA-256</th></tr></thead><tbody>\n",
+        data.abi_headers.len(),
+    );
+    for h in &data.abi_headers {
+        s.push_str(&format!(
+            "<tr><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td><code>{}</code></td></tr>\n",
+            html_escape(&h.path),
+            html_escape(&h.wave),
+            html_escape(&h.bytes),
+            html_escape(&h.static_asserts),
+            html_escape(&h.exports),
+            html_escape(&h.sha256),
+        ));
+    }
+    s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
     s
 }
 
@@ -3363,6 +3566,8 @@ fn emit_doc_section(
         );
         let canonical_route = match (section_base, doc.slug.as_str()) {
             ("/docs/learn", "quickstart") => Some("/learn/quickstart/"),
+            ("/docs/learn", "troubleshooting") => Some("/learn/troubleshooting/"),
+            ("/docs/learn", "cookbook-gates") => Some("/learn/cookbook-gates/"),
             _ => None,
         };
         pages.insert(
@@ -3385,6 +3590,8 @@ fn emit_doc_section(
 
 fn render_learn_hub(resolver: &UrlResolver) -> String {
     let qs = html_escape(&resolver.href("/learn/quickstart/"));
+    let cb = html_escape(&resolver.href("/learn/cookbook-gates/"));
+    let tb = html_escape(&resolver.href("/learn/troubleshooting/"));
     let intern = html_escape(&resolver.href("/docs/learn/intern/"));
     let dev = html_escape(&resolver.href("/docs/learn/developer/"));
     let arch = html_escape(&resolver.href("/docs/learn/architect/"));
@@ -3402,6 +3609,8 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{qs}\"><div><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run the 22-gate pure-Rust suite, SBC workloads, and probe harnesses with zero external tools.</p></div><span class=\"card-foot\">/learn/quickstart/</span></a>\n\
 <a class=\"card-link\" href=\"{start_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 2 &middot; START WORK</div><h3>/start Front-Door</h3><p class=\"muted\">Open a fork branch or portable worktree, install local hooks, and verify baseline checks.</p></div><span class=\"card-foot\">.agents/doors/start.md</span></a>\n\
 <a class=\"card-link\" href=\"{land_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 3 &middot; LAND WORK</div><h3>/land Front-Door</h3><p class=\"muted\">Run path-scoped checks, add a DCO 1.1 trailer, rebase onto origin/main, and push cleanly.</p></div><span class=\"card-foot\">.agents/doors/land.md</span></a>\n\
+<a class=\"card-link\" href=\"{cb}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>Gates &amp; ABI Recipe</h3><p class=\"muted\">Metadata-checked workflow for 22 gates, SBC workloads, and C11 ABI checks.</p></div><span class=\"card-foot\">/learn/cookbook-gates/</span></a>\n\
+<a class=\"card-link\" href=\"{tb}\"><div><div class=\"eyebrow\">TROUBLESHOOTING</div><h3>Error Recovery Cards</h3><p class=\"muted\">Four-part cards for ABI drift, REUSE.toml, DCO hooks, and SRX_SN_BIN.</p></div><span class=\"card-foot\">/learn/troubleshooting/</span></a>\n\
 </div>\n\
 <h2>Role-Based Guides</h2>\n\
 <div class=\"card-grid\">\n\
@@ -3424,6 +3633,15 @@ fn render_learn_quickstart(
     route_map: &BTreeMap<String, String>,
     doc: &DocPage,
 ) -> String {
+    render_learn_doc_page(ctx, route_map, doc, "Quickstart")
+}
+
+fn render_learn_doc_page(
+    ctx: &ShellCtx<'_>,
+    route_map: &BTreeMap<String, String>,
+    doc: &DocPage,
+    crumb: &str,
+) -> String {
     let brand_assets_dir = ctx.data.repo_root.join("brand/assets");
     let md_ctx = MarkdownContext {
         repo_root: &ctx.data.repo_root,
@@ -3440,13 +3658,14 @@ fn render_learn_quickstart(
     let home = html_escape(&ctx.resolver.href("/"));
     let learn = html_escape(&ctx.resolver.href("/learn/"));
     format!(
-        "<p class=\"breadcrumb\"><a href=\"{home}\">Home</a> / <a href=\"{learn}\">Learn</a> / Quickstart</p>\n\
+        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{home}\">Home</a> / <a href=\"{learn}\">Learn</a> / {}</p>\n\
 <article class=\"doc-article\">\n\
 <div class=\"doc-meta-bar\">\
 <span class=\"status-pill status-pill--accent\">Onboarding</span>\
 <span>{} min read</span>\
 <span>Source: <a href=\"{REPO_BLOB_BASE}/{}\" rel=\"noopener noreferrer\"><code>{}</code></a></span>\
-</div>\n{}\n</article>\n",
+</div>\n{}\n</article>\n<!--/email_off-->\n",
+        html_escape(crumb),
         rendered.read_minutes,
         html_escape(&doc.rel_path),
         html_escape(&doc.rel_path),
@@ -4040,6 +4259,8 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         ("/", "Overview"),
         ("/proofs/", "Visual Proofs & Live Verification Gates"),
         ("/crates/", "Workspace Crates & SBC ABI"),
+        ("/reference/", "Source-Verified Prangri Reference"),
+        ("/reference/abi/", "C11 ABI Golden Manifest"),
         ("/docs/", "Documentation Hub"),
         ("/docs/principles/", "Core Principles (P-01 to P-10)"),
         (
@@ -4049,6 +4270,8 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         ("/docs/research/", "Verified Research Corpus (T1-T5)"),
         ("/learn/", "Learn Prangri (5-Minute Onboarding Hub)"),
         ("/learn/quickstart/", "Five-Minute Standalone Quickstart"),
+        ("/learn/cookbook-gates/", "Cookbook: Gates and ABI"),
+        ("/learn/troubleshooting/", "Troubleshooting Guide"),
         ("/docs/learn/", "Role-Based Learning Guides"),
         ("/docs/plan/", "Feature Backlog & Plan DAG"),
         ("/brand/", "Brand & Theme Studio"),

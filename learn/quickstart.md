@@ -65,17 +65,17 @@ cargo xtask abi check
 cargo xtask sbom --check --out /tmp/prangri-sbom.spdx.json
 ```
 
-## 4. Optional: Shulni Wave 2/3 Parity (`$SN_BIN`)
+## 4. Optional: Shulni Wave 2/3 Parity (`SRX_SN_BIN`)
 
 Skip this section unless you edit `.sn` modules or `wave2/`/`wave3/` ABI files.
-Set `SN_BIN` to a pinned `srx-sn` build from [SharbhDev/shulni](https://github.com/SharbhDev/shulni):
+Set `SRX_SN_BIN` to a pinned `srx-sn` build from [SharbhDev/shulni](https://github.com/SharbhDev/shulni):
 
 ```bash
-SRX_SN_BIN="$SN_BIN" cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3
-SRX_GUI_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 500
-"$SN_BIN" pkg-lock --check examples/shulni/sn.toml
-"$SN_BIN" pkg-check examples/shulni/sn.toml
-"$SN_BIN" pkg-emit-wasm --locked --out-dir /tmp/ex_sn/wasm examples/shulni/sn.toml
+SRX_SN_BIN=/path/to/srx-sn cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3
+SRX_CORE_BACKEND=dual SRX_SN_BIN=/path/to/srx-sn cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 500
+srx-sn pkg-lock --check examples/shulni/sn.toml
+srx-sn pkg-check examples/shulni/sn.toml
+srx-sn pkg-emit-wasm --locked --out-dir /tmp/ex_sn/wasm examples/shulni/sn.toml
 ```
 
 ## 5. AI-Assisted Contributors
@@ -89,7 +89,9 @@ Six coding-agent runtimes share the same projections (`cargo xtask agents check`
 * Review every AI-generated diff yourself before opening a pull request.
 * Do not edit generated command files directly; edit `.agents/` and run `cargo xtask agents render`.
 
-## 6. `Target` vs. `Measured` Boundary
+## 6. Next Steps
 
-Label every performance claim `Target` or `Measured (<hardware>, <command>)` (`P-04`).
+* Follow [cookbook-gates.md](./cookbook-gates.md) for the offline gate and ABI workflow.
+* Check [troubleshooting.md](./troubleshooting.md) for ABI, `REUSE.toml`, DCO, and `SRX_SN_BIN` fixes.
+* Label every performance claim `Target` or `Measured (<hardware>, <command>)` (`P-04`).
 External package publication awaits Shulni `G8` self-hosting and `v0.4.0`–`v1.0.0`.

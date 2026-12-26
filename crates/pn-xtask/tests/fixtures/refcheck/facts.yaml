@@ -1,0 +1,8 @@
+schema: 1
+repo: prangri
+version: "0.0.1"
+cmd: cargo|xtask docs check|cargo-xtask-docs-check|shipped||Run doc checks offline.
+cmd: srx-gui|gates|srx-gui-gates|shipped|--json|Run all 22 live gates.
+crate: pn-shell|true|shipped|Workbench shell and srx-gui CLI.
+diag: G14-sbc-workloads|sbc|gate_check|false|shipped|SBC workloads stay inside ceilings.
+env: SRX_CORE_BACKEND|shipped|Canonical backend selector.

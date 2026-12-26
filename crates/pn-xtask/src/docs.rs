@@ -316,6 +316,12 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
         }
     }
 
+    if is_real_file(&repo_root.join(".srx/reference-facts.yaml"))
+        && let Err(ref_errs) = crate::refcheck::check(repo_root)
+    {
+        errors.extend(ref_errs);
+    }
+
     if !errors.is_empty() {
         return Err(format!(
             "docs check failed with {} error(s):\n  - {}",
