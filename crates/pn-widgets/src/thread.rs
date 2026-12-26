@@ -79,16 +79,28 @@ pub struct ChangeProvenance {
     pub title: String,
 }
 
+fn clamp_i64_to_i32(v: i64) -> i32 {
+    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
 const fn is_bidi_or_invisible(ch: char) -> bool {
     matches!(
         ch,
         '\u{00AD}'
             | '\u{061C}'
             | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
+            | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2069}'
             | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
     )
+}
+
+fn sanitize_a11y_label(raw: impl Into<String>) -> String {
+    raw.into()
+        .chars()
+        .filter(|&ch| !ch.is_control() && !is_bidi_or_invisible(ch))
+        .collect()
 }
 
 impl ChangeProvenance {
@@ -152,7 +164,7 @@ impl ThreadTimelineWidget {
             VirtualViewport::uniform(cards.len(), density.row_height_px(), viewport_h_px);
         Self {
             a11y_id,
-            label: label.into(),
+            label: sanitize_a11y_label(label),
             density,
             cards,
             viewport,
@@ -249,8 +261,12 @@ impl ThreadTimelineWidget {
             let Some(card) = self.cards.get(idx) else {
                 continue;
             };
-            let y_abs = (idx as u32).saturating_mul(row_h);
-            let y_rel = y_abs as i32 - scroll_y as i32;
+            let y_abs = self
+                .viewport
+                .y_of_line(idx)
+                .map_or_else(|| (idx as u64).saturating_mul(u64::from(row_h)), u64::from);
+            let y_rel =
+                clamp_i64_to_i32(i64::try_from(y_abs).unwrap_or(i64::MAX) - i64::from(scroll_y));
             let card_rect = Rect::new(
                 bounds.x.saturating_add(pad as i32 / 2),
                 bounds.y.saturating_add(y_rel).saturating_add(2),
@@ -468,5 +484,38 @@ mod tests {
                 "unexpected shadow on {hc_theme:?}"
             );
         }
+    }
+
+    #[test]
+    fn thread_strips_unicode_tags_and_avoids_large_scroll_y_overflow() {
+        let prov = ChangeProvenance {
+            change_id: [0x11, 0x22, 0x33, 0x44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            turn_id: 3,
+            title: "Tag\u{E0041}Line\u{2028}Sep".to_owned(),
+        };
+        assert_eq!(prov.chip_label(), "Turn 3 · TagLineSep · 11223344");
+
+        let timeline = ThreadTimelineWidget::new(
+            10,
+            "Thread\x1b\u{E0041}\u{2028}",
+            WorkspaceKind::ThreadFirst,
+            vec![ThreadCard {
+                turn_id: 3,
+                kind: ThreadCardKind::Prompt,
+                title: "Check".to_owned(),
+                body: "body".to_owned(),
+                provenance: Some(prov),
+            }],
+            160,
+        );
+        assert_eq!(timeline.a11y_label(), "Thread");
+        let mut list = SrxDisplayList::new();
+        assert!(
+            timeline
+                .paint(Rect::new(0, 0, 400, 160), SbcThemeId::SharbhDark, &mut list)
+                .is_ok()
+        );
+        assert_eq!(clamp_i64_to_i32(i64::from(u32::MAX)), i32::MAX);
+        assert_eq!(clamp_i64_to_i32(-i64::from(u32::MAX)), i32::MIN);
     }
 }

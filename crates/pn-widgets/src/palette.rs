@@ -5,6 +5,32 @@ use pn_core::{
 };
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
+fn clamp_u32_to_i32(v: u32) -> i32 {
+    i32::try_from(v).unwrap_or(i32::MAX)
+}
+
+fn is_disallowed_a11y_char(c: char) -> bool {
+    c.is_ascii_control()
+        || matches!(
+            c,
+            '\u{0080}'..='\u{009F}'
+                | '\u{00AD}'
+                | '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{2069}'
+                | '\u{FEFF}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+fn sanitize_a11y_label(raw: impl Into<String>) -> String {
+    raw.into()
+        .chars()
+        .filter(|&c| !is_disallowed_a11y_char(c))
+        .collect()
+}
+
 /// Single actionable entry listed inside [`CommandPaletteWidget`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaletteItem {
@@ -90,7 +116,7 @@ impl CommandPaletteWidget {
             .collect();
         Self {
             a11y_id,
-            label: label.into(),
+            label: sanitize_a11y_label(label),
             items,
             query: String::new(),
             matches,
@@ -187,7 +213,7 @@ impl CommandPaletteWidget {
             DisplayOp::HairlineRule {
                 x0: bounds.x,
                 y0: bounds.y,
-                x1: bounds.x.saturating_add(bounds.width as i32),
+                x1: bounds.x.saturating_add(clamp_u32_to_i32(bounds.width)),
                 y1: bounds.y,
                 color_argb: frame_border,
             },
@@ -208,13 +234,13 @@ impl CommandPaletteWidget {
                 radius_px: 4,
             },
         )?;
-        let bar_bottom = bar_rect.y.saturating_add(bar_rect.height as i32);
+        let bar_bottom = bar_rect.y.saturating_add(clamp_u32_to_i32(bar_rect.height));
         list.push(
             RenderBand::Overlay,
             DisplayOp::HairlineRule {
                 x0: bar_rect.x,
                 y0: bar_bottom,
-                x1: bar_rect.x.saturating_add(bar_rect.width as i32),
+                x1: bar_rect.x.saturating_add(clamp_u32_to_i32(bar_rect.width)),
                 y1: bar_bottom,
                 color_argb: swatches.accent,
             },
@@ -243,7 +269,9 @@ impl CommandPaletteWidget {
                 .y
                 .saturating_add(bar_h.saturating_add(4) as i32)
                 .saturating_add((vis_idx as i32).saturating_mul(row_h as i32));
-            if y.saturating_add(row_h as i32) > bounds.y.saturating_add(bounds.height as i32) {
+            if y.saturating_add(row_h as i32)
+                > bounds.y.saturating_add(clamp_u32_to_i32(bounds.height))
+            {
                 break;
             }
             let row_rect = Rect::new(
@@ -405,6 +433,37 @@ mod tests {
             })
             .count();
         assert_eq!(selected_rows, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn palette_sanitizes_a11y_label_and_clamps_large_bounds_without_wrapping()
+    -> Result<(), DisplayListError> {
+        let palette = CommandPaletteWidget::new(
+            3,
+            "Cmd\x1b\u{202E}\u{2028}\u{E0041}Palette",
+            vec![PaletteItem {
+                id: 1,
+                label: "Run".to_owned(),
+                shortcut: String::new(),
+                category: "Test".to_owned(),
+            }],
+            4,
+        );
+        assert_eq!(palette.a11y_label(), "CmdPalette");
+
+        let mut list = SrxDisplayList::new();
+        let painted = palette.paint(
+            Rect::new(0, 10, u32::MAX, u32::MAX),
+            SbcThemeId::SharbhDark,
+            &mut list,
+        )?;
+        assert_eq!(painted, 1);
+        for tagged in list.ops() {
+            if let DisplayOp::HairlineRule { x0, x1, .. } = tagged.op {
+                assert!(x1 >= x0, "hairline endpoint wrapped: x0={x0} x1={x1}");
+            }
+        }
         Ok(())
     }
 }

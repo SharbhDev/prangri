@@ -159,10 +159,49 @@ impl DiffFileSection {
     }
 }
 
+fn clamp_i64_to_i32(v: i64) -> i32 {
+    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
+const fn is_bidi_or_invisible(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn sanitize_display_text(raw: &str) -> String {
+    raw.chars()
+        .filter_map(|ch| {
+            if is_bidi_or_invisible(ch) {
+                None
+            } else if ch.is_control() {
+                Some(' ')
+            } else {
+                Some(ch)
+            }
+        })
+        .collect()
+}
+
+fn sanitize_a11y_label(raw: impl Into<String>) -> String {
+    raw.into()
+        .chars()
+        .filter(|&ch| !ch.is_control() && !is_bidi_or_invisible(ch))
+        .collect()
+}
+
 fn flatten_sections(sections: &[DiffFileSection]) -> Vec<DiffLine> {
     let mut out = Vec::new();
     for section in sections {
         let suffix = if section.folded { " [folded]" } else { "" };
+        let clean_path = sanitize_display_text(&section.path);
         out.push(DiffLine {
             kind: DiffLineKind::HunkHeader,
             old_line: None,
@@ -170,7 +209,7 @@ fn flatten_sections(sections: &[DiffFileSection]) -> Vec<DiffLine> {
             text: format!(
                 "[{}] {} ({} lines){suffix}",
                 section.risk.label(),
-                section.path,
+                clean_path,
                 section.lines.len()
             ),
         });
@@ -204,7 +243,7 @@ impl UnifiedDiffWidget {
         let viewport = VirtualViewport::uniform(lines.len(), GLYPH_HEIGHT as u32, viewport_h_px);
         Self {
             a11y_id,
-            label: label.into(),
+            label: sanitize_a11y_label(label),
             sections: Vec::new(),
             lines,
             viewport_h_px,
@@ -225,7 +264,7 @@ impl UnifiedDiffWidget {
         let viewport = VirtualViewport::uniform(lines.len(), GLYPH_HEIGHT as u32, viewport_h_px);
         Self {
             a11y_id,
-            label: label.into(),
+            label: sanitize_a11y_label(label),
             sections,
             lines,
             viewport_h_px,
@@ -343,7 +382,7 @@ impl UnifiedDiffWidget {
                 continue;
             };
             let y_rel = i64::from(line_y_doc) - i64::from(scroll_y);
-            let y = bounds.y.saturating_add(y_rel as i32);
+            let y = bounds.y.saturating_add(clamp_i64_to_i32(y_rel));
             let row_rect = Rect::new(bounds.x, y, content_w, row_h);
             let row_bg = diff_row_bg(theme, line.kind, cvd_safe);
 
@@ -484,5 +523,29 @@ mod tests {
             classify_hunk_risk("generated/table.rs", "+const X: u32 = 1;"),
             DiffHunkRisk::Boilerplate
         );
+    }
+
+    #[test]
+    fn diff_sanitizes_labels_and_paths_and_clamps_large_scroll_offsets() {
+        let diff = UnifiedDiffWidget::from_sections(
+            9,
+            "Diff\x1b\u{202E}\u{E0041}Pane",
+            vec![DiffFileSection::new(
+                "src/a\u{202E}\u{2028}\u{E0042}\nb.rs",
+                vec![DiffLine {
+                    kind: DiffLineKind::Added,
+                    old_line: None,
+                    new_line: Some(1),
+                    text: "ok".to_owned(),
+                }],
+            )],
+            64,
+        );
+        assert_eq!(diff.a11y_label(), "DiffPane");
+        assert!(diff.lines()[0].text.contains("src/a b.rs"));
+        assert!(!diff.lines()[0].text.contains('\u{202E}'));
+        assert!(!diff.lines()[0].text.contains('\u{E0042}'));
+        assert_eq!(clamp_i64_to_i32(i64::from(u32::MAX)), i32::MAX);
+        assert_eq!(clamp_i64_to_i32(-i64::from(u32::MAX)), i32::MIN);
     }
 }
