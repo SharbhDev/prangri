@@ -6,6 +6,7 @@ use pn_core::{
 };
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
+use crate::sanitize_a11y_label;
 use crate::thread::DensityProfile;
 
 /// Returns the non-color textual tier badge (`[F0]`–`[F5]`).
@@ -39,9 +40,10 @@ impl FidelityControlWidget {
         state: FidelityControlState,
         density: DensityProfile,
     ) -> Self {
+        let label_str = label.into();
         Self {
             a11y_id,
-            label: label.into(),
+            label: sanitize_a11y_label(&label_str),
             state,
             density,
         }
@@ -398,5 +400,17 @@ mod tests {
             DensityProfile::Comfortable
         );
         assert_eq!(DensityProfile::Comfortable.cycle(), DensityProfile::Compact);
+    }
+
+    #[test]
+    fn fidelity_widget_sanitizes_a11y_label() {
+        let state = sample_state(TierRange::SBC, FidelityMode::Auto);
+        let widget = FidelityControlWidget::new(
+            90,
+            "Fidelity\x1b\u{202E}Slider\u{E0041}\u{3164}\u{200B}",
+            state,
+            DensityProfile::Compact,
+        );
+        assert_eq!(widget.a11y_label(), "FidelitySlider");
     }
 }

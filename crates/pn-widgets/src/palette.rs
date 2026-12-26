@@ -1,5 +1,6 @@
 //! Deterministic fuzzy-ranked command palette overlay widget.
 
+use crate::sanitize_a11y_label;
 use pn_core::{
     A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList,
 };
@@ -7,28 +8,6 @@ use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
 fn clamp_u32_to_i32(v: u32) -> i32 {
     i32::try_from(v).unwrap_or(i32::MAX)
-}
-
-fn is_disallowed_a11y_char(c: char) -> bool {
-    c.is_ascii_control()
-        || matches!(
-            c,
-            '\u{0080}'..='\u{009F}'
-                | '\u{00AD}'
-                | '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'..='\u{2069}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
-}
-
-fn sanitize_a11y_label(raw: impl Into<String>) -> String {
-    raw.into()
-        .chars()
-        .filter(|&c| !is_disallowed_a11y_char(c))
-        .collect()
 }
 
 /// Single actionable entry listed inside [`CommandPaletteWidget`].
@@ -111,12 +90,22 @@ impl CommandPaletteWidget {
         items: Vec<PaletteItem>,
         max_visible: usize,
     ) -> Self {
+        let items: Vec<PaletteItem> = items
+            .into_iter()
+            .map(|item| PaletteItem {
+                id: item.id,
+                label: sanitize_a11y_label(&item.label),
+                shortcut: sanitize_a11y_label(&item.shortcut),
+                category: sanitize_a11y_label(&item.category),
+            })
+            .collect();
         let matches = (0..items.len())
             .map(|item_idx| ScoredMatch { item_idx, score: 0 })
             .collect();
+        let label_str = label.into();
         Self {
             a11y_id,
-            label: sanitize_a11y_label(label),
+            label: sanitize_a11y_label(&label_str),
             items,
             query: String::new(),
             matches,
@@ -465,5 +454,31 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn palette_sanitizes_a11y_label_and_item_fields() {
+        let palette = CommandPaletteWidget::new(
+            3,
+            "Cmd\x1b\u{202E}Palette\u{E0041}\u{3164}",
+            vec![PaletteItem {
+                id: 7,
+                label: "Run\u{200B}Task\u{202E}\u{E0020}".to_owned(),
+                shortcut: "Ctrl\u{00AD}+K\x07".to_owned(),
+                category: "Ops\u{FEFF}\nSafe".to_owned(),
+            }],
+            4,
+        );
+        assert_eq!(palette.a11y_label(), "CmdPalette");
+        let item = palette.selected_item();
+        assert_eq!(
+            item,
+            Some(&PaletteItem {
+                id: 7,
+                label: "RunTask".to_owned(),
+                shortcut: "Ctrl+K".to_owned(),
+                category: "OpsSafe".to_owned(),
+            })
+        );
     }
 }

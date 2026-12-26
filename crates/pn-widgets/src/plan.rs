@@ -10,6 +10,7 @@ use pn_sbc::{
 
 use crate::safety::risk_tier_tag;
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
+use crate::{sanitize_a11y_label, sanitize_inline_text};
 
 /// Action kind for one proposed plan step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,26 +60,6 @@ fn clamp_i64_to_i32(v: i64) -> i32 {
     v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
-const fn is_bidi_or_invisible(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{00AD}'
-            | '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
-}
-
-fn sanitize_a11y_label(raw: impl Into<String>) -> String {
-    raw.into()
-        .chars()
-        .filter(|&ch| !ch.is_control() && !is_bidi_or_invisible(ch))
-        .collect()
-}
-
 impl PlanChecklistWidget {
     /// Creates a checklist widget whose scrollable body sits below a `16 px` header bar.
     #[must_use]
@@ -90,9 +71,10 @@ impl PlanChecklistWidget {
     ) -> Self {
         let body_h = viewport_h_px.saturating_sub(GLYPH_HEIGHT as u32);
         let viewport = VirtualViewport::uniform(items.len(), GLYPH_HEIGHT as u32, body_h);
+        let label_str = label.into();
         Self {
             a11y_id,
-            label: sanitize_a11y_label(label),
+            label: sanitize_a11y_label(&label_str),
             items,
             cursor: 0,
             viewport,
@@ -193,19 +175,7 @@ impl PlanChecklistWidget {
         let item = self.items.get(index)?;
         let marker = if index == self.cursor { '>' } else { ' ' };
         let check = if item.selected { 'x' } else { ' ' };
-        let clean: String = item
-            .summary
-            .chars()
-            .filter_map(|ch| {
-                if is_bidi_or_invisible(ch) {
-                    None
-                } else if ch.is_control() {
-                    Some(' ')
-                } else {
-                    Some(ch)
-                }
-            })
-            .collect();
+        let clean = sanitize_inline_text(&item.summary);
         Some(format!(
             "{marker} [{check}] {} {} {clean}",
             item.kind.tag(),
@@ -375,16 +345,17 @@ mod tests {
     fn format_row_strips_bidi_and_invisible_controls() {
         let widget = PlanChecklistWidget::new(
             1,
-            "Plan",
+            "Plan\u{202E}\u{E0001}\x1b",
             vec![PlanStepItem {
                 id: 1,
                 kind: PlanStepKind::Run,
-                summary: "rm -rf \u{202E}safe\u{2066}\u{200B}\nnext".to_owned(),
+                summary: "rm -rf \u{202E}safe\u{2066}\u{200B}\u{E0041}\u{3164}\nnext".to_owned(),
                 selected: true,
                 risk: RiskTier::High,
             }],
             64,
         );
+        assert_eq!(widget.a11y_label(), "Plan");
         assert_eq!(
             widget.format_row(0).as_deref(),
             Some("> [x] [EXEC] [HIGH] rm -rf safe next")

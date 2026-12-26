@@ -42,3 +42,42 @@ pub use thread::{
     ThreadTimelineWidget, WidgetDefaults,
 };
 pub use usage::{AmbientUsageBadge, UsageSnapshot, format_ambient_usage_badge};
+
+pub(crate) const fn is_disallowed_invisible(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+pub(crate) fn sanitize_a11y_label(raw: &str) -> String {
+    raw.chars()
+        .filter(|&c| !c.is_control() && !is_disallowed_invisible(c))
+        .collect()
+}
+
+pub(crate) fn sanitize_inline_text(raw: &str) -> String {
+    raw.chars()
+        .filter_map(|ch| {
+            if is_disallowed_invisible(ch) {
+                None
+            } else if ch.is_control() {
+                Some(' ')
+            } else {
+                Some(ch)
+            }
+        })
+        .collect()
+}
