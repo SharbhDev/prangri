@@ -3,6 +3,7 @@
 //! Reuses `pn_platform::JsonParser` so runtime renderer crates stay parser-free.
 
 use core::fmt;
+use std::collections::BTreeSet;
 
 use pn_core::{OverlayLayer, SafetyDecision};
 use pn_platform::{ClipboardPayload, JsonParser, KeyChord};
@@ -88,6 +89,10 @@ pub enum ReplayEvent {
         decision: SafetyDecision,
     },
     ReopenMinimizedSafetyModal,
+    PointerClick {
+        x: i32,
+        y: i32,
+    },
     StepFrame {
         now_us: u64,
     },
@@ -135,6 +140,35 @@ fn parse_workspace(s: &str) -> Result<WorkspaceKind, ReplayError> {
     }
 }
 
+fn parse_i32_field(p: &mut JsonParser<'_>, field: &'static str) -> Result<i32, ReplayError> {
+    p.skip_ws();
+    let negative = if p.peek_byte() == Some(b'-') {
+        let _ = p.next_byte();
+        true
+    } else {
+        false
+    };
+    if !p.peek_byte().is_some_and(|b| b.is_ascii_digit()) {
+        return Err(schema_err(format!("invalid {field}")));
+    }
+    let mag = p
+        .parse_u64(field)
+        .map_err(|_| schema_err(format!("invalid {field}")))?;
+    if negative {
+        let min_mag = (i32::MAX as u64) + 1;
+        if mag > min_mag {
+            return Err(schema_err(format!("{field} out of i32 range")));
+        }
+        if mag == min_mag {
+            Ok(i32::MIN)
+        } else {
+            Ok(-(mag as i32))
+        }
+    } else {
+        i32::try_from(mag).map_err(|_| schema_err(format!("{field} out of i32 range")))
+    }
+}
+
 fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
     p.skip_ws();
     p.expect_byte(b'{')
@@ -150,8 +184,11 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
     let mut bundle_id: Option<String> = None;
     let mut diff: Option<String> = None;
     let mut decision: Option<String> = None;
+    let mut x: Option<i32> = None;
+    let mut y: Option<i32> = None;
     let mut now_ms = 0u64;
     let mut now_us = 0u64;
+    let mut seen_fields = BTreeSet::new();
 
     p.skip_ws();
     if p.peek_byte() == Some(b'}') {
@@ -163,6 +200,9 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
         let field = p
             .parse_string()
             .map_err(|_| schema_err("invalid event field name"))?;
+        if !seen_fields.insert(field.clone()) {
+            return Err(schema_err(format!("duplicate event field '{field}'")));
+        }
         p.skip_ws();
         p.expect_byte(b':')
             .map_err(|_| schema_err("expected ':' after field name"))?;
@@ -192,6 +232,8 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
                         .map_err(|_| schema_err("invalid decision"))?,
                 )
             }
+            "x" => x = Some(parse_i32_field(p, "x")?),
+            "y" => y = Some(parse_i32_field(p, "y")?),
             "now_ms" => {
                 now_ms = p
                     .parse_u64("now_ms")
@@ -277,6 +319,11 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
             Ok(ReplayEvent::ResolveSafetyModal { decision: dec })
         }
         "reopen_minimized_safety_modal" => Ok(ReplayEvent::ReopenMinimizedSafetyModal),
+        "pointer_click" => {
+            let x = x.ok_or_else(|| schema_err("pointer_click missing 'x'"))?;
+            let y = y.ok_or_else(|| schema_err("pointer_click missing 'y'"))?;
+            Ok(ReplayEvent::PointerClick { x, y })
+        }
         "step_frame" => Ok(ReplayEvent::StepFrame { now_us }),
         other => Err(schema_err(format!("unknown event kind '{other}'"))),
     }
@@ -302,94 +349,99 @@ pub fn parse_replay_fixture(src: &str) -> Result<ReplayFixture, ReplayError> {
     let mut cvd_safe = false;
     let mut events = Vec::new();
     let mut saw_events = false;
+    let mut seen_fields = BTreeSet::new();
 
-    loop {
-        p.skip_ws();
-        if p.peek_byte() == Some(b'}') {
-            let _ = p.next_byte();
-            break;
-        }
-        let field = p
-            .parse_string()
-            .map_err(|_| schema_err("invalid fixture field name"))?;
-        p.skip_ws();
-        p.expect_byte(b':')
-            .map_err(|_| schema_err("expected ':' in fixture object"))?;
-        p.skip_ws();
-        match field.as_str() {
-            "schema_version" => {
-                schema_version = Some(
-                    p.parse_u32("schema_version")
-                        .map_err(|_| schema_err("invalid schema_version"))?,
-                );
+    p.skip_ws();
+    if p.peek_byte() == Some(b'}') {
+        let _ = p.next_byte();
+    } else {
+        loop {
+            p.skip_ws();
+            let field = p
+                .parse_string()
+                .map_err(|_| schema_err("invalid fixture field name"))?;
+            if !seen_fields.insert(field.clone()) {
+                return Err(schema_err(format!("duplicate fixture field '{field}'")));
             }
-            "width" => {
-                width = p
-                    .parse_u32("width")
-                    .map_err(|_| schema_err("invalid width"))?
-            }
-            "height" => {
-                height = p
-                    .parse_u32("height")
-                    .map_err(|_| schema_err("invalid height"))?
-            }
-            "theme" => {
-                let slug = p.parse_string().map_err(|_| schema_err("invalid theme"))?;
-                theme = SbcThemeId::from_slug(&slug)
-                    .ok_or_else(|| schema_err(format!("unknown theme '{slug}'")))?;
-            }
-            "workspace" => {
-                let slug = p
-                    .parse_string()
-                    .map_err(|_| schema_err("invalid workspace"))?;
-                workspace = parse_workspace(&slug)?;
-            }
-            "cvd_safe" => {
-                cvd_safe = p
-                    .parse_bool("cvd_safe")
-                    .map_err(|_| schema_err("invalid cvd_safe"))?
-            }
-            "events" => {
-                saw_events = true;
-                p.expect_byte(b'[')
-                    .map_err(|_| schema_err("events must be an array"))?;
-                p.skip_ws();
-                if p.peek_byte() == Some(b']') {
-                    let _ = p.next_byte();
-                } else {
-                    loop {
-                        if events.len() >= DEFAULT_MAX_REPLAY_EVENTS {
-                            return Err(schema_err(format!(
-                                "events exceed cap of {DEFAULT_MAX_REPLAY_EVENTS}"
-                            )));
-                        }
-                        events.push(parse_event(&mut p)?);
-                        p.skip_ws();
-                        match p.peek_byte() {
-                            Some(b',') => {
-                                let _ = p.next_byte();
+            p.skip_ws();
+            p.expect_byte(b':')
+                .map_err(|_| schema_err("expected ':' in fixture object"))?;
+            p.skip_ws();
+            match field.as_str() {
+                "schema_version" => {
+                    schema_version = Some(
+                        p.parse_u32("schema_version")
+                            .map_err(|_| schema_err("invalid schema_version"))?,
+                    );
+                }
+                "width" => {
+                    width = p
+                        .parse_u32("width")
+                        .map_err(|_| schema_err("invalid width"))?
+                }
+                "height" => {
+                    height = p
+                        .parse_u32("height")
+                        .map_err(|_| schema_err("invalid height"))?
+                }
+                "theme" => {
+                    let slug = p.parse_string().map_err(|_| schema_err("invalid theme"))?;
+                    theme = SbcThemeId::from_slug(&slug)
+                        .ok_or_else(|| schema_err(format!("unknown theme '{slug}'")))?;
+                }
+                "workspace" => {
+                    let slug = p
+                        .parse_string()
+                        .map_err(|_| schema_err("invalid workspace"))?;
+                    workspace = parse_workspace(&slug)?;
+                }
+                "cvd_safe" => {
+                    cvd_safe = p
+                        .parse_bool("cvd_safe")
+                        .map_err(|_| schema_err("invalid cvd_safe"))?
+                }
+                "events" => {
+                    saw_events = true;
+                    p.expect_byte(b'[')
+                        .map_err(|_| schema_err("events must be an array"))?;
+                    p.skip_ws();
+                    if p.peek_byte() == Some(b']') {
+                        let _ = p.next_byte();
+                    } else {
+                        loop {
+                            if events.len() >= DEFAULT_MAX_REPLAY_EVENTS {
+                                return Err(schema_err(format!(
+                                    "events exceed cap of {DEFAULT_MAX_REPLAY_EVENTS}"
+                                )));
                             }
-                            Some(b']') => {
-                                let _ = p.next_byte();
-                                break;
+                            events.push(parse_event(&mut p)?);
+                            p.skip_ws();
+                            match p.peek_byte() {
+                                Some(b',') => {
+                                    let _ = p.next_byte();
+                                }
+                                Some(b']') => {
+                                    let _ = p.next_byte();
+                                    break;
+                                }
+                                _ => return Err(schema_err("expected ',' or ']' in events array")),
                             }
-                            _ => return Err(schema_err("expected ',' or ']' in events array")),
                         }
                     }
                 }
+                other => return Err(schema_err(format!("unknown fixture field '{other}'"))),
             }
-            other => return Err(schema_err(format!("unknown fixture field '{other}'"))),
-        }
-        p.skip_ws();
-        match p.peek_byte() {
-            Some(b',') => {
-                let _ = p.next_byte();
+            p.skip_ws();
+            match p.peek_byte() {
+                Some(b',') => {
+                    let _ = p.next_byte();
+                }
+                Some(b'}') => {
+                    let _ = p.next_byte();
+                    break;
+                }
+                _ => return Err(schema_err("expected ',' or '}' in fixture object")),
             }
-            Some(b'}') => {
-                let _ = p.next_byte();
-                break;
-            }
-            _ => return Err(schema_err("expected ',' or '}' in fixture object")),
         }
     }
 
@@ -475,6 +527,19 @@ pub fn run_replay_json(
             ReplayEvent::ReopenMinimizedSafetyModal => {
                 let _ = wb.reopen_minimized_safety_modal();
             }
+            ReplayEvent::PointerClick { x, y } => {
+                let safety_active_before = wb
+                    .overlays()
+                    .top()
+                    .is_some_and(|e| e.layer == OverlayLayer::SafetyModal);
+                let _ = wb.handle_pointer_click(x, y);
+                if safety_active_before && !wb.overlays().contains_layer(OverlayLayer::SafetyModal)
+                {
+                    return Err(ReplayError::Invariant(
+                        "PointerClick dismissed active SafetyModal".to_owned(),
+                    ));
+                }
+            }
             ReplayEvent::StepFrame { now_us } => {
                 let rep = wb
                     .step_frame(now_us)
@@ -545,5 +610,72 @@ mod tests {
                 .map(|e| e.exit_code()),
             Some(2)
         );
+    }
+
+    #[test]
+    fn parse_replay_fixture_rejects_duplicate_keys_and_trailing_commas() {
+        for bad in [
+            r#"{"schema_version":2,"schema_version":1,"events":[]}"#,
+            r#"{"schema_version":1,"events":[],"events":[]}"#,
+            r#"{"schema_version":1,"events":[],}"#,
+            r#"{"schema_version":1,"events":[{"kind":"step_frame","kind":"step_frame"}]}"#,
+            r#"{"schema_version":1,"events":[{"kind":"pointer_click","x":1,"x":2,"y":3}]}"#,
+            r#"{"schema_version":1,"events":[{"kind":"pointer_click","x":1,"y":2,}]}"#,
+            r#"{}"#,
+        ] {
+            let err = parse_replay_fixture(bad).err();
+            assert!(
+                matches!(err, Some(ReplayError::Schema(_))),
+                "expected schema error for {bad}, got {err:?}"
+            );
+            assert_eq!(err.map(|e| e.exit_code()), Some(2));
+        }
+    }
+
+    #[test]
+    fn replay_pointer_click_focuses_panes_absorbs_safety_scrim_and_handles_negative_coords() {
+        let focus_fixture = r#"{
+            "schema_version": 1,
+            "width": 640,
+            "height": 360,
+            "theme": "prangri-dark",
+            "workspace": "ide_full",
+            "events": [
+                {"kind": "pointer_click", "x": 320, "y": 300},
+                {"kind": "step_frame", "now_us": 16667}
+            ]
+        }"#;
+        let focused_out = run_replay_json(focus_fixture, None, SnapshotCaps::default())
+            .unwrap_or_else(|e| panic!("focus pointer_click replay failed: {e}"));
+        assert!(
+            focused_out
+                .snapshot_json
+                .contains("\"focused\":\"terminal\"")
+        );
+
+        let fixture = r#"{
+            "schema_version": 1,
+            "width": 640,
+            "height": 360,
+            "theme": "prangri-dark",
+            "workspace": "ide_full",
+            "events": [
+                {"kind": "pointer_click", "x": 320, "y": 300},
+                {"kind": "open_lane_b_quarantine", "bundle_id": "b-click", "diff": "+ok", "now_ms": 10},
+                {"kind": "pointer_click", "x": 320, "y": 300},
+                {"kind": "pointer_click", "x": -5, "y": -5},
+                {"kind": "pointer_click", "x": -2147483648, "y": 2147483647},
+                {"kind": "step_frame", "now_us": 16667}
+            ]
+        }"#;
+        let out = run_replay_json(fixture, None, SnapshotCaps::default())
+            .unwrap_or_else(|e| panic!("pointer_click replay failed: {e}"));
+        assert_eq!(out.events_applied, 6);
+        assert!(out.snapshot_json.contains("\"focused\":\"diff\""));
+        assert!(out.snapshot_json.contains("\"safety_modal_present\":true"));
+
+        let out2 = run_replay_json(fixture, Some(out.fnv1a64), SnapshotCaps::default())
+            .unwrap_or_else(|e| panic!("pointer_click replay 2 failed: {e}"));
+        assert_eq!(out.snapshot_json, out2.snapshot_json);
     }
 }
