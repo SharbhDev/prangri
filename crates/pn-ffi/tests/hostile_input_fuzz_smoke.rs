@@ -13,6 +13,11 @@ use pn_core::{
     SrxDisplayList, TileSlot,
 };
 use pn_diff::decode_ppm;
+use pn_ffi::os_fidelity::{
+    OsFidelityProbeInput, build_os_fidelity_probe_report, is_software_or_vdd_adapter,
+    parse_linux_drm_mode_hz, parse_linux_psi_some_avg10_bps, parse_linux_thermal_milli_c,
+    parse_macos_bool_default, parse_macos_pmset_power, parse_macos_pmset_thermal,
+};
 use pn_ffi::os_leaf::{
     MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_BUFFER_BYTES, MacOsTextInputClient, NsRange, OsImeLeaf,
     OsLeafBridge, OsLeafError, WaylandTextInputV3, WaylandTi3ClientSession, WaylandTi3WireRequest,
@@ -894,5 +899,65 @@ fn fuzz_smoke_display_list_compositor_overlay_and_layout() {
             };
             let _ = grid.move_focus(dir);
         }
+    }
+}
+
+#[test]
+fn fuzz_smoke_os_fidelity_parsers() {
+    assert_eq!(
+        parse_linux_psi_some_avg10_bps("some fakeavg10=99.00\n"),
+        None
+    );
+    assert_eq!(parse_linux_psi_some_avg10_bps("some avg10=12.\n"), None);
+    assert_eq!(parse_macos_pmset_power("AC Power Battery Power"), None);
+    assert_eq!(parse_macos_pmset_thermal("CPU_Speed_Limit = 999"), None);
+
+    let mut rng = SplitMix64(0x05F1_DE11_7100_0011);
+    for i in 0..ITERS_PER_BOUNDARY {
+        let adv = rng.next_adversarial_text(24);
+        let psi_in = if i % 2 == 0 {
+            format!("some avg10={adv} total=0\n")
+        } else {
+            adv.clone()
+        };
+        if let Some(bps) = parse_linux_psi_some_avg10_bps(&psi_in) {
+            assert!(bps <= 10_000);
+        }
+        if let Some(mc) = parse_linux_thermal_milli_c(&adv) {
+            assert!((-50_000..=200_000).contains(&mc));
+        }
+        let drm_in = if i % 2 == 0 {
+            format!("1920x1080@{adv}\n")
+        } else {
+            adv.clone()
+        };
+        if let Some(hz) = parse_linux_drm_mode_hz(&drm_in) {
+            assert!((1..=1_000).contains(&hz));
+        }
+        let _ = parse_macos_pmset_power(&adv);
+        if let Some(level) = parse_macos_pmset_thermal(&format!("CPU_Speed_Limit = {adv}")) {
+            assert!(level <= 3);
+        }
+        let _ = parse_macos_bool_default(&adv);
+        let _ = is_software_or_vdd_adapter(&adv);
+
+        let report = build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                gpu_adapter_name: Some(&adv),
+                refresh_hz: Some((rng.next_u64() % 2_000) as u32),
+                psi_some_avg10_bps: Some((rng.next_u64() % 12_000) as u16),
+                thermal_temp_milli_c: Some(rng.next_u64() as i64),
+                ..OsFidelityProbeInput::default()
+            },
+            if i % 2 == 0 {
+                "fuzz\n\x00src"
+            } else {
+                "fuzz-src"
+            },
+        );
+        assert!(
+            !report.to_json().chars().any(|c| (c as u32) < 0x20),
+            "raw C0 control character leaked in OsFidelityProbeReport JSON"
+        );
     }
 }

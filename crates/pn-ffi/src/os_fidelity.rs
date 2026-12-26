@@ -218,17 +218,35 @@ pub fn is_software_or_vdd_adapter(name: &str) -> bool {
         .any(|pat| lower.contains(pat))
 }
 
+fn cap_probe_str(raw: &str) -> &str {
+    if raw.len() <= MAX_PROBE_READ_BYTES {
+        return raw;
+    }
+    let mut end = MAX_PROBE_READ_BYTES;
+    while end > 0 && !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
 /// Parses Linux `/proc/pressure/memory` `some avg10=XX.YY` into integer basis points (`0..=10_000`).
 #[must_use]
 pub fn parse_linux_psi_some_avg10_bps(contents: &str) -> Option<u16> {
-    let some_line = contents
+    let capped = cap_probe_str(contents);
+    let some_line = capped
         .lines()
         .find(|line| line.trim_start().starts_with("some "))?;
-    let idx = some_line.find("avg10=")?;
-    let rest = &some_line[idx + 6..];
-    let token = rest.split_whitespace().next()?;
+    let token = some_line
+        .split_whitespace()
+        .skip(1)
+        .find_map(|tok| tok.strip_prefix("avg10="))?;
     let (whole_str, frac_str) = match token.split_once('.') {
-        Some((w, f)) => (w, f),
+        Some((w, f)) => {
+            if f.is_empty() {
+                return None;
+            }
+            (w, f)
+        }
         None => (token, ""),
     };
     if whole_str.is_empty() || !whole_str.bytes().all(|b| b.is_ascii_digit()) {
@@ -258,7 +276,7 @@ pub fn parse_linux_psi_some_avg10_bps(contents: &str) -> Option<u16> {
 /// Parses Linux `/sys/class/thermal/thermal_zone*/temp` millidegrees Celsius (`-50_000..=200_000`).
 #[must_use]
 pub fn parse_linux_thermal_milli_c(contents: &str) -> Option<i64> {
-    let trimmed = contents.trim();
+    let trimmed = cap_probe_str(contents).trim();
     if trimmed.is_empty() {
         return None;
     }
@@ -273,11 +291,7 @@ pub fn parse_linux_thermal_milli_c(contents: &str) -> Option<i64> {
 /// Parses Linux `/sys/class/drm/*/modes` and returns the highest refresh rate in `1..=1_000 Hz`.
 #[must_use]
 pub fn parse_linux_drm_mode_hz(contents: &str) -> Option<u32> {
-    let capped = if contents.len() > MAX_PROBE_READ_BYTES {
-        &contents[..contents.floor_char_boundary(MAX_PROBE_READ_BYTES)]
-    } else {
-        contents
-    };
+    let capped = cap_probe_str(contents);
     let mut best: Option<u32> = None;
     for raw_line in capped.lines() {
         let line = raw_line.trim();
@@ -312,19 +326,21 @@ pub fn parse_linux_drm_mode_hz(contents: &str) -> Option<u32> {
 /// Parses macOS `pmset -g batt` output into `Some(true)` for AC power and `Some(false)` for battery.
 #[must_use]
 pub fn parse_macos_pmset_power(output: &str) -> Option<bool> {
-    if output.contains("AC Power") {
-        Some(true)
-    } else if output.contains("Battery Power") {
-        Some(false)
-    } else {
-        None
+    let capped = cap_probe_str(output);
+    let has_ac = capped.contains("AC Power");
+    let has_batt = capped.contains("Battery Power");
+    match (has_ac, has_batt) {
+        (true, false) => Some(true),
+        (false, true) => Some(false),
+        _ => None,
     }
 }
 
 /// Parses macOS `pmset -g therm` `CPU_Speed_Limit = <N>` into `0=Nominal..=3=Critical`.
 #[must_use]
 pub fn parse_macos_pmset_thermal(output: &str) -> Option<u8> {
-    for line in output.lines() {
+    let capped = cap_probe_str(output);
+    for line in capped.lines() {
         if let Some(pos) = line.find("CPU_Speed_Limit") {
             let after = &line[pos + "CPU_Speed_Limit".len()..];
             let (_, val_part) = after.split_once('=')?;
@@ -337,8 +353,11 @@ pub fn parse_macos_pmset_thermal(output: &str) -> Option<u8> {
                 return None;
             }
             let limit: u32 = digits.parse().ok()?;
+            if limit > 100 {
+                return None;
+            }
             return Some(match limit {
-                95..=u32::MAX => 0,
+                95..=100 => 0,
                 75..=94 => 1,
                 50..=74 => 2,
                 _ => 3,
@@ -351,7 +370,7 @@ pub fn parse_macos_pmset_thermal(output: &str) -> Option<u8> {
 /// Parses a macOS `defaults read` boolean response into `Option<bool>`.
 #[must_use]
 pub fn parse_macos_bool_default(output: &str) -> Option<bool> {
-    match output.trim() {
+    match cap_probe_str(output).trim() {
         "1" | "true" | "YES" | "yes" => Some(true),
         "0" | "false" | "NO" | "no" => Some(false),
         _ => None,
@@ -513,14 +532,34 @@ pub fn build_os_fidelity_probe_report(
     }
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0x800;
+
 #[cfg(target_os = "linux")]
 fn read_regular_capped(path: &std::path::Path, cap: usize) -> Option<String> {
     use std::io::Read;
-    let meta = std::fs::symlink_metadata(path).ok()?;
-    if meta.file_type().is_symlink() || !meta.is_file() {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+
+    let pre = std::fs::symlink_metadata(path).ok()?;
+    if pre.file_type().is_symlink() || !pre.is_file() {
         return None;
     }
-    let file = std::fs::File::open(path).ok()?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    let post = file.metadata().ok()?;
+    if !post.file_type().is_file() || pre.dev() != post.dev() || pre.ino() != post.ino() {
+        return None;
+    }
     let mut buf = Vec::new();
     file.take(cap as u64).read_to_end(&mut buf).ok()?;
     String::from_utf8(buf).ok()
@@ -560,7 +599,12 @@ fn run_bounded_command(bin: &str, args: &[&str], timeout_ms: u64) -> Option<Stri
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return None;
+                }
+                break;
+            }
             Ok(None) => {
                 if Instant::now() >= deadline {
                     let _ = child.kill();
@@ -688,4 +732,47 @@ pub fn probe_live_os_fidelity(theme_index: u8, backdrop_mode: u8) -> OsFidelityP
     let source = "os-env-only";
 
     build_os_fidelity_probe_report(&input, source)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn psi_parser_requires_exact_avg10_token_and_fractional_digits() {
+        assert_eq!(
+            parse_linux_psi_some_avg10_bps("some fakeavg10=99.00\n"),
+            None
+        );
+        assert_eq!(
+            parse_linux_psi_some_avg10_bps("some fakeavg10=99.00 avg10=12.50\n"),
+            Some(1_250)
+        );
+        assert_eq!(parse_linux_psi_some_avg10_bps("some avg10=12.\n"), None);
+        assert_eq!(
+            parse_linux_psi_some_avg10_bps("some avg10=12.34\n"),
+            Some(1_234)
+        );
+
+        let mut huge = " ".repeat(MAX_PROBE_READ_BYTES);
+        huge.push_str("some avg10=50.00\n");
+        assert_eq!(parse_linux_psi_some_avg10_bps(&huge), None);
+    }
+
+    #[test]
+    fn macos_pmset_parsers_reject_ambiguous_power_and_out_of_range_thermal() {
+        assert_eq!(parse_macos_pmset_power("AC Power and Battery Power"), None);
+        assert_eq!(
+            parse_macos_pmset_power("Now drawing from 'AC Power'"),
+            Some(true)
+        );
+        assert_eq!(
+            parse_macos_pmset_power("Now drawing from 'Battery Power'"),
+            Some(false)
+        );
+        assert_eq!(parse_macos_pmset_thermal("CPU_Speed_Limit = 101"), None);
+        assert_eq!(parse_macos_pmset_thermal("CPU_Speed_Limit = 999"), None);
+        assert_eq!(parse_macos_pmset_thermal("CPU_Speed_Limit = 100"), Some(0));
+        assert_eq!(parse_macos_pmset_thermal("CPU_Speed_Limit = 0"), Some(3));
+    }
 }
