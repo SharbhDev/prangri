@@ -26,7 +26,7 @@ const fn unix_o_nofollow() -> i32 {
     }
     #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
     {
-        0x1_0000
+        0o100000
     }
     #[cfg(all(
         target_os = "linux",
@@ -93,7 +93,32 @@ fn reject_symlink_dir(dir: &Path) -> Result<(), SiteError> {
     }
 }
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn ensure_real_dir(dir: &Path) -> Result<(), SiteError> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        if let Ok(meta) = fs::symlink_metadata(ancestor)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+        {
+            return Err(SiteError::SecurityViolation(format!(
+                "directory ancestor '{}' must be a regular non-symlink directory",
+                ancestor.display()
+            )));
+        }
+    }
     reject_symlink_dir(dir)?;
     fs::create_dir_all(dir)?;
     reject_symlink_dir(dir)
@@ -153,6 +178,16 @@ fn read_regular_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, SiteError
             "asset '{}' is not a regular file",
             path.display()
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if meta.dev() != fmeta.dev() || meta.ino() != fmeta.ino() {
+            return Err(SiteError::SecurityViolation(format!(
+                "asset '{}' changed identity while opening",
+                path.display()
+            )));
+        }
     }
     if fmeta.len() > max_bytes {
         return Err(SiteError::BudgetExceeded(format!(
@@ -622,6 +657,14 @@ mod tests {
         let themes = BTreeMap::new();
         assert!(write_theme_and_assets(&repo, &out, &themes, SiteTarget::Website, None).is_err());
         assert_eq!(fs::read(&outside).ok().as_deref(), Some(&b"keep"[..]));
+
+        let real_out = root.join("real-out");
+        let _ = fs::create_dir_all(&real_out);
+        let sym_out = root.join("sym-out");
+        let _ = symlink(&real_out, &sym_out);
+        assert!(ensure_real_dir(&sym_out.join("nested")).is_err());
+        assert!(!real_out.join("nested").exists());
+
         let _ = fs::remove_dir_all(&root);
     }
 }
