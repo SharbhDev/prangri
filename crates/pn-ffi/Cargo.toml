@@ -44,6 +44,15 @@ name = "srx-gui-shadow"
 path = "examples/srx_gui_shadow.rs"
 required-features = ["link-wave3"]
 
+[[example]]
+name = "srx-gui-desktop"
+path = "examples/srx_gui_desktop.rs"
+required-features = ["desktop-host"]
+
+[[test]]
+name = "desktop_host_contract"
+required-features = ["desktop-host"]
+
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1", optional = true }
 pn-platform = { path = "../pn-platform", version = "0.0.1", optional = true }

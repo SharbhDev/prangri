@@ -12,6 +12,9 @@ use core::fmt;
 /// Environment variable selecting the active Wave 3 core oracle backend.
 pub const ENV_CORE_BACKEND: &str = "SRX_CORE_BACKEND";
 
+/// Environment variable selecting the active host GUI shell backend.
+pub const ENV_GUI_BACKEND: &str = "SRX_GUI_BACKEND";
+
 /// Maximum iteration count accepted by `pn-wave3-soak`.
 pub const MAX_SOAK_ITERATIONS: u32 = 100_000;
 
@@ -95,11 +98,88 @@ impl RuntimeBackend {
     }
 }
 
-/// Fail-closed configuration error for invalid `SRX_CORE_BACKEND` values.
+/// Active host GUI shell backend (`SRX_GUI_BACKEND`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GuiBackend {
+    /// Sharbh Track A desktop host on patched `gpui 0.3.x`.
+    Gpui,
+    /// Low-memory KMS/DRM SBC host (`srx-sbc`).
+    SrxSbc,
+    /// Opt-in Prangri native desktop host (`crates/pn-ffi --features desktop-host`).
+    Prangri,
+}
+
+impl GuiBackend {
+    /// Canonical lowercase string label for logs and telemetry provenance.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Gpui => "gpui",
+            Self::SrxSbc => "srx-sbc",
+            Self::Prangri => "prangri",
+        }
+    }
+
+    /// Parses a `SRX_GUI_BACKEND` value, failing closed on empty or unknown strings.
+    pub fn parse(raw: &str) -> Result<Self, BackendConfigError> {
+        let normalized = raw.trim().to_ascii_lowercase();
+        match normalized.as_str() {
+            "gpui" => Ok(Self::Gpui),
+            "srx-sbc" | "sbc" => Ok(Self::SrxSbc),
+            "prangri" | "pn" => Ok(Self::Prangri),
+            _ => Err(BackendConfigError::UnknownGuiBackend(
+                sanitize_backend_value(raw),
+            )),
+        }
+    }
+
+    /// Reads [`ENV_GUI_BACKEND`], returning `default` only when the variable is unset.
+    pub fn from_env_or(default: Self) -> Result<Self, BackendConfigError> {
+        match std::env::var(ENV_GUI_BACKEND) {
+            Ok(val) => Self::parse(&val),
+            Err(std::env::VarError::NotPresent) => Ok(default),
+            Err(std::env::VarError::NotUnicode(_)) => Err(BackendConfigError::UnknownGuiBackend(
+                "<non-utf8>".to_owned(),
+            )),
+        }
+    }
+}
+
+/// Records backend provenance into a `UiTelemetrySink` with `K-INV-12` scrubbing.
+#[cfg(feature = "desktop-host")]
+pub fn record_backend_provenance(
+    sink: &mut dyn pn_core::UiTelemetrySink,
+    gui: GuiBackend,
+    core: RuntimeBackend,
+    timestamp_ms: u64,
+) {
+    let raw_note = format!(
+        "gui_backend={} core_backend={}",
+        gui.as_str(),
+        core.as_str()
+    );
+    let scrubbed = pn_core::scrub_k_inv_12(&raw_note);
+    sink.record(pn_core::UiTelemetryEvent {
+        backend: pn_core::GpuBackend::Cpu,
+        adapter_name: format!("pn-ffi:{}", gui.as_str()),
+        is_software_fallback: matches!(gui, GuiBackend::SrxSbc | GuiBackend::Prangri),
+        device_lost_events: 0,
+        web_gpu_fallback_reason: None,
+        frame_p99_us: 0,
+        untouched_pane_repaints: 0,
+        timestamp_ms,
+        is_startup: true,
+        note: scrubbed,
+    });
+}
+
+/// Fail-closed configuration error for invalid backend environment values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BackendConfigError {
     /// Environment value does not match `rust`, `shulni`, or `dual`.
     UnknownBackend(String),
+    /// Environment value does not match `gpui`, `srx-sbc`, or `prangri`.
+    UnknownGuiBackend(String),
 }
 
 impl fmt::Display for BackendConfigError {
@@ -110,6 +190,13 @@ impl fmt::Display for BackendConfigError {
                 write!(
                     f,
                     "invalid {ENV_CORE_BACKEND} value '{safe}'; expected rust, shulni, or dual"
+                )
+            }
+            Self::UnknownGuiBackend(val) => {
+                let safe = sanitize_backend_value(val);
+                write!(
+                    f,
+                    "invalid {ENV_GUI_BACKEND} value '{safe}'; expected gpui, srx-sbc, or prangri"
                 )
             }
         }

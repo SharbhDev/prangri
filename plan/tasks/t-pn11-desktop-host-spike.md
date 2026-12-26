@@ -5,7 +5,7 @@ id = "pn-t-11b"
 key = "t-pn11-desktop-host-spike"
 kind = "task"
 title = "Implement concrete DesktopHost spike, SRX_GUI_BACKEND, and contract tests"
-status = "todo"
+status = "done"
 priority = "p1"
 epic = "e-pn11-desktop-host"
 depends_on = ["t-pn11-deny-and-manifest"]
@@ -18,7 +18,7 @@ milestone = "v0.2.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Todo
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

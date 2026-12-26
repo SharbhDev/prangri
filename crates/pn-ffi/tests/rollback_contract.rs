@@ -4,7 +4,9 @@
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 
-use pn_ffi::rollback::{ENV_CORE_BACKEND, RollbackSoakSummary, RuntimeBackend};
+use pn_ffi::rollback::{
+    ENV_CORE_BACKEND, ENV_GUI_BACKEND, GuiBackend, RollbackSoakSummary, RuntimeBackend,
+};
 
 #[test]
 fn runtime_backend_parses_aliases_and_fails_closed() {
@@ -43,6 +45,33 @@ fn runtime_backend_parses_aliases_and_fails_closed() {
     let err = RuntimeBackend::parse("unknown");
     assert!(matches!(err, Err(e) if e.to_string().contains("SRX_CORE_BACKEND")));
     assert!(RuntimeBackend::parse("gpui").is_err());
+}
+
+#[test]
+fn gui_backend_parses_aliases_and_sanitizes_errors() {
+    assert_eq!(ENV_GUI_BACKEND, "SRX_GUI_BACKEND");
+    assert_eq!(GuiBackend::parse("gpui"), Ok(GuiBackend::Gpui));
+    assert_eq!(GuiBackend::parse(" SRX-SBC "), Ok(GuiBackend::SrxSbc));
+    assert_eq!(GuiBackend::parse("sbc"), Ok(GuiBackend::SrxSbc));
+    assert_eq!(GuiBackend::parse("prangri"), Ok(GuiBackend::Prangri));
+    assert_eq!(GuiBackend::parse("PN"), Ok(GuiBackend::Prangri));
+
+    assert_eq!(GuiBackend::Gpui.as_str(), "gpui");
+    assert_eq!(GuiBackend::SrxSbc.as_str(), "srx-sbc");
+    assert_eq!(GuiBackend::Prangri.as_str(), "prangri");
+
+    assert!(GuiBackend::parse("").is_err());
+    let err = GuiBackend::parse("bad\x1b[31m\u{202E}val");
+    match err {
+        Err(msg) => {
+            let text = msg.to_string();
+            assert!(text.contains("SRX_GUI_BACKEND"));
+            assert!(!text.contains('\x1b'));
+            assert!(!text.contains('\u{202E}'));
+            assert!(text.contains("bad[31mval"));
+        }
+        Ok(val) => panic!("expected error, got {val:?}"),
+    }
 }
 
 #[test]
