@@ -593,6 +593,13 @@ pub fn emit_site(
             "PRISM SHATTER",
             "Tier-2 3D physics WebGL2 PBR brick-breaker for Prangri.",
         ),
+        (
+            "beacon",
+            4u32,
+            8u32,
+            "PRISM BEACON",
+            "Tier-2 3D Tactical Tower Defense with chained Prism Spires for Prangri.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -777,11 +784,13 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">{studio_desc}</p></div><span class=\"card-foot\">{studio_foot}</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
         html_escape(&resolver.href("/play/shatter/")),
+        html_escape(&resolver.href("/play/beacon/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -801,19 +810,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 }
 
 fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> String {
-    let (
-        title,
-        lead,
-        genre_tag,
-        start_lbl,
-        controls_note,
-        ma_l,
-        mb_l,
-        alt_a_slug,
-        alt_a_lbl,
-        alt_b_slug,
-        alt_b_lbl,
-    ) = match slug {
+    let (title, lead, genre_tag, start_lbl, controls_note, ma_l, mb_l, alts) = match slug {
         "prism" => (
             "OPTICAL PRISM",
             "Refractive 9x9 crystal Match-3 with chromatic mirror splitters and special combo chains.",
@@ -822,10 +819,11 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "Drag or tap two adjacent prisms. Clear seals and reach the optical score target.",
             "Moves",
             "Seals",
-            "skyrail",
-            "GLASS SKYRAIL",
-            "shatter",
-            "PRISM SHATTER",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+            ],
         ),
         "shatter" => (
             "PRISM SHATTER",
@@ -835,10 +833,25 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "Arrows/A/D or move pointer to steer paddle. Space launches ball or fires lasers.",
             "Lives",
             "Bricks",
-            "skyrail",
-            "GLASS SKYRAIL",
-            "prism",
-            "OPTICAL PRISM",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("beacon", "PRISM BEACON"),
+            ],
+        ),
+        "beacon" => (
+            "PRISM BEACON",
+            "3D Tactical Tower Defense with chained Prism Spire beams, Relay beacons, and 8 enemy waves.",
+            "Tower Defense (3D)",
+            "Deploy Beacon",
+            "Click pad or Arrows/WASD + Space to build/upgrade. B or 1-4 selects tower.",
+            "Wave",
+            "Credits",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+            ],
         ),
         _ => (
             "GLASS SKYRAIL",
@@ -848,12 +861,21 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "Arrows/WASD or swipe lanes. Space jumps, Down rolls, B activates Hoverboard.",
             "Dist",
             "Orbs",
-            "prism",
-            "OPTICAL PRISM",
-            "shatter",
-            "PRISM SHATTER",
+            [
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+            ],
         ),
     };
+    let mut alt_links = String::new();
+    for (s, lbl) in alts {
+        alt_links.push_str(&format!(
+            " <a class=\"btn\" href=\"{}\">Switch to {lbl} {}</a>",
+            html_escape(&resolver.href(&format!("/play/{s}/"))),
+            icon("arrow-right"),
+        ));
+    }
     let pills = if enabled {
         "<span class=\"status-pill status-pill--accent\">WebGL2 PBR WASM</span> <span class=\"status-pill status-pill--info\">SHA-256 SRI</span>"
     } else {
@@ -904,16 +926,12 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
 <p class=\"lead\">{lead}</p>\n\
 <div class=\"game-meta\">{pills}</div>\n\
 {body}\
-<p class=\"btn-row\"><a class=\"btn\" href=\"{}\">Play Hub</a> <a class=\"btn\" href=\"{}\">Switch to {alt_a_lbl} {}</a> <a class=\"btn\" href=\"{}\">Switch to {alt_b_lbl} {}</a></p>\n{}\
+<p class=\"btn-row\"><a class=\"btn\" href=\"{}\">Play Hub</a>{alt_links}</p>\n{}\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/play/")),
         icon("zap"),
         html_escape(&resolver.href("/play/")),
-        html_escape(&resolver.href(&format!("/play/{alt_a_slug}/"))),
-        icon("arrow-right"),
-        html_escape(&resolver.href(&format!("/play/{alt_b_slug}/"))),
-        icon("arrow-right"),
         trinity_arcades_section(),
     )
 }

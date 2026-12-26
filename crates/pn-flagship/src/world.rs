@@ -1,6 +1,6 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
-use crate::core::sim::{BreakerMutator, Match3Mutator, RunnerMutator, WorldPack};
+use crate::core::sim::{BreakerMutator, Match3Mutator, RunnerMutator, TowerMutator, WorldPack};
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
 #[derive(Debug, Clone, Copy, Default)]
@@ -19,6 +19,10 @@ impl WorldPack for PrangriWorld {
         "PRISM SHATTER"
     }
 
+    fn tower_title(self) -> &'static str {
+        "PRISM BEACON"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -29,6 +33,10 @@ impl WorldPack for PrangriWorld {
 
     fn breaker_mutator(self) -> BreakerMutator {
         BreakerMutator::RefractSplit
+    }
+
+    fn tower_mutator(self) -> TowerMutator {
+        TowerMutator::RefractChain
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -111,6 +119,10 @@ impl WorldPack for PrangriWorld {
 
     fn breaker_caption_start(self) -> &'static str {
         "Move mouse/touch or Arrows/AD. Space/click launches prism ray or lasers."
+    }
+
+    fn tower_caption_start(self) -> &'static str {
+        "Move pointer or Arrows/WASD. Space/click builds Prism Spire; B/1-4 picks tower."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {
