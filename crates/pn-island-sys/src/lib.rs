@@ -1,4 +1,4 @@
-//! Minimal `cdylib` C-ABI leaf exporting the 6 `pn-island` WASM studio functions.
+//! Minimal `cdylib` C-ABI leaf exporting the 7 `pn-island` WASM studio functions.
 
 use pn_island::StudioEngine;
 use std::ptr;
@@ -55,6 +55,14 @@ pub extern "C" fn studio_render(
     })
 }
 
+/// Update the Band 2 pointer probe `(x, y)` or fidelity tier when `x == 0xFFFF`.
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_probe(x: u32, y: u32) -> u32 {
+    with_studio(0, |engine| engine.set_probe(x, y))
+}
+
 /// Return a const pointer to the rendered RGBA8 framebuffer in WASM linear memory.
 // SAFETY: Pointer stays valid until the next `studio_render` call in single-threaded WASM.
 #[allow(unsafe_code)]
@@ -108,6 +116,10 @@ mod tests {
         reset_studio();
 
         assert_eq!(studio_init(640, 360), 1);
+        assert_eq!(studio_probe(90, 120), 1);
+        assert_eq!(studio_render(18, 0, 0, 2, 3), 1);
+        assert_eq!(studio_probe(0xFFFF, 4), 1);
+        assert_eq!(studio_render(18, 0, 0, 2, 4), 1);
         assert_eq!(studio_render(18, 0, 0, 2, 0), 1);
         assert!(!studio_rgba_ptr().is_null());
         assert_eq!(studio_rgba_len(), 640 * 360 * 4);

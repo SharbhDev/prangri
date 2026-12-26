@@ -3,6 +3,10 @@
 
 pub mod boot;
 
+use pn_core::{
+    OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
+    morph::FidelityProfile,
+};
 use pn_sbc::{
     ALL_THEMES, DisplaySurface, PlaneCaps, RiskTier, SbcHost, SbcHostError, SbcThemeId,
     SbcViewModel, THEME_COUNT, WorkspaceKind, argb_to_rgb, contrast_ratio,
@@ -19,6 +23,9 @@ pub struct StudioEngine {
     height: u32,
     rgba: Vec<u8>,
     status: Vec<u8>,
+    probe_x: u32,
+    probe_y: u32,
+    fidelity_tier: u8,
 }
 
 impl StudioEngine {
@@ -32,7 +39,22 @@ impl StudioEngine {
             height: h,
             rgba: vec![0u8; (w as usize) * (h as usize) * 4],
             status: Vec::new(),
+            probe_x: 90.min(w.saturating_sub(1)),
+            probe_y: 120.min(h.saturating_sub(1)),
+            fidelity_tier: 3,
         }
+    }
+
+    /// Updates either the Band 2 pointer probe `(x, y)` or, when `x == 0xFFFF`, the
+    /// adaptive fidelity tier (`0..=4`).
+    pub fn set_probe(&mut self, x: u32, y: u32) -> u32 {
+        if x == 0xFFFF {
+            self.fidelity_tier = y.min(4) as u8;
+            return 1;
+        }
+        self.probe_x = x.min(self.width.saturating_sub(1));
+        self.probe_y = y.min(self.height.saturating_sub(1));
+        1
     }
 
     /// Renders one frame on demand (`0 Hz` idle between user events).
@@ -53,7 +75,7 @@ impl StudioEngine {
             return 0;
         }
         let theme = ALL_THEMES[theme_idx as usize];
-        if cvd_safe > 1 || format_mode > 1 || view_mode > 2 {
+        if cvd_safe > 1 || format_mode > 1 || view_mode > 4 {
             self.status = "ERROR (unsupported render flag) · 0 Hz idle"
                 .as_bytes()
                 .to_vec();
@@ -74,6 +96,87 @@ impl StudioEngine {
             }
         };
         let fmt_label = if rgb565 { "RGB565" } else { "C8-PLTE" };
+
+        if view_mode == 3 {
+            let mut stack = OverlayDispatcher::new();
+            let _ = stack.push(OverlayEntry {
+                id: 10,
+                layer: OverlayLayer::EmbeddedWebView,
+                title: "WebView".to_owned(),
+                bounds: Rect::new(24, 56, 260, 236),
+                traps_focus: false,
+            });
+            let _ = stack.push(OverlayEntry {
+                id: 20,
+                layer: OverlayLayer::SafetyModal,
+                title: "SafetyModal".to_owned(),
+                bounds: Rect::new(210, 88, 220, 152),
+                traps_focus: true,
+            });
+            let _ = stack.push(OverlayEntry {
+                id: 30,
+                layer: OverlayLayer::Tooltip,
+                title: "Tooltip".to_owned(),
+                bounds: Rect::new(456, 72, 152, 84),
+                traps_focus: false,
+            });
+            let outcome = stack.dispatch_pointer_click(self.probe_x as i32, self.probe_y as i32);
+            let occluded = stack.is_webview_occluded();
+            let mut buf =
+                match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk, false) {
+                    Ok(b) => b,
+                    Err(_) => return 0,
+                };
+            paint_overlay_scene(
+                &mut buf,
+                self.width,
+                self.height,
+                self.probe_x,
+                self.probe_y,
+                outcome,
+            );
+            let outcome_lbl = match outcome {
+                OverlayClickOutcome::CardClicked { id, layer } => {
+                    format!("CardClicked({layer:?} id={id})")
+                }
+                OverlayClickOutcome::ScrimDismissed { id, layer } => {
+                    format!("ScrimDismissed({layer:?} id={id})")
+                }
+                OverlayClickOutcome::ScrimBlockedSafetyModal { id } => {
+                    format!("ScrimBlockedSafetyModal(id={id})")
+                }
+                OverlayClickOutcome::PassThrough => "PassThrough".to_owned(),
+            };
+            self.rgba = buf;
+            self.status = format!(
+                "OverlayDispatcher · {outcome_lbl} @ ({},{}) · WebViewOccluded:{occluded} · 0 Hz idle",
+                self.probe_x, self.probe_y
+            )
+            .into_bytes();
+            return 1;
+        }
+        if view_mode == 4 {
+            let prof =
+                FidelityProfile::from_u8(self.fidelity_tier).unwrap_or(FidelityProfile::Flat);
+            let mut buf =
+                match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk, false) {
+                    Ok(b) => b,
+                    Err(_) => return 0,
+                };
+            paint_fidelity_treatment(&mut buf, self.width, self.height, prof);
+            self.rgba = buf;
+            self.status = format!(
+                "Fidelity F{} ({}) · shadows:{} · scrim:{} · vibrancy:{} · motion:{} · Simulated Framebuffer (GPU VRR runs locally) · 0 Hz idle",
+                prof.as_u8(),
+                prof.name(),
+                prof.allows_shadows(),
+                prof.allows_scrim(),
+                prof.allows_vibrancy(),
+                prof.allows_motion()
+            )
+            .into_bytes();
+            return 1;
+        }
 
         let (pixels, diff_count, bidi_blocked) = if view_mode == 0 {
             match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk, false) {
@@ -175,6 +278,124 @@ impl StudioEngine {
     #[must_use]
     pub fn height(&self) -> u32 {
         self.height
+    }
+}
+
+fn stroke_rect_rgba(
+    buf: &mut [u8],
+    w: u32,
+    h: u32,
+    rect: (u32, u32, u32, u32),
+    thick: u32,
+    color: [u8; 4],
+) {
+    let (rx, ry, rw, rh) = rect;
+    let x1 = rx.saturating_add(rw).min(w);
+    let y1 = ry.saturating_add(rh).min(h);
+    for y in ry.min(h)..y1 {
+        for x in rx.min(w)..x1 {
+            let edge = x < rx.saturating_add(thick)
+                || x.saturating_add(thick) >= x1
+                || y < ry.saturating_add(thick)
+                || y.saturating_add(thick) >= y1;
+            if edge {
+                let off = ((y * w + x) * 4) as usize;
+                if let Some(px) = buf.get_mut(off..off + 4) {
+                    px.copy_from_slice(&color);
+                }
+            }
+        }
+    }
+}
+
+fn paint_overlay_scene(
+    buf: &mut [u8],
+    w: u32,
+    h: u32,
+    px: u32,
+    py: u32,
+    outcome: OverlayClickOutcome,
+) {
+    for p in buf.as_chunks_mut::<4>().0.iter_mut() {
+        p[0] /= 2;
+        p[1] /= 2;
+        p[2] /= 2;
+    }
+    stroke_rect_rgba(buf, w, h, (24, 56, 260, 236), 2, [0xE0, 0x52, 0x52, 0xFF]);
+    stroke_rect_rgba(buf, w, h, (456, 72, 152, 84), 2, [0x8E, 0x99, 0xAA, 0xFF]);
+    let modal_color = match outcome {
+        OverlayClickOutcome::CardClicked { .. } => [0x34, 0xC7, 0x7B, 0xFF],
+        _ => [0xED, 0x9C, 0x0A, 0xFF],
+    };
+    stroke_rect_rgba(buf, w, h, (210, 88, 220, 152), 3, modal_color);
+    let mark = match outcome {
+        OverlayClickOutcome::CardClicked { .. } => [0x34, 0xC7, 0x7B, 0xFF],
+        OverlayClickOutcome::ScrimBlockedSafetyModal { .. } => [0xED, 0x9C, 0x0A, 0xFF],
+        _ => [0x38, 0xBD, 0xF8, 0xFF],
+    };
+    let x0 = px.saturating_sub(9);
+    let x1 = px.saturating_add(10).min(w);
+    let y0 = py.saturating_sub(9);
+    let y1 = py.saturating_add(10).min(h);
+    for x in x0..x1 {
+        let off = ((py * w + x) * 4) as usize;
+        if let Some(slot) = buf.get_mut(off..off + 4) {
+            slot.copy_from_slice(&mark);
+        }
+    }
+    for y in y0..y1 {
+        let off = ((y * w + px) * 4) as usize;
+        if let Some(slot) = buf.get_mut(off..off + 4) {
+            slot.copy_from_slice(&mark);
+        }
+    }
+}
+
+fn paint_fidelity_treatment(buf: &mut [u8], w: u32, h: u32, prof: FidelityProfile) {
+    match prof {
+        FidelityProfile::Terminal => {
+            for p in buf.as_chunks_mut::<4>().0.iter_mut() {
+                let lum = ((u16::from(p[0]) + u16::from(p[1]) + u16::from(p[2])) / 3) as u8;
+                let v = if lum > 110 { 225 } else { 20 };
+                *p = [v, v, v, 255];
+            }
+            stroke_rect_rgba(buf, w, h, (0, 0, w, h), 3, [0xE5, 0xE7, 0xEB, 0xFF]);
+        }
+        FidelityProfile::Embedded => {
+            for p in buf.as_chunks_mut::<4>().0.iter_mut() {
+                p[0] &= 0xE0;
+                p[1] &= 0xE0;
+                p[2] &= 0xE0;
+            }
+            stroke_rect_rgba(buf, w, h, (0, 0, w, h), 3, [0x94, 0xA3, 0xB8, 0xFF]);
+        }
+        FidelityProfile::Flat => {
+            stroke_rect_rgba(buf, w, h, (0, 0, w, h), 3, [0x38, 0xBD, 0xF8, 0xFF]);
+        }
+        FidelityProfile::Balanced => {
+            for y in 280..h.min(340) {
+                for x in 120..w.min(520) {
+                    let off = ((y * w + x) * 4) as usize;
+                    if let Some(p) = buf.get_mut(off..off + 4) {
+                        p[0] = (p[0] / 3).saturating_add(14);
+                        p[1] = (p[1] / 3).saturating_add(18);
+                        p[2] = (p[2] / 3).saturating_add(24);
+                    }
+                }
+            }
+            stroke_rect_rgba(buf, w, h, (0, 0, w, h), 4, [0x34, 0xC7, 0x7B, 0xFF]);
+        }
+        FidelityProfile::Full => {
+            stroke_rect_rgba(buf, w, h, (0, 0, w, h), 6, [0xED, 0x9C, 0x0A, 0xFF]);
+            stroke_rect_rgba(
+                buf,
+                w,
+                h,
+                (6, 6, w.saturating_sub(12), h.saturating_sub(12)),
+                2,
+                [0x38, 0xBD, 0xF8, 0xFF],
+            );
+        }
     }
 }
 
@@ -337,13 +558,49 @@ mod tests {
     }
 
     #[test]
+    fn overlay_band2_hit_test_and_fidelity_tiers_work() {
+        let mut engine = StudioEngine::new(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        assert_eq!(engine.set_probe(90, 120), 1);
+        assert_eq!(engine.render_frame(18, 0, 0, 2, 3), 1);
+        let s1 = std::str::from_utf8(&engine.status).unwrap_or("");
+        assert!(s1.contains("ScrimBlockedSafetyModal"), "bad status: {s1}");
+        assert!(s1.contains("WebViewOccluded:true"), "bad status: {s1}");
+
+        assert_eq!(engine.set_probe(320, 164), 1);
+        assert_eq!(engine.render_frame(18, 0, 0, 2, 3), 1);
+        let s2 = std::str::from_utf8(&engine.status).unwrap_or("");
+        assert!(s2.contains("CardClicked"), "bad status: {s2}");
+
+        assert_eq!(engine.set_probe(520, 110), 1);
+        assert_eq!(engine.render_frame(18, 0, 0, 2, 3), 1);
+        let s3 = std::str::from_utf8(&engine.status).unwrap_or("");
+        assert!(s3.contains("ScrimBlockedSafetyModal"), "bad status: {s3}");
+
+        let expected = [
+            (0u32, "F0 (Terminal)", "shadows:false", "vibrancy:false"),
+            (1u32, "F1 (Embedded)", "shadows:false", "vibrancy:false"),
+            (2u32, "F2 (Flat)", "shadows:false", "vibrancy:false"),
+            (3u32, "F3 (Balanced)", "shadows:true", "vibrancy:false"),
+            (4u32, "F4 (Full)", "shadows:true", "vibrancy:true"),
+        ];
+        for (tier, lbl, sh, vb) in expected {
+            assert_eq!(engine.set_probe(0xFFFF, tier), 1);
+            assert_eq!(engine.render_frame(18, 0, 0, 2, 4), 1);
+            let sf = std::str::from_utf8(&engine.status).unwrap_or("");
+            assert!(sf.contains(lbl), "tier {tier}: {sf}");
+            assert!(sf.contains(sh), "tier {tier}: {sf}");
+            assert!(sf.contains(vb), "tier {tier}: {sf}");
+        }
+    }
+
+    #[test]
     fn render_frame_fails_closed_on_out_of_range_parameters() {
         let mut engine = StudioEngine::new(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         assert_eq!(engine.render_frame(THEME_COUNT as u32, 0, 0, 0, 0), 0);
         assert_eq!(engine.render_frame(0, 2, 0, 0, 0), 0);
         assert_eq!(engine.render_frame(0, 0, 2, 0, 0), 0);
         assert_eq!(engine.render_frame(0, 0, 0, 4, 0), 0);
-        assert_eq!(engine.render_frame(0, 0, 0, 0, 3), 0);
+        assert_eq!(engine.render_frame(0, 0, 0, 0, 5), 0);
         let status = std::str::from_utf8(&engine.status).unwrap_or("");
         assert!(status.contains("ERROR"));
     }

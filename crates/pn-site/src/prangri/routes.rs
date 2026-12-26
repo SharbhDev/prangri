@@ -969,20 +969,24 @@ fn render_studio_page(
 <label class=\"studio-check\" for=\"st-cvd\"><input type=\"checkbox\" id=\"st-cvd\"><span>CVD-Safe Bank (16..32)</span></label>\n\
 <label class=\"studio-field\" for=\"st-fmt\">Pixel Format<select id=\"st-fmt\" class=\"studio-select\"><option value=\"0\" selected>C8 Indexed PLTE</option><option value=\"1\">RGB565 (5-6-5)</option></select></label>\n\
 <label class=\"studio-field\" for=\"st-risk\">Safety Capsule Risk Tier<select id=\"st-risk\" class=\"studio-select\"><option value=\"0\">Low</option><option value=\"1\">Medium</option><option value=\"2\" selected>High</option><option value=\"3\">Blocked</option></select></label>\n\
-<label class=\"studio-field\" for=\"st-view\">View Mode<select id=\"st-view\" class=\"studio-select\"><option value=\"0\" selected>Live Framebuffer</option><option value=\"1\">Normal vs. CVD Pixeldiff Heatmap</option><option value=\"2\">SafetyCapsuleCard BiDi/C0 Sanitization</option></select></label>\n\
+<label class=\"studio-field\" for=\"st-view\">View Mode<select id=\"st-view\" class=\"studio-select\"><option value=\"0\" selected>Live Framebuffer</option><option value=\"1\">Normal vs. CVD Pixeldiff Heatmap</option><option value=\"2\">SafetyCapsuleCard BiDi/C0 Sanitization</option><option value=\"3\">OverlayDispatcher Band 2 Hit-Test (ADR-0010)</option><option value=\"4\">Adaptive Fidelity F0-F4 Policy (ADR-0011)</option></select></label>\n\
+<div class=\"nx-studio-actions\" role=\"group\" aria-label=\"Overlay Band 2 Probes\"><button type=\"button\" class=\"btn nx-studio-btn\" data-probe-x=\"90\" data-probe-y=\"120\">WebView Scrim (90,120)</button><button type=\"button\" class=\"btn nx-studio-btn\" data-probe-x=\"320\" data-probe-y=\"164\">SafetyModal Card (320,164)</button><button type=\"button\" class=\"btn nx-studio-btn\" data-probe-x=\"520\" data-probe-y=\"110\">Tooltip Scrim (520,110)</button></div>\n\
+<div class=\"nx-studio-actions\" role=\"group\" aria-label=\"Adaptive Fidelity Tiers\"><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"0\">F0</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"1\">F1</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"2\">F2</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"3\">F3</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"4\">F4</button></div>\n\
 <div class=\"nx-studio-actions\"><button type=\"button\" class=\"btn nx-studio-btn\" id=\"studio-copy\">Copy Permalink</button><button type=\"button\" class=\"btn nx-studio-btn\" id=\"studio-reset\">Reset Defaults</button></div>\n\
 <output id=\"studio-status\" class=\"nx-studio-banner\" data-state=\"ok\" aria-live=\"polite\">{initial_status}</output>\n\
 <a class=\"btn\" href=\"{}\">Back to Arcade Hub</a>\n\
 </div>\n</div>\n\
 <section class=\"reveal-card\" aria-label=\"Native OS bridge proof card\">\n\
-<div class=\"eyebrow\"><span class=\"status-pill status-pill--info\">Real Software Framebuffer &middot; OS Bridges Run Locally</span> &middot; 0 B JS Proof Card</div>\n\
+<div class=\"eyebrow\"><span class=\"status-pill status-pill--info\">Real pn-core Policy + Software Framebuffer &middot; Native GPU VRR &amp; OS Bridges Run Locally</span> &middot; 0 B JS Proof Card</div>\n\
 <h2>3-OS OsLeafBridge, SRX_CORE_BACKEND, and 120 Hz Dual-Run Leaf</h2>\n\
-<p class=\"muted\">Browser studio executes the pure-Rust <code>pn-sbc</code> framebuffer engine and hostile-paste BiDi/C0 sanitizer directly. Native OS windowing bridges run locally outside the browser.</p>\n\
+<p class=\"muted\">Browser studio executes the pure-Rust <code>pn-sbc</code> framebuffer engine, <code>pn-core</code> overlay/fidelity policy, and hostile-paste BiDi/C0 sanitizer directly. Native OS windowing bridges and GPU VRR run locally outside the browser.</p>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Boundary</th><th>Contract</th><th>Details</th></tr></thead><tbody>\
 <tr><td><code>OsLeafBridge</code> (ADR-0008)</td><td>3-OS native leaf adapters</td><td>macOS, Linux, and Windows host surfaces</td></tr>\
 <tr><td><code>SRX_CORE_BACKEND</code></td><td>Explicit backend selection</td><td>Fail-closed switching without silent fallback</td></tr>\
 <tr><td><code>pn-ffi</code> Dual-Run Leaf</td><td>120 Hz frame handoff</td><td>Bounded C-ABI surface between Sharbh and Prangri</td></tr>\
-<tr><td>Trojan-Source Sanitizer</td><td>Blocks <code>U+202E</code>, <code>U+200B</code>, and C0 escapes</td><td>Active in View Mode 2 via <code>sanitize_paste_bytes</code></td></tr>\
+<tr><td><code>OverlayDispatcher</code> Band 2 (ADR-0010)</td><td>Sealed <code>SafetyModal</code> scrim rejects lower-layer clicks</td><td>Live in View Mode 3 via click &amp; keyboard probes</td></tr>\
+<tr><td><code>FidelityProfile</code> <code>F0</code>&ndash;<code>F4</code> (ADR-0011)</td><td>Deterministic shadow, scrim, vibrancy, and motion gates</td><td>Live in View Mode 4 (simulated software framebuffer)</td></tr>\
+<tr><td>Trojan-Source Sanitizer</td><td>Blocks <code>U+202E</code>, <code>U+200B</code>, and C0 escapes</td><td>Active in View Mode 2 via <code>sanitize_paste_bytes</code></td></tr>\\
 </tbody></table></div>\n\
 </section>\n{flow_svg}<!--/email_off-->\n",
         html_escape(&resolver.href("/")),

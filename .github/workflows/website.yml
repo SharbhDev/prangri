@@ -76,6 +76,11 @@ jobs:
       - name: Run pn-site release tests
         run: cargo test --release --manifest-path crates/pn-site/Cargo.toml
 
+      - name: Run pn-island tests
+        run: |
+          cargo test --manifest-path crates/pn-island/Cargo.toml
+          cargo test --manifest-path crates/pn-island-sys/Cargo.toml
+
       - name: Build pn-arcade WASM and boot.js
         run: |
           mkdir -p target/arcade

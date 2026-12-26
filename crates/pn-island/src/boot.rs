@@ -31,7 +31,7 @@ if(!s||!cv||!th||!cd||!fm||!rk||!vw){
       node("pn-f1",(lbl(th)+(c?" + CVD":"")).slice(0,24),c?"ok":"info");
       node("pn-f2",f===1?"RGB565 (5-6-5)":"C8 Indexed PLTE","accent");
       node("pn-f3",lbl(rk),rkTone);
-      node("pn-f4",v===2?"BiDi/C0 Sanitized":v===1?"Pixeldiff Heatmap":"Live Framebuffer",v===1?"warn":"ok");
+      node("pn-f4",v===4?"Fidelity F0-F4":v===3?"Overlay Band 2":v===2?"BiDi/C0 Sanitized":v===1?"Pixeldiff Heatmap":"Live Framebuffer",v===1?"warn":"ok");
       if(sync)history.replaceState(null,"","#t="+t+"&cvd="+c+"&fmt="+f+"&risk="+r+"&view="+v);
     };
     const pick=(el,v,d)=>{el.value=v;if(el.selectedIndex<0)el.value=d;};
@@ -41,6 +41,9 @@ if(!s||!cv||!th||!cd||!fm||!rk||!vw){
       pick(fm,hp.get("fmt")||"0","0");pick(rk,hp.get("risk")||"2","2");pick(vw,hp.get("view")||"0","0");
     }
     for(const el of [th,cd,fm,rk,vw])el.addEventListener("change",()=>draw(1));
+    cv.addEventListener("click",e=>{if(+vw.value!==3)return;const b=cv.getBoundingClientRect();ex.studio_probe?.(Math.round((e.clientX-b.left)*W/b.width),Math.round((e.clientY-b.top)*H/b.height));draw(1);});
+    for(const b of document.querySelectorAll("[data-probe-x]"))b.addEventListener("click",()=>{vw.value="3";ex.studio_probe?.(+b.dataset.probeX,+b.dataset.probeY);draw(1);});
+    for(const b of document.querySelectorAll("[data-fidelity]"))b.addEventListener("click",()=>{vw.value="4";ex.studio_probe?.(65535,+b.dataset.fidelity);draw(1);});
     if(cp)cp.addEventListener("click",()=>{
       draw(1);const ok=navigator.clipboard?.writeText;
       if(!ok){say("Copy URL from address bar.","warn");return;}
