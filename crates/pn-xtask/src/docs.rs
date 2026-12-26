@@ -278,6 +278,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
 
     check_crate_versions(repo_root, &version, &mut errors)?;
     check_sovereignty_guards(repo_root, &mut errors);
+    check_narrative_manifest(repo_root, &mut errors);
     check_no_shell_scripts(repo_root, &mut errors)?;
     check_wave2_abi_headers(repo_root, &mut errors)?;
     check_wave3_packages(repo_root, &mut errors)?;
@@ -327,6 +328,101 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
         files.len()
     );
     Ok(())
+}
+
+fn unquote_yaml_scalar(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
+        trimmed[1..trimmed.len() - 1]
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+    } else if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
+        trimmed[1..trimmed.len() - 1].to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn check_narrative_manifest(repo_root: &Path, errors: &mut Vec<String>) {
+    let path = repo_root.join("brand/narrative.yaml");
+    if !is_real_file(&path) {
+        errors.push("Missing required canonical file 'brand/narrative.yaml'.".to_owned());
+        return;
+    }
+    let raw = match read_regular_utf8_capped(&path, MAX_DOC_BYTES) {
+        Ok(s) => s,
+        Err(e) => {
+            errors.push(format!("Failed reading 'brand/narrative.yaml': {e}"));
+            return;
+        }
+    };
+    let mut top = std::collections::BTreeMap::new();
+    let mut sections: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeMap<String, String>,
+    > = std::collections::BTreeMap::new();
+    let mut current_section: Option<String> = None;
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if indent == 0 {
+            if let Some((k, v)) = trimmed.split_once(':') {
+                let key = k.trim();
+                let val = v.trim();
+                if val.is_empty() {
+                    current_section = Some(key.to_owned());
+                    sections.entry(key.to_owned()).or_default();
+                } else {
+                    current_section = None;
+                    top.insert(key.to_owned(), unquote_yaml_scalar(val));
+                }
+            }
+        } else if indent == 2
+            && let Some(sec) = current_section.as_deref()
+            && let Some((k, v)) = trimmed.split_once(':')
+        {
+            sections
+                .entry(sec.to_owned())
+                .or_default()
+                .insert(k.trim().to_owned(), unquote_yaml_scalar(v));
+        }
+    }
+    if top.get("schema_version").map(String::as_str) != Some("1") {
+        errors.push("brand/narrative.yaml: schema_version must equal 1.".to_owned());
+    }
+    if top.get("owner").map(String::as_str) != Some("brand/narrative.yaml") {
+        errors.push("brand/narrative.yaml: owner must equal 'brand/narrative.yaml'.".to_owned());
+    }
+    if top.get("standard").map(String::as_str) != Some("ASD-STE100 Issue 9") {
+        errors.push("brand/narrative.yaml: standard must equal 'ASD-STE100 Issue 9'.".to_owned());
+    }
+    for (sec, key) in [
+        ("site", "canonical_url"),
+        ("site", "title"),
+        ("site", "meta_description"),
+        ("site", "github_description"),
+        ("positioning", "headline"),
+        ("positioning", "tagline"),
+        ("positioning", "subhead"),
+        ("maturity", "stage"),
+        ("maturity", "label"),
+        ("trinity", "sharbh"),
+        ("trinity", "shulni"),
+        ("trinity", "prangri"),
+    ] {
+        let present = sections
+            .get(sec)
+            .and_then(|m| m.get(key))
+            .is_some_and(|v| !v.is_empty());
+        if !present {
+            errors.push(format!(
+                "brand/narrative.yaml: missing required key '{sec}.{key}'."
+            ));
+        }
+    }
 }
 
 fn check_sovereignty_guards(repo_root: &Path, errors: &mut Vec<String>) {
@@ -1093,8 +1189,8 @@ fn check_readme_inventory_sync(repo_root: &Path, errors: &mut Vec<String>) -> Re
 #[cfg(test)]
 mod tests {
     use super::{
-        README_INV_END, README_INV_START, check_sovereignty_guards, read_dir_bounded,
-        read_regular_utf8_capped, replace_sync_block, write_atomic_nofollow,
+        README_INV_END, README_INV_START, check_narrative_manifest, check_sovereignty_guards,
+        read_dir_bounded, read_regular_utf8_capped, replace_sync_block, write_atomic_nofollow,
     };
     use std::env;
     use std::fs;
@@ -1224,6 +1320,53 @@ mod tests {
         let mut errs = Vec::new();
         check_sovereignty_guards(&dir, &mut errs);
         assert!(errs.is_empty(), "expected clean guards, got {errs:?}");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn narrative_manifest_check_passes_valid_and_rejects_drift() {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = env::temp_dir().join(format!(
+            "pn-xtask-nar-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(dir.join("brand")).is_ok());
+        let valid = r#"schema_version: 1
+owner: "brand/narrative.yaml"
+standard: "ASD-STE100 Issue 9"
+site:
+  canonical_url: "https://prangri.dev"
+  title: "Prangri"
+  meta_description: "Meta."
+  github_description: "GH."
+positioning:
+  headline: "Render."
+  tagline: "Tag."
+  subhead: "Sub."
+maturity:
+  stage: "pre_ga"
+  label: "Pre-GA"
+trinity:
+  sharbh: "S"
+  shulni: "L"
+  prangri: "P"
+"#;
+        assert!(fs::write(dir.join("brand/narrative.yaml"), valid).is_ok());
+        let mut errs = Vec::new();
+        check_narrative_manifest(&dir, &mut errs);
+        assert!(errs.is_empty(), "expected clean narrative, got {errs:?}");
+
+        let bad = valid
+            .replace("schema_version: 1", "schema_version: 2")
+            .replace("  prangri: \"P\"\n", "");
+        assert!(fs::write(dir.join("brand/narrative.yaml"), bad).is_ok());
+        let mut errs = Vec::new();
+        check_narrative_manifest(&dir, &mut errs);
+        assert!(errs.iter().any(|e| e.contains("schema_version")));
+        assert!(errs.iter().any(|e| e.contains("trinity.prangri")));
 
         let _ = fs::remove_dir_all(&dir);
     }

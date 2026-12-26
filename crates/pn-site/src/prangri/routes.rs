@@ -102,7 +102,7 @@ pub fn emit_site(
             &ctx,
             "/",
             "Prangri",
-            "UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.",
+            &data.narrative.meta_description,
             &render_home(data, proofs, target, island_enabled, resolver),
             ShellMeta {
                 noindex: false,
@@ -1305,7 +1305,7 @@ fn page_shell_with_meta(
     ));
 
     let page_title = if route == "/" {
-        "Prangri: Render .sn UI on desktop, web, TV, and ARM.".to_owned()
+        data.narrative.title.clone()
     } else if title == "Prangri" {
         "Overview Guide — Prangri".to_owned()
     } else {

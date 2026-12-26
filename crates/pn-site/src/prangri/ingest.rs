@@ -184,9 +184,26 @@ pub struct WallpaperEntry {
 }
 
 #[derive(Debug, Clone)]
+pub struct NarrativeConfig {
+    pub canonical_url: String,
+    pub title: String,
+    pub meta_description: String,
+    pub github_description: String,
+    pub headline: String,
+    pub tagline: String,
+    pub subhead: String,
+    pub maturity_stage: String,
+    pub maturity_label: String,
+    pub trinity_sharbh: String,
+    pub trinity_shulni: String,
+    pub trinity_prangri: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct SiteData {
     pub repo_root: PathBuf,
     pub version: String,
+    pub narrative: NarrativeConfig,
     pub changelog_md: String,
     pub crates: Vec<CrateInfo>,
     pub wave2_modules: Vec<String>,
@@ -214,6 +231,11 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
     let version = read_regular_utf8_capped(&repo_root.join("VERSION"), MAX_INGEST_FILE_BYTES)?
         .trim()
         .to_owned();
+    let narrative_raw = read_regular_utf8_capped(
+        &repo_root.join("brand/narrative.yaml"),
+        MAX_INGEST_FILE_BYTES,
+    )?;
+    let narrative = parse_narrative_yaml(&narrative_raw)?;
     let changelog_md =
         read_regular_utf8_capped(&repo_root.join("CHANGELOG.md"), MAX_INGEST_FILE_BYTES)
             .unwrap_or_default();
@@ -281,6 +303,7 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
     Ok(SiteData {
         repo_root: repo_root.to_path_buf(),
         version,
+        narrative,
         changelog_md,
         crates,
         wave2_modules,
@@ -302,6 +325,74 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
         research_docs,
         learn_docs,
         plan_nodes,
+    })
+}
+
+fn unquote_yaml_value(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
+        trimmed[1..trimmed.len() - 1]
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+    } else if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
+        trimmed[1..trimmed.len() - 1].to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn parse_narrative_yaml(text: &str) -> Result<NarrativeConfig, SiteError> {
+    let mut sections: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    let mut current_section: Option<String> = None;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if indent == 0 {
+            if let Some((k, v)) = trimmed.split_once(':') {
+                let key = k.trim();
+                if v.trim().is_empty() {
+                    current_section = Some(key.to_owned());
+                    sections.entry(key.to_owned()).or_default();
+                } else {
+                    current_section = None;
+                }
+            }
+        } else if indent == 2
+            && let Some(sec) = current_section.as_deref()
+            && let Some((k, v)) = trimmed.split_once(':')
+        {
+            sections
+                .entry(sec.to_owned())
+                .or_default()
+                .insert(k.trim().to_owned(), unquote_yaml_value(v));
+        }
+    }
+    let req = |sec: &str, key: &str| {
+        sections
+            .get(sec)
+            .and_then(|m| m.get(key))
+            .filter(|v| !v.is_empty())
+            .cloned()
+            .ok_or_else(|| {
+                SiteError::InvalidInput(format!("brand/narrative.yaml missing '{sec}.{key}'"))
+            })
+    };
+    Ok(NarrativeConfig {
+        canonical_url: req("site", "canonical_url")?,
+        title: req("site", "title")?,
+        meta_description: req("site", "meta_description")?,
+        github_description: req("site", "github_description")?,
+        headline: req("positioning", "headline")?,
+        tagline: req("positioning", "tagline")?,
+        subhead: req("positioning", "subhead")?,
+        maturity_stage: req("maturity", "stage")?,
+        maturity_label: req("maturity", "label")?,
+        trinity_sharbh: req("trinity", "sharbh")?,
+        trinity_shulni: req("trinity", "shulni")?,
+        trinity_prangri: req("trinity", "prangri")?,
     })
 }
 
@@ -779,6 +870,40 @@ mod tests {
         assert!(read_regular_utf8_capped(&doc, 64).is_ok());
         assert!(read_regular_utf8_capped(&doc, 3).is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_narrative_yaml_accepts_valid_and_rejects_missing_key() {
+        let valid = r#"schema_version: 1
+owner: "brand/narrative.yaml"
+standard: "ASD-STE100 Issue 9"
+site:
+  canonical_url: "https://prangri.dev"
+  title: "Prangri"
+  meta_description: "Meta."
+  github_description: "GH."
+positioning:
+  headline: "Render."
+  tagline: "Tag."
+  subhead: "Sub."
+maturity:
+  stage: "pre_ga"
+  label: "Pre-GA"
+trinity:
+  sharbh: "S"
+  shulni: "L"
+  prangri: "P"
+"#;
+        let parsed = parse_narrative_yaml(valid);
+        assert!(matches!(
+            parsed,
+            Ok(ref n)
+                if n.canonical_url == "https://prangri.dev"
+                    && n.maturity_label == "Pre-GA"
+                    && n.trinity_prangri == "P"
+        ));
+        let missing = valid.replace("  prangri: \"P\"\n", "");
+        assert!(parse_narrative_yaml(&missing).is_err());
     }
 
     #[cfg(unix)]

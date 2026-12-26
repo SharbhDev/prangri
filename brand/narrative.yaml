@@ -1,0 +1,23 @@
+schema_version: 1
+owner: "brand/narrative.yaml"
+standard: "ASD-STE100 Issue 9"
+
+site:
+  canonical_url: "https://prangri.dev"
+  title: "Prangri: Render .sn UI on desktop, web, TV, and ARM."
+  meta_description: "UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1."
+  github_description: "UI toolkit built for Shulni (.sn) across desktop, web, mobile, tablet, TV, and ARM behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports."
+
+positioning:
+  headline: "Render .sn UI on desktop, web, TV, and ARM."
+  tagline: "UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1."
+  subhead: "One security-hardened Apache-2.0 UI toolkit for Shulni (.sn) across desktop, web, mobile, tablet, TV, and 512 MiB ARM boards behind StranglerSeam."
+
+maturity:
+  stage: "pre_ga"
+  label: "Pre-GA"
+
+trinity:
+  sharbh: "Sharbh runs local code agents across six native surfaces with Cedar policies and OS sandboxes. Track A stays permanently in stable Rust per ADR-0009."
+  shulni: "Shulni compiles explicit effects and lexical arenas to strict ISO C11 and WASI 0.3. It powers Prangri UIs, constrained boards, MCUs, and local AI workflows."
+  prangri: "Prangri builds security-hardened Apache-2.0 UI in Shulni (.sn) for 512 MiB boards, mobile, tablet, desktop, web, and TV. It ships Safety Capsules behind StranglerSeam per ADR-0003."
