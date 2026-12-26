@@ -1,4 +1,4 @@
-//! `ADR-0010` / `specs/renderer.md` Section 21 Band 2 hit-test, scrim absorption,
+//! `ADR-0012` / `specs/renderer.md` Section 21 Band 2 hit-test, scrim absorption,
 //! occlusion ordering, and deterministic `SoftwareCompositor` + `pn-diff` contract suite.
 
 use pn_core::{OverlayEntry, OverlayLayer, Rect, SafetyDecision};

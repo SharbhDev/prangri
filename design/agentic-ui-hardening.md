@@ -371,7 +371,7 @@ All budgets below are **`Target`** until measured on named hardware (`PN-AF-010`
 ## Future Improvements
 
 * **Deferred Scoped A11y Delivery and `AgentSnapshot`:** Re-evaluate when `srx` specifies concrete agent consumer intents. Assign the next free ADR number when promoted (`ADR-0009` is now morph policy). Covers `A11yNodeSnapshot`, `SurfaceId`/`surface_epoch`, `buffer_rev` CAS, `ExportAudience` allowlist, `dispatch_a11y_action`, and `EditableA11yThrottle` consolidation.
-* **Conditional Binary TLV Card IR and `OpOrigin`:** Re-evaluate only if `srx`-side translation onto existing `pn` widgets hits a measured gap. Assign the next free ADR number when promoted (`ADR-0010` is now testing adoption).
+* **Conditional Binary TLV Card IR and `OpOrigin`:** Re-evaluate only if `srx`-side translation onto existing `pn` widgets hits a measured gap. Assign the next free ADR number when promoted (`ADR-0010` is component architecture and `ADR-0012` is testing adoption).
 * **Physical `G14b_HardwareMeasured` Runner (`PN-F-031`):** Attach timed `512 MiB` Pi Zero 2 W runs to promote `G14b` out of `roadmap_gates`.
 * **Downstream `srx-telemetry` Ring Attachment:** Attach host telemetry aggregation downstream of `RingTelemetrySink`.
 * **Upstream `.sn` `--output-json` Diagnostics:** Track compiler diagnostics and LLM first-pass compile harnesses in `SharbhDev/shulni` and `SharbhDev/sharbh`.

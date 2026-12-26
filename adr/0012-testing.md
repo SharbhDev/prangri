@@ -1,4 +1,4 @@
-# ADR-0010: Trika TDD Adoption, OverlayDispatcher Hit-Tests, and Shulni Lock
+# ADR-0012: Trika TDD Adoption, OverlayDispatcher Hit-Tests, and Shulni Lock
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
@@ -11,12 +11,12 @@
 ## Context
 
 `SharbhDev/sharbh` [ADR-0028](https://github.com/SharbhDev/sharbh/blob/main/adr/0028-testing.md) amends [ADR-0026](https://github.com/SharbhDev/sharbh/blob/main/adr/0026-tdd.md) across the Trika repositories.
-[ADR-0026](https://github.com/SharbhDev/sharbh/blob/main/adr/0026-tdd.md) referenced `prangri/adr/0008-testing.md`, but `0008` and `0009` are already accepted as [ADR-0008](./0008-abi-parity-and-snapshot-replay.md) and [ADR-0009](./0009-morph.md).
-This record adopts the Trika testing contract as `prangri/adr/0010-testing.md` without altering accepted ADRs.
+[ADR-0026](https://github.com/SharbhDev/sharbh/blob/main/adr/0026-tdd.md) referenced `prangri/adr/0008-testing.md`, but `0008` through `0011` are already accepted.
+This record adopts the Trika testing contract as `prangri/adr/0012-testing.md` without altering accepted ADRs.
 
 ## Decision
 
-1. **Adopt `sharbh/adr/0028-testing.md` under `prangri/adr/0010-testing.md`:**
+1. **Adopt `sharbh/adr/0028-testing.md` under `prangri/adr/0012-testing.md`:**
    * Preserve [ADR-0008](./0008-abi-parity-and-snapshot-replay.md) and [ADR-0009](./0009-morph.md) intact.
    * Keep `crates/pn-xtask` strictly `std`-only with zero shared cross-repository Rust dependencies and sole `Apache-2.0` licensing.
    * Do not duplicate a headless-browser CDP client inside `pn-xtask`.
