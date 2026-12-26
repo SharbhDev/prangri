@@ -13,22 +13,34 @@
 
 This plan governs post-soak deletion of duplicate Rust oracle submodules after Wave 3 Shulni (`.sn`) migration.
 
-Three prerequisite commits are merged on `main`:
+Six prerequisite commits are merged on `main`:
 
 * `ea09602`: `ADR-0008` Stage 3 guarded `wave3/pn_core` overlay ABI, migrated `GlyphSlab` byte offsets, and added offline `dump-state` and `replay` CLI commands.
 * `f7e2e37`: Aligned `wave3/pn_diff/src/pixeldiff.sn` `diff_ratio_ppm` with ceiling division to match `crates/pn-diff/src/pixeldiff.rs`.
-* `125c2b7`: Updated `pn-wave3-soak` `SafetyModal` checks for `ADR-0008` and ran the `100,000`-iteration `DualVerify` soak.
+* `125c2b7`: Updated `pn-wave3-soak` `SafetyModal` checks for `ADR-0008`.
+* `73ed628`: Added `Alt+A` (`ACT_MINIMIZE_SAFETY`) in `wave3/pn_platform` and `OverlayState::Minimized` in `wave3/pn_core` with `592u` struct layout frozen.
+* `125f561`: Added `srx-sbc` shadow host cutover (`crates/pn-ffi/examples/srx_sbc_shadow.rs`, `tests/sbc_shadow_cutover.rs`, and CI `SRX_CORE_BACKEND=dual` checks).
+* `04086aa`: Added `srx-gui` shadow host cutover (`crates/pn-ffi/examples/srx_gui_shadow.rs`, `tests/gui_shadow_cutover.rs`, and CI `SRX_CORE_BACKEND=dual` checks).
 
-Measured soak evidence (`Measured (macOS, SRX_CORE_BACKEND=dual SRX_SN_BIN=/opt/homebrew/bin/srx-sn cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 100000)`):
+Measured post-cutover soak evidence (`Measured (macOS, SRX_CORE_BACKEND=dual SRX_SN_BIN=/opt/homebrew/bin/srx-sn cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 100000)`):
 
 * Iterations: `100,000` across all `10` Wave 3 packages with `0` mismatches and `passed=true`.
-* Frame latency: `p99_us=44` against the `8,333 us` `Target` (`120 Hz`).
-* Operation counts: `1,500,000` `seam_ops`, `2,200,000` `core_ops`, `1,600,000` `layout_ops`, `3,900,000` `widget_ops`, `1,300,000` `render_ops`, `1,200,000` `platform_ops`, `3,600,000` `diff_ops`, `1,300,000` `web_ops`, `1,700,000` `sbc_ops`, and `1,400,000` `shell_ops`.
+* Frame latency: `p99_us=34` against the `8,333 us` `Target` (`120 Hz`).
+* Operation counts: `1,500,000` `seam_ops`, `2,500,000` `core_ops`, `1,600,000` `layout_ops`, `3,900,000` `widget_ops`, `1,300,000` `render_ops`, `1,200,000` `platform_ops`, `3,600,000` `diff_ops`, `1,300,000` `web_ops`, `1,700,000` `sbc_ops`, and `1,400,000` `shell_ops`.
 
-Dual-run parity suite status under `cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3`:
+Measured `SN-PREREQ-3` 20-package `wasm32` audit (`Measured (macOS, /opt/homebrew/bin/srx-sn emit-wasm + pkg-emit-wasm --locked, gzip -9)`):
+
+* Wave 2 subtotal (`10` modules): `42,467 B` raw / `20,507 B` gzip.
+* Wave 3 subtotal (`10` packages): `139,451 B` raw / `61,843 B` gzip.
+* Combined total (`20` artifacts): `181,918 B` raw / `82,350 B` gzip against the `2,097,152 B` (`2.0 MiB`) `Target` (`0` `wgpu`/`naga` strings, valid `0061736d01000000` magic).
+
+Dual-run parity and shadow cutover status under `cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3`:
 
 * Wave 2 parity tests: `10/10` passed.
-* Wave 3 parity tests: `13/13` passed.
+* Wave 3 parity tests: `14/14` passed.
+* `srx-sbc` shadow cutover tests (`sbc_shadow_cutover`): `3/3` passed.
+* `srx-gui` shadow cutover tests (`gui_shadow_cutover`): `3/3` passed.
+* Shadow CLIs (`SRX_CORE_BACKEND=dual`): `srx-sbc-shadow` (`workloads`, `audit-themes` `44` states, `g14-check`) and `srx-gui-shadow` (`gates` `22/22`, `workbench-probe`, `dump-state --safety-modal`) passed with `0` mismatches.
 
 ---
 

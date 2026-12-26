@@ -247,36 +247,9 @@ pub fn core_fidelity_verify() -> U32 ! {} {
     if fidelity_clamp_refresh_mhz(0) != 60000 || fidelity_clamp_refresh_mhz(500) != 1000 || fidelity_clamp_refresh_mhz(2000000) != 1000000 {
         return 0
     }
-    let snap = FidelitySnapshotPod {
-        min_tier: 2,
-        max_tier: 4,
-        refresh_mhz: 60000,
-        adapter_kind: 0,
-        power_source: 0,
-        thermal_level: 0,
-        remote_kind: 0,
-        probe_ok: 1,
-        backdrop_mode: 0,
-        theme_index: 0,
-        reduced_motion: 0,
-        reduced_transparency: 0,
-        high_contrast: 0,
-        true_black_oled: 0,
-        memory_pressure: 0,
-        software_fallback: 0,
-    }
+    let snap = FidelitySnapshotPod { min_tier: 2, max_tier: 4, refresh_mhz: 60000, adapter_kind: 0, power_source: 0, thermal_level: 0, remote_kind: 0, probe_ok: 1, backdrop_mode: 0, theme_index: 0, reduced_motion: 0, reduced_transparency: 0, high_contrast: 0, true_black_oled: 0, memory_pressure: 0, software_fallback: 0 }
     let eng = fidelity_engine_new(snap, 0)
-    let ev = FidelityPressurePod {
-        has_host_ceiling: 1,
-        host_max_tier: 3,
-        software_fallback: 0,
-        memory_pressure: 0,
-        has_thermal: 0,
-        thermal_level: 0,
-        has_power: 0,
-        power_source: 0,
-        pressure_active: 1,
-    }
+    let ev = FidelityPressurePod { has_host_ceiling: 1, host_max_tier: 3, software_fallback: 0, memory_pressure: 0, has_thermal: 0, thermal_level: 0, has_power: 0, power_source: 0, pressure_active: 1 }
     let st_pol = fidelity_apply_pressure(&mut eng, ev, 50)
     if st_pol.effective != 3 || st_pol.oscillation_level != 0 || st_pol.session_latched != 0 {
         return 0

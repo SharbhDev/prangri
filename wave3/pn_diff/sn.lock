@@ -6,7 +6,7 @@ manifest_sha256 = "5195132991422b4263109434960c9a0aaaca123e0804ae2c65560a4a21ba6
 [[module]]
 name = "pixeldiff"
 path = "src/pixeldiff.sn"
-sha256 = "5de588525939f89728e2d43891c6ccaa2e0d1170e938d0968b583f9e5a34285b"
+sha256 = "5454af5d3f550abd66764fe3fea2402725094ca65f07e27a3f4baee7aec21810"
 imports = []
 
 [[module]]

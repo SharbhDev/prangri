@@ -6,19 +6,19 @@ manifest_sha256 = "9c10a1b3ca6dd2b29c6b622b16fb1fb47378da5328398e9530cab227253cb
 [[module]]
 name = "fidelity"
 path = "src/fidelity.sn"
-sha256 = "78dc6f4db34b48dba238ee8a8e05765e6dcb5bfe9f0c32d593e756ca2cba1b4c"
+sha256 = "d28225bcbfc3fd376df38e2acf87e4802ee480cd56a90b7b73f127d7b1804f70"
 imports = []
 
 [[module]]
 name = "overlay"
 path = "src/overlay.sn"
-sha256 = "7897163017bc31b67595c7e46f7940e33fa200a2f242cd5797739e74b30d1597"
+sha256 = "22c9db3c5958601a5d9220326194e0158acfa060bd6216e27486688242c7adea"
 imports = []
 
 [[module]]
 name = "pn_core"
 path = "src/lib.sn"
-sha256 = "dff8880edf501ba08ed635cb84d41c730787eb0318f41c6a4d815b17d6fc2270"
+sha256 = "bedc4977f934649f09983bdd6a144ea62c1c0efc3c2aa337e5678ec80b8677da"
 imports = ["fidelity", "overlay", "signals", "tv"]
 
 [[module]]
