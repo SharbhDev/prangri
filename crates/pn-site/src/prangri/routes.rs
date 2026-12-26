@@ -1942,6 +1942,13 @@ fn render_home(
     let active_docs = data.design_docs.iter().filter(|d| !d.is_superseded).count()
         + data.spec_docs.len()
         + data.adr_docs.len()
+        + data.principle_docs.len()
+        + data.feature_docs.len()
+        + data.brand_docs.len()
+        + data.dossier_docs.len()
+        + data.research_docs.len()
+        + data.learn_docs.len()
+        + data.plan_docs.len()
         + data.guide_docs.len();
 
     let c8_dark = find_proof(proofs, "c8-dark");

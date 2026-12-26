@@ -215,6 +215,14 @@ pub fn compile_mermaid_layout(src: &str) -> Option<(Vec<LayoutRect>, String)> {
     for (idx, &l) in layer.iter().enumerate() {
         layers[l].push(idx);
     }
+    layers.retain(|g| !g.is_empty());
+    let num_layers = layers.len();
+    let max_layer = num_layers.saturating_sub(1);
+    for (l_idx, group) in layers.iter().enumerate() {
+        for &nid in group {
+            layer[nid] = l_idx;
+        }
+    }
     let mut pos_in_layer = vec![0usize; n];
     refresh_pos(&layers, &mut pos_in_layer);
 
@@ -237,16 +245,16 @@ pub fn compile_mermaid_layout(src: &str) -> Option<(Vec<LayoutRect>, String)> {
         }
     }
 
-    let max_line_chars = if is_lr { 24 } else { 32 };
+    let max_line_chars = if is_lr { 26 } else { 32 };
     let wrapped_labels: Vec<Vec<String>> = nodes
         .iter()
-        .map(|(_, l)| wrap_node_label(l, max_line_chars, 3))
+        .map(|(_, l)| wrap_node_label(l, max_line_chars, 4))
         .collect();
     let heights: Vec<usize> = wrapped_labels
         .iter()
         .map(|lines| (24 + lines.len() * 16).max(44))
         .collect();
-    let max_w = if is_lr { 280 } else { 340 };
+    let max_w = if is_lr { 300 } else { 340 };
     let widths: Vec<usize> = wrapped_labels
         .iter()
         .map(|lines| {
@@ -757,7 +765,40 @@ fn truncate_label(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod bidi_control_tests {
-    use super::sanitize_mermaid_block;
+    use super::{compile_mermaid_layout, rects_overlap, sanitize_mermaid_block};
+
+    #[test]
+    fn cyclic_lr_compacts_empty_layers_and_wraps_long_label_without_ellipsis() {
+        let src = r#"flowchart LR
+            A["srx-gui-render (3-band wgpu, GlyphGrid, vello_hybrid or vello_cpu)"] --> B["Frame Present"]
+            B --> C["Dirty Damage"]
+            C --> A
+        "#;
+        let Some((rects, svg)) = compile_mermaid_layout(src) else {
+            panic!("should compile cyclic LR flowchart");
+        };
+        let min_x = rects.iter().map(|r| r.x).min().unwrap_or(usize::MAX);
+        assert_eq!(
+            min_x, 24,
+            "leftmost node must sit at pad=24 with no empty columns"
+        );
+        assert!(
+            !svg.contains('…'),
+            "expected zero ellipsis truncation: {svg}"
+        );
+        assert!(
+            svg.contains("vello_cpu"),
+            "expected full vello_cpu token: {svg}"
+        );
+        for i in 0..rects.len() {
+            for j in (i + 1)..rects.len() {
+                assert!(
+                    !rects_overlap(rects[i], rects[j]),
+                    "rects {i} and {j} overlap"
+                );
+            }
+        }
+    }
 
     #[test]
     fn sanitize_mermaid_block_strips_bidi_bom_and_c1_control_lines() {
