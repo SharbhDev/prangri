@@ -140,7 +140,7 @@ flowchart TD
     Daemon["srxd Daemon (srx-proto RPC, loro CRDT, Cedar)"]
     Kit["srx-kit (forbid unsafe, wasm32-clean, ViewModels, UiIntent, tv)"]
     Editor["srx-editor (ropey, HeightIndex, TokenStore, diff)"]
-    Icons["srx-icons (Lucide ISC SVGs, tokens, a11y names)"]
+    Icons["srx-icons (Apache-2.0 packed vector IR, tokens, a11y names)"]
     Sink["UiTelemetrySink Trait (v0.1.0 srxcap ring, v0.4.0 srx-telemetry)"]
 
     Daemon -->|"UDS or Named Pipe + SHM"| Kit

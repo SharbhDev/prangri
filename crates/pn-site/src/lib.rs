@@ -1,7 +1,19 @@
 #![forbid(unsafe_code)]
 
 pub mod core;
+#[allow(dead_code)]
+#[path = "icons/file_icons.rs"]
+pub(crate) mod file_icons;
+#[allow(dead_code)]
+#[path = "icons/ir.rs"]
+pub(crate) mod ir;
 pub mod prangri;
+#[allow(dead_code)]
+#[path = "icons/trinity_vectors.rs"]
+pub(crate) mod trinity_vectors;
+#[allow(dead_code)]
+#[path = "icons/ui_icons.rs"]
+pub(crate) mod ui_icons;
 
 use crate::core::edge::{
     BuildManifest, ManifestVal, SiteTarget, resolve_git_sha, sha256_hex12, sha256_sri,

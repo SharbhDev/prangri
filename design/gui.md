@@ -248,7 +248,7 @@ flowchart TD
     Daemon["srxd Daemon (srx-proto RPC, loro CRDT, Cedar)"]
     Kit["srx-kit (forbid unsafe, wasm32-clean, models, RenderGuard, tv)"]
     Editor["srx-editor (ropey, HeightIndex, TokenStore, diff)"]
-    Icons["srx-icons (Lucide ISC SVGs, tokens, a11y names)"]
+    Icons["srx-icons (Apache-2.0 packed vector IR, tokens, a11y names)"]
     IR["srx-gui-ir (SrxDisplayList, closed primitives, logical rects)"]
     Host["SrxHostBackend Trait (Strangler Seam)"]
 
