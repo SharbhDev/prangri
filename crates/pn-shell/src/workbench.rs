@@ -1261,6 +1261,9 @@ impl PrangriWorkbench {
                 }
                 KeyAction::ToggleRail => {
                     self.left_rail_open = !self.left_rail_open;
+                    if self.pane_rect(self.focused).is_none() {
+                        self.focused = PaneId::Editor;
+                    }
                     self.chrome_dirty = true;
                     self.dirty_panes = [true, true, true, true];
                 }
@@ -1306,7 +1309,9 @@ impl PrangriWorkbench {
         payload: ClipboardPayload,
         now_ms: u64,
     ) -> Result<bool, WorkbenchError> {
-        if self.lane_b_quarantine.as_ref().is_some_and(|q| q.active) {
+        if self.lane_b_quarantine.as_ref().is_some_and(|q| q.active)
+            || self.overlays.contains_layer(OverlayLayer::SafetyModal)
+        {
             return Ok(false);
         }
         let sanitized = quarantine_clipboard(payload)?;
@@ -1359,6 +1364,9 @@ impl PrangriWorkbench {
             if self.pane_rect(pane).is_some() {
                 let _ = self.pane_epochs.register_observer(pane);
             }
+        }
+        if self.pane_rect(self.focused).is_none() {
+            self.focused = PaneId::Editor;
         }
         self.chrome_dirty = true;
         self.overlay_dirty = true;
@@ -2580,5 +2588,60 @@ mod tests {
         assert_eq!(wb.pacer().mode(), PacingMode::Dormant0Hz);
         assert_eq!(wb.compositor().optical().budget().allocated_bytes(), 0);
         assert_eq!(wb.compositor().optical().scratch_capacity_bytes(), 0);
+    }
+
+    #[test]
+    fn safety_modal_blocks_clipboard_and_hiding_focused_pane_realigns_focus() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::High,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        // Focus left rail, then toggle rail closed: focus must realign to visible Editor.
+        let rail_rect = wb
+            .pane_rect(PaneId::Rail)
+            .unwrap_or_else(|| panic!("rail rect expected"));
+        assert_eq!(
+            wb.handle_pointer_click(rail_rect.x + 2, rail_rect.y + 2),
+            WorkbenchClickResult::PaneFocused(PaneId::Rail)
+        );
+        assert_eq!(wb.focused(), PaneId::Rail);
+        assert_eq!(
+            wb.handle_key_chord(KeyChord::ctrl(KeyEvent::Char('b')), 1),
+            Some(KeyAction::ToggleRail)
+        );
+        assert_eq!(wb.focused(), PaneId::Editor);
+
+        // Focus Diff, then morph to ThreadFirst: focus must realign to Editor.
+        let diff_rect = wb
+            .pane_rect(PaneId::Diff)
+            .unwrap_or_else(|| panic!("diff rect expected"));
+        assert_eq!(
+            wb.handle_pointer_click(diff_rect.x + 2, diff_rect.y + 2),
+            WorkbenchClickResult::PaneFocused(PaneId::Diff)
+        );
+        wb.morph_workspace(WorkspaceKind::ThreadFirst);
+        assert_eq!(wb.focused(), PaneId::Editor);
+
+        // Any active SafetyModal (not just Lane B quarantine) must block clipboard paste.
+        assert!(
+            wb.open_overlay(OverlayEntry {
+                id: 888,
+                layer: OverlayLayer::SafetyModal,
+                title: "Export Approval".to_owned(),
+                bounds: Rect::new(40, 40, 320, 120),
+                traps_focus: true,
+            })
+            .is_ok()
+        );
+        assert_eq!(
+            wb.handle_clipboard(ClipboardPayload::PlainText(b"blocked".to_vec()), 10),
+            Ok(false)
+        );
     }
 }
