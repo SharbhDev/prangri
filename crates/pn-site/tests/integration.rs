@@ -751,7 +751,17 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     ] {
         assert!(index.contains(radio), "missing morph radio {radio}");
     }
-    assert!(!index.to_ascii_lowercase().contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("index.html"),
+            &index
+        )
+        .is_ok()
+    );
+    assert!(index.contains("type=\"application/ld+json\""));
+    let manifest_json = fs::read_to_string(out.join("build-manifest.json"))?;
+    assert!(manifest_json.contains("\"pillar\": \"prangri\""));
+    assert!(manifest_json.contains("\"json_ld_enabled\": true"));
     let css = fs::read_to_string(out.join("assets/site.css"))?;
     assert!(css.contains("border: 1px dashed var(--pn-border-strong)"));
     assert!(css.contains("--pn-r-sm: 2px"));
@@ -803,7 +813,13 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
     }
     assert!(css.contains("--nx-accent"));
     assert!(css.contains("nx-step-enter"));
-    assert!(!index.to_ascii_lowercase().contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("index.html"),
+            &index
+        )
+        .is_ok()
+    );
     assert!(!index.contains("style=\""));
     let _ = fs::remove_dir_all(&out);
     Ok(())
@@ -868,7 +884,13 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
     assert!(out.join("assets/islands").join(&wasm_name).is_file());
     assert!(out.join("assets/islands").join(&boot_name).is_file());
     let home = fs::read_to_string(out.join("index.html"))?;
-    assert!(!home.to_ascii_lowercase().contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("index.html"),
+            &home
+        )
+        .is_ok()
+    );
     let hub = fs::read_to_string(out.join("play/index.html"))?;
     assert!(!hub.to_ascii_lowercase().contains("<script"));
     let studio = fs::read_to_string(out.join("play/studio/index.html"))?;
@@ -981,7 +1003,6 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
         "3 Wave 3",
         "next-gen",
         "Launch Live WASM Studio",
-        "<script",
         "style=\"",
     ] {
         assert!(
@@ -991,6 +1012,14 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
             "gh-pages home contains banned token '{banned}'"
         );
     }
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("index.html"),
+            &gh_home
+        )
+        .is_ok()
+    );
+    assert!(gh_home.contains("type=\"application/ld+json\""));
     assert!(gh_crates.contains(&wave3_label));
     assert!(!gh_crates.contains("3 Wave 3"));
     assert!(gh_llms.contains(&wave3_label));
@@ -1017,7 +1046,13 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
     let web_home = fs::read_to_string(web_out.join("index.html"))?;
     assert!(web_home.contains("Launch Live WASM Studio"));
     assert!(web_home.contains("href=\"/play/studio/\""));
-    assert!(!web_home.to_ascii_lowercase().contains("<script"));
+    assert!(
+        pn_site::core::verify::verify_tier1_no_executable_scripts(
+            std::path::Path::new("index.html"),
+            &web_home
+        )
+        .is_ok()
+    );
     let _ = fs::remove_dir_all(&stage);
     let _ = fs::remove_dir_all(&web_out);
 
@@ -1253,7 +1288,14 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         assert!(index.contains("id=\"density-compact\""));
         assert!(index.contains("id=\"density-normal\" checked"));
         assert!(index.contains("id=\"density-comfortable\""));
-        assert!(!index.to_ascii_lowercase().contains("<script"));
+        assert!(
+            pn_site::core::verify::verify_tier1_no_executable_scripts(
+                std::path::Path::new("index.html"),
+                &index
+            )
+            .is_ok()
+        );
+        assert!(index.contains("type=\"application/ld+json\""));
         let css = fs::read_to_string(out.join("assets/site.css"))?;
         assert!(css.contains(":root:has(#density-compact:checked)"));
         assert!(css.contains(":root:has(#density-comfortable:checked)"));

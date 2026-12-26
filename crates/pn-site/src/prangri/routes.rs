@@ -95,15 +95,20 @@ pub fn emit_site(
     let island_enabled = island.is_some() && target == SiteTarget::Website;
 
     // Flagship Home
+    let home_json_ld = render_home_json_ld(&data.version, &resolver.canonical("/"));
     pages.insert(
         "/".to_owned(),
-        page_shell(
+        page_shell_with_meta(
             &ctx,
             "/",
             "Prangri",
             "UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.",
-            false,
             &render_home(data, proofs, target, island_enabled, resolver),
+            ShellMeta {
+                noindex: false,
+                extra_head: &home_json_ld,
+                ..ShellMeta::default()
+            },
         ),
     );
 
@@ -1564,6 +1569,32 @@ fn page_shell_with_meta(
         icon("eye"),
         icon("github"),
         html_escape(&resolver.href("/showcase/")),
+    )
+}
+
+fn json_ld_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '<' => out.push_str("\\u003c"),
+            '>' => out.push_str("\\u003e"),
+            '&' => out.push_str("\\u0026"),
+            c if (c as u32) < 0x20 => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn render_home_json_ld(version: &str, canonical_home: &str) -> String {
+    let description = "Prangri builds security-hardened Apache-2.0 UI in Shulni (.sn) for 512 MiB ARM boards, mobile, tablet, desktop, web, and TV.";
+    format!(
+        "<script type=\"application/ld+json\">{{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareApplication\",\"name\":\"Prangri\",\"applicationCategory\":\"DeveloperApplication\",\"softwareVersion\":\"{}\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"url\":\"{}\",\"codeRepository\":\"https://github.com/SharbhDev/prangri\",\"author\":{{\"@type\":\"Person\",\"name\":\"Sarvex Jatasra\"}},\"description\":\"{}\"}}</script>\n",
+        json_ld_escape(version),
+        json_ld_escape(canonical_home),
+        json_ld_escape(description),
     )
 }
 

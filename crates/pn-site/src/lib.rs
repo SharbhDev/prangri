@@ -445,6 +445,21 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     proof_digests.push('}');
 
     let mut extras = BTreeMap::new();
+    extras.insert("pillar".to_owned(), ManifestVal::Str("prangri".to_owned()));
+    extras.insert(
+        "license".to_owned(),
+        ManifestVal::Str("Apache-2.0".to_owned()),
+    );
+    extras.insert("maturity".to_owned(), ManifestVal::Str("pre_ga".to_owned()));
+    extras.insert(
+        "rss_path".to_owned(),
+        ManifestVal::Str("/rss.xml".to_owned()),
+    );
+    extras.insert(
+        "llms_path".to_owned(),
+        ManifestVal::Str("/llms.txt".to_owned()),
+    );
+    extras.insert("json_ld_enabled".to_owned(), ManifestVal::Bool(true));
     extras.insert(
         "target".to_owned(),
         ManifestVal::Str(opts.target.as_str().to_owned()),
