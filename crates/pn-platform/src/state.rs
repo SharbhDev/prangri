@@ -1,6 +1,7 @@
 //! Logical `ui-state.v1.json` store with schema validation and `.bak` rotation (`VER-SURF-29`).
 
 use core::fmt;
+use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -244,6 +245,9 @@ pub fn encode_ui_state_json(state: &UiStateRecord) -> String {
 
 /// Decodes and validates [`UiStateRecord`] from strict JSON without third-party crates.
 pub fn decode_ui_state_json(raw: &str) -> Result<UiStateRecord, StateDecodeError> {
+    if raw.len() > MAX_UI_STATE_BYTES as usize {
+        return Err(StateDecodeError::InvalidJson);
+    }
     let mut p = JsonParser::new(raw);
     p.skip_ws();
     p.expect_byte(b'{')?;
@@ -254,6 +258,7 @@ pub fn decode_ui_state_json(raw: &str) -> Result<UiStateRecord, StateDecodeError
     let mut mode: Option<WorkspaceKind> = None;
     let mut left_rail_open: Option<bool> = None;
     let mut split_ratios: Option<Vec<f32>> = None;
+    let mut seen_keys = BTreeSet::new();
 
     if p.peek_byte() == Some(b'}') {
         return Err(StateDecodeError::MissingField("schema_ver"));
@@ -262,6 +267,9 @@ pub fn decode_ui_state_json(raw: &str) -> Result<UiStateRecord, StateDecodeError
     loop {
         p.skip_ws();
         let key = p.parse_string()?;
+        if !seen_keys.insert(key.clone()) {
+            return Err(StateDecodeError::InvalidJson);
+        }
         p.skip_ws();
         p.expect_byte(b':')?;
         p.skip_ws();
@@ -384,28 +392,49 @@ impl UiStateStore {
             .and_then(|n| n.to_str())
             .unwrap_or("ui-state");
         let pid = std::process::id();
-        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
-
         let encoded = encode_ui_state_json(state);
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600)
-                .custom_flags(unix_o_nofollow() | unix_o_nonblock());
+        let mut opened = None;
+        for _ in 0..64u32 {
+            let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600)
+                    .custom_flags(unix_o_nofollow() | unix_o_nonblock());
+            }
+            match opts.open(&tmp) {
+                Ok(file) => {
+                    opened = Some((tmp, file));
+                    break;
+                }
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(err),
+            }
         }
-        let mut file = opts.open(&tmp)?;
-        if let Err(err) = file
-            .write_all(encoded.as_bytes())
-            .and_then(|()| file.sync_all())
-        {
-            drop(file);
+        let Some((tmp, mut file)) = opened else {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "failed allocating unique ui-state temp file",
+            ));
+        };
+        let write_res = (|| -> io::Result<()> {
+            if !file.metadata()?.file_type().is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "ui-state temp file is not regular",
+                ));
+            }
+            file.write_all(encoded.as_bytes())?;
+            file.sync_all()
+        })();
+        drop(file);
+        if let Err(err) = write_res {
             let _ = fs::remove_file(&tmp);
             return Err(err);
         }
-        drop(file);
 
         if let Err(err) = reject_symlink_or_nonfile(path) {
             let _ = fs::remove_file(&tmp);
@@ -699,9 +728,13 @@ impl<'a> JsonParser<'a> {
                     let _ = self.next_byte();
                     return Ok(());
                 }
+                let mut seen = BTreeSet::new();
                 loop {
                     self.skip_ws();
-                    let _ = self.parse_string()?;
+                    let key = self.parse_string()?;
+                    if !seen.insert(key) {
+                        return Err(StateDecodeError::InvalidJson);
+                    }
                     self.skip_ws();
                     self.expect_byte(b':')?;
                     self.skip_value(depth + 1)?;
@@ -894,5 +927,51 @@ mod hardening_tests {
             decode_ui_state_json(&huge_hash),
             Err(StateDecodeError::InvalidValue("repo_root_hash"))
         );
+
+        let dup_unknown = r#"{"schema_ver":1,"repo_root_hash":"a","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5],"extra":1,"extra":2}"#;
+        assert_eq!(
+            decode_ui_state_json(dup_unknown),
+            Err(StateDecodeError::InvalidJson)
+        );
+
+        let dup_nested = r#"{"schema_ver":1,"repo_root_hash":"a","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5],"extra":{"a":1,"a":2}}"#;
+        assert_eq!(
+            decode_ui_state_json(dup_nested),
+            Err(StateDecodeError::InvalidJson)
+        );
+
+        let huge_raw = " ".repeat((MAX_UI_STATE_BYTES as usize) + 1);
+        assert_eq!(
+            decode_ui_state_json(&huge_raw),
+            Err(StateDecodeError::InvalidJson)
+        );
+    }
+
+    #[test]
+    fn save_atomic_retries_past_preexisting_temp_file() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("pn-state-retry-{}-{nanos}", std::process::id()));
+        assert!(fs::create_dir_all(&dir).is_ok());
+        let target = dir.join("ui-state.v1.json");
+        let pid = std::process::id();
+        // Pre-seed several candidate sequence numbers so save_atomic exercises retry.
+        for seq in 0..8u64 {
+            let stale = dir.join(format!(".ui-state.v1.json.tmp.{pid}.{seq}"));
+            assert!(fs::write(&stale, "stale").is_ok());
+        }
+        let rec = UiStateRecord {
+            repo_root_hash: "retry-ok".to_owned(),
+            ..UiStateRecord::default()
+        };
+        assert!(UiStateStore::save_atomic(&target, &rec).is_ok());
+        assert_eq!(
+            UiStateStore::load_or_rotate(&target).ok(),
+            Some((rec, false))
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

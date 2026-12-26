@@ -29,11 +29,11 @@ use pn_platform::{
 };
 use pn_render::compositor::MAX_DAMAGE_RECTS as RENDER_MAX_DAMAGE_RECTS;
 use pn_render::{CachedTile, RgbaAtlas, SoftwareCompositor};
-use pn_sbc::{decode_ansi_keys, sanitize_paste_bytes};
+use pn_sbc::{RiskTier, SbcThemeId, WorkspaceKind, decode_ansi_keys, sanitize_paste_bytes};
 use pn_seam::{AirgapReceiptPrompt, DtnSpoolHudView, ProximityPairingSheet, sanitize_lane_b_text};
 use pn_shell::{
-    DEFAULT_MAX_REPLAY_FILE_BYTES, ReplayError, SnapshotCaps, parse_replay_fixture,
-    run_replay_json, write_json_escaped,
+    DEFAULT_MAX_REPLAY_FILE_BYTES, PrangriWorkbench, ReplayError, SnapshotCaps,
+    dump_workbench_state_json, parse_replay_fixture, run_replay_json, write_json_escaped,
 };
 use pn_web::canvas2d::MAX_DAMAGE_RECTS as WEB_MAX_DAMAGE_RECTS;
 use pn_web::{
@@ -434,6 +434,21 @@ fn fuzz_smoke_ppm_decode() {
 
 #[test]
 fn fuzz_smoke_ui_state_json() {
+    let oversized = " ".repeat((256 * 1024) + 1);
+    assert!(decode_ui_state_json(&oversized).is_err());
+    assert!(
+        decode_ui_state_json(
+            r#"{"schema_ver":1,"repo_root_hash":"a","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5],"extra":1,"extra":2}"#
+        )
+        .is_err()
+    );
+    assert!(
+        decode_ui_state_json(
+            r#"{"schema_ver":1,"repo_root_hash":"a","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5],"extra":{"k":1,"k":2}}"#
+        )
+        .is_err()
+    );
+
     let mut rng = SplitMix64(0x51A0_0007_0000_0007);
     for i in 0..ITERS_PER_BOUNDARY {
         let text = if i % 3 == 0 {
@@ -480,6 +495,24 @@ fn fuzz_smoke_replay_and_snapshot_json() {
         parse_replay_fixture(&oversized),
         Err(ref err) if matches!(err, ReplayError::Schema(_)) && err.exit_code() == 2
     ));
+
+    if let Ok(wb) = PrangriWorkbench::new(
+        320,
+        180,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    ) {
+        let tiny_caps = SnapshotCaps {
+            max_bytes: 256,
+            max_ops: 0,
+        };
+        let s1 = dump_workbench_state_json(&wb, tiny_caps);
+        let s2 = dump_workbench_state_json(&wb, tiny_caps);
+        assert_eq!(s1, s2);
+        assert!(!s1.chars().any(|c| (c as u32) < 0x20));
+    }
 
     let mut rng = SplitMix64(0x51A0_0009_0000_0009);
     for i in 0..ITERS_PER_BOUNDARY {
