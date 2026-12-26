@@ -590,6 +590,8 @@ pub fn verify_site_all(
         )));
     }
 
+    verify_corpus_propagation(repo_root, out_dir)?;
+
     Ok(VerifyStats {
         js_file_count: repo_js + js_count,
         wasm_file_count: wasm_count,
@@ -597,6 +599,100 @@ pub fn verify_site_all(
         total_bytes,
         broken_link_count: broken,
     })
+}
+
+fn verify_corpus_propagation(repo_root: &Path, out_dir: &Path) -> Result<(), SiteError> {
+    if !repo_root.join("design").is_dir() {
+        return Ok(());
+    }
+    for subdir in [
+        "design",
+        "specs",
+        "adr",
+        "principles",
+        "features",
+        "research",
+        "learn",
+    ] {
+        let dir = repo_root.join(subdir);
+        if !dir.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(&dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(".md") || name.eq_ignore_ascii_case("README.md") {
+                continue;
+            }
+            let stem = name.trim_end_matches(".md");
+            let emitted = out_dir
+                .join("docs")
+                .join(subdir)
+                .join(stem)
+                .join("index.html");
+            if !emitted.is_file() {
+                return Err(SiteError::InvalidInput(format!(
+                    "Missing propagated doc route for '{subdir}/{name}' ({}).",
+                    emitted.display()
+                )));
+            }
+        }
+    }
+    let dossiers_dir = repo_root.join("dossiers");
+    if dossiers_dir.is_dir() {
+        for entry in fs::read_dir(&dossiers_dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let slug = if path.is_dir() && path.join("README.md").is_file() {
+                name
+            } else if path.is_file() && name == "sources.md" {
+                "sources".to_owned()
+            } else {
+                continue;
+            };
+            let emitted = out_dir.join("docs/dossiers").join(&slug).join("index.html");
+            if !emitted.is_file() {
+                return Err(SiteError::InvalidInput(format!(
+                    "Missing propagated dossier route for 'dossiers/{slug}' ({}).",
+                    emitted.display()
+                )));
+            }
+        }
+    }
+    for (subdir, prefix) in [("plan/epics", "epic"), ("plan/tasks", "task")] {
+        let dir = repo_root.join(subdir);
+        if !dir.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(&dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(".md") {
+                continue;
+            }
+            let stem = name.trim_end_matches(".md");
+            let emitted = out_dir
+                .join("docs/plan")
+                .join(format!("{prefix}-{stem}"))
+                .join("index.html");
+            if !emitted.is_file() {
+                return Err(SiteError::InvalidInput(format!(
+                    "Missing propagated plan route for '{subdir}/{name}' ({}).",
+                    emitted.display()
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn verify_cloudflare_headers_all(

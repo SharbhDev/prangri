@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - "README.md"
+      - "AGENTS.md"
+      - "CONTRIBUTING.md"
+      - "DEFERRED.md"
+      - "SECURITY.md"
+      - "GOVERNANCE.md"
       - "VERSION"
       - "CHANGELOG.md"
       - "Cargo.toml"
@@ -12,6 +17,7 @@ on:
       - "specs/**"
       - "adr/**"
       - "principles/**"
+      - "features/**"
       - "dossiers/**"
       - "research/**"
       - "plan/**"
@@ -21,6 +27,7 @@ on:
       - "wave2/**"
       - "wave3/**"
       - "crates/pn-site/**"
+      - "crates/pn-xtask/**"
       - "crates/pn-arcade/**"
       - "crates/pn-arcade-sys/**"
       - "crates/pn-island/**"
