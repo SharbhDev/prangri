@@ -6,7 +6,7 @@ pub mod boot;
 use pn_sbc::{
     ALL_THEMES, DisplaySurface, PlaneCaps, RiskTier, SbcHost, SbcHostError, SbcThemeId,
     SbcViewModel, THEME_COUNT, WorkspaceKind, argb_to_rgb, contrast_ratio,
-    quantized_contrast_ratio, theme_swatches, unpack_rgb565,
+    quantized_contrast_ratio, sanitize_paste_bytes, theme_swatches, unpack_rgb565,
 };
 
 pub const DEFAULT_WIDTH: u32 = 640;
@@ -53,7 +53,7 @@ impl StudioEngine {
             return 0;
         }
         let theme = ALL_THEMES[theme_idx as usize];
-        if cvd_safe > 1 || format_mode > 1 || view_mode > 1 {
+        if cvd_safe > 1 || format_mode > 1 || view_mode > 2 {
             self.status = "ERROR (unsupported render flag) · 0 Hz idle"
                 .as_bytes()
                 .to_vec();
@@ -75,21 +75,29 @@ impl StudioEngine {
         };
         let fmt_label = if rgb565 { "RGB565" } else { "C8-PLTE" };
 
-        let (pixels, diff_count) = if view_mode == 0 {
-            match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk) {
-                Ok(buf) => (buf, None),
+        let (pixels, diff_count, bidi_blocked) = if view_mode == 0 {
+            match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk, false) {
+                Ok(buf) => (buf, None, false),
+                Err(_) => return 0,
+            }
+        } else if view_mode == 2 {
+            let hostile = "/* \u{202E}ok\u{2066} */\u{001B}[31m\u{200B}allow()";
+            let blocked = sanitize_paste_bytes(hostile.as_bytes()).is_err();
+            match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk, true) {
+                Ok(buf) => (buf, None, blocked),
                 Err(_) => return 0,
             }
         } else {
-            let normal = match render_sbc_rgba(self.width, self.height, theme, false, rgb565, risk)
-            {
-                Ok(buf) => buf,
-                Err(_) => return 0,
-            };
-            let safe = match render_sbc_rgba(self.width, self.height, theme, true, rgb565, risk) {
-                Ok(buf) => buf,
-                Err(_) => return 0,
-            };
+            let normal =
+                match render_sbc_rgba(self.width, self.height, theme, false, rgb565, risk, false) {
+                    Ok(buf) => buf,
+                    Err(_) => return 0,
+                };
+            let safe =
+                match render_sbc_rgba(self.width, self.height, theme, true, rgb565, risk, false) {
+                    Ok(buf) => buf,
+                    Err(_) => return 0,
+                };
             let mut out = vec![0u8; normal.len()];
             let mut changed = 0usize;
             for ((dst, a), b) in out
@@ -106,7 +114,7 @@ impl StudioEngine {
                     *dst = [a[0] / 4, a[1] / 4, a[2] / 4, 255];
                 }
             }
-            (out, Some(changed))
+            (out, Some(changed), false)
         };
 
         self.rgba = pixels;
@@ -117,9 +125,17 @@ impl StudioEngine {
             contrast_ratio(argb_to_rgb(sw.fg_primary), argb_to_rgb(sw.bg_canvas))
         };
         let cvd_label = if cvd { "ON" } else { "OFF" };
-        let mode_str = match diff_count {
-            Some(px) => format!("Heatmap diff:{px}px"),
-            None => "Live".to_owned(),
+        let mode_str = if view_mode == 2 {
+            if bidi_blocked {
+                "BiDi/C0 Quarantined".to_owned()
+            } else {
+                "BiDi/C0 Check".to_owned()
+            }
+        } else {
+            match diff_count {
+                Some(px) => format!("Heatmap diff:{px}px"),
+                None => "Live".to_owned(),
+            }
         };
         let msg = format!(
             "{} · {fmt_label} · CVD:{cvd_label} · Risk:{risk_label} · {mode_str} · fg:{fg_ratio:.1}:1 · {}x{} · 0 Hz idle",
@@ -169,6 +185,7 @@ fn render_sbc_rgba(
     cvd_safe: bool,
     rgb565: bool,
     risk_tier: RiskTier,
+    hostile_bidi: bool,
 ) -> Result<Vec<u8>, SbcHostError> {
     let caps = if rgb565 {
         PlaneCaps {
@@ -194,6 +211,13 @@ fn render_sbc_rgba(
     )?;
     let mut vm = SbcViewModel::sample_ide(theme, cvd_safe);
     vm.risk_tier = risk_tier;
+    if hostile_bidi {
+        vm.editor.push("//! Hostile paste probe:".to_owned());
+        vm.editor
+            .push("/* \u{202E}ok\u{2066} */\u{001B}[31m\u{200B}allow()".to_owned());
+        vm.terminal
+            .push("BLOCKED: U+202E RLO + U+200B ZWSP + ESC[31m".to_owned());
+    }
     host.apply_view_model(&vm)?;
     host.flush_to_idle()?;
 
@@ -292,13 +316,34 @@ mod tests {
     }
 
     #[test]
+    fn bidi_control_sanitization_mode_quarantines_hostile_input() {
+        let mut engine = StudioEngine::new(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        assert_eq!(engine.render_frame(18, 0, 0, 3, 2), 1);
+        let status = std::str::from_utf8(&engine.status).unwrap_or("");
+        assert!(
+            status.contains("BiDi/C0 Quarantined"),
+            "missing quarantine status: {status}"
+        );
+        assert!(status.contains("0 Hz idle"), "missing 0 Hz idle: {status}");
+        let first = &engine.rgba[0..4];
+        assert!(
+            engine
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p.as_slice() != first)
+        );
+    }
+
+    #[test]
     fn render_frame_fails_closed_on_out_of_range_parameters() {
         let mut engine = StudioEngine::new(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         assert_eq!(engine.render_frame(THEME_COUNT as u32, 0, 0, 0, 0), 0);
         assert_eq!(engine.render_frame(0, 2, 0, 0, 0), 0);
         assert_eq!(engine.render_frame(0, 0, 2, 0, 0), 0);
         assert_eq!(engine.render_frame(0, 0, 0, 4, 0), 0);
-        assert_eq!(engine.render_frame(0, 0, 0, 0, 2), 0);
+        assert_eq!(engine.render_frame(0, 0, 0, 0, 3), 0);
         let status = std::str::from_utf8(&engine.status).unwrap_or("");
         assert!(status.contains("ERROR"));
     }

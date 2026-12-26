@@ -31,7 +31,7 @@ if(!s||!cv||!th||!cd||!fm||!rk||!vw){
       node("pn-f1",(lbl(th)+(c?" + CVD":"")).slice(0,24),c?"ok":"info");
       node("pn-f2",f===1?"RGB565 (5-6-5)":"C8 Indexed PLTE","accent");
       node("pn-f3",lbl(rk),rkTone);
-      node("pn-f4",v===1?"Pixeldiff Heatmap":"Live Framebuffer",v===1?"warn":"ok");
+      node("pn-f4",v===2?"BiDi/C0 Sanitized":v===1?"Pixeldiff Heatmap":"Live Framebuffer",v===1?"warn":"ok");
       if(sync)history.replaceState(null,"","#t="+t+"&cvd="+c+"&fmt="+f+"&risk="+r+"&view="+v);
     };
     const pick=(el,v,d)=>{el.value=v;if(el.selectedIndex<0)el.value=d;};
