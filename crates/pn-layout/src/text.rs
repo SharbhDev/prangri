@@ -229,14 +229,19 @@ impl HeightIndex {
     #[must_use]
     pub fn visible_range(&self, scroll_y_px: u32, viewport_h_px: u32) -> Range<usize> {
         let n = self.line_count();
-        if n == 0 || viewport_h_px == 0 || scroll_y_px >= self.total_height_px() {
+        let total = self.total_height_px();
+        if n == 0 || viewport_h_px == 0 || scroll_y_px >= total {
             return 0..0;
         }
         let start = self.line_at_y(scroll_y_px).map_or(n, |(idx, _)| idx);
-        let end_y = scroll_y_px.saturating_add(viewport_h_px).saturating_sub(1);
-        let end = self
-            .line_at_y(end_y)
-            .map_or(n, |(idx, _)| idx.saturating_add(1).min(n));
+        let end_excl = u64::from(scroll_y_px) + u64::from(viewport_h_px);
+        let end = if end_excl >= u64::from(total) {
+            n
+        } else {
+            let end_y = (end_excl - 1) as u32;
+            self.line_at_y(end_y)
+                .map_or(n, |(idx, _)| idx.saturating_add(1).min(n))
+        };
         start..end
     }
 }
@@ -267,5 +272,12 @@ mod tests {
             classify_line("plain ascii"),
             LineRenderPath::MonospaceGlyphGrid
         );
+    }
+
+    #[test]
+    fn height_index_visible_range_handles_u32_max_viewport_and_saturated_heights() {
+        let idx = HeightIndex::from_line_heights(&[u32::MAX / 2, u32::MAX / 2, 100]);
+        assert_eq!(idx.visible_range(0, u32::MAX), 0..3);
+        assert_eq!(idx.visible_range(u32::MAX, 10), 0..0);
     }
 }

@@ -1,7 +1,7 @@
 //! Owner-scoped reactive [`SignalGraph`] with strict cycle rejection.
 
 use core::fmt;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Hard upper bound on live signals inside one [`SignalGraph`].
 pub const MAX_SIGNAL_NODES: usize = 10_000;
@@ -183,9 +183,12 @@ impl SignalGraph {
         node.value = value;
 
         let mut invalidated = Vec::new();
+        let mut enqueued = BTreeSet::new();
         let mut queue = VecDeque::new();
         for &child in &node.dependents {
-            queue.push_back(child);
+            if enqueued.insert(child) {
+                queue.push_back(child);
+            }
         }
 
         let mut steps = 0usize;
@@ -194,13 +197,12 @@ impl SignalGraph {
             if steps > MAX_PROPAGATION_STEPS {
                 return Err(SignalError::CycleDetected);
             }
-            if invalidated.contains(&cur) {
-                continue;
-            }
             invalidated.push(cur);
             if let Some(cnode) = self.nodes.get(&cur) {
                 for &next in &cnode.dependents {
-                    queue.push_back(next);
+                    if enqueued.insert(next) {
+                        queue.push_back(next);
+                    }
                 }
             }
         }
@@ -209,7 +211,7 @@ impl SignalGraph {
 
     /// Reclaims every signal belonging to `owner` and removes all dangling edges.
     pub fn dispose_owner(&mut self, owner: OwnerId) -> usize {
-        let removed: Vec<SignalId> = self
+        let removed: BTreeSet<SignalId> = self
             .nodes
             .iter()
             .filter_map(|(&id, n)| if n.owner == owner { Some(id) } else { None })
@@ -229,18 +231,17 @@ impl SignalGraph {
 
     fn has_ancestor(&self, start: SignalId, target: SignalId) -> bool {
         let mut stack = vec![start];
-        let mut visited = Vec::new();
+        let mut visited = BTreeSet::new();
+        visited.insert(start);
         while let Some(cur) = stack.pop() {
             if cur == target {
                 return true;
             }
-            if visited.contains(&cur) {
-                continue;
-            }
-            visited.push(cur);
             if let Some(node) = self.nodes.get(&cur) {
                 for &dep in &node.deps {
-                    stack.push(dep);
+                    if visited.insert(dep) {
+                        stack.push(dep);
+                    }
                 }
             }
         }
@@ -265,6 +266,44 @@ mod tests {
                 max: MAX_SIGNAL_NODES
             })
         );
+        Ok(())
+    }
+
+    #[test]
+    fn diamond_dag_with_20_stages_invalidates_without_exponential_blowup() -> Result<(), SignalError>
+    {
+        let mut graph = SignalGraph::new();
+        let root = graph.create_signal(OwnerId(1), 0)?;
+        let mut prev = vec![root];
+        for _ in 0..20 {
+            let left = graph.create_derived(OwnerId(1), &prev)?;
+            let right = graph.create_derived(OwnerId(1), &prev)?;
+            prev = vec![left, right];
+        }
+        let last_stage = prev[0];
+        let invalidated = graph.set(root, 1)?;
+        assert_eq!(invalidated.len(), 40);
+        let unique: BTreeSet<SignalId> = invalidated.into_iter().collect();
+        assert_eq!(unique.len(), 40);
+        assert_eq!(
+            graph.add_dependency(root, last_stage),
+            Err(SignalError::CycleDetected)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn dispose_owner_removes_all_edges_and_preserves_other_owners() -> Result<(), SignalError> {
+        let mut graph = SignalGraph::new();
+        let a = graph.create_signal(OwnerId(1), 1)?;
+        let b = graph.create_derived(OwnerId(2), &[a])?;
+        let c = graph.create_derived(OwnerId(1), &[b])?;
+        assert_eq!(graph.dispose_owner(OwnerId(1)), 2);
+        assert_eq!(graph.len(), 1);
+        assert_eq!(graph.get(a), None);
+        assert_eq!(graph.get(c), None);
+        assert_eq!(graph.get(b), Some(0));
+        assert_eq!(graph.set(b, 5)?, Vec::<SignalId>::new());
         Ok(())
     }
 }
