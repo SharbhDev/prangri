@@ -1010,21 +1010,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .pitch-audio { width: 100%; max-width: 640px; }
 .pitch-links { margin: 1rem 0 0; font-size: 0.9rem; line-height: 1.6; }
 
-/* --- Layer A Pure-CSS Adaptive Fidelity & Global Density Popover --- */
-.density-trigger {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.34rem;
-  height: 34px; padding: 0 0.66rem; border-radius: var(--pn-r-ctrl);
-  border: 1px solid var(--pn-border); background: var(--pn-panel);
-  color: var(--pn-muted); font-family: var(--pn-font-mono); font-size: 0.72rem; font-weight: 700;
-  cursor: pointer; white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
-}
-.density-trigger:hover { color: var(--pn-ink); border-color: var(--pn-border-strong); background: var(--pn-elevated); }
-.density-trigger-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pn-accent); flex-shrink: 0; }
-.density-trigger-val { color: var(--pn-ink); }
-:root:has(#density-compact:checked) .density-trigger-val::after { content: "Compact"; }
-:root:has(#density-normal:checked) .density-trigger-val::after { content: "Normal"; }
-:root:has(#density-comfortable:checked) .density-trigger-val::after { content: "Comfortable"; }
+/* --- Layer A Pure-CSS Adaptive Fidelity & Unified Density Popover --- */
 .morph-trigger {
   display: inline-flex; align-items: center; gap: 0.35rem;
   height: 34px; padding: 0 0.62rem;
@@ -1042,14 +1028,12 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 :root:has(#morph-f3:checked) .morph-trigger-val::after { content: "F3"; }
 :root:has(#morph-f4:checked) .morph-trigger-val::after { content: "F4"; }
 :root:has(#morph-f5:checked) .morph-trigger-val::after { content: "F5"; }
-.morph-popover,
-.density-popover {
+.morph-popover {
   width: min(320px, calc(100vw - 24px)); margin: 72px 12px auto auto; padding: 1rem;
   border-radius: var(--pn-r-md); border: 1px solid var(--pn-border-strong);
   background: var(--pn-elevated); color: var(--pn-ink); box-shadow: var(--pn-shadow-lg);
 }
-.morph-popover::backdrop,
-.density-popover::backdrop { background: rgba(2, 6, 12, 0.52); }
+.morph-popover::backdrop { background: rgba(2, 6, 12, 0.52); }
 .morph-auto-row {
   display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
   margin: 0.35rem 0 0.55rem;
@@ -1194,7 +1178,6 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 :root:has(#morph-f0:checked) .card-link:hover,
 :root:has(#morph-f0:checked) .btn:hover { transform: none; box-shadow: none; }
 :root:has(#morph-f0:checked) .btn-primary { box-shadow: none; border: 1px solid var(--pn-accent); }
-:root:has(#morph-f0:checked) .density-trigger-dot { border-radius: 0; background: var(--pn-muted); }
 
 /* F1 Embedded / Low-Power SBC: tight 2-4 px corners, flat recessed panels, zero backdrop/motion */
 :root:has(#morph-f1:checked) {
@@ -1234,8 +1217,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 :root:has(#morph-f2:checked) .nav-icon-btn,
 :root:has(#morph-f2:checked) .mobile-menu-btn,
 :root:has(#morph-f2:checked) .mode-switch,
-:root:has(#morph-f2:checked) .cvd-btn,
-:root:has(#morph-f2:checked) .density-trigger { height: 32px; border-radius: var(--pn-r-sm); transform: none; }
+:root:has(#morph-f2:checked) .cvd-btn { height: 32px; border-radius: var(--pn-r-sm); transform: none; }
 :root:has(#morph-f2:checked) .gradient-text,
 :root:has(#morph-f2:checked) .mega-stat { background: none; -webkit-text-fill-color: currentColor; color: var(--pn-ink); }
 :root:has(#morph-f2:checked) .hero-mark { box-shadow: none; border: 1px solid var(--pn-border); border-radius: var(--pn-r-md); }
@@ -1324,18 +1306,12 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 16px -6px var(--pn-accent-glow);
 }
 :root:has(#morph-f4:checked) .morph-trigger,
-:root:has(#morph-f5:checked) .morph-trigger,
-:root:has(#morph-f4:checked) .density-trigger,
-:root:has(#morph-f5:checked) .density-trigger {
+:root:has(#morph-f5:checked) .morph-trigger {
   border-color: var(--pn-border-strong); color: var(--pn-ink);
   box-shadow: 0 0 18px -6px var(--pn-accent-glow);
 }
 :root:has(#morph-f4:checked) .morph-trigger-dot,
-:root:has(#morph-f5:checked) .morph-trigger-dot,
-:root:has(#morph-f4:checked) .density-trigger-dot,
-:root:has(#morph-f5:checked) .density-trigger-dot { box-shadow: 0 0 8px var(--pn-accent); }
-:root:has(#morph-f4:checked) .density-popover,
-:root:has(#morph-f5:checked) .density-popover { background: var(--pn-elevated); }
+:root:has(#morph-f5:checked) .morph-trigger-dot { box-shadow: 0 0 8px var(--pn-accent); }
 @media (prefers-reduced-motion: reduce) {
   :root:has(#morph-f4:checked) .forge-beam::before,
   :root:has(#morph-f5:checked) .forge-beam::before { animation: none; }
@@ -1486,7 +1462,7 @@ th, td { padding: var(--pn-cell-pad); }
   .stack-iso, .stack-l2, .stack-l3, .stack-l4 { animation: none; }
 }
 @media (pointer: coarse) {
-  .btn, .btn-sm, .filter-pill, .mode-opt, .density-opt, .morph-opt, .morph-auto-pill, .morph-trigger, .density-trigger,
+  .btn, .btn-sm, .filter-pill, .mode-opt, .density-opt, .morph-opt, .morph-auto-pill, .morph-trigger,
   .ade-tab, .pn-tab, .cvd-pill, .stack-stage label.status-pill {
     min-height: 44px; min-width: 44px; padding-inline: 0.9rem;
     display: inline-flex; align-items: center; justify-content: center;

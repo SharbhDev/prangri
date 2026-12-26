@@ -782,8 +782,9 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     assert!(index.contains("id=\"morph-auto\" checked"));
     assert!(index.contains("id=\"morph-popover\""));
     assert!(index.contains("popovertarget=\"morph-popover\""));
-    assert!(index.contains("id=\"density-popover\""));
-    assert!(index.contains("popovertarget=\"density-popover\""));
+    assert!(!index.contains("id=\"density-popover\""));
+    assert!(!index.contains("density-trigger"));
+    assert!(index.contains("class=\"density-slider\""));
     assert!(index.contains("morph-pop-link"));
     assert!(index.contains("assets/prefs.js"));
     assert!(
@@ -1357,7 +1358,11 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         let index = fs::read_to_string(out.join("index.html"))?;
         assert!(index.contains("name=\"pn-morph\""));
         assert!(index.contains("id=\"morph-auto\" checked"));
-        assert!(index.contains("id=\"density-popover\""));
+        assert!(index.contains("id=\"morph-popover\""));
+        assert!(index.contains("popovertarget=\"morph-popover\""));
+        assert!(!index.contains("id=\"density-popover\""));
+        assert!(!index.contains("density-trigger"));
+        assert!(index.contains("class=\"density-slider\""));
         assert!(index.contains("name=\"pn-density\""));
         assert!(index.contains("id=\"density-compact\""));
         assert!(index.contains("id=\"density-normal\" checked"));
