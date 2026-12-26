@@ -5,6 +5,9 @@ use pn_layout::{ByteOffset, Utf16UnitOffset, byte_to_utf16_offset};
 /// Maximum UTF-8 characters retained in a single [`AriaLiveAnnouncement`].
 pub const MAX_ARIA_ANNOUNCEMENT_CHARS: usize = 512;
 
+/// Maximum match spans returned by [`virtualized_find`].
+pub const MAX_VIRTUALIZED_FIND_MATCHES: usize = 10_000;
+
 fn is_disallowed_aria_char(c: char) -> bool {
     c.is_ascii_control()
         || matches!(
@@ -169,6 +172,7 @@ pub fn virtualized_find(lines: &[&str], query: &str, max_matches: usize) -> Vec<
     if query.is_empty() || max_matches == 0 {
         return Vec::new();
     }
+    let limit = max_matches.min(MAX_VIRTUALIZED_FIND_MATCHES);
     let query_utf16_len: usize = query.chars().map(char::len_utf16).sum();
     let mut matches = Vec::new();
     for (line_idx, line) in lines.iter().enumerate() {
@@ -193,7 +197,7 @@ pub fn virtualized_find(lines: &[&str], query: &str, max_matches: usize) -> Vec<
                 utf16_start: Utf16UnitOffset(utf16_start),
                 utf16_end: Utf16UnitOffset(utf16_end),
             });
-            if matches.len() >= max_matches {
+            if matches.len() >= limit {
                 return matches;
             }
             cursor = byte_end_raw;
@@ -233,5 +237,12 @@ mod tests {
         assert_eq!(hits[1].byte_start, ByteOffset(12));
         assert_eq!(hits[1].utf16_start, Utf16UnitOffset(6));
         assert_eq!(hits[1].utf16_end, Utf16UnitOffset(7));
+    }
+
+    #[test]
+    fn virtualized_find_clamps_usize_max_to_max_matches_cap() {
+        let dense = "a".repeat(MAX_VIRTUALIZED_FIND_MATCHES + 128);
+        let hits = virtualized_find(&[dense.as_str()], "a", usize::MAX);
+        assert_eq!(hits.len(), MAX_VIRTUALIZED_FIND_MATCHES);
     }
 }

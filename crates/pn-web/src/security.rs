@@ -14,6 +14,18 @@ pub const TV_SOAK_MIN_HOURS: u32 = 72;
 /// Maximum single-use TTL for web pairing tickets (`120` seconds).
 pub const PAIRING_TICKET_MAX_TTL_SECS: u64 = 120;
 
+/// Maximum concurrent active camera tracks retained by [`CameraGuard`] (`CameraGuard32` parity).
+pub const MAX_ACTIVE_CAMERA_TRACKS: usize = 32;
+
+/// Maximum relay origins accepted by [`worker_csp`] and [`validate_relay_dial`].
+pub const MAX_RELAY_ALLOWLIST_ORIGINS: usize = 64;
+
+/// Maximum byte length permitted for one relay origin entry.
+pub const MAX_RELAY_ORIGIN_BYTES: usize = 256;
+
+/// Maximum byte length permitted for one relay dial URL.
+pub const MAX_RELAY_URL_BYTES: usize = 2_048;
+
 /// Exact `Cross-Origin-Opener-Policy` header for `index.html`.
 pub const DOCUMENT_COOP: &str = "same-origin";
 
@@ -127,6 +139,7 @@ fn is_valid_hostname(host: &str) -> bool {
 
 fn is_valid_relay_origin(origin: &str) -> bool {
     if origin.is_empty()
+        || origin.len() > MAX_RELAY_ORIGIN_BYTES
         || !origin.bytes().all(|b| (0x21..=0x7E).contains(&b))
         || origin.bytes().any(|b| {
             matches!(
@@ -185,6 +198,9 @@ fn is_valid_relay_origin(origin: &str) -> bool {
 
 /// Builds the Dedicated Worker CSP header scoped strictly to validated relay origins.
 pub fn worker_csp(relay_origins: &[&str]) -> Result<String, WebErrorCode> {
+    if relay_origins.len() > MAX_RELAY_ALLOWLIST_ORIGINS {
+        return Err(WebErrorCode::RelayConnectBlocked);
+    }
     let mut csp = String::from("default-src 'none'; connect-src 'self'");
     for &origin in relay_origins {
         if !is_valid_relay_origin(origin) {
@@ -242,6 +258,8 @@ pub fn validate_relay_dial(
 ) -> Result<(), WebErrorCode> {
     if airgap_local
         || url.is_empty()
+        || url.len() > MAX_RELAY_URL_BYTES
+        || allowlist.len() > MAX_RELAY_ALLOWLIST_ORIGINS
         || url.chars().any(|c| {
             c.is_control()
                 || c.is_whitespace()
@@ -297,9 +315,13 @@ impl CameraGuard {
             let _ = self.stop_all_tracks();
             return Err(WebErrorCode::CameraAccessAborted);
         }
-        if !self.active_tracks.contains(&track_id) {
-            self.active_tracks.push(track_id);
+        if self.active_tracks.contains(&track_id) {
+            return Ok(());
         }
+        if self.active_tracks.len() >= MAX_ACTIVE_CAMERA_TRACKS {
+            return Err(WebErrorCode::CameraAccessAborted);
+        }
+        self.active_tracks.push(track_id);
         Ok(())
     }
 
@@ -750,5 +772,45 @@ mod optical_qr_tests {
         assert_eq!(collector.expected_total(), None);
         assert_eq!(collector.received_count(), 0);
         assert!(!collector.is_complete());
+    }
+
+    #[test]
+    fn camera_guard_enforces_32_track_cap_and_relay_guards_bound_lengths_and_counts() {
+        let mut guard = CameraGuard::new();
+        for id in 0..MAX_ACTIVE_CAMERA_TRACKS {
+            assert_eq!(guard.request_track(id as u64, true, true), Ok(()));
+        }
+        // Idempotent re-request for an existing track succeeds at capacity.
+        assert_eq!(guard.request_track(0, true, true), Ok(()));
+        // 33rd unique track fails closed without tearing down active tracks.
+        assert_eq!(
+            guard.request_track(MAX_ACTIVE_CAMERA_TRACKS as u64, true, true),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(guard.active_track_count(), MAX_ACTIVE_CAMERA_TRACKS);
+
+        let too_many = ["https://relay.sharbh.dev"; MAX_RELAY_ALLOWLIST_ORIGINS + 1];
+        assert_eq!(
+            worker_csp(&too_many),
+            Err(WebErrorCode::RelayConnectBlocked)
+        );
+        assert_eq!(
+            validate_relay_dial("https://relay.sharbh.dev/ws", &too_many, false),
+            Err(WebErrorCode::RelayConnectBlocked)
+        );
+
+        let long_origin = format!("https://{}.dev", "a".repeat(MAX_RELAY_ORIGIN_BYTES));
+        assert_eq!(
+            worker_csp(&[long_origin.as_str()]),
+            Err(WebErrorCode::RelayConnectBlocked)
+        );
+        let long_url = format!(
+            "https://relay.sharbh.dev/{}",
+            "p".repeat(MAX_RELAY_URL_BYTES)
+        );
+        assert_eq!(
+            validate_relay_dial(&long_url, &["https://relay.sharbh.dev"], false),
+            Err(WebErrorCode::RelayConnectBlocked)
+        );
     }
 }

@@ -172,6 +172,13 @@ impl WebSurfaceHost {
         list: &SrxDisplayList,
         damage: &[Rect],
     ) -> Result<WebFrameOutput, RenderError> {
+        if damage.len() > crate::canvas2d::MAX_DAMAGE_RECTS {
+            return Err(RenderError::InvalidDisplayList(
+                pn_core::DisplayListError::CapacityExceeded {
+                    max: crate::canvas2d::MAX_DAMAGE_RECTS,
+                },
+            ));
+        }
         list.finalize()?;
         match self.failover.backend() {
             WebRenderBackend::WebGpu => {
@@ -297,6 +304,30 @@ mod tests {
                 .contains(FidelityClampMask::SOFTWARE_BACKEND)
         );
         assert!(no_gpu.is_backdrop_opaque());
+        Ok(())
+    }
+
+    #[test]
+    fn submit_display_list_rejects_oversized_damage_on_webgpu_and_canvas2d()
+    -> Result<(), WebHostError> {
+        let session = WebSessionState {
+            auth_token_hash: 1,
+            manifest_id: 2,
+            tv_mode: false,
+        };
+        let list = SrxDisplayList::new();
+        let too_many = vec![Rect::new(0, 0, 1, 1); crate::canvas2d::MAX_DAMAGE_RECTS + 1];
+        let expected = Err(RenderError::InvalidDisplayList(
+            pn_core::DisplayListError::CapacityExceeded {
+                max: crate::canvas2d::MAX_DAMAGE_RECTS,
+            },
+        ));
+
+        let mut webgpu_host = WebSurfaceHost::init(&isolated_caps(true), 320, 180, session, 0)?;
+        assert_eq!(webgpu_host.submit_display_list(&list, &too_many), expected);
+
+        let mut canvas_host = WebSurfaceHost::init(&isolated_caps(false), 320, 180, session, 0)?;
+        assert_eq!(canvas_host.submit_display_list(&list, &too_many), expected);
         Ok(())
     }
 }
