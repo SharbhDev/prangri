@@ -8,8 +8,9 @@
 #![deny(clippy::expect_used)]
 
 use pn_core::{
-    DisplayListError, DisplayOp, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
-    RenderBackend, RenderBand, RenderError, SafetyDecision, SafetyModalMeta, SrxDisplayList,
+    Direction, DisplayListError, DisplayOp, NormalizedTileGrid, OverlayDispatcher, OverlayEntry,
+    OverlayLayer, Rect, RenderBackend, RenderBand, RenderError, SafetyDecision, SafetyModalMeta,
+    SrxDisplayList, TileSlot,
 };
 use pn_diff::decode_ppm;
 use pn_ffi::os_leaf::{
@@ -500,8 +501,10 @@ fn fuzz_smoke_replay_and_snapshot_json() {
 
         match i % 4 {
             0 => {
+                let click_x = (rng.next_u64() as i32).wrapping_sub(500);
+                let click_y = (rng.next_u64() as i32).wrapping_sub(500);
                 let src = format!(
-                    "{{\"schema_version\":1,\"width\":320,\"height\":180,\"events\":[{{\"kind\":\"set_pane_text\",\"pane\":\"editor\",\"text\":\"{escaped} Bearer tok999 sk-secret12345678\"}},{{\"kind\":\"open_lane_b_quarantine\",\"bundle_id\":\"b-{i}\",\"diff\":\"{escaped} ghp_secret12345678\",\"now_ms\":{i}}},{{\"kind\":\"clipboard_text\",\"text\":\"password=hunter2\",\"now_ms\":{i}}},{{\"kind\":\"step_frame\",\"now_us\":{}}}]}}",
+                    "{{\"schema_version\":1,\"width\":320,\"height\":180,\"events\":[{{\"kind\":\"set_pane_text\",\"pane\":\"editor\",\"text\":\"{escaped} Bearer tok999 sk-secret12345678\"}},{{\"kind\":\"open_lane_b_quarantine\",\"bundle_id\":\"b-{i}\",\"diff\":\"{escaped} ghp_secret12345678\",\"now_ms\":{i}}},{{\"kind\":\"pointer_click\",\"x\":{click_x},\"y\":{click_y}}},{{\"kind\":\"clipboard_text\",\"text\":\"password=hunter2\",\"now_ms\":{i}}},{{\"kind\":\"step_frame\",\"now_us\":{}}}]}}",
                     i * 16_667
                 );
                 if let Ok(out) = run_replay_json(&src, None, caps) {
@@ -528,9 +531,11 @@ fn fuzz_smoke_replay_and_snapshot_json() {
                 }
             }
             1 => {
-                let bad = match i % 12 {
+                let bad = match i % 20 {
                     1 => "{\"schema_version\":2,\"events\":[]}".to_owned(),
                     5 => "{\"schema_version\":99,\"events\":[]}".to_owned(),
+                    9 => "{\"schema_version\":2,\"schema_version\":1,\"events\":[]}".to_owned(),
+                    13 => "{\"schema_version\":1,\"events\":[],}".to_owned(),
                     _ => "{\"schema_version\":1,\"events\":[{\"kind\":\"exec_shell\"}]}".to_owned(),
                 };
                 assert!(matches!(
@@ -826,5 +831,35 @@ fn fuzz_smoke_display_list_compositor_overlay_and_layout() {
             })
             .sum();
         assert!(total_span <= u64::from(container_span));
+
+        // NormalizedTileGrid iterative Tarjan SCC under adversarial tile layouts.
+        let grid_cols = (rng.next_usize(12) + 1) as u8;
+        let grid_rows = (rng.next_usize(12) + 1) as u8;
+        let tile_count = 1 + rng.next_usize(8);
+        let mut tiles = Vec::with_capacity(tile_count);
+        for t in 0..tile_count {
+            tiles.push(TileSlot {
+                id: if i % 17 == 0 && t > 0 {
+                    1
+                } else {
+                    (t + 1) as u32
+                },
+                col: (rng.next_usize(usize::from(grid_cols) + 2)) as u8,
+                row: (rng.next_usize(usize::from(grid_rows) + 2)) as u8,
+                col_span: (rng.next_usize(4)) as u8,
+                row_span: (rng.next_usize(4)) as u8,
+                stale: (t & 1) != 0,
+            });
+        }
+        if let Ok(mut grid) = NormalizedTileGrid::new(grid_cols, grid_rows, tiles) {
+            assert!(grid.tarjan_scc_count() >= 1);
+            let dir = match i % 4 {
+                0 => Direction::Up,
+                1 => Direction::Down,
+                2 => Direction::Left,
+                _ => Direction::Right,
+            };
+            let _ = grid.move_focus(dir);
+        }
     }
 }
