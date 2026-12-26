@@ -4,6 +4,15 @@ use pn_sbc::{GLYPH_HEIGHT, PaneId, WorkspaceKind, glyph_8x16};
 
 use crate::intent::SeamError;
 
+/// Hard upper bound on [`FrameArena`] scratch buffer capacity (`16 MiB`).
+pub const MAX_FRAME_ARENA_BYTES: usize = 16 * 1024 * 1024;
+
+/// Hard upper bound on live observers retained by [`PaneEpochArena`].
+pub const MAX_PANE_OBSERVERS: usize = 4_096;
+
+/// Hard upper bound on cached glyphs inside one [`AtlasSlab`].
+pub const MAX_ATLAS_SLAB_CAPACITY: usize = 65_536;
+
 /// Per-frame scratch arena reset to cursor `0` at the end of every frame.
 #[derive(Clone, Debug)]
 pub struct FrameArena {
@@ -12,13 +21,25 @@ pub struct FrameArena {
 }
 
 impl FrameArena {
-    /// Allocates a fixed-capacity per-frame scratch buffer.
+    /// Allocates a fixed-capacity per-frame scratch buffer, clamped to [`MAX_FRAME_ARENA_BYTES`].
     #[must_use]
     pub fn new(capacity: usize) -> Self {
+        let capped = capacity.min(MAX_FRAME_ARENA_BYTES);
         Self {
-            buf: vec![0u8; capacity],
+            buf: vec![0u8; capped],
             cursor: 0,
         }
+    }
+
+    /// Allocates a fixed-capacity per-frame scratch buffer, failing closed above [`MAX_FRAME_ARENA_BYTES`].
+    pub fn try_new(capacity: usize) -> Result<Self, SeamError> {
+        if capacity > MAX_FRAME_ARENA_BYTES {
+            return Err(SeamError::OutOfMemory);
+        }
+        Ok(Self {
+            buf: vec![0u8; capacity],
+            cursor: 0,
+        })
     }
 
     /// Returns the total byte capacity.
@@ -109,8 +130,12 @@ impl PaneEpochArena {
         self.total_reclaimed
     }
 
-    /// Registers a new observer stamped with `pane`'s current epoch.
+    /// Registers a new observer stamped with `pane`'s current epoch, evicting the oldest at [`MAX_PANE_OBSERVERS`].
     pub fn register_observer(&mut self, pane: PaneId) -> ObserverHandle {
+        if self.observers.len() >= MAX_PANE_OBSERVERS {
+            let _ = self.observers.remove(0);
+            self.total_reclaimed = self.total_reclaimed.saturating_add(1);
+        }
         let handle = ObserverHandle {
             id: self.next_id,
             pane,
@@ -120,6 +145,14 @@ impl PaneEpochArena {
         self.next_id = if next == 0 { 1 } else { next };
         self.observers.push(handle);
         handle
+    }
+
+    /// Registers a new observer, failing closed when [`MAX_PANE_OBSERVERS`] live observers exist.
+    pub fn try_register_observer(&mut self, pane: PaneId) -> Result<ObserverHandle, SeamError> {
+        if self.observers.len() >= MAX_PANE_OBSERVERS {
+            return Err(SeamError::OutOfMemory);
+        }
+        Ok(self.register_observer(pane))
     }
 
     /// Reports whether `handle` matches the current pane epoch and remains registered.
@@ -180,10 +213,13 @@ pub struct AtlasSlab {
 }
 
 impl AtlasSlab {
-    /// Creates an empty LRU glyph cache holding at most `capacity` entries (`> 0`).
+    /// Creates an empty LRU glyph cache holding at most `capacity` entries (`1..=MAX_ATLAS_SLAB_CAPACITY`).
     pub fn new(capacity: usize) -> Result<Self, SeamError> {
         if capacity == 0 {
             return Err(SeamError::AtlasCapacityZero);
+        }
+        if capacity > MAX_ATLAS_SLAB_CAPACITY {
+            return Err(SeamError::OutOfMemory);
         }
         Ok(Self {
             cap: capacity,
@@ -285,6 +321,36 @@ mod tests {
         let _ = atlas.get_or_rasterize('C', 1);
         assert!(atlas.entries.iter().any(|e| e.key == ('A', 1)));
         assert!(atlas.entries.iter().any(|e| e.key == ('C', 1)));
+        Ok(())
+    }
+
+    #[test]
+    fn arena_atlas_and_observers_enforce_allocation_caps() -> Result<(), SeamError> {
+        assert!(matches!(
+            FrameArena::try_new(MAX_FRAME_ARENA_BYTES + 1),
+            Err(SeamError::OutOfMemory)
+        ));
+        assert_eq!(
+            FrameArena::new(usize::MAX).capacity(),
+            MAX_FRAME_ARENA_BYTES
+        );
+        assert!(matches!(
+            AtlasSlab::new(MAX_ATLAS_SLAB_CAPACITY + 1),
+            Err(SeamError::OutOfMemory)
+        ));
+
+        let mut arena = PaneEpochArena::new(WorkspaceKind::IdeFull);
+        for _ in 0..MAX_PANE_OBSERVERS {
+            let _ = arena.try_register_observer(PaneId::Editor)?;
+        }
+        assert_eq!(arena.active_observer_count(), MAX_PANE_OBSERVERS);
+        assert!(matches!(
+            arena.try_register_observer(PaneId::Editor),
+            Err(SeamError::OutOfMemory)
+        ));
+        let _ = arena.register_observer(PaneId::Editor);
+        assert_eq!(arena.active_observer_count(), MAX_PANE_OBSERVERS);
+        assert_eq!(arena.total_reclaimed(), 1);
         Ok(())
     }
 }

@@ -7,7 +7,10 @@ pub mod host;
 pub mod intent;
 pub mod posture;
 
-pub use arena::{AtlasSlab, AtlasStats, FrameArena, ObserverHandle, PaneEpochArena};
+pub use arena::{
+    AtlasSlab, AtlasStats, FrameArena, MAX_ATLAS_SLAB_CAPACITY, MAX_FRAME_ARENA_BYTES,
+    MAX_PANE_OBSERVERS, ObserverHandle, PaneEpochArena,
+};
 pub use host::{RenderGuard, SeamHost, StepReport};
 pub use intent::{DrainError, IntentQueue, MAX_INTENT_QUEUE, SeamError, UiIntent};
 pub use posture::{
