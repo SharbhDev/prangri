@@ -37,3 +37,63 @@ path = ["third_party/rune"]
 precedence = "override"
 SPDX-FileCopyrightText = "Anomaly"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["third_party/xilem"]
+precedence = "override"
+SPDX-FileCopyrightText = "Linebender Authors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["third_party/iced"]
+precedence = "override"
+SPDX-FileCopyrightText = "Iced Contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["third_party/floem"]
+precedence = "override"
+SPDX-FileCopyrightText = "Floem Contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["third_party/makepad"]
+precedence = "override"
+SPDX-FileCopyrightText = "Makepad Contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+[[annotations]]
+path = ["third_party/vizia"]
+precedence = "override"
+SPDX-FileCopyrightText = "Vizia Contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["third_party/ribir"]
+precedence = "override"
+SPDX-FileCopyrightText = "Ribir Contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["third_party/freya"]
+precedence = "override"
+SPDX-FileCopyrightText = "Marc Espin"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["third_party/dioxus"]
+precedence = "override"
+SPDX-FileCopyrightText = "Dioxus Labs"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+[[annotations]]
+path = ["third_party/blitz"]
+precedence = "override"
+SPDX-FileCopyrightText = "Dioxus Labs"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+[[annotations]]
+path = ["third_party/waterui"]
+precedence = "override"
+SPDX-FileCopyrightText = "WaterUI Contributors"
+SPDX-License-Identifier = "Apache-2.0 OR MIT"

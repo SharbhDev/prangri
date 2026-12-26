@@ -4,3 +4,33 @@
 [submodule "third_party/rune"]
 	path = third_party/rune
 	url = https://github.com/SharbhDev/rune.git
+[submodule "third_party/xilem"]
+	path = third_party/xilem
+	url = https://github.com/SharbhDev/xilem.git
+[submodule "third_party/iced"]
+	path = third_party/iced
+	url = https://github.com/SharbhDev/iced.git
+[submodule "third_party/floem"]
+	path = third_party/floem
+	url = https://github.com/SharbhDev/floem.git
+[submodule "third_party/makepad"]
+	path = third_party/makepad
+	url = https://github.com/SharbhDev/makepad.git
+[submodule "third_party/vizia"]
+	path = third_party/vizia
+	url = https://github.com/SharbhDev/vizia.git
+[submodule "third_party/ribir"]
+	path = third_party/ribir
+	url = https://github.com/SharbhDev/Ribir.git
+[submodule "third_party/freya"]
+	path = third_party/freya
+	url = https://github.com/SharbhDev/freya.git
+[submodule "third_party/dioxus"]
+	path = third_party/dioxus
+	url = https://github.com/SharbhDev/dioxus.git
+[submodule "third_party/blitz"]
+	path = third_party/blitz
+	url = https://github.com/SharbhDev/blitz.git
+[submodule "third_party/waterui"]
+	path = third_party/waterui
+	url = https://github.com/SharbhDev/waterui.git
