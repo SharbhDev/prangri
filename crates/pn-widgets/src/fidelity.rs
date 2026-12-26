@@ -6,8 +6,8 @@ use pn_core::{
 };
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
-use crate::sanitize_a11y_label;
 use crate::thread::DensityProfile;
+use crate::{clamp_u32_to_i32, sanitize_a11y_label};
 
 /// Returns the non-color textual tier badge (`[F0]`–`[F5]`).
 #[must_use]
@@ -160,12 +160,13 @@ impl FidelityControlWidget {
         let text_w = inner.width.saturating_sub(pad.saturating_mul(2));
         let cols = (text_w / (GLYPH_WIDTH as u32)).max(1).min(u16::MAX as u32) as u16;
         let text_len = status.chars().count().min(u32::MAX as usize) as u32;
+        let pad_i32 = clamp_u32_to_i32(pad);
         list.push(
             RenderBand::Overlay,
             DisplayOp::GlyphSlab {
                 rect: Rect::new(
-                    inner.x.saturating_add(pad as i32),
-                    inner.y.saturating_add(pad as i32),
+                    inner.x.saturating_add(pad_i32),
+                    inner.y.saturating_add(pad_i32),
                     text_w,
                     GLYPH_HEIGHT as u32,
                 ),
@@ -181,12 +182,12 @@ impl FidelityControlWidget {
         )?;
 
         // Track and six discrete tier ticks (F0..=F5).
-        let track_x = inner.x.saturating_add(pad as i32);
+        let track_x = inner.x.saturating_add(pad_i32);
         let track_y = inner
             .y
-            .saturating_add(pad as i32)
+            .saturating_add(pad_i32)
             .saturating_add(GLYPH_HEIGHT as i32)
-            .saturating_add(pad as i32);
+            .saturating_add(pad_i32);
         let track_w = inner.width.saturating_sub(pad.saturating_mul(2)).max(25);
         list.push(
             RenderBand::Overlay,
@@ -200,7 +201,7 @@ impl FidelityControlWidget {
         let eff_idx = u32::from(self.state.effective.as_u8());
         let step_w = track_w / 5;
         for tick in 0u32..=5 {
-            let tx = track_x.saturating_add(tick.saturating_mul(step_w) as i32);
+            let tx = track_x.saturating_add(clamp_u32_to_i32(tick.saturating_mul(step_w)));
             let tick_color = if tick == eff_idx {
                 swatches.accent
             } else if tick <= u32::from(self.state.requested.as_u8()) {
@@ -412,5 +413,22 @@ mod tests {
             DensityProfile::Compact,
         );
         assert_eq!(widget.a11y_label(), "FidelitySlider");
+
+        let mut list = SrxDisplayList::new();
+        let bounds = Rect::new(10, 10, u32::MAX, 64);
+        assert!(
+            widget
+                .paint(bounds, SbcThemeId::PrangriDark, &mut list)
+                .is_ok()
+        );
+        for tagged in list.ops() {
+            if let DisplayOp::FillRect { rect, .. } = tagged.op {
+                assert!(
+                    rect.x >= bounds.x,
+                    "tick x={} wrapped below bounds.x",
+                    rect.x
+                );
+            }
+        }
     }
 }

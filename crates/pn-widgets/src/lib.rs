@@ -90,3 +90,11 @@ pub(crate) fn sanitize_inline_text(raw: &str) -> String {
         })
         .collect()
 }
+
+pub(crate) fn clamp_i64_to_i32(v: i64) -> i32 {
+    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
+pub(crate) fn clamp_u32_to_i32(v: u32) -> i32 {
+    i32::try_from(v).unwrap_or(i32::MAX)
+}

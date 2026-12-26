@@ -8,7 +8,7 @@ use pn_core::{
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, WorkspaceKind, theme_swatches};
 
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
-use crate::{sanitize_a11y_label, sanitize_inline_text};
+use crate::{clamp_i64_to_i32, clamp_u32_to_i32, sanitize_a11y_label, sanitize_inline_text};
 
 /// Spacing density preset bound to workspace morphs and 3-mode density cycling.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -144,10 +144,6 @@ pub struct ChangeProvenance {
     pub change_id: [u8; 16],
     pub turn_id: u32,
     pub title: String,
-}
-
-fn clamp_i64_to_i32(v: i64) -> i32 {
-    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
 impl ChangeProvenance {
@@ -297,15 +293,16 @@ impl ThreadTimelineWidget {
             let Some(card) = self.cards.get(idx) else {
                 continue;
             };
-            let y_abs = self
-                .viewport
-                .y_of_line(idx)
-                .map_or_else(|| (idx as u64).saturating_mul(u64::from(row_h)), u64::from);
-            let y_rel =
-                clamp_i64_to_i32(i64::try_from(y_abs).unwrap_or(i64::MAX) - i64::from(scroll_y));
+            let Some(line_y_doc) = self.viewport.y_of_line(idx) else {
+                continue;
+            };
+            let y_rel = i64::from(line_y_doc) - i64::from(scroll_y);
             let card_rect = Rect::new(
-                bounds.x.saturating_add(pad as i32 / 2),
-                bounds.y.saturating_add(y_rel).saturating_add(2),
+                bounds.x.saturating_add(clamp_u32_to_i32(pad / 2)),
+                bounds
+                    .y
+                    .saturating_add(clamp_i64_to_i32(y_rel))
+                    .saturating_add(2),
                 content_w.saturating_sub(pad),
                 row_h.saturating_sub(4),
             );
@@ -359,7 +356,7 @@ impl ThreadTimelineWidget {
                 RenderBand::GlyphGrid,
                 DisplayOp::GlyphSlab {
                     rect: Rect::new(
-                        inner.x.saturating_add(pad as i32),
+                        inner.x.saturating_add(clamp_u32_to_i32(pad)),
                         inner.y.saturating_add(4),
                         inner.width.saturating_sub(pad.saturating_mul(2)),
                         GLYPH_HEIGHT as u32,
@@ -576,5 +573,36 @@ mod tests {
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.control_min_height_px, 34);
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.touch_min_target_px, 44);
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.tv_min_target_px, 64);
+    }
+
+    #[test]
+    fn thread_timeline_clamps_large_scroll_offset_without_wrapping() {
+        let cards = vec![
+            ThreadCard {
+                turn_id: 1,
+                kind: ThreadCardKind::Prompt,
+                title: "First".to_owned(),
+                body: String::new(),
+                provenance: None,
+            },
+            ThreadCard {
+                turn_id: 2,
+                kind: ThreadCardKind::Prompt,
+                title: "Second".to_owned(),
+                body: String::new(),
+                provenance: None,
+            },
+        ];
+        let mut timeline =
+            ThreadTimelineWidget::new(9, "Thread", WorkspaceKind::ThreadFirst, cards, 64);
+        timeline.viewport = VirtualViewport::from_line_heights(&[u32::MAX - 128, 64], 64);
+        timeline
+            .viewport
+            .set_scroll_y(timeline.viewport.max_scroll_y_px());
+        let mut list = SrxDisplayList::new();
+        let painted = timeline
+            .paint(Rect::new(0, 10, 400, 64), SbcThemeId::SharbhDark, &mut list)
+            .unwrap_or_else(|e| panic!("paint failed: {e}"));
+        assert_eq!(painted, 1);
     }
 }

@@ -1,6 +1,6 @@
 //! Sealed `SafetyCapsuleCard` banner and `10-foot` TV `TileWallboardWidget`.
 
-use crate::sanitize_a11y_label;
+use crate::{clamp_u32_to_i32, sanitize_a11y_label};
 use pn_core::{
     A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, NormalizedTileGrid, Rect, RenderBand,
     SrxDisplayList, TileSlot, oled_shift_px,
@@ -303,8 +303,8 @@ impl TileWallboardWidget {
     pub fn safe_inset_rect(viewport: Rect) -> Rect {
         let inset_x = ((u64::from(viewport.width) * u64::from(TV_OVERSCAN_PERCENT)) / 100) as u32;
         let inset_y = ((u64::from(viewport.height) * u64::from(TV_OVERSCAN_PERCENT)) / 100) as u32;
-        let dx = i32::try_from(inset_x).unwrap_or(i32::MAX);
-        let dy = i32::try_from(inset_y).unwrap_or(i32::MAX);
+        let dx = clamp_u32_to_i32(inset_x);
+        let dy = clamp_u32_to_i32(inset_y);
         Rect::new(
             viewport.x.saturating_add(dx),
             viewport.y.saturating_add(dy),
@@ -328,14 +328,10 @@ impl TileWallboardWidget {
             .iter()
             .copied()
             .map(|tile| {
-                let x = safe
-                    .x
-                    .saturating_add(dx)
-                    .saturating_add((u32::from(tile.col).saturating_mul(cell_w)) as i32);
-                let y = safe
-                    .y
-                    .saturating_add(dy)
-                    .saturating_add((u32::from(tile.row).saturating_mul(cell_h)) as i32);
+                let x_off = clamp_u32_to_i32(u32::from(tile.col).saturating_mul(cell_w));
+                let y_off = clamp_u32_to_i32(u32::from(tile.row).saturating_mul(cell_h));
+                let x = safe.x.saturating_add(dx).saturating_add(x_off);
+                let y = safe.y.saturating_add(dy).saturating_add(y_off);
                 let w = u32::from(tile.col_span).saturating_mul(cell_w);
                 let h = u32::from(tile.row_span).saturating_mul(cell_h);
                 (tile, Rect::new(x, y, w, h))
@@ -503,5 +499,35 @@ mod tests {
         let wallboard =
             TileWallboardWidget::new(2, "Wall\x1b[31m\u{202E}Board\u{E0041}\u{3164}", grid);
         assert_eq!(wallboard.a11y_label(), "Wall[31mBoard");
+
+        let Ok(two_col) = NormalizedTileGrid::new(
+            2,
+            2,
+            vec![
+                TileSlot {
+                    id: 1,
+                    col: 0,
+                    row: 0,
+                    col_span: 1,
+                    row_span: 1,
+                    stale: false,
+                },
+                TileSlot {
+                    id: 2,
+                    col: 1,
+                    row: 1,
+                    col_span: 1,
+                    row_span: 1,
+                    stale: false,
+                },
+            ],
+        ) else {
+            panic!("2x2 grid must succeed");
+        };
+        let huge_board = TileWallboardWidget::new(3, "Wallboard", two_col);
+        let rects = huge_board.tile_rects(Rect::new(0, 0, u32::MAX, u32::MAX));
+        assert_eq!(rects.len(), 2);
+        assert!(rects[1].1.x >= rects[0].1.x);
+        assert!(rects[1].1.y >= rects[0].1.y);
     }
 }
