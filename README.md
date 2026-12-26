@@ -43,7 +43,7 @@
 
 | Status Tier | What Exists Today (`VERSION 0.0.1`) | Proof Time &amp; Command |
 | :--- | :--- | :--- |
-| **`Docs & Specs Today`** | Architecture specs, `10` principles, `12` ADRs (`0001`–`0011`), `18` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
+| **`Docs & Specs Today`** | Architecture specs, `10` principles, `12` ADRs (`0001`–`0011`), `28` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
 | **`Source-Build Experimental (0.0.1)`** | `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi`, and `10` zero-dependency Rust differential oracle crates (`Pure-CPU Oracle Verified; Hardware G14 Planned`). | Minutes from local clone (Rust `1.92.0+`): `cargo run --bin srx-sbc -- workloads --json` |
 | **`Target v0.1.0+`** | Physical `512 MiB` Raspberry Pi Zero 2 W hardware gate (`G14`), packaged binaries, and `app.*`/`hub.*`/`market.*` origins (not live at `0.0.1`). | Tracked in [design/roadmap.md](./design/roadmap.md). |
 | **`License & Privacy`** | Clean-room `Apache-2.0`, zero CLA (DCO `Signed-off-by:`), zero cookies, zero third-party telemetry, `0 B JS / 0 B WASM` primary pages. | [LICENSE](./LICENSE) · [SECURITY.md](./SECURITY.md) |
@@ -259,7 +259,7 @@ cargo xtask site check
 | `adr/` | Architecture Decision Records (`0001-toolkit.md`–`0008-abi-parity-and-snapshot-replay.md`). |
 | `principles/` | Ten normative constitutional principles (`P-01`–`P-10`) with `M-01` precedence. |
 | `features/` | Six-surface capability matrix, sensible defaults, freeze ledger (`PN-F-001`–`033`), and YAML ledger. |
-| `dossiers/` | Eighteen contemporary GUI toolkit dossiers across language, IDE, and Misery-Floor lineages. |
+| `dossiers/` | Twenty-eight contemporary GUI toolkit and agentic UI protocol dossiers across language, IDE, Misery-Floor, and agentic lineages. |
 | `plan/` | Git-native backlog (`9` epics, `21` tasks) with acyclic TOML dependency DAG. |
 | `probes/sbc/` | Wave 0 throwaway KMS/DRM probe (`main.sn` and `main.c`, `<= 300 LOC`). |
 | `wave2/sbc/` | Wave 2 `srx-sbc` core (`sbc.sn`), tracked ABI header (`abi/sbc.h`), and UBSan harness (`sbc_harness.c`). |
@@ -322,7 +322,7 @@ Explore the full Trika: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center 
 | [principles/README.md](./principles/README.md) | Normative constitution (`P-01`–`P-10`) and conflict precedence. |
 | [design/README.md](./design/README.md) | Vision (`prangri.md`), architecture, roadmap, GTM, workflows, journeys, and technical designs. |
 | [features/README.md](./features/README.md) | Six-surface capability matrix, sensible defaults, and feature freeze ledger. |
-| [dossiers/README.md](./dossiers/README.md) | Eighteen contemporary GUI toolkit dossiers and verdict matrix. |
+| [dossiers/README.md](./dossiers/README.md) | Twenty-eight contemporary GUI toolkit and agentic UI protocol dossiers and verdict matrix. |
 | [plan/README.md](./plan/README.md) | Git-native backlog (`9` epics, `21` tasks) and Mermaid dependency DAG. |
 | [brand/DESIGN.md](./brand/DESIGN.md) | Prangri visual design system, quantized palette rules, and iconography. |
 | [brand/VOICE.md](./brand/VOICE.md) | Canonical verbal identity kit, locked taglines, phonetics, and copy caps. |

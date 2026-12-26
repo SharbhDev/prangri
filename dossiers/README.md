@@ -7,7 +7,7 @@
 * **Date:** 2026-12-22
 * **References:** [Sources & Watchlist](./sources.md) | [Prangri Vision](../design/prangri.md) | [GTM Strategy](../design/gtm.md) | [Legacy GUI Audit](../design/gui.md)
 
-This directory catalogs **22 contemporary GUI toolkits** that evolved through the same architectural patterns as **Prangri (`pn`)**: language/DSL co-evolution, flagship IDE/editor extraction, and Misery-Floor embedded or multi-surface rendering.
+This directory catalogs **28 contemporary GUI toolkits and agentic UI protocols** that evolved through the same architectural patterns as **Prangri (`pn`)**: language/DSL co-evolution, flagship IDE/editor extraction, Misery-Floor embedded rendering, and agentic/SDUI protocols.
 
 ---
 
@@ -16,13 +16,13 @@ This directory catalogs **22 contemporary GUI toolkits** that evolved through th
 | Verdict | Count | Meaning for Prangri |
 | :--- | ---: | :--- |
 | **`Foundation`** | 5 | Selective permissive reuse, interim host, or clean-room architectural baseline (`gpui`, `gpui-kit`, `xilem-masonry`, `rune`, `libghostty`). |
-| **`Supersede`** | 14 | Build clean-room pure-Rust / Shulni (`.sn`) replacement with lower footprint or stronger security boundaries. |
+| **`Supersede`** | 16 | Build clean-room pure-Rust / Shulni (`.sn`) replacement with lower footprint or stronger security boundaries. |
 | **`Disqualified`** | 3 | Exclude from code, schema, or runtime linkage due to proprietary, GPL/LGPL, or mandatory embedded commercial terms (`swiftui`, `slint`, `qt-qml`). |
-| **`Interop`** | 0 | Optional external targets stay outside this core toolkit cohort. |
+| **`Interop`** | 4 | Optional external targets invoked out-of-process only inside `srx` (`a2ui`, `json-render`, `mcp-apps`, `webmcp`). |
 
 ---
 
-## 2. Master Twenty-Two-Toolkit Comparison Matrix
+## 2. Master Twenty-Eight-Toolkit Comparison Matrix
 
 | Toolkit | Lineage | License | Memory / Bundle Profile | Web Strategy | Canonical Verdict |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -48,6 +48,12 @@ This directory catalogs **22 contemporary GUI toolkits** that evolved through th
 | [egui](./egui/README.md) | C: Misery-Floor | `MIT OR Apache-2.0` | Per-frame redraw fails `0 Hz` | `wasm32` / `wgpu` | `Supersede` |
 | [Dioxus / Blitz](./dioxus-blitz/README.md) | C: Misery-Floor | `MIT OR Apache-2.0` (`MPL-2.0` Stylo) | Native HTML/CSS + `taffy` | Native DOM | `Supersede` |
 | [libghostty](./libghostty/README.md) | C: Misery-Floor | `MIT` (icons excluded) | Zero-libc VT C ABI core | Zig WASM core only | `Foundation` |
+| [A2UI](./a2ui/README.md) | D: Agentic / SDUI | `Apache-2.0` | JSONL stream protocol (no core parser) | React / Angular / Lit | `Interop` |
+| [json-render](./json-render/README.md) | D: Agentic / SDUI | `Apache-2.0` | RFC 6902 patch stream (out-of-process) | React / TypeScript | `Interop` |
+| [Hashbrown](./hashbrown/README.md) | D: Agentic / SDUI | `MIT` (`quickjs-emscripten`) | Embedded QuickJS WASM VM | React / Angular + WASM | `Supersede` |
+| [DivKit](./divkit/README.md) | D: Agentic / SDUI | `Apache-2.0` | SDUI JSON + expr engine + timers | Native Web SDK | `Supersede` |
+| [MCP Apps](./mcp-apps/README.md) | D: Agentic / SDUI | `Apache-2.0` / legacy `MIT` | Sandboxed iframe + WebView | `ui://` iframe + CSP | `Interop` |
+| [W3C WebMCP](./webmcp/README.md) | D: Agentic / SDUI | W3C Software & Doc / `MIT` | Draft browser session API | `navigator.modelContext` | `Interop` |
 
 ---
 
@@ -56,5 +62,6 @@ This directory catalogs **22 contemporary GUI toolkits** that evolved through th
 * **Lineage A — Language / DSL + GUI Co-Evolution (8):** Shows how pairing state, layout, and compiler IR beats bolted-on frameworks, and exposes the licensing traps Prangri avoids.
 * **Lineage B — Flagship IDE / Desktop-Driven Rust Toolkits (8):** Grounds Prangri's `120 Hz` desktop targets, reusable docking/table widgets, reactive signal graphs, Sparse Strips fallback, and `StranglerSeam` graduation benchmark against `gpui`.
 * **Lineage C — Misery-Floor & Multi-Surface Toolkits (6):** Validates zero-alloc arena layout (`Clay`), `RGB565` dirty-span rendering (`LVGL`), zero-libc C ABI VT isolation (`libghostty`), and cautions against immediate-mode redraw waste (`egui`, `Dear ImGui`) or `MPL-2.0` CSS engines (`Blitz`).
+* **Lineage D — Agentic & Generative UI Protocols / SDUI Runtimes (6):** Keeps external wire protocols (`A2UI`, `json-render`, `MCP Apps`, `W3C WebMCP`) out-of-process in `srx` and rejects embedded JS/expression runtimes (`Hashbrown`, `DivKit`) inside `pn-core`.
 
 Every dossier follows the same template: surface audit, `## How Prangri Surpasses or Uses This`, and all six analytical frameworks (`SWOT Analysis`, `STRIDE Threat Model`, `Competitive Positioning and TCO`, `Jobs-to-be-Done, Personas, and Switching Costs`, `Failure-Mode and Effects Analysis (FMEA)`, and `Go-to-Market (GTM) Strategy`).
