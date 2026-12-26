@@ -133,7 +133,7 @@ roadmap_gates:
   - id: "SN-PREREQ-1-3"
     wave: "2"
     status: "pass"
-    threshold: "All three prerequisites pass under SHULNI_SHA=37fa051e06f499d3ae879c61de0e8c1b0a5a0129: multi-module wave3/{pn_seam,pn_core,pn_widgets,pn_layout,pn_render,pn_platform,pn_diff,pn_web,pn_sbc,pn_shell}, wave2/slab flat-slab ABI, and 20-target wasm32 output at 82,728 B gzip (<= 2,097,152 B)."
+    threshold: "All three prerequisites pass under SHULNI_SHA=2ac009dc4a518ee927f68adb43f053edd0a4bc57: multi-module wave3/{pn_seam,pn_core,pn_widgets,pn_layout,pn_render,pn_platform,pn_diff,pn_web,pn_sbc,pn_shell}, wave2/slab flat-slab ABI, and 20-target wasm32 output at 78,711 B gzip (<= 2,097,152 B)."
     evidence: "plan/tasks/t-pn03-sn-prereq-3.md"
   - id: "OS-IME-DPI-SPIKE"
     wave: "3"
