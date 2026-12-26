@@ -21,5 +21,6 @@ pub use snapshot::{
     dump_workbench_state_json,
 };
 pub use workbench::{
-    PrangriWorkbench, WorkbenchError, WorkbenchFrameReport, render_dtn_spool_hud_from_view,
+    PrangriWorkbench, WorkbenchClickResult, WorkbenchError, WorkbenchFrameReport,
+    render_dtn_spool_hud_from_view,
 };

@@ -7,10 +7,10 @@ use pn_core::{
     EffectIntent, FidelityAdapterKind, FidelityBackdropMode, FidelityControlState,
     FidelityEffectIntent, FidelityHostSnapshot, FidelityMode, FidelityPolicyKernel,
     FidelityPressureEvent, FidelityProbeHealthMap, FidelityProfile, GpuBackend,
-    HostCapabilitySnapshot, MorphPolicyEngine, MorphSliderState, OverlayDispatcher, OverlayEntry,
-    OverlayError, OverlayLayer, Rect, RefreshRate, RenderBackend, RenderBand, RenderError,
-    RingTelemetrySink, SafetyDecision, SafetyModalMeta, SrxDisplayList, TierRange,
-    UiTelemetryEvent, UiTelemetrySink, scrub_k_inv_12,
+    HostCapabilitySnapshot, MorphPolicyEngine, MorphSliderState, OverlayClickOutcome,
+    OverlayDispatcher, OverlayEntry, OverlayError, OverlayLayer, Rect, RefreshRate, RenderBackend,
+    RenderBand, RenderError, RingTelemetrySink, SafetyDecision, SafetyModalMeta, SrxDisplayList,
+    TierRange, UiTelemetryEvent, UiTelemetrySink, scrub_k_inv_12,
 };
 use pn_layout::{FlexDirection, split_pane_rects};
 use pn_platform::{
@@ -149,6 +149,21 @@ impl fmt::Display for WorkbenchError {
 }
 
 impl core::error::Error for WorkbenchError {}
+
+/// Outcome of routing a pointer click through Band 2 overlays and Band 1 panes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkbenchClickResult {
+    /// Click landed inside an active overlay card and stopped propagation.
+    OverlayCard { id: u64, layer: OverlayLayer },
+    /// Click landed on the scrim of a dismissible focus-trapping overlay and dismissed it.
+    OverlayScrimDismissed { id: u64, layer: OverlayLayer },
+    /// Click landed on the scrim of a sealed `SafetyModal`; modal and panes stayed unchanged.
+    SafetyModalScrimAbsorbed { id: u64 },
+    /// Click passed through overlays and focused a visible pane.
+    PaneFocused(PaneId),
+    /// Click passed through overlays without hitting a visible pane.
+    ChromeOrOutside,
+}
 
 /// Telemetry emitted after one [`PrangriWorkbench::step_frame`] invocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1672,6 +1687,33 @@ impl PrangriWorkbench {
             self.overlay_dirty = true;
         }
         dismissed
+    }
+
+    /// Routes a pointer click through Band 2 overlays before Band 1 pane focus selection.
+    pub fn handle_pointer_click(&mut self, x: i32, y: i32) -> WorkbenchClickResult {
+        match self.overlays.dispatch_pointer_click(x, y) {
+            OverlayClickOutcome::CardClicked { id, layer } => {
+                WorkbenchClickResult::OverlayCard { id, layer }
+            }
+            OverlayClickOutcome::ScrimDismissed { id, layer } => {
+                self.overlay_dirty = true;
+                self.chrome_dirty = true;
+                self.dirty_panes = [true, true, true, true];
+                WorkbenchClickResult::OverlayScrimDismissed { id, layer }
+            }
+            OverlayClickOutcome::ScrimBlockedSafetyModal { id } => {
+                WorkbenchClickResult::SafetyModalScrimAbsorbed { id }
+            }
+            OverlayClickOutcome::PassThrough => {
+                for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
+                    if self.pane_rect(pane).is_some_and(|r| r.contains(x, y)) {
+                        self.focused = pane;
+                        return WorkbenchClickResult::PaneFocused(pane);
+                    }
+                }
+                WorkbenchClickResult::ChromeOrOutside
+            }
+        }
     }
 
     /// Exports the rendered workbench surface as binary `P6` PPM bytes.
