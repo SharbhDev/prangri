@@ -12,6 +12,7 @@
 * Allow only permissive Cargo dependencies (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`).
 * Do not copy copyleft (`GPL`, `AGPL`, `LGPL`, `MPL-2.0`, `EPL`), proprietary, or source-available code, prompts, shaders, fonts, or templates.
 * Keep the ten runtime crates zero-dependency and `#![forbid(unsafe_code)]` until upstream Shulni compiler prerequisites (`SN-PREREQ-1..3`) pass. Isolate future `.sn` C11 `extern "C"` and OS leaves inside one `#![deny(unsafe_code)]` crate (`pn-ffi`) per [ADR-0004](./adr/0004-shulni-evolution.md).
+* Keep opt-in desktop leaf crates inside `crates/pn-ffi --features desktop-host` under `crates/pn-ffi/deny.desktop-host.toml`, leaving default `pn-ffi` zero-dependency per [ADR-0013](./adr/0013-desktop-host-and-staged-shulni.md).
 * Keep **one authoritative implementation per module**: once a `.sn` module clears dual-run parity across all gates and rollback soak, delete the duplicate Rust logic immediately.
 * Never block Sharbh Track A (`v0.1.0`–`v0.4.0` on `gpui 0.3.x`).
 

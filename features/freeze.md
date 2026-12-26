@@ -7,9 +7,9 @@
 * **Date:** 2026-12-22
 * **References:** [Features Index](./README.md) | [YAML Ledger](./ledger.yaml) | [Plan Backlog](../plan/README.md)
 
-This ledger freezes the `37` committed Prangri features (`PN-F-001`–`PN-F-037`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
+This ledger freezes the `39` committed Prangri features (`PN-F-001`–`PN-F-039`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
 
-## 1. Frozen Features (`PN-F-001`–`PN-F-037`)
+## 1. Frozen Features (`PN-F-001`–`PN-F-039`)
 
 | ID | Feature | Owner | Wave | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -50,6 +50,8 @@ This ledger freezes the `37` committed Prangri features (`PN-F-001`–`PN-F-037`
 | `PN-F-035` | Core controls (`TextField`, `ActionList`, `SplitTabStrip`) & `pn-web` ARIA mirror | `pn-widgets` | `0.2.0` | `planned` |
 | `PN-F-036` | Factorized showcase runner & `VER-SURF-68` component catalog gate | `pn-shell` | `0.2.0` | `planned` |
 | `PN-F-037` | Allocation-free adaptive fidelity unification, `SealedSafety`, APCA scrim LUT, and Wave 3 `.sn` parity (`ADR-0011`) | `pn-core` | `0.0.1` | `done` |
+| `PN-F-038` | Scoped `deny.desktop-host.toml`, `publish = false`, and opt-in `desktop-host` manifest (`ADR-0013`) | `pn-ffi` | `0.2.0` | `planned` |
+| `PN-F-039` | CPU-first concrete `DesktopHost` spike, `SRX_GUI_BACKEND=prangri`, and three-OS CI (`ADR-0013`) | `pn-ffi` | `0.2.0` | `planned` |
 
 ## 2. Refused Anti-Features (`PN-AF-001`–`PN-AF-010`)
 
