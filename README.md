@@ -73,7 +73,7 @@ Prangri separates a pure Shulni (`.sn`) core (`wave2/` + `wave3/`) behind versio
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/architecture-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./brand/assets/architecture-light.svg" />
-    <img alt="Prangri StranglerSeam and any-screen topology diagram showing pn-seam, core/layout/platform/widgets/diff crates, render/web/sbc backends, and pn-shell 20-gate runner" src="./brand/assets/architecture-dark.svg" width="100%" />
+    <img alt="Prangri StranglerSeam and any-screen topology diagram showing pn-seam, core/layout/platform/widgets/diff crates, render/web/sbc backends, and pn-shell 22-gate runner" src="./brand/assets/architecture-dark.svg" width="100%" />
   </picture>
 </p>
 
@@ -256,11 +256,11 @@ cargo xtask site check
 | `brand/drafts/` | Archived visual drafts and exploration renders for Prangri. |
 | `design/` | Toolkit architecture briefs, layout studies, website design, and competitive audits (`gui.md`, `portal.md`, `renderer.md`, `sbc.md`). |
 | `specs/` | Normative scene-graph, GPU compositor, input, accessibility, and SBC specifications (`renderer.md`, `sbc.md`). |
-| `adr/` | Architecture Decision Records (`0001-toolkit.md`–`0008-abi-parity-and-snapshot-replay.md`). |
+| `adr/` | Architecture Decision Records (`0001-toolkit.md`–`0011-adaptive-fidelity-unification.md`, `12` ADRs). |
 | `principles/` | Ten normative constitutional principles (`P-01`–`P-10`) with `M-01` precedence. |
 | `features/` | Six-surface capability matrix, sensible defaults, freeze ledger (`PN-F-001`–`033`), and YAML ledger. |
 | `dossiers/` | Twenty-eight contemporary GUI toolkit and agentic UI protocol dossiers across language, IDE, Misery-Floor, and agentic lineages. |
-| `plan/` | Git-native backlog (`9` epics, `21` tasks) with acyclic TOML dependency DAG. |
+| `plan/` | Git-native backlog (`11` epics, `28` tasks) with acyclic TOML dependency DAG. |
 | `probes/sbc/` | Wave 0 throwaway KMS/DRM probe (`main.sn` and `main.c`, `<= 300 LOC`). |
 | `wave2/sbc/` | Wave 2 `srx-sbc` core (`sbc.sn`), tracked ABI header (`abi/sbc.h`), and UBSan harness (`sbc_harness.c`). |
 | `wave2/runtime/` | Wave 2 Shulni runtime state machines (`runtime.sn`), tracked ABI header (`abi/runtime.h`), and UBSan parity harness (`runtime_harness.c`). |
@@ -323,11 +323,11 @@ Explore the full Trika: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center 
 | [design/README.md](./design/README.md) | Vision (`prangri.md`), architecture, roadmap, GTM, workflows, journeys, and technical designs. |
 | [features/README.md](./features/README.md) | Six-surface capability matrix, sensible defaults, and feature freeze ledger. |
 | [dossiers/README.md](./dossiers/README.md) | Twenty-eight contemporary GUI toolkit and agentic UI protocol dossiers and verdict matrix. |
-| [plan/README.md](./plan/README.md) | Git-native backlog (`9` epics, `21` tasks) and Mermaid dependency DAG. |
+| [plan/README.md](./plan/README.md) | Git-native backlog (`11` epics, `28` tasks) and Mermaid dependency DAG. |
 | [brand/DESIGN.md](./brand/DESIGN.md) | Prangri visual design system, quantized palette rules, and iconography. |
 | [brand/VOICE.md](./brand/VOICE.md) | Canonical verbal identity kit, locked taglines, phonetics, and copy caps. |
 | [specs/README.md](./specs/README.md) | Normative `pn` toolkit specification index. |
-| [adr/README.md](./adr/README.md) | Architecture Decision Records (`0001`–`0008`). |
+| [adr/README.md](./adr/README.md) | Architecture Decision Records (`0001`–`0011`, `12` ADRs). |
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, naming, and ASD-STE100 standard. |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Worktree workflow, commit signing, hooks, and review rules. |
 | [SECURITY.md](./SECURITY.md) | Vulnerability reporting process and security scope. |

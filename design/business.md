@@ -89,7 +89,7 @@ flowchart LR
 
 | Toolkit | Core License | Embedded / Device Royalty | Idle Memory Class | Primary Gap Prangri Targets |
 | :--- | :--- | :--- | :--- | :--- |
-| **Prangri (`pn`)** (`Target`) | `Apache-2.0` | **None (`$0`)** | `<= 32 MiB` SBC; `<= 180 MiB` Desktop | Zero-royalty SBC + `20`-gate security/accessibility evidence + CSP Web. |
+| **Prangri (`pn`)** (`Target`) | `Apache-2.0` | **None (`$0`)** | `<= 32 MiB` SBC; `<= 180 MiB` Desktop | Zero-royalty SBC + `22`-gate security/accessibility evidence + CSP Web. |
 | **Slint** | GPLv3 / Royalty-free / Commercial | Mandatory commercial license on embedded systems | `< 300 KiB` MCU (`Measured` vendor) | Removes per-device embedded royalty and legal friction. |
 | **Qt / QML** | GPL / LGPL / Commercial | LGPL burden or per-seat/royalty fees | Tens of MiB + C++/JS runtime | Avoids C++/JS bridge, LGPL audits, and high license spend. |
 | **GPUI (`Zed`)** | `Apache-2.0` | None | `176–234 MiB` Desktop (`Measured`) | Adds SBC/MCU target, `<= 2.0 MiB` Web, and hostile-input capsules. |

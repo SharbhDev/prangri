@@ -15,7 +15,7 @@ This roadmap charts Prangri's non-blocking evolution from a ten-crate pure-Rust 
 
 ```mermaid
 flowchart LR
-    V00["v0.0.1: Oracle + 22 Dossiers"] --> W0["v0.1.0: SBC Hardware G14"]
+    V00["v0.0.1: Oracle + 28 Dossiers"] --> W0["v0.1.0: SBC Hardware G14"]
     W0 --> DH["v0.2.0-a: pn-ffi desktop-host"]
     DH --> W3["v0.2.x: Stage 1 .sn Core v2"]
     W3 --> W4["v0.3.0: Web, TV, gpui Beat"]

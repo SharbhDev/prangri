@@ -13,7 +13,7 @@
 
 **Prangri (`pn`)** is the Left Wing GUI toolkit of the Sharbh Trinity (`Sharbh` center ADE, `Shulni` Right Wing language, `Prangri` Left Wing GUI toolkit). Its mission is simple: **render secure, calm, accessible developer interfaces on every screen from `512 MiB` ARM SBCs to `120 Hz` desktops, with zero Electron bloat and zero copyleft or embedded royalty traps.**
 
-Prangri ships today as `10` Wave 2 Shulni (`.sn`) modules, `3` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`), the `120 Hz` `pn-ffi` leaf, and `10` pure-Rust differential verification oracle crates (`#![forbid(unsafe_code)]`, 20 automated verification gates, live `pn-site` proof renders) under `Apache-2.0`. Across gated waves, pure toolkit logic (scene IR, layout, reactive signals, widgets, Safety Capsules, software/SBC blitter) converges into **Shulni (`.sn`)** behind versioned flat-slab C11 ABI seams, while thin OS, GPU, IME, `AccessKit`, and Web DOM/WebGPU leaves remain in Rust or C.
+Prangri ships today as `10` Wave 2 Shulni (`.sn`) modules, `10` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`, `pn_layout`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`), the `120 Hz` `pn-ffi` leaf, and `10` pure-Rust differential verification oracle crates (`#![forbid(unsafe_code)]`, `22` automated verification gates, live `pn-site` proof renders) under `Apache-2.0`. Across gated waves, pure toolkit logic (scene IR, layout, reactive signals, widgets, Safety Capsules, software/SBC blitter) converges into **Shulni (`.sn`)** behind versioned flat-slab C11 ABI seams, while thin OS, GPU, IME, `AccessKit`, and Web DOM/WebGPU leaves remain in Rust or C.
 
 Prangri evolves **non-blocking** to Sharbh Track A (`gpui 0.3.x`). It graduates behind `StranglerSeam` to power Sharbh only after beating `gpui` on `W1`–`W5`, CJK IME, `1x`-DPI legibility, and `AccessKit`.
 
@@ -40,13 +40,14 @@ Today, CI executes pure-CPU logic, pixel-diff, contrast, and UBSan ABI checks. H
 
 ---
 
-## 4. Sixteen-Toolkit Evolutionary Lineage Summary
+## 4. Twenty-Eight-Toolkit Evolutionary Lineage Summary
 
-Prangri studies 16 contemporary GUI toolkits across three evolutionary lineages ([dossiers/README.md](../dossiers/README.md)):
+Prangri studies 28 contemporary GUI toolkits and agentic UI protocols across four evolutionary lineages ([dossiers/README.md](../dossiers/README.md)):
 
-1. **Lineage A — Language / DSL + GUI Co-Evolution (6):** `Flutter`, `SwiftUI`, `Compose Multiplatform`, `Slint`, `Qt/QML`, `Makepad`. Key lesson: co-designing layout/state semantics with a language removes runtime diff bloat, but commercial embedded royalties (`Slint`), LGPL/GPL friction (`Qt`), or proprietary lock-in (`SwiftUI`) block clean-room `Apache-2.0` adoption.
-2. **Lineage B — IDE / Editor / Desktop-Driven Rust Toolkits (5):** `GPUI`, `Xilem/Masonry`, `Iced`, `Floem`, `Rune`. Key lesson: flagship editors prove `120 Hz` Rust GUI speed (`GPUI`), reactive signals (`Floem`), and Sparse Strips CPU/GPU decomposition (`Xilem/Masonry`), yet none targets `512 MiB` SBCs alongside `<= 2.0 MiB` zero-`wgpu` Web and `Apache-2.0` clean-room security capsules.
-3. **Lineage C — Misery-Floor & Multi-Surface Toolkits (5):** `LVGL`, `Clay`, `Dear ImGui`, `egui`, `Dioxus/Blitz`. Key lesson: arena-based zero-alloc layout (`Clay`) and `RGB565` dirty-span rendering (`LVGL`) prove Misery-Floor feasibility, while immediate-mode redraws (`egui`, `Dear ImGui`) fail `0 Hz` dormancy and `Stylo` (`MPL-2.0`) blocks `Blitz`.
+1. **Lineage A — Language / DSL + GUI Co-Evolution (8):** `Flutter`, `SwiftUI`, `Compose Multiplatform`, `Slint`, `Qt/QML`, `Makepad`, `Ribir`, `WaterUI`. Key lesson: co-designing layout/state semantics with a language removes runtime diff bloat, but commercial embedded royalties (`Slint`), LGPL/GPL friction (`Qt`), or proprietary lock-in (`SwiftUI`) block clean-room `Apache-2.0` adoption.
+2. **Lineage B — IDE / Editor / Desktop-Driven Rust Toolkits (8):** `GPUI`, `GPUI Kit`, `Xilem/Masonry`, `Iced`, `Floem`, `Rune`, `Vizia`, `Freya`. Key lesson: flagship editors prove `120 Hz` Rust GUI speed (`GPUI`), reactive signals (`Floem`), and Sparse Strips CPU/GPU decomposition (`Xilem/Masonry`), yet none targets `512 MiB` SBCs alongside `<= 2.0 MiB` zero-`wgpu` Web and `Apache-2.0` clean-room security capsules.
+3. **Lineage C — Misery-Floor & Multi-Surface Toolkits (6):** `LVGL`, `Clay`, `Dear ImGui`, `egui`, `Dioxus/Blitz`, `libghostty`. Key lesson: arena-based zero-alloc layout (`Clay`) and `RGB565` dirty-span rendering (`LVGL`) prove Misery-Floor feasibility, while immediate-mode redraws (`egui`, `Dear ImGui`) fail `0 Hz` dormancy and `Stylo` (`MPL-2.0`) blocks `Blitz`.
+4. **Lineage D — Agentic & Generative UI Protocols / SDUI Runtimes (6):** `A2UI`, `json-render`, `Hashbrown`, `DivKit`, `MCP Apps`, `W3C WebMCP`. Key lesson: external wire protocols stay out-of-process in `srx` (`Interop`), while embedded JS/expression runtimes are superseded to protect zero-JS core (`PN-AF-009`) and `0 Hz` idle (`PN-AF-007`).
 
 ---
 
@@ -54,8 +55,8 @@ Prangri studies 16 contemporary GUI toolkits across three evolutionary lineages 
 
 | Quadrant | Concrete Factors |
 | :--- | :--- |
-| **Strengths** | Clean-room `Apache-2.0` license with zero embedded royalties; `10` Wave 2 `.sn` modules, `3` Wave 3 `.sn` packages, `pn-ffi` leaf, and `10` zero-dependency pure-Rust oracle crates (`#![forbid(unsafe_code)]`); 20 live verification gates and deterministic `pn-diff` proof PNGs; built-in hostile-input quarantine (`INV-GUI-02`) and 44-state unoccludable `Safety Capsules` (`INV-GUI-08`); guaranteed flagship host (`Sharbh`). |
-| **Weaknesses** | Pre-`0.1.0` scaffold with software compositor only today; no live OS window/GPU/CJK-IME/hardware-timing harness yet; Stage 1 `srx-sn` compiler lacks mutable arrays, field writes, string byte emission, and multi-module imports; solo-maintainer bandwidth. |
+| **Strengths** | Clean-room `Apache-2.0` license with zero embedded royalties; `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi` leaf, and `10` zero-dependency pure-Rust oracle crates (`#![forbid(unsafe_code)]`); `22` live verification gates and deterministic `pn-diff` proof PNGs; built-in hostile-input quarantine (`INV-GUI-02`) and 44-state unoccludable `Safety Capsules` (`INV-GUI-08`); guaranteed flagship host (`Sharbh`). |
+| **Weaknesses** | Pre-`0.1.0` scaffold with software compositor only today; no live OS window/GPU/CJK-IME/hardware-timing harness yet; `SN-PREREQ-1..3` are closed for `SBC_SLAB` v1, while desktop `.sn` scale-up awaits `DESKTOP_ARENA` v2; solo-maintainer bandwidth. |
 | **Opportunities** | Embedded Linux / ARM SBC / industrial HMI teams blocked by `Slint` mandatory embedded commercial licensing or `Qt` LGPL/GPL compliance; Rust and Shulni tool authors seeking `Apache-2.0` zero-Electron surfaces; deterministic visual-diff regression pipelines for AI-assisted UI coding. |
 | **Threats** | Standalone `gpui` (`Apache-2.0`) + `Delta` WASM gaining ecosystem gravity; Linebender `vello_hybrid`/`vello_cpu` + `masonry` maturing first; `2–4` person-year OS IME / `1x`-DPI / `AccessKit` engineering cost; upstream Shulni compiler hitting `G0`/`G2`/`G14` stop-loss gates. |
 

@@ -12,7 +12,7 @@ This guide tracks delivery governance, risk registers, licensing discipline, and
 ## 1. Governance Ledgers
 
 * **Backlog:** Track epics and acyclic task dependencies inside [plan/README.md](../plan/README.md) (`cargo xtask plan check`).
-* **Gates:** Audit `20` live and `8` roadmap gates in [.srx/gates.yaml](../.srx/gates.yaml) (`cargo xtask gates check`).
+* **Gates:** Audit `22` live and `8` roadmap gates in [.srx/gates.yaml](../.srx/gates.yaml) (`cargo xtask gates check`).
 * **Deferred enforcement:** Treat [DEFERRED.md](../DEFERRED.md) as strictly shrink-only; remove entries only when automated or physical device evidence lands.
 * **Changelog hygiene:** Record parallel changes inside `CHANGELOG.d/` fragments and validate with `cargo xtask changelog check`.
 
@@ -23,7 +23,7 @@ This guide tracks delivery governance, risk registers, licensing discipline, and
 
 ## 3. Four-Phase GTM Sequence
 
-1. **Proof:** Zero-JS `prangri.dev` live proofs and `20/20` automated verification gates.
+1. **Proof:** Zero-JS `prangri.dev` live proofs and `22/22` automated verification gates.
 2. **`512 MiB` SBC:** Free `Apache-2.0` embedded UI against commercial embedded royalty fees.
 3. **Sharbh Graduation:** Replace `gpui 0.3.x` strictly after beating `W1`–`W5` live gates.
 4. **Standalone Ecosystem:** External Rust and Shulni developer adoption at `v1.0.0`.
