@@ -628,6 +628,13 @@ pub fn emit_site(
             "PRISM BEACON",
             "Tier-2 3D Tactical Tower Defense with chained Prism Spires for Prangri.",
         ),
+        (
+            "ricochet",
+            5u32,
+            8u32,
+            "PRISM RICOCHET",
+            "Tier-2 3D Tactical Pinball with Chromatic Split twin balls for Prangri.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -813,12 +820,14 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
         html_escape(&resolver.href("/play/shatter/")),
         html_escape(&resolver.href("/play/beacon/")),
+        html_escape(&resolver.href("/play/ricochet/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -862,6 +871,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("skyrail", "GLASS SKYRAIL"),
                 ("shatter", "PRISM SHATTER"),
                 ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
             ],
         ),
         "shatter" => (
@@ -876,6 +886,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("skyrail", "GLASS SKYRAIL"),
                 ("prism", "OPTICAL PRISM"),
                 ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
             ],
         ),
         "beacon" => (
@@ -890,6 +901,22 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("skyrail", "GLASS SKYRAIL"),
                 ("prism", "OPTICAL PRISM"),
                 ("shatter", "PRISM SHATTER"),
+                ("ricochet", "PRISM RICOCHET"),
+            ],
+        ),
+        "ricochet" => (
+            "PRISM RICOCHET",
+            "3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.",
+            "Pinball (3D)",
+            "Launch Ricochet",
+            "Space/Down launches plunger. Left/Right (A/D or Z//) flip; B nudges.",
+            "Balls",
+            "Mult",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
             ],
         ),
         _ => (
@@ -904,6 +931,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prism", "OPTICAL PRISM"),
                 ("shatter", "PRISM SHATTER"),
                 ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
             ],
         ),
     };
