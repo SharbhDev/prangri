@@ -4,19 +4,19 @@
 * **Version:** `0.0.1`
 * **Status:** Active Synthesis
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** 2026-12-23
+* **Date:** 2026-12-26
 * **References:** [Dossiers Index](../dossiers/README.md) | [Sources & Watchlist](../dossiers/sources.md) | [GTM Strategy](./gtm.md) | [Prangri Vision](./prangri.md)
 
-This matrix synthesizes all **18 contemporary GUI toolkit dossiers** and **7 watchlist projects** into one six-surface comparison for **Prangri (`pn`)**.
+This matrix synthesizes all **28 contemporary GUI toolkit and agentic UI dossiers** and **4 watchlist projects** into one six-surface comparison for **Prangri (`pn`)**.
 
 ## 1. Verdict Breakdown
 
 | Verdict | Count | Cohort |
 | :--- | ---: | :--- |
 | **`Foundation`** | 5 | `gpui`, `gpui-kit`, `xilem-masonry`, `rune`, `libghostty` |
-| **`Supersede`** | 10 | `flutter`, `compose-multiplatform`, `makepad`, `iced`, `floem`, `lvgl`, `clay`, `dear-imgui`, `egui`, `dioxus-blitz` |
+| **`Supersede`** | 16 | `flutter`, `compose-multiplatform`, `makepad`, `ribir`, `waterui`, `iced`, `floem`, `vizia`, `freya`, `lvgl`, `clay`, `dear-imgui`, `egui`, `dioxus-blitz`, `hashbrown`, `divkit` |
 | **`Disqualified`** | 3 | `swiftui`, `slint`, `qt-qml` |
-| **`Interop`** | 0 | No core GUI toolkit is invoked out-of-process as a primary runtime |
+| **`Interop`** | 4 | `a2ui`, `json-render`, `mcp-apps`, `webmcp` (invoked out-of-process only inside `srx`) |
 
 ## 2. Six-Surface Capability Matrix
 
@@ -30,18 +30,28 @@ Cells show where each rival fits or breaks down against Prangri's six-surface ba
 | [Slint](../dossiers/slint/README.md) | `Disqualified` | GPLv3 / Comm. | Good | WASM canvas | Partial | Possible | Fee trap |
 | [Qt / QML](../dossiers/qt-qml/README.md) | `Disqualified` | GPL / LGPL / Comm. | Heavy C++ | Large WASM | Supported | Supported | License risk |
 | [Makepad](../dossiers/makepad/README.md) | `Supersede` | `MIT OR Apache-2.0` | Fast GPU | WebGL/WASM | Experimental | Limited | GPU required |
+| [Ribir](../dossiers/ribir/README.md) | `Supersede` | `MIT` | Heavy proc-macro | `wasm32` / `wgpu` | Limited | No | Heavy `wgpu` |
+| [WaterUI](../dossiers/waterui/README.md) | `Supersede` | `Apache-2.0 OR MIT` | Early reactive | Early / planned | Planned | No | Unproven |
 | [GPUI](../dossiers/gpui/README.md) | `Foundation` | `Apache-2.0` | `176–234 MiB` | `~23 MB` WASM | No | No | No |
 | [GPUI Kit](../dossiers/gpui-kit/README.md) | `Foundation` | `Apache-2.0` | `gpui` layer | `~23 MB` WASM | No | No | No |
 | [Xilem / Masonry](../dossiers/xilem-masonry/README.md) | `Foundation` | `Apache-2.0` | Pre-1.0 | WebGL2 | Planned | Limited | Pre-1.0 |
 | [Iced](../dossiers/iced/README.md) | `Supersede` | `MIT` | Good | `wgpu`/CPU | Limited | Limited | Heavy deps |
 | [Floem](../dossiers/floem/README.md) | `Supersede` | `MIT` | Reactive | Partial | Limited | No | Heavy deps |
 | [Rune](../dossiers/rune/README.md) | `Foundation` | `MIT` | ADE focus | WASM | No | No | Heavy LTO |
+| [Vizia](../dossiers/vizia/README.md) | `Supersede` | `MIT` | Skia / `femtovg` | Limited | No | No | Heavy deps |
+| [Freya](../dossiers/freya/README.md) | `Supersede` | `MIT` | C++ `skia-safe` | Limited | No | No | Too heavy |
 | [LVGL 9](../dossiers/lvgl/README.md) | `Supersede` | `MIT` (C) | Rare | Emscripten | Rare | Possible | Strong MCU |
 | [Clay](../dossiers/clay/README.md) | `Supersede` | `Zlib` (C99) | Layout only | Tiny | Layout only | Layout only | Tiny arenas |
 | [Dear ImGui](../dossiers/dear-imgui/README.md) | `Supersede` | `MIT` (C++) | Tooling | Emscripten | Rare | No | Continuous draw |
 | [egui](../dossiers/egui/README.md) | `Supersede` | `MIT OR Apache-2.0` | Tooling | `wgpu` WASM | Rare | No | Fails `0 Hz` |
 | [Dioxus / Blitz](../dossiers/dioxus-blitz/README.md) | `Supersede` | `MIT OR Apache-2.0` | HTML/CSS | Native DOM | Supported | Limited | `Stylo` `MPL-2.0` |
 | [libghostty](../dossiers/libghostty/README.md) | `Foundation` | `MIT` (no icons) | Native VT | Zig WASM core | No | No | VT core only |
+| [A2UI](../dossiers/a2ui/README.md) | `Interop` | `Apache-2.0` | External host | React / Lit | External host | No | Parser churn |
+| [json-render](../dossiers/json-render/README.md) | `Interop` | `Apache-2.0` | No native host | React / TS | Web wrapper | No | RFC 6902 DoS |
+| [Hashbrown](../dossiers/hashbrown/README.md) | `Supersede` | `MIT` (QuickJS) | Browser only | QuickJS WASM | Browser only | No | JS VM too heavy |
+| [DivKit](../dossiers/divkit/README.md) | `Supersede` | `Apache-2.0` | No native host | Native Web SDK | Strong | Limited | Expr + timers |
+| [MCP Apps](../dossiers/mcp-apps/README.md) | `Interop` | `Apache-2.0` / `MIT` | WebView only | `ui://` iframe | WebView only | No | WebView bloat |
+| [W3C WebMCP](../dossiers/webmcp/README.md) | `Interop` | W3C / `MIT` | Browser only | `modelContext` | Planned | No | Browser only |
 
 ## 3. Strategic Positioning Map
 
@@ -50,12 +60,13 @@ flowchart LR
     A["Desktop IDE Heavyweights"] --> D["Prangri (Apache-2.0, 0 Hz)"]
     B["Embedded Fee / LGPL Traps"] --> D
     C["Tiny C99 Arena Layouts"] --> D
+    F["Agentic Protocols (srx)"] --> D
     D --> E["6 Surfaces: Desktop to SBC"]
 ```
 
 ## 4. Adjacent Watchlist Summary
 
-Seven adjacent projects remain under watch without full dossiers (see [dossiers/sources.md](../dossiers/sources.md)): `Lynx` (dual-thread isolation, heavy JS runtime), `DVUI` (Zig immediate/retained hybrid), `Vizia` (Skia / `skia-safe`), `Ribir` (compile overhead), `KAS` (small contributor base), `Freya` (C++ Skia weight), and `Ratatui` (`MIT`, separate Sharbh `srx-tui` terminal surface).
+Four adjacent projects remain under watch without full dossiers (see [dossiers/sources.md](../dossiers/sources.md)): `Lynx` (dual-thread isolation, heavy JS runtime), `DVUI` (Zig immediate/retained hybrid), `KAS` (small contributor base), and `Ratatui` (`MIT`, separate Sharbh `srx-tui` terminal surface).
 
 ## 5. Key Takeaways for Prangri
 
@@ -63,3 +74,4 @@ Seven adjacent projects remain under watch without full dossiers (see [dossiers/
 2. `GPUI` validates Rust `120 Hz` ADE viability and serves as Sharbh's Track A interim host and `W1`–`W4` benchmark floor.
 3. `Clay` and `LVGL 9` validate flat arena layout and dirty-span `RGB565` rendering without dynamic heap churn.
 4. `Slint` and `Qt/QML` expose the embedded commercial royalty and copyleft friction that Prangri avoids permanently (`P-01`).
+5. External agentic wire protocols (`A2UI`, `json-render`, `MCP Apps`, `W3C WebMCP`) stay out-of-process in `srx` (`Interop`), while embedded JS and expression runtimes (`Hashbrown`, `DivKit`) are superseded to keep `PN-AF-009` zero-JS core and `0 Hz` idle (`PN-AF-007`).

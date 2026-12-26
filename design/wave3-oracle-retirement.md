@@ -41,6 +41,7 @@ Dual-run parity and shadow cutover status under `cargo test --manifest-path crat
 * `srx-sbc` shadow cutover tests (`sbc_shadow_cutover`): `3/3` passed.
 * `srx-gui` shadow cutover tests (`gui_shadow_cutover`): `3/3` passed.
 * Shadow CLIs (`SRX_CORE_BACKEND=dual`): `srx-sbc-shadow` (`workloads`, `audit-themes` `44` states, `g14-check`) and `srx-gui-shadow` (`gates` `22/22`, `workbench-probe`, `dump-state --safety-modal`) passed with `0` mismatches.
+* CI remediation (`9ea7e9b`) verified `pn-xtask`, `cargo-deny`, `pn-site`, `ubuntu-latest`, and `rust-macos-latest` green on the shadow cutover baseline (`macos-latest` was cancelled by a concurrent push).
 
 ---
 
@@ -111,7 +112,7 @@ Close these three items before executing Wave 3B or Wave 3C deletion pull reques
 
 Run all commands below before merging any Wave 3A–3D deletion pull request:
 
-1. Run `cargo test --workspace` and `cargo run --bin srx-gui -- gates --json` (`20/20` gates pass).
+1. Run `cargo test --workspace` and `cargo run --bin srx-gui -- gates --json` (`22/22` gates pass).
 2. Run `SRX_SN_BIN=/opt/homebrew/bin/srx-sn cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3 --all-targets -- -D warnings`.
 3. Run `SRX_SN_BIN=/opt/homebrew/bin/srx-sn cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3`.
 4. Run `SRX_CORE_BACKEND=dual SRX_SN_BIN=/opt/homebrew/bin/srx-sn cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 100000` (`0` mismatches, `p99_us < 8333` `Target`).
