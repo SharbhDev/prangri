@@ -22,6 +22,11 @@ name = "pn-wave3-soak"
 path = "src/bin/pn_wave3_soak.rs"
 required-features = ["link-wave3"]
 
+[[example]]
+name = "srx-sbc-shadow"
+path = "examples/srx_sbc_shadow.rs"
+required-features = ["link-wave3"]
+
 [dependencies]
 
 [dev-dependencies]
