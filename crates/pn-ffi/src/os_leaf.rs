@@ -5,6 +5,8 @@
 //! so live OS backends (macOS AppKit/CoreText, Linux Wayland, Windows TSF) plug into
 //! one audited contract inside `pn-ffi`.
 
+pub use crate::os_fidelity::*;
+
 /// Minimum vertical stem luminance peak accepted for `1x`-DPI grid-fitted glyphs.
 pub const MIN_1X_STEM_PEAK: u8 = 200;
 

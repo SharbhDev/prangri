@@ -14,6 +14,7 @@ use core::ffi::c_void;
 use core::mem::{offset_of, size_of};
 use std::panic::{AssertUnwindSafe, UnwindSafe, catch_unwind};
 
+pub mod os_fidelity;
 pub mod os_leaf;
 pub mod rollback;
 #[cfg(feature = "link-wave2")]

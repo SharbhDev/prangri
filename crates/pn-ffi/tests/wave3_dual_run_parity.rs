@@ -3013,3 +3013,155 @@ fn pn_core_fidelity_and_native_pacer_dual_run_parity() -> Result<(), Box<dyn std
     assert!(checked >= 25, "expected >= 25 vectors, got {checked}");
     Ok(())
 }
+
+#[test]
+fn os_fidelity_probe_reports_match_wave3_shulni_and_rust_kernel()
+-> Result<(), Box<dyn std::error::Error>> {
+    use pn_core::{
+        EffectiveBackdropPresentation, FidelityAdapterKind, FidelityBackdropMode,
+        FidelityHostSnapshot, FidelityPolicyKernel, FidelityPowerSource, FidelityProbeHealthMap,
+        FidelityProfile, FidelityRemoteKind, FidelityThermalLevel, RefreshRate, TierRange,
+    };
+    use pn_ffi::os_fidelity::{
+        OsFidelityProbeInput, build_os_fidelity_probe_report, probe_live_os_fidelity,
+    };
+
+    let scenarios = [
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                gpu_adapter_name: Some("AMD Radeon RX 7900 XTX"),
+                gpu_is_discrete: Some(true),
+                refresh_hz: Some(240),
+                on_ac_power: Some(true),
+                thermal_temp_milli_c: Some(55_000),
+                psi_some_avg10_bps: Some(100),
+                reduced_motion: Some(false),
+                ..OsFidelityProbeInput::default()
+            },
+            "full-240hz",
+        ),
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                on_ac_power: Some(true),
+                thermal_temp_milli_c: Some(55_000),
+                psi_some_avg10_bps: Some(0),
+                reduced_motion: Some(false),
+                ..OsFidelityProbeInput::default()
+            },
+            "unprobed",
+        ),
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                gpu_adapter_name: Some("llvmpipe"),
+                refresh_hz: Some(60),
+                on_ac_power: Some(true),
+                thermal_temp_milli_c: Some(50_000),
+                psi_some_avg10_bps: Some(0),
+                reduced_motion: Some(false),
+                ..OsFidelityProbeInput::default()
+            },
+            "software",
+        ),
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                ssh_connection: true,
+                ..OsFidelityProbeInput::default()
+            },
+            "ssh",
+        ),
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                rdp_session: true,
+                ..OsFidelityProbeInput::default()
+            },
+            "rdp",
+        ),
+        probe_live_os_fidelity(0, 0),
+    ];
+
+    for report in &scenarios {
+        let pod = report.snapshot;
+        let r_snap = FidelityHostSnapshot {
+            surface_range: TierRange::new(
+                FidelityProfile::from_u8(pod.min_tier).ok_or("bad min_tier")?,
+                FidelityProfile::from_u8(pod.max_tier).ok_or("bad max_tier")?,
+            ),
+            refresh_rate: RefreshRate::from_millihertz(pod.refresh_mhz),
+            adapter_kind: match pod.adapter_kind {
+                0 => FidelityAdapterKind::HardwareDiscrete,
+                1 => FidelityAdapterKind::HardwareIntegrated,
+                2 => FidelityAdapterKind::Software,
+                _ => FidelityAdapterKind::Headless,
+            },
+            power_source: match pod.power_source {
+                0 => FidelityPowerSource::Ac,
+                1 => FidelityPowerSource::Battery,
+                2 => FidelityPowerSource::LowPowerBattery,
+                _ => FidelityPowerSource::Unknown,
+            },
+            thermal_level: match pod.thermal_level {
+                0 => FidelityThermalLevel::Nominal,
+                1 => FidelityThermalLevel::Fair,
+                2 => FidelityThermalLevel::Serious,
+                _ => FidelityThermalLevel::Critical,
+            },
+            remote_kind: match pod.remote_kind {
+                0 => FidelityRemoteKind::Local,
+                1 => FidelityRemoteKind::Rdp,
+                2 => FidelityRemoteKind::Vnc,
+                3 => FidelityRemoteKind::Ssh,
+                _ => FidelityRemoteKind::Headless,
+            },
+            probe_health: if pod.probe_ok != 0 {
+                FidelityProbeHealthMap::all_ok()
+            } else {
+                FidelityProbeHealthMap::headless_unsupported()
+            },
+            backdrop_mode: match pod.backdrop_mode {
+                0 => FidelityBackdropMode::Auto,
+                1 => FidelityBackdropMode::Opaque,
+                2 => FidelityBackdropMode::ScrimOnly,
+                _ => FidelityBackdropMode::Vibrancy,
+            },
+            theme_index: pod.theme_index,
+            reduced_motion: pod.reduced_motion != 0,
+            reduced_transparency: pod.reduced_transparency != 0,
+            high_contrast: pod.high_contrast != 0,
+            true_black_oled: pod.true_black_oled != 0,
+            memory_pressure: pod.memory_pressure != 0,
+            software_fallback: pod.software_fallback != 0,
+        };
+        let r_st = FidelityPolicyKernel::new(r_snap, 0).state();
+        let s_eng = sn_core::fidelity_engine_new(pod, 0);
+        let s_st = sn_core::fidelity_state(&s_eng);
+        assert_eq!(
+            s_st.effective,
+            r_st.effective.as_u8(),
+            "{}: effective",
+            report.source
+        );
+        assert_eq!(
+            s_st.clamp_mask,
+            r_st.clamp_mask.bits(),
+            "{}: clamp_mask",
+            report.source
+        );
+        let (r_opaque, r_scrim) = match r_st.backdrop {
+            EffectiveBackdropPresentation::OpaqueOccluded => (1u8, 10_000u16),
+            EffectiveBackdropPresentation::TranslucentWithScrim { scrim_min_bps } => {
+                (0u8, scrim_min_bps.value())
+            }
+        };
+        assert_eq!(
+            s_st.backdrop_opaque, r_opaque,
+            "{}: backdrop_opaque",
+            report.source
+        );
+        assert_eq!(
+            s_st.scrim_min_bps, r_scrim,
+            "{}: scrim_min_bps",
+            report.source
+        );
+    }
+    Ok(())
+}
