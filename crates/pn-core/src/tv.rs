@@ -1,6 +1,7 @@
 //! TV `NormalizedTileGrid` with Tarjan SCC focus proofs, stale badges, and OLED pixel shift.
 
 use core::fmt;
+use std::collections::BTreeSet;
 
 /// Maximum OLED pixel-shift magnitude along either axis (`6 px`).
 pub const MAX_OLED_SHIFT_PX: i32 = 6;
@@ -75,13 +76,11 @@ impl NormalizedTileGrid {
 
         let cell_count = usize::from(cols).saturating_mul(usize::from(rows));
         let mut occupied = vec![false; cell_count];
+        let mut seen_ids = BTreeSet::new();
 
-        for i in 0..tiles.len() {
-            let t = tiles[i];
-            for prior in &tiles[..i] {
-                if prior.id == t.id {
-                    return Err(TvGridError::DuplicateTileId(t.id));
-                }
+        for t in &tiles {
+            if !seen_ids.insert(t.id) {
+                return Err(TvGridError::DuplicateTileId(t.id));
             }
             if t.col_span == 0 || t.row_span == 0 {
                 return Err(TvGridError::OutOfBounds(t.id));
@@ -236,7 +235,130 @@ impl NormalizedTileGrid {
         self.tiles.get(next_idx).map(|t| t.id)
     }
 
-    /// Counts strongly connected components in the D-pad focus graph using Tarjan's algorithm.
+    fn build_cell_owner(&self) -> Vec<Option<usize>> {
+        let cols = usize::from(self.cols);
+        let rows = usize::from(self.rows);
+        let mut owner = vec![None; cols.saturating_mul(rows)];
+        for (idx, t) in self.tiles.iter().enumerate() {
+            let r_start = usize::from(t.row);
+            let r_end = r_start.saturating_add(usize::from(t.row_span)).min(rows);
+            let c_start = usize::from(t.col);
+            let c_end = c_start.saturating_add(usize::from(t.col_span)).min(cols);
+            for r in r_start..r_end {
+                let row_off = r * cols;
+                for c in c_start..c_end {
+                    owner[row_off + c] = Some(idx);
+                }
+            }
+        }
+        owner
+    }
+
+    fn neighbor_idx_indexed(
+        &self,
+        pos: usize,
+        dir: Direction,
+        cell_owner: &[Option<usize>],
+    ) -> usize {
+        let n = self.tiles.len();
+        if n <= 1 {
+            return pos;
+        }
+        let cols = usize::from(self.cols);
+        let rows = usize::from(self.rows);
+        let src = self.tiles[pos];
+        let src_col = usize::from(src.col);
+        let src_row = usize::from(src.row);
+        let src_end_col = src_col.saturating_add(usize::from(src.col_span)).min(cols);
+        let src_end_row = src_row.saturating_add(usize::from(src.row_span)).min(rows);
+
+        match dir {
+            Direction::Right => {
+                for c in (src_end_col..cols).chain(0..src_col) {
+                    let mut best: Option<((u8, u8, TileId), usize)> = None;
+                    for r in src_row..src_end_row {
+                        if let Some(idx) = cell_owner[r * cols + c]
+                            && idx != pos
+                        {
+                            let t = self.tiles[idx];
+                            let key = (t.row, t.col, t.id);
+                            if best.is_none_or(|(bk, _)| key < bk) {
+                                best = Some((key, idx));
+                            }
+                        }
+                    }
+                    if let Some((_, idx)) = best {
+                        return idx;
+                    }
+                }
+                (pos + 1) % n
+            }
+            Direction::Left => {
+                for c in (0..src_col).rev().chain((src_end_col..cols).rev()) {
+                    let mut best: Option<((u8, u8, TileId), usize)> = None;
+                    for r in src_row..src_end_row {
+                        if let Some(idx) = cell_owner[r * cols + c]
+                            && idx != pos
+                        {
+                            let t = self.tiles[idx];
+                            let key = (t.row, t.col, t.id);
+                            if best.is_none_or(|(bk, _)| key < bk) {
+                                best = Some((key, idx));
+                            }
+                        }
+                    }
+                    if let Some((_, idx)) = best {
+                        return idx;
+                    }
+                }
+                if pos == 0 { n - 1 } else { pos - 1 }
+            }
+            Direction::Down => {
+                for r in (src_end_row..rows).chain(0..src_row) {
+                    let mut best: Option<((u8, u8, TileId), usize)> = None;
+                    let row_off = r * cols;
+                    for c in src_col..src_end_col {
+                        if let Some(idx) = cell_owner[row_off + c]
+                            && idx != pos
+                        {
+                            let t = self.tiles[idx];
+                            let key = (t.row, t.col, t.id);
+                            if best.is_none_or(|(bk, _)| key < bk) {
+                                best = Some((key, idx));
+                            }
+                        }
+                    }
+                    if let Some((_, idx)) = best {
+                        return idx;
+                    }
+                }
+                (pos + 1) % n
+            }
+            Direction::Up => {
+                for r in (0..src_row).rev().chain((src_end_row..rows).rev()) {
+                    let mut best: Option<((u8, u8, TileId), usize)> = None;
+                    let row_off = r * cols;
+                    for c in src_col..src_end_col {
+                        if let Some(idx) = cell_owner[row_off + c]
+                            && idx != pos
+                        {
+                            let t = self.tiles[idx];
+                            let key = (t.row, t.col, t.id);
+                            if best.is_none_or(|(bk, _)| key < bk) {
+                                best = Some((key, idx));
+                            }
+                        }
+                    }
+                    if let Some((_, idx)) = best {
+                        return idx;
+                    }
+                }
+                if pos == 0 { n - 1 } else { pos - 1 }
+            }
+        }
+    }
+
+    /// Counts strongly connected components in the D-pad focus graph using iterative Tarjan SCC.
     #[must_use]
     pub fn tarjan_scc_count(&self) -> usize {
         let n = self.tiles.len();
@@ -244,38 +366,71 @@ impl NormalizedTileGrid {
             return 0;
         }
 
-        let mut adj: Vec<Vec<usize>> = Vec::with_capacity(n);
-        for tile in &self.tiles {
-            let mut edges = Vec::with_capacity(4);
-            for dir in [
-                Direction::Up,
-                Direction::Down,
-                Direction::Left,
-                Direction::Right,
-            ] {
-                if let Some(target_id) = self.neighbor(tile.id, dir)
-                    && let Some(target_idx) = self.tiles.iter().position(|t| t.id == target_id)
-                {
-                    edges.push(target_idx);
-                }
-            }
-            adj.push(edges);
+        let cell_owner = self.build_cell_owner();
+        let mut adj: Vec<[usize; 4]> = Vec::with_capacity(n);
+        for pos in 0..n {
+            adj.push([
+                self.neighbor_idx_indexed(pos, Direction::Up, &cell_owner),
+                self.neighbor_idx_indexed(pos, Direction::Down, &cell_owner),
+                self.neighbor_idx_indexed(pos, Direction::Left, &cell_owner),
+                self.neighbor_idx_indexed(pos, Direction::Right, &cell_owner),
+            ]);
         }
 
-        let mut state = TarjanState {
-            index: 0,
-            indices: vec![None; n],
-            lowlink: vec![0; n],
-            on_stack: vec![false; n],
-            stack: Vec::new(),
-            scc_count: 0,
-        };
-        for v in 0..n {
-            if state.indices[v].is_none() {
-                tarjan_visit(v, &adj, &mut state);
+        let mut index = 0usize;
+        let mut indices: Vec<Option<usize>> = vec![None; n];
+        let mut lowlink = vec![0usize; n];
+        let mut on_stack = vec![false; n];
+        let mut tarjan_stack: Vec<usize> = Vec::new();
+        let mut call_stack: Vec<(usize, usize)> = Vec::new();
+        let mut scc_count = 0usize;
+
+        for start in 0..n {
+            if indices[start].is_some() {
+                continue;
+            }
+            indices[start] = Some(index);
+            lowlink[start] = index;
+            index = index.saturating_add(1);
+            tarjan_stack.push(start);
+            on_stack[start] = true;
+            call_stack.push((start, 0));
+
+            while let Some((v, edge_pos)) = call_stack.last_mut() {
+                let v = *v;
+                if *edge_pos < 4 {
+                    let w = adj[v][*edge_pos];
+                    *edge_pos += 1;
+                    if indices[w].is_none() {
+                        indices[w] = Some(index);
+                        lowlink[w] = index;
+                        index = index.saturating_add(1);
+                        tarjan_stack.push(w);
+                        on_stack[w] = true;
+                        call_stack.push((w, 0));
+                    } else if on_stack[w]
+                        && let Some(w_idx) = indices[w]
+                    {
+                        lowlink[v] = lowlink[v].min(w_idx);
+                    }
+                } else {
+                    let _ = call_stack.pop();
+                    if Some(lowlink[v]) == indices[v] {
+                        while let Some(w) = tarjan_stack.pop() {
+                            on_stack[w] = false;
+                            if w == v {
+                                break;
+                            }
+                        }
+                        scc_count = scc_count.saturating_add(1);
+                    }
+                    if let Some(&(parent, _)) = call_stack.last() {
+                        lowlink[parent] = lowlink[parent].min(lowlink[v]);
+                    }
+                }
             }
         }
-        state.scc_count
+        scc_count
     }
 
     /// Reports whether the grid is empty or all tiles form one strongly connected component.
@@ -290,45 +445,6 @@ impl NormalizedTileGrid {
         for tile in &mut self.tiles {
             tile.stale = is_stale;
         }
-    }
-}
-
-struct TarjanState {
-    index: usize,
-    indices: Vec<Option<usize>>,
-    lowlink: Vec<usize>,
-    on_stack: Vec<bool>,
-    stack: Vec<usize>,
-    scc_count: usize,
-}
-
-fn tarjan_visit(v: usize, adj: &[Vec<usize>], st: &mut TarjanState) {
-    let cur = st.index;
-    st.index = st.index.saturating_add(1);
-    st.indices[v] = Some(cur);
-    st.lowlink[v] = cur;
-    st.stack.push(v);
-    st.on_stack[v] = true;
-
-    for &w in &adj[v] {
-        if st.indices[w].is_none() {
-            tarjan_visit(w, adj, st);
-            st.lowlink[v] = st.lowlink[v].min(st.lowlink[w]);
-        } else if st.on_stack[w]
-            && let Some(w_idx) = st.indices[w]
-        {
-            st.lowlink[v] = st.lowlink[v].min(w_idx);
-        }
-    }
-
-    if Some(st.lowlink[v]) == st.indices[v] {
-        while let Some(w) = st.stack.pop() {
-            st.on_stack[w] = false;
-            if w == v {
-                break;
-            }
-        }
-        st.scc_count = st.scc_count.saturating_add(1);
     }
 }
 
@@ -395,6 +511,125 @@ mod tests {
         assert_eq!(grid.neighbor(2, Direction::Left), Some(1));
         assert_eq!(grid.neighbor(3, Direction::Down), Some(1));
         assert_eq!(grid.neighbor(1, Direction::Up), Some(3));
+        Ok(())
+    }
+
+    #[test]
+    fn indexed_neighbor_matches_reference_across_irregular_spanning_grids()
+    -> Result<(), TvGridError> {
+        let tiles = vec![
+            TileSlot {
+                id: 10,
+                col: 0,
+                row: 0,
+                col_span: 2,
+                row_span: 3,
+                stale: false,
+            },
+            TileSlot {
+                id: 11,
+                col: 2,
+                row: 0,
+                col_span: 3,
+                row_span: 1,
+                stale: false,
+            },
+            TileSlot {
+                id: 12,
+                col: 3,
+                row: 1,
+                col_span: 1,
+                row_span: 2,
+                stale: false,
+            },
+            TileSlot {
+                id: 13,
+                col: 5,
+                row: 2,
+                col_span: 2,
+                row_span: 1,
+                stale: false,
+            },
+            TileSlot {
+                id: 14,
+                col: 1,
+                row: 4,
+                col_span: 2,
+                row_span: 1,
+                stale: false,
+            },
+            TileSlot {
+                id: 15,
+                col: 6,
+                row: 5,
+                col_span: 1,
+                row_span: 2,
+                stale: false,
+            },
+        ];
+        let grid = NormalizedTileGrid::new(8, 8, tiles)?;
+        let owner = grid.build_cell_owner();
+        for (pos, tile) in grid.tiles().iter().enumerate() {
+            for dir in [
+                Direction::Up,
+                Direction::Down,
+                Direction::Left,
+                Direction::Right,
+            ] {
+                let indexed_id = grid.tiles()[grid.neighbor_idx_indexed(pos, dir, &owner)].id;
+                assert_eq!(
+                    Some(indexed_id),
+                    grid.neighbor(tile.id, dir),
+                    "mismatch for tile {} dir {:?}",
+                    tile.id,
+                    dir
+                );
+            }
+        }
+        assert!(grid.tarjan_scc_count() >= 1);
+        Ok(())
+    }
+
+    #[test]
+    fn iterative_tarjan_handles_64x64_and_deep_chain_without_stack_overflow()
+    -> Result<(), TvGridError> {
+        let mut dense = Vec::with_capacity(64 * 64);
+        let mut id = 1u32;
+        for r in 0..64u8 {
+            for c in 0..64u8 {
+                dense.push(TileSlot {
+                    id,
+                    col: c,
+                    row: r,
+                    col_span: 1,
+                    row_span: 1,
+                    stale: false,
+                });
+                id += 1;
+            }
+        }
+        let dense_grid = NormalizedTileGrid::new(64, 64, dense)?;
+        assert_eq!(dense_grid.tarjan_scc_count(), 1);
+        assert!(dense_grid.is_strongly_connected());
+
+        let mut chain = Vec::with_capacity(255 * 4);
+        id = 1;
+        for r in 0..4u8 {
+            for c in 0..255u8 {
+                chain.push(TileSlot {
+                    id,
+                    col: c,
+                    row: r,
+                    col_span: 1,
+                    row_span: 1,
+                    stale: false,
+                });
+                id += 1;
+            }
+        }
+        let chain_grid = NormalizedTileGrid::new(255, 4, chain)?;
+        assert_eq!(chain_grid.tarjan_scc_count(), 1);
+        assert!(chain_grid.is_strongly_connected());
         Ok(())
     }
 }
