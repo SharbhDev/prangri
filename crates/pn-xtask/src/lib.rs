@@ -106,6 +106,16 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     if !fmeta.file_type().is_file() {
         return Err(format!("path '{}' is not a regular file", path.display()));
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if fmeta.dev() != meta.dev() || fmeta.ino() != meta.ino() {
+            return Err(format!(
+                "path '{}' changed identity between stat and open",
+                path.display()
+            ));
+        }
+    }
     if fmeta.len() > max_bytes {
         return Err(format!(
             "file '{}' exceeds {max_bytes} byte limit",
@@ -125,6 +135,32 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     String::from_utf8(buf).map_err(|e| format!("invalid UTF-8: {e}"))
 }
 
+fn is_real_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn is_disallowed_version_char(c: char) -> bool {
+    c.is_control()
+        || c.is_whitespace()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
 /// Normalize a path string to POSIX forward slashes for cross-OS checks.
 pub fn to_posix(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
@@ -135,8 +171,10 @@ pub fn read_version(repo_root: &Path) -> Result<String, String> {
     let raw = read_regular_utf8_capped(&repo_root.join("VERSION"), MAX_VERSION_FILE_BYTES)
         .map_err(|e| format!("Failed reading VERSION: {e}"))?;
     let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err("VERSION file is empty.".to_owned());
+    if trimmed.is_empty() || trimmed.len() > 64 || trimmed.chars().any(is_disallowed_version_char) {
+        return Err(
+            "VERSION file must contain a single 1..=64 byte printable version token.".to_owned(),
+        );
     }
     Ok(trimmed.to_owned())
 }
@@ -146,9 +184,9 @@ pub fn detect_repo_root() -> Result<PathBuf, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("Failed reading cwd: {e}"))?;
     let mut cur = cwd.as_path();
     loop {
-        if cur.join("VERSION").is_file()
-            && cur.join("Cargo.toml").is_file()
-            && cur.join("crates/pn-sbc/Cargo.toml").is_file()
+        if is_real_file(&cur.join("VERSION"))
+            && is_real_file(&cur.join("Cargo.toml"))
+            && is_real_file(&cur.join("crates/pn-sbc/Cargo.toml"))
         {
             return Ok(cur.to_path_buf());
         }
@@ -160,8 +198,8 @@ pub fn detect_repo_root() -> Result<PathBuf, String> {
     if let Some(manifest) = std::env::var_os("CARGO_MANIFEST_DIR") {
         let m = PathBuf::from(manifest);
         if let Some(root) = m.parent().and_then(Path::parent)
-            && root.join("VERSION").is_file()
-            && root.join("crates/pn-sbc/Cargo.toml").is_file()
+            && is_real_file(&root.join("VERSION"))
+            && is_real_file(&root.join("crates/pn-sbc/Cargo.toml"))
         {
             return Ok(root.to_path_buf());
         }
@@ -280,5 +318,16 @@ mod lib_hardening_tests {
         }
 
         let _ = fs::remove_dir_all(&dir);
+
+        let bad_dir = unique_temp_dir("bad-ver");
+        let _ = fs::create_dir_all(&bad_dir);
+        for bad in ["0.1.0\n0.2.0\n", "0.1.0\x1b[31m\n", "0.1.0\u{202E}\n"] {
+            let _ = fs::write(bad_dir.join("VERSION"), bad);
+            assert!(
+                read_version(&bad_dir).is_err(),
+                "expected VERSION rejection for {bad:?}"
+            );
+        }
+        let _ = fs::remove_dir_all(&bad_dir);
     }
 }

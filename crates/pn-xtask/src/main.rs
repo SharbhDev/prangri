@@ -60,7 +60,89 @@ enum XtaskCommand<'a> {
     HookPreTool,
 }
 
+const MAX_STDERR_SANITIZE_BYTES: usize = 8 * 1024;
+
+fn sanitize_terminal_text(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(MAX_STDERR_SANITIZE_BYTES));
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' || next == '\u{009C}' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    let _ = chars.next();
+                }
+                None => {}
+            },
+            '\u{009B}' => {
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}' => {
+                while let Some(next) = chars.next() {
+                    if next == '\x07' || next == '\u{009C}' {
+                        break;
+                    }
+                    if next == '\x1b' && chars.peek() == Some(&'\\') {
+                        let _ = chars.next();
+                        break;
+                    }
+                }
+            }
+            '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0000}'..='\u{E007F}' => {}
+            _ => {
+                if c.is_control() && !matches!(c, '\n' | '\t') {
+                    continue;
+                }
+                if out.len().saturating_add(c.len_utf8()) > MAX_STDERR_SANITIZE_BYTES {
+                    break;
+                }
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
 fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
+    if args.iter().any(|arg| arg.contains('\0')) {
+        return Err("CLI arguments must not contain NUL bytes.".to_owned());
+    }
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     match refs.as_slice() {
         [] | ["help"] | ["-h"] | ["--help"] => Ok(XtaskCommand::Help),
@@ -128,7 +210,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("ERROR: {err}");
+            eprintln!("ERROR: {}", sanitize_terminal_text(&err));
             ExitCode::FAILURE
         }
     }
@@ -194,6 +276,15 @@ mod tests {
         assert_eq!(
             parse_command(&hook_args),
             Ok(XtaskCommand::HookCommitMsg(&hook_args[2..]))
+        );
+    }
+
+    #[test]
+    fn rejects_nul_cli_args_and_sanitizes_stderr_escapes() {
+        assert!(parse_command(&args(&["docs", "check\0bad"])).is_err());
+        assert_eq!(
+            sanitize_terminal_text("err\x1b[31m\x1b]0;title\x07\u{202E}\u{2028}\u{E0001}ok"),
+            "errok"
         );
     }
 }
