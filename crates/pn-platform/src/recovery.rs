@@ -17,8 +17,8 @@ fn sanitize_session_id(raw: &str) -> String {
     let valid = !raw.is_empty()
         && raw.len() <= MAX_SESSION_ID_LEN
         && !raw.starts_with('-')
-        && raw != "."
-        && raw != ".."
+        && !raw.starts_with('.')
+        && !raw.ends_with('.')
         && !raw.contains("..")
         && raw
             .chars()
@@ -109,7 +109,8 @@ impl GpuRecoveryController {
     ) -> RecoveryOutcome {
         self.wal_flushes = self.wal_flushes.saturating_add(1);
         let cutoff = now_ms.saturating_sub(GPU_RESET_WINDOW_MS);
-        self.reset_timestamps_ms.retain(|&ts| ts >= cutoff);
+        self.reset_timestamps_ms
+            .retain(|&ts| ts >= cutoff && ts <= now_ms);
         if self.reset_timestamps_ms.len() >= MAX_TRACKED_GPU_RESETS {
             let overflow = self
                 .reset_timestamps_ms
@@ -230,6 +231,49 @@ mod tests {
         assert_eq!(
             GpuRecoveryController::new("hw", GpuBackend::Vulkan).software_fallback_clamp_mask(),
             FidelityClampMask::NONE
+        );
+    }
+
+    #[test]
+    fn prunes_future_skewed_timestamps_and_rejects_dot_edge_session_ids() {
+        let mut sink = TestSink::default();
+        let caps = HostCapabilities {
+            has_display: false,
+            has_tty: true,
+            software_fallback_ok: false,
+            is_windows: false,
+        };
+
+        let mut skewed = GpuRecoveryController::new(".hidden", GpuBackend::Vulkan);
+        assert_eq!(
+            skewed.on_device_lost(500_000, caps, &mut sink),
+            RecoveryOutcome::ContinueHardware
+        );
+        // Backward clock jump must prune the future-skewed timestamp rather than keeping it forever.
+        assert_eq!(
+            skewed.on_device_lost(10_000, caps, &mut sink),
+            RecoveryOutcome::ContinueHardware
+        );
+        assert_eq!(skewed.recent_reset_count(), 1);
+        assert_eq!(
+            skewed.on_device_lost(20_000, caps, &mut sink),
+            RecoveryOutcome::ContinueHardware
+        );
+        assert_eq!(
+            skewed.on_device_lost(30_000, caps, &mut sink),
+            RecoveryOutcome::LaunchTui {
+                attach_cmd: "srx tui --attach unknown".to_owned()
+            }
+        );
+
+        let mut trailing_dot = GpuRecoveryController::new("sess.", GpuBackend::Vulkan);
+        let _ = trailing_dot.on_device_lost(1_000, caps, &mut sink);
+        let _ = trailing_dot.on_device_lost(2_000, caps, &mut sink);
+        assert_eq!(
+            trailing_dot.on_device_lost(3_000, caps, &mut sink),
+            RecoveryOutcome::LaunchTui {
+                attach_cmd: "srx tui --attach unknown".to_owned()
+            }
         );
     }
 }
