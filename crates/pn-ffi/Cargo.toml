@@ -27,6 +27,11 @@ name = "srx-sbc-shadow"
 path = "examples/srx_sbc_shadow.rs"
 required-features = ["link-wave3"]
 
+[[example]]
+name = "srx-gui-shadow"
+path = "examples/srx_gui_shadow.rs"
+required-features = ["link-wave3"]
+
 [dependencies]
 
 [dev-dependencies]

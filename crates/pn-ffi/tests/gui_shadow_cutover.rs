@@ -1,0 +1,260 @@
+//! Integration tests verifying `srx-gui` shadow host cutover behind `SRX_CORE_BACKEND`.
+
+#![cfg(feature = "link-wave3")]
+#![deny(unsafe_code)]
+#![deny(clippy::unwrap_used)]
+#![deny(clippy::expect_used)]
+
+use pn_core::{OverlayDispatcher, OverlayEntry, OverlayLayer, Rect, SafetyDecision};
+use pn_ffi::rollback::RuntimeBackend;
+use pn_ffi::wave3::{
+    SrxDtnSpoolHudPod, SrxKeyChordPod, core as sn_core, platform as sn_platform, seam as sn_seam,
+    shell as sn_shell,
+};
+use pn_platform::{KeyAction, KeyChord, KeyContext, KeybindingResolver};
+use pn_sbc::{KeyEvent, RiskTier, SbcThemeId, WorkspaceKind};
+use pn_seam::{AirgapBadgeState, AirgapViewModel, ProximityViewModel, RadioAdvisory};
+use pn_shell::{
+    DtnSpoolHudView, DtnTransportMode, PrangriWorkbench, SnapshotCaps, dump_workbench_state_json,
+    run_all_gates,
+};
+
+#[test]
+fn gui_gates_shadow_cutover_parity() {
+    let report = run_all_gates();
+    assert!(report.all_passed);
+    assert!(report.tier0_pass);
+    assert!(!report.hard_fail_breached);
+
+    let rust_passed = report.gates.iter().filter(|g| g.passed).count() as u32;
+    let rust_total = report.gates.len().min(31) as u32;
+    let mut suite = sn_shell::gate_suite_new(rust_total);
+    for (idx, g) in report.gates.iter().take(rust_total as usize).enumerate() {
+        assert!(sn_shell::gate_suite_record(
+            &mut suite, idx as u32, g.passed, !g.passed
+        ));
+    }
+    let verdict = sn_shell::gate_suite_verdict(&suite);
+    assert_eq!(verdict.passed_count, rust_passed);
+    assert_eq!(verdict.failed_count, 0);
+    assert_eq!(verdict.tier0_pass != 0, report.tier0_pass);
+    assert_eq!(verdict.hard_fail_breached != 0, report.hard_fail_breached);
+    assert_eq!(verdict.all_passed != 0, report.all_passed);
+
+    // Synthetic hard-fail gate must latch hard_fail_breached and clear all_passed.
+    let mut fail_suite = sn_shell::gate_suite_new(2);
+    assert!(sn_shell::gate_suite_record(&mut fail_suite, 0, true, false));
+    assert!(sn_shell::gate_suite_record(&mut fail_suite, 1, false, true));
+    let fv = sn_shell::gate_suite_verdict(&fail_suite);
+    assert_eq!(fv.passed_count, 1);
+    assert_eq!(fv.failed_count, 1);
+    assert_eq!(fv.hard_fail_breached, 1);
+    assert_eq!(fv.all_passed, 0);
+
+    for backend in [
+        RuntimeBackend::RustOracle,
+        RuntimeBackend::ShulniWave3,
+        RuntimeBackend::DualVerify,
+    ] {
+        assert!(matches!(backend.as_str(), "rust" | "shulni" | "dual"));
+    }
+}
+
+#[test]
+fn gui_workbench_safety_modal_and_posture_shadow_cutover_parity()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Posture & AirgapLocal DTN override parity.
+    let mut r_wb = PrangriWorkbench::new(
+        1280,
+        720,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    let mut s_posture = sn_shell::posture_new();
+
+    r_wb.set_proximity_view(ProximityViewModel::active(60, None));
+    assert!(!r_wb.proximity_view().radio_active);
+    assert!(!sn_shell::posture_set_radio(&mut s_posture, true));
+
+    r_wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Active,
+    ));
+    let _ = sn_shell::posture_set_egress(&mut s_posture, 1);
+    r_wb.set_proximity_view(ProximityViewModel::active(60, None));
+    assert!(sn_shell::posture_set_radio(&mut s_posture, true));
+    r_wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::Gatt,
+        queued_bundles: 1,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 4,
+    });
+    let s_dtn = sn_shell::posture_set_dtn(
+        &mut s_posture,
+        SrxDtnSpoolHudPod {
+            queued_bundles: 1,
+            control_bundles: 2,
+            bulk_bundles: 3,
+            tombstones: 4,
+            transport: 1,
+        },
+    );
+    assert_eq!(s_dtn.queued_bundles, r_wb.dtn_spool_hud().queued_bundles);
+    assert_eq!(s_dtn.transport, 1);
+
+    r_wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::AirgapLocal,
+        RadioAdvisory::Partial,
+    ));
+    let _ = sn_shell::posture_set_egress(&mut s_posture, 0);
+    assert_eq!(s_posture.radio_active, 0);
+    assert_eq!(s_posture.dtn.transport, 0);
+    assert_eq!(r_wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+
+    // SafetyModal INV-GUI-08 occlusion, Escape block, Alt+A minimize/restore, explicit resolve.
+    let bounds = Rect::new(0, 0, 1280, 720);
+    let mut r_ov = OverlayDispatcher::new();
+    let mut s_ov = sn_core::overlay_stack_new();
+    r_ov.push(OverlayEntry {
+        id: 10,
+        layer: OverlayLayer::EmbeddedWebView,
+        title: "webview".into(),
+        bounds,
+        traps_focus: false,
+    })?;
+    assert!(sn_core::overlay_push(&mut s_ov, 10, 0, false).is_ok());
+    r_ov.push(OverlayEntry {
+        id: 20,
+        layer: OverlayLayer::CommandPalette,
+        title: "palette".into(),
+        bounds,
+        traps_focus: true,
+    })?;
+    assert!(sn_core::overlay_push(&mut s_ov, 20, 3, true).is_ok());
+    r_ov.push(OverlayEntry {
+        id: 30,
+        layer: OverlayLayer::SafetyModal,
+        title: "safety".into(),
+        bounds,
+        traps_focus: true,
+    })?;
+    assert!(sn_core::overlay_push(&mut s_ov, 30, 4, true).is_ok());
+
+    let r_km = KeybindingResolver::with_defaults();
+    let s_km = sn_platform::keymap_with_defaults();
+    let r_alt_a = KeyChord::alt(KeyEvent::Char('a'));
+    let s_alt_a = SrxKeyChordPod {
+        key_code: 256 + u32::from(b'a'),
+        ctrl: 0,
+        alt: 1,
+        shift: 0,
+        meta: 0,
+    };
+    assert_eq!(
+        r_km.resolve(KeyContext::Global, r_alt_a),
+        Some(KeyAction::MinimizeSafetyModal)
+    );
+    assert_eq!(sn_platform::keymap_resolve(&s_km, 0, s_alt_a), 8);
+    assert_eq!(
+        r_km.resolve(KeyContext::SafetyModal, r_alt_a),
+        Some(KeyAction::MinimizeSafetyModal)
+    );
+    assert_eq!(sn_platform::keymap_resolve(&s_km, 3, s_alt_a), 8);
+
+    assert_eq!(r_ov.dismiss(30), None);
+    assert!(sn_core::overlay_dismiss(&mut s_ov, 30).is_err());
+    assert_eq!(r_ov.pop_protected(), None);
+    assert!(sn_core::overlay_pop_protected(&mut s_ov).is_err());
+
+    assert!(r_ov.set_minimized(30, true));
+    assert!(sn_core::overlay_set_minimized(&mut s_ov, 30, true));
+    assert_eq!(
+        r_ov.is_webview_occluded(),
+        sn_core::overlay_is_webview_occluded(&s_ov)
+    );
+    assert_eq!(r_ov.active_focus_owner(), Some(20));
+    assert_eq!(sn_core::overlay_active_focus_owner(&s_ov), Ok(20));
+    assert_eq!(r_ov.restore_minimized_safety_modal(), Some(30));
+    assert_eq!(
+        sn_core::overlay_restore_minimized_safety_modal(&mut s_ov),
+        Ok(30)
+    );
+    assert!(
+        r_ov.resolve_safety_modal(30, SafetyDecision::Allow)
+            .is_some()
+    );
+    assert!(sn_core::overlay_resolve_safety_modal(&mut s_ov, 30).is_ok());
+
+    // 50-morph cycle with clean dormancy and observer reclamation.
+    let mut s_wb = sn_shell::workbench_new(1280, 720, 0);
+    let mut s_tbl = sn_seam::observer_table_new(0);
+    let mut now_us = 1_000u64;
+    let _ = r_wb.step_frame(now_us)?;
+    let _ = sn_shell::workbench_step_frame(&mut s_wb);
+    for step in 0..50u32 {
+        let next_ws = if step.is_multiple_of(2) {
+            WorkspaceKind::ThreadFirst
+        } else {
+            WorkspaceKind::IdeFull
+        };
+        let next_code = if step.is_multiple_of(2) { 1u32 } else { 0u32 };
+        let _ = sn_seam::observer_register(&mut s_tbl, 1);
+        r_wb.morph_workspace(next_ws);
+        let _ = sn_shell::workbench_morph_workspace(&mut s_wb, next_code as u8);
+        let _ = sn_seam::observer_morph_workspace(&mut s_tbl, next_code);
+        now_us += 16_667;
+        let _ = r_wb.step_frame(now_us)?;
+        let _ = sn_shell::workbench_step_frame(&mut s_wb);
+    }
+    now_us += 16_667;
+    assert_eq!(r_wb.step_frame(now_us)?.ops_submitted, 0);
+    assert_eq!(sn_shell::workbench_step_frame(&mut s_wb).painted, 0);
+    Ok(())
+}
+
+#[test]
+fn gui_dump_state_shadow_cutover_parity() -> Result<(), Box<dyn std::error::Error>> {
+    for with_modal in [false, true] {
+        let mut r_wb = PrangriWorkbench::new(
+            1280,
+            720,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )?;
+        let mut s_ov = sn_core::overlay_stack_new();
+        if with_modal {
+            r_wb.open_overlay(OverlayEntry {
+                id: 9_001,
+                layer: OverlayLayer::SafetyModal,
+                title: "Confirm production action".into(),
+                bounds: Rect::new(320, 180, 640, 360),
+                traps_focus: true,
+            })?;
+            assert!(sn_core::overlay_push(&mut s_ov, 9_001, 4, true).is_ok());
+        }
+        let _ = r_wb.step_frame(1_000)?;
+        let mut s_wb = sn_shell::workbench_new(1280, 720, 0);
+        let _ = sn_shell::workbench_step_frame(&mut s_wb);
+
+        assert_eq!(
+            sn_core::overlay_is_webview_occluded(&s_ov),
+            r_wb.overlays().is_webview_occluded()
+        );
+        assert_eq!(
+            sn_core::overlay_active_focus_owner(&s_ov).ok(),
+            r_wb.overlays().active_focus_owner()
+        );
+        assert!(sn_shell::workbench_pane_rect(1280, 720, 0, 1).w > 0);
+
+        let a = dump_workbench_state_json(&r_wb, SnapshotCaps::default());
+        let b = dump_workbench_state_json(&r_wb, SnapshotCaps::default());
+        assert_eq!(a, b);
+        assert!(a.contains("\"schema_version\":1"));
+    }
+    Ok(())
+}

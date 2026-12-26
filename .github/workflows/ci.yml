@@ -318,6 +318,9 @@ jobs:
           SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-sbc-shadow -- workloads --json
           SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-sbc-shadow -- audit-themes --json
           SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-sbc-shadow -- g14-check --width 1280 --height 720 --rss-bytes 20000000 --cpu-millipct 200 --json
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-gui-shadow -- gates --json
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-gui-shadow -- workbench-probe --json
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-gui-shadow -- dump-state --safety-modal >/dev/null
           rm -rf /tmp/sbc_probe /tmp/sbc_w2 /tmp/rt_w2 /tmp/layout_w2 /tmp/seam_w2 /tmp/render_w2 /tmp/web_w2 /tmp/platform_w2 /tmp/widgets_w2 /tmp/text_w2 /tmp/slab_w2 /tmp/w3_seam /tmp/w3_core /tmp/w3_widgets /tmp/w3_layout /tmp/w3_render /tmp/w3_platform /tmp/w3_diff /tmp/w3_web /tmp/w3_sbc /tmp/w3_shell /tmp/pn_wasm_gate
 
   rust-workspace:

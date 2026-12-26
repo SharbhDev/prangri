@@ -61,7 +61,7 @@ Close these three items before executing Wave 3B or Wave 3C deletion pull reques
 
 1. **Complete:** Added `OverlayState::Minimized` (`overlay_set_minimized`, `overlay_is_minimized`, and `overlay_restore_minimized_safety_modal`) in `wave3/pn_core/src/overlay.sn` using `FLAG_TRAPS_FOCUS` and `FLAG_MINIMIZED` bits with `sizeof(srx_overlay__OverlayStack32_t) == 592u` frozen.
 2. **Complete:** Added the `Alt+A` (`MinimizeSafetyModal`, action `8`) binding under `KeyContext::SafetyModal` in `wave3/pn_platform/src/keymap.sn` to match `crates/pn-platform/src/keymap.rs`.
-3. **Landed (shadow soak active) for `srx-sbc`:** `crates/pn-ffi/examples/srx_sbc_shadow.rs`, `crates/pn-ffi/tests/sbc_shadow_cutover.rs`, and CI `SRX_CORE_BACKEND=dual` checks run `srx-sbc` behind `SRX_CORE_BACKEND=rust|shulni|dual`. Wire `srx-gui` next and complete one shadow release cycle per [roadmap.md](./roadmap.md).
+3. **Landed (shadow soak active) for `srx-sbc` and `srx-gui`:** `srx_sbc_shadow.rs`, `sbc_shadow_cutover.rs`, `srx_gui_shadow.rs`, `gui_shadow_cutover.rs`, and CI `SRX_CORE_BACKEND=dual` checks run both hosts behind `SRX_CORE_BACKEND=rust|shulni|dual`. Complete one shadow release cycle per [roadmap.md](./roadmap.md) before Wave 3A–3D deletion PRs.
 
 ---
 
