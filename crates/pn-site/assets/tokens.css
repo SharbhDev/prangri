@@ -358,7 +358,7 @@ a:hover { color: var(--pn-link-hover); }
   }
 }
 
-.header-inner, .container, .footer-inner { max-width: 1240px; margin: 0 auto; padding-inline: clamp(14px, 3.6vw, 24px); }
+.header-inner, .container, .footer-inner { max-width: 1280px; margin: 0 auto; padding-inline: clamp(14px, 3.6vw, 24px); }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 64px; }
 
 .brand-link {
@@ -367,9 +367,9 @@ a:hover { color: var(--pn-link-hover); }
 }
 .brand-link img { width: 30px; height: 30px; border-radius: var(--pn-r-sm); box-shadow: 0 0 0 1px var(--pn-border-strong); }
 
-.nav-primary { display: none; align-items: center; gap: 0.15rem; }
+.nav-primary { display: none; align-items: center; gap: 0.12rem; }
 .nav-primary a {
-  color: var(--pn-prose); text-decoration: none; font-size: 0.86rem; font-weight: 560;
+  color: var(--pn-prose); text-decoration: none; font-size: 0.84rem; font-weight: 560;
   padding: 0.36rem 0.56rem; border-radius: var(--pn-r-sm); white-space: nowrap;
 }
 .nav-primary a:hover { color: var(--pn-ink); background: var(--pn-elevated); }
@@ -456,7 +456,7 @@ a:hover { color: var(--pn-link-hover); }
   outline: 2px solid var(--pn-focus); outline-offset: 2px;
 }
 
-@media (max-width: 520px) { .nav-actions .mode-switch, .cvd-lbl { display: none; } }
+@media (max-width: 640px) { .nav-actions .mode-switch, .nav-actions .cvd-btn { display: none; } }
 @media (max-width: 1320px) { .brand-link .nav-pill-hide, .status-pill.nav-pill-hide { display: none; } }
 @media (min-width: 1080px) {
   .header-inner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
