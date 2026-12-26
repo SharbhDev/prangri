@@ -15,6 +15,13 @@ Run checks, tests, and release harnesses:
 cargo fmt --manifest-path probes/sbc/Cargo.toml -- --check
 cargo clippy --manifest-path probes/sbc/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path probes/sbc/Cargo.toml
-cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g14-bench -- --frames 300
-cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g13-soak -- --frames 1000
+cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g14-bench -- --frames 300 --width 1280 --height 720 --out-json g14.json
+cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g13-soak -- --frames 1000 --width 1280 --height 720 --out-json g13.json
 ```
+
+## Flags
+
+* `--frames N`: Sets the flood or per-format soak frame count.
+* `--width W` and `--height H`: Sets surface dimensions up to `1920x1080`.
+* `--out-json PATH`: Writes the report line atomically and rejects symlinks.
+* `--require-linux-rss` (`pn-sbc-g14-bench` only): Fails if `/proc/self/status` `VmRSS` is unavailable, zero, or above `32 MiB`.

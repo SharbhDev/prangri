@@ -2,12 +2,20 @@
 
 #![forbid(unsafe_code)]
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use pn_sbc_probe::g14::{G14BenchConfig, run_g14_bench};
+use pn_sbc_probe::write_report_json;
 
-fn parse_args() -> Result<G14BenchConfig, String> {
+struct CliArgs {
+    cfg: G14BenchConfig,
+    out_json: Option<PathBuf>,
+}
+
+fn parse_args() -> Result<CliArgs, String> {
     let mut cfg = G14BenchConfig::default();
+    let mut out_json = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -19,30 +27,64 @@ fn parse_args() -> Result<G14BenchConfig, String> {
                     .parse::<u32>()
                     .map_err(|e| format!("invalid --frames '{raw}': {e}"))?;
             }
+            "--width" => {
+                let raw = args
+                    .next()
+                    .ok_or_else(|| "missing integer value for --width".to_owned())?;
+                cfg.width = raw
+                    .parse::<u32>()
+                    .map_err(|e| format!("invalid --width '{raw}': {e}"))?;
+            }
+            "--height" => {
+                let raw = args
+                    .next()
+                    .ok_or_else(|| "missing integer value for --height".to_owned())?;
+                cfg.height = raw
+                    .parse::<u32>()
+                    .map_err(|e| format!("invalid --height '{raw}': {e}"))?;
+            }
+            "--out-json" => {
+                let raw = args
+                    .next()
+                    .ok_or_else(|| "missing path value for --out-json".to_owned())?;
+                out_json = Some(PathBuf::from(raw));
+            }
+            "--require-linux-rss" => {
+                cfg.require_linux_rss = true;
+            }
             other => {
-                return Err(format!("unknown argument '{other}' (expected --frames N)"));
+                return Err(format!(
+                    "unknown argument '{other}' (expected --frames N --width W --height H --out-json PATH --require-linux-rss)"
+                ));
             }
         }
     }
-    Ok(cfg)
+    Ok(CliArgs { cfg, out_json })
 }
 
 fn main() -> ExitCode {
-    let cfg = match parse_args() {
+    let parsed = match parse_args() {
         Ok(c) => c,
         Err(err) => {
             eprintln!("pn-sbc-g14-bench error: {err}");
             return ExitCode::FAILURE;
         }
     };
-    let report = match run_g14_bench(cfg) {
+    let report = match run_g14_bench(parsed.cfg) {
         Ok(r) => r,
         Err(err) => {
             eprintln!("pn-sbc-g14-bench error: {err}");
             return ExitCode::FAILURE;
         }
     };
-    println!("{}", report.to_json());
+    let json = report.to_json();
+    if let Some(out_path) = parsed.out_json
+        && let Err(err) = write_report_json(&out_path, &json)
+    {
+        eprintln!("pn-sbc-g14-bench error: {err}");
+        return ExitCode::FAILURE;
+    }
+    println!("{json}");
     if report.passed {
         ExitCode::SUCCESS
     } else {

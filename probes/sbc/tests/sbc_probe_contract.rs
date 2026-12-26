@@ -4,6 +4,7 @@
 
 use pn_sbc_probe::g13::{G13SoakConfig, MAX_G13_SOAK_FRAMES, run_g13_soak};
 use pn_sbc_probe::g14::{G14BenchConfig, MAX_G14_FLOOD_FRAMES, run_g14_bench};
+use pn_sbc_probe::write_report_json;
 
 #[test]
 fn g14_bench_passes_and_emits_expected_json() -> Result<(), String> {
@@ -11,6 +12,7 @@ fn g14_bench_passes_and_emits_expected_json() -> Result<(), String> {
         width: 640,
         height: 480,
         flood_frames: 60,
+        require_linux_rss: false,
     })?;
     assert!(report.passed);
     assert_eq!(report.w1_idle_timers, 0);
@@ -27,12 +29,60 @@ fn g14_bench_passes_and_emits_expected_json() -> Result<(), String> {
 }
 
 #[test]
+fn g14_bench_require_linux_rss_gates_pass_status() -> Result<(), String> {
+    let report = run_g14_bench(G14BenchConfig {
+        width: 640,
+        height: 480,
+        flood_frames: 30,
+        require_linux_rss: true,
+    })?;
+    let expected = report.rss_source == "proc-self-status"
+        && report.idle_rss_bytes > 0
+        && report.within_32mib_cap;
+    assert_eq!(report.passed, expected);
+    Ok(())
+}
+
+#[test]
+fn write_report_json_writes_and_rejects_symlinks() -> Result<(), String> {
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir =
+        std::env::temp_dir().join(format!("pn-sbc-probe-test-{}-{nanos}", std::process::id()));
+    let out = dir.join("nested").join("report.json");
+    assert!(write_report_json(std::path::Path::new(""), "{}").is_err());
+    write_report_json(&out, "{\"passed\":true}")?;
+    let content = fs::read_to_string(&out).map_err(|e| format!("read failed: {e}"))?;
+    assert_eq!(content, "{\"passed\":true}\n");
+
+    #[cfg(unix)]
+    {
+        let victim = dir.join("victim.json");
+        fs::write(&victim, "keep").map_err(|e| format!("write victim failed: {e}"))?;
+        let link = dir.join("link.json");
+        std::os::unix::fs::symlink(&victim, &link).map_err(|e| format!("symlink failed: {e}"))?;
+        assert!(write_report_json(&link, "{\"bad\":true}").is_err());
+        let kept = fs::read_to_string(&victim).map_err(|e| format!("read victim failed: {e}"))?;
+        assert_eq!(kept, "keep");
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
 fn g14_bench_rejects_invalid_configs() {
     assert!(
         run_g14_bench(G14BenchConfig {
             width: 640,
             height: 480,
             flood_frames: 0,
+            require_linux_rss: false,
         })
         .is_err()
     );
@@ -41,6 +91,7 @@ fn g14_bench_rejects_invalid_configs() {
             width: 640,
             height: 480,
             flood_frames: MAX_G14_FLOOD_FRAMES + 1,
+            require_linux_rss: false,
         })
         .is_err()
     );
@@ -49,6 +100,7 @@ fn g14_bench_rejects_invalid_configs() {
             width: 3840,
             height: 2160,
             flood_frames: 10,
+            require_linux_rss: false,
         })
         .is_err()
     );

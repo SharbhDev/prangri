@@ -22,6 +22,7 @@ pub struct G14BenchConfig {
     pub width: u32,
     pub height: u32,
     pub flood_frames: u32,
+    pub require_linux_rss: bool,
 }
 
 impl Default for G14BenchConfig {
@@ -30,6 +31,7 @@ impl Default for G14BenchConfig {
             width: 1280,
             height: 720,
             flood_frames: 300,
+            require_linux_rss: false,
         }
     }
 }
@@ -174,8 +176,13 @@ pub fn run_g14_bench(cfg: G14BenchConfig) -> Result<G14BenchReport, String> {
         busy_write_rejects: total_rejects,
     });
 
-    let passed =
-        w.all_passed && verdict.passed && total_rejects == 0 && p99_us <= SBC_BUDGET_30HZ_US;
+    let rss_ok = !cfg.require_linux_rss
+        || (rss_source == "proc-self-status" && idle_rss_bytes > 0 && !verdict.stop_loss_triggered);
+    let passed = w.all_passed
+        && verdict.passed
+        && total_rejects == 0
+        && p99_us <= SBC_BUDGET_30HZ_US
+        && rss_ok;
 
     Ok(G14BenchReport {
         width: cfg.width,
