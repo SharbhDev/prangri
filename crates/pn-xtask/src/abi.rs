@@ -120,6 +120,16 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     if !fmeta.file_type().is_file() {
         return Err(format!("path '{}' is not a regular file", path.display()));
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if fmeta.dev() != meta.dev() || fmeta.ino() != meta.ino() {
+            return Err(format!(
+                "path '{}' changed identity between stat and open",
+                path.display()
+            ));
+        }
+    }
     if fmeta.len() > max_bytes {
         return Err(format!(
             "file '{}' exceeds {max_bytes} byte limit",
@@ -139,8 +149,54 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in '{}': {e}", path.display()))
 }
 
+fn ensure_non_symlink_parent(path: &Path) -> Result<(), String> {
+    let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        return Ok(());
+    };
+    let mut missing: Vec<PathBuf> = Vec::new();
+    let mut cur = parent;
+    loop {
+        match fs::symlink_metadata(cur) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(format!(
+                        "parent '{}' must be a regular non-symlink directory",
+                        cur.display()
+                    ));
+                }
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                missing.push(cur.to_path_buf());
+                match cur.parent().filter(|p| !p.as_os_str().is_empty()) {
+                    Some(next) => cur = next,
+                    None => break,
+                }
+            }
+            Err(e) => return Err(format!("failed inspecting '{}': {e}", cur.display())),
+        }
+    }
+    for dir in missing.into_iter().rev() {
+        if let Err(e) = fs::create_dir(&dir)
+            && e.kind() != std::io::ErrorKind::AlreadyExists
+        {
+            return Err(format!("failed creating '{}': {e}", dir.display()));
+        }
+        let meta = fs::symlink_metadata(&dir)
+            .map_err(|e| format!("failed inspecting '{}': {e}", dir.display()))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(format!(
+                "created parent '{}' is not a regular directory",
+                dir.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
     static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    ensure_non_symlink_parent(path)?;
     reject_symlink_or_nonfile(path)?;
     let parent = path
         .parent()
@@ -326,10 +382,6 @@ pub fn sync(repo_root: &Path) -> Result<(), String> {
     }
     let rendered = render_golden_yaml(&version, &entries);
     let target = repo_root.join(GOLDEN_REL);
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
-    }
     write_atomic_nofollow(&target, rendered.as_bytes())
         .map_err(|e| format!("Failed writing {GOLDEN_REL}: {e}"))?;
     println!(
@@ -489,15 +541,49 @@ fn collect_sbom_packages(repo_root: &Path, version: &str) -> Result<Vec<SbomPack
 }
 
 fn json_escape(input: &str) -> String {
+    use std::fmt::Write as _;
+
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
         match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0C}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{7F}' => out.push_str("\\u007f"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c => out.push(c),
         }
     }
     out
+}
+
+fn is_disallowed_path_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
 }
 
 fn render_spdx_json(
@@ -532,15 +618,30 @@ fn render_spdx_json(
 /// Validates package versions and licenses and optionally writes a deterministic SPDX 2.3 JSON SBOM.
 pub fn sbom(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let mut out_path: Option<PathBuf> = None;
+    let mut seen_check = false;
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
-            "--check" => {}
+            "--check" => {
+                if seen_check {
+                    return Err("Duplicate --check flag in sbom.".to_owned());
+                }
+                seen_check = true;
+            }
             "--out" => {
+                if out_path.is_some() {
+                    return Err("Duplicate --out flag in sbom.".to_owned());
+                }
                 i += 1;
                 let Some(val) = args.get(i) else {
                     return Err("--out requires a file path.".to_owned());
                 };
+                if val.is_empty() || val.chars().any(is_disallowed_path_char) {
+                    return Err(
+                        "--out path must be non-empty without control or invisible characters."
+                            .to_owned(),
+                    );
+                }
                 out_path = Some(PathBuf::from(val));
             }
             other => {
@@ -582,12 +683,6 @@ pub fn sbom(repo_root: &Path, args: &[String]) -> Result<(), String> {
         } else {
             repo_root.join(dest)
         };
-        if let Some(parent) = target.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
-        }
         write_atomic_nofollow(&target, rendered.as_bytes())
             .map_err(|e| format!("Failed writing SBOM '{}': {e}", target.display()))?;
     }
@@ -641,5 +736,50 @@ mod tests {
             assert!(sync(&dir).is_err());
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn json_escape_and_sbom_flags_and_symlink_ancestor_guards() {
+        assert_eq!(
+            json_escape("a\x00\x08\x0c\n\r\t\x1b\x7f\u{2028}\u{2029}\"\\"),
+            r#"a\u0000\b\f\n\r\t\u001b\u007f\u2028\u2029\"\\"#
+        );
+
+        let root = Path::new(".");
+        assert!(sbom(root, &["--check".to_owned(), "--check".to_owned()]).is_err());
+        assert!(
+            sbom(
+                root,
+                &[
+                    "--out".to_owned(),
+                    "a.json".to_owned(),
+                    "--out".to_owned(),
+                    "b.json".to_owned()
+                ]
+            )
+            .is_err()
+        );
+        assert!(sbom(root, &["--out".to_owned(), String::new()]).is_err());
+        assert!(sbom(root, &["--out".to_owned(), "bad\0.json".to_owned()]).is_err());
+        assert!(sbom(root, &["--out".to_owned(), "bad\u{202E}.json".to_owned()]).is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            static SEQ: AtomicU64 = AtomicU64::new(0);
+            let base = env::temp_dir().join(format!(
+                "pn-xtask-abi-sym-{}-{}",
+                std::process::id(),
+                SEQ.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = fs::remove_dir_all(&base);
+            let real = base.join("real");
+            let link = base.join("link");
+            assert!(fs::create_dir_all(&real).is_ok());
+            assert!(symlink(&real, &link).is_ok());
+            assert!(write_atomic_nofollow(&link.join("nested/out.json"), b"{}").is_err());
+            assert!(!real.join("nested").exists());
+            let _ = fs::remove_dir_all(&base);
+        }
     }
 }
