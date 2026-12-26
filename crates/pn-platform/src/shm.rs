@@ -137,10 +137,15 @@ impl PackedViewportReader {
             {
                 return Err(ShmError::SizeMismatch);
             }
+            let is_stale_rollback = self
+                .last_good
+                .as_ref()
+                .is_some_and(|prev| frame.generation < prev.generation);
             if gen_before == 0
                 || !gen_before.is_multiple_of(2)
                 || gen_before != gen_after
                 || gen_after != frame.generation
+                || is_stale_rollback
             {
                 continue;
             }
@@ -213,5 +218,45 @@ mod tests {
             })
         );
         assert_eq!(reader.dropped_stale_frames(), 1);
+    }
+
+    #[test]
+    fn rejects_stale_generation_rollback_while_allowing_equal_or_newer_generations() {
+        let mut reader = PackedViewportReader::new();
+        let gen6 = sample_frame(80, 24, 6);
+        assert_eq!(
+            reader.read_consistent(64, |_| (6, 6, gen6.clone())),
+            Ok(&gen6)
+        );
+
+        let stale = sample_frame(80, 24, 4);
+        assert_eq!(
+            reader.read_consistent(64, |_| (4, 4, stale.clone())),
+            Err(ShmError::SeqlockExhausted {
+                retries: MAX_SEQLOCK_RETRIES,
+            })
+        );
+        assert_eq!(reader.dropped_stale_frames(), 1);
+        assert_eq!(reader.last_good().map(|f| f.generation), Some(6));
+
+        // Equal generation re-read still succeeds when no newer frame was published.
+        assert_eq!(
+            reader.read_consistent(64, |_| (6, 6, gen6.clone())),
+            Ok(&gen6)
+        );
+
+        // Transient stale read followed by a fresh generation recovers cleanly.
+        let gen8 = sample_frame(80, 24, 8);
+        assert_eq!(
+            reader.read_consistent(64, |attempt| {
+                if attempt == 0 {
+                    (4, 4, stale.clone())
+                } else {
+                    (8, 8, gen8.clone())
+                }
+            }),
+            Ok(&gen8)
+        );
+        assert_eq!(reader.last_good().map(|f| f.generation), Some(8));
     }
 }
