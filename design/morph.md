@@ -13,7 +13,7 @@
 
 Adaptive fidelity scaling currently resides in `../sharbh` (`adr/0021-morph.md`, `design/morph.md`, and `crates/srx-kit/src/morph.rs`). This design moves canonical specification and runtime ownership into **Prangri (`pn-*`)**, the GUI toolkit of the Sharbh Trinity (`Sharbh` Agentic Development Environment, `Shulni` `.sn` language, and `Prangri`).
 
-This Phase-A runtime slice delivers five fidelity tiers (`F0`–`F4`), uncapped display-native variable refresh rate (VRR) pacing with `0 Hz` tickless idle, and fail-closed `SealedSafety` overlays inside Prangri's ten zero-dependency `#![forbid(unsafe_code)]` crates. It adds additive Wave 3 Shulni (`.sn`) C11 ABI parity (`SRX_ABI_VERSION = 1u`) while keeping `pn-seam` and `RingTelemetrySink` unchanged. Live GPU shader passes, `OffscreenTargets` reclamation, OS driver probes, and Sharbh daemon adapters stay deferred or behind host boundaries.
+This runtime slice delivers six pure-visual fidelity tiers (`F0 Plain`–`F5 Optical`), uncapped display-native variable refresh rate (VRR) pacing with `0 Hz` tickless idle, and fail-closed `SealedSafety` overlays inside Prangri's ten zero-dependency `#![forbid(unsafe_code)]` crates. All surfaces default to `Auto`, including `prangri.dev`. On `prangri.dev`, a tiny SRI-pinned `assets/prefs.js` helper (`<= 1,024 B` gzip, `script-src 'self'`) saves the selected tier in `localStorage`. It adds additive Wave 3 Shulni (`.sn`) C11 ABI parity (`SRX_ABI_VERSION = 1u`) while keeping `pn-seam` and `RingTelemetrySink` unchanged.
 
 ---
 
@@ -156,15 +156,16 @@ flowchart TD
 | `pn-xtask` | Adds zero-dep `cargo xtask morph check` and `morph probe --json` via `Command`; updates `EXPECTED_LIVE_GATES` (`20` to `22`). | Zero deps (unchanged). |
 | `pn-site` | Fixes `/showcase/` detached `role="radiogroup"`, finite `F4` CSS settle (`tokens.css:1170`), `routes.rs:1332`, `showcase.rs`, and `F2`–`F4` proof PNGs (`Target <= 102,400 B`). | `0 B` JS/WASM; byte-identical `nx.css`. |
 
-### 2. Five-Tier Fidelity Model and Pure-Data Policy Kernel (`pn-core::morph`)
+### 2. Six-Tier Fidelity Model and Pure-Data Policy Kernel (`pn-core::morph`)
 
 | Tier | Name | Visual & Optical Posture | Allowed Surfaces |
 | :---: | :--- | :--- | :--- |
-| `F0` | `Terminal` | Monospace wireframe, `0 px` corners, `0` shadows, `0` motion. | All surfaces (SSH / headless / SBC). |
-| `F1` | `Embedded` | Static flat opaque panels, `0` blur, `0` shadows, `0` motion. | SBC (`pn-sbc`), all software fallbacks (`SOFTWARE_BACKEND`). |
-| `F2` | `Flat` | Sharp flat panels, crisp borders, `0` blur, `0` shadows, finite transitions. | Desktop GPU, WebGPU, Mobile, Tablet, TV (`2 Hz`). |
-| `F3` | `Balanced` | Subtle elevation shadows (non-safety overlays on allowed themes), APCA `ContrastScrim`, `0` backdrop blur. | Desktop GPU, WebGPU (scrim-only), Mobile, Tablet. |
-| `F4` | `Full` | Verified OS vibrancy (`<= 144 Hz`) or `Opaque` Direct-to-Display (`> 144 Hz`) with finite `Target <= 300 ms` transitions; Phase-B `ShaderPassId` hook ready. | Desktop Hardware GPU (`AC`, nominal thermal/RAM). |
+| `F0` | `Plain` | Monospace wireframe, `0 px` corners, `0` shadows, `0` motion (`0%`, `0 bps`). | All surfaces (SSH / headless / SBC). |
+| `F1` | `Solid` | Static flat opaque panels, `0` blur, `0` shadows, `0` motion (`20%`, `2_000 bps`). | SBC (`pn-sbc`), all software fallbacks (`SOFTWARE_BACKEND`). |
+| `F2` | `Flat` | Sharp flat panels, crisp borders, `0` blur, `0` shadows (`40%`, `4_000 bps`). | Desktop GPU, WebGPU, Mobile, Tablet, TV (`2 Hz`). |
+| `F3` | `Balanced` | Subtle elevation shadows (non-safety overlays on allowed themes), APCA `ContrastScrim`, `150 ms` motion (`60%`, `6_000 bps`). | Desktop GPU, WebGPU (scrim-only), Mobile, Tablet. |
+| `F4` | `Layered` | Display-P3 materials and native OS vibrancy (`<= 144 Hz`) or `Opaque` Direct-to-Display (`> 144 Hz`), `250 ms` motion (`80%`, `8_000 bps`). | Desktop Hardware GPU (`AC`, nominal thermal/RAM). |
+| `F5` | `Optical` | Phase-B audited `DualKawaseModalBlurQuarterRes` (`APCA Lc >= 75`, 1-strike breaker), HDR/EDR specular optics, `300 ms` motion (`100%`, `10_000 bps`). | Desktop Hardware GPU (`AC`, nominal thermal/RAM, live probes). |
 
 * **Typed units and domain-neutral clamps:** Wrap millihertz in `RefreshRate` (`[1_000..=1_000_000]`, `0` defaults to `60_000 mHz`) and basis points in `Bps(u16)` (`[0..=10_000]`). Use `#[repr(transparent)] pub struct FidelityClampMask(u16)` for universal physical and accessibility clamps (reserving `SHADER_BREAKER`, `VRAM_PRESSURE`, and `SOFTWARE_BACKEND` hook bits) plus opaque `HostPolicyCeiling { max_tier, domain_id, reason_code }` for host-defined rules. Exact bit positions, per-bit ceilings, and threshold constants live in `specs/morph.md`.
 * **Single `750 ms` tumbling histogram (`64 B` POD):** Replace `../sharbh`'s unbounded `VecDeque` with one fixed `750 ms` tumbling window holding `32` budget-relative `u16` bins. Each frame updates one bin in `O(1)`. On window close, branch-free `O(32)` scan extracts `p95`, updates `ewma_p95_us` (initializing directly on the first window to remove `../sharbh`'s `4x` attenuation), and resets the bins. Backward timestamps clamp `dt_ms = 0`.

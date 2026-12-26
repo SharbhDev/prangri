@@ -945,7 +945,7 @@ fn gate_g17_adaptive_fidelity() -> GateResult {
     for ms in 1u64..=750 {
         let _ = eng_1k.record_frame(1_000, ms);
     }
-    let hist_ok = eng_1k.state().effective == FidelityProfile::F4
+    let hist_ok = eng_1k.state().effective == FidelityProfile::F5
         && eng_1k.ewma_p95_us() >= 1_000
         && eng_1k.ewma_p95_us() <= 1_100;
 
@@ -1003,7 +1003,7 @@ fn gate_g17_adaptive_fidelity() -> GateResult {
             && sw_ok
             && a11y_ok
             && probe_ok,
-        detail: "18 YAML vectors, 1-1000Hz VRR, 0Hz idle, 1000Hz EWMA, HostPolicyCeiling, SOFTWARE_BACKEND<=F1, Slider, morph-probe verified".to_owned(),
+        detail: "20 YAML vectors, 1-1000Hz VRR, 0Hz idle, 1000Hz EWMA, HostPolicyCeiling, SOFTWARE_BACKEND<=F1, Slider, morph-probe verified".to_owned(),
     }
 }
 
@@ -1173,7 +1173,7 @@ fn gate_g18_optical_safety() -> GateResult {
         0,
     ) {
         Ok(mut host) => {
-            let gpu = host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F4), 10);
+            let gpu = host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F5), 10);
             let _ = host.inject_gpu_loss(20, 100);
             let _ = host.inject_gpu_loss(30, 100);
             let fb = host.fidelity_state();

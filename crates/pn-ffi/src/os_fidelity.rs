@@ -366,7 +366,7 @@ pub fn build_os_fidelity_probe_report(
 ) -> OsFidelityProbeReport {
     let mut health = OsProbeHealthMap::all_unsupported();
     let mut min_tier: u8 = 2;
-    let mut max_tier: u8 = 4;
+    let mut max_tier: u8 = 5;
     let mut software_fallback: u8 = 0;
 
     let remote_kind: u8 = if input.ssh_connection || input.ssh_tty || input.term_dumb {
@@ -409,7 +409,7 @@ pub fn build_os_fidelity_probe_report(
         health.gpu = OsProbeHealth::Live;
         if remote_kind == 0 {
             min_tier = 2;
-            max_tier = 4;
+            max_tier = 5;
         }
         if input.gpu_is_discrete == Some(true) {
             0

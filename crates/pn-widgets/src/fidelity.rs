@@ -8,15 +8,16 @@ use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
 use crate::thread::DensityProfile;
 
-/// Returns the non-color textual tier badge (`[F0]`–`[F4]`).
+/// Returns the non-color textual tier badge (`[F0]`–`[F5]`).
 #[must_use]
 pub const fn fidelity_tier_tag(tier: FidelityProfile) -> &'static str {
     match tier {
-        FidelityProfile::Terminal => "[F0]",
-        FidelityProfile::Embedded => "[F1]",
+        FidelityProfile::Plain => "[F0]",
+        FidelityProfile::Solid => "[F1]",
         FidelityProfile::Flat => "[F2]",
         FidelityProfile::Balanced => "[F3]",
-        FidelityProfile::Full => "[F4]",
+        FidelityProfile::Layered => "[F4]",
+        FidelityProfile::Optical => "[F5]",
     }
 }
 
@@ -104,7 +105,7 @@ impl FidelityControlWidget {
         }
     }
 
-    /// Paints the slider track, `F0`–`F4` ticks, active thumb, and non-color status text.
+    /// Paints the slider track, `F0`–`F5` ticks, active thumb, and non-color status text.
     pub fn paint(
         &self,
         bounds: Rect,
@@ -175,14 +176,14 @@ impl FidelityControlWidget {
             },
         )?;
 
-        // Track and five discrete tier ticks (F0..=F4).
+        // Track and six discrete tier ticks (F0..=F5).
         let track_x = inner.x.saturating_add(pad as i32);
         let track_y = inner
             .y
             .saturating_add(pad as i32)
             .saturating_add(GLYPH_HEIGHT as i32)
             .saturating_add(pad as i32);
-        let track_w = inner.width.saturating_sub(pad.saturating_mul(2)).max(20);
+        let track_w = inner.width.saturating_sub(pad.saturating_mul(2)).max(25);
         list.push(
             RenderBand::Overlay,
             DisplayOp::FillRect {
@@ -193,8 +194,8 @@ impl FidelityControlWidget {
         )?;
 
         let eff_idx = u32::from(self.state.effective.as_u8());
-        let step_w = track_w / 4;
-        for tick in 0u32..=4 {
+        let step_w = track_w / 5;
+        for tick in 0u32..=5 {
             let tx = track_x.saturating_add(tick.saturating_mul(step_w) as i32);
             let tick_color = if tick == eff_idx {
                 swatches.accent
@@ -252,15 +253,15 @@ mod tests {
 
     #[test]
     fn fidelity_widget_exposes_slider_role_and_clamped_status() {
-        let state = sample_state(TierRange::SBC, FidelityMode::Pinned(FidelityProfile::F4));
+        let state = sample_state(TierRange::SBC, FidelityMode::Pinned(FidelityProfile::F5));
         let mut widget =
             FidelityControlWidget::new(88, "Visual Fidelity", state, DensityProfile::Spacious);
         assert!(validate_node_spec(&widget));
         assert_eq!(widget.a11y_role(), A11yRole::Slider);
-        assert_eq!(widget.requested_tier(), FidelityProfile::F4);
+        assert_eq!(widget.requested_tier(), FidelityProfile::F5);
         assert_eq!(widget.effective_tier(), FidelityProfile::F1);
         assert!(widget.is_clamped());
-        assert_eq!(widget.status_text(), "[PIN] [F4] -> [F1] [CLAMP]");
+        assert_eq!(widget.status_text(), "[PIN] [F5] -> [F1] [CLAMP]");
 
         widget.set_density(DensityProfile::Compact);
         assert_eq!(widget.density(), DensityProfile::Compact);

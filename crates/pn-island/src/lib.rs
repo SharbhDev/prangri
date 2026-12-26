@@ -353,7 +353,7 @@ fn paint_overlay_scene(
 
 fn paint_fidelity_treatment(buf: &mut [u8], w: u32, h: u32, prof: FidelityProfile) {
     match prof {
-        FidelityProfile::Terminal => {
+        FidelityProfile::Plain => {
             for p in buf.as_chunks_mut::<4>().0.iter_mut() {
                 let lum = ((u16::from(p[0]) + u16::from(p[1]) + u16::from(p[2])) / 3) as u8;
                 let v = if lum > 110 { 225 } else { 20 };
@@ -361,7 +361,7 @@ fn paint_fidelity_treatment(buf: &mut [u8], w: u32, h: u32, prof: FidelityProfil
             }
             stroke_rect_rgba(buf, w, h, (0, 0, w, h), 3, [0xE5, 0xE7, 0xEB, 0xFF]);
         }
-        FidelityProfile::Embedded => {
+        FidelityProfile::Solid => {
             for p in buf.as_chunks_mut::<4>().0.iter_mut() {
                 p[0] &= 0xE0;
                 p[1] &= 0xE0;
@@ -385,7 +385,7 @@ fn paint_fidelity_treatment(buf: &mut [u8], w: u32, h: u32, prof: FidelityProfil
             }
             stroke_rect_rgba(buf, w, h, (0, 0, w, h), 4, [0x34, 0xC7, 0x7B, 0xFF]);
         }
-        FidelityProfile::Full => {
+        FidelityProfile::Layered => {
             stroke_rect_rgba(buf, w, h, (0, 0, w, h), 6, [0xED, 0x9C, 0x0A, 0xFF]);
             stroke_rect_rgba(
                 buf,
@@ -394,6 +394,25 @@ fn paint_fidelity_treatment(buf: &mut [u8], w: u32, h: u32, prof: FidelityProfil
                 (6, 6, w.saturating_sub(12), h.saturating_sub(12)),
                 2,
                 [0x38, 0xBD, 0xF8, 0xFF],
+            );
+        }
+        FidelityProfile::Optical => {
+            stroke_rect_rgba(buf, w, h, (0, 0, w, h), 6, [0xFF, 0xB3, 0x2C, 0xFF]);
+            stroke_rect_rgba(
+                buf,
+                w,
+                h,
+                (6, 6, w.saturating_sub(12), h.saturating_sub(12)),
+                2,
+                [0x7D, 0xD3, 0xFC, 0xFF],
+            );
+            stroke_rect_rgba(
+                buf,
+                w,
+                h,
+                (8, 8, w.saturating_sub(16), h.saturating_sub(16)),
+                1,
+                [0xFF, 0xFF, 0xFF, 0xFF],
             );
         }
     }

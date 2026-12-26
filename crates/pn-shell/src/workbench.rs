@@ -263,8 +263,10 @@ impl PrangriWorkbench {
         for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
             let _ = pane_epochs.register_observer(pane);
         }
-        let mut morph_engine =
-            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let mut morph_engine = MorphPolicyEngine::new(TierRange::new(
+            FidelityProfile::Flat,
+            FidelityProfile::Optical,
+        ));
         let morph_slider = MorphSliderState::default();
         let morph_snapshot = HostCapabilitySnapshot {
             high_contrast: theme.is_high_contrast(),
@@ -2455,8 +2457,10 @@ mod tests {
         assert_eq!(balanced.profile, FidelityProfile::Balanced);
 
         let _ = wb.set_morph_level(false, 100, 8_000);
-        let full = wb.set_morph_level(false, 100, 14_000);
-        assert_eq!(full.profile, FidelityProfile::Full);
+        let _ = wb.set_morph_level(false, 100, 14_000);
+        let _ = wb.set_morph_level(false, 100, 15_000);
+        let optical = wb.set_morph_level(false, 100, 21_000);
+        assert_eq!(optical.profile, FidelityProfile::Optical);
         assert_eq!(wb.morph_intent().effect_mix_bps, 10_000);
     }
 

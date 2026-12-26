@@ -97,6 +97,8 @@ pub const FIDELITY_F3: U8 = 3
 
 pub const FIDELITY_F4: U8 = 4
 
+pub const FIDELITY_F5: U8 = 5
+
 pub const CLAMP_NONE: U16 = 0
 
 pub const CLAMP_SURFACE_CEILING: U16 = 1
@@ -234,8 +236,8 @@ fn sat_mul_u64(a: U64, b: U64) -> U64 ! {} {
 
 @no_trap
 fn clamp_tier(t: U8) -> U8 ! {} {
-    if t > FIDELITY_F4 {
-        FIDELITY_F4
+    if t > FIDELITY_F5 {
+        FIDELITY_F5
     } else {
         t
     }
@@ -789,7 +791,7 @@ pub fn fidelity_engine_new(snap: FidelitySnapshotPod, now_ms: U64) -> FidelityPo
     }
     let mhz: U32 = fidelity_clamp_refresh_mhz(snap.refresh_mhz)
     let latched: U8 = latch_backdrop(snap.backdrop_mode, mhz, raw_max)
-    let st = FidelityPolicyState { min_tier: norm_min, max_tier: raw_max, refresh_mhz: mhz, adapter_kind: snap.adapter_kind, power_source: snap.power_source, thermal_level: snap.thermal_level, remote_kind: snap.remote_kind, probe_ok: snap.probe_ok, backdrop_mode: snap.backdrop_mode, theme_index: snap.theme_index, reduced_motion: snap.reduced_motion, reduced_transparency: snap.reduced_transparency, high_contrast: snap.high_contrast, true_black_oled: snap.true_black_oled, memory_pressure: snap.memory_pressure, software_fallback: snap.software_fallback, mode: MODE_AUTO, pinned_tier: raw_max, effective: raw_max, budget_tier: raw_max, clamp_mask: 0, has_host_ceiling: 0, host_max_tier: FIDELITY_F4, latched_backdrop: latched, ewma_initialized: 0, oscillation_level: 0, session_latched: 0, window_start_ms: now_ms, ewma_p95_us: 0, last_timestamp_ms: now_ms, last_transition_ms: now_ms, quiescent_wall_ms: 0, clean_active_ms: 0, clean_active_frames: 0, active_cooldown_ms: 0, bins: [0; 32], tx_from: [0; 10], tx_to: [0; 10], tx_mask: [0; 10], tx_ts: [0; 10], tx_head: 0, tx_len: 0 }
+    let st = FidelityPolicyState { min_tier: norm_min, max_tier: raw_max, refresh_mhz: mhz, adapter_kind: snap.adapter_kind, power_source: snap.power_source, thermal_level: snap.thermal_level, remote_kind: snap.remote_kind, probe_ok: snap.probe_ok, backdrop_mode: snap.backdrop_mode, theme_index: snap.theme_index, reduced_motion: snap.reduced_motion, reduced_transparency: snap.reduced_transparency, high_contrast: snap.high_contrast, true_black_oled: snap.true_black_oled, memory_pressure: snap.memory_pressure, software_fallback: snap.software_fallback, mode: MODE_AUTO, pinned_tier: raw_max, effective: raw_max, budget_tier: raw_max, clamp_mask: 0, has_host_ceiling: 0, host_max_tier: FIDELITY_F5, latched_backdrop: latched, ewma_initialized: 0, oscillation_level: 0, session_latched: 0, window_start_ms: now_ms, ewma_p95_us: 0, last_timestamp_ms: now_ms, last_transition_ms: now_ms, quiescent_wall_ms: 0, clean_active_ms: 0, clean_active_frames: 0, active_cooldown_ms: 0, bins: [0; 32], tx_from: [0; 10], tx_to: [0; 10], tx_mask: [0; 10], tx_ts: [0; 10], tx_head: 0, tx_len: 0 }
     let packed: U32 = eval_ceiling(&st)
     let cap: U8 = packed & 255
     let mask: U16 = packed >> 8 & 65535

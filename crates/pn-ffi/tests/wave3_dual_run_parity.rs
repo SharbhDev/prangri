@@ -2935,6 +2935,7 @@ fn pn_core_fidelity_and_native_pacer_dual_run_parity() -> Result<(), Box<dyn std
             "p2" => (FidelityMode::Pinned(FidelityProfile::F2), 1, 2),
             "p3" => (FidelityMode::Pinned(FidelityProfile::F3), 1, 3),
             "p4" => (FidelityMode::Pinned(FidelityProfile::F4), 1, 4),
+            "p5" => (FidelityMode::Pinned(FidelityProfile::F5), 1, 5),
             other => panic!("{id}: bad req_mode {other}"),
         };
         let _ = r_eng.set_mode(req_mode_r, 0);
@@ -3010,7 +3011,7 @@ fn pn_core_fidelity_and_native_pacer_dual_run_parity() -> Result<(), Box<dyn std
         assert_eq!(s_st.ewma_p95_us, r_st.ewma_p95_us, "{id}: ewma_p95_us");
         checked += 1;
     }
-    assert!(checked >= 25, "expected >= 25 vectors, got {checked}");
+    assert!(checked >= 30, "expected >= 30 vectors, got {checked}");
     Ok(())
 }
 

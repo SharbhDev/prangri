@@ -59,11 +59,12 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 
 ## 5. Normative Phase-B Three-Rung Fault Ladder
 
-1. **Rung 1 (Phase B):** `ShaderCircuitBreaker` drops `F4 -> F3` on GPU shader failure.
-2. **Rung 2 (Phase B):** `OffscreenTargets` yields scratch surfaces under VRAM pressure.
+1. **Rung 1 (Phase B):** `ShaderCircuitBreaker` drops `F5 -> F4` (or `F4 -> F3` when `F5` is unavailable) on GPU shader failure.
+2. **Rung 2 (Phase B):** `OffscreenTargets` yields scratch surfaces under VRAM pressure and calls `on_dormant_0hz()` on idle.
 3. **Rung 3 (Active in Phase A):** `GpuRecoveryController` and `WebGpuFailoverMachine` assert `SOFTWARE_BACKEND` (`<= F1` opaque).
 
-## 6. Conformance Vector Suites
+## 6. Conformance Vector Suites and Website Persistence
 
-* `crates/pn-core/tests/fixtures/morph_golden_vectors.yaml`: `18` canonical YAML golden vectors (`ADR-0009`).
-* `.srx/morph-vectors-v1.txt`: `28` curated pipe-delimited deterministic vectors (`V01`–`V28`, `26` fields) verified identically by `crates/pn-core/tests/morph_vectors.rs` and `crates/pn-ffi/tests/wave3_dual_run_parity.rs` (`ADR-0011`).
+* `crates/pn-core/tests/fixtures/morph_golden_vectors.yaml`: `20` canonical YAML golden vectors (`F0 Plain`–`F5 Optical`, bit-exact with `SharbhDev/sharbh`).
+* `.srx/morph-vectors-v1.txt`: `30` curated pipe-delimited deterministic vectors (`V01`–`V30`, `26` fields) verified identically by `crates/pn-core/tests/morph_vectors.rs` and `crates/pn-ffi/tests/wave3_dual_run_parity.rs` (`ADR-0011`).
+* `prangri.dev` defaults to `Auto` on every page and persists `pn-morph`, `pn-theme`, `pn-density`, and `cvd-safe` via SRI-pinned `assets/prefs.js` (`<= 1,024 B` gzip, `script-src 'self'`).

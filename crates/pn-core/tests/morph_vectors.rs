@@ -16,6 +16,7 @@ fn parse_tier(raw: &str) -> FidelityProfile {
         "2" => FidelityProfile::F2,
         "3" => FidelityProfile::F3,
         "4" => FidelityProfile::F4,
+        "5" => FidelityProfile::F5,
         other => panic!("invalid tier '{other}'"),
     }
 }
@@ -122,6 +123,7 @@ fn morph_vectors_v1_all_pass_exact() {
             "p2" => FidelityMode::Pinned(FidelityProfile::F2),
             "p3" => FidelityMode::Pinned(FidelityProfile::F3),
             "p4" => FidelityMode::Pinned(FidelityProfile::F4),
+            "p5" => FidelityMode::Pinned(FidelityProfile::F5),
             other => panic!("{id}: bad req_mode '{other}'"),
         };
         let _ = engine.set_mode(req_mode, 0);
@@ -197,5 +199,5 @@ fn morph_vectors_v1_all_pass_exact() {
         );
         executed += 1;
     }
-    assert!(executed >= 25, "expected >= 25 vectors, got {executed}");
+    assert!(executed >= 30, "expected >= 30 vectors, got {executed}");
 }

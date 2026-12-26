@@ -1089,7 +1089,7 @@ fn os_fidelity_reports_feed_pn_core_kernel_and_fail_closed()
         OsFidelityProbeInput, OsProbeHealth, build_os_fidelity_probe_report, probe_live_os_fidelity,
     };
 
-    // 1. All-live 240 Hz discrete AC desktop -> F4 Full, opaque Auto backdrop.
+    // 1. All-live 240 Hz discrete AC desktop -> F5 Optical, opaque Auto backdrop.
     let full_report = build_os_fidelity_probe_report(
         &OsFidelityProbeInput {
             gpu_adapter_name: Some("AMD Radeon RX 7900 XTX"),
@@ -1106,7 +1106,7 @@ fn os_fidelity_reports_feed_pn_core_kernel_and_fail_closed()
     assert_eq!(full_report.snapshot.probe_ok, 1);
     assert!(full_report.health.is_all_live());
     let full_kernel = FidelityPolicyKernel::new(pod_to_host_snapshot(&full_report.snapshot)?, 0);
-    assert_eq!(full_kernel.state().effective, FidelityProfile::Full);
+    assert_eq!(full_kernel.state().effective, FidelityProfile::Optical);
     assert_eq!(
         full_kernel.state().backdrop,
         EffectiveBackdropPresentation::OpaqueOccluded
@@ -1152,7 +1152,7 @@ fn os_fidelity_reports_feed_pn_core_kernel_and_fail_closed()
         assert_eq!(sw.snapshot.adapter_kind, 2);
         assert_eq!(sw.snapshot.software_fallback, 1);
         let sw_kernel = FidelityPolicyKernel::new(pod_to_host_snapshot(&sw.snapshot)?, 0);
-        assert!((sw_kernel.state().effective as u8) <= (FidelityProfile::Embedded as u8));
+        assert!((sw_kernel.state().effective as u8) <= (FidelityProfile::Solid as u8));
         assert!(
             sw_kernel
                 .state()
@@ -1161,7 +1161,7 @@ fn os_fidelity_reports_feed_pn_core_kernel_and_fail_closed()
         );
     }
 
-    // 4. SSH / TERM=dumb -> remote_kind 3, F0 Terminal.
+    // 4. SSH / TERM=dumb -> remote_kind 3, F0 Plain.
     let ssh = build_os_fidelity_probe_report(
         &OsFidelityProbeInput {
             ssh_connection: true,
@@ -1171,7 +1171,7 @@ fn os_fidelity_reports_feed_pn_core_kernel_and_fail_closed()
     );
     assert_eq!(ssh.snapshot.remote_kind, 3);
     let ssh_kernel = FidelityPolicyKernel::new(pod_to_host_snapshot(&ssh.snapshot)?, 0);
-    assert_eq!(ssh_kernel.state().effective, FidelityProfile::Terminal);
+    assert_eq!(ssh_kernel.state().effective, FidelityProfile::Plain);
 
     // 5. RDP and VNC -> remote_kind 1/2, F2 Flat.
     for (rdp, vnc, expected_remote) in [(true, false, 1u8), (false, true, 2u8)] {
@@ -1193,7 +1193,7 @@ fn os_fidelity_reports_feed_pn_core_kernel_and_fail_closed()
     for needle in [
         "\"source\":\"test-full-240hz\"",
         "\"min_tier\":2",
-        "\"max_tier\":4",
+        "\"max_tier\":5",
         "\"refresh_mhz\":240000",
         "\"probe_ok\":1",
         "\"health\":{\"display\":\"live\",\"gpu\":\"live\",\"memory\":\"live\",\"power\":\"live\",\"thermal\":\"live\",\"remote\":\"live\",\"accessibility\":\"live\"}",
@@ -1208,6 +1208,6 @@ fn os_fidelity_reports_feed_pn_core_kernel_and_fail_closed()
     assert!(live_json.contains("\"health\":{"));
     assert!(!live_json.chars().any(char::is_control));
     let live_kernel = FidelityPolicyKernel::new(pod_to_host_snapshot(&live.snapshot)?, 0);
-    assert!((live_kernel.state().effective as u8) <= (FidelityProfile::Full as u8));
+    assert!((live_kernel.state().effective as u8) <= (FidelityProfile::Optical as u8));
     Ok(())
 }

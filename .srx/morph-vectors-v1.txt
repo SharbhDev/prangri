@@ -39,3 +39,5 @@ V25_budget_osc_latch_4windows|2|4|60000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|a
 V26_dormant_wake_step_up|2|4|60000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|auto|none|1:40000:750;1:8000:40000;35:8000:200|4|0x0000|0|1|0|0
 V27_webgpu_f2_f3_scrim_only|2|3|60000|hw_i|ac|nom|local|1|scrim|18|0|0|0|0|0|0|p4|none|none|3|0x0001|0|0|0|0
 V28_web_canvas2d_f1_opaque|0|1|60000|sw|ac|nom|local|1|opaque|18|0|0|0|0|0|1|p4|none|none|1|0x0002|1|0|0|0
+V29_optical_144hz_workstation|2|5|144000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|p5|none|none|5|0x0000|0|0|0|0
+V30_optical_480hz_opaque|2|5|480000|hw_d|ac|nom|local|1|auto|0|0|0|0|0|0|0|p5|none|none|5|0x0000|1|0|0|0

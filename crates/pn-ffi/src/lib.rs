@@ -822,16 +822,20 @@ mod morph_abi_tests {
             health: ProbeHealthMap::all_live(),
             ..HostCapabilitySnapshot::default()
         };
-        let mut engine =
-            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let mut engine = MorphPolicyEngine::new(TierRange::new(
+            FidelityProfile::Flat,
+            FidelityProfile::Optical,
+        ));
         let slider = MorphSliderState {
             auto: false,
-            level_pct: 100,
-            preferred_profile: Some(FidelityProfile::Full),
+            level_pct: FidelityProfile::Optical.default_level_pct(),
+            preferred_profile: Some(FidelityProfile::Optical),
             ..MorphSliderState::default()
         };
         let _ = engine.evaluate(&snap, &slider, &[], 0);
-        let intent = engine.evaluate(&snap, &slider, &[], 6_000);
+        let _ = engine.evaluate(&snap, &slider, &[], 6_000);
+        let _ = engine.evaluate(&snap, &slider, &[], 7_000);
+        let intent = engine.evaluate(&snap, &slider, &[], 13_000);
         let pod = SrxMorphEffectIntentPod::from_fields(
             intent.profile as u8,
             intent.effect_mix_bps,
@@ -843,11 +847,11 @@ mod morph_abi_tests {
                 ShaderPassId::DualKawaseModalBlurQuarterRes => 1,
             },
         );
-        assert_eq!(pod.profile, FidelityProfile::Full as u8);
+        assert_eq!(pod.profile, FidelityProfile::Optical as u8);
         assert_eq!(pod.effect_mix_bps, 10_000);
         assert_eq!(pod.blur_enabled, 0);
         assert_eq!(pod.shadow_enabled, 1);
-        assert_eq!(pod.motion_horizon_ms, 250);
+        assert_eq!(pod.motion_horizon_ms, 300);
         assert_eq!(pod.shader_pass, 0);
     }
 }

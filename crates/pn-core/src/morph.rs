@@ -2,48 +2,66 @@
 //!
 //! Zero external dependencies, `#![forbid(unsafe_code)]`, zero heap-allocated ring buffers
 //! or per-frame allocations, and deterministic fixed-point integer arithmetic (`u16` basis points
-//! and microsecond durations) matching all 18 canonical YAML golden vectors and all 28
+//! and microsecond durations) matching all 20 canonical YAML golden vectors and all 30
 //! curated `FidelityPolicyKernel` conformance vectors.
 
-/// Canonical `F0`-`F4` adaptive fidelity profiles shared across all six Prangri surfaces.
+/// Canonical `F0`-`F5` adaptive fidelity profiles shared across all six Prangri surfaces.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
 pub enum FidelityProfile {
-    Terminal = 0,
-    Embedded = 1,
+    Plain = 0,
+    Solid = 1,
     #[default]
     Flat = 2,
     Balanced = 3,
-    Full = 4,
+    Layered = 4,
+    Optical = 5,
 }
 
 /// Alias matching Wave 3 and `specs/morph.md` terminology for [`FidelityProfile`].
 pub type FidelityTier = FidelityProfile;
 
 impl FidelityProfile {
-    /// Wire/spec alias for [`Self::Terminal`] (`F0`).
-    pub const F0: Self = Self::Terminal;
-    /// Wire/spec alias for [`Self::Embedded`] (`F1`).
-    pub const F1: Self = Self::Embedded;
+    /// Wire/spec alias for [`Self::Plain`] (`F0`).
+    pub const F0: Self = Self::Plain;
+    /// Wire/spec alias for [`Self::Solid`] (`F1`).
+    pub const F1: Self = Self::Solid;
     /// Wire/spec alias for [`Self::Flat`] (`F2`).
     pub const F2: Self = Self::Flat;
     /// Wire/spec alias for [`Self::Balanced`] (`F3`).
     pub const F3: Self = Self::Balanced;
-    /// Wire/spec alias for [`Self::Full`] (`F4`).
-    pub const F4: Self = Self::Full;
+    /// Wire/spec alias for [`Self::Layered`] (`F4`).
+    pub const F4: Self = Self::Layered;
+    /// Wire/spec alias for [`Self::Optical`] (`F5`).
+    pub const F5: Self = Self::Optical;
+
+    /// Parses a tier slug, accepting canonical names, `f0`-`f5`, and legacy `v0.0.1` aliases.
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "f0" | "plain" | "terminal" => Some(Self::Plain),
+            "f1" | "solid" | "embedded" => Some(Self::Solid),
+            "f2" | "flat" => Some(Self::Flat),
+            "f3" | "balanced" => Some(Self::Balanced),
+            "f4" | "layered" | "full" => Some(Self::Layered),
+            "f5" | "optical" => Some(Self::Optical),
+            _ => None,
+        }
+    }
 
     /// Wire slug used in golden conformance vectors and logs.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Terminal => "terminal",
-            Self::Embedded => "embedded",
+            Self::Plain => "plain",
+            Self::Solid => "solid",
             Self::Flat => "flat",
             Self::Balanced => "balanced",
-            Self::Full => "full",
+            Self::Layered => "layered",
+            Self::Optical => "optical",
         }
     }
 
-    /// Returns the numeric tier index (`0..=4`).
+    /// Returns the numeric tier index (`0..=5`).
     #[must_use]
     pub const fn as_u8(self) -> u8 {
         self as u8
@@ -53,11 +71,38 @@ impl FidelityProfile {
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Terminal => "Terminal",
-            Self::Embedded => "Embedded",
+            Self::Plain => "Plain",
+            Self::Solid => "Solid",
             Self::Flat => "Flat",
             Self::Balanced => "Balanced",
-            Self::Full => "Full",
+            Self::Layered => "Layered",
+            Self::Optical => "Optical",
+        }
+    }
+
+    /// Returns the canonical `0..=100` slider percentage detent for this tier.
+    #[must_use]
+    pub const fn default_level_pct(self) -> u8 {
+        match self {
+            Self::Plain => 0,
+            Self::Solid => 20,
+            Self::Flat => 40,
+            Self::Balanced => 60,
+            Self::Layered => 80,
+            Self::Optical => 100,
+        }
+    }
+
+    /// Returns the canonical fixed-point effect mix (`0..=10_000 bps`) for this tier.
+    #[must_use]
+    pub const fn default_effect_mix_bps(self) -> u16 {
+        match self {
+            Self::Plain => 0,
+            Self::Solid => 2_000,
+            Self::Flat => 4_000,
+            Self::Balanced => 6_000,
+            Self::Layered => 8_000,
+            Self::Optical => EFFECT_MIX_FULL_BPS,
         }
     }
 
@@ -73,48 +118,57 @@ impl FidelityProfile {
         (self as u8) >= (Self::Balanced as u8)
     }
 
-    /// Reports whether host OS vibrancy is allowed at this tier.
+    /// Reports whether host OS vibrancy is allowed at this tier (`F4` or `F5`).
     #[must_use]
     pub const fn allows_vibrancy(self) -> bool {
-        (self as u8) == (Self::Full as u8)
+        (self as u8) >= (Self::Layered as u8)
+    }
+
+    /// Reports whether audited Phase-B multi-pass optical shaders are allowed (`F5` only).
+    #[must_use]
+    pub const fn allows_optical_shaders(self) -> bool {
+        (self as u8) == (Self::Optical as u8)
     }
 
     /// Reports whether finite transitions are allowed at this tier.
     #[must_use]
     pub const fn allows_motion(self) -> bool {
-        (self as u8) >= (Self::Flat as u8)
+        (self as u8) >= (Self::Balanced as u8)
     }
 
-    /// Steps down one tier, saturating at [`Self::Terminal`].
+    /// Steps down one tier, saturating at [`Self::Plain`].
     #[must_use]
     pub const fn step_down(self) -> Self {
         match self {
-            Self::Terminal | Self::Embedded => Self::Terminal,
-            Self::Flat => Self::Embedded,
+            Self::Plain | Self::Solid => Self::Plain,
+            Self::Flat => Self::Solid,
             Self::Balanced => Self::Flat,
-            Self::Full => Self::Balanced,
+            Self::Layered => Self::Balanced,
+            Self::Optical => Self::Layered,
         }
     }
 
-    /// Steps up one tier, saturating at [`Self::Full`].
+    /// Steps up one tier, saturating at [`Self::Optical`].
     #[must_use]
     pub const fn step_up(self) -> Self {
         match self {
-            Self::Terminal => Self::Embedded,
-            Self::Embedded => Self::Flat,
+            Self::Plain => Self::Solid,
+            Self::Solid => Self::Flat,
             Self::Flat => Self::Balanced,
-            Self::Balanced | Self::Full => Self::Full,
+            Self::Balanced => Self::Layered,
+            Self::Layered | Self::Optical => Self::Optical,
         }
     }
 
-    /// Converts a compact `u8` tag (`0..=4`) into a [`FidelityProfile`].
+    /// Converts a compact `u8` tag (`0..=5`) into a [`FidelityProfile`].
     pub const fn from_u8(raw: u8) -> Option<Self> {
         match raw {
-            0 => Some(Self::Terminal),
-            1 => Some(Self::Embedded),
+            0 => Some(Self::Plain),
+            1 => Some(Self::Solid),
             2 => Some(Self::Flat),
             3 => Some(Self::Balanced),
-            4 => Some(Self::Full),
+            4 => Some(Self::Layered),
+            5 => Some(Self::Optical),
             _ => None,
         }
     }
@@ -167,25 +221,25 @@ pub struct TierRange {
 impl TierRange {
     /// SBC (`pn-sbc`) ceiling: `F0..=F1`.
     pub const SBC: Self = Self {
-        min: FidelityProfile::Terminal,
-        max: FidelityProfile::Embedded,
+        min: FidelityProfile::Plain,
+        max: FidelityProfile::Solid,
     };
 
     /// Software rasterizer ceiling: `F0..=F1`.
     pub const SOFTWARE: Self = Self {
-        min: FidelityProfile::Terminal,
-        max: FidelityProfile::Embedded,
+        min: FidelityProfile::Plain,
+        max: FidelityProfile::Solid,
     };
 
     /// Mobile host ceiling: `F1..=F3`.
     pub const MOBILE: Self = Self {
-        min: FidelityProfile::Embedded,
+        min: FidelityProfile::Solid,
         max: FidelityProfile::Balanced,
     };
 
     /// Tablet host ceiling: `F1..=F3`.
     pub const TABLET: Self = Self {
-        min: FidelityProfile::Embedded,
+        min: FidelityProfile::Solid,
         max: FidelityProfile::Balanced,
     };
 
@@ -197,8 +251,8 @@ impl TierRange {
 
     /// Web Canvas2D fallback ceiling: `F0..=F1`.
     pub const WEB_CANVAS2D: Self = Self {
-        min: FidelityProfile::Terminal,
-        max: FidelityProfile::Embedded,
+        min: FidelityProfile::Plain,
+        max: FidelityProfile::Solid,
     };
 
     /// `10-foot` TV wallboard fixed tier: `F2..=F2`.
@@ -207,16 +261,16 @@ impl TierRange {
         max: FidelityProfile::Flat,
     };
 
-    /// Desktop hardware GPU range: `F2..=F4`.
+    /// Desktop hardware GPU range: `F2..=F5`.
     pub const DESKTOP_HW: Self = Self {
         min: FidelityProfile::Flat,
-        max: FidelityProfile::Full,
+        max: FidelityProfile::Optical,
     };
 
-    /// Unrestricted range: `F0..=F4`.
+    /// Unrestricted range: `F0..=F5`.
     pub const FULL: Self = Self {
-        min: FidelityProfile::Terminal,
-        max: FidelityProfile::Full,
+        min: FidelityProfile::Plain,
+        max: FidelityProfile::Optical,
     };
 
     /// Creates a bounded range; inverted bounds collapse fail-closed to `max..=max`.
@@ -310,6 +364,102 @@ pub enum RemoteKind {
     VirtualDisplay,
     #[default]
     Unknown,
+}
+
+/// Orthogonal display panel color space, decoupled from RAM and VRAM tiers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum DisplayColorSpace {
+    #[default]
+    Srgb,
+    DisplayP3,
+    HdrEdr,
+}
+
+impl DisplayColorSpace {
+    /// Returns the canonical lowercase string identifier for this color space.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Srgb => "srgb",
+            Self::DisplayP3 => "display-p3",
+            Self::HdrEdr => "hdr-edr",
+        }
+    }
+}
+
+/// Separates renderable capability from automatic policy stepping bounds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SurfaceFidelityBounds {
+    pub renderable: TierRange,
+    pub auto_range: TierRange,
+}
+
+impl SurfaceFidelityBounds {
+    /// Constructs a new renderable and auto-stepping fidelity bounds pair.
+    #[must_use]
+    pub const fn new(renderable: TierRange, auto_range: TierRange) -> Self {
+        Self {
+            renderable,
+            auto_range,
+        }
+    }
+}
+
+/// Immutable rendering capabilities implied by a [`FidelityProfile`] tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TierCapabilities {
+    pub has_vector: bool,
+    pub has_elevation_motion: bool,
+    pub has_p3_material: bool,
+    pub has_native_vibrancy: bool,
+    pub has_optical_shaders: bool,
+    pub has_hdr_specular: bool,
+}
+
+/// Resolves the canonical [`TierCapabilities`] for `profile`.
+#[must_use]
+pub const fn tier_capabilities(profile: FidelityProfile) -> TierCapabilities {
+    match profile {
+        FidelityProfile::Plain | FidelityProfile::Solid => TierCapabilities {
+            has_vector: false,
+            has_elevation_motion: false,
+            has_p3_material: false,
+            has_native_vibrancy: false,
+            has_optical_shaders: false,
+            has_hdr_specular: false,
+        },
+        FidelityProfile::Flat => TierCapabilities {
+            has_vector: true,
+            has_elevation_motion: false,
+            has_p3_material: false,
+            has_native_vibrancy: false,
+            has_optical_shaders: false,
+            has_hdr_specular: false,
+        },
+        FidelityProfile::Balanced => TierCapabilities {
+            has_vector: true,
+            has_elevation_motion: true,
+            has_p3_material: false,
+            has_native_vibrancy: false,
+            has_optical_shaders: false,
+            has_hdr_specular: false,
+        },
+        FidelityProfile::Layered => TierCapabilities {
+            has_vector: true,
+            has_elevation_motion: true,
+            has_p3_material: true,
+            has_native_vibrancy: true,
+            has_optical_shaders: false,
+            has_hdr_specular: false,
+        },
+        FidelityProfile::Optical => TierCapabilities {
+            has_vector: true,
+            has_elevation_motion: true,
+            has_p3_material: true,
+            has_native_vibrancy: true,
+            has_optical_shaders: true,
+            has_hdr_specular: true,
+        },
+    }
 }
 
 /// Closed audited shader pass catalog (`None` in Phase A; Phase B adds modal blur).
@@ -441,6 +591,11 @@ impl OffscreenTargetBudget {
         }
         freed
     }
+
+    /// Automatically purges transient effect targets when entering `Dormant0Hz`.
+    pub fn on_dormant_0hz(&mut self) -> u64 {
+        self.reclaim_all()
+    }
 }
 
 /// Evaluates whether Phase-B quarter-res Dual Kawase modal blur may execute.
@@ -451,7 +606,7 @@ pub const fn evaluate_phase_b_shader_pass(
     breaker: &ShaderFaultBreaker,
 ) -> ShaderPassId {
     if phase_b_enabled
-        && matches!(intent.profile, FidelityProfile::Full)
+        && matches!(intent.profile, FidelityProfile::Optical)
         && intent.effect_mix_bps == EFFECT_MIX_FULL_BPS
         && backdrop_apca_lc >= MIN_MODAL_BLUR_APCA_LC
         && breaker.allows(ShaderPassId::DualKawaseModalBlurQuarterRes)
@@ -478,7 +633,31 @@ pub enum ClampReason {
     TrueBlackOled,
     UnverifiedCompositor,
     OrgMdmCap,
+    PeerCapabilityLackOptical,
     UserPin,
+}
+
+impl ClampReason {
+    /// Returns the canonical lowercase string identifier for this clamp reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::MemoryCritical => "memory_critical",
+            Self::ThermalSerious => "thermal_serious",
+            Self::BatterySaver => "battery_saver",
+            Self::LlmYield => "llm_yield",
+            Self::FrameDeadlineMiss => "frame_deadline_miss",
+            Self::SoftwareRasterizer => "software_rasterizer",
+            Self::RemoteSession => "remote_session",
+            Self::ReducedMotion => "reduced_motion",
+            Self::ReducedTransparency => "reduced_transparency",
+            Self::HighContrast => "high_contrast",
+            Self::TrueBlackOled => "true_black_oled",
+            Self::UnverifiedCompositor => "unverified_compositor",
+            Self::OrgMdmCap => "org_mdm_cap",
+            Self::PeerCapabilityLackOptical => "peer_capability_lack_optical",
+            Self::UserPin => "user_pin",
+        }
+    }
 }
 
 /// Per-signal probe health map carried in [`HostCapabilitySnapshot`].
@@ -545,6 +724,7 @@ pub struct HostCapabilitySnapshot {
     pub high_contrast: bool,
     pub true_black_oled: bool,
     pub backdrop_mode: BackdropMode,
+    pub display_color_space: DisplayColorSpace,
     pub max_refresh_hz: Option<u32>,
     pub org_mdm_max_fidelity: Option<FidelityProfile>,
     pub health: ProbeHealthMap,
@@ -571,6 +751,7 @@ impl Default for HostCapabilitySnapshot {
             high_contrast: false,
             true_black_oled: false,
             backdrop_mode: BackdropMode::Auto,
+            display_color_space: DisplayColorSpace::Srgb,
             max_refresh_hz: None,
             org_mdm_max_fidelity: None,
             health: ProbeHealthMap::default(),
@@ -613,10 +794,12 @@ impl MorphSliderState {
         }
         if self.level_pct < 25 {
             Some(FidelityProfile::Flat)
-        } else if self.level_pct < 75 {
+        } else if self.level_pct < 70 {
             Some(FidelityProfile::Balanced)
+        } else if self.level_pct < 90 {
+            Some(FidelityProfile::Layered)
         } else {
-            Some(FidelityProfile::Full)
+            Some(FidelityProfile::Optical)
         }
     }
 }
@@ -630,6 +813,7 @@ pub struct EffectIntent {
     pub shadow_enabled: bool,
     pub motion_horizon_ms: u16,
     pub shader_pass: ShaderPassId,
+    pub color_space: DisplayColorSpace,
 }
 
 /// Bounded transition record retained without rate-limit loss.
@@ -674,7 +858,7 @@ pub fn resolve_backdrop_vibrancy(
     profile: FidelityProfile,
     supports_verified_backdrop_blur: bool,
 ) -> bool {
-    if profile != FidelityProfile::Full || !supports_verified_backdrop_blur {
+    if !tier_capabilities(profile).has_native_vibrancy || !supports_verified_backdrop_blur {
         return false;
     }
     match mode {
@@ -1163,7 +1347,8 @@ impl MorphPolicyEngine {
                 && (prev as u8) > (self.tier_range.min as u8)
             {
                 next = match prev {
-                    FidelityProfile::Full => FidelityProfile::Balanced,
+                    FidelityProfile::Optical => FidelityProfile::Layered,
+                    FidelityProfile::Layered => FidelityProfile::Balanced,
                     FidelityProfile::Balanced => FidelityProfile::Flat,
                     other => other,
                 };
@@ -1190,13 +1375,13 @@ impl MorphPolicyEngine {
         } else {
             self.miss_started_ms = None;
             let eligible_target = ceiling;
-            let power_ok_for_full = snapshot.power_source == PowerSource::Ac
-                || (eligible_target as u8) < (FidelityProfile::Full as u8);
+            let power_ok_for_layered = snapshot.power_source == PowerSource::Ac
+                || (eligible_target as u8) < (FidelityProfile::Layered as u8);
             let env_ok = !llm_active
                 && snapshot.thermal_state == ThermalLevel::Nominal
                 && !avail_bytes.is_some_and(|b| b < ELEVATED_AVAILABLE_RAM_BYTES)
                 && psi_bps < ELEVATED_PSI_BPS
-                && power_ok_for_full;
+                && power_ok_for_layered;
             let perf_ok = !has_samples || self.ewma_p95_us < step_up_threshold;
 
             if (eligible_target as u8) > (prev as u8)
@@ -1213,7 +1398,8 @@ impl MorphPolicyEngine {
                 {
                     next = match prev {
                         FidelityProfile::Flat => FidelityProfile::Balanced,
-                        FidelityProfile::Balanced => FidelityProfile::Full,
+                        FidelityProfile::Balanced => FidelityProfile::Layered,
+                        FidelityProfile::Layered => FidelityProfile::Optical,
                         other => other,
                     };
                     next = self.tier_range.clamp(next.min(eligible_target));
@@ -1238,11 +1424,8 @@ impl MorphPolicyEngine {
             );
         }
 
-        let effect_mix_bps = match self.current_profile {
-            FidelityProfile::Full => EFFECT_MIX_FULL_BPS,
-            FidelityProfile::Balanced => 5_000,
-            FidelityProfile::Terminal | FidelityProfile::Embedded | FidelityProfile::Flat => 0,
-        };
+        let caps = tier_capabilities(self.current_profile);
+        let effect_mix_bps = self.current_profile.default_effect_mix_bps();
         let blur_enabled = resolve_backdrop_vibrancy(
             snapshot.backdrop_mode,
             snapshot.display_refresh_mhz,
@@ -1252,19 +1435,17 @@ impl MorphPolicyEngine {
         ) && !snapshot.os_reduced_transparency
             && !snapshot.high_contrast
             && !snapshot.true_black_oled;
-        let shadow_enabled = matches!(
-            self.current_profile,
-            FidelityProfile::Balanced | FidelityProfile::Full
-        ) && !snapshot.high_contrast
-            && !snapshot.true_black_oled;
-        let motion_horizon_ms = if snapshot.os_reduced_motion
-            || matches!(
-                self.current_profile,
-                FidelityProfile::Terminal | FidelityProfile::Embedded | FidelityProfile::Flat
-            ) {
+        let shadow_enabled =
+            caps.has_elevation_motion && !snapshot.high_contrast && !snapshot.true_black_oled;
+        let motion_horizon_ms = if snapshot.os_reduced_motion || !caps.has_elevation_motion {
             0
         } else {
-            SOFT_FADE_MS.min(MAX_MOTION_HORIZON_MS)
+            match self.current_profile {
+                FidelityProfile::Balanced => 150,
+                FidelityProfile::Layered => SOFT_FADE_MS.min(MAX_MOTION_HORIZON_MS),
+                FidelityProfile::Optical => MAX_MOTION_HORIZON_MS,
+                _ => 0,
+            }
         };
 
         EffectIntent {
@@ -1274,6 +1455,7 @@ impl MorphPolicyEngine {
             shadow_enabled,
             motion_horizon_ms,
             shader_pass: ShaderPassId::None,
+            color_space: snapshot.display_color_space,
         }
     }
 }
@@ -1313,15 +1495,17 @@ pub fn format_golden_vectors_yaml(
 ) -> String {
     let mut out = String::from("vectors:\n");
     for (name, snapshot, slider, pressure, now_ms) in cases {
-        let mut engine =
-            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let mut engine = MorphPolicyEngine::new(TierRange::new(
+            FidelityProfile::Flat,
+            FidelityProfile::Optical,
+        ));
         let intent = engine.evaluate(snapshot, slider, pressure, *now_ms);
         append_vector_yaml(&mut out, name, snapshot, intent);
     }
     out
 }
 
-/// Emits the canonical 18-scenario conformance fixture covering `F0`-`F4` constraints.
+/// Emits the canonical 20-scenario conformance fixture covering `F0`-`F5` constraints.
 pub fn canonical_golden_vectors_yaml() -> String {
     let base = HostCapabilitySnapshot {
         display_refresh_mhz: 144_000,
@@ -1342,14 +1526,21 @@ pub fn canonical_golden_vectors_yaml() -> String {
         high_contrast: false,
         true_black_oled: false,
         backdrop_mode: BackdropMode::Auto,
+        display_color_space: DisplayColorSpace::DisplayP3,
         max_refresh_hz: None,
         org_mdm_max_fidelity: None,
         health: ProbeHealthMap::all_live(),
     };
-    let manual_full = MorphSliderState {
+    let manual_layered = MorphSliderState {
         auto: false,
-        level_pct: 100,
-        preferred_profile: Some(FidelityProfile::Full),
+        level_pct: FidelityProfile::Layered.default_level_pct(),
+        preferred_profile: Some(FidelityProfile::Layered),
+        ..MorphSliderState::default()
+    };
+    let manual_optical = MorphSliderState {
+        auto: false,
+        level_pct: FidelityProfile::Optical.default_level_pct(),
+        preferred_profile: Some(FidelityProfile::Optical),
         ..MorphSliderState::default()
     };
     let auto_slider = MorphSliderState::default();
@@ -1413,7 +1604,7 @@ pub fn canonical_golden_vectors_yaml() -> String {
         &MorphSliderState,
         &[ExternalPressureEvent],
         bool,
-    ); 18] = [
+    ); 20] = [
         (
             "auto_live_144hz_starts_balanced",
             &base,
@@ -1421,56 +1612,118 @@ pub fn canonical_golden_vectors_yaml() -> String {
             &[],
             false,
         ),
-        ("manual_144hz_full_vibrancy", &base, &manual_full, &[], true),
-        ("manual_480hz_full_opaque", &hz480, &manual_full, &[], true),
-        ("sw_raster_flat", &sw, &manual_full, &[], true),
+        (
+            "manual_144hz_layered_vibrancy",
+            &base,
+            &manual_layered,
+            &[],
+            true,
+        ),
+        (
+            "manual_480hz_layered_opaque",
+            &hz480,
+            &manual_layered,
+            &[],
+            true,
+        ),
+        ("sw_raster_flat", &sw, &manual_layered, &[], true),
         (
             "laptop_battery_saver_balanced",
             &battery,
-            &manual_full,
+            &manual_layered,
             &[],
             true,
         ),
-        ("llm_active_yield", &base, &manual_full, &llm_pressure, true),
-        ("high_contrast_flat", &hc, &manual_full, &[], true),
-        ("true_black_oled_balanced", &oled, &manual_full, &[], true),
+        (
+            "llm_active_yield",
+            &base,
+            &manual_layered,
+            &llm_pressure,
+            true,
+        ),
+        ("high_contrast_flat", &hc, &manual_layered, &[], true),
+        (
+            "true_black_oled_balanced",
+            &oled,
+            &manual_layered,
+            &[],
+            true,
+        ),
         (
             "unknown_gpu_probe_fail_closed",
             &unknown_gpu,
-            &manual_full,
+            &manual_layered,
             &[],
             true,
         ),
-        ("remote_ssh_terminal_flat", &ssh, &manual_full, &[], true),
-        ("manual_240hz_full_opaque", &hz240, &manual_full, &[], true),
+        ("remote_ssh_terminal_flat", &ssh, &manual_layered, &[], true),
+        (
+            "manual_240hz_layered_opaque",
+            &hz240,
+            &manual_layered,
+            &[],
+            true,
+        ),
         (
             "manual_240hz_explicit_vibrancy",
             &hz240_vibrancy,
-            &manual_full,
+            &manual_layered,
             &[],
             true,
         ),
-        ("manual_360hz_full_opaque", &hz360, &manual_full, &[], true),
-        ("manual_540hz_full_opaque", &hz540, &manual_full, &[], true),
-        ("zero_refresh_fallback_60hz", &hz0, &manual_full, &[], true),
+        (
+            "manual_360hz_layered_opaque",
+            &hz360,
+            &manual_layered,
+            &[],
+            true,
+        ),
+        (
+            "manual_540hz_layered_opaque",
+            &hz540,
+            &manual_layered,
+            &[],
+            true,
+        ),
+        (
+            "zero_refresh_fallback_60hz",
+            &hz0,
+            &manual_layered,
+            &[],
+            true,
+        ),
         (
             "org_mdm_tighten_only_flat",
             &mdm_flat,
-            &manual_full,
+            &manual_layered,
             &[],
             true,
         ),
         (
             "thermal_critical_clamp",
             &thermal_critical,
-            &manual_full,
+            &manual_layered,
             &[],
             true,
         ),
         (
             "os_reduced_motion_and_transparency",
             &reduced_a11y,
-            &manual_full,
+            &manual_layered,
+            &[],
+            true,
+        ),
+        (
+            "manual_144hz_optical_workstation",
+            &base,
+            &manual_optical,
+            &[],
+            true,
+        ),
+        (
+            "manual_480hz_optical_opaque",
+            &hz480,
+            &manual_optical,
             &[],
             true,
         ),
@@ -1478,11 +1731,15 @@ pub fn canonical_golden_vectors_yaml() -> String {
 
     let mut out = String::from("vectors:\n");
     for (name, snapshot, slider, pressure, settle) in cases {
-        let mut engine =
-            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let mut engine = MorphPolicyEngine::new(TierRange::new(
+            FidelityProfile::Flat,
+            FidelityProfile::Optical,
+        ));
         let intent = if settle {
             let _ = engine.evaluate(snapshot, slider, pressure, 0);
-            engine.evaluate(snapshot, slider, pressure, STABILITY_STEP_UP_MS + 1_000)
+            let _ = engine.evaluate(snapshot, slider, pressure, STABILITY_STEP_UP_MS + 1_000);
+            let _ = engine.evaluate(snapshot, slider, pressure, STABILITY_STEP_UP_MS + 2_000);
+            engine.evaluate(snapshot, slider, pressure, 2 * STABILITY_STEP_UP_MS + 3_000)
         } else {
             engine.evaluate(snapshot, slider, pressure, 1_000)
         };
@@ -1987,8 +2244,8 @@ pub struct FidelityTransitionRecord {
 
 impl FidelityTransitionRecord {
     const EMPTY: Self = Self {
-        from: FidelityProfile::Terminal,
-        to: FidelityProfile::Terminal,
+        from: FidelityProfile::Plain,
+        to: FidelityProfile::Plain,
         clamp_mask: FidelityClampMask::NONE,
         timestamp_ms: 0,
         urgent_bypass: false,
@@ -2096,7 +2353,7 @@ pub const fn latch_backdrop_cap(
         FidelityBackdropMode::ScrimOnly => LatchedBackdropCap::ScrimOnly,
         FidelityBackdropMode::Vibrancy => {
             if refresh_rate.is_high_rate_opaque()
-                || (surface_range.max as u8) < (FidelityProfile::Full as u8)
+                || (surface_range.max as u8) < (FidelityProfile::Layered as u8)
             {
                 LatchedBackdropCap::Opaque
             } else {
@@ -2106,7 +2363,7 @@ pub const fn latch_backdrop_cap(
         FidelityBackdropMode::Auto => {
             if refresh_rate.is_high_rate_opaque() {
                 LatchedBackdropCap::Opaque
-            } else if (surface_range.max as u8) >= (FidelityProfile::Full as u8) {
+            } else if (surface_range.max as u8) >= (FidelityProfile::Layered as u8) {
                 LatchedBackdropCap::Vibrancy
             } else {
                 LatchedBackdropCap::ScrimOnly
@@ -2123,8 +2380,8 @@ fn evaluate_kernel_ceiling(
     let mut mask = FidelityClampMask::NONE;
 
     if snapshot.software_fallback || snapshot.adapter_kind == FidelityAdapterKind::Software {
-        if (FidelityProfile::Embedded as u8) < (cap as u8) {
-            cap = FidelityProfile::Embedded;
+        if (FidelityProfile::Solid as u8) < (cap as u8) {
+            cap = FidelityProfile::Solid;
         }
         mask.insert(FidelityClampMask::SOFTWARE_BACKEND);
     }
@@ -2138,13 +2395,13 @@ fn evaluate_kernel_ceiling(
             mask.insert(FidelityClampMask::REMOTE_SESSION);
         }
         FidelityRemoteKind::Ssh | FidelityRemoteKind::Headless => {
-            cap = FidelityProfile::Terminal;
+            cap = FidelityProfile::Plain;
             mask.insert(FidelityClampMask::REMOTE_SESSION);
         }
     }
 
     if snapshot.adapter_kind == FidelityAdapterKind::Headless {
-        cap = FidelityProfile::Terminal;
+        cap = FidelityProfile::Plain;
         mask.insert(FidelityClampMask::REMOTE_SESSION);
     }
 
@@ -2208,16 +2465,16 @@ fn evaluate_kernel_ceiling(
             mask.insert(FidelityClampMask::THERMAL_PRESSURE);
         }
         FidelityThermalLevel::Critical => {
-            if (FidelityProfile::Embedded as u8) < (cap as u8) {
-                cap = FidelityProfile::Embedded;
+            if (FidelityProfile::Solid as u8) < (cap as u8) {
+                cap = FidelityProfile::Solid;
             }
             mask.insert(FidelityClampMask::THERMAL_PRESSURE);
         }
     }
 
     if snapshot.memory_pressure {
-        if (FidelityProfile::Embedded as u8) < (cap as u8) {
-            cap = FidelityProfile::Embedded;
+        if (FidelityProfile::Solid as u8) < (cap as u8) {
+            cap = FidelityProfile::Solid;
         }
         mask.insert(FidelityClampMask::MEMORY_PRESSURE);
     }
@@ -2619,15 +2876,22 @@ impl FidelityPolicyKernel {
         let allow_motion = self.effective.allows_motion() && !self.snapshot.reduced_motion;
         let transition_ms = if !allow_motion {
             0
-        } else if self.effective == FidelityProfile::Full {
+        } else if self.effective == FidelityProfile::Optical {
+            250
+        } else if self.effective == FidelityProfile::Layered {
             180
         } else {
             120
         };
         let shader_pass = match (self.effective, backdrop) {
-            (FidelityProfile::Full, EffectiveBackdropPresentation::TranslucentWithScrim { .. }) => {
-                FidelityShaderPass::VibrancyComposite
-            }
+            (
+                FidelityProfile::Optical,
+                EffectiveBackdropPresentation::TranslucentWithScrim { .. },
+            ) => FidelityShaderPass::KawaseDown,
+            (
+                FidelityProfile::Layered,
+                EffectiveBackdropPresentation::TranslucentWithScrim { .. },
+            ) => FidelityShaderPass::VibrancyComposite,
             (
                 FidelityProfile::Balanced,
                 EffectiveBackdropPresentation::TranslucentWithScrim { .. },
@@ -2720,7 +2984,7 @@ mod fidelity_kernel_tests {
     #[test]
     fn host_policy_bypasses_rate_limit_without_advancing_oscillation() {
         let mut engine = FidelityPolicyKernel::new(FidelityHostSnapshot::default(), 1_000);
-        assert_eq!(engine.state().effective, FidelityProfile::F4);
+        assert_eq!(engine.state().effective, FidelityProfile::F5);
 
         let st = engine.apply_external_pressure(
             FidelityPressureEvent {
@@ -2768,25 +3032,25 @@ mod fidelity_kernel_tests {
         };
         let mut engine = FidelityPolicyKernel::new(snap, 0);
         let _ = engine.record_frame(40_000, WINDOW_DURATION_MS);
-        assert_eq!(engine.state().effective, FidelityProfile::F3);
+        assert_eq!(engine.state().effective, FidelityProfile::F4);
         assert_eq!(engine.state().oscillation_level, 1);
 
         let mut now = WINDOW_DURATION_MS + 40_000;
         let _ = engine.record_frame(8_000, now);
-        assert_eq!(engine.state().effective, FidelityProfile::F3);
+        assert_eq!(engine.state().effective, FidelityProfile::F4);
 
         for _ in 0..35 {
             now += 200;
             let _ = engine.record_frame(8_000, now);
         }
-        assert_eq!(engine.state().effective, FidelityProfile::F4);
+        assert_eq!(engine.state().effective, FidelityProfile::F5);
     }
 
     #[test]
     fn clock_regression_does_not_corrupt_state() {
         let mut engine = FidelityPolicyKernel::new(FidelityHostSnapshot::default(), 50_000);
         let st = engine.record_frame(8_000, 1_000);
-        assert_eq!(st.effective, FidelityProfile::F4);
+        assert_eq!(st.effective, FidelityProfile::F5);
     }
 
     #[test]
@@ -2800,26 +3064,28 @@ mod fidelity_kernel_tests {
     #[test]
     fn histogram_is_64_byte_pod_and_morph_ring_wraps_cleanly() {
         assert_eq!(core::mem::size_of::<TumblingHistogram>(), 64);
-        let mut engine =
-            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let mut engine = MorphPolicyEngine::new(TierRange::new(
+            FidelityProfile::Flat,
+            FidelityProfile::Optical,
+        ));
         let snap = HostCapabilitySnapshot::default();
         let slider_flat = MorphSliderState {
             auto: false,
-            level_pct: 0,
+            level_pct: FidelityProfile::Flat.default_level_pct(),
             preferred_profile: Some(FidelityProfile::Flat),
             ..MorphSliderState::default()
         };
-        let slider_full = MorphSliderState {
+        let slider_optical = MorphSliderState {
             auto: false,
-            level_pct: 100,
-            preferred_profile: Some(FidelityProfile::Full),
+            level_pct: FidelityProfile::Optical.default_level_pct(),
+            preferred_profile: Some(FidelityProfile::Optical),
             ..MorphSliderState::default()
         };
         for i in 0..15u64 {
             let s = if i % 2 == 0 {
                 &slider_flat
             } else {
-                &slider_full
+                &slider_optical
             };
             let _ = engine.evaluate(&snap, s, &[], i * 10_000);
         }

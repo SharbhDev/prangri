@@ -274,7 +274,7 @@ mod tests {
             tv_mode: false,
         };
         let mut host = WebSurfaceHost::init(&isolated_caps(true), 640, 360, session, 0)?;
-        let st = host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F4), 10);
+        let st = host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F5), 10);
         assert_eq!(st.effective, FidelityProfile::F3);
         assert!(!host.is_backdrop_opaque());
 
@@ -291,7 +291,7 @@ mod tests {
         assert!(host.is_backdrop_opaque());
         assert_eq!(host.effect_intent().tier, fb.effective);
 
-        let pinned = host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F4), 500);
+        let pinned = host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F5), 500);
         assert!(pinned.effective <= FidelityProfile::F1);
         assert!(host.is_backdrop_opaque());
 

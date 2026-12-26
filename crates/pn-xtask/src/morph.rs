@@ -49,7 +49,10 @@ fn validate_probe_json(json: &str) -> Result<(), String> {
         || json.contains("\"effective\":\"F2\"")
         || json.contains("\"effective\":\"F1\"")
         || json.contains("\"effective\":\"F0\"");
-    if !fail_closed || json.contains("\"effective\":\"F4\"") {
+    if !fail_closed
+        || json.contains("\"effective\":\"F4\"")
+        || json.contains("\"effective\":\"F5\"")
+    {
         return Err("morph-probe JSON did not fail closed to <= F3.".to_owned());
     }
     Ok(())
@@ -135,6 +138,9 @@ mod tests {
 
         let bad_f4 = r#"{"source":"headless-simulated","effective":"F4","probe_health":{"gpu":"unsupported"}}"#;
         assert!(validate_probe_json(bad_f4).is_err());
+
+        let bad_f5 = r#"{"source":"headless-simulated","effective":"F5","probe_health":{"gpu":"unsupported"}}"#;
+        assert!(validate_probe_json(bad_f5).is_err());
 
         let bad_src = r#"{"source":"live","effective":"F3","probe_health":{"gpu":"unsupported"}}"#;
         assert!(validate_probe_json(bad_src).is_err());

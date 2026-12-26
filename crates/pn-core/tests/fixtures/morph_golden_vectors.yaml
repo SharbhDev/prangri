@@ -1,127 +1,141 @@
 vectors:
   - name: auto_live_144hz_starts_balanced
     profile: balanced
-    effect_mix_bps: 5000
+    effect_mix_bps: 6000
     blur_enabled: false
     shadow_enabled: true
-    motion_horizon_ms: 250
+    motion_horizon_ms: 150
     pacing_us: 6944
-  - name: manual_144hz_full_vibrancy
-    profile: full
-    effect_mix_bps: 10000
+  - name: manual_144hz_layered_vibrancy
+    profile: layered
+    effect_mix_bps: 8000
     blur_enabled: true
     shadow_enabled: true
     motion_horizon_ms: 250
     pacing_us: 6944
-  - name: manual_480hz_full_opaque
-    profile: full
-    effect_mix_bps: 10000
+  - name: manual_480hz_layered_opaque
+    profile: layered
+    effect_mix_bps: 8000
     blur_enabled: false
     shadow_enabled: true
     motion_horizon_ms: 250
     pacing_us: 4170
   - name: sw_raster_flat
     profile: flat
-    effect_mix_bps: 0
+    effect_mix_bps: 4000
     blur_enabled: false
     shadow_enabled: false
     motion_horizon_ms: 0
     pacing_us: 6944
   - name: laptop_battery_saver_balanced
     profile: balanced
-    effect_mix_bps: 5000
+    effect_mix_bps: 6000
     blur_enabled: false
     shadow_enabled: true
-    motion_horizon_ms: 250
+    motion_horizon_ms: 150
     pacing_us: 6944
   - name: llm_active_yield
     profile: balanced
-    effect_mix_bps: 5000
+    effect_mix_bps: 6000
     blur_enabled: false
     shadow_enabled: true
-    motion_horizon_ms: 250
+    motion_horizon_ms: 150
     pacing_us: 6944
   - name: high_contrast_flat
     profile: flat
-    effect_mix_bps: 0
+    effect_mix_bps: 4000
     blur_enabled: false
     shadow_enabled: false
     motion_horizon_ms: 0
     pacing_us: 6944
   - name: true_black_oled_balanced
     profile: balanced
-    effect_mix_bps: 5000
+    effect_mix_bps: 6000
     blur_enabled: false
     shadow_enabled: false
-    motion_horizon_ms: 250
+    motion_horizon_ms: 150
     pacing_us: 6944
   - name: unknown_gpu_probe_fail_closed
     profile: balanced
-    effect_mix_bps: 5000
+    effect_mix_bps: 6000
     blur_enabled: false
     shadow_enabled: true
-    motion_horizon_ms: 250
+    motion_horizon_ms: 150
     pacing_us: 6944
   - name: remote_ssh_terminal_flat
     profile: flat
-    effect_mix_bps: 0
+    effect_mix_bps: 4000
     blur_enabled: false
     shadow_enabled: false
     motion_horizon_ms: 0
     pacing_us: 6944
-  - name: manual_240hz_full_opaque
-    profile: full
-    effect_mix_bps: 10000
+  - name: manual_240hz_layered_opaque
+    profile: layered
+    effect_mix_bps: 8000
     blur_enabled: false
     shadow_enabled: true
     motion_horizon_ms: 250
     pacing_us: 4170
   - name: manual_240hz_explicit_vibrancy
-    profile: full
-    effect_mix_bps: 10000
+    profile: layered
+    effect_mix_bps: 8000
     blur_enabled: true
     shadow_enabled: true
     motion_horizon_ms: 250
     pacing_us: 4170
-  - name: manual_360hz_full_opaque
-    profile: full
-    effect_mix_bps: 10000
+  - name: manual_360hz_layered_opaque
+    profile: layered
+    effect_mix_bps: 8000
     blur_enabled: false
     shadow_enabled: true
     motion_horizon_ms: 250
     pacing_us: 4170
-  - name: manual_540hz_full_opaque
-    profile: full
-    effect_mix_bps: 10000
+  - name: manual_540hz_layered_opaque
+    profile: layered
+    effect_mix_bps: 8000
     blur_enabled: false
     shadow_enabled: true
     motion_horizon_ms: 250
     pacing_us: 4170
   - name: zero_refresh_fallback_60hz
-    profile: full
-    effect_mix_bps: 10000
+    profile: layered
+    effect_mix_bps: 8000
     blur_enabled: true
     shadow_enabled: true
     motion_horizon_ms: 250
     pacing_us: 16666
   - name: org_mdm_tighten_only_flat
     profile: flat
-    effect_mix_bps: 0
+    effect_mix_bps: 4000
     blur_enabled: false
     shadow_enabled: false
     motion_horizon_ms: 0
     pacing_us: 6944
   - name: thermal_critical_clamp
     profile: flat
-    effect_mix_bps: 0
+    effect_mix_bps: 4000
     blur_enabled: false
     shadow_enabled: false
     motion_horizon_ms: 0
     pacing_us: 6944
   - name: os_reduced_motion_and_transparency
     profile: balanced
-    effect_mix_bps: 5000
+    effect_mix_bps: 6000
     blur_enabled: false
     shadow_enabled: true
     motion_horizon_ms: 0
     pacing_us: 6944
+  - name: manual_144hz_optical_workstation
+    profile: optical
+    effect_mix_bps: 10000
+    blur_enabled: true
+    shadow_enabled: true
+    motion_horizon_ms: 300
+    pacing_us: 6944
+  - name: manual_480hz_optical_opaque
+    profile: optical
+    effect_mix_bps: 10000
+    blur_enabled: false
+    shadow_enabled: true
+    motion_horizon_ms: 300
+    pacing_us: 4170
