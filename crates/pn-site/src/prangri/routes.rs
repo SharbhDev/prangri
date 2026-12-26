@@ -763,8 +763,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     };
     let mut cards = format!(
         "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">{studio_desc}</p></div><span class=\"card-foot\">{studio_foot}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with 12-bone rig, Verlet scarf, hoverboard, and magnet.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with containment seals, taint blockers, and combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -792,7 +792,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
     {
         (
             "OPTICAL PRISM",
-            "Refractive 9x9 crystal Match-3 with containment seals, taint blockers, and special combo chains.",
+            "Refractive 9x9 crystal Match-3 with chromatic mirror splitters and special combo chains.",
             "Match-3 (9x9)",
             "Ignite Prism",
             "Drag or tap two adjacent prisms. Clear seals and reach the optical score target.",
@@ -804,7 +804,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
     } else {
         (
             "GLASS SKYRAIL",
-            "3-lane WebGL2 PBR Endless Runner with 12-bone rig, Verlet scarf, hoverboard, and magnet.",
+            "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
             "Endless Runner",
             "Ignite Skyrail",
             "Arrows/WASD or swipe lanes. Space jumps, Down rolls, B activates Hoverboard.",

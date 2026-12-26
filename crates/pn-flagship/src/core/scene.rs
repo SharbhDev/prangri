@@ -107,9 +107,9 @@ pub struct PostFxParams {
 impl Default for PostFxParams {
     fn default() -> Self {
         Self {
-            bloom_threshold: 0.85,
-            bloom_strength: 0.35,
-            exposure: 1.08,
+            bloom_threshold: 1.15,
+            bloom_strength: 0.24,
+            exposure: 0.98,
             vignette: 0.38,
             flash_intensity: 0.0,
             reduced_motion: false,
