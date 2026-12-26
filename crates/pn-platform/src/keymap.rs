@@ -72,6 +72,9 @@ pub enum KeyAction {
     ConfirmSafetyModal,
 }
 
+/// Hard upper bound on distinct keybindings retained by [`KeybindingResolver`].
+pub const MAX_KEYBINDINGS: usize = 512;
+
 /// Deterministic keybinding table that blocks global shortcut leakage inside `SafetyModal`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeybindingResolver {
@@ -152,7 +155,7 @@ impl KeybindingResolver {
             .find(|(ctx, ch, _)| *ctx == context && *ch == chord)
         {
             entry.2 = action;
-        } else {
+        } else if self.bindings.len() < MAX_KEYBINDINGS {
             self.bindings.push((context, chord, action));
         }
     }
@@ -234,5 +237,33 @@ impl GlyphRasterizer for Builtin8x16Rasterizer {
             height: u16::try_from(height).ok()?,
             coverage,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keybinding_table_enforces_capacity_while_allowing_updates() {
+        let mut resolver = KeybindingResolver::new();
+        for idx in 0..MAX_KEYBINDINGS + 32 {
+            let ch = char::from_u32(0x0021 + (idx as u32)).unwrap_or('!');
+            resolver.bind(
+                KeyContext::Editor,
+                KeyChord::plain(KeyEvent::Char(ch)),
+                KeyAction::FocusNext,
+            );
+        }
+        assert_eq!(resolver.bindings.len(), MAX_KEYBINDINGS);
+
+        // Existing bindings can still be updated at capacity.
+        let first = KeyChord::plain(KeyEvent::Char('!'));
+        resolver.bind(KeyContext::Editor, first, KeyAction::ToggleRail);
+        assert_eq!(
+            resolver.resolve(KeyContext::Editor, first),
+            Some(KeyAction::ToggleRail)
+        );
+        assert_eq!(resolver.bindings.len(), MAX_KEYBINDINGS);
     }
 }
