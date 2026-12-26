@@ -586,6 +586,13 @@ pub fn emit_site(
             "OPTICAL PRISM",
             "Tier-2 refractive 9x9 WebGL2 PBR match-3 for Prangri.",
         ),
+        (
+            "shatter",
+            3u32,
+            8u32,
+            "PRISM SHATTER",
+            "Tier-2 3D physics WebGL2 PBR brick-breaker for Prangri.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -769,10 +776,12 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let mut cards = format!(
         "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">{studio_desc}</p></div><span class=\"card-foot\">{studio_foot}</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
+        html_escape(&resolver.href("/play/shatter/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -792,10 +801,20 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 }
 
 fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> String {
-    let (title, lead, genre_tag, start_lbl, controls_note, ma_l, mb_l, alt_slug, alt_lbl) = if slug
-        == "prism"
-    {
-        (
+    let (
+        title,
+        lead,
+        genre_tag,
+        start_lbl,
+        controls_note,
+        ma_l,
+        mb_l,
+        alt_a_slug,
+        alt_a_lbl,
+        alt_b_slug,
+        alt_b_lbl,
+    ) = match slug {
+        "prism" => (
             "OPTICAL PRISM",
             "Refractive 9x9 crystal Match-3 with chromatic mirror splitters and special combo chains.",
             "Match-3 (9x9)",
@@ -804,10 +823,24 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "Moves",
             "Seals",
             "skyrail",
-            "Switch to GLASS SKYRAIL",
-        )
-    } else {
-        (
+            "GLASS SKYRAIL",
+            "shatter",
+            "PRISM SHATTER",
+        ),
+        "shatter" => (
+            "PRISM SHATTER",
+            "3D physics Brick-Breaker with refractive crystal splits, twin laser bolts, and beveled acrylic bricks.",
+            "Brick-Breaker (3D)",
+            "Ignite Shatter",
+            "Arrows/A/D or move pointer to steer paddle. Space launches ball or fires lasers.",
+            "Lives",
+            "Bricks",
+            "skyrail",
+            "GLASS SKYRAIL",
+            "prism",
+            "OPTICAL PRISM",
+        ),
+        _ => (
             "GLASS SKYRAIL",
             "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
             "Endless Runner",
@@ -816,8 +849,10 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "Dist",
             "Orbs",
             "prism",
-            "Switch to OPTICAL PRISM",
-        )
+            "OPTICAL PRISM",
+            "shatter",
+            "PRISM SHATTER",
+        ),
     };
     let pills = if enabled {
         "<span class=\"status-pill status-pill--accent\">WebGL2 PBR WASM</span> <span class=\"status-pill status-pill--info\">SHA-256 SRI</span>"
@@ -869,13 +904,15 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
 <p class=\"lead\">{lead}</p>\n\
 <div class=\"game-meta\">{pills}</div>\n\
 {body}\
-<p class=\"btn-row\"><a class=\"btn\" href=\"{}\">Play Hub</a> <a class=\"btn\" href=\"{}\">{alt_lbl} {}</a></p>\n{}\
+<p class=\"btn-row\"><a class=\"btn\" href=\"{}\">Play Hub</a> <a class=\"btn\" href=\"{}\">Switch to {alt_a_lbl} {}</a> <a class=\"btn\" href=\"{}\">Switch to {alt_b_lbl} {}</a></p>\n{}\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/play/")),
         icon("zap"),
         html_escape(&resolver.href("/play/")),
-        html_escape(&resolver.href(&format!("/play/{alt_slug}/"))),
+        html_escape(&resolver.href(&format!("/play/{alt_a_slug}/"))),
+        icon("arrow-right"),
+        html_escape(&resolver.href(&format!("/play/{alt_b_slug}/"))),
         icon("arrow-right"),
         trinity_arcades_section(),
     )

@@ -1,6 +1,6 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
-use crate::core::sim::{Match3Mutator, RunnerMutator, WorldPack};
+use crate::core::sim::{BreakerMutator, Match3Mutator, RunnerMutator, WorldPack};
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
 #[derive(Debug, Clone, Copy, Default)]
@@ -15,12 +15,20 @@ impl WorldPack for PrangriWorld {
         "OPTICAL PRISM"
     }
 
+    fn breaker_title(self) -> &'static str {
+        "PRISM SHATTER"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
 
     fn match3_mutator(self) -> Match3Mutator {
         Match3Mutator::MirrorBeams
+    }
+
+    fn breaker_mutator(self) -> BreakerMutator {
+        BreakerMutator::RefractSplit
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -99,6 +107,10 @@ impl WorldPack for PrangriWorld {
 
     fn match3_caption_start(self) -> &'static str {
         "Drag or tap adjacent prisms (9x9 grid). Clear seals and split chromatic beams."
+    }
+
+    fn breaker_caption_start(self) -> &'static str {
+        "Move mouse/touch or Arrows/AD. Space/click launches prism ray or lasers."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

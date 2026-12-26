@@ -48,6 +48,7 @@ const FLAGSHIP_WASM_SUFFIX: &str = "-pn_flagship.wasm";
 const FLAGSHIP_ROUTES: &[(&str, &str, &str, &str)] = &[
     ("play/skyrail/index.html", "/play/skyrail/*", "1", "8"),
     ("play/prism/index.html", "/play/prism/*", "2", "9"),
+    ("play/shatter/index.html", "/play/shatter/*", "3", "8"),
 ];
 const ISLAND_ROUTE_REL: &str = "play/studio/index.html";
 const ISLAND_HEADER_PAT: &str = "/play/studio/*";
