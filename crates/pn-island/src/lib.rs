@@ -596,11 +596,11 @@ mod tests {
         assert!(s3.contains("ScrimBlockedSafetyModal"), "bad status: {s3}");
 
         let expected = [
-            (0u32, "F0 (Terminal)", "shadows:false", "vibrancy:false"),
-            (1u32, "F1 (Embedded)", "shadows:false", "vibrancy:false"),
+            (0u32, "F0 (Plain)", "shadows:false", "vibrancy:false"),
+            (1u32, "F1 (Solid)", "shadows:false", "vibrancy:false"),
             (2u32, "F2 (Flat)", "shadows:false", "vibrancy:false"),
             (3u32, "F3 (Balanced)", "shadows:true", "vibrancy:false"),
-            (4u32, "F4 (Full)", "shadows:true", "vibrancy:true"),
+            (4u32, "F4 (Layered)", "shadows:true", "vibrancy:true"),
         ];
         for (tier, lbl, sh, vb) in expected {
             assert_eq!(engine.set_probe(0xFFFF, tier), 1);
