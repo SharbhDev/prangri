@@ -785,7 +785,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -798,12 +798,23 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
             html_escape(&resolver.href(&format!("/play/{slug}/"))),
         ));
     }
+    let beacon_href = html_escape(&resolver.href("/play/beacon/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
 <h1>Prangri Toolkit Arcade</h1>\n\
 <p class=\"lead\">Six interactive WebGL2 games backed by real <code>pn-platform</code>, <code>pn-layout</code>, <code>pn-render</code>, and <code>pn-sbc</code> invariants. Features the M20 3D runway, lane portals, focus ring, clutch parry, shader dither, and instant <code>R</code> restart with pure-HTML/CSS fallback drills everywhere.</p>\n\
-<div class=\"grid grid-2\">\n{cards}</div>\n{}<!--/email_off-->\n",
+<div class=\"grid grid-2\">\n{cards}</div>\n\
+<section class=\"wave-f-proofs\" aria-label=\"OS Fidelity and Safety Capsule Receipts\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">0 B JS &middot; COMMIT-VERIFIED PROOFS</div><h2>Wave 4 OS Fidelity &amp; Safety Capsule Receipts</h2></div></div>\n\
+<div class=\"card\"><div class=\"eyebrow\">OS PROBES &amp; SEALED SAFETY &middot; ZERO WASM DELTA</div><h3>Live OS Fidelity Probes, SealedSafety Rejection, and State Limits</h3>\
+<p class=\"muted\">Wave 4 zero-dependency live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code> (<code>crates/pn-ffi/src/os_fidelity.rs</code>). <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code> (<code>crates/pn-core/src/display_list.rs</code>). <code>ui_state</code> byte/duplicate-key limits, <code>save_atomic</code> retries, and fuzz-smoke landed in <code>76b6cbb</code>.</p>\
+<span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
+</section>\n\
+{}\
+<div class=\"card\"><div class=\"eyebrow\">TRIKA 3D TOWER DEFENSE TRIAD</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"{beacon_href}\">Prism Beacon (Prangri)</a></p></div>\n\
+<!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
     )
@@ -919,9 +930,14 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "<section class=\"card\"><p>{controls_note}</p><p class=\"muted\">Static zero-JS preview mode. Pass <code>--flagship-dir target/flagship</code> to <code>pn-site build</code> to enable the airlocked WebGL2 PBR runtime.</p></section>\n"
         )
     };
+    let tier_label = if slug == "beacon" {
+        "TRIKA TD TRIAD"
+    } else {
+        "TIER-2 FLAGSHIP"
+    };
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Play</a> / {title}</p>\n\
-<div class=\"eyebrow\">{} TIER-2 FLAGSHIP &middot; {genre_tag}</div>\n\
+<div class=\"eyebrow\">{} {tier_label} &middot; {genre_tag}</div>\n\
 <h1>{title}</h1>\n\
 <p class=\"lead\">{lead}</p>\n\
 <div class=\"game-meta\">{pills}</div>\n\
