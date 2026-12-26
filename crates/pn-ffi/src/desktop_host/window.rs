@@ -69,6 +69,10 @@ impl WindowApp {
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
             return;
         };
+        if let Err(err) = self.host.resize(size.width, size.height) {
+            self.init_err = Some(err);
+            return;
+        }
         if let Err(err) = surface.resize(w, h) {
             self.init_err = Some(DesktopHostError::Surface(err.to_string()));
             return;

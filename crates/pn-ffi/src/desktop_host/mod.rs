@@ -71,6 +71,7 @@ impl core::error::Error for DesktopHostError {}
 /// Single concrete desktop host struct wrapping existing Prangri contracts (`ADR-0013`).
 pub struct DesktopHost {
     compositor: SoftwareCompositor,
+    clear_argb: u32,
     pacer: FramePacer,
     recovery: GpuRecoveryController,
     a11y_coalescer: A11yCoalescer,
@@ -103,6 +104,7 @@ impl DesktopHost {
         record_backend_provenance(&mut telemetry, gui_backend, core_backend, 0);
         Ok(Self {
             compositor,
+            clear_argb,
             pacer: FramePacer::new(PacingMode::Interactive120Hz),
             recovery: GpuRecoveryController::new(session_id, GpuBackend::Cpu),
             a11y_coalescer: A11yCoalescer::new(),
@@ -118,6 +120,29 @@ impl DesktopHost {
             gui_backend,
             core_backend,
         })
+    }
+
+    /// Returns the current compositor dimensions `(width, height)` in pixels.
+    #[must_use]
+    pub fn dimensions(&self) -> (u32, u32) {
+        (
+            self.compositor.surface().width(),
+            self.compositor.surface().height(),
+        )
+    }
+
+    /// Atomically resizes the backing [`SoftwareCompositor`] to `width x height`.
+    ///
+    /// Returns `Ok(())` without allocating if dimensions are unchanged. Leaves
+    /// the existing compositor untouched when `width` or `height` fails validation.
+    pub fn resize(&mut self, width: u32, height: u32) -> Result<(), DesktopHostError> {
+        if self.dimensions() == (width, height) {
+            return Ok(());
+        }
+        let next = SoftwareCompositor::new(width, height, self.clear_argb)
+            .map_err(DesktopHostError::Render)?;
+        self.compositor = next;
+        Ok(())
     }
 
     /// Submits `list` through [`SoftwareCompositor`] and packs RGBA8 pixels into `0x00RRGGBB`.
