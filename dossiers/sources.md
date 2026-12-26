@@ -7,9 +7,9 @@
 * **Date:** 2026-12-22
 * **References:** [Dossiers Index](./README.md) | [Legacy GUI Audit](../design/gui.md)
 
-This ledger tracks upstream URLs, license classifications, and verification dates for Prangri's 18 dossier toolkits plus watched adjacent projects.
+This ledger tracks upstream URLs, license classifications, and verification dates for Prangri's 22 dossier toolkits plus watched adjacent projects.
 
-## 1. Core Eighteen Dossier Sources (Verified 2026-12)
+## 1. Core Twenty-Two Dossier Sources (Verified 2026-12)
 
 | Slug | Upstream Repository / Docs | License |
 | :--- | :--- | :--- |
@@ -31,6 +31,10 @@ This ledger tracks upstream URLs, license classifications, and verification date
 | `egui` | https://github.com/emilk/egui | `MIT OR Apache-2.0` |
 | `dioxus-blitz` | https://github.com/DioxusLabs/blitz | `MIT OR Apache-2.0` (`Stylo` `MPL-2.0` dep) |
 | `libghostty` | https://github.com/ghostty-org/ghostty | `MIT` C ABI (proprietary icons excluded) |
+| `vizia` | https://github.com/vizia/vizia | `MIT` |
+| `ribir` | https://github.com/RibirX/Ribir | `MIT` |
+| `freya` | https://github.com/freya-rs/freya | `MIT` |
+| `waterui` | https://github.com/water-rs/waterui | `Apache-2.0 OR MIT` |
 
 ## 2. Adjacent Watchlist (Not Yet Full Dossiers)
 
@@ -38,8 +42,5 @@ This ledger tracks upstream URLs, license classifications, and verification date
 | :--- | :--- | :--- |
 | **Lynx (`ByteDance`)** | https://github.com/lynx-family/lynx | `Apache-2.0` dual-thread UI/logic runtime with Rust components; validates thread isolation, JS engine adds bloat. |
 | **DVUI** | https://github.com/david-vanderson/dvui | `MIT` Zig immediate/retained hybrid GUI; useful low-footprint comparison. |
-| **Vizia** | https://github.com/vizia/vizia | `MIT` Rust CSS-like GUI (`morphorm`, Skia / `skia-safe` renderer). |
-| **Ribir** | https://github.com/RibirX/Ribir | `MIT` Rust reactive macro UI; heavy compile overhead. |
 | **KAS** | https://github.com/kas-gui/kas | `Apache-2.0` Rust widget toolkit; small contributor base. |
-| **Freya** | https://github.com/freya-rs/freya | `MIT` Dioxus + Skia desktop GUI; pulls C++ Skia binary weight. |
 | **Ratatui** | https://github.com/ratatui/ratatui | `MIT` terminal UI used by Sharbh `srx-tui` (separate from Prangri graphical surfaces). |
