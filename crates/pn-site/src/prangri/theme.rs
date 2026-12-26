@@ -368,18 +368,23 @@ fn emit_prangri_token_css(themes: &BTreeMap<String, ParsedTheme>) -> String {
 }
 
 fn emit_cvd_block(out: &mut String, selector: &str, theme: &ParsedTheme) {
-    let pairs: &[(&str, &str)] = &[
-        ("status_pass", "--pn-ok"),
-        ("status_warn", "--pn-warn"),
-        ("status_fail", "--pn-danger"),
-        ("status_info", "--pn-info"),
-        ("diff_add_fg", "--pn-diff-add"),
-        ("diff_del_fg", "--pn-diff-del"),
+    let pairs: &[(&str, &str, Option<&str>)] = &[
+        ("status_pass", "--pn-ok", Some("--pn-ok-soft")),
+        ("status_warn", "--pn-warn", Some("--pn-warn-soft")),
+        ("status_fail", "--pn-danger", Some("--pn-danger-soft")),
+        ("status_info", "--pn-info", Some("--pn-info-soft")),
+        ("diff_add_fg", "--pn-diff-add", None),
+        ("diff_del_fg", "--pn-diff-del", None),
     ];
     let mut body = String::new();
-    for (key, var) in pairs {
+    for (key, var, soft_var) in pairs {
         if let Some(hex) = theme.cvd_overlay.get(*key) {
             body.push_str(&format!("  {var}: {hex};\n"));
+            if let Some(soft) = soft_var {
+                body.push_str(&format!(
+                    "  {soft}: color-mix(in srgb, {hex} 13%, transparent);\n"
+                ));
+            }
         }
     }
     if !body.is_empty() {

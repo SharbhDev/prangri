@@ -1525,10 +1525,10 @@ fn page_shell_with_meta(
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked>\
 <input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-dark\">\
 <input class=\"state-input\" type=\"checkbox\" id=\"cvd-safe\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\" checked>\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f1\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\" checked>\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\n\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-compact\">\
@@ -1562,11 +1562,11 @@ fn page_shell_with_meta(
 <label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Full\">F4</label>\
 </div>\
 <p class=\"morph-caption\">\
-<span class=\"morph-cap morph-cap--auto\">Auto follows system motion, contrast, and display capabilities.</span>\
+<span class=\"morph-cap morph-cap--auto\">Auto applies F3 Balanced polish and clamps motion, blur, and contrast to system settings.</span>\
 <span class=\"morph-cap morph-cap--f0\">F0 Terminal switches to monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\
 <span class=\"morph-cap morph-cap--f1\">F1 Embedded keeps static flat panels for low-power devices.</span>\
-<span class=\"morph-cap morph-cap--f2\">F2 Flat (default) uses calm solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\
-<span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\
+<span class=\"morph-cap morph-cap--f2\">F2 Flat uses calm solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\
+<span class=\"morph-cap morph-cap--f3\">F3 Balanced combines OpenCode restraint with soft elevation, frosted header, and tactile controls.</span>\
 <span class=\"morph-cap morph-cap--f4\">F4 Full unlocks frosted glass cards, specular highlights, radiant auras, and a finite 280 ms settle pass.</span>\
 </p>\
 <div class=\"pop-head density-head\"><strong>Density</strong></div>\

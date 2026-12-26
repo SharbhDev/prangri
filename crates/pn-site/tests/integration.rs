@@ -1282,8 +1282,8 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         )?;
         assert_eq!(report.js_file_count, 0);
         let index = fs::read_to_string(out.join("index.html"))?;
-        assert!(index.contains("id=\"morph-f2\" checked"));
-        assert!(!index.contains("id=\"morph-auto\" checked"));
+        assert!(index.contains("id=\"morph-auto\" checked"));
+        assert!(!index.contains("id=\"morph-f2\" checked"));
         assert!(index.contains("name=\"pn-density\""));
         assert!(index.contains("id=\"density-compact\""));
         assert!(index.contains("id=\"density-normal\" checked"));
@@ -1300,6 +1300,10 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         assert!(css.contains(":root:has(#density-compact:checked)"));
         assert!(css.contains(":root:has(#density-comfortable:checked)"));
         assert!(css.contains("--pn-pad-card"));
+        assert!(css.contains("--pn-pad-card-sm"));
+        assert!(css.contains("--pn-r-ctrl: 10px"));
+        assert!(css.contains("--pn-r-pill: 999px"));
+        assert!(css.contains("forced-colors: active"));
         let _ = fs::remove_dir_all(&out);
     }
     Ok(())
