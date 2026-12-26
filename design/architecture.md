@@ -17,24 +17,24 @@ Prangri separates pure, deterministic toolkit logic (migrating into Shulni `.sn`
 
 ```mermaid
 flowchart TD
-    Host["Host ADE (Sharbh or App)"] --> Seam["StranglerSeam (ViewModel/UiIntent)"]
-    Seam --> Pure["Pure Core (10 crates or .sn)"]
-    Pure --> Oracle["TextMetricsOracle (zero-dep)"]
+    TA["Sharbh Track A (gpui 0.3.x)"] --> SeamA["StranglerSeam (ViewModel/UiIntent)"]
+    Host["Prangri App / srx-gui"] --> SeamB["StranglerSeam (ViewModel/UiIntent)"]
+    SeamB --> Pure["Pure Core (10 crates or .sn)"]
     Pure --> IR["SrxDisplayList (10 Primitives)"]
-    IR --> Leaf["pn-ffi Leaf (desktop-host opt-in)"]
-    Leaf --> Win["WindowInputLeaf (winit + IME)"]
-    Leaf --> Gpu["GpuRasterLeaf (GPU or CPU)"]
-    Leaf --> Txt["TextShapeLeaf (parley/swash)"]
-    Leaf --> A11y["A11yLeaf (AccessKit/ARIA)"]
+    IR --> Leaf["pn-ffi DesktopHost (desktop-host)"]
+    Leaf --> Win["winit + os_leaf.rs (IME / DPI)"]
+    Leaf --> Gpu["SoftwareCompositor + softbuffer"]
+    Leaf --> Txt["Local parley + harfrust + swash"]
+    Leaf --> A11y["accesskit_winit (non-BLE zbus)"]
     Leaf --> Web["Web DOM + WGSL + Canvas2D"]
     Leaf --> Sbc["SBC KMS/DRM (C8 or RGB565)"]
     Leaf --> Mob["Mobile / Tablet C-ABI"]
     Leaf --> Tv["TV Kiosk (NormalizedTileGrid)"]
 ```
 
-* **Host boundary (`StranglerSeam`):** Consumes logical `ViewModel` snapshots and emits bounded `UiIntent` commands (`MAX_INTENT_QUEUE = 256`). Track A Sharbh stays native on patched `gpui 0.3.x`, sharing only generated `brand/tokens.toml` values and zero-dependency invariant micro-kernels (`sanitize`, `EscPrecedence`, `300 ms` modal cooldown).
-* **Pure core (`#![forbid(unsafe_code)]` -> `.sn` Waves 2–4):** Owns display list IR, integer layout, reactive signals, typed text offsets, `TextMetricsOracle`, widgets, Safety Capsules, pixel-diff logic, and SBC dirty-row blitter.
-* **Single isolated host leaf (`crates/pn-ffi`, `#![deny(unsafe_code)]`):** Owns `.sn`-emitted C11 `extern "C"` calls, `ADR-0006` `os_leaf`, `SRX_CORE_BACKEND` rollback, and the proposed opt-in `desktop-host` feature housing four stateless modular Rust sub-SPIs (`WindowInputLeaf`, `GpuRasterLeaf`, `TextShapeLeaf`, `A11yLeaf`) under a scoped host `deny.toml`. See [Rust Host & Shulni Exit](./rust-host-shulni-exit.md).
+* **Host boundary (`StranglerSeam`):** Consumes logical `ViewModel` snapshots and emits bounded `UiIntent` commands (`MAX_INTENT_QUEUE = 256`). Track A Sharbh stays native on patched `gpui 0.3.x` without routing through `SrxDisplayList` or `pn-ffi`.
+* **Pure core (`#![forbid(unsafe_code)]` -> `.sn` Waves 2–4):** Owns display list IR, integer layout, reactive signals, typed text offsets, widgets, Safety Capsules, pixel-diff logic, and SBC dirty-row blitter.
+* **Single isolated host leaf (`crates/pn-ffi`, `#![deny(unsafe_code)]`):** Owns `.sn`-emitted C11 `extern "C"` calls, `ADR-0006` `os_leaf`, `SRX_CORE_BACKEND` / `SRX_GUI_BACKEND` rollback, and the proposed opt-in `desktop-host` feature housing one concrete `DesktopHost` struct (`winit`, `softbuffer`, local `parley`/`harfrust`/`swash`, `accesskit_winit`) under a scoped `deny.desktop-host.toml`. See [Rust Host & Shulni Exit](./rust-host-shulni-exit.md).
 
 ---
 
