@@ -20,8 +20,14 @@ pub const DEFAULT_MAX_SNAPSHOT_OPS: usize = 1_024;
 /// Maximum trailing telemetry event notes retained per snapshot.
 const MAX_SNAPSHOT_TELEMETRY_NOTES: usize = 16;
 
+/// Maximum UTF-8 bytes retained per free-text snapshot field (overlay title, note, glyph text).
+pub const MAX_SNAPSHOT_TEXT_FIELD_BYTES: usize = 256;
+
 /// Reserved trailing byte headroom so closing braces and `truncation_reason` always fit.
 const FOOTER_RESERVE_BYTES: usize = 64;
+
+/// Reserved headroom while streaming `telemetry_ring.notes` so `display_op_count` and footer fit.
+const NOTES_FOOTER_RESERVE_BYTES: usize = 128;
 
 /// Resource caps enforced while streaming a workbench state snapshot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +104,17 @@ fn safe_glyph_slice(glyph_text: &str, offset: u32, len: u32) -> &str {
     &glyph_text[start..end]
 }
 
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 fn write_json_str(out: &mut String, s: &str) {
     out.push('"');
     let _ = write_json_escaped(out, s);
@@ -129,13 +146,14 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
             out.push(',');
         }
         let clean_title = scrub_k_inv_12(&entry.title);
+        let bounded_title = truncate_utf8(&clean_title, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
         let _ = write!(
             out,
             "{{\"id\":{},\"layer\":\"{}\",\"state\":\"active\",\"title\":",
             entry.id,
             layer_slug(entry.layer)
         );
-        write_json_str(&mut out, &clean_title);
+        write_json_str(&mut out, bounded_title);
         let _ = write!(out, ",\"traps_focus\":{}}}", entry.traps_focus);
     }
 
@@ -184,11 +202,25 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
         counters.sanitized_payload_count,
         counters.stale_handle_rejects,
     );
+    let mut truncation_reason: Option<&'static str> = None;
     for (idx, ev) in events.iter().skip(skip).enumerate() {
+        let mut entry = String::new();
         if idx > 0 {
-            out.push(',');
+            entry.push(',');
         }
-        write_json_str(&mut out, &scrub_k_inv_12(&ev.note));
+        let scrubbed = scrub_k_inv_12(&ev.note);
+        let bounded = truncate_utf8(&scrubbed, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+        write_json_str(&mut entry, bounded);
+        if out
+            .len()
+            .saturating_add(entry.len())
+            .saturating_add(NOTES_FOOTER_RESERVE_BYTES)
+            > max_bytes
+        {
+            truncation_reason = Some("max_bytes");
+            break;
+        }
+        out.push_str(&entry);
     }
 
     let ops = wb.last_display_ops();
@@ -199,44 +231,47 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
         ops.len()
     );
 
-    let mut truncation_reason: Option<&'static str> = None;
-    for (idx, tagged) in ops.iter().enumerate() {
-        if idx >= caps.max_ops {
-            truncation_reason = Some("max_ops");
-            break;
-        }
-        let mut entry = String::new();
-        if idx > 0 {
-            entry.push(',');
-        }
-        let _ = write!(
-            entry,
-            "{{\"band\":\"{}\",\"kind\":\"{}\"",
-            band_slug(tagged.band),
-            op_kind_slug(&tagged.op)
-        );
-        if let DisplayOp::GlyphSlab {
-            glyph_offset,
-            glyph_len,
-            ..
-        } = tagged.op
-        {
-            let scrubbed = scrub_k_inv_12(safe_glyph_slice(glyph_text, glyph_offset, glyph_len));
-            entry.push_str(",\"text\":");
-            write_json_str(&mut entry, &scrubbed);
-        }
-        entry.push('}');
+    if truncation_reason.is_none() {
+        for (idx, tagged) in ops.iter().enumerate() {
+            if idx >= caps.max_ops {
+                truncation_reason = Some("max_ops");
+                break;
+            }
+            let mut entry = String::new();
+            if idx > 0 {
+                entry.push(',');
+            }
+            let _ = write!(
+                entry,
+                "{{\"band\":\"{}\",\"kind\":\"{}\"",
+                band_slug(tagged.band),
+                op_kind_slug(&tagged.op)
+            );
+            if let DisplayOp::GlyphSlab {
+                glyph_offset,
+                glyph_len,
+                ..
+            } = tagged.op
+            {
+                let scrubbed =
+                    scrub_k_inv_12(safe_glyph_slice(glyph_text, glyph_offset, glyph_len));
+                let bounded = truncate_utf8(&scrubbed, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+                entry.push_str(",\"text\":");
+                write_json_str(&mut entry, bounded);
+            }
+            entry.push('}');
 
-        if out
-            .len()
-            .saturating_add(entry.len())
-            .saturating_add(FOOTER_RESERVE_BYTES)
-            > max_bytes
-        {
-            truncation_reason = Some("max_bytes");
-            break;
+            if out
+                .len()
+                .saturating_add(entry.len())
+                .saturating_add(FOOTER_RESERVE_BYTES)
+                > max_bytes
+            {
+                truncation_reason = Some("max_bytes");
+                break;
+            }
+            out.push_str(&entry);
         }
-        out.push_str(&entry);
     }
 
     out.push_str("],\"truncation_reason\":");
@@ -302,5 +337,68 @@ mod tests {
             },
         );
         assert!(trunc_bytes.contains("\"truncation_reason\":\"max_bytes\""));
+    }
+
+    #[test]
+    fn snapshot_bounds_oversized_overlay_titles_and_telemetry_notes_against_max_bytes() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::High,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("init failed: {e}"));
+        let title = "é".repeat(128);
+        assert_eq!(title.len(), MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+        assert!(
+            wb.open_overlay(OverlayEntry {
+                id: 42,
+                layer: OverlayLayer::CommandPalette,
+                title: title.clone(),
+                bounds: Rect::new(10, 10, 120, 40),
+                traps_focus: true,
+            })
+            .is_ok()
+        );
+        let pressure = pn_core::FidelityPressureEvent {
+            host_ceiling: None,
+            software_fallback: false,
+            memory_pressure: false,
+            thermal_level: None,
+            power_source: None,
+            pressure_active: false,
+        };
+        let long_note = "ñ".repeat(1_000);
+        for i in 0..16u64 {
+            let _ = wb.apply_external_pressure(pressure, &long_note, i);
+        }
+
+        // Verify truncate_utf8 never splits a multi-byte UTF-8 sequence.
+        let over_cap = "é".repeat(200);
+        assert_eq!(
+            truncate_utf8(&over_cap, MAX_SNAPSHOT_TEXT_FIELD_BYTES - 1).len(),
+            MAX_SNAPSHOT_TEXT_FIELD_BYTES - 2
+        );
+
+        // Without step_frame(), display_ops is empty; notes truncation must still stick.
+        let cap = 2_048usize;
+        let json = dump_workbench_state_json(
+            &wb,
+            SnapshotCaps {
+                max_bytes: cap,
+                max_ops: DEFAULT_MAX_SNAPSHOT_OPS,
+            },
+        );
+        assert!(
+            json.len() <= cap,
+            "snapshot len {} exceeded cap {cap}: {json}",
+            json.len()
+        );
+        assert!(json.contains("\"id\":42,\"layer\":\"command_palette\""));
+        assert!(json.contains("\"display_ops\":[]"));
+        assert!(json.contains("\"truncation_reason\":\"max_bytes\""));
+        assert!(json.contains(&format!("\"title\":\"{title}\"")));
     }
 }

@@ -10,6 +10,19 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_PPM_FILE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_DIFF_RATIO_PPM: u32 = 1_000_000;
+
+fn parse_expected_fnv1a(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    let hex = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .unwrap_or(trimmed);
+    if hex.is_empty() || hex.len() > 16 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    u64::from_str_radix(hex, 16).ok()
+}
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -545,6 +558,10 @@ fn cmd_diff_ppm(args: &[String]) -> ExitCode {
                     eprintln!("ERR invalid u32 for --max-ppm: {raw}");
                     return ExitCode::FAILURE;
                 };
+                if v > MAX_DIFF_RATIO_PPM {
+                    eprintln!("ERR --max-ppm must be <= {MAX_DIFF_RATIO_PPM}: {v}");
+                    return ExitCode::FAILURE;
+                }
                 max_ppm = v;
             }
             other => {
@@ -813,8 +830,7 @@ fn cmd_replay(args: &[String]) -> ExitCode {
                     eprintln!("ERR missing value for --expected-fnv1a");
                     return ExitCode::from(2);
                 };
-                let stripped = raw.trim().strip_prefix("0x").unwrap_or(raw.trim());
-                let Ok(val) = u64::from_str_radix(stripped, 16) else {
+                let Some(val) = parse_expected_fnv1a(raw) else {
                     eprintln!("ERR invalid hex digest for --expected-fnv1a: {raw}");
                     return ExitCode::from(2);
                 };
@@ -914,5 +930,22 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
         Ok(())
+    }
+
+    #[test]
+    fn parse_expected_fnv1a_handles_prefixes_and_rejects_signed_or_malformed_hex() {
+        assert_eq!(
+            parse_expected_fnv1a("0x0123456789abcdef"),
+            Some(0x0123_4567_89ab_cdef)
+        );
+        assert_eq!(parse_expected_fnv1a("  0XdeadBEEF  "), Some(0xdead_beef));
+        assert_eq!(parse_expected_fnv1a("ff"), Some(0xff));
+        assert_eq!(parse_expected_fnv1a("+1234"), None);
+        assert_eq!(parse_expected_fnv1a("0x+1234"), None);
+        assert_eq!(parse_expected_fnv1a("-1"), None);
+        assert_eq!(parse_expected_fnv1a("0x"), None);
+        assert_eq!(parse_expected_fnv1a(""), None);
+        assert_eq!(parse_expected_fnv1a("10000000000000000"), None);
+        assert_eq!(parse_expected_fnv1a("0x123g"), None);
     }
 }
