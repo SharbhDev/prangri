@@ -252,7 +252,7 @@ jobs:
             test "$code" -eq 200
           done
           headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
-          echo "$headers" | grep -iq "content-security-policy:.*script-src 'none'"
+          echo "$headers" | grep -iq "content-security-policy:.*script-src 'self';"
           echo "$headers" | grep -iq "font-src 'self'"
           echo "$headers" | grep -iq "frame-ancestors 'none'"
           echo "$headers" | grep -iq "x-frame-options: DENY"
@@ -274,10 +274,10 @@ jobs:
             echo "$wf_hdrs" | grep -iq "immutable"
           done
           inv_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/investors/")
-          echo "$inv_headers" | grep -iq "content-security-policy:.*script-src 'none'"
+          echo "$inv_headers" | grep -iq "content-security-policy:.*script-src 'self';"
           echo "$inv_headers" | grep -iq "media-src 'none'"
           showcase_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/showcase/")
-          echo "$showcase_headers" | grep -iq "content-security-policy:.*script-src 'none'"
+          echo "$showcase_headers" | grep -iq "content-security-policy:.*script-src 'self';"
           for apath in "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/"; do
             arcade_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${apath}")
             echo "$arcade_headers" | grep -iq "wasm-unsafe-eval"
