@@ -46,10 +46,10 @@ impl StudioEngine {
     }
 
     /// Updates either the Band 2 pointer probe `(x, y)` or, when `x == 0xFFFF`, the
-    /// adaptive fidelity tier (`0..=4`).
+    /// adaptive fidelity tier (`0..=5`).
     pub fn set_probe(&mut self, x: u32, y: u32) -> u32 {
         if x == 0xFFFF {
-            self.fidelity_tier = y.min(4) as u8;
+            self.fidelity_tier = y.min(5) as u8;
             return 1;
         }
         self.probe_x = x.min(self.width.saturating_sub(1));
@@ -601,6 +601,7 @@ mod tests {
             (2u32, "F2 (Flat)", "shadows:false", "vibrancy:false"),
             (3u32, "F3 (Balanced)", "shadows:true", "vibrancy:false"),
             (4u32, "F4 (Layered)", "shadows:true", "vibrancy:true"),
+            (5u32, "F5 (Optical)", "shadows:true", "vibrancy:true"),
         ];
         for (tier, lbl, sh, vb) in expected {
             assert_eq!(engine.set_probe(0xFFFF, tier), 1);
@@ -610,6 +611,10 @@ mod tests {
             assert!(sf.contains(sh), "tier {tier}: {sf}");
             assert!(sf.contains(vb), "tier {tier}: {sf}");
         }
+        assert_eq!(engine.set_probe(0xFFFF, 99), 1);
+        assert_eq!(engine.render_frame(18, 0, 0, 2, 4), 1);
+        let sf = std::str::from_utf8(&engine.status).unwrap_or("");
+        assert!(sf.contains("F5 (Optical)"), "tier 99 clamp: {sf}");
     }
 
     #[test]
