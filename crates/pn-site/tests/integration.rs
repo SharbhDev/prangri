@@ -1301,6 +1301,10 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         assert!(css.contains(":root:has(#density-comfortable:checked)"));
         assert!(css.contains("--pn-pad-card"));
         assert!(css.contains("--pn-pad-card-sm"));
+        assert!(css.contains("--pn-sp-1: 0.25rem"));
+        assert!(css.contains("--pn-sp-5: 1.5rem"));
+        assert!(css.contains("--nx-pad-card: var(--pn-pad-card)"));
+        assert!(css.contains(".section-head + *"));
         assert!(css.contains("--pn-r-ctrl: 10px"));
         assert!(css.contains("--pn-r-pill: 999px"));
         assert!(css.contains("forced-colors: active"));
