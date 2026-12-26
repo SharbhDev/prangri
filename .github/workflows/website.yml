@@ -90,7 +90,7 @@ jobs:
           cp crates/pn-flagship-sys/target/wasm32-unknown-unknown/release/pn_flagship_sys.wasm target/flagship/pn_flagship.wasm
           cargo run --release --manifest-path crates/pn-flagship/Cargo.toml --bin pn-flagship-boot -- --out target/flagship/boot.js
 
-      - name: Checkout Sharbh font generator (sparse)
+      - name: Checkout Sharbh font and brand tools (sparse)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: SharbhDev/sharbh
@@ -98,10 +98,14 @@ jobs:
           path: .sharbh-fonts
           sparse-checkout: |
             crates/srx-font
+            crates/srx-brand
             crates/srx-icons
 
       - name: Build Sharbh Nerd Font web subsets
         run: cargo run --release --manifest-path .sharbh-fonts/crates/srx-font/Cargo.toml -- web-subset --out-dir target/web-fonts
+
+      - name: Verify Prangri brand manifest and derived assets
+        run: cargo run --release --manifest-path .sharbh-fonts/crates/srx-brand/Cargo.toml -- check --pillar prangri --repo .
 
       - name: Build Prangri website artifact (prangri.dev)
         env:
