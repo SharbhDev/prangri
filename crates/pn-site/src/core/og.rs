@@ -3,7 +3,6 @@
 use crate::core::edge::write_atomic_nofollow;
 use crate::core::error::SiteError;
 use crate::core::og_card::{Canvas, OgCardError, Rgb};
-use std::fs;
 use std::path::Path;
 
 pub use crate::core::og_card::{OG_HEIGHT, OG_WIDTH};
@@ -78,7 +77,6 @@ fn render_card(
 /// Writes deterministic `1200x630` OpenGraph PNG cards under `assets/og/`.
 pub fn write_route_og_cards(out_dir: &Path) -> Result<(), SiteError> {
     let dir = out_dir.join("assets/og");
-    fs::create_dir_all(&dir)?;
     let studio = render_card(
         "PRANGRI // LIVE SBC STUDIO",
         "PRANGRI .SN WASM STUDIO",
@@ -110,6 +108,7 @@ pub fn write_route_og_cards(out_dir: &Path) -> Result<(), SiteError> {
 mod tests {
     use super::*;
     use crate::core::og_card::validate_og_text;
+    use std::fs;
 
     #[test]
     fn route_og_cards_are_deterministic_and_under_64k() {
@@ -155,5 +154,22 @@ mod tests {
         let og = fs::read(root.join("brand/social/og-foundry-1200x630.jpg"))
             .unwrap_or_else(|e| panic!("missing Register A foundry OG: {e}"));
         assert!(og.starts_with(b"\xFF\xD8\xFF"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn route_og_cards_rejects_symlink_ancestor_output_dir() {
+        use std::os::unix::fs::symlink;
+
+        let base = std::env::temp_dir().join(format!("pn-og-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let real = base.join("real");
+        let link = base.join("link");
+        let _ = fs::create_dir_all(&real);
+        let _ = symlink(&real, &link);
+
+        assert!(write_route_og_cards(&link.join("nested")).is_err());
+        assert!(!real.join("nested").exists());
+        let _ = fs::remove_dir_all(&base);
     }
 }
