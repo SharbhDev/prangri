@@ -11,6 +11,12 @@ const DEFAULT_TILE_CACHE_ENTRIES: usize = 64;
 /// Default LRU vector tile cache byte cap (`4 MiB`).
 const DEFAULT_TILE_CACHE_BYTES: usize = 4 * 1024 * 1024;
 
+/// Maximum damage rectangles accepted per [`SoftwareCompositor::submit_frame`] call.
+pub const MAX_DAMAGE_RECTS: usize = 1_024;
+
+/// Maximum character cells materialized from `glyph_text` per `GlyphSlab` draw call.
+const MAX_GLYPH_SLAB_CHARS: usize = 65_536;
+
 /// Telemetry counters recorded by [`SoftwareCompositor`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CompositorStats {
@@ -290,23 +296,37 @@ impl SoftwareCompositor {
         damage: &[Rect],
     ) {
         let grow = i32::from(spread_px).saturating_add(i32::from(blur_px));
+        let pad = (grow.max(0) as u32).saturating_mul(2);
         let outer = Rect::new(
             rect.x.saturating_sub(grow),
             rect.y.saturating_sub(grow),
-            rect.width.saturating_add((grow.max(0) as u32) * 2),
-            rect.height.saturating_add((grow.max(0) as u32) * 2),
+            rect.width.saturating_add(pad),
+            rect.height.saturating_add(pad),
         );
         let clipped = intersect_rect(outer, clip);
+        if clipped.width == 0 || clipped.height == 0 {
+            return;
+        }
         let base_a = (argb >> 24) & 0xFF;
         let rgb = argb & 0x00FF_FFFF;
         let denom = grow.max(1);
-        for y in clipped.y..clipped.y.saturating_add(clipped.height as i32) {
-            for x in clipped.x..clipped.x.saturating_add(clipped.width as i32) {
+        let y0 = i64::from(clipped.y);
+        let y1 = y0 + i64::from(clipped.height);
+        let x0 = i64::from(clipped.x);
+        let x1 = x0 + i64::from(clipped.width);
+        for py in y0..y1 {
+            let Ok(y) = i32::try_from(py) else {
+                continue;
+            };
+            for px in x0..x1 {
+                let Ok(x) = i32::try_from(px) else {
+                    continue;
+                };
                 if point_in_rect(x, y, rect) {
                     continue;
                 }
-                let dx = rect_distance_axis(x, rect.x, rect.x.saturating_add(rect.width as i32));
-                let dy = rect_distance_axis(y, rect.y, rect.y.saturating_add(rect.height as i32));
+                let dx = rect_distance_axis_span(x, rect.x, rect.width);
+                let dy = rect_distance_axis_span(y, rect.y, rect.height);
                 let dist = dx.max(dy);
                 if dist <= grow {
                     let alpha = (base_a * ((grow + 1 - dist).max(0) as u32)) / ((denom + 1) as u32);
@@ -383,7 +403,18 @@ impl SoftwareCompositor {
         if !self.glyph_text.is_char_boundary(start) || !self.glyph_text.is_char_boundary(end) {
             return;
         }
-        let chars: Vec<char> = self.glyph_text[start..end].chars().collect();
+        let max_chars = usize::from(cols)
+            .saturating_mul(usize::from(rows))
+            .saturating_add(usize::from(rows))
+            .min(MAX_GLYPH_SLAB_CHARS);
+        let chars: Vec<char> = self.glyph_text[start..end]
+            .chars()
+            .take(max_chars)
+            .collect();
+        let clip_x0 = i64::from(clip.x);
+        let clip_y0 = i64::from(clip.y);
+        let clip_x1 = clip_x0 + i64::from(clip.width);
+        let clip_y1 = clip_y0 + i64::from(clip.height);
         let mut col = 0u16;
         let mut row = 0u16;
         for ch in chars {
@@ -402,9 +433,15 @@ impl SoftwareCompositor {
                     break;
                 }
             }
-            let gx = rect.x.saturating_add(i32::from(col) * i32::from(cell_w));
-            let gy = rect.y.saturating_add(i32::from(row) * i32::from(cell_h));
-            self.blit_glyph(ch, gx, gy, fg_argb, clip, damage);
+            let gx_i64 = i64::from(rect.x) + i64::from(col) * i64::from(cell_w);
+            let gy_i64 = i64::from(rect.y) + i64::from(row) * i64::from(cell_h);
+            let visible = gx_i64 < clip_x1
+                && gx_i64 + (GLYPH_WIDTH as i64) > clip_x0
+                && gy_i64 < clip_y1
+                && gy_i64 + (GLYPH_HEIGHT as i64) > clip_y0;
+            if visible && let (Ok(gx), Ok(gy)) = (i32::try_from(gx_i64), i32::try_from(gy_i64)) {
+                self.blit_glyph(ch, gx, gy, fg_argb, clip, damage);
+            }
             col = col.saturating_add(1);
         }
     }
@@ -475,13 +512,34 @@ impl SoftwareCompositor {
         clip: Rect,
         damage: &[Rect],
     ) {
-        for dx in 0..width {
+        if width == 0 || clip.width == 0 || clip.height == 0 {
+            return;
+        }
+        let y_i64 = i64::from(y);
+        let clip_y0 = i64::from(clip.y);
+        let clip_y1 = clip_y0 + i64::from(clip.height);
+        if y_i64 + 1 < clip_y0 || y_i64 >= clip_y1 {
+            return;
+        }
+        let x_i64 = i64::from(x);
+        let start_x = x_i64.max(i64::from(clip.x));
+        let end_x = (x_i64 + i64::from(width)).min(i64::from(clip.x) + i64::from(clip.width));
+        if start_x >= end_x {
+            return;
+        }
+        let y_next = y.checked_add(1);
+        for px_i64 in start_x..end_x {
+            let dx = (px_i64 - x_i64) as u64;
             if dashed && (dx / 4) % 2 == 1 {
                 continue;
             }
-            let px = x.saturating_add(dx as i32);
+            let Ok(px) = i32::try_from(px_i64) else {
+                continue;
+            };
             self.write_pixel(px, y, argb, clip, damage);
-            self.write_pixel(px, y.saturating_add(1), argb, clip, damage);
+            if let Some(y1) = y_next {
+                self.write_pixel(px, y1, argb, clip, damage);
+            }
         }
     }
 
@@ -497,6 +555,10 @@ impl SoftwareCompositor {
         if dst.width == 0 || dst.height == 0 || src.width == 0 || src.height == 0 {
             return;
         }
+        let clipped = intersect_rect(dst, clip);
+        if clipped.width == 0 || clipped.height == 0 {
+            return;
+        }
         let Some(atlas_idx) = self.atlases.iter().position(|a| a.id() == atlas_id) else {
             return;
         };
@@ -505,21 +567,39 @@ impl SoftwareCompositor {
         let tg = (tint_argb >> 8) & 0xFF;
         let tb = tint_argb & 0xFF;
 
-        for dy in 0..dst.height {
-            let sy = src.y.saturating_add(
-                ((u64::from(dy) * u64::from(src.height)) / u64::from(dst.height)) as i32,
-            );
-            if sy < 0 {
+        let dst_x0 = i64::from(dst.x);
+        let dst_y0 = i64::from(dst.y);
+        let dst_w = u128::from(dst.width);
+        let dst_h = u128::from(dst.height);
+        let src_x0 = i64::from(src.x);
+        let src_y0 = i64::from(src.y);
+        let src_w = u128::from(src.width);
+        let src_h = u128::from(src.height);
+
+        let cy0 = i64::from(clipped.y);
+        let cy1 = cy0 + i64::from(clipped.height);
+        let cx0 = i64::from(clipped.x);
+        let cx1 = cx0 + i64::from(clipped.width);
+
+        for py_i64 in cy0..cy1 {
+            let Ok(py) = i32::try_from(py_i64) else {
                 continue;
-            }
-            for dx in 0..dst.width {
-                let sx = src.x.saturating_add(
-                    ((u64::from(dx) * u64::from(src.width)) / u64::from(dst.width)) as i32,
-                );
-                if sx < 0 {
+            };
+            let dy = (py_i64 - dst_y0) as u128;
+            let sy_i64 = src_y0 + ((dy * src_h) / dst_h) as i64;
+            let Ok(sy) = u32::try_from(sy_i64) else {
+                continue;
+            };
+            for px_i64 in cx0..cx1 {
+                let Ok(px) = i32::try_from(px_i64) else {
                     continue;
-                }
-                let Some(texel) = self.atlases[atlas_idx].sample(sx as u32, sy as u32) else {
+                };
+                let dx = (px_i64 - dst_x0) as u128;
+                let sx_i64 = src_x0 + ((dx * src_w) / dst_w) as i64;
+                let Ok(sx) = u32::try_from(sx_i64) else {
+                    continue;
+                };
+                let Some(texel) = self.atlases[atlas_idx].sample(sx, sy) else {
                     continue;
                 };
                 let r = (u32::from(texel[0]) * tr + 127) / 255;
@@ -527,13 +607,7 @@ impl SoftwareCompositor {
                 let b = (u32::from(texel[2]) * tb + 127) / 255;
                 let a = (u32::from(texel[3]) * ta + 127) / 255;
                 let argb = (a << 24) | (r << 16) | (g << 8) | b;
-                self.write_pixel(
-                    dst.x.saturating_add(dx as i32),
-                    dst.y.saturating_add(dy as i32),
-                    argb,
-                    clip,
-                    damage,
-                );
+                self.write_pixel(px, py, argb, clip, damage);
             }
         }
     }
@@ -546,9 +620,27 @@ impl SoftwareCompositor {
         self.stats.tile_hits = self.stats.tile_hits.saturating_add(1);
         let draw_w = rect.width.min(tile.width);
         let draw_h = rect.height.min(tile.height);
-        for dy in 0..draw_h {
-            for dx in 0..draw_w {
-                let idx = ((dy as usize) * (tile.width as usize) + (dx as usize)) * 4;
+        let clipped = intersect_rect(Rect::new(rect.x, rect.y, draw_w, draw_h), clip);
+        if clipped.width == 0 || clipped.height == 0 {
+            return;
+        }
+        let rect_x0 = i64::from(rect.x);
+        let rect_y0 = i64::from(rect.y);
+        let cy0 = i64::from(clipped.y);
+        let cy1 = cy0 + i64::from(clipped.height);
+        let cx0 = i64::from(clipped.x);
+        let cx1 = cx0 + i64::from(clipped.width);
+        for py_i64 in cy0..cy1 {
+            let Ok(py) = i32::try_from(py_i64) else {
+                continue;
+            };
+            let dy = (py_i64 - rect_y0) as usize;
+            for px_i64 in cx0..cx1 {
+                let Ok(px) = i32::try_from(px_i64) else {
+                    continue;
+                };
+                let dx = (px_i64 - rect_x0) as usize;
+                let idx = (dy * (tile.width as usize) + dx) * 4;
                 if idx + 3 >= tile.pixels.len() {
                     continue;
                 }
@@ -557,13 +649,7 @@ impl SoftwareCompositor {
                 let b = u32::from(tile.pixels[idx + 2]);
                 let a = u32::from(tile.pixels[idx + 3]);
                 let argb = (a << 24) | (r << 16) | (g << 8) | b;
-                self.write_pixel(
-                    rect.x.saturating_add(dx as i32),
-                    rect.y.saturating_add(dy as i32),
-                    argb,
-                    clip,
-                    damage,
-                );
+                self.write_pixel(px, py, argb, clip, damage);
             }
         }
     }
@@ -571,6 +657,13 @@ impl SoftwareCompositor {
 
 impl RenderBackend for SoftwareCompositor {
     fn submit_frame(&mut self, list: &SrxDisplayList, damage: &[Rect]) -> Result<(), RenderError> {
+        if damage.len() > MAX_DAMAGE_RECTS {
+            return Err(RenderError::InvalidDisplayList(
+                pn_core::DisplayListError::CapacityExceeded {
+                    max: MAX_DAMAGE_RECTS,
+                },
+            ));
+        }
         list.finalize()?;
         let viewport = Rect::new(0, 0, self.surface.width(), self.surface.height());
         let mut frame_ops = 0usize;
@@ -593,25 +686,22 @@ impl RenderBackend for SoftwareCompositor {
 }
 
 fn point_in_rect(x: i32, y: i32, rect: Rect) -> bool {
-    x >= rect.x
-        && y >= rect.y
-        && x < rect.x.saturating_add(rect.width as i32)
-        && y < rect.y.saturating_add(rect.height as i32)
+    rect.contains(x, y)
 }
 
 fn intersect_rect(a: Rect, b: Rect) -> Rect {
-    let x0 = a.x.max(b.x);
-    let y0 = a.y.max(b.y);
-    let x1 =
-        a.x.saturating_add(a.width as i32)
-            .min(b.x.saturating_add(b.width as i32));
-    let y1 =
-        a.y.saturating_add(a.height as i32)
-            .min(b.y.saturating_add(b.height as i32));
+    let x0 = i64::from(a.x).max(i64::from(b.x));
+    let y0 = i64::from(a.y).max(i64::from(b.y));
+    let x1 = (i64::from(a.x) + i64::from(a.width)).min(i64::from(b.x) + i64::from(b.width));
+    let y1 = (i64::from(a.y) + i64::from(a.height)).min(i64::from(b.y) + i64::from(b.height));
+    let rx = i32::try_from(x0).unwrap_or(if x0 < 0 { i32::MIN } else { i32::MAX });
+    let ry = i32::try_from(y0).unwrap_or(if y0 < 0 { i32::MIN } else { i32::MAX });
     if x1 <= x0 || y1 <= y0 {
-        Rect::new(x0, y0, 0, 0)
+        Rect::new(rx, ry, 0, 0)
     } else {
-        Rect::new(x0, y0, (x1 - x0) as u32, (y1 - y0) as u32)
+        let w = u32::try_from(x1 - x0).unwrap_or(u32::MAX);
+        let h = u32::try_from(y1 - y0).unwrap_or(u32::MAX);
+        Rect::new(rx, ry, w, h)
     }
 }
 
@@ -644,11 +734,26 @@ fn point_in_rounded_rect(x: i32, y: i32, rect: Rect, radius: i32) -> bool {
     dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy)) <= r.saturating_mul(r)
 }
 
+#[cfg(test)]
 fn rect_distance_axis(v: i32, start: i32, end_excl: i32) -> i32 {
     let dist = if v < start {
         i64::from(start) - i64::from(v)
     } else if v >= end_excl {
         i64::from(v) - i64::from(end_excl) + 1
+    } else {
+        0
+    };
+    i32::try_from(dist).unwrap_or(i32::MAX)
+}
+
+fn rect_distance_axis_span(v: i32, start: i32, span: u32) -> i32 {
+    let start_i64 = i64::from(start);
+    let end_excl = start_i64 + i64::from(span);
+    let v_i64 = i64::from(v);
+    let dist = if v_i64 < start_i64 {
+        start_i64 - v_i64
+    } else if v_i64 >= end_excl {
+        v_i64 - end_excl + 1
     } else {
         0
     };
@@ -743,5 +848,210 @@ mod tests {
             .is_ok()
         );
         assert!(comp.submit_frame(&list, &[]).is_ok());
+    }
+
+    #[test]
+    fn hostile_glyph_slab_ime_atlas_and_shadow_bounds_do_not_panic_or_spin() {
+        let Ok(mut comp) = SoftwareCompositor::new(32, 32, 0xFF00_0000) else {
+            panic!("compositor init failed");
+        };
+        comp.set_glyph_buffer("A".repeat(2_048));
+        let Some(atlas) = RgbaAtlas::new(1, 2, 2, vec![0xFFu8; 2 * 2 * 4]) else {
+            panic!("atlas init failed");
+        };
+        comp.register_atlas(atlas);
+
+        let mut list = SrxDisplayList::new();
+        assert!(
+            list.push(
+                RenderBand::GlyphGrid,
+                DisplayOp::GlyphSlab {
+                    rect: Rect::new(0, 0, 32, 32),
+                    cols: u16::MAX,
+                    rows: u16::MAX,
+                    cell_w: u16::MAX,
+                    cell_h: u16::MAX,
+                    fg_argb: 0xFFFF_FFFF,
+                    bg_argb: 0xFF00_0000,
+                    glyph_offset: 0,
+                    glyph_len: 2_048,
+                },
+            )
+            .is_ok()
+        );
+        assert!(
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::ImeUnderline {
+                    x: -10,
+                    y: 4,
+                    width: u32::MAX,
+                    color_argb: 0xFF00_FF00,
+                    dashed: true,
+                },
+            )
+            .is_ok()
+        );
+        assert!(
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::AtlasQuad {
+                    dst: Rect::new(-5, -5, u32::MAX, u32::MAX),
+                    src: Rect::new(0, 0, u32::MAX, u32::MAX),
+                    atlas_id: 1,
+                    tint_argb: 0xFFFF_FFFF,
+                },
+            )
+            .is_ok()
+        );
+        assert!(
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::ShadowRect {
+                    rect: Rect::new(0, 0, u32::MAX, u32::MAX),
+                    spread_px: 4,
+                    blur_px: 4,
+                    color_argb: 0x8000_0000,
+                },
+            )
+            .is_ok()
+        );
+        assert!(comp.submit_frame(&list, &[]).is_ok());
+
+        let huge = Rect::new(0, 0, u32::MAX, u32::MAX);
+        assert!(point_in_rect(10, 10, huge));
+        assert_eq!(
+            intersect_rect(huge, Rect::new(2, 3, 10, 12)),
+            Rect::new(2, 3, 10, 12)
+        );
+        assert_eq!(rect_distance_axis_span(10, 0, u32::MAX), 0);
+        assert_eq!(rect_distance_axis_span(-3, 0, u32::MAX), 3);
+    }
+
+    #[test]
+    fn submit_frame_rejects_oversized_damage_without_mutating_stats() {
+        let Ok(mut comp) = SoftwareCompositor::new(16, 16, 0xFF00_0000) else {
+            panic!("compositor init failed");
+        };
+        let list = SrxDisplayList::new();
+        let too_many = vec![Rect::new(0, 0, 1, 1); MAX_DAMAGE_RECTS + 1];
+        assert_eq!(
+            comp.submit_frame(&list, &too_many),
+            Err(RenderError::InvalidDisplayList(
+                pn_core::DisplayListError::CapacityExceeded {
+                    max: MAX_DAMAGE_RECTS,
+                },
+            ))
+        );
+        assert_eq!(comp.stats().frames_submitted, 0);
+    }
+
+    #[test]
+    fn ime_underline_clipping_preserves_dash_phase_and_cached_tile_clips_negative_origin() {
+        let Ok(mut unclipped) = SoftwareCompositor::new(32, 16, 0xFF00_0000) else {
+            panic!("compositor init failed");
+        };
+        let Ok(mut clipped) = SoftwareCompositor::new(32, 16, 0xFF00_0000) else {
+            panic!("compositor init failed");
+        };
+        let mut full_list = SrxDisplayList::new();
+        assert!(
+            full_list
+                .push(
+                    RenderBand::Overlay,
+                    DisplayOp::ImeUnderline {
+                        x: 2,
+                        y: 6,
+                        width: 24,
+                        color_argb: 0xFFFF_AA00,
+                        dashed: true,
+                    },
+                )
+                .is_ok()
+        );
+        assert!(unclipped.submit_frame(&full_list, &[]).is_ok());
+
+        let mut clip_list = SrxDisplayList::new();
+        let sub_clip = Rect::new(5, 0, 18, 16);
+        assert!(
+            clip_list
+                .push(
+                    RenderBand::Overlay,
+                    DisplayOp::ClipPush {
+                        rect: sub_clip,
+                        radius_px: 0,
+                    },
+                )
+                .is_ok()
+        );
+        assert!(
+            clip_list
+                .push(
+                    RenderBand::Overlay,
+                    DisplayOp::ImeUnderline {
+                        x: 2,
+                        y: 6,
+                        width: 24,
+                        color_argb: 0xFFFF_AA00,
+                        dashed: true,
+                    },
+                )
+                .is_ok()
+        );
+        assert!(
+            clip_list
+                .push(RenderBand::Overlay, DisplayOp::ClipPop)
+                .is_ok()
+        );
+        assert!(clipped.submit_frame(&clip_list, &[]).is_ok());
+        for x in 5u32..23u32 {
+            assert_eq!(
+                clipped.surface().get_pixel(x, 6),
+                unclipped.surface().get_pixel(x, 6)
+            );
+            assert_eq!(
+                clipped.surface().get_pixel(x, 7),
+                unclipped.surface().get_pixel(x, 7)
+            );
+        }
+
+        // CachedVectorTile at (-2, -2) paints its bottom-right 2x2 texels at (0..2, 0..2).
+        let mut tile_px = vec![0u8; 4 * 4 * 4];
+        for y in 0usize..4 {
+            for x in 0usize..4 {
+                let idx = (y * 4 + x) * 4;
+                tile_px[idx] = (x * 60) as u8;
+                tile_px[idx + 1] = (y * 60) as u8;
+                tile_px[idx + 2] = 0xAA;
+                tile_px[idx + 3] = 0xFF;
+            }
+        }
+        assert!(clipped.tile_cache_mut().insert(crate::surface::CachedTile {
+            tile_hash: 99,
+            width: 4,
+            height: 4,
+            pixels: tile_px,
+        }));
+        let mut tile_list = SrxDisplayList::new();
+        assert!(
+            tile_list
+                .push(
+                    RenderBand::Overlay,
+                    DisplayOp::CachedVectorTile {
+                        rect: Rect::new(-2, -2, 4, 4),
+                        tile_hash: 99,
+                    },
+                )
+                .is_ok()
+        );
+        assert!(clipped.submit_frame(&tile_list, &[]).is_ok());
+        assert_eq!(
+            clipped.surface().get_pixel(0, 0),
+            Some([120, 120, 0xAA, 0xFF])
+        );
+        assert_eq!(
+            clipped.surface().get_pixel(1, 1),
+            Some([180, 180, 0xAA, 0xFF])
+        );
     }
 }
