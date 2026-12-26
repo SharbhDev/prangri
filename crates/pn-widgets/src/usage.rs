@@ -24,9 +24,10 @@ const fn is_bidi_or_invisible(ch: char) -> bool {
         '\u{00AD}'
             | '\u{061C}'
             | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
+            | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2069}'
             | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
@@ -270,8 +271,13 @@ mod tests {
             "55% of large cap must not saturate into false alert"
         );
 
-        let (label, breaker_alert) =
-            format_ambient_usage_badge(10, 5, 0, 1_000_000, "open\u{202E}\n\x1Btrip");
+        let (label, breaker_alert) = format_ambient_usage_badge(
+            10,
+            5,
+            0,
+            1_000_000,
+            "open\u{202E}\u{2028}\u{E0041}\n\x1Btrip",
+        );
         assert!(breaker_alert);
         assert!(label.ends_with("[OPEN  TRIP]"), "got label: {label}");
     }

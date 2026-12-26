@@ -55,16 +55,28 @@ pub struct PlanChecklistWidget {
     viewport: VirtualViewport,
 }
 
+fn clamp_i64_to_i32(v: i64) -> i32 {
+    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
 const fn is_bidi_or_invisible(ch: char) -> bool {
     matches!(
         ch,
         '\u{00AD}'
             | '\u{061C}'
             | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
+            | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2069}'
             | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
     )
+}
+
+fn sanitize_a11y_label(raw: impl Into<String>) -> String {
+    raw.into()
+        .chars()
+        .filter(|&ch| !ch.is_control() && !is_bidi_or_invisible(ch))
+        .collect()
 }
 
 impl PlanChecklistWidget {
@@ -80,7 +92,7 @@ impl PlanChecklistWidget {
         let viewport = VirtualViewport::uniform(items.len(), GLYPH_HEIGHT as u32, body_h);
         Self {
             a11y_id,
-            label: label.into(),
+            label: sanitize_a11y_label(label),
             items,
             cursor: 0,
             viewport,
@@ -289,7 +301,7 @@ impl PlanChecklistWidget {
                 continue;
             };
             let y_rel = i64::from(line_y_doc) - i64::from(scroll_y);
-            let y = body_bounds.y.saturating_add(y_rel as i32);
+            let y = body_bounds.y.saturating_add(clamp_i64_to_i32(y_rel));
             let row_rect = Rect::new(body_bounds.x, y, content_w, row_h);
 
             let high_risk = matches!(item.risk, RiskTier::High | RiskTier::Blocked);
@@ -377,5 +389,28 @@ mod tests {
             widget.format_row(0).as_deref(),
             Some("> [x] [EXEC] [HIGH] rm -rf safe next")
         );
+    }
+
+    #[test]
+    fn plan_strips_unicode_tags_and_sanitizes_a11y_label() {
+        let widget = PlanChecklistWidget::new(
+            2,
+            "Plan\x1b\u{202E}\u{2028}\u{E0041}List",
+            vec![PlanStepItem {
+                id: 1,
+                kind: PlanStepKind::Write,
+                summary: "edit\u{E0041}\u{2028}file".to_owned(),
+                selected: false,
+                risk: RiskTier::Low,
+            }],
+            64,
+        );
+        assert_eq!(widget.a11y_label(), "PlanList");
+        assert_eq!(
+            widget.format_row(0).as_deref(),
+            Some("> [ ] [EDIT] [LOW] editfile")
+        );
+        assert_eq!(clamp_i64_to_i32(i64::from(u32::MAX)), i32::MAX);
+        assert_eq!(clamp_i64_to_i32(-i64::from(u32::MAX)), i32::MIN);
     }
 }
