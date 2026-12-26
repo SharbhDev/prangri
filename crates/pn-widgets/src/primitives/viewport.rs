@@ -2,6 +2,7 @@
 
 use core::ops::Range;
 
+use crate::clamp_u32_to_i32;
 use pn_core::{DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList};
 use pn_layout::HeightIndex;
 
@@ -128,7 +129,7 @@ impl VirtualViewport {
             return Ok(());
         }
         let avail_w = bounds.width.saturating_sub(SCROLLBAR_WIDTH_PX);
-        let bar_off = i32::try_from(avail_w).unwrap_or(i32::MAX);
+        let bar_off = clamp_u32_to_i32(avail_w);
         let bar_x = bounds.x.saturating_add(bar_off);
         list.push(
             RenderBand::Chrome,
@@ -152,7 +153,7 @@ impl VirtualViewport {
                 / u64::from(max_scroll)) as u32
         };
 
-        let thumb_off = i32::try_from(thumb_offset).unwrap_or(i32::MAX);
+        let thumb_off = clamp_u32_to_i32(thumb_offset);
         list.push(
             RenderBand::Chrome,
             DisplayOp::FillRect {

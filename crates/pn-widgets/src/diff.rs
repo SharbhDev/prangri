@@ -6,7 +6,7 @@ use pn_core::{
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
-use crate::{sanitize_a11y_label, sanitize_inline_text};
+use crate::{clamp_i64_to_i32, sanitize_a11y_label, sanitize_inline_text};
 
 /// Classification of one row inside a unified diff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,10 +158,6 @@ impl DiffFileSection {
             folded,
         }
     }
-}
-
-fn clamp_i64_to_i32(v: i64) -> i32 {
-    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
 fn flatten_sections(sections: &[DiffFileSection]) -> Vec<DiffLine> {

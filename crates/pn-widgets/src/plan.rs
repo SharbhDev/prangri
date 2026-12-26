@@ -10,7 +10,7 @@ use pn_sbc::{
 
 use crate::safety::risk_tier_tag;
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
-use crate::{sanitize_a11y_label, sanitize_inline_text};
+use crate::{clamp_i64_to_i32, clamp_u32_to_i32, sanitize_a11y_label, sanitize_inline_text};
 
 /// Action kind for one proposed plan step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,10 +54,6 @@ pub struct PlanChecklistWidget {
     items: Vec<PlanStepItem>,
     cursor: usize,
     viewport: VirtualViewport,
-}
-
-fn clamp_i64_to_i32(v: i64) -> i32 {
-    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
 impl PlanChecklistWidget {
@@ -195,7 +191,7 @@ impl PlanChecklistWidget {
         let palette = build_theme_palette(theme);
         let row_h = GLYPH_HEIGHT as u32;
         let hdr_h = row_h.min(bounds.height);
-        let body_y = bounds.y.saturating_add(hdr_h as i32);
+        let body_y = bounds.y.saturating_add(clamp_u32_to_i32(hdr_h));
         let body_h = bounds.height.saturating_sub(hdr_h);
         let body_bounds = Rect::new(bounds.x, body_y, bounds.width, body_h);
         let content_w = bounds.width.saturating_sub(SCROLLBAR_WIDTH_PX);

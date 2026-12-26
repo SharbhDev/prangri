@@ -6,18 +6,10 @@ use pn_core::{
 use pn_layout::{ByteOffset, LineRenderPath, classify_line};
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
-use crate::sanitize_a11y_label;
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
+use crate::{clamp_i64_to_i32, clamp_u32_to_i32, sanitize_a11y_label};
 
 const GUTTER_WIDTH_PX: u32 = 40;
-
-fn clamp_i64_to_i32(v: i64) -> i32 {
-    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
-}
-
-fn clamp_u32_to_i32(v: u32) -> i32 {
-    i32::try_from(v).unwrap_or(i32::MAX)
-}
 
 fn floor_char_boundary_safe(s: &str, idx: usize) -> usize {
     let mut i = idx.min(s.len());

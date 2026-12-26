@@ -1,14 +1,10 @@
 //! Deterministic fuzzy-ranked command palette overlay widget.
 
-use crate::sanitize_a11y_label;
+use crate::{clamp_u32_to_i32, sanitize_a11y_label};
 use pn_core::{
     A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList,
 };
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
-
-fn clamp_u32_to_i32(v: u32) -> i32 {
-    i32::try_from(v).unwrap_or(i32::MAX)
-}
 
 /// Single actionable entry listed inside [`CommandPaletteWidget`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -246,6 +242,7 @@ impl CommandPaletteWidget {
         let mut painted = 0usize;
         let mut glyph_cursor = 0u32;
 
+        let bounds_bottom = bounds.y.saturating_add(clamp_u32_to_i32(bounds.height));
         for (vis_idx, (match_idx, m)) in self
             .matches
             .iter()
@@ -254,13 +251,14 @@ impl CommandPaletteWidget {
             .take(count)
             .enumerate()
         {
+            let vis_off = i32::try_from(vis_idx)
+                .unwrap_or(i32::MAX)
+                .saturating_mul(clamp_u32_to_i32(row_h));
             let y = bounds
                 .y
-                .saturating_add(bar_h.saturating_add(4) as i32)
-                .saturating_add((vis_idx as i32).saturating_mul(row_h as i32));
-            if y.saturating_add(row_h as i32)
-                > bounds.y.saturating_add(clamp_u32_to_i32(bounds.height))
-            {
+                .saturating_add(clamp_u32_to_i32(bar_h.saturating_add(4)))
+                .saturating_add(vis_off);
+            if y.saturating_add(clamp_u32_to_i32(row_h)) > bounds_bottom {
                 break;
             }
             let row_rect = Rect::new(
@@ -480,5 +478,30 @@ mod tests {
                 category: "OpsSafe".to_owned(),
             })
         );
+    }
+
+    #[test]
+    fn palette_clamps_large_bounds_without_negative_wrap() -> Result<(), DisplayListError> {
+        let palette = CommandPaletteWidget::new(
+            4,
+            "Palette",
+            vec![PaletteItem {
+                id: 1,
+                label: "Action".to_owned(),
+                shortcut: String::new(),
+                category: "General".to_owned(),
+            }],
+            4,
+        );
+        let bounds = Rect::new(10, 20, u32::MAX, u32::MAX);
+        let mut list = SrxDisplayList::new();
+        let painted = palette.paint(bounds, SbcThemeId::SharbhDark, &mut list)?;
+        assert_eq!(painted, 1);
+        for tagged in list.ops() {
+            if let DisplayOp::HairlineRule { x0, x1, .. } = tagged.op {
+                assert!(x1 >= x0, "hairline x1={x1} wrapped below x0={x0}");
+            }
+        }
+        Ok(())
     }
 }
