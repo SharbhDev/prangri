@@ -37,8 +37,8 @@ pub use morph::{
     theme_scrim_min_bps, uncapped_interval_us,
 };
 pub use overlay::{
-    MAX_OVERLAYS, OverlayDispatcher, OverlayEntry, OverlayError, OverlayLayer, OverlayState,
-    SafetyDecision, SafetyModalMeta,
+    MAX_OVERLAYS, OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayError,
+    OverlayHitTarget, OverlayLayer, OverlayState, SafetyDecision, SafetyModalMeta,
 };
 pub use telemetry::{
     DEFAULT_RING_MAX_BYTES, DEVICE_LOST_BURST_LIMIT, DEVICE_LOST_RATE_LIMIT_MS, GpuBackend,

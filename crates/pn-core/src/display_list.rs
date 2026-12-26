@@ -28,6 +28,18 @@ impl Rect {
             height,
         }
     }
+
+    /// Reports whether logical point `(px, py)` lies within `[x, x + width) x [y, y + height)`.
+    #[must_use]
+    pub const fn contains(&self, px: i32, py: i32) -> bool {
+        let x0 = self.x as i64;
+        let y0 = self.y as i64;
+        let x1 = x0 + self.width as i64;
+        let y1 = y0 + self.height as i64;
+        let px = px as i64;
+        let py = py as i64;
+        px >= x0 && px < x1 && py >= y0 && py < y1
+    }
 }
 
 /// Three compositor render bands from `design/renderer.md`.

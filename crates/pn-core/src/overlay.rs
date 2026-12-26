@@ -28,6 +28,30 @@ pub enum OverlayState {
     Minimized,
 }
 
+/// Band 2 pointer hit-test target resolved in descending `(layer, order)` priority order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OverlayHitTarget {
+    /// Pointer landed inside an active overlay card; stop propagation before scrim dismissal.
+    Card { id: u64, layer: OverlayLayer },
+    /// Pointer landed outside a focus-trapping overlay; scrim absorbs the event.
+    Scrim { owner_id: u64, layer: OverlayLayer },
+    /// No active overlay intercepted the pointer coordinate.
+    PassThrough,
+}
+
+/// Outcome of dispatching a pointer click against [`OverlayDispatcher`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OverlayClickOutcome {
+    /// Click landed inside an active overlay card and did not dismiss it.
+    CardClicked { id: u64, layer: OverlayLayer },
+    /// Click landed on the scrim of a dismissible focus-trapping overlay and dismissed it.
+    ScrimDismissed { id: u64, layer: OverlayLayer },
+    /// Click landed on the scrim of a sealed `SafetyModal`; modal remains active.
+    ScrimBlockedSafetyModal { id: u64 },
+    /// No active overlay intercepted the click.
+    PassThrough,
+}
+
 /// Explicit operator decision required to resolve a [`OverlayLayer::SafetyModal`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SafetyDecision {
@@ -360,6 +384,60 @@ impl OverlayDispatcher {
         refs.sort_by_key(|s| (s.entry.layer, s.order));
         refs.into_iter().map(|s| &s.entry).collect()
     }
+
+    /// Resolves Band 2 pointer hit-testing in descending `(layer, insertion_order)` priority.
+    ///
+    /// Occluded `EmbeddedWebView` entries are skipped (`INV-GUI-08`), including while a
+    /// `SafetyModal` is minimized. Focus-trapping active overlays absorb outside clicks as
+    /// [`OverlayHitTarget::Scrim`].
+    #[must_use]
+    pub fn hit_test(&self, x: i32, y: i32) -> OverlayHitTarget {
+        let webview_occluded = self.is_webview_occluded();
+        let mut refs: Vec<&StoredOverlay> = self
+            .entries
+            .iter()
+            .filter(|s| {
+                s.state == OverlayState::Active
+                    && !(s.entry.layer == OverlayLayer::EmbeddedWebView && webview_occluded)
+            })
+            .collect();
+        refs.sort_by_key(|s| core::cmp::Reverse((s.entry.layer, s.order)));
+
+        for stored in refs {
+            if stored.entry.bounds.contains(x, y) {
+                return OverlayHitTarget::Card {
+                    id: stored.entry.id,
+                    layer: stored.entry.layer,
+                };
+            }
+            if stored.entry.traps_focus {
+                return OverlayHitTarget::Scrim {
+                    owner_id: stored.entry.id,
+                    layer: stored.entry.layer,
+                };
+            }
+        }
+        OverlayHitTarget::PassThrough
+    }
+
+    /// Dispatches a pointer click against Band 2 overlays with fail-closed `SafetyModal` scrims.
+    pub fn dispatch_pointer_click(&mut self, x: i32, y: i32) -> OverlayClickOutcome {
+        match self.hit_test(x, y) {
+            OverlayHitTarget::Card { id, layer } => OverlayClickOutcome::CardClicked { id, layer },
+            OverlayHitTarget::Scrim { owner_id, layer } => {
+                if layer == OverlayLayer::SafetyModal {
+                    OverlayClickOutcome::ScrimBlockedSafetyModal { id: owner_id }
+                } else {
+                    let _ = self.dismiss(owner_id);
+                    OverlayClickOutcome::ScrimDismissed {
+                        id: owner_id,
+                        layer,
+                    }
+                }
+            }
+            OverlayHitTarget::PassThrough => OverlayClickOutcome::PassThrough,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -454,5 +532,125 @@ mod tests {
         zero_h.bounds = Rect::new(0, 0, 120, 0);
         assert_eq!(stack.push(zero_h), Err(OverlayError::InvalidBounds));
         assert!(stack.is_empty());
+    }
+
+    #[test]
+    fn rect_contains_handles_edges_negatives_max_bounds_and_zero_area() {
+        let r = Rect::new(-10, 5, 20, 10);
+        assert!(r.contains(-10, 5));
+        assert!(r.contains(9, 14));
+        assert!(!r.contains(-11, 5));
+        assert!(!r.contains(10, 5));
+        assert!(!r.contains(0, 4));
+        assert!(!r.contains(0, 15));
+
+        let edge_max = Rect::new(i32::MAX - 2, i32::MAX - 2, 10, 10);
+        assert!(edge_max.contains(i32::MAX - 2, i32::MAX - 2));
+        assert!(edge_max.contains(i32::MAX, i32::MAX));
+        assert!(!edge_max.contains(i32::MAX - 3, i32::MAX));
+
+        assert!(!Rect::new(0, 0, 0, 10).contains(0, 0));
+        assert!(!Rect::new(0, 0, 10, 0).contains(0, 0));
+    }
+
+    #[test]
+    fn hit_test_and_click_absorb_scrim_and_block_priority_inversion() {
+        let mut stack = OverlayDispatcher::new();
+        assert!(
+            stack
+                .push(OverlayEntry {
+                    id: 1,
+                    layer: OverlayLayer::CommandPalette,
+                    title: "Palette".to_owned(),
+                    bounds: Rect::new(100, 50, 200, 100),
+                    traps_focus: true,
+                })
+                .is_ok()
+        );
+        // Click inside card does not dismiss.
+        assert_eq!(
+            stack.dispatch_pointer_click(150, 80),
+            OverlayClickOutcome::CardClicked {
+                id: 1,
+                layer: OverlayLayer::CommandPalette,
+            }
+        );
+        assert_eq!(stack.len(), 1);
+        // Click outside card dismisses CommandPalette via scrim.
+        assert_eq!(
+            stack.dispatch_pointer_click(10, 10),
+            OverlayClickOutcome::ScrimDismissed {
+                id: 1,
+                layer: OverlayLayer::CommandPalette,
+            }
+        );
+        assert!(stack.is_empty());
+
+        assert!(
+            stack
+                .push(OverlayEntry {
+                    id: 10,
+                    layer: OverlayLayer::EmbeddedWebView,
+                    title: "WebView".to_owned(),
+                    bounds: Rect::new(20, 20, 180, 120),
+                    traps_focus: false,
+                })
+                .is_ok()
+        );
+        assert!(
+            stack
+                .push(OverlayEntry {
+                    id: 20,
+                    layer: OverlayLayer::SafetyModal,
+                    title: "Safety".to_owned(),
+                    bounds: Rect::new(200, 80, 160, 100),
+                    traps_focus: true,
+                })
+                .is_ok()
+        );
+        // Lower-layer overlay pushed after SafetyModal must not steal hit-testing.
+        assert!(
+            stack
+                .push(OverlayEntry {
+                    id: 30,
+                    layer: OverlayLayer::Tooltip,
+                    title: "Tip".to_owned(),
+                    bounds: Rect::new(400, 40, 100, 50),
+                    traps_focus: false,
+                })
+                .is_ok()
+        );
+
+        assert_eq!(
+            stack.dispatch_pointer_click(250, 100),
+            OverlayClickOutcome::CardClicked {
+                id: 20,
+                layer: OverlayLayer::SafetyModal,
+            }
+        );
+        assert_eq!(
+            stack.dispatch_pointer_click(420, 60),
+            OverlayClickOutcome::ScrimBlockedSafetyModal { id: 20 }
+        );
+        assert_eq!(
+            stack.dispatch_pointer_click(50, 50),
+            OverlayClickOutcome::ScrimBlockedSafetyModal { id: 20 }
+        );
+        assert!(stack.contains_layer(OverlayLayer::SafetyModal));
+
+        // Minimize lets Tooltip receive clicks while keeping EmbeddedWebView occluded.
+        assert_eq!(
+            stack.toggle_minimize_top_safety_modal(),
+            Some((20, OverlayState::Minimized))
+        );
+        assert!(stack.is_webview_occluded());
+        assert_eq!(stack.hit_test(50, 50), OverlayHitTarget::PassThrough);
+        assert_eq!(
+            stack.hit_test(420, 60),
+            OverlayHitTarget::Card {
+                id: 30,
+                layer: OverlayLayer::Tooltip,
+            }
+        );
     }
 }
