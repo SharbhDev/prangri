@@ -24,5 +24,6 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [agentic-ui-hardening.md](./agentic-ui-hardening.md) | Implemented | Phase 0 remediation, Dossier Batch 1, Wave 3 retirement gate, and ADR-0008 design. |
 | [wave3-oracle-retirement.md](./wave3-oracle-retirement.md) | Proposed | Gated post-soak Wave 3 Rust oracle submodule retirement plan, `SBC_SLAB` vs. `DESKTOP_ARENA` matrix, and rollback protocol. |
 | [component-architecture.md](./component-architecture.md) | Proposed | Three-layer zero-dependency `pn-widgets` component architecture, single visual authority, 6-surface degradation, and Milestones M0–M4 plan. |
+| [rust-host-shulni-exit.md](./rust-host-shulni-exit.md) | Proposed | `pn-ffi` `desktop-host` modular leaf strategy, `pn_host_spi`, `TextMetricsOracle`, 9-framework pattern matrix, Track A Sharbh seam, and Stage 2 RFC gates. |
 | [morph.md](./morph.md) | Accepted | Allocation-free `pn-core::morph` adaptive fidelity engine, `SealedSafety`, APCA scrim LUT, `G17`/`G18`, Wave 3 `.sn` parity, and `pn-site` proofs. |
 | [gui.md](./gui.md) | Superseded by [renderer.md](./renderer.md) | Legacy audit of 29 Rust GUI libraries and benchmark criteria. |
