@@ -452,8 +452,91 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           command: check
-          arguments: --config deny.toml
+          arguments: --config crates/pn-ffi/deny.default.toml
           manifest-path: crates/pn-ffi/Cargo.toml
+
+  pn-ffi-desktop-host:
+    name: pn-ffi-desktop-host-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: crates/pn-ffi
+
+      - name: Install Linux desktop development libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev xvfb
+
+      - name: Run scoped cargo-deny on pn-ffi desktop-host
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config crates/pn-ffi/deny.desktop-host.toml
+          manifest-path: crates/pn-ffi/Cargo.toml
+
+      - name: Check pn-ffi formatting
+        run: cargo fmt --manifest-path crates/pn-ffi/Cargo.toml -- --check
+
+      - name: Run pn-ffi desktop-host Clippy
+        run: cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host --all-targets -- -D warnings
+
+      - name: Run pn-ffi desktop-host tests and headless smoke (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo test --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo run --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host --example srx-gui-desktop -- --headless-smoke
+
+      - name: Run pn-ffi desktop-host tests and headless smoke (macOS and Windows)
+        if: runner.os != 'Linux'
+        run: |
+          cargo test --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host
+          cargo run --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host --example srx-gui-desktop -- --headless-smoke
+
+      - name: Verify Linux zbus wrapper boundary and ldd allowlist
+        if: runner.os == 'Linux'
+        run: |
+          cargo tree --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host -e normal -i zbus | tee /tmp/zbus_tree.txt
+          grep -q "accesskit_unix" /tmp/zbus_tree.txt
+          if ldd crates/pn-ffi/target/debug/examples/srx-gui-desktop | grep -iE "libgtk|libwebkit|libssl|libdbus-1\.so\.3|libbluetooth"; then
+            echo "ERROR: forbidden dynamic library linked into srx-gui-desktop"
+            exit 1
+          fi
+
+      - name: Verify macOS otool allowlist
+        if: runner.os == 'macOS'
+        run: |
+          if otool -L crates/pn-ffi/target/debug/examples/srx-gui-desktop | grep -iE "CoreBluetooth|libgtk|libwebkit|libssl"; then
+            echo "ERROR: forbidden framework or library linked into srx-gui-desktop"
+            exit 1
+          fi
+
+      - name: Verify Windows dumpbin allowlist
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$installPath\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Select-Object -First 1 -ExpandProperty FullName
+          $deps = & $dumpbin /dependents crates/pn-ffi/target/debug/examples/srx-gui-desktop.exe
+          $deps | Out-Host
+          if ($deps -match "(?i)(gtk|webkit|libssl)") {
+            throw "ERROR: forbidden DLL linked into srx-gui-desktop.exe"
+          }
 
   site-check:
     name: pn-site

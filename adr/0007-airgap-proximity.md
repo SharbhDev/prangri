@@ -19,7 +19,7 @@ Linking Bluetooth stacks, `depot` transfer IO, or `srx-pqc-sys` inside the GUI t
 
 1. **Zero-BLE and zero-`depot` toolkit wall:**
    * `pn-*` portable crates, default `pn-ffi`, `srx-sbc`, and `srx-gui` never link `CoreBluetooth`, `WinRT` BLE, `zbus`, `BlueZ`, `libdbus-sys`, `btleplug`, `bluer`, `srx-sys/depot`, or `srx-pqc-sys`.
-   * Amendment ([ADR-0013](./0013-desktop-host-and-staged-shulni.md)): opt-in `crates/pn-ffi --features desktop-host` permits pure-safe non-BLE `zbus` strictly behind `wrappers = ["accesskit_unix"]` for Linux AT-SPI2 (`VER-SURF-06`, with `DBUS_SYSTEM_BUS_ADDRESS` unset in tests). `btleplug`, `bluer`, `libdbus-sys`, `objc2-core-bluetooth`, `srx-pqc-sys`, and system-bus BLE access remain forbidden everywhere.
+   * Amendment ([ADR-0013](./0013-desktop-host-and-staged-shulni.md)): opt-in `crates/pn-ffi --features desktop-host` permits pure-safe non-BLE `zbus` strictly behind `wrappers = ["accesskit_unix", "atspi-common", "atspi-proxies"]` for Linux AT-SPI2 (`VER-SURF-06`, with `DBUS_SYSTEM_BUS_ADDRESS` unset in tests). `btleplug`, `bluer`, `libdbus-sys`, `objc2-core-bluetooth`, `srx-pqc-sys`, and system-bus BLE access remain forbidden everywhere.
    * Radio and offline transfer overhead inside the GUI toolkit stays at **`Target: 0 MiB` idle RSS** with zero macOS TCC Bluetooth prompts.
 2. **Offline `StranglerSeam` air-gap views (`Sharbh ADR-0017`):**
    * Sharbh hosts emit `AirgapLocal` badge state, `HostRadioAdvisory` (`Clear`, `Active`, `Partial`), Lane B ANSI/BiDi-stripped diff views, and `AirgapExportReceipt` confirmation prompts as semantic `ViewModel` payloads.

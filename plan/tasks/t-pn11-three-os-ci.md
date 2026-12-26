@@ -5,7 +5,7 @@ id = "pn-t-11c"
 key = "t-pn11-three-os-ci"
 kind = "task"
 title = "Isolate default pn-ffi deny check and add three-OS desktop-host CI"
-status = "todo"
+status = "done"
 priority = "p1"
 epic = "e-pn11-desktop-host"
 depends_on = ["t-pn11-desktop-host-spike"]
@@ -18,7 +18,7 @@ milestone = "v0.2.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Todo
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

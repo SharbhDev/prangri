@@ -5,7 +5,7 @@ id = "pn-e-11"
 key = "e-pn11-desktop-host"
 kind = "epic"
 title = "Opt-In pn-ffi desktop-host Spike and Three-OS CI"
-status = "in_progress"
+status = "done"
 priority = "p1"
 
 [ext]
@@ -17,7 +17,7 @@ wave = "Wave 4"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Scope

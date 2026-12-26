@@ -12,7 +12,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 12 | **Tasks:** 31 (`17` done, `9` in progress, `0` in review, `0` blocked, `5` todo, `0` backlog, `0` cancelled)
+* **Epics:** 12 | **Tasks:** 31 (`18` done, `9` in progress, `0` in review, `0` blocked, `4` todo, `0` backlog, `0` cancelled)
 * **Next Ready Task:** `t-pn09-m1-primitives` (Implement M1 widget primitives, sanitizer, tokens, and cell backend)
 <!-- srx:plan:end:summary -->
 
@@ -32,7 +32,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | [`e-pn08-hardening`](./epics/e-pn08-hardening.md) | `done` | `p1` | `v0.1.0` | `3/3` | Agentic UI Hardening, Dossier Batch 1, and ADR-0008 |
 | [`e-pn09-component-architecture`](./epics/e-pn09-component-architecture.md) | `todo` | `p1` | `v0.2.0` | `0/4` | Three-Layer Component Architecture and Single Visual Authority |
 | [`e-pn10-adaptive-fidelity`](./epics/e-pn10-adaptive-fidelity.md) | `done` | `p1` | `v0.0.1` | `3/3` | Adaptive Fidelity Unification, SealedSafety, and Wave 3 Parity |
-| [`e-pn11-desktop-host`](./epics/e-pn11-desktop-host.md) | `in_progress` | `p1` | `v0.2.0` | `2/3` | Opt-In pn-ffi desktop-host Spike and Three-OS CI |
+| [`e-pn11-desktop-host`](./epics/e-pn11-desktop-host.md) | `done` | `p1` | `v0.2.0` | `3/3` | Opt-In pn-ffi desktop-host Spike and Three-OS CI |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
@@ -66,7 +66,7 @@ flowchart TD
     n_t_pn10_fidelity_wave3["[DONE] t-pn10-fidelity-wave3"]
     n_t_pn11_deny_and_manifest["[DONE] t-pn11-deny-and-manifest"]
     n_t_pn11_desktop_host_spike["[DONE] t-pn11-desktop-host-spike"]
-    n_t_pn11_three_os_ci["[TODO] t-pn11-three-os-ci"]
+    n_t_pn11_three_os_ci["[DONE] t-pn11-three-os-ci"]
     n_t_pn06_tv_soak_and_gpui_beat["[WIP] t-pn06-tv-soak-and-gpui-beat"]
     n_t_pn06_web_bundle_failover["[WIP] t-pn06-web-bundle-failover"]
     n_t_pn07_standalone_docs_gtm["[WIP] t-pn07-standalone-docs-gtm"]
@@ -137,7 +137,7 @@ flowchart TD
 | [`t-pn10-fidelity-wave3`](./tasks/t-pn10-fidelity-wave3.md) | `done` | `p1` | `e-pn10-adaptive-fidelity` | `v0.0.1` | - | t-pn10-fidelity-gates | Ship Wave 3 fidelity.sn, native VRR pacer, DualVerify, and pn-site proofs |
 | [`t-pn11-deny-and-manifest`](./tasks/t-pn11-deny-and-manifest.md) | `done` | `p1` | `e-pn11-desktop-host` | `v0.2.0` | - | t-pn04-pn-ffi-leaf | Add scoped deny policies, NOTICE attributions, and desktop-host feature |
 | [`t-pn11-desktop-host-spike`](./tasks/t-pn11-desktop-host-spike.md) | `done` | `p1` | `e-pn11-desktop-host` | `v0.2.0` | - | t-pn11-deny-and-manifest | Implement concrete DesktopHost spike, SRX_GUI_BACKEND, and contract tests |
-| [`t-pn11-three-os-ci`](./tasks/t-pn11-three-os-ci.md) | `todo` | `p1` | `e-pn11-desktop-host` | `v0.2.0` | - | t-pn11-desktop-host-spike | Isolate default pn-ffi deny check and add three-OS desktop-host CI |
+| [`t-pn11-three-os-ci`](./tasks/t-pn11-three-os-ci.md) | `done` | `p1` | `e-pn11-desktop-host` | `v0.2.0` | - | t-pn11-desktop-host-spike | Isolate default pn-ffi deny check and add three-OS desktop-host CI |
 | [`t-pn06-tv-soak-and-gpui-beat`](./tasks/t-pn06-tv-soak-and-gpui-beat.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn05-migrate-widgets, t-pn06-web-bundle-failover | Complete 72 h TV soak and W1-W5 gpui graduation benchmarks |
 | [`t-pn06-web-bundle-failover`](./tasks/t-pn06-web-bundle-failover.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn03-sn-prereq-3 | Measure browser <= 2.0 MiB Web bundle and GPUDevice.lost failover |
 | [`t-pn07-standalone-docs-gtm`](./tasks/t-pn07-standalone-docs-gtm.md) | `in_progress` | `p2` | `e-pn07-standalone-ga` | `v0.4.0` | - | t-pn02-kms-g13-soak, t-pn06-tv-soak-and-gpui-beat | Publish standalone Rust/Shulni quickstart and Phase 3 GTM kit |

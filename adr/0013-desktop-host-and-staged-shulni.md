@@ -19,7 +19,7 @@ To verify native desktop windows, CJK IME, `1x`-DPI legibility, and `AccessKit` 
    * House one concrete `DesktopHost` struct inside existing `crates/pn-ffi` behind `--features desktop-host` and `#[cfg(feature = "desktop-host")]`.
    * Reuse `os_leaf.rs`, `pn-render::SoftwareCompositor`, `FramePacer::next_deadline_us`, `GpuRecoveryController`, `UiTelemetryEvent`, `SecurityCounters`, and `SRX_GUI_BACKEND=gpui|srx-sbc|prangri`.
    * Keep default `crates/pn-ffi` and all ten core crates zero-dependency.
-   * Isolate `desktop-host` supply-chain checks in `crates/pn-ffi/deny.desktop-host.toml` (`[graph] all-features = false`, `features = ["desktop-host"]`, `Unicode-3.0`, `Zlib`, and `zbus` strictly behind `wrappers = ["accesskit_unix"]`).
+   * Isolate `desktop-host` supply-chain checks in `crates/pn-ffi/deny.desktop-host.toml` (`[graph] all-features = false`, `features = ["desktop-host"]`, `Unicode-3.0`, `Zlib`, and `zbus` strictly behind `wrappers = ["accesskit_unix", "atspi-common", "atspi-proxies"]`).
 2. **Track A Sharbh stays native on `gpui 0.3.x`:**
    * Do not place `SrxDisplayList` above GPUI or copy multi-file `pn-widgets` `.rs` trees into Sharbh.
    * Defer the `export-sharbh` token and invariant micro-kernel generator until `e-pn09` (`t-pn09-m1-primitives`) lands canonical primitives.
