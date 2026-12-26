@@ -106,14 +106,29 @@ pub fn quarantine_clipboard(
     }
 }
 
-const fn is_bidi_override(c: char) -> bool {
+const fn is_disallowed_format_or_bidi(c: char) -> bool {
     matches!(
         c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
-const ACTIVE_HTML_BLOCK_TAGS: &[&str] = &["script", "style", "iframe", "object", "svg", "math"];
+const ACTIVE_HTML_BLOCK_TAGS: &[&str] = &[
+    "script", "style", "iframe", "object", "svg", "math", "noscript", "template", "textarea",
+    "title",
+];
 
 fn sanitize_text_bytes(raw: &[u8]) -> Result<String, QuarantineError> {
     if raw.len() > MAX_CLIPBOARD_TEXT_BYTES {
@@ -142,7 +157,7 @@ fn sanitize_text_bytes(raw: &[u8]) -> Result<String, QuarantineError> {
                 out.push('\n');
             }
             '\n' | '\t' => out.push(ch),
-            c if c.is_control() || is_bidi_override(c) => {
+            c if c.is_control() || is_disallowed_format_or_bidi(c) => {
                 return Err(QuarantineError::ControlInjection);
             }
             c => out.push(c),
@@ -157,14 +172,15 @@ fn match_active_open_tag(lower_bytes: &[u8]) -> Option<&'static str> {
     }
     for &tag in ACTIVE_HTML_BLOCK_TAGS {
         let tb = tag.as_bytes();
-        if lower_bytes.len() > 1 + tb.len()
-            && &lower_bytes[1..1 + tb.len()] == tb
-            && matches!(
-                lower_bytes[1 + tb.len()],
-                b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r'
-            )
-        {
-            return Some(tag);
+        let end = 1 + tb.len();
+        if lower_bytes.len() >= end && &lower_bytes[1..end] == tb {
+            let is_delim = matches!(
+                lower_bytes.get(end).copied(),
+                None | Some(b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')
+            );
+            if is_delim {
+                return Some(tag);
+            }
         }
     }
     None
@@ -280,11 +296,32 @@ mod tests {
             "<iframe>hidden-frame</iframe>",
             "<svg><text>hidden-svg</text></svg>",
             "<math><mi>hidden-math</mi></math>",
+            "<noscript>hidden-noscript</noscript>",
+            "<template>hidden-template</template>",
+            "<textarea>hidden-textarea</textarea>",
+            "<title>hidden-title</title>",
             "<p>end</p>"
         );
         assert_eq!(
             quarantine_clipboard(ClipboardPayload::Html(html.as_bytes().to_vec())),
             Ok(SanitizedClipboard::Text("okend".to_owned()))
         );
+    }
+
+    #[test]
+    fn quarantine_blocks_unicode_tags_invisible_format_and_line_separators() {
+        for hostile in [
+            "ok\u{E0001}hidden",
+            "ok\u{200B}zwsp",
+            "ok\u{FEFF}bom",
+            "ok\u{2028}line",
+            "ok\u{2029}para",
+            "ok\u{3164}filler",
+        ] {
+            assert_eq!(
+                quarantine_clipboard(ClipboardPayload::PlainText(hostile.as_bytes().to_vec())),
+                Err(QuarantineError::ControlInjection)
+            );
+        }
     }
 }
