@@ -93,6 +93,16 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     if !fmeta.file_type().is_file() {
         return Err(format!("path '{}' is not a regular file", path.display()));
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if fmeta.dev() != meta.dev() || fmeta.ino() != meta.ino() {
+            return Err(format!(
+                "path '{}' changed identity between stat and open",
+                path.display()
+            ));
+        }
+    }
     if fmeta.len() > max_bytes {
         return Err(format!(
             "file '{}' exceeds {max_bytes} byte limit",
@@ -143,8 +153,17 @@ pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        let hooks_dir = repo_root.join(".githooks");
+        let dir_meta = fs::symlink_metadata(&hooks_dir)
+            .map_err(|e| format!("Failed inspecting {}: {e}", hooks_dir.display()))?;
+        if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+            return Err(format!(
+                "{} must be a regular non-symlink directory.",
+                hooks_dir.display()
+            ));
+        }
         for name in HOOK_NAMES {
-            let path = repo_root.join(".githooks").join(name);
+            let path = hooks_dir.join(name);
             if fs::symlink_metadata(&path)
                 .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
             {
@@ -161,8 +180,41 @@ fn is_bidi_or_control(c: char) -> bool {
     c.is_control()
         || matches!(
             c,
-            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{E0000}'..='\u{E007F}'
         )
+}
+
+fn is_valid_dco_email(email: &str) -> bool {
+    if email.is_empty()
+        || email
+            .chars()
+            .any(|c| c.is_whitespace() || is_bidi_or_control(c) || matches!(c, '<' | '>'))
+    {
+        return false;
+    }
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && !domain.is_empty()
+        && !domain.contains('@')
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !domain.contains("..")
 }
 
 pub fn validate_dco_message(text: &str) -> Result<(), String> {
@@ -177,14 +229,17 @@ pub fn validate_dco_message(text: &str) -> Result<(), String> {
         if let Some(rest) = line.strip_prefix("Signed-off-by:") {
             let value = rest.trim();
             if value.chars().any(is_bidi_or_control) {
-                return Err("Signed-off-by trailer contains control or BiDi characters.".to_owned());
+                return Err(
+                    "Signed-off-by trailer contains control, invisible, or BiDi characters."
+                        .to_owned(),
+                );
             }
             if let Some((name, email_part)) = value.rsplit_once('<')
                 && let Some(email) = email_part.strip_suffix('>')
             {
                 let name = name.trim();
                 let email = email.trim();
-                if !name.is_empty() && email.contains('@') && !email.contains(' ') {
+                if !name.is_empty() && is_valid_dco_email(email) {
                     has_valid_sob = true;
                 }
             }
@@ -200,9 +255,17 @@ pub fn validate_dco_message(text: &str) -> Result<(), String> {
 }
 
 pub fn commit_msg(repo_root: &Path, args: &[String]) -> Result<(), String> {
-    let Some(msg_path) = args.first() else {
-        return Err("Missing commit message file path for commit-msg hook.".to_owned());
-    };
+    if args.len() != 1 {
+        return Err(
+            "commit-msg hook requires exactly one commit message file path argument.".to_owned(),
+        );
+    }
+    let msg_path = &args[0];
+    if msg_path.is_empty() || msg_path.chars().any(is_bidi_or_control) {
+        return Err(
+            "commit-msg path must be non-empty without control/invisible chars.".to_owned(),
+        );
+    }
     let path = if Path::new(msg_path).is_absolute() {
         Path::new(msg_path).to_path_buf()
     } else {
@@ -323,7 +386,7 @@ fn git_file_list(repo_root: &Path, args: &[&str]) -> Result<Vec<String>, String>
 
 pub fn check_reuse_coverage(repo_root: &Path) -> Result<(), String> {
     let reuse_path = repo_root.join("REUSE.toml");
-    let content = fs::read_to_string(&reuse_path)
+    let content = read_regular_utf8_capped(&reuse_path, MAX_COMMIT_MSG_BYTES)
         .map_err(|e| format!("Failed reading {}: {e}", reuse_path.display()))?;
     let patterns = parse_reuse_patterns(&content)?;
 
@@ -477,6 +540,21 @@ mod tests {
         assert!(validate_dco_message("feat: x\n# Signed-off-by: Dev <dev@example.com>\n").is_err());
         assert!(validate_dco_message("feat: x\n\nSigned-off-by: <dev@example.com>\n").is_err());
         assert!(validate_dco_message("feat: x\n\nSigned-off-by: Dev <invalid>\n").is_err());
+        for bad in [
+            "feat: x\n\nSigned-off-by: Dev <@>\n",
+            "feat: x\n\nSigned-off-by: Dev <a@>\n",
+            "feat: x\n\nSigned-off-by: Dev <@example.com>\n",
+            "feat: x\n\nSigned-off-by: Dev <a@b@example.com>\n",
+            "feat: x\n\nSigned-off-by: Dev <a@example..com>\n",
+            "feat: x\n\nSigned-off-by: Dev <a@localhost>\n",
+            "feat: x\n\nSigned-off-by: Dev\u{200B} <dev@example.com>\n",
+            "feat: x\n\nSigned-off-by: Dev\u{E0001} <dev@example.com>\n",
+        ] {
+            assert!(
+                validate_dco_message(bad).is_err(),
+                "expected DCO rejection for {bad:?}"
+            );
+        }
     }
 
     #[test]
@@ -494,6 +572,11 @@ mod tests {
         let msg = dir.join("COMMIT_EDITMSG");
         let _ = fs::write(&msg, "feat: ok\n\nSigned-off-by: Dev <dev@example.com>\n");
         assert!(super::commit_msg(&dir, &["COMMIT_EDITMSG".to_owned()]).is_ok());
+        assert!(
+            super::commit_msg(&dir, &["COMMIT_EDITMSG".to_owned(), "EXTRA_ARG".to_owned()])
+                .is_err()
+        );
+        assert!(super::commit_msg(&dir, &["bad\0msg".to_owned()]).is_err());
 
         let big = dir.join("BIG_MSG");
         let _ = fs::write(&big, vec![b'a'; (super::MAX_COMMIT_MSG_BYTES as usize) + 1]);
