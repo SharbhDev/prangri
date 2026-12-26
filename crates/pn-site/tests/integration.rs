@@ -63,6 +63,15 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert_eq!(manifest.wasm_file_count, 0);
     assert_eq!(manifest.broken_link_count, 0);
     assert!(manifest.route_count >= 16);
+    let site_css = fs::read_to_string(out.join("assets/site.css"))?;
+    assert!(
+        site_css.contains(".brand-link .nav-pill-hide"),
+        "assets/site.css missing high-specificity .brand-link .nav-pill-hide rule"
+    );
+    assert!(
+        site_css.contains("grid-template-columns: auto minmax(0, 1fr) auto"),
+        "assets/site.css missing non-overlapping desktop header grid tracks"
+    );
 
     for rel in [
         "index.html",

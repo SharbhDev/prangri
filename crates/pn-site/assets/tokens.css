@@ -411,9 +411,9 @@ a:hover { color: var(--pn-link-hover); }
 }
 
 @media (max-width: 520px) { .nav-actions .mode-switch, .cvd-lbl { display: none; } }
-@media (max-width: 1019px) { .status-pill.nav-pill-hide, .nav-pill-hide { display: none; } }
-@media (min-width: 1020px) {
-  .header-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 1rem; }
+@media (max-width: 1220px) { .brand-link .nav-pill-hide, .status-pill.nav-pill-hide { display: none; } }
+@media (min-width: 1080px) {
+  .header-inner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1rem; }
   .brand-link { justify-self: start; }
   .nav-primary { display: flex; justify-self: center; }
   .nav-actions { justify-self: end; }
