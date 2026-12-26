@@ -152,6 +152,12 @@ pub struct SbcHost {
 }
 
 impl SbcHost {
+    /// Maximum editor lines retained by [`SbcHost`] to bound `512 MiB` SBC heap growth.
+    pub const MAX_EDITOR_LINES: usize = 256;
+
+    /// Maximum Unicode scalar characters retained per editor line.
+    pub const MAX_LINE_CHARS: usize = 512;
+
     /// Creates a new double-buffered `StranglerSeam` host primed for two initial sync frames.
     pub fn new(
         width: u32,
@@ -245,9 +251,32 @@ impl SbcHost {
         let risk_changed = vm.risk_tier != self.risk_tier;
         let cvd_changed = vm.cvd_safe != self.cvd_safe;
 
+        let next_palette = if theme_changed {
+            build_theme_palette(vm.theme)
+        } else {
+            self.palette.clone()
+        };
+        let (fg, bg) = format_fg_bg(self.display.format(), &next_palette);
+        let needs_rebuild =
+            workspace_changed || (theme_changed && self.display.format() != SbcFormat::C8);
+        let rebuilt_scene = if needs_rebuild {
+            let spec = self.display.spec();
+            Some(SbcScene::new(
+                spec.width,
+                spec.height,
+                vm.workspace,
+                vm.risk_tier,
+                vm.cvd_safe,
+                fg,
+                bg,
+            )?)
+        } else {
+            None
+        };
+
         if theme_changed {
             self.theme = vm.theme;
-            self.palette = build_theme_palette(vm.theme);
+            self.palette = next_palette;
             changed = true;
         }
         if workspace_changed {
@@ -263,26 +292,13 @@ impl SbcHost {
             changed = true;
         }
 
-        let needs_rebuild =
-            workspace_changed || (theme_changed && self.display.format() != SbcFormat::C8);
-        if needs_rebuild {
-            let spec = self.display.spec();
-            let (fg, bg) = format_fg_bg(self.display.format(), &self.palette);
-            self.scene = SbcScene::new(
-                spec.width,
-                spec.height,
-                self.workspace,
-                self.risk_tier,
-                self.cvd_safe,
-                fg,
-                bg,
-            )?;
+        if let Some(next_scene) = rebuilt_scene {
+            self.scene = next_scene;
             self.focus = FocusRing::from_scene(&self.scene);
         } else if risk_changed || cvd_changed || theme_changed {
             self.scene.set_safety_badge(self.risk_tier, self.cvd_safe);
         }
 
-        let (fg, bg) = format_fg_bg(self.display.format(), &self.palette);
         self.pane_lines[PaneId::Rail as usize].clone_from(&vm.rail);
         self.pane_lines[PaneId::Editor as usize].clone_from(&vm.editor);
         self.pane_lines[PaneId::Diff as usize].clone_from(&vm.diff);
@@ -375,9 +391,10 @@ impl SbcHost {
                 Ok(true)
             }
             SbcIntent::Resize { width, height } => {
+                let prev_focus = self.focus.active();
                 let new_display = HeadlessDisplay::new(width, height, self.caps)?;
                 let (fg, bg) = format_fg_bg(new_display.format(), &self.palette);
-                let new_scene = SbcScene::new(
+                let mut new_scene = SbcScene::new(
                     width,
                     height,
                     self.workspace,
@@ -386,10 +403,14 @@ impl SbcHost {
                     fg,
                     bg,
                 )?;
+                paint_pane_lines_into(&mut new_scene, &self.pane_lines, fg, bg)?;
+                let mut new_focus = FocusRing::from_scene(&new_scene);
+                if let Some(id) = prev_focus {
+                    let _ = new_focus.focus(id);
+                }
                 self.display = new_display;
                 self.scene = new_scene;
-                self.focus = FocusRing::from_scene(&self.scene);
-                self.repaint_all_cached_lines()?;
+                self.focus = new_focus;
                 self.pending_sync_frames = 2;
                 Ok(true)
             }
@@ -472,6 +493,9 @@ impl SbcHost {
             KeyEvent::BackTab => Ok(self.focus.prev().is_some()),
             KeyEvent::Char(ch) if !ch.is_control() && !is_disallowed_invisible_or_bidi(ch) => {
                 if let Some(last) = self.editor_lines.last_mut() {
+                    if last.chars().count() >= Self::MAX_LINE_CHARS {
+                        return Ok(false);
+                    }
                     last.push(ch);
                 } else {
                     let mut line = String::new();
@@ -482,6 +506,9 @@ impl SbcHost {
                 Ok(true)
             }
             KeyEvent::Enter => {
+                if self.editor_lines.len() >= Self::MAX_EDITOR_LINES {
+                    return Ok(false);
+                }
                 self.editor_lines.push(String::new());
                 self.sync_editor_pane()?;
                 Ok(true)
@@ -511,12 +538,17 @@ impl SbcHost {
     fn append_editor_text(&mut self, sanitized: &str) {
         for (idx, part) in sanitized.split('\n').enumerate() {
             if idx > 0 {
+                if self.editor_lines.len() >= Self::MAX_EDITOR_LINES {
+                    break;
+                }
+                self.editor_lines.push(String::new());
+            }
+            if self.editor_lines.is_empty() {
                 self.editor_lines.push(String::new());
             }
             if let Some(last) = self.editor_lines.last_mut() {
-                last.push_str(part);
-            } else {
-                self.editor_lines.push(part.to_owned());
+                let remaining = Self::MAX_LINE_CHARS.saturating_sub(last.chars().count());
+                last.extend(part.chars().take(remaining));
             }
         }
     }
@@ -551,17 +583,20 @@ impl SbcHost {
 
     fn repaint_all_cached_lines(&mut self) -> Result<(), BlitError> {
         let (fg, bg) = format_fg_bg(self.display.format(), &self.palette);
-        for pane_id in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
-            let _ = write_pane_lines(
-                &mut self.scene,
-                pane_id,
-                &self.pane_lines[pane_id as usize],
-                fg,
-                bg,
-            )?;
-        }
-        Ok(())
+        paint_pane_lines_into(&mut self.scene, &self.pane_lines, fg, bg)
     }
+}
+
+fn paint_pane_lines_into(
+    scene: &mut SbcScene,
+    pane_lines: &[Vec<String>; 4],
+    fg: PixelColor,
+    bg: PixelColor,
+) -> Result<(), BlitError> {
+    for pane_id in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
+        let _ = write_pane_lines(scene, pane_id, &pane_lines[pane_id as usize], fg, bg)?;
+    }
+    Ok(())
 }
 
 fn format_fg_bg(format: SbcFormat, palette: &C8Palette) -> (PixelColor, PixelColor) {
@@ -636,6 +671,80 @@ mod tests {
         host.apply_view_model(&vm)?;
         let editor = host.scene().pane(PaneId::Editor);
         assert_eq!(editor.and_then(|g| g.cell(1, 0)).map(|c| c.ch), Some(' '));
+        Ok(())
+    }
+
+    #[test]
+    fn resize_preserves_focus_and_rejects_invalid_size_atomically() -> Result<(), SbcHostError> {
+        let mut host = SbcHost::new(
+            1024,
+            240,
+            PlaneCaps::new(true, true),
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )?;
+        assert!(host.dispatch(SbcIntent::FocusPane(PaneId::Terminal))?);
+        assert_eq!(host.focus().active(), Some(PaneId::Terminal));
+        assert!(host.dispatch(SbcIntent::Key(KeyEvent::Char('Z')))?);
+
+        // Oversized resize (> 1080p cap) must fail closed without mutating host state.
+        assert!(
+            host.dispatch(SbcIntent::Resize {
+                width: 4096,
+                height: 2160,
+            })
+            .is_err()
+        );
+        assert_eq!(host.display().spec().width, 1024);
+        assert_eq!(host.display().spec().height, 240);
+        assert_eq!(host.focus().active(), Some(PaneId::Terminal));
+
+        // Valid resize preserves focus and cached editor text.
+        assert!(host.dispatch(SbcIntent::Resize {
+            width: 1280,
+            height: 360,
+        })?);
+        assert_eq!(host.display().spec().width, 1280);
+        assert_eq!(host.focus().active(), Some(PaneId::Terminal));
+        assert_eq!(
+            host.scene()
+                .pane(PaneId::Editor)
+                .and_then(|g| g.cell(0, 0))
+                .map(|c| c.ch),
+            Some('Z')
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn editor_input_and_paste_enforce_line_and_char_caps() -> Result<(), SbcHostError> {
+        let mut host = SbcHost::new(
+            320,
+            160,
+            PlaneCaps::new(true, true),
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )?;
+        let long_line = vec![b'x'; SbcHost::MAX_LINE_CHARS + 64];
+        assert!(host.dispatch(SbcIntent::Paste(long_line))?);
+        assert_eq!(host.editor_lines.len(), 1);
+        assert_eq!(
+            host.editor_lines[0].chars().count(),
+            SbcHost::MAX_LINE_CHARS
+        );
+        assert!(!host.dispatch(SbcIntent::Key(KeyEvent::Char('y')))?);
+
+        let mut many_lines = Vec::new();
+        for _ in 0..(SbcHost::MAX_EDITOR_LINES + 20) {
+            many_lines.extend_from_slice(b"a\n");
+        }
+        assert!(host.dispatch(SbcIntent::Paste(many_lines))?);
+        assert_eq!(host.editor_lines.len(), SbcHost::MAX_EDITOR_LINES);
+        assert!(!host.dispatch(SbcIntent::Key(KeyEvent::Enter))?);
         Ok(())
     }
 }

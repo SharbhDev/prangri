@@ -142,6 +142,7 @@ impl SeamHost {
         atlas_capacity: usize,
     ) -> Result<Self, SeamError> {
         let scene = SbcScene::new(width, height, workspace, risk_tier, cvd_safe, fg, bg)?;
+        let frame_arena = FrameArena::try_new(frame_arena_bytes)?;
         let atlas = AtlasSlab::new(atlas_capacity)?;
         Ok(Self {
             width,
@@ -150,7 +151,7 @@ impl SeamHost {
             cvd_safe,
             scene,
             queue: IntentQueue::new(),
-            frame_arena: FrameArena::new(frame_arena_bytes),
+            frame_arena,
             epoch_arena: PaneEpochArena::new(workspace),
             atlas,
             guard: RenderGuard::new(),
@@ -429,5 +430,23 @@ mod tests {
         let rep = host.step_frame(&mut ok_fb, &palette)?;
         assert_eq!(rep.frame_arena_used_after_reset, 0);
         Ok(())
+    }
+
+    #[test]
+    fn seam_host_new_rejects_oversized_frame_arena_fail_closed() {
+        let fg = PixelColor::Indexed(15);
+        let bg = PixelColor::Indexed(0);
+        let res = SeamHost::new(
+            800,
+            240,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+            fg,
+            bg,
+            crate::MAX_FRAME_ARENA_BYTES + 1,
+            16,
+        );
+        assert!(matches!(res, Err(SeamError::OutOfMemory)));
     }
 }
