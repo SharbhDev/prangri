@@ -40,7 +40,7 @@ features:
   - { id: PN-F-035, owner: pn-widgets, wave: "0.2.0", status: planned, gate: VER-SURF-67, title: "Core controls (TextField, ActionList, SplitTabStrip) and pn-web ARIA mirror" }
   - { id: PN-F-036, owner: pn-shell, wave: "0.2.0", status: planned, gate: VER-SURF-68, title: "Factorized showcase runner and VER-SURF-68 component catalog gate" }
   - { id: PN-F-037, owner: pn-core, wave: "0.0.1", status: done, gate: G17/G18, title: "Allocation-free adaptive fidelity unification, SealedSafety, APCA scrim LUT, and Wave 3 .sn parity" }
-  - { id: PN-F-038, owner: pn-ffi, wave: "0.2.0", status: planned, gate: ADR-0013, title: "Scoped deny.desktop-host.toml, publish = false, and opt-in desktop-host manifest" }
+  - { id: PN-F-038, owner: pn-ffi, wave: "0.2.0", status: done, gate: ADR-0013, title: "Scoped deny.desktop-host.toml, publish = false, and opt-in desktop-host manifest" }
   - { id: PN-F-039, owner: pn-ffi, wave: "0.2.0", status: planned, gate: VER-SURF-36, title: "CPU-first concrete DesktopHost spike, SRX_GUI_BACKEND=prangri, and three-OS CI" }
 
 anti_features:

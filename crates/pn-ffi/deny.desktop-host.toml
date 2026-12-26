@@ -1,0 +1,48 @@
+[graph]
+all-features = false
+features = ["desktop-host"]
+
+[advisories]
+ignore = []
+
+[licenses]
+confidence-threshold = 0.8
+unused-allowed-license = "allow"
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unlicense",
+    "CC0-1.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [
+    { crate = "openssl-sys" },
+    { crate = "native-tls" },
+    { crate = "aws-lc-rs" },
+    { crate = "aws-lc-sys" },
+    { crate = "cbindgen" },
+    { crate = "uniffi" },
+    { crate = "gtk4-sys" },
+    { crate = "webkit2gtk-sys" },
+    { crate = "fltk-sys" },
+    { crate = "zlib-rs" },
+    { crate = "btleplug", reason = "Prangri ADR-0007 forbids BLE stacks in GUI toolkit crates." },
+    { crate = "bluer", reason = "Prangri ADR-0007 forbids BLE stacks in GUI toolkit crates." },
+    { crate = "libdbus-sys", reason = "GPL-2.0+ and Prangri ADR-0007 zero-BLE toolkit wall." },
+    { crate = "zbus", wrappers = ["accesskit_unix", "atspi-common", "atspi-proxies"], reason = "Prangri ADR-0007 and ADR-0013 restrict non-BLE zbus strictly to accesskit_unix AT-SPI2 crates inside desktop-host." },
+    { crate = "objc2-core-bluetooth", reason = "Prangri ADR-0007 forbids CoreBluetooth linkage in GUI toolkit crates." },
+    { crate = "srx-pqc-sys", reason = "Prangri ADR-0007 forbids PQC archive linkage in GUI toolkit crates." },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -6,3 +6,7 @@ Core source code and original documentation are licensed under the Apache Licens
 
 Mirrored first-party components:
 - Sharbh srx-icons packed vector IR (Apache-2.0): mirrored byte-for-byte in crates/pn-site/src/icons/.
+
+Optional crates/pn-ffi --features desktop-host transitive license notices (ADR-0013):
+- Unicode-3.0: Unicode data tables, ICU4X, and text-shaping utilities (copyright Unicode, Inc.).
+- Zlib: Permissive zlib-licensed transitive crates (foldhash, slotmap, and compression helpers).

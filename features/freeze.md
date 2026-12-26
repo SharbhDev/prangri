@@ -50,7 +50,7 @@ This ledger freezes the `39` committed Prangri features (`PN-F-001`–`PN-F-039`
 | `PN-F-035` | Core controls (`TextField`, `ActionList`, `SplitTabStrip`) & `pn-web` ARIA mirror | `pn-widgets` | `0.2.0` | `planned` |
 | `PN-F-036` | Factorized showcase runner & `VER-SURF-68` component catalog gate | `pn-shell` | `0.2.0` | `planned` |
 | `PN-F-037` | Allocation-free adaptive fidelity unification, `SealedSafety`, APCA scrim LUT, and Wave 3 `.sn` parity (`ADR-0011`) | `pn-core` | `0.0.1` | `done` |
-| `PN-F-038` | Scoped `deny.desktop-host.toml`, `publish = false`, and opt-in `desktop-host` manifest (`ADR-0013`) | `pn-ffi` | `0.2.0` | `planned` |
+| `PN-F-038` | Scoped `deny.desktop-host.toml`, `publish = false`, and opt-in `desktop-host` manifest (`ADR-0013`) | `pn-ffi` | `0.2.0` | `done` |
 | `PN-F-039` | CPU-first concrete `DesktopHost` spike, `SRX_GUI_BACKEND=prangri`, and three-OS CI (`ADR-0013`) | `pn-ffi` | `0.2.0` | `planned` |
 
 ## 2. Refused Anti-Features (`PN-AF-001`–`PN-AF-010`)

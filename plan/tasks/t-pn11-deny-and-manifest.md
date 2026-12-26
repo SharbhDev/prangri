@@ -5,7 +5,7 @@ id = "pn-t-11a"
 key = "t-pn11-deny-and-manifest"
 kind = "task"
 title = "Add scoped deny policies, NOTICE attributions, and desktop-host feature"
-status = "in_progress"
+status = "done"
 priority = "p1"
 epic = "e-pn11-desktop-host"
 depends_on = ["t-pn04-pn-ffi-leaf"]
@@ -18,7 +18,7 @@ milestone = "v0.2.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria
