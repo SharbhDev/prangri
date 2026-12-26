@@ -6,7 +6,7 @@ use pn_core::{
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
-use crate::{clamp_i64_to_i32, sanitize_a11y_label, sanitize_inline_text};
+use crate::{clamp_i64_to_i32, is_disallowed_invisible, sanitize_a11y_label, sanitize_inline_text};
 
 /// Classification of one row inside a unified diff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +78,7 @@ fn contains_unsafe_keyword(text: &str) -> bool {
             start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
         let next_ok = bytes
             .get(end)
-            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'{');
+            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'{' || *b == b'/');
         if prev_ok && next_ok {
             return true;
         }
@@ -90,7 +90,16 @@ fn contains_unsafe_keyword(text: &str) -> bool {
 /// Classifies a diff hunk into `High`, `Normal`, or `Boilerplate` for risk-first review.
 #[must_use]
 pub fn classify_hunk_risk(path: &str, text: &str) -> DiffHunkRisk {
-    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    let clean_path: String = path
+        .chars()
+        .filter(|&c| !is_disallowed_invisible(c))
+        .collect();
+    let clean_text: String = text
+        .chars()
+        .filter(|&c| !is_disallowed_invisible(c))
+        .collect();
+    let lower = clean_path.replace('\\', "/").to_ascii_lowercase();
+    let file_name = lower.rsplit('/').next().unwrap_or(&lower);
     let high_path = lower.ends_with(".cedar")
         || lower.contains("security")
         || lower.contains("policy")
@@ -101,12 +110,18 @@ pub fn classify_hunk_risk(path: &str, text: &str) -> DiffHunkRisk {
         || lower.ends_with("cargo.toml")
         || lower.ends_with("deny.toml")
         || lower.ends_with("containerfile")
-        || lower.ends_with("dockerfile");
-    let high_text = contains_unsafe_keyword(text)
-        || text.contains("BypassSandbox")
-        || text.contains("0.0.0.0")
-        || text.contains("permit(")
-        || text.contains("forbid(");
+        || lower.ends_with("dockerfile")
+        || file_name == ".env"
+        || file_name.starts_with(".env.")
+        || lower.ends_with(".pem")
+        || lower.ends_with(".key")
+        || file_name == "id_ed25519"
+        || file_name == "id_rsa";
+    let high_text = contains_unsafe_keyword(&clean_text)
+        || clean_text.contains("BypassSandbox")
+        || clean_text.contains("0.0.0.0")
+        || clean_text.contains("permit(")
+        || clean_text.contains("forbid(");
     if high_path || high_text {
         return DiffHunkRisk::High;
     }
@@ -363,13 +378,8 @@ impl UnifiedDiffWidget {
             let cols = (content_w / (GLYPH_WIDTH as u32))
                 .max(1)
                 .min(u16::MAX as u32) as u16;
-            // Include the leading non-color sigil cell (`+`, `-`, `@`, or ` `).
-            let char_len = line
-                .text
-                .chars()
-                .count()
-                .saturating_add(1)
-                .min(u32::MAX as usize) as u32;
+            // Include the leading ASCII non-color sigil byte (`+`, `-`, `@`, or ` `).
+            let byte_len = line.text.len().saturating_add(1).min(u32::MAX as usize) as u32;
             list.push(
                 RenderBand::GlyphGrid,
                 DisplayOp::GlyphSlab {
@@ -381,10 +391,10 @@ impl UnifiedDiffWidget {
                     fg_argb: swatches.fg_primary,
                     bg_argb: row_bg,
                     glyph_offset: glyph_cursor,
-                    glyph_len: char_len,
+                    glyph_len: byte_len,
                 },
             )?;
-            glyph_cursor = glyph_cursor.saturating_add(char_len);
+            glyph_cursor = glyph_cursor.saturating_add(byte_len);
             painted = painted.saturating_add(1);
         }
 
@@ -526,5 +536,84 @@ mod tests {
             64,
         );
         assert_eq!(sectioned.a11y_label(), "ReviewPane");
+    }
+
+    #[test]
+    fn classify_hunk_risk_resists_invisible_chars_comments_and_secret_paths() {
+        assert_eq!(
+            classify_hunk_risk("src/lib.rs", "+un\u{200B}safe { ptr::read(p) }"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("src/lib.rs", "+unsafe/*bypass*/{ ptr::read(p) }"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("src/lib.rs", "+Byp\u{E0041}assSandbox"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("Cargo\u{200B}.toml", "+version = \"1\""),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("deploy/.env.production", "+TOKEN=abc"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("certs/server.pem", "+-----BEGIN-----"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("tls/private.key", "+secret"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("keys/id_ed25519", "+key"),
+            DiffHunkRisk::High
+        );
+    }
+
+    #[test]
+    fn diff_widget_emits_utf8_byte_glyph_lengths_matching_display_list_contract()
+    -> Result<(), DisplayListError> {
+        let lines = vec![
+            DiffLine {
+                kind: DiffLineKind::Added,
+                old_line: None,
+                new_line: Some(1),
+                text: "a中b".to_owned(),
+            },
+            DiffLine {
+                kind: DiffLineKind::Context,
+                old_line: Some(2),
+                new_line: Some(2),
+                text: "ok".to_owned(),
+            },
+        ];
+        let diff = UnifiedDiffWidget::new(12, "Diff", lines, 64);
+        let mut list = SrxDisplayList::new();
+        let painted = diff.paint(
+            Rect::new(0, 0, 320, 64),
+            SbcThemeId::SharbhDark,
+            false,
+            &mut list,
+        )?;
+        assert_eq!(painted, 2);
+        let slabs: Vec<(u32, u32)> = list
+            .ops()
+            .iter()
+            .filter_map(|t| match t.op {
+                DisplayOp::GlyphSlab {
+                    glyph_offset,
+                    glyph_len,
+                    ..
+                } => Some((glyph_offset, glyph_len)),
+                _ => None,
+            })
+            .collect();
+        // "+a中b" is 1 + 5 = 6 UTF-8 bytes; " ok" is 1 + 2 = 3 UTF-8 bytes.
+        assert_eq!(slabs, vec![(0, 6), (6, 3)]);
+        Ok(())
     }
 }

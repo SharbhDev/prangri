@@ -159,7 +159,7 @@ impl FidelityControlWidget {
         let status = self.status_text();
         let text_w = inner.width.saturating_sub(pad.saturating_mul(2));
         let cols = (text_w / (GLYPH_WIDTH as u32)).max(1).min(u16::MAX as u32) as u16;
-        let text_len = status.chars().count().min(u32::MAX as usize) as u32;
+        let text_len = status.len().min(u32::MAX as usize) as u32;
         let pad_i32 = clamp_u32_to_i32(pad);
         list.push(
             RenderBand::Overlay,
