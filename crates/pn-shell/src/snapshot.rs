@@ -141,24 +141,9 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
         pane_slug(wb.focused()),
     );
 
-    for (idx, entry) in wb.overlays().render_order().into_iter().enumerate() {
-        if idx > 0 {
-            out.push(',');
-        }
-        let clean_title = scrub_k_inv_12(&entry.title);
-        let bounded_title = truncate_utf8(&clean_title, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
-        let _ = write!(
-            out,
-            "{{\"id\":{},\"layer\":\"{}\",\"state\":\"active\",\"title\":",
-            entry.id,
-            layer_slug(entry.layer)
-        );
-        write_json_str(&mut out, bounded_title);
-        let _ = write!(out, ",\"traps_focus\":{}}}", entry.traps_focus);
-    }
-
+    let mut mid = String::new();
     let _ = write!(
-        out,
+        mid,
         "],\"modal_state\":{{\"safety_modal_present\":{},\"safety_modal_minimized\":{},\"esc_hint_visible\":{},\"lane_b_quarantine_active\":{},\"optical_frontier_active\":{},\"airgap_pending_receipt_active\":{},\"proximity_pairing_active\":{}}},\"pane_rects\":{{",
         wb.overlays().contains_layer(OverlayLayer::SafetyModal),
         wb.overlays().has_minimized_safety_modal(),
@@ -174,18 +159,18 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
         .enumerate()
     {
         if idx > 0 {
-            out.push(',');
+            mid.push(',');
         }
-        let _ = write!(out, "\"{}\":", pane_slug(pane));
+        let _ = write!(mid, "\"{}\":", pane_slug(pane));
         match wb.pane_rect(pane) {
             Some(r) => {
                 let _ = write!(
-                    out,
+                    mid,
                     "{{\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}",
                     r.x, r.y, r.width, r.height
                 );
             }
-            None => out.push_str("null"),
+            None => mid.push_str("null"),
         }
     }
 
@@ -193,7 +178,7 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
     let events = wb.telemetry().events();
     let skip = events.len().saturating_sub(MAX_SNAPSHOT_TELEMETRY_NOTES);
     let _ = write!(
-        out,
+        mid,
         "}},\"telemetry_ring\":{{\"events_count\":{},\"dropped_rate_limited\":{},\"security_counters\":{{\"safety_modal_esc_blocks\":{},\"overlay_errors\":{},\"sanitized_payload_count\":{},\"stale_handle_rejects\":{}}},\"notes\":[",
         events.len(),
         wb.telemetry().dropped_rate_limited(),
@@ -202,25 +187,57 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
         counters.sanitized_payload_count,
         counters.stale_handle_rejects,
     );
+
+    let overlay_reserve = mid.len().saturating_add(NOTES_FOOTER_RESERVE_BYTES);
     let mut truncation_reason: Option<&'static str> = None;
-    for (idx, ev) in events.iter().skip(skip).enumerate() {
-        let mut entry = String::new();
+    for (idx, entry) in wb.overlays().render_order().into_iter().enumerate() {
+        let mut item = String::new();
         if idx > 0 {
-            entry.push(',');
+            item.push(',');
         }
-        let scrubbed = scrub_k_inv_12(&ev.note);
-        let bounded = truncate_utf8(&scrubbed, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
-        write_json_str(&mut entry, bounded);
+        let clean_title = scrub_k_inv_12(&entry.title);
+        let bounded_title = truncate_utf8(&clean_title, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+        let _ = write!(
+            item,
+            "{{\"id\":{},\"layer\":\"{}\",\"state\":\"active\",\"title\":",
+            entry.id,
+            layer_slug(entry.layer)
+        );
+        write_json_str(&mut item, bounded_title);
+        let _ = write!(item, ",\"traps_focus\":{}}}", entry.traps_focus);
         if out
             .len()
-            .saturating_add(entry.len())
-            .saturating_add(NOTES_FOOTER_RESERVE_BYTES)
+            .saturating_add(item.len())
+            .saturating_add(overlay_reserve)
             > max_bytes
         {
             truncation_reason = Some("max_bytes");
             break;
         }
-        out.push_str(&entry);
+        out.push_str(&item);
+    }
+
+    out.push_str(&mid);
+    if truncation_reason.is_none() {
+        for (idx, ev) in events.iter().skip(skip).enumerate() {
+            let mut entry = String::new();
+            if idx > 0 {
+                entry.push(',');
+            }
+            let scrubbed = scrub_k_inv_12(&ev.note);
+            let bounded = truncate_utf8(&scrubbed, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+            write_json_str(&mut entry, bounded);
+            if out
+                .len()
+                .saturating_add(entry.len())
+                .saturating_add(NOTES_FOOTER_RESERVE_BYTES)
+                > max_bytes
+            {
+                truncation_reason = Some("max_bytes");
+                break;
+            }
+            out.push_str(&entry);
+        }
     }
 
     let ops = wb.last_display_ops();
@@ -400,5 +417,45 @@ mod tests {
         assert!(json.contains("\"display_ops\":[]"));
         assert!(json.contains("\"truncation_reason\":\"max_bytes\""));
         assert!(json.contains(&format!("\"title\":\"{title}\"")));
+    }
+
+    #[test]
+    fn snapshot_bounds_many_long_overlays_within_max_bytes() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::High,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("init failed: {e}"));
+        let long_title = "a".repeat(MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+        for id in 1..=8u64 {
+            assert!(
+                wb.open_overlay(OverlayEntry {
+                    id,
+                    layer: OverlayLayer::Tooltip,
+                    title: long_title.clone(),
+                    bounds: Rect::new(10, 10, 100, 40),
+                    traps_focus: false,
+                })
+                .is_ok()
+            );
+        }
+        let cap = 1_536usize;
+        let json = dump_workbench_state_json(
+            &wb,
+            SnapshotCaps {
+                max_bytes: cap,
+                max_ops: DEFAULT_MAX_SNAPSHOT_OPS,
+            },
+        );
+        assert!(
+            json.len() <= cap,
+            "snapshot len {} exceeded cap {cap}: {json}",
+            json.len()
+        );
+        assert!(json.contains("\"truncation_reason\":\"max_bytes\""));
     }
 }
