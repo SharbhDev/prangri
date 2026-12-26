@@ -1282,6 +1282,15 @@ fn page_shell_with_meta(
         nav_links.push_str(&format!("<a href=\"{url}\"{current}{rel_attr}>{label}</a>"));
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}{rel_attr}>{label}</a>"));
     }
+    if target == SiteTarget::Website {
+        nav_links.push_str(
+            "<a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Market</a>",
+        );
+        mobile_links.push_str(
+            "<a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a>\
+<a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a>",
+        );
+    }
     mobile_links.push_str(
         "<a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a>\
 <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a>",
@@ -1355,6 +1364,8 @@ fn page_shell_with_meta(
 <li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a></li>\
 <li><a href=\"https://sharbh.dev/learn/studio/\" rel=\"noopener noreferrer\">Sharbh Proof Studio</a></li>\
 <li><a href=\"{}\">Prangri</a></li>\
+<li><a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a></li>\
+<li><a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a></li>\
 <li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a></li>\
 <li>{investors_link}</li>\
 <li><a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">Sharbh Labs Deck</a></li>\
@@ -3751,7 +3762,19 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
     ] {
         out.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
     }
-    out.push_str("\n## Sharbh Trika\n- [Sharbh](https://sharbh.dev/)\n- [Prangri](https://prangri.dev/)\n- [Shulni](https://shulni.dev/)\n- [Sharbh Labs Deck](https://sharbh.dev/investors/#labs)\n");
+    out.push_str(
+        "\n## Sharbh Trika\n\
+- [Sharbh](https://sharbh.dev/)\n\
+- [Sharbh Hub (hub.sharbh.dev)](https://hub.sharbh.dev/)\n\
+- [Sharbh Marketplace (market.sharbh.dev)](https://market.sharbh.dev/)\n\
+- [Prangri](https://prangri.dev/)\n\
+- [Prangri Hub (hub.prangri.dev)](https://hub.prangri.dev/)\n\
+- [Prangri Marketplace (market.prangri.dev)](https://market.prangri.dev/)\n\
+- [Shulni](https://shulni.dev/)\n\
+- [Shulni Hub (hub.shulni.dev)](https://hub.shulni.dev/)\n\
+- [Shulni Marketplace (market.shulni.dev)](https://market.shulni.dev/)\n\
+- [Sharbh Labs Deck](https://sharbh.dev/investors/#labs)\n",
+    );
     out.push_str("\n## Design & Specifications\n");
     for d in data.design_docs.iter().filter(|d| !d.is_superseded) {
         out.push_str(&format!(

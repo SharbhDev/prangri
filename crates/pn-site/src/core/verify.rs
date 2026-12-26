@@ -1324,12 +1324,7 @@ fn check_external_assets(rel_out: &str, html: &str) -> Result<(), SiteError> {
     Ok(())
 }
 
-const PRE_GA_BLOCKED_ORIGINS: &[&str] = &[
-    "https://app.",
-    "https://hub.",
-    "https://market.",
-    "https://sharbh.shop",
-];
+const PRE_GA_BLOCKED_ORIGINS: &[&str] = &["https://app.", "https://sharbh.shop"];
 
 const ZONE1_BANNED_TERMS: &[&str] = &[
     "sharabheshwara",
@@ -1838,7 +1833,25 @@ mod hardening_tests {
                 .is_ok()
         );
         assert!(
-            check_pre_ga_markdown_links("llms.txt", "- [Hub](https://hub.prangri.dev/)").is_err()
+            check_pre_ga_markdown_links("llms.txt", "- [App](https://app.prangri.dev/)").is_err()
+        );
+        assert!(
+            check_pre_ga_html_links("index.html", "<a href=\"https://hub.prangri.dev/\">Hub</a>")
+                .is_ok()
+        );
+        assert!(
+            check_pre_ga_html_links(
+                "index.html",
+                "<a href=\"https://market.prangri.dev/\">Market</a>"
+            )
+            .is_ok()
+        );
+        assert!(
+            check_pre_ga_markdown_links("llms.txt", "- [Hub](https://hub.prangri.dev/)").is_ok()
+        );
+        assert!(
+            check_pre_ga_markdown_links("llms.txt", "- [Market](https://market.prangri.dev/)")
+                .is_ok()
         );
         assert!(check_pre_ga_markdown_links("llms.txt", "- Prangri Hub (Planned)").is_ok());
     }
