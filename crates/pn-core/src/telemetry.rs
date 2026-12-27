@@ -11,6 +11,20 @@ pub const DEVICE_LOST_BURST_LIMIT: u32 = 3;
 /// Rate-limit window for device-lost records after the initial burst (`1,000 ms`).
 pub const DEVICE_LOST_RATE_LIMIT_MS: u64 = 1_000;
 
+/// Maximum UTF-8 byte length retained for `adapter_name` and `note` inside [`RingTelemetrySink`].
+pub const MAX_TELEMETRY_TEXT_BYTES: usize = 1_024;
+
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
 /// Desktop graphics backend identifiers matching `design/renderer.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GpuBackend {
@@ -465,8 +479,10 @@ impl RingTelemetrySink {
 
 impl UiTelemetrySink for RingTelemetrySink {
     fn record(&mut self, mut event: UiTelemetryEvent) {
-        event.adapter_name = scrub_k_inv_12(&event.adapter_name);
-        event.note = scrub_k_inv_12(&event.note);
+        let scrubbed_adapter = scrub_k_inv_12(&event.adapter_name);
+        event.adapter_name = truncate_utf8(&scrubbed_adapter, MAX_TELEMETRY_TEXT_BYTES).to_owned();
+        let scrubbed_note = scrub_k_inv_12(&event.note);
+        event.note = truncate_utf8(&scrubbed_note, MAX_TELEMETRY_TEXT_BYTES).to_owned();
 
         if event.is_startup && self.pinned_startup.is_none() {
             self.pinned_startup = Some(event);
@@ -476,6 +492,7 @@ impl UiTelemetrySink for RingTelemetrySink {
         if event.device_lost_events > 0 {
             if self.device_lost_seen >= DEVICE_LOST_BURST_LIMIT
                 && let Some(last_ms) = self.last_device_lost_ms
+                && event.timestamp_ms >= last_ms
                 && event.timestamp_ms < last_ms.saturating_add(DEVICE_LOST_RATE_LIMIT_MS)
             {
                 self.dropped_rate_limited = self.dropped_rate_limited.saturating_add(1);
@@ -562,5 +579,60 @@ mod scrub_tests {
         let unclosed = "before -----BEGIN PRIVATE KEY-----\nUNCLOSED_BODY_DATA_98765";
         let unclosed_out = scrub_k_inv_12(unclosed);
         assert_eq!(unclosed_out, "before [REDACTED:secret]");
+    }
+
+    #[test]
+    fn ring_reanchors_device_lost_rate_limit_on_clock_regression_and_bounds_startup() {
+        use super::{
+            DEFAULT_RING_MAX_BYTES, DEVICE_LOST_BURST_LIMIT, DEVICE_LOST_RATE_LIMIT_MS, GpuBackend,
+            MAX_TELEMETRY_TEXT_BYTES, RingTelemetrySink, UiTelemetryEvent, UiTelemetrySink,
+        };
+
+        let mut sink = RingTelemetrySink::new(DEFAULT_RING_MAX_BYTES);
+        let huge_utf8 = "é".repeat(2_000);
+        sink.record(UiTelemetryEvent {
+            backend: GpuBackend::Metal,
+            adapter_name: huge_utf8.clone(),
+            is_software_fallback: false,
+            device_lost_events: 0,
+            web_gpu_fallback_reason: None,
+            frame_p99_us: 0,
+            untouched_pane_repaints: 0,
+            timestamp_ms: 0,
+            is_startup: true,
+            note: huge_utf8,
+        });
+        let Some(startup) = sink.pinned_startup() else {
+            panic!("expected pinned startup event");
+        };
+        assert!(startup.adapter_name.len() <= MAX_TELEMETRY_TEXT_BYTES);
+        assert!(startup.note.len() <= MAX_TELEMETRY_TEXT_BYTES);
+        assert_eq!(startup.adapter_name.len() % 2, 0);
+
+        let lost_event = |ts: u64| UiTelemetryEvent {
+            backend: GpuBackend::Vulkan,
+            adapter_name: "vk".to_owned(),
+            is_software_fallback: false,
+            device_lost_events: 1,
+            web_gpu_fallback_reason: None,
+            frame_p99_us: 0,
+            untouched_pane_repaints: 0,
+            timestamp_ms: ts,
+            is_startup: false,
+            note: "reset".to_owned(),
+        };
+        for i in 0..DEVICE_LOST_BURST_LIMIT {
+            sink.record(lost_event(10_000 + u64::from(i) * 10));
+        }
+        sink.record(lost_event(10_100));
+        assert_eq!(sink.dropped_rate_limited(), 1);
+
+        // Backward clock jump re-anchors the window instead of dropping indefinitely.
+        sink.record(lost_event(500));
+        assert_eq!(sink.dropped_rate_limited(), 1);
+        sink.record(lost_event(600));
+        assert_eq!(sink.dropped_rate_limited(), 2);
+        sink.record(lost_event(500 + DEVICE_LOST_RATE_LIMIT_MS));
+        assert_eq!(sink.dropped_rate_limited(), 2);
     }
 }
