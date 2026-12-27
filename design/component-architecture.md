@@ -141,7 +141,7 @@ All performance, memory, and bundle metrics below are **`Target`** budgets until
 
 ### M4 — Three-Tier Verification and Showcase Gate
 
-* Verify `100%` of registered widgets in Tier 1 (`G13` 44-state contrast) and Tier 2 (headless replay, A11y, Band 2 seal, two-tick `0 Hz` dormancy).
+* Verify `100%` of registered widgets in Tier 1 (`G13` 48-state contrast) and Tier 2 (headless replay, A11y, Band 2 seal, two-tick `0 Hz` dormancy).
 * Register `VER-SURF-68-component-catalog-showcase` (`EXPECTED_LIVE_GATES = 21`) with a Rust `const` golden hash table inside `crates/pn-shell/src/showcase.rs`.
 
 ---
@@ -356,7 +356,7 @@ One Rust table `const WIDGET_CATALOG: &[WidgetSpec]` in `crates/pn-widgets/src/c
 Named degradation rules (`DEG-*`):
 
 * `DEG-SHADOW-FLAT`: Emit `0` `ShadowRect` ops when `!theme.allows_elevation_shadow()` (`ShunyaDark`, `HcDark`, `HcLight`, SBC).
-* `DEG-SBC-QUANT`: Project `SrxDisplayList` via `DisplayListCellBackend` onto `DirtyGrid` (`8x16` cells, `0 B` vector tiles `Target`, `G13` 44-state floor).
+* `DEG-SBC-QUANT`: Project `SrxDisplayList` via `DisplayListCellBackend` onto `DirtyGrid` (`8x16` cells, `0 B` vector tiles `Target`, `G13` 48-state floor).
 * `DEG-TV-DPAD`: Enforce `5%` overscan, `>= 64 pt` targets, `NormalizedTileGrid` Tarjan SCC = `1`, and `<= 2 Hz` (`Target`).
 * `DEG-MOB-SHEET`: Enforce `>= 44 pt` targets; collapse splits and dialogs into single-column sheets.
 * `DEG-WEB-ARIA`: Paint on `<canvas>` via `SrxDisplayList`; mirror non-interactive `sr-only` ARIA nodes under `VER-SURF-67` CSP.

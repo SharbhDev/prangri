@@ -128,7 +128,7 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 | `crates/pn-layout` | — | Integer Flex/Split `LayoutTree`, reactive `SignalGraph` with cycle breaker, typed text offsets, and `HeightIndex`. |
 | `crates/pn-platform` | — | Clipboard quarantine, SHM seqlock, `UiStateStore` (`ui_state` byte/duplicate-key limits and `save_atomic` retries, `76b6cbb`), CUJ 2 GPU recovery, `KeybindingResolver`, and `GlyphRasterizer`. |
 | `crates/pn-render` | — | 3-band software compositor, Phase-B `F5 Optical` Dual Kawase pipeline, 1-strike breaker, and `Dormant0Hz` purge (`d5b67345`), LRU vector tile cache, frame pacer, and `WebGPU` failover state machine. |
-| `crates/pn-sbc` | `srx-sbc` | Blitter, clean-room `8x16` font ROM, dirty-row grid, `W2` 4-pane scene, `G13` 44-state theme audit, `DisplaySurface`, hostile input sanitizer, `FocusRing`, `SbcHost`, PPM export, and Wave 2 ABI parity. |
+| `crates/pn-sbc` | `srx-sbc` | Blitter, clean-room `8x16` font ROM, dirty-row grid, `W2` 4-pane scene, `G13` 48-state theme audit, `DisplaySurface`, hostile input sanitizer, `FocusRing`, `SbcHost`, PPM export, and Wave 2 ABI parity. |
 | `crates/pn-seam` | — | `StranglerSeam` trait contracts, retained arenas, `AtlasSlab`, and `SeamHost`. |
 | `crates/pn-web` | — | Zero-`wgpu` `GLYPH_GRID_WGSL` packer, `Canvas2dBackend`, DOM IME/ARIA/search bridge, and `VER-SURF-67` CSP guards. |
 | `crates/pn-widgets` | — | Pull-based virtual viewport, code editor, unified diff, command palette, sealed `SafetyCapsuleCard`, and TV tile wallboard. |

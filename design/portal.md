@@ -36,7 +36,7 @@ Cloudflare Pages (`prangri-web`) hosts the site via the zero-Node pure-Rust `pn-
 | :--- | :--- |
 | `/` | Overview, live verification stage, ships-today matrix, Trinity strip, and featured proof. |
 | `/showcase/` | Zero-JS adaptive fidelity playground for `F0`–`F4` visual morph tiers, glass telemetry, and color proofs under `script-src 'none'`. |
-| `/proofs/` | Eleven build-time PNG proof specimens, live 22-gate table, and `G13` 44-state theme audit. |
+| `/proofs/` | Eleven build-time PNG proof specimens, live 22-gate table, and `G13` 48-state theme audit. |
 | `/crates/` | Ten Wave 2 `.sn` modules, three Wave 3 `.sn` packages, `pn-ffi` leaf, ten Rust differential oracle crates, and `sbc.h` ABI layout. |
 | `/play/` | Zero-JS Prangri Arcade hub linking six dedicated `/play/<game>/` routes with scoped WebGL2 WASM and pure-HTML/CSS fallback drills. |
 | `/play/studio/` | Airlocked `pn-island` Rust-WASM SBC studio (`0 Hz` idle, `worker-src 'none'`, SHA-256 SRI, live `nx-flow` SVG, hash permalinks with Copy/Reset buttons, zero `<noscript>`). |

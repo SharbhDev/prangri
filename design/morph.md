@@ -113,7 +113,7 @@ Prangri adds **zero** new Cargo edges. `pn-core`, `pn-sbc`, and `pn-xtask` remai
 ```mermaid
 flowchart TD
     Core["pn-core: fidelity policy, LUT, IR"]
-    Sbc["pn-sbc: 22 themes, APCA test oracle"]
+    Sbc["pn-sbc: 24 themes, APCA test oracle"]
     Render["pn-render: VRR pacer, compositor"]
     Plat["pn-platform: GpuRecoveryController"]
     Widgets["pn-widgets: FidelityControl, Safety"]

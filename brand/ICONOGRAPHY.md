@@ -53,7 +53,7 @@ Never encode security or diff semantics by color alone:
 
 ## 4. Classical Trika Origin and Artwork Rules
 
-In classical Indian iconography, **Pratyangira** (*Maha-Pratyangira*) forms the fierce second wing of Sharabheshwara. Within the Sharbh Trika, **Prangri (`pn`)** represents the Left-Hand Path (*Vamacara / Aghora*): confronting hostile external inputs directly and keeping every rendered surface strictly contained.
+In classical Indian iconography, **Pratyangira** (*Maha-Pratyangira*) forms the fierce second wing of Sharabheshwara. Within the four-pillar `Sharbh Vyuha`, **Prangri (`pn`)** confronts hostile external inputs directly and keeps every rendered surface contained.
 
 | Rule | Specification |
 | :--- | :--- |

@@ -6,6 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-22
 * **Scope:** `pn-*` vs. `srx-*` naming, `Prangri`/`Shulni` spelling, split Trinity brand ownership, and `pn-site` governance checks
+* **Related:** [Sharbh ADR-0033](https://github.com/Tantrh/sharbh/blob/main/adr/0033-mandrh.md) (four-pillar `Sharbh Vyuha` taxonomy and `24`-theme / `48`-state brand parity)
 
 ## Context
 
