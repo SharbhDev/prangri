@@ -328,3 +328,54 @@ fn webgpu_failover_machine_covers_all_four_reasons_and_emits_telemetry() {
 
     assert_eq!(sink.events().len(), 5);
 }
+
+#[test]
+fn shadow_spread_band_stays_solid_and_blur_ramps_outside_it() -> Result<(), RenderError> {
+    // `SealedSafety` accepts a zero-blur opaque shadow, so its spread band must
+    // paint a hard opaque edge (`specs/morph.md` section 3, ADR-0011).
+    let mut sealed = SoftwareCompositor::new(64, 64, 0xFFFF_FFFF)?;
+    let mut list = SrxDisplayList::new();
+    list.begin_sealed_safety();
+    list.push(
+        RenderBand::Overlay,
+        DisplayOp::ShadowRect {
+            rect: Rect::new(10, 10, 20, 20),
+            spread_px: 2,
+            blur_px: 0,
+            color_argb: 0xFF00_0000,
+        },
+    )?;
+    sealed.submit_frame(&list, &[])?;
+    let black = Some([0x00, 0x00, 0x00, 0xFF]);
+    let white = Some([0xFF, 0xFF, 0xFF, 0xFF]);
+    assert_eq!(sealed.surface().get_pixel(9, 10), black);
+    assert_eq!(sealed.surface().get_pixel(8, 10), black);
+    assert_eq!(sealed.surface().get_pixel(31, 29), black);
+    assert_eq!(sealed.surface().get_pixel(7, 10), white);
+    assert_eq!(sealed.surface().get_pixel(10, 10), white);
+
+    // Unsealed `spread 1, blur 2`: one solid pixel, then a two-step ramp.
+    let mut soft = SoftwareCompositor::new(64, 64, 0xFFFF_FFFF)?;
+    let mut list = SrxDisplayList::new();
+    list.push(
+        RenderBand::Chrome,
+        DisplayOp::ShadowRect {
+            rect: Rect::new(10, 10, 20, 20),
+            spread_px: 1,
+            blur_px: 2,
+            color_argb: 0xFF00_0000,
+        },
+    )?;
+    soft.submit_frame(&list, &[])?;
+    assert_eq!(soft.surface().get_pixel(9, 10), black);
+    assert_eq!(
+        soft.surface().get_pixel(8, 10),
+        Some([0x55, 0x55, 0x55, 0xFF])
+    );
+    assert_eq!(
+        soft.surface().get_pixel(7, 10),
+        Some([0xAA, 0xAA, 0xAA, 0xFF])
+    );
+    assert_eq!(soft.surface().get_pixel(6, 10), white);
+    Ok(())
+}
