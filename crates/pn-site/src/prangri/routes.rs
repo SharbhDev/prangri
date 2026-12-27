@@ -873,9 +873,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     };
     let mut cards = format!(
         "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">{studio_desc}</p></div><span class=\"card-foot\">{studio_foot}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA PINBALL TRIAD &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
@@ -903,7 +903,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"section-head\"><div><div class=\"eyebrow\">0 B JS &middot; COMMIT-VERIFIED PROOFS</div><h2>Wave 4 OS Fidelity, DesktopHost, and Hardening Receipts</h2></div></div>\n\
 <div class=\"grid grid-2\">\n\
 <div class=\"card\"><div class=\"eyebrow\">OS PROBES &amp; SEALED SAFETY &middot; ZERO WASM DELTA</div><h3>Live OS Fidelity Probes, SealedSafety Rejection, and State Limits</h3>\
-<p class=\"muted\">Wave 4 zero-dependency live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code> (<code>crates/pn-ffi/src/os_fidelity.rs</code>). <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code> (<code>crates/pn-core/src/display_list.rs</code>). <code>ui_state</code> byte/duplicate-key limits, <code>save_atomic</code> retries, and fuzz-smoke landed in <code>76b6cbb</code>.</p>\
+<p class=\"muted\">Wave 4 zero-dependency live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code> (<code>crates/pn-ffi/src/os_fidelity.rs</code>). <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code> (<code>crates/pn-core/src/display_list.rs</code>). <code>ui_state</code> byte/duplicate-key limits, <code>save_atomic</code> retries, and fuzz-smoke landed in <code>76b6cbb</code>. Phase-B <code>F5 Optical</code> Dual Kawase pipeline, 1-strike breaker, and <code>Dormant0Hz</code> purge landed in <code>d5b67345</code>. Concentric fidelity radii and 3-mode density spacing landed in <code>a9e1a76e</code>.</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
 <div class=\"card\"><div class=\"eyebrow\">DESKTOPHOST &amp; HARDENING &middot; ZERO WASM DELTA</div><h3>CPU-First DesktopHost, Site Hardening, and Onboarding</h3>\
 <p class=\"muted\">CPU-first <code>DesktopHost</code> spike, <code>SRX_GUI_BACKEND</code>, contract tests, and three-OS desktop-host CI landed in <code>eab016ed</code> and <code>ebf58ccf</code>. Atomic <code>DesktopHost::resize</code>, AccessKit/<code>ShapedRunCache</code> hardening, and <code>F5 Optical</code> probe tier landed in <code>ec352b1f</code>, <code>34d7387f</code>, and <code>55b08ced</code>. Linux ARM <code>O_NOFOLLOW</code>, symlink-ancestor guards, and CLI/origin validation landed in <code>6bce884b</code>, <code>8ac6cb98</code>, and <code>8c062eed</code>. Phase 1A onboarding landed in <code>302fba35</code>. The <code>pn-shell</code> reference catalog and <code>refcheck_core</code> landed in <code>2e856298</code>.</p>\
@@ -1053,7 +1053,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
     let tier_label = match slug {
         "beacon" => "TRIKA TD TRIAD",
         "ricochet" => "TRIKA PINBALL TRIAD",
-        _ => "TIER-2 FLAGSHIP",
+        _ => "3D LAB",
     };
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Play</a> / {title}</p>\n\

@@ -122,11 +122,11 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 
 | Crate | Binary | Purpose |
 | :--- | :--- | :--- |
-| `crates/pn-core` | — | Display list IR (`SrxDisplayList`), `SealedSafety` `CachedVectorTile` rejection (`8ffd662`), `F0`–`F5` adaptive morph kernel, overlay stack, TV tile focus grid, `AccessKit` coalescer, and telemetry sink. |
+| `crates/pn-core` | — | Display list IR (`SrxDisplayList`), `SealedSafety` `CachedVectorTile` rejection (`8ffd662`), `F0`–`F5` adaptive morph kernel, concentric fidelity radii and 3-mode density spacing (`a9e1a76e`), overlay stack, TV tile focus grid, `AccessKit` coalescer, and telemetry sink. |
 | `crates/pn-diff` | — | Binary `P6` PPM decoder, `pixeldiff` regression comparator, heatmap renderer, and `44`-state theme swatch sheets. |
 | `crates/pn-layout` | — | Integer Flex/Split `LayoutTree`, reactive `SignalGraph` with cycle breaker, typed text offsets, and `HeightIndex`. |
 | `crates/pn-platform` | — | Clipboard quarantine, SHM seqlock, `UiStateStore` (`ui_state` byte/duplicate-key limits and `save_atomic` retries, `76b6cbb`), CUJ 2 GPU recovery, `KeybindingResolver`, and `GlyphRasterizer`. |
-| `crates/pn-render` | — | 3-band software compositor, LRU vector tile cache, frame pacer, and `WebGPU` failover state machine. |
+| `crates/pn-render` | — | 3-band software compositor, Phase-B `F5 Optical` Dual Kawase pipeline, 1-strike breaker, and `Dormant0Hz` purge (`d5b67345`), LRU vector tile cache, frame pacer, and `WebGPU` failover state machine. |
 | `crates/pn-sbc` | `srx-sbc` | Blitter, clean-room `8x16` font ROM, dirty-row grid, `W2` 4-pane scene, `G13` 44-state theme audit, `DisplaySurface`, hostile input sanitizer, `FocusRing`, `SbcHost`, PPM export, and Wave 2 ABI parity. |
 | `crates/pn-seam` | — | `StranglerSeam` trait contracts, retained arenas, `AtlasSlab`, and `SeamHost`. |
 | `crates/pn-web` | — | Zero-`wgpu` `GLYPH_GRID_WGSL` packer, `Canvas2dBackend`, DOM IME/ARIA/search bridge, and `VER-SURF-67` CSP guards. |
