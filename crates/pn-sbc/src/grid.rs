@@ -36,18 +36,7 @@ pub struct DirtyGrid {
 }
 
 fn is_disallowed_grid_char(c: char) -> bool {
-    c.is_ascii_control()
-        || matches!(
-            c,
-            '\u{0080}'..='\u{009F}'
-                | '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
+    c.is_control() || crate::input::is_disallowed_invisible_or_bidi(c)
 }
 
 impl DirtyGrid {
@@ -322,5 +311,25 @@ mod tests {
         assert_eq!(grid.cell(1, 0).map(|c| c.ch), Some('B'));
         assert_eq!(grid.cell(2, 0).map(|c| c.ch), Some('C'));
         assert_eq!(grid.cell(3, 0).map(|c| c.ch), Some(' '));
+    }
+
+    #[test]
+    fn write_str_skips_filler_soft_hyphen_and_unicode_tags() {
+        let fg = PixelColor::Indexed(1);
+        let bg = PixelColor::Indexed(0);
+        let fill = Cell::new(' ', fg, bg);
+        let Ok(mut grid) = DirtyGrid::new(0, 0, 10, 2, fill) else {
+            panic!("grid allocation failed");
+        };
+        let hostile = concat!(
+            "X",
+            "\u{00AD}\u{034F}\u{115F}\u{17B4}\u{180E}\u{2061}\u{3164}\u{FFA0}\u{E0041}",
+            "Y"
+        );
+        let res = grid.write_str(0, 0, hostile, fg, bg);
+        assert_eq!(res, Ok(2));
+        assert_eq!(grid.cell(0, 0).map(|c| c.ch), Some('X'));
+        assert_eq!(grid.cell(1, 0).map(|c| c.ch), Some('Y'));
+        assert_eq!(grid.cell(2, 0).map(|c| c.ch), Some(' '));
     }
 }

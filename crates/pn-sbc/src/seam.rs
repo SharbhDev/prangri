@@ -7,21 +7,18 @@ use crate::blitter::{BlitError, PixelColor};
 use crate::color::{C8Palette, pack_rgb565, unpack_rgb565};
 use crate::display::{DisplaySurface, HeadlessDisplay};
 use crate::grid::Cell;
-use crate::input::{FocusRing, InputError, KeyEvent, sanitize_paste_bytes};
+use crate::input::{
+    FocusRing, InputError, KeyEvent, is_disallowed_invisible_or_bidi, sanitize_paste_bytes,
+};
 use crate::scene::{FrameStats, PaneId, SbcScene};
 use crate::theme::{SLOT_FG_PRIMARY, SbcThemeId, argb_to_rgb, build_theme_palette};
 
-const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
+fn bound_pane_lines(lines: &[String]) -> Vec<String> {
+    lines
+        .iter()
+        .take(SbcHost::MAX_EDITOR_LINES)
+        .map(|line| line.chars().take(SbcHost::MAX_LINE_CHARS).collect())
+        .collect()
 }
 
 const FNV1A_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
@@ -299,11 +296,12 @@ impl SbcHost {
             self.scene.set_safety_badge(self.risk_tier, self.cvd_safe);
         }
 
-        self.pane_lines[PaneId::Rail as usize].clone_from(&vm.rail);
-        self.pane_lines[PaneId::Editor as usize].clone_from(&vm.editor);
-        self.pane_lines[PaneId::Diff as usize].clone_from(&vm.diff);
-        self.pane_lines[PaneId::Terminal as usize].clone_from(&vm.terminal);
-        self.editor_lines.clone_from(&vm.editor);
+        self.pane_lines[PaneId::Rail as usize] = bound_pane_lines(&vm.rail);
+        self.pane_lines[PaneId::Editor as usize] = bound_pane_lines(&vm.editor);
+        self.pane_lines[PaneId::Diff as usize] = bound_pane_lines(&vm.diff);
+        self.pane_lines[PaneId::Terminal as usize] = bound_pane_lines(&vm.terminal);
+        self.editor_lines
+            .clone_from(&self.pane_lines[PaneId::Editor as usize]);
 
         for pane_id in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
             let painted = write_pane_lines(
@@ -745,6 +743,66 @@ mod tests {
         assert!(host.dispatch(SbcIntent::Paste(many_lines))?);
         assert_eq!(host.editor_lines.len(), SbcHost::MAX_EDITOR_LINES);
         assert!(!host.dispatch(SbcIntent::Key(KeyEvent::Enter))?);
+        Ok(())
+    }
+
+    #[test]
+    fn apply_view_model_bounds_lines_and_blocks_line_separators_and_fillers()
+    -> Result<(), SbcHostError> {
+        let mut host = SbcHost::new(
+            320,
+            160,
+            PlaneCaps::new(true, true),
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )?;
+        for bad in ['\u{2028}', '\u{2029}', '\u{00AD}', '\u{3164}', '\u{FFA0}'] {
+            assert!(
+                !host.dispatch(SbcIntent::Key(KeyEvent::Char(bad)))?,
+                "expected key rejection for U+{:04X}",
+                bad as u32
+            );
+        }
+
+        let long_line = "z".repeat(SbcHost::MAX_LINE_CHARS + 50);
+        let mut vm = SbcViewModel::sample_ide(SbcThemeId::PrangriDark, false);
+        vm.editor = vec![
+            "a\u{2028}\u{2029}\u{00AD}\u{3164}\u{FFA0}b".to_owned(),
+            long_line.clone(),
+        ];
+        vm.rail = (0..(SbcHost::MAX_EDITOR_LINES + 20))
+            .map(|_| long_line.clone())
+            .collect();
+        vm.diff = vm.rail.clone();
+        vm.terminal = vm.rail.clone();
+
+        host.apply_view_model(&vm)?;
+        assert_eq!(host.editor_lines.len(), 2);
+        assert_eq!(
+            host.editor_lines[1].chars().count(),
+            SbcHost::MAX_LINE_CHARS
+        );
+        for pane in [PaneId::Rail, PaneId::Diff, PaneId::Terminal] {
+            let lines = &host.pane_lines[pane as usize];
+            assert_eq!(lines.len(), SbcHost::MAX_EDITOR_LINES);
+            assert!(
+                lines
+                    .iter()
+                    .all(|l| l.chars().count() == SbcHost::MAX_LINE_CHARS)
+            );
+        }
+        let editor = host.scene().pane(PaneId::Editor);
+        assert_eq!(editor.and_then(|g| g.cell(0, 0)).map(|c| c.ch), Some('a'));
+        for col in 1..=5 {
+            assert_eq!(
+                editor.and_then(|g| g.cell(col, 0)).map(|c| c.ch),
+                Some(' '),
+                "expected space replacement at col {col}"
+            );
+        }
+        assert_eq!(editor.and_then(|g| g.cell(6, 0)).map(|c| c.ch), Some('b'));
         Ok(())
     }
 }

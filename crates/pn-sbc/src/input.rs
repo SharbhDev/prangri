@@ -63,7 +63,7 @@ impl fmt::Display for InputError {
 
 impl core::error::Error for InputError {}
 
-const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
+pub(crate) const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
     matches!(
         ch,
         '\u{00AD}'
@@ -192,10 +192,34 @@ pub fn decode_ansi_keys(bytes: &[u8]) -> Vec<KeyEvent> {
             _ => {
                 let tail = &input[i..];
                 if let Some(ch) = decode_one_utf8_char(tail) {
-                    if !ch.is_control() && !is_disallowed_invisible_or_bidi(ch) {
-                        events.push(KeyEvent::Char(ch));
+                    let next = i + ch.len_utf8();
+                    match ch {
+                        '\u{009B}' => {
+                            let (ev, next_idx) = decode_csi(input, next);
+                            if let Some(key) = ev {
+                                events.push(key);
+                            }
+                            i = next_idx;
+                        }
+                        '\u{008F}' => {
+                            // Skip C1 SS3 sequence byte if present.
+                            i = (next + 1).min(input.len());
+                        }
+                        '\u{009D}' => {
+                            // Skip C1 OSC payload up to BEL, ESC \, or C1 ST (U+009C).
+                            i = skip_string_escape(input, next, true);
+                        }
+                        '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}' => {
+                            // Skip C1 DCS/SOS/PM/APC payload up to ESC \ or C1 ST (U+009C).
+                            i = skip_string_escape(input, next, false);
+                        }
+                        _ => {
+                            if !ch.is_control() && !is_disallowed_invisible_or_bidi(ch) {
+                                events.push(KeyEvent::Char(ch));
+                            }
+                            i = next;
+                        }
                     }
-                    i += ch.len_utf8();
                 } else {
                     i += 1;
                 }
@@ -214,6 +238,9 @@ fn skip_string_escape(input: &[u8], start: usize, allow_bel: bool) -> usize {
             return i + 1;
         }
         if b == 0x1b && i + 1 < input.len() && input[i + 1] == b'\\' {
+            return i + 2;
+        }
+        if b == 0xC2 && i + 1 < input.len() && input[i + 1] == 0x9C {
             return i + 2;
         }
         i += 1;
@@ -414,6 +441,25 @@ mod tests {
         assert_eq!(
             decode_ansi_keys(stream.as_bytes()),
             vec![KeyEvent::Char('a'), KeyEvent::Char('b')]
+        );
+    }
+
+    #[test]
+    fn decode_ansi_keys_handles_c1_csi_osc_dcs_apc_and_c1_st() {
+        let stream = concat!(
+            "\u{009B}A",
+            "\u{009B}31m",
+            "\u{009D}0;title\x07",
+            "\u{009D}0;title\u{009C}",
+            "\u{0090}dcs\u{009C}",
+            "\u{009F}apc\u{009C}",
+            "\u{008F}P",
+            "x",
+            "\u{009D}evil"
+        );
+        assert_eq!(
+            decode_ansi_keys(stream.as_bytes()),
+            vec![KeyEvent::Up, KeyEvent::Char('x')]
         );
     }
 }
