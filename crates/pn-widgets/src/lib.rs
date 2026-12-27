@@ -27,7 +27,8 @@ pub use safety::{
     risk_tier_tag,
 };
 pub use thread::{
-    ChangeProvenance, DensityProfile, ThreadCard, ThreadCardKind, ThreadTimelineWidget,
+    CANONICAL_WIDGET_DEFAULTS, ChangeProvenance, DensityProfile, ThreadCard, ThreadCardKind,
+    ThreadTimelineWidget, WidgetDefaults,
 };
 pub use usage::{AmbientUsageBadge, UsageSnapshot, format_ambient_usage_badge};
 pub use viewport::{MIN_THUMB_HEIGHT_PX, SCROLLBAR_WIDTH_PX, VirtualViewport};

@@ -10,12 +10,45 @@ use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, WorkspaceKind, theme_swatche
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
 
 /// Spacing density preset bound to workspace morphs and 3-mode density cycling.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DensityProfile {
+    #[default]
     Spacious,
     Compact,
     Comfortable,
 }
+
+/// Canonical widget geometry and spacing defaults shared across Prangri surfaces.
+///
+/// Mirrors Sharbh's `CANONICAL_SURFACE_DEFAULTS` (`Normal`/`Spacious`, `F3 Balanced`,
+/// concentric `12/10/7/6` radii with `3 px` segmented inset, `34/44/64 px` targets).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WidgetDefaults {
+    pub density: DensityProfile,
+    pub fidelity: pn_core::FidelityProfile,
+    pub card_radius_px: u16,
+    pub control_radius_px: u16,
+    pub inner_radius_px: u16,
+    pub badge_radius_px: u16,
+    pub segmented_inset_px: u16,
+    pub control_min_height_px: u16,
+    pub touch_min_target_px: u16,
+    pub tv_min_target_px: u16,
+}
+
+/// Single-source default widget profile aligned with Sharbh six-surface defaults.
+pub const CANONICAL_WIDGET_DEFAULTS: WidgetDefaults = WidgetDefaults {
+    density: DensityProfile::Spacious,
+    fidelity: pn_core::FidelityProfile::Balanced,
+    card_radius_px: pn_core::FidelityProfile::Balanced.card_radius_px(),
+    control_radius_px: pn_core::FidelityProfile::Balanced.control_radius_px(),
+    inner_radius_px: pn_core::FidelityProfile::Balanced.inner_radius_px(),
+    badge_radius_px: pn_core::FidelityProfile::Balanced.badge_radius_px(),
+    segmented_inset_px: 3,
+    control_min_height_px: 34,
+    touch_min_target_px: 44,
+    tv_min_target_px: 64,
+};
 
 impl DensityProfile {
     /// Resolves density for the active [`WorkspaceKind`].
@@ -550,5 +583,27 @@ mod tests {
         );
         assert_eq!(clamp_i64_to_i32(i64::from(u32::MAX)), i32::MAX);
         assert_eq!(clamp_i64_to_i32(-i64::from(u32::MAX)), i32::MIN);
+    }
+
+    #[test]
+    fn canonical_widget_defaults_match_sharbh_six_surface_invariants() {
+        assert_eq!(DensityProfile::default(), DensityProfile::Spacious);
+        assert_eq!(CANONICAL_WIDGET_DEFAULTS.density, DensityProfile::Spacious);
+        assert_eq!(
+            CANONICAL_WIDGET_DEFAULTS.fidelity,
+            pn_core::FidelityProfile::Balanced
+        );
+        assert_eq!(CANONICAL_WIDGET_DEFAULTS.card_radius_px, 12);
+        assert_eq!(CANONICAL_WIDGET_DEFAULTS.control_radius_px, 10);
+        assert_eq!(CANONICAL_WIDGET_DEFAULTS.inner_radius_px, 7);
+        assert_eq!(CANONICAL_WIDGET_DEFAULTS.badge_radius_px, 6);
+        assert_eq!(
+            CANONICAL_WIDGET_DEFAULTS.inner_radius_px
+                + CANONICAL_WIDGET_DEFAULTS.segmented_inset_px,
+            CANONICAL_WIDGET_DEFAULTS.control_radius_px
+        );
+        assert_eq!(CANONICAL_WIDGET_DEFAULTS.control_min_height_px, 34);
+        assert_eq!(CANONICAL_WIDGET_DEFAULTS.touch_min_target_px, 44);
+        assert_eq!(CANONICAL_WIDGET_DEFAULTS.tv_min_target_px, 64);
     }
 }
