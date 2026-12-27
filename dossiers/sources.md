@@ -7,9 +7,9 @@
 * **Date:** 2026-12-22
 * **References:** [Dossiers Index](./README.md) | [Legacy GUI Audit](../design/gui.md)
 
-This ledger tracks upstream URLs, license classifications, and verification dates for Prangri's 28 dossier toolkits and protocols plus watched adjacent projects.
+This ledger tracks upstream URLs, license classifications, and verification dates for Prangri's 29 dossier toolkits and protocols plus watched adjacent projects.
 
-## 1. Core Twenty-Eight Dossier Sources (Verified 2026-12)
+## 1. Core Twenty-Nine Dossier Sources (Verified 2026-12)
 
 | Slug | Upstream Repository / Docs | License |
 | :--- | :--- | :--- |
@@ -41,6 +41,7 @@ This ledger tracks upstream URLs, license classifications, and verification date
 | `divkit` | https://github.com/divkit/divkit | `Apache-2.0` |
 | `mcp-apps` | https://github.com/modelcontextprotocol/ext-apps | `Apache-2.0` (new) / `MIT` (legacy) / `CC-BY-4.0` (docs) |
 | `webmcp` | https://github.com/webmachinelearning/webmcp | W3C Software & Document (`MIT` community polyfills) |
+| `blood-heroui` | https://github.com/Porabuild/BloodHeroUI | `Apache-2.0` (`ISC`/`MIT` Lucide; bundled `OFL-1.1` font excluded) |
 
 ## 2. Adjacent Watchlist (Not Yet Full Dossiers)
 

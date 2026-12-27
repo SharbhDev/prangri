@@ -10,7 +10,7 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | Document | Status | Contents |
 | :--- | :--- | :--- |
 | [prangri.md](./prangri.md) | Active | Vision brief, namespace rules, `Target` vs. `Measured` contract, SWOT, STRIDE, and FMEA. |
-| [landscape.md](./landscape.md) | Active | Competitive synthesis of 28 dossiers and 4 watchlist projects across six surfaces. |
+| [landscape.md](./landscape.md) | Active | Competitive synthesis of 29 dossiers and 4 watchlist projects across six surfaces. |
 | [architecture.md](./architecture.md) | Active | Layered Rust-to-Shulni (`.sn`) topology, `pn-ffi` leaf, and flat-slab C11 ABI design. |
 | [roadmap.md](./roadmap.md) | Active | Release roadmap (`v0.0.1` to `v1.0.0`), `SN-PREREQ-1..3`, and crate retirement matrix. |
 | [gtm.md](./gtm.md) | Active | Four-phase GTM wedge strategy, competitive TCO table, JTBD personas, and switching costs. |
@@ -26,4 +26,5 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [component-architecture.md](./component-architecture.md) | Proposed | Three-layer zero-dependency `pn-widgets` component architecture, single visual authority, 6-surface degradation, and Milestones M0–M4 plan. |
 | [rust-host-shulni-exit.md](./rust-host-shulni-exit.md) | Proposed | Trimmed `e-pn11` (`ADR-0013`) CPU-first `pn-ffi` `DesktopHost` spike, scoped `deny.desktop-host.toml`, three-OS CI, and deferred follow-on milestones. |
 | [morph.md](./morph.md) | Accepted | Allocation-free `pn-core::morph` adaptive fidelity engine, `SealedSafety`, APCA scrim LUT, `G17`/`G18`, Wave 3 `.sn` parity, and `pn-site` proofs. |
+| [blood-heroui-upgrades.md](./blood-heroui-upgrades.md) | Draft | Staged 3-PR BloodHeroUI-derived upgrades re-baselined on `main`: dossier, `component-architecture.md` amendments, compositor hardening, and verification gates. |
 | [gui.md](./gui.md) | Superseded by [renderer.md](./renderer.md) | Legacy audit of 29 Rust GUI libraries and benchmark criteria. |

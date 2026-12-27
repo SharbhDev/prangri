@@ -7,14 +7,14 @@
 * **Date:** 2026-12-26
 * **References:** [Dossiers Index](../dossiers/README.md) | [Sources & Watchlist](../dossiers/sources.md) | [GTM Strategy](./gtm.md) | [Prangri Vision](./prangri.md)
 
-This matrix synthesizes all **28 contemporary GUI toolkit and agentic UI dossiers** and **4 watchlist projects** into one six-surface comparison for **Prangri (`pn`)**.
+This matrix synthesizes all **29 contemporary GUI toolkit and agentic UI dossiers** and **4 watchlist projects** into one six-surface comparison for **Prangri (`pn`)**.
 
 ## 1. Verdict Breakdown
 
 | Verdict | Count | Cohort |
 | :--- | ---: | :--- |
 | **`Foundation`** | 5 | `gpui`, `gpui-kit`, `xilem-masonry`, `rune`, `libghostty` |
-| **`Supersede`** | 16 | `flutter`, `compose-multiplatform`, `makepad`, `ribir`, `waterui`, `iced`, `floem`, `vizia`, `freya`, `lvgl`, `clay`, `dear-imgui`, `egui`, `dioxus-blitz`, `hashbrown`, `divkit` |
+| **`Supersede`** | 17 | `flutter`, `compose-multiplatform`, `makepad`, `ribir`, `waterui`, `blood-heroui`, `iced`, `floem`, `vizia`, `freya`, `lvgl`, `clay`, `dear-imgui`, `egui`, `dioxus-blitz`, `hashbrown`, `divkit` |
 | **`Disqualified`** | 3 | `swiftui`, `slint`, `qt-qml` |
 | **`Interop`** | 4 | `a2ui`, `json-render`, `mcp-apps`, `webmcp` (invoked out-of-process only inside `srx`) |
 
@@ -32,6 +32,7 @@ Cells show where each rival fits or breaks down against Prangri's six-surface ba
 | [Makepad](../dossiers/makepad/README.md) | `Supersede` | `MIT OR Apache-2.0` | Fast GPU | WebGL/WASM | Experimental | Limited | GPU required |
 | [Ribir](../dossiers/ribir/README.md) | `Supersede` | `MIT` | Heavy proc-macro | `wasm32` / `wgpu` | Limited | No | Heavy `wgpu` |
 | [WaterUI](../dossiers/waterui/README.md) | `Supersede` | `Apache-2.0 OR MIT` | Early reactive | Early / planned | Planned | No | Unproven |
+| [BloodHeroUI](../dossiers/blood-heroui/README.md) | `Supersede` | `Apache-2.0` (`OFL-1.1` excl.) | Blood `pkg/ui` | None | None | None | None |
 | [GPUI](../dossiers/gpui/README.md) | `Foundation` | `Apache-2.0` | `176–234 MiB` | `~23 MB` WASM | No | No | No |
 | [GPUI Kit](../dossiers/gpui-kit/README.md) | `Foundation` | `Apache-2.0` | `gpui` layer | `~23 MB` WASM | No | No | No |
 | [Xilem / Masonry](../dossiers/xilem-masonry/README.md) | `Foundation` | `Apache-2.0` | Pre-1.0 | WebGL2 | Planned | Limited | Pre-1.0 |
