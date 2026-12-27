@@ -10,3 +10,13 @@ kata: 04-band2-seal|developer|intermediate|rustc_test|main.rs|rejects_blur_and_t
 hint: 04-band2-seal|Require blur_px == 0 && fg_alpha == 255 whenever band == 2.
 kata: 05-concentric-radii|architect|intermediate|rustc_test|main.rs|computes_concentric_inner_radius_with_floor|Compute Concentric Inner Radius|Subtract padding from outer radius with saturating math and clamp to the minimum floor.
 hint: 05-concentric-radii|Compute outer.saturating_sub(pad) and keep 0 when outer == 0, else max(min_floor).
+kata: 06-dormant-wake|intern|beginner|rustc_test|main.rs|requires_both_active_counters_before_step_up|Guard Dormant0Hz Step-Up|Require both active frame and motion counters before leaving Dormant0Hz.
+hint: 06-dormant-wake|Return active_frames >= 3 && motion_events >= 2.
+kata: 07-overlay-priority|developer|intermediate|rustc_test|main.rs|blocks_pop_of_protected_safety_modal|Protect SafetyModal Overlay Stack|Block popping a protected SafetyModal while allowing normal overlays to close.
+hint: 07-overlay-priority|Return None when stack.last() has protected == true before calling pop().
+kata: 08-frame-budget|developer|intermediate|rustc_test|main.rs|latches_degraded_tier_after_oscillation_limit|Latch Degraded Fidelity Tier|Drop fidelity tier by two levels with saturation once oscillations exceed max_osc.
+hint: 08-frame-budget|Return base_tier.saturating_sub(2) when oscillations > max_osc, else base_tier.
+kata: 09-contrast-apca|architect|beginner|rustc_test|main.rs|enforces_minimum_contrast_ratio_for_body_and_caption|Enforce Contrast Ratio Floor|Require ratio_x10 >= 45 for body text and >= 30 for large text fail-closed.
+hint: 09-contrast-apca|Set floor = if is_large { 30 } else { 45 } and compare ratio_x10 >= floor.
+kata: 10-grid-bounds|architect|intermediate|rustc_test|main.rs|rejects_zero_area_or_out_of_bounds_cell_rect|Validate Framebuffer Cell Bounds|Reject zero-area rectangles, u16 overflows, and rects outside the grid.
+hint: 10-grid-bounds|Return false if w == 0 or h == 0, then use checked_add against cols and rows.

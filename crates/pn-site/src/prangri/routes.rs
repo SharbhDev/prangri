@@ -404,7 +404,35 @@ pub fn emit_site(
                 &ctx,
                 "/learn/cookbook-abi/",
                 "Cookbook: Verify C11 ABI",
-                "Verify .srx/abi-golden.yaml, run pn-ffi tests, and check all five katas offline.",
+                "Verify .srx/abi-golden.yaml, run pn-ffi tests, and check all ten katas offline.",
+                false,
+                &cb_body,
+            ),
+        );
+    }
+    if let Some(cb_doc) = data.learn_docs.iter().find(|d| d.slug == "cookbook-morph") {
+        let cb_body = render_learn_doc_page(&ctx, &route_map, cb_doc, "Cookbook: Morph");
+        pages.insert(
+            "/learn/cookbook-morph/".to_owned(),
+            page_shell(
+                &ctx,
+                "/learn/cookbook-morph/",
+                "Cookbook: Morph Probe and Katas",
+                "Validate gates, emit morph probe JSON, check docs, and verify all ten katas offline.",
+                false,
+                &cb_body,
+            ),
+        );
+    }
+    if let Some(cb_doc) = data.learn_docs.iter().find(|d| d.slug == "cookbook-sbc") {
+        let cb_body = render_learn_doc_page(&ctx, &route_map, cb_doc, "Cookbook: SBC");
+        pages.insert(
+            "/learn/cookbook-sbc/".to_owned(),
+            page_shell(
+                &ctx,
+                "/learn/cookbook-sbc/",
+                "Cookbook: SBC, SBOM, and Site",
+                "Verify golden C11 ABI, SPDX SBOM, katas, and static portal outputs offline.",
                 false,
                 &cb_body,
             ),
@@ -1251,8 +1279,15 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
         "<span class=\"status-pill status-pill--accent\">0 B JS Preview</span> <span class=\"status-pill status-pill--info\">Build with --flagship-dir</span>"
     };
     let (kata_id, kata_title) = match slug {
-        "prism" | "shatter" => ("02-scrim-snap", "Snap High Scrim Alpha"),
-        "beacon" => ("03-bidi-strip", "Strip BiDi and Control Characters"),
+        "prism" => ("02-scrim-snap", "Snap High Scrim Alpha"),
+        "shatter" => ("03-bidi-strip", "Strip BiDi and Control Characters"),
+        "beacon" => ("04-band2-seal", "Seal Band-2 Safety Capsules"),
+        "ricochet" => ("05-concentric-radii", "Compute Concentric Inner Radius"),
+        "apex" => ("06-dormant-wake", "Guard Dormant0Hz Step-Up"),
+        "pulsar" => ("07-overlay-priority", "Protect SafetyModal Overlay Stack"),
+        "prismputt" => ("08-frame-budget", "Latch Degraded Fidelity Tier"),
+        "prismcue" => ("09-contrast-apca", "Enforce Contrast Ratio Floor"),
+        "prismbowl" => ("10-grid-bounds", "Validate Framebuffer Cell Bounds"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(
@@ -3552,6 +3587,8 @@ fn emit_doc_section(
             ("/docs/learn", "troubleshooting") => Some("/learn/troubleshooting/"),
             ("/docs/learn", "cookbook-gates") => Some("/learn/cookbook-gates/"),
             ("/docs/learn", "cookbook-abi") => Some("/learn/cookbook-abi/"),
+            ("/docs/learn", "cookbook-morph") => Some("/learn/cookbook-morph/"),
+            ("/docs/learn", "cookbook-sbc") => Some("/learn/cookbook-sbc/"),
             _ => None,
         };
         pages.insert(
@@ -3610,6 +3647,8 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
     let katas = html_escape(&resolver.href("/learn/katas/"));
     let cb = html_escape(&resolver.href("/learn/cookbook-gates/"));
     let cb_abi = html_escape(&resolver.href("/learn/cookbook-abi/"));
+    let cb_morph = html_escape(&resolver.href("/learn/cookbook-morph/"));
+    let cb_sbc = html_escape(&resolver.href("/learn/cookbook-sbc/"));
     let tb = html_escape(&resolver.href("/learn/troubleshooting/"));
     let intern = html_escape(&resolver.href("/docs/learn/intern/"));
     let dev = html_escape(&resolver.href("/docs/learn/developer/"));
@@ -3628,9 +3667,11 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{qs}\"><div><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run the 23-gate pure-Rust suite, SBC workloads, and probe harnesses with zero external tools.</p></div><span class=\"card-foot\">/learn/quickstart/</span></a>\n\
 <a class=\"card-link\" href=\"{start_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 2 &middot; START WORK</div><h3>/start Front-Door</h3><p class=\"muted\">Open a fork branch or portable worktree, install local hooks, and verify baseline checks.</p></div><span class=\"card-foot\">.agents/doors/start.md</span></a>\n\
 <a class=\"card-link\" href=\"{land_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 3 &middot; LAND WORK</div><h3>/land Front-Door</h3><p class=\"muted\">Run path-scoped checks, add a DCO 1.1 trailer, rebase onto origin/main, and push cleanly.</p></div><span class=\"card-foot\">.agents/doors/land.md</span></a>\n\
-<a class=\"card-link\" href=\"{katas}\"><div><div class=\"eyebrow\">KATAS</div><h3>Local Practice Katas</h3><p class=\"muted\">Five offline rustc_test exercises run in .srx/learn-scratch/ (not an OS sandbox).</p></div><span class=\"card-foot\">/learn/katas/</span></a>\n\
+<a class=\"card-link\" href=\"{katas}\"><div><div class=\"eyebrow\">KATAS</div><h3>Local Practice Katas</h3><p class=\"muted\">Ten offline rustc_test exercises run in .srx/learn-scratch/ (not an OS sandbox).</p></div><span class=\"card-foot\">/learn/katas/</span></a>\n\
 <a class=\"card-link\" href=\"{cb}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>Gates &amp; ABI Recipe</h3><p class=\"muted\">Metadata-checked workflow for 23 gates, SBC workloads, and C11 ABI checks.</p></div><span class=\"card-foot\">/learn/cookbook-gates/</span></a>\n\
-<a class=\"card-link\" href=\"{cb_abi}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>C11 ABI &amp; Kata Recipe</h3><p class=\"muted\">Verify .srx/abi-golden.yaml, run pn-ffi tests, and check all five katas.</p></div><span class=\"card-foot\">/learn/cookbook-abi/</span></a>\n\
+<a class=\"card-link\" href=\"{cb_abi}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>C11 ABI &amp; Kata Recipe</h3><p class=\"muted\">Verify .srx/abi-golden.yaml, run pn-ffi tests, and check all ten katas.</p></div><span class=\"card-foot\">/learn/cookbook-abi/</span></a>\n\
+<a class=\"card-link\" href=\"{cb_morph}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>Morph &amp; Gates Recipe</h3><p class=\"muted\">Validate gates, emit morph probe JSON, and check all ten katas.</p></div><span class=\"card-foot\">/learn/cookbook-morph/</span></a>\n\
+<a class=\"card-link\" href=\"{cb_sbc}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>SBC &amp; SBOM Recipe</h3><p class=\"muted\">Verify golden ABI, SPDX SBOM, katas, and static portal outputs.</p></div><span class=\"card-foot\">/learn/cookbook-sbc/</span></a>\n\
 <a class=\"card-link\" href=\"{tb}\"><div><div class=\"eyebrow\">TROUBLESHOOTING</div><h3>Error Recovery Cards</h3><p class=\"muted\">Four-part cards for ABI drift, REUSE.toml, DCO hooks, and SRX_SN_BIN.</p></div><span class=\"card-foot\">/learn/troubleshooting/</span></a>\n\
 </div>\n\
 <h2>Role-Based Guides</h2>\n\
@@ -4309,6 +4350,14 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         ("/learn/katas/", "Onboarding Katas"),
         ("/learn/cookbook-gates/", "Cookbook: Gates and ABI"),
         ("/learn/cookbook-abi/", "Cookbook: Verify C11 ABI"),
+        (
+            "/learn/cookbook-morph/",
+            "Cookbook: Verify Gates, Morph, and Katas",
+        ),
+        (
+            "/learn/cookbook-sbc/",
+            "Cookbook: Verify SBC Budgets, SBOM, and Site",
+        ),
         ("/learn/troubleshooting/", "Troubleshooting Guide"),
         ("/docs/learn/", "Role-Based Learning Guides"),
         ("/docs/plan/", "Feature Backlog & Plan DAG"),

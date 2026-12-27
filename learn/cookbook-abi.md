@@ -21,7 +21,7 @@ diagnostics:
 * **Date:** 2026-12-27
 * **References:** [Learn Index](./README.md) | [Quickstart](./quickstart.md) | [Cookbook: Gates](./cookbook-gates.md)
 
-Use this cookbook to verify `.srx/abi-golden.yaml` C11 ABI stability, inspect live gates, and run all five katas offline.
+Use this cookbook to verify `.srx/abi-golden.yaml` C11 ABI stability, inspect live gates, and run all ten katas offline.
 Every command uses stable Rust `1.92.0+` with zero external tool downloads.
 
 ## Prerequisites

@@ -34,7 +34,9 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 | :--- | :--- | :--- |
 | [quickstart.md](./quickstart.md) | First-time contributors | Standalone `srx-gui gates`, probe harnesses, optional `SRX_SN_BIN` checks, and AI rules. |
 | [cookbook-gates.md](./cookbook-gates.md) | First-time contributors | Run 22 live gates, SBC workloads, ABI check, and docs check offline. |
-| [cookbook-abi.md](./cookbook-abi.md) | Toolkit and ABI engineers | Verify `.srx/abi-golden.yaml`, run `pn-ffi` tests, and check all five katas. |
+| [cookbook-abi.md](./cookbook-abi.md) | Toolkit and ABI engineers | Verify `.srx/abi-golden.yaml`, run `pn-ffi` tests, and check all ten katas. |
+| [cookbook-morph.md](./cookbook-morph.md) | UI and fidelity engineers | Validate gates, morph probes, docs checks, and all ten katas offline. |
+| [cookbook-sbc.md](./cookbook-sbc.md) | Embedded and web engineers | Verify ABI stability, SPDX SBOM, katas, and static portal outputs. |
 | [troubleshooting.md](./troubleshooting.md) | All contributors | Four-part cards for ABI drift, `REUSE.toml`, DCO hooks, and `SRX_SN_BIN`. |
 | [intern.md](./intern.md) | New contributors | Fork or worktree setup, `cargo xtask install-hooks`, first checks, and DCO commits. |
 | [developer.md](./developer.md) | Toolkit and ABI engineers | Ten pure-Rust oracle crates, `StranglerSeam`, Wave 2/3 `.sn` parity, and `pn-site`. |
