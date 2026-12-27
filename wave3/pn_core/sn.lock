@@ -6,7 +6,7 @@ manifest_sha256 = "9c10a1b3ca6dd2b29c6b622b16fb1fb47378da5328398e9530cab227253cb
 [[module]]
 name = "fidelity"
 path = "src/fidelity.sn"
-sha256 = "547ca387d45abbc1af2dfd238be37e2db4ef1df921bf8ab64257d55328c151fd"
+sha256 = "13cc32ecb0b61a07e2628fe7f7e437acd4a2ddc820ddf1e1c318af28fa954a14"
 imports = []
 
 [[module]]
