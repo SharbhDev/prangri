@@ -553,6 +553,7 @@ pub const ICON_NAMES: &[&str] = &[
     "arrow-right",
     "zap",
     "sparkles",
+    "sliders",
     "eye",
 ];
 

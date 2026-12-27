@@ -1857,7 +1857,7 @@ fn page_shell_with_meta(
 <div class=\"mobile-nav-list\">{mobile_links}</div>\
 <div class=\"mobile-mode-row\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"theme-light\">{}<span>Light</span></label>\
-<label class=\"mode-opt\" for=\"theme-auto\">{}<span>Auto</span></label>\
+<label class=\"mode-opt\" for=\"theme-auto\">{}<span>System</span></label>\
 <label class=\"mode-opt\" for=\"theme-dark\">{}<span>Dark</span></label>\
 </div>\
 <div class=\"mobile-cvd-row\"><label class=\"cvd-toggle\" for=\"cvd-safe\" aria-label=\"Color vision palette\">{}<span>Vision Palette</span></label></div>\
@@ -1939,7 +1939,7 @@ fn page_shell_with_meta(
 <head>\n\
 <meta charset=\"utf-8\">\n\
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-<meta name=\"color-scheme\" content=\"dark light\">\n\
+<meta name=\"color-scheme\" content=\"light dark\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"{}\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"{}\">\n\
 {meta_csp}{robots_meta}<title>{}</title>\n\
@@ -1981,15 +1981,15 @@ fn page_shell_with_meta(
 <a class=\"brand-link\" href=\"{}\"><img src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\n\
-<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" aria-label=\"Morph fidelity level\"><span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span>FX</span><span class=\"morph-trigger-val\" aria-hidden=\"true\"></span></button>\n\
-<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" aria-label=\"Spacing density\"><span>Density</span><span class=\"density-trigger-val\" aria-hidden=\"true\"></span></button>\n\
+<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" title=\"Effects (FX)\" aria-label=\"Morph fidelity level\">{}<span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">FX</span></button>\n\
+<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" title=\"Spacing density\" aria-label=\"Spacing density\">{}<span class=\"sr-only\">Density</span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"theme-light\" title=\"Light mode\">{}<span class=\"sr-only\">Light</span></label>\
-<label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow OS color mode\">{}<span class=\"sr-only\">Auto</span></label>\
+<label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow system theme\">{}<span class=\"sr-only\">System</span></label>\
 <label class=\"mode-opt\" for=\"theme-dark\" title=\"Dark mode\">{}<span class=\"sr-only\">Dark</span></label>\
 </div>\n\
-<label class=\"cvd-toggle nav-cvd-toggle\" for=\"cvd-safe\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{}<span class=\"cvd-lbl\">Vision</span></label>\n\
-<a class=\"nav-icon-btn\" href=\"{REPO_URL}\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{}</a>\n\
+<label class=\"cvd-toggle nav-cvd-toggle\" for=\"cvd-safe\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{}<span class=\"sr-only\">Vision</span></label>\n\
+<a class=\"nav-icon-btn\" href=\"{REPO_URL}\" rel=\"noopener noreferrer\" title=\"GitHub Repository\" aria-label=\"GitHub Repository\">{}</a>\n\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
 {mobile_nav}\
@@ -2056,6 +2056,8 @@ fn page_shell_with_meta(
         html_escape(&resolver.href("/")),
         html_escape(&resolver.asset("brand/icon.jpg")),
         html_escape(&data.version),
+        icon("sparkles"),
+        icon("sliders"),
         icon("sun"),
         icon("sun-moon"),
         icon("moon"),
@@ -2474,12 +2476,12 @@ fn render_home(
 <div class=\"apple-hero\">\n\
 {}\
 <div class=\"hero-pills\"><span class=\"eyebrow\">PRANGRI &middot; SHULNI UI TOOLKIT</span><span class=\"status-pill status-pill--ok\">v{} &middot; Apache-2.0 &middot; 6 Screens</span></div>\n\
-<h1 class=\"clip-title\"><span class=\"gradient-text\">Render .sn UI on desktop, web, TV, and ARM.</span></h1>\n\
+<h1 class=\"clip-title\"><span class=\"gradient-text\">Render Shulni UI on desktop, web, TV, and ARM.</span></h1>\n\
 <p class=\"lead\">Build fast, accessible, hostile-input-hardened interfaces in Shulni for 512 MiB ARM boards, mobile, tablet, 120 Hz desktops, browsers (&le; 2.0 MiB gzip), and TV &mdash; under Apache-2.0 with zero Electron bloat and zero embedded royalties.</p>\n\
 <div class=\"btn-row\">\
 <a class=\"btn btn-primary\" href=\"{}\">{} Inspect Live Proofs {}</a>\
 <a class=\"btn\" href=\"{}\">{} {hero_second_label}</a>\
-<a class=\"btn\" href=\"{}\">{} Explore .sn &amp; Crates</a>\
+<a class=\"btn\" href=\"{}\">{} Explore Shulni &amp; Crates</a>\
 <a class=\"btn\" href=\"{}\">Read Docs ({active_docs})</a>\
 </div>\n\
 <div class=\"cli-strip\" aria-label=\"Quick verification command\"><span class=\"cli-strip-label\">Select command</span><pre><code>cargo xtask gates check</code></pre><span class=\"cli-strip-note\">Source build: requires Rust toolchain in a cloned repo.</span></div>\n\
@@ -2584,7 +2586,7 @@ fn render_home(
 <div class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">BUILD MATURITY LEDGER</div><h2>What Ships Today (v{}) vs. Roadmap</h2></div><a class=\"btn\" href=\"{}\">Crate Specs {}</a></div>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Capability</th><th>Status</th><th>Details</th></tr></thead><tbody>\
-<tr><td>Shulni (<code>.sn</code>) Core (Wave 2 &amp; Wave 3)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{wave2_count} Wave 2 <code>.sn</code> modules (<code>sbc</code>..<code>slab</code>), {wave3_count} Wave 3 multi-module packages ({wave3_code_list}), and 120 Hz <code>pn-ffi</code> dual-run leaf</td></tr>\
+<tr><td>Shulni Core (Wave 2 &amp; Wave 3)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{wave2_count} Wave 2 <code>.sn</code> modules (<code>sbc</code>..<code>slab</code>), {wave3_count} Wave 3 multi-module packages ({wave3_code_list}), and 120 Hz <code>pn-ffi</code> dual-run leaf</td></tr>\
 <tr><td>Differential Verification Oracle</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{zero_dep_crates} zero-dependency Rust crates (<code>#![forbid(unsafe_code)]</code>) enforcing {gates_passed}/{gates_total} automated gates and pixeldiff checks</td></tr>\
 <tr><td>SBC Framebuffer &amp; G13 Contrast</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td><code>wave2/sbc/sbc.sn</code> + <code>pn-sbc</code> blitter, Apache-2.0 8&times;16 font ROM, and 44-state <code>RGB565</code>/<code>C8</code> CVD contrast audit</td></tr>\
 <tr><td>Zero-wgpu Web Adapter (<code>pn-web</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Static WGSL <code>GlyphGrid</code> + <code>Canvas2D</code> failover, DOM IME/ARIA bridge, hostile-HTML sanitizer, and &le;2.0 MiB gzip target</td></tr>\
@@ -2624,7 +2626,7 @@ fn render_home(
 <div>\
 <div class=\"eyebrow\">LAYERED ARCHITECTURE</div>\
 <h2>Shulni Core, Thin Native Leaves, One Seam</h2>\
-<p class=\"lead\">Pure UI logic compiles from Shulni (<code>.sn</code>) behind a flat-slab C11 ABI (<code>pn-ffi</code>). Scroll to expand the stack, or click any layer to inspect its contract.</p>\
+<p class=\"lead\">Pure UI logic compiles from Shulni behind a flat-slab C11 ABI (<code>pn-ffi</code>). Scroll to expand the stack, or click any layer to inspect its contract.</p>\
 <div class=\"game-meta\"><label class=\"status-pill status-pill--ok\" for=\"pn-plane-1\">Layer 1 &middot; Shulni Core</label><label class=\"status-pill status-pill--warn\" for=\"pn-plane-2\">Layer 2 &middot; Boundary</label><label class=\"status-pill status-pill--info\" for=\"pn-plane-3\">Layer 3 &middot; 3-Band Render</label><label class=\"status-pill status-pill--accent\" for=\"pn-plane-4\">Layer 4 &middot; Seam &amp; Gates</label></div>\
 <div class=\"plane-inspector\">\
 <div class=\"plane-detail plane-detail-1\"><strong>Layer 01 &middot; Shulni Core</strong><p>Holds widget layout, state transitions, and integer flex math compiled once with zero heap surprises.</p></div>\

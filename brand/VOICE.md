@@ -13,8 +13,8 @@
 
 | Surface | Max Chars | Register | Copy |
 | :--- | :--- | :--- | :--- |
-| `og_title` | `60` | `Register A` | `Prangri: Render .sn UI on desktop, web, TV, and ARM.` |
-| `slogan_readme` | `60` | `Register A` | `Render .sn UI on desktop, web, TV, and ARM.` |
+| `og_title` | `60` | `Register A` | `Prangri: Render Shulni UI on desktop, web, TV, and ARM.` |
+| `slogan_readme` | `60` | `Register A` | `Render Shulni UI on desktop, web, TV, and ARM.` |
 | `og_description` | `155` | `Register A` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
 | `bio_x` | `160` weighted | `Register A` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
 | `bio_linkedin_co` | `120` | `Register A (deferred until G14 passes)` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0.` |

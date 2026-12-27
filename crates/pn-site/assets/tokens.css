@@ -261,6 +261,9 @@
   --pn-shadow-lg: 0 24px 60px -28px rgba(13, 23, 30, 0.22), 0 0 0 1px var(--pn-border);
   --pn-shadow-md: 0 12px 28px -18px rgba(13, 23, 30, 0.16);
 }
+:root:has(#theme-dark:checked) {
+  color-scheme: dark;
+}
 
 *, *::before, *::after { box-sizing: border-box; }
 img, svg { max-width: 100%; height: auto; }
@@ -413,8 +416,9 @@ a:hover { color: var(--pn-link-hover); }
   font-size: 0.82rem; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .nav-cvd-toggle {
-  min-height: 34px; height: 34px; padding: 0 0.65rem; font-size: 0.74rem; font-weight: 700;
+  width: 34px; min-height: 34px; height: 34px; padding: 0; gap: 0; justify-content: center;
 }
+.nav-cvd-toggle:hover { border-color: var(--pn-border-strong); color: var(--pn-ink); }
 :root:has(#cvd-safe:checked) .cvd-toggle {
   border-color: var(--pn-info); background: var(--pn-info-soft); color: var(--pn-info);
 }
@@ -1099,15 +1103,18 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 
 /* --- Layer A Pure-CSS Adaptive Fidelity & Unified Density Popover --- */
 .morph-trigger {
-  display: inline-flex; align-items: center; gap: 0.35rem;
-  height: 34px; padding: 0 0.62rem;
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0;
+  width: 34px; height: 34px; padding: 0;
   border-radius: var(--pn-r-ctrl); border: 1px solid var(--pn-border);
-  background: var(--pn-panel); color: var(--pn-ink);
-  font-family: var(--pn-font-mono); font-size: 0.72rem; font-weight: 700;
-  cursor: pointer; white-space: nowrap; transition: border-color 140ms ease, box-shadow 140ms ease;
+  background: var(--pn-panel); color: var(--pn-prose);
+  cursor: pointer; transition: border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
-.morph-trigger:hover { border-color: var(--pn-accent); }
-.morph-trigger-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--pn-accent); }
+.morph-trigger:hover { border-color: var(--pn-accent); color: var(--pn-ink); }
+.morph-trigger-dot {
+  position: absolute; top: 5px; right: 5px;
+  width: 5px; height: 5px; border-radius: 999px; background: var(--pn-accent); pointer-events: none;
+}
 .morph-trigger-val::after { content: "AUTO"; }
 :root:has(#morph-f0:checked) .morph-trigger-val::after { content: "F0"; }
 :root:has(#morph-f1:checked) .morph-trigger-val::after { content: "F1"; }
@@ -1122,14 +1129,13 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 }
 .morph-popover::backdrop, .density-popover::backdrop { background: rgba(2, 6, 12, 0.52); }
 .density-trigger {
-  display: inline-flex; align-items: center; gap: 0.35rem;
-  height: 34px; padding: 0 0.62rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0;
+  width: 34px; height: 34px; padding: 0;
   border-radius: var(--pn-r-ctrl); border: 1px solid var(--pn-border);
-  background: var(--pn-panel); color: var(--pn-ink);
-  font-family: var(--pn-font-mono); font-size: 0.72rem; font-weight: 700;
-  cursor: pointer; white-space: nowrap; transition: border-color 140ms ease, box-shadow 140ms ease;
+  background: var(--pn-panel); color: var(--pn-prose);
+  cursor: pointer; transition: border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
-.density-trigger:hover { border-color: var(--pn-accent); }
+.density-trigger:hover { border-color: var(--pn-accent); color: var(--pn-ink); }
 .density-trigger-val::after { content: "Normal"; color: var(--pn-accent-hi); }
 :root:has(#density-compact:checked) .density-trigger-val::after { content: "Compact"; }
 :root:has(#density-comfortable:checked) .density-trigger-val::after { content: "Comf"; }
@@ -1604,7 +1610,7 @@ th, td { padding: var(--pn-cell-pad); }
   }
 }
 @media (max-width: 640px), (pointer: coarse) {
-  .morph-trigger, .density-trigger { min-height: 44px; height: 44px; }
+  .morph-trigger, .density-trigger, .nav-cvd-toggle { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
   .nav-icon-btn { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
   .morph-auto-pill { min-height: 44px; }
   .morph-slider { height: 52px; }
