@@ -648,6 +648,7 @@ pub fn probe_live_os_fidelity(theme_index: u8, backdrop_mode: u8) -> OsFidelityP
         .map(|v| v.to_ascii_lowercase().starts_with("rdp-"))
         .unwrap_or(false);
 
+    #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(unused_mut))]
     let mut input = OsFidelityProbeInput {
         ssh_connection: env_nonempty("SSH_CONNECTION"),
         ssh_tty: env_nonempty("SSH_TTY"),
