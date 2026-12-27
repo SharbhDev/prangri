@@ -2385,13 +2385,14 @@ fn render_home(
 <a class=\"btn\" href=\"{}\">{} Explore .sn &amp; Crates</a>\
 <a class=\"btn\" href=\"{}\">Read Docs ({active_docs})</a>\
 </div>\n\
+<div class=\"cli-strip\" aria-label=\"Quick verification command\"><span class=\"cli-strip-label\">Select command</span><pre><code>cargo xtask gates check</code></pre><span class=\"cli-strip-note\">Source build: requires Rust toolchain in a cloned repo.</span></div>\n\
 <div class=\"apple-hero-stage forge-beam\"><div class=\"ade-stage\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-1\" checked>\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-4\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-2\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-3\">\
 <div class=\"ade-topbar\">\
-<div class=\"ade-dots\"><span class=\"ade-dot ade-dot--r\"></span><span class=\"ade-dot ade-dot--y\"></span><span class=\"ade-dot ade-dot--g\"></span></div>\
+<div class=\"ade-meta\"><div class=\"ade-dots\"><span class=\"ade-dot ade-dot--r\"></span><span class=\"ade-dot ade-dot--y\"></span><span class=\"ade-dot ade-dot--g\"></span></div><span class=\"status-pill status-pill--ok ade-badge\">Build-Verified &middot; v{ver} Pre-GA</span></div>\
 <div class=\"ade-tabs\">\
 <label class=\"ade-tab\" for=\"wb-1\">Live Proof Frame</label>\
 <label class=\"ade-tab\" for=\"wb-4\">44-State CVD Lab</label>\
@@ -2440,6 +2441,13 @@ fn render_home(
 <div class=\"rail-cell\"><span class=\"rail-num\">&le;32 MiB</span><span class=\"rail-lbl\">SBC Target RSS</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">Apache-2.0</span><span class=\"rail-lbl\">Zero Royalties</span></div>\
 </div></div>\n\
+<details class=\"proof-receipt\">\
+<summary><span>Build-Verified Proof Receipt &middot; {gates_passed}/{gates_total} gates &middot; {cvd_states} CVD states</span><span class=\"status-pill status-pill--ok\">Pure-CPU Oracle</span></summary>\
+<div class=\"proof-receipt-body\">\
+<p>This site build runs the pure-CPU oracle crates directly and records every framebuffer PNG proof, gate result, and contrast ratio without mocks.</p>\
+<div class=\"proof-receipt-links\"><a href=\"{proofs_href}\">Proofs &amp; Gate Ledger {arrow_r}</a><a href=\"{crates_href}\">Crate Matrix ({zero_dep_crates} zero-dep) {arrow_r}</a><a href=\"{docs_href}\">Architecture Docs ({active_docs}) {arrow_r}</a></div>\
+</div>\
+</details>\n\
 </section>\n\
 <section class=\"home-band\" data-band=\"2\">\n\
 <div class=\"reveal-card\">\n\
@@ -2486,6 +2494,13 @@ fn render_home(
 <tr><td>Hit-Testing &amp; Fidelity (<code>ADR-0011</code>/<code>0012</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Band 2 <code>OverlayDispatcher</code> hit-testing, <code>.srx/shulni.lock</code>, <code>F0</code>&ndash;<code>F4</code> adaptive fidelity, <code>SealedSafety</code>, native VRR pacer (<code>G17</code>/<code>G18</code>, <code>PN-F-037</code>), and <code>Apache-2.0</code> <code>srx-icons</code> IR</td></tr>\n\
 <tr><td>Physical Hardware &amp; Replay Hosts</td><td><span class=\"status-pill status-pill--info\">Roadmap (Target)</span></td><td>Physical Pi Zero 2 W <code>G14</code> harness, <code>PN-F-033</code> <code>dump-state</code>/<code>replay</code>, and <code>W1</code>&ndash;<code>W5</code> graduation behind <code>StranglerSeam</code></td></tr>\
 </tbody></table></div>\n\
+<details class=\"proof-receipt\">\
+<summary><span>Verification Receipt &middot; Workspace Crates, ABI Lock, and SBOM Checks</span><span class=\"status-pill status-pill--info\">Pre-GA v{ver}</span></summary>\
+<div class=\"proof-receipt-body\">\
+<p>Inspect tracked crate counts, fuzz-smoke boundaries, and pure-Rust verification commands across canonical subpages. Physical Pi Zero 2 W hardware checks remain on the roadmap.</p>\
+<div class=\"proof-receipt-links\"><a href=\"{crates_href}\">Explore Crates {arrow_r}</a><a href=\"{proofs_href}\">Inspect Proofs {arrow_r}</a><a href=\"{docs_href}\">Read Docs {arrow_r}</a></div>\
+</div>\
+</details>\n\
 </div>\n\
 </section>\n\
 <section class=\"home-band\" data-band=\"4\">\n\
@@ -2598,6 +2613,10 @@ fn render_home(
             resolver,
         ),
         crates_href = html_escape(&resolver.href("/crates/")),
+        proofs_href = html_escape(&resolver.href("/proofs/")),
+        docs_href = html_escape(&resolver.href("/docs/")),
+        ver = html_escape(&data.version),
+        cvd_states = proofs.g13_audit.states_checked,
         brand_href = html_escape(&resolver.href("/brand/")),
         lockups_href = html_escape(&lockups_href_raw),
         foundry_url = html_escape(&resolver.asset("brand/foundry-hero.jpg")),

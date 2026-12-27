@@ -19,6 +19,8 @@
   --pn-border: rgba(108, 127, 138, 0.36);
   --pn-border-strong: rgba(237, 156, 10, 0.52);
   --pn-specular: rgba(235, 243, 249, 0.08);
+  --pn-glass-header: 84%;
+  --pn-glass-stage: 84%;
   --pn-grid: rgba(108, 127, 138, 0.07);
   --pn-aura-1: rgba(237, 156, 10, 0.14);
   --pn-aura-2: rgba(56, 189, 248, 0.09);
@@ -164,6 +166,8 @@
     --pn-border: rgba(75, 89, 97, 0.30);
     --pn-border-strong: rgba(127, 86, 0, 0.45);
     --pn-specular: rgba(255, 255, 255, 0.75);
+    --pn-glass-header: 90%;
+    --pn-glass-stage: 90%;
     --pn-grid: rgba(13, 23, 30, 0.055);
     --pn-aura-1: rgba(127, 86, 0, 0.08);
     --pn-aura-2: rgba(7, 89, 133, 0.08);
@@ -216,6 +220,8 @@
   --pn-border: rgba(75, 89, 97, 0.30);
   --pn-border-strong: rgba(127, 86, 0, 0.45);
   --pn-specular: rgba(255, 255, 255, 0.75);
+  --pn-glass-header: 90%;
+  --pn-glass-stage: 90%;
   --pn-grid: rgba(13, 23, 30, 0.055);
   --pn-aura-1: rgba(127, 86, 0, 0.08);
   --pn-aura-2: rgba(7, 89, 133, 0.08);
@@ -341,7 +347,7 @@ a:hover { color: var(--pn-link-hover); }
 
 .sr-only, .state-input {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
-  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 
 .skip-link {
@@ -1139,7 +1145,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
     :root:has(#morph-auto:checked) .site-header::before,
     :root:has(#morph-f3:checked) .site-header::before {
       -webkit-backdrop-filter: blur(12px) saturate(135%); backdrop-filter: blur(12px) saturate(135%);
-      background: color-mix(in srgb, var(--pn-header-bg) 86%, transparent);
+      background: color-mix(in srgb, var(--pn-header-bg) var(--pn-glass-header), transparent);
     }
   }
 }
@@ -1286,7 +1292,7 @@ main :is(.nx-bento-card, .nx-step-pane, .nx-island-stage) {
   :root:has(#morph-f4:checked) .site-header::before,
   :root:has(#morph-f5:checked) .site-header::before {
     -webkit-backdrop-filter: blur(24px) saturate(190%); backdrop-filter: blur(24px) saturate(190%);
-    background: color-mix(in srgb, var(--pn-header-bg) 72%, transparent);
+    background: color-mix(in srgb, var(--pn-header-bg) var(--pn-glass-header), transparent);
   }
   :root:has(#morph-f4:checked) :is(.stage-card, .ade-stage) {
     -webkit-backdrop-filter: blur(14px) saturate(150%); backdrop-filter: blur(14px) saturate(150%);
@@ -1302,6 +1308,14 @@ main :is(.nx-bento-card, .nx-step-pane, .nx-island-stage) {
   background: color-mix(in srgb, var(--pn-panel) 84%, transparent);
   border-color: var(--pn-border-strong);
   box-shadow: inset 0 1px 0 var(--pn-specular), var(--pn-shadow-lg), 0 0 38px -14px var(--pn-accent-glow);
+}
+@media (prefers-color-scheme: light) {
+  :root:has(#theme-auto:checked):is(:has(#morph-f4:checked), :has(#morph-f5:checked)) :is(.stage-card, .ade-stage) {
+    background: color-mix(in srgb, var(--pn-panel) var(--pn-glass-stage), transparent);
+  }
+}
+:root:has(#theme-light:checked):is(:has(#morph-f4:checked), :has(#morph-f5:checked)) :is(.stage-card, .ade-stage) {
+  background: color-mix(in srgb, var(--pn-panel) var(--pn-glass-stage), transparent);
 }
 :root:has(#morph-f4:checked) :is(.card, .card-link),
 :root:has(#morph-f5:checked) :is(.card, .card-link) {
@@ -1503,13 +1517,13 @@ th, td { padding: var(--pn-cell-pad); }
   box-shadow: 0 22px 42px -12px rgba(0, 0, 0, 0.38), 0 5px 0 0 var(--stack-edge), var(--pn-shadow-glow);
 }
 @supports (animation-timeline: view()) {
-  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
-    .stack-stage { min-height: 112vh; view-timeline-name: --pn-stack; view-timeline-axis: block; }
-    .stack-sticky { position: sticky; top: 72px; min-height: min(540px, calc(100vh - 100px)); }
-    .stack-iso { animation: pn-iso-orbit linear both; animation-timeline: --pn-stack; animation-range: entry 15% exit 80%; }
-    .stack-l2 { animation: pn-l2-lift linear both; animation-timeline: --pn-stack; animation-range: entry 15% exit 80%; }
-    .stack-l3 { animation: pn-l3-lift linear both; animation-timeline: --pn-stack; animation-range: entry 15% exit 80%; }
-    .stack-l4 { animation: pn-l4-lift linear both; animation-timeline: --pn-stack; animation-range: entry 15% exit 80%; }
+  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) {
+    :root:not(:has(#morph-f0:checked)):not(:has(#morph-f1:checked)):not(:has(#morph-f2:checked)) .stack-stage { min-height: 112vh; view-timeline-name: --pn-stack; view-timeline-axis: block; }
+    :root:not(:has(#morph-f0:checked)):not(:has(#morph-f1:checked)):not(:has(#morph-f2:checked)) .stack-sticky { position: sticky; top: 72px; min-height: min(540px, calc(100vh - 100px)); }
+    :root:not(:has(#morph-f0:checked)):not(:has(#morph-f1:checked)):not(:has(#morph-f2:checked)) .stack-iso { animation: pn-iso-orbit linear both; animation-timeline: --pn-stack; animation-range: entry 15% exit 80%; }
+    :root:not(:has(#morph-f0:checked)):not(:has(#morph-f1:checked)):not(:has(#morph-f2:checked)) .stack-l2 { animation: pn-l2-lift linear both; animation-timeline: --pn-stack; animation-range: entry 15% exit 80%; }
+    :root:not(:has(#morph-f0:checked)):not(:has(#morph-f1:checked)):not(:has(#morph-f2:checked)) .stack-l3 { animation: pn-l3-lift linear both; animation-timeline: --pn-stack; animation-range: entry 15% exit 80%; }
+    :root:not(:has(#morph-f0:checked)):not(:has(#morph-f1:checked)):not(:has(#morph-f2:checked)) .stack-l4 { animation: pn-l4-lift linear both; animation-timeline: --pn-stack; animation-range: entry 15% exit 80%; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1600,3 +1614,67 @@ th, td { padding: var(--pn-cell-pad); }
 .media-caption a { color: var(--pn-accent-hi); text-decoration: none; font-weight: 700; }
 .media-caption a:hover { text-decoration: underline; }
 @media (max-width: 600px) { .nx-flow-wrap .nx-flow-svg { min-width: 0; } }
+
+/* Phase 4 Visual Craft: stage badge, zero-JS CLI strip, proof receipts, 388px tabs */
+.ade-meta { display: inline-flex; align-items: center; gap: 0.55rem; min-width: 0; flex-wrap: wrap; }
+.ade-badge { font-size: 0.68rem; white-space: nowrap; }
+.cli-strip {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.45rem 0.75rem;
+  width: min(100%, 720px); margin: 0 auto var(--pn-sp-4); padding: 0.48rem 0.8rem;
+  border: 1px solid var(--pn-border-strong); border-radius: var(--pn-r-ctrl);
+  background: var(--pn-band); text-align: left;
+}
+.cli-strip-label {
+  font-family: var(--pn-font-mono); font-size: 0.68rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--pn-accent-hi); white-space: nowrap;
+}
+.cli-strip pre { margin: 0; padding: 0; max-width: 100%; overflow-x: auto; }
+.cli-strip pre code {
+  display: block; font-size: 0.84rem; line-height: 1.4; color: var(--pn-ink);
+  white-space: nowrap; user-select: all; cursor: text;
+}
+.cli-strip-note { font-size: 0.74rem; color: var(--pn-muted); }
+
+.proof-receipt {
+  margin-top: var(--pn-sp-3); border: 1px solid var(--pn-border); border-radius: var(--pn-r-md);
+  background: var(--pn-panel); opacity: 1; transform: none;
+}
+.proof-receipt > summary {
+  cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 0.4rem 0.75rem; padding: 0.62rem 0.9rem;
+  font-size: 0.84rem; font-weight: 650; color: var(--pn-ink);
+}
+.proof-receipt > summary::-webkit-details-marker { display: none; }
+.proof-receipt > summary::after { content: "+"; font-family: var(--pn-font-mono); color: var(--pn-accent-hi); font-weight: 700; }
+.proof-receipt[open] > summary::after { content: "\2212"; }
+.proof-receipt-body {
+  border-top: 1px solid var(--pn-border); padding: 0.7rem 0.9rem;
+  font-size: 0.84rem; color: var(--pn-prose); display: grid; gap: 0.45rem;
+}
+.proof-receipt-body p { margin: 0; }
+.proof-receipt-links { display: flex; flex-wrap: wrap; gap: 0.45rem 0.9rem; font-family: var(--pn-font-mono); font-size: 0.78rem; }
+@media (pointer: coarse) { .proof-receipt > summary { min-height: 44px; } }
+
+@media (max-width: 720px) {
+  .apple-hero { padding: 0.85rem 0 0.9rem; }
+  .hero-mark { width: 46px; height: 46px; margin-bottom: 0.45rem; }
+  .hero-pills { margin-top: 0; gap: 0.35rem 0.5rem; }
+  .apple-hero h1 { font-size: clamp(1.42rem, 6vw, 1.85rem); line-height: 1.12; margin: 0.35rem 0 0.45rem; }
+  .apple-hero .lead { font-size: 0.88rem; line-height: 1.42; margin: 0 auto 0.65rem; }
+  .apple-hero .btn-row { gap: 0.4rem; margin-bottom: 0.6rem; }
+  .apple-hero .btn { padding: 0.36rem 0.72rem; font-size: 0.8rem; }
+  .cli-strip { width: 100%; justify-content: flex-start; margin-bottom: 0.65rem; padding: 0.42rem 0.62rem; gap: 0.25rem 0.6rem; }
+  .cli-strip pre { width: 100%; }
+  .cli-strip pre code { font-size: max(12px, 0.78rem); }
+  .cli-strip-note { font-size: 0.72rem; }
+  .ade-stage { padding: 0.55rem; }
+  .ade-topbar { gap: 0.42rem; margin-bottom: 0.45rem; padding-bottom: 0.45rem; }
+  .ade-tabs, .pn-tabs {
+    width: 100%; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .ade-tabs::-webkit-scrollbar, .pn-tabs::-webkit-scrollbar { display: none; }
+  .ade-tab, .pn-tab { flex: 0 0 auto; scroll-snap-align: start; min-height: 44px; white-space: nowrap; }
+  .ade-pane pre code { font-size: max(12px, 0.78rem); user-select: all; }
+  .ade-pane .term-cinema { font-size: max(12px, 0.75rem); user-select: text; }
+}
