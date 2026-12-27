@@ -21,6 +21,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 
 ## Key Terms
 
+* **Vyuha:** Four sibling repositories under `SharbhDev`: `sharbh` (ADE), `shulni` (language), `prangri` (UI toolkit), and `mandrh` (OS substrate).
 * **Trika:** Three sibling repositories under `SharbhDev`: `sharbh` (ADE), `shulni` (language), and `prangri` (UI toolkit).
 * **Shulni (`.sn`):** Systems and UI language that compiles to strict ISO C11 and WebAssembly.
 * **`StranglerSeam`:** Stable trait and ABI boundary between a host ADE and the Prangri UI core.
@@ -39,7 +40,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 | [architect.md](./architect.md) | Systems architects | `ADR-0001`–`ADR-0011`, `P-01`–`P-10` precedence, `SRX_ABI_VERSION`, and `pn-ffi`. |
 | [manager.md](./manager.md) | Engineering and product leads | `plan/` DAG governance, `DEFERRED.md`, `Target` vs. `Measured` rules, and licensing. |
 
-## Trika Learning Portals
+## Vyuha Learning Portals
 
 * **Sharbh ADE (`sr` / `srx`):** [sharbh.dev/learn/](https://sharbh.dev/learn/) · [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh)
 * **Shulni Language (`sn` / `.sn`):** [shulni.dev/learn/](https://shulni.dev/learn/) · [SharbhDev/shulni](https://github.com/SharbhDev/shulni)
