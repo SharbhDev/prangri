@@ -27,8 +27,9 @@ pub use event::{
     FocusModality, ImeClauseRange, KeyModifiers, PointerButton, WidgetEvent, WidgetId, WidgetKey,
 };
 pub use morph::{
-    BackdropMode, Bps, COOLDOWN_L1_MS, COOLDOWN_L2_MS, COOLDOWN_L3_MS, ClampReason,
-    DEFAULT_REFRESH_MHZ, DisplayColorSpace, EFFECT_MIX_FULL_BPS, EffectIntent,
+    BackdropMode, Bps, COOLDOWN_L1_MS, COOLDOWN_L2_MS, COOLDOWN_L3_MS, CRITICAL_VRAM_FREE_BYTES,
+    CRITICAL_VRAM_USAGE_BPS, ClampReason, DEFAULT_REFRESH_MHZ, DisplayColorSpace,
+    EFFECT_MIX_FULL_BPS, ELEVATED_VRAM_FREE_BYTES, ELEVATED_VRAM_USAGE_BPS, EffectIntent,
     EffectiveBackdropPresentation, ExternalPressureEvent, FidelityAdapterKind,
     FidelityBackdropMode, FidelityClampMask, FidelityControlState, FidelityEffectIntent,
     FidelityHostSnapshot, FidelityMode, FidelityPolicyKernel, FidelityPowerSource,
