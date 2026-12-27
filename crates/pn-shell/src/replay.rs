@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use pn_core::{OverlayLayer, SafetyDecision};
 use pn_platform::{ClipboardPayload, JsonParser, KeyChord};
+use pn_render::{MAX_SURFACE_HEIGHT, MAX_SURFACE_WIDTH};
 use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 
 use crate::snapshot::{SnapshotCaps, dump_workbench_state_json};
@@ -169,6 +170,21 @@ fn parse_i32_field(p: &mut JsonParser<'_>, field: &'static str) -> Result<i32, R
     }
 }
 
+fn check_allowed_event_fields(
+    kind: &str,
+    seen: &BTreeSet<String>,
+    allowed: &[&str],
+) -> Result<(), ReplayError> {
+    for field in seen {
+        if !allowed.contains(&field.as_str()) {
+            return Err(schema_err(format!(
+                "field '{field}' is not valid for event kind '{kind}'"
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
     p.skip_ws();
     p.expect_byte(b'{')
@@ -263,6 +279,12 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
     match kind_str.as_str() {
         "key_chord" => {
             let key_str = key.ok_or_else(|| schema_err("key_chord missing 'key'"))?;
+            let allowed: &[&str] = if key_str == "char" {
+                &["kind", "key", "ch", "ctrl", "alt", "now_ms"]
+            } else {
+                &["kind", "key", "ctrl", "alt", "now_ms"]
+            };
+            check_allowed_event_fields("key_chord", &seen_fields, allowed)?;
             let ev = match key_str.as_str() {
                 "escape" => KeyEvent::Escape,
                 "enter" => KeyEvent::Enter,
@@ -293,21 +315,39 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
             })
         }
         "set_pane_text" => {
+            check_allowed_event_fields("set_pane_text", &seen_fields, &["kind", "pane", "text"])?;
             let pane = parse_pane(&pane.ok_or_else(|| schema_err("missing 'pane'"))?)?;
             let text = text.ok_or_else(|| schema_err("set_pane_text missing 'text'"))?;
             Ok(ReplayEvent::SetPaneText { pane, text })
         }
         "clipboard_text" => {
+            check_allowed_event_fields(
+                "clipboard_text",
+                &seen_fields,
+                &["kind", "text", "now_ms"],
+            )?;
             let text = text.ok_or_else(|| schema_err("clipboard_text missing 'text'"))?;
             Ok(ReplayEvent::ClipboardText { text, now_ms })
         }
-        "open_lane_b_quarantine" => Ok(ReplayEvent::OpenLaneBQuarantine {
-            bundle_id: bundle_id
-                .ok_or_else(|| schema_err("open_lane_b_quarantine missing 'bundle_id'"))?,
-            diff: diff.ok_or_else(|| schema_err("open_lane_b_quarantine missing 'diff'"))?,
-            now_ms,
-        }),
+        "open_lane_b_quarantine" => {
+            check_allowed_event_fields(
+                "open_lane_b_quarantine",
+                &seen_fields,
+                &["kind", "bundle_id", "diff", "now_ms"],
+            )?;
+            Ok(ReplayEvent::OpenLaneBQuarantine {
+                bundle_id: bundle_id
+                    .ok_or_else(|| schema_err("open_lane_b_quarantine missing 'bundle_id'"))?,
+                diff: diff.ok_or_else(|| schema_err("open_lane_b_quarantine missing 'diff'"))?,
+                now_ms,
+            })
+        }
         "resolve_safety_modal" => {
+            check_allowed_event_fields(
+                "resolve_safety_modal",
+                &seen_fields,
+                &["kind", "decision"],
+            )?;
             let dec = match decision
                 .ok_or_else(|| schema_err("resolve_safety_modal missing 'decision'"))?
                 .as_str()
@@ -318,13 +358,20 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
             };
             Ok(ReplayEvent::ResolveSafetyModal { decision: dec })
         }
-        "reopen_minimized_safety_modal" => Ok(ReplayEvent::ReopenMinimizedSafetyModal),
+        "reopen_minimized_safety_modal" => {
+            check_allowed_event_fields("reopen_minimized_safety_modal", &seen_fields, &["kind"])?;
+            Ok(ReplayEvent::ReopenMinimizedSafetyModal)
+        }
         "pointer_click" => {
+            check_allowed_event_fields("pointer_click", &seen_fields, &["kind", "x", "y"])?;
             let x = x.ok_or_else(|| schema_err("pointer_click missing 'x'"))?;
             let y = y.ok_or_else(|| schema_err("pointer_click missing 'y'"))?;
             Ok(ReplayEvent::PointerClick { x, y })
         }
-        "step_frame" => Ok(ReplayEvent::StepFrame { now_us }),
+        "step_frame" => {
+            check_allowed_event_fields("step_frame", &seen_fields, &["kind", "now_us"])?;
+            Ok(ReplayEvent::StepFrame { now_us })
+        }
         other => Err(schema_err(format!("unknown event kind '{other}'"))),
     }
 }
@@ -457,6 +504,11 @@ pub fn parse_replay_fixture(src: &str) -> Result<ReplayFixture, ReplayError> {
     }
     if !saw_events {
         return Err(schema_err("missing events array"));
+    }
+    if width == 0 || width > MAX_SURFACE_WIDTH || height == 0 || height > MAX_SURFACE_HEIGHT {
+        return Err(schema_err(format!(
+            "surface dimensions {width}x{height} out of bounds (1..={MAX_SURFACE_WIDTH} x 1..={MAX_SURFACE_HEIGHT})"
+        )));
     }
 
     Ok(ReplayFixture {
@@ -677,5 +729,24 @@ mod tests {
         let out2 = run_replay_json(fixture, Some(out.fnv1a64), SnapshotCaps::default())
             .unwrap_or_else(|e| panic!("pointer_click replay 2 failed: {e}"));
         assert_eq!(out.snapshot_json, out2.snapshot_json);
+    }
+
+    #[test]
+    fn parse_replay_fixture_rejects_cross_kind_fields_and_invalid_dimensions() {
+        for bad in [
+            r#"{"schema_version":1,"events":[{"kind":"step_frame","x":1}]}"#,
+            r#"{"schema_version":1,"events":[{"kind":"key_chord","key":"escape","ch":"a"}]}"#,
+            r#"{"schema_version":1,"events":[{"kind":"pointer_click","x":1,"y":2,"now_ms":5}]}"#,
+            r#"{"schema_version":1,"events":[{"kind":"reopen_minimized_safety_modal","text":"x"}]}"#,
+            r#"{"schema_version":1,"width":0,"height":360,"events":[]}"#,
+            r#"{"schema_version":1,"width":640,"height":99999,"events":[]}"#,
+        ] {
+            let err = run_replay_json(bad, None, SnapshotCaps::default()).err();
+            assert!(
+                matches!(err, Some(ReplayError::Schema(_))),
+                "expected schema error for {bad}, got {err:?}"
+            );
+            assert_eq!(err.map(|e| e.exit_code()), Some(2));
+        }
     }
 }

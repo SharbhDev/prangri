@@ -81,7 +81,61 @@ const UNIX_O_NONBLOCK: i32 = 0x0004;
 ))]
 const UNIX_O_NONBLOCK: i32 = 0;
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn check_safe_ancestors_nofollow(dir: &Path) -> io::Result<()> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        match fs::symlink_metadata(ancestor) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!(
+                            "refusing symlink or non-directory ancestor {}",
+                            ancestor.display()
+                        ),
+                    ));
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
+}
+
+fn ensure_safe_dir_nofollow(dir: &Path) -> io::Result<()> {
+    check_safe_ancestors_nofollow(dir)?;
+    fs::create_dir_all(dir)?;
+    let meta = fs::symlink_metadata(dir)?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("refusing to write under symlink parent {}", dir.display()),
+        ));
+    }
+    Ok(())
+}
+
 fn read_regular_file_capped_nofollow(path: &Path, max_bytes: usize) -> io::Result<Vec<u8>> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        check_safe_ancestors_nofollow(parent)?;
+    }
     let pre = fs::symlink_metadata(path)?;
     if pre.file_type().is_symlink() || !pre.file_type().is_file() {
         return Err(io::Error::new(
@@ -175,17 +229,7 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
-        fs::create_dir_all(parent)?;
-        let meta = fs::symlink_metadata(parent)?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!(
-                    "refusing to write under symlink parent {}",
-                    parent.display()
-                ),
-            ));
-        }
+        ensure_safe_dir_nofollow(parent)?;
     }
     check_regular_target_or_missing(path)?;
     let parent = path
@@ -261,21 +305,66 @@ use pn_shell::{
     morph_probe_json, run_all_gates, run_replay_json,
 };
 
+fn set_once_path(slot: &mut Option<String>, val: &str, flag: &str) -> Result<(), String> {
+    if val.is_empty() {
+        return Err(format!("empty value for {flag}"));
+    }
+    if slot.is_some() {
+        return Err(format!("duplicate flag {flag}"));
+    }
+    *slot = Some(val.to_owned());
+    Ok(())
+}
+
+fn set_once_val<T>(slot: &mut Option<T>, val: T, flag: &str) -> Result<(), String> {
+    if slot.is_some() {
+        return Err(format!("duplicate flag {flag}"));
+    }
+    *slot = Some(val);
+    Ok(())
+}
+
+fn set_once_flag(slot: &mut bool, flag: &str) -> Result<(), String> {
+    if *slot {
+        return Err(format!("duplicate flag {flag}"));
+    }
+    *slot = true;
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
+    ExitCode::from(run_cli_code(&args))
+}
+
+fn run_cli_code(args: &[String]) -> u8 {
     if args.is_empty() {
         print_help();
-        return ExitCode::SUCCESS;
+        return 0;
     }
 
     match args[0].as_str() {
         "--help" | "-h" | "help" => {
+            if args.len() > 1 {
+                eprintln!(
+                    "ERR unexpected trailing argument for {}: {}",
+                    args[0], args[1]
+                );
+                return 1;
+            }
             print_help();
-            ExitCode::SUCCESS
+            0
         }
         "--version" | "-V" => {
+            if args.len() > 1 {
+                eprintln!(
+                    "ERR unexpected trailing argument for {}: {}",
+                    args[0], args[1]
+                );
+                return 1;
+            }
             println!("srx-gui {}", env!("CARGO_PKG_VERSION"));
-            ExitCode::SUCCESS
+            0
         }
         "gates" => cmd_gates(&args[1..]),
         "morph-probe" => cmd_morph_probe(&args[1..]),
@@ -287,7 +376,7 @@ fn main() -> ExitCode {
         other => {
             eprintln!("ERR unknown command: {other}");
             print_help();
-            ExitCode::FAILURE
+            1
         }
     }
 }
@@ -308,14 +397,19 @@ fn print_help() {
     );
 }
 
-fn cmd_gates(args: &[String]) -> ExitCode {
+fn cmd_gates(args: &[String]) -> u8 {
     let mut json = false;
     for arg in args {
         match arg.as_str() {
-            "--json" => json = true,
+            "--json" => {
+                if let Err(err) = set_once_flag(&mut json, "--json") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
             other => {
                 eprintln!("ERR unknown flag for gates: {other}");
-                return ExitCode::FAILURE;
+                return 1;
             }
         }
     }
@@ -336,21 +430,22 @@ fn cmd_gates(args: &[String]) -> ExitCode {
         );
     }
 
-    if report.all_passed {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    if report.all_passed { 0 } else { 1 }
 }
 
-fn cmd_morph_probe(args: &[String]) -> ExitCode {
+fn cmd_morph_probe(args: &[String]) -> u8 {
     let mut json = false;
     for arg in args {
         match arg.as_str() {
-            "--json" => json = true,
+            "--json" => {
+                if let Err(err) = set_once_flag(&mut json, "--json") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
             other => {
                 eprintln!("ERR unknown flag for morph-probe: {other}");
-                return ExitCode::FAILURE;
+                return 1;
             }
         }
     }
@@ -362,14 +457,14 @@ fn cmd_morph_probe(args: &[String]) -> ExitCode {
             "source=headless-simulated effective=F3 requested=F4 clamp_mask=0x0008 probe_health=unsupported"
         );
     }
-    ExitCode::SUCCESS
+    0
 }
 
-fn cmd_preview_ppm(args: &[String]) -> ExitCode {
+fn cmd_preview_ppm(args: &[String]) -> u8 {
     let mut out_path: Option<String> = None;
-    let mut width: u32 = 1280;
-    let mut height: u32 = 720;
-    let mut theme = SbcThemeId::PrangriDark;
+    let mut width_opt: Option<u32> = None;
+    let mut height_opt: Option<u32> = None;
+    let mut theme_opt: Option<SbcThemeId> = None;
     let mut cvd_safe = false;
     let mut safety_modal = false;
 
@@ -380,51 +475,73 @@ fn cmd_preview_ppm(args: &[String]) -> ExitCode {
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --out");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                out_path = Some(val.clone());
+                if let Err(err) = set_once_path(&mut out_path, val, "--out") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
             "--width" => {
                 i += 1;
                 let Some(raw) = args.get(i) else {
                     eprintln!("ERR missing value for --width");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
                 let Ok(v) = raw.parse::<u32>() else {
                     eprintln!("ERR invalid u32 for --width: {raw}");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                width = v;
+                if let Err(err) = set_once_val(&mut width_opt, v, "--width") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
             "--height" => {
                 i += 1;
                 let Some(raw) = args.get(i) else {
                     eprintln!("ERR missing value for --height");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
                 let Ok(v) = raw.parse::<u32>() else {
                     eprintln!("ERR invalid u32 for --height: {raw}");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                height = v;
+                if let Err(err) = set_once_val(&mut height_opt, v, "--height") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
             "--theme" => {
                 i += 1;
                 let Some(slug) = args.get(i) else {
                     eprintln!("ERR missing value for --theme");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
                 let Some(parsed) = SbcThemeId::from_slug(slug) else {
                     eprintln!("ERR unknown theme slug: {slug}");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                theme = parsed;
+                if let Err(err) = set_once_val(&mut theme_opt, parsed, "--theme") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
-            "--cvd" => cvd_safe = true,
-            "--safety-modal" => safety_modal = true,
+            "--cvd" => {
+                if let Err(err) = set_once_flag(&mut cvd_safe, "--cvd") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
+            "--safety-modal" => {
+                if let Err(err) = set_once_flag(&mut safety_modal, "--safety-modal") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
             other => {
                 eprintln!("ERR unknown flag for preview-ppm: {other}");
-                return ExitCode::FAILURE;
+                return 1;
             }
         }
         i += 1;
@@ -432,8 +549,11 @@ fn cmd_preview_ppm(args: &[String]) -> ExitCode {
 
     let Some(path) = out_path else {
         eprintln!("ERR preview-ppm requires --out PATH");
-        return ExitCode::FAILURE;
+        return 1;
     };
+    let width = width_opt.unwrap_or(1280);
+    let height = height_opt.unwrap_or(720);
+    let theme = theme_opt.unwrap_or(SbcThemeId::PrangriDark);
 
     let risk = if safety_modal {
         RiskTier::High
@@ -445,7 +565,7 @@ fn cmd_preview_ppm(args: &[String]) -> ExitCode {
             Ok(w) => w,
             Err(err) => {
                 eprintln!("ERR workbench init failed: {err}");
-                return ExitCode::FAILURE;
+                return 1;
             }
         };
 
@@ -479,35 +599,35 @@ fn cmd_preview_ppm(args: &[String]) -> ExitCode {
             traps_focus: true,
         }) {
             eprintln!("ERR open overlay failed: {err}");
-            return ExitCode::FAILURE;
+            return 1;
         }
     }
 
     if let Err(err) = wb.step_frame(0) {
         eprintln!("ERR frame render failed: {err}");
-        return ExitCode::FAILURE;
+        return 1;
     }
 
     let ppm = wb.encode_ppm();
     let digest = wb.fnv1a64();
     if let Err(err) = write_atomic_nofollow(Path::new(&path), &ppm) {
         eprintln!("ERR write failed for {path}: {err}");
-        return ExitCode::FAILURE;
+        return 1;
     }
 
     println!(
         "OK ppm={path} width={width} height={height} theme={} safety_modal={safety_modal} fnv1a64=0x{digest:016x}",
         theme.slug()
     );
-    ExitCode::SUCCESS
+    0
 }
 
-fn cmd_diff_ppm(args: &[String]) -> ExitCode {
+fn cmd_diff_ppm(args: &[String]) -> u8 {
     let mut left_path: Option<String> = None;
     let mut right_path: Option<String> = None;
     let mut heatmap_path: Option<String> = None;
-    let mut tolerance: u8 = 0;
-    let mut max_ppm: u32 = 0;
+    let mut tolerance_opt: Option<u8> = None;
+    let mut max_ppm_opt: Option<u32> = None;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -516,57 +636,72 @@ fn cmd_diff_ppm(args: &[String]) -> ExitCode {
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --left");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                left_path = Some(val.clone());
+                if let Err(err) = set_once_path(&mut left_path, val, "--left") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
             "--right" => {
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --right");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                right_path = Some(val.clone());
+                if let Err(err) = set_once_path(&mut right_path, val, "--right") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
             "--heatmap" => {
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --heatmap");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                heatmap_path = Some(val.clone());
+                if let Err(err) = set_once_path(&mut heatmap_path, val, "--heatmap") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
             "--tolerance" => {
                 i += 1;
                 let Some(raw) = args.get(i) else {
                     eprintln!("ERR missing value for --tolerance");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
                 let Ok(v) = raw.parse::<u8>() else {
                     eprintln!("ERR invalid u8 for --tolerance: {raw}");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                tolerance = v;
+                if let Err(err) = set_once_val(&mut tolerance_opt, v, "--tolerance") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
             "--max-ppm" => {
                 i += 1;
                 let Some(raw) = args.get(i) else {
                     eprintln!("ERR missing value for --max-ppm");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
                 let Ok(v) = raw.parse::<u32>() else {
                     eprintln!("ERR invalid u32 for --max-ppm: {raw}");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
                 if v > MAX_DIFF_RATIO_PPM {
                     eprintln!("ERR --max-ppm must be <= {MAX_DIFF_RATIO_PPM}: {v}");
-                    return ExitCode::FAILURE;
+                    return 1;
                 }
-                max_ppm = v;
+                if let Err(err) = set_once_val(&mut max_ppm_opt, v, "--max-ppm") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
             other => {
                 eprintln!("ERR unknown flag for diff-ppm: {other}");
-                return ExitCode::FAILURE;
+                return 1;
             }
         }
         i += 1;
@@ -574,18 +709,20 @@ fn cmd_diff_ppm(args: &[String]) -> ExitCode {
 
     let (Some(lp), Some(rp)) = (left_path, right_path) else {
         eprintln!("ERR diff-ppm requires --left PATH and --right PATH");
-        return ExitCode::FAILURE;
+        return 1;
     };
+    let tolerance = tolerance_opt.unwrap_or(0);
+    let max_ppm = max_ppm_opt.unwrap_or(0);
     let (Ok(lbytes), Ok(rbytes)) = (
         read_regular_file_capped_nofollow(Path::new(&lp), MAX_PPM_FILE_BYTES),
         read_regular_file_capped_nofollow(Path::new(&rp), MAX_PPM_FILE_BYTES),
     ) else {
         eprintln!("ERR failed to read input PPM files");
-        return ExitCode::FAILURE;
+        return 1;
     };
     let (Ok(left), Ok(right)) = (decode_ppm(&lbytes), decode_ppm(&rbytes)) else {
         eprintln!("ERR failed to decode input PPM files");
-        return ExitCode::FAILURE;
+        return 1;
     };
 
     let cfg = PixelDiffConfig {
@@ -596,7 +733,7 @@ fn cmd_diff_ppm(args: &[String]) -> ExitCode {
         Ok(r) => r,
         Err(err) => {
             eprintln!("ERR diff failed: {err}");
-            return ExitCode::FAILURE;
+            return 1;
         }
     };
 
@@ -605,24 +742,20 @@ fn cmd_diff_ppm(args: &[String]) -> ExitCode {
             Ok(h) => h,
             Err(err) => {
                 eprintln!("ERR heatmap failed: {err}");
-                return ExitCode::FAILURE;
+                return 1;
             }
         };
         if let Err(err) = write_atomic_nofollow(Path::new(&hp), &heatmap.encode_ppm()) {
             eprintln!("ERR write failed for {hp}: {err}");
-            return ExitCode::FAILURE;
+            return 1;
         }
     }
 
     println!("{}", report.to_json());
-    if report.passed {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    if report.passed { 0 } else { 1 }
 }
 
-fn cmd_swatch_sheet(args: &[String]) -> ExitCode {
+fn cmd_swatch_sheet(args: &[String]) -> u8 {
     let mut theme_slug: Option<String> = None;
     let mut out_path: Option<String> = None;
     let mut cvd_safe = false;
@@ -634,22 +767,33 @@ fn cmd_swatch_sheet(args: &[String]) -> ExitCode {
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --theme");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                theme_slug = Some(val.clone());
+                if let Err(err) = set_once_path(&mut theme_slug, val, "--theme") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
             "--out" => {
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --out");
-                    return ExitCode::FAILURE;
+                    return 1;
                 };
-                out_path = Some(val.clone());
+                if let Err(err) = set_once_path(&mut out_path, val, "--out") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
             }
-            "--cvd" => cvd_safe = true,
+            "--cvd" => {
+                if let Err(err) = set_once_flag(&mut cvd_safe, "--cvd") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
             other => {
                 eprintln!("ERR unknown flag for swatch-sheet: {other}");
-                return ExitCode::FAILURE;
+                return 1;
             }
         }
         i += 1;
@@ -657,22 +801,22 @@ fn cmd_swatch_sheet(args: &[String]) -> ExitCode {
 
     let (Some(slug), Some(path)) = (theme_slug, out_path) else {
         eprintln!("ERR swatch-sheet requires --theme SLUG and --out PATH");
-        return ExitCode::FAILURE;
+        return 1;
     };
     let Some(theme) = SbcThemeId::from_slug(&slug) else {
         eprintln!("ERR unknown theme slug: {slug}");
-        return ExitCode::FAILURE;
+        return 1;
     };
     let (surf, summary) = match render_theme_swatch_sheet(theme, cvd_safe) {
         Ok(res) => res,
         Err(err) => {
             eprintln!("ERR swatch-sheet failed: {err}");
-            return ExitCode::FAILURE;
+            return 1;
         }
     };
     if let Err(err) = write_atomic_nofollow(Path::new(&path), &surf.encode_ppm()) {
         eprintln!("ERR write failed for {path}: {err}");
-        return ExitCode::FAILURE;
+        return 1;
     }
     println!(
         "OK swatch={path} theme={} cvd_safe={cvd_safe} width={} height={} fnv1a64=0x{:016x}",
@@ -681,17 +825,18 @@ fn cmd_swatch_sheet(args: &[String]) -> ExitCode {
         summary.height,
         summary.fnv1a64
     );
-    ExitCode::SUCCESS
+    0
 }
 
-fn cmd_dump_state(args: &[String]) -> ExitCode {
+fn cmd_dump_state(args: &[String]) -> u8 {
     let mut out_path: Option<String> = None;
-    let mut width = 640u32;
-    let mut height = 360u32;
-    let mut theme = SbcThemeId::PrangriDark;
+    let mut width_opt: Option<u32> = None;
+    let mut height_opt: Option<u32> = None;
+    let mut theme_opt: Option<SbcThemeId> = None;
     let mut cvd_safe = false;
     let mut safety_modal = false;
-    let mut caps = SnapshotCaps::default();
+    let mut max_bytes_opt: Option<usize> = None;
+    let mut max_ops_opt: Option<usize> = None;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -700,62 +845,101 @@ fn cmd_dump_state(args: &[String]) -> ExitCode {
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --out");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                out_path = Some(val.clone());
+                if let Err(err) = set_once_path(&mut out_path, val, "--out") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             "--width" => {
                 i += 1;
                 let Some(val) = args.get(i).and_then(|s| s.parse::<u32>().ok()) else {
                     eprintln!("ERR invalid value for --width");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                width = val;
+                if let Err(err) = set_once_val(&mut width_opt, val, "--width") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             "--height" => {
                 i += 1;
                 let Some(val) = args.get(i).and_then(|s| s.parse::<u32>().ok()) else {
                     eprintln!("ERR invalid value for --height");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                height = val;
+                if let Err(err) = set_once_val(&mut height_opt, val, "--height") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             "--theme" => {
                 i += 1;
                 let Some(slug) = args.get(i) else {
                     eprintln!("ERR missing value for --theme");
-                    return ExitCode::from(2);
+                    return 2;
                 };
                 let Some(parsed) = SbcThemeId::from_slug(slug) else {
                     eprintln!("ERR unknown theme slug: {slug}");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                theme = parsed;
+                if let Err(err) = set_once_val(&mut theme_opt, parsed, "--theme") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             "--max-bytes" => {
                 i += 1;
                 let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
                     eprintln!("ERR invalid value for --max-bytes");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                caps.max_bytes = val;
+                if let Err(err) = set_once_val(&mut max_bytes_opt, val, "--max-bytes") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             "--max-ops" => {
                 i += 1;
                 let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
                     eprintln!("ERR invalid value for --max-ops");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                caps.max_ops = val;
+                if let Err(err) = set_once_val(&mut max_ops_opt, val, "--max-ops") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
-            "--cvd" => cvd_safe = true,
-            "--safety-modal" => safety_modal = true,
+            "--cvd" => {
+                if let Err(err) = set_once_flag(&mut cvd_safe, "--cvd") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
+            }
+            "--safety-modal" => {
+                if let Err(err) = set_once_flag(&mut safety_modal, "--safety-modal") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
+            }
             other => {
                 eprintln!("ERR unknown flag for dump-state: {other}");
-                return ExitCode::from(2);
+                return 2;
             }
         }
         i += 1;
+    }
+
+    let width = width_opt.unwrap_or(640);
+    let height = height_opt.unwrap_or(360);
+    let theme = theme_opt.unwrap_or(SbcThemeId::PrangriDark);
+    let mut caps = SnapshotCaps::default();
+    if let Some(v) = max_bytes_opt {
+        caps.max_bytes = v;
+    }
+    if let Some(v) = max_ops_opt {
+        caps.max_ops = v;
     }
 
     let risk = if safety_modal {
@@ -768,7 +952,7 @@ fn cmd_dump_state(args: &[String]) -> ExitCode {
             Ok(w) => w,
             Err(err) => {
                 eprintln!("ERR workbench init failed: {err}");
-                return ExitCode::from(1);
+                return 1;
             }
         };
     wb.set_pane_text(PaneId::Rail, "EXPLORER\npn-core\npn-shell");
@@ -780,30 +964,31 @@ fn cmd_dump_state(args: &[String]) -> ExitCode {
     wb.set_pane_text(PaneId::Terminal, "$ srx-gui dump-state");
     if safety_modal && let Err(err) = wb.open_lane_b_quarantine_diff("snapshot-1", "+review", 0) {
         eprintln!("ERR safety modal init failed: {err}");
-        return ExitCode::from(1);
+        return 1;
     }
     if let Err(err) = wb.step_frame(0) {
         eprintln!("ERR step_frame failed: {err}");
-        return ExitCode::from(3);
+        return 3;
     }
 
     let json = dump_workbench_state_json(&wb, caps);
     if let Some(path) = out_path {
         if let Err(err) = write_atomic_nofollow(Path::new(&path), json.as_bytes()) {
             eprintln!("ERR write failed for {path}: {err}");
-            return ExitCode::from(1);
+            return 1;
         }
     } else {
         println!("{json}");
     }
-    ExitCode::SUCCESS
+    0
 }
 
-fn cmd_replay(args: &[String]) -> ExitCode {
+fn cmd_replay(args: &[String]) -> u8 {
     let mut events_path: Option<String> = None;
     let mut out_path: Option<String> = None;
     let mut expected_fnv1a: Option<u64> = None;
-    let mut caps = SnapshotCaps::default();
+    let mut max_bytes_opt: Option<usize> = None;
+    let mut max_ops_opt: Option<usize> = None;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -812,49 +997,64 @@ fn cmd_replay(args: &[String]) -> ExitCode {
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --events");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                events_path = Some(val.clone());
+                if let Err(err) = set_once_path(&mut events_path, val, "--events") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             "--out" => {
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --out");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                out_path = Some(val.clone());
+                if let Err(err) = set_once_path(&mut out_path, val, "--out") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             "--expected-fnv1a" => {
                 i += 1;
                 let Some(raw) = args.get(i) else {
                     eprintln!("ERR missing value for --expected-fnv1a");
-                    return ExitCode::from(2);
+                    return 2;
                 };
                 let Some(val) = parse_expected_fnv1a(raw) else {
                     eprintln!("ERR invalid hex digest for --expected-fnv1a: {raw}");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                expected_fnv1a = Some(val);
+                if let Err(err) = set_once_val(&mut expected_fnv1a, val, "--expected-fnv1a") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             "--max-bytes" => {
                 i += 1;
                 let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
                     eprintln!("ERR invalid value for --max-bytes");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                caps.max_bytes = val;
+                if let Err(err) = set_once_val(&mut max_bytes_opt, val, "--max-bytes") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             "--max-ops" => {
                 i += 1;
                 let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
                     eprintln!("ERR invalid value for --max-ops");
-                    return ExitCode::from(2);
+                    return 2;
                 };
-                caps.max_ops = val;
+                if let Err(err) = set_once_val(&mut max_ops_opt, val, "--max-ops") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
             }
             other => {
                 eprintln!("ERR unknown flag for replay: {other}");
-                return ExitCode::from(2);
+                return 2;
             }
         }
         i += 1;
@@ -862,21 +1062,28 @@ fn cmd_replay(args: &[String]) -> ExitCode {
 
     let Some(path) = events_path else {
         eprintln!("ERR replay requires --events PATH");
-        return ExitCode::from(2);
+        return 2;
     };
+    let mut caps = SnapshotCaps::default();
+    if let Some(v) = max_bytes_opt {
+        caps.max_bytes = v;
+    }
+    if let Some(v) = max_ops_opt {
+        caps.max_ops = v;
+    }
     let raw_bytes =
         match read_regular_file_capped_nofollow(Path::new(&path), DEFAULT_MAX_REPLAY_FILE_BYTES) {
             Ok(b) => b,
             Err(err) => {
                 eprintln!("ERR read failed for {path}: {err}");
-                return ExitCode::from(1);
+                return 1;
             }
         };
     let raw_str = match String::from_utf8(raw_bytes) {
         Ok(s) => s,
         Err(err) => {
             eprintln!("ERR invalid UTF-8 in {path}: {err}");
-            return ExitCode::from(2);
+            return 2;
         }
     };
 
@@ -884,19 +1091,19 @@ fn cmd_replay(args: &[String]) -> ExitCode {
         Ok(out) => out,
         Err(err) => {
             eprintln!("ERR {err}");
-            return ExitCode::from(err.exit_code());
+            return err.exit_code();
         }
     };
 
     if let Some(path) = out_path {
         if let Err(err) = write_atomic_nofollow(Path::new(&path), output.snapshot_json.as_bytes()) {
             eprintln!("ERR write failed for {path}: {err}");
-            return ExitCode::from(1);
+            return 1;
         }
     } else {
         println!("{}", output.snapshot_json);
     }
-    ExitCode::SUCCESS
+    0
 }
 
 #[cfg(test)]
@@ -926,10 +1133,44 @@ mod tests {
             std::os::unix::fs::symlink(&out, &link)?;
             assert!(read_regular_file_capped_nofollow(&link, 64).is_err());
             assert!(write_atomic_nofollow(&link, b"bad").is_err());
+
+            let outside = dir.join("outside");
+            fs::create_dir_all(&outside)?;
+            let dir_link = dir.join("escape");
+            std::os::unix::fs::symlink(&outside, &dir_link)?;
+            let nested = dir_link.join("sub").join("out.ppm");
+            assert!(write_atomic_nofollow(&nested, b"nope").is_err());
+            assert!(!outside.join("sub").exists());
+            let target_file = outside.join("real.ppm");
+            fs::write(&target_file, b"ok")?;
+            assert!(read_regular_file_capped_nofollow(&dir_link.join("real.ppm"), 64).is_err());
         }
 
         let _ = fs::remove_dir_all(&dir);
         Ok(())
+    }
+
+    #[test]
+    fn cli_rejects_trailing_help_version_duplicate_flags_and_empty_paths() {
+        let mk = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(run_cli_code(&mk(&["--help", "extra"])), 1);
+        assert_eq!(run_cli_code(&mk(&["--version", "extra"])), 1);
+        assert_eq!(run_cli_code(&mk(&["gates", "--json", "--json"])), 1);
+        assert_eq!(run_cli_code(&mk(&["morph-probe", "--json", "--json"])), 1);
+        assert_eq!(run_cli_code(&mk(&["preview-ppm", "--out", ""])), 1);
+        assert_eq!(
+            run_cli_code(&mk(&["preview-ppm", "--out", "a.ppm", "--out", "b.ppm"])),
+            1
+        );
+        assert_eq!(
+            run_cli_code(&mk(&["dump-state", "--width", "640", "--width", "800"])),
+            2
+        );
+        assert_eq!(run_cli_code(&mk(&["replay", "--events", ""])), 2);
+        assert_eq!(
+            run_cli_code(&mk(&["replay", "--events", "a.json", "--events", "b.json"])),
+            2
+        );
     }
 
     #[test]
