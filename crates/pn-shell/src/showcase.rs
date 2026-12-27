@@ -37,7 +37,7 @@ pub const SHOWCASE_HEIGHT: u32 = 180;
 /// Rust `const` golden FNV-1a 64-bit hashes for the five covering-array M4 showcase scenes.
 pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-core-controls", 0x9df8_73c2_a877_ed29),
-    ("desktop-ade-widgets", 0x0ee1_0b84_ce06_1979),
+    ("desktop-ade-widgets", 0xe2f5_9861_a59c_6069),
     ("desktop-overlays-sealed", 0x592a_6ce2_b7e0_e7fc),
     ("tv-wallboard-10ft", 0x29b0_6f9a_fde8_13f7),
     ("sbc-high-contrast-forced", 0x41c3_01b5_7d04_47e0),

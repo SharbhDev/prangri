@@ -5,9 +5,10 @@ use pn_core::{
     FidelityAdapterKind, FidelityClampMask, FidelityHostSnapshot, FidelityMode,
     FidelityPolicyKernel, FidelityPressureEvent, FidelityProbeHealthMap, FidelityProfile,
     HostPolicyCeiling, NormalizedTileGrid, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
-    RefreshRate, RenderBand, RingTelemetrySink, SCRIM_OPAQUE_SNAP_THRESHOLD_BPS, SrxDisplayList,
-    THEME_COUNT, THEME_SCRIM_MIN_BPS, TierRange, TileSlot, WebGpuFallbackReason, WebRenderBackend,
-    canonical_golden_vectors_yaml, oled_shift_px, theme_scrim_min_bps, validate_node_spec,
+    RefreshRate, RenderBackend, RenderBand, RingTelemetrySink, SCRIM_OPAQUE_SNAP_THRESHOLD_BPS,
+    SrxDisplayList, THEME_COUNT, THEME_SCRIM_MIN_BPS, TierRange, TileSlot, WebGpuFallbackReason,
+    WebRenderBackend, canonical_golden_vectors_yaml, oled_shift_px, theme_scrim_min_bps,
+    validate_node_spec,
 };
 use pn_diff::{
     PixelDiffConfig, audit_all_swatch_sheets, decode_ppm, diff_surfaces, render_diff_heatmap,
@@ -23,7 +24,7 @@ use pn_platform::{
 };
 use pn_render::{
     CachedTile, FramePacer, MAX_FAILOVER_MS, MAX_REINIT_MS, PacingMode, RgbaSurface,
-    VectorTileCache, WebGpuFailoverMachine,
+    SoftwareCompositor, VectorTileCache, WebGpuFailoverMachine,
 };
 use pn_sbc::{
     ALL_THEMES, APCA_LC_CODE_MIN, APCA_LC_HC_MIN, G14BudgetSample, KeyEvent, PaneId, RiskTier,
@@ -1146,8 +1147,25 @@ fn gate_g18_optical_safety() -> GateResult {
             },
         )
         .is_err();
+    let mut sealed_zero_blur = SrxDisplayList::new();
+    sealed_zero_blur.begin_sealed_safety();
+    let spread_opaque = sealed_zero_blur
+        .push(
+            RenderBand::Overlay,
+            DisplayOp::ShadowRect {
+                rect: Rect::new(4, 4, 8, 8),
+                spread_px: 1,
+                blur_px: 0,
+                color_argb: 0xFF00_0000,
+            },
+        )
+        .is_ok()
+        && SoftwareCompositor::new(16, 16, 0xFFFF_FFFF).is_ok_and(|mut comp| {
+            comp.submit_frame(&sealed_zero_blur, &[]).is_ok()
+                && comp.surface().get_pixel(3, 4) == Some([0x00, 0x00, 0x00, 0xFF])
+        });
     let card = SafetyCapsuleCard::new(18, "Approval", "Summary", RiskTier::High, true);
-    let mut cards_ok = blur_rejected;
+    let mut cards_ok = blur_rejected && spread_opaque;
     for theme in [
         SbcThemeId::SharbhDark,
         SbcThemeId::PrangriDark,

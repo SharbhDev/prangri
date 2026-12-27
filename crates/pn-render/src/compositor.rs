@@ -450,6 +450,11 @@ impl SoftwareCompositor {
         }
     }
 
+    /// Paints a drop shadow around `rect`.
+    ///
+    /// The `spread_px` band keeps the full source alpha, so a `SealedSafety`
+    /// zero-blur opaque shadow paints a hard opaque edge. The `blur_px` band
+    /// outside it ramps alpha toward zero in `blur_px` equal steps.
     fn draw_shadow_rect(
         &mut self,
         rect: Rect,
@@ -459,7 +464,9 @@ impl SoftwareCompositor {
         clip: Rect,
         damage: &[Rect],
     ) {
-        let grow = i32::from(spread_px).saturating_add(i32::from(blur_px));
+        let spread = i32::from(spread_px);
+        let blur = i32::from(blur_px);
+        let grow = spread.saturating_add(blur);
         let pad = (grow.max(0) as u32).saturating_mul(2);
         let outer = Rect::new(
             rect.x.saturating_sub(grow),
@@ -473,7 +480,7 @@ impl SoftwareCompositor {
         }
         let base_a = (argb >> 24) & 0xFF;
         let rgb = argb & 0x00FF_FFFF;
-        let denom = grow.max(1);
+        let blur_denom = (blur + 1) as u32;
         let y0 = i64::from(clipped.y);
         let y1 = y0 + i64::from(clipped.height);
         let x0 = i64::from(clipped.x);
@@ -493,7 +500,12 @@ impl SoftwareCompositor {
                 let dy = rect_distance_axis_span(y, rect.y, rect.height);
                 let dist = dx.max(dy);
                 if dist <= grow {
-                    let alpha = (base_a * ((grow + 1 - dist).max(0) as u32)) / ((denom + 1) as u32);
+                    let alpha = if dist <= spread {
+                        base_a
+                    } else {
+                        let step = (dist - spread) as u32;
+                        (base_a * blur_denom.saturating_sub(step)) / blur_denom
+                    };
                     if alpha > 0 {
                         self.write_pixel(x, y, (alpha << 24) | rgb, clip, damage);
                     }
