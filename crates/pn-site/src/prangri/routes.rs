@@ -3344,7 +3344,18 @@ fn render_search_directory(data: &SiteData, resolver: &UrlResolver) -> String {
         }
         s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
     }
+    s.push_str(render_trika_cross_links());
     s
+}
+
+fn render_trika_cross_links() -> &'static str {
+    "<section id=\"trika-portals\">\n\
+<h2>Trika Reference and Search Portals</h2>\n\
+<ul>\n\
+<li><a href=\"https://sharbh.dev/reference/\" rel=\"noopener noreferrer\">Sharbh Reference</a> &middot; <a href=\"https://sharbh.dev/docs/search/\" rel=\"noopener noreferrer\">Sharbh Search</a></li>\n\
+<li><a href=\"https://shulni.dev/reference/\" rel=\"noopener noreferrer\">Shulni Reference</a> &middot; <a href=\"https://shulni.dev/docs/search/\" rel=\"noopener noreferrer\">Shulni Search</a></li>\n\
+</ul>\n\
+</section>\n"
 }
 
 fn render_reference_page(data: &SiteData, resolver: &UrlResolver) -> String {
@@ -3415,6 +3426,7 @@ fn render_reference_page(data: &SiteData, resolver: &UrlResolver) -> String {
         ));
     }
     s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
+    s.push_str(render_trika_cross_links());
     s
 }
 
