@@ -84,6 +84,14 @@ pub const CLI_COMMANDS: &[CmdSpec] = &[
     },
     CmdSpec {
         binary: "cargo",
+        name: "xtask learn",
+        anchor: "cargo-xtask-learn",
+        maturity: "shipped",
+        flags: &["--all", "--json"],
+        summary: "Run local onboarding katas in gitignored .srx/learn-scratch/.",
+    },
+    CmdSpec {
+        binary: "cargo",
         name: "xtask sbom",
         anchor: "cargo-xtask-sbom",
         maturity: "shipped",

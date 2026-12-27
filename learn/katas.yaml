@@ -1,0 +1,8 @@
+schema: 1
+repo: prangri
+kata: 01-clamp-bounds|intern|beginner|rustc_test|main.rs|clamps_scroll_offset_without_overflow|Clamp Scroll Offset|Clamp large virtual viewport scroll offsets without overflow.
+hint: 01-clamp-bounds|Subtract viewport_h with saturating_sub and call min(max_offset).
+kata: 02-scrim-snap|developer|beginner|rustc_test|main.rs|sealed_safety_snaps_high_scrim_to_opaque|Snap High Scrim Alpha|Snap safety capsule scrim alpha at or above 224 to 255.
+hint: 02-scrim-snap|Return 255 when alpha >= 224 so sealed surfaces stay opaque.
+kata: 03-bidi-strip|architect|intermediate|rustc_test|main.rs|strips_bidi_and_control_chars|Strip BiDi and Control Characters|Remove C0, C1, and BiDi override characters from accessibility labels.
+hint: 03-bidi-strip|Filter out is_control() plus U+061C, U+200E..=U+200F, U+202A..=U+202E, and U+2066..=U+2069.

@@ -266,6 +266,7 @@ pub struct SiteData {
     pub abi_struct_count: usize,
     pub abi_headers: Vec<AbiHeaderEntry>,
     pub ref_facts: ReferenceFacts,
+    pub katas: Vec<KataEntry>,
     pub themes: BTreeMap<String, ParsedTheme>,
     pub wallpapers: Vec<WallpaperEntry>,
     pub guide_docs: Vec<DocPage>,
@@ -280,6 +281,75 @@ pub struct SiteData {
     pub research_docs: Vec<DocPage>,
     pub learn_docs: Vec<DocPage>,
     pub plan_nodes: Vec<PlanMeta>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KataEntry {
+    pub id: String,
+    pub track: String,
+    pub difficulty: String,
+    pub verifier: String,
+    pub entry_file: String,
+    pub expected_fail_signature: String,
+    pub title: String,
+    pub summary: String,
+    pub hint: String,
+}
+
+fn has_kata_forbidden_char(s: &str) -> bool {
+    s.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+            )
+    })
+}
+
+fn parse_katas_yaml(raw: &str) -> Result<Vec<KataEntry>, SiteError> {
+    let mut katas: Vec<KataEntry> = Vec::new();
+    let mut hints: BTreeMap<String, String> = BTreeMap::new();
+    for (idx, line) in raw.lines().enumerate() {
+        let lineno = idx + 1;
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if has_kata_forbidden_char(trimmed) {
+            return Err(SiteError::InvalidInput(format!(
+                "learn/katas.yaml:{lineno}: forbidden control or BiDi character."
+            )));
+        }
+        if let Some(rest) = trimmed.strip_prefix("kata:") {
+            let parts: Vec<&str> = rest.trim().split('|').collect();
+            if parts.len() != 8 {
+                return Err(SiteError::InvalidInput(format!(
+                    "learn/katas.yaml:{lineno}: expected 8 pipe fields in kata row."
+                )));
+            }
+            katas.push(KataEntry {
+                id: parts[0].trim().to_owned(),
+                track: parts[1].trim().to_owned(),
+                difficulty: parts[2].trim().to_owned(),
+                verifier: parts[3].trim().to_owned(),
+                entry_file: parts[4].trim().to_owned(),
+                expected_fail_signature: parts[5].trim().to_owned(),
+                title: parts[6].trim().to_owned(),
+                summary: parts[7].trim().to_owned(),
+                hint: String::new(),
+            });
+        } else if let Some(rest) = trimmed.strip_prefix("hint:")
+            && let Some((id, h)) = rest.trim().split_once('|')
+        {
+            hints.insert(id.trim().to_owned(), h.trim().to_owned());
+        }
+    }
+    for k in &mut katas {
+        if let Some(h) = hints.remove(&k.id) {
+            k.hint = h;
+        }
+    }
+    Ok(katas)
 }
 
 pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
@@ -368,6 +438,13 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
     } else {
         ReferenceFacts::default()
     };
+    let katas_path = repo_root.join("learn/katas.yaml");
+    let katas = if is_real_file(&katas_path) {
+        let raw = read_regular_utf8_capped(&katas_path, MAX_INGEST_FILE_BYTES)?;
+        parse_katas_yaml(&raw)?
+    } else {
+        Vec::new()
+    };
 
     Ok(SiteData {
         repo_root: repo_root.to_path_buf(),
@@ -382,6 +459,7 @@ pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
         abi_struct_count,
         abi_headers,
         ref_facts,
+        katas,
         themes,
         wallpapers,
         guide_docs,

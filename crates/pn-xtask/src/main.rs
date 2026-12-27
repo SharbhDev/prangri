@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use pn_xtask::{
-    abi, agents, changelog, detect_repo_root, docs, flow, gates, hook, morph, plan, site,
+    abi, agents, changelog, detect_repo_root, docs, flow, gates, hook, learn, morph, plan, site,
 };
 use std::env;
 use std::process::ExitCode;
@@ -19,6 +19,7 @@ fn usage() {
            agents render    Delegate rule, door, and hook projection to canonical srx-flow.\n  \
            agents check     Verify zero drift across generated agent projections via srx-flow.\n  \
            flow <subcmd>    Forward worktree, issue, and PR commands to canonical srx-flow.\n  \
+           learn <subcmd>   Run offline onboarding katas in .srx/learn-scratch/ (not an OS sandbox).\n  \
            gates check      Verify .srx/gates.yaml counts, statuses, and evidence paths.\n  \
            morph <subcmd>   Run adaptive fidelity check or headless morph-probe.\n  \
            changelog check  Validate CHANGELOG.md and CHANGELOG.d/ fragments.\n  \
@@ -45,6 +46,7 @@ enum XtaskCommand<'a> {
     AgentsRender,
     AgentsCheck,
     Flow(&'a [String]),
+    Learn(&'a [String]),
     GatesCheck,
     Morph(&'a [String]),
     ChangelogCheck,
@@ -153,6 +155,7 @@ fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
         ["agents", "render"] => Ok(XtaskCommand::AgentsRender),
         ["agents", "check"] => Ok(XtaskCommand::AgentsCheck),
         ["flow", ..] => Ok(XtaskCommand::Flow(&args[1..])),
+        ["learn", ..] => Ok(XtaskCommand::Learn(&args[1..])),
         ["gates", "check"] => Ok(XtaskCommand::GatesCheck),
         ["morph", ..] => Ok(XtaskCommand::Morph(&args[1..])),
         ["changelog", "check"] => Ok(XtaskCommand::ChangelogCheck),
@@ -190,6 +193,7 @@ fn run() -> Result<(), String> {
         XtaskCommand::AgentsRender => agents::render(&root),
         XtaskCommand::AgentsCheck => agents::check(&root),
         XtaskCommand::Flow(rest) => flow::run(&root, rest),
+        XtaskCommand::Learn(rest) => learn::run(&root, rest),
         XtaskCommand::GatesCheck => gates::check(&root),
         XtaskCommand::Morph(rest) => morph::run(&root, rest),
         XtaskCommand::ChangelogCheck => changelog::check(&root),

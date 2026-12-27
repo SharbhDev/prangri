@@ -391,6 +391,20 @@ pub fn emit_site(
             ),
         );
     }
+    if !data.katas.is_empty() {
+        let katas_body = render_learn_katas(data, resolver);
+        pages.insert(
+            "/learn/katas/".to_owned(),
+            page_shell(
+                &ctx,
+                "/learn/katas/",
+                "Onboarding Katas",
+                "Offline rustc_test exercises in a gitignored local scratch workspace.",
+                false,
+                &katas_body,
+            ),
+        );
+    }
     pages.insert(
         "/docs/learn/".to_owned(),
         page_shell_with_meta(
@@ -3342,6 +3356,16 @@ fn render_search_directory(data: &SiteData, resolver: &UrlResolver) -> String {
                 html_escape(&e.summary),
             ));
         }
+        let katas_href = html_escape(&resolver.href("/learn/katas/"));
+        for k in &data.katas {
+            s.push_str(&format!(
+                "<tr id=\"kata-{}\"><td>kata</td><td><a href=\"{katas_href}#kata-{}\"><code>{}</code></a></td><td>{}</td></tr>\n",
+                html_escape(&k.id),
+                html_escape(&k.id),
+                html_escape(&k.id),
+                html_escape(&k.summary),
+            ));
+        }
         s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
     }
     s.push_str(render_trika_cross_links());
@@ -3603,8 +3627,39 @@ fn emit_doc_section(
     }
 }
 
+fn render_learn_katas(data: &SiteData, resolver: &UrlResolver) -> String {
+    let home = html_escape(&resolver.href("/"));
+    let learn = html_escape(&resolver.href("/learn/"));
+    let mut s = format!(
+        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{home}\">Home</a> / <a href=\"{learn}\">Learn</a> / Katas</p>\n\
+<h1>Prangri Onboarding Katas</h1>\n\
+<p class=\"lead\">Practice toolkit invariants locally with <code>cargo xtask learn</code>. Edits live in gitignored <code>.srx/learn-scratch/&lt;id&gt;/</code> to keep <code>git status</code> clean (not an OS security sandbox).</p>\n\
+<pre><code>cargo xtask learn list\ncargo xtask learn next\ncargo xtask learn check --all</code></pre>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Kata</th><th>Track</th><th>Verifier</th><th>Expected Fail</th><th>Summary &amp; Hint</th><th>Commands</th></tr></thead><tbody>\n"
+    );
+    for k in &data.katas {
+        s.push_str(&format!(
+            "<tr id=\"kata-{}\"><td><code>{}</code><br>{}</td><td>{}<br><span class=\"muted\">{}</span></td><td><code>{}</code></td><td><code>{}</code></td><td>{}<br><span class=\"muted\">Hint: {}</span></td><td><code>cargo xtask learn start {}</code><br><code>cargo xtask learn check {}</code></td></tr>\n",
+            html_escape(&k.id),
+            html_escape(&k.id),
+            html_escape(&k.title),
+            html_escape(&k.track),
+            html_escape(&k.difficulty),
+            html_escape(&k.verifier),
+            html_escape(&k.expected_fail_signature),
+            html_escape(&k.summary),
+            html_escape(&k.hint),
+            html_escape(&k.id),
+            html_escape(&k.id),
+        ));
+    }
+    s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
+    s
+}
+
 fn render_learn_hub(resolver: &UrlResolver) -> String {
     let qs = html_escape(&resolver.href("/learn/quickstart/"));
+    let katas = html_escape(&resolver.href("/learn/katas/"));
     let cb = html_escape(&resolver.href("/learn/cookbook-gates/"));
     let tb = html_escape(&resolver.href("/learn/troubleshooting/"));
     let intern = html_escape(&resolver.href("/docs/learn/intern/"));
@@ -3624,6 +3679,7 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{qs}\"><div><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run the 22-gate pure-Rust suite, SBC workloads, and probe harnesses with zero external tools.</p></div><span class=\"card-foot\">/learn/quickstart/</span></a>\n\
 <a class=\"card-link\" href=\"{start_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 2 &middot; START WORK</div><h3>/start Front-Door</h3><p class=\"muted\">Open a fork branch or portable worktree, install local hooks, and verify baseline checks.</p></div><span class=\"card-foot\">.agents/doors/start.md</span></a>\n\
 <a class=\"card-link\" href=\"{land_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 3 &middot; LAND WORK</div><h3>/land Front-Door</h3><p class=\"muted\">Run path-scoped checks, add a DCO 1.1 trailer, rebase onto origin/main, and push cleanly.</p></div><span class=\"card-foot\">.agents/doors/land.md</span></a>\n\
+<a class=\"card-link\" href=\"{katas}\"><div><div class=\"eyebrow\">KATAS</div><h3>Local Practice Katas</h3><p class=\"muted\">Three offline rustc_test exercises run in .srx/learn-scratch/ (not an OS sandbox).</p></div><span class=\"card-foot\">/learn/katas/</span></a>\n\
 <a class=\"card-link\" href=\"{cb}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>Gates &amp; ABI Recipe</h3><p class=\"muted\">Metadata-checked workflow for 22 gates, SBC workloads, and C11 ABI checks.</p></div><span class=\"card-foot\">/learn/cookbook-gates/</span></a>\n\
 <a class=\"card-link\" href=\"{tb}\"><div><div class=\"eyebrow\">TROUBLESHOOTING</div><h3>Error Recovery Cards</h3><p class=\"muted\">Four-part cards for ABI drift, REUSE.toml, DCO hooks, and SRX_SN_BIN.</p></div><span class=\"card-foot\">/learn/troubleshooting/</span></a>\n\
 </div>\n\
@@ -4257,6 +4313,7 @@ fn build_route_map(data: &SiteData) -> BTreeMap<String, String> {
         "learn/quickstart.md".to_owned(),
         "/learn/quickstart/".to_owned(),
     );
+    map.insert("learn/katas.yaml".to_owned(), "/learn/katas/".to_owned());
     map.insert("plan/README.md".to_owned(), "/docs/plan/".to_owned());
     map
 }
@@ -4285,6 +4342,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         ("/docs/research/", "Verified Research Corpus (T1-T5)"),
         ("/learn/", "Learn Prangri (5-Minute Onboarding Hub)"),
         ("/learn/quickstart/", "Five-Minute Standalone Quickstart"),
+        ("/learn/katas/", "Onboarding Katas"),
         ("/learn/cookbook-gates/", "Cookbook: Gates and ABI"),
         ("/learn/troubleshooting/", "Troubleshooting Guide"),
         ("/docs/learn/", "Role-Based Learning Guides"),
