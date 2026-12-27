@@ -5,7 +5,7 @@
 pub enum PacingMode {
     /// Interactive editing and scrolling (`120 Hz`, `8,333 us`).
     Interactive120Hz,
-    /// Uncapped display-native VRR pacing in millihertz (`0 mHz -> 60_000 mHz`).
+    /// Display-native VRR pacing in millihertz, clamped to `1..=1_000 Hz` (`0 -> 60_000 mHz`).
     InteractiveNative { refresh_mhz: u32 },
     /// Background PTY or telemetry stream (`15 Hz`, `66,667 us`).
     Stream15Hz,
@@ -45,13 +45,13 @@ impl FramePacer {
         self.mode = mode;
     }
 
-    /// Returns the target frame interval in microseconds, or `None` in `Dormant0Hz`.
+    /// Returns the frame interval in microseconds (`1..=1_000 Hz`), or `None` in `Dormant0Hz`.
     #[must_use]
     pub fn interval_us(&self) -> Option<u64> {
         match self.mode {
             PacingMode::Interactive120Hz => Some(8_333),
             PacingMode::InteractiveNative { refresh_mhz } => {
-                Some(pn_core::morph::uncapped_interval_us(refresh_mhz))
+                Some(pn_core::RefreshRate::from_millihertz(refresh_mhz).interval_us())
             }
             PacingMode::Stream15Hz => Some(66_667),
             PacingMode::TvWallboard2Hz => Some(500_000),
@@ -151,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn interactive_native_supports_uncapped_high_hz_and_zero_fallback() {
+    fn interactive_native_in_range_hz_vectors_and_zero_fallback() {
         let cases = [
             (0, 16_666),
             (60_000, 16_666),
@@ -191,5 +191,53 @@ mod tests {
         let dormant = FramePacer::new(PacingMode::Dormant0Hz);
         assert_eq!(dormant.interval_ns(), None);
         assert_eq!(dormant.next_deadline_ns(100, true), None);
+    }
+
+    #[test]
+    fn interactive_native_us_path_clamps_like_ns_path() {
+        // Out-of-range millihertz clamp to `1..=1_000 Hz` on both unit paths.
+        let cases = [
+            (1, 1_000_000),
+            (999, 1_000_000),
+            (2_000_000, 1_000),
+            (u32::MAX, 1_000),
+        ];
+        for (mhz, expected_us) in cases {
+            let pacer = FramePacer::new(PacingMode::InteractiveNative { refresh_mhz: mhz });
+            assert_eq!(pacer.interval_us(), Some(expected_us), "mhz={mhz}");
+            assert_eq!(pacer.interval_ns(), Some(expected_us * 1_000), "mhz={mhz}");
+        }
+    }
+
+    #[test]
+    fn interval_us_agrees_with_interval_ns_for_every_mode() {
+        let modes = [
+            PacingMode::Interactive120Hz,
+            PacingMode::InteractiveNative { refresh_mhz: 0 },
+            PacingMode::InteractiveNative { refresh_mhz: 1 },
+            PacingMode::InteractiveNative {
+                refresh_mhz: 540_000,
+            },
+            PacingMode::InteractiveNative {
+                refresh_mhz: 2_000_000,
+            },
+            PacingMode::Stream15Hz,
+            PacingMode::TvWallboard2Hz,
+            PacingMode::Dormant0Hz,
+        ];
+        for mode in modes {
+            let pacer = FramePacer::new(mode);
+            let us = pacer.interval_us();
+            let ns = pacer.interval_ns();
+            assert_eq!(us.is_none(), mode == PacingMode::Dormant0Hz, "{mode:?}");
+            assert_eq!(ns.is_none(), mode == PacingMode::Dormant0Hz, "{mode:?}");
+            if let (Some(us), Some(ns)) = (us, ns) {
+                // The microsecond path floors `ns / 1_000`, so the gap stays below `1_000 ns`.
+                assert!(
+                    us.saturating_mul(1_000).abs_diff(ns) < 1_000,
+                    "{mode:?}: {us} us versus {ns} ns"
+                );
+            }
+        }
     }
 }
