@@ -91,6 +91,13 @@ impl WebShellSession {
         viewport: Rect,
         now_ms: u64,
     ) -> Result<WebShellFrame, RenderError> {
+        if viewport.width == 0
+            || viewport.height == 0
+            || viewport.width > pn_web::MAX_CANVAS_WIDTH
+            || viewport.height > pn_web::MAX_CANVAS_HEIGHT
+        {
+            return Err(RenderError::BackendUnavailable);
+        }
         self.render.now_ms = now_ms;
         self.glyph_buf.clear();
         self.shaped_runs.clear();
@@ -102,14 +109,16 @@ impl WebShellSession {
         let bar_rect = Rect::new(
             viewport
                 .x
-                .saturating_add(i32::try_from(half_w).unwrap_or(0)),
+                .saturating_add(i32::try_from(half_w).unwrap_or(i32::MAX)),
             viewport.y,
             viewport.width.saturating_sub(half_w),
             top_h,
         );
         let body_rect = Rect::new(
             viewport.x,
-            viewport.y.saturating_add(i32::try_from(top_h).unwrap_or(0)),
+            viewport
+                .y
+                .saturating_add(i32::try_from(top_h).unwrap_or(i32::MAX)),
             viewport.width,
             viewport.height.saturating_sub(top_h),
         );
@@ -277,6 +286,35 @@ mod tests {
         assert!(shell.host().dom().mirror_safety_inert());
         assert!(gated.aria_html.contains(" inert"));
         assert!(validate_no_inline_style_attr(&gated.aria_html));
+        Ok(())
+    }
+
+    #[test]
+    fn web_shell_session_rejects_zero_and_oversized_viewports() -> Result<(), Box<dyn Error>> {
+        let caps = BrowserCapabilities {
+            cross_origin_isolated: true,
+            web_crypto: true,
+            has_navigator_gpu: true,
+            airgap_local: false,
+        };
+        let session = WebSessionState {
+            auth_token_hash: 1,
+            manifest_id: 2,
+            tv_mode: false,
+        };
+        let mut shell =
+            WebShellSession::init(&caps, 640, 360, session, SbcThemeId::PrangriDark, 0)?;
+        for bad in [
+            Rect::new(0, 0, 0, 100),
+            Rect::new(0, 0, 100, 0),
+            Rect::new(0, 0, pn_web::MAX_CANVAS_WIDTH + 1, 100),
+            Rect::new(0, 0, 100, pn_web::MAX_CANVAS_HEIGHT + 1),
+        ] {
+            assert_eq!(
+                shell.render_frame(bad, 16),
+                Err(RenderError::BackendUnavailable)
+            );
+        }
         Ok(())
     }
 }

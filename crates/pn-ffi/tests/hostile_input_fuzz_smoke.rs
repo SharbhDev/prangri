@@ -1055,3 +1055,144 @@ fn fuzz_smoke_desktop_host_a11y_and_shaper() {
         assert!(host.shaper().len() <= MAX_SHAPED_CACHE_ENTRIES);
     }
 }
+
+#[test]
+fn fuzz_smoke_m2_controls_aria_mirror_and_cell_backend() {
+    use std::collections::BTreeSet;
+
+    use pn_core::{
+        AriaMirrorBuilder, KeyModifiers, PointerButton, WidgetEvent, WidgetId, WidgetKey,
+    };
+    use pn_render::DisplayListCellBackend;
+    use pn_sbc::build_theme_palette;
+    use pn_web::{MAX_ARIA_MIRROR_NODES, WebDomBridge, validate_no_inline_style_attr};
+    use pn_widgets::{
+        ActionItem, ActionList, ActionListOrientation, HitMap, PaintContext, RenderContext,
+        SplitTabStrip, SurfaceProfile, TabItem, TextField,
+    };
+
+    let mut rng = SplitMix64(0x51A0_0012_0000_0012);
+    let palette = build_theme_palette(SbcThemeId::PrangriDark);
+    let Ok(mut cell) = DisplayListCellBackend::new(40, 12, palette) else {
+        panic!("DisplayListCellBackend::new failed");
+    };
+    let mut dom = WebDomBridge::new();
+    let overlays = OverlayDispatcher::new();
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+
+    let mut field = TextField::new(WidgetId(101), "Filter", "Type", 64);
+    let mut actions = ActionList::new(
+        WidgetId(102),
+        "Actions",
+        vec![ActionItem::new(201, "Apply"), ActionItem::new(202, "Reset")],
+        ActionListOrientation::Vertical,
+    );
+    let mut strip = SplitTabStrip::new(
+        WidgetId(u64::MAX),
+        "Views",
+        vec![TabItem::new(301, "Code"), TabItem::new(302, "Diff")],
+        FlexDirection::Column,
+        5_000,
+        6,
+    );
+
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(-50, -20, 400, 180),
+        Rect::new(10, 10, u32::MAX, u32::MAX),
+        Rect::new(i32::MAX - 4, i32::MAX - 4, 200, 100),
+    ];
+
+    for i in 0..128usize {
+        let adv = rng.next_adversarial_text(24);
+        let ev = match i % 6 {
+            0 => WidgetEvent::FocusChanged {
+                focused: Some(WidgetId(101 + (i as u64 % 3))),
+            },
+            1 => WidgetEvent::Paste {
+                text: adv.clone(),
+                now_ms: i as u64,
+            },
+            2 => WidgetEvent::ImePreedit {
+                text: adv.clone(),
+                clauses: Vec::new(),
+                cursor_byte: rng.next_usize(adv.len().saturating_add(4)),
+            },
+            3 => WidgetEvent::Key {
+                key: WidgetKey::Enter,
+                modifiers: KeyModifiers::none(),
+                now_ms: i as u64,
+            },
+            4 => WidgetEvent::PointerDown {
+                x: rng.next_u64() as i32,
+                y: rng.next_u64() as i32,
+                button: PointerButton::Primary,
+                now_ms: i as u64,
+            },
+            _ => WidgetEvent::ImeCommit {
+                text: adv.clone(),
+                now_ms: i as u64,
+            },
+        };
+        let _ = field.handle_event(&ev);
+        let _ = actions.handle_event(&ev);
+        let _ = strip.handle_event(&ev);
+
+        let bounds = rects[rng.next_usize(rects.len())];
+        let mut list = SrxDisplayList::new();
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut aria = AriaMirrorBuilder::new();
+        {
+            let mut ctx = PaintContext::new(
+                &mut list,
+                &mut glyph_buf,
+                &mut shaped_runs,
+                &mut hit_map,
+                Some(&mut aria),
+                &render,
+            );
+            let _ = field.paint(&mut ctx, bounds);
+            let _ = actions.paint(&mut ctx, bounds);
+            let _ = strip.paint(&mut ctx, bounds);
+            let _ = ctx.finalize();
+        }
+        let mut snap = aria.finish();
+        // Inject duplicate ID and dangling focus ID on alternating iterations.
+        if i % 2 == 0 {
+            if let Some(first) = snap.nodes.first().cloned() {
+                snap.nodes.push(first);
+            }
+            snap.focus_node_id = Some(999_999_999);
+        }
+        let _ = dom.sync_aria_mirror(&snap, &overlays);
+        assert!(dom.mirror_nodes().len() <= MAX_ARIA_MIRROR_NODES);
+        let mut ids = BTreeSet::new();
+        for node in dom.mirror_nodes() {
+            assert!(ids.insert(node.id), "duplicate ARIA mirror id {}", node.id);
+        }
+        let html = dom.render_aria_mirror_html();
+        assert!(
+            validate_no_inline_style_attr(&html),
+            "ARIA mirror HTML failed inline style validation"
+        );
+
+        let _ = list.push(
+            RenderBand::Chrome,
+            DisplayOp::HairlineRule {
+                x0: i32::MIN,
+                y0: (i % 12) as i32 * 16,
+                x1: i32::MAX,
+                y1: (i % 12) as i32 * 16,
+                color_argb: 0xFFFF_FFFF,
+            },
+        );
+        cell.set_glyph_buffer(adv.clone());
+        cell.register_shaped_run(i as u64 % 32, adv);
+        if list.finalize().is_ok() {
+            let _ = cell.submit_frame(&list, &[]);
+        }
+        assert_eq!(cell.vector_tile_bytes(), 0);
+    }
+}
