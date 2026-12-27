@@ -2,6 +2,7 @@
 
 use crate::sha256::{sha256_file, sha256_hex};
 use crate::{read_version, to_posix};
+use std::collections::BTreeSet;
 use std::fs::{self, DirEntry, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -615,6 +616,80 @@ fn render_spdx_json(
     )
 }
 
+fn verify_lockfile_zero_external_crates(
+    repo_root: &Path,
+    packages: &[SbomPackage],
+) -> Result<(), String> {
+    let lock_path = repo_root.join("Cargo.lock");
+    reject_symlink_or_nonfile(&lock_path).map_err(|e| format!("Cargo.lock rejected: {e}"))?;
+    let raw = read_regular_utf8_capped(&lock_path, MAX_ABI_FILE_BYTES)
+        .map_err(|e| format!("Failed reading Cargo.lock: {e}"))?;
+    let allowed_names: BTreeSet<&str> = packages.iter().map(|p| p.name.as_str()).collect();
+
+    let mut in_pkg = false;
+    let mut pkg_count = 0usize;
+    let mut cur_name: Option<String> = None;
+
+    let finalize_pkg = |name_opt: Option<String>| -> Result<(), String> {
+        if let Some(name) = name_opt {
+            if !allowed_names.contains(name.as_str()) {
+                return Err(format!(
+                    "Cargo.lock contains non-local package '{name}' outside workspace manifests."
+                ));
+            }
+            return Ok(());
+        }
+        Err("Cargo.lock [[package]] entry is missing name.".to_owned())
+    };
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed == "[[package]]" {
+            if in_pkg {
+                finalize_pkg(cur_name.take())?;
+            }
+            in_pkg = true;
+            pkg_count += 1;
+            continue;
+        }
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            if in_pkg {
+                finalize_pkg(cur_name.take())?;
+                in_pkg = false;
+            }
+            continue;
+        }
+        if !in_pkg {
+            continue;
+        }
+        if trimmed.starts_with("name")
+            && let Some(val) = parse_toml_string(trimmed)
+        {
+            cur_name = Some(val);
+        } else if trimmed.starts_with("source") && trimmed.contains('=') {
+            let who = cur_name.as_deref().unwrap_or("<unknown>");
+            return Err(format!(
+                "Cargo.lock forbids external source entry on package '{who}'."
+            ));
+        } else if trimmed.starts_with("checksum") && trimmed.contains('=') {
+            let who = cur_name.as_deref().unwrap_or("<unknown>");
+            return Err(format!(
+                "Cargo.lock forbids external checksum entry on package '{who}'."
+            ));
+        }
+    }
+    if in_pkg {
+        finalize_pkg(cur_name.take())?;
+    }
+    if pkg_count == 0 {
+        return Err("Cargo.lock contains zero [[package]] entries.".to_owned());
+    }
+    Ok(())
+}
+
 /// Validates package versions and licenses and optionally writes a deterministic SPDX 2.3 JSON SBOM.
 pub fn sbom(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let mut out_path: Option<PathBuf> = None;
@@ -660,6 +735,7 @@ pub fn sbom(repo_root: &Path, args: &[String]) -> Result<(), String> {
             "No Cargo package manifests found under crates/, probes/, or examples/.".to_owned(),
         );
     }
+    verify_lockfile_zero_external_crates(repo_root, &packages)?;
     let license_path = repo_root.join("LICENSE");
     let license_sha256 = if is_real_file(&license_path) {
         sha256_file(&license_path).map_err(|e| format!("Failed hashing LICENSE: {e}"))?
@@ -781,5 +857,60 @@ mod tests {
             assert!(!real.join("nested").exists());
             let _ = fs::remove_dir_all(&base);
         }
+    }
+
+    #[test]
+    fn prangri_lockfile_has_zero_external_crates() {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = env::temp_dir().join(format!(
+            "pn-xtask-lock-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(dir.join("crates/pn-core")).is_ok());
+        assert!(fs::write(dir.join("VERSION"), "0.0.1\n").is_ok());
+        assert!(fs::write(dir.join("LICENSE"), "Apache-2.0\n").is_ok());
+        assert!(
+            fs::write(
+                dir.join("crates/pn-core/Cargo.toml"),
+                "[package]\nname = \"pn-core\"\nversion = \"0.0.1\"\nlicense = \"Apache-2.0\"\n",
+            )
+            .is_ok()
+        );
+
+        let clean_lock = "version = 4\n\n[[package]]\nname = \"pn-core\"\nversion = \"0.0.1\"\n";
+        assert!(fs::write(dir.join("Cargo.lock"), clean_lock).is_ok());
+        assert!(sbom(&dir, &["--check".to_owned()]).is_ok());
+
+        let crates_io_lock = concat!(
+            "version = 4\n\n",
+            "[[package]]\nname = \"pn-core\"\nversion = \"0.0.1\"\n\n",
+            "[[package]]\nname = \"serde\"\nversion = \"1.0.217\"\n",
+            "source = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+            "checksum = \"deadbeef\"\n",
+        );
+        assert!(fs::write(dir.join("Cargo.lock"), crates_io_lock).is_ok());
+        assert!(sbom(&dir, &["--check".to_owned()]).is_err());
+
+        let rogue_lock = concat!(
+            "version = 4\n\n",
+            "[[package]]\nname = \"pn-core\"\nversion = \"0.0.1\"\n\n",
+            "[[package]]\nname = \"rogue-crate\"\nversion = \"0.0.1\"\n",
+        );
+        assert!(fs::write(dir.join("Cargo.lock"), rogue_lock).is_ok());
+        assert!(sbom(&dir, &["--check".to_owned()]).is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let real_lock = dir.join("real-Cargo.lock");
+            assert!(fs::write(&real_lock, clean_lock).is_ok());
+            assert!(fs::remove_file(dir.join("Cargo.lock")).is_ok());
+            assert!(symlink(&real_lock, dir.join("Cargo.lock")).is_ok());
+            assert!(sbom(&dir, &["--check".to_owned()]).is_err());
+        }
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
