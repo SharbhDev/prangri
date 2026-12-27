@@ -33,6 +33,28 @@ int main(void) {
         fprintf(stderr, "display_cell_width mismatch\n");
         return 1;
     }
+    if (sn_text__display_cell_width(0x00ADu) != 0u ||
+        sn_text__display_cell_width(0x1100u) != 2u ||
+        sn_text__display_cell_width(0x20000u) != 2u ||
+        sn_text__display_cell_width(0xF0000u) != 1u) {
+        fprintf(stderr, "extended display_cell_width mismatch\n");
+        return 1;
+    }
+    srx_text__Utf8Line256_t comb_line = sn_text__line_new();
+    const uint8_t comb_sample[] = {0xE6u, 0xBCu, 0xA2u, 0xCCu, 0x81u, 'a'};
+    for (uint32_t i = 0u; i < 6u; i++) {
+        if (sn_text__line_push_byte(&comb_line, comb_sample[i]) == 0u) {
+            fprintf(stderr, "comb line_push_byte failed\n");
+            return 1;
+        }
+    }
+    srx_text__WrapSpans32_t comb_spans = sn_text__wrap_line_cells(&comb_line, 1u);
+    if (comb_spans.count != 2u ||
+        comb_spans.starts.data[0] != 0u || comb_spans.ends.data[0] != 5u ||
+        comb_spans.starts.data[1] != 5u || comb_spans.ends.data[1] != 6u) {
+        fprintf(stderr, "combining wrap_line_cells mismatch\n");
+        return 1;
+    }
     srx_text__OffsetResult_t split = sn_text__utf16_to_byte_offset(&line, 2u);
     srx_text__OffsetResult_t ok_u16 = sn_text__utf16_to_byte_offset(&line, 3u);
     if (split.found != 0u || ok_u16.found == 0u || ok_u16.offset != 5u) {

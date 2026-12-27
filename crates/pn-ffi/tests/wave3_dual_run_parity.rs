@@ -3179,3 +3179,59 @@ fn os_fidelity_probe_reports_match_wave3_shulni_and_rust_kernel()
     }
     Ok(())
 }
+
+#[test]
+fn pn_layout_text_exhaustive_unicode_and_wrap_dual_run_parity() {
+    for cp in 0u32..=0x10_FFFF {
+        let Some(ch) = char::from_u32(cp) else {
+            continue;
+        };
+        assert_eq!(
+            sn_layout::display_cell_width(cp),
+            display_cell_width(ch),
+            "display_cell_width mismatch at U+{cp:04X}"
+        );
+    }
+
+    let samples = [
+        "漢\u{0301}a",
+        "😀\u{FE0F}b",
+        "शर्भ",
+        "สวัสดี",
+        "ខ្មែរ",
+        "a\u{00AD}b",
+        "a\u{1100}b",
+        "a\u{20000}b",
+        "a\u{F0000}b",
+        "a\u{3164}b",
+        "a\u{FFA0}b",
+    ];
+    for sample in samples {
+        let mut s_line = sn_layout::line_new();
+        for &b in sample.as_bytes() {
+            assert!(sn_layout::line_push_byte(&mut s_line, b));
+        }
+        let expected_path = match classify_line(sample) {
+            LineRenderPath::MonospaceGlyphGrid => 0u32,
+            LineRenderPath::ShapedComplex => 1u32,
+        };
+        assert_eq!(
+            sn_layout::classify_line(&s_line),
+            expected_path,
+            "classify_line mismatch for {sample:?}"
+        );
+        for max_cols in [1u32, 2, 3, 4] {
+            let r_spans = wrap_line_cells(sample, max_cols);
+            let s_spans = sn_layout::wrap_line_cells(&s_line, max_cols);
+            assert_eq!(
+                s_spans.count as usize,
+                r_spans.len(),
+                "wrap span count mismatch for {sample:?} max_cols={max_cols}"
+            );
+            for (i, &(rs, re)) in r_spans.iter().enumerate() {
+                assert_eq!(s_spans.starts.data[i] as usize, rs);
+                assert_eq!(s_spans.ends.data[i] as usize, re);
+            }
+        }
+    }
+}
