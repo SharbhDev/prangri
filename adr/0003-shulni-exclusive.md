@@ -17,7 +17,7 @@ Prangri needs one clear runtime language target so every surface converges on Sh
 
 ## Decision
 
-1. **Shulni-exclusive runtime target:** All Prangri UI toolkit runtime code across every screen targets Shulni (`.sn`) exclusively. The `srx-sn` compiler (`SharbhDev/shulni`) compiles those modules.
+1. **Shulni-exclusive runtime target:** All Prangri UI toolkit runtime code across every screen targets Shulni (`.sn`) exclusively. The `srx-sn` compiler (`Tantrh/shulni`) compiles those modules.
 2. **Bootstrap oracle policy:** The ten existing Rust crates stay as temporary bootstrap references and differential test oracles. Each crate remains until its Shulni (`.sn`) port matches behavior and contract tests.
 3. **Build tooling boundary:** Isolated static site generator `crates/pn-site` stays in Rust until Shulni host tooling supports static site builds.
 4. **Parity-gated retirement:** Remove a Rust runtime crate only after its Shulni (`.sn`) replacement passes the full verification gate suite, ABI header checks, UBSan parity, and deterministic pixel-diff checks (`pn-diff`).

@@ -49,12 +49,12 @@ Instead of duplicating Sharbh's seven-tool `xtask` suite, Prangri folds reposito
 
 | Job | Runner | Purpose |
 | :--- | :--- | :--- |
-| `sbc-parity` | `ubuntu-latest`, `macos-latest` | Enforces `<= 300 LOC` `probes/sbc/main.c`, clones **SHA-pinned** `SharbhDev/shulni` with target cache, verifies byte-exact `sbc.h` (`G16`), and runs UBSan harness. |
+| `sbc-parity` | `ubuntu-latest`, `macos-latest` | Enforces `<= 300 LOC` `probes/sbc/main.c`, clones **SHA-pinned** `Tantrh/shulni` with target cache, verifies byte-exact `sbc.h` (`G16`), and runs UBSan harness. |
 | `rust-workspace` | `ubuntu-latest`, `macos-latest` | Runs `fmt`, `clippy -D warnings`, debug/release tests, `srx-sbc workloads --json`, and the `20`-gate `srx-gui gates --json` suite. |
 | `supply-chain` | `ubuntu-latest` | Runs `cargo-deny check` on workspace `deny.toml`. |
 | `site-check` | `ubuntu-latest` | Runs `fmt`, `clippy`, release tests, `pn-site check --repo .`, and `cargo-deny` on `pn-site`. |
 | `website` (`website.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys `prangri-web` and verifies live routes, CSP headers, and `git_sha`. |
-| `pages` (`pages.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys the GitHub Pages mirror (`sharbhdev.github.io/prangri`) and verifies live routes and `git_sha`. |
+| `pages` (`pages.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys the GitHub Pages mirror (`tantrh.github.io/prangri`) and verifies live routes and `git_sha`. |
 
 ---
 
@@ -72,7 +72,7 @@ Hooks run fast checks locally (`fmt`, `pn-site check`, or full test sweep on pus
 
 ## 5. Canonical `srx-flow` Delegation and `/fix` Pipeline
 
-Prangri delegates `cargo xtask flow` and `cargo xtask agents render|check` to the canonical zero-dependency `srx-flow` binary specified in [Sharbh unified `/fix` workflow design](https://github.com/SharbhDev/sharbh/blob/main/design/fix.md).
+Prangri delegates `cargo xtask flow` and `cargo xtask agents render|check` to the canonical zero-dependency `srx-flow` binary specified in [Sharbh unified `/fix` workflow design](https://github.com/Tantrh/sharbh/blob/main/design/fix.md).
 The four maintenance doors stay separate:
 
 * `/fix`: Run read-only intake (`validate-intake --profile prangri`), read-only PR audit (`pr inspect` and pinned `pr review`), or clean-room `prangri-fix-<n>-<slug>` fixes.

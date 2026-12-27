@@ -251,7 +251,7 @@ flowchart TD
 
 ### Target Files to Create or Modify
 
-Paths are relative to the `SharbhDev/prangri` repository root in buildable stage order (`Stage 1` through `Stage 4`). Each entry states scope, concrete edits, and rationale without implementation code.
+Paths are relative to the `Tantrh/prangri` repository root in buildable stage order (`Stage 1` through `Stage 4`). Each entry states scope, concrete edits, and rationale without implementation code.
 
 #### Stage 1 — Pure-Rust Policy Kernel, VRR Pacer, `SealedSafety`, and Static Vectors (Buildable Checkpoint)
 

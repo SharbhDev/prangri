@@ -5,9 +5,9 @@
 * **Status:** All 10 Normative
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-22
-* **References:** [Prangri Vision](../design/prangri.md) | [Architecture](../design/architecture.md) | [ADR Index](../adr/README.md) | [Specs Index](../specs/README.md) | [Dossiers](../dossiers/README.md) | [Sharbh Principles](https://github.com/SharbhDev/sharbh/blob/main/principles/README.md)
+* **References:** [Prangri Vision](../design/prangri.md) | [Architecture](../design/architecture.md) | [ADR Index](../adr/README.md) | [Specs Index](../specs/README.md) | [Dossiers](../dossiers/README.md) | [Sharbh Principles](https://github.com/Tantrh/sharbh/blob/main/principles/README.md)
 
-This directory is the normative constitution of **Prangri (`pn`)**. Each principle governs at least two crates, maps to live verification gates or planned roadmap milestones, and aligns with the Sharbh Trinity constitution (`P-01`–`P-15` in `SharbhDev/sharbh`).
+This directory is the normative constitution of **Prangri (`pn`)**. Each principle governs at least two crates, maps to live verification gates or planned roadmap milestones, and aligns with the Sharbh Trinity constitution (`P-01`–`P-15` in `Tantrh/sharbh`).
 
 ---
 

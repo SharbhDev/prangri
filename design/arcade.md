@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Implemented
 * **Standard:** ASD-STE100 Issue 9
-* **References:** [Renderer Design](./renderer.md) | [Website Portal](./portal.md) | [SBC Design](./sbc.md) | [Workspace Rules](../AGENTS.md) | [Sharbh Arcade](https://github.com/SharbhDev/sharbh/blob/main/design/arcade.md)
+* **References:** [Renderer Design](./renderer.md) | [Website Portal](./portal.md) | [SBC Design](./sbc.md) | [Workspace Rules](../AGENTS.md) | [Sharbh Arcade](https://github.com/Tantrh/sharbh/blob/main/design/arcade.md)
 
 ---
 
@@ -16,7 +16,7 @@
 The arcade targets two outcomes:
 
 1. **Tactile GUI security pedagogy:** Teach clipboard quarantine, `INV-GUI-08` occlusion, `G13` CVD contrast, `StranglerSeam` failover, glyph atlas safety, and keyboard focus traps.
-2. **Organic developer growth:** Turn Rust UI engineers and systems builders into visitors and contributors of [SharbhDev/prangri](https://github.com/SharbhDev/prangri), [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh), and [SharbhDev/shulni](https://github.com/SharbhDev/shulni).
+2. **Organic developer growth:** Turn Rust UI engineers and systems builders into visitors and contributors of [Tantrh/prangri](https://github.com/Tantrh/prangri), [Tantrh/sharbh](https://github.com/Tantrh/sharbh), and [Tantrh/shulni](https://github.com/Tantrh/shulni).
 
 JavaScript and WebAssembly ship only on `prangri.dev/play/{capsule,tile,contrast,seam,text,input}/` when `--arcade-dir` is active. The `/play/` hub and every other route on `prangri.dev` stay permanently at `0 B` JS and `0 B` WASM with `script-src 'none'`. Together with `srx-arcade` and `sn-arcade`, the Sharbh Trinity ships 18 games total.
 
@@ -118,7 +118,7 @@ Note: SLOC counts non-blank, non-comment Rust lines outside `#[cfg(test)]` modul
 
 ```mermaid
 flowchart TD
-    subgraph PrangriRepo["SharbhDev/prangri (Excluded Tooling)"]
+    subgraph PrangriRepo["Tantrh/prangri (Excluded Tooling)"]
         Engine["crates/pn-arcade (unsafe_code forbid, 0 deps)"]
         SysAbi["crates/pn-arcade-sys (unsafe_code deny, max 200 SLOC)"]
         Stage["target/arcade (pn_arcade.wasm and boot.js)"]
@@ -182,7 +182,7 @@ Split `ci.yml` website deployment into a secretless `build` job and an artifact-
 
 * **Pros:** Shares engine code directly across repositories.
 * **Cons:** Violates `prangri/design/portal.md`'s rule against `../../` cross-repo Cargo dependencies.
-* **Decision Trade-Off:** Keep `crates/pn-arcade` self-contained inside `SharbhDev/prangri`.
+* **Decision Trade-Off:** Keep `crates/pn-arcade` self-contained inside `Tantrh/prangri`.
 
 ### Alternative B: Bundle `wgpu` or `pn-render` Software Compositor on Day One
 

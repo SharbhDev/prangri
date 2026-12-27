@@ -325,9 +325,9 @@ pub fn render_markdown_doc(md: &str, ctx: &MarkdownContext<'_>) -> RenderedDoc {
                 } else {
                     ""
                 };
-                let cls_attr = if safe.contains("github.com/SharbhDev/sharbh") {
+                let cls_attr = if safe.contains("github.com/Tantrh/sharbh") {
                     " class=\"ext-repo-link ext-repo--sharbh\""
-                } else if safe.contains("github.com/SharbhDev/shulni") {
+                } else if safe.contains("github.com/Tantrh/shulni") {
                     " class=\"ext-repo-link ext-repo--shulni\""
                 } else {
                     ""
@@ -877,8 +877,8 @@ mod href_hardening_tests {
         let icon_fn = |_: &str| "";
         let ctx_with_dir = MarkdownContext {
             repo_root: Path::new("."),
-            repo_blob_base: "https://github.com/SharbhDev/prangri/blob/main",
-            repo_tree_base: "https://github.com/SharbhDev/prangri/tree/main",
+            repo_blob_base: "https://github.com/Tantrh/prangri/blob/main",
+            repo_tree_base: "https://github.com/Tantrh/prangri/tree/main",
             source_dir: Some("docs"),
             base_path: "",
             route_map: &routes,
@@ -936,8 +936,8 @@ mod href_hardening_tests {
         let icon_fn = |_: &str| "";
         let ctx = MarkdownContext {
             repo_root: Path::new("."),
-            repo_blob_base: "https://github.com/SharbhDev/prangri/blob/main",
-            repo_tree_base: "https://github.com/SharbhDev/prangri/tree/main",
+            repo_blob_base: "https://github.com/Tantrh/prangri/blob/main",
+            repo_tree_base: "https://github.com/Tantrh/prangri/tree/main",
             source_dir: None,
             base_path: "",
             route_map: &routes,

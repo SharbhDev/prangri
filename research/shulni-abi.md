@@ -17,4 +17,4 @@ This brief maps memory-management and polyglot-compilation research to Prangri's
 
 ## Operational Limits
 
-Non-POD widget trees and dynamic slices remain gated on upstream `SN-PREREQ-1`..`SN-PREREQ-3` inside `SharbhDev/shulni` ([DEFERRED.md](../DEFERRED.md)).
+Non-POD widget trees and dynamic slices remain gated on upstream `SN-PREREQ-1`..`SN-PREREQ-3` inside `Tantrh/shulni` ([DEFERRED.md](../DEFERRED.md)).

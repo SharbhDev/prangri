@@ -81,7 +81,7 @@ pub fn sync(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 (
                     "gh-pages",
                     "dist/gh-pages",
-                    "https://sharbhdev.github.io",
+                    "https://tantrh.github.io",
                     "/prangri",
                 ),
             ] {

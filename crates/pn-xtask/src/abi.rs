@@ -599,7 +599,7 @@ fn render_spdx_json(
         }
         let spdx_id = format!("SPDXRef-Package-{}", p.name.replace('_', "-"));
         pkg_items.push_str(&format!(
-            "\n    {{\"SPDXID\":\"{}\",\"name\":\"{}\",\"versionInfo\":\"{}\",\"downloadLocation\":\"https://github.com/SharbhDev/prangri\",\"filesAnalyzed\":false,\"licenseConcluded\":\"{}\",\"licenseDeclared\":\"{}\",\"checksums\":[{{\"algorithm\":\"SHA256\",\"checksumValue\":\"{}\"}}],\"comment\":\"manifest={}\"}}",
+            "\n    {{\"SPDXID\":\"{}\",\"name\":\"{}\",\"versionInfo\":\"{}\",\"downloadLocation\":\"https://github.com/Tantrh/prangri\",\"filesAnalyzed\":false,\"licenseConcluded\":\"{}\",\"licenseDeclared\":\"{}\",\"checksums\":[{{\"algorithm\":\"SHA256\",\"checksumValue\":\"{}\"}}],\"comment\":\"manifest={}\"}}",
             json_escape(&spdx_id),
             json_escape(&p.name),
             json_escape(&p.version),

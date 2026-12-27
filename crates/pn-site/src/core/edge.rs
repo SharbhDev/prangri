@@ -835,7 +835,7 @@ mod feed_tests {
             "Prangri Changelog",
             "Release feed.",
             &md,
-            "https://github.com/SharbhDev/prangri/blob/main/CHANGELOG.md",
+            "https://github.com/Tantrh/prangri/blob/main/CHANGELOG.md",
             &resolver,
             "0.0.1",
             "prangri-changelog",

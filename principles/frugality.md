@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 3 — Runtime Architecture
 * **Scope:** `<= 32 MiB` SBC `VmRSS`, `<= 180 MiB` desktop PSS, `<= 2.0 MiB` zero-`wgpu` Web, and `0 Hz` idle pacing.
-* **References:** [Principles Index](./README.md) | [SBC Design](../design/sbc.md) | [Renderer Design](../design/renderer.md) | [Clay Dossier](../dossiers/clay/README.md) | [Sharbh P-07](https://github.com/SharbhDev/sharbh/blob/main/principles/frugality.md)
+* **References:** [Principles Index](./README.md) | [SBC Design](../design/sbc.md) | [Renderer Design](../design/renderer.md) | [Clay Dossier](../dossiers/clay/README.md) | [Sharbh P-07](https://github.com/Tantrh/sharbh/blob/main/principles/frugality.md)
 
 ## 1. Normative Rule
 

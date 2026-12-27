@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 2 — Epistemic Integrity
 * **Scope:** `ViewModel` / `UiIntent` separation, `SRX_GUI_BACKEND` switching, and zero framework leakage into domain specs.
-* **References:** [Principles Index](./README.md) | [ADR-0001](../adr/0001-toolkit.md) | [Renderer Design](../design/renderer.md) | [Sharbh P-12](https://github.com/SharbhDev/sharbh/blob/main/principles/toolkit.md)
+* **References:** [Principles Index](./README.md) | [ADR-0001](../adr/0001-toolkit.md) | [Renderer Design](../design/renderer.md) | [Sharbh P-12](https://github.com/Tantrh/sharbh/blob/main/principles/toolkit.md)
 
 ## 1. Normative Rule
 

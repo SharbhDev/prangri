@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const REPO_URL: &str = "https://github.com/SharbhDev/prangri";
+const REPO_URL: &str = "https://github.com/Tantrh/prangri";
 const PENDING: &str = "<SHA256_PENDING>";
 const RELEASE_BINS: &[&str] = &["srx-sbc", "srx-gui"];
 const MAX_RELEASE_META_BYTES: u64 = 4 * 1024 * 1024;

@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Superseded by [renderer.md](./renderer.md)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [ADR-0001 UI Framework](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md) | [Master Architecture](https://github.com/SharbhDev/sharbh/blob/main/design/architecture.md) | [Release Roadmap](https://github.com/SharbhDev/sharbh/blob/main/design/roadmap.md) | [Design Index](https://github.com/SharbhDev/sharbh/blob/main/dossiers/README.md) | [Iconography Standard](https://github.com/SharbhDev/sharbh/blob/main/brand/ICONOGRAPHY.md) | [Surfaces Feature Spec](https://github.com/SharbhDev/sharbh/blob/main/features/surfaces.md) | [Surfaces Crate Spec](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md) | [Workspace Rules](https://github.com/SharbhDev/sharbh/blob/main/AGENTS.md)
+* **References:** [ADR-0001 UI Framework](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md) | [Master Architecture](https://github.com/Tantrh/sharbh/blob/main/design/architecture.md) | [Release Roadmap](https://github.com/Tantrh/sharbh/blob/main/design/roadmap.md) | [Design Index](https://github.com/Tantrh/sharbh/blob/main/dossiers/README.md) | [Iconography Standard](https://github.com/Tantrh/sharbh/blob/main/brand/ICONOGRAPHY.md) | [Surfaces Feature Spec](https://github.com/Tantrh/sharbh/blob/main/features/surfaces.md) | [Surfaces Crate Spec](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md) | [Workspace Rules](https://github.com/Tantrh/sharbh/blob/main/AGENTS.md)
 
 ---
 
@@ -41,7 +41,7 @@ This brainstorm audits 29 Rust GUI libraries and modular foundation stacks. It t
 
 ### 1.2 GUI Technical Names (TN) and Glossary
 
-The terms below are declared Technical Names (`TN`) for ASD-STE100 Issue 9 compliance in this document. Mirror approved entries into `.srx/ste-glossary.toml` (and Section 20 of [landscape.md](https://github.com/SharbhDev/sharbh/blob/main/design/landscape.md)) during the next glossary sync.
+The terms below are declared Technical Names (`TN`) for ASD-STE100 Issue 9 compliance in this document. Mirror approved entries into `.srx/ste-glossary.toml` (and Section 20 of [landscape.md](https://github.com/Tantrh/sharbh/blob/main/design/landscape.md)) during the next glossary sync.
 
 | Technical Name (`TN`) | Definition |
 | :--- | :--- |
@@ -70,7 +70,7 @@ The terms below are declared Technical Names (`TN`) for ASD-STE100 Issue 9 compl
 
 ### 2.1 Tier-0 License and Supply-Chain Gates
 
-Every candidate library must pass all Tier-0 rules before benchmark work begins. Rules derive from [AGENTS.md](https://github.com/SharbhDev/sharbh/blob/main/AGENTS.md) Section 1 and `deny.toml`.
+Every candidate library must pass all Tier-0 rules before benchmark work begins. Rules derive from [AGENTS.md](https://github.com/Tantrh/sharbh/blob/main/AGENTS.md) Section 1 and `deny.toml`.
 
 * **Allowed SPDX licenses:** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception`.
 * **Scoped data-table license:** `Unicode-3.0` is allowed only for transitive data-table crates with `NOTICE` attribution.
@@ -84,8 +84,8 @@ Every candidate library must pass all Tier-0 rules before benchmark work begins.
 
 | Gate Category | Requirement | Anchor |
 | :--- | :--- | :--- |
-| Desktop idle memory | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` at `1440p`; `+60 MiB` at `4K`) | [specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md) |
-| Desktop active memory | `<= 320 MiB` PSS during concurrent PTY flood and diff scroll | [specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md) |
+| Desktop idle memory | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` at `1440p`; `+60 MiB` at `4K`) | [specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md) |
+| Desktop active memory | `<= 320 MiB` PSS during concurrent PTY flood and diff scroll | [specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md) |
 | Frame pacing | `120 Hz` interactive (`<= 8.33 ms`), `0 Hz` dormant, `< 0.5%` idle CPU | `VER-SURF-28` |
 | Partial damage | Keystroke paints edited pane and status line only; zero untouched repaints | `RenderGuard` |
 | Software fallback | Linux headless CPU path with `<= 5 MiB` leak slope per `1,000` frames | `VER-SURF-30` |
@@ -94,13 +94,13 @@ Every candidate library must pass all Tier-0 rules before benchmark work begins.
 | TV kiosk | `<= 2 Hz` redraws, `5%` overscan inset, OLED pixel shift, Tarjan SCC focus, `72 h` soak | `VER-SURF-49`, `50` |
 | Text and IME | CJK `preedit` without `BufferRev` mutation, Vim Normal IME off, BiDi, ZWJ, 1x-DPI legibility | `VER-SURF-36` |
 | Accessibility | `AccessKit` tree with `0 ms` interactive flush and `10–15 Hz` stream coalescing | `INV-SURF-12` |
-| Build performance | `<= 5 s` incremental debug rebuild, `< 10 min` release LTO, `< 6 GB` peak RAM | [adr/0001-ui.md](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md) |
+| Build performance | `<= 5 s` incremental debug rebuild, `< 10 min` release LTO, `< 6 GB` peak RAM | [adr/0001-ui.md](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md) |
 
 ---
 
 ## 3. Exhaustive Audit of 29 Rust GUI Libraries and Foundation Stacks
 
-Each row carries two separate classifications per [AGENTS.md](https://github.com/SharbhDev/sharbh/blob/main/AGENTS.md) Section 2:
+Each row carries two separate classifications per [AGENTS.md](https://github.com/Tantrh/sharbh/blob/main/AGENTS.md) Section 2:
 
 * **`Canonical Verdict`:** Exactly one of `Supersede`, `Foundation`, `Interop`, or `Disqualified`.
 * **`GUI Disposition`:** Exactly one of `Adopt-Candidate`, `Foundation-Layer`, `Clean-Room-Reference`, or `Rejected`.
@@ -127,7 +127,7 @@ Each row carries two separate classifications per [AGENTS.md](https://github.com
 | 16 | `slint` | C | `GPL-3.0-only` / Royalty-Free / Commercial | Mac, Lin, Win / `wasm32` / SW / Embedded | DSL / Skia + SW / `AccessKit` | `Disqualified` | `Rejected` | Polished embedded DSL; fails allowlist (`GPL` / attribution / paid kiosk license). |
 | 17 | `waterui` | C | `MIT` | Mac, Lin, Win / Partial / N/A / No | Native OS controls / OS native / OS native | `Supersede` | `Rejected` | Native look; early maturity, weak fit for `120 Hz` GPU PTY, diff, and Mermaid panes. |
 | 18 | `warpui` / `warpui_core` | C | `MIT` split inside `AGPL-3.0` monorepo | Mac, Lin, Win / Partial / No / No | Custom / Custom / Partial | `Supersede` | `Clean-Room-Reference` | Proves Rust GPU terminal UI ideas; `AGPL-3.0` repo proximity and `unknown-git` block reuse. |
-| 19 | `tauri` (`wry` + `tao`) | D | `MIT OR Apache-2.0` + `LGPL-2.1` `WebKitGTK` | Mac, Lin, Win / N/A / No / No | HTML/CSS / Browser / Browser | `Disqualified` | `Rejected` | Banned in `srx-ui` by [specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md); Wayland issues and `LGPL` link. |
+| 19 | `tauri` (`wry` + `tao`) | D | `MIT OR Apache-2.0` + `LGPL-2.1` `WebKitGTK` | Mac, Lin, Win / N/A / No / No | HTML/CSS / Browser / Browser | `Disqualified` | `Rejected` | Banned in `srx-ui` by [specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md); Wayland issues and `LGPL` link. |
 | 20 | `gtk4-rs` + `relm4` | D | `MIT OR Apache-2.0` + `LGPL-2.1+` `GTK4` | Lin-first / No / Cairo / Yes | GTK / Pango / AT-SPI | `Disqualified` | `Rejected` | Fails `ldd` zero `libgtk*` check and `AGENTS.md` `LGPL` ban; weak Mac/Win UX. |
 | 21 | `fltk-rs` | D | `MIT` + `LGPL-2.0` (FLTK static exception) | Mac, Lin, Win / No / CPU / No | Basic / Basic / Weak | `Disqualified` | `Rejected` | `LGPL`-family C++ toolkit; non-GPU, weak HiDPI, CJK IME, and `AccessKit`. |
 | 22 | `cxx-qt` / `qmetaobject` | D | `MIT OR Apache-2.0` + `LGPL-3.0`/`GPL-3.0` Qt | Mac, Lin, Win / Partial / SW / Yes | QML / Qt / Qt A11y | `Disqualified` | `Rejected` | Fails `LGPL`/`GPL`/commercial Qt dependency rule and C++ build complexity. |
@@ -136,7 +136,7 @@ Each row carries two separate classifications per [AGENTS.md](https://github.com
 | 25 | `sycamore` | D | `MIT` | Web (`wasm32`) only | Browser DOM/CSS / Browser / Native ARIA | `Foundation` | `Clean-Room-Reference` | Lightweight reactive WASM DOM signals; smaller ecosystem than `leptos`. |
 | 26 | `yew` | D | `MIT OR Apache-2.0` | Web (`wasm32`) only | VDOM / Browser / Native ARIA | `Supersede` | `Rejected` | Mature Web crate; VDOM diff overhead and larger WASM footprint than `leptos`. |
 | 27 | `druid` | D | `Apache-2.0` | Archived | Old Data lens / Piet / Partial | `Disqualified` | `Rejected` | Archived upstream; superseded by Linebender `xilem` and `masonry`. |
-| 28 | `orbtk` / `conrod` | D | `MIT OR Apache-2.0` | Archived | Legacy / Legacy / None | `Disqualified` | `Rejected` | Archived or unmaintained upstream per [AGENTS.md](https://github.com/SharbhDev/sharbh/blob/main/AGENTS.md) Section 2. |
+| 28 | `orbtk` / `conrod` | D | `MIT OR Apache-2.0` | Archived | Legacy / Legacy / None | `Disqualified` | `Rejected` | Archived or unmaintained upstream per [AGENTS.md](https://github.com/Tantrh/sharbh/blob/main/AGENTS.md) Section 2. |
 | 29 | `ratatui` (`0.30.x`) | D | `MIT` | Mac, Lin, Win TTY / SSH | Cell Grid / Terminal / Terminal | `Foundation` | `Foundation-Layer` | Out of GUI scope; retained as Sharbh `< 30 MB` RSS `srx-tui` baseline. |
 
 ### 3.2 License and Transitive Dependency Trap Audit
@@ -209,19 +209,19 @@ No single off-the-shelf Rust GUI framework passes every Sharbh constraint across
 
 Sharbh adopts a **Two-Stage Strangler Seam** instead of an unverified upfront rewrite:
 
-* **Stage 1 (`v0.1.0` Checkpoint `0D` — Keep Interim Host):** Retain patched `gpui 0.3.x` ([adr/0001-ui.md](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md)) as the interim `SrxHostBackend` while Sharbh finishes Checkpoints `0A`–`0C` (`srxd`, `srx-pty`, `srx-tui`, `srx-agent`, `srx-vcs`). Keep 100% of view-models, `OverlayDispatcher`, `KeybindingResolver`, `RenderGuard`, `UiStateStore`, and `srx-kit::tv` inside `#![forbid(unsafe_code)]`, `wasm32`-clean `srx-kit` with zero `gpui` imports.
+* **Stage 1 (`v0.1.0` Checkpoint `0D` — Keep Interim Host):** Retain patched `gpui 0.3.x` ([adr/0001-ui.md](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md)) as the interim `SrxHostBackend` while Sharbh finishes Checkpoints `0A`–`0C` (`srxd`, `srx-pty`, `srx-tui`, `srx-agent`, `srx-vcs`). Keep 100% of view-models, `OverlayDispatcher`, `KeybindingResolver`, `RenderGuard`, `UiStateStore`, and `srx-kit::tv` inside `#![forbid(unsafe_code)]`, `wasm32`-clean `srx-kit` with zero `gpui` imports.
 * **Stage 2 (`ADR-0001` Revision Gate — Benchmark Shootout):** Run the `W1`–`W5` harness (Section 6) comparing:
   * **Candidate A (Baseline):** Patched `gpui 0.3.x` + custom `srx-grid` paint element.
   * **Candidate B (`srx-gui` Vertical Slice):** `winit` + `wgpu` + `SparseStrips` (`vello_hybrid` / `vello_cpu`) + `taffy` + `parley` + `accesskit` + `srx-grid`.
   * **Candidate C (Optional Check):** `masonry 0.5.0` (or `iced 0.14+` / semver `rune` if released).
-* **Promotion Rule:** Flip [adr/0001-ui.md](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md) to clean-room `srx-gui` only if Candidate A fails a Tier-0 or hard gate **and** Candidate B passes `W1`–`W5` plus `VER-SURF-36` (3-OS CJK IME, 1x-DPI subpixel text, VoiceOver/NVDA/Orca `AccessKit`) within `< 10 min` LTO and `<= 10 s` incremental debug builds.
+* **Promotion Rule:** Flip [adr/0001-ui.md](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md) to clean-room `srx-gui` only if Candidate A fails a Tier-0 or hard gate **and** Candidate B passes `W1`–`W5` plus `VER-SURF-36` (3-OS CJK IME, 1x-DPI subpixel text, VoiceOver/NVDA/Orca `AccessKit`) within `< 10 min` LTO and `<= 10 s` incremental debug builds.
 * **Web Decision (`v0.3.0`):** Lock `srx-web` as a two-module split regardless of Desktop host: thin semantic DOM (`leptos` or minimal `web-sys`) + `Canvas2D` PTY/editor island (`<= 2.0 MiB` gzip core), plus an optional lazy-loaded `srx-web-gpu.wasm` island.
 
 ### 4.3 Crate Conservation Accounting
 
-* Retire legacy name `sharbh-gpu` across [adr/0001-ui.md](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md), [adr/README.md](https://github.com/SharbhDev/sharbh/blob/main/adr/README.md), and [specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md). Use `srx-gui` exclusively.
-* Preserve the frozen `38 + 3 + 0 + 3 = 44` crate partition in [roadmap.md](https://github.com/SharbhDev/sharbh/blob/main/design/roadmap.md) while `srx-gui` remains a benchmarked evolution path behind `srx-ui`.
-* If an `ADR-0001` revision later promotes `srx-gui` to a standalone workspace crate, update [roadmap.md](https://github.com/SharbhDev/sharbh/blob/main/design/roadmap.md) (`45` crates or internal replacement of `gpui` inside `srx-ui`) and run `cargo xtask docs sync` in one atomic commit.
+* Retire legacy name `sharbh-gpu` across [adr/0001-ui.md](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md), [adr/README.md](https://github.com/Tantrh/sharbh/blob/main/adr/README.md), and [specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md). Use `srx-gui` exclusively.
+* Preserve the frozen `38 + 3 + 0 + 3 = 44` crate partition in [roadmap.md](https://github.com/Tantrh/sharbh/blob/main/design/roadmap.md) while `srx-gui` remains a benchmarked evolution path behind `srx-ui`.
+* If an `ADR-0001` revision later promotes `srx-gui` to a standalone workspace crate, update [roadmap.md](https://github.com/Tantrh/sharbh/blob/main/design/roadmap.md) (`45` crates or internal replacement of `gpui` inside `srx-ui`) and run `cargo xtask docs sync` in one atomic commit.
 
 ---
 
@@ -351,7 +351,7 @@ Wire structured metadata-only telemetry into `srx-telemetry` (JSONL) and `.srxca
 ### 6.1 Isolated Benchmark Workspaces and Statistical Protocol
 
 * **Workspace isolation:** Place each candidate in a standalone `benches/gui/<crate>/Cargo.toml` workspace with a pinned `Cargo.lock`. Do not add 29 GUI crates into root `Cargo.toml`.
-* **Harness reuse:** Drive every candidate through `srx-drive` over ephemeral `0600` UDS / Named Pipe (`0x0E00..0x0EFF`, never TCP or WebSocket per `INV-GUI-10`) and ported `rscode/pixeldiff`. Keep external `ADEMark` (`Interop`) separate without trademark misuse ([ademark](https://github.com/SharbhDev/sharbh/blob/main/dossiers/ademark/README.md)).
+* **Harness reuse:** Drive every candidate through `srx-drive` over ephemeral `0600` UDS / Named Pipe (`0x0E00..0x0EFF`, never TCP or WebSocket per `INV-GUI-10`) and ported `rscode/pixeldiff`. Keep external `ADEMark` (`Interop`) separate without trademark misuse ([ademark](https://github.com/Tantrh/sharbh/blob/main/dossiers/ademark/README.md)).
 * **Deterministic fixtures:** Bundle a pinned `MIT`/`Apache-2.0`/`CC0-1.0` test font set (zero `OFL-1.1` fonts) and a virtual clock (`VER-SURF-28`, `VER-SURF-49`).
 * **Statistical rigor:** Execute `N >= 5` independent launches per startup run (cold shader cache and warm `PipelineCache` separately). Capture `N >= 1,000` frames for steady-state runs and `10,000` frames for soak runs. Report `median`, `p95`, `p99`, and `IQR`. Discard runs with idle coefficient of variation `> 10%` or thermal throttling.
 * **Cross-OS memory accounting:** Record macOS `phys_footprint` (`task_vm_info`), Linux `PSS` (`/proc/<pid>/smaps_rollup`) and `VmRSS`, Windows `PrivateWorkingSet`, and `wgpu::Device::generate_report()` at `t=5 s`, `t=90 s`, and peak load.
@@ -371,10 +371,10 @@ Wire structured metadata-only telemetry into `srx-telemetry` (JSONL) and `.srxca
 
 | Metric | Target | Hard Fail | Spec Anchor |
 | :--- | :--- | :--- | :--- |
-| Tier-0 `cargo-deny` and `ldd` hygiene | `0` violations, `GLIBC <= 2.35` | Any banned license, `libgtk*`/`libwebkit*`/`libssl*` | [AGENTS.md](https://github.com/SharbhDev/sharbh/blob/main/AGENTS.md), `VER-SURF-34` |
+| Tier-0 `cargo-deny` and `ldd` hygiene | `0` violations, `GLIBC <= 2.35` | Any banned license, `libgtk*`/`libwebkit*`/`libssl*` | [AGENTS.md](https://github.com/Tantrh/sharbh/blob/main/AGENTS.md), `VER-SURF-34` |
 | `W1` warm `ready_ms` | `<= 1,000 ms` | `> 1,500 ms` | `ADEMark` (`1.50 s`), RSCode (`1.79 s`) |
 | `W1` idle memory at `1440p` (`t=90 s`) | `<= 180 MiB` PSS / `phys_footprint` | `> 250 MiB` `VmRSS` (`+60 MiB` at `4K`) | `INV-SURF-14`, `VER-SURF-30` |
-| `W3` active memory under load | `<= 280 MiB` PSS | `> 320 MiB` PSS | [specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md) |
+| `W3` active memory under load | `<= 280 MiB` PSS | `> 320 MiB` PSS | [specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md) |
 | `W1` dormant redraw rate and CPU | `0 Hz`, `< 0.5%` CPU | `> 0 Hz` or `>= 1.0%` CPU | `VER-SURF-28` |
 | `W2` paint isolation (`RenderGuard`) | `<= 2` panes painted/keystroke | Any untouched pane repainted | `VER-SURF-05` |
 | `W3` typing input-to-present latency | `p50 <= 8 ms`, `p99 <= 12 ms` | `p99 > 16.67 ms` | Frame budget |
@@ -382,7 +382,7 @@ Wire structured metadata-only telemetry into `srx-telemetry` (JSONL) and `.srxca
 | `W4` memory leak slope | `<= 1 MiB / 1k` GPU frames | `> 5 MiB / 1k` CPU/SW frames | `VER-SURF-30` |
 | `W4` leaked observers (`50` morphs) | `0` | `> 0` | `VER-SURF-26` |
 | Build: incremental 1-line UI edit | `<= 5 s` debug | `> 10 s` debug | DX gate |
-| Build: clean debug / release LTO | `<= 120 s` / `<= 8 min` (`<= 6 GB`) | `> 240 s` / `>= 10 min` (`> 8 GB`) | [adr/0001-ui.md](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md) |
+| Build: clean debug / release LTO | `<= 120 s` / `<= 8 min` (`<= 6 GB`) | `> 240 s` / `>= 10 min` (`> 8 GB`) | [adr/0001-ui.md](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md) |
 | `W5` `srx-web` gzip core / total CI cap | `<= 1.5 MiB` core | `> 2.0 MiB` core (`> 8.0 MiB` total) | `VER-SURF-42` |
 | `W5` `GPUDevice.lost` x2 failover | `<= 1.0 s` | `> 1.5 s` or dropped PTY session | `VER-SURF-44` |
 
@@ -399,32 +399,32 @@ No normative files change during this brainstorm. Carry these exact deltas into 
 
 | File | Current Drift or Coupling | Planned Delta (Deferred to `/egm-draft`) |
 | :--- | :--- | :--- |
-| [adr/0001-ui.md](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md) and [adr/README.md](https://github.com/SharbhDev/sharbh/blob/main/adr/README.md) | Uses legacy `sharbh-gpu`; narrow 4-crate list; Exit Trigger covers `AccessKit` and `rune` only. | Retire `sharbh-gpu` to `srx-gui`; link this 29-library audit; expand Exit Trigger to `W1`–`W5`, `VER-SURF-36`, and `vello_cpu`/`cpu-boot`. |
-| [specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md) (`L411-417`) | `GpuBackend` lists `{ Metal, DirectX, Vulkan, VulkanLavapipe }` only. | Add `Cpu`, `WebGpu`, and `Canvas2d` variants. |
-| [specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md) (`L959`, `L1064-1066`) | Mandates `gpui::Entity<T>`, `cx.spawn`, and `TestAppContext` directly. | Route scheduling and headless tests through `SrxHostBackend` and `srx-drive` without engine-specific types. |
-| [specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md) (`L116`) and [landscape.md](https://github.com/SharbhDev/sharbh/blob/main/design/landscape.md) (`L564`) | States `gpui` uses `parley`, contradicting [adr/0001-ui.md](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md) (`CoreText`/`DirectWrite`/`CosmicText`). | Reconcile text-stack descriptions across all three files. |
-| [specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md) (`L10,14,112,941-949,1055`) | Stale `<10 MB` Web budget and crate/binary count drift (`10` vs `12` crates; `13`/`14` vs `16` binaries). | Align to `<= 2.0 MiB` core / `< 8.0 MiB` total and `roadmap.md` counts; keep `ui-state.v1.json` and `TransferManifest` strictly logical (`PaneId`, ratios, `BufferRev`). |
-| `deny.toml` (`L16`, `L28-55`) | Global `CDLA-Permissive-2.0` allow violates [AGENTS.md](https://github.com/SharbhDev/sharbh/blob/main/AGENTS.md) §1; incomplete ICU4X exceptions. | Scope `CDLA-Permissive-2.0` to `webpki-roots` exceptions; add verified ICU4X `Unicode-3.0` exceptions and `NOTICE` lines. |
+| [adr/0001-ui.md](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md) and [adr/README.md](https://github.com/Tantrh/sharbh/blob/main/adr/README.md) | Uses legacy `sharbh-gpu`; narrow 4-crate list; Exit Trigger covers `AccessKit` and `rune` only. | Retire `sharbh-gpu` to `srx-gui`; link this 29-library audit; expand Exit Trigger to `W1`–`W5`, `VER-SURF-36`, and `vello_cpu`/`cpu-boot`. |
+| [specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md) (`L411-417`) | `GpuBackend` lists `{ Metal, DirectX, Vulkan, VulkanLavapipe }` only. | Add `Cpu`, `WebGpu`, and `Canvas2d` variants. |
+| [specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md) (`L959`, `L1064-1066`) | Mandates `gpui::Entity<T>`, `cx.spawn`, and `TestAppContext` directly. | Route scheduling and headless tests through `SrxHostBackend` and `srx-drive` without engine-specific types. |
+| [specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md) (`L116`) and [landscape.md](https://github.com/Tantrh/sharbh/blob/main/design/landscape.md) (`L564`) | States `gpui` uses `parley`, contradicting [adr/0001-ui.md](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md) (`CoreText`/`DirectWrite`/`CosmicText`). | Reconcile text-stack descriptions across all three files. |
+| [specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md) (`L10,14,112,941-949,1055`) | Stale `<10 MB` Web budget and crate/binary count drift (`10` vs `12` crates; `13`/`14` vs `16` binaries). | Align to `<= 2.0 MiB` core / `< 8.0 MiB` total and `roadmap.md` counts; keep `ui-state.v1.json` and `TransferManifest` strictly logical (`PaneId`, ratios, `BufferRev`). |
+| `deny.toml` (`L16`, `L28-55`) | Global `CDLA-Permissive-2.0` allow violates [AGENTS.md](https://github.com/Tantrh/sharbh/blob/main/AGENTS.md) §1; incomplete ICU4X exceptions. | Scope `CDLA-Permissive-2.0` to `webpki-roots` exceptions; add verified ICU4X `Unicode-3.0` exceptions and `NOTICE` lines. |
 | `scripts/web.sh` (`L65-71`) and `scripts/tv.sh` (`L77-84`) | Single-module build warning at `2.5 MiB`; `tv.sh` omits `wasm-opt -Oz`. | Split core (`<= 2.0 MiB`) and lazy WebGPU checks; add `wasm-opt -Oz` to `tv.sh`. |
-| [roadmap.md](https://github.com/SharbhDev/sharbh/blob/main/design/roadmap.md) | Frozen `38 + 3 + 0 + 3 = 44` crate partition. | Keep unchanged until `ADR-0001` promotes `srx-gui` as a standalone crate; sync via `cargo xtask docs sync`. |
+| [roadmap.md](https://github.com/Tantrh/sharbh/blob/main/design/roadmap.md) | Frozen `38 + 3 + 0 + 3 = 44` crate partition. | Keep unchanged until `ADR-0001` promotes `srx-gui` as a standalone crate; sync via `cargo xtask docs sync`. |
 
 ---
 
 ## 8. Cross-References
 
-* [ADR-0001: GPU UI Framework](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md)
-* [ADR Index](https://github.com/SharbhDev/sharbh/blob/main/adr/README.md)
-* [Master Architecture](https://github.com/SharbhDev/sharbh/blob/main/design/architecture.md)
-* [Release Roadmap](https://github.com/SharbhDev/sharbh/blob/main/design/roadmap.md)
-* [ADE Landscape Matrix](https://github.com/SharbhDev/sharbh/blob/main/design/landscape.md)
-* [Design Directory Index](https://github.com/SharbhDev/sharbh/blob/main/dossiers/README.md)
-* [Iconography Standard](https://github.com/SharbhDev/sharbh/blob/main/brand/ICONOGRAPHY.md)
-* [Surfaces Feature Spec](https://github.com/SharbhDev/sharbh/blob/main/features/surfaces.md)
-* [Surfaces Crate Spec](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md)
-* [Zed Dossier](https://github.com/SharbhDev/sharbh/blob/main/dossiers/zed/README.md)
-* [Rune Dossier](https://github.com/SharbhDev/sharbh/blob/main/dossiers/opencode-rune/README.md)
-* [RSCode Dossier](https://github.com/SharbhDev/sharbh/blob/main/dossiers/rscode/README.md)
-* [Lapce and Floem Dossier](https://github.com/SharbhDev/sharbh/blob/main/dossiers/lapce-floem/README.md)
-* [AccessKit Dossier](https://github.com/SharbhDev/sharbh/blob/main/dossiers/accesskit/README.md)
-* [ADEMark Dossier](https://github.com/SharbhDev/sharbh/blob/main/dossiers/ademark/README.md)
-* [Workspace Rules](https://github.com/SharbhDev/sharbh/blob/main/AGENTS.md)
+* [ADR-0001: GPU UI Framework](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md)
+* [ADR Index](https://github.com/Tantrh/sharbh/blob/main/adr/README.md)
+* [Master Architecture](https://github.com/Tantrh/sharbh/blob/main/design/architecture.md)
+* [Release Roadmap](https://github.com/Tantrh/sharbh/blob/main/design/roadmap.md)
+* [ADE Landscape Matrix](https://github.com/Tantrh/sharbh/blob/main/design/landscape.md)
+* [Design Directory Index](https://github.com/Tantrh/sharbh/blob/main/dossiers/README.md)
+* [Iconography Standard](https://github.com/Tantrh/sharbh/blob/main/brand/ICONOGRAPHY.md)
+* [Surfaces Feature Spec](https://github.com/Tantrh/sharbh/blob/main/features/surfaces.md)
+* [Surfaces Crate Spec](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md)
+* [Zed Dossier](https://github.com/Tantrh/sharbh/blob/main/dossiers/zed/README.md)
+* [Rune Dossier](https://github.com/Tantrh/sharbh/blob/main/dossiers/opencode-rune/README.md)
+* [RSCode Dossier](https://github.com/Tantrh/sharbh/blob/main/dossiers/rscode/README.md)
+* [Lapce and Floem Dossier](https://github.com/Tantrh/sharbh/blob/main/dossiers/lapce-floem/README.md)
+* [AccessKit Dossier](https://github.com/Tantrh/sharbh/blob/main/dossiers/accesskit/README.md)
+* [ADEMark Dossier](https://github.com/Tantrh/sharbh/blob/main/dossiers/ademark/README.md)
+* [Workspace Rules](https://github.com/Tantrh/sharbh/blob/main/AGENTS.md)

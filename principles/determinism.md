@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 2 — Epistemic Integrity
 * **Scope:** 20+ automated verification gates, `pn-diff` pixel heatmaps, deterministic builds, and `Target` vs. `Measured` labeling.
-* **References:** [Principles Index](./README.md) | [Renderer Spec](../specs/renderer.md) | [Portal Design](../design/portal.md) | [Sharbh P-04](https://github.com/SharbhDev/sharbh/blob/main/principles/determinism.md)
+* **References:** [Principles Index](./README.md) | [Renderer Spec](../specs/renderer.md) | [Portal Design](../design/portal.md) | [Sharbh P-04](https://github.com/Tantrh/sharbh/blob/main/principles/determinism.md)
 
 ## 1. Normative Rule
 

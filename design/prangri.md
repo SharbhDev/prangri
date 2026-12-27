@@ -25,7 +25,7 @@ Prangri evolves **non-blocking** to Sharbh Track A (`gpui 0.3.x`). It graduates 
 | :--- | :--- | :--- | :--- |
 | **`pn-*`** | Portable Prangri toolkit crates, types, and standalone site generator | `pn-core`, `pn-layout`, `pn-render`, `pn-widgets`, `pn-seam`, `pn-diff`, `pn-web`, `pn-platform`, `pn-sbc`, `pn-shell`, `pn-site` | Safe for standalone Rust or Shulni apps |
 | **`srx-*`** | Sharbh host binaries, Sharbh `StranglerSeam` adapters, and Sharbh-coupled ABI headers | `srx-gui`, `srx-sbc`, `srx-kit`, `srxd`, `SRX_ABI_VERSION` | Coupled to Sharbh workspace contracts |
-| **`sn` / `.sn`** | Shulni programming language compiler and modules (`SharbhDev/shulni`) | `probes/sbc/main.sn`, `wave2/sbc/sbc.sn` | External sibling repository |
+| **`sn` / `.sn`** | Shulni programming language compiler and modules (`Tantrh/shulni`) | `probes/sbc/main.sn`, `wave2/sbc/sbc.sn` | External sibling repository |
 
 ---
 

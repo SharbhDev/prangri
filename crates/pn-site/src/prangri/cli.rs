@@ -537,7 +537,7 @@ mod tests {
     #[test]
     fn validate_origin_and_base_path_block_injection() {
         assert!(validate_origin("https://prangri.dev").is_ok());
-        assert!(validate_origin("https://sharbhdev.github.io").is_ok());
+        assert!(validate_origin("https://tantrh.github.io").is_ok());
         assert!(validate_origin("https://prangri.dev:443").is_ok());
         assert!(validate_origin("http://[::1]:8080").is_ok());
         for bad in [

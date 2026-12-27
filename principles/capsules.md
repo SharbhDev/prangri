@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 1 — Hard Boundary
 * **Scope:** `INV-GUI-08` non-occlusion, Band 2 focus trap, and sealed 44-state WCAG/CVD Safety Capsule palettes.
-* **References:** [Principles Index](./README.md) | [Brand Design](../brand/DESIGN.md) | [SBC Spec](../specs/sbc.md) | [Sharbh P-03](https://github.com/SharbhDev/sharbh/blob/main/principles/consent.md)
+* **References:** [Principles Index](./README.md) | [Brand Design](../brand/DESIGN.md) | [SBC Spec](../specs/sbc.md) | [Sharbh P-03](https://github.com/Tantrh/sharbh/blob/main/principles/consent.md)
 
 ## 1. Normative Rule
 

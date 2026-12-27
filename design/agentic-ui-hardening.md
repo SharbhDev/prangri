@@ -75,7 +75,7 @@ A five-track survey and live codebase audit found four groups of defects and gap
 
 ## Goals
 
-All Prangri goals use renderer, security, determinism, and budget metrics (`Target` until measured on named hardware). `SharbhDev/shulni` and `SharbhDev/sharbh` own LLM first-pass compile metrics.
+All Prangri goals use renderer, security, determinism, and budget metrics (`Target` until measured on named hardware). `Tantrh/shulni` and `Tantrh/sharbh` own LLM first-pass compile metrics.
 
 ### Stage 0 — Phase 0 Remediation (Zero C11 ABI Change)
 
@@ -115,7 +115,7 @@ All Prangri goals use renderer, security, determinism, and budget metrics (`Targ
 * No JSON/JSONL parser inside **runtime renderer crates** (`pn-core`, `pn-layout`, `pn-render`, `pn-widgets`, `pn-sbc`, `pn-web`). Offline CLI/state tooling (`srx-gui replay`, `pn-platform::state`) reuses the existing bounded `JsonParser`.
 * No QuickJS, expression evaluator, RFC 6902 `copy`/`move`/`test`, or wall-clock timers inside `pn-*`.
 * No `AG-UI`, `MCP Apps` iframe, `W3C WebMCP` JS shim, or vision/OCR/VLM runtimes inside `pn-*`.
-* No `.sn` compiler syntax, LSP, or `--output-json` compiler work inside `SharbhDev/prangri`.
+* No `.sn` compiler syntax, LSP, or `--output-json` compiler work inside `Tantrh/prangri`.
 * No contract or scope changes to frozen `PN-F-001`–`032` without an accepted ADR. Accuracy/status reconciliation of existing rows (`PN-F-032` to `done` and defect notes) is allowed in Phase 0.
 * No `DESKTOP_ARENA` C11 sparse-graph ABI migration in this wave. Note: `SN-PREREQ-1..3` are already closed (`plan/README.md`, `specs/abi.md:54`).
 * No `ADR-0009` (`A11yNodeSnapshot`, `buffer_rev` CAS, `ExportAudience` allowlist, `dispatch_a11y_action`, or `EditableA11yThrottle` consolidation) in this wave. Defer until `srx` specifies concrete consumer intents.
@@ -166,7 +166,7 @@ None.
 
 ### 0. System Boundary and Stage Flow (`Sharbh Trinity`)
 
-`Sharbh` (`srx`) owns agent orchestration, `AG-UI`, `MCP`, `WebMCP`, and agent-to-widget translation above `StranglerSeam`. `Shulni` (`.sn`, `SharbhDev/shulni`) owns language syntax, LSP, and compiler diagnostics. `Prangri` (`pn`) remains a deterministic renderer with bounded offline inspection hooks.
+`Sharbh` (`srx`) owns agent orchestration, `AG-UI`, `MCP`, `WebMCP`, and agent-to-widget translation above `StranglerSeam`. `Shulni` (`.sn`, `Tantrh/shulni`) owns language syntax, LSP, and compiler diagnostics. `Prangri` (`pn`) remains a deterministic renderer with bounded offline inspection hooks.
 
 ```mermaid
 flowchart LR
@@ -374,7 +374,7 @@ All budgets below are **`Target`** until measured on named hardware (`PN-AF-010`
 * **Conditional Binary TLV Card IR and `OpOrigin`:** Re-evaluate only if `srx`-side translation onto existing `pn` widgets hits a measured gap. Assign the next free ADR number when promoted (`ADR-0010` is component architecture and `ADR-0012` is testing adoption).
 * **Physical `G14b_HardwareMeasured` Runner (`PN-F-031`):** Attach timed `512 MiB` Pi Zero 2 W runs to promote `G14b` out of `roadmap_gates`.
 * **Downstream `srx-telemetry` Ring Attachment:** Attach host telemetry aggregation downstream of `RingTelemetrySink`.
-* **Upstream `.sn` `--output-json` Diagnostics:** Track compiler diagnostics and LLM first-pass compile harnesses in `SharbhDev/shulni` and `SharbhDev/sharbh`.
+* **Upstream `.sn` `--output-json` Diagnostics:** Track compiler diagnostics and LLM first-pass compile harnesses in `Tantrh/shulni` and `Tantrh/sharbh`.
 
 ---
 
@@ -382,7 +382,7 @@ All budgets below are **`Target`** until measured on named hardware (`PN-AF-010`
 
 ### Target Files to Create or Modify
 
-Paths are relative to the `SharbhDev/prangri` repository root in execution order (`Stage 0` through `Stage 3`). Each item lists public contract changes and rationales without implementation code.
+Paths are relative to the `Tantrh/prangri` repository root in execution order (`Stage 0` through `Stage 3`). Each item lists public contract changes and rationales without implementation code.
 
 #### Stage 0 — Phase 0 Standalone PR (Zero C11 ABI Change)
 

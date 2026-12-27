@@ -23,7 +23,7 @@ milestone = "v0.1.0"
 
 ## Acceptance Criteria
 
-* Confirm `SharbhDev/shulni` replaces `0u` / `uint64_t` stubs in `c11.rs` and `ir.rs` with real mutable arrays/slices, struct field writes, string byte emission, and multi-module imports.
+* Confirm `Tantrh/shulni` replaces `0u` / `uint64_t` stubs in `c11.rs` and `ir.rs` with real mutable arrays/slices, struct field writes, string byte emission, and multi-module imports.
 * Update the pinned `shulni` commit SHA in `.github/workflows/ci.yml`.
 
 ## Verified Evidence

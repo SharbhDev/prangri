@@ -68,7 +68,7 @@ cargo xtask sbom --check --out /tmp/prangri-sbom.spdx.json
 ## 4. Optional: Shulni Wave 2/3 Parity (`SRX_SN_BIN`)
 
 Skip this section unless you edit `.sn` modules or `wave2/`/`wave3/` ABI files.
-Set `SRX_SN_BIN` to a pinned `srx-sn` build from [SharbhDev/shulni](https://github.com/SharbhDev/shulni):
+Set `SRX_SN_BIN` to a pinned `srx-sn` build from [Tantrh/shulni](https://github.com/Tantrh/shulni):
 
 ```bash
 SRX_SN_BIN=/path/to/srx-sn cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3

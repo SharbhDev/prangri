@@ -5,13 +5,13 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-22
-* **References:** [Verbal Identity Kit](./VOICE.md) | [Iconography](./ICONOGRAPHY.md) | [Tokens Manifest](./tokens.toml) | [Prangri Theme TOML](./themes/prangri.toml) | [Sharbh Design System](https://github.com/SharbhDev/sharbh/blob/main/brand/DESIGN.md) | [ADR-0005](../adr/0005-namespace-and-governance.md)
+* **References:** [Verbal Identity Kit](./VOICE.md) | [Iconography](./ICONOGRAPHY.md) | [Tokens Manifest](./tokens.toml) | [Prangri Theme TOML](./themes/prangri.toml) | [Sharbh Design System](https://github.com/Tantrh/sharbh/blob/main/brand/DESIGN.md) | [ADR-0005](../adr/0005-namespace-and-governance.md)
 
 This document defines the visual grammar, semantic colors, hardware quantization rules, typography, motion limits, and anti-spoofing contracts for **Prangri (`pn`)** across all six screens: Desktop, Web, Mobile, Tablet, TV (`10-foot`), and `512 MiB` SBC.
 
 Brand ownership splits cleanly with the Sharbh Trika:
 * **Prangri owns** `brand/tokens.toml` (Prangri wing manifest, Safety Capsule hardware banks, `RGB565`/`C8` quantization contract), `brand/themes/prangri.toml` (`prangri-dark` and `prangri-light` palettes), `brand/DESIGN.md`, and `brand/ICONOGRAPHY.md`.
-* **Sharbh owns** the other nine Trika theme families in `SharbhDev/sharbh/brand/tokens.toml`. Prangri does not fork all 22 theme definitions here.
+* **Sharbh owns** the other nine Trika theme families in `Tantrh/sharbh/brand/tokens.toml`. Prangri does not fork all 22 theme definitions here.
 
 ---
 
@@ -55,7 +55,7 @@ Low-memory displays cannot assume 32-bit `RGBA8` framebuffers. Prangri verifies 
 
 ## 4. Typography, Spacing, and Motion
 
-* **Self-hosted monospace webfont:** `prangri.dev` sets `--pn-font-mono` to `Sharbh Mono Nerd Font` and `Sharbh Symbols Nerd Font` (`Apache-2.0`). CI builds self-hosted WOFF 1.0 subsets from `SharbhDev/sharbh` with `0 B` of font binaries in Git. The live specimen is at `https://sharbh.dev/fonts/`.
+* **Self-hosted monospace webfont:** `prangri.dev` sets `--pn-font-mono` to `Sharbh Mono Nerd Font` and `Sharbh Symbols Nerd Font` (`Apache-2.0`). CI builds self-hosted WOFF 1.0 subsets from `Tantrh/sharbh` with `0 B` of font binaries in Git. The live specimen is at `https://sharbh.dev/fonts/`.
 * **Native OS UI default:** Ship `0 B` of bundled `OFL-1.1` font binaries. Desktop, Web, Mobile, and Tablet UI prose defaults to `system-ui` with tabular numerals. Optional desktop sidecars use `Sharbh Nerd Font` (`Apache-2.0`).
 * **SBC bitmap ROM:** `pn-sbc/src/font.rs` supplies a clean-room `Apache-2.0` `8x16` monochrome font ROM (`95` printable ASCII glyphs plus edge-connecting box-drawing glyphs).
 * **Spacing grid:** Align padding, icon boxes, and pane gutters to a `4 px` base unit.

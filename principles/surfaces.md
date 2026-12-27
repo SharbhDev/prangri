@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 3 — Runtime Architecture
 * **Scope:** Six-surface proportionality (Desktop, Web, Mobile, Tablet, TV, SBC), CUJ 2 GPU recovery, and `WebGPU`-to-`Canvas2D` failover.
-* **References:** [Principles Index](./README.md) | [Renderer Design](../design/renderer.md) | [Journeys](../design/journeys.md) | [Sharbh P-12](https://github.com/SharbhDev/sharbh/blob/main/principles/toolkit.md)
+* **References:** [Principles Index](./README.md) | [Renderer Design](../design/renderer.md) | [Journeys](../design/journeys.md) | [Sharbh P-12](https://github.com/Tantrh/sharbh/blob/main/principles/toolkit.md)
 
 ## 1. Normative Rule
 

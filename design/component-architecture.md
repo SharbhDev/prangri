@@ -330,7 +330,7 @@ Keep `pn_core::A11yCoalescer` as the event coalescer. Add pull-only `AriaMirrorN
 
 * **`DisplayListCellBackend`:** Add `crates/pn-render/src/cell_backend.rs` implementing `pn_core::RenderBackend` (keeping `pn-sbc` zero-dependency). It lowers `SrxDisplayList`, `glyph_buf`, and `C8Palette` onto `pn_sbc::DirtyGrid` (`8x16` cells, `0 B` vector tiles).
 * **`ComponentTokens` and `C8Palette`:** `build_theme_palette(id)` packs both banks into one 256-slot table. Allocate slots **`37..=44`** (normal) and **`45..=52`** (CVD) for `focus_ring`, `status_pass`, `status_warn`, `status_fail`, `status_info`, `disabled_fg`, `selection_bg`, and `selection_fg`.
-* **Token ownership (`ADR-0005`):** Source `prangri-dark` and `prangri-light` anchors directly from [brand/tokens.toml](../brand/tokens.toml). Derive the remaining 20 Trinity themes deterministically from each theme's base 6 `ThemeSwatches` via quantized RGB blending until upstream `SharbhDev/sharbh` publishes extended slots.
+* **Token ownership (`ADR-0005`):** Source `prangri-dark` and `prangri-light` anchors directly from [brand/tokens.toml](../brand/tokens.toml). Derive the remaining 20 Trinity themes deterministically from each theme's base 6 `ThemeSwatches` via quantized RGB blending until upstream `Tantrh/sharbh` publishes extended slots.
 * **Per-role `G13` floors:** Enforce `4.5:1` standard / `7.0:1` high-contrast for text (`selection_fg`), `3.0:1` for `focus_ring` and status graphics, `Delta E OK >= 0.12` across status hues, and dimmed text **plus** mandatory structural glyph markers (`>`, `[x]`, `[-]`) for `disabled_fg` and forced-colors focus states.
 
 ### 5. `LayoutTree`, Shared `pn-core::sanitize`, and Band 2 Cleanup

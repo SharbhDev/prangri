@@ -25,4 +25,4 @@ milestone = "v0.0.1"
 
 * Ingest `principles/`, `plan/`, `features/`, `brand/{DESIGN,ICONOGRAPHY}.md`, and nested `dossiers/<slug>/README.md` with zero extra Cargo crates.
 * Enforce plan-DAG acyclicity, ASD-STE100 headers, and `brand/tokens.toml` hex parity inside `pn-site check`.
-* Pin `SharbhDev/shulni` commit SHA with cache in `.github/workflows/ci.yml`.
+* Pin `Tantrh/shulni` commit SHA with cache in `.github/workflows/ci.yml`.

@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
-* **Cross-References:** [Specs Index](./README.md) | [Morph Spec](./morph.md) | [Renderer Design](../design/renderer.md) | [GUI Audit](../design/gui.md) | [ADR-0001](../adr/0001-toolkit.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [Sharbh Surfaces Spec](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md)
+* **Cross-References:** [Specs Index](./README.md) | [Morph Spec](./morph.md) | [Renderer Design](../design/renderer.md) | [GUI Audit](../design/gui.md) | [ADR-0001](../adr/0001-toolkit.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [Sharbh Surfaces Spec](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md)
 
 This specification defines the normative toolkit boundary for Prangri (`pn`). It links the desktop `StranglerSeam`, software fallback rules, and SBC display artifacts.
 
@@ -24,7 +24,7 @@ This specification defines the normative toolkit boundary for Prangri (`pn`). It
 * `W4`: `10,000` mixed-script glyph frames, `50` workspace morph cycles, and zero child WebViews.
 * `W5`: Single `srx-web` bundle (`<= 2.0 MiB` gzip) and `<= 1.5 s` `WebGPU` to `Canvas2D` failover (`v0.3.0`).
 
-Full threshold tables live in [design/renderer.md](../design/renderer.md) and [Sharbh specs/surfaces.md](https://github.com/SharbhDev/sharbh/blob/main/specs/surfaces.md).
+Full threshold tables live in [design/renderer.md](../design/renderer.md) and [Sharbh specs/surfaces.md](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md).
 
 ## 3. Low-Memory SBC Wing (`srx-sbc`)
 
@@ -148,7 +148,7 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 
 ## 21. `OverlayDispatcher` Hit-Test and Occlusion Contract (`ADR-0012`)
 
-Per proposed [ADR-0012](../adr/0012-testing.md) and [Sharbh ADR-0028](https://github.com/SharbhDev/sharbh/blob/main/adr/0028-testing.md), `crates/pn-shell/tests/hittest_and_overlay.rs` validates Band 2 pointer and focus routing:
+Per proposed [ADR-0012](../adr/0012-testing.md) and [Sharbh ADR-0028](https://github.com/Tantrh/sharbh/blob/main/adr/0028-testing.md), `crates/pn-shell/tests/hittest_and_overlay.rs` validates Band 2 pointer and focus routing:
 
 * **Modal scrim absorption:** Clicks on active modal cards must stop propagation before reaching scrim dismissal handlers.
 * **Band 2 occlusion order:** Topmost overlay entries own pointer hit-testing and focus dispatch; lower layers receive zero unintended events.

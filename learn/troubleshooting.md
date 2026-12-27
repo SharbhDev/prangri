@@ -141,7 +141,7 @@ Standalone pure-Rust tests do not need `SRX_SN_BIN` or `SRX_CORE_BACKEND`.
 ### 3. Fix
 
 1. Run the standalone suite (`srx-gui gates --json`) if you do not edit `.sn` ABI files.
-2. Otherwise build `srx-sn` from `SharbhDev/shulni` and set `SRX_SN_BIN` to that binary.
+2. Otherwise build `srx-sn` from `Tantrh/shulni` and set `SRX_SN_BIN` to that binary.
 3. Re-run the Wave 2/3 parity test with `SRX_CORE_BACKEND=dual`.
 
 ### 4. Verify

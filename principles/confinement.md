@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 1 — Hard Boundary
 * **Scope:** `INV-GUI-02` clipboard quarantine, `VER-SURF-67` Web CSP, `PROT_READ` SHM seqlock, and `unsafe` leaf isolation.
-* **References:** [Principles Index](./README.md) | [Renderer Spec](../specs/renderer.md) | [SBC Spec](../specs/sbc.md) | [Sharbh P-02](https://github.com/SharbhDev/sharbh/blob/main/principles/confinement.md)
+* **References:** [Principles Index](./README.md) | [Renderer Spec](../specs/renderer.md) | [SBC Spec](../specs/sbc.md) | [Sharbh P-02](https://github.com/Tantrh/sharbh/blob/main/principles/confinement.md)
 
 ## 1. Normative Rule
 

@@ -1,6 +1,6 @@
 # Prangri wing design token manifest (schema_version = 2, strict TOML subset).
 # Canonical owner for the prangri family, Safety Capsule hardware banks, and RGB565/C8 quantization.
-# For the other 9 Sharbh Trinity theme families, see SharbhDev/sharbh brand/tokens.toml.
+# For the other 9 Sharbh Trinity theme families, see Tantrh/sharbh brand/tokens.toml.
 
 schema_version = 2
 
@@ -10,7 +10,7 @@ prefix = "pn"
 default_theme = "prangri-dark"
 light_theme = "prangri-light"
 theme_file = "brand/themes/prangri.toml"
-upstream_trinity_tokens = "https://github.com/SharbhDev/sharbh/blob/main/brand/tokens.toml"
+upstream_trinity_tokens = "https://github.com/Tantrh/sharbh/blob/main/brand/tokens.toml"
 shared_trinity_families = ["sharbh", "patra", "sandhya", "shunya", "sutra", "aranya", "loha", "yantra", "shulni", "prangri"]
 min_delta_e_ok = 0.12
 spacing_unit_px = 4

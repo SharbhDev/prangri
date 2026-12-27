@@ -4,7 +4,7 @@ version = "0.0.1"
 edition = "2024"
 rust-version = "1.92.0"
 license = "Apache-2.0"
-repository = "https://github.com/SharbhDev/prangri"
+repository = "https://github.com/Tantrh/prangri"
 publish = false
 description = "Isolated deny(unsafe_code) C11 ABI mirror, catch_unwind trampoline, opt-in Wave 2/3 Shulni link leaf, and opt-in desktop-host leaf for Prangri."
 

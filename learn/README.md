@@ -21,8 +21,8 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 
 ## Key Terms
 
-* **Vyuha:** Four sibling repositories under `SharbhDev`: `sharbh` (ADE), `shulni` (language), `prangri` (UI toolkit), and `mandrh` (OS substrate).
-* **Trika:** Three sibling repositories under `SharbhDev`: `sharbh` (ADE), `shulni` (language), and `prangri` (UI toolkit).
+* **Vyuha:** Four sibling repositories under `Tantrh`: `sharbh` (ADE), `shulni` (language), `prangri` (UI toolkit), and `mandrh` (OS substrate).
+* **Trika:** Three sibling repositories under `Tantrh`: `sharbh` (ADE), `shulni` (language), and `prangri` (UI toolkit).
 * **Shulni (`.sn`):** Systems and UI language that compiles to strict ISO C11 and WebAssembly.
 * **`StranglerSeam`:** Stable trait and ABI boundary between a host ADE and the Prangri UI core.
 * **Safety Capsule:** High-contrast, non-occludable prompt for high-risk actions across 44 theme and CVD states.
@@ -43,7 +43,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 
 ## Vyuha Learning Portals
 
-* **Sharbh ADE (`sr` / `srx`):** [sharbh.dev/learn/](https://sharbh.dev/learn/) · [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh)
-* **Shulni Language (`sn` / `.sn`):** [shulni.dev/learn/](https://shulni.dev/learn/) · [SharbhDev/shulni](https://github.com/SharbhDev/shulni)
-* **Mandrh Substrate (`mn`):** [mandrh.dev/learn/](https://mandrh.dev/learn/) · [SharbhDev/mandrh](https://github.com/SharbhDev/mandrh)
+* **Sharbh ADE (`sr` / `srx`):** [sharbh.dev/learn/](https://sharbh.dev/learn/) · [Tantrh/sharbh](https://github.com/Tantrh/sharbh)
+* **Shulni Language (`sn` / `.sn`):** [shulni.dev/learn/](https://shulni.dev/learn/) · [Tantrh/shulni](https://github.com/Tantrh/shulni)
+* **Mandrh Substrate (`mn`):** [mandrh.dev/learn/](https://mandrh.dev/learn/) · [Tantrh/mandrh](https://github.com/Tantrh/mandrh)
 * **Contributing Policy:** [CONTRIBUTING.md](../CONTRIBUTING.md)

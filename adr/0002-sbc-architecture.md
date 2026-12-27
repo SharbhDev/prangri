@@ -13,9 +13,9 @@ Desktop Sharbh uses `gpui 0.3.x` (`<= 180 MiB` idle `PSS`) and GPU stacks. That 
 
 ## Decision
 
-1. **Separate repository home:** Store Prangri SBC probes, Wave 2 `srx-sbc` `.sn` sources, tracked ABI headers, and UI specifications in `SharbhDev/prangri`.
-2. **StranglerSeam switching:** Keep `srx-kit` semantic view models in `SharbhDev/sharbh` and select backends with `SRX_GUI_BACKEND=gpui|srx-sbc`.
-3. **Shulni compiler reuse:** Compile `probes/sbc/main.sn` and `wave2/sbc/sbc.sn` using `srx-sn` from [SharbhDev/shulni](https://github.com/SharbhDev/shulni).
+1. **Separate repository home:** Store Prangri SBC probes, Wave 2 `srx-sbc` `.sn` sources, tracked ABI headers, and UI specifications in `Tantrh/prangri`.
+2. **StranglerSeam switching:** Keep `srx-kit` semantic view models in `Tantrh/sharbh` and select backends with `SRX_GUI_BACKEND=gpui|srx-sbc`.
+3. **Shulni compiler reuse:** Compile `probes/sbc/main.sn` and `wave2/sbc/sbc.sn` using `srx-sn` from [Tantrh/shulni](https://github.com/Tantrh/shulni).
 4. **Stop-loss gate (`G14`):** Archive `srx-sbc` if physical Pi Zero 2 W tests exceed `32 MiB` `VmRSS` or `5%` idle CPU.
 
 ## Consequences
@@ -29,4 +29,4 @@ Desktop Sharbh uses `gpui 0.3.x` (`<= 180 MiB` idle `PSS`) and GPU stacks. That 
 * [ADR Index](./README.md)
 * [Prangri SBC Design](../design/sbc.md)
 * [Prangri SBC Specification](../specs/sbc.md)
-* [Sharbh ADR-0009](https://github.com/SharbhDev/sharbh/blob/main/adr/0009-shulini.md)
+* [Sharbh ADR-0009](https://github.com/Tantrh/sharbh/blob/main/adr/0009-shulini.md)

@@ -62,4 +62,4 @@ This document defines the normative ABI, quantization, and swapchain contract fo
 
 * [Prangri Design](../design/sbc.md)
 * [ADR-0002](../adr/0002-sbc-architecture.md)
-* [SharbhDev/shulni Compiler Spec](https://github.com/SharbhDev/shulni/blob/main/specs/sn.md)
+* [Tantrh/shulni Compiler Spec](https://github.com/Tantrh/shulni/blob/main/specs/sn.md)

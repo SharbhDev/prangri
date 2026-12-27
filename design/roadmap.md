@@ -25,7 +25,7 @@ flowchart LR
 
 ---
 
-## 2. Shulni Compiler Prerequisites (`SharbhDev/shulni`)
+## 2. Shulni Compiler Prerequisites (`Tantrh/shulni`)
 
 Prangri closed `SN-PREREQ-1..3` on fixed `SBC_SLAB` caps (`10` Wave 3 packages, `SRX_ABI_VERSION = 1u`). Desktop `.sn` scale-up requires `DESKTOP_ARENA` v2. Stage 2 native `.sn` OS leaves stay gated behind a future RFC:
 

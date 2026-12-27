@@ -9,7 +9,7 @@
 
 ## Context
 
-Sharbh accepted [ADR-0017 (Zero-RF Air-Gap Operation and Offline Transfer Bundles)](https://github.com/SharbhDev/sharbh/blob/main/adr/0017-airgap.md) and [ADR-0018 (Orthogonal BLE 5 Proximity Mesh)](https://github.com/SharbhDev/sharbh/blob/main/adr/0018-proximity.md).
+Sharbh accepted [ADR-0017 (Zero-RF Air-Gap Operation and Offline Transfer Bundles)](https://github.com/Tantrh/sharbh/blob/main/adr/0017-airgap.md) and [ADR-0018 (Orthogonal BLE 5 Proximity Mesh)](https://github.com/Tantrh/sharbh/blob/main/adr/0018-proximity.md).
 
 Under [ADR-0001](./0001-toolkit.md), [ADR-0004](./0004-shulni-evolution.md), and [ADR-0005](./0005-namespace-and-governance.md), Prangri keeps portable `pn-*` logic crates zero-dependency under `#![forbid(unsafe_code)]`, isolates OS leaves inside `#![deny(unsafe_code)]` `pn-ffi`, and communicates with Sharbh hosts through `StranglerSeam` (`srx-kit` `ViewModel` and `UiIntent`).
 
@@ -39,6 +39,6 @@ Linking Bluetooth stacks, `depot` transfer IO, or `srx-pqc-sys` inside the GUI t
 ## Cross-References
 
 * [ADR Index](./README.md) | [ADR-0001](./0001-toolkit.md) | [ADR-0002](./0002-sbc-architecture.md) | [ADR-0004](./0004-shulni-evolution.md) | [ADR-0005](./0005-namespace-and-governance.md) | [ADR-0013](./0013-desktop-host-and-staged-shulni.md)
-* [Sharbh ADR-0017: Air-Gap and Offline Bundles](https://github.com/SharbhDev/sharbh/blob/main/adr/0017-airgap.md)
-* [Sharbh ADR-0018: BLE 5 Proximity Mesh](https://github.com/SharbhDev/sharbh/blob/main/adr/0018-proximity.md)
-* [Shulni Companion ADR-0006](https://github.com/SharbhDev/shulni/blob/main/adr/0006-airgap-proximity.md)
+* [Sharbh ADR-0017: Air-Gap and Offline Bundles](https://github.com/Tantrh/sharbh/blob/main/adr/0017-airgap.md)
+* [Sharbh ADR-0018: BLE 5 Proximity Mesh](https://github.com/Tantrh/sharbh/blob/main/adr/0018-proximity.md)
+* [Shulni Companion ADR-0006](https://github.com/Tantrh/shulni/blob/main/adr/0006-airgap-proximity.md)

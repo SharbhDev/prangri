@@ -5,7 +5,7 @@
 * **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-22
-* **References:** [Verbal Identity Kit](./VOICE.md) | [Visual Design System](./DESIGN.md) | [Tokens Manifest](./tokens.toml) | [Sharbh Iconography](https://github.com/SharbhDev/sharbh/blob/main/brand/ICONOGRAPHY.md)
+* **References:** [Verbal Identity Kit](./VOICE.md) | [Visual Design System](./DESIGN.md) | [Tokens Manifest](./tokens.toml) | [Sharbh Iconography](https://github.com/Tantrh/sharbh/blob/main/brand/ICONOGRAPHY.md)
 
 This specification defines Prangri's vector marks, UI icon rules, Safety Capsule sigils, and classical Trika artwork rules. Brand mythology stays confined to Section 4 so technical docs stay clear for first-time engineers.
 

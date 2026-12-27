@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 3 — Runtime Architecture
 * **Scope:** `SN-PREREQ-1..3`, handle-indexed flat-slab C11 ABI, one authoritative implementation per module, and rollback safety.
-* **References:** [Principles Index](./README.md) | [ADR-0003](../adr/0003-shulni-exclusive.md) | [ADR-0004](../adr/0004-shulni-evolution.md) | [Roadmap](../design/roadmap.md) | [Shulni Spec](https://github.com/SharbhDev/shulni/blob/main/specs/sn.md)
+* **References:** [Principles Index](./README.md) | [ADR-0003](../adr/0003-shulni-exclusive.md) | [ADR-0004](../adr/0004-shulni-evolution.md) | [Roadmap](../design/roadmap.md) | [Shulni Spec](https://github.com/Tantrh/shulni/blob/main/specs/sn.md)
 
 ## 1. Normative Rule
 
@@ -15,7 +15,7 @@ Prangri evolves its pure logic (scene IR, layout, reactive signals, widgets, Saf
 * **Prerequisite-gated migration:** Never start migrating a non-POD module into `.sn` before upstream Shulni passes the required compiler prerequisite (`SN-PREREQ-1`: mutable slices, field writes, string bytes, module imports; `SN-PREREQ-2`: handle-indexed flat-slab arena ABI; `SN-PREREQ-3`: native `wasm32` emitter under `2.0 MiB` gzip).
 * **Single authoritative implementation:** Keep the ten Rust `pn-*` crates as the live oracle today. Once a `.sn` module passes bit-exact dual-run parity across all 20+ gates, delete the duplicate Rust logic immediately.
 * **Rollback safety:** Maintain a one-restart fallback switch (`SRX_CORE_BACKEND=rust|shulni|dual` or Cargo backend feature) during the soak cycle after each module cutover.
-* **Pinned compiler CI:** Pin `SharbhDev/shulni` to an exact commit SHA in `.github/workflows/ci.yml` so upstream compiler drift cannot break Prangri asynchronously.
+* **Pinned compiler CI:** Pin `Tantrh/shulni` to an exact commit SHA in `.github/workflows/ci.yml` so upstream compiler drift cannot break Prangri asynchronously.
 
 ## 2. Mechanism and Crate Bindings
 

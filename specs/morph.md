@@ -65,6 +65,6 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 
 ## 6. Conformance Vector Suites and Website Persistence
 
-* `crates/pn-core/tests/fixtures/morph_golden_vectors.yaml`: `20` canonical YAML golden vectors (`F0 Plain`–`F5 Optical`, bit-exact with `SharbhDev/sharbh`).
+* `crates/pn-core/tests/fixtures/morph_golden_vectors.yaml`: `20` canonical YAML golden vectors (`F0 Plain`–`F5 Optical`, bit-exact with `Tantrh/sharbh`).
 * `.srx/morph-vectors-v1.txt`: `30` curated pipe-delimited deterministic vectors (`V01`–`V30`, `26` fields) verified identically by `crates/pn-core/tests/morph_vectors.rs` and `crates/pn-ffi/tests/wave3_dual_run_parity.rs` (`ADR-0011`).
 * `prangri.dev` defaults to `Auto` on every page and persists `pn-morph`, `pn-theme`, `pn-density`, and `cvd-safe` via SRI-pinned `assets/prefs.js` (`<= 1,024 B` gzip, `script-src 'self'`).

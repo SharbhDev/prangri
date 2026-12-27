@@ -13,7 +13,7 @@ This document traces eight concrete end-to-end journeys across developers, end u
 
 ## 1. First-Time Evaluator Runs Local Proofs (`v0.0.1`)
 
-* **Given:** A Rust engineer clones `SharbhDev/prangri` on macOS, Linux, or Windows with zero GPU setup.
+* **Given:** A Rust engineer clones `Tantrh/prangri` on macOS, Linux, or Windows with zero GPU setup.
 * **When:** They run `cargo test --workspace`, `cargo run --bin srx-gui -- gates --json`, and `cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .`.
 * **Then:** All `20` gates pass, deterministic PNG proofs emit under `dist/`, and `pn-site check` confirms zero `.js`, zero broken links, valid plan DAG, and exact brand token parity.
 

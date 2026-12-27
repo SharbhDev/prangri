@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 4 — Human Experience
 * **Scope:** `AccessKit` coalescing, `44`-state `CVD` `ΔE_OK >= 0.12`, CJK IME safety, typed text offsets, and `0 ms` reduced motion.
-* **References:** [Principles Index](./README.md) | [Brand Design](../brand/DESIGN.md) | [Defaults](../features/defaults.md) | [Sharbh P-14](https://github.com/SharbhDev/sharbh/blob/main/principles/ergonomics.md)
+* **References:** [Principles Index](./README.md) | [Brand Design](../brand/DESIGN.md) | [Defaults](../features/defaults.md) | [Sharbh P-14](https://github.com/Tantrh/sharbh/blob/main/principles/ergonomics.md)
 
 ## 1. Normative Rule
 

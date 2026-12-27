@@ -9,7 +9,7 @@
 
 ## Context
 
-Sharbh Track A defines the canonical `F0`-`F4` adaptive fidelity contract in `srx-kit::morph` (`SharbhDev/sharbh` ADR-0021). Stage 2 requires `SharbhDev/prangri` to host the same domain-free policy engine with zero external crate dependencies and bit-exact integer parity across all 18 canonical YAML golden vectors.
+Sharbh Track A defines the canonical `F0`-`F4` adaptive fidelity contract in `srx-kit::morph` (`Tantrh/sharbh` ADR-0021). Stage 2 requires `Tantrh/prangri` to host the same domain-free policy engine with zero external crate dependencies and bit-exact integer parity across all 18 canonical YAML golden vectors.
 
 Existing `pn-render::FramePacer` capped interactive pacing at `120 Hz` (`8,333 us`). High-refresh displays operate from `144 Hz` through `540+ Hz`.
 

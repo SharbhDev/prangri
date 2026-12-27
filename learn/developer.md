@@ -18,7 +18,7 @@ This guide covers daily engineering work across the ten zero-dependency Rust ora
 ## 2. Changing a Wave 2 or Wave 3 Shulni (`.sn`) Module
 
 1. Edit `wave2/<mod>/<mod>.sn` or `wave3/<pkg>/src/*.sn`.
-2. Format and type-check with the pinned `srx-sn` compiler from [SharbhDev/shulni](https://github.com/SharbhDev/shulni) (optional for pure-Rust PRs).
+2. Format and type-check with the pinned `srx-sn` compiler from [Tantrh/shulni](https://github.com/Tantrh/shulni) (optional for pure-Rust PRs).
 3. Regenerate the tracked C11 ABI header and verify `diff -u` is empty in CI.
 4. Update the C11 harness and run under `-std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined`.
 

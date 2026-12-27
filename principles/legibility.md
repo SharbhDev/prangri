@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 4 — Human Experience
 * **Scope:** ASD-STE100 Issue 9 across docs, specs, ADRs, CLI help, and errors; plain-English gate labels; zero bundled copyrighted dictionary.
-* **References:** [Principles Index](./README.md) | [AGENTS.md](../AGENTS.md) | [STE Glossary](../.srx/ste-glossary.toml) | [Sharbh P-15](https://github.com/SharbhDev/sharbh/blob/main/principles/legibility.md)
+* **References:** [Principles Index](./README.md) | [AGENTS.md](../AGENTS.md) | [STE Glossary](../.srx/ste-glossary.toml) | [Sharbh P-15](https://github.com/Tantrh/sharbh/blob/main/principles/legibility.md)
 
 ## 1. Normative Rule
 

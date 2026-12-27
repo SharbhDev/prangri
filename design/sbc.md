@@ -11,7 +11,7 @@
 
 **Prangri (`pn`)** is the Left Wing GUI toolkit of the Sharbh Trinity. It targets low-memory Linux ARM single-board computers (`512 MiB` RAM) without GPU drivers or Mesa `Lavapipe`.
 
-The toolkit uses the `StranglerSeam` contract from [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh/blob/main/adr/0009-shulini.md). Hosts switch backends with `SRX_GUI_BACKEND=gpui|srx-sbc`.
+The toolkit uses the `StranglerSeam` contract from [Tantrh/sharbh](https://github.com/Tantrh/sharbh/blob/main/adr/0009-shulini.md). Hosts switch backends with `SRX_GUI_BACKEND=gpui|srx-sbc`.
 
 ## Misery Floor Budgets
 
@@ -40,5 +40,5 @@ Prangri preserves contrast and colorblind safety across `22` themes after palett
 
 ## Cross-References
 
-* [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh) — Host ADE and Track A `gpui` / `srx-kit` runtime.
-* [SharbhDev/shulni](https://github.com/SharbhDev/shulni) — Shulni (`sn` / `.sn`) compiler (`srx-sn`) used to check and lower `sbc.sn`.
+* [Tantrh/sharbh](https://github.com/Tantrh/sharbh) — Host ADE and Track A `gpui` / `srx-kit` runtime.
+* [Tantrh/shulni](https://github.com/Tantrh/shulni) — Shulni (`sn` / `.sn`) compiler (`srx-sn`) used to check and lower `sbc.sn`.

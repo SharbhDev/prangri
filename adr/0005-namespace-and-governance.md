@@ -11,7 +11,7 @@
 
 Prangri mixes two naming prefixes (`pn-*` crates alongside `srx-gui` and `srx-sbc` binaries and `SrxDisplayList` types). External readers cannot tell which layers are portable toolkit contracts and which layers are Sharbh host adapters.
 
-Prangri also lacked constitutional principles, a Git-native backlog, toolkit dossiers, and brand documentation. Duplicating Sharbh's seven-tool `xtask` suite or copying all 22 Trinity theme families would create drift between `SharbhDev/sharbh` and `SharbhDev/prangri`.
+Prangri also lacked constitutional principles, a Git-native backlog, toolkit dossiers, and brand documentation. Duplicating Sharbh's seven-tool `xtask` suite or copying all 22 Trinity theme families would create drift between `Tantrh/sharbh` and `Tantrh/prangri`.
 
 ## Decision
 
@@ -23,7 +23,7 @@ Prangri also lacked constitutional principles, a Git-native backlog, toolkit dos
 3. **Split Trinity brand ownership:**
    * Keep `brand/themes/prangri.toml` intact as the flat theme file parsed by `pn-site`.
    * Own `brand/tokens.toml` strictly for the `prangri` wing manifest, sealed Safety Capsule colors, and `RGB565`/`C8` hardware quantization contracts.
-   * Reference `SharbhDev/sharbh/brand/tokens.toml` as the canonical owner of the other nine Trinity theme families. Do not fork all 22 themes into this repository.
+   * Reference `Tantrh/sharbh/brand/tokens.toml` as the canonical owner of the other nine Trinity theme families. Do not fork all 22 themes into this repository.
    * Keep visual brand documentation in `brand/DESIGN.md` and `brand/ICONOGRAPHY.md`. Do not create a competing `design/brand.md`.
 4. **Self-enforcing `pn-site check` governance:** Extend `crates/pn-site` (zero new external Cargo crates) to validate:
    * Plan DAG acyclicity and foreign-key integrity across `plan/epics/*.md` and `plan/tasks/*.md`.

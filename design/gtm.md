@@ -48,6 +48,6 @@ Prangri does **not** market a pre-`0.1.0` toolkit against mature desktop framewo
 
 ## 4. Distribution Channels & Growth Metrics
 
-* **Primary channel (Phases 0–2):** `prangri.dev` (`0 B JS` docs/proofs + scoped WebGL2 Arcade), `SharbhDev/prangri` GitHub releases, and cross-linking from `sharbh.dev` and `shulni.dev`.
+* **Primary channel (Phases 0–2):** `prangri.dev` (`0 B JS` docs/proofs + scoped WebGL2 Arcade), `Tantrh/prangri` GitHub releases, and cross-linking from `sharbh.dev` and `shulni.dev`.
 * **Evidence-driven engineering content:** Publish falsifiable benchmark posts only when backed by runnable commands and named hardware (`G14` Pi Zero 2 W power/RSS log; `pn-diff` `RGB565`/`CVD` quantization post; `W1`–`W5` vs. `gpui`).
 * **Anti-hype rule:** Never publish roadmaps as shipped features, never run paid ad campaigns before `v0.1.0` `Measured` hardware proofs exist, and never hide known gaps (`IME`, `1x`-DPI, `SN-PREREQ-1..3`).

@@ -13,7 +13,7 @@ Prangri (`pn`) ships ten pure-Rust crates under workspace `unsafe_code = "forbid
 
 The long-term goal is to author Prangri's pure toolkit logic in **Shulni (`.sn`)** and graduate Prangri behind `StranglerSeam` to power Sharbh. However, three constraints block an immediate rewrite:
 
-1. **Compiler readiness:** Stage 1 `srx-sn` (`SharbhDev/shulni`) lowers flat POD scalar math (`wave2/sbc/sbc.sn`) today. It does not yet lower mutable arrays, field updates, string byte slices, or multi-module imports.
+1. **Compiler readiness:** Stage 1 `srx-sn` (`Tantrh/shulni`) lowers flat POD scalar math (`wave2/sbc/sbc.sn`) today. It does not yet lower mutable arrays, field updates, string byte slices, or multi-module imports.
 2. **FFI safety boundary:** Calling `.sn`-emitted ISO C11 objects from Rust requires `extern "C"` (`unsafe`), which fails workspace-wide `unsafe_code = "forbid"`.
 3. **Track A continuity:** Sharbh Track A (`v0.1.0`–`v0.4.0`) ships on patched `gpui 0.3.x`. Halting Track A to rewrite a GUI engine risks two to four person-years of OS integration work.
 
@@ -44,4 +44,4 @@ The long-term goal is to author Prangri's pure toolkit logic in **Shulni (`.sn`)
 * [Prangri Architecture](../design/architecture.md)
 * [Prangri Roadmap](../design/roadmap.md)
 * [Principle P-06: Shulni Evolution](../principles/shulni.md)
-* [Sharbh P-12: Toolkit](https://github.com/SharbhDev/sharbh/blob/main/principles/toolkit.md)
+* [Sharbh P-12: Toolkit](https://github.com/Tantrh/sharbh/blob/main/principles/toolkit.md)

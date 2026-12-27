@@ -515,7 +515,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
     let manifest = build_site(&BuildOptions {
         repo: repo_root(),
         out: out.clone(),
-        origin: "https://sharbhdev.github.io".to_owned(),
+        origin: "https://tantrh.github.io".to_owned(),
         base_path: "/prangri".to_owned(),
         arcade_dir: None,
         island_dir: None,
@@ -669,7 +669,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
     build_site(&BuildOptions {
         repo,
         out: gh_out.clone(),
-        origin: "https://sharbhdev.github.io".to_owned(),
+        origin: "https://tantrh.github.io".to_owned(),
         base_path: "/prangri".to_owned(),
         arcade_dir: None,
         island_dir: None,
@@ -1066,7 +1066,7 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
     let gh_m = build_site(&BuildOptions {
         repo: repo.clone(),
         out: gh_out.clone(),
-        origin: "https://sharbhdev.github.io/prangri".to_owned(),
+        origin: "https://tantrh.github.io/prangri".to_owned(),
         base_path: "/prangri/".to_owned(),
         arcade_dir: None,
         island_dir: None,
@@ -1229,11 +1229,7 @@ fn webfonts_woff1_csp_and_mono_promotion_verify_cleanly() -> Result<(), String> 
 
     for (target, origin, base_path) in [
         (SiteTarget::Website, "https://prangri.dev", "/"),
-        (
-            SiteTarget::GhPages,
-            "https://sharbhdev.github.io",
-            "/prangri",
-        ),
+        (SiteTarget::GhPages, "https://tantrh.github.io", "/prangri"),
     ] {
         let out = temp_out(&format!("webfonts-{}", target.as_str()));
         build_site(&BuildOptions {
@@ -1286,7 +1282,7 @@ fn flagship_airlock_pins_sri_and_blocks_tampering() -> Result<(), String> {
     let gh_err = build_site(&BuildOptions {
         repo: repo.clone(),
         out: temp_out("flagship-gh-reject"),
-        origin: "https://sharbhdev.github.io".to_owned(),
+        origin: "https://tantrh.github.io".to_owned(),
         base_path: "/prangri".to_owned(),
         arcade_dir: None,
         island_dir: None,
@@ -1370,7 +1366,7 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         (SiteTarget::Website, "https://prangri.dev", "/", "min-web"),
         (
             SiteTarget::GhPages,
-            "https://sharbhdev.github.io",
+            "https://tantrh.github.io",
             "/prangri",
             "min-gh",
         ),

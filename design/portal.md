@@ -9,11 +9,11 @@
 
 ## Overview
 
-**Prangri (`pn`)** operates a dedicated static website at `https://prangri.dev`. All site generator code, stylesheets, tests, and deployment workflows stay inside `SharbhDev/prangri`.
+**Prangri (`pn`)** operates a dedicated static website at `https://prangri.dev`. All site generator code, stylesheets, tests, and deployment workflows stay inside `Tantrh/prangri`.
 
 The site serves engineers who evaluate Prangri across all six screens (`512 MiB` SBCs, mobile, tablet, `120 Hz` desktops, thin Web `<= 2.0 MiB` gzip, and `10-foot` TV). Per [ADR-0003](../adr/0003-shulni-exclusive.md) and [ADR-0004](../adr/0004-shulni-evolution.md), pure Prangri UI logic compiles from Shulni (`.sn`) under `Apache-2.0` behind flat-slab C11 ABI seams (`pn-ffi`), while thin OS, GPU, IME, and ARIA leaves stay native. On each build, `crates/pn-site` runs the pure-CPU differential oracle crates (`pn-sbc`, `pn-diff`, `pn-render`, and `pn-shell`). It emits deterministic PNG framebuffer proofs, quantized palette audits (`RGB565` and indexed `C8`), color-vision deficiency (`CVD`) checks, pixeldiff heatmaps, and live 22-gate verdicts. Documentation and proof pages enforce `0 B JS`, `0 B WASM`, and `script-src 'none'`; only the six `/play/<game>/` routes receive scoped WebGL2 WASM CSP headers when `--arcade-dir` is enabled.
 
-Cloudflare Pages (`prangri-web`) hosts the site via the zero-Node pure-Rust `pn-site deploy` command (`crates/pn-site/src/core/pages_deploy.rs`). Every canonical URL, sitemap entry, Open Graph tag, and `llms.txt` link reads from the `--origin` CLI flag. Dedicated `0 B JS`, `0 B WASM`, `connect-src 'none'` Cloudflare Pages origins `https://hub.prangri.dev/` (`prangri-hub`) and `https://market.prangri.dev/` (`prangri-market`) are built and deployed from `SharbhDev/hub`. A future move to an independent apex domain requires only DNS cutover and a Cloudflare Redirect Rule.
+Cloudflare Pages (`prangri-web`) hosts the site via the zero-Node pure-Rust `pn-site deploy` command (`crates/pn-site/src/core/pages_deploy.rs`). Every canonical URL, sitemap entry, Open Graph tag, and `llms.txt` link reads from the `--origin` CLI flag. Dedicated `0 B JS`, `0 B WASM`, `connect-src 'none'` Cloudflare Pages origins `https://hub.prangri.dev/` (`prangri-hub`) and `https://market.prangri.dev/` (`prangri-market`) are built and deployed from `Tantrh/hub`. A future move to an independent apex domain requires only DNS cutover and a Cloudflare Redirect Rule.
 
 ## Architecture Decisions
 
@@ -64,7 +64,7 @@ Edge and machine outputs include `_headers`, `_redirects`, `sitemap.xml`, `robot
 
 * No client JavaScript, `wasm32` bundles, or external fonts outside the opt-in `/play/studio/` island and six `/play/<game>/` WebGL2 arcade routes on `prangri.dev`.
 * No live GPU initialization or hardware timing runs during CI site builds.
-* No cross-repo `../../` Cargo dependencies or clones of `SharbhDev/sharbh`.
+* No cross-repo `../../` Cargo dependencies or clones of `Tantrh/sharbh`.
 * No checked-in generated proof PNGs in Git.
 * No GitHub Pages mirror in version `0.0.1`.
 

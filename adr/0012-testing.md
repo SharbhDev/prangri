@@ -6,12 +6,12 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-26`
 * **Scope:** `pn-shell` `OverlayDispatcher` hit-tests against `pn-render::SoftwareCompositor` and `pn-diff`, `prangri/.srx/shulni.lock`, and `pn-xtask` isolation.
-* **References:** [Sharbh ADR-0028](https://github.com/SharbhDev/sharbh/blob/main/adr/0028-testing.md) | [Sharbh ADR-0026](https://github.com/SharbhDev/sharbh/blob/main/adr/0026-tdd.md) | [ADR-0008](./0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](./0009-morph.md)
+* **References:** [Sharbh ADR-0028](https://github.com/Tantrh/sharbh/blob/main/adr/0028-testing.md) | [Sharbh ADR-0026](https://github.com/Tantrh/sharbh/blob/main/adr/0026-tdd.md) | [ADR-0008](./0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](./0009-morph.md)
 
 ## Context
 
-`SharbhDev/sharbh` [ADR-0028](https://github.com/SharbhDev/sharbh/blob/main/adr/0028-testing.md) amends [ADR-0026](https://github.com/SharbhDev/sharbh/blob/main/adr/0026-tdd.md) across the Trika repositories.
-[ADR-0026](https://github.com/SharbhDev/sharbh/blob/main/adr/0026-tdd.md) referenced `prangri/adr/0008-testing.md`, but `0008` through `0011` are already accepted.
+`Tantrh/sharbh` [ADR-0028](https://github.com/Tantrh/sharbh/blob/main/adr/0028-testing.md) amends [ADR-0026](https://github.com/Tantrh/sharbh/blob/main/adr/0026-tdd.md) across the Trika repositories.
+[ADR-0026](https://github.com/Tantrh/sharbh/blob/main/adr/0026-tdd.md) referenced `prangri/adr/0008-testing.md`, but `0008` through `0011` are already accepted.
 This record adopts the Trika testing contract as `prangri/adr/0012-testing.md` without altering accepted ADRs.
 
 ## Decision
@@ -26,7 +26,7 @@ This record adopts the Trika testing contract as `prangri/adr/0012-testing.md` w
    * Verify modal scrim click absorption, Band 2 focus ownership, and occlusion ordering against `pn-render::SoftwareCompositor` and `pn-diff`.
 
 3. **Canonical Shulni pin file (`.srx/shulni.lock`):**
-   * Store the pinned `SharbhDev/shulni` commit in `.srx/shulni.lock` as one line: `sha=<40-hex-commit>`.
+   * Store the pinned `Tantrh/shulni` commit in `.srx/shulni.lock` as one line: `sha=<40-hex-commit>`.
    * Phase 0A initializes `.srx/shulni.lock` with the current CI pin (`f862131b1d23de52f130b46531195398a8a47bf7`) for zero CI disruption.
    * Phase 1 updates `.github/workflows/ci.yml` to read `.srx/shulni.lock` and remove duplicate cache keys.
 
@@ -44,4 +44,4 @@ This record adopts the Trika testing contract as `prangri/adr/0012-testing.md` w
 * [ADR-0008: ABI Parity and Snapshot Replay](./0008-abi-parity-and-snapshot-replay.md)
 * [ADR-0009: Adaptive Fidelity and Morph Policy Integration](./0009-morph.md)
 * [Renderer Spec](../specs/renderer.md)
-* [Sharbh ADR-0028](https://github.com/SharbhDev/sharbh/blob/main/adr/0028-testing.md)
+* [Sharbh ADR-0028](https://github.com/Tantrh/sharbh/blob/main/adr/0028-testing.md)

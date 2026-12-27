@@ -16,9 +16,9 @@ use crate::prangri::theme::icon;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-const REPO_URL: &str = "https://github.com/SharbhDev/prangri";
-const REPO_BLOB_BASE: &str = "https://github.com/SharbhDev/prangri/blob/main";
-const REPO_TREE_BASE: &str = "https://github.com/SharbhDev/prangri/tree/main";
+const REPO_URL: &str = "https://github.com/Tantrh/prangri";
+const REPO_BLOB_BASE: &str = "https://github.com/Tantrh/prangri/blob/main";
+const REPO_TREE_BASE: &str = "https://github.com/Tantrh/prangri/tree/main";
 
 #[derive(Debug, Clone)]
 pub struct ArcadeAssets {
@@ -565,7 +565,7 @@ pub fn emit_site(
                 &ctx,
                 "/investors/",
                 "Investors — Prangri",
-                "Informational thesis for Prangri, the 10% gated Act-2 UI toolkit for Shulni under SharbhDev.",
+                "Informational thesis for Prangri, the 10% gated Act-2 UI toolkit for Shulni under Tantrh.",
                 false,
                 &render_investors_page(data, proofs, island_enabled, resolver),
             ),
@@ -1235,7 +1235,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
 <div><dt>Shadow Map</dt><dd id=\"fs-tel-sh\">&mdash;</dd></div>\
 <div><dt>HDR Format</dt><dd id=\"fs-tel-fmt\">&mdash;</dd></div>\
 </dl>\n\
-<p class=\"muted\">Pure-Rust zero-dependency <code>pn-flagship</code> engine (<code>Apache-2.0</code>). Source: <a href=\"https://github.com/SharbhDev/prangri\" rel=\"noopener noreferrer\">SharbhDev/prangri</a>.</p>\n\
+<p class=\"muted\">Pure-Rust zero-dependency <code>pn-flagship</code> engine (<code>Apache-2.0</code>). Source: <a href=\"https://github.com/Tantrh/prangri\" rel=\"noopener noreferrer\">Tantrh/prangri</a>.</p>\n\
 {uth_links}\
 </details></div>\n"
         )
@@ -2005,7 +2005,7 @@ fn json_ld_escape(input: &str) -> String {
 fn render_home_json_ld(version: &str, canonical_home: &str) -> String {
     let description = "Prangri builds security-hardened Apache-2.0 UI in Shulni for 512 MiB ARM boards, mobile, tablet, desktop, web, and TV.";
     format!(
-        "<script type=\"application/ld+json\">{{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareApplication\",\"name\":\"Prangri\",\"applicationCategory\":\"DeveloperApplication\",\"softwareVersion\":\"{}\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"url\":\"{}\",\"codeRepository\":\"https://github.com/SharbhDev/prangri\",\"author\":{{\"@type\":\"Person\",\"name\":\"Sarvex Jatasra\"}},\"description\":\"{}\"}}</script>\n",
+        "<script type=\"application/ld+json\">{{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareApplication\",\"name\":\"Prangri\",\"applicationCategory\":\"DeveloperApplication\",\"softwareVersion\":\"{}\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"url\":\"{}\",\"codeRepository\":\"https://github.com/Tantrh/prangri\",\"author\":{{\"@type\":\"Person\",\"name\":\"Sarvex Jatasra\"}},\"description\":\"{}\"}}</script>\n",
         json_ld_escape(version),
         json_ld_escape(canonical_home),
         json_ld_escape(description),
@@ -2568,7 +2568,7 @@ fn render_home(
 <div class=\"card\">\
 <div class=\"section-head section-head--tight\"><div><div class=\"eyebrow\">VERIFY LOCALLY</div><h2>Reproduce Every Proof on Your Machine</h2><p class=\"muted\">Run the workspace tests, {gates_total}-gate runner, and static site generator with zero Node or npm tools.</p></div><a class=\"btn btn-primary\" href=\"{REPO_URL}\" rel=\"noopener noreferrer\">GitHub Source {}</a></div>\
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
-<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">git clone https://github.com/SharbhDev/prangri.git &amp;&amp; cd prangri</span></span>\n\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">git clone https://github.com/Tantrh/prangri.git &amp;&amp; cd prangri</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo test --workspace &amp;&amp; cargo run --bin srx-gui -- gates --json</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask abi check &amp;&amp; cargo xtask sbom --check &amp;&amp; cargo xtask site check</span></span></code></pre></div>\
 </div>\n\
@@ -2659,7 +2659,7 @@ fn render_pitch_walkthrough_section(
         "<section id=\"{section_id}\" class=\"{section_class}\" aria-label=\"Sharbh Trika Presentation Walkthrough\">\n\
 <div class=\"card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA &middot; INFORMATIONAL THESIS</div><h2>Presentation Deck &amp; Media</h2><p class=\"muted\">Informational thesis only &mdash; pre-revenue and pre-incorporation at <code>0.0.1</code>. Video, audio, captions, and the 10-slide deck are hosted solely on <code>sharbh.dev</code> to keep <code>prangri.dev</code> strictly standalone with zero cross-origin requests.</p></div><div class=\"btn-row\">{secondary_html}<a class=\"btn btn-primary\" href=\"{}\" rel=\"noopener noreferrer\">{}</a></div></div>\n\
-<p class=\"pitch-links\">Signed release <a href=\"https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r5\" rel=\"noopener noreferrer\"><code>pitch-v0.0.1-r5</code></a> (<code>a2999564e6a4</code>) &middot; Open verified media on <a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">sharbh.dev/investors/#labs</a> &middot; <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a></p>\n\
+<p class=\"pitch-links\">Signed release <a href=\"https://github.com/Tantrh/sharbh/releases/tag/pitch-v0.0.1-r5\" rel=\"noopener noreferrer\"><code>pitch-v0.0.1-r5</code></a> (<code>a2999564e6a4</code>) &middot; Open verified media on <a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">sharbh.dev/investors/#labs</a> &middot; <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a></p>\n\
 </div>\n\
 </section>\n",
         html_escape(cta_href),
@@ -2911,7 +2911,7 @@ fn render_investors_page(
     format!(
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Investors</p>\n\
 <div class=\"alert alert-note\"><span class=\"alert-head\"><strong>Informational Thesis Only:</strong></span> \
-This page is not an offer or solicitation to sell securities. At <code>v{}</code>, Sharbh and Prangri are pre-revenue and pre-incorporation under SharbhDev. \
+This page is not an offer or solicitation to sell securities. At <code>v{}</code>, Sharbh and Prangri are pre-revenue and pre-incorporation under Tantrh. \
 Entity formation targets Pilot #1 LOI. Qualified legal counsel must review public investor text prior to any future offering.</div>\n\
 <section class=\"hero-center\">\n\
 <div class=\"hero-pills\"><span class=\"eyebrow\">SHARBH TRIKA &middot; ACT-2 LABS (10% GATED R&amp;D)</span><span class=\"status-pill status-pill--ok\">v{} &middot; Apache-2.0</span></div>\n\
@@ -3163,7 +3163,7 @@ fn render_crates_page(data: &SiteData, resolver: &UrlResolver) -> String {
 <h2>Standalone Quickstart</h2>\n\
 {quickstart}\n\
 <h2>Wave 0 Probe &amp; Wave 2 C11 ABI</h2>\n\
-<p class=\"muted\">Source files in <a href=\"{REPO_TREE_BASE}/probes/sbc\" rel=\"noopener noreferrer\"><code>probes/sbc/</code></a> and <a href=\"{REPO_TREE_BASE}/wave2/sbc\" rel=\"noopener noreferrer\"><code>wave2/sbc/</code></a> compile with <code>srx-sn</code> from <a href=\"https://github.com/SharbhDev/shulni\" rel=\"noopener noreferrer\">SharbhDev/shulni</a>.</p>\n\
+<p class=\"muted\">Source files in <a href=\"{REPO_TREE_BASE}/probes/sbc\" rel=\"noopener noreferrer\"><code>probes/sbc/</code></a> and <a href=\"{REPO_TREE_BASE}/wave2/sbc\" rel=\"noopener noreferrer\"><code>wave2/sbc/</code></a> compile with <code>srx-sn</code> from <a href=\"https://github.com/Tantrh/shulni\" rel=\"noopener noreferrer\">Tantrh/shulni</a>.</p>\n\
 <div class=\"grid grid-3\">\
 <div class=\"card\"><div class=\"eyebrow\">WAVE 0 PROBE</div><span class=\"mega-stat\">{}</span><p class=\"muted\">Lines in <code>probes/sbc/main.c</code> (strict budget: &le; 300 LOC).</p></div>\
 <div class=\"card\"><div class=\"eyebrow\">MODULE SEAM ABI</div><span class=\"mega-stat\">{}</span><p class=\"muted\">Frozen <code>SRX_ABI_VERSION</code> in <code>wave2/sbc/abi/sbc.h</code>.</p></div>\
@@ -3270,7 +3270,7 @@ fn render_docs_hub(data: &SiteData, resolver: &UrlResolver) -> String {
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Docs</p>\n\
 <div class=\"eyebrow\">{} FULL IN-SITE DOCUMENTATION &middot; {total} ACTIVE PAGES</div>\n\
 <h1>Prangri Documentation Hub</h1>\n\
-<p class=\"lead\">Every guide, principle, design doc, specification, ADR, feature ledger, brand spec, toolkit dossier, and plan item renders in-site with compiled inline SVG flowcharts, syntax highlighting, and table-of-contents navigation. Links to <code>SharbhDev/sharbh</code> and <code>SharbhDev/shulni</code> open directly on GitHub.</p>\n\
+<p class=\"lead\">Every guide, principle, design doc, specification, ADR, feature ledger, brand spec, toolkit dossier, and plan item renders in-site with compiled inline SVG flowcharts, syntax highlighting, and table-of-contents navigation. Links to <code>Tantrh/sharbh</code> and <code>Tantrh/shulni</code> open directly on GitHub.</p>\n\
 <div class=\"btn-row docs-search-cta\"><a class=\"btn btn-primary\" href=\"{}\">Search All Corpora {}</a></div>\n\
 <div class=\"docs-filter-wrap\">\
 <input class=\"state-input\" type=\"radio\" name=\"dc\" id=\"dc-all\" checked>\
@@ -4315,7 +4315,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <h2>Chrome Token Swatches &amp; Computed Contrast</h2>\n\
 <div class=\"grid grid-3\">\n{swatches}</div>\n\
 <h2>Typography &amp; Sharbh Nerd Font Suite</h2>\n\
-<p class=\"muted\"><code>prangri.dev</code> serves self-hosted, subsetted <code>Apache-2.0</code> WOFF 1.0 webfonts built automatically from <code>SharbhDev/sharbh</code> (<code>0 B</code> font binaries in Git, <code>font-src 'self'</code>). Documentation prose promotes <code>&quot;Sharbh Nerd Font&quot;</code> via <code>--pn-font-sans</code>, while code blocks and proof tables promote <code>&quot;Sharbh Mono Nerd Font&quot;</code> and <code>&quot;Sharbh Symbols Nerd Font&quot;</code> via <code>--pn-font-mono</code>; <code>pn-sbc</code> retains its clean-room <code>Apache-2.0</code> <code>8x16</code> monochrome bitmap ROM.</p>\n\
+<p class=\"muted\"><code>prangri.dev</code> serves self-hosted, subsetted <code>Apache-2.0</code> WOFF 1.0 webfonts built automatically from <code>Tantrh/sharbh</code> (<code>0 B</code> font binaries in Git, <code>font-src 'self'</code>). Documentation prose promotes <code>&quot;Sharbh Nerd Font&quot;</code> via <code>--pn-font-sans</code>, while code blocks and proof tables promote <code>&quot;Sharbh Mono Nerd Font&quot;</code> and <code>&quot;Sharbh Symbols Nerd Font&quot;</code> via <code>--pn-font-mono</code>; <code>pn-sbc</code> retains its clean-room <code>Apache-2.0</code> <code>8x16</code> monochrome bitmap ROM.</p>\n\
 <p><a class=\"btn btn-primary\" href=\"https://sharbh.dev/fonts/\" rel=\"noopener noreferrer\">Open Sharbh Live Font Specimen {arrow_r}</a></p>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Target / Token</th><th>Family Stack</th><th>License</th><th>Role</th></tr></thead><tbody>\n\
 <tr><td><code>--pn-font-mono</code></td><td><code>&quot;Sharbh Mono Nerd Font&quot;, &quot;Sharbh Symbols Nerd Font&quot;, ui-monospace</code></td><td><code>Apache-2.0</code></td><td>Code blocks, proof logs, ABI signatures, and PUA icons</td></tr>\n\
@@ -4323,7 +4323,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <tr><td><code>pn-sbc</code> ROM</td><td><code>pn-sbc-8x16-ascii-box</code> (<code>95</code> ASCII + box-drawing glyphs)</td><td><code>Apache-2.0</code></td><td><code>512 MiB</code> SBC <code>RGB565</code> / <code>C8</code> framebuffer fallback</td></tr>\n\
 </tbody></table></div>\n\
 <div class=\"card prose\"><pre><code>// StranglerSeam + Safety Capsule contract\nif risk &gt;= Risk::High &amp;&amp; !capsule.is_sealed() {{\n    return GateDecision::Deny;\n}}</code></pre>\n\
-<p class=\"muted\">Install the full 14-variant desktop suite locally by running <code>cargo xtask font install</code> inside <code>SharbhDev/sharbh</code>.</p></div>\n\
+<p class=\"muted\">Install the full 14-variant desktop suite locally by running <code>cargo xtask font install</code> inside <code>Tantrh/sharbh</code>.</p></div>\n\
 <h2>Brand Asset Gallery</h2>\n\
 <section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Brand Asset Gallery\">\n\
 <input class=\"carousel-radio\" type=\"checkbox\" id=\"art-manual\">\n\
@@ -4372,7 +4372,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 </tbody></table></div>\n\
 </div>\n\
 <h3 id=\"print-pack\">Print &amp; Sticker Vector Pack</h3>\n\
-<p class=\"muted\">Print-flattened Register A vector masters for personal laptop stickers and free non-profit meetup giveaways under <a href=\"https://github.com/SharbhDev/prangri/blob/main/TRADEMARKS.md\" rel=\"noopener noreferrer\">TRADEMARKS.md</a>.</p>\n\
+<p class=\"muted\">Print-flattened Register A vector masters for personal laptop stickers and free non-profit meetup giveaways under <a href=\"https://github.com/Tantrh/prangri/blob/main/TRADEMARKS.md\" rel=\"noopener noreferrer\">TRADEMARKS.md</a>.</p>\n\
 <div class=\"grid-3 print-pack-grid\">\n\
 <figure class=\"gallery-card\"><div class=\"carousel-media carousel-media--square carousel-media--contain print-media--dark\"><span class=\"carousel-badge\">256&times;256 &middot; SVG</span><img src=\"{print_dark_url}\" alt=\"Prangri dark-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Dark Substrate Mark</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{print_dark_url}\" download=\"prangri-mark-dark.svg\">Download</a></span></figcaption></figure>\n\
 <figure class=\"gallery-card\"><div class=\"carousel-media carousel-media--square carousel-media--contain print-media--light\"><span class=\"carousel-badge\">256&times;256 &middot; SVG</span><img src=\"{print_light_url}\" alt=\"Prangri light-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Light Substrate Mark</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{print_light_url}\" download=\"prangri-mark-light.svg\">Download</a></span></figcaption></figure>\n\

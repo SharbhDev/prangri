@@ -29,5 +29,5 @@ Prangri (`pn`) owns the GUI toolkit design, renderer audit, and low-memory SBC d
 * [ADR-0013: Opt-In `pn-ffi` `desktop-host` Leaf](./0013-desktop-host-and-staged-shulni.md)
 * [Rust GUI Audit](../design/gui.md)
 * [Renderer Specification](../specs/renderer.md)
-* [Sharbh ADR-0001: GPU UI Framework](https://github.com/SharbhDev/sharbh/blob/main/adr/0001-ui.md)
-* [Sharbh ADR-0009: Two-Track Architecture](https://github.com/SharbhDev/sharbh/blob/main/adr/0009-shulini.md)
+* [Sharbh ADR-0001: GPU UI Framework](https://github.com/Tantrh/sharbh/blob/main/adr/0001-ui.md)
+* [Sharbh ADR-0009: Two-Track Architecture](https://github.com/Tantrh/sharbh/blob/main/adr/0009-shulini.md)

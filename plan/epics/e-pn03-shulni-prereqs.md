@@ -22,4 +22,4 @@ wave = "2-3"
 
 ## Scope
 
-Track upstream `SharbhDev/shulni` compiler gates (`SN-PREREQ-1..3`) required before migrating any non-POD Prangri core module from Rust into Shulni (`.sn`).
+Track upstream `Tantrh/shulni` compiler gates (`SN-PREREQ-1..3`) required before migrating any non-POD Prangri core module from Rust into Shulni (`.sn`).

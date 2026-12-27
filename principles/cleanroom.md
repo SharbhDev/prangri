@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 1 — Hard Boundary
 * **Scope:** `Apache-2.0` core, closed SPDX allowlist, zero embedded commercial fees, and zero copyleft links.
-* **References:** [Principles Index](./README.md) | [Slint Dossier](../dossiers/slint/README.md) | [Qt/QML Dossier](../dossiers/qt-qml/README.md) | [Sharbh P-01](https://github.com/SharbhDev/sharbh/blob/main/principles/cleanroom.md)
+* **References:** [Principles Index](./README.md) | [Slint Dossier](../dossiers/slint/README.md) | [Qt/QML Dossier](../dossiers/qt-qml/README.md) | [Sharbh P-01](https://github.com/Tantrh/sharbh/blob/main/principles/cleanroom.md)
 
 ## 1. Normative Rule
 
