@@ -156,7 +156,8 @@
 }
 
 @media (prefers-color-scheme: light) {
-  :root:has(#theme-auto:checked) {
+  :root:has(#theme-auto:checked),
+  :root:not(:has(.theme-radio)) {
     color-scheme: light;
     --pn-bg: #F7F9FC;
     --pn-band: #EDF2F8;
@@ -292,7 +293,8 @@ body {
     url("brand/hero-grid-dark.svg");
 }
 @media (prefers-color-scheme: light) {
-  :root:has(#theme-auto:checked) .page-backdrop {
+  :root:has(#theme-auto:checked) .page-backdrop,
+  :root:not(:has(.theme-radio)) .page-backdrop {
     background-image:
       linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--pn-bg) 35%, transparent) 100%),
       url("brand/hero-grid-light.svg");
@@ -437,7 +439,7 @@ a:hover { color: var(--pn-link-hover); }
 .icon { width: 16px; height: 16px; flex-shrink: 0; }
 :root:has(#theme-light:checked) .mode-opt[for="theme-light"],
 :root:has(#theme-auto:checked) .mode-opt[for="theme-auto"],
-:root:has(#theme-dark:checked) .mode-opt[for="theme-dark"] { background: var(--pn-cta-bg); color: var(--pn-cta-ink); }
+:root:has(#theme-dark:checked) .mode-opt[for="theme-dark"] { background: var(--pn-accent); color: var(--pn-accent-ink); }
 
 .morph-trigger, .density-trigger, .cvd-toggle, .nav-icon-btn, .mobile-menu-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0;
@@ -1731,4 +1733,89 @@ th, td { padding: var(--pn-cell-pad); }
   }
   .ade-pane pre code { font-size: max(12px, 0.78rem); user-select: all; }
   .ade-pane .term-cinema { font-size: max(12px, 0.75rem); user-select: text; }
+}
+
+/* 4-Plane Pure-CSS Scroll-Driven Parallax (0 B JS, GPU-Only) */
+@keyframes px-bg-drift {
+  from { transform: translate3d(0, 0, 0) scale(1.06); }
+  to { transform: translate3d(0, -56px, 0) scale(1.13); }
+}
+@keyframes px-mark-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  to { transform: translate3d(0, -34px, 0) scale(0.92); opacity: 0.72; }
+}
+@keyframes px-hero-copy {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -24px, 0); }
+}
+@keyframes stage-scroll-zoom {
+  from { transform: perspective(1200px) translate3d(0, 22px, 0) rotateX(2.4deg) scale(0.975); }
+  to { transform: perspective(1200px) translate3d(0, -14px, 0) rotateX(0deg) scale(1); }
+}
+@keyframes px-head-rise {
+  from { opacity: 0.55; transform: translate3d(0, 26px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes px-card-rise {
+  from { opacity: 0.72; transform: translate3d(0, var(--px-rise, 32px), 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes px-media-scrub {
+  from { transform: translate3d(0, 18px, 0); }
+  to { transform: translate3d(0, -18px, 0); }
+}
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) {
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) .page-backdrop {
+      inset: -64px 0;
+      transform-origin: center top;
+      will-change: transform;
+      animation: px-bg-drift linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+  @media (min-width: 760px) and (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) {
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) .hero-mark {
+      will-change: transform, opacity;
+      animation: px-mark-drift linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 520px;
+    }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.hero-badge, .apple-hero h1, .apple-hero .lead) {
+      will-change: transform;
+      animation: px-hero-copy linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 520px;
+    }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) .apple-hero-stage {
+      transform-origin: center top;
+      will-change: transform;
+      animation: stage-scroll-zoom linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 480px;
+    }
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) {
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.section-head, main section > h2) {
+      animation: px-head-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.card, .card-link, .game-card, .stage-card):nth-child(3n+1) { --px-rise: 24px; }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.card, .card-link, .game-card, .stage-card):nth-child(3n+2) { --px-rise: 40px; }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.card, .card-link, .game-card, .stage-card):nth-child(3n) { --px-rise: 54px; }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.card, .card-link, .game-card, .stage-card) {
+      animation: px-card-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.cinema-frame img, .media-frame img, .px-slow, .px-fast) {
+      will-change: transform;
+      animation: px-media-scrub linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
+  }
 }
