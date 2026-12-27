@@ -27,5 +27,6 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [rust-host-shulni-exit.md](./rust-host-shulni-exit.md) | Proposed | Trimmed `e-pn11` (`ADR-0013`) CPU-first `pn-ffi` `DesktopHost` spike, scoped `deny.desktop-host.toml`, three-OS CI, and deferred follow-on milestones. |
 | [morph.md](./morph.md) | Accepted | Allocation-free `pn-core::morph` adaptive fidelity engine, `SealedSafety`, APCA scrim LUT, `G17`/`G18`, Wave 3 `.sn` parity, and `pn-site` proofs. |
 | [blood-heroui-upgrades.md](./blood-heroui-upgrades.md) | Draft | Staged 3-PR BloodHeroUI-derived upgrades re-baselined on `main`: dossier, `component-architecture.md` amendments, compositor hardening, and verification gates. |
+| [design-system-and-pn-kit.md](./design-system-and-pn-kit.md) | Proposed | Phase-0/S1 pure-Rust default `DesignSystem`, verified 48-state CVD overlays, additive 10-op integer-SDF AA (`ADR-0014`), zero-alloc `pn_core::glyph`, and `pn_web`-backed `/play/studio/`. |
 | [brainstorm.md](./brainstorm.md) | Superseded by [prangri.md](./prangri.md) | Initial 2026-12-22 brainstorm synthesis, 7-lens critique resolution, TRIZ contradictions, IFR, and weighed alternatives. |
 | [gui.md](./gui.md) | Superseded by [renderer.md](./renderer.md) | Legacy audit of 29 Rust GUI libraries and benchmark criteria. |
