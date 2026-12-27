@@ -8,6 +8,15 @@ use pn_sbc::{
     SLOT_FG_PRIMARY, argb_to_rgb,
 };
 
+/// Hard upper bound on the shared UTF-8 glyph buffer (`256 KiB`).
+pub const MAX_CELL_GLYPH_BUFFER_BYTES: usize = 262_144;
+
+/// Hard upper bound on distinct `ShapedRun` strings cached inside [`DisplayListCellBackend`].
+pub const MAX_CELL_SHAPED_RUNS: usize = 2_048;
+
+/// Hard upper bound on each cached `ShapedRun` UTF-8 payload (`4 KiB`).
+pub const MAX_CELL_SHAPED_RUN_BYTES: usize = 4_096;
+
 /// Telemetry counters recorded by [`DisplayListCellBackend`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CellBackendStats {
@@ -51,12 +60,19 @@ impl DisplayListCellBackend {
 
     /// Replaces the shared UTF-8 glyph buffer referenced by `GlyphSlab` operations.
     pub fn set_glyph_buffer(&mut self, text: impl Into<String>) {
-        self.glyph_text = text.into();
+        self.glyph_text = truncate_utf8(text.into(), MAX_CELL_GLYPH_BUFFER_BYTES);
     }
 
     /// Registers or replaces a `ShapedRun` text payload by ID.
     pub fn register_shaped_run(&mut self, run_id: u64, text: impl Into<String>) {
-        self.shaped_runs.insert(run_id, text.into());
+        if !self.shaped_runs.contains_key(&run_id) && self.shaped_runs.len() >= MAX_CELL_SHAPED_RUNS
+        {
+            return;
+        }
+        self.shaped_runs.insert(
+            run_id,
+            truncate_utf8(text.into(), MAX_CELL_SHAPED_RUN_BYTES),
+        );
     }
 
     /// Borrows the underlying `8x16` cell grid.
@@ -189,10 +205,7 @@ impl DisplayListCellBackend {
         let (c0, c1, r0, r1) = rect_to_cell_bounds(clipped);
         for r in r0..r1 {
             for c in c0..c1 {
-                let bg = self
-                    .grid
-                    .cell(c as u32, r as u32)
-                    .map_or(self.default_bg, |cell| cell.bg);
+                let bg = grid_bg_at(&self.grid, self.default_bg, c, r);
                 write_grid_cell(
                     &mut self.grid,
                     &mut self.stats.cells_written,
@@ -206,13 +219,15 @@ impl DisplayListCellBackend {
     }
 
     fn draw_rule(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color_argb: u32, clip: Rect) {
-        let (ch, rect) = if (y1 - y0).abs() <= (x1 - x0).abs() {
+        let dx = x1.abs_diff(x0);
+        let dy = y1.abs_diff(y0);
+        let (ch, rect) = if dy <= dx {
             let lx = x0.min(x1);
-            let w = (x1 - x0).unsigned_abs().max(1);
+            let w = dx.max(1);
             ('-', Rect::new(lx, y0, w, GLYPH_HEIGHT as u32))
         } else {
             let ly = y0.min(y1);
-            let h = (y1 - y0).unsigned_abs().max(1);
+            let h = dy.max(1);
             ('|', Rect::new(x0, ly, GLYPH_WIDTH as u32, h))
         };
         self.fill_rule_glyph(rect, ch, color_argb, clip);
@@ -245,8 +260,8 @@ impl DisplayListCellBackend {
         }
         let fg = nearest_c8_color(&self.palette, fg_argb);
         let bg_override = ((bg_argb >> 24) != 0).then(|| nearest_c8_color(&self.palette, bg_argb));
-        let base_c = i64::from(rect.x) / (GLYPH_WIDTH as i64);
-        let base_r = i64::from(rect.y) / (GLYPH_HEIGHT as i64);
+        let base_c = i64::from(rect.x).div_euclid(GLYPH_WIDTH as i64);
+        let base_r = i64::from(rect.y).div_euclid(GLYPH_HEIGHT as i64);
         let mut col = 0u16;
         let mut row = 0u16;
         for ch in self.glyph_text[start..end].chars() {
@@ -267,15 +282,7 @@ impl DisplayListCellBackend {
             }
             let c = base_c + i64::from(col);
             let r = base_r + i64::from(row);
-            let bg = bg_override.unwrap_or_else(|| {
-                if c >= 0 && r >= 0 {
-                    self.grid
-                        .cell(c as u32, r as u32)
-                        .map_or(self.default_bg, |cell| cell.bg)
-                } else {
-                    self.default_bg
-                }
-            });
+            let bg = bg_override.unwrap_or_else(|| grid_bg_at(&self.grid, self.default_bg, c, r));
             write_grid_cell(
                 &mut self.grid,
                 &mut self.stats.cells_written,
@@ -293,21 +300,15 @@ impl DisplayListCellBackend {
             return;
         };
         let fg = nearest_c8_color(&self.palette, fg_argb);
-        let base_c = i64::from(rect.x) / (GLYPH_WIDTH as i64);
-        let base_r = i64::from(rect.y) / (GLYPH_HEIGHT as i64);
+        let base_c = i64::from(rect.x).div_euclid(GLYPH_WIDTH as i64);
+        let base_r = i64::from(rect.y).div_euclid(GLYPH_HEIGHT as i64);
         let max_cols = (i64::from(rect.width) / (GLYPH_WIDTH as i64)).max(1);
         for (idx, ch) in text.chars().enumerate() {
             if (idx as i64) >= max_cols {
                 break;
             }
             let c = base_c + idx as i64;
-            let bg = if c >= 0 && base_r >= 0 {
-                self.grid
-                    .cell(c as u32, base_r as u32)
-                    .map_or(self.default_bg, |cell| cell.bg)
-            } else {
-                self.default_bg
-            };
+            let bg = grid_bg_at(&self.grid, self.default_bg, c, base_r);
             self.set_cell_checked(c, base_r, Cell::new(ch, fg, bg), clip);
         }
     }
@@ -400,6 +401,25 @@ fn rect_to_cell_bounds(rect: Rect) -> (i64, i64, i64, i64) {
     (c0, c1, r0, r1)
 }
 
+fn truncate_utf8(mut s: String, max_bytes: usize) -> String {
+    if s.len() > max_bytes {
+        let mut end = max_bytes;
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        s.truncate(end);
+    }
+    s
+}
+
+fn grid_bg_at(grid: &DirtyGrid, default_bg: PixelColor, col: i64, row: i64) -> PixelColor {
+    u32::try_from(col)
+        .ok()
+        .zip(u32::try_from(row).ok())
+        .and_then(|(c, r)| grid.cell(c, r))
+        .map_or(default_bg, |cell| cell.bg)
+}
+
 fn intersect_rect(a: Rect, b: Rect) -> Rect {
     let x0 = i64::from(a.x).max(i64::from(b.x));
     let y0 = i64::from(a.y).max(i64::from(b.y));
@@ -413,5 +433,96 @@ fn intersect_rect(a: Rect, b: Rect) -> Rect {
         let w = u32::try_from(x1 - x0).unwrap_or(u32::MAX);
         let h = u32::try_from(y1 - y0).unwrap_or(u32::MAX);
         Rect::new(rx, ry, w, h)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pn_sbc::{SbcThemeId, build_theme_palette};
+
+    #[test]
+    fn draw_rule_handles_extreme_i32_endpoints_without_overflow() -> Result<(), RenderError> {
+        let palette = build_theme_palette(SbcThemeId::SharbhDark);
+        let mut backend = DisplayListCellBackend::new(10, 4, palette)
+            .map_err(|_| RenderError::BackendUnavailable)?;
+        let mut list = SrxDisplayList::new();
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::HairlineRule {
+                x0: i32::MIN,
+                y0: 0,
+                x1: i32::MAX,
+                y1: 0,
+                color_argb: 0xFFFF_FFFF,
+            },
+        )?;
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::HairlineRule {
+                x0: i32::MAX,
+                y0: 16,
+                x1: i32::MIN,
+                y1: 16,
+                color_argb: 0xFFFF_FFFF,
+            },
+        )?;
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::HairlineRule {
+                x0: 0,
+                y0: i32::MIN,
+                x1: 0,
+                y1: i32::MAX,
+                color_argb: 0xFFFF_FFFF,
+            },
+        )?;
+        backend.submit_frame(&list, &[])?;
+        assert_eq!(backend.grid().cell(1, 0).map(|c| c.ch), Some('-'));
+        assert_eq!(backend.grid().cell(1, 1).map(|c| c.ch), Some('-'));
+        assert_eq!(backend.grid().cell(0, 2).map(|c| c.ch), Some('|'));
+        Ok(())
+    }
+
+    #[test]
+    fn glyph_buffer_and_shaped_runs_enforce_utf8_and_capacity_bounds() -> Result<(), BlitError> {
+        let palette = build_theme_palette(SbcThemeId::SharbhDark);
+        let mut backend = DisplayListCellBackend::new(8, 2, palette)?;
+
+        let huge_glyphs = "é".repeat(MAX_CELL_GLYPH_BUFFER_BYTES);
+        backend.set_glyph_buffer(huge_glyphs);
+        assert!(backend.glyph_text.len() <= MAX_CELL_GLYPH_BUFFER_BYTES);
+        assert_eq!(backend.glyph_text.len(), MAX_CELL_GLYPH_BUFFER_BYTES);
+
+        let odd_emoji = format!("a{}", "😀".repeat(MAX_CELL_GLYPH_BUFFER_BYTES / 4 + 2));
+        backend.set_glyph_buffer(odd_emoji);
+        assert!(backend.glyph_text.len() <= MAX_CELL_GLYPH_BUFFER_BYTES);
+        assert_eq!(backend.glyph_text.len() % 4, 1);
+
+        let huge_run = format!("z{}", "😀".repeat(MAX_CELL_SHAPED_RUN_BYTES / 4 + 2));
+        for id in 0..MAX_CELL_SHAPED_RUNS as u64 {
+            backend.register_shaped_run(id, "ok");
+        }
+        assert_eq!(backend.shaped_runs.len(), MAX_CELL_SHAPED_RUNS);
+
+        // New key beyond capacity is dropped fail-closed.
+        backend.register_shaped_run(MAX_CELL_SHAPED_RUNS as u64, "dropped");
+        assert!(
+            !backend
+                .shaped_runs
+                .contains_key(&(MAX_CELL_SHAPED_RUNS as u64))
+        );
+        assert_eq!(backend.shaped_runs.len(), MAX_CELL_SHAPED_RUNS);
+
+        // Existing key update still succeeds and truncates on a UTF-8 boundary.
+        backend.register_shaped_run(0, huge_run);
+        let updated = backend
+            .shaped_runs
+            .get(&0)
+            .map(String::as_str)
+            .unwrap_or("");
+        assert!(updated.len() <= MAX_CELL_SHAPED_RUN_BYTES);
+        assert_eq!(updated.len() % 4, 1);
+        Ok(())
     }
 }

@@ -10,7 +10,10 @@ pub mod optical;
 pub mod pacer;
 pub mod surface;
 
-pub use cell_backend::{CellBackendStats, DisplayListCellBackend};
+pub use cell_backend::{
+    CellBackendStats, DisplayListCellBackend, MAX_CELL_GLYPH_BUFFER_BYTES,
+    MAX_CELL_SHAPED_RUN_BYTES, MAX_CELL_SHAPED_RUNS,
+};
 pub use compositor::{CompositorStats, SoftwareCompositor};
 pub use failover::{MAX_FAILOVER_MS, MAX_REINIT_MS, WebGpuFailoverMachine};
 pub use optical::{
