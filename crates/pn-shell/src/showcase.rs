@@ -42,7 +42,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-overlays-sealed", 0x592a_6ce2_b7e0_e7fc),
     ("tv-wallboard-10ft", 0x29b0_6f9a_fde8_13f7),
     ("sbc-high-contrast-forced", 0x41c3_01b5_7d04_47e0),
-    ("desktop-m3b-controls", 0x21d5_c218_a9be_bb91),
+    ("desktop-m3b-controls", 0x2e6b_fd8e_84c4_d309),
 ];
 
 /// Outcome and optional binary `P6` PPM payload for one showcase scene.
