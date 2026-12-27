@@ -13,7 +13,7 @@
 
 **Prangri (`pn`)** is the Left Wing GUI toolkit of the Sharbh Trinity (`Sharbh` center ADE, `Shulni` Right Wing language, `Prangri` Left Wing GUI toolkit). At brainstorm time, `./prangri` shipped 10 pure-Rust runtime crates (`pn-core`, `pn-diff`, `pn-layout`, `pn-platform`, `pn-render`, `pn-sbc`, `pn-seam`, `pn-shell`, `pn-web`, `pn-widgets`), 20 live verification gates, a static zero-JS website (`crates/pn-site`, `prangri.dev`), and early Shulni (`.sn`) SBC artifacts (`probes/sbc/main.sn`, `wave2/sbc/sbc.sn`).
 
-Compared to `SharbhDev/sharbh`, Prangri lacked foundational planning, constitutional principles, roadmap, development workflow, feature freeze, brand design canon, contemporary GUI toolkit dossiers, SWOT analysis, and Go-To-Market (GTM) strategy. Those foundations guide Prangri from a Rust bootstrap harness into a Shulni-native, multi-surface GUI toolkit behind `StranglerSeam`.
+Compared to `Tantrh/sharbh`, Prangri lacked foundational planning, constitutional principles, roadmap, development workflow, feature freeze, brand design canon, contemporary GUI toolkit dossiers, SWOT analysis, and Go-To-Market (GTM) strategy. Those foundations guide Prangri from a Rust bootstrap harness into a Shulni-native, multi-surface GUI toolkit behind `StranglerSeam`.
 
 This brief synthesizes the anchored architecture, 2026 research across contemporary GUI toolkits, and deduplicated critiques from seven independent review lenses.
 
@@ -71,7 +71,7 @@ Seven fresh-context reviewers audited the anchored concept in parallel against t
 ## Goals vs. Non-Goals
 
 * **In-Scope Goals:** Fast-forward `./prangri` to `origin/main`; create dedicated worktree; ship `adr/0003-0004`, [principles/](../principles/README.md) (`P-01`–`P-10`), `brand/` canon ([DESIGN.md](../brand/DESIGN.md), [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md), `tokens.toml`), `design/` core docs, `features/` ledger, initial `dossiers/` catalog, `plan/` DAG, `.agents/`, `.githooks/`, `.srx/ste-glossary.toml`, updated `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, extended `pn-site` governance verifier, and SHA-pinned `shulni` CI.
-* **Out-of-Scope Non-Goals:** Modifying `SharbhDev/sharbh` or `SharbhDev/shulni` code in the bootstrap pass; duplicating Sharbh's 450 ADE dossiers or full 22-theme `tokens.toml`; introducing `.js`/`.mjs` files or extra external crates; publishing unlabelled performance targets as measurements.
+* **Out-of-Scope Non-Goals:** Modifying `Tantrh/sharbh` or `Tantrh/shulni` code in the bootstrap pass; duplicating Sharbh's 450 ADE dossiers or full 22-theme `tokens.toml`; introducing `.js`/`.mjs` files or extra external crates; publishing unlabelled performance targets as measurements.
 
 ## Alternatives Weighed
 
