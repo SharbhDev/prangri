@@ -266,6 +266,9 @@ impl<'a> PaintContext<'a> {
     }
 
     /// Registers a shaped run string in the bounded per-frame table and returns its ID.
+    ///
+    /// Emit `ShapedRun { run_id }` only with the returned ID. Hosts register each `(id, text)`
+    /// entry with the compositor before `submit_frame`. Returns `None` when the table is full.
     pub fn push_shaped_run_text(&mut self, text: &str) -> Option<u64> {
         if self.shaped_runs.len() >= MAX_SHAPED_RUNS {
             self.shaped_run_cap_hits = self.shaped_run_cap_hits.saturating_add(1);

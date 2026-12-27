@@ -45,8 +45,9 @@ use pn_sbc::{
 use pn_seam::{FrameArena, IntentQueue, MAX_INTENT_QUEUE, PaneEpochArena, UiIntent};
 use pn_widgets::{
     APPROVAL_ESC_MICRO_HINT, CodeEditorWidget, CommandPaletteWidget, DiffLine, DiffLineKind,
-    PaletteItem, SCROLLBAR_WIDTH_PX, SafetyCapsuleCard, TileWallboardWidget, UnifiedDiffWidget,
-    VirtualViewport, fuzzy_score, risk_tier_tag,
+    HitMap, PaintContext, PaletteItem, RenderContext, SCROLLBAR_WIDTH_PX, SafetyCapsuleCard,
+    SurfaceProfile, TileWallboardWidget, UnifiedDiffWidget, VirtualViewport, fuzzy_score,
+    risk_tier_tag,
 };
 
 #[test]
@@ -1119,19 +1120,35 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
     assert!(r_ed.set_caret(2, ByteOffset(0)));
     r_ed.set_ime_preedit(true);
     let mut r_ed_list = SrxDisplayList::new();
-    let r_stats = r_ed.paint(ed_bounds, SbcThemeId::SharbhDark, &mut r_ed_list)?;
+    let r_render = RenderContext::new(SbcThemeId::SharbhDark, SurfaceProfile::Desktop, false, 0);
+    let mut r_glyph_buf = String::new();
+    let mut r_shaped_runs: Vec<(u64, String)> = Vec::new();
+    let mut r_hit_map = HitMap::new();
+    let r_stats = {
+        let mut ctx = PaintContext::new(
+            &mut r_ed_list,
+            &mut r_glyph_buf,
+            &mut r_shaped_runs,
+            &mut r_hit_map,
+            None,
+            &r_render,
+        );
+        r_ed.paint_with_context(ed_bounds, &mut ctx)?
+    };
     let mut r_ed_comp = SoftwareCompositor::new(ed_bounds.width, ed_bounds.height, exact_bg)?;
+    // The Rust side renders from the PaintContext glyph buffer; the hand-built `glyph_buf`
+    // below feeds the Shulni-side op list and must start with the same visible bytes.
     let mut glyph_buf = String::new();
     for line in &lines {
         if matches!(classify_line(line), LineRenderPath::MonospaceGlyphGrid) {
             glyph_buf.push_str(line);
         }
     }
-    r_ed_comp.set_glyph_buffer(&glyph_buf);
-    for (idx, line) in lines.iter().enumerate() {
-        if matches!(classify_line(line), LineRenderPath::ShapedComplex) {
-            r_ed_comp.register_shaped_run(((idx as u64) << 16) ^ (line.len() as u64), line);
-        }
+    assert!(glyph_buf.starts_with(r_glyph_buf.as_str()));
+    r_ed_comp.set_glyph_buffer(&r_glyph_buf);
+    // Register the PaintContext shaped-run table; the ShapedRun ops carry these table ids.
+    for (run_id, text) in &r_shaped_runs {
+        r_ed_comp.register_shaped_run(*run_id, text.as_str());
     }
     r_ed_comp.submit_frame(&r_ed_list, &zero_damage)?;
 
@@ -1195,6 +1212,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
         },
     )?;
     let mut glyph_cursor = 0u32;
+    // Mirror the PaintContext table: sequential ids from 1 in visible paint order.
+    let mut s_shaped_runs: Vec<(u64, String)> = Vec::new();
     for line_idx in s_range.start_line..s_range.end_line {
         let i = line_idx as usize;
         let line = &lines[i];
@@ -1237,7 +1256,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
             )?;
             glyph_cursor = glyph_cursor.saturating_add(char_len);
         } else {
-            let run_id = ((i as u64) << 16) ^ (line.len() as u64);
+            let run_id = (s_shaped_runs.len() as u64).saturating_add(1);
+            s_shaped_runs.push((run_id, line.clone()));
             s_ed_list.push(
                 RenderBand::GlyphGrid,
                 DisplayOp::ShapedRun {
@@ -1310,10 +1330,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
     }
     let mut s_ed_comp = SoftwareCompositor::new(ed_bounds.width, ed_bounds.height, exact_bg)?;
     s_ed_comp.set_glyph_buffer(&glyph_buf);
-    for (idx, line) in lines.iter().enumerate() {
-        if matches!(classify_line(line), LineRenderPath::ShapedComplex) {
-            s_ed_comp.register_shaped_run(((idx as u64) << 16) ^ (line.len() as u64), line);
-        }
+    for (run_id, text) in &s_shaped_runs {
+        s_ed_comp.register_shaped_run(*run_id, text.as_str());
     }
     s_ed_comp.submit_frame(&s_ed_list, &zero_damage)?;
     assert_frames_bit_exact("CodeEditorWidget", &r_ed_comp, &s_ed_comp)?;
