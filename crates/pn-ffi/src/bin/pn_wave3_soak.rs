@@ -7,13 +7,16 @@
 
 use std::time::Instant;
 
+use pn_ffi::os_fidelity::{
+    OsFidelityProbeInput, build_os_fidelity_probe_report, probe_live_os_fidelity,
+};
 use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU32_8, SrxDtnSpoolHudPod, SrxG14SamplePod,
-    SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect,
-    SrxSwatchColorsPod, core as sn_core, diff as sn_diff, layout as sn_layout,
-    platform as sn_platform, render as sn_render, sbc as sn_sbc, seam as sn_seam,
-    shell as sn_shell, web as sn_web, widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU32_8, SrxDtnSpoolHudPod, SrxFidelityPressurePod,
+    SrxFidelitySnapshotPod, SrxG14SamplePod, SrxHostCapsPod, SrxKeyChordPod,
+    SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core,
+    diff as sn_diff, layout as sn_layout, platform as sn_platform, render as sn_render,
+    sbc as sn_sbc, seam as sn_seam, shell as sn_shell, web as sn_web, widgets as sn_widgets,
 };
 
 const DEFAULT_ITERS: u32 = 500;
@@ -178,9 +181,151 @@ fn run_seam_iter(iter: u32) -> (u64, u64) {
     (ops, mismatches)
 }
 
-fn run_core_iter() -> (u64, u64) {
+fn run_fidelity_probe_soak_iter(live_pod: SrxFidelitySnapshotPod, iter: u32) -> (u64, u64) {
     let mut ops = 0u64;
     let mut mismatches = 0u64;
+
+    // 1. Canonical 24-theme Manikya/loha/Mandrh scrim LUT checks.
+    for (idx, expected) in [
+        (0u8, 8_340u16),
+        (1, 8_600),
+        (6, 10_000),
+        (12, 8_350),
+        (13, 8_250),
+        (20, 8_350),
+        (21, 8_960),
+        (22, 10_000),
+        (23, 10_000),
+        (99, 10_000),
+    ] {
+        if sn_core::fidelity_theme_scrim_min_bps(idx) != expected {
+            mismatches += 1;
+        }
+    }
+    ops += 10;
+
+    // 2. 240 Hz discrete AC desktop -> F5 Optical + host ceiling pressure -> F2 Flat.
+    let full = build_os_fidelity_probe_report(
+        &OsFidelityProbeInput {
+            gpu_adapter_name: Some("AMD Radeon RX 7900 XTX"),
+            gpu_is_discrete: Some(true),
+            refresh_hz: Some(240),
+            on_ac_power: Some(true),
+            thermal_temp_milli_c: Some(55_000),
+            psi_some_avg10_bps: Some(100),
+            reduced_motion: Some(false),
+            ..OsFidelityProbeInput::default()
+        },
+        "soak-full-240hz",
+    );
+    let mut full_eng = sn_core::fidelity_engine_new(full.snapshot, 0);
+    let full_st = sn_core::fidelity_state(&full_eng);
+    if full_st.effective != 5
+        || full_st.requested != 5
+        || full_st.backdrop_opaque != 1
+        || full_st.scrim_min_bps != 10_000
+    {
+        mismatches += 1;
+    }
+    let _ = sn_core::fidelity_apply_pressure(
+        &mut full_eng,
+        SrxFidelityPressurePod {
+            has_host_ceiling: 1,
+            host_max_tier: 2,
+            software_fallback: 0,
+            memory_pressure: 0,
+            has_thermal: 0,
+            thermal_level: 0,
+            has_power: 0,
+            power_source: 0,
+            pressure_active: 1,
+        },
+        10,
+    );
+    let _ = sn_core::fidelity_record_frame(&mut full_eng, 2_000, 20);
+    if sn_core::fidelity_state(&full_eng).effective != 2 {
+        mismatches += 1;
+    }
+    ops += 2;
+
+    // 3. Unprobed snapshot fails closed to <= F3 Balanced with PROBE_UNSUPPORTED bit.
+    let unprobed =
+        build_os_fidelity_probe_report(&OsFidelityProbeInput::default(), "soak-unprobed");
+    let unprobed_eng = sn_core::fidelity_engine_new(unprobed.snapshot, 0);
+    let unprobed_st = sn_core::fidelity_state(&unprobed_eng);
+    if unprobed.snapshot.probe_ok != 0
+        || unprobed_st.effective > 3
+        || (unprobed_st.clamp_mask & (1 << 3)) == 0
+        || unprobed_st.scrim_min_bps != 8_340
+    {
+        mismatches += 1;
+    }
+    ops += 1;
+
+    // 4. Software adapter clamps to <= F1 Embedded with SOFTWARE_BACKEND bit.
+    let sw = build_os_fidelity_probe_report(
+        &OsFidelityProbeInput {
+            gpu_adapter_name: Some("llvmpipe"),
+            refresh_hz: Some(60),
+            on_ac_power: Some(true),
+            thermal_temp_milli_c: Some(50_000),
+            psi_some_avg10_bps: Some(0),
+            reduced_motion: Some(false),
+            ..OsFidelityProbeInput::default()
+        },
+        "soak-sw",
+    );
+    let sw_eng = sn_core::fidelity_engine_new(sw.snapshot, 0);
+    let sw_st = sn_core::fidelity_state(&sw_eng);
+    if sw_st.effective > 1 || (sw_st.clamp_mask & (1 << 1)) == 0 {
+        mismatches += 1;
+    }
+    ops += 1;
+
+    // 5. SSH -> F0 Terminal, RDP -> F2 Flat.
+    let ssh = build_os_fidelity_probe_report(
+        &OsFidelityProbeInput {
+            ssh_connection: true,
+            ..OsFidelityProbeInput::default()
+        },
+        "soak-ssh",
+    );
+    let rdp = build_os_fidelity_probe_report(
+        &OsFidelityProbeInput {
+            rdp_session: true,
+            ..OsFidelityProbeInput::default()
+        },
+        "soak-rdp",
+    );
+    if sn_core::fidelity_state(&sn_core::fidelity_engine_new(ssh.snapshot, 0)).effective != 0
+        || sn_core::fidelity_state(&sn_core::fidelity_engine_new(rdp.snapshot, 0)).effective != 2
+    {
+        mismatches += 1;
+    }
+    ops += 1;
+
+    // 6. Pre-captured live host OS snapshot stepped deterministically.
+    let base_ms = u64::from(iter).saturating_mul(16);
+    let mut live_eng = sn_core::fidelity_engine_new(live_pod, base_ms);
+    let _ = sn_core::fidelity_record_frame(&mut live_eng, 4_000, base_ms.saturating_add(8));
+    let live_st = sn_core::fidelity_state(&live_eng);
+    if live_st.effective > 5
+        || live_st.scrim_min_bps > 10_000
+        || (live_pod.probe_ok == 0 && live_st.effective > 3)
+    {
+        mismatches += 1;
+    }
+    ops += 1;
+
+    (ops, mismatches)
+}
+
+fn run_core_iter(live_pod: SrxFidelitySnapshotPod, iter: u32) -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    let (fo, fm) = run_fidelity_probe_soak_iter(live_pod, iter);
+    ops = ops.saturating_add(fo);
+    mismatches = mismatches.saturating_add(fm);
     if sn_core::g12_signals_verify() != 1
         || sn_core::inv_gui_08_overlay_verify() != 1
         || sn_core::ver_surf_50_tv_scc_verify() != 1
@@ -808,10 +953,18 @@ fn main() {
     let mut shell_ops = 0u64;
     let mut mismatches = 0u64;
 
+    // Capture live host OS snapshot once outside the timed loop so subprocess probes
+    // never skew the 120 Hz per-iteration p99 frame budget.
+    let live_report = probe_live_os_fidelity(0, 0);
+    let live_json = live_report.to_json();
+    if !live_json.contains("\"health\":{") || live_json.chars().any(char::is_control) {
+        mismatches = mismatches.saturating_add(1);
+    }
+
     for i in 0..iters {
         let start = Instant::now();
         let (so, sm) = run_seam_iter(i);
-        let (co, cm) = run_core_iter();
+        let (co, cm) = run_core_iter(live_report.snapshot, i);
         let (lo, lm) = run_layout_iter();
         let (wo, wm) = run_widget_iter();
         let (ro, rm) = run_render_iter();
@@ -917,5 +1070,13 @@ mod tests {
         assert!(!err.contains('\u{202E}'));
         assert!(err.contains("\\u{001B}"));
         assert!(err.contains("\\u{202E}"));
+    }
+
+    #[test]
+    fn fidelity_probe_soak_iter_passes_zero_mismatches() {
+        let live = super::probe_live_os_fidelity(0, 0);
+        let (ops, mismatches) = super::run_fidelity_probe_soak_iter(live.snapshot, 0);
+        assert!(ops >= 10, "expected >= 10 fidelity soak ops, got {ops}");
+        assert_eq!(mismatches, 0, "expected zero fidelity soak mismatches");
     }
 }
