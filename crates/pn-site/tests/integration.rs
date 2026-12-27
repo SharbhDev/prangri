@@ -179,9 +179,18 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         );
     }
 
-    // Proofs page reflects dynamic 22-gate ledger with no stale 12-Gate heading.
+    // Proofs page reflects dynamic gate ledger count with no stale 12-Gate heading.
+    let expected_gates = pn_shell::run_all_gates().gates.len();
+    assert!(
+        expected_gates >= 22,
+        "expected >= 22 gates, got {expected_gates}"
+    );
     let proofs_html = fs::read_to_string(out.join("proofs/index.html"))?;
-    assert!(proofs_html.contains("Live 22-Gate Ledger"));
+    let expected_heading = format!("Live {expected_gates}-Gate Ledger");
+    assert!(
+        proofs_html.contains(&expected_heading),
+        "proofs heading missing '{expected_heading}'"
+    );
     assert!(!proofs_html.contains("Live 12-Gate Ledger"));
 
     // Brand archive directories must never leak.
