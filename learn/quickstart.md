@@ -92,6 +92,7 @@ Six coding-agent runtimes share the same projections (`cargo xtask agents check`
 ## 6. Next Steps
 
 * Follow [cookbook-gates.md](./cookbook-gates.md) for the offline gate and ABI workflow.
+* Follow [cookbook-pr.md](./cookbook-pr.md) to ship your first signed DCO pull request in 15 minutes.
 * Check [troubleshooting.md](./troubleshooting.md) for ABI, `REUSE.toml`, DCO, and `SRX_SN_BIN` fixes.
 * Label every performance claim `Target` or `Measured (<hardware>, <command>)` (`P-04`).
 External package publication awaits Shulni `G8` self-hosting and `v0.4.0`–`v1.0.0`.
