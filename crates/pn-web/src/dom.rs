@@ -1,6 +1,12 @@
-//! Headless DOM IME textarea overlay, ARIA live region, and virtualized `Cmd+F` search bridge.
+//! Headless DOM IME textarea overlay, pull-only ARIA shadow mirror, and virtualized `Cmd+F` bridge.
 
+use pn_core::{
+    A11yLivePoliteness, A11yRole, A11yStateFlags, AriaMirrorSnapshot, OverlayDispatcher,
+    is_unsafe_ui_char, scrub_k_inv_12,
+};
 use pn_layout::{ByteOffset, Utf16UnitOffset, byte_to_utf16_offset};
+
+use crate::security::{IME_GRID_CSS_COLS, IME_GRID_CSS_ROWS};
 
 /// Maximum UTF-8 characters retained in a single [`AriaLiveAnnouncement`].
 pub const MAX_ARIA_ANNOUNCEMENT_CHARS: usize = 512;
@@ -8,27 +14,84 @@ pub const MAX_ARIA_ANNOUNCEMENT_CHARS: usize = 512;
 /// Maximum match spans returned by [`virtualized_find`].
 pub const MAX_VIRTUALIZED_FIND_MATCHES: usize = 10_000;
 
-fn is_disallowed_aria_char(c: char) -> bool {
-    c.is_ascii_control()
-        || matches!(
-            c,
-            '\u{0080}'..='\u{009F}'
-                | '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
-}
+/// Maximum patch operations emitted by one [`WebDomBridge::sync_aria_mirror`] diff.
+pub const MAX_ARIA_PATCH_OPS: usize = 2_048;
 
 fn sanitize_aria_text(raw: impl Into<String>) -> String {
-    raw.into()
+    let cleaned: String = raw
+        .into()
         .chars()
-        .filter(|&c| !is_disallowed_aria_char(c))
+        .filter(|&c| !is_unsafe_ui_char(c))
+        .collect();
+    scrub_k_inv_12(&cleaned)
+        .chars()
         .take(MAX_ARIA_ANNOUNCEMENT_CHARS)
         .collect()
+}
+
+/// Maps all 17 canonical [`A11yRole`] variants to WAI-ARIA role attribute strings.
+#[must_use]
+pub const fn aria_role_attr(role: A11yRole) -> &'static str {
+    match role {
+        A11yRole::Window => "application",
+        A11yRole::Pane | A11yRole::Region => "region",
+        A11yRole::TextInput => "textbox",
+        A11yRole::Terminal => "log",
+        A11yRole::Button => "button",
+        A11yRole::ListBox => "listbox",
+        A11yRole::Option => "option",
+        A11yRole::TabList => "tablist",
+        A11yRole::Tab => "tab",
+        A11yRole::TabPanel => "tabpanel",
+        A11yRole::Splitter => "separator",
+        A11yRole::Status => "status",
+        A11yRole::SafetyBanner => "alert",
+        A11yRole::ModalDialog => "alertdialog",
+        A11yRole::Tile => "article",
+        A11yRole::Slider => "slider",
+    }
+}
+
+/// Computes a CSP-safe static CSS class string for quantized IME textarea placement.
+#[must_use]
+pub fn ime_grid_class(caret: CaretOverlayRect, viewport_w: u32, viewport_h: u32) -> String {
+    let col = if viewport_w == 0 {
+        0
+    } else {
+        let clamped = u64::from(caret.x_px.max(0) as u32).min(u64::from(viewport_w));
+        ((clamped * (IME_GRID_CSS_COLS as u64 - 1)) / u64::from(viewport_w)) as usize
+    };
+    let row = if viewport_h == 0 {
+        0
+    } else {
+        let clamped = u64::from(caret.y_px.max(0) as u32).min(u64::from(viewport_h));
+        ((clamped * (IME_GRID_CSS_ROWS as u64 - 1)) / u64::from(viewport_h)) as usize
+    };
+    format!("pn-ime-grid pn-ime-c{col} pn-ime-r{row}")
+}
+
+/// Sanitized shadow DOM node retained by [`WebDomBridge`] for pull-only `sr-only` ARIA projection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AriaShadowNode {
+    pub id: u64,
+    pub parent_id: Option<u64>,
+    pub role: A11yRole,
+    pub role_attr: &'static str,
+    pub label: String,
+    pub value_text: String,
+    pub description: String,
+    pub flags: A11yStateFlags,
+    pub live: A11yLivePoliteness,
+    pub inert: bool,
+}
+
+/// Minimal diff operation emitted by [`WebDomBridge::sync_aria_mirror`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AriaShadowPatch {
+    Upsert(AriaShadowNode),
+    Remove { id: u64 },
+    SetFocus { id: Option<u64> },
+    SetGlobalInert { inert: bool },
 }
 
 /// Screen-space geometry for the synchronized hidden IME textarea overlay.
@@ -72,6 +135,9 @@ pub struct WebDomBridge {
     ime: ImeTextareaState,
     aria_seq: u64,
     last_announcement: Option<AriaLiveAnnouncement>,
+    mirror_nodes: Vec<AriaShadowNode>,
+    mirror_focus_id: Option<u64>,
+    mirror_safety_inert: bool,
 }
 
 impl Default for WebDomBridge {
@@ -98,6 +164,9 @@ impl WebDomBridge {
             },
             aria_seq: 0,
             last_announcement: None,
+            mirror_nodes: Vec::new(),
+            mirror_focus_id: None,
+            mirror_safety_inert: false,
         }
     }
 
@@ -117,6 +186,24 @@ impl WebDomBridge {
     #[must_use]
     pub const fn aria_seq(&self) -> u64 {
         self.aria_seq
+    }
+
+    /// Borrows the current shadow ARIA mirror nodes.
+    #[must_use]
+    pub fn mirror_nodes(&self) -> &[AriaShadowNode] {
+        &self.mirror_nodes
+    }
+
+    /// Returns the currently focused node ID in the ARIA shadow mirror.
+    #[must_use]
+    pub const fn mirror_focus_id(&self) -> Option<u64> {
+        self.mirror_focus_id
+    }
+
+    /// Reports whether non-safety mirror subtrees are currently gated `inert`.
+    #[must_use]
+    pub const fn mirror_safety_inert(&self) -> bool {
+        self.mirror_safety_inert
     }
 
     /// Synchronizes hidden textarea caret geometry and UTF-16 selection bounds from byte offsets.
@@ -161,6 +248,159 @@ impl WebDomBridge {
         };
         self.last_announcement = Some(entry.clone());
         entry
+    }
+
+    /// Emits a counter-keyed ARIA live announcement reporting stripped or redacted items.
+    pub fn announce_redaction(&mut self, count: usize) -> AriaLiveAnnouncement {
+        let msg = if count == 1 {
+            "Redacted 1 sensitive or unsafe item".to_owned()
+        } else {
+            format!("Redacted {count} sensitive or unsafe items")
+        };
+        self.announce_live(msg)
+    }
+
+    /// Diffs a pull-only [`AriaMirrorSnapshot`] into bounded [`AriaShadowPatch`] ops.
+    ///
+    /// Gates `inert` strictly on `overlays.has_active_unminimized_safety_modal()`.
+    pub fn sync_aria_mirror(
+        &mut self,
+        snapshot: &AriaMirrorSnapshot,
+        overlays: &OverlayDispatcher,
+    ) -> Vec<AriaShadowPatch> {
+        let safety_modal_active = overlays.has_active_unminimized_safety_modal();
+        let next_nodes: Vec<AriaShadowNode> = snapshot
+            .nodes
+            .iter()
+            .filter(|n| n.id != 0)
+            .map(|n| {
+                let is_safety = matches!(n.role, A11yRole::SafetyBanner | A11yRole::ModalDialog);
+                let inert =
+                    (!is_safety && safety_modal_active) || n.flags.contains(A11yStateFlags::INERT);
+                AriaShadowNode {
+                    id: n.id,
+                    parent_id: n.parent_id,
+                    role: n.role,
+                    role_attr: aria_role_attr(n.role),
+                    label: sanitize_aria_text(&n.label),
+                    value_text: sanitize_aria_text(&n.value_text),
+                    description: sanitize_aria_text(&n.description),
+                    flags: n.flags,
+                    live: n.live,
+                    inert,
+                }
+            })
+            .collect();
+
+        let mut patches = Vec::new();
+        if safety_modal_active != self.mirror_safety_inert && patches.len() < MAX_ARIA_PATCH_OPS {
+            patches.push(AriaShadowPatch::SetGlobalInert {
+                inert: safety_modal_active,
+            });
+        }
+        for prev in &self.mirror_nodes {
+            if patches.len() >= MAX_ARIA_PATCH_OPS {
+                break;
+            }
+            if !next_nodes.iter().any(|n| n.id == prev.id) {
+                patches.push(AriaShadowPatch::Remove { id: prev.id });
+            }
+        }
+        for next in &next_nodes {
+            if patches.len() >= MAX_ARIA_PATCH_OPS {
+                break;
+            }
+            let unchanged = self.mirror_nodes.iter().any(|prev| prev == next);
+            if !unchanged {
+                patches.push(AriaShadowPatch::Upsert(next.clone()));
+            }
+        }
+        if snapshot.focus_node_id != self.mirror_focus_id && patches.len() < MAX_ARIA_PATCH_OPS {
+            patches.push(AriaShadowPatch::SetFocus {
+                id: snapshot.focus_node_id,
+            });
+        }
+
+        self.mirror_nodes = next_nodes;
+        self.mirror_focus_id = snapshot.focus_node_id;
+        self.mirror_safety_inert = safety_modal_active;
+        patches
+    }
+
+    /// Renders the retained shadow mirror as CSP-safe `sr-only` HTML with zero inline `style=`.
+    #[must_use]
+    pub fn render_aria_mirror_html(&self) -> String {
+        let mut out = String::new();
+        let inert_attr = if self.mirror_safety_inert {
+            "true"
+        } else {
+            "false"
+        };
+        out.push_str("<div class=\"pn-sr-only pn-aria-mirror\" data-safety-inert=\"");
+        out.push_str(inert_attr);
+        out.push_str("\">");
+        for node in &self.mirror_nodes {
+            out.push_str("<div class=\"pn-aria-node\" id=\"pn-a11y-");
+            out.push_str(&node.id.to_string());
+            out.push_str("\" role=\"");
+            out.push_str(node.role_attr);
+            out.push_str("\" aria-label=\"");
+            push_escaped_html(&mut out, &node.label);
+            out.push('"');
+            if !node.value_text.is_empty() {
+                out.push_str(" aria-valuetext=\"");
+                push_escaped_html(&mut out, &node.value_text);
+                out.push('"');
+            }
+            if !node.description.is_empty() {
+                out.push_str(" aria-description=\"");
+                push_escaped_html(&mut out, &node.description);
+                out.push('"');
+            }
+            if node.flags.contains(A11yStateFlags::DISABLED) {
+                out.push_str(" aria-disabled=\"true\"");
+            }
+            if node.flags.contains(A11yStateFlags::SELECTED) {
+                out.push_str(" aria-selected=\"true\"");
+            }
+            if node.flags.contains(A11yStateFlags::READ_ONLY) {
+                out.push_str(" aria-readonly=\"true\"");
+            }
+            if node.flags.contains(A11yStateFlags::INVALID) {
+                out.push_str(" aria-invalid=\"true\"");
+            }
+            if node.flags.contains(A11yStateFlags::MODAL) {
+                out.push_str(" aria-modal=\"true\"");
+            }
+            match node.live {
+                A11yLivePoliteness::Off => {}
+                A11yLivePoliteness::Polite => out.push_str(" aria-live=\"polite\""),
+                A11yLivePoliteness::Assertive => out.push_str(" aria-live=\"assertive\""),
+            }
+            if self.mirror_focus_id == Some(node.id) || node.flags.contains(A11yStateFlags::FOCUSED)
+            {
+                out.push_str(" data-focused=\"true\"");
+            }
+            if node.inert {
+                out.push_str(" inert");
+            }
+            out.push_str("></div>");
+        }
+        out.push_str("</div>");
+        out
+    }
+}
+
+fn push_escaped_html(out: &mut String, raw: &str) {
+    for ch in raw.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            other => out.push(other),
+        }
     }
 }
 

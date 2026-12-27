@@ -5,6 +5,8 @@
 #![forbid(unsafe_code)]
 
 pub mod catalog;
+pub mod composites;
+pub mod controls;
 pub mod diff;
 pub mod editor;
 pub mod fidelity;
@@ -16,6 +18,10 @@ pub mod thread;
 pub mod usage;
 
 pub use catalog::{ShulniTier, WIDGET_CATALOG, WidgetSpec};
+pub use composites::{SplitTabLayout, SplitTabStrip, TabItem};
+pub use controls::{
+    ActionItem, ActionList, ActionListOrientation, ButtonBar, TextField, TextFieldValidation,
+};
 pub use diff::{
     DiffFileSection, DiffHunkRisk, DiffLine, DiffLineKind, DiffSummary, UnifiedDiffWidget,
     classify_hunk_risk, diff_row_bg,

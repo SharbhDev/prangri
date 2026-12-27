@@ -1,0 +1,355 @@
+//! Integration tests for M2 core controls and `SplitTabStrip` (`ADR-0010`, `t-pn09-m2-core-controls`).
+
+use core::error::Error;
+
+use pn_core::{
+    A11yNodeSpec, A11yRole, A11yStateFlags, AriaMirrorBuilder, DisplayOp, ImeClauseRange,
+    KeyModifiers, OverlayDispatcher, Rect, RenderBackend, RenderBand, SrxDisplayList, WidgetEvent,
+    WidgetId, WidgetKey,
+};
+use pn_layout::FlexDirection;
+use pn_render::DisplayListCellBackend;
+use pn_sbc::{SbcThemeId, build_theme_palette};
+use pn_widgets::{
+    ActionItem, ActionList, ActionListOrientation, ButtonBar, HitMap, PaintContext, RenderContext,
+    SplitTabStrip, SurfaceMetrics, SurfaceProfile, TabItem, TextField, TextFieldValidation,
+    WIDGET_CATALOG, WidgetAction,
+};
+
+#[test]
+fn text_field_supports_generic_validator_ime_and_sanitization() -> Result<(), Box<dyn Error>> {
+    let id = WidgetId(101);
+    let mut field = TextField::new(id, "Branch", "Enter branch name", 64);
+    assert_eq!(field.a11y_role(), A11yRole::TextInput);
+    assert_eq!(field.a11y_id(), 101);
+
+    // Focus widget and test IME preedit suppressing Enter submit.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) }),
+        WidgetAction::Redraw
+    );
+    let clause = ImeClauseRange {
+        start: 0,
+        end: 3,
+        selected: false,
+    };
+    assert_eq!(
+        field.handle_event(&WidgetEvent::ImePreedit {
+            text: "abc".to_owned(),
+            clauses: vec![clause],
+            cursor_byte: 3,
+        }),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Enter,
+            modifiers: KeyModifiers::none(),
+            now_ms: 10,
+        }),
+        WidgetAction::None
+    );
+
+    // Paint with active preedit emits ImeUnderline in GlyphGrid.
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 10);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        field.paint(&mut ctx, Rect::new(0, 0, 240, 32))?;
+        ctx.finalize()?;
+    }
+    assert!(list.ops().iter().any(|t| t.band == RenderBand::GlyphGrid
+        && matches!(t.op, DisplayOp::ImeUnderline { dashed: true, .. })));
+
+    // Commit sanitized text and verify generic validator hook rejects/accepts arbitrary text.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::ImeCommit {
+            text: "feat\u{202E}/m2\u{200B}".to_owned(),
+            now_ms: 20,
+        }),
+        WidgetAction::TextChanged { widget_id: id }
+    );
+    assert_eq!(field.text(), "feat/m2");
+
+    let invalid = field.validate_with(|s| {
+        if s.contains('/') {
+            Err("Slash forbidden".to_owned())
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(
+        invalid,
+        &TextFieldValidation::Invalid {
+            message: "Slash forbidden".to_owned()
+        }
+    );
+
+    field.set_text("2026-not-a-date");
+    assert!(
+        field
+            .validate_with(|s| {
+                if s.len() >= 4 {
+                    Ok(())
+                } else {
+                    Err("Too short".to_owned())
+                }
+            })
+            .is_valid()
+    );
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Enter,
+            modifiers: KeyModifiers::none(),
+            now_ms: 30,
+        }),
+        WidgetAction::Submitted { widget_id: id }
+    );
+
+    // Read-only blocks edits while preserving focus.
+    field.set_read_only(true);
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Backspace,
+            modifiers: KeyModifiers::none(),
+            now_ms: 40,
+        }),
+        WidgetAction::None
+    );
+    assert_eq!(field.text(), "2026-not-a-date");
+    Ok(())
+}
+
+#[test]
+fn action_list_and_button_bar_skip_disabled_and_honor_min_target_pt() -> Result<(), Box<dyn Error>>
+{
+    let items = vec![
+        ActionItem::new(11, "Disabled first").with_disabled(true),
+        ActionItem::new(12, "Approve"),
+        ActionItem::new(13, "Skip me").with_disabled(true),
+        ActionItem::new(14, "Deny"),
+    ];
+    let mut list = ActionList::new(
+        WidgetId(201),
+        "Actions",
+        items.clone(),
+        ActionListOrientation::Vertical,
+    );
+    assert_eq!(list.active_index(), Some(1));
+    assert_eq!(
+        list.handle_event(&WidgetEvent::FocusChanged {
+            focused: Some(WidgetId(201)),
+        }),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        list.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Down,
+            modifiers: KeyModifiers::none(),
+            now_ms: 1,
+        }),
+        WidgetAction::Redraw
+    );
+    assert_eq!(list.active_index(), Some(3));
+    assert_eq!(list.activate_index(2), WidgetAction::None);
+    assert_eq!(
+        list.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Enter,
+            modifiers: KeyModifiers::none(),
+            now_ms: 2,
+        }),
+        WidgetAction::Activated {
+            widget_id: WidgetId(201),
+            item_index: 3,
+        }
+    );
+
+    // ButtonBar alias honors MobileTablet min_target_pt (44 pt) and emits Button ARIA role.
+    let bar = ButtonBar::new(
+        WidgetId(202),
+        "Toolbar",
+        items,
+        ActionListOrientation::Horizontal,
+    );
+    let mobile = RenderContext::new(
+        SbcThemeId::PrangriDark,
+        SurfaceProfile::MobileTablet,
+        false,
+        0,
+    );
+    let rects = bar.item_rects(Rect::new(0, 0, 100, 20), &mobile.metrics);
+    assert!(rects.iter().all(|r| r.height >= 44 && r.width >= 44));
+    assert_eq!(
+        bar.item_at(55, 10, Rect::new(0, 0, 200, 44), &mobile.metrics),
+        Some(1)
+    );
+    assert_eq!(
+        bar.item_at(5, 10, Rect::new(0, 0, 200, 44), &mobile.metrics),
+        None
+    );
+
+    let mut dlist = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut dlist,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &mobile,
+        );
+        bar.paint(&mut ctx, Rect::new(0, 0, 200, 44))?;
+        ctx.finalize()?;
+    }
+    let snap = aria.finish();
+    assert!(snap.nodes.iter().any(|n| n.role == A11yRole::Button));
+    assert!(
+        snap.nodes
+            .iter()
+            .any(|n| n.id == 11 && n.flags.contains(A11yStateFlags::DISABLED))
+    );
+    Ok(())
+}
+
+#[test]
+fn split_tab_strip_collapses_on_mobile_and_reverts_drag_preview() {
+    let tabs = vec![
+        TabItem::new(31, "Editor"),
+        TabItem::new(32, "Disabled").with_disabled(true),
+        TabItem::new(33, "Diff"),
+    ];
+    let mut strip = SplitTabStrip::new(
+        WidgetId(301),
+        "Workbench",
+        tabs,
+        FlexDirection::Row,
+        5_000,
+        6,
+    );
+    let desktop_metrics =
+        SurfaceMetrics::for_profile(SurfaceProfile::Desktop, SbcThemeId::PrangriDark);
+    let mobile_metrics =
+        SurfaceMetrics::for_profile(SurfaceProfile::MobileTablet, SbcThemeId::PrangriDark);
+    let bounds = Rect::new(0, 0, 640, 360);
+
+    let desktop_layout = strip.compute_layout(bounds, &desktop_metrics);
+    assert!(!desktop_layout.collapsed);
+    assert!(desktop_layout.secondary_pane.width > 0);
+    assert!(desktop_layout.splitter.width > 0);
+
+    let mobile_layout = strip.compute_layout(bounds, &mobile_metrics);
+    assert!(mobile_layout.collapsed);
+    assert_eq!(mobile_layout.secondary_pane.width, 0);
+    assert_eq!(mobile_layout.splitter.width, 0);
+
+    strip.preview_splitter_ratio(9_999);
+    assert_eq!(strip.split().effective_ratio_bp(), 9_500);
+    assert_eq!(strip.split().ratio_bp(), 5_000);
+    strip.revert_splitter_drag();
+    assert_eq!(strip.split().effective_ratio_bp(), 5_000);
+
+    assert_eq!(strip.select_tab(1), WidgetAction::None);
+    assert_eq!(
+        strip.select_tab(2),
+        WidgetAction::Activated {
+            widget_id: WidgetId(301),
+            item_index: 2,
+        }
+    );
+    assert_eq!(strip.active_tab(), 2);
+}
+
+#[test]
+fn multi_widget_single_frame_composes_glyph_buf_and_catalog() -> Result<(), Box<dyn Error>> {
+    for expected in [
+        "controls.text_field",
+        "controls.action_list",
+        "controls.button_bar",
+        "composites.split_tab_strip",
+    ] {
+        assert!(
+            WIDGET_CATALOG
+                .iter()
+                .any(|w| w.id == expected && w.milestone == "M2"),
+            "missing M2 catalog id: {expected}"
+        );
+    }
+
+    let mut field = TextField::new(WidgetId(401), "Query", "Search", 64);
+    field.set_text("prangri");
+    let bar = ButtonBar::new(
+        WidgetId(402),
+        "Controls",
+        vec![ActionItem::new(41, "Run"), ActionItem::new(42, "Reset")],
+        ActionListOrientation::Horizontal,
+    );
+    let strip = SplitTabStrip::new(
+        WidgetId(403),
+        "Views",
+        vec![TabItem::new(51, "Code"), TabItem::new(52, "Logs")],
+        FlexDirection::Row,
+        6_000,
+        4,
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    let overlays = OverlayDispatcher::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        field.paint(&mut ctx, Rect::new(0, 0, 200, 32))?;
+        bar.paint(&mut ctx, Rect::new(210, 0, 200, 32))?;
+        strip.paint(&mut ctx, Rect::new(0, 40, 410, 200))?;
+        ctx.finalize()?;
+    }
+
+    assert!(glyph_buf.contains("prangri"));
+    assert!(glyph_buf.contains("Run"));
+    assert!(glyph_buf.contains("Code"));
+    assert!(hit_map.hit_test(10, 10, &overlays).is_some());
+    assert!(hit_map.hit_test(220, 10, &overlays).is_some());
+    assert!(hit_map.hit_test(10, 50, &overlays).is_some());
+
+    let mut cell =
+        DisplayListCellBackend::new(80, 24, build_theme_palette(SbcThemeId::PrangriDark))?;
+    cell.set_glyph_buffer(&glyph_buf);
+    cell.submit_frame(&list, &[Rect::new(0, 0, 410, 240)])?;
+    assert_eq!(cell.stats().frames_submitted, 1);
+    assert_eq!(cell.vector_tile_bytes(), 0);
+    assert!(cell.stats().cells_written > 0);
+
+    let snap = aria.finish();
+    assert!(snap.nodes.iter().any(|n| n.role == A11yRole::TextInput));
+    assert!(snap.nodes.iter().any(|n| n.role == A11yRole::Button));
+    assert!(snap.nodes.iter().any(|n| n.role == A11yRole::TabList));
+    assert!(snap.nodes.iter().any(|n| n.role == A11yRole::Tab));
+    assert!(snap.nodes.iter().any(|n| n.role == A11yRole::Splitter));
+    assert!(snap.nodes.iter().any(|n| n.role == A11yRole::TabPanel));
+    Ok(())
+}

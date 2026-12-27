@@ -166,7 +166,13 @@ impl WebSurfaceHost {
         self.fidelity.state().backdrop == EffectiveBackdropPresentation::OpaqueOccluded
     }
 
-    /// Submits a finalized display list to either the WGSL `GlyphGrid` packer or `Canvas2dBackend`.
+    /// Stores the shared UTF-8 glyph buffer on the retained `Canvas2dBackend`.
+    pub fn set_glyph_buffer(&mut self, text: &str) {
+        self.canvas.set_glyph_buffer(text);
+    }
+
+    /// Submits a finalized display list to WGSL `GlyphGrid` and routes non-glyph ops per frame to
+    /// `Canvas2dBackend` without latching [`WebRenderBackend::Canvas2dFallback`].
     pub fn submit_display_list(
         &mut self,
         list: &SrxDisplayList,
@@ -183,10 +189,24 @@ impl WebSurfaceHost {
         match self.failover.backend() {
             WebRenderBackend::WebGpu => {
                 let instances = pack_glyph_instances(list, self.atlas_cols, self.atlas_rows);
+                let has_non_glyph = list.ops().iter().any(|t| {
+                    !matches!(
+                        t.op,
+                        pn_core::DisplayOp::GlyphSlab { .. }
+                            | pn_core::DisplayOp::ClipPush { .. }
+                            | pn_core::DisplayOp::ClipPop
+                    )
+                });
+                let canvas_ops_emitted = if has_non_glyph {
+                    self.canvas.submit_frame(list, damage)?;
+                    self.canvas.ops().len()
+                } else {
+                    0
+                };
                 Ok(WebFrameOutput {
                     backend: WebRenderBackend::WebGpu,
                     instance_bytes: encode_instance_bytes(&instances),
-                    canvas_ops_emitted: 0,
+                    canvas_ops_emitted,
                 })
             }
             WebRenderBackend::Canvas2dFallback => {
@@ -216,6 +236,11 @@ impl WebSurfaceHost {
     #[must_use]
     pub const fn canvas(&self) -> &Canvas2dBackend {
         &self.canvas
+    }
+
+    /// Mutably borrows the `Canvas2D` fallback command backend.
+    pub fn canvas_mut(&mut self) -> &mut Canvas2dBackend {
+        &mut self.canvas
     }
 
     /// Borrows the DOM IME/ARIA bridge.

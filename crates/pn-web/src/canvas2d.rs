@@ -13,6 +13,9 @@ pub const MAX_CANVAS_HEIGHT: u32 = 2_160;
 /// Maximum damage rectangles accepted per [`Canvas2dBackend::submit_frame`] call.
 pub const MAX_DAMAGE_RECTS: usize = 1_024;
 
+/// Maximum UTF-8 bytes retained inside [`Canvas2dBackend::set_glyph_buffer`] (`256 KiB`).
+pub const MAX_CANVAS_GLYPH_BUF_BYTES: usize = 262_144;
+
 /// Closed command stream matching browser `CanvasRenderingContext2D` primitives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Canvas2dOp {
@@ -79,6 +82,7 @@ pub struct Canvas2dBackend {
     height: u32,
     ops: Vec<Canvas2dOp>,
     last_damage: Vec<Rect>,
+    glyph_text: String,
     frames_rendered: u64,
 }
 
@@ -93,8 +97,29 @@ impl Canvas2dBackend {
             height,
             ops: Vec::new(),
             last_damage: Vec::new(),
+            glyph_text: String::new(),
             frames_rendered: 0,
         })
+    }
+
+    /// Stores the frame's shared UTF-8 glyph buffer, clamped at a UTF-8 char boundary.
+    pub fn set_glyph_buffer(&mut self, text: &str) {
+        self.glyph_text.clear();
+        if text.len() <= MAX_CANVAS_GLYPH_BUF_BYTES {
+            self.glyph_text.push_str(text);
+            return;
+        }
+        let mut end = MAX_CANVAS_GLYPH_BUF_BYTES;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.glyph_text.push_str(&text[..end]);
+    }
+
+    /// Borrows the retained UTF-8 glyph buffer backing `DrawGlyphSlab` ops.
+    #[must_use]
+    pub fn glyph_text(&self) -> &str {
+        &self.glyph_text
     }
 
     /// Returns the logical width in pixels.

@@ -1,18 +1,20 @@
 //! Integration contract tests for `pn-web` (`W5`, `VER-SURF-44`, and `VER-SURF-67`).
 
 use pn_core::{
-    DisplayListError, DisplayOp, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList,
-    WebGpuFallbackReason, WebRenderBackend,
+    A11yLivePoliteness, A11yRole, A11yStateFlags, AriaMirrorBuilder, DisplayListError, DisplayOp,
+    OverlayDispatcher, OverlayEntry, OverlayLayer, Rect, RenderBackend, RenderBand, RenderError,
+    SafetyModalMeta, SrxDisplayList, WebGpuFallbackReason, WebRenderBackend,
 };
 use pn_layout::{ByteOffset, Utf16UnitOffset};
 use pn_web::{
-    BrowserCapabilities, CameraGuard, Canvas2dBackend, Canvas2dOp, CaretOverlayRect,
-    GLYPH_GRID_WGSL, GLYPH_INSTANCE_BYTES, MAX_TV_SOAK_RSS_SLOPE_BYTES, MAX_WEB_BUNDLE_GZIP_BYTES,
-    PAIRING_TICKET_MAX_TTL_SECS, TV_SOAK_MIN_HOURS, WebBundleMetrics, WebDomBridge, WebErrorCode,
-    WebHostError, WebSessionState, WebSurfaceHost, check_tv_soak_slope, check_w5_bundle_budget,
-    document_headers, encode_instance_bytes, pack_glyph_instances, validate_origin_isolation,
-    validate_pairing_ticket, validate_relay_dial, validate_wgsl_static_contract, virtualized_find,
-    worker_csp,
+    AriaShadowPatch, BrowserCapabilities, CameraGuard, Canvas2dBackend, Canvas2dOp,
+    CaretOverlayRect, GLYPH_GRID_WGSL, GLYPH_INSTANCE_BYTES, MAX_TV_SOAK_RSS_SLOPE_BYTES,
+    MAX_WEB_BUNDLE_GZIP_BYTES, PAIRING_TICKET_MAX_TTL_SECS, STATIC_ARIA_MIRROR_CSS,
+    TV_SOAK_MIN_HOURS, WebBundleMetrics, WebDomBridge, WebErrorCode, WebHostError, WebSessionState,
+    WebSurfaceHost, aria_role_attr, check_tv_soak_slope, check_w5_bundle_budget, document_headers,
+    encode_instance_bytes, ime_grid_class, pack_glyph_instances, validate_no_inline_style_attr,
+    validate_origin_isolation, validate_pairing_ticket, validate_relay_dial,
+    validate_wgsl_static_contract, virtualized_find, worker_csp,
 };
 
 fn sample_display_list() -> Result<SrxDisplayList, DisplayListError> {
@@ -302,7 +304,30 @@ fn web_surface_host_failover_preserves_session_and_switches_to_canvas2d()
     let first = host.submit_display_list(&list, &[])?;
     assert_eq!(first.backend, WebRenderBackend::WebGpu);
     assert_eq!(first.instance_bytes.len(), 6 * GLYPH_INSTANCE_BYTES);
-    assert_eq!(first.canvas_ops_emitted, 0);
+    // Non-latching per-frame routing emits Canvas2D ops for non-glyph ops while staying on WebGPU.
+    assert!(first.canvas_ops_emitted >= 6);
+    assert_eq!(host.failover().backend(), WebRenderBackend::WebGpu);
+
+    // Glyph-only frame on WebGPU emits zero Canvas2D ops.
+    let mut glyph_only = SrxDisplayList::new();
+    glyph_only.push(
+        RenderBand::GlyphGrid,
+        DisplayOp::GlyphSlab {
+            rect: Rect::new(0, 0, 32, 16),
+            cols: 4,
+            rows: 1,
+            cell_w: 8,
+            cell_h: 16,
+            fg_argb: 0xFFFF_FFFF,
+            bg_argb: 0xFF00_0000,
+            glyph_offset: 0,
+            glyph_len: 4,
+        },
+    )?;
+    glyph_only.finalize()?;
+    let g_out = host.submit_display_list(&glyph_only, &[])?;
+    assert_eq!(g_out.backend, WebRenderBackend::WebGpu);
+    assert_eq!(g_out.canvas_ops_emitted, 0);
 
     // loss #1 inside 500 ms re-initializes WebGPU without latching Canvas2D.
     assert_eq!(host.inject_gpu_loss(100, 120), WebRenderBackend::WebGpu);
@@ -334,5 +359,159 @@ fn web_surface_host_failover_preserves_session_and_switches_to_canvas2d()
         WebSurfaceHost::init(&no_iso, 320, 180, session, 0),
         Err(WebHostError::Security(WebErrorCode::OriginIsolationMissing))
     ));
+    Ok(())
+}
+
+#[test]
+fn cuj3_aria_shadow_mirror_inert_gating_csp_and_glyph_buffer()
+-> Result<(), Box<dyn core::error::Error>> {
+    for role in [
+        A11yRole::Window,
+        A11yRole::Pane,
+        A11yRole::Region,
+        A11yRole::TextInput,
+        A11yRole::Terminal,
+        A11yRole::Button,
+        A11yRole::ListBox,
+        A11yRole::Option,
+        A11yRole::TabList,
+        A11yRole::Tab,
+        A11yRole::TabPanel,
+        A11yRole::Splitter,
+        A11yRole::Status,
+        A11yRole::SafetyBanner,
+        A11yRole::ModalDialog,
+        A11yRole::Tile,
+        A11yRole::Slider,
+    ] {
+        assert!(!aria_role_attr(role).is_empty());
+    }
+    assert!(STATIC_ARIA_MIRROR_CSS.contains(".pn-sr-only"));
+    assert!(validate_no_inline_style_attr(
+        "<div class=\"pn-sr-only\">ok</div>"
+    ));
+    assert!(!validate_no_inline_style_attr(
+        "<div style=\"left:1px\">bad</div>"
+    ));
+    assert!(!validate_no_inline_style_attr("<STYLE>body{}</STYLE>"));
+
+    let caps = BrowserCapabilities {
+        cross_origin_isolated: true,
+        web_crypto: true,
+        has_navigator_gpu: true,
+        airgap_local: false,
+    };
+    let session = WebSessionState {
+        auth_token_hash: 99,
+        manifest_id: 1,
+        tv_mode: false,
+    };
+    let mut host = WebSurfaceHost::init(&caps, 640, 360, session, 0)?;
+    host.set_glyph_buffer("prangri-m2");
+    assert_eq!(host.canvas().glyph_text(), "prangri-m2");
+
+    let cls = ime_grid_class(
+        CaretOverlayRect {
+            x_px: 320,
+            y_px: 180,
+            height_px: 16,
+        },
+        640,
+        360,
+    );
+    assert!(cls.starts_with("pn-ime-grid pn-ime-c"));
+    assert!(validate_no_inline_style_attr(&format!(
+        "<textarea class=\"{cls}\"></textarea>"
+    )));
+
+    let mut builder = AriaMirrorBuilder::new();
+    builder.set_focus(Some(1));
+    assert!(builder.push_node(
+        1,
+        None,
+        A11yRole::TextInput,
+        Rect::new(0, 0, 100, 32),
+        A11yStateFlags::default().with(A11yStateFlags::FOCUSED),
+        A11yLivePoliteness::Off,
+        "Query\u{202E}",
+        "api_key=sk-12345678901234567890",
+        "Enter query",
+    ));
+    assert!(builder.push_node(
+        2,
+        None,
+        A11yRole::ModalDialog,
+        Rect::new(10, 10, 200, 120),
+        A11yStateFlags::default().with(A11yStateFlags::MODAL),
+        A11yLivePoliteness::Assertive,
+        "Approval",
+        "",
+        "Review diff",
+    ));
+    let snap = builder.finish();
+
+    let mut overlays = OverlayDispatcher::new();
+    let patches_idle = host.dom_mut().sync_aria_mirror(&snap, &overlays);
+    assert!(
+        patches_idle
+            .iter()
+            .any(|p| matches!(p, AriaShadowPatch::Upsert(n) if n.id == 1 && !n.inert))
+    );
+    assert!(!host.dom().mirror_safety_inert());
+
+    // Push unminimized SafetyModal -> non-safety node becomes inert.
+    overlays.push_safety_modal(
+        OverlayEntry {
+            id: 77,
+            layer: OverlayLayer::SafetyModal,
+            title: "Approve action".to_owned(),
+            bounds: Rect::new(10, 10, 200, 120),
+            traps_focus: true,
+        },
+        SafetyModalMeta {
+            summary: "Confirm action".to_owned(),
+            risk_tier_code: 2,
+            cvd_safe: false,
+        },
+    )?;
+    let patches_modal = host.dom_mut().sync_aria_mirror(&snap, &overlays);
+    assert!(
+        patches_modal
+            .iter()
+            .any(|p| matches!(p, AriaShadowPatch::SetGlobalInert { inert: true }))
+    );
+    assert!(host.dom().mirror_safety_inert());
+    assert!(
+        host.dom()
+            .mirror_nodes()
+            .iter()
+            .any(|n| n.id == 1 && n.inert)
+    );
+    assert!(
+        host.dom()
+            .mirror_nodes()
+            .iter()
+            .any(|n| n.id == 2 && !n.inert)
+    );
+
+    let html = host.dom().render_aria_mirror_html();
+    assert!(validate_no_inline_style_attr(&html));
+    assert!(html.contains("role=\"textbox\""));
+    assert!(html.contains("role=\"alertdialog\""));
+    assert!(html.contains(" inert"));
+
+    // Alt+A minimize clears inert gating immediately.
+    assert!(overlays.set_minimized(77, true));
+    let _ = host.dom_mut().sync_aria_mirror(&snap, &overlays);
+    assert!(!host.dom().mirror_safety_inert());
+    assert!(
+        host.dom()
+            .mirror_nodes()
+            .iter()
+            .any(|n| n.id == 1 && !n.inert)
+    );
+
+    let redacted = host.dom_mut().announce_redaction(2);
+    assert!(redacted.text.contains("2"));
     Ok(())
 }

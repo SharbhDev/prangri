@@ -5,7 +5,7 @@ id = "pn-t-09b"
 key = "t-pn09-m2-core-controls"
 kind = "task"
 title = "Implement M2 core controls and pn-web ARIA shadow mirror"
-status = "todo"
+status = "done"
 priority = "p1"
 epic = "e-pn09-component-architecture"
 depends_on = ["t-pn09-m1-primitives"]
@@ -18,7 +18,7 @@ milestone = "v0.2.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Todo
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

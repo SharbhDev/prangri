@@ -7,9 +7,19 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["native"]
+native = ["dep:pn-diff"]
+web-host = []
+
+[[bin]]
+name = "srx-gui"
+path = "src/bin/srx-gui.rs"
+required-features = ["native"]
+
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1" }
-pn-diff = { path = "../pn-diff", version = "0.0.1" }
+pn-diff = { path = "../pn-diff", version = "0.0.1", optional = true }
 pn-layout = { path = "../pn-layout", version = "0.0.1" }
 pn-platform = { path = "../pn-platform", version = "0.0.1" }
 pn-render = { path = "../pn-render", version = "0.0.1" }

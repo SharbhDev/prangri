@@ -579,6 +579,47 @@ pub fn render_dtn_spool_hud_html(
     )
 }
 
+/// Number of quantized horizontal CSS grid columns for hidden IME placement (`style-src 'self'`).
+pub const IME_GRID_CSS_COLS: usize = 16;
+
+/// Number of quantized vertical CSS grid rows for hidden IME placement (`style-src 'self'`).
+pub const IME_GRID_CSS_ROWS: usize = 16;
+
+/// Static CSS rules for the pull-only `sr-only` ARIA mirror and quantized IME grid (`VER-SURF-67`).
+pub const STATIC_ARIA_MIRROR_CSS: &str = ".pn-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}\n.pn-aria-mirror[data-safety-inert=\"true\"] .pn-aria-node:not([role=\"alert\"]):not([role=\"alertdialog\"]){pointer-events:none}\n.pn-ime-grid{position:fixed;opacity:0;width:1px;height:16px}\n.pn-ime-c0{left:0%}.pn-ime-c1{left:6.25%}.pn-ime-c2{left:12.5%}.pn-ime-c3{left:18.75%}.pn-ime-c4{left:25%}.pn-ime-c5{left:31.25%}.pn-ime-c6{left:37.5%}.pn-ime-c7{left:43.75%}.pn-ime-c8{left:50%}.pn-ime-c9{left:56.25%}.pn-ime-c10{left:62.5%}.pn-ime-c11{left:68.75%}.pn-ime-c12{left:75%}.pn-ime-c13{left:81.25%}.pn-ime-c14{left:87.5%}.pn-ime-c15{left:93.75%}\n.pn-ime-r0{top:0%}.pn-ime-r1{top:6.25%}.pn-ime-r2{top:12.5%}.pn-ime-r3{top:18.75%}.pn-ime-r4{top:25%}.pn-ime-r5{top:31.25%}.pn-ime-r6{top:37.5%}.pn-ime-r7{top:43.75%}.pn-ime-r8{top:50%}.pn-ime-r9{top:56.25%}.pn-ime-r10{top:62.5%}.pn-ime-r11{top:68.75%}.pn-ime-r12{top:75%}.pn-ime-r13{top:81.25%}.pn-ime-r14{top:87.5%}.pn-ime-r15{top:93.75%}";
+
+/// Verifies HTML contains zero inline `style=` attributes and zero `<style>` tags (`VER-SURF-67`).
+#[must_use]
+pub fn validate_no_inline_style_attr(html: &str) -> bool {
+    let bytes = html.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if i + 6 <= bytes.len()
+            && bytes[i] == b'<'
+            && bytes[i + 1..i + 6].eq_ignore_ascii_case(b"style")
+            && (i + 6 == bytes.len()
+                || bytes[i + 6].is_ascii_whitespace()
+                || matches!(bytes[i + 6], b'>' | b'/'))
+        {
+            return false;
+        }
+        if i + 5 <= bytes.len() && bytes[i..i + 5].eq_ignore_ascii_case(b"style") {
+            let prev_ok = i > 0 && (bytes[i - 1].is_ascii_whitespace() || bytes[i - 1] == b'/');
+            if prev_ok {
+                let mut j = i + 5;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j < bytes.len() && bytes[j] == b'=' {
+                    return false;
+                }
+            }
+        }
+        i += 1;
+    }
+    true
+}
+
 #[cfg(test)]
 mod dtn_hud_tests {
     use super::*;

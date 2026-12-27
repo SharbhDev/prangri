@@ -2,25 +2,34 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "native")]
 pub mod gates;
+#[cfg(feature = "native")]
 pub mod ref_catalog;
+#[cfg(feature = "native")]
 pub mod replay;
+#[cfg(feature = "native")]
 pub mod snapshot;
+pub mod web_host;
 pub mod workbench;
 
+#[cfg(feature = "native")]
 pub use gates::{GateResult, GateSuiteReport, morph_probe_json, run_all_gates, write_json_escaped};
 pub use pn_seam::{
     AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, ProximityPostureView,
     ProximityViewModel, RadioAdvisory,
 };
+#[cfg(feature = "native")]
 pub use replay::{
     DEFAULT_MAX_REPLAY_EVENTS, DEFAULT_MAX_REPLAY_FILE_BYTES, REPLAY_SCHEMA_VERSION, ReplayError,
     ReplayEvent, ReplayFixture, ReplayOutput, parse_replay_fixture, run_replay_json,
 };
+#[cfg(feature = "native")]
 pub use snapshot::{
     DEFAULT_MAX_SNAPSHOT_BYTES, DEFAULT_MAX_SNAPSHOT_OPS, SNAPSHOT_SCHEMA_VERSION, SnapshotCaps,
     dump_workbench_state_json,
 };
+pub use web_host::{WebShellFrame, WebShellSession};
 pub use workbench::{
     PrangriWorkbench, WorkbenchClickResult, WorkbenchError, WorkbenchFrameReport,
     render_dtn_spool_hud_from_view,

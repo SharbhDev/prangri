@@ -1,0 +1,450 @@
+//! Generic [`ActionList`] control and [`ButtonBar`] type alias (`ADR-0010`, Milestone `M2`).
+
+use pn_core::{
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, strip_unsafe_ui_chars,
+};
+
+use crate::primitives::{PaintContext, RovingFocus, SelectionModel, SurfaceMetrics, WidgetAction};
+
+/// Layout axis for an [`ActionList`] (or [`ButtonBar`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ActionListOrientation {
+    #[default]
+    Vertical,
+    Horizontal,
+}
+
+/// One interactive row or button inside an [`ActionList`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActionItem {
+    pub id: u64,
+    pub label: String,
+    pub disabled: bool,
+    pub detail: Option<String>,
+}
+
+impl ActionItem {
+    /// Creates a sanitized enabled [`ActionItem`].
+    #[must_use]
+    pub fn new(id: u64, label: impl Into<String>) -> Self {
+        Self {
+            id,
+            label: strip_unsafe_ui_chars(&label.into()),
+            disabled: false,
+            detail: None,
+        }
+    }
+
+    /// Marks this item disabled so roving focus and activation skip it.
+    #[must_use]
+    pub const fn with_disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Attaches sanitized secondary description text.
+    #[must_use]
+    pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(strip_unsafe_ui_chars(&detail.into()));
+        self
+    }
+}
+
+/// Reusable horizontal button strip sharing [`ActionList`] focus and activation rules.
+pub type ButtonBar = ActionList;
+
+/// Keyboard-roving action list / button bar wrapping [`RovingFocus`] and [`SelectionModel`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActionList {
+    widget_id: WidgetId,
+    label: String,
+    items: Vec<ActionItem>,
+    orientation: ActionListOrientation,
+    focus: RovingFocus,
+    selection: SelectionModel,
+    focused: bool,
+}
+
+impl ActionList {
+    /// Creates an [`ActionList`] and places roving focus on the first enabled item.
+    #[must_use]
+    pub fn new(
+        widget_id: WidgetId,
+        label: impl Into<String>,
+        items: Vec<ActionItem>,
+        orientation: ActionListOrientation,
+    ) -> Self {
+        let mut list = Self {
+            widget_id,
+            label: strip_unsafe_ui_chars(&label.into()),
+            focus: RovingFocus::new(items.len()),
+            selection: SelectionModel::new(),
+            items,
+            orientation,
+            focused: false,
+        };
+        list.focus_first_enabled();
+        list
+    }
+
+    /// Returns the stable widget identifier.
+    #[must_use]
+    pub const fn widget_id(&self) -> WidgetId {
+        self.widget_id
+    }
+
+    /// Returns the layout orientation.
+    #[must_use]
+    pub const fn orientation(&self) -> ActionListOrientation {
+        self.orientation
+    }
+
+    /// Borrows the configured items.
+    #[must_use]
+    pub fn items(&self) -> &[ActionItem] {
+        &self.items
+    }
+
+    /// Returns the currently focused item index, if any item is enabled.
+    #[must_use]
+    pub fn active_index(&self) -> Option<usize> {
+        let idx = self.focus.index();
+        self.items.get(idx).filter(|i| !i.disabled).map(|_| idx)
+    }
+
+    /// Borrows the underlying [`SelectionModel`].
+    #[must_use]
+    pub const fn selection(&self) -> &SelectionModel {
+        &self.selection
+    }
+
+    /// Reports whether this list currently owns keyboard focus.
+    #[must_use]
+    pub const fn is_focused(&self) -> bool {
+        self.focused
+    }
+
+    /// Updates focus ownership.
+    pub fn set_focused(&mut self, focused: bool) {
+        self.focused = focused;
+    }
+
+    /// Replaces the item collection while keeping roving focus on an enabled item.
+    pub fn set_items(&mut self, items: Vec<ActionItem>) {
+        self.items = items;
+        self.focus.set_len(self.items.len());
+        self.selection.clear();
+        if self.active_index().is_none() {
+            self.focus_first_enabled();
+        }
+    }
+
+    /// Selects and activates `index` when enabled.
+    pub fn activate_index(&mut self, index: usize) -> WidgetAction {
+        let Some(item) = self.items.get(index) else {
+            return WidgetAction::None;
+        };
+        if item.disabled {
+            return WidgetAction::None;
+        }
+        self.focus.move_home();
+        for _ in 0..index {
+            let _ = self.focus.move_next();
+        }
+        if let Ok(sel_idx) = u32::try_from(index) {
+            self.selection.select_single(sel_idx);
+        }
+        WidgetAction::Activated {
+            widget_id: self.widget_id,
+            item_index: index,
+        }
+    }
+
+    /// Computes item rects honoring `metrics.min_target_pt`.
+    #[must_use]
+    pub fn item_rects(&self, bounds: Rect, metrics: &SurfaceMetrics) -> Vec<Rect> {
+        let count = self.items.len();
+        if count == 0 {
+            return Vec::new();
+        }
+        let min_pt = u32::from(metrics.min_target_pt.max(metrics.cell_h));
+        let mut rects = Vec::with_capacity(count);
+        match self.orientation {
+            ActionListOrientation::Vertical => {
+                let row_h = (bounds.height / u32::try_from(count).unwrap_or(1).max(1)).max(min_pt);
+                let mut y = bounds.y;
+                for _ in 0..count {
+                    rects.push(Rect::new(bounds.x, y, bounds.width, row_h));
+                    y = y.saturating_add(i32::try_from(row_h).unwrap_or(0));
+                }
+            }
+            ActionListOrientation::Horizontal => {
+                let btn_w = (bounds.width / u32::try_from(count).unwrap_or(1).max(1)).max(min_pt);
+                let h = bounds.height.max(min_pt);
+                let mut x = bounds.x;
+                for _ in 0..count {
+                    rects.push(Rect::new(x, bounds.y, btn_w, h));
+                    x = x.saturating_add(i32::try_from(btn_w).unwrap_or(0));
+                }
+            }
+        }
+        rects
+    }
+
+    /// Hit-tests `(x, y)` against computed item rects, returning an enabled item index.
+    #[must_use]
+    pub fn item_at(&self, x: i32, y: i32, bounds: Rect, metrics: &SurfaceMetrics) -> Option<usize> {
+        self.item_rects(bounds, metrics)
+            .into_iter()
+            .enumerate()
+            .find(|(idx, r)| r.contains(x, y) && self.items.get(*idx).is_some_and(|i| !i.disabled))
+            .map(|(idx, _)| idx)
+    }
+
+    /// Handles normalized keyboard and focus events, skipping disabled items.
+    pub fn handle_event(&mut self, event: &WidgetEvent) -> WidgetAction {
+        if let WidgetEvent::FocusChanged { focused } = event {
+            let now_focused = *focused == Some(self.widget_id);
+            let changed = self.focused != now_focused;
+            self.focused = now_focused;
+            return if changed {
+                WidgetAction::Redraw
+            } else {
+                WidgetAction::None
+            };
+        }
+        if !self.focused || self.items.is_empty() {
+            return WidgetAction::None;
+        }
+        let WidgetEvent::Key { key, modifiers, .. } = event else {
+            return WidgetAction::None;
+        };
+        if modifiers.ctrl || modifiers.alt || modifiers.meta {
+            return WidgetAction::None;
+        }
+        match (self.orientation, key) {
+            (ActionListOrientation::Vertical, WidgetKey::Down)
+            | (ActionListOrientation::Horizontal, WidgetKey::Right) => {
+                if self.move_enabled(true) {
+                    WidgetAction::Redraw
+                } else {
+                    WidgetAction::None
+                }
+            }
+            (ActionListOrientation::Vertical, WidgetKey::Up)
+            | (ActionListOrientation::Horizontal, WidgetKey::Left) => {
+                if self.move_enabled(false) {
+                    WidgetAction::Redraw
+                } else {
+                    WidgetAction::None
+                }
+            }
+            (_, WidgetKey::Home) => {
+                if self.focus_first_enabled() {
+                    WidgetAction::Redraw
+                } else {
+                    WidgetAction::None
+                }
+            }
+            (_, WidgetKey::End) => {
+                if self.focus_last_enabled() {
+                    WidgetAction::Redraw
+                } else {
+                    WidgetAction::None
+                }
+            }
+            (_, WidgetKey::Enter | WidgetKey::Char(' ')) => {
+                if let Some(idx) = self.active_index() {
+                    self.activate_index(idx)
+                } else {
+                    WidgetAction::None
+                }
+            }
+            _ => WidgetAction::None,
+        }
+    }
+
+    fn focus_first_enabled(&mut self) -> bool {
+        let Some(first) = self.items.iter().position(|i| !i.disabled) else {
+            return false;
+        };
+        self.focus.move_home();
+        for _ in 0..first {
+            let _ = self.focus.move_next();
+        }
+        true
+    }
+
+    fn focus_last_enabled(&mut self) -> bool {
+        let Some(last) = self.items.iter().rposition(|i| !i.disabled) else {
+            return false;
+        };
+        self.focus.move_home();
+        for _ in 0..last {
+            let _ = self.focus.move_next();
+        }
+        true
+    }
+
+    fn move_enabled(&mut self, forward: bool) -> bool {
+        let len = self.items.len();
+        if len == 0 {
+            return false;
+        }
+        let start = self.focus.index();
+        for _ in 0..len {
+            let next = if forward {
+                self.focus.move_next()
+            } else {
+                self.focus.move_prev()
+            };
+            if self.items.get(next).is_some_and(|i| !i.disabled) {
+                return next != start || !self.items[start].disabled;
+            }
+        }
+        false
+    }
+
+    /// Emits chrome, non-color markers (`>`, `*`, `[-]`), glyph text, hit entry, and ARIA nodes.
+    pub fn paint(&self, ctx: &mut PaintContext<'_>, bounds: Rect) -> Result<(), DisplayListError> {
+        let render = *ctx.render();
+        let tokens = render.tokens;
+        let bg = render.bg_canvas();
+        let rects = self.item_rects(bounds, &render.metrics);
+        let cell_w = u32::from(render.metrics.cell_w.max(1));
+        let cell_h = u32::from(render.metrics.cell_h.max(1));
+
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: bounds,
+            color_argb: bg,
+            radius_px: 2,
+        })?;
+        let active = self.active_index();
+
+        for (idx, (item, r)) in self.items.iter().zip(rects.iter().copied()).enumerate() {
+            let is_active = active == Some(idx);
+            let is_selected = u32::try_from(idx).is_ok_and(|u| self.selection.contains(u));
+            let row_bg = if is_selected && !item.disabled {
+                tokens.selection_bg
+            } else {
+                bg
+            };
+            let row_fg = if item.disabled {
+                tokens.disabled_fg
+            } else if is_selected {
+                tokens.selection_fg
+            } else if self.focused && is_active {
+                tokens.focus_ring
+            } else {
+                tokens.status_info
+            };
+
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: r,
+                color_argb: row_bg,
+                radius_px: 0,
+            })?;
+            if self.focused && is_active && !item.disabled {
+                let y1 = r.y.saturating_add(i32::try_from(r.height).unwrap_or(0));
+                let x1 = r.x.saturating_add(i32::try_from(r.width).unwrap_or(0));
+                ctx.push_chrome_op(DisplayOp::HairlineRule {
+                    x0: r.x,
+                    y0: y1,
+                    x1,
+                    y1,
+                    color_argb: tokens.focus_ring,
+                })?;
+            }
+
+            let marker = if item.disabled {
+                "[-]"
+            } else if is_selected {
+                " * "
+            } else if self.focused && is_active {
+                " > "
+            } else {
+                "   "
+            };
+            let text = format!("{marker} {}", item.label);
+            let inner_w = r.width.saturating_sub(4);
+            let cols = (inner_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
+            let pad_y = r.height.saturating_sub(cell_h) / 2;
+            let text_rect = Rect::new(
+                r.x.saturating_add(2),
+                r.y.saturating_add(i32::try_from(pad_y).unwrap_or(0)),
+                inner_w,
+                cell_h.min(r.height),
+            );
+            let _ = ctx.push_glyph_slab_text(text_rect, cols, 1, row_fg, row_bg, &text)?;
+        }
+
+        let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bounds);
+        if let Some(aria) = ctx.aria_mut() {
+            let (container_role, child_role) = match self.orientation {
+                ActionListOrientation::Vertical => (A11yRole::ListBox, A11yRole::Option),
+                ActionListOrientation::Horizontal => (A11yRole::Region, A11yRole::Button),
+            };
+            let mut cflags = A11yStateFlags::default();
+            if self.focused {
+                cflags = cflags.with(A11yStateFlags::FOCUSED);
+            }
+            let _ = aria.push_node(
+                self.widget_id.0,
+                None,
+                container_role,
+                bounds,
+                cflags,
+                A11yLivePoliteness::Off,
+                &self.label,
+                "",
+                "",
+            );
+            for (idx, (item, r)) in self.items.iter().zip(rects.iter().copied()).enumerate() {
+                if item.id == 0 {
+                    continue;
+                }
+                let mut flags = A11yStateFlags::default();
+                if item.disabled {
+                    flags = flags.with(A11yStateFlags::DISABLED);
+                }
+                if u32::try_from(idx).is_ok_and(|u| self.selection.contains(u)) {
+                    flags = flags.with(A11yStateFlags::SELECTED);
+                }
+                if self.focused && active == Some(idx) {
+                    flags = flags.with(A11yStateFlags::FOCUSED);
+                }
+                let desc = item.detail.as_deref().unwrap_or("");
+                let _ = aria.push_node(
+                    item.id,
+                    Some(self.widget_id.0),
+                    child_role,
+                    r,
+                    flags,
+                    A11yLivePoliteness::Off,
+                    &item.label,
+                    "",
+                    desc,
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+impl A11yNodeSpec for ActionList {
+    fn a11y_id(&self) -> u64 {
+        self.widget_id.0
+    }
+
+    fn a11y_role(&self) -> A11yRole {
+        match self.orientation {
+            ActionListOrientation::Vertical => A11yRole::ListBox,
+            ActionListOrientation::Horizontal => A11yRole::Region,
+        }
+    }
+
+    fn a11y_label(&self) -> &str {
+        &self.label
+    }
+}
