@@ -116,7 +116,7 @@ live_gates:
   - id: "VER-SURF-68-component-catalog-showcase"
     wave: "1"
     status: "pass"
-    threshold: "All 18 WIDGET_CATALOG entries pass Tier 1 token contrast, Tier 2 Band 2 sealing and two-tick 0 Hz dormancy (painted == false && ops_submitted == 0), and Tier 3 const FNV-1a golden hashes."
+    threshold: "All 23 WIDGET_CATALOG entries pass Tier 1 token contrast, Tier 2 Band 2 sealing and two-tick 0 Hz dormancy (painted == false && ops_submitted == 0), and Tier 3 const FNV-1a golden hashes."
     evidence: "crates/pn-shell/src/showcase.rs"
 
 roadmap_gates:

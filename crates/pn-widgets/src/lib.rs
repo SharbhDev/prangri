@@ -18,11 +18,17 @@ pub mod thread;
 pub mod usage;
 
 pub use catalog::{ShulniTier, WIDGET_CATALOG, WidgetSpec};
-pub use composites::{MAX_SPLIT_TABS, MAX_TAB_LABEL_BYTES, SplitTabLayout, SplitTabStrip, TabItem};
+pub use composites::{
+    MAX_SPLIT_TABS, MAX_STATUS_SEGMENTS, MAX_TAB_LABEL_BYTES, MAX_TOAST_BYTES, MAX_TOASTS,
+    MAX_TREE_DEPTH, MAX_TREE_LABEL_BYTES, MAX_TREE_NODES, SplitTabLayout, SplitTabStrip,
+    StatusSegment, StatusToastBar, TabItem, ThemeCvdPicker, ToastItem, ToastSeverity, TreeNode,
+    TreeView,
+};
 pub use controls::{
     ActionItem, ActionList, ActionListOrientation, ButtonBar, MAX_ACTION_LABEL_BYTES,
-    MAX_ACTION_LIST_ITEMS, MAX_TEXT_FIELD_BYTES, MAX_TEXT_FIELD_META_BYTES, TextField,
-    TextFieldValidation,
+    MAX_ACTION_LIST_ITEMS, MAX_SELECT_LABEL_BYTES, MAX_SELECT_OPTIONS, MAX_TEXT_FIELD_BYTES,
+    MAX_TEXT_FIELD_META_BYTES, MAX_TOGGLE_LABEL_BYTES, SelectControl, TextField,
+    TextFieldValidation, ToggleControl, ToggleKind,
 };
 pub use diff::{
     DiffFileSection, DiffHunkRisk, DiffLine, DiffLineKind, DiffSummary, UnifiedDiffWidget,

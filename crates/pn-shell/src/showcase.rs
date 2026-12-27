@@ -21,9 +21,10 @@ use pn_widgets::{
     ActionItem, ActionList, ActionListOrientation, AmbientUsageBadge, ButtonBar, CodeEditorWidget,
     CommandPaletteWidget, DensityProfile, DiffLine, DiffLineKind, FidelityControlWidget, HitMap,
     PaintContext, PaletteItem, PlanChecklistWidget, PlanStepItem, PlanStepKind, RenderContext,
-    SafetyCapsuleCard, SplitTabStrip, SurfaceProfile, TabItem, TextField, ThreadCard,
-    ThreadCardKind, ThreadTimelineWidget, TileWallboardWidget, UnifiedDiffWidget, UsageSnapshot,
-    WIDGET_CATALOG,
+    SafetyCapsuleCard, SelectControl, SplitTabStrip, StatusSegment, StatusToastBar, SurfaceProfile,
+    TabItem, TextField, ThemeCvdPicker, ThreadCard, ThreadCardKind, ThreadTimelineWidget,
+    TileWallboardWidget, ToastItem, ToastSeverity, ToggleControl, TreeNode, TreeView,
+    UnifiedDiffWidget, UsageSnapshot, WIDGET_CATALOG,
 };
 
 use crate::gates::write_json_escaped;
@@ -34,13 +35,14 @@ pub const SHOWCASE_WIDTH: u32 = 320;
 /// Canonical compact showcase canvas height in pixels.
 pub const SHOWCASE_HEIGHT: u32 = 180;
 
-/// Rust `const` golden FNV-1a 64-bit hashes for the five covering-array M4 showcase scenes.
+/// Rust `const` golden FNV-1a 64-bit hashes for the six covering-array showcase scenes.
 pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-core-controls", 0x9df8_73c2_a877_ed29),
     ("desktop-ade-widgets", 0x0ee1_0b84_ce06_1979),
     ("desktop-overlays-sealed", 0x592a_6ce2_b7e0_e7fc),
     ("tv-wallboard-10ft", 0x29b0_6f9a_fde8_13f7),
     ("sbc-high-contrast-forced", 0x41c3_01b5_7d04_47e0),
+    ("desktop-m3b-controls", 0x21d5_c218_a9be_bb91),
 ];
 
 /// Outcome and optional binary `P6` PPM payload for one showcase scene.
@@ -789,6 +791,107 @@ fn scene_sbc_high_contrast_forced(
     Ok(res)
 }
 
+fn scene_desktop_m3b_controls(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let mut toggle = ToggleControl::checkbox(WidgetId(6001), "Strict mode", true);
+    let _ = toggle.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(WidgetId(6001)),
+    });
+    let mut select = SelectControl::new(
+        WidgetId(6002),
+        "Backend",
+        "Choose...",
+        vec![
+            ActionItem::new(6003, "Rust"),
+            ActionItem::new(6004, "Shulni"),
+        ],
+    )
+    .with_selected(0);
+    let _ = select.open();
+    let tree = TreeView::new(
+        WidgetId(6005),
+        "Explorer",
+        vec![
+            TreeNode::branch(6006, None, 0, "crates", true),
+            TreeNode::leaf(6007, Some(0), 1, "pn-widgets"),
+        ],
+        16,
+        36,
+    );
+    let mut status = StatusToastBar::new(
+        WidgetId(6008),
+        "Status",
+        vec![StatusSegment::new(6009, "GATES 23/23", ToastSeverity::Pass)],
+    );
+    status.push_toast(ToastItem::new(
+        6010,
+        "M3B ready",
+        ToastSeverity::Info,
+        0,
+        5_000,
+    ));
+    let picker = ThemeCvdPicker::new(WidgetId(6011), "Theme", SbcThemeId::PrangriDark, true);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        toggle
+            .paint(&mut ctx, Rect::new(8, 6, 148, 22))
+            .map_err(|e| e.to_string())?;
+        select
+            .paint(&mut ctx, Rect::new(164, 6, 148, 60))
+            .map_err(|e| e.to_string())?;
+        tree.paint(&mut ctx, Rect::new(8, 34, 148, 48))
+            .map_err(|e| e.to_string())?;
+        picker
+            .paint(&mut ctx, Rect::new(8, 88, 304, 38))
+            .map_err(|e| e.to_string())?;
+        status
+            .paint(&mut ctx, Rect::new(8, 132, 304, 40))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-controls",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.toggle",
+                "controls.select",
+                "composites.tree_view",
+                "composites.status_toast_bar",
+                "composites.theme_cvd_picker",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -801,6 +904,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_overlays_sealed(capture_ppm, &mut seen)?,
         scene_tv_wallboard_10ft(capture_ppm, &mut seen)?,
         scene_sbc_high_contrast_forced(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_controls(capture_ppm, &mut seen)?,
     ];
 
     let tier2_catalog_total = WIDGET_CATALOG.len();
