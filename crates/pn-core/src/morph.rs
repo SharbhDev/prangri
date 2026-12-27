@@ -1798,8 +1798,8 @@ pub fn canonical_golden_vectors_yaml() -> String {
 // (`ADR-0011`, mirrors `wave3/pn_core/src/fidelity.sn` bit-for-bit)
 // ===========================================================================
 
-/// Number of canonical Trinity themes aligned with `pn_sbc::ALL_THEMES`.
-pub const THEME_COUNT: usize = 22;
+/// Number of canonical Vyuha themes aligned with `pn_sbc::ALL_THEMES`.
+pub const THEME_COUNT: usize = 24;
 
 /// Number of budget-relative bins in the `750 ms` tumbling histogram (`64 B` POD).
 pub const HISTOGRAM_BINS: usize = 32;
@@ -1842,13 +1842,13 @@ pub const SCRIM_OPAQUE_SNAP_THRESHOLD_BPS: u16 = 9_200;
 /// `8 SutraDark`, `9 SutraLight`, `10 AranyaDark`, `11 AranyaLight`,
 /// `12 NalandaDark`, `13 NalandaLight`, `14 YantraDark`, `15 YantraLight`,
 /// `16 ShulniDark`, `17 ShulniLight`, `18 PrangriDark`, `19 PrangriLight`,
-/// `20 HcDark`, `21 HcLight`.
+/// `20 MandrhDark`, `21 MandrhLight`, `22 HcDark`, `23 HcLight`.
 ///
 /// Verified by `crates/pn-render/tests/fidelity_scrim_oracle.rs` against both `#000000`
 /// and `#FFFFFF` backdrops in both linear light and `8`-bit sRGB blending.
 pub const THEME_SCRIM_MIN_BPS: [u16; THEME_COUNT] = [
     8_340, 8_600, 8_790, 8_740, 8_850, 8_810, 10_000, 8_490, 8_880, 8_730, 8_750, 8_730, 8_350,
-    8_250, 8_710, 8_780, 8_840, 8_860, 8_730, 8_750, 10_000, 10_000,
+    8_250, 8_710, 8_780, 8_840, 8_860, 8_730, 8_750, 8_350, 8_960, 10_000, 10_000,
 ];
 
 /// Display refresh rate encoded in millihertz (`[1_000..=1_000_000]`).
@@ -1963,7 +1963,7 @@ impl Bps {
     }
 }
 
-/// Returns the static APCA-verified scrim opacity for `theme_index` (`0..22`).
+/// Returns the static APCA-verified scrim opacity for `theme_index` (`0..24`).
 ///
 /// Out-of-range indices fail closed to [`Bps::OPAQUE`].
 #[must_use]
@@ -3101,8 +3101,8 @@ mod fidelity_kernel_tests {
     #[test]
     fn theme_scrim_table_snaps_high_values_to_opaque() {
         assert_eq!(theme_scrim_min_bps(6), Bps::OPAQUE);
-        assert_eq!(theme_scrim_min_bps(20), Bps::OPAQUE);
-        assert_eq!(theme_scrim_min_bps(21), Bps::OPAQUE);
+        assert_eq!(theme_scrim_min_bps(22), Bps::OPAQUE);
+        assert_eq!(theme_scrim_min_bps(23), Bps::OPAQUE);
         assert_eq!(theme_scrim_min_bps(99), Bps::OPAQUE);
     }
 

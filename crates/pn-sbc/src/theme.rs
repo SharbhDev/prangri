@@ -1,10 +1,10 @@
-//! `G13` 22-theme / 44-state hardware-quantized `C8` and `RGB565` palette audit.
+//! `G13` 24-theme / 48-state hardware-quantized `C8` and `RGB565` palette audit.
 
 use crate::abi::{RiskTier, sbc_safety_badge};
 use crate::color::{BG_CANVAS_SLOT, C8Palette, MAX_PALETTE_ENTRIES, pack_rgb565, unpack_rgb565};
 
-/// Number of canonical Trinity themes materialized for `srx-sbc`.
-pub const THEME_COUNT: usize = 22;
+/// Number of canonical Vyuha themes materialized for `srx-sbc`.
+pub const THEME_COUNT: usize = 24;
 
 /// Reserved `C8` slot for primary foreground text.
 pub const SLOT_FG_PRIMARY: u8 = 32;
@@ -26,7 +26,7 @@ pub use crate::component_tokens::{
     srgb_to_oklab,
 };
 
-/// Canonical 22-theme identifier aligned with Sharbh `brand/tokens.toml`.
+/// Canonical 24-theme identifier aligned with Sharbh `brand/tokens.toml`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SbcThemeId {
     SharbhDark,
@@ -49,11 +49,13 @@ pub enum SbcThemeId {
     ShulniLight,
     PrangriDark,
     PrangriLight,
+    MandrhDark,
+    MandrhLight,
     HcDark,
     HcLight,
 }
 
-/// Complete ordered list of all `22` canonical themes.
+/// Complete ordered list of all `24` canonical themes.
 pub const ALL_THEMES: [SbcThemeId; THEME_COUNT] = [
     SbcThemeId::SharbhDark,
     SbcThemeId::SharbhLight,
@@ -75,6 +77,8 @@ pub const ALL_THEMES: [SbcThemeId; THEME_COUNT] = [
     SbcThemeId::ShulniLight,
     SbcThemeId::PrangriDark,
     SbcThemeId::PrangriLight,
+    SbcThemeId::MandrhDark,
+    SbcThemeId::MandrhLight,
     SbcThemeId::HcDark,
     SbcThemeId::HcLight,
 ];
@@ -104,6 +108,8 @@ impl SbcThemeId {
             Self::ShulniLight => "shulni-light",
             Self::PrangriDark => "prangri-dark",
             Self::PrangriLight => "prangri-light",
+            Self::MandrhDark => "mandrh-dark",
+            Self::MandrhLight => "mandrh-light",
             Self::HcDark => "hc-dark",
             Self::HcLight => "hc-light",
         }
@@ -124,6 +130,7 @@ impl SbcThemeId {
                 | Self::YantraDark
                 | Self::ShulniDark
                 | Self::PrangriDark
+                | Self::MandrhDark
                 | Self::HcDark
         )
     }
@@ -324,6 +331,22 @@ pub const fn theme_swatches(id: SbcThemeId) -> ThemeSwatches {
             bg_recessed: 0xFFD5_ECFC,
             border: 0xFF4B_5961,
         },
+        SbcThemeId::MandrhDark => ThemeSwatches {
+            bg_canvas: 0xFF18_1021,
+            fg_primary: 0xFFF8_FAFC,
+            fg_muted: 0xFFA7_A2B6,
+            accent: 0xFFF4_72B6,
+            bg_recessed: 0xFF0B_0D14,
+            border: 0xFF85_7D96,
+        },
+        SbcThemeId::MandrhLight => ThemeSwatches {
+            bg_canvas: 0xFFF6_E5F0,
+            fg_primary: 0xFF1E_1320,
+            fg_muted: 0xFF63_4C66,
+            accent: 0xFFAE_195B,
+            bg_recessed: 0xFFEF_E0EA,
+            border: 0xFF5E_4861,
+        },
         SbcThemeId::HcDark => ThemeSwatches {
             bg_canvas: 0xFF00_0000,
             fg_primary: 0xFFFF_FFFF,
@@ -480,7 +503,7 @@ pub fn quantized_contrast_ratio(fg_argb: u32, bg_argb: u32) -> f64 {
     contrast_ratio(quantize_rgb565_rgb(fg_argb), quantize_rgb565_rgb(bg_argb))
 }
 
-/// Aggregate result of the `G13` 22-theme / 44-state post-quantization audit.
+/// Aggregate result of the `G13` 24-theme / 48-state post-quantization audit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QuantizedPaletteAuditReport {
     pub states_checked: usize,
@@ -649,7 +672,7 @@ pub fn quantized_apca_lc_abs(fg_argb: u32, bg_argb: u32) -> f64 {
     quantized_apca_lc(fg_argb, bg_argb).abs()
 }
 
-/// Aggregate result of the 22-theme / 44-state post-quantization APCA-W3 audit.
+/// Aggregate result of the 24-theme / 48-state post-quantization APCA-W3 audit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QuantizedApcaAuditReport {
     pub states_checked: usize,

@@ -901,7 +901,8 @@ fn gate_ver_surf_66_swatch_sheets() -> GateResult {
             detail: "swatch sheet render failed".to_owned(),
         };
     };
-    let mut pairs_ok = summaries.len() == 44;
+    let expected = pn_sbc::THEME_COUNT * 2;
+    let mut pairs_ok = summaries.len() == expected;
     for pair in summaries.as_chunks::<2>().0 {
         if pair[0].fnv1a64 == 0 || pair[1].fnv1a64 == 0 || pair[0].fnv1a64 == pair[1].fnv1a64 {
             pairs_ok = false;
@@ -910,7 +911,7 @@ fn gate_ver_surf_66_swatch_sheets() -> GateResult {
     GateResult {
         id: "VER-SURF-66-swatch-sheets",
         passed: pairs_ok,
-        detail: "44 theme/CVD swatch sheets rendered with distinct digests".to_owned(),
+        detail: format!("{expected} theme/CVD swatch sheets rendered with distinct digests"),
     }
 }
 
@@ -1279,7 +1280,7 @@ fn gate_g18_optical_safety() -> GateResult {
     GateResult {
         id: "G18-optical-safety",
         passed: scrim_ok && cards_ok && opaque_ok && web_ok && phase_b_ok,
-        detail: "22-theme/44-state APCA scrims, SealedSafety zero-blur, OpaqueOccluded, pn-web failover, and Phase-B F5 DualKawase/breaker/Dormant0Hz verified".to_owned(),
+        detail: "24-theme/48-state APCA scrims, SealedSafety zero-blur, OpaqueOccluded, pn-web failover, and Phase-B F5 DualKawase/breaker/Dormant0Hz verified".to_owned(),
     }
 }
 

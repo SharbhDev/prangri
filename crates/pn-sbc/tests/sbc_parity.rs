@@ -707,10 +707,10 @@ fn scene_compact_breakpoint_collapses_rail_and_folds_breadcrumb() -> Result<(), 
 #[test]
 fn g13_22_theme_44_state_quantized_rgb565_and_c8_audit() {
     assert_eq!(ALL_THEMES.len(), THEME_COUNT);
-    assert_eq!(THEME_COUNT, 22);
+    assert_eq!(THEME_COUNT, 24);
 
     let report = audit_all_quantized_themes();
-    assert_eq!(report.states_checked, 44);
+    assert_eq!(report.states_checked, 48);
     assert!(report.all_under_256_slots);
     assert!(
         report.all_aa_passed,
@@ -776,7 +776,7 @@ fn g13_apca_lc_perceptual_contrast_across_all_44_quantized_states() {
     }
 
     let report = audit_all_quantized_themes_apca();
-    assert_eq!(report.states_checked, 44);
+    assert_eq!(report.states_checked, 48);
     assert!(
         report.all_code_passed,
         "min_fg={} min_rec={} min_cap={}",
@@ -1067,7 +1067,7 @@ fn srx_sbc_cli_subcommands_exit_zero_and_emit_valid_ppm() -> Result<(), std::io:
         .output()?;
     assert!(audit.status.success(), "audit-themes failed: {audit:?}");
     let audit_out = String::from_utf8_lossy(&audit.stdout);
-    assert!(audit_out.contains("\"states_checked\":44"));
+    assert!(audit_out.contains("\"states_checked\":48"));
     assert!(audit_out.contains("\"passed\":true"));
 
     let wl = Command::new(bin).args(["workloads", "--json"]).output()?;

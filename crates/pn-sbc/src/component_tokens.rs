@@ -226,7 +226,7 @@ pub struct ComponentTokenAuditReport {
     pub passed: bool,
 }
 
-/// Audits `ComponentTokens` (`C8Palette` slots `37..=52`) across `22` themes x `2` `cvd_safe` states.
+/// Audits `ComponentTokens` (`C8Palette` slots `37..=52`) across `24` themes x `2` `cvd_safe` states.
 #[must_use]
 pub fn audit_all_component_tokens() -> ComponentTokenAuditReport {
     let mut states_checked = 0usize;
