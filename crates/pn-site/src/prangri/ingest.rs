@@ -197,7 +197,10 @@ pub struct NarrativeConfig {
     pub trinity_sharbh: String,
     pub trinity_shulni: String,
     pub trinity_prangri: String,
+    pub trinity_mandrh: String,
 }
+
+const DEFAULT_MANDRH_BLURB: &str = "Mandrh isolates autonomous agents in hardware-verified compartments with a 12-op capability ABI, sealed Tier A/B fork_world(), zero-SSH hardened Linux UKI, and channel-bound attestation (ADR-0033).";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefCmd {
@@ -542,6 +545,12 @@ fn parse_narrative_yaml(text: &str) -> Result<NarrativeConfig, SiteError> {
         trinity_sharbh: req("trinity", "sharbh")?,
         trinity_shulni: req("trinity", "shulni")?,
         trinity_prangri: req("trinity", "prangri")?,
+        trinity_mandrh: sections
+            .get("trinity")
+            .and_then(|m| m.get("mandrh"))
+            .filter(|v| !v.is_empty())
+            .cloned()
+            .unwrap_or_else(|| DEFAULT_MANDRH_BLURB.to_owned()),
     })
 }
 

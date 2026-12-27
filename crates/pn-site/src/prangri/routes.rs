@@ -1539,7 +1539,8 @@ fn page_shell_with_meta(
     }
     mobile_links.push_str(
         "<a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a>\
-<a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a>",
+<a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a>\
+<a href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\">Mandrh</a>",
     );
     mobile_links.push_str(&format!(
         "<a href=\"{REPO_URL}\" rel=\"noopener noreferrer\">GitHub Source</a>"
@@ -1614,6 +1615,7 @@ fn page_shell_with_meta(
 <li><a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a></li>\
 <li><a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a></li>\
 <li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a></li>\
+<li><a href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\">Mandrh</a></li>\
 <li>{investors_link}</li>\
 <li><a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">Sharbh Labs Deck</a></li>\
 <li><a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a></li>\
@@ -2346,15 +2348,16 @@ fn render_home(
 </section>\n\
 <section class=\"home-band\" data-band=\"4\">\n\
 <div class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA</div><h2>Three Repositories, Clear Boundaries</h2></div><div class=\"btn-row\"><a class=\"btn\" href=\"{}\">Wordmark Lockups</a><a class=\"btn\" href=\"{}\">Glossary {}</a></div></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA</div><h2>Four Repositories, Clear Boundaries (Sharbh Vyuha)</h2></div><div class=\"btn-row\"><a class=\"btn\" href=\"{}\">Wordmark Lockups</a><a class=\"btn\" href=\"{}\">Glossary {}</a></div></div>\n\
 <div class=\"home-brand-showcase\">\
 <figure class=\"media-frame\"><a href=\"{brand_href}\"><img src=\"{foundry_url}\" alt=\"Prangri Hybrid Wave 5 sapphire cobra foundry sculpture\" width=\"1344\" height=\"756\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Indranila Foundry &middot; Hybrid Wave 5 + Cobra</span><a href=\"{brand_href}\">Brand Studio &rarr;</a></figcaption></figure>\
 <figure class=\"media-frame media-frame--lockup\"><a href=\"{lockups_href}\"><img class=\"svg-dark\" src=\"{lockup_dark_url}\" alt=\"Prangri horizontal wordmark lockup\" width=\"520\" height=\"128\" loading=\"lazy\"><img class=\"svg-light\" src=\"{lockup_light_url}\" alt=\"Prangri horizontal wordmark lockup\" width=\"520\" height=\"128\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Wordmark Lockup &middot; Light / Dark</span><a href=\"{lockups_href}\">Download SVG &rarr;</a></figcaption></figure>\
 </div>\n\
-<div class=\"grid grid-3\">\
-<a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">HOST ADE &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Sharbh runs local code agents across six native surfaces with Cedar policies and OS sandboxes. Track A stays permanently in stable Rust per ADR-0009.</p></div><span class=\"card-foot\">sharbh.dev {}</span></a>\
-<div class=\"card card--active\"><div><div class=\"eyebrow\">UI TOOLKIT &middot; pn (You Are Here)</div><h3>Prangri</h3><p class=\"muted\">Prangri builds security-hardened Apache-2.0 UI in Shulni (.sn) for 512 MiB boards, mobile, tablet, desktop, web, and TV. It ships Safety Capsules behind StranglerSeam per ADR-0003.</p></div><span class=\"card-foot\">prangri.dev</span></div>\
-<a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">LANGUAGE &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Shulni compiles explicit effects and lexical arenas to strict ISO C11 and WASI 0.3. It powers Prangri UIs, constrained boards, MCUs, and local AI workflows.</p></div><span class=\"card-foot\">shulni.dev {}</span></a>\
+<div class=\"grid grid-2\">\
+<a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">HOST ADE &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">sharbh.dev {}</span></a>\
+<div class=\"card card--active\"><div><div class=\"eyebrow\">UI TOOLKIT &middot; pn (You Are Here)</div><h3>Prangri</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">prangri.dev</span></div>\
+<a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">LANGUAGE &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">shulni.dev {}</span></a>\
+<a class=\"card-link\" href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">OS SUBSTRATE &middot; mn</div><h3>Mandrh</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">mandrh.dev {}</span></a>\
 </div>\n\
 </div>\n\
 <div class=\"stack-stage\">\n\
@@ -2433,7 +2436,12 @@ fn render_home(
         html_escape(&resolver.href("/brand/#lockups")),
         html_escape(&resolver.href("/glossary/")),
         icon("arrow-right"),
+        html_escape(&data.narrative.trinity_sharbh),
         icon("arrow-right"),
+        html_escape(&data.narrative.trinity_prangri),
+        html_escape(&data.narrative.trinity_shulni),
+        icon("arrow-right"),
+        html_escape(&data.narrative.trinity_mandrh),
         icon("arrow-right"),
         icon("sparkles"),
         html_escape(&resolver.href("/proofs/")),
@@ -4384,19 +4392,24 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
     ] {
         out.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
     }
-    out.push_str(
+    out.push_str(&format!(
         "\n## Sharbh Trika\n\
-- [Sharbh](https://sharbh.dev/)\n\
+- [Sharbh](https://sharbh.dev/): {}\n\
 - [Sharbh Hub (hub.sharbh.dev)](https://hub.sharbh.dev/)\n\
 - [Sharbh Marketplace (market.sharbh.dev)](https://market.sharbh.dev/)\n\
-- [Prangri](https://prangri.dev/)\n\
+- [Prangri](https://prangri.dev/): {}\n\
 - [Prangri Hub (hub.prangri.dev)](https://hub.prangri.dev/)\n\
 - [Prangri Marketplace (market.prangri.dev)](https://market.prangri.dev/)\n\
-- [Shulni](https://shulni.dev/)\n\
+- [Shulni](https://shulni.dev/): {}\n\
 - [Shulni Hub (hub.shulni.dev)](https://hub.shulni.dev/)\n\
 - [Shulni Marketplace (market.shulni.dev)](https://market.shulni.dev/)\n\
+- [Mandrh](https://mandrh.dev/): {}\n\
 - [Sharbh Labs Deck](https://sharbh.dev/investors/#labs)\n",
-    );
+        data.narrative.trinity_sharbh,
+        data.narrative.trinity_prangri,
+        data.narrative.trinity_shulni,
+        data.narrative.trinity_mandrh,
+    ));
     out.push_str("\n## Design & Specifications\n");
     for d in data.design_docs.iter().filter(|d| !d.is_superseded) {
         out.push_str(&format!(

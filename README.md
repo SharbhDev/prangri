@@ -348,4 +348,5 @@ Apache-2.0 License — Copyright 2026 Sarvex Jatasra (`sarvex.jatasra@gmail.com`
 
 * **Community:** [CONDUCT.md](./CONDUCT.md) · [SUPPORT.md](./SUPPORT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [CHANGELOG.md](./CHANGELOG.md).
 * **Writing standard:** Version `0.0.1` · Active Scaffold · Simplified Technical English (`ASD-STE100 Issue 9`).
+* **Sharbh Vyuha (four repositories):** [Sharbh](https://sharbh.dev/) (`sr`/`srx` ADE) · [Shulni](https://shulni.dev/) (`sn`/`.sn` language) · [Prangri](https://prangri.dev/) (`pn` GUI toolkit) · [Mandrh](https://mandrh.dev/) ([GitHub](https://github.com/SharbhDev/mandrh), `mn` OS substrate, `ADR-0033`).
 * **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `0.0.1`. Signed release [`pitch-v0.0.1-r5`](https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r5) (`SHA256SUMS` digest `a2999564e6a4`). Hosted solely on Sharbh to keep this repository standalone: [sharbh.dev/investors/#labs](https://sharbh.dev/investors/#labs).

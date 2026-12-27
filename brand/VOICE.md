@@ -25,11 +25,19 @@
 * **Current status:** `v0.0.1` runs on bootstrap test crates in Rust before native `.sn` ports per [ADR-0003](../adr/0003-shulni-exclusive.md).
 * **Deferred channels:** `Instagram`, `Threads`, and `YouTube` wait until those accounts publish posts.
 
+## Sharbh Vyuha Ecosystem
+
+Sharbh (`sr`/`srx`, Act-1 core), Shulni (`sn`/`.sn`, systems language), Prangri (`pn`, UI toolkit), and Mandrh (`mn`, capability-isolated Agentic OS substrate per `ADR-0033`) form the four-pillar Sharbh Vyuha (`VYOO-hah`).
+
+* **Sharbh Voice Kit:** [https://github.com/SharbhDev/sharbh/blob/main/brand/VOICE.md](https://github.com/SharbhDev/sharbh/blob/main/brand/VOICE.md)
+* **Shulni Voice Kit:** [https://github.com/SharbhDev/shulni/blob/main/brand/VOICE.md](https://github.com/SharbhDev/shulni/blob/main/brand/VOICE.md)
+* **Mandrh Voice Kit:** [https://github.com/SharbhDev/mandrh/blob/main/brand/VOICE.md](https://github.com/SharbhDev/mandrh/blob/main/brand/VOICE.md)
+
 ## Pronunciation, Spelling, and Guardrails
 
-* **Pronunciation:** `PRAHN-gree` (`/ˈprɑːŋɡriː/`).
-* **Spelling:** Write `Prangri` and `Shulni` (not `Shulini` or `Shoolini`).
-* **Prefixes:** Keep `srx`, `sn`, and `pn` out of brand-layer copy. `Prangri` permits the `.sn` file extension. `pg` is retired; use `pn` instead. See the [legacy prefix ban in Sharbh TRADEMARKS.md](https://github.com/SharbhDev/sharbh/blob/main/TRADEMARKS.md).
+* **Pronunciation:** `PRAHN-gree` (`/ˈprɑːŋɡriː/`), `SHAHRB`, `SHOOL-nee`, `MAHN-dr`.
+* **Spelling:** Write `Sharbh`, `Shulni` (not `Shulini` or `Shoolini`), `Prangri`, and `Mandrh` (not `Mandr`, `Mandri`, or `Mandru`).
+* **Prefixes:** Keep `srx`, `sn`, `pn`, and `mn` out of brand-layer copy. `Prangri` permits the `.sn` file extension. `pg` is retired; use `pn` instead. See the [legacy prefix ban in Sharbh TRADEMARKS.md](https://github.com/SharbhDev/sharbh/blob/main/TRADEMARKS.md).
 * **Author string:** Use plain ASCII `Sarvex Jatasra` in public, legal, and brand docs. Keep `Sarvex ☠ Jatasra` for Git commits only.
 * **Origin notes:** Archival imagery rules stay in [Iconography](./ICONOGRAPHY.md) (`viewer-right`, sapphire wing in `trinity-banner.jpg`).
 * **Style:** Follow `ASD-STE100 Issue 9` (no contractions, no filler verbs, no promotional adjectives, no mythic terms in headlines).
