@@ -205,8 +205,12 @@ impl TextField {
                 _ => WidgetAction::None,
             },
             WidgetEvent::ImeCommit { text, .. } if !self.read_only => {
+                let was_composing = self.editor.is_composing();
                 let outcome = self.editor.commit_text(text);
-                self.map_edit_outcome(outcome)
+                match self.map_edit_outcome(outcome) {
+                    WidgetAction::None if was_composing => WidgetAction::Redraw,
+                    action => action,
+                }
             }
             WidgetEvent::ImeCancel if !self.read_only => {
                 if self.editor.cancel_preedit() == TextEditOutcome::PreeditCancelled {
@@ -252,9 +256,9 @@ impl TextField {
             TextEditOutcome::PreeditUpdated | TextEditOutcome::PreeditCancelled => {
                 WidgetAction::Redraw
             }
-            TextEditOutcome::Ignored | TextEditOutcome::SuppressedDuringComposition => {
-                WidgetAction::None
-            }
+            TextEditOutcome::Ignored
+            | TextEditOutcome::Stripped { .. }
+            | TextEditOutcome::SuppressedDuringComposition => WidgetAction::None,
         }
     }
 

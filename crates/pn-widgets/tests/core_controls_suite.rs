@@ -194,6 +194,92 @@ fn text_field_suppresses_raw_char_during_ime_composition() {
 }
 
 #[test]
+fn text_field_paste_of_only_unsafe_chars_emits_no_text_changed() {
+    let id = WidgetId(102);
+    let mut field = TextField::new(id, "Filter", "Type filter text", 64);
+    assert_eq!(
+        field.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) }),
+        WidgetAction::Redraw
+    );
+    let rev = field.editor().buffer_rev();
+
+    // Every pasted char is stripped: no TextChanged, text and rev unchanged.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Paste {
+            text: "\u{202E}\u{200B}".to_owned(),
+            now_ms: 10,
+        }),
+        WidgetAction::None
+    );
+    assert_eq!(field.text(), "");
+    assert_eq!(field.editor().buffer_rev(), rev);
+
+    // Normal paste still reports TextChanged and advances rev.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Paste {
+            text: "abc".to_owned(),
+            now_ms: 20,
+        }),
+        WidgetAction::TextChanged { widget_id: id }
+    );
+    assert_eq!(field.text(), "abc");
+    assert_eq!(field.editor().buffer_rev(), rev + 1);
+
+    // Partially stripped paste reports TextChanged and advances rev once.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Paste {
+            text: "d\u{E0041}".to_owned(),
+            now_ms: 30,
+        }),
+        WidgetAction::TextChanged { widget_id: id }
+    );
+    assert_eq!(field.text(), "abcd");
+    assert_eq!(field.editor().buffer_rev(), rev + 2);
+}
+
+#[test]
+fn text_field_all_stripped_ime_commit_clears_preedit_and_requests_redraw() {
+    let id = WidgetId(103);
+    let mut field = TextField::new(id, "Name", "Type a name", 64);
+    assert_eq!(
+        field.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) }),
+        WidgetAction::Redraw
+    );
+    let rev = field.editor().buffer_rev();
+    assert_eq!(
+        field.handle_event(&WidgetEvent::ImePreedit {
+            text: "\u{304B}".to_owned(),
+            clauses: Vec::new(),
+            cursor_byte: 3,
+        }),
+        WidgetAction::Redraw
+    );
+    assert!(field.editor().is_composing());
+
+    // The commit clears the painted preedit, so the field asks for a repaint without TextChanged.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::ImeCommit {
+            text: "\u{200B}".to_owned(),
+            now_ms: 10,
+        }),
+        WidgetAction::Redraw
+    );
+    assert_eq!(field.text(), "");
+    assert_eq!(field.editor().buffer_rev(), rev);
+    assert!(field.editor().preedit().is_none());
+
+    // Without an active preedit, the same commit stays silent.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::ImeCommit {
+            text: "\u{200B}".to_owned(),
+            now_ms: 20,
+        }),
+        WidgetAction::None
+    );
+    assert_eq!(field.editor().buffer_rev(), rev);
+}
+
+#[test]
 fn action_list_and_button_bar_skip_disabled_and_honor_min_target_pt() -> Result<(), Box<dyn Error>>
 {
     let items = vec![

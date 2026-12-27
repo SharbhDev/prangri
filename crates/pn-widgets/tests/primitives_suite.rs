@@ -186,6 +186,44 @@ fn text_edit_insert_char_is_suppressed_while_composing() {
 }
 
 #[test]
+fn paste_of_only_unsafe_chars_reports_stripped_and_keeps_buffer_rev() {
+    let mut edit = TextEditPrimitive::new(128);
+    assert_eq!(
+        edit.paste("ab"),
+        TextEditOutcome::Updated { stripped_chars: 0 }
+    );
+    let rev = edit.buffer_rev();
+    assert_eq!(rev, 1);
+
+    // Every char stripped: distinct outcome, count observable, buffer and rev frozen.
+    assert_eq!(
+        edit.paste("\u{202E}\u{200B}"),
+        TextEditOutcome::Stripped { stripped_chars: 2 }
+    );
+    assert_eq!(edit.text(), "ab");
+    assert_eq!(edit.cursor_byte(), 2);
+    assert_eq!(edit.buffer_rev(), rev);
+
+    // Partially stripped paste still inserts and advances rev once.
+    assert_eq!(
+        edit.paste("c\u{E0041}"),
+        TextEditOutcome::Updated { stripped_chars: 1 }
+    );
+    assert_eq!(edit.text(), "abc");
+    assert_eq!(edit.buffer_rev(), rev + 1);
+
+    // Empty paste stays Ignored; zero-capacity truncation with a clean char stays Ignored.
+    assert_eq!(edit.paste(""), TextEditOutcome::Ignored);
+    let mut full = TextEditPrimitive::new(0);
+    assert_eq!(full.paste("x"), TextEditOutcome::Ignored);
+    assert_eq!(
+        full.paste("\u{202E}"),
+        TextEditOutcome::Stripped { stripped_chars: 1 }
+    );
+    assert_eq!(full.buffer_rev(), 0);
+}
+
+#[test]
 fn cuj2_mid_drag_safety_modal_cooldown_alt_a_and_clock_regression() -> Result<(), Box<dyn Error>> {
     let mut overlays = OverlayDispatcher::new();
     let mut hit_map = HitMap::new();
