@@ -113,4 +113,35 @@ mod tests {
         assert!(m.try_swap(0, 0, 0, 1, &mut Vec::new()));
         assert!(m.mirror_beams_fired >= 1);
     }
+
+    #[test]
+    fn prism_bowl_initializes_rolls_and_knocks_pins() {
+        use crate::core::bowl::BowlGame;
+        use crate::core::protocol::{GAME_ID_BOWL, IN_SWAP, InputState, OPT_REDUCED_MOTION};
+        use crate::core::sim::FlagshipGame;
+
+        let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_BOWL, 20_812, 960, 540, 0) {
+            Ok(x) => x,
+            Err(_) => panic!("bowl init failed"),
+        };
+        assert_eq!(e.tick(16_667), RC_OK);
+        assert!(e.render().is_ok_and(|n| n > 1_000));
+        assert!(e.last_draw_calls() <= 40);
+
+        let mut g = BowlGame::new(PrangriWorld, 20_812, 0, 0);
+        let mut aud = Vec::new();
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                options: OPT_REDUCED_MOTION,
+                actions: IN_SWAP,
+                ..InputState::default()
+            },
+            &mut aud,
+        );
+        for _ in 0..70 {
+            g.tick(1.0 / 60.0, InputState::default(), &mut aud);
+        }
+        assert!(g.standing_pins() < 10);
+    }
 }
