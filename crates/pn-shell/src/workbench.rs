@@ -33,6 +33,20 @@ use pn_widgets::{
 
 const HEADER_HEIGHT_PX: u32 = 16;
 const FRAME_ARENA_BYTES: usize = 64 * 1024;
+
+/// Maximum UTF-8 byte length retained per workbench pane text buffer (`64 KiB`).
+pub const MAX_WORKBENCH_PANE_TEXT_BYTES: usize = 65_536;
+
+fn truncate_utf8_prefix(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
 const COMMAND_PALETTE_OVERLAY_ID: u64 = 100;
 const FIDELITY_POPOVER_OVERLAY_ID: u64 = 101;
 const AIRGAP_RECEIPT_MODAL_ID: u64 = 201;
@@ -1159,9 +1173,14 @@ impl PrangriWorkbench {
         }
     }
 
-    /// Replaces the text in `pane` and marks only that pane dirty.
+    /// Replaces the text in `pane` (bounded to [`MAX_WORKBENCH_PANE_TEXT_BYTES`]) and marks only that pane dirty.
     pub fn set_pane_text(&mut self, pane: PaneId, text: impl Into<String>) {
-        self.pane_text[pane as usize] = text.into();
+        let mut owned = text.into();
+        if owned.len() > MAX_WORKBENCH_PANE_TEXT_BYTES {
+            let end = truncate_utf8_prefix(&owned, MAX_WORKBENCH_PANE_TEXT_BYTES).len();
+            owned.truncate(end);
+        }
+        self.pane_text[pane as usize] = owned;
         self.dirty_panes[pane as usize] = true;
     }
 
@@ -1277,6 +1296,17 @@ impl PrangriWorkbench {
             && !chord.meta
             && let KeyEvent::Char(ch) = chord.key
         {
+            if pn_core::is_unsafe_ui_char(ch) {
+                self.telemetry.record_sanitized_payload();
+                return None;
+            }
+            if self.pane_text[PaneId::Editor as usize]
+                .len()
+                .saturating_add(ch.len_utf8())
+                > MAX_WORKBENCH_PANE_TEXT_BYTES
+            {
+                return None;
+            }
             if self
                 .intents
                 .push(UiIntent::InsertChar {
@@ -1316,7 +1346,13 @@ impl PrangriWorkbench {
         }
         let sanitized = quarantine_clipboard(payload)?;
         if let SanitizedClipboard::Text(text) = sanitized {
-            self.pane_text[PaneId::Editor as usize].push_str(&text);
+            let remaining = MAX_WORKBENCH_PANE_TEXT_BYTES
+                .saturating_sub(self.pane_text[PaneId::Editor as usize].len());
+            if remaining == 0 && !text.is_empty() {
+                return Ok(false);
+            }
+            let bounded = truncate_utf8_prefix(&text, remaining);
+            self.pane_text[PaneId::Editor as usize].push_str(bounded);
             self.dirty_panes[PaneId::Editor as usize] = true;
             self.render_guard.record_edit();
             self.last_a11y_commit = Some(self.a11y.push_input_update(
@@ -1394,6 +1430,14 @@ impl PrangriWorkbench {
         }
 
         let _ = self.frame_arena.alloc_bytes(&now_us.to_le_bytes())?;
+        let frame_res = self.paint_dirty_frame(now_us);
+        self.frame_arena.reset();
+        let mut report = frame_res?;
+        report.frame_arena_used_after_reset = self.frame_arena.used();
+        Ok(report)
+    }
+
+    fn paint_dirty_frame(&mut self, now_us: u64) -> Result<WorkbenchFrameReport, WorkbenchError> {
         let swatches = theme_swatches(self.theme);
         let palette = build_theme_palette(self.theme);
         let badge = sbc_safety_badge(self.risk_tier as u32, self.cvd_safe);
@@ -1679,7 +1723,6 @@ impl PrangriWorkbench {
         self.chrome_dirty = false;
         self.overlay_dirty = false;
         self.dirty_panes = [false, false, false, false];
-        self.frame_arena.reset();
 
         Ok(WorkbenchFrameReport {
             painted: true,
@@ -1688,7 +1731,7 @@ impl PrangriWorkbench {
             untouched_panes: visible_count.saturating_sub(repainted_panes),
             buffer_rev: self.render_guard.buffer_rev(),
             active_observers: self.pane_epochs.active_observer_count(),
-            frame_arena_used_after_reset: self.frame_arena.used(),
+            frame_arena_used_after_reset: 0,
             idle_timers: self.pacer.idle_timers(),
             webview_occluded,
         })
@@ -2643,5 +2686,94 @@ mod tests {
             wb.handle_clipboard(ClipboardPayload::PlainText(b"blocked".to_vec()), 10),
             Ok(false)
         );
+    }
+
+    #[test]
+    fn workbench_bounds_pane_text_and_blocks_unsafe_key_chars() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        // Multi-byte UTF-8 truncation preserves scalar boundaries.
+        let multibyte = "é".repeat(MAX_WORKBENCH_PANE_TEXT_BYTES);
+        wb.set_pane_text(PaneId::Editor, multibyte);
+        assert!(wb.pane_text[PaneId::Editor as usize].len() <= MAX_WORKBENCH_PANE_TEXT_BYTES);
+        assert_eq!(wb.pane_text[PaneId::Editor as usize].len() % 2, 0);
+
+        // Unsafe key characters are rejected and counted in security telemetry.
+        let before_sanitized = wb.telemetry().security_counters().sanitized_payload_count;
+        let before_rev = wb.render_guard().buffer_rev();
+        for bad in ['\x1b', '\0', '\u{202E}', '\u{E0041}'] {
+            assert_eq!(
+                wb.handle_key_chord(KeyChord::plain(KeyEvent::Char(bad)), 1),
+                None
+            );
+        }
+        assert_eq!(
+            wb.telemetry().security_counters().sanitized_payload_count,
+            before_sanitized + 4
+        );
+        assert_eq!(wb.render_guard().buffer_rev(), before_rev);
+
+        // Keystroke and clipboard append fail closed at MAX_WORKBENCH_PANE_TEXT_BYTES.
+        wb.set_pane_text(
+            PaneId::Editor,
+            "a".repeat(MAX_WORKBENCH_PANE_TEXT_BYTES - 1),
+        );
+        assert_eq!(
+            wb.handle_clipboard(ClipboardPayload::PlainText(b"xyz".to_vec()), 2),
+            Ok(true)
+        );
+        assert_eq!(
+            wb.pane_text[PaneId::Editor as usize].len(),
+            MAX_WORKBENCH_PANE_TEXT_BYTES
+        );
+        assert_eq!(
+            wb.handle_clipboard(ClipboardPayload::PlainText(b"more".to_vec()), 3),
+            Ok(false)
+        );
+        assert_eq!(
+            wb.handle_key_chord(KeyChord::plain(KeyEvent::Char('q')), 4),
+            None
+        );
+        assert_eq!(
+            wb.pane_text[PaneId::Editor as usize].len(),
+            MAX_WORKBENCH_PANE_TEXT_BYTES
+        );
+    }
+
+    #[test]
+    fn step_frame_resets_frame_arena_after_paint_and_rejects_undersized_arena() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        wb.frame_arena = FrameArena::new(8);
+        let rep = wb
+            .step_frame(16_667)
+            .unwrap_or_else(|e| panic!("step_frame failed: {e}"));
+        assert!(rep.painted);
+        assert_eq!(rep.frame_arena_used_after_reset, 0);
+        assert_eq!(wb.frame_arena.used(), 0);
+
+        wb.set_pane_text(PaneId::Editor, "dirty");
+        wb.frame_arena = FrameArena::new(4);
+        assert_eq!(
+            wb.step_frame(33_334),
+            Err(WorkbenchError::Seam(SeamError::OutOfMemory))
+        );
+        assert_eq!(wb.frame_arena.used(), 0);
     }
 }

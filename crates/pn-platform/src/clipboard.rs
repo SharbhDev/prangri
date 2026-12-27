@@ -186,6 +186,28 @@ fn match_active_open_tag(lower_bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
+fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start;
+    let mut quote: Option<u8> = None;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match quote {
+            Some(q) => {
+                if b == q {
+                    quote = None;
+                }
+            }
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'>' => return Some(i),
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    None
+}
+
 fn strip_html_to_text(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let bytes = html.as_bytes();
@@ -207,8 +229,8 @@ fn strip_html_to_text(html: &str) -> String {
             continue;
         }
         if bytes[i] == b'<' {
-            if let Some(end_off) = html[i + 1..].find('>') {
-                i += 1 + end_off + 1;
+            if let Some(gt) = find_tag_end(bytes, i + 1) {
+                i = gt + 1;
             } else {
                 break;
             }
@@ -227,7 +249,10 @@ fn strip_html_to_text(html: &str) -> String {
 fn skip_block_element(lower: &str, start: usize, tag: &str) -> usize {
     let needle = format!("</{tag}");
     let bytes = lower.as_bytes();
-    let mut search = start;
+    let Some(open_end) = find_tag_end(bytes, start + 1) else {
+        return lower.len();
+    };
+    let mut search = open_end + 1;
     while let Some(rel) = lower[search..].find(&needle) {
         let mut cursor = search + rel + needle.len();
         while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
@@ -321,6 +346,24 @@ mod tests {
             assert_eq!(
                 quarantine_clipboard(ClipboardPayload::PlainText(hostile.as_bytes().to_vec())),
                 Err(QuarantineError::ControlInjection)
+            );
+        }
+    }
+
+    #[test]
+    fn quarantine_blocks_quoted_gt_and_attribute_embedded_closing_tags() {
+        let cases = [
+            ("<div title=\"1 > 2\">ok</div>", "ok"),
+            ("<script data-x=\"</script>\">alert(1)</script>safe", "safe"),
+            ("<style title=\"</style>\">body{}</style>ok", "ok"),
+            ("<svg data-x=\"</svg>\"><text>hidden</text></svg>end", "end"),
+            ("<script data-x=\"unclosed>alert(1)", ""),
+        ];
+        for (html, expected) in cases {
+            assert_eq!(
+                quarantine_clipboard(ClipboardPayload::Html(html.as_bytes().to_vec())),
+                Ok(SanitizedClipboard::Text(expected.to_owned())),
+                "failed case: {html}"
             );
         }
     }
