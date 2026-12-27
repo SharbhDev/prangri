@@ -10,11 +10,17 @@
 use std::env;
 use std::process::ExitCode;
 
-use pn_core::{OverlayDispatcher, OverlayEntry, OverlayLayer, Rect, SafetyDecision};
+use pn_core::{
+    EffectiveBackdropPresentation, FidelityAdapterKind, FidelityBackdropMode, FidelityHostSnapshot,
+    FidelityPolicyKernel, FidelityPowerSource, FidelityProbeHealthMap, FidelityProfile,
+    FidelityRemoteKind, FidelityThermalLevel, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
+    RefreshRate, SafetyDecision, TierRange,
+};
+use pn_ffi::os_fidelity::{OsFidelityProbeReport, probe_live_os_fidelity};
 use pn_ffi::rollback::RuntimeBackend;
 use pn_ffi::wave3::{
-    SrxDtnSpoolHudPod, SrxKeyChordPod, core as sn_core, platform as sn_platform, seam as sn_seam,
-    shell as sn_shell,
+    SrxDtnSpoolHudPod, SrxFidelitySnapshotPod, SrxKeyChordPod, core as sn_core,
+    platform as sn_platform, seam as sn_seam, shell as sn_shell,
 };
 use pn_platform::{KeyAction, KeyChord, KeyContext, KeybindingResolver};
 use pn_sbc::{KeyEvent, RiskTier, SbcThemeId, WorkspaceKind};
@@ -81,6 +87,7 @@ fn main() -> ExitCode {
     match args[0].as_str() {
         "gates" => cmd_gates(backend, &args[1..]),
         "workbench-probe" => cmd_workbench_probe(backend, &args[1..]),
+        "morph-probe" => cmd_morph_probe(backend, &args[1..]),
         "dump-state" => cmd_dump_state(backend, &args[1..]),
         other => {
             eprintln!("ERR unknown command: {other}");
@@ -100,6 +107,7 @@ fn print_help() {
          USAGE:\n\
          \tsrx-gui-shadow gates [--json]\n\
          \tsrx-gui-shadow workbench-probe [--width W] [--height H] [--json]\n\
+         \tsrx-gui-shadow morph-probe [--theme N] [--backdrop N] [--json]\n\
          \tsrx-gui-shadow dump-state [--width W] [--height H] [--safety-modal] [--max-bytes N] [--max-ops N]\n\
          \tsrx-gui-shadow --help | --version"
     );
@@ -136,6 +144,7 @@ fn run_gates_shulni() -> GateShadowSummary {
         sn_shell::workbench_verify(),
         sn_shell::gates_verify(),
         sn_core::g12_signals_verify(),
+        sn_core::fidelity_verify(),
         sn_core::inv_gui_08_overlay_verify(),
         sn_core::ver_surf_50_tv_scc_verify(),
         sn_seam::g11_ring_fifo_verify(),
@@ -666,4 +675,222 @@ fn cmd_dump_state(backend: RuntimeBackend, args: &[String]) -> ExitCode {
     let json = dump_workbench_state_json(&wb, caps);
     println!("{json}");
     ExitCode::SUCCESS
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MorphProbeShadowSummary {
+    effective: u8,
+    requested: u8,
+    clamp_mask: u16,
+    backdrop_opaque: bool,
+    scrim_min_bps: u16,
+    mismatches: u32,
+}
+
+fn pod_to_host_snapshot(
+    pod: &SrxFidelitySnapshotPod,
+) -> Result<FidelityHostSnapshot, &'static str> {
+    let min_tier = FidelityProfile::from_u8(pod.min_tier).ok_or("bad min_tier")?;
+    let max_tier = FidelityProfile::from_u8(pod.max_tier).ok_or("bad max_tier")?;
+    let adapter_kind = match pod.adapter_kind {
+        0 => FidelityAdapterKind::HardwareDiscrete,
+        1 => FidelityAdapterKind::HardwareIntegrated,
+        2 => FidelityAdapterKind::Software,
+        3 => FidelityAdapterKind::Headless,
+        _ => return Err("bad adapter_kind"),
+    };
+    let power_source = match pod.power_source {
+        0 => FidelityPowerSource::Ac,
+        1 => FidelityPowerSource::Battery,
+        2 => FidelityPowerSource::LowPowerBattery,
+        _ => FidelityPowerSource::Unknown,
+    };
+    let thermal_level = match pod.thermal_level {
+        0 => FidelityThermalLevel::Nominal,
+        1 => FidelityThermalLevel::Fair,
+        2 => FidelityThermalLevel::Serious,
+        _ => FidelityThermalLevel::Critical,
+    };
+    let remote_kind = match pod.remote_kind {
+        0 => FidelityRemoteKind::Local,
+        1 => FidelityRemoteKind::Rdp,
+        2 => FidelityRemoteKind::Vnc,
+        3 => FidelityRemoteKind::Ssh,
+        _ => FidelityRemoteKind::Headless,
+    };
+    let backdrop_mode = match pod.backdrop_mode {
+        0 => FidelityBackdropMode::Auto,
+        1 => FidelityBackdropMode::Opaque,
+        2 => FidelityBackdropMode::ScrimOnly,
+        _ => FidelityBackdropMode::Vibrancy,
+    };
+
+    Ok(FidelityHostSnapshot {
+        surface_range: TierRange::new(min_tier, max_tier),
+        refresh_rate: RefreshRate::from_millihertz(pod.refresh_mhz),
+        adapter_kind,
+        power_source,
+        thermal_level,
+        remote_kind,
+        probe_health: if pod.probe_ok != 0 {
+            FidelityProbeHealthMap::all_ok()
+        } else {
+            FidelityProbeHealthMap::headless_unsupported()
+        },
+        backdrop_mode,
+        theme_index: pod.theme_index,
+        reduced_motion: pod.reduced_motion != 0,
+        reduced_transparency: pod.reduced_transparency != 0,
+        high_contrast: pod.high_contrast != 0,
+        true_black_oled: pod.true_black_oled != 0,
+        memory_pressure: pod.memory_pressure != 0,
+        software_fallback: pod.software_fallback != 0,
+    })
+}
+
+fn evaluate_morph_probe(
+    backend: RuntimeBackend,
+    report: &OsFidelityProbeReport,
+) -> Result<MorphProbeShadowSummary, &'static str> {
+    let run_rust = || -> Result<MorphProbeShadowSummary, &'static str> {
+        let snap = pod_to_host_snapshot(&report.snapshot)?;
+        let st = FidelityPolicyKernel::new(snap, 0).state();
+        let (backdrop_opaque, scrim_min_bps) = match st.backdrop {
+            EffectiveBackdropPresentation::OpaqueOccluded => (true, 10_000u16),
+            EffectiveBackdropPresentation::TranslucentWithScrim { scrim_min_bps } => {
+                (false, scrim_min_bps.value())
+            }
+        };
+        Ok(MorphProbeShadowSummary {
+            effective: st.effective.as_u8(),
+            requested: st.requested.as_u8(),
+            clamp_mask: st.clamp_mask.bits(),
+            backdrop_opaque,
+            scrim_min_bps,
+            mismatches: 0,
+        })
+    };
+
+    let run_shulni = || {
+        let s_eng = sn_core::fidelity_engine_new(report.snapshot, 0);
+        let s_st = sn_core::fidelity_state(&s_eng);
+        MorphProbeShadowSummary {
+            effective: s_st.effective,
+            requested: s_st.requested,
+            clamp_mask: s_st.clamp_mask,
+            backdrop_opaque: s_st.backdrop_opaque != 0,
+            scrim_min_bps: s_st.scrim_min_bps,
+            mismatches: 0,
+        }
+    };
+
+    match backend {
+        RuntimeBackend::RustOracle => run_rust(),
+        RuntimeBackend::ShulniWave3 => Ok(run_shulni()),
+        RuntimeBackend::DualVerify => {
+            let r = run_rust()?;
+            let s = run_shulni();
+            let mut mismatches = 0u32;
+            if r.effective != s.effective {
+                mismatches = mismatches.saturating_add(1);
+            }
+            if r.requested != s.requested {
+                mismatches = mismatches.saturating_add(1);
+            }
+            if r.clamp_mask != s.clamp_mask {
+                mismatches = mismatches.saturating_add(1);
+            }
+            if r.backdrop_opaque != s.backdrop_opaque {
+                mismatches = mismatches.saturating_add(1);
+            }
+            if r.scrim_min_bps != s.scrim_min_bps {
+                mismatches = mismatches.saturating_add(1);
+            }
+            Ok(MorphProbeShadowSummary { mismatches, ..r })
+        }
+    }
+}
+
+fn parse_next_u8(args: &[String], idx: &mut usize, flag: &str, max: u8) -> Result<u8, ExitCode> {
+    *idx += 1;
+    let Some(raw) = args.get(*idx) else {
+        eprintln!("ERR missing value for {flag}");
+        return Err(ExitCode::FAILURE);
+    };
+    let val = raw.parse::<u8>().map_err(|err| {
+        eprintln!("ERR invalid u8 for {flag}: {err}");
+        ExitCode::FAILURE
+    })?;
+    if val > max {
+        eprintln!("ERR value for {flag} out of range 0..={max}: {val}");
+        return Err(ExitCode::FAILURE);
+    }
+    Ok(val)
+}
+
+fn cmd_morph_probe(backend: RuntimeBackend, args: &[String]) -> ExitCode {
+    let mut theme_index: u8 = 0;
+    let mut backdrop_mode: u8 = 0;
+    let mut json = false;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--theme" => match parse_next_u8(args, &mut i, "--theme", 21) {
+                Ok(v) => theme_index = v,
+                Err(code) => return code,
+            },
+            "--backdrop" => match parse_next_u8(args, &mut i, "--backdrop", 3) {
+                Ok(v) => backdrop_mode = v,
+                Err(code) => return code,
+            },
+            "--json" => json = true,
+            other => {
+                eprintln!("ERR unknown flag for morph-probe: {other}");
+                return ExitCode::FAILURE;
+            }
+        }
+        i += 1;
+    }
+
+    let report = probe_live_os_fidelity(theme_index, backdrop_mode);
+    let summary = match evaluate_morph_probe(backend, &report) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("ERR morph-probe failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    if json {
+        println!(
+            "{{\"backend\":\"{}\",\"effective\":\"F{}\",\"requested\":\"F{}\",\"clamp_mask\":{},\"backdrop_opaque\":{},\"scrim_min_bps\":{},\"mismatches\":{},\"probe\":{}}}",
+            backend.as_str(),
+            summary.effective,
+            summary.requested,
+            summary.clamp_mask,
+            summary.backdrop_opaque,
+            summary.scrim_min_bps,
+            summary.mismatches,
+            report.to_json()
+        );
+    } else {
+        println!(
+            "backend={} source={} effective=F{} requested=F{} clamp_mask=0x{:04x} backdrop_opaque={} scrim_min_bps={} mismatches={}",
+            backend.as_str(),
+            report.source,
+            summary.effective,
+            summary.requested,
+            summary.clamp_mask,
+            summary.backdrop_opaque,
+            summary.scrim_min_bps,
+            summary.mismatches
+        );
+    }
+
+    if summary.mismatches > 0 {
+        ExitCode::from(EXIT_PARITY_MISMATCH)
+    } else {
+        ExitCode::SUCCESS
+    }
 }

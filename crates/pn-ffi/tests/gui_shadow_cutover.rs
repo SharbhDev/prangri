@@ -258,3 +258,145 @@ fn gui_dump_state_shadow_cutover_parity() -> Result<(), Box<dyn std::error::Erro
     }
     Ok(())
 }
+
+#[test]
+fn gui_morph_probe_shadow_cutover_parity() -> Result<(), Box<dyn std::error::Error>> {
+    use pn_core::{
+        EffectiveBackdropPresentation, FidelityAdapterKind, FidelityBackdropMode,
+        FidelityHostSnapshot, FidelityPolicyKernel, FidelityPowerSource, FidelityProbeHealthMap,
+        FidelityProfile, FidelityRemoteKind, FidelityThermalLevel, RefreshRate, TierRange,
+    };
+    use pn_ffi::os_fidelity::{
+        OsFidelityProbeInput, build_os_fidelity_probe_report, probe_live_os_fidelity,
+    };
+
+    let assert_dual_parity = |pod: pn_ffi::wave3::SrxFidelitySnapshotPod, label: &str| {
+        let min_tier = FidelityProfile::from_u8(pod.min_tier).ok_or("bad min_tier")?;
+        let max_tier = FidelityProfile::from_u8(pod.max_tier).ok_or("bad max_tier")?;
+        let snap = FidelityHostSnapshot {
+            surface_range: TierRange::new(min_tier, max_tier),
+            refresh_rate: RefreshRate::from_millihertz(pod.refresh_mhz),
+            adapter_kind: match pod.adapter_kind {
+                0 => FidelityAdapterKind::HardwareDiscrete,
+                1 => FidelityAdapterKind::HardwareIntegrated,
+                2 => FidelityAdapterKind::Software,
+                _ => FidelityAdapterKind::Headless,
+            },
+            power_source: match pod.power_source {
+                0 => FidelityPowerSource::Ac,
+                1 => FidelityPowerSource::Battery,
+                2 => FidelityPowerSource::LowPowerBattery,
+                _ => FidelityPowerSource::Unknown,
+            },
+            thermal_level: match pod.thermal_level {
+                0 => FidelityThermalLevel::Nominal,
+                1 => FidelityThermalLevel::Fair,
+                2 => FidelityThermalLevel::Serious,
+                _ => FidelityThermalLevel::Critical,
+            },
+            remote_kind: match pod.remote_kind {
+                0 => FidelityRemoteKind::Local,
+                1 => FidelityRemoteKind::Rdp,
+                2 => FidelityRemoteKind::Vnc,
+                3 => FidelityRemoteKind::Ssh,
+                _ => FidelityRemoteKind::Headless,
+            },
+            probe_health: if pod.probe_ok != 0 {
+                FidelityProbeHealthMap::all_ok()
+            } else {
+                FidelityProbeHealthMap::headless_unsupported()
+            },
+            backdrop_mode: match pod.backdrop_mode {
+                0 => FidelityBackdropMode::Auto,
+                1 => FidelityBackdropMode::Opaque,
+                2 => FidelityBackdropMode::ScrimOnly,
+                _ => FidelityBackdropMode::Vibrancy,
+            },
+            theme_index: pod.theme_index,
+            reduced_motion: pod.reduced_motion != 0,
+            reduced_transparency: pod.reduced_transparency != 0,
+            high_contrast: pod.high_contrast != 0,
+            true_black_oled: pod.true_black_oled != 0,
+            memory_pressure: pod.memory_pressure != 0,
+            software_fallback: pod.software_fallback != 0,
+        };
+        let r_st = FidelityPolicyKernel::new(snap, 0).state();
+        let s_eng = sn_core::fidelity_engine_new(pod, 0);
+        let s_st = sn_core::fidelity_state(&s_eng);
+        assert_eq!(s_st.effective, r_st.effective.as_u8(), "{label}: effective");
+        assert_eq!(s_st.requested, r_st.requested.as_u8(), "{label}: requested");
+        assert_eq!(
+            s_st.clamp_mask,
+            r_st.clamp_mask.bits(),
+            "{label}: clamp_mask"
+        );
+        let (r_opaque, r_scrim) = match r_st.backdrop {
+            EffectiveBackdropPresentation::OpaqueOccluded => (1u8, 10_000u16),
+            EffectiveBackdropPresentation::TranslucentWithScrim { scrim_min_bps } => {
+                (0u8, scrim_min_bps.value())
+            }
+        };
+        assert_eq!(s_st.backdrop_opaque, r_opaque, "{label}: backdrop_opaque");
+        assert_eq!(s_st.scrim_min_bps, r_scrim, "{label}: scrim_min_bps");
+        Ok::<(), Box<dyn std::error::Error>>(())
+    };
+
+    for theme in [0u8, 6, 20, 21] {
+        for backdrop in [0u8, 1, 2, 3] {
+            let report = probe_live_os_fidelity(theme, backdrop);
+            let json = report.to_json();
+            assert!(json.contains("\"health\":{"), "missing health in {json}");
+            assert!(!json.chars().any(char::is_control));
+            assert_dual_parity(report.snapshot, report.source)?;
+        }
+    }
+
+    for report in [
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                gpu_adapter_name: Some("AMD Radeon RX 7900 XTX"),
+                gpu_is_discrete: Some(true),
+                refresh_hz: Some(240),
+                on_ac_power: Some(true),
+                thermal_temp_milli_c: Some(55_000),
+                psi_some_avg10_bps: Some(100),
+                reduced_motion: Some(false),
+                ..OsFidelityProbeInput::default()
+            },
+            "full-240hz",
+        ),
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                gpu_adapter_name: Some("llvmpipe"),
+                refresh_hz: Some(60),
+                on_ac_power: Some(true),
+                thermal_temp_milli_c: Some(50_000),
+                psi_some_avg10_bps: Some(0),
+                reduced_motion: Some(false),
+                ..OsFidelityProbeInput::default()
+            },
+            "software-llvmpipe",
+        ),
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                ssh_connection: true,
+                ..OsFidelityProbeInput::default()
+            },
+            "ssh",
+        ),
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                rdp_session: true,
+                ..OsFidelityProbeInput::default()
+            },
+            "rdp",
+        ),
+        build_os_fidelity_probe_report(&OsFidelityProbeInput::default(), "unprobed"),
+    ] {
+        let json = report.to_json();
+        assert!(json.contains("\"health\":{"));
+        assert!(!json.chars().any(char::is_control));
+        assert_dual_parity(report.snapshot, report.source)?;
+    }
+    Ok(())
+}
