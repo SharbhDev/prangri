@@ -12,8 +12,8 @@ use pn_render::DisplayListCellBackend;
 use pn_sbc::{SbcThemeId, build_theme_palette};
 use pn_widgets::{
     ActionItem, ActionList, ActionListOrientation, ButtonBar, HitMap, PaintContext, RenderContext,
-    SplitTabStrip, SurfaceMetrics, SurfaceProfile, TabItem, TextField, TextFieldValidation,
-    WIDGET_CATALOG, WidgetAction,
+    SplitRatioKernel, SplitTabStrip, SurfaceMetrics, SurfaceProfile, TabItem, TextField,
+    TextFieldValidation, WIDGET_CATALOG, WidgetAction,
 };
 
 #[test]
@@ -272,6 +272,53 @@ fn split_tab_strip_collapses_on_mobile_and_reverts_drag_preview() {
         }
     );
     assert_eq!(strip.active_tab(), 2);
+}
+
+#[test]
+fn split_tab_strip_nudge_saturates_delta_before_ratio_clamp() {
+    let id = WidgetId(302);
+    let mut strip = SplitTabStrip::new(
+        id,
+        "Workbench",
+        vec![TabItem::new(1, "Editor")],
+        FlexDirection::Row,
+        5_000,
+        6,
+    );
+
+    // A normal nudge moves the committed ratio by the delta.
+    assert_eq!(
+        strip.nudge_split(250),
+        WidgetAction::SplitChanged {
+            widget_id: id,
+            ratio_bp: 5_250,
+        }
+    );
+    assert_eq!(strip.split().ratio_bp(), 5_250);
+
+    // `5_250 + i32::MAX` overflows `i32`; the sum saturates and clamps to the upper edge.
+    assert_eq!(
+        strip.nudge_split(i32::MAX),
+        WidgetAction::SplitChanged {
+            widget_id: id,
+            ratio_bp: SplitRatioKernel::MAX_RATIO_BP,
+        }
+    );
+    assert_eq!(strip.split().ratio_bp(), SplitRatioKernel::MAX_RATIO_BP);
+
+    // The symmetric extreme clamps to the lower edge.
+    assert_eq!(
+        strip.nudge_split(i32::MIN),
+        WidgetAction::SplitChanged {
+            widget_id: id,
+            ratio_bp: SplitRatioKernel::MIN_RATIO_BP,
+        }
+    );
+    assert_eq!(strip.split().ratio_bp(), SplitRatioKernel::MIN_RATIO_BP);
+    assert_eq!(
+        strip.split().effective_ratio_bp(),
+        SplitRatioKernel::MIN_RATIO_BP
+    );
 }
 
 #[test]
