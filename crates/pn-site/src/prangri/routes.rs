@@ -946,14 +946,14 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 </div>\n\
 </section>\n\
 {}\
-<div class=\"card\"><div class=\"eyebrow\">TRIKA 3D TOWER DEFENSE TRIAD</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"{beacon_href}\">Prism Beacon (Prangri)</a></p>\
-<div class=\"eyebrow\">TRIKA 3D TACTICAL PINBALL TRIAD</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"{ricochet_href}\">Prism Ricochet (Prangri)</a></p>\
-<div class=\"eyebrow\">TRIKA 3D DRIFT RACER TRIAD</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"{apex_href}\">Prism Apex (Prangri)</a></p>\
-<div class=\"eyebrow\">TRIKA 3D SPACE RAIL-SHOOTER TRIAD</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"{pulsar_href}\">Prism Pulsar (Prangri)</a></p></div>\n\
+<div class=\"card\"><div class=\"eyebrow\">VYUHA 3D TOWER DEFENSE QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"{beacon_href}\">Prism Beacon (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/summit/\" rel=\"noopener noreferrer\">Summit Bastion (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D TACTICAL PINBALL QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"{ricochet_href}\">Prism Ricochet (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/latch/\" rel=\"noopener noreferrer\">Summit Latch (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D DRIFT RACER QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"{apex_href}\">Prism Apex (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/vector/\" rel=\"noopener noreferrer\">Summit Vector (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D SPACE RAIL-SHOOTER QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"{pulsar_href}\">Prism Pulsar (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/sentinel/\" rel=\"noopener noreferrer\">Summit Sentinel (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
