@@ -53,7 +53,7 @@
 | Door | What You Do | Link |
 | :--- | :--- | :--- |
 | **1. First Run** | Run the 22-gate pure-Rust suite with zero external tools. | [learn/quickstart.md](./learn/quickstart.md) |
-| **2. Learn Hub** | Role guides, key terms, and Trika links (Sharbh, Shulni, Prangri). | [learn/README.md](./learn/README.md) · [prangri.dev/learn/](https://prangri.dev/learn/) |
+| **2. Learn Hub** | Role guides, key terms, and Vyuha links (Sharbh, Shulni, Prangri, Mandrh). | [learn/README.md](./learn/README.md) · [prangri.dev/learn/](https://prangri.dev/learn/) |
 | **3. Contribute** | Fork branch or portable worktree, hooks, DCO 1.1, and signing rules. | [CONTRIBUTING.md](./CONTRIBUTING.md) · [.agents/doors/start.md](./.agents/doors/start.md) |
 
 > **In one line:** Security-hardened `Apache-2.0` UI toolkit in **Shulni (`.sn`)** for every screen — from `512 MiB` ARM boards to mobile, tablet, `120 Hz` desktops, browsers (`<= 2.0 MiB` gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules.
@@ -141,7 +141,7 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 | `crates/pn-island-sys` | *(excluded)* | Thin `wasm32` bindings and SRI boot loader for `pn-island` (`<= 120 KiB` gzip cap). |
 | `crates/pn-ffi` | *(excluded)* | C-ABI facade, Wave 4 zero-dep live OS fidelity probes (`f2a292a`, `1d888d4d`), CPU-first `DesktopHost` spike (`SRX_GUI_BACKEND`, `eab016ed`, `ebf58ccf`), atomic `DesktopHost::resize` (`ec352b1f`), and `AccessKit`/`ShapedRunCache` hardening (`34d7387f`). |
 
-Core routes on [prangri.dev](https://prangri.dev/) and `gh-pages` ship `0 B` WebAssembly and use `prefs.js` (`script-src 'self'`, `connect-src 'none'`, zero `wasm-unsafe-eval`) for theme, morph, and density state. Opt-in `/play/studio/` and `/play/<game>/` islands (including [`PRISM BEACON`](https://prangri.dev/play/beacon/) and [`PRISM RICOCHET`](https://prangri.dev/play/ricochet/)) run behind SHA-256 SRI and scoped CSP headers (`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`, `worker-src 'none'`).
+Core routes on [prangri.dev](https://prangri.dev/) and `gh-pages` ship `0 B` WebAssembly and use `prefs.js` (`script-src 'self'`, `connect-src 'none'`, zero `wasm-unsafe-eval`) for theme, morph, and density state. Opt-in `/play/studio/` and `/play/<game>/` islands (including [`SKYRAIL`](https://prangri.dev/play/skyrail/), [`PRISM`](https://prangri.dev/play/prism/), [`SHATTER`](https://prangri.dev/play/shatter/), [`PRISM BEACON`](https://prangri.dev/play/beacon/), [`PRISM RICOCHET`](https://prangri.dev/play/ricochet/), [`PRISM APEX`](https://prangri.dev/play/apex/), and [`PRISM PULSAR`](https://prangri.dev/play/pulsar/)) run behind SHA-256 SRI and scoped CSP headers (`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`, `worker-src 'none'`).
 
 ---
 
