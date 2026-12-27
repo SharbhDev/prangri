@@ -409,7 +409,7 @@ a:hover { color: var(--pn-link-hover); }
 .nav-icon-btn:hover { border-color: var(--pn-border-strong); color: var(--pn-ink); }
 
 .mobile-menu-btn {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 0.75rem;
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 0.75rem;
   border-radius: var(--pn-r-ctrl); border: 1px solid var(--pn-border); background: var(--pn-panel);
   color: var(--pn-ink); font-size: 0.84rem; font-weight: 650; font-family: inherit; cursor: pointer;
 }
@@ -882,7 +882,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 
 /* Footer */
 .site-footer { border-top: 1px solid var(--pn-border); background: var(--pn-band); margin-top: 3rem; }
-.footer-cols { max-width: 1240px; margin: 0 auto; padding: 2.2rem var(--pn-container-px); display: grid; gap: var(--pn-sp-5); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.footer-cols { max-width: 1280px; margin: 0 auto; padding: 2.2rem var(--pn-container-px); display: grid; gap: var(--pn-sp-5); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 780px) { .footer-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .footer-col h4 { margin: 0 0 0.6rem; font-family: var(--pn-font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--pn-accent-hi); }
 .footer-col ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.3rem; }
