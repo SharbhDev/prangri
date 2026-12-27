@@ -35,6 +35,6 @@ pub use snapshot::{
 };
 pub use web_host::{WebShellFrame, WebShellSession};
 pub use workbench::{
-    MAX_WORKBENCH_PANE_TEXT_BYTES, PrangriWorkbench, WorkbenchClickResult, WorkbenchError,
-    WorkbenchFrameReport, render_dtn_spool_hud_from_view,
+    MAX_WORKBENCH_PANE_TEXT_BYTES, PrangriWorkbench, SettleReport, WorkbenchClickResult,
+    WorkbenchError, WorkbenchFrameReport, render_dtn_spool_hud_from_view,
 };

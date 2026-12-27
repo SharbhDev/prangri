@@ -4,6 +4,7 @@ pub mod abi;
 pub mod agents;
 pub mod agents_core;
 pub mod changelog;
+pub mod consumer;
 pub mod docs;
 pub mod flow;
 pub mod gates;

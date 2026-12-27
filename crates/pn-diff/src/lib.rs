@@ -8,7 +8,8 @@ pub mod ppm;
 pub mod swatch;
 
 pub use pixeldiff::{
-    DiffError, PixelDiffConfig, PixelDiffReport, diff_surfaces, render_diff_heatmap,
+    DiffError, PixelDiffConfig, PixelDiffReport, diff_surfaces, diff_surfaces_with_bg,
+    render_diff_heatmap,
 };
 pub use ppm::{PpmError, decode_ppm};
 pub use swatch::{

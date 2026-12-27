@@ -395,6 +395,8 @@ jobs:
           cargo fmt --manifest-path crates/pn-ffi/Cargo.toml -- --check
           cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/pn-ffi/Cargo.toml
+          cargo test --manifest-path crates/pn-ffi/Cargo.toml --test steady_state_zero_alloc --release
+          cargo xtask consumer check
           cargo xtask docs check
           cargo xtask plan check
           cargo xtask agents check

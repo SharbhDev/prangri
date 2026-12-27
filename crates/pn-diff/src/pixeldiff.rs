@@ -59,10 +59,19 @@ pub struct PixelDiffReport {
     pub diff_bbox: Option<Rect>,
     pub left_fnv1a64: u64,
     pub right_fnv1a64: u64,
+    pub fg_left_pixels: u64,
+    pub fg_right_pixels: u64,
+    pub fg_iou_ppm: u32,
     pub passed: bool,
 }
 
 impl PixelDiffReport {
+    /// Checks both full-frame diff pass status and minimum foreground-mask IoU in ppm.
+    #[must_use]
+    pub const fn passed_with_min_fg_iou(&self, min_fg_iou_ppm: u32) -> bool {
+        self.passed && self.fg_iou_ppm >= min_fg_iou_ppm
+    }
+
     /// Serializes this report into compact deterministic JSON with zero external crates.
     #[must_use]
     pub fn to_json(&self) -> String {
@@ -74,7 +83,7 @@ impl PixelDiffReport {
             None => "null".to_owned(),
         };
         format!(
-            "{{\"width\":{},\"height\":{},\"total_pixels\":{},\"diff_pixels\":{},\"diff_ratio_ppm\":{},\"max_channel_delta_observed\":{},\"mean_abs_delta_x100\":{},\"diff_bbox\":{bbox_json},\"left_fnv1a64\":\"0x{:016x}\",\"right_fnv1a64\":\"0x{:016x}\",\"passed\":{}}}",
+            "{{\"width\":{},\"height\":{},\"total_pixels\":{},\"diff_pixels\":{},\"diff_ratio_ppm\":{},\"max_channel_delta_observed\":{},\"mean_abs_delta_x100\":{},\"diff_bbox\":{bbox_json},\"left_fnv1a64\":\"0x{:016x}\",\"right_fnv1a64\":\"0x{:016x}\",\"fg_left_pixels\":{},\"fg_right_pixels\":{},\"fg_iou_ppm\":{},\"passed\":{}}}",
             self.width,
             self.height,
             self.total_pixels,
@@ -84,6 +93,9 @@ impl PixelDiffReport {
             self.mean_abs_delta_x100,
             self.left_fnv1a64,
             self.right_fnv1a64,
+            self.fg_left_pixels,
+            self.fg_right_pixels,
+            self.fg_iou_ppm,
             self.passed
         )
     }
@@ -97,11 +109,29 @@ fn pixel_max_delta(a: &[u8; 4], b: &[u8; 4]) -> u8 {
     dr.max(dg).max(db).max(da)
 }
 
-/// Compares two same-sized [`RgbaSurface`] images and emits a deterministic [`PixelDiffReport`].
+/// Compares two same-sized [`RgbaSurface`] images using `left`'s top-left pixel `(0, 0)` as the
+/// foreground-mask background color.
+///
+/// Workbench and showcase callers MUST call [`diff_surfaces_with_bg`] with `swatches.bg_canvas`
+/// explicitly because pixel `(0, 0)` sits inside the header bar (`hdr_bg`).
 pub fn diff_surfaces(
     left: &RgbaSurface,
     right: &RgbaSurface,
     cfg: PixelDiffConfig,
+) -> Result<PixelDiffReport, DiffError> {
+    let bg_argb = left.get_pixel(0, 0).map_or(0, |[r, g, b, a]| {
+        (u32::from(a) << 24) | (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
+    });
+    diff_surfaces_with_bg(left, right, cfg, bg_argb)
+}
+
+/// Compares two same-sized [`RgbaSurface`] images and computes integer foreground-mask IoU relative
+/// to explicit `bg_argb` (`0xAARRGGBB`).
+pub fn diff_surfaces_with_bg(
+    left: &RgbaSurface,
+    right: &RgbaSurface,
+    cfg: PixelDiffConfig,
+    bg_argb: u32,
 ) -> Result<PixelDiffReport, DiffError> {
     if left.width() != right.width() || left.height() != right.height() {
         return Err(DiffError::DimensionMismatch {
@@ -112,12 +142,22 @@ pub fn diff_surfaces(
     let width = left.width();
     let height = left.height();
     let total_pixels = u64::from(width).saturating_mul(u64::from(height));
+    let bg_rgba = [
+        ((bg_argb >> 16) & 0xFF) as u8,
+        ((bg_argb >> 8) & 0xFF) as u8,
+        (bg_argb & 0xFF) as u8,
+        ((bg_argb >> 24) & 0xFF) as u8,
+    ];
 
     let left_chunks = left.pixels().as_chunks::<4>().0;
     let right_chunks = right.pixels().as_chunks::<4>().0;
     let mut diff_pixels = 0u64;
     let mut max_delta_obs = 0u8;
     let mut sum_delta = 0u64;
+    let mut fg_left_pixels = 0u64;
+    let mut fg_right_pixels = 0u64;
+    let mut fg_intersection = 0u64;
+    let mut fg_union = 0u64;
     let mut min_x = u32::MAX;
     let mut min_y = u32::MAX;
     let mut max_x = 0u32;
@@ -125,6 +165,21 @@ pub fn diff_surfaces(
 
     let width_u64 = u64::from(width);
     for (idx, (lp, rp)) in left_chunks.iter().zip(right_chunks.iter()).enumerate() {
+        let left_fg = pixel_max_delta(lp, &bg_rgba) > cfg.max_channel_delta;
+        let right_fg = pixel_max_delta(rp, &bg_rgba) > cfg.max_channel_delta;
+        if left_fg {
+            fg_left_pixels = fg_left_pixels.saturating_add(1);
+        }
+        if right_fg {
+            fg_right_pixels = fg_right_pixels.saturating_add(1);
+        }
+        if left_fg && right_fg {
+            fg_intersection = fg_intersection.saturating_add(1);
+        }
+        if left_fg || right_fg {
+            fg_union = fg_union.saturating_add(1);
+        }
+
         let delta = pixel_max_delta(lp, rp);
         if delta > max_delta_obs {
             max_delta_obs = delta;
@@ -150,6 +205,12 @@ pub fn diff_surfaces(
         u128::from(diff_pixels)
             .saturating_mul(1_000_000)
             .div_ceil(u128::from(total_pixels))
+            .min(1_000_000) as u32
+    };
+    let fg_iou_ppm = if fg_union == 0 {
+        1_000_000
+    } else {
+        (u128::from(fg_intersection).saturating_mul(1_000_000) / u128::from(fg_union))
             .min(1_000_000) as u32
     };
     let mean_abs_delta_x100 = if total_pixels == 0 {
@@ -183,6 +244,9 @@ pub fn diff_surfaces(
         diff_bbox,
         left_fnv1a64: left.fnv1a64(),
         right_fnv1a64: right.fnv1a64(),
+        fg_left_pixels,
+        fg_right_pixels,
+        fg_iou_ppm,
         passed: diff_ratio_ppm <= cfg.max_diff_ratio_ppm,
     })
 }
@@ -255,6 +319,57 @@ mod tests {
             },
         )?;
         assert!(allow_one_ppm.passed);
+        Ok(())
+    }
+
+    #[test]
+    fn foreground_mask_iou_detects_sparse_drift_blank_screen_and_header_bar()
+    -> Result<(), DiffError> {
+        let bg = 0xFF05_1925;
+        let hdr = 0xFF10_2A3A;
+        let fg = 0xFFED_9C0A;
+
+        let mut left = RgbaSurface::new(32, 32)?;
+        left.clear(bg);
+        left.fill_rect_opaque(Rect::new(0, 0, 32, 4), hdr);
+        left.fill_rect_opaque(Rect::new(8, 8, 4, 4), fg);
+        let identical = diff_surfaces_with_bg(&left, &left, PixelDiffConfig::default(), bg)?;
+        assert_eq!(identical.fg_left_pixels, 144);
+        assert_eq!(identical.fg_right_pixels, 144);
+        assert_eq!(identical.fg_iou_ppm, 1_000_000);
+        assert!(identical.passed_with_min_fg_iou(1_000_000));
+        assert!(identical.to_json().contains("\"fg_iou_ppm\":1000000"));
+
+        // Explicit bg_argb ignores header bar at (0, 0), unlike sampling (0, 0) directly.
+        let sampled = diff_surfaces(&left, &left, PixelDiffConfig::default())?;
+        assert_eq!(sampled.fg_left_pixels, 32 * 32 - 128);
+
+        let mut blank = RgbaSurface::new(32, 32)?;
+        blank.clear(bg);
+        let blank_rep = diff_surfaces_with_bg(&left, &blank, PixelDiffConfig::default(), bg)?;
+        assert_eq!(blank_rep.fg_right_pixels, 0);
+        assert_eq!(blank_rep.fg_iou_ppm, 0);
+        assert!(!blank_rep.passed_with_min_fg_iou(500_000));
+
+        // Sparse-background foreground shift drops IoU sharply.
+        let mut shifted = RgbaSurface::new(32, 32)?;
+        shifted.clear(bg);
+        shifted.fill_rect_opaque(Rect::new(16, 16, 4, 4), fg);
+        let mut sparse_left = RgbaSurface::new(32, 32)?;
+        sparse_left.clear(bg);
+        sparse_left.fill_rect_opaque(Rect::new(8, 8, 4, 4), fg);
+        let drift = diff_surfaces_with_bg(
+            &sparse_left,
+            &shifted,
+            PixelDiffConfig {
+                max_channel_delta: 0,
+                max_diff_ratio_ppm: 50_000,
+            },
+            bg,
+        )?;
+        assert!(drift.passed);
+        assert_eq!(drift.fg_iou_ppm, 0);
+        assert!(!drift.passed_with_min_fg_iou(1));
         Ok(())
     }
 }

@@ -120,6 +120,14 @@ pub enum WorkbenchError {
     Seam(SeamError),
     Quarantine(QuarantineError),
     InvalidReceipt(&'static str),
+    FailedToSettle { max_ticks: u32 },
+}
+
+/// Summary returned by [`PrangriWorkbench::settle_with`] and [`PrangriWorkbench::settle`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettleReport {
+    pub ticks_executed: u32,
+    pub final_now_us: u64,
 }
 
 impl From<RenderError> for WorkbenchError {
@@ -161,6 +169,9 @@ impl fmt::Display for WorkbenchError {
             Self::Seam(err) => err.fmt(f),
             Self::Quarantine(err) => err.fmt(f),
             Self::InvalidReceipt(msg) => f.write_str(msg),
+            Self::FailedToSettle { max_ticks } => {
+                write!(f, "workbench failed to settle within {max_ticks} ticks")
+            }
         }
     }
 }
@@ -1523,9 +1534,62 @@ impl PrangriWorkbench {
     }
 
     /// Renders only dirty bands and panes through `SrxDisplayList`, resetting `FrameArena` to `0`.
+    /// Reports whether any chrome, overlay, or pane flag currently requests a repaint.
+    #[must_use]
+    pub fn is_dirty(&self) -> bool {
+        self.chrome_dirty || self.overlay_dirty || self.dirty_panes.iter().any(|&d| d)
+    }
+
+    /// Advances hostless frames with `on_tick` until two consecutive clean `0 Hz` idle ticks occur.
+    pub fn settle_with<F>(
+        &mut self,
+        start_us: u64,
+        max_ticks: u32,
+        mut on_tick: F,
+    ) -> Result<SettleReport, WorkbenchError>
+    where
+        F: FnMut(&mut Self, u32),
+    {
+        if max_ticks == 0 {
+            return Err(WorkbenchError::FailedToSettle { max_ticks });
+        }
+        let mut now_us = start_us;
+        let mut clean_streak = 0u32;
+        for tick in 0..max_ticks {
+            let report = self.step_frame(now_us)?;
+            on_tick(self, tick);
+            let any_dirty = self.is_dirty();
+            let clean = !report.painted
+                && report.ops_submitted == 0
+                && !any_dirty
+                && self.pacer.next_deadline_us(now_us, any_dirty).is_none();
+            if clean {
+                clean_streak = clean_streak.saturating_add(1);
+                if clean_streak >= 2 {
+                    return Ok(SettleReport {
+                        ticks_executed: tick.saturating_add(1),
+                        final_now_us: now_us,
+                    });
+                }
+            } else {
+                clean_streak = 0;
+            }
+            now_us = now_us.saturating_add(self.pacer.interval_us().unwrap_or(8_333));
+        }
+        Err(WorkbenchError::FailedToSettle { max_ticks })
+    }
+
+    /// Advances hostless frames until two consecutive clean `0 Hz` idle ticks occur.
+    pub fn settle(
+        &mut self,
+        start_us: u64,
+        max_ticks: u32,
+    ) -> Result<SettleReport, WorkbenchError> {
+        self.settle_with(start_us, max_ticks, |_, _| {})
+    }
+
     pub fn step_frame(&mut self, now_us: u64) -> Result<WorkbenchFrameReport, WorkbenchError> {
-        let any_dirty =
-            self.chrome_dirty || self.overlay_dirty || self.dirty_panes.iter().any(|&d| d);
+        let any_dirty = self.is_dirty();
         if self.pacer.next_deadline_us(now_us, any_dirty).is_none() {
             self.render_guard.record_frame(0);
             self.frame_arena.reset();
@@ -2933,5 +2997,32 @@ mod tests {
         assert!(wb.step_frame(20_000).is_ok());
         assert!(wb.last_aria_snapshot().safety_modal_active);
         assert!(!wb.last_aria_snapshot().nodes.is_empty());
+    }
+
+    #[test]
+    fn settle_enforces_two_clean_ticks_zero_limit_and_oscillating_dirty_rejection() {
+        let Ok(mut wb) = PrangriWorkbench::new(
+            320,
+            240,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        ) else {
+            panic!("workbench init");
+        };
+        assert_eq!(
+            wb.settle(0, 0),
+            Err(WorkbenchError::FailedToSettle { max_ticks: 0 })
+        );
+        let settled = wb.settle(0, 6);
+        assert!(matches!(settled, Ok(r) if r.ticks_executed == 3 && r.final_now_us == 16_666));
+
+        let err = wb.settle_with(100_000, 6, |w, tick| {
+            if tick % 2 == 0 {
+                w.chrome_dirty = true;
+            }
+        });
+        assert_eq!(err, Err(WorkbenchError::FailedToSettle { max_ticks: 6 }));
     }
 }

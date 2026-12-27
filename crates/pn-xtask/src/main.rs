@@ -3,7 +3,8 @@
 #![forbid(unsafe_code)]
 
 use pn_xtask::{
-    abi, agents, changelog, detect_repo_root, docs, flow, gates, hook, learn, morph, plan, site,
+    abi, agents, changelog, consumer, detect_repo_root, docs, flow, gates, hook, learn, morph,
+    plan, site,
 };
 use std::env;
 use std::process::ExitCode;
@@ -24,6 +25,7 @@ fn usage() {
            morph <subcmd>   Run adaptive fidelity check or headless morph-probe.\n  \
            changelog check  Validate CHANGELOG.md and CHANGELOG.d/ fragments.\n  \
            changelog fold   Fold CHANGELOG.d/ fragments into CHANGELOG.md [Unreleased].\n  \
+           consumer check   Verify offline external crate builds for SBC and desktop profiles.\n  \
            site check       Run crates/pn-site check --repo .\n  \
            site sync [--check] Sync docs and plan, then build and verify website and gh-pages.\n  \
            abi sync         Regenerate .srx/abi-golden.yaml from Wave 2/3 C11 headers.\n  \
@@ -52,6 +54,7 @@ enum XtaskCommand<'a> {
     Morph(&'a [String]),
     ChangelogCheck,
     ChangelogFold,
+    ConsumerCheck,
     SiteCheck,
     SiteSync(&'a [String]),
     AbiSync,
@@ -162,6 +165,7 @@ fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
         ["morph", ..] => Ok(XtaskCommand::Morph(&args[1..])),
         ["changelog", "check"] => Ok(XtaskCommand::ChangelogCheck),
         ["changelog", "fold"] => Ok(XtaskCommand::ChangelogFold),
+        ["consumer", "check"] => Ok(XtaskCommand::ConsumerCheck),
         ["site", "check"] => Ok(XtaskCommand::SiteCheck),
         ["site", "sync", ..] => Ok(XtaskCommand::SiteSync(&args[2..])),
         ["abi", "sync"] => Ok(XtaskCommand::AbiSync),
@@ -201,6 +205,7 @@ fn run() -> Result<(), String> {
         XtaskCommand::Morph(rest) => morph::run(&root, rest),
         XtaskCommand::ChangelogCheck => changelog::check(&root),
         XtaskCommand::ChangelogFold => changelog::fold(&root),
+        XtaskCommand::ConsumerCheck => consumer::check(&root),
         XtaskCommand::SiteCheck => site::check(&root),
         XtaskCommand::SiteSync(rest) => site::sync(&root, rest),
         XtaskCommand::AbiSync => abi::sync(&root),
@@ -239,6 +244,10 @@ mod tests {
             Ok(XtaskCommand::DocsCheck)
         );
         assert_eq!(
+            parse_command(&args(&["consumer", "check"])),
+            Ok(XtaskCommand::ConsumerCheck)
+        );
+        assert_eq!(
             parse_command(&args(&["install-hooks"])),
             Ok(XtaskCommand::InstallHooks)
         );
@@ -246,6 +255,7 @@ mod tests {
 
         for bad in [
             &["docs", "check", "--extra"][..],
+            &["consumer", "check", "--extra"][..],
             &["abi", "sync", "unexpected"][..],
             &["gates", "check", "--bogus"][..],
             &["install-hooks", "--extra"][..],

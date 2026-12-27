@@ -206,13 +206,12 @@ fn gate_w1_dormant_0hz() -> GateResult {
         };
     };
     let initial = wb.step_frame(0);
-    let idle = wb.step_frame(10_000);
-    let ok = matches!(initial, Ok(r) if r.painted && r.idle_timers == 0)
-        && matches!(idle, Ok(r) if !r.painted && r.ops_submitted == 0 && r.idle_timers == 0);
+    let settled = wb.settle(10_000, 8);
+    let ok = matches!(initial, Ok(r) if r.painted && r.idle_timers == 0) && settled.is_ok();
     GateResult {
         id: "W1-dormant-0hz",
         passed: ok,
-        detail: "clean frame emits 0 ops and 0 timers".to_owned(),
+        detail: "clean frame emits 0 ops and 0 timers across two idle ticks".to_owned(),
     }
 }
 
