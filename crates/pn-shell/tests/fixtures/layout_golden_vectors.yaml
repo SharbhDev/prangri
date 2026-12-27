@@ -1,0 +1,69 @@
+# Deterministic cross-surface layout golden vectors for Sharbh and Prangri (ADR-0021).
+# Pipe-delimited schema comments avoid extra YAML parser deps in wasm32-clean crates.
+
+dock_clamping:
+  - name: wide_desktop_keeps_both
+    input: "1360|1|248|1|328|4|320"
+    expect: "248|328|0|0"
+  - name: min_desktop_shrinks_max_docks
+    input: "880|1|420|1|520|4|320"
+    expect: "312|240|0|0"
+  - name: narrow_medium_collapses_inspector_keeps_rail
+    input: "800|1|300|1|328|4|320"
+    expect: "300|0|0|1"
+  - name: compact_600_collapses_both
+    input: "600|1|248|1|328|4|320"
+    expect: "0|0|1|1"
+  - name: closed_docks_stay_uncollapsed
+    input: "480|0|248|0|328|4|320"
+    expect: "0|0|0|0"
+
+display_cell_width:
+  - name: ascii_plain
+    input: "Sharbh"
+    expect: 6
+  - name: cjk_hiragana
+    input: "日本語"
+    expect: 6
+  - name: mixed_emoji_ascii
+    input: "a🔥b"
+    expect: 4
+  - name: zero_width_bidi_excluded
+    input: "a\u202Eb"
+    expect: 2
+  - name: combining_mark_zero
+    input: "e\u0301"
+    expect: 1
+  - name: cjk_zwj_zero_width
+    input: "a\u4E2D\u200D"
+    expect: 3
+
+overflow_bar:
+  - name: all_fit
+    input: "300|8|a:60:0,b:80:1,c:100:2"
+    expect: "0,1,2||256"
+  - name: middle_priority_drops_last
+    input: "180|8|a:60:0,b:90:2,c:80:1"
+    expect: "0,2|1|148"
+  - name: zero_budget_overflows_all
+    input: "0|4|a:10:0,b:20:1"
+    expect: "|0,1|0"
+
+utf16_offsets:
+  - name: emoji_before_surrogate
+    input: "a🔥b|1"
+    expect: "1|1"
+  - name: emoji_after_surrogate
+    input: "a🔥b|5"
+    expect: "3|5"
+  - name: cjk_three_byte_bmp
+    input: "a\u4E2Db|4"
+    expect: "2|4"
+
+expand_tabs:
+  - name: ascii_tab_stop_4
+    input: "a\tb|4"
+    expect: "a   b"
+  - name: cjk_wide_tab_stop_4
+    input: "\u4E2D\tb|4"
+    expect: "\u4E2D  b"
