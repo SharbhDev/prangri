@@ -151,6 +151,12 @@ impl Canvas2dBackend {
     pub const fn frames_rendered(&self) -> u64 {
         self.frames_rendered
     }
+
+    pub(crate) fn clear_frame_ops(&mut self, damage: &[Rect]) {
+        self.ops.clear();
+        self.last_damage.clear();
+        self.last_damage.extend_from_slice(damage);
+    }
 }
 
 impl RenderBackend for Canvas2dBackend {
