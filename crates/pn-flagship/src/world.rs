@@ -2,7 +2,8 @@
 
 use crate::core::sim::{
     BowlMutator, BreakerMutator, DriftMutator, GolfMutator, HockeyMutator, Match3Mutator,
-    PinballMutator, PoolMutator, RunnerMutator, StackMutator, StarMutator, TowerMutator, WorldPack,
+    MazeMutator, PinballMutator, PoolMutator, RunnerMutator, StackMutator, StarMutator,
+    TowerMutator, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -58,6 +59,10 @@ impl WorldPack for PrangriWorld {
         "PRISM STACK"
     }
 
+    fn maze_title(self) -> &'static str {
+        "PRISM MAZE"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -104,6 +109,10 @@ impl WorldPack for PrangriWorld {
 
     fn stack_mutator(self) -> StackMutator {
         StackMutator::ChromaticCascade
+    }
+
+    fn maze_mutator(self) -> MazeMutator {
+        MazeMutator::PrismWarp
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -222,6 +231,10 @@ impl WorldPack for PrangriWorld {
 
     fn stack_caption_start(self) -> &'static str {
         "A/D shift, W/Up rotate, S/Down soft drop, Space hard drop, B Chromatic Surge. 40 lines."
+    }
+
+    fn maze_caption_start(self) -> &'static str {
+        "WASD/Arrows move, collect Power Cores to stun Sentinels, B Prism Warp. Clear the maze."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {
