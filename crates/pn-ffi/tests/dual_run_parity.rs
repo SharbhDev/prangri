@@ -1003,12 +1003,16 @@ fn dual_run_text_matches_pn_layout_text() {
     // Codepoint sweep across ASCII, Latin, combining marks, BiDi, CJK, Hangul, fullwidth, and emoji
     let ranges = [
         0u32..=0x0900,
+        0x1100..=0x1165,
+        0x1780..=0x1815,
         0x2000..=0x2015,
+        0x2025..=0x2075,
         0x2E80..=0x2F00,
         0xAC00..=0xAC40,
         0xF900..=0xF920,
         0xFF00..=0xFF70,
         0x1F300..=0x1F650,
+        0xF0000..=0xF0005,
     ];
     for range in ranges {
         for cp in range {

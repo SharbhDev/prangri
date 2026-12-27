@@ -221,7 +221,7 @@ pub fn utf16_to_byte_offset(l: &Utf8Line256, u16_off: U32) -> OffsetResult ! {} 
 
 @no_trap
 fn is_zero_width_format(cp: U32) -> Bool ! {} {
-    cp >= 768 && cp <= 879 || cp == 1564 || cp >= 8203 && cp <= 8207 || cp >= 8234 && cp <= 8238 || cp == 8288 || cp >= 8294 && cp <= 8297 || cp >= 65024 && cp <= 65039 || cp == 65279 || cp >= 917504 && cp <= 917999
+    cp == 173 || cp >= 768 && cp <= 879 || cp == 1564 || cp >= 4447 && cp <= 4448 || cp >= 6068 && cp <= 6069 || cp == 6158 || cp >= 6832 && cp <= 6911 || cp >= 7616 && cp <= 7679 || cp >= 8203 && cp <= 8207 || cp >= 8232 && cp <= 8238 || cp >= 8288 && cp <= 8303 || cp >= 8400 && cp <= 8447 || cp == 12644 || cp >= 65024 && cp <= 65039 || cp >= 65056 && cp <= 65071 || cp == 65279 || cp == 65440 || cp >= 917504 && cp <= 917999
 }
 
 @no_trap
@@ -229,9 +229,11 @@ pub fn display_cell_width(code: U32) -> U32 ! {} {
     if code < 32 || code >= 127 && code <= 159 || is_zero_width_format(code) {
         return 0
     }
+    let is_wide_jamo = code >= 4352 && code <= 4446 || code >= 9001 && code <= 9002
     let is_wide_cjk = code >= 11904 && code <= 40959 || code >= 44032 && code <= 55215
     let is_wide_compat = code >= 63744 && code <= 64255 || code >= 65281 && code <= 65376
-    if is_wide_cjk || is_wide_compat || code >= 126976 {
+    let is_wide_supp = code >= 126976 && code <= 262141
+    if is_wide_jamo || is_wide_cjk || is_wide_compat || is_wide_supp {
         2
     } else {
         1
@@ -248,11 +250,12 @@ pub fn classify_line(l: &Utf8Line256) -> U32 ! {} {
         }
         let c = st.codepoint
         let c_zw = is_zero_width_format(c)
-        let c_rtl = c >= 1424 && c <= 2303
+        let c_rtl = c >= 1424 && c <= 4255 || c >= 6016 && c <= 6143
         let c_cjk = c >= 11904 && c <= 40959 || c >= 44032 && c <= 55215
         let c_compat = c >= 63744 && c <= 64255 || c >= 64285 && c <= 65279
         let c_fw = c >= 65281 && c <= 65376
-        if c_zw || c_rtl || c_cjk || c_compat || c_fw || c >= 126976 {
+        let c_supp = c >= 126976 && c <= 262141
+        if c_zw || c_rtl || c_cjk || c_compat || c_fw || c_supp {
             return PATH_SHAPED_COMPLEX
         }
         idx += st.byte_len
@@ -283,7 +286,7 @@ pub fn wrap_line_cells(l: &Utf8Line256, max_cols: U32) -> WrapSpans32 ! {} {
             return out
         }
         let w = display_cell_width(st.codepoint)
-        if col > 0 && col + w > cap {
+        if w > 0 && col > 0 && col + w > cap {
             if out.count < MAX_WRAP_SPANS {
                 let sidx = out.count
                 out.starts[sidx & 31] = start

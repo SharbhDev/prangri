@@ -504,7 +504,15 @@ fn pn_layout_dual_run_matches_rust_oracle() {
     assert_eq!(sn_layout::ver_surf_36_heights_verify(), 1);
     assert_eq!(sn_layout::g12_flex_split_verify(), 1);
 
-    let samples = ["hello", "A🚀日", "a\u{0301}b", "مرحبا", "한글 test"];
+    let samples = [
+        "hello",
+        "A🚀日",
+        "a\u{0301}b",
+        "مرحبا",
+        "한글 test",
+        "शर्भ",
+        "漢\u{0301}a",
+    ];
     for sample in &samples {
         let mut s_line = sn_layout::line_new();
         for &b in sample.as_bytes() {

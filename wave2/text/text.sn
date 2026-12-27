@@ -34,7 +34,7 @@ pub enum LinePathKind {
 
 @no_trap
 fn is_zero_width_format(cp: U32) -> Bool ! {} {
-    cp >= 768 && cp <= 879 || cp == 1564 || cp >= 8203 && cp <= 8207 || cp >= 8234 && cp <= 8238 || cp == 8288 || cp >= 8294 && cp <= 8297 || cp >= 65024 && cp <= 65039 || cp == 65279 || cp >= 917504 && cp <= 917999
+    cp == 173 || cp >= 768 && cp <= 879 || cp == 1564 || cp >= 4447 && cp <= 4448 || cp >= 6068 && cp <= 6069 || cp == 6158 || cp >= 6832 && cp <= 6911 || cp >= 7616 && cp <= 7679 || cp >= 8203 && cp <= 8207 || cp >= 8232 && cp <= 8238 || cp >= 8288 && cp <= 8303 || cp >= 8400 && cp <= 8447 || cp == 12644 || cp >= 65024 && cp <= 65039 || cp >= 65056 && cp <= 65071 || cp == 65279 || cp == 65440 || cp >= 917504 && cp <= 917999
 }
 
 @no_trap
@@ -42,7 +42,7 @@ pub fn text_is_complex_codepoint(cp: U32) -> Bool ! {} {
     if is_zero_width_format(cp) {
         true
     } else {
-        if cp >= 1424 && cp <= 2303 {
+        if cp >= 1424 && cp <= 4255 || cp >= 6016 && cp <= 6143 {
             true
         } else {
             if cp >= 11904 && cp <= 40959 {
@@ -60,7 +60,7 @@ pub fn text_is_complex_codepoint(cp: U32) -> Bool ! {} {
                             if cp >= 65281 && cp <= 65376 {
                                 true
                             } else {
-                                cp >= 126976
+                                cp >= 126976 && cp <= 262141
                             }
                         }
                     }
@@ -75,7 +75,7 @@ pub fn text_display_cell_width(cp: U32) -> U32 ! {} {
     if cp <= 31 || cp >= 127 && cp <= 159 || is_zero_width_format(cp) {
         0
     } else {
-        if cp >= 11904 && cp <= 40959 || cp >= 44032 && cp <= 55215 || cp >= 63744 && cp <= 64255 || cp >= 65281 && cp <= 65376 || cp >= 126976 {
+        if cp >= 4352 && cp <= 4446 || cp >= 9001 && cp <= 9002 || cp >= 11904 && cp <= 40959 || cp >= 44032 && cp <= 55215 || cp >= 63744 && cp <= 64255 || cp >= 65281 && cp <= 65376 || cp >= 126976 && cp <= 262141 {
             2
         } else {
             1
@@ -158,7 +158,7 @@ pub fn text_wrap_step(st: CellWrapState, cp: U32, byte_idx: U32, max_cols: U32) 
     let w: U32 = text_display_cell_width(cp)
     let col_u64: U64 = st.col_used
     let w_u64: U64 = w
-    if st.col_used > 0 && col_u64 + w_u64 > cap {
+    if w > 0 && st.col_used > 0 && col_u64 + w_u64 > cap {
         let next = CellWrapState { line_start_byte: byte_idx, col_used: w, wraps_emitted: sat_inc_u32(st.wraps_emitted), pad0: 0 }
         CellWrapStepResult { state: next, emit_end_byte: byte_idx, wrapped: true, pad0: 0, pad1: 0 }
     } else {
