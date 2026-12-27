@@ -177,6 +177,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_core/src/signals.sn
           "$SN_BIN" fmt --check wave3/pn_core/src/overlay.sn
           "$SN_BIN" fmt --check wave3/pn_core/src/tv.sn
+          "$SN_BIN" fmt --check wave3/pn_core/src/fidelity.sn
           "$SN_BIN" fmt --check wave3/pn_core/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_core/sn.toml
           "$SN_BIN" pkg-check wave3/pn_core/sn.toml

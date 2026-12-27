@@ -339,7 +339,15 @@ pub fn fidelity_theme_scrim_min_bps(theme_index: U8) -> U16 ! {} {
                                                                                 if theme_index == 19 {
                                                                                     8750
                                                                                 } else {
-                                                                                    10000
+                                                                                    if theme_index == 20 {
+                                                                                        8350
+                                                                                    } else {
+                                                                                        if theme_index == 21 {
+                                                                                            8960
+                                                                                        } else {
+                                                                                            10000
+                                                                                        }
+                                                                                    }
                                                                                 }
                                                                             }
                                                                         }

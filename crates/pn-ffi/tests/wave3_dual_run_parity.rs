@@ -2015,7 +2015,7 @@ fn pn_diff_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
         5
     );
 
-    // Bit-exact swatch sheet parity across all 44 (theme, cvd_safe) states.
+    // Bit-exact swatch sheet parity across all 48 (theme, cvd_safe) states.
     for &theme in ALL_THEMES.iter() {
         let sw = theme_swatches(theme);
         let pal = build_theme_palette(theme);
@@ -2793,7 +2793,7 @@ fn pn_core_fidelity_and_native_pacer_dual_run_parity() -> Result<(), Box<dyn std
     assert_eq!(sn_core::fidelity_verify(), 1);
     assert_eq!(sn_render::native_pacer_verify(), 1);
 
-    // 22-theme APCA scrim LUT parity.
+    // 24-theme APCA scrim LUT parity.
     for idx in 0..THEME_COUNT {
         assert_eq!(
             sn_core::fidelity_theme_scrim_min_bps(idx as u8),

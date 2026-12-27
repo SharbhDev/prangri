@@ -20,12 +20,12 @@ int main(void) {
         fprintf(stderr, "core_fidelity_verify failed\n");
         return 1;
     }
-    static const uint16_t want_scrim[22] = {
+    static const uint16_t want_scrim[24] = {
         8340u, 8600u, 8790u, 8740u, 8850u, 8810u, 10000u, 8490u,
         8880u, 8730u, 8750u, 8730u, 8350u, 8250u, 8710u, 8780u,
-        8840u, 8860u, 8730u, 8750u, 10000u, 10000u
+        8840u, 8860u, 8730u, 8750u, 8350u, 8960u, 10000u, 10000u
     };
-    for (uint8_t idx = 0u; idx < 22u; ++idx) {
+    for (uint8_t idx = 0u; idx < 24u; ++idx) {
         if (sn_fidelity__fidelity_theme_scrim_min_bps(idx) != want_scrim[idx]) {
             fprintf(stderr, "fidelity_theme_scrim_min_bps mismatch at %u\n", (unsigned)idx);
             return 1;

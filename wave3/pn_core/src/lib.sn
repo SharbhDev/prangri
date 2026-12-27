@@ -241,7 +241,7 @@ pub fn core_ver_surf_50_tv_scc_verify() -> U32 ! {} {
 
 @no_trap
 pub fn core_fidelity_verify() -> U32 ! {} {
-    if fidelity_theme_scrim_min_bps(6) != 10000 || fidelity_theme_scrim_min_bps(20) != 10000 || fidelity_theme_scrim_min_bps(21) != 10000 {
+    if fidelity_theme_scrim_min_bps(6) != 10000 || fidelity_theme_scrim_min_bps(20) != 8350 || fidelity_theme_scrim_min_bps(21) != 8960 || fidelity_theme_scrim_min_bps(22) != 10000 || fidelity_theme_scrim_min_bps(23) != 10000 {
         return 0
     }
     if fidelity_clamp_refresh_mhz(0) != 60000 || fidelity_clamp_refresh_mhz(500) != 1000 || fidelity_clamp_refresh_mhz(2000000) != 1000000 {
