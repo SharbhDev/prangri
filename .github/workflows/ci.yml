@@ -68,7 +68,7 @@ jobs:
           path: /tmp/shulni/target
           key: shulni-${{ runner.os }}-${{ hashFiles('.srx/shulni.lock') }}
 
-      - name: Build srx-sn from SharbhDev/shulni and verify SBC ABI and UBSan parity
+      - name: Build srx-sn from Tantrh/shulni and verify SBC ABI and UBSan parity
         shell: bash
         run: |
           set -euo pipefail
@@ -77,7 +77,7 @@ jobs:
           test "${#SHULNI_SHA}" -eq 40
           if [ ! -d /tmp/shulni/.git ]; then
             git init /tmp/shulni
-            git -C /tmp/shulni remote add origin https://github.com/SharbhDev/shulni.git
+            git -C /tmp/shulni remote add origin https://github.com/Tantrh/shulni.git
           fi
           git -C /tmp/shulni fetch --depth 1 origin "$SHULNI_SHA"
           git -C /tmp/shulni checkout --detach "$SHULNI_SHA"
@@ -384,7 +384,7 @@ jobs:
 
       - name: Install canonical srx-flow binary
         run: |
-          cargo install --git https://github.com/SharbhDev/sharbh.git --rev 8408ec7fb5429f924b96c3dd79a278e91604e3a2 --locked srx-flow --root "${HOME}/.local"
+          cargo install --git https://github.com/Tantrh/sharbh.git --rev 8408ec7fb5429f924b96c3dd79a278e91604e3a2 --locked srx-flow --root "${HOME}/.local"
           echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
 
       - name: Run pn-xtask tests and governance checks
@@ -624,7 +624,7 @@ jobs:
         run: |
           cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
           cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo . --arcade-dir target/arcade --island-dir target/island --flagship-dir target/flagship
-          cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo . --target gh-pages --origin https://sharbhdev.github.io --base-path /prangri
+          cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo . --target gh-pages --origin https://tantrh.github.io --base-path /prangri
 
       - name: Run cargo-deny on pn-site
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
@@ -731,7 +731,7 @@ jobs:
           test "${#SHULNI_SHA}" -eq 40
           if [ ! -d /tmp/shulni/.git ]; then
             git init /tmp/shulni
-            git -C /tmp/shulni remote add origin https://github.com/SharbhDev/shulni.git
+            git -C /tmp/shulni remote add origin https://github.com/Tantrh/shulni.git
           fi
           git -C /tmp/shulni fetch --depth 1 origin "$SHULNI_SHA"
           git -C /tmp/shulni checkout --detach "$SHULNI_SHA"
@@ -798,6 +798,6 @@ jobs:
           git commit -s -m "chore: external fork smoke"
 
   provenance:
-    uses: SharbhDev/.github/.github/workflows/reusable-provenance.yml@ffc26e74fa6d570e52529342db88d10bce91585e # reusable-provenance
+    uses: Tantrh/.github/.github/workflows/reusable-provenance.yml@ffc26e74fa6d570e52529342db88d10bce91585e # reusable-provenance
     with:
       run_cargo_deny: false

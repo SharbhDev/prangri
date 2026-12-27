@@ -80,7 +80,7 @@ jobs:
 
       - name: Install canonical srx-flow binary
         run: |
-          cargo install --git https://github.com/SharbhDev/sharbh.git --rev 8408ec7fb5429f924b96c3dd79a278e91604e3a2 --locked srx-flow --root "${HOME}/.local"
+          cargo install --git https://github.com/Tantrh/sharbh.git --rev 8408ec7fb5429f924b96c3dd79a278e91604e3a2 --locked srx-flow --root "${HOME}/.local"
           echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
 
       - name: Validate docs, plan, agents, gates, and changelog
@@ -470,7 +470,7 @@ jobs:
         env:
           TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'SharbhDev/homebrew-tap' }}
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'Tantrh/homebrew-tap' }}
           TAG: ${{ needs.plan.outputs.tag }}
           PRERELEASE: ${{ needs.plan.outputs.prerelease }}
         shell: bash
@@ -515,7 +515,7 @@ jobs:
         env:
           SCOOP_DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
           SCOOP_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
-          SCOOP_REPO: ${{ vars.SCOOP_BUCKET_REPO || 'SharbhDev/scoop-bucket' }}
+          SCOOP_REPO: ${{ vars.SCOOP_BUCKET_REPO || 'Tantrh/scoop-bucket' }}
           TAG: ${{ needs.plan.outputs.tag }}
           PRERELEASE: ${{ needs.plan.outputs.prerelease }}
         shell: bash
