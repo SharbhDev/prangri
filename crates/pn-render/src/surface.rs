@@ -160,14 +160,20 @@ impl RgbaSurface {
         out
     }
 
-    /// Computes a deterministic 64-bit FNV-1a digest over [`Self::encode_ppm`].
+    /// Computes a deterministic 64-bit FNV-1a digest over [`Self::encode_ppm`] without allocating a full copy.
     #[must_use]
     pub fn fnv1a64(&self) -> u64 {
-        let ppm = self.encode_ppm();
+        let header = format!("P6\n{} {}\n255\n", self.width, self.height);
         let mut hash = FNV1A_OFFSET_BASIS;
-        for byte in ppm {
+        for &byte in header.as_bytes() {
             hash ^= u64::from(byte);
             hash = hash.wrapping_mul(FNV1A_PRIME);
+        }
+        for px in self.pixels.as_chunks::<4>().0 {
+            for &byte in &px[..3] {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(FNV1A_PRIME);
+            }
         }
         hash
     }
@@ -391,5 +397,21 @@ mod tests {
             pixels: vec![0u8; 4 * 3841],
         }));
         assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn streaming_fnv1a64_matches_encoded_ppm_digest_bit_for_bit() {
+        let Ok(mut surface) = RgbaSurface::new(4, 3) else {
+            panic!("surface init failed");
+        };
+        surface.clear(0xFF10_2030);
+        assert!(surface.set_pixel_opaque(1, 2, 0xAB, 0xCD, 0xEF));
+        let ppm = surface.encode_ppm();
+        let mut expected = FNV1A_OFFSET_BASIS;
+        for byte in ppm {
+            expected ^= u64::from(byte);
+            expected = expected.wrapping_mul(FNV1A_PRIME);
+        }
+        assert_eq!(surface.fnv1a64(), expected);
     }
 }

@@ -247,6 +247,45 @@ fn contains_wgsl_keyword(src: &str, kw: &str) -> bool {
     false
 }
 
+fn strip_wgsl_comments(src: &str) -> Result<String, OpticalPipelineError> {
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(bytes.len());
+    let mut i = 0usize;
+    let mut block_depth = 0usize;
+
+    while i < bytes.len() {
+        if block_depth == 0 {
+            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
+                out.push(' ');
+                i += 2;
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            } else if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                out.push(' ');
+                block_depth = 1;
+                i += 2;
+            } else {
+                out.push(bytes[i] as char);
+                i += 1;
+            }
+        } else if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            block_depth = block_depth.saturating_add(1);
+            i += 2;
+        } else if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
+            block_depth -= 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+
+    if block_depth != 0 {
+        return Err(OpticalPipelineError::InvalidWgsl);
+    }
+    Ok(out)
+}
+
 /// Validates a static optical blur WGSL shader against size, control-byte, `@compute`, and loop bans.
 pub fn validate_optical_wgsl_contract(src: &str) -> Result<(), OpticalPipelineError> {
     if src.is_empty() || src.len() > MAX_OPTICAL_WGSL_BYTES || !src.is_ascii() {
@@ -258,17 +297,18 @@ pub fn validate_optical_wgsl_contract(src: &str) -> Result<(), OpticalPipelineEr
     {
         return Err(OpticalPipelineError::InvalidWgsl);
     }
-    if !contains_wgsl_attribute(src, "vertex")
-        || !contains_wgsl_attribute(src, "fragment")
+    let stripped = strip_wgsl_comments(src)?;
+    if !contains_wgsl_attribute(&stripped, "vertex")
+        || !contains_wgsl_attribute(&stripped, "fragment")
         || contains_wgsl_attribute(src, "compute")
+        || contains_wgsl_attribute(&stripped, "compute")
     {
         return Err(OpticalPipelineError::InvalidWgsl);
     }
-    if contains_wgsl_keyword(src, "for")
-        || contains_wgsl_keyword(src, "while")
-        || contains_wgsl_keyword(src, "loop")
-    {
-        return Err(OpticalPipelineError::InvalidWgsl);
+    for kw in ["for", "while", "loop"] {
+        if contains_wgsl_keyword(src, kw) || contains_wgsl_keyword(&stripped, kw) {
+            return Err(OpticalPipelineError::InvalidWgsl);
+        }
     }
     Ok(())
 }
@@ -885,4 +925,44 @@ fn run_dual_kawase_rgba8(
     }
 
     composited
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wgsl_contract_blocks_comment_smuggled_compute_unterminated_and_spoofed_entry_points() {
+        let comment_split_compute =
+            format!("{OPTICAL_DOWNSAMPLE_WGSL}\n@/*bypass*/compute fn cs() {{}}");
+        assert_eq!(
+            validate_optical_wgsl_contract(&comment_split_compute),
+            Err(OpticalPipelineError::InvalidWgsl)
+        );
+
+        let nested_comment_compute =
+            format!("{OPTICAL_DOWNSAMPLE_WGSL}\n@/* outer /* inner */ */compute fn cs() {{}}");
+        assert_eq!(
+            validate_optical_wgsl_contract(&nested_comment_compute),
+            Err(OpticalPipelineError::InvalidWgsl)
+        );
+
+        let unterminated = format!("{OPTICAL_DOWNSAMPLE_WGSL}\n/* unterminated comment");
+        assert_eq!(
+            validate_optical_wgsl_contract(&unterminated),
+            Err(OpticalPipelineError::InvalidWgsl)
+        );
+
+        let spoofed_vertex = "// @vertex\n@fragment fn fs_main() {}";
+        assert_eq!(
+            validate_optical_wgsl_contract(spoofed_vertex),
+            Err(OpticalPipelineError::InvalidWgsl)
+        );
+
+        let spoofed_fragment = "/* @fragment */\n@vertex fn vs_main() {}";
+        assert_eq!(
+            validate_optical_wgsl_contract(spoofed_fragment),
+            Err(OpticalPipelineError::InvalidWgsl)
+        );
+    }
 }

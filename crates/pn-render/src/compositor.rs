@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use pn_core::sanitize::is_unsafe_ui_char;
 use pn_core::{
     DisplayOp, EffectIntent, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList,
 };
@@ -9,7 +10,7 @@ use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, glyph_8x16};
 
 use crate::optical::{OpticalBlurPipeline, OpticalPassOutcome};
 use crate::pacer::PacingMode;
-use crate::surface::{RgbaAtlas, RgbaSurface, VectorTileCache};
+use crate::surface::{CachedTile, RgbaAtlas, RgbaSurface, VectorTileCache};
 
 /// Default LRU vector tile cache entry cap.
 const DEFAULT_TILE_CACHE_ENTRIES: usize = 64;
@@ -337,15 +338,21 @@ impl SoftwareCompositor {
         if clipped.width == 0 || clipped.height == 0 {
             return;
         }
-        let r = i32::from(radius_px)
-            .min((rect.width / 2) as i32)
-            .min((rect.height / 2) as i32);
-        let x0 = clipped.x;
-        let y0 = clipped.y;
-        let x1 = clipped.x.saturating_add(clipped.width as i32);
-        let y1 = clipped.y.saturating_add(clipped.height as i32);
-        for y in y0..y1 {
-            for x in x0..x1 {
+        let half_w = i32::try_from(rect.width / 2).unwrap_or(i32::MAX);
+        let half_h = i32::try_from(rect.height / 2).unwrap_or(i32::MAX);
+        let r = i32::from(radius_px).min(half_w).min(half_h);
+        let x0 = i64::from(clipped.x);
+        let y0 = i64::from(clipped.y);
+        let x1 = x0 + i64::from(clipped.width);
+        let y1 = y0 + i64::from(clipped.height);
+        for py in y0..y1 {
+            let Ok(y) = i32::try_from(py) else {
+                continue;
+            };
+            for px in x0..x1 {
+                let Ok(x) = i32::try_from(px) else {
+                    continue;
+                };
                 if r > 0 && !point_in_rounded_rect(x, y, rect, r) {
                     continue;
                 }
@@ -475,23 +482,22 @@ impl SoftwareCompositor {
             .saturating_mul(usize::from(rows))
             .saturating_add(usize::from(rows))
             .min(MAX_GLYPH_SLAB_CHARS);
-        let chars: Vec<char> = self.glyph_text[start..end]
-            .chars()
-            .take(max_chars)
-            .collect();
         let clip_x0 = i64::from(clip.x);
         let clip_y0 = i64::from(clip.y);
         let clip_x1 = clip_x0 + i64::from(clip.width);
         let clip_y1 = clip_y0 + i64::from(clip.height);
         let mut col = 0u16;
         let mut row = 0u16;
-        for ch in chars {
+        for ch in self.glyph_text[start..end].chars().take(max_chars) {
             if ch == '\n' {
                 col = 0;
                 row = row.saturating_add(1);
                 if row >= rows {
                     break;
                 }
+                continue;
+            }
+            if is_unsafe_ui_char(ch) {
                 continue;
             }
             if col >= cols {
@@ -508,7 +514,16 @@ impl SoftwareCompositor {
                 && gy_i64 < clip_y1
                 && gy_i64 + (GLYPH_HEIGHT as i64) > clip_y0;
             if visible && let (Ok(gx), Ok(gy)) = (i32::try_from(gx_i64), i32::try_from(gy_i64)) {
-                self.blit_glyph(ch, gx, gy, fg_argb, clip, damage);
+                blit_glyph_on_surface(
+                    &mut self.surface,
+                    &mut self.stats.pixels_written,
+                    ch,
+                    gx,
+                    gy,
+                    fg_argb,
+                    clip,
+                    damage,
+                );
             }
             col = col.saturating_add(1);
         }
@@ -522,51 +537,48 @@ impl SoftwareCompositor {
         clip: Rect,
         damage: &[Rect],
     ) {
+        if rect.width == 0 || rect.height == 0 || clip.width == 0 || clip.height == 0 {
+            return;
+        }
         let Some(&idx) = self.shaped_run_index.get(&run_id) else {
             return;
         };
         let Some((_, text)) = self.shaped_runs.get(idx) else {
             return;
         };
-        let mut gx = rect.x;
-        let limit_x = rect.x.saturating_add(rect.width as i32);
-        for ch in text.chars() {
+        let clip_x0 = i64::from(clip.x);
+        let clip_y0 = i64::from(clip.y);
+        let clip_x1 = clip_x0 + i64::from(clip.width);
+        let clip_y1 = clip_y0 + i64::from(clip.height);
+        let gy_i64 = i64::from(rect.y);
+        if gy_i64 >= clip_y1 || gy_i64 + (GLYPH_HEIGHT as i64) <= clip_y0 {
+            return;
+        }
+        let mut gx = i64::from(rect.x);
+        let limit_x = (gx + i64::from(rect.width)).min(clip_x1);
+        for ch in text.chars().take(MAX_GLYPH_SLAB_CHARS) {
+            if is_unsafe_ui_char(ch) {
+                continue;
+            }
             if gx >= limit_x {
                 break;
             }
-            blit_glyph_on_surface(
-                &mut self.surface,
-                &mut self.stats.pixels_written,
-                ch,
-                gx,
-                rect.y,
-                fg_argb,
-                clip,
-                damage,
-            );
-            gx = gx.saturating_add(GLYPH_WIDTH as i32);
+            if gx + (GLYPH_WIDTH as i64) > clip_x0
+                && let Ok(px) = i32::try_from(gx)
+            {
+                blit_glyph_on_surface(
+                    &mut self.surface,
+                    &mut self.stats.pixels_written,
+                    ch,
+                    px,
+                    rect.y,
+                    fg_argb,
+                    clip,
+                    damage,
+                );
+            }
+            gx = gx.saturating_add(GLYPH_WIDTH as i64);
         }
-    }
-
-    fn blit_glyph(
-        &mut self,
-        ch: char,
-        ox: i32,
-        oy: i32,
-        fg_argb: u32,
-        clip: Rect,
-        damage: &[Rect],
-    ) {
-        blit_glyph_on_surface(
-            &mut self.surface,
-            &mut self.stats.pixels_written,
-            ch,
-            ox,
-            oy,
-            fg_argb,
-            clip,
-            damage,
-        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -681,43 +693,69 @@ impl SoftwareCompositor {
     }
 
     fn draw_cached_tile(&mut self, rect: Rect, tile_hash: u64, clip: Rect, damage: &[Rect]) {
-        let Some(tile) = self.tile_cache.get(tile_hash).cloned() else {
+        let Some(tile) = self.tile_cache.get(tile_hash) else {
             self.stats.tile_misses = self.stats.tile_misses.saturating_add(1);
             return;
         };
         self.stats.tile_hits = self.stats.tile_hits.saturating_add(1);
-        let draw_w = rect.width.min(tile.width);
-        let draw_h = rect.height.min(tile.height);
-        let clipped = intersect_rect(Rect::new(rect.x, rect.y, draw_w, draw_h), clip);
-        if clipped.width == 0 || clipped.height == 0 {
-            return;
-        }
-        let rect_x0 = i64::from(rect.x);
-        let rect_y0 = i64::from(rect.y);
-        let cy0 = i64::from(clipped.y);
-        let cy1 = cy0 + i64::from(clipped.height);
-        let cx0 = i64::from(clipped.x);
-        let cx1 = cx0 + i64::from(clipped.width);
-        for py_i64 in cy0..cy1 {
-            let Ok(py) = i32::try_from(py_i64) else {
+        blit_cached_tile_on_surface(
+            &mut self.surface,
+            &mut self.stats.pixels_written,
+            tile,
+            rect,
+            clip,
+            damage,
+        );
+    }
+}
+
+fn blit_cached_tile_on_surface(
+    surface: &mut RgbaSurface,
+    pixels_written: &mut u64,
+    tile: &CachedTile,
+    rect: Rect,
+    clip: Rect,
+    damage: &[Rect],
+) {
+    let draw_w = rect.width.min(tile.width);
+    let draw_h = rect.height.min(tile.height);
+    let clipped = intersect_rect(Rect::new(rect.x, rect.y, draw_w, draw_h), clip);
+    if clipped.width == 0 || clipped.height == 0 {
+        return;
+    }
+    let rect_x0 = i64::from(rect.x);
+    let rect_y0 = i64::from(rect.y);
+    let cy0 = i64::from(clipped.y);
+    let cy1 = cy0 + i64::from(clipped.height);
+    let cx0 = i64::from(clipped.x);
+    let cx1 = cx0 + i64::from(clipped.width);
+    for py_i64 in cy0..cy1 {
+        let Ok(py) = i32::try_from(py_i64) else {
+            continue;
+        };
+        let dy = (py_i64 - rect_y0) as usize;
+        for px_i64 in cx0..cx1 {
+            let Ok(px) = i32::try_from(px_i64) else {
                 continue;
             };
-            let dy = (py_i64 - rect_y0) as usize;
-            for px_i64 in cx0..cx1 {
-                let Ok(px) = i32::try_from(px_i64) else {
-                    continue;
-                };
-                let dx = (px_i64 - rect_x0) as usize;
-                let idx = (dy * (tile.width as usize) + dx) * 4;
-                if idx + 3 >= tile.pixels.len() {
-                    continue;
-                }
-                let r = u32::from(tile.pixels[idx]);
-                let g = u32::from(tile.pixels[idx + 1]);
-                let b = u32::from(tile.pixels[idx + 2]);
-                let a = u32::from(tile.pixels[idx + 3]);
-                let argb = (a << 24) | (r << 16) | (g << 8) | b;
-                self.write_pixel(px, py, argb, clip, damage);
+            let dx = (px_i64 - rect_x0) as usize;
+            let idx = (dy * (tile.width as usize) + dx) * 4;
+            if idx + 3 >= tile.pixels.len() {
+                continue;
+            }
+            if !point_in_rect(px, py, clip) {
+                continue;
+            }
+            if !damage.is_empty() && !damage.iter().any(|d| point_in_rect(px, py, *d)) {
+                continue;
+            }
+            let r = u32::from(tile.pixels[idx]);
+            let g = u32::from(tile.pixels[idx + 1]);
+            let b = u32::from(tile.pixels[idx + 2]);
+            let a = u32::from(tile.pixels[idx + 3]);
+            let argb = (a << 24) | (r << 16) | (g << 8) | b;
+            if surface.blend_pixel(px, py, argb) {
+                *pixels_written = pixels_written.saturating_add(1);
             }
         }
     }
@@ -774,8 +812,9 @@ fn blit_glyph_on_surface(
             if (bits & (0x80u8 >> rx)) == 0 {
                 continue;
             }
-            let x = ox.saturating_add(rx as i32);
-            let y = oy.saturating_add(ry as i32);
+            let (Some(x), Some(y)) = (ox.checked_add(rx as i32), oy.checked_add(ry as i32)) else {
+                continue;
+            };
             if !point_in_rect(x, y, clip) {
                 continue;
             }
@@ -1157,5 +1196,60 @@ mod tests {
             clipped.surface().get_pixel(1, 1),
             Some([180, 180, 0xAA, 0xFF])
         );
+    }
+
+    #[test]
+    fn shaped_run_handles_u32_max_width_zero_height_and_unsafe_ui_chars() {
+        let Ok(mut comp) = SoftwareCompositor::new(32, 16, 0xFF00_0000) else {
+            panic!("compositor init failed");
+        };
+        comp.register_shaped_run(1, "\x1b\u{202E}\u{E0041}A");
+        let mut zero_h = SrxDisplayList::new();
+        assert!(
+            zero_h
+                .push(
+                    RenderBand::GlyphGrid,
+                    DisplayOp::ShapedRun {
+                        rect: Rect::new(0, 0, 32, 0),
+                        fg_argb: 0xFFFF_FFFF,
+                        run_id: 1,
+                    },
+                )
+                .is_ok()
+        );
+        assert!(comp.submit_frame(&zero_h, &[]).is_ok());
+        assert_eq!(comp.stats().pixels_written, 0);
+
+        let mut wide = SrxDisplayList::new();
+        assert!(
+            wide.push(
+                RenderBand::GlyphGrid,
+                DisplayOp::ShapedRun {
+                    rect: Rect::new(0, 0, u32::MAX, 16),
+                    fg_argb: 0xFFFF_FFFF,
+                    run_id: 1,
+                },
+            )
+            .is_ok()
+        );
+        assert!(comp.submit_frame(&wide, &[]).is_ok());
+        // With unsafe control/BiDi/Tag chars stripped, 'A' renders in cell 0 (x in 0..8).
+        assert!(comp.stats().pixels_written > 0);
+        let mut cell0_lit = false;
+        let mut cell1_lit = false;
+        for y in 0..16u32 {
+            for x in 0..8u32 {
+                if comp.surface().get_pixel(x, y) == Some([0xFF, 0xFF, 0xFF, 0xFF]) {
+                    cell0_lit = true;
+                }
+            }
+            for x in 8..16u32 {
+                if comp.surface().get_pixel(x, y) == Some([0xFF, 0xFF, 0xFF, 0xFF]) {
+                    cell1_lit = true;
+                }
+            }
+        }
+        assert!(cell0_lit);
+        assert!(!cell1_lit);
     }
 }
