@@ -65,12 +65,18 @@ impl core::error::Error for InputError {}
 const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
     matches!(
         ch,
-        '\u{061C}'
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'
-            | '\u{2066}'..='\u{2069}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{3164}'
             | '\u{FEFF}'
+            | '\u{FFA0}'
             | '\u{E0000}'..='\u{E007F}'
     )
 }
@@ -84,7 +90,11 @@ pub fn sanitize_paste_bytes(raw: &[u8]) -> Result<String, InputError> {
         });
     }
     let text = core::str::from_utf8(raw).map_err(|_| InputError::InvalidUtf8)?;
-    if text.contains("\x1b[200~") || text.contains("\x1b[201~") {
+    if text.contains("\x1b[200~")
+        || text.contains("\x1b[201~")
+        || text.contains("\u{009B}200~")
+        || text.contains("\u{009B}201~")
+    {
         return Err(InputError::BracketedPasteEscape);
     }
 
@@ -367,12 +377,22 @@ mod tests {
             "safe\u{202E}evil",
             "safe\u{2066}iso",
             "safe\u{200B}zwsp",
+            "safe\u{2028}ls",
+            "safe\u{2029}ps",
+            "safe\u{00AD}shy",
+            "safe\u{3164}hf",
             "\u{FEFF}bom",
             "tag\u{E0041}x",
         ] {
             assert_eq!(
                 sanitize_paste_bytes(bad.as_bytes()),
                 Err(InputError::ControlInjection)
+            );
+        }
+        for paste in ["x\u{009B}200~y", "x\u{009B}201~y"] {
+            assert_eq!(
+                sanitize_paste_bytes(paste.as_bytes()),
+                Err(InputError::BracketedPasteEscape)
             );
         }
     }

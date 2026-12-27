@@ -206,10 +206,16 @@ const fn is_bidi_or_invisible(ch: char) -> bool {
         '\u{00AD}'
             | '\u{034F}'
             | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
+            | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2069}'
+            | '\u{3164}'
             | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
@@ -591,6 +597,31 @@ mod tests {
             assert!(
                 sheet.validate().is_err(),
                 "expected rejection for fingerprint {bad_fp:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn sanitize_and_pairing_sheet_cover_tags_line_separators_and_fillers() {
+        let hostile = "ok\u{E0001}\u{E0041}\u{2028}\u{2029}\u{3164}\u{180E}end";
+        assert_eq!(sanitize_lane_b_text(hostile), "okend");
+        for bad_ch in [
+            '\u{E0001}',
+            '\u{E0041}',
+            '\u{2028}',
+            '\u{2029}',
+            '\u{3164}',
+            '\u{180E}',
+        ] {
+            let sheet = ProximityPairingSheet {
+                peer_short_fingerprint: format!("ab{bad_ch}cd"),
+                session_ttl_secs: 3_600,
+                foreground_manual_only: true,
+            };
+            assert!(
+                sheet.validate().is_err(),
+                "expected rejection for U+{:04X}",
+                bad_ch as u32
             );
         }
     }
