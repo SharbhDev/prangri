@@ -1,8 +1,12 @@
 //! Three-band pure-Rust software [`RenderBackend`] compositor for [`SrxDisplayList`].
 
-use pn_core::{DisplayOp, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList};
+use pn_core::{
+    DisplayOp, EffectIntent, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList,
+};
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, glyph_8x16};
 
+use crate::optical::{OpticalBlurPipeline, OpticalPassOutcome};
+use crate::pacer::PacingMode;
 use crate::surface::{RgbaAtlas, RgbaSurface, VectorTileCache};
 
 /// Default LRU vector tile cache entry cap.
@@ -37,6 +41,7 @@ pub struct SoftwareCompositor {
     shaped_runs: Vec<(u64, String)>,
     atlases: Vec<RgbaAtlas>,
     tile_cache: VectorTileCache,
+    optical: OpticalBlurPipeline,
     stats: CompositorStats,
 }
 
@@ -52,8 +57,47 @@ impl SoftwareCompositor {
             shaped_runs: Vec::new(),
             atlases: Vec::new(),
             tile_cache: VectorTileCache::new(DEFAULT_TILE_CACHE_ENTRIES, DEFAULT_TILE_CACHE_BYTES),
+            optical: OpticalBlurPipeline::new(),
             stats: CompositorStats::default(),
         })
+    }
+
+    /// Borrows the Phase-B `F5 Optical` modal blur pipeline.
+    #[must_use]
+    pub const fn optical(&self) -> &OpticalBlurPipeline {
+        &self.optical
+    }
+
+    /// Mutably borrows the Phase-B `F5 Optical` modal blur pipeline.
+    pub fn optical_mut(&mut self) -> &mut OpticalBlurPipeline {
+        &mut self.optical
+    }
+
+    /// Notifies the compositor of a pacing mode change, purging scratch targets on `Dormant0Hz`.
+    pub fn on_pacing_mode_change(&mut self, mode: PacingMode) -> u64 {
+        self.optical.on_pacing_mode_change(mode)
+    }
+
+    /// Applies a scissor-clipped Phase-B `F5 Optical` modal blur pass respecting `SealedSafety`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_optical_modal_blur(
+        &mut self,
+        list: &SrxDisplayList,
+        intent: &EffectIntent,
+        modal_rect: Rect,
+        theme_scrim_argb: u32,
+        backdrop_apca_lc: u8,
+        now_ms: u64,
+    ) -> OpticalPassOutcome {
+        self.optical.execute_modal_blur_pass(
+            &mut self.surface,
+            intent,
+            modal_rect,
+            theme_scrim_argb,
+            backdrop_apca_lc,
+            list.is_safety_sealed(),
+            now_ms,
+        )
     }
 
     /// Borrows the rendered `RGBA8` surface.

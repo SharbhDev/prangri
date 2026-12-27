@@ -217,6 +217,13 @@ pub fn validate_wgsl_static_contract(src: &str) -> bool {
         && !src.contains("* 0.0")
 }
 
+/// Validates both static Phase-B `F5 Optical` Dual Kawase WGSL shaders against `pn-web` rules.
+#[must_use]
+pub fn validate_optical_blur_wgsl_sources() -> bool {
+    pn_render::validate_optical_wgsl_contract(pn_render::OPTICAL_DOWNSAMPLE_WGSL).is_ok()
+        && pn_render::validate_optical_wgsl_contract(pn_render::OPTICAL_UPSAMPLE_WGSL).is_ok()
+}
+
 /// Extracts shelf-packed [`GlyphInstance`] records from all `DisplayOp::GlyphSlab` entries.
 ///
 /// Returns an empty vector if `atlas_cols == 0` or `atlas_rows == 0`.
@@ -333,6 +340,11 @@ mod hardening_tests {
         assert!(!validate_wgsl_static_contract(&spaced));
         let with_nul = format!("{GLYPH_GRID_WGSL}\0");
         assert!(!validate_wgsl_static_contract(&with_nul));
+    }
+
+    #[test]
+    fn optical_blur_wgsl_sources_pass_strict_contract() {
+        assert!(validate_optical_blur_wgsl_sources());
     }
 
     #[test]

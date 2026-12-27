@@ -5,11 +5,18 @@
 
 pub mod compositor;
 pub mod failover;
+pub mod optical;
 pub mod pacer;
 pub mod surface;
 
 pub use compositor::{CompositorStats, SoftwareCompositor};
 pub use failover::{MAX_FAILOVER_MS, MAX_REINIT_MS, WebGpuFailoverMachine};
+pub use optical::{
+    MAX_OPTICAL_SCRATCH_BYTES, MAX_OPTICAL_WGSL_BYTES, OPTICAL_DOWNSAMPLE_WGSL,
+    OPTICAL_UPSAMPLE_WGSL, OpticalBlurPipeline, OpticalPassOutcome, OpticalPipelineError,
+    OpticalPipelineStats, OpticalScratchTargets, OpticalSkipReason, QuarterResFootprint,
+    compute_quarter_res_footprint, validate_optical_wgsl_contract,
+};
 pub use pacer::{FramePacer, PacingMode};
 pub use pn_sbc::{FALLBACK_GLYPH, GLYPH_HEIGHT, GLYPH_WIDTH, glyph_8x16};
 pub use surface::{

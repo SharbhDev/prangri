@@ -56,6 +56,24 @@ impl RgbaSurface {
         &self.pixels
     }
 
+    /// Mutably borrows raw row-major `RGBA8` bytes.
+    pub fn pixels_mut(&mut self) -> &mut [u8] {
+        &mut self.pixels
+    }
+
+    /// Writes an opaque `RGB` pixel with alpha locked to `255` at `(x, y)` if in bounds.
+    pub fn set_pixel_opaque(&mut self, x: u32, y: u32, r: u8, g: u8, b: u8) -> bool {
+        if x >= self.width || y >= self.height {
+            return false;
+        }
+        let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
+        self.pixels[idx] = r;
+        self.pixels[idx + 1] = g;
+        self.pixels[idx + 2] = b;
+        self.pixels[idx + 3] = 255;
+        true
+    }
+
     /// Fills every pixel with an opaque or translucent `0xAARRGGBB` color.
     pub fn clear(&mut self, argb: u32) {
         let a = ((argb >> 24) & 0xFF) as u8;
