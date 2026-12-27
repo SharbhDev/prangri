@@ -1,7 +1,7 @@
 //! `RenderGuard` and `SeamHost` driver uniting `UiIntent`, arenas, `AtlasSlab`, and `SbcScene`.
 
 use pn_sbc::{
-    C8Palette, Cell, FrameStats, PaneId, PixelColor, RiskTier, SbcFramebuffer, SbcScene,
+    BlitError, C8Palette, Cell, FrameStats, PaneId, PixelColor, RiskTier, SbcFramebuffer, SbcScene,
     WorkspaceKind, sbc_idle_timer_count,
 };
 
@@ -234,10 +234,10 @@ impl SeamHost {
         row: u32,
         text: &str,
     ) -> Result<u32, SeamError> {
-        let mut changed = 0u32;
-        if let Some(grid) = self.scene.pane_mut(pane) {
-            changed = grid.write_str(col, row, text, self.fg, self.bg)?;
-        }
+        let Some(grid) = self.scene.pane_mut(pane) else {
+            return Err(SeamError::Blit(BlitError::OutOfBounds));
+        };
+        let changed = grid.write_str(col, row, text, self.fg, self.bg)?;
         self.guard.commit_ime_preedit();
         if changed > 0 {
             self.guard.record_pane_repaint(pane);
@@ -252,6 +252,9 @@ impl SeamHost {
         fb: &mut SbcFramebuffer,
         palette: &C8Palette,
     ) -> Result<StepReport, SeamError> {
+        if self.frame_arena.capacity() < core::mem::size_of::<u32>() {
+            return Err(SeamError::OutOfMemory);
+        }
         let width = self.width;
         let height = self.height;
         let fg = self.fg;
@@ -281,6 +284,7 @@ impl SeamHost {
             )
         })?;
 
+        self.frame_arena.reset();
         let summary_bytes = (intents_applied as u32).to_le_bytes();
         let _ = self.frame_arena.alloc_bytes(&summary_bytes)?;
 
@@ -328,12 +332,13 @@ fn apply_intent(
             *focused = pane;
         }
         UiIntent::InsertChar { pane, col, row, ch } => {
-            let _ = atlas.get_or_rasterize(ch, 1);
-            if let Some(grid) = scene.pane_mut(pane)
-                && grid.set_cell(col, row, Cell::new(ch, fg, bg))?
-            {
-                guard.record_edit();
-                guard.record_pane_repaint(pane);
+            if let Some(grid) = scene.pane_mut(pane) {
+                let changed = grid.set_cell(col, row, Cell::new(ch, fg, bg))?;
+                let _ = atlas.get_or_rasterize(ch, 1);
+                if changed {
+                    guard.record_edit();
+                    guard.record_pane_repaint(pane);
+                }
             }
         }
         UiIntent::ScrollUp { pane, lines } => {
@@ -373,7 +378,7 @@ fn apply_intent(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pn_sbc::{BlitError, PlaneCaps};
+    use pn_sbc::PlaneCaps;
 
     #[test]
     fn commit_ime_text_preserves_preedit_and_rev_on_oob_error() -> Result<(), SeamError> {
@@ -448,5 +453,86 @@ mod tests {
             16,
         );
         assert!(matches!(res, Err(SeamError::OutOfMemory)));
+    }
+
+    #[test]
+    fn commit_ime_text_rejects_absent_pane_and_insert_char_avoids_atlas_pollution()
+    -> Result<(), SeamError> {
+        let palette = C8Palette::new(0xFF0A_0B0Eu32);
+        let fg = PixelColor::Indexed(15);
+        let bg = PixelColor::Indexed(0);
+        let mut host = SeamHost::new(
+            64,
+            64,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+            fg,
+            bg,
+            64,
+            16,
+        )?;
+        let mut fb = SbcFramebuffer::new(64, 64, PlaneCaps::new(true, true))?;
+        assert!(host.scene().pane(PaneId::Diff).is_none());
+        assert!(host.scene().pane(PaneId::Editor).is_some());
+
+        host.begin_ime_preedit();
+        let rev_before = host.guard().buffer_rev();
+        assert_eq!(
+            host.commit_ime_text(PaneId::Diff, 0, 0, "abc"),
+            Err(SeamError::Blit(BlitError::OutOfBounds))
+        );
+        assert!(host.guard().ime_preedit_active());
+        assert_eq!(host.guard().buffer_rev(), rev_before);
+
+        host.enqueue(UiIntent::InsertChar {
+            pane: PaneId::Diff,
+            col: 0,
+            row: 0,
+            ch: 'Z',
+        })?;
+        let _ = host.step_frame(&mut fb, &palette)?;
+        assert_eq!(host.atlas().stats().len, 0);
+
+        host.enqueue(UiIntent::InsertChar {
+            pane: PaneId::Editor,
+            col: u32::MAX,
+            row: u32::MAX,
+            ch: 'Q',
+        })?;
+        assert_eq!(
+            host.step_frame(&mut fb, &palette),
+            Err(SeamError::Blit(BlitError::OutOfBounds))
+        );
+        assert_eq!(host.atlas().stats().len, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn step_frame_rejects_undersized_frame_arena_before_draining_queue() -> Result<(), SeamError> {
+        let palette = C8Palette::new(0xFF0A_0B0Eu32);
+        let fg = PixelColor::Indexed(15);
+        let bg = PixelColor::Indexed(0);
+        let mut host = SeamHost::new(
+            800,
+            240,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+            fg,
+            bg,
+            2,
+            16,
+        )?;
+        let mut fb = SbcFramebuffer::new(800, 240, PlaneCaps::new(true, true))?;
+
+        host.enqueue(UiIntent::FocusPane(PaneId::Terminal))?;
+        assert_eq!(
+            host.step_frame(&mut fb, &palette),
+            Err(SeamError::OutOfMemory)
+        );
+        assert_eq!(host.queue().len(), 1);
+        assert_eq!(host.focused_pane(), PaneId::Editor);
+        Ok(())
     }
 }
