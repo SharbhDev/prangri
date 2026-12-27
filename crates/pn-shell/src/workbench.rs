@@ -547,6 +547,16 @@ impl PrangriWorkbench {
         &self.compositor
     }
 
+    pub fn compositor_mut(&mut self) -> &mut SoftwareCompositor {
+        &mut self.compositor
+    }
+
+    /// Updates the frame pacer mode and purges optical scratch buffers on `Dormant0Hz`.
+    pub fn set_pacing_mode(&mut self, mode: PacingMode) -> u64 {
+        self.pacer.set_mode(mode);
+        self.compositor.on_pacing_mode_change(mode)
+    }
+
     #[must_use]
     pub const fn pacer(&self) -> &FramePacer {
         &self.pacer
@@ -2525,5 +2535,50 @@ mod tests {
             .is_ok()
         );
         assert!(wb.step_frame(80_000).is_ok());
+    }
+
+    #[test]
+    fn workbench_dormant_0hz_purges_phase_b_optical_scratch() {
+        let Ok(mut wb) = PrangriWorkbench::new(
+            64,
+            48,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        ) else {
+            panic!("workbench init failed");
+        };
+        wb.compositor_mut().optical_mut().set_phase_b_enabled(true);
+        let list = SrxDisplayList::new();
+        let intent = pn_core::EffectIntent {
+            profile: FidelityProfile::Optical,
+            effect_mix_bps: pn_core::EFFECT_MIX_FULL_BPS,
+            blur_enabled: true,
+            shadow_enabled: true,
+            motion_horizon_ms: 280,
+            shader_pass: pn_core::ShaderPassId::None,
+            color_space: pn_core::DisplayColorSpace::DisplayP3,
+        };
+        let outcome = wb.compositor_mut().apply_optical_modal_blur(
+            &list,
+            &intent,
+            Rect::new(8, 8, 32, 24),
+            0x4010_1824,
+            85,
+            10,
+        );
+        assert!(matches!(
+            outcome,
+            pn_render::OpticalPassOutcome::Executed { .. }
+        ));
+        assert!(wb.compositor().optical().budget().allocated_bytes() > 0);
+        assert!(wb.compositor().optical().scratch_capacity_bytes() > 0);
+
+        let freed = wb.set_pacing_mode(PacingMode::Dormant0Hz);
+        assert!(freed > 0);
+        assert_eq!(wb.pacer().mode(), PacingMode::Dormant0Hz);
+        assert_eq!(wb.compositor().optical().budget().allocated_bytes(), 0);
+        assert_eq!(wb.compositor().optical().scratch_capacity_bytes(), 0);
     }
 }

@@ -1214,10 +1214,67 @@ fn gate_g18_optical_safety() -> GateResult {
         Err(_) => false,
     };
 
+    let phase_b_ok = {
+        let wgsl_ok = pn_render::validate_optical_wgsl_contract(pn_render::OPTICAL_DOWNSAMPLE_WGSL)
+            .is_ok()
+            && pn_render::validate_optical_wgsl_contract(pn_render::OPTICAL_UPSAMPLE_WGSL).is_ok();
+        let intent = pn_core::EffectIntent {
+            profile: FidelityProfile::Optical,
+            effect_mix_bps: pn_core::EFFECT_MIX_FULL_BPS,
+            blur_enabled: true,
+            shadow_enabled: true,
+            motion_horizon_ms: 280,
+            shader_pass: pn_core::ShaderPassId::None,
+            color_space: pn_core::DisplayColorSpace::DisplayP3,
+        };
+        let modal = Rect::new(4, 4, 16, 16);
+        match pn_render::SoftwareCompositor::new(32, 32, 0xFF10_2030) {
+            Ok(mut comp) => {
+                comp.optical_mut().set_phase_b_enabled(true);
+                let unsealed = SrxDisplayList::new();
+                let exec_ok = matches!(
+                    comp.apply_optical_modal_blur(&unsealed, &intent, modal, 0x4000_0000, 85, 10),
+                    pn_render::OpticalPassOutcome::Executed { .. }
+                ) && comp.optical().budget().allocated_bytes() > 0;
+                let mut sealed = SrxDisplayList::new();
+                sealed.begin_sealed_safety();
+                let sealed_ok =
+                    comp.apply_optical_modal_blur(&sealed, &intent, modal, 0x4000_0000, 85, 11)
+                        == pn_render::OpticalPassOutcome::Skipped(
+                            pn_render::OpticalSkipReason::SealedSafety,
+                        );
+                let dormant_freed = comp.on_pacing_mode_change(PacingMode::Dormant0Hz);
+                let dormant_ok = dormant_freed > 0
+                    && comp.optical().budget().allocated_bytes() == 0
+                    && comp.optical().scratch_capacity_bytes() == 0;
+                let _ = comp
+                    .optical_mut()
+                    .record_shader_fault(pn_render::OpticalPipelineError::DeviceExecutionFault, 12);
+                let breaker_ok = comp.optical().breaker().is_tripped()
+                    && comp
+                        .optical()
+                        .effective_clamp_mask()
+                        .contains(FidelityClampMask::SHADER_BREAKER)
+                    && comp.apply_optical_modal_blur(
+                        &unsealed,
+                        &intent,
+                        modal,
+                        0x4000_0000,
+                        85,
+                        13,
+                    ) == pn_render::OpticalPassOutcome::Skipped(
+                        pn_render::OpticalSkipReason::BreakerTripped,
+                    );
+                wgsl_ok && exec_ok && sealed_ok && dormant_ok && breaker_ok
+            }
+            Err(_) => false,
+        }
+    };
+
     GateResult {
         id: "G18-optical-safety",
-        passed: scrim_ok && cards_ok && opaque_ok && web_ok,
-        detail: "22-theme/44-state APCA scrims, SealedSafety zero-blur, OpaqueOccluded, pn-web failover verified".to_owned(),
+        passed: scrim_ok && cards_ok && opaque_ok && web_ok && phase_b_ok,
+        detail: "22-theme/44-state APCA scrims, SealedSafety zero-blur, OpaqueOccluded, pn-web failover, and Phase-B F5 DualKawase/breaker/Dormant0Hz verified".to_owned(),
     }
 }
 
