@@ -205,6 +205,8 @@ impl PlanChecklistWidget {
             rect: bounds,
             color_argb: swatches.bg_canvas,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
 
         let hdr_rect = Rect::new(bounds.x, bounds.y, bounds.width, hdr_h);
@@ -212,6 +214,8 @@ impl PlanChecklistWidget {
             rect: hdr_rect,
             color_argb: swatches.bg_recessed,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
 
         let hdr_text = format!(
@@ -278,6 +282,8 @@ impl PlanChecklistWidget {
                 rect: row_rect,
                 color_argb: row_bg,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             })?;
 
             if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&row_text) {

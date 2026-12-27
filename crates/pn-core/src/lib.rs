@@ -6,11 +6,13 @@
 pub mod a11y;
 pub mod display_list;
 pub mod event;
+pub mod glyph;
 pub mod morph;
 pub mod overlay;
 pub mod sanitize;
 pub mod telemetry;
 pub mod text_fold;
+pub mod theme;
 pub mod tv;
 
 pub use a11y::{
@@ -26,6 +28,7 @@ pub use display_list::{
 pub use event::{
     FocusModality, ImeClauseRange, KeyModifiers, PointerButton, WidgetEvent, WidgetId, WidgetKey,
 };
+pub use glyph::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
 pub use morph::{
     BackdropMode, Bps, COOLDOWN_L1_MS, COOLDOWN_L2_MS, COOLDOWN_L3_MS, CRITICAL_VRAM_FREE_BYTES,
     CRITICAL_VRAM_USAGE_BPS, ClampReason, DEFAULT_REFRESH_MHZ, DisplayColorSpace,
@@ -59,6 +62,11 @@ pub use telemetry::{
     WebGpuFallbackReason, WebRenderBackend, scrub_k_inv_12,
 };
 pub use text_fold::{fold_char, folded_contains};
+pub use theme::{
+    DesignMetrics, DesignSystem, ElevationSpec, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS,
+    ThemeContrastDiagnostic, ThemePolarity, ThemeTokens, ThemeTrustTier, ThemeValidationError,
+    audit_builtin_themes, composite_srgb_bps,
+};
 pub use tv::{
     Direction, MAX_OLED_SHIFT_PX, NormalizedTileGrid, STALE_OFFLINE_SECS, TileId, TileSlot,
     TvGridError, oled_shift_px,

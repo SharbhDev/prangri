@@ -218,6 +218,8 @@ impl ThemeCvdPicker {
             rect: bounds,
             color_argb: bg,
             radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         if self.focused {
             let y1 = bounds
@@ -280,6 +282,8 @@ impl ThemeCvdPicker {
                     rect: Rect::new(x, swatch_y, tile_w.saturating_sub(2), swatch_h),
                     color_argb,
                     radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+                    border_width_px: 0,
+                    border_argb: 0,
                 })?;
             }
         }

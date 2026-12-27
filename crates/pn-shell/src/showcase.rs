@@ -37,12 +37,12 @@ pub const SHOWCASE_HEIGHT: u32 = 180;
 
 /// Rust `const` golden FNV-1a 64-bit hashes for the six covering-array showcase scenes.
 pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
-    ("desktop-core-controls", 0x9df8_73c2_a877_ed29),
-    ("desktop-ade-widgets", 0xe2f5_9861_a59c_6069),
-    ("desktop-overlays-sealed", 0x592a_6ce2_b7e0_e7fc),
-    ("tv-wallboard-10ft", 0x29b0_6f9a_fde8_13f7),
-    ("sbc-high-contrast-forced", 0x41c3_01b5_7d04_47e0),
-    ("desktop-m3b-controls", 0x2e6b_fd8e_84c4_d309),
+    ("desktop-core-controls", 0x0aec_25e5_1f89_a6a1),
+    ("desktop-ade-widgets", 0x6e6c_884d_f1ed_9931),
+    ("desktop-overlays-sealed", 0xb8ae_74f7_777b_7c94),
+    ("tv-wallboard-10ft", 0x6487_411a_ee7d_c93f),
+    ("sbc-high-contrast-forced", 0xcae4_df4b_24cd_543e),
+    ("desktop-m3b-controls", 0xbf1d_86a6_5d28_7f12),
 ];
 
 /// Outcome and optional binary `P6` PPM payload for one showcase scene.

@@ -58,11 +58,14 @@ pub enum DisplayOp {
         rect: Rect,
         color_argb: u32,
         radius_px: u16,
+        border_width_px: u16,
+        border_argb: u32,
     },
     ShadowRect {
         rect: Rect,
         spread_px: u16,
         blur_px: u16,
+        radius_px: u16,
         color_argb: u32,
     },
     HairlineRule {
@@ -204,9 +207,15 @@ const fn is_sealed_safety_op_allowed(op: DisplayOp) -> bool {
             color_argb,
             ..
         } => blur_px == 0 && (color_argb >> 24) == 0xFF,
-        DisplayOp::FillRect { color_argb, .. }
-        | DisplayOp::HairlineRule { color_argb, .. }
-        | DisplayOp::ImeUnderline { color_argb, .. } => (color_argb >> 24) == 0xFF,
+        DisplayOp::FillRect {
+            color_argb,
+            border_width_px,
+            border_argb,
+            ..
+        } => (color_argb >> 24) == 0xFF && (border_width_px == 0 || (border_argb >> 24) == 0xFF),
+        DisplayOp::HairlineRule { color_argb, .. } | DisplayOp::ImeUnderline { color_argb, .. } => {
+            (color_argb >> 24) == 0xFF
+        }
         DisplayOp::AtlasQuad { tint_argb, .. } => (tint_argb >> 24) == 0xFF,
         DisplayOp::ShapedRun { fg_argb, .. } => (fg_argb >> 24) == 0xFF,
         DisplayOp::GlyphSlab { fg_argb, .. } => (fg_argb >> 24) == 0xFF,
@@ -389,6 +398,7 @@ mod tests {
                 rect,
                 spread_px: 2,
                 blur_px: 6,
+                radius_px: 0,
                 color_argb: 0x8800_0000,
             },
         )?;
@@ -403,6 +413,7 @@ mod tests {
                 rect,
                 spread_px: 1,
                 blur_px: 0,
+                radius_px: 0,
                 color_argb: 0xFF00_0000,
             },
         )?;
@@ -412,6 +423,8 @@ mod tests {
                 rect,
                 color_argb: 0xFF10_2030,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         // GlyphSlab with transparent bg_argb is allowed when fg_argb is opaque.
@@ -429,7 +442,7 @@ mod tests {
                 glyph_len: 4,
             },
         )?;
-        // Reject blur > 0 and translucent foregrounds.
+        // Reject blur > 0 and translucent foregrounds or borders.
         assert_eq!(
             list.push(
                 RenderBand::Overlay,
@@ -437,6 +450,7 @@ mod tests {
                     rect,
                     spread_px: 1,
                     blur_px: 4,
+                    radius_px: 0,
                     color_argb: 0xFF00_0000,
                 },
             ),
@@ -449,6 +463,21 @@ mod tests {
                     rect,
                     color_argb: 0xCC10_2030,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
+                },
+            ),
+            Err(DisplayListError::SealedSafetyViolation)
+        );
+        assert_eq!(
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::FillRect {
+                    rect,
+                    color_argb: 0xFF10_2030,
+                    radius_px: 0,
+                    border_width_px: 2,
+                    border_argb: 0x80FF_FFFF,
                 },
             ),
             Err(DisplayListError::SealedSafetyViolation)
@@ -481,5 +510,14 @@ mod tests {
         assert!(!list.is_safety_sealed());
         assert_eq!(list.safety_seal_start(), None);
         Ok(())
+    }
+
+    #[test]
+    fn display_op_size_within_48_bytes() {
+        assert!(
+            core::mem::size_of::<DisplayOp>() <= 48,
+            "DisplayOp exceeded 48 bytes: {}",
+            core::mem::size_of::<DisplayOp>()
+        );
     }
 }

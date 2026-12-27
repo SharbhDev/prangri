@@ -63,7 +63,7 @@ fn with_zero_alloc<F: FnOnce()>(f: F) -> u64 {
 
 #[test]
 fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
-    let mut comp = match SoftwareCompositor::new_with_tile_budget(640, 480, 0xFF05_1925, 0, 0) {
+    let mut comp = match SoftwareCompositor::new_with_tile_budget(640, 480, 0xFF05_1925, 0, 0, true) {
         Ok(c) => c,
         Err(err) => panic!("compositor init failed: {err}"),
     };
@@ -78,6 +78,8 @@ fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
                 rect: Rect::new(0, 0, 640, 480),
                 color_argb: 0xFF05_1925,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )
         .is_ok()
@@ -89,6 +91,8 @@ fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
                 rect: Rect::new(16, 40, 300, 320),
                 color_argb: 0xFF0B_2230,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )
         .is_ok()
@@ -117,6 +121,8 @@ fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
                 rect: Rect::new(0, 0, 640, 480),
                 color_argb: 0x6600_0000,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )
         .is_ok()
@@ -128,6 +134,8 @@ fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
                 rect: Rect::new(120, 120, 400, 200),
                 color_argb: 0xFF10_2A3A,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )
         .is_ok()

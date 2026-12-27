@@ -321,6 +321,7 @@ fn paint_context_seals_band2_and_reserves_ops_and_clips() -> Result<(), Box<dyn 
             rect: Rect::new(0, 0, 10, 10),
             spread_px: 1,
             blur_px: 4,
+            radius_px: 0,
             color_argb: 0x8000_0000,
         })?;
         assert_eq!(ctx.op_count(), 0);
@@ -350,6 +351,8 @@ fn paint_context_seals_band2_and_reserves_ops_and_clips() -> Result<(), Box<dyn 
                     rect: Rect::new(10, 10, 50, 20),
                     color_argb: 0x80FF_0000,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 }
             ),
             Err(DisplayListError::SealedSafetyViolation)
@@ -360,6 +363,8 @@ fn paint_context_seals_band2_and_reserves_ops_and_clips() -> Result<(), Box<dyn 
                 rect: Rect::new(10, 10, 50, 20),
                 color_argb: 0xFF10_2030,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         ctx.push_glyph_slab_text(
@@ -470,6 +475,7 @@ fn tokens_44_state_audit_layout_reuse_and_sbc_cell_backend() -> Result<(), Box<d
             rect: Rect::new(0, 0, 80, 32),
             spread_px: 1,
             blur_px: 2,
+            radius_px: 0,
             color_argb: 0xFF00_0000,
         },
     )?;

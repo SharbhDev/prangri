@@ -353,6 +353,8 @@ impl SelectControl {
             rect: trigger,
             color_argb: bg,
             radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         if self.focused && !self.disabled {
             let y1 = trigger
@@ -404,6 +406,7 @@ impl SelectControl {
                         rect: p,
                         spread_px: 1,
                         blur_px: 4,
+                        radius_px: 0,
                         color_argb: 0x6600_0000,
                     })?;
                 }
@@ -411,6 +414,8 @@ impl SelectControl {
                     rect: p,
                     color_argb: bg,
                     radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+                    border_width_px: 0,
+                    border_argb: 0,
                 })?;
                 let active = self.active_index();
                 let max_rows = (p.height / cell_h)
@@ -452,6 +457,8 @@ impl SelectControl {
                         rect: r,
                         color_argb: rbg,
                         radius_px: 0,
+                        border_width_px: 0,
+                        border_argb: 0,
                     })?;
                     let row_text = format!("{mark} {}", item.label);
                     let _ = ctx.push_glyph_slab_text(

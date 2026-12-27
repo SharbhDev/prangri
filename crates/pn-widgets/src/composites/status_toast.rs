@@ -272,6 +272,8 @@ impl StatusToastBar {
             rect: bar_rect,
             color_argb: bg,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         ctx.push_chrome_op(DisplayOp::HairlineRule {
             x0: bar_rect.x,
@@ -339,6 +341,7 @@ impl StatusToastBar {
                         rect: tr,
                         spread_px: 1,
                         blur_px: 4,
+                        radius_px: 0,
                         color_argb: 0x6600_0000,
                     })?;
                 }
@@ -346,6 +349,8 @@ impl StatusToastBar {
                     rect: tr,
                     color_argb: bg,
                     radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+                    border_width_px: 0,
+                    border_argb: 0,
                 })?;
                 let text = format!("{} {}", toast.severity.marker(), toast.message);
                 let _ = ctx.push_glyph_slab_text(

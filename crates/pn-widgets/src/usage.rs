@@ -161,6 +161,8 @@ impl AmbientUsageBadge {
             rect: bounds,
             color_argb: border,
             radius_px: crate::CANONICAL_WIDGET_DEFAULTS.badge_radius_px,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         let inner = Rect::new(
             bounds.x.saturating_add(1),
@@ -174,6 +176,8 @@ impl AmbientUsageBadge {
             radius_px: crate::CANONICAL_WIDGET_DEFAULTS
                 .badge_radius_px
                 .saturating_sub(1),
+            border_width_px: 0,
+            border_argb: 0,
         })?;
 
         if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&self.label) {
@@ -273,6 +277,8 @@ impl AmbientUsageBadge {
                 rect: bounds,
                 color_argb: border,
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.badge_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         let inner = Rect::new(
@@ -289,6 +295,8 @@ impl AmbientUsageBadge {
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS
                     .badge_radius_px
                     .saturating_sub(1),
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
 

@@ -89,3 +89,47 @@ font_specimen_url = "https://sharbh.dev/fonts/"
 sbc_bitmap_font = "pn-sbc-8x16-ascii-box"
 sbc_glyph_count = 95
 bundled_ofl_bytes = 0
+
+[typography.scale]
+display_px = 28
+line_height_display_px = 36
+title_px = 20
+line_height_title_px = 28
+heading_px = 16
+line_height_heading_px = 24
+body_px = 14
+line_height_body_px = 20
+caption_px = 12
+line_height_caption_px = 16
+code_px = 13
+line_height_code_px = 20
+
+[radii]
+none_px = 0
+sm_px = 4
+md_px = 8
+lg_px = 12
+pill_px = 9999
+
+[borders]
+hairline_px = 1
+default_px = 1
+focus_px = 2
+
+[elevation]
+level_0_offset_y_px = 0
+level_0_spread_px = 0
+level_0_blur_px = 0
+level_0_alpha_bps = 0
+level_1_offset_y_px = 2
+level_1_spread_px = 0
+level_1_blur_px = 6
+level_1_alpha_bps = 1800
+level_2_offset_y_px = 6
+level_2_spread_px = 0
+level_2_blur_px = 14
+level_2_alpha_bps = 2800
+level_3_offset_y_px = 12
+level_3_spread_px = 2
+level_3_blur_px = 24
+level_3_alpha_bps = 3800

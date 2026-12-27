@@ -1689,6 +1689,8 @@ impl PrangriWorkbench {
                     rect: full,
                     color_argb: swatches.bg_canvas,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 })?;
                 let hdr_bg = palette
                     .get(badge.bg_lut_idx)
@@ -1699,6 +1701,8 @@ impl PrangriWorkbench {
                     rect: hdr_rect,
                     color_argb: hdr_bg,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 })?;
                 ctx.push_chrome_op(DisplayOp::HairlineRule {
                     x0: 0,
@@ -1712,6 +1716,8 @@ impl PrangriWorkbench {
                         rect: pill_rect,
                         color_argb: pill_bg,
                         radius_px: 2,
+                        border_width_px: 0,
+                        border_argb: 0,
                     })?;
                 }
                 damage.push(full);
@@ -1833,6 +1839,7 @@ impl PrangriWorkbench {
                                 rect: entry.bounds,
                                 spread_px: 2,
                                 blur_px: 4,
+                                radius_px: 0,
                                 color_argb: 0x6600_0000,
                             },
                         )?;
@@ -1843,6 +1850,8 @@ impl PrangriWorkbench {
                             rect: entry.bounds,
                             color_argb: fill,
                             radius_px: 4,
+                            border_width_px: 0,
+                            border_argb: 0,
                         },
                     )?;
                     let _ = ctx.register_hit(WidgetId(entry.id), RenderBand::Overlay, entry.bounds);

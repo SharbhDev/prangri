@@ -26,6 +26,8 @@ fn sample_display_list() -> Result<SrxDisplayList, DisplayListError> {
             rect: Rect::new(4, 4, 120, 40),
             color_argb: 0xFF20_2430,
             radius_px: 4,
+            border_width_px: 0,
+            border_argb: 0,
         },
     )?;
     list.push(
@@ -123,7 +125,7 @@ fn canvas2d_backend_emits_3_band_order_and_rejects_unclosed_clips()
     let ops = backend.ops();
     assert!(matches!(ops[0], Canvas2dOp::HairlineRule { .. }));
     assert_eq!(ops[1], Canvas2dOp::Save);
-    assert!(matches!(ops[2], Canvas2dOp::ClipRect(_)));
+    assert!(matches!(ops[2], Canvas2dOp::ClipRect(_, _)));
     assert!(matches!(ops[3], Canvas2dOp::DrawGlyphSlab { .. }));
     assert_eq!(ops[4], Canvas2dOp::Restore);
     assert!(matches!(ops[5], Canvas2dOp::FillRect { .. }));

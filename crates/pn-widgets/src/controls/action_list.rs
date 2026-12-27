@@ -353,6 +353,8 @@ impl ActionList {
             rect: bounds,
             color_argb: bg,
             radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         let active = self.active_index();
 
@@ -378,6 +380,8 @@ impl ActionList {
                 rect: r,
                 color_argb: row_bg,
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             })?;
             if self.focused && is_active && !item.disabled {
                 let y1 =

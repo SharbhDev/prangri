@@ -33,6 +33,8 @@ fn cuj2_flap_breaker_and_sealed_band2_reject_cached_vector_tile() {
                 rect: Rect::new(0, 0, 64, 64),
                 color_argb: 0xFF20_3040,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )
         .is_ok()
@@ -55,6 +57,8 @@ fn cuj2_flap_breaker_and_sealed_band2_reject_cached_vector_tile() {
                 rect: Rect::new(8, 8, 24, 24),
                 color_argb: 0xFFFF_0000,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )
         .is_ok()
@@ -243,6 +247,8 @@ fn desktop_host_resize_syncs_dimensions_and_fails_closed_past_4k() {
                 rect: Rect::new(0, 0, 96, 48),
                 color_argb: 0xFFAA_BBCC,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )
         .is_ok()
@@ -265,6 +271,8 @@ fn desktop_host_resize_syncs_dimensions_and_fails_closed_past_4k() {
                     rect: Rect::new(0, 0, 16, 16),
                     color_argb: 0xFF11_2233,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )
             .is_ok()

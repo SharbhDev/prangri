@@ -266,6 +266,7 @@ impl CommandPaletteWidget {
                     rect: bounds,
                     spread_px: 2,
                     blur_px: 6,
+                    radius_px: 0,
                     color_argb: 0x8800_0000,
                 },
             )?;
@@ -276,6 +277,8 @@ impl CommandPaletteWidget {
                 rect: bounds,
                 color_argb: swatches.bg_recessed,
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         let frame_border = if theme.is_high_contrast() {
@@ -307,6 +310,8 @@ impl CommandPaletteWidget {
                 rect: bar_rect,
                 color_argb: swatches.bg_canvas,
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.control_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         let bar_bottom = bar_rect.y.saturating_add(clamp_u32_to_i32(bar_rect.height));
@@ -373,6 +378,8 @@ impl CommandPaletteWidget {
                     rect: row_rect,
                     color_argb: row_bg,
                     radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )?;
 

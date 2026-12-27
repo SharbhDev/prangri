@@ -4,12 +4,15 @@ use std::collections::HashMap;
 
 use pn_core::sanitize::is_unsafe_ui_char;
 use pn_core::{
-    DisplayOp, EffectIntent, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList,
+    DisplayOp, EffectIntent, GlyphKey, GlyphProvider, Rect, RenderBackend, RenderBand, RenderError,
+    SrxDisplayList,
 };
-use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, glyph_8x16};
+use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH};
 
 use crate::optical::{OpticalBlurPipeline, OpticalPassOutcome};
 use crate::pacer::PacingMode;
+use crate::rom_glyph::Rom8x16Provider;
+use crate::sdf::{self, mul_cov};
 use crate::surface::{CachedTile, RgbaAtlas, RgbaSurface, VectorTileCache};
 
 /// Default LRU vector tile cache entry cap.
@@ -33,6 +36,15 @@ pub const MAX_DAMAGE_RECTS: usize = 1_024;
 /// Maximum character cells materialized from `glyph_text` per `GlyphSlab` draw call.
 const MAX_GLYPH_SLAB_CHARS: usize = 65_536;
 
+/// Maximum distinct `ShapedRun` strings retained inside [`SoftwareCompositor`].
+pub const MAX_SHAPED_RUNS: usize = 2_048;
+
+/// Maximum concurrent nested rounded clip masks; 5th+ degrade to axis-aligned rect clips.
+pub const MAX_ACTIVE_ROUNDED_CLIPS: usize = 4;
+
+/// Fixed scratch buffer size (`128 x 128` `R8`) for zero-allocation glyph rasterization.
+pub const MAX_GLYPH_SCRATCH_BYTES: usize = 16_384;
+
 /// Telemetry counters recorded by [`SoftwareCompositor`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CompositorStats {
@@ -48,7 +60,7 @@ pub struct CompositorStats {
 }
 
 /// Three-band (`Chrome`, `GlyphGrid`, `Overlay`) software rasterizer with damage scissoring.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct SoftwareCompositor {
     surface: RgbaSurface,
     clear_argb: u32,
@@ -58,7 +70,29 @@ pub struct SoftwareCompositor {
     atlases: Vec<RgbaAtlas>,
     tile_cache: VectorTileCache,
     optical: OpticalBlurPipeline,
+    sdf_aa: bool,
+    glyph_provider: Box<dyn GlyphProvider>,
+    glyph_scratch: Vec<u8>,
     stats: CompositorStats,
+}
+
+impl Clone for SoftwareCompositor {
+    fn clone(&self) -> Self {
+        Self {
+            surface: self.surface.clone(),
+            clear_argb: self.clear_argb,
+            glyph_text: self.glyph_text.clone(),
+            shaped_runs: self.shaped_runs.clone(),
+            shaped_run_index: self.shaped_run_index.clone(),
+            atlases: self.atlases.clone(),
+            tile_cache: self.tile_cache.clone(),
+            optical: self.optical.clone(),
+            sdf_aa: self.sdf_aa,
+            glyph_provider: self.glyph_provider.clone_box(),
+            glyph_scratch: self.glyph_scratch.clone(),
+            stats: self.stats,
+        }
+    }
 }
 
 impl SoftwareCompositor {
@@ -70,16 +104,18 @@ impl SoftwareCompositor {
             clear_argb,
             DEFAULT_TILE_CACHE_ENTRIES,
             DEFAULT_TILE_CACHE_BYTES,
+            true,
         )
     }
 
-    /// Creates a new software compositor with explicit LRU vector tile cache caps.
+    /// Creates a new software compositor with explicit LRU vector tile cache caps and SDF AA flag.
     pub fn new_with_tile_budget(
         width: u32,
         height: u32,
         clear_argb: u32,
         max_tiles: usize,
         max_tile_bytes: usize,
+        sdf_aa: bool,
     ) -> Result<Self, RenderError> {
         let mut surface = RgbaSurface::new(width, height)?;
         surface.clear(clear_argb);
@@ -92,8 +128,27 @@ impl SoftwareCompositor {
             atlases: Vec::new(),
             tile_cache: VectorTileCache::new(max_tiles, max_tile_bytes),
             optical: OpticalBlurPipeline::new(),
+            sdf_aa,
+            glyph_provider: Box::new(Rom8x16Provider),
+            glyph_scratch: vec![0u8; MAX_GLYPH_SCRATCH_BYTES],
             stats: CompositorStats::default(),
         })
+    }
+
+    /// Reports whether integer half-pixel SDF anti-aliasing is enabled.
+    #[must_use]
+    pub const fn sdf_aa(&self) -> bool {
+        self.sdf_aa
+    }
+
+    /// Enables or disables integer half-pixel SDF anti-aliasing.
+    pub fn set_sdf_aa(&mut self, enabled: bool) {
+        self.sdf_aa = enabled;
+    }
+
+    /// Replaces the active zero-allocation glyph rasterizer provider.
+    pub fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) {
+        self.glyph_provider = provider;
     }
 
     /// Borrows the Phase-B `F5 Optical` modal blur pipeline.
@@ -197,15 +252,19 @@ impl SoftwareCompositor {
     }
 
     /// Registers or updates a `ShapedRun` text payload by ID in `O(1)` amortized time.
+    ///
+    /// Drops new IDs fail-closed once [`MAX_SHAPED_RUNS`] is reached while still allowing updates.
     pub fn register_shaped_run(&mut self, run_id: u64, text: impl Into<String>) {
-        let owned = text.into();
         if let Some(&idx) = self.shaped_run_index.get(&run_id) {
-            self.shaped_runs[idx].1 = owned;
-        } else {
-            let idx = self.shaped_runs.len();
-            self.shaped_runs.push((run_id, owned));
-            self.shaped_run_index.insert(run_id, idx);
+            self.shaped_runs[idx].1 = text.into();
+            return;
         }
+        if self.shaped_runs.len() >= MAX_SHAPED_RUNS {
+            return;
+        }
+        let idx = self.shaped_runs.len();
+        self.shaped_runs.push((run_id, text.into()));
+        self.shaped_run_index.insert(run_id, idx);
     }
 
     /// Registers or replaces an `RGBA8` atlas by ID.
@@ -231,6 +290,9 @@ impl SoftwareCompositor {
     ) -> usize {
         let mut clip_stack = [viewport; pn_core::MAX_CLIP_DEPTH as usize + 1];
         let mut clip_depth = 1usize;
+        let mut rounded_clips = [(viewport, 0u16); MAX_ACTIVE_ROUNDED_CLIPS];
+        let mut rounded_depths = [0usize; MAX_ACTIVE_ROUNDED_CLIPS];
+        let mut rounded_len = 0usize;
         let mut executed = 0usize;
 
         for tagged in list.ops() {
@@ -239,23 +301,34 @@ impl SoftwareCompositor {
             }
             executed = executed.saturating_add(1);
             let active_clip = clip_stack[clip_depth - 1];
+            let active_rounded = &rounded_clips[..rounded_len];
 
             match tagged.op {
-                DisplayOp::ClipPush { rect, .. } => {
+                DisplayOp::ClipPush { rect, radius_px } => {
                     if clip_depth < clip_stack.len() {
                         clip_stack[clip_depth] = intersect_rect(active_clip, rect);
+                        if radius_px > 0 && rounded_len < MAX_ACTIVE_ROUNDED_CLIPS {
+                            rounded_clips[rounded_len] = (rect, radius_px);
+                            rounded_depths[rounded_len] = clip_depth;
+                            rounded_len += 1;
+                        }
                         clip_depth += 1;
                     }
                 }
                 DisplayOp::ClipPop => {
                     if clip_depth > 1 {
                         clip_depth -= 1;
+                        if rounded_len > 0 && rounded_depths[rounded_len - 1] == clip_depth {
+                            rounded_len -= 1;
+                        }
                     }
                 }
                 DisplayOp::FillRect {
                     rect,
                     color_argb,
                     radius_px,
+                    border_width_px,
+                    border_argb,
                 } => {
                     self.draw_fill_rect(
                         band,
@@ -264,7 +337,10 @@ impl SoftwareCompositor {
                         rect,
                         color_argb,
                         radius_px,
+                        border_width_px,
+                        border_argb,
                         active_clip,
+                        active_rounded,
                         damage,
                     );
                 }
@@ -272,14 +348,17 @@ impl SoftwareCompositor {
                     rect,
                     spread_px,
                     blur_px,
+                    radius_px,
                     color_argb,
                 } => {
                     self.draw_shadow_rect(
                         rect,
                         spread_px,
                         blur_px,
+                        radius_px,
                         color_argb,
                         active_clip,
+                        active_rounded,
                         damage,
                     );
                 }
@@ -290,7 +369,16 @@ impl SoftwareCompositor {
                     y1,
                     color_argb,
                 } => {
-                    self.draw_line(x0, y0, x1, y1, color_argb, active_clip, damage);
+                    self.draw_line(
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                        color_argb,
+                        active_clip,
+                        active_rounded,
+                        damage,
+                    );
                 }
                 DisplayOp::GlyphSlab {
                     rect,
@@ -314,6 +402,7 @@ impl SoftwareCompositor {
                         glyph_offset,
                         glyph_len,
                         active_clip,
+                        active_rounded,
                         damage,
                     );
                 }
@@ -322,7 +411,14 @@ impl SoftwareCompositor {
                     fg_argb,
                     run_id,
                 } => {
-                    self.draw_shaped_run(rect, fg_argb, run_id, active_clip, damage);
+                    self.draw_shaped_run(
+                        rect,
+                        fg_argb,
+                        run_id,
+                        active_clip,
+                        active_rounded,
+                        damage,
+                    );
                 }
                 DisplayOp::ImeUnderline {
                     x,
@@ -331,7 +427,16 @@ impl SoftwareCompositor {
                     color_argb,
                     dashed,
                 } => {
-                    self.draw_ime_underline(x, y, width, color_argb, dashed, active_clip, damage);
+                    self.draw_ime_underline(
+                        x,
+                        y,
+                        width,
+                        color_argb,
+                        dashed,
+                        active_clip,
+                        active_rounded,
+                        damage,
+                    );
                 }
                 DisplayOp::AtlasQuad {
                     dst,
@@ -339,24 +444,54 @@ impl SoftwareCompositor {
                     atlas_id,
                     tint_argb,
                 } => {
-                    self.draw_atlas_quad(dst, src, atlas_id, tint_argb, active_clip, damage);
+                    self.draw_atlas_quad(
+                        dst,
+                        src,
+                        atlas_id,
+                        tint_argb,
+                        active_clip,
+                        active_rounded,
+                        damage,
+                    );
                 }
                 DisplayOp::CachedVectorTile { rect, tile_hash } => {
-                    self.draw_cached_tile(rect, tile_hash, active_clip, damage);
+                    self.draw_cached_tile(rect, tile_hash, active_clip, active_rounded, damage);
                 }
             }
         }
         executed
     }
 
-    fn write_pixel(&mut self, x: i32, y: i32, argb: u32, clip: Rect, damage: &[Rect]) {
+    #[allow(clippy::too_many_arguments)]
+    fn write_pixel(
+        &mut self,
+        x: i32,
+        y: i32,
+        argb: u32,
+        clip: Rect,
+        rounded_clips: &[(Rect, u16)],
+        damage: &[Rect],
+    ) {
         if !point_in_rect(x, y, clip) {
             return;
         }
         if !damage.is_empty() && !damage.iter().any(|d| point_in_rect(x, y, *d)) {
             return;
         }
-        if self.surface.blend_pixel(x, y, argb) {
+        let cov = rounded_clip_coverage(x, y, rounded_clips, self.sdf_aa);
+        if cov == 0 {
+            return;
+        }
+        let modulated = if cov == 255 {
+            argb
+        } else {
+            let a = (((argb >> 24) & 0xFF) * u32::from(cov) + 127) / 255;
+            if a == 0 {
+                return;
+            }
+            (a << 24) | (argb & 0x00FF_FFFF)
+        };
+        if self.surface.blend_pixel(x, y, modulated) {
             self.stats.pixels_written = self.stats.pixels_written.saturating_add(1);
         }
     }
@@ -370,18 +505,26 @@ impl SoftwareCompositor {
         rect: Rect,
         argb: u32,
         radius_px: u16,
+        border_width_px: u16,
+        border_argb: u32,
         clip: Rect,
+        rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
         let alpha = (argb >> 24) & 0xFF;
-        if alpha == 0 {
+        let border_alpha = if border_width_px > 0 {
+            (border_argb >> 24) & 0xFF
+        } else {
+            0
+        };
+        if alpha == 0 && border_alpha == 0 {
             return;
         }
         let clipped = intersect_rect(rect, clip);
         if clipped.width == 0 || clipped.height == 0 {
             return;
         }
-        if radius_px == 0 {
+        if radius_px == 0 && border_alpha == 0 && rounded_clips.is_empty() {
             if band == RenderBand::Chrome
                 && clip_depth == 1
                 && alpha == 0xFF
@@ -427,9 +570,6 @@ impl SoftwareCompositor {
                 return;
             }
         }
-        let half_w = i32::try_from(rect.width / 2).unwrap_or(i32::MAX);
-        let half_h = i32::try_from(rect.height / 2).unwrap_or(i32::MAX);
-        let r = i32::from(radius_px).min(half_w).min(half_h);
         let x0 = i64::from(clipped.x);
         let y0 = i64::from(clipped.y);
         let x1 = x0 + i64::from(clipped.width);
@@ -442,31 +582,49 @@ impl SoftwareCompositor {
                 let Ok(x) = i32::try_from(px) else {
                     continue;
                 };
-                if r > 0 && !point_in_rounded_rect(x, y, rect, r) {
+                if !damage.is_empty() && !damage.iter().any(|d| point_in_rect(x, y, *d)) {
                     continue;
                 }
-                self.write_pixel(x, y, argb, clip, damage);
+                let clip_cov = rounded_clip_coverage(x, y, rounded_clips, self.sdf_aa);
+                if sdf::blend_fill_and_border_pixel(
+                    &mut self.surface,
+                    x,
+                    y,
+                    rect,
+                    radius_px,
+                    argb,
+                    border_width_px,
+                    border_argb,
+                    clip_cov,
+                    self.sdf_aa,
+                ) {
+                    self.stats.pixels_written = self.stats.pixels_written.saturating_add(1);
+                }
             }
         }
     }
 
-    /// Paints a drop shadow around `rect`.
+    /// Paints a rounded SDF drop shadow around and beneath `rect`.
     ///
-    /// The `spread_px` band keeps the full source alpha, so a `SealedSafety`
-    /// zero-blur opaque shadow paints a hard opaque edge. The `blur_px` band
-    /// outside it ramps alpha toward zero in `blur_px` equal steps.
+    /// The `spread_px` band keeps the full source alpha, and the `blur_px` band
+    /// outside it ramps alpha linearly toward zero without an interior cutout.
+    #[allow(clippy::too_many_arguments)]
     fn draw_shadow_rect(
         &mut self,
         rect: Rect,
         spread_px: u16,
         blur_px: u16,
+        radius_px: u16,
         argb: u32,
         clip: Rect,
+        rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
-        let spread = i32::from(spread_px);
-        let blur = i32::from(blur_px);
-        let grow = spread.saturating_add(blur);
+        let base_a = (argb >> 24) & 0xFF;
+        if base_a == 0 {
+            return;
+        }
+        let grow = i32::from(spread_px).saturating_add(i32::from(blur_px));
         let pad = (grow.max(0) as u32).saturating_mul(2);
         let outer = Rect::new(
             rect.x.saturating_sub(grow),
@@ -478,9 +636,7 @@ impl SoftwareCompositor {
         if clipped.width == 0 || clipped.height == 0 {
             return;
         }
-        let base_a = (argb >> 24) & 0xFF;
         let rgb = argb & 0x00FF_FFFF;
-        let blur_denom = (blur + 1) as u32;
         let y0 = i64::from(clipped.y);
         let y1 = y0 + i64::from(clipped.height);
         let x0 = i64::from(clipped.x);
@@ -493,22 +649,26 @@ impl SoftwareCompositor {
                 let Ok(x) = i32::try_from(px) else {
                     continue;
                 };
-                if point_in_rect(x, y, rect) {
+                if !damage.is_empty() && !damage.iter().any(|d| point_in_rect(x, y, *d)) {
                     continue;
                 }
-                let dx = rect_distance_axis_span(x, rect.x, rect.width);
-                let dy = rect_distance_axis_span(y, rect.y, rect.height);
-                let dist = dx.max(dy);
-                if dist <= grow {
-                    let alpha = if dist <= spread {
-                        base_a
-                    } else {
-                        let step = (dist - spread) as u32;
-                        (base_a * blur_denom.saturating_sub(step)) / blur_denom
-                    };
-                    if alpha > 0 {
-                        self.write_pixel(x, y, (alpha << 24) | rgb, clip, damage);
-                    }
+                let cov = sdf::evaluate_shadow_coverage(
+                    x,
+                    y,
+                    rect,
+                    radius_px,
+                    spread_px,
+                    blur_px,
+                    self.sdf_aa,
+                );
+                if cov == 0 {
+                    continue;
+                }
+                let clip_cov = rounded_clip_coverage(x, y, rounded_clips, self.sdf_aa);
+                let total_cov = mul_cov(cov, clip_cov);
+                let alpha = (base_a * u32::from(total_cov) + 127) / 255;
+                if alpha > 0 && self.surface.blend_pixel(x, y, (alpha << 24) | rgb) {
+                    self.stats.pixels_written = self.stats.pixels_written.saturating_add(1);
                 }
             }
         }
@@ -523,6 +683,7 @@ impl SoftwareCompositor {
         y1: i32,
         argb: u32,
         clip: Rect,
+        rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
         let x0 = i64::from(x0);
@@ -547,7 +708,7 @@ impl SoftwareCompositor {
         let max_steps = steps.min(16_384);
         for _ in 0..max_steps {
             if let (Ok(px), Ok(py)) = (i32::try_from(cx), i32::try_from(cy)) {
-                self.write_pixel(px, py, argb, clip, damage);
+                self.write_pixel(px, py, argb, clip, rounded_clips, damage);
             }
             if cx == tx && cy == ty {
                 break;
@@ -577,6 +738,7 @@ impl SoftwareCompositor {
         glyph_offset: u32,
         glyph_len: u32,
         clip: Rect,
+        rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
         let viewport = Rect::new(0, 0, self.surface.width(), self.surface.height());
@@ -587,7 +749,10 @@ impl SoftwareCompositor {
             rect,
             bg_argb,
             0,
+            0,
+            0,
             clip,
+            rounded_clips,
             damage,
         );
         if cols == 0 || rows == 0 || cell_w == 0 || cell_h == 0 {
@@ -635,14 +800,18 @@ impl SoftwareCompositor {
                 && gy_i64 < clip_y1
                 && gy_i64 + (GLYPH_HEIGHT as i64) > clip_y0;
             if visible && let (Ok(gx), Ok(gy)) = (i32::try_from(gx_i64), i32::try_from(gy_i64)) {
-                blit_glyph_on_surface(
+                blit_provider_glyph(
                     &mut self.surface,
                     &mut self.stats.pixels_written,
+                    self.glyph_provider.as_mut(),
+                    &mut self.glyph_scratch,
                     ch,
                     gx,
                     gy,
                     fg_argb,
                     clip,
+                    rounded_clips,
+                    self.sdf_aa,
                     damage,
                 );
             }
@@ -650,12 +819,14 @@ impl SoftwareCompositor {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_shaped_run(
         &mut self,
         rect: Rect,
         fg_argb: u32,
         run_id: u64,
         clip: Rect,
+        rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
         if rect.width == 0 || rect.height == 0 || clip.width == 0 || clip.height == 0 {
@@ -687,14 +858,18 @@ impl SoftwareCompositor {
             if gx + (GLYPH_WIDTH as i64) > clip_x0
                 && let Ok(px) = i32::try_from(gx)
             {
-                blit_glyph_on_surface(
+                blit_provider_glyph(
                     &mut self.surface,
                     &mut self.stats.pixels_written,
+                    self.glyph_provider.as_mut(),
+                    &mut self.glyph_scratch,
                     ch,
                     px,
                     rect.y,
                     fg_argb,
                     clip,
+                    rounded_clips,
+                    self.sdf_aa,
                     damage,
                 );
             }
@@ -711,6 +886,7 @@ impl SoftwareCompositor {
         argb: u32,
         dashed: bool,
         clip: Rect,
+        rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
         if width == 0 || clip.width == 0 || clip.height == 0 {
@@ -737,13 +913,14 @@ impl SoftwareCompositor {
             let Ok(px) = i32::try_from(px_i64) else {
                 continue;
             };
-            self.write_pixel(px, y, argb, clip, damage);
+            self.write_pixel(px, y, argb, clip, rounded_clips, damage);
             if let Some(y1) = y_next {
-                self.write_pixel(px, y1, argb, clip, damage);
+                self.write_pixel(px, y1, argb, clip, rounded_clips, damage);
             }
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_atlas_quad(
         &mut self,
         dst: Rect,
@@ -751,6 +928,7 @@ impl SoftwareCompositor {
         atlas_id: u32,
         tint_argb: u32,
         clip: Rect,
+        rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
         if dst.width == 0 || dst.height == 0 || src.width == 0 || src.height == 0 {
@@ -808,12 +986,19 @@ impl SoftwareCompositor {
                 let b = (u32::from(texel[2]) * tb + 127) / 255;
                 let a = (u32::from(texel[3]) * ta + 127) / 255;
                 let argb = (a << 24) | (r << 16) | (g << 8) | b;
-                self.write_pixel(px, py, argb, clip, damage);
+                self.write_pixel(px, py, argb, clip, rounded_clips, damage);
             }
         }
     }
 
-    fn draw_cached_tile(&mut self, rect: Rect, tile_hash: u64, clip: Rect, damage: &[Rect]) {
+    fn draw_cached_tile(
+        &mut self,
+        rect: Rect,
+        tile_hash: u64,
+        clip: Rect,
+        rounded_clips: &[(Rect, u16)],
+        damage: &[Rect],
+    ) {
         let Some(tile) = self.tile_cache.get(tile_hash) else {
             self.stats.tile_misses = self.stats.tile_misses.saturating_add(1);
             return;
@@ -825,17 +1010,34 @@ impl SoftwareCompositor {
             tile,
             rect,
             clip,
+            rounded_clips,
+            self.sdf_aa,
             damage,
         );
     }
 }
 
+fn rounded_clip_coverage(x: i32, y: i32, clips: &[(Rect, u16)], sdf_aa: bool) -> u8 {
+    let mut cov = 255u8;
+    for &(rect, radius_px) in clips {
+        let c = sdf::rounded_rect_coverage(x, y, rect, radius_px, sdf_aa);
+        cov = mul_cov(cov, c);
+        if cov == 0 {
+            return 0;
+        }
+    }
+    cov
+}
+
+#[allow(clippy::too_many_arguments)]
 fn blit_cached_tile_on_surface(
     surface: &mut RgbaSurface,
     pixels_written: &mut u64,
     tile: &CachedTile,
     rect: Rect,
     clip: Rect,
+    rounded_clips: &[(Rect, u16)],
+    sdf_aa: bool,
     damage: &[Rect],
 ) {
     let draw_w = rect.width.min(tile.width);
@@ -870,10 +1072,17 @@ fn blit_cached_tile_on_surface(
             if !damage.is_empty() && !damage.iter().any(|d| point_in_rect(px, py, *d)) {
                 continue;
             }
+            let cov = rounded_clip_coverage(px, py, rounded_clips, sdf_aa);
+            if cov == 0 {
+                continue;
+            }
             let r = u32::from(tile.pixels[idx]);
             let g = u32::from(tile.pixels[idx + 1]);
             let b = u32::from(tile.pixels[idx + 2]);
-            let a = u32::from(tile.pixels[idx + 3]);
+            let a = (u32::from(tile.pixels[idx + 3]) * u32::from(cov) + 127) / 255;
+            if a == 0 {
+                continue;
+            }
             let argb = (a << 24) | (r << 16) | (g << 8) | b;
             if surface.blend_pixel(px, py, argb) {
                 *pixels_written = pixels_written.saturating_add(1);
@@ -919,26 +1128,48 @@ impl RenderBackend for SoftwareCompositor {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn blit_glyph_on_surface(
+fn blit_provider_glyph(
     surface: &mut RgbaSurface,
     pixels_written: &mut u64,
+    provider: &mut dyn GlyphProvider,
+    scratch: &mut [u8],
     ch: char,
     ox: i32,
     oy: i32,
     fg_argb: u32,
     clip: Rect,
+    rounded_clips: &[(Rect, u16)],
+    sdf_aa: bool,
     damage: &[Rect],
 ) {
-    let bitmap = glyph_8x16(ch);
-    for (ry, &bits) in bitmap.iter().enumerate().take(GLYPH_HEIGHT) {
-        if bits == 0 {
+    let key = GlyphKey {
+        codepoint: u32::from(ch),
+        font_role: 0,
+        px_size_q4: 16 * 16,
+        scale_q8: 256,
+    };
+    let Ok(metrics) = provider.rasterize_into(key, scratch) else {
+        return;
+    };
+    let w = usize::from(metrics.width);
+    let h = usize::from(metrics.height);
+    let fg_a = (fg_argb >> 24) & 0xFF;
+    let rgb = fg_argb & 0x00FF_FFFF;
+    if fg_a == 0 {
+        return;
+    }
+    for ry in 0..h {
+        let Some(y) = oy.checked_add(ry as i32) else {
             continue;
-        }
-        for rx in 0..GLYPH_WIDTH {
-            if (bits & (0x80u8 >> rx)) == 0 {
+        };
+        for rx in 0..w {
+            let Some(&cov) = scratch.get(ry * w + rx) else {
+                continue;
+            };
+            if cov == 0 {
                 continue;
             }
-            let (Some(x), Some(y)) = (ox.checked_add(rx as i32), oy.checked_add(ry as i32)) else {
+            let Some(x) = ox.checked_add(rx as i32) else {
                 continue;
             };
             if !point_in_rect(x, y, clip) {
@@ -947,7 +1178,13 @@ fn blit_glyph_on_surface(
             if !damage.is_empty() && !damage.iter().any(|d| point_in_rect(x, y, *d)) {
                 continue;
             }
-            if surface.blend_pixel(x, y, fg_argb) {
+            let clip_cov = rounded_clip_coverage(x, y, rounded_clips, sdf_aa);
+            let total_cov = mul_cov(cov, clip_cov);
+            let a = (fg_a * u32::from(total_cov) + 127) / 255;
+            if a == 0 {
+                continue;
+            }
+            if surface.blend_pixel(x, y, (a << 24) | rgb) {
                 *pixels_written = pixels_written.saturating_add(1);
             }
         }
@@ -1076,36 +1313,6 @@ fn clip_line_span(x0: i64, y0: i64, x1: i64, y1: i64, clip: Rect) -> Option<Line
     };
     Some(LineSpan { cx, cy, err, steps })
 }
-
-fn point_in_rounded_rect(x: i32, y: i32, rect: Rect, radius: i32) -> bool {
-    let x0 = i64::from(rect.x);
-    let y0 = i64::from(rect.y);
-    let x1 = x0 + i64::from(rect.width) - 1;
-    let y1 = y0 + i64::from(rect.height) - 1;
-    let r = i64::from(radius);
-    let left_c = x0 + r;
-    let right_c = x1 - r;
-    let top_c = y0 + r;
-    let bot_c = y1 - r;
-    let px = i64::from(x);
-    let py = i64::from(y);
-
-    let (cx, cy) = if px < left_c && py < top_c {
-        (left_c, top_c)
-    } else if px > right_c && py < top_c {
-        (right_c, top_c)
-    } else if px < left_c && py > bot_c {
-        (left_c, bot_c)
-    } else if px > right_c && py > bot_c {
-        (right_c, bot_c)
-    } else {
-        return true;
-    };
-    let dx = px - cx;
-    let dy = py - cy;
-    dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy)) <= r.saturating_mul(r)
-}
-
 #[cfg(test)]
 fn rect_distance_axis(v: i32, start: i32, end_excl: i32) -> i32 {
     let dist = if v < start {
@@ -1118,6 +1325,7 @@ fn rect_distance_axis(v: i32, start: i32, end_excl: i32) -> i32 {
     i32::try_from(dist).unwrap_or(i32::MAX)
 }
 
+#[cfg(test)]
 fn rect_distance_axis_span(v: i32, start: i32, span: u32) -> i32 {
     let start_i64 = i64::from(start);
     let end_excl = start_i64 + i64::from(span);
@@ -1162,6 +1370,8 @@ mod tests {
                     rect: Rect::new(i32::MIN + 2, i32::MIN + 2, 100, 100),
                     color_argb: 0xFFFF_0000,
                     radius_px: 10,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )
             .is_ok()
@@ -1398,6 +1608,7 @@ mod tests {
                     rect: Rect::new(0, 0, u32::MAX, u32::MAX),
                     spread_px: 4,
                     blur_px: 4,
+                    radius_px: 0,
                     color_argb: 0x8000_0000,
                 },
             )
@@ -1439,7 +1650,7 @@ mod tests {
             panic!("compositor init failed");
         };
         let Ok(mut clipped) =
-            SoftwareCompositor::new_with_tile_budget(32, 16, 0xFF00_0000, 4, 4096)
+            SoftwareCompositor::new_with_tile_budget(32, 16, 0xFF00_0000, 4, 4096, true)
         else {
             panic!("compositor init failed");
         };
@@ -1634,6 +1845,8 @@ mod tests {
                     rect: vp,
                     color_argb: 0xFF10_2030,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )
             .is_ok()
@@ -1645,6 +1858,8 @@ mod tests {
                     rect: Rect::new(4, 4, 24, 20),
                     color_argb: 0x00AA_BBCC,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )
             .is_ok()
@@ -1656,6 +1871,8 @@ mod tests {
                     rect: Rect::new(8, 8, 48, 32),
                     color_argb: 0x8020_4080,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )
             .is_ok()
@@ -1714,5 +1931,49 @@ mod tests {
         assert_eq!(comp.tile_cache().max_bytes(), 4 * 1024 * 1024);
         #[cfg(not(feature = "desktop-vector-tiles"))]
         assert_eq!(comp.tile_cache().max_bytes(), 0);
+    }
+
+    #[test]
+    fn atlas_quad_uses_rgba_atlas() {
+        let Ok(mut comp) = SoftwareCompositor::new(16, 16, 0xFF00_0000) else {
+            panic!("compositor init");
+        };
+        let Some(atlas) = RgbaAtlas::new(7, 2, 2, [0x80, 0x40, 0x20, 0xFF].repeat(4)) else {
+            panic!("atlas init");
+        };
+        comp.register_atlas(atlas);
+        let mut list = SrxDisplayList::new();
+        assert!(
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::AtlasQuad {
+                    dst: Rect::new(2, 2, 4, 4),
+                    src: Rect::new(0, 0, 2, 2),
+                    atlas_id: 7,
+                    tint_argb: 0xFFFF_FFFF,
+                },
+            )
+            .is_ok()
+        );
+        assert!(comp.submit_frame(&list, &[]).is_ok());
+        assert_eq!(
+            comp.surface().get_pixel(3, 3),
+            Some([0x80, 0x40, 0x20, 0xFF])
+        );
+    }
+
+    #[test]
+    fn shaped_runs_caps_at_2048() {
+        let Ok(mut comp) = SoftwareCompositor::new(16, 16, 0xFF00_0000) else {
+            panic!("compositor init");
+        };
+        for id in 0..(MAX_SHAPED_RUNS as u64 + 16) {
+            comp.register_shaped_run(id, "ok");
+        }
+        assert_eq!(comp.shaped_runs().len(), MAX_SHAPED_RUNS);
+        // Existing ID update still works at capacity.
+        comp.register_shaped_run(0, "updated");
+        assert_eq!(comp.shaped_runs()[0].1, "updated");
+        assert_eq!(comp.shaped_runs().len(), MAX_SHAPED_RUNS);
     }
 }

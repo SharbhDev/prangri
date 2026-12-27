@@ -709,11 +709,14 @@ fn fuzz_smoke_display_list_compositor_overlay_and_layout() {
                     rect,
                     color_argb: rng.next_u64() as u32,
                     radius_px: rng.next_u64() as u16,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
                 1 => DisplayOp::ShadowRect {
                     rect,
                     spread_px: (rng.next_u64() % 8) as u16,
                     blur_px: (rng.next_u64() % 8) as u16,
+                    radius_px: 0,
                     color_argb: rng.next_u64() as u32,
                 },
                 2 => DisplayOp::HairlineRule {

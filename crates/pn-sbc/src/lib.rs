@@ -33,7 +33,7 @@ pub use display::{
     MAX_SBC_STOP_LOSS_CPU_MILLIPCT, SbcWorkloadsReport, TARGET_SBC_DORMANT_CPU_MILLIPCT,
     TARGET_SBC_PROBE_RSS_BYTES, evaluate_g14_budget, run_sbc_workloads,
 };
-pub use font::{FALLBACK_GLYPH, glyph_8x16};
+pub use font::{FALLBACK_GLYPH, glyph_8x16, rasterize_8x16_into};
 pub use grid::{Cell, DirtyGrid};
 pub use input::{
     FocusRing, InputError, KeyEvent, MAX_INPUT_BYTES, decode_ansi_keys, sanitize_paste_bytes,

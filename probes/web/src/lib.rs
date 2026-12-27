@@ -152,6 +152,8 @@ pub extern "C" fn pn_web_submit_sample_frame() -> u32 {
                 rect: full,
                 color_argb: 0xFF05_1925,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )
         .is_err()

@@ -1,6 +1,7 @@
 //! Context-scoped [`KeybindingResolver`] and pure-Rust [`GlyphRasterizer`].
 
-use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, KeyEvent, glyph_8x16};
+use pn_core::{GlyphError, GlyphKey as CoreGlyphKey, GlyphMetrics, GlyphProvider};
+use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, KeyEvent, rasterize_8x16_into};
 
 /// Focus context governing shortcut resolution and Safety Modal isolation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -206,37 +207,47 @@ pub struct Builtin8x16Rasterizer;
 
 impl GlyphRasterizer for Builtin8x16Rasterizer {
     fn rasterize(&mut self, key: GlyphKey) -> Option<RasterizedGlyph> {
-        let scale = usize::from(key.scale.clamp(1, 4));
-        let width = GLYPH_WIDTH.checked_mul(scale)?;
-        let height = GLYPH_HEIGHT.checked_mul(scale)?;
+        let scale = key.scale.clamp(1, 4);
+        let width = GLYPH_WIDTH.checked_mul(usize::from(scale))?;
+        let height = GLYPH_HEIGHT.checked_mul(usize::from(scale))?;
         let mut coverage = vec![0u8; width.checked_mul(height)?];
-        let bitmap = glyph_8x16(key.ch);
-
-        for (ry, &bits) in bitmap.iter().enumerate() {
-            for rx in 0..GLYPH_WIDTH {
-                let alpha = if (bits & (0x80u8 >> rx)) != 0 {
-                    0xFFu8
-                } else {
-                    0x00u8
-                };
-                if alpha == 0 {
-                    continue;
-                }
-                for sy in 0..scale {
-                    let y = ry * scale + sy;
-                    for sx in 0..scale {
-                        let x = rx * scale + sx;
-                        coverage[y * width + x] = alpha;
-                    }
-                }
-            }
-        }
-
+        let (rw, rh) = rasterize_8x16_into(key.ch, scale, &mut coverage)?;
         Some(RasterizedGlyph {
-            width: u16::try_from(width).ok()?,
-            height: u16::try_from(height).ok()?,
+            width: rw,
+            height: rh,
             coverage,
         })
+    }
+}
+
+impl GlyphProvider for Builtin8x16Rasterizer {
+    fn rasterize_into(
+        &mut self,
+        key: CoreGlyphKey,
+        dst_r8: &mut [u8],
+    ) -> Result<GlyphMetrics, GlyphError> {
+        if key.scale_q8 == 0 {
+            return Err(GlyphError::InvalidScale);
+        }
+        let scale = ((u32::from(key.scale_q8).saturating_add(128)) / 256).clamp(1, 4) as u8;
+        let ch = char::from_u32(key.codepoint).ok_or(GlyphError::UnsupportedCodepoint)?;
+        let needed = (GLYPH_WIDTH * usize::from(scale)) * (GLYPH_HEIGHT * usize::from(scale));
+        if dst_r8.len() < needed {
+            return Err(GlyphError::BufferTooSmall { needed });
+        }
+        let (width, height) =
+            rasterize_8x16_into(ch, scale, dst_r8).ok_or(GlyphError::InvalidScale)?;
+        Ok(GlyphMetrics {
+            width,
+            height,
+            bearing_x: 0,
+            bearing_y: i16::try_from(height).unwrap_or(i16::MAX),
+            advance_q8: width.saturating_mul(256),
+        })
+    }
+
+    fn clone_box(&self) -> Box<dyn GlyphProvider> {
+        Box::new(*self)
     }
 }
 
@@ -265,5 +276,28 @@ mod tests {
             Some(KeyAction::ToggleRail)
         );
         assert_eq!(resolver.bindings.len(), MAX_KEYBINDINGS);
+    }
+
+    #[test]
+    fn legacy_glyph_key_adapter_matches_rom_8x16() {
+        let mut legacy = Builtin8x16Rasterizer;
+        let mut scratch = [0xAAu8; 16 * 32];
+        for (ch, scale) in [('A', 1u8), ('─', 1u8), ('!', 2u8)] {
+            let Some(old) = legacy.rasterize(GlyphKey { ch, scale }) else {
+                panic!("legacy rasterize failed");
+            };
+            let core_key = CoreGlyphKey {
+                codepoint: u32::from(ch),
+                font_role: 0,
+                px_size_q4: 16 * 16,
+                scale_q8: u16::from(scale) * 256,
+            };
+            let Ok(metrics) = legacy.rasterize_into(core_key, &mut scratch) else {
+                panic!("provider rasterize_into failed");
+            };
+            assert_eq!(old.width, metrics.width);
+            assert_eq!(old.height, metrics.height);
+            assert_eq!(old.coverage.as_slice(), &scratch[..old.coverage.len()]);
+        }
     }
 }

@@ -670,6 +670,8 @@ mod tests {
                     rect,
                     color_argb: 0xFFFF_0000,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )?;
             Ok(list)
@@ -718,6 +720,8 @@ mod tests {
                 rect: Rect::new(0, 0, 80, 32),
                 color_argb: 0xFFFF_0000,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         list.push(RenderBand::Chrome, DisplayOp::ClipPop)?;

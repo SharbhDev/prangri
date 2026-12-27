@@ -8,6 +8,8 @@ pub mod compositor;
 pub mod failover;
 pub mod optical;
 pub mod pacer;
+pub mod rom_glyph;
+pub mod sdf;
 pub mod surface;
 
 pub use cell_backend::{
@@ -24,6 +26,7 @@ pub use optical::{
 };
 pub use pacer::{FramePacer, PacingMode};
 pub use pn_sbc::{FALLBACK_GLYPH, GLYPH_HEIGHT, GLYPH_WIDTH, glyph_8x16};
+pub use rom_glyph::Rom8x16Provider;
 pub use surface::{
     CachedTile, MAX_SURFACE_HEIGHT, MAX_SURFACE_WIDTH, RgbaAtlas, RgbaSurface, VectorTileCache,
 };

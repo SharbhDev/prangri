@@ -144,6 +144,8 @@ impl VirtualViewport {
                 rect: Rect::new(bar_x, bounds.y, SCROLLBAR_WIDTH_PX, bounds.height),
                 color_argb: track_argb,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
 
@@ -172,6 +174,8 @@ impl VirtualViewport {
                 ),
                 color_argb: thumb_argb,
                 radius_px: 2,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )
     }
@@ -195,6 +199,8 @@ impl VirtualViewport {
             rect: Rect::new(bar_x, bounds.y, SCROLLBAR_WIDTH_PX, bounds.height),
             color_argb: track_argb,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
 
         let track_h = u64::from(bounds.height);
@@ -220,6 +226,8 @@ impl VirtualViewport {
             ),
             color_argb: thumb_argb,
             radius_px: 2,
+            border_width_px: 0,
+            border_argb: 0,
         })
     }
 }

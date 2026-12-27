@@ -248,6 +248,8 @@ impl ToggleControl {
             rect: bounds,
             color_argb: bg,
             radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         if self.focused && !self.disabled {
             let y1 = bounds

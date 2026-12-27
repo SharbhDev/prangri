@@ -316,6 +316,8 @@ fn bench_w5_webgpu_failover(iters: u32) -> Result<WorkloadBench, String> {
             rect: full,
             color_argb: 0xFF05_1925,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         },
     )
     .map_err(|e| format!("W5 chrome: {e}"))?;

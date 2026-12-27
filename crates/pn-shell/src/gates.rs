@@ -1143,6 +1143,7 @@ fn gate_g18_optical_safety() -> GateResult {
                 rect: Rect::new(0, 0, 10, 10),
                 spread_px: 1,
                 blur_px: 4,
+                radius_px: 0,
                 color_argb: 0xFF00_0000,
             },
         )
@@ -1156,6 +1157,7 @@ fn gate_g18_optical_safety() -> GateResult {
                 rect: Rect::new(4, 4, 8, 8),
                 spread_px: 1,
                 blur_px: 0,
+                radius_px: 0,
                 color_argb: 0xFF00_0000,
             },
         )

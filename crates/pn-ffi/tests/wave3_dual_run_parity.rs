@@ -937,6 +937,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                 rect,
                 color_argb: border_color,
                 radius_px: pn_widgets::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         let inner = Rect::new(
@@ -953,6 +955,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                 radius_px: pn_widgets::CANONICAL_WIDGET_DEFAULTS
                     .card_radius_px
                     .saturating_sub(1),
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         if is_stale {
@@ -1014,6 +1018,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                 rect: cap_bounds,
                 color_argb: border,
                 radius_px: pn_widgets::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         let inner = Rect::new(
@@ -1030,6 +1036,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                 radius_px: pn_widgets::CANONICAL_WIDGET_DEFAULTS
                     .card_radius_px
                     .saturating_sub(1),
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         let cols = (inner.width / (GLYPH_WIDTH as u32))
@@ -1192,6 +1200,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
             rect: ed_bounds,
             color_argb: swatches.bg_canvas,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         },
     )?;
     s_ed_list.push(
@@ -1234,6 +1244,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                     rect: row_rect,
                     color_argb: swatches.bg_recessed,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )?;
         }
@@ -1276,6 +1288,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                     rect: Rect::new(cx, y, 2, s_ed.line_height_px),
                     color_argb: swatches.accent,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )?;
             if s_ed.ime_preedit_active != 0 {
@@ -1312,6 +1326,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                 ),
                 color_argb: swatches.bg_recessed,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         s_ed_list.push(
@@ -1325,6 +1341,8 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
                 ),
                 color_argb: swatches.border,
                 radius_px: 2,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
     }
@@ -2083,6 +2101,8 @@ fn pn_diff_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
                         rect: Rect::new(op.x, op.y, op.w, op.h),
                         color_argb: op.color_argb,
                         radius_px: op.radius_px,
+                        border_width_px: 0,
+                        border_argb: 0,
                     },
                 )?;
             }

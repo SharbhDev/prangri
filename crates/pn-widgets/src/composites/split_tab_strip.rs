@@ -354,6 +354,8 @@ impl SplitTabStrip {
             rect: layout.strip,
             color_argb: bg,
             radius_px: crate::CANONICAL_WIDGET_DEFAULTS.control_radius_px,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         let strip_y1 = layout
             .strip
@@ -394,6 +396,8 @@ impl SplitTabStrip {
                 rect: tr,
                 color_argb: tab_bg,
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             })?;
             if is_selected || is_focused {
                 let underline_color = if is_focused {

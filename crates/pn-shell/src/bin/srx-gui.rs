@@ -566,6 +566,8 @@ fn build_bench_scene(width: u32, height: u32) -> (pn_core::SrxDisplayList, Strin
             rect: Rect::new(0, 0, width, height),
             color_argb: 0xFF05_1925,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         },
     );
     let pane_w = (width / 2).saturating_sub(16);
@@ -576,6 +578,8 @@ fn build_bench_scene(width: u32, height: u32) -> (pn_core::SrxDisplayList, Strin
             rect: Rect::new(8, 32, pane_w, pane_h),
             color_argb: 0xFF0B_2230,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         },
     );
     let sample = "Prangri Stage A · Café Straße ﬁle";
@@ -602,6 +606,8 @@ fn build_bench_scene(width: u32, height: u32) -> (pn_core::SrxDisplayList, Strin
             rect: Rect::new(0, 0, width, height),
             color_argb: 0x6600_0000,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         },
     );
     let modal_w = (width / 2).min(420);
@@ -614,6 +620,8 @@ fn build_bench_scene(width: u32, height: u32) -> (pn_core::SrxDisplayList, Strin
             rect: Rect::new(mx, my, modal_w, modal_h),
             color_argb: 0xFF10_2A3A,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         },
     );
     (list, glyph_buf)

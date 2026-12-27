@@ -159,6 +159,8 @@ impl CodeEditorWidget {
             rect: bounds,
             color_argb: swatches.bg_canvas,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         ctx.push_chrome_op(DisplayOp::HairlineRule {
             x0: text_x,
@@ -202,6 +204,8 @@ impl CodeEditorWidget {
                     rect: row_rect,
                     color_argb: swatches.bg_recessed,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 })?;
             }
 
@@ -243,6 +247,8 @@ impl CodeEditorWidget {
                     rect: Rect::new(cx, y, 2, self.line_height_px),
                     color_argb: swatches.accent,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 })?;
                 if self.ime_preedit_active {
                     let ime_off = clamp_u32_to_i32(self.line_height_px.saturating_sub(2));
@@ -355,6 +361,7 @@ mod tests {
                         rect,
                         color_argb,
                         radius_px: 0,
+                        ..
                     } if rect.y == bounds.y && color_argb == swatches.bg_recessed
                 )
         });

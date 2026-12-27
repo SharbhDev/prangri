@@ -22,3 +22,4 @@ This directory stores sequential Architecture Decision Records named `NNNN-<slug
 | [ADR-0011](./0011-adaptive-fidelity-unification.md) | Adaptive Fidelity Unification, `SealedSafety`, and Wave 3 `.sn` Parity | **Accepted** | Allocation-free `pn-core::morph`, `SealedSafety`, `22`-theme LUT, `G17`/`G18`, `fidelity.sn`, `pn-site` proofs |
 | [ADR-0012](./0012-testing.md) | Trika TDD Adoption, OverlayDispatcher Hit-Tests, and Shulni Lock | **Proposed** | `pn-shell` hit-tests, `SoftwareCompositor`/`pn-diff`, `.srx/shulni.lock` |
 | [ADR-0013](./0013-desktop-host-and-staged-shulni.md) | Opt-In `pn-ffi` `desktop-host` Leaf and Staged Shulni Evolution | **Proposed** | `pn-ffi --features desktop-host`, `deny.desktop-host.toml`, `SRX_GUI_BACKEND=prangri`, `e-pn11` |
+| [ADR-0014](./0014-design-system-and-display-op-v2.md) | Default Design System and `DisplayOp` v2 Amendment | **Accepted** | `PN-F-005` border/radius amendment, `pn_core::theme`, `pn_core::glyph` |

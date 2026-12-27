@@ -21,6 +21,8 @@ fn run_headless_smoke() -> Result<(), String> {
             rect: Rect::new(0, 0, width, height),
             color_argb: 0xFF1A_1F2B,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         },
     )
     .map_err(|err| err.to_string())?;

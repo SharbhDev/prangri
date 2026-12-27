@@ -84,6 +84,8 @@ impl WindowApp {
                 rect: Rect::new(0, 0, size.width, size.height),
                 color_argb: 0xFF12_151C,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             },
         );
         let damage = [Rect::new(0, 0, size.width, size.height)];

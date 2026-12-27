@@ -17,7 +17,7 @@ This ledger freezes the `39` committed Prangri features (`PN-F-001`–`PN-F-039`
 | `PN-F-002` | Resettable `FrameArena` and `PaneEpochArena` | `pn-seam` | `0.0.1` | `done` |
 | `PN-F-003` | Bounded LRU `AtlasSlab` cache | `pn-seam` | `0.0.1` | `done` |
 | `PN-F-004` | `RenderGuard` with `BufferRev` IME freeze | `pn-seam` | `0.0.1` | `done` |
-| `PN-F-005` | Closed 10-primitive `SrxDisplayList` IR | `pn-core` | `0.0.1` | `done` |
+| `PN-F-005` | Closed 10-primitive `SrxDisplayList` IR (`ADR-0014` border and radius fields) | `pn-core` | `0.0.1` | `done` |
 | `PN-F-006` | Band 2 `OverlayDispatcher` (`INV-GUI-08`) | `pn-core` | `0.0.1` | `done` |
 | `PN-F-007` | `NormalizedTileGrid` with Tarjan SCC (`VER-SURF-50`) | `pn-core` | `0.0.1` | `done` |
 | `PN-F-008` | `A11yCoalescer` (`0 ms` input, `<= 15 Hz` stream) | `pn-core` | `0.0.1` | `done` |

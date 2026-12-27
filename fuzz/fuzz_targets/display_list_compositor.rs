@@ -97,11 +97,14 @@ fuzz_target!(|data: &[u8]| {
                 rect: cur.next_rect(),
                 color_argb: cur.next_u32(),
                 radius_px: cur.next_u16(),
+                border_width_px: 0,
+                border_argb: 0,
             },
             1 => DisplayOp::ShadowRect {
                 rect: cur.next_rect(),
                 spread_px: cur.next_u16(),
                 blur_px: cur.next_u16(),
+                radius_px: 0,
                 color_argb: cur.next_u32(),
             },
             2 => DisplayOp::HairlineRule {

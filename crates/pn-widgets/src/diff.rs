@@ -339,6 +339,8 @@ impl UnifiedDiffWidget {
             rect: bounds,
             color_argb: swatches.bg_canvas,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         ctx.push_glyph_op(DisplayOp::ClipPush {
             rect: bounds,
@@ -365,6 +367,8 @@ impl UnifiedDiffWidget {
                 rect: row_rect,
                 color_argb: row_bg,
                 radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
             })?;
 
             let row_text = format!("{}{}", line.kind.sigil(), line.text);

@@ -12,7 +12,7 @@ use pn_render::{
 #[test]
 fn compositor_renders_all_10_primitives_respects_clips_and_exports_ppm() -> Result<(), RenderError>
 {
-    let mut comp = SoftwareCompositor::new_with_tile_budget(160, 80, 0xFF10_1418, 4, 4096)?;
+    let mut comp = SoftwareCompositor::new_with_tile_budget(160, 80, 0xFF10_1418, 4, 4096, true)?;
     comp.set_glyph_buffer("HI!");
     comp.register_shaped_run(7, "OK");
 
@@ -40,6 +40,7 @@ fn compositor_renders_all_10_primitives_respects_clips_and_exports_ppm() -> Resu
             rect: Rect::new(10, 10, 40, 20),
             spread_px: 1,
             blur_px: 2,
+            radius_px: 0,
             color_argb: 0x8000_0000,
         },
     )?;
@@ -49,6 +50,8 @@ fn compositor_renders_all_10_primitives_respects_clips_and_exports_ppm() -> Resu
             rect: Rect::new(10, 10, 40, 20),
             color_argb: 0xFF20_4080,
             radius_px: 4,
+            border_width_px: 0,
+            border_argb: 0,
         },
     )?;
     list.push(
@@ -179,6 +182,8 @@ fn compositor_damage_scissoring_preserves_untouched_pixels_and_rejects_unclosed_
             rect: Rect::new(0, 0, 64, 64),
             color_argb: 0xFFFF_00FF,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         },
     )?;
 
@@ -342,6 +347,7 @@ fn shadow_spread_band_stays_solid_and_blur_ramps_outside_it() -> Result<(), Rend
             rect: Rect::new(10, 10, 20, 20),
             spread_px: 2,
             blur_px: 0,
+            radius_px: 0,
             color_argb: 0xFF00_0000,
         },
     )?;
@@ -352,9 +358,10 @@ fn shadow_spread_band_stays_solid_and_blur_ramps_outside_it() -> Result<(), Rend
     assert_eq!(sealed.surface().get_pixel(8, 10), black);
     assert_eq!(sealed.surface().get_pixel(31, 29), black);
     assert_eq!(sealed.surface().get_pixel(7, 10), white);
-    assert_eq!(sealed.surface().get_pixel(10, 10), white);
+    // ADR-0014 removes the axis-aligned interior cutout beneath rounded panels.
+    assert_eq!(sealed.surface().get_pixel(10, 10), black);
 
-    // Unsealed `spread 1, blur 2`: one solid pixel, then a two-step ramp.
+    // Unsealed `spread 1, blur 2`: one solid pixel, then half-pixel SDF blur ramp.
     let mut soft = SoftwareCompositor::new(64, 64, 0xFFFF_FFFF)?;
     let mut list = SrxDisplayList::new();
     list.push(
@@ -363,6 +370,7 @@ fn shadow_spread_band_stays_solid_and_blur_ramps_outside_it() -> Result<(), Rend
             rect: Rect::new(10, 10, 20, 20),
             spread_px: 1,
             blur_px: 2,
+            radius_px: 0,
             color_argb: 0xFF00_0000,
         },
     )?;
@@ -370,11 +378,11 @@ fn shadow_spread_band_stays_solid_and_blur_ramps_outside_it() -> Result<(), Rend
     assert_eq!(soft.surface().get_pixel(9, 10), black);
     assert_eq!(
         soft.surface().get_pixel(8, 10),
-        Some([0x55, 0x55, 0x55, 0xFF])
+        Some([0x40, 0x40, 0x40, 0xFF])
     );
     assert_eq!(
         soft.surface().get_pixel(7, 10),
-        Some([0xAA, 0xAA, 0xAA, 0xFF])
+        Some([0xC0, 0xC0, 0xC0, 0xFF])
     );
     assert_eq!(soft.surface().get_pixel(6, 10), white);
     Ok(())

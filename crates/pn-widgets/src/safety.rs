@@ -127,6 +127,8 @@ impl SafetyCapsuleCard {
                 rect: bounds,
                 color_argb: border,
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         let inner = Rect::new(
@@ -143,6 +145,8 @@ impl SafetyCapsuleCard {
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS
                     .card_radius_px
                     .saturating_sub(1),
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
 
@@ -315,6 +319,8 @@ impl SafetyCapsuleCard {
                 rect: bounds,
                 color_argb: border,
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         let inner = Rect::new(
@@ -331,6 +337,8 @@ impl SafetyCapsuleCard {
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS
                     .card_radius_px
                     .saturating_sub(1),
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
 
@@ -551,6 +559,8 @@ impl TileWallboardWidget {
                 rect: *rect,
                 color_argb: border_color,
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             })?;
             let inner = Rect::new(
                 rect.x.saturating_add(2),
@@ -564,6 +574,8 @@ impl TileWallboardWidget {
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS
                     .card_radius_px
                     .saturating_sub(1),
+                border_width_px: 0,
+                border_argb: 0,
             })?;
             if tile.stale
                 && let Some((glyph_offset, glyph_len)) = stale_span

@@ -578,6 +578,8 @@ fn dual_run_render_and_diff_match_pn_render_and_pn_diff() {
                     rect: Rect::new(0, 0, 10, 10),
                     color_argb: 0xFF00_0000,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 }
             )
             .is_ok()
@@ -591,6 +593,8 @@ fn dual_run_render_and_diff_match_pn_render_and_pn_diff() {
                     rect: Rect::new(0, 0, 10, 10),
                     color_argb: 0xFFFF_FFFF,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 }
             )
             .is_ok()

@@ -382,6 +382,8 @@ mod tests {
                     rect: Rect::new(0, 0, 64, 32),
                     color_argb: 0xFFFF_FFFF,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )
             .map_err(RenderError::from)?;

@@ -415,6 +415,8 @@ impl TreeView {
             rect: bounds,
             color_argb: bg,
             radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
 
         let visible = self.visible_indices();
@@ -455,6 +457,8 @@ impl TreeView {
                 rect: row_rect,
                 color_argb: row_bg,
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             })?;
             if self.focused && is_active && !node.disabled {
                 let y1 = row_rect

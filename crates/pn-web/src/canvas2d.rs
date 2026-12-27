@@ -16,21 +16,27 @@ pub const MAX_DAMAGE_RECTS: usize = 1_024;
 /// Maximum UTF-8 bytes retained inside [`Canvas2dBackend::set_glyph_buffer`] (`256 KiB`).
 pub const MAX_CANVAS_GLYPH_BUF_BYTES: usize = 262_144;
 
+/// Maximum distinct `ShapedRun` strings retained inside [`Canvas2dBackend`].
+pub const MAX_SHAPED_RUNS: usize = 2_048;
+
 /// Closed command stream matching browser `CanvasRenderingContext2D` primitives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Canvas2dOp {
     Save,
     Restore,
-    ClipRect(Rect),
+    ClipRect(Rect, u16),
     FillRect {
         rect: Rect,
         color_argb: u32,
         radius_px: u16,
+        border_width_px: u16,
+        border_argb: u32,
     },
     ShadowRect {
         rect: Rect,
         spread_px: u16,
         blur_px: u16,
+        radius_px: u16,
         color_argb: u32,
     },
     HairlineRule {
@@ -83,6 +89,7 @@ pub struct Canvas2dBackend {
     ops: Vec<Canvas2dOp>,
     last_damage: Vec<Rect>,
     glyph_text: String,
+    shaped_runs: Vec<(u64, String)>,
     frames_rendered: u64,
 }
 
@@ -98,8 +105,31 @@ impl Canvas2dBackend {
             ops: Vec::new(),
             last_damage: Vec::new(),
             glyph_text: String::new(),
+            shaped_runs: Vec::new(),
             frames_rendered: 0,
         })
+    }
+
+    /// Registers or updates a `ShapedRun` text payload by ID, capped at [`MAX_SHAPED_RUNS`].
+    pub fn register_shaped_run(&mut self, run_id: u64, utf8: &str) {
+        if let Some((_, text)) = self.shaped_runs.iter_mut().find(|(id, _)| *id == run_id) {
+            text.clear();
+            text.push_str(utf8);
+            return;
+        }
+        if self.shaped_runs.len() >= MAX_SHAPED_RUNS {
+            return;
+        }
+        self.shaped_runs.push((run_id, utf8.to_owned()));
+    }
+
+    /// Looks up a registered `ShapedRun` UTF-8 payload by ID.
+    #[must_use]
+    pub fn shaped_run(&self, run_id: u64) -> Option<&str> {
+        self.shaped_runs
+            .iter()
+            .find(|(id, _)| *id == run_id)
+            .map(|(_, text)| text.as_str())
     }
 
     /// Stores the frame's shared UTF-8 glyph buffer, clamped at a UTF-8 char boundary.
@@ -183,9 +213,9 @@ impl RenderBackend for Canvas2dBackend {
                     continue;
                 }
                 match tagged.op {
-                    DisplayOp::ClipPush { rect, .. } => {
+                    DisplayOp::ClipPush { rect, radius_px } => {
                         self.ops.push(Canvas2dOp::Save);
-                        self.ops.push(Canvas2dOp::ClipRect(rect));
+                        self.ops.push(Canvas2dOp::ClipRect(rect, radius_px));
                     }
                     DisplayOp::ClipPop => {
                         self.ops.push(Canvas2dOp::Restore);
@@ -194,20 +224,26 @@ impl RenderBackend for Canvas2dBackend {
                         rect,
                         color_argb,
                         radius_px,
+                        border_width_px,
+                        border_argb,
                     } => self.ops.push(Canvas2dOp::FillRect {
                         rect,
                         color_argb,
                         radius_px,
+                        border_width_px,
+                        border_argb,
                     }),
                     DisplayOp::ShadowRect {
                         rect,
                         spread_px,
                         blur_px,
+                        radius_px,
                         color_argb,
                     } => self.ops.push(Canvas2dOp::ShadowRect {
                         rect,
                         spread_px,
                         blur_px,
+                        radius_px,
                         color_argb,
                     }),
                     DisplayOp::HairlineRule {
@@ -307,6 +343,8 @@ mod tests {
                     rect: Rect::new(0, 0, 10, 10),
                     color_argb: 0xFFFF_FFFF,
                     radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )
             .is_ok()

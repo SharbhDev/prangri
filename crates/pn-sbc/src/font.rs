@@ -3,7 +3,7 @@
 //! Covers all `95` printable ASCII characters (`0x20..=0x7E`) plus edge-connecting
 //! box-drawing and block glyphs used by `SbcScene` panes.
 
-use crate::blitter::GLYPH_HEIGHT;
+use crate::blitter::{GLYPH_HEIGHT, GLYPH_WIDTH};
 
 /// Hollow rectangular outline returned for unknown or control characters.
 pub const FALLBACK_GLYPH: [u8; GLYPH_HEIGHT] = [
@@ -173,4 +173,36 @@ const fn box_glyph(up: bool, down: bool, left: bool, right: bool) -> [u8; GLYPH_
         r += 1;
     }
     rows
+}
+
+/// Rasterizes `ch` at integer `scale` (`1..=4`) into caller-owned `R8` buffer `dst_r8`.
+///
+/// Overwrites both lit (`0xFF`) and clear (`0x00`) pixels so reused scratch buffers stay clean.
+#[must_use]
+pub fn rasterize_8x16_into(ch: char, scale: u8, dst_r8: &mut [u8]) -> Option<(u16, u16)> {
+    if scale == 0 || scale > 4 {
+        return None;
+    }
+    let s = usize::from(scale);
+    let width = GLYPH_WIDTH.checked_mul(s)?;
+    let height = GLYPH_HEIGHT.checked_mul(s)?;
+    let len = width.checked_mul(height)?;
+    let out = dst_r8.get_mut(..len)?;
+    let bitmap = glyph_8x16(ch);
+
+    for (ry, &bits) in bitmap.iter().enumerate() {
+        for rx in 0..GLYPH_WIDTH {
+            let alpha = if (bits & (0x80u8 >> rx)) != 0 {
+                0xFFu8
+            } else {
+                0x00u8
+            };
+            for sy in 0..s {
+                let row_off = (ry * s + sy) * width + rx * s;
+                out[row_off..row_off + s].fill(alpha);
+            }
+        }
+    }
+
+    Some((u16::try_from(width).ok()?, u16::try_from(height).ok()?))
 }

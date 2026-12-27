@@ -381,6 +381,8 @@ impl ThreadTimelineWidget {
             rect: bounds,
             color_argb: swatches.bg_canvas,
             radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
         })?;
         ctx.push_glyph_op(DisplayOp::ClipPush {
             rect: bounds,
@@ -413,6 +415,7 @@ impl ThreadTimelineWidget {
                     rect: card_rect,
                     spread_px: 1,
                     blur_px: 3,
+                    radius_px: 0,
                     color_argb: 0x3300_0000,
                 })?;
             }
@@ -425,6 +428,8 @@ impl ThreadTimelineWidget {
                 rect: card_rect,
                 color_argb: border,
                 radius_px: CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             })?;
             let inner = Rect::new(
                 card_rect.x.saturating_add(1),
@@ -436,6 +441,8 @@ impl ThreadTimelineWidget {
                 rect: inner,
                 color_argb: swatches.bg_recessed,
                 radius_px: CANONICAL_WIDGET_DEFAULTS.card_radius_px.saturating_sub(1),
+                border_width_px: 0,
+                border_argb: 0,
             })?;
             let label_text = match &card.provenance {
                 Some(prov) => format!("{} {} ({})", card.kind.tag(), card.title, prov.chip_label()),

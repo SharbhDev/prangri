@@ -130,6 +130,7 @@ impl FidelityControlWidget {
                     rect: bounds,
                     spread_px: 1,
                     blur_px: 4,
+                    radius_px: 0,
                     color_argb: 0x4400_0000,
                 },
             )?;
@@ -144,6 +145,8 @@ impl FidelityControlWidget {
                 rect: bounds,
                 color_argb: swatches.border,
                 radius_px: outer_radius,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         let inner = Rect::new(
@@ -158,6 +161,8 @@ impl FidelityControlWidget {
                 rect: inner,
                 color_argb: swatches.bg_recessed,
                 radius_px: inner_radius,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
 
@@ -202,6 +207,8 @@ impl FidelityControlWidget {
                 rect: Rect::new(track_x, track_y, track_w, 4),
                 color_argb: swatches.border,
                 radius_px: 2,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
 
@@ -227,6 +234,8 @@ impl FidelityControlWidget {
                     rect: Rect::new(tx, ty, tw, th),
                     color_argb: tick_color,
                     radius_px: 2,
+                    border_width_px: 0,
+                    border_argb: 0,
                 },
             )?;
         }

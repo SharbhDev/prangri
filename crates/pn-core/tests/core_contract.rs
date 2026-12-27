@@ -61,6 +61,7 @@ fn display_list_10_primitives_clip_balance_and_band_counts() -> Result<(), Rende
             rect: r,
             spread_px: 2,
             blur_px: 6,
+            radius_px: 0,
             color_argb: 0x4400_0000,
         },
     )?;
@@ -70,6 +71,8 @@ fn display_list_10_primitives_clip_balance_and_band_counts() -> Result<(), Rende
             rect: r,
             color_argb: 0xFF10_1418,
             radius_px: 4,
+            border_width_px: 0,
+            border_argb: 0,
         },
     )?;
     list.push(

@@ -55,6 +55,8 @@ pub fn render_theme_swatch_sheet(
                 rect: outer,
                 color_argb: swatches.border,
                 radius_px: 4,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         list.push(
@@ -63,6 +65,8 @@ pub fn render_theme_swatch_sheet(
                 rect: inner,
                 color_argb: color,
                 radius_px: 2,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
     }
@@ -91,6 +95,8 @@ pub fn render_theme_swatch_sheet(
                 rect: outer,
                 color_argb: border,
                 radius_px: 4,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         list.push(
@@ -99,6 +105,8 @@ pub fn render_theme_swatch_sheet(
                 rect: inner,
                 color_argb: bg,
                 radius_px: 3,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
         list.push(
@@ -107,6 +115,8 @@ pub fn render_theme_swatch_sheet(
                 rect: bar,
                 color_argb: fg,
                 radius_px: 2,
+                border_width_px: 0,
+                border_argb: 0,
             },
         )?;
     }
