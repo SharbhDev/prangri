@@ -172,7 +172,8 @@ impl DisplayListCellBackend {
                     color_argb,
                     ..
                 } => {
-                    let rule_rect = Rect::new(x, y, width, GLYPH_HEIGHT as u32);
+                    // Two pixel rows (`y` and `y + 1`) match the software compositor underline.
+                    let rule_rect = Rect::new(x, y, width, 2);
                     self.fill_rule_glyph(rule_rect, '_', color_argb, clip, damage);
                 }
                 DisplayOp::AtlasQuad { .. } | DisplayOp::CachedVectorTile { .. } => {}
@@ -263,14 +264,16 @@ impl DisplayListCellBackend {
         let (x1, y1) = end;
         let dx = x1.abs_diff(x0);
         let dy = y1.abs_diff(y0);
+        // Map the rule by its 1 px thickness, not the glyph size, so an unaligned rule does
+        // not spill into the neighbor cell row or column.
         let (ch, rect) = if dy <= dx {
             let lx = x0.min(x1);
             let w = dx.max(1);
-            ('-', Rect::new(lx, y0, w, GLYPH_HEIGHT as u32))
+            ('-', Rect::new(lx, y0, w, 1))
         } else {
             let ly = y0.min(y1);
             let h = dy.max(1);
-            ('|', Rect::new(x0, ly, GLYPH_WIDTH as u32, h))
+            ('|', Rect::new(x0, ly, 1, h))
         };
         self.fill_rule_glyph(rect, ch, color_argb, clip, damage);
     }
@@ -789,6 +792,80 @@ mod tests {
                 },
             ))
         );
+        Ok(())
+    }
+
+    fn paint_single_op(
+        band: RenderBand,
+        op: DisplayOp,
+    ) -> Result<DisplayListCellBackend, RenderError> {
+        let palette = build_theme_palette(SbcThemeId::SharbhDark);
+        let mut backend = DisplayListCellBackend::new(10, 2, palette)
+            .map_err(|_| RenderError::BackendUnavailable)?;
+        let mut list = SrxDisplayList::new();
+        list.push(band, op)?;
+        backend.submit_frame(&list, &[])?;
+        Ok(backend)
+    }
+
+    fn cell_char(backend: &DisplayListCellBackend, col: u32, row: u32) -> Option<char> {
+        backend.grid().cell(col, row).map(|c| c.ch)
+    }
+
+    #[test]
+    fn rules_and_ime_underline_cover_only_the_cells_they_occupy() -> Result<(), RenderError> {
+        // `CodeEditorWidget` emits the IME underline at `row_y + line_height - 2`, so the
+        // 2 px underline at `y = 14` lies inside row 0 and must not touch row 1.
+        let ime = paint_single_op(
+            RenderBand::Overlay,
+            DisplayOp::ImeUnderline {
+                x: 0,
+                y: 14,
+                width: 16,
+                color_argb: 0xFFFF_FFFF,
+                dashed: true,
+            },
+        )?;
+        assert_eq!(cell_char(&ime, 0, 0), Some('_'));
+        assert_eq!(cell_char(&ime, 1, 0), Some('_'));
+        assert_eq!(cell_char(&ime, 2, 0), Some(' '));
+        assert_eq!(cell_char(&ime, 0, 1), Some(' '));
+        assert_eq!(cell_char(&ime, 1, 1), Some(' '));
+        assert_eq!(ime.stats().cells_written, 2);
+
+        // A 1 px horizontal rule at `y = 8` lies inside row 0 only.
+        let horizontal = paint_single_op(
+            RenderBand::Chrome,
+            DisplayOp::HairlineRule {
+                x0: 0,
+                y0: 8,
+                x1: 16,
+                y1: 8,
+                color_argb: 0xFFFF_FFFF,
+            },
+        )?;
+        assert_eq!(cell_char(&horizontal, 0, 0), Some('-'));
+        assert_eq!(cell_char(&horizontal, 1, 0), Some('-'));
+        assert_eq!(cell_char(&horizontal, 0, 1), Some(' '));
+        assert_eq!(cell_char(&horizontal, 1, 1), Some(' '));
+        assert_eq!(horizontal.stats().cells_written, 2);
+
+        // A 1 px vertical rule at `x = 4` lies inside column 0 only.
+        let vertical = paint_single_op(
+            RenderBand::Chrome,
+            DisplayOp::HairlineRule {
+                x0: 4,
+                y0: 0,
+                x1: 4,
+                y1: 32,
+                color_argb: 0xFFFF_FFFF,
+            },
+        )?;
+        assert_eq!(cell_char(&vertical, 0, 0), Some('|'));
+        assert_eq!(cell_char(&vertical, 0, 1), Some('|'));
+        assert_eq!(cell_char(&vertical, 1, 0), Some(' '));
+        assert_eq!(cell_char(&vertical, 1, 1), Some(' '));
+        assert_eq!(vertical.stats().cells_written, 2);
         Ok(())
     }
 }
