@@ -14,8 +14,8 @@ pub mod tv;
 
 pub use a11y::{
     A11yCoalescer, A11yCommit, A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags,
-    AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, MAX_A11Y_LABEL_BYTES, MAX_ARIA_NODES,
-    MIN_STREAM_INTERVAL_MS, validate_node_spec,
+    AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, MAX_A11Y_LABEL_BYTES,
+    MAX_A11Y_TEXT_BYTES, MAX_ARIA_NODES, MIN_STREAM_INTERVAL_MS, validate_node_spec,
 };
 pub use display_list::{
     DisplayListError, DisplayOp, MAX_CLIP_DEPTH, MAX_DISPLAY_OPS, Rect, RenderBackend, RenderBand,

@@ -68,6 +68,16 @@ fn static_wgsl_contract_and_32_byte_glyph_instance_packing() -> Result<(), Displ
     assert!(!validate_wgsl_static_contract(
         "@vertex fn v() {} @fragment fn f() {} @compute fn c() {}"
     ));
+    for suffix in [
+        "\n// \u{202E}",
+        "\n// \u{200B}",
+        "\n// \u{E0041}",
+        "\0",
+        "\x1b",
+    ] {
+        let hostile = format!("{GLYPH_GRID_WGSL}{suffix}");
+        assert!(!validate_wgsl_static_contract(&hostile));
+    }
 
     let list = sample_display_list()?;
     assert!(pack_glyph_instances(&list, 0, 16).is_empty());

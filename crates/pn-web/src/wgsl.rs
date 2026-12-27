@@ -197,9 +197,10 @@ pub fn validate_wgsl_static_contract(src: &str) -> bool {
     if src.is_empty() || src.len() > MAX_WGSL_BYTES {
         return false;
     }
-    if src
-        .chars()
-        .any(|c| c.is_ascii_control() && !matches!(c, '\n' | '\r' | '\t'))
+    if !src.is_ascii()
+        || src
+            .bytes()
+            .any(|b| (b < 0x20 && !matches!(b, b'\n' | b'\r' | b'\t')) || b == 0x7F)
     {
         return false;
     }

@@ -80,17 +80,33 @@ pub trait A11yNodeSpec {
 /// Maximum UTF-8 byte length permitted for an accessible node label.
 pub const MAX_A11Y_LABEL_BYTES: usize = 512;
 
+/// Maximum UTF-8 byte length permitted for an accessibility commit text payload.
+pub const MAX_A11Y_TEXT_BYTES: usize = 4_096;
+
+fn truncate_utf8(mut s: String, max_bytes: usize) -> String {
+    if s.len() > max_bytes {
+        let mut end = max_bytes;
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        s.truncate(end);
+    }
+    s
+}
+
 fn sanitize_aria_text(raw: &str) -> String {
     let cleaned = strip_unsafe_ui_chars(raw);
-    let scrubbed = scrub_k_inv_12(&cleaned);
-    if scrubbed.len() <= MAX_A11Y_LABEL_BYTES {
-        return scrubbed;
+    truncate_utf8(scrub_k_inv_12(&cleaned), MAX_A11Y_LABEL_BYTES)
+}
+
+fn sanitize_a11y_commit_text(raw: &str) -> String {
+    let mut cleaned = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        if matches!(ch, '\n' | '\t') || !is_unsafe_ui_char(ch) {
+            cleaned.push(ch);
+        }
     }
-    let mut end = MAX_A11Y_LABEL_BYTES;
-    while !scrubbed.is_char_boundary(end) {
-        end -= 1;
-    }
-    scrubbed[..end].to_owned()
+    truncate_utf8(scrub_k_inv_12(&cleaned), MAX_A11Y_TEXT_BYTES)
 }
 
 /// Verifies that an [`A11yNodeSpec`] carries a non-zero ID and bounded, safe, non-blank label.
@@ -278,8 +294,8 @@ impl A11yCoalescer {
         A11yCommit {
             node_id,
             role,
-            label,
-            text,
+            label: sanitize_aria_text(&label),
+            text: sanitize_a11y_commit_text(&text),
             timestamp_ms: now_ms,
             immediate: true,
         }
@@ -297,8 +313,8 @@ impl A11yCoalescer {
         let candidate = A11yCommit {
             node_id,
             role,
-            label,
-            text,
+            label: sanitize_aria_text(&label),
+            text: sanitize_a11y_commit_text(&text),
             timestamp_ms: now_ms,
             immediate: false,
         };
@@ -395,5 +411,44 @@ mod tests {
             c.push_stream_update(1, A11yRole::Terminal, "t".to_owned(), "c".to_owned(), 100)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn coalescer_sanitizes_redacts_and_bounds_commits() {
+        let mut c = A11yCoalescer::new();
+        let input = c.push_input_update(
+            7,
+            A11yRole::TextInput,
+            "lbl\u{202E}\u{E0041}\u{3164}\n Bearer secret_tok".to_owned(),
+            "line1\n\tline2\x1b[31m\u{202E}\u{E0041}\u{3164} password=hunter2".to_owned(),
+            10,
+        );
+        assert!(!input.label.contains('\u{202E}'));
+        assert!(!input.label.contains('\u{E0041}'));
+        assert!(!input.label.contains('\u{3164}'));
+        assert!(!input.label.contains('\n'));
+        assert!(!input.label.contains("secret_tok"));
+        assert!(input.label.contains("[REDACTED:secret]"));
+
+        assert!(input.text.contains('\n'));
+        assert!(input.text.contains('\t'));
+        assert!(!input.text.contains('\x1b'));
+        assert!(!input.text.contains('\u{202E}'));
+        assert!(!input.text.contains('\u{E0041}'));
+        assert!(!input.text.contains('\u{3164}'));
+        assert!(!input.text.contains("hunter2"));
+        assert!(input.text.contains("[REDACTED:secret]"));
+
+        let long_label = format!("a{}", "😀".repeat(MAX_A11Y_LABEL_BYTES / 4 + 2));
+        let long_text = format!("z{}", "😀".repeat(MAX_A11Y_TEXT_BYTES / 4 + 2));
+        let stream = c.push_stream_update(8, A11yRole::Terminal, long_label, long_text, 200);
+        let commit = stream.as_ref();
+        assert!(commit.is_some());
+        if let Some(cm) = commit {
+            assert!(cm.label.len() <= MAX_A11Y_LABEL_BYTES);
+            assert_eq!(cm.label.len() % 4, 1);
+            assert!(cm.text.len() <= MAX_A11Y_TEXT_BYTES);
+            assert_eq!(cm.text.len() % 4, 1);
+        }
     }
 }
