@@ -886,7 +886,7 @@ const ARCADE_TITLES: &[(&str, u32, &str, &str)] = &[
 
 fn trinity_arcades_section() -> &'static str {
     "<section class=\"trinity-arcades\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA ARCADES</div><h2>Play Across All Three Repositories</h2></div></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH VYUHA ARCADES</div><h2>Play Across All Four Repositories</h2></div></div>\n\
 <div class=\"grid grid-2\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/learn/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>6 Sharbh ADE Games</h3><p class=\"muted\">Play CEDAR: BREACH, UNDO: REWIND, TOKENS: CRUSH, LATTICE: TRISHULA, SWARM: REFINERY, and VOICE: GUARD.</p></div><span class=\"card-foot\">sharbh.dev/learn/play/</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>6 Shulni Compiler Games</h3><p class=\"muted\">Play EFFECT: BREAKER, ARENA: FLOOR, SECRET: OPAQUE, CAS: LEASE, C11: STRICT, and PQC: XWING.</p></div><span class=\"card-foot\">shulni.dev/learn/</span></a>\n\
@@ -3515,7 +3515,7 @@ fn render_search_directory(data: &SiteData, resolver: &UrlResolver) -> String {
 
 fn render_trika_cross_links() -> &'static str {
     "<section id=\"trika-portals\">\n\
-<h2>Trika Reference and Search Portals</h2>\n\
+<h2>Vyuha Reference and Search Portals</h2>\n\
 <ul>\n\
 <li><a href=\"https://sharbh.dev/reference/\" rel=\"noopener noreferrer\">Sharbh Reference</a> &middot; <a href=\"https://sharbh.dev/docs/search/\" rel=\"noopener noreferrer\">Sharbh Search</a></li>\n\
 <li><a href=\"https://shulni.dev/reference/\" rel=\"noopener noreferrer\">Shulni Reference</a> &middot; <a href=\"https://shulni.dev/docs/search/\" rel=\"noopener noreferrer\">Shulni Search</a></li>\n\
@@ -3835,7 +3835,7 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{arch}\"><div><div class=\"eyebrow\">ARCHITECT</div><h3>Systems Architects</h3><p class=\"muted\">ADR-0001 to ADR-0011, P-01 to P-10 precedence, SRX_ABI_VERSION, and pn-ffi.</p></div><span class=\"card-foot\">/docs/learn/architect/</span></a>\n\
 <a class=\"card-link\" href=\"{mgr}\"><div><div class=\"eyebrow\">MANAGER</div><h3>Engineering &amp; Product Leads</h3><p class=\"muted\">Plan DAG governance, DEFERRED.md, Target vs. Measured honesty, and Apache-2.0 licensing.</p></div><span class=\"card-foot\">/docs/learn/manager/</span></a>\n\
 </div>\n\
-<h2>Sharbh Trika Learning Portals</h2>\n\
+<h2>Sharbh Vyuha Learning Portals</h2>\n\
 <div class=\"card-grid\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>Sharbh Learn Hub</h3><p class=\"muted\">Pure-Rust ADE onboarding, quickstart, and architecture guides.</p></div><span class=\"card-foot\">sharbh.dev/learn/</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI LANGUAGE &middot; sn / .sn</div><h3>Shulni Learn Hub</h3><p class=\"muted\">Compiler quickstart, drills, and systems language guides.</p></div><span class=\"card-foot\">shulni.dev/learn/</span></a>\n\
