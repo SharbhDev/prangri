@@ -85,14 +85,23 @@ pub enum LineRenderPath {
 const fn is_zero_width_format(code: u32) -> bool {
     matches!(
         code,
-        0x0300..=0x036F // Combining diacritical marks
+        0x00AD // Soft hyphen
+        | 0x0300..=0x036F // Combining diacritical marks
         | 0x061C // Arabic letter mark
+        | 0x115F..=0x1160 // Hangul fillers
+        | 0x17B4..=0x17B5 // Khmer vowel inherent aq/aa
+        | 0x180E // Mongolian vowel separator
+        | 0x1AB0..=0x1AFF // Combining diacritical marks extended
+        | 0x1DC0..=0x1DFF // Combining diacritical marks supplement
         | 0x200B..=0x200F // ZWSP, ZWNJ, ZWJ, LRM, RLM
-        | 0x202A..=0x202E // BiDi embedding/override
-        | 0x2060 // Word joiner
-        | 0x2066..=0x2069 // BiDi isolate controls
+        | 0x2028..=0x202E // Line/paragraph separators and BiDi embedding/override
+        | 0x2060..=0x206F // Word joiner, invisible ops, BiDi isolates, deprecated format controls
+        | 0x20D0..=0x20FF // Combining diacritical marks for symbols
+        | 0x3164 // Hangul filler
         | 0xFE00..=0xFE0F // Variation selectors
+        | 0xFE20..=0xFE2F // Combining half marks
         | 0xFEFF // Zero-width no-break space / BOM
+        | 0xFFA0 // Halfwidth Hangul filler
         | 0xE0000..=0xE01EF // Unicode tags & variation selectors supplement
     )
 }
@@ -106,13 +115,15 @@ pub fn classify_line(line: &str) -> LineRenderPath {
             || matches!(
                 code,
                 0x0590..=0x08FF // Hebrew, Arabic, Syriac, Thaana, etc. (BiDi RTL)
+                | 0x0900..=0x109F // Indic, Thai, Lao, Tibetan, Myanmar
+                | 0x1780..=0x17FF // Khmer
                 | 0x2E80..=0x9FFF // CJK radicals, Kana, Han
                 | 0xAC00..=0xD7AF // Hangul syllables
                 | 0xF900..=0xFAFF // CJK compatibility ideographs
                 | 0xFB1D..=0xFEFF // Presentation forms / RTL
                 | 0xFF01..=0xFF60 // Fullwidth forms
-            )
-            || code >= 0x1F000; // Supplementary emoji/symbols
+                | 0x1F000..=0x3FFFD // Supplementary emoji, symbols, and CJK Ext B-I
+            );
         if is_complex {
             return LineRenderPath::ShapedComplex;
         }
@@ -128,9 +139,14 @@ pub fn display_cell_width(ch: char) -> u32 {
         0
     } else if matches!(
         code,
-        0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF01..=0xFF60
-    ) || code >= 0x1F000
-    {
+        0x1100..=0x115E
+            | 0x2329..=0x232A
+            | 0x2E80..=0x9FFF
+            | 0xAC00..=0xD7AF
+            | 0xF900..=0xFAFF
+            | 0xFF01..=0xFF60
+            | 0x1F000..=0x3FFFD
+    ) {
         2
     } else {
         1
@@ -150,7 +166,7 @@ pub fn wrap_line_cells(line: &str, max_cols: u32) -> Vec<(usize, usize)> {
 
     for (idx, ch) in line.char_indices() {
         let w = display_cell_width(ch);
-        if col > 0 && col.saturating_add(w) > cap {
+        if w > 0 && col > 0 && col.saturating_add(w) > cap {
             out.push((start, idx));
             start = idx;
             col = 0;
@@ -279,5 +295,38 @@ mod tests {
         let idx = HeightIndex::from_line_heights(&[u32::MAX / 2, u32::MAX / 2, 100]);
         assert_eq!(idx.visible_range(0, u32::MAX), 0..3);
         assert_eq!(idx.visible_range(u32::MAX, 10), 0..0);
+    }
+
+    #[test]
+    fn wrap_keeps_combining_marks_and_variation_selectors_with_wide_base() {
+        let cjk_comb = "漢\u{0301}a";
+        let spans = wrap_line_cells(cjk_comb, 1);
+        let parts: Vec<&str> = spans.into_iter().map(|(s, e)| &cjk_comb[s..e]).collect();
+        assert_eq!(parts, vec!["漢\u{0301}", "a"]);
+
+        let emoji_vs = "😀\u{FE0F}b";
+        let vs_spans = wrap_line_cells(emoji_vs, 1);
+        let vs_parts: Vec<&str> = vs_spans.into_iter().map(|(s, e)| &emoji_vs[s..e]).collect();
+        assert_eq!(vs_parts, vec!["😀\u{FE0F}", "b"]);
+    }
+
+    #[test]
+    fn extended_zero_width_indic_scripts_and_supplementary_widths() {
+        for zw in [
+            '\u{00AD}', '\u{115F}', '\u{17B4}', '\u{180E}', '\u{1AB0}', '\u{1DC0}', '\u{2028}',
+            '\u{2029}', '\u{2064}', '\u{206A}', '\u{20D0}', '\u{3164}', '\u{FE20}', '\u{FFA0}',
+        ] {
+            assert_eq!(display_cell_width(zw), 0, "char U+{:04X}", zw as u32);
+            let s = format!("a{zw}b");
+            assert_eq!(classify_line(&s), LineRenderPath::ShapedComplex);
+        }
+
+        for complex in ["शर्भ", "สวัสดี", "ខ្មែរ"] {
+            assert_eq!(classify_line(complex), LineRenderPath::ShapedComplex);
+        }
+
+        assert_eq!(display_cell_width('\u{1100}'), 2);
+        assert_eq!(display_cell_width('\u{20000}'), 2);
+        assert_eq!(display_cell_width('\u{F0000}'), 1);
     }
 }
