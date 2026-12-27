@@ -513,16 +513,26 @@ impl SoftwareCompositor {
         clip: Rect,
         damage: &[Rect],
     ) {
-        let mut cx = i64::from(x0);
-        let mut cy = i64::from(y0);
+        let x0 = i64::from(x0);
+        let y0 = i64::from(y0);
         let tx = i64::from(x1);
         let ty = i64::from(y1);
-        let dx = (tx - cx).abs();
-        let sx = if cx < tx { 1i64 } else { -1i64 };
-        let dy = -(ty - cy).abs();
-        let sy = if cy < ty { 1i64 } else { -1i64 };
-        let mut err = dx + dy;
-        let max_steps = dx.saturating_sub(dy).saturating_add(1).min(16_384);
+        let dx = (tx - x0).abs();
+        let sx = if x0 < tx { 1i64 } else { -1i64 };
+        let dy = -(ty - y0).abs();
+        let sy = if y0 < ty { 1i64 } else { -1i64 };
+        // Skip the steps before the clip span, so a start far off-screen still
+        // reaches the visible pixels. The step cap stays as a DoS backstop.
+        let Some(span) = clip_line_span(x0, y0, tx, ty, clip) else {
+            return;
+        };
+        let LineSpan {
+            mut cx,
+            mut cy,
+            mut err,
+            steps,
+        } = span;
+        let max_steps = steps.min(16_384);
         for _ in 0..max_steps {
             if let (Ok(px), Ok(py)) = (i32::try_from(cx), i32::try_from(cy)) {
                 self.write_pixel(px, py, argb, clip, damage);
@@ -982,6 +992,79 @@ fn intersect_rect(a: Rect, b: Rect) -> Rect {
     }
 }
 
+/// Bresenham walk state at the first step inside the clip span.
+struct LineSpan {
+    cx: i64,
+    cy: i64,
+    err: i64,
+    /// Number of steps whose major-axis coordinate lies inside the clip span.
+    steps: i64,
+}
+
+/// Returns the walk state of `draw_line` at the first step whose major-axis
+/// coordinate lies inside `clip`. The walk runs from `(x0, y0)` to `(x1, y1)`.
+/// The result also holds the number of steps that stay inside that span.
+/// Returns `None` when no step reaches the span.
+///
+/// The closed form reproduces the walk exactly, so a clipped start paints the
+/// same pixels as the unclipped walk would paint on the visible part.
+fn clip_line_span(x0: i64, y0: i64, x1: i64, y1: i64, clip: Rect) -> Option<LineSpan> {
+    let dx = (x1 - x0).abs();
+    let ady = (y1 - y0).abs();
+    let x_major = dx >= ady;
+    let (amajor, aminor) = if x_major { (dx, ady) } else { (ady, dx) };
+    let (m0, m1, span_lo, span_len) = if x_major {
+        (x0, x1, i64::from(clip.x), i64::from(clip.width))
+    } else {
+        (y0, y1, i64::from(clip.y), i64::from(clip.height))
+    };
+    if span_len == 0 {
+        return None;
+    }
+    let span_hi = span_lo + span_len - 1;
+    let (k_lo, k_hi) = if m0 <= m1 {
+        (span_lo - m0, span_hi - m0)
+    } else {
+        (m0 - span_hi, m0 - span_lo)
+    };
+    let k_lo = k_lo.max(0);
+    let k_hi = k_hi.min(amajor);
+    if k_lo > k_hi {
+        return None;
+    }
+    let steps = k_hi - k_lo + 1;
+    if k_lo == 0 {
+        // The start already lies inside the span. This return also keeps an
+        // `amajor == 0` point away from the division below.
+        return Some(LineSpan {
+            cx: x0,
+            cy: y0,
+            err: dx - ady,
+            steps,
+        });
+    }
+    let sx = if x0 < x1 { 1i64 } else { -1i64 };
+    let sy = if y0 < y1 { 1i64 } else { -1i64 };
+    let k = i128::from(k_lo);
+    let dx_w = i128::from(dx);
+    let ady_w = i128::from(ady);
+    // Minor-axis steps after `k_lo` major-axis steps; ties round toward the end.
+    let minor_steps = (2 * i128::from(aminor) * k + i128::from(amajor)) / (2 * i128::from(amajor));
+    let err = if x_major {
+        dx_w - ady_w * (k + 1) + dx_w * minor_steps
+    } else {
+        dx_w - ady_w + dx_w * k - ady_w * minor_steps
+    };
+    let minor_steps = i64::try_from(minor_steps).ok()?;
+    let err = i64::try_from(err).ok()?;
+    let (cx, cy) = if x_major {
+        (x0 + k_lo * sx, y0 + minor_steps * sy)
+    } else {
+        (x0 + minor_steps * sx, y0 + k_lo * sy)
+    };
+    Some(LineSpan { cx, cy, err, steps })
+}
+
 fn point_in_rounded_rect(x: i32, y: i32, rect: Rect, radius: i32) -> bool {
     let x0 = i64::from(rect.x);
     let y0 = i64::from(rect.y);
@@ -1072,8 +1155,123 @@ mod tests {
             .is_ok()
         );
         assert!(comp.submit_frame(&list, &[]).is_ok());
+        // The diagonal crosses (0, 0)..(31, 31); the fill rect stays off-screen.
+        assert_eq!(comp.stats().pixels_written, 32);
+        assert_eq!(
+            comp.surface().get_pixel(0, 0),
+            Some([0xFF, 0xFF, 0xFF, 0xFF])
+        );
+        assert_eq!(
+            comp.surface().get_pixel(31, 31),
+            Some([0xFF, 0xFF, 0xFF, 0xFF])
+        );
         assert_eq!(rect_distance_axis(i32::MIN, i32::MAX, i32::MAX), i32::MAX);
         assert_eq!(rect_distance_axis(i32::MAX, i32::MIN, i32::MIN), i32::MAX);
+    }
+
+    /// Renders one white hairline on a black surface and returns the written
+    /// pixel count plus the row-major list of white pixel coordinates.
+    fn hairline_pixels(
+        width: u32,
+        height: u32,
+        (x0, y0, x1, y1): (i32, i32, i32, i32),
+    ) -> (u64, Vec<(u32, u32)>) {
+        let Ok(mut comp) = SoftwareCompositor::new(width, height, 0xFF00_0000) else {
+            panic!("compositor init failed");
+        };
+        let mut list = SrxDisplayList::new();
+        assert!(
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::HairlineRule {
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    color_argb: 0xFFFF_FFFF,
+                },
+            )
+            .is_ok()
+        );
+        assert!(comp.submit_frame(&list, &[]).is_ok());
+        let mut lit = Vec::new();
+        for y in 0..height {
+            for x in 0..width {
+                if comp.surface().get_pixel(x, y) == Some([0xFF, 0xFF, 0xFF, 0xFF]) {
+                    lit.push((x, y));
+                }
+            }
+        }
+        (comp.stats().pixels_written, lit)
+    }
+
+    #[test]
+    fn draw_line_reaches_the_clip_when_the_start_lies_far_outside_it() {
+        // Both endpoint orders must paint the same 64 pixels on row 5.
+        let (forward_count, forward) = hairline_pixels(64, 64, (-20_000, 5, 100, 5));
+        let (reverse_count, reverse) = hairline_pixels(64, 64, (100, 5, -20_000, 5));
+        assert_eq!(forward_count, 64);
+        assert_eq!(reverse_count, 64);
+        assert_eq!(forward.len(), 64);
+        assert!(forward.iter().all(|&(_, y)| y == 5));
+        assert_eq!(forward, reverse);
+
+        // A line that never enters the clip writes nothing.
+        let (outside_count, outside) = hairline_pixels(64, 64, (-20_000, 70, 100, 70));
+        assert_eq!(outside_count, 0);
+        assert!(outside.is_empty());
+
+        // A diagonal from far outside paints its visible part (0, 0)..(10, 10).
+        let (diag_count, diag) = hairline_pixels(64, 64, (-20_000, -20_000, 10, 10));
+        assert_eq!(diag_count, 11);
+        assert_eq!(diag, (0u32..=10).map(|i| (i, i)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn draw_line_clipped_start_matches_the_unclipped_walk_bit_for_bit() {
+        // Bresenham is translation invariant. Render each segment once with the
+        // start inside a large surface, then shifted by (-40, -40) so the start
+        // lies outside a 64x64 surface. The visible pixels must be identical.
+        // The fixtures cover all eight octants in both major-axis directions.
+        let segments: [(i32, i32, i32, i32); 10] = [
+            (2, 9, 102, 56),
+            (2, 9, 56, 102),
+            (122, 66, 22, 19),
+            (66, 122, 19, 22),
+            (3, 100, 101, 7),
+            (100, 3, 7, 101),
+            (121, 3, 22, 70),
+            (3, 121, 70, 22),
+            (2, 2, 102, 102),
+            (2, 3, 101, 70),
+        ];
+        for (x0, y0, x1, y1) in segments {
+            // The shifted start must lie outside the 64 px span on the major
+            // axis, so the clip skips at least one step before the walk.
+            let x_major = (x1 - x0).abs() >= (y1 - y0).abs();
+            let start_major = if x_major { x0 - 40 } else { y0 - 40 };
+            assert!(
+                !(0..64).contains(&start_major),
+                "segment {x0},{y0}->{x1},{y1} must start outside the span"
+            );
+            let (_, reference) = hairline_pixels(128, 128, (x0, y0, x1, y1));
+            let expected: Vec<(u32, u32)> = reference
+                .into_iter()
+                .filter(|&(x, y)| (40..104).contains(&x) && (40..104).contains(&y))
+                .map(|(x, y)| (x - 40, y - 40))
+                .collect();
+            let (count, shifted) = hairline_pixels(64, 64, (x0 - 40, y0 - 40, x1 - 40, y1 - 40));
+            assert!(
+                !expected.is_empty(),
+                "segment {x0},{y0}->{x1},{y1} must be visible"
+            );
+            assert_eq!(shifted, expected, "segment {x0},{y0}->{x1},{y1}");
+            assert_eq!(
+                count as usize,
+                expected.len(),
+                "segment {x0},{y0}->{x1},{y1}"
+            );
+        }
     }
 
     #[test]
