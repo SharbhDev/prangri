@@ -743,8 +743,8 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 .code-lang { text-transform: uppercase; font-weight: 700; color: var(--pn-accent-hi); }
 .code-title, .cli-hint { color: var(--pn-muted); }
 .code-frame pre { margin: 0; padding: 0.95rem 1.05rem; overflow-x: auto; }
-code { font-family: var(--pn-font-mono); font-size: 0.85em; background: var(--pn-elevated); border: 1px solid var(--pn-border); border-radius: var(--pn-r-xs); padding: 0.1rem 0.36rem; color: var(--pn-ink); }
-pre code { background: none; border: 0; padding: 0; font-size: 0.86rem; line-height: 1.58; }
+code { font-family: var(--pn-font-mono); font-size: 0.85em; font-weight: 500; background: var(--pn-elevated); border: 1px solid var(--pn-border); border-radius: var(--pn-r-xs); padding: 0.1rem 0.36rem; color: var(--pn-ink); }
+pre code { background: none; border: 0; padding: 0; font-size: 0.86rem; font-weight: 400; line-height: 1.58; }
 .cli-line::before { content: "$ "; color: var(--pn-accent-hi); user-select: none; }
 .cli-cmd { user-select: all; cursor: pointer; }
 .syn-kw { color: var(--pn-syn-kw); font-weight: 700; }
