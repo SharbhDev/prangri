@@ -53,18 +53,16 @@ impl AirgapReceiptPrompt {
 
     /// Validates fail-closed receipt fields before presenting a `SafetyModal`.
     pub fn validate(&self) -> Result<(), &'static str> {
-        let receipt = self.receipt_id.trim();
-        if receipt.is_empty() || receipt.len() > 64 {
+        if self.receipt_id.is_empty() || self.receipt_id.len() > 64 {
             return Err("receipt_id must be 1..=64 safe ASCII bytes");
         }
-        if !receipt.bytes().all(Self::is_safe_id_byte) {
+        if !self.receipt_id.bytes().all(Self::is_safe_id_byte) {
             return Err("receipt_id contains invalid characters");
         }
-        let issuer = self.issuer_key_id.trim();
-        if issuer.is_empty() || issuer.len() > 128 {
+        if self.issuer_key_id.is_empty() || self.issuer_key_id.len() > 128 {
             return Err("issuer_key_id must be 1..=128 safe ASCII bytes");
         }
-        if !issuer.bytes().all(Self::is_safe_id_byte) {
+        if !self.issuer_key_id.bytes().all(Self::is_safe_id_byte) {
             return Err("issuer_key_id contains invalid characters");
         }
         if self.expires_in_secs == 0 || self.expires_in_secs > Self::MAX_EXPIRES_IN_SECS {
@@ -138,13 +136,13 @@ impl ProximityPairingSheet {
         {
             return Err("peer_short_fingerprint contains control or invisible characters");
         }
-        let fp = self.peer_short_fingerprint.trim();
-        if fp.is_empty() || fp.len() > 64 {
+        if self.peer_short_fingerprint.len() > 64 || self.peer_short_fingerprint.trim().is_empty() {
             return Err("peer_short_fingerprint must be 1..=64 printable ASCII bytes");
         }
-        if !fp
+        if !self
+            .peer_short_fingerprint
             .bytes()
-            .all(|b| b.is_ascii_graphic() || b == b' ' || b == b':')
+            .all(|b| b.is_ascii_graphic() || b == b' ')
         {
             return Err("peer_short_fingerprint contains non-printable bytes");
         }
@@ -205,25 +203,49 @@ const fn is_bidi_or_invisible(ch: char) -> bool {
         ch,
         '\u{00AD}'
             | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
             | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
             | '\u{115F}'..='\u{1160}'
             | '\u{17B4}'..='\u{17B5}'
-            | '\u{180E}'
+            | '\u{180B}'..='\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
+            | '\u{2060}'..='\u{206F}'
             | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
             | '\u{FEFF}'
             | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
             | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
     )
 }
 
 fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-    for c in chars.by_ref() {
-        if ('@'..='~').contains(&c) {
+    while let Some(&c) = chars.peek() {
+        if ('0'..='?').contains(&c) {
+            let _ = chars.next();
+        } else {
             break;
         }
+    }
+    while let Some(&c) = chars.peek() {
+        if ('!'..='/').contains(&c) {
+            let _ = chars.next();
+        } else {
+            break;
+        }
+    }
+    if let Some(&c) = chars.peek()
+        && ('@'..='~').contains(&c)
+    {
+        let _ = chars.next();
     }
 }
 
@@ -257,6 +279,14 @@ pub fn sanitize_lane_b_text(input: &str) -> String {
                 Some('P' | 'X' | '^' | '_') => {
                     let _ = chars.next();
                     skip_st_sequence(&mut chars, false);
+                }
+                Some('(' | ')' | '*' | '+' | '#' | '%') => {
+                    let _ = chars.next();
+                    if let Some(&c) = chars.peek()
+                        && ('0'..='~').contains(&c)
+                    {
+                        let _ = chars.next();
+                    }
                 }
                 _ => {}
             }
@@ -638,5 +668,73 @@ mod tests {
                 bad_ch as u32
             );
         }
+    }
+
+    #[test]
+    fn receipt_and_pairing_reject_leading_trailing_whitespace_and_oversized_padding() {
+        let valid_receipt = AirgapReceiptPrompt {
+            receipt_id: "rcpt-01".to_owned(),
+            issuer_key_id: "org-key:2026".to_owned(),
+            org_mdm_authorized: true,
+            expires_in_secs: 600,
+        };
+        for bad in [
+            "\nrcpt-01\r",
+            " rcpt-01",
+            "rcpt-01\t",
+            "\u{2028}rcpt-01",
+            "\u{00A0}rcpt-01",
+        ] {
+            assert!(
+                AirgapReceiptPrompt {
+                    receipt_id: bad.to_owned(),
+                    ..valid_receipt.clone()
+                }
+                .validate()
+                .is_err()
+            );
+            assert!(
+                AirgapReceiptPrompt {
+                    issuer_key_id: bad.to_owned(),
+                    ..valid_receipt.clone()
+                }
+                .validate()
+                .is_err()
+            );
+        }
+
+        let valid_sheet = ProximityPairingSheet {
+            peer_short_fingerprint: "ab12 cd34".to_owned(),
+            session_ttl_secs: 600,
+            foreground_manual_only: true,
+        };
+        assert_eq!(valid_sheet.validate(), Ok(()));
+        for bad_fp in [
+            format!("{}ab12", " ".repeat(64)),
+            "\u{00A0}ab12cd34".to_owned(),
+            "\u{3000}ab12cd34".to_owned(),
+            "ab12\u{FE0F}cd34".to_owned(),
+        ] {
+            assert!(
+                ProximityPairingSheet {
+                    peer_short_fingerprint: bad_fp,
+                    ..valid_sheet.clone()
+                }
+                .validate()
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn sanitize_lane_b_handles_malformed_csi_nf_esc_and_variation_selectors() {
+        assert_eq!(sanitize_lane_b_text("\x1b[31\n+added"), "\n+added");
+        assert_eq!(sanitize_lane_b_text("\x1b(B\x1b#8\x1b%Gclean"), "clean");
+        assert_eq!(sanitize_lane_b_text("\x1b Bearer tok999"), " Bearer tok999");
+        assert_eq!(sanitize_lane_b_text("\x1bBearer tok999"), "Bearer tok999");
+        assert_eq!(
+            sanitize_lane_b_text("a\u{FE0F}b\u{E0100}c\u{FFF9}d\u{206A}e"),
+            "abcde"
+        );
     }
 }
