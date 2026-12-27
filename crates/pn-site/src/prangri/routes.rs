@@ -3912,6 +3912,14 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
         .and_then(|t| t.chrome.get("bg_canvas"))
         .map(String::as_str)
         .unwrap_or("#E4F4FF");
+    let dark_ink = dark
+        .and_then(|t| t.chrome.get("fg_primary"))
+        .map(String::as_str)
+        .unwrap_or("#F8FAFC");
+    let light_ink = light
+        .and_then(|t| t.chrome.get("fg_primary"))
+        .map(String::as_str)
+        .unwrap_or("#0A1929");
 
     let mut swatches = String::new();
     for &(key, cls, role) in keys {
@@ -3923,8 +3931,13 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
             .and_then(|t| t.chrome.get(key))
             .map(String::as_str)
             .unwrap_or("#FFFFFF");
-        let d_ratio = contrast_ratio_hex(d_hex, dark_canvas).unwrap_or(1.0);
-        let l_ratio = contrast_ratio_hex(l_hex, light_canvas).unwrap_or(1.0);
+        let (d_bg, l_bg) = if key.starts_with("bg_") {
+            (dark_ink, light_ink)
+        } else {
+            (dark_canvas, light_canvas)
+        };
+        let d_ratio = contrast_ratio_hex(d_hex, d_bg).unwrap_or(1.0);
+        let l_ratio = contrast_ratio_hex(l_hex, l_bg).unwrap_or(1.0);
         swatches.push_str(&format!(
             "<div class=\"card swatch-card\">\
 <div class=\"swatch-chip {cls}\"></div>\
@@ -4171,7 +4184,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <div class=\"eyebrow\">{} BRAND &amp; THEME STUDIO</div>\n\
 <h1>Prangri Indranila Tokens &amp; Identity</h1>\n\
 <p class=\"lead\">Canonical dark and light palettes parsed directly from <code>brand/themes/prangri.toml</code> and reconciled with <code>pn-sbc/src/theme.rs</code>. Use the header mode and CVD toggles to preview tokens live.</p>\n\
-<p class=\"muted\">Looking for the full 11-family Trika theme studio? Visit <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a>.</p>\n\
+<p class=\"muted\">Looking for the full 11-family Trika theme studio? Visit <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a> &middot; <a href=\"https://mandrh.dev/brand/\" rel=\"noopener noreferrer\">mandrh.dev/brand/</a>.</p>\n\
 <h2>Chrome Token Swatches &amp; Computed Contrast</h2>\n\
 <div class=\"grid grid-3\">\n{swatches}</div>\n\
 <h2>Typography &amp; Sharbh Mono Nerd Font</h2>\n\
@@ -4251,7 +4264,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <h2 id=\"origin\">Why the Name Prangri?</h2>\n\
 <div class=\"card prose\">\
 <p>In the Sharbh Trika, <strong>Prangri</strong> (<code>PRAHN-gree</code>) represents disciplined interface containment: isolating untrusted external inputs and keeping every rendered surface deterministic and bounded.</p>\
-<p class=\"muted\">Trika brand kits: <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a>. Exploration drafts and social media packs are excluded from public site builds.</p>\
+<p class=\"muted\">Brand kits: <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a> &middot; <a href=\"https://mandrh.dev/brand/\" rel=\"noopener noreferrer\">mandrh.dev/brand/</a>. Exploration drafts and social media packs are excluded from public site builds.</p>\
 </div>\n",
         html_escape(&resolver.href("/")),
         icon("sparkles"),
