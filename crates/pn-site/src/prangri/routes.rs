@@ -877,7 +877,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TIER-2 FLAGSHIP &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA PINBALL TRIAD &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -892,6 +892,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         ));
     }
     let beacon_href = html_escape(&resolver.href("/play/beacon/"));
+    let ricochet_href = html_escape(&resolver.href("/play/ricochet/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -905,13 +906,15 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <p class=\"muted\">Wave 4 zero-dependency live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code> (<code>crates/pn-ffi/src/os_fidelity.rs</code>). <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code> (<code>crates/pn-core/src/display_list.rs</code>). <code>ui_state</code> byte/duplicate-key limits, <code>save_atomic</code> retries, and fuzz-smoke landed in <code>76b6cbb</code>.</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
 <div class=\"card\"><div class=\"eyebrow\">DESKTOPHOST &amp; HARDENING &middot; ZERO WASM DELTA</div><h3>CPU-First DesktopHost, Site Hardening, and Onboarding</h3>\
-<p class=\"muted\">CPU-first <code>DesktopHost</code> spike, <code>SRX_GUI_BACKEND</code>, contract tests, and three-OS desktop-host CI landed in <code>eab016ed</code> and <code>ebf58ccf</code>. Linux ARM <code>O_NOFOLLOW</code>, symlink-ancestor guards, and CLI/origin validation landed in <code>6bce884b</code>, <code>8ac6cb98</code>, and <code>8c062eed</code>. Phase 1A onboarding landed in <code>302fba35</code>.</p>\
+<p class=\"muted\">CPU-first <code>DesktopHost</code> spike, <code>SRX_GUI_BACKEND</code>, contract tests, and three-OS desktop-host CI landed in <code>eab016ed</code> and <code>ebf58ccf</code>. Atomic <code>DesktopHost::resize</code>, AccessKit/<code>ShapedRunCache</code> hardening, and <code>F5 Optical</code> probe tier landed in <code>ec352b1f</code>, <code>34d7387f</code>, and <code>55b08ced</code>. Linux ARM <code>O_NOFOLLOW</code>, symlink-ancestor guards, and CLI/origin validation landed in <code>6bce884b</code>, <code>8ac6cb98</code>, and <code>8c062eed</code>. Phase 1A onboarding landed in <code>302fba35</code>.</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
 </div>\n\
 </section>\n\
 {}\
 <div class=\"card\"><div class=\"eyebrow\">TRIKA 3D TOWER DEFENSE TRIAD</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"{beacon_href}\">Prism Beacon (Prangri)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"{beacon_href}\">Prism Beacon (Prangri)</a></p>\
+<div class=\"eyebrow\">TRIKA 3D TACTICAL PINBALL TRIAD</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"{ricochet_href}\">Prism Ricochet (Prangri)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1047,10 +1050,10 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "<section class=\"card\"><p>{controls_note}</p><p class=\"muted\">Static zero-JS preview mode. Pass <code>--flagship-dir target/flagship</code> to <code>pn-site build</code> to enable the airlocked WebGL2 PBR runtime.</p></section>\n"
         )
     };
-    let tier_label = if slug == "beacon" {
-        "TRIKA TD TRIAD"
-    } else {
-        "TIER-2 FLAGSHIP"
+    let tier_label = match slug {
+        "beacon" => "TRIKA TD TRIAD",
+        "ricochet" => "TRIKA PINBALL TRIAD",
+        _ => "TIER-2 FLAGSHIP",
     };
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Play</a> / {title}</p>\n\
