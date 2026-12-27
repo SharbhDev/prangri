@@ -128,12 +128,14 @@ impl FidelityControlWidget {
         }
 
         // Panel border and inner fill.
+        let outer_radius = self.state.effective.control_radius_px();
+        let inner_radius = self.state.effective.inner_radius_px();
         list.push(
             RenderBand::Overlay,
             DisplayOp::FillRect {
                 rect: bounds,
                 color_argb: swatches.border,
-                radius_px: 4,
+                radius_px: outer_radius,
             },
         )?;
         let inner = Rect::new(
@@ -147,7 +149,7 @@ impl FidelityControlWidget {
             DisplayOp::FillRect {
                 rect: inner,
                 color_argb: swatches.bg_recessed,
-                radius_px: 3,
+                radius_px: inner_radius,
             },
         )?;
 
@@ -319,5 +321,82 @@ mod tests {
                 .iter()
                 .any(|t| matches!(t.op, DisplayOp::ShadowRect { .. }))
         );
+    }
+
+    #[test]
+    fn fidelity_widget_emits_concentric_radii_and_three_density_modes() {
+        let state_f3 = sample_state(
+            TierRange::DESKTOP_HW,
+            FidelityMode::Pinned(FidelityProfile::Balanced),
+        );
+        let widget_f3 = FidelityControlWidget::new(
+            90,
+            "Visual Fidelity",
+            state_f3,
+            DensityProfile::Comfortable,
+        );
+        let mut list_f3 = SrxDisplayList::new();
+        assert!(
+            widget_f3
+                .paint(
+                    Rect::new(0, 0, 260, 64),
+                    SbcThemeId::PrangriDark,
+                    &mut list_f3
+                )
+                .is_ok()
+        );
+        let radii_f3: Vec<u16> = list_f3
+            .ops()
+            .iter()
+            .filter_map(|t| match t.op {
+                DisplayOp::FillRect { radius_px, .. } => Some(radius_px),
+                _ => None,
+            })
+            .take(2)
+            .collect();
+        assert_eq!(radii_f3, vec![10, 7]);
+
+        let state_f1 = sample_state(TierRange::SBC, FidelityMode::Pinned(FidelityProfile::F1));
+        let widget_f1 =
+            FidelityControlWidget::new(91, "Visual Fidelity", state_f1, DensityProfile::Compact);
+        let mut list_f1 = SrxDisplayList::new();
+        assert!(
+            widget_f1
+                .paint(
+                    Rect::new(0, 0, 260, 64),
+                    SbcThemeId::PrangriDark,
+                    &mut list_f1
+                )
+                .is_ok()
+        );
+        let radii_f1: Vec<u16> = list_f1
+            .ops()
+            .iter()
+            .filter_map(|t| match t.op {
+                DisplayOp::FillRect { radius_px, .. } => Some(radius_px),
+                _ => None,
+            })
+            .take(2)
+            .collect();
+        assert_eq!(radii_f1, vec![3, 2]);
+
+        assert_eq!(DensityProfile::Compact.padding_px(), 8);
+        assert_eq!(DensityProfile::Spacious.padding_px(), 12);
+        assert_eq!(DensityProfile::Comfortable.padding_px(), 20);
+        assert_eq!(DensityProfile::Compact.row_height_px(), 48);
+        assert_eq!(DensityProfile::Spacious.row_height_px(), 64);
+        assert_eq!(DensityProfile::Comfortable.row_height_px(), 76);
+        assert_eq!(DensityProfile::Compact.item_gap_px(), 4);
+        assert_eq!(DensityProfile::Spacious.item_gap_px(), 8);
+        assert_eq!(DensityProfile::Comfortable.item_gap_px(), 16);
+        assert_eq!(DensityProfile::Compact.section_gap_px(), 12);
+        assert_eq!(DensityProfile::Spacious.section_gap_px(), 24);
+        assert_eq!(DensityProfile::Comfortable.section_gap_px(), 36);
+        assert_eq!(DensityProfile::Compact.cycle(), DensityProfile::Spacious);
+        assert_eq!(
+            DensityProfile::Spacious.cycle(),
+            DensityProfile::Comfortable
+        );
+        assert_eq!(DensityProfile::Comfortable.cycle(), DensityProfile::Compact);
     }
 }

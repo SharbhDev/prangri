@@ -9,11 +9,12 @@ use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, WorkspaceKind, theme_swatche
 
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
 
-/// Spacing density preset bound to `ThreadFirst` and `IdeFull` workspace morphs.
+/// Spacing density preset bound to workspace morphs and 3-mode density cycling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DensityProfile {
     Spacious,
     Compact,
+    Comfortable,
 }
 
 impl DensityProfile {
@@ -30,8 +31,9 @@ impl DensityProfile {
     #[must_use]
     pub const fn padding_px(self) -> u32 {
         match self {
-            Self::Spacious => 12,
             Self::Compact => 8,
+            Self::Spacious => 12,
+            Self::Comfortable => 20,
         }
     }
 
@@ -39,8 +41,39 @@ impl DensityProfile {
     #[must_use]
     pub const fn row_height_px(self) -> u32 {
         match self {
-            Self::Spacious => 64,
             Self::Compact => 48,
+            Self::Spacious => 64,
+            Self::Comfortable => 76,
+        }
+    }
+
+    /// Returns item spacing in logical pixels for inline and stacked widget rows.
+    #[must_use]
+    pub const fn item_gap_px(self) -> u32 {
+        match self {
+            Self::Compact => 4,
+            Self::Spacious => 8,
+            Self::Comfortable => 16,
+        }
+    }
+
+    /// Returns section spacing in logical pixels between major layout bands.
+    #[must_use]
+    pub const fn section_gap_px(self) -> u32 {
+        match self {
+            Self::Compact => 12,
+            Self::Spacious => 24,
+            Self::Comfortable => 36,
+        }
+    }
+
+    /// Cycles density (`Compact -> Spacious -> Comfortable -> Compact`).
+    #[must_use]
+    pub const fn cycle(self) -> Self {
+        match self {
+            Self::Compact => Self::Spacious,
+            Self::Spacious => Self::Comfortable,
+            Self::Comfortable => Self::Compact,
         }
     }
 }

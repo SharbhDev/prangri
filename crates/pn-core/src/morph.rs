@@ -136,6 +136,51 @@ impl FidelityProfile {
         (self as u8) >= (Self::Balanced as u8)
     }
 
+    /// Returns the concentric card corner radius in logical pixels for this tier.
+    #[must_use]
+    pub const fn card_radius_px(self) -> u16 {
+        match self {
+            Self::Plain => 0,
+            Self::Solid => 4,
+            Self::Flat => 8,
+            Self::Balanced => 12,
+            Self::Layered | Self::Optical => 14,
+        }
+    }
+
+    /// Returns the concentric control corner radius in logical pixels for this tier.
+    #[must_use]
+    pub const fn control_radius_px(self) -> u16 {
+        match self {
+            Self::Plain => 0,
+            Self::Solid => 3,
+            Self::Flat => 8,
+            Self::Balanced | Self::Layered | Self::Optical => 10,
+        }
+    }
+
+    /// Returns the concentric inner corner radius (3 px inset from control radius).
+    #[must_use]
+    pub const fn inner_radius_px(self) -> u16 {
+        match self {
+            Self::Plain => 0,
+            Self::Solid => 2,
+            Self::Flat => 5,
+            Self::Balanced | Self::Layered | Self::Optical => 7,
+        }
+    }
+
+    /// Returns the static badge corner radius in logical pixels for this tier.
+    #[must_use]
+    pub const fn badge_radius_px(self) -> u16 {
+        match self {
+            Self::Plain => 0,
+            Self::Solid => 2,
+            Self::Flat => 4,
+            Self::Balanced | Self::Layered | Self::Optical => 6,
+        }
+    }
+
     /// Steps down one tier, saturating at [`Self::Plain`].
     #[must_use]
     pub const fn step_down(self) -> Self {
@@ -3093,5 +3138,27 @@ mod fidelity_kernel_tests {
         let drained = engine.drain_transitions();
         assert!(drained.len() <= MAX_MORPH_TRANSITION_RECORDS);
         assert_eq!(engine.transition_count(), 0);
+    }
+
+    #[test]
+    fn fidelity_profile_radii_follow_concentric_scale() {
+        assert_eq!(FidelityProfile::Plain.card_radius_px(), 0);
+        assert_eq!(FidelityProfile::Plain.control_radius_px(), 0);
+        assert_eq!(FidelityProfile::Plain.inner_radius_px(), 0);
+        assert_eq!(FidelityProfile::Plain.badge_radius_px(), 0);
+
+        assert_eq!(FidelityProfile::Balanced.card_radius_px(), 12);
+        assert_eq!(FidelityProfile::Balanced.control_radius_px(), 10);
+        assert_eq!(FidelityProfile::Balanced.inner_radius_px(), 7);
+        assert_eq!(FidelityProfile::Balanced.badge_radius_px(), 6);
+
+        for tier in [
+            FidelityProfile::Flat,
+            FidelityProfile::Balanced,
+            FidelityProfile::Layered,
+            FidelityProfile::Optical,
+        ] {
+            assert_eq!(tier.inner_radius_px() + 3, tier.control_radius_px());
+        }
     }
 }
