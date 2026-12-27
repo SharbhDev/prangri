@@ -302,7 +302,7 @@ use pn_diff::{
 use pn_sbc::{PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_shell::{
     DEFAULT_MAX_REPLAY_FILE_BYTES, PrangriWorkbench, SnapshotCaps, dump_workbench_state_json,
-    morph_probe_json, run_all_gates, run_replay_json,
+    morph_probe_json, run_all_gates, run_replay_json, run_showcase,
 };
 
 fn set_once_path(slot: &mut Option<String>, val: &str, flag: &str) -> Result<(), String> {
@@ -367,6 +367,7 @@ fn run_cli_code(args: &[String]) -> u8 {
             0
         }
         "gates" => cmd_gates(&args[1..]),
+        "showcase" => cmd_showcase(&args[1..]),
         "morph-probe" => cmd_morph_probe(&args[1..]),
         "dump-state" => cmd_dump_state(&args[1..]),
         "replay" => cmd_replay(&args[1..]),
@@ -387,6 +388,7 @@ fn print_help() {
          \n\
          USAGE:\n\
          \tsrx-gui gates [--json]\n\
+         \tsrx-gui showcase [--verify] [--dump-ppm DIR] [--json]\n\
          \tsrx-gui morph-probe [--json]\n\
          \tsrx-gui dump-state [--out PATH] [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal] [--max-bytes N] [--max-ops N]\n\
          \tsrx-gui replay --events PATH [--expected-fnv1a HEX] [--out PATH] [--max-bytes N] [--max-ops N]\n\
@@ -426,6 +428,98 @@ fn cmd_gates(args: &[String]) -> u8 {
             "SUMMARY passed={} total={} all_passed={}",
             report.gates.iter().filter(|g| g.passed).count(),
             report.gates.len(),
+            report.all_passed
+        );
+    }
+
+    if report.all_passed { 0 } else { 1 }
+}
+
+fn cmd_showcase(args: &[String]) -> u8 {
+    let mut verify = false;
+    let mut json = false;
+    let mut dump_dir: Option<String> = None;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--verify" => {
+                if let Err(err) = set_once_flag(&mut verify, "--verify") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
+            "--json" => {
+                if let Err(err) = set_once_flag(&mut json, "--json") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
+            "--dump-ppm" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("ERR missing value for --dump-ppm");
+                    return 1;
+                };
+                if let Err(err) = set_once_path(&mut dump_dir, val, "--dump-ppm") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
+            other => {
+                eprintln!("ERR unknown flag for showcase: {other}");
+                return 1;
+            }
+        }
+        i += 1;
+    }
+
+    let _ = verify;
+    let capture_ppm = dump_dir.is_some();
+    let report = match run_showcase(capture_ppm) {
+        Ok(r) => r,
+        Err(err) => {
+            eprintln!("ERR showcase failed: {err}");
+            return 1;
+        }
+    };
+
+    if let Some(dir_str) = dump_dir {
+        let dir = Path::new(&dir_str);
+        if let Err(err) = ensure_safe_dir_nofollow(dir) {
+            eprintln!("ERR failed preparing showcase dir {}: {err}", dir.display());
+            return 1;
+        }
+        for scene in &report.scenes {
+            let Some(bytes) = scene.ppm_bytes.as_deref() else {
+                continue;
+            };
+            let out = dir.join(format!("{}.ppm", scene.id));
+            if let Err(err) = write_atomic_nofollow(&out, bytes) {
+                eprintln!("ERR failed writing {}: {err}", out.display());
+                return 1;
+            }
+        }
+    }
+
+    if json {
+        println!("{}", report.to_json());
+    } else {
+        for s in &report.scenes {
+            let status = if s.passed { "OK" } else { "FAIL" };
+            println!(
+                "{status} {} fnv1a=0x{:016x} — {}",
+                s.id, s.fnv1a64, s.detail
+            );
+        }
+        println!(
+            "SUMMARY tier1={} ({}) tier2={} ({}/{}) dormancy={} tier3={} all_passed={}",
+            report.tier1_passed,
+            report.tier1_states_checked,
+            report.tier2_passed,
+            report.tier2_catalog_covered,
+            report.tier2_catalog_total,
+            report.tier2_dormancy_passed,
+            report.tier3_passed,
             report.all_passed
         );
     }
@@ -1156,6 +1250,13 @@ mod tests {
         assert_eq!(run_cli_code(&mk(&["--help", "extra"])), 1);
         assert_eq!(run_cli_code(&mk(&["--version", "extra"])), 1);
         assert_eq!(run_cli_code(&mk(&["gates", "--json", "--json"])), 1);
+        assert_eq!(run_cli_code(&mk(&["showcase", "--verify", "--verify"])), 1);
+        assert_eq!(run_cli_code(&mk(&["showcase", "--dump-ppm", ""])), 1);
+        assert_eq!(
+            run_cli_code(&mk(&["showcase", "--dump-ppm", "a", "--dump-ppm", "b"])),
+            1
+        );
+        assert_eq!(run_cli_code(&mk(&["showcase", "--unknown"])), 1);
         assert_eq!(run_cli_code(&mk(&["morph-probe", "--json", "--json"])), 1);
         assert_eq!(run_cli_code(&mk(&["preview-ppm", "--out", ""])), 1);
         assert_eq!(

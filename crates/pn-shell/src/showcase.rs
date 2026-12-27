@@ -1,0 +1,855 @@
+//! Three-tier M4 component catalog showcase runner (`VER-SURF-68-component-catalog-showcase`).
+
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+
+use pn_core::{
+    AriaMirrorBuilder, DisplayOp, FidelityHostSnapshot, FidelityMode, FidelityPolicyKernel,
+    FidelityProfile, NormalizedTileGrid, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
+    RenderBackend, RenderBand, SafetyModalMeta, SrxDisplayList, TileSlot, WidgetEvent, WidgetId,
+    scrub_k_inv_12,
+};
+use pn_layout::{ByteOffset, FlexDirection};
+use pn_render::{DisplayListCellBackend, SoftwareCompositor};
+use pn_sbc::{
+    ALL_THEMES, RiskTier, SbcThemeId, WorkspaceKind, audit_all_component_tokens,
+    build_theme_palette,
+};
+use pn_widgets::{
+    ActionItem, ActionList, ActionListOrientation, AmbientUsageBadge, ButtonBar, CodeEditorWidget,
+    CommandPaletteWidget, DensityProfile, DiffLine, DiffLineKind, FidelityControlWidget, HitMap,
+    PaintContext, PaletteItem, PlanChecklistWidget, PlanStepItem, PlanStepKind, RenderContext,
+    SafetyCapsuleCard, SplitTabStrip, SurfaceProfile, TabItem, TextField, ThreadCard,
+    ThreadCardKind, ThreadTimelineWidget, TileWallboardWidget, UnifiedDiffWidget, UsageSnapshot,
+    WIDGET_CATALOG,
+};
+
+use crate::gates::write_json_escaped;
+use crate::workbench::PrangriWorkbench;
+
+/// Canonical compact showcase canvas width in pixels.
+pub const SHOWCASE_WIDTH: u32 = 320;
+/// Canonical compact showcase canvas height in pixels.
+pub const SHOWCASE_HEIGHT: u32 = 180;
+
+/// Rust `const` golden FNV-1a 64-bit hashes for the five covering-array M4 showcase scenes.
+pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
+    ("desktop-core-controls", 0x9df8_73c2_a877_ed29),
+    ("desktop-ade-widgets", 0x0ee1_0b84_ce06_1979),
+    ("desktop-overlays-sealed", 0x592a_6ce2_b7e0_e7fc),
+    ("tv-wallboard-10ft", 0x29b0_6f9a_fde8_13f7),
+    ("sbc-high-contrast-forced", 0x41c3_01b5_7d04_47e0),
+];
+
+/// Outcome and optional binary `P6` PPM payload for one showcase scene.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShowcaseSceneResult {
+    pub id: &'static str,
+    pub fnv1a64: u64,
+    pub expected_fnv1a64: u64,
+    pub hash_matched: bool,
+    pub band2_ops: usize,
+    pub hit_entries: usize,
+    pub aria_nodes: usize,
+    pub shadow_ops_after_seal: usize,
+    pub passed: bool,
+    pub detail: String,
+    pub ppm_bytes: Option<Vec<u8>>,
+}
+
+/// Aggregate verdict across Tier 1 contrast, Tier 2 behavioral/dormancy, and Tier 3 hashes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShowcaseReport {
+    pub tier1_states_checked: usize,
+    pub tier1_passed: bool,
+    pub tier2_catalog_covered: usize,
+    pub tier2_catalog_total: usize,
+    pub tier2_dormancy_passed: bool,
+    pub tier2_passed: bool,
+    pub tier3_passed: bool,
+    pub all_passed: bool,
+    pub scenes: Vec<ShowcaseSceneResult>,
+}
+
+impl ShowcaseReport {
+    /// Serializes the showcase report into compact single-line RFC 8259 JSON.
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        let mut out = String::with_capacity(512 + self.scenes.len() * 160);
+        let _ = write!(
+            out,
+            "{{\"tier1_states_checked\":{},\"tier1_passed\":{},\"tier2_catalog_covered\":{},\"tier2_catalog_total\":{},\"tier2_dormancy_passed\":{},\"tier2_passed\":{},\"tier3_passed\":{},\"all_passed\":{},\"scenes\":[",
+            self.tier1_states_checked,
+            self.tier1_passed,
+            self.tier2_catalog_covered,
+            self.tier2_catalog_total,
+            self.tier2_dormancy_passed,
+            self.tier2_passed,
+            self.tier3_passed,
+            self.all_passed,
+        );
+        for (idx, s) in self.scenes.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"id\":\"");
+            let _ = write_json_escaped(&mut out, s.id);
+            let _ = write!(
+                out,
+                "\",\"fnv1a64\":\"0x{:016x}\",\"expected_fnv1a64\":\"0x{:016x}\",\"hash_matched\":{},\"band2_ops\":{},\"hit_entries\":{},\"aria_nodes\":{},\"shadow_ops_after_seal\":{},\"passed\":{},\"detail\":\"",
+                s.fnv1a64,
+                s.expected_fnv1a64,
+                s.hash_matched,
+                s.band2_ops,
+                s.hit_entries,
+                s.aria_nodes,
+                s.shadow_ops_after_seal,
+                s.passed,
+            );
+            let _ = write_json_escaped(&mut out, &s.detail);
+            out.push_str("\"}");
+        }
+        out.push_str("]}");
+        out
+    }
+}
+
+fn expected_hash_for(id: &str) -> Option<u64> {
+    SHOWCASE_GOLDEN_HASHES
+        .iter()
+        .find(|(name, _)| *name == id)
+        .map(|(_, hash)| *hash)
+}
+
+fn verify_two_tick_dormancy() -> bool {
+    let Ok(mut wb) = PrangriWorkbench::new(
+        SHOWCASE_WIDTH,
+        SHOWCASE_HEIGHT,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    ) else {
+        return false;
+    };
+    let Ok(first) = wb.step_frame(0) else {
+        return false;
+    };
+    let Ok(idle_one) = wb.step_frame(16_666) else {
+        return false;
+    };
+    let Ok(idle_two) = wb.step_frame(33_333) else {
+        return false;
+    };
+    first.painted
+        && !idle_one.painted
+        && idle_one.ops_submitted == 0
+        && !idle_two.painted
+        && idle_two.ops_submitted == 0
+        && wb.pacer().next_deadline_us(33_333, false).is_none()
+}
+
+fn verify_glyph_buf_utf8(list: &SrxDisplayList, glyph_buf: &str) -> bool {
+    for tagged in list.ops() {
+        if let DisplayOp::GlyphSlab {
+            glyph_offset,
+            glyph_len,
+            ..
+        } = tagged.op
+        {
+            let start = glyph_offset as usize;
+            let Some(end) = start.checked_add(glyph_len as usize) else {
+                return false;
+            };
+            if end > glyph_buf.len()
+                || !glyph_buf.is_char_boundary(start)
+                || !glyph_buf.is_char_boundary(end)
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+struct SceneSpec<'a> {
+    id: &'static str,
+    expect_zero_band2: bool,
+    expect_sealed: bool,
+    expect_zero_shadows: bool,
+    capture_ppm: bool,
+    covered: &'a [&'static str],
+}
+
+struct SceneFrame<'a> {
+    render: &'a RenderContext,
+    list: &'a SrxDisplayList,
+    glyph_buf: String,
+    hit_map: &'a HitMap,
+    aria: AriaMirrorBuilder,
+}
+
+fn finish_scene(
+    spec: SceneSpec<'_>,
+    frame: SceneFrame<'_>,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let SceneSpec {
+        id,
+        expect_zero_band2,
+        expect_sealed,
+        expect_zero_shadows,
+        capture_ppm,
+        covered,
+    } = spec;
+    let SceneFrame {
+        render,
+        list,
+        glyph_buf,
+        hit_map,
+        aria,
+    } = frame;
+    list.finalize()
+        .map_err(|err| format!("{id}: display list finalize failed: {err}"))?;
+    let utf8_ok = verify_glyph_buf_utf8(list, &glyph_buf);
+    let band2_ops = list.band_counts()[RenderBand::Overlay as usize];
+    let shadow_ops_after_seal = if expect_sealed {
+        list.ops()
+            .iter()
+            .filter(|t| {
+                t.band == RenderBand::Overlay && matches!(t.op, DisplayOp::ShadowRect { .. })
+            })
+            .count()
+    } else {
+        0
+    };
+    let total_shadows = list
+        .ops()
+        .iter()
+        .filter(|t| matches!(t.op, DisplayOp::ShadowRect { .. }))
+        .count();
+    let snap = aria.finish();
+    let aria_clean = snap.nodes.iter().all(|n| {
+        n.label == scrub_k_inv_12(&n.label)
+            && n.value_text == scrub_k_inv_12(&n.value_text)
+            && n.description == scrub_k_inv_12(&n.description)
+    });
+
+    let mut comp = SoftwareCompositor::new(SHOWCASE_WIDTH, SHOWCASE_HEIGHT, render.bg_canvas())
+        .map_err(|err| format!("{id}: compositor init failed: {err}"))?;
+    comp.set_glyph_buffer(glyph_buf);
+    comp.submit_frame(list, &[Rect::new(0, 0, SHOWCASE_WIDTH, SHOWCASE_HEIGHT)])
+        .map_err(|err| format!("{id}: submit_frame failed: {err}"))?;
+    let fnv1a64 = comp.surface().fnv1a64();
+    let expected_fnv1a64 = expected_hash_for(id).unwrap_or(0);
+    let hash_matched = expected_fnv1a64 != 0 && fnv1a64 == expected_fnv1a64;
+
+    for widget_id in covered {
+        let _ = seen.insert(*widget_id);
+    }
+
+    let seal_ok = (!expect_zero_band2 || band2_ops == 0)
+        && (!expect_sealed || (list.is_safety_sealed() && snap.safety_modal_active))
+        && (!expect_zero_shadows || total_shadows == 0);
+    let passed = utf8_ok
+        && seal_ok
+        && aria_clean
+        && !hit_map.is_empty()
+        && !snap.nodes.is_empty()
+        && shadow_ops_after_seal == 0
+        && hash_matched;
+    let detail = if passed {
+        format!(
+            "ops={} band2={} hits={} aria={}",
+            list.len(),
+            band2_ops,
+            hit_map.len(),
+            snap.nodes.len()
+        )
+    } else {
+        format!(
+            "utf8={utf8_ok} seal={seal_ok} aria_clean={aria_clean} hash={hash_matched} shadow_after_seal={shadow_ops_after_seal}"
+        )
+    };
+    let ppm_bytes = if capture_ppm {
+        Some(comp.surface().encode_ppm())
+    } else {
+        None
+    };
+
+    Ok(ShowcaseSceneResult {
+        id,
+        fnv1a64,
+        expected_fnv1a64,
+        hash_matched,
+        band2_ops,
+        hit_entries: hit_map.len(),
+        aria_nodes: snap.nodes.len(),
+        shadow_ops_after_seal,
+        passed,
+        detail,
+        ppm_bytes,
+    })
+}
+
+fn scene_desktop_core_controls(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let mut field = TextField::new(WidgetId(1001), "Query", "Search workspace", 64);
+    let _ = field.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(WidgetId(1001)),
+    });
+    let actions = ActionList::new(
+        WidgetId(1002),
+        "Actions",
+        vec![
+            ActionItem::new(1003, "Run Verify"),
+            ActionItem::new(1004, "Disabled").with_disabled(true),
+        ],
+        ActionListOrientation::Vertical,
+    );
+    let bar = ButtonBar::new(
+        WidgetId(1005),
+        "Toolbar",
+        vec![
+            ActionItem::new(1006, "Allow"),
+            ActionItem::new(1007, "Deny"),
+        ],
+        ActionListOrientation::Horizontal,
+    );
+    let strip = SplitTabStrip::new(
+        WidgetId(1008),
+        "Views",
+        vec![TabItem::new(1009, "Editor"), TabItem::new(1010, "Diff")],
+        FlexDirection::Row,
+        6_000,
+        4,
+    );
+    let usage = AmbientUsageBadge::new(
+        1011,
+        UsageSnapshot {
+            prompt_tokens: 120,
+            completion_tokens: 45,
+            total_usd_micros: 12_000,
+            task_usd_cap_micros: 1_000_000,
+            breaker_state: "closed".to_owned(),
+        },
+    );
+
+    let render = RenderContext::new(SbcThemeId::SharbhDark, SurfaceProfile::Desktop, false, 10);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        field
+            .paint(&mut ctx, Rect::new(4, 4, 152, 24))
+            .map_err(|e| e.to_string())?;
+        actions
+            .paint(&mut ctx, Rect::new(4, 32, 152, 56))
+            .map_err(|e| e.to_string())?;
+        bar.paint(&mut ctx, Rect::new(4, 92, 152, 28))
+            .map_err(|e| e.to_string())?;
+        strip
+            .paint(&mut ctx, Rect::new(160, 4, 156, 116))
+            .map_err(|e| e.to_string())?;
+        usage
+            .paint_with_context(Rect::new(4, 128, 312, 24), &mut ctx)
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-core-controls",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "primitives.context",
+                "primitives.input",
+                "primitives.focus",
+                "primitives.text_edit",
+                "primitives.viewport",
+                "controls.text_field",
+                "controls.action_list",
+                "controls.button_bar",
+                "composites.split_tab_strip",
+                "composites.ambient_usage_badge",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
+fn scene_desktop_ade_widgets(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let mut editor = CodeEditorWidget::new(
+        2001,
+        "Editor",
+        vec!["fn main() {}".to_owned(), "let ok = true".to_owned()],
+        64,
+    );
+    let _ = editor.set_caret(0, ByteOffset(3));
+    editor.set_ime_preedit(true);
+
+    let diff = UnifiedDiffWidget::new(
+        2002,
+        "Diff",
+        vec![DiffLine {
+            kind: DiffLineKind::Added,
+            old_line: None,
+            new_line: Some(1),
+            text: "seal_band2()".to_owned(),
+        }],
+        64,
+    );
+    let plan = PlanChecklistWidget::new(
+        2003,
+        "Plan",
+        vec![PlanStepItem {
+            id: 1,
+            kind: PlanStepKind::Write,
+            summary: "Verify showcase".to_owned(),
+            selected: true,
+            risk: RiskTier::Low,
+        }],
+        48,
+    );
+    let thread = ThreadTimelineWidget::new(
+        2004,
+        "Thread",
+        WorkspaceKind::ThreadFirst,
+        vec![ThreadCard {
+            turn_id: 1,
+            kind: ThreadCardKind::Prompt,
+            title: "Run M4 gate".to_owned(),
+            body: "Check hashes".to_owned(),
+            provenance: None,
+        }],
+        48,
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 20);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        let _ = editor
+            .paint_with_context(Rect::new(4, 4, 154, 80), &mut ctx)
+            .map_err(|e| e.to_string())?;
+        let _ = diff
+            .paint_with_context(Rect::new(162, 4, 154, 80), &mut ctx)
+            .map_err(|e| e.to_string())?;
+        let _ = plan
+            .paint_with_context(Rect::new(4, 92, 154, 80), &mut ctx)
+            .map_err(|e| e.to_string())?;
+        let _ = thread
+            .paint_with_context(Rect::new(162, 92, 154, 80), &mut ctx)
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-ade-widgets",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "composites.code_editor",
+                "composites.unified_diff",
+                "composites.plan_checklist",
+                "composites.thread_timeline",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
+fn scene_desktop_overlays_sealed(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let palette = CommandPaletteWidget::new(
+        3001,
+        "Palette",
+        vec![PaletteItem {
+            id: 1,
+            label: "Open Showcase".to_owned(),
+            shortcut: "Cmd+K".to_owned(),
+            category: "View".to_owned(),
+        }],
+        4,
+    );
+    let mut kernel = FidelityPolicyKernel::new(FidelityHostSnapshot::default(), 0);
+    let fstate = kernel.set_mode(FidelityMode::Pinned(FidelityProfile::Balanced), 10);
+    let fidelity = FidelityControlWidget::new(3002, "Fidelity", fstate, DensityProfile::Compact);
+    let mut capsule = SafetyCapsuleCard::new(
+        3003,
+        "Approve",
+        "Verify secret sk-proj-0123456789abcdef0123456789",
+        RiskTier::High,
+        true,
+    );
+    let _ = capsule.handle_escape_blocked();
+
+    let mut overlays = OverlayDispatcher::new();
+    overlays
+        .push_safety_modal(
+            OverlayEntry {
+                id: 3003,
+                layer: OverlayLayer::SafetyModal,
+                title: "Approve".to_owned(),
+                bounds: Rect::new(16, 16, 288, 96),
+                traps_focus: true,
+            },
+            SafetyModalMeta {
+                summary: "Verify approval".to_owned(),
+                risk_tier_code: RiskTier::High as u8,
+                cvd_safe: true,
+            },
+        )
+        .map_err(|e| e.to_string())?;
+
+    let render = RenderContext::new(SbcThemeId::SharbhDark, SurfaceProfile::Desktop, true, 30);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    aria.set_safety_modal_active(overlays.has_active_unminimized_safety_modal());
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        let token = ctx.begin_band2_pass(&overlays).map_err(|e| e.to_string())?;
+        let _ = palette
+            .paint_with_context(Rect::new(12, 12, 144, 72), &token, &mut ctx)
+            .map_err(|e| e.to_string())?;
+        fidelity
+            .paint_with_context(Rect::new(164, 12, 144, 60), &token, &mut ctx)
+            .map_err(|e| e.to_string())?;
+        let _ = capsule
+            .paint_with_context(Rect::new(16, 92, 288, 76), &token, &mut ctx)
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-overlays-sealed",
+            expect_zero_band2: false,
+            expect_sealed: true,
+            expect_zero_shadows: true,
+            capture_ppm,
+            covered: &[
+                "composites.command_palette",
+                "composites.fidelity_control",
+                "composites.safety_capsule_card",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
+fn scene_tv_wallboard_10ft(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let mut grid = NormalizedTileGrid::new(
+        2,
+        1,
+        vec![
+            TileSlot {
+                id: 4001,
+                col: 0,
+                row: 0,
+                col_span: 1,
+                row_span: 1,
+                stale: true,
+            },
+            TileSlot {
+                id: 4002,
+                col: 1,
+                row: 0,
+                col_span: 1,
+                row_span: 1,
+                stale: false,
+            },
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    grid.update_offline_duration(90);
+    let wallboard = TileWallboardWidget::new(4000, "Wallboard", grid);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Tv10Foot, false, 40);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        let _ = wallboard
+            .paint_with_context(Rect::new(0, 0, SHOWCASE_WIDTH, SHOWCASE_HEIGHT), &mut ctx)
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "tv-wallboard-10ft",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: true,
+            capture_ppm,
+            covered: &["composites.tile_wallboard"],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
+fn scene_sbc_high_contrast_forced(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let field = TextField::new(WidgetId(5001), "Cmd", "Ready", 32);
+    let actions = ActionList::new(
+        WidgetId(5002),
+        "SBC Actions",
+        vec![
+            ActionItem::new(5003, "Allow"),
+            ActionItem::new(5004, "Deny"),
+        ],
+        ActionListOrientation::Horizontal,
+    );
+    let usage = AmbientUsageBadge::new(
+        5005,
+        UsageSnapshot {
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            total_usd_micros: 0,
+            task_usd_cap_micros: 1_000_000,
+            breaker_state: "closed".to_owned(),
+        },
+    );
+    let capsule = SafetyCapsuleCard::new(5006, "SBC Guard", "Zero tiles", RiskTier::Medium, true);
+    let mut overlays = OverlayDispatcher::new();
+    overlays
+        .push_safety_modal(
+            OverlayEntry {
+                id: 5006,
+                layer: OverlayLayer::SafetyModal,
+                title: "SBC Guard".to_owned(),
+                bounds: Rect::new(8, 84, 304, 88),
+                traps_focus: true,
+            },
+            SafetyModalMeta {
+                summary: "Zero tiles".to_owned(),
+                risk_tier_code: RiskTier::Medium as u8,
+                cvd_safe: true,
+            },
+        )
+        .map_err(|e| e.to_string())?;
+
+    let render = RenderContext::new(SbcThemeId::HcDark, SurfaceProfile::Sbc512MiB, true, 50);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    aria.set_safety_modal_active(overlays.has_active_unminimized_safety_modal());
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        field
+            .paint(&mut ctx, Rect::new(8, 8, 304, 24))
+            .map_err(|e| e.to_string())?;
+        actions
+            .paint(&mut ctx, Rect::new(8, 36, 180, 24))
+            .map_err(|e| e.to_string())?;
+        usage
+            .paint_with_context(Rect::new(192, 36, 120, 24), &mut ctx)
+            .map_err(|e| e.to_string())?;
+        let token = ctx.begin_band2_pass(&overlays).map_err(|e| e.to_string())?;
+        let _ = capsule
+            .paint_with_context(Rect::new(8, 84, 304, 88), &token, &mut ctx)
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    // Verify 0 B SBC vector-tile path renders cleanly onto an 80x24 DisplayListCellBackend.
+    let mut cell = DisplayListCellBackend::new(80, 24, build_theme_palette(SbcThemeId::HcDark))
+        .map_err(|e| format!("sbc-high-contrast-forced: cell init failed: {e}"))?;
+    cell.set_glyph_buffer(glyph_buf.clone());
+    cell.submit_frame(&list, &[Rect::new(0, 0, SHOWCASE_WIDTH, SHOWCASE_HEIGHT)])
+        .map_err(|e| format!("sbc-high-contrast-forced: cell submit failed: {e}"))?;
+
+    let sbc_zero_tiles = render.metrics.vector_tile_budget_bytes == 0;
+    let mut res = finish_scene(
+        SceneSpec {
+            id: "sbc-high-contrast-forced",
+            expect_zero_band2: false,
+            expect_sealed: true,
+            expect_zero_shadows: true,
+            capture_ppm,
+            covered: &[
+                "controls.text_field",
+                "controls.action_list",
+                "composites.ambient_usage_badge",
+                "composites.safety_capsule_card",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )?;
+    if !sbc_zero_tiles {
+        res.passed = false;
+        res.detail.push_str(" sbc_tiles_nonzero");
+    }
+    Ok(res)
+}
+
+/// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
+pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
+    let audit = audit_all_component_tokens();
+    let tier1_passed = audit.passed && audit.states_checked == ALL_THEMES.len() * 2;
+
+    let mut seen = BTreeSet::new();
+    let scenes = vec![
+        scene_desktop_core_controls(capture_ppm, &mut seen)?,
+        scene_desktop_ade_widgets(capture_ppm, &mut seen)?,
+        scene_desktop_overlays_sealed(capture_ppm, &mut seen)?,
+        scene_tv_wallboard_10ft(capture_ppm, &mut seen)?,
+        scene_sbc_high_contrast_forced(capture_ppm, &mut seen)?,
+    ];
+
+    let tier2_catalog_total = WIDGET_CATALOG.len();
+    let tier2_catalog_covered = WIDGET_CATALOG
+        .iter()
+        .filter(|spec| seen.contains(spec.id))
+        .count();
+    let tier2_dormancy_passed = verify_two_tick_dormancy();
+    let tier2_passed = tier2_catalog_covered == tier2_catalog_total && tier2_dormancy_passed;
+    let tier3_passed = scenes.iter().all(|s| s.passed && s.hash_matched);
+    let all_passed = tier1_passed && tier2_passed && tier3_passed;
+
+    Ok(ShowcaseReport {
+        tier1_states_checked: audit.states_checked,
+        tier1_passed,
+        tier2_catalog_covered,
+        tier2_catalog_total,
+        tier2_dormancy_passed,
+        tier2_passed,
+        tier3_passed,
+        all_passed,
+        scenes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn showcase_covers_catalog_dormancy_and_golden_hashes() -> Result<(), String> {
+        let report = run_showcase(true)?;
+        assert!(report.tier1_passed, "tier1 failed: {}", report.to_json());
+        assert!(
+            report.tier2_dormancy_passed,
+            "two-tick 0 Hz dormancy failed"
+        );
+        assert_eq!(report.tier2_catalog_covered, report.tier2_catalog_total);
+        for scene in &report.scenes {
+            let ppm = scene
+                .ppm_bytes
+                .as_ref()
+                .ok_or_else(|| format!("missing ppm for {}", scene.id))?;
+            assert!(ppm.starts_with(b"P6\n320 180\n255\n"));
+        }
+        assert!(report.all_passed, "{}", report.to_json());
+        let json = report.to_json();
+        assert!(!json.contains('\n'));
+        assert!(json.contains("\"all_passed\":true"));
+        Ok(())
+    }
+}

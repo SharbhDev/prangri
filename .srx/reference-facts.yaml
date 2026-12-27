@@ -11,10 +11,11 @@ cmd: cargo|xtask sbom|cargo-xtask-sbom|shipped|--check,--out|Generate or verify 
 cmd: cargo|xtask site check|cargo-xtask-site-check|shipped||Build and verify website and gh-pages static outputs.
 cmd: srx-gui|diff-ppm|srx-gui-diff-ppm|shipped|--heatmap,--left,--max-ppm,--right,--tolerance|Compare two PPM images with pixel tolerances and optional heatmap.
 cmd: srx-gui|dump-state|srx-gui-dump-state|shipped|--cvd,--height,--max-bytes,--max-ops,--out,--safety-modal,--theme,--width|Emit a deterministic JSON snapshot of workbench state.
-cmd: srx-gui|gates|srx-gui-gates|shipped|--json|Run all 22 live pure-Rust Prangri verification gates.
+cmd: srx-gui|gates|srx-gui-gates|shipped|--json|Run all 23 live pure-Rust Prangri verification gates.
 cmd: srx-gui|morph-probe|srx-gui-morph-probe|shipped|--json|Emit adaptive fidelity morph probe diagnostics as JSON.
 cmd: srx-gui|preview-ppm|srx-gui-preview-ppm|shipped|--cvd,--height,--out,--safety-modal,--theme,--width|Render a deterministic workbench frame to a PPM image.
 cmd: srx-gui|replay|srx-gui-replay|shipped|--events,--expected-fnv1a,--max-bytes,--max-ops,--out|Replay a JSON event fixture and check its FNV-1a digest.
+cmd: srx-gui|showcase|srx-gui-showcase|shipped|--dump-ppm,--json,--verify|Run the three-tier M4 component catalog showcase verification suite.
 cmd: srx-gui|swatch-sheet|srx-gui-swatch-sheet|shipped|--cvd,--out,--theme|Render a theme swatch sheet to a PPM image.
 cmd: srx-sbc|audit-themes|srx-sbc-audit-themes|shipped|--json|Audit all quantized SBC themes for APCA contrast compliance.
 cmd: srx-sbc|g14-check|srx-sbc-g14-check|shipped|--busy-rejects,--cpu-millipct,--height,--idle-timers,--json,--rss-bytes,--width|Evaluate G14 memory, CPU, and idle-timer budget samples.
@@ -28,7 +29,7 @@ crate: pn-platform|true|shipped|Clipboard quarantine, keybinding resolver, and U
 crate: pn-render|true|shipped|Software compositor, frame pacer, and WebGPU failover machine.
 crate: pn-sbc|true|shipped|Pure-Rust SBC renderer, dirty grid, and srx-sbc CLI.
 crate: pn-seam|true|shipped|Renderer-agnostic ViewModel, IntentQueue, and AtlasSlab boundary.
-crate: pn-shell|true|shipped|Integrated workbench shell, 22-gate suite, and srx-gui CLI.
+crate: pn-shell|true|shipped|Integrated workbench shell, 23-gate suite, and srx-gui CLI.
 crate: pn-site|false|shipped|Static documentation and reference site generator for prangri.dev.
 crate: pn-web|true|shipped|Browser capability bridge, CSP contracts, and WGSL glyph grid rules.
 crate: pn-widgets|true|shipped|Core widgets including Safety Capsule, diff view, palette, and editor.
@@ -48,6 +49,7 @@ diag: VER-SURF-50-tv-scc|tv|gate_check|false|shipped|TV tile navigation handles 
 diag: VER-SURF-66-pixeldiff-pyramid|diff|gate_check|false|shipped|Pixel diff pyramid detects localized regressions.
 diag: VER-SURF-66-swatch-sheets|diff|gate_check|false|shipped|Theme swatch sheets match quantized expectations.
 diag: VER-SURF-67-web-csp-isolation|security|gate_check|false|shipped|Web CSP headers isolate scripts and workers.
+diag: VER-SURF-68-component-catalog-showcase|widgets|gate_check|false|shipped|All catalog widgets pass three-tier showcase and dormancy checks.
 diag: W1-dormant-0hz|perf|gate_check|false|shipped|Dormant shell emits zero idle frames per second.
 diag: W2-keystroke-isolation|perf|gate_check|false|shipped|Keystroke input path avoids unrelated pane redraws.
 diag: W3-pty-a11y-throttle|a11y|gate_check|false|shipped|High-rate PTY accessibility stream stays throttled.

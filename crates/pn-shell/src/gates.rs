@@ -1,4 +1,4 @@
-//! Unified 22-gate Prangri verification suite emitting machine-readable JSON verdicts.
+//! Unified 23-gate Prangri verification suite emitting machine-readable JSON verdicts.
 
 use pn_core::{
     A11yCoalescer, A11yNodeSpec, A11yRole, DisplayOp, EffectiveBackdropPresentation,
@@ -46,7 +46,7 @@ use pn_widgets::{
 
 use crate::workbench::PrangriWorkbench;
 
-/// Canonical IDs for all 22 live Prangri verification gates.
+/// Canonical IDs for all 23 live Prangri verification gates.
 pub const GATE_IDS: &[&str] = &[
     "W1-dormant-0hz",
     "W2-keystroke-isolation",
@@ -70,6 +70,7 @@ pub const GATE_IDS: &[&str] = &[
     "VER-SURF-66-swatch-sheets",
     "G17-adaptive-fidelity",
     "G18-optical-safety",
+    "VER-SURF-68-component-catalog-showcase",
 ];
 
 /// Outcome of one named Prangri verification gate.
@@ -150,7 +151,7 @@ impl GateSuiteReport {
     }
 }
 
-/// Executes all 22 real verification gates across every Prangri crate.
+/// Executes all 23 real verification gates across every Prangri crate.
 #[must_use]
 pub fn run_all_gates() -> GateSuiteReport {
     let gates = vec![
@@ -176,6 +177,7 @@ pub fn run_all_gates() -> GateSuiteReport {
         gate_ver_surf_67_web_csp_isolation(),
         gate_g17_adaptive_fidelity(),
         gate_g18_optical_safety(),
+        gate_ver_surf_68_component_catalog_showcase(),
     ];
     let all_passed = gates.iter().all(|g| g.passed);
     GateSuiteReport {
@@ -1281,6 +1283,30 @@ fn gate_g18_optical_safety() -> GateResult {
         id: "G18-optical-safety",
         passed: scrim_ok && cards_ok && opaque_ok && web_ok && phase_b_ok,
         detail: "24-theme/48-state APCA scrims, SealedSafety zero-blur, OpaqueOccluded, pn-web failover, and Phase-B F5 DualKawase/breaker/Dormant0Hz verified".to_owned(),
+    }
+}
+
+fn gate_ver_surf_68_component_catalog_showcase() -> GateResult {
+    match crate::showcase::run_showcase(false) {
+        Ok(report) => GateResult {
+            id: "VER-SURF-68-component-catalog-showcase",
+            passed: report.all_passed,
+            detail: format!(
+                "tier1={} ({}) tier2={}/{} dormancy={} tier3={} scenes={}",
+                report.tier1_passed,
+                report.tier1_states_checked,
+                report.tier2_catalog_covered,
+                report.tier2_catalog_total,
+                report.tier2_dormancy_passed,
+                report.tier3_passed,
+                report.scenes.len()
+            ),
+        },
+        Err(err) => GateResult {
+            id: "VER-SURF-68-component-catalog-showcase",
+            passed: false,
+            detail: err,
+        },
     }
 }
 

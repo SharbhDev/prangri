@@ -5,7 +5,7 @@ id = "pn-e-09"
 key = "e-pn09-component-architecture"
 kind = "epic"
 title = "Three-Layer Component Architecture and Single Visual Authority"
-status = "in_progress"
+status = "done"
 priority = "p1"
 
 [ext]
@@ -17,7 +17,7 @@ wave = "M0-M4"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Scope

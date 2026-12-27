@@ -1,4 +1,4 @@
-//! Integrated pure-Rust Prangri workbench shell and 22-gate verification suite.
+//! Integrated pure-Rust Prangri workbench shell and 23-gate verification suite.
 
 #![forbid(unsafe_code)]
 
@@ -8,6 +8,8 @@ pub mod gates;
 pub mod ref_catalog;
 #[cfg(feature = "native")]
 pub mod replay;
+#[cfg(feature = "native")]
+pub mod showcase;
 #[cfg(feature = "native")]
 pub mod snapshot;
 pub mod web_host;
@@ -24,6 +26,8 @@ pub use replay::{
     DEFAULT_MAX_REPLAY_EVENTS, DEFAULT_MAX_REPLAY_FILE_BYTES, REPLAY_SCHEMA_VERSION, ReplayError,
     ReplayEvent, ReplayFixture, ReplayOutput, parse_replay_fixture, run_replay_json,
 };
+#[cfg(feature = "native")]
+pub use showcase::{SHOWCASE_GOLDEN_HASHES, ShowcaseReport, ShowcaseSceneResult, run_showcase};
 #[cfg(feature = "native")]
 pub use snapshot::{
     DEFAULT_MAX_SNAPSHOT_BYTES, DEFAULT_MAX_SNAPSHOT_OPS, SNAPSHOT_SCHEMA_VERSION, SnapshotCaps,

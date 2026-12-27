@@ -137,7 +137,7 @@ pub const CLI_COMMANDS: &[CmdSpec] = &[
         anchor: "srx-gui-gates",
         maturity: "shipped",
         flags: &["--json"],
-        summary: "Run all 22 live pure-Rust Prangri verification gates.",
+        summary: "Run all 23 live pure-Rust Prangri verification gates.",
     },
     CmdSpec {
         binary: "srx-gui",
@@ -146,6 +146,14 @@ pub const CLI_COMMANDS: &[CmdSpec] = &[
         maturity: "shipped",
         flags: &["--json"],
         summary: "Emit adaptive fidelity morph probe diagnostics as JSON.",
+    },
+    CmdSpec {
+        binary: "srx-gui",
+        name: "showcase",
+        anchor: "srx-gui-showcase",
+        maturity: "shipped",
+        flags: &["--dump-ppm", "--json", "--verify"],
+        summary: "Run the three-tier M4 component catalog showcase verification suite.",
     },
     CmdSpec {
         binary: "srx-gui",
@@ -282,7 +290,7 @@ pub const CRATES: &[CrateSpec] = &[
         name: "pn-shell",
         zero_dep: true,
         maturity: "shipped",
-        summary: "Integrated workbench shell, 22-gate suite, and srx-gui CLI.",
+        summary: "Integrated workbench shell, 23-gate suite, and srx-gui CLI.",
     },
     CrateSpec {
         name: "pn-site",
@@ -384,6 +392,10 @@ fn gate_summary(id: &str) -> (&'static str, &'static str) {
         "G18-optical-safety" => (
             "security",
             "Sealed safety band blocks translucent overrides.",
+        ),
+        "VER-SURF-68-component-catalog-showcase" => (
+            "widgets",
+            "All catalog widgets pass three-tier showcase and dormancy checks.",
         ),
         _ => ("gate", "Live Prangri verification gate."),
     }

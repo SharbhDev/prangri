@@ -1,4 +1,4 @@
-//! Integration contract tests for `pn-shell`, `PrangriWorkbench`, 22 gates, and `srx-gui`.
+//! Integration contract tests for `pn-shell`, `PrangriWorkbench`, 23 gates, and `srx-gui`.
 
 use std::fs;
 use std::process::Command;
@@ -152,9 +152,9 @@ fn workbench_safety_modal_occludes_webview_and_blocks_global_shortcuts()
 }
 
 #[test]
-fn run_all_gates_passes_all_22_prangri_gates_and_emits_valid_json() {
+fn run_all_gates_passes_all_23_prangri_gates_and_emits_valid_json() {
     let report = run_all_gates();
-    assert_eq!(report.gates.len(), 22);
+    assert_eq!(report.gates.len(), 23);
     assert!(report.tier0_pass);
     assert!(!report.hard_fail_breached);
     assert!(report.all_passed, "failed gates: {:?}", report.gates);
@@ -176,6 +176,7 @@ fn run_all_gates_passes_all_22_prangri_gates_and_emits_valid_json() {
     assert!(json.contains("\"VER-SURF-66-pixeldiff-pyramid\""));
     assert!(json.contains("\"VER-SURF-66-swatch-sheets\""));
     assert!(json.contains("\"VER-SURF-67-web-csp-isolation\""));
+    assert!(json.contains("\"VER-SURF-68-component-catalog-showcase\""));
 }
 
 #[test]

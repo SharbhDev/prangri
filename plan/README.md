@@ -12,8 +12,8 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 12 | **Tasks:** 31 (`21` done, `9` in progress, `0` in review, `0` blocked, `1` todo, `0` backlog, `0` cancelled)
-* **Next Ready Task:** `t-pn09-m4-verification` (Add M4 showcase runner and VER-SURF-68 gate)
+* **Epics:** 12 | **Tasks:** 31 (`22` done, `9` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
+* **Next Ready Task:** none
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -30,7 +30,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | [`e-pn06-web-tv-graduation`](./epics/e-pn06-web-tv-graduation.md) | `in_progress` | `p2` | `v0.3.0` | `0/2` | Web Bundle, TV Soak, and Sharbh gpui Beat-Gates |
 | [`e-pn07-standalone-ga`](./epics/e-pn07-standalone-ga.md) | `in_progress` | `p2` | `v1.0.0` | `0/2` | Standalone Shulni and Prangri Ecosystem and 1.0 ABI Freeze |
 | [`e-pn08-hardening`](./epics/e-pn08-hardening.md) | `done` | `p1` | `v0.1.0` | `3/3` | Agentic UI Hardening, Dossier Batch 1, and ADR-0008 |
-| [`e-pn09-component-architecture`](./epics/e-pn09-component-architecture.md) | `in_progress` | `p1` | `v0.2.0` | `3/4` | Three-Layer Component Architecture and Single Visual Authority |
+| [`e-pn09-component-architecture`](./epics/e-pn09-component-architecture.md) | `done` | `p1` | `v0.2.0` | `4/4` | Three-Layer Component Architecture and Single Visual Authority |
 | [`e-pn10-adaptive-fidelity`](./epics/e-pn10-adaptive-fidelity.md) | `done` | `p1` | `v0.0.1` | `3/3` | Adaptive Fidelity Unification, SealedSafety, and Wave 3 Parity |
 | [`e-pn11-desktop-host`](./epics/e-pn11-desktop-host.md) | `done` | `p1` | `v0.2.0` | `3/3` | Opt-In pn-ffi desktop-host Spike and Three-OS CI |
 <!-- srx:plan:end:epics -->
@@ -60,7 +60,7 @@ flowchart TD
     n_t_pn09_m1_primitives["[DONE] t-pn09-m1-primitives"]
     n_t_pn09_m2_core_controls["[DONE] t-pn09-m2-core-controls"]
     n_t_pn09_m3_migration["[DONE] t-pn09-m3-migration"]
-    n_t_pn09_m4_verification["[TODO] t-pn09-m4-verification"]
+    n_t_pn09_m4_verification["[DONE] t-pn09-m4-verification"]
     n_t_pn10_fidelity_core["[DONE] t-pn10-fidelity-core"]
     n_t_pn10_fidelity_gates["[DONE] t-pn10-fidelity-gates"]
     n_t_pn10_fidelity_wave3["[DONE] t-pn10-fidelity-wave3"]
@@ -131,7 +131,7 @@ flowchart TD
 | [`t-pn09-m1-primitives`](./tasks/t-pn09-m1-primitives.md) | `done` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn08-adr0008 | Implement M1 widget primitives, sanitizer, tokens, and cell backend |
 | [`t-pn09-m2-core-controls`](./tasks/t-pn09-m2-core-controls.md) | `done` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m1-primitives | Implement M2 core controls and pn-web ARIA shadow mirror |
 | [`t-pn09-m3-migration`](./tasks/t-pn09-m3-migration.md) | `done` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m2-core-controls | Migrate existing widgets to PaintContext and seal Band 2 |
-| [`t-pn09-m4-verification`](./tasks/t-pn09-m4-verification.md) | `todo` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m3-migration | Add M4 showcase runner and VER-SURF-68 gate |
+| [`t-pn09-m4-verification`](./tasks/t-pn09-m4-verification.md) | `done` | `p1` | `e-pn09-component-architecture` | `v0.2.0` | - | t-pn09-m3-migration | Add M4 showcase runner and VER-SURF-68 gate |
 | [`t-pn10-fidelity-core`](./tasks/t-pn10-fidelity-core.md) | `done` | `p1` | `e-pn10-adaptive-fidelity` | `v0.0.1` | - | t-pn08-adr0008 | Unify allocation-free pn-core::morph, SealedSafety, VRR helpers, and widgets |
 | [`t-pn10-fidelity-gates`](./tasks/t-pn10-fidelity-gates.md) | `done` | `p1` | `e-pn10-adaptive-fidelity` | `v0.0.1` | - | t-pn10-fidelity-core | Wire workbench fidelity, morph-probe, G17/G18 gates, and xtask morph |
 | [`t-pn10-fidelity-wave3`](./tasks/t-pn10-fidelity-wave3.md) | `done` | `p1` | `e-pn10-adaptive-fidelity` | `v0.0.1` | - | t-pn10-fidelity-gates | Ship Wave 3 fidelity.sn, native VRR pacer, DualVerify, and pn-site proofs |

@@ -113,6 +113,11 @@ live_gates:
     status: "pass"
     threshold: "22-theme/44-state APCA-W3 scrim LUT, SealedSafety zero-blur SafetyModal/SafetyCapsuleCard, OpaqueOccluded high-contrast/OLED, and pn-web failover pass."
     evidence: "crates/pn-shell/src/gates.rs"
+  - id: "VER-SURF-68-component-catalog-showcase"
+    wave: "1"
+    status: "pass"
+    threshold: "All 18 WIDGET_CATALOG entries pass Tier 1 token contrast, Tier 2 Band 2 sealing and two-tick 0 Hz dormancy (painted == false && ops_submitted == 0), and Tier 3 const FNV-1a golden hashes."
+    evidence: "crates/pn-shell/src/showcase.rs"
 
 roadmap_gates:
   - id: "G14-HW-PI-ZERO"
