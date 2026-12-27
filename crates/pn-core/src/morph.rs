@@ -1436,16 +1436,9 @@ impl MorphPolicyEngine {
         } else if has_samples && self.ewma_p95_us > miss_threshold {
             self.stable_started_ms = None;
             let start = *self.miss_started_ms.get_or_insert(now_ms);
-            if now_ms.saturating_sub(start) >= SUSTAINED_MISS_MS
-                && (prev as u8) > (self.tier_range.min as u8)
-            {
-                next = match prev {
-                    FidelityProfile::Optical => FidelityProfile::Layered,
-                    FidelityProfile::Layered => FidelityProfile::Balanced,
-                    FidelityProfile::Balanced => FidelityProfile::Flat,
-                    other => other,
-                };
-                next = self.tier_range.clamp(next);
+            let demoted = self.tier_range.clamp(prev.step_down());
+            if now_ms.saturating_sub(start) >= SUSTAINED_MISS_MS && demoted != prev {
+                next = demoted;
                 next_reason = Some(ClampReason::FrameDeadlineMiss);
                 clamp_mask.insert(FidelityClampMask::FRAME_BUDGET);
                 self.frames_missed_deadline = self.frames_missed_deadline.saturating_add(1);
@@ -1489,13 +1482,7 @@ impl MorphPolicyEngine {
                         .last_transition_ms
                         .is_none_or(|t| now_ms.saturating_sub(t) >= NON_CRITICAL_RATE_LIMIT_MS)
                 {
-                    next = match prev {
-                        FidelityProfile::Flat => FidelityProfile::Balanced,
-                        FidelityProfile::Balanced => FidelityProfile::Layered,
-                        FidelityProfile::Layered => FidelityProfile::Optical,
-                        other => other,
-                    };
-                    next = self.tier_range.clamp(next.min(eligible_target));
+                    next = self.tier_range.clamp(prev.step_up().min(eligible_target));
                     self.stable_started_ms = None;
                 }
             } else {
@@ -3318,5 +3305,85 @@ mod fidelity_kernel_tests {
             .transition_at(eng_ov.transition_count() - 1)
             .and_then(|t| t.reason);
         assert_eq!(last_ov_reason, Some(ClampReason::VramPressure));
+    }
+
+    fn healthy_auto_snapshot() -> HostCapabilitySnapshot {
+        HostCapabilitySnapshot {
+            gpu_kind: GpuAdapterKind::Discrete,
+            power_source: PowerSource::Ac,
+            thermal_state: ThermalLevel::Nominal,
+            health: ProbeHealthMap::all_live(),
+            ..HostCapabilitySnapshot::default()
+        }
+    }
+
+    #[test]
+    fn sustained_miss_steps_down_the_full_mobile_ladder_without_latch() {
+        let snapshot = healthy_auto_snapshot();
+        let slider = MorphSliderState::default();
+        let mut engine = MorphPolicyEngine::new(TierRange::MOBILE);
+        assert_eq!(
+            engine.evaluate(&snapshot, &slider, &[], 0).profile,
+            FidelityProfile::Balanced
+        );
+
+        // Record one 30 ms frame and evaluate once per 10 ms for 3 s at 60 Hz.
+        for step in 1..=300u64 {
+            let now_ms = step * 10;
+            engine.record_frame_time_us(30_000, now_ms);
+            let _ = engine.evaluate(&snapshot, &slider, &[], now_ms);
+        }
+
+        assert_eq!(engine.active_profile(), FidelityProfile::Solid);
+        assert_eq!(engine.transition_count(), 2);
+        assert_eq!(
+            engine
+                .transition_at(0)
+                .map(|t| (t.from, t.to, t.reason, t.cooldown_ms)),
+            Some((
+                FidelityProfile::Balanced,
+                FidelityProfile::Flat,
+                Some(ClampReason::FrameDeadlineMiss),
+                BASE_COOLDOWN_MS
+            ))
+        );
+        assert_eq!(
+            engine
+                .transition_at(1)
+                .map(|t| (t.from, t.to, t.reason, t.cooldown_ms)),
+            Some((
+                FidelityProfile::Flat,
+                FidelityProfile::Solid,
+                Some(ClampReason::FrameDeadlineMiss),
+                120_000
+            ))
+        );
+        assert!(!engine.is_session_latched());
+    }
+
+    #[test]
+    fn lifted_mdm_cap_steps_up_from_solid_inside_full_range() {
+        let slider = MorphSliderState::default();
+        let mut capped = healthy_auto_snapshot();
+        capped.org_mdm_max_fidelity = Some(FidelityProfile::Solid);
+        let mut engine = MorphPolicyEngine::new(TierRange::FULL);
+        assert_eq!(
+            engine.evaluate(&capped, &slider, &[], 0).profile,
+            FidelityProfile::Solid
+        );
+        assert_eq!(engine.transition_count(), 1);
+
+        let lifted = healthy_auto_snapshot();
+        assert_eq!(
+            engine.evaluate(&lifted, &slider, &[], 1_000).profile,
+            FidelityProfile::Solid
+        );
+        let climbed = engine.evaluate(&lifted, &slider, &[], 1_000 + STABILITY_STEP_UP_MS);
+        assert_eq!(climbed.profile, FidelityProfile::Flat);
+        assert_eq!(engine.transition_count(), 2);
+        assert_eq!(
+            engine.transition_at(1).map(|t| (t.from, t.to)),
+            Some((FidelityProfile::Solid, FidelityProfile::Flat))
+        );
     }
 }
