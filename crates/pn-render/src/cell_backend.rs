@@ -475,10 +475,17 @@ fn write_grid_cell(
     else {
         return;
     };
-    if !clip.contains(px, py) {
+    // Test the full `8x16` cell rectangle, not only its top-left pixel. A clip or
+    // damage rectangle that covers part of the cell then still repaints it.
+    let cell_rect = Rect::new(px, py, GLYPH_WIDTH as u32, GLYPH_HEIGHT as u32);
+    let overlaps = |other: Rect| {
+        let hit = intersect_rect(cell_rect, other);
+        hit.width != 0 && hit.height != 0
+    };
+    if !overlaps(clip) {
         return;
     }
-    if !damage.is_empty() && !damage.iter().any(|d| d.contains(px, py)) {
+    if !damage.is_empty() && !damage.iter().any(|d| overlaps(*d)) {
         return;
     }
     if grid.set_cell(c, r, cell).unwrap_or(false) {
@@ -639,6 +646,84 @@ mod tests {
             .unwrap_or("");
         assert!(updated.len() <= MAX_CELL_SHAPED_RUN_BYTES);
         assert_eq!(updated.len() % 4, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn unaligned_damage_and_clip_repaint_every_intersecting_cell() -> Result<(), RenderError> {
+        let palette = build_theme_palette(SbcThemeId::SharbhDark);
+        let red = nearest_c8_color(&palette, 0xFFFF_0000);
+        let new_backend = || {
+            DisplayListCellBackend::new(10, 2, palette.clone())
+                .map_err(|_| RenderError::BackendUnavailable)
+        };
+        let default_bg = new_backend()?.default_bg;
+        assert_ne!(red, default_bg);
+        let fill = |rect: Rect| -> Result<SrxDisplayList, RenderError> {
+            let mut list = SrxDisplayList::new();
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::FillRect {
+                    rect,
+                    color_argb: 0xFFFF_0000,
+                    radius_px: 0,
+                },
+            )?;
+            Ok(list)
+        };
+        let bg_at = |backend: &DisplayListCellBackend, c: u32, r: u32| {
+            backend.grid().cell(c, r).map(|cell| cell.bg)
+        };
+
+        // Damage `x = 4..12` covers half of cell `(0, 0)` and half of cell `(1, 0)`.
+        let mut backend = new_backend()?;
+        backend.submit_frame(&fill(Rect::new(0, 0, 80, 16))?, &[Rect::new(4, 0, 8, 16)])?;
+        assert_eq!(bg_at(&backend, 0, 0), Some(red));
+        assert_eq!(bg_at(&backend, 1, 0), Some(red));
+        assert_eq!(bg_at(&backend, 2, 0), Some(default_bg));
+        assert_eq!(backend.stats().cells_written, 2);
+
+        // Workbench IME underline damage `Rect(x + 2, y + 18, 24, 2)` touches row 1 cols 0..=3.
+        let mut backend = new_backend()?;
+        backend.submit_frame(&fill(Rect::new(0, 0, 80, 32))?, &[Rect::new(2, 18, 24, 2)])?;
+        for c in 0..4 {
+            assert_eq!(bg_at(&backend, c, 1), Some(red), "row 1 col {c}");
+            assert_eq!(bg_at(&backend, c, 0), Some(default_bg), "row 0 col {c}");
+        }
+        assert_eq!(bg_at(&backend, 4, 1), Some(default_bg));
+        assert_eq!(backend.stats().cells_written, 4);
+
+        // Damage fully outside the grid still repaints nothing.
+        let mut backend = new_backend()?;
+        backend.submit_frame(&fill(Rect::new(0, 0, 80, 32))?, &[Rect::new(0, 32, 80, 16)])?;
+        assert_eq!(bg_at(&backend, 0, 0), Some(default_bg));
+        assert_eq!(backend.stats().cells_written, 0);
+
+        // A clip that starts mid-cell keeps the partially covered left cell as well.
+        let mut backend = new_backend()?;
+        let mut list = SrxDisplayList::new();
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::ClipPush {
+                rect: Rect::new(4, 0, 8, 16),
+                radius_px: 0,
+            },
+        )?;
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: Rect::new(0, 0, 80, 32),
+                color_argb: 0xFFFF_0000,
+                radius_px: 0,
+            },
+        )?;
+        list.push(RenderBand::Chrome, DisplayOp::ClipPop)?;
+        backend.submit_frame(&list, &[])?;
+        assert_eq!(bg_at(&backend, 0, 0), Some(red));
+        assert_eq!(bg_at(&backend, 1, 0), Some(red));
+        assert_eq!(bg_at(&backend, 2, 0), Some(default_bg));
+        assert_eq!(bg_at(&backend, 0, 1), Some(default_bg));
+        assert_eq!(backend.stats().cells_written, 2);
         Ok(())
     }
 
