@@ -159,7 +159,7 @@ pub fn emit_site(
             &ctx,
             "/reference/",
             "Prangri Reference",
-            "Source-verified CLI commands, crates, 22 live gates, and canonical environment variables.",
+            "Source-verified CLI commands, crates, 23 live gates, and canonical environment variables.",
             false,
             &render_reference_page(data, resolver),
         ),
@@ -362,7 +362,7 @@ pub fn emit_site(
                 &ctx,
                 "/learn/quickstart/",
                 "Five-Minute Quickstart",
-                "Run the 22-gate pure-Rust Prangri suite locally with zero external tools.",
+                "Run the 23-gate pure-Rust Prangri suite locally with zero external tools.",
                 false,
                 &qs_body,
             ),
@@ -390,7 +390,7 @@ pub fn emit_site(
                 &ctx,
                 "/learn/cookbook-gates/",
                 "Cookbook: Gates and ABI",
-                "Run the 22 live gates, SBC workloads, C11 ABI check, and docs check offline.",
+                "Run the 23 live gates, SBC workloads, C11 ABI check, and docs check offline.",
                 false,
                 &cb_body,
             ),
@@ -1003,7 +1003,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <p class=\"muted\">Wave 4 live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code>. <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code>. Phase-B <code>F5 Optical</code> Dual Kawase and <code>Dormant0Hz</code> purge landed in <code>d5b67345</code> and <code>dccf3df3</code>. <code>M1</code> primitives, tokens, and <code>WidgetDefaults</code> landed in <code>5327b0b</code> and <code>21d7fb7</code>. <code>M2</code> controls, ARIA mirror, and <code>wasm32</code> host landed in <code>d3c506a</code> and <code>052fb33</code>. Concentric defaults on <code>CommandPalette</code>, <code>SafetyCapsule</code>, <code>ThreadTimeline</code>, and <code>UsageBadge</code> landed in <code>d489bd6</code>. Bounded <code>M2</code> controls and ARIA child ID deduplication landed in <code>7aec81b</code>.</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
 <div class=\"card\"><div class=\"eyebrow\">DESKTOPHOST &amp; HARDENING &middot; ZERO WASM DELTA</div><h3>Renderer/Widget Hardening, Vyuha Parity, and 3D Labs</h3>\
-<p class=\"muted\">CPU-first <code>DesktopHost</code>, zero <code>draw_rule</code> overflow, bounded <code>DisplayListCellBackend</code>, and UI char sanitizer landed in <code>eab016ed</code>, <code>529eca5</code>, <code>f903365</code>, and <code>bac6a69</code>. <code>srx-gui</code> symlink/CLI/replay/<code>SafetyModal</code> isolation landed in <code>fc947ea</code>. Bounded ARIA shadow mirror and quote-adjacent <code>style=</code> bypass closure landed in <code>bb41e61</code>. <code>WebShellSession</code> viewport guards and <code>M2</code> adversarial fuzz-smoke landed in <code>d0fa716</code>. Wave Q hardening covers <code>pn-web</code> WGSL/CSP/ARIA (<code>2fa6a08</code>), <code>pn-sbc</code> 8-bit C1 ANSI/grid guards (<code>046d9b6</code>), <code>pn-platform</code>/<code>pn-shell</code> clipboard HTML smuggling &amp; <code>FrameArena</code> bounds (<code>2be9292</code>), and <code>pn-site</code>/<code>pn-ffi</code> markdown/SVG parsing &amp; <code>M12</code> fuzz-smoke (<code>41d857b</code>). <code>PaintContext</code> widget migration sealed Band 2 <code>M3A</code> in <code>857e6e4</code>, <code>pn_core</code> scrim table synced Manikya/loha tokens in <code>d627c71</code>, <code>BloodHeroUI</code> dossier and PR 1 spec amendments landed in <code>6987cd3</code>, Billiards Quartet 36-game 9-genre Vyuha parity landed in <code>c6aa8c6</code>, Phase 4 visual craft + CLI strip + proof receipts landed in <code>695bff9</code>, and katas 04&ndash;05 + ABI cookbook landed in <code>682c3d5</code>. 3D <code>Prism Cue</code> billiards with <code>RefractBank</code> landed in <code>60ccb6a</code>. <code>Sharbh Nerd Font</code> primary sans and Phase 0 CSS parity + 3D stack slabs landed in <code>9d8c6cf</code> and <code>a1fd0b4</code>. Vyuha Quartet 3D flagship links landed in <code>72e8b44</code>. <code>Prism Pulsar</code> landed in <code>8d1dc42</code>.</p>\
+<p class=\"muted\">CPU-first <code>DesktopHost</code>, zero <code>draw_rule</code> overflow, bounded <code>DisplayListCellBackend</code>, and UI char sanitizer landed in <code>eab016ed</code>, <code>529eca5</code>, <code>f903365</code>, and <code>bac6a69</code>. <code>srx-gui</code> symlink/CLI/replay/<code>SafetyModal</code> isolation landed in <code>fc947ea</code>. Bounded ARIA shadow mirror and quote-adjacent <code>style=</code> bypass closure landed in <code>bb41e61</code>. <code>WebShellSession</code> viewport guards and <code>M2</code> adversarial fuzz-smoke landed in <code>d0fa716</code>. Wave Q hardening covers <code>pn-web</code> WGSL/CSP/ARIA (<code>2fa6a08</code>), <code>pn-sbc</code> 8-bit C1 ANSI/grid guards (<code>046d9b6</code>), <code>pn-platform</code>/<code>pn-shell</code> clipboard HTML smuggling &amp; <code>FrameArena</code> bounds (<code>2be9292</code>), and <code>pn-site</code>/<code>pn-ffi</code> markdown/SVG parsing &amp; <code>M12</code> fuzz-smoke (<code>41d857b</code>). <code>PaintContext</code> widget migration sealed Band 2 <code>M3A</code> in <code>857e6e4</code>, <code>pn_core</code> scrim table synced Manikya/loha tokens in <code>d627c71</code>, <code>BloodHeroUI</code> dossier and PR 1 spec amendments landed in <code>6987cd3</code>, Billiards Quartet 36-game 9-genre Vyuha parity landed in <code>c6aa8c6</code>, Phase 4 visual craft + CLI strip + proof receipts landed in <code>695bff9</code>, and katas 04&ndash;05 + ABI cookbook landed in <code>682c3d5</code>. 3D <code>Prism Cue</code> billiards with <code>RefractBank</code> landed in <code>60ccb6a</code>. <code>Sharbh Nerd Font</code> primary sans and Phase 0 CSS parity + 3D stack slabs landed in <code>9d8c6cf</code> and <code>a1fd0b4</code>. Vyuha Quartet 3D flagship links landed in <code>72e8b44</code>. <code>Prism Pulsar</code> landed in <code>8d1dc42</code>. Wave S adds the M4 showcase runner and <code>VER-SURF-68</code> gate (<code>23</code> live gates, <code>be7bd898</code>), Phase-0/S1 HiDPI rendering spec (<code>790f4d3</code>), <code>Prism Bowl</code> 3D bowling and 40-game Vyuha directory (<code>863d9d0</code>), <code>/investors</code> 301 redirect to <code>tantrh.com</code> (<code>8ce83a4</code>), and icon-only header utility controls (<code>4e532c4b</code>).</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
 </div>\n\
 </section>\n\
@@ -3368,7 +3368,7 @@ fn render_reference_page(data: &SiteData, resolver: &UrlResolver) -> String {
         ));
     }
     s.push_str(
-        "</tbody></table></div>\n<h2>Live Verification Gates (22)</h2>\n\
+        "</tbody></table></div>\n<h2>Live Verification Gates (23)</h2>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Gate ID</th><th>Category</th><th>Summary</th></tr></thead><tbody>\n",
     );
     for d in &data.ref_facts.diags {
@@ -3625,11 +3625,11 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
 <p class=\"lead\">Start with Prangri (<code>pn</code>) in five minutes. Every step runs locally with stable Rust 1.92.0+ and zero external tool downloads.</p>\n\
 <h2>Three Entry Doors</h2>\n\
 <div class=\"card-grid\">\n\
-<a class=\"card-link\" href=\"{qs}\"><div><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run the 22-gate pure-Rust suite, SBC workloads, and probe harnesses with zero external tools.</p></div><span class=\"card-foot\">/learn/quickstart/</span></a>\n\
+<a class=\"card-link\" href=\"{qs}\"><div><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run the 23-gate pure-Rust suite, SBC workloads, and probe harnesses with zero external tools.</p></div><span class=\"card-foot\">/learn/quickstart/</span></a>\n\
 <a class=\"card-link\" href=\"{start_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 2 &middot; START WORK</div><h3>/start Front-Door</h3><p class=\"muted\">Open a fork branch or portable worktree, install local hooks, and verify baseline checks.</p></div><span class=\"card-foot\">.agents/doors/start.md</span></a>\n\
 <a class=\"card-link\" href=\"{land_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 3 &middot; LAND WORK</div><h3>/land Front-Door</h3><p class=\"muted\">Run path-scoped checks, add a DCO 1.1 trailer, rebase onto origin/main, and push cleanly.</p></div><span class=\"card-foot\">.agents/doors/land.md</span></a>\n\
 <a class=\"card-link\" href=\"{katas}\"><div><div class=\"eyebrow\">KATAS</div><h3>Local Practice Katas</h3><p class=\"muted\">Five offline rustc_test exercises run in .srx/learn-scratch/ (not an OS sandbox).</p></div><span class=\"card-foot\">/learn/katas/</span></a>\n\
-<a class=\"card-link\" href=\"{cb}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>Gates &amp; ABI Recipe</h3><p class=\"muted\">Metadata-checked workflow for 22 gates, SBC workloads, and C11 ABI checks.</p></div><span class=\"card-foot\">/learn/cookbook-gates/</span></a>\n\
+<a class=\"card-link\" href=\"{cb}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>Gates &amp; ABI Recipe</h3><p class=\"muted\">Metadata-checked workflow for 23 gates, SBC workloads, and C11 ABI checks.</p></div><span class=\"card-foot\">/learn/cookbook-gates/</span></a>\n\
 <a class=\"card-link\" href=\"{cb_abi}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>C11 ABI &amp; Kata Recipe</h3><p class=\"muted\">Verify .srx/abi-golden.yaml, run pn-ffi tests, and check all five katas.</p></div><span class=\"card-foot\">/learn/cookbook-abi/</span></a>\n\
 <a class=\"card-link\" href=\"{tb}\"><div><div class=\"eyebrow\">TROUBLESHOOTING</div><h3>Error Recovery Cards</h3><p class=\"muted\">Four-part cards for ABI drift, REUSE.toml, DCO hooks, and SRX_SN_BIN.</p></div><span class=\"card-foot\">/learn/troubleshooting/</span></a>\n\
 </div>\n\
