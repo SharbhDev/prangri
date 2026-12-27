@@ -27,7 +27,7 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 | `11` | `MEMORY_PRESSURE` | Caps `<= F1`. |
 | `12` | `FRAME_BUDGET` | Drives oscillation backoff (`30 s -> 120 s -> 600 s -> latched`). |
 | `13` | `HOST_POLICY` | Opaque `HostPolicyCeiling`, `0 ms` bypass, zero backoff churn. |
-| `14` | `VRAM_PRESSURE` | Reserved Phase-B hook (`<= F3`). |
+| `14` | `VRAM_PRESSURE` | Elevated (`<= 1 GiB` free or `>= 80%` used) caps `<= F3`; Critical (`<= 512 MiB` free or `>= 90%` used) caps `<= F1`. |
 | `15` | `SHADER_BREAKER` | Reserved Phase-B hook (`<= F3`). |
 
 ## 2. Histogram, EWMA, and Hysteresis
@@ -68,3 +68,4 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 * `crates/pn-core/tests/fixtures/morph_golden_vectors.yaml`: `20` canonical YAML golden vectors (`F0 Plain`–`F5 Optical`, bit-exact with `Tantrh/sharbh`).
 * `.srx/morph-vectors-v1.txt`: `30` curated pipe-delimited deterministic vectors (`V01`–`V30`, `26` fields) verified identically by `crates/pn-core/tests/morph_vectors.rs` and `crates/pn-ffi/tests/wave3_dual_run_parity.rs` (`ADR-0011`).
 * `prangri.dev` defaults to `Auto` on every page and persists `pn-morph`, `pn-theme`, `pn-density`, and `cvd-safe` via SRI-pinned `assets/prefs.js` (`<= 1,024 B` gzip, `script-src 'self'`).
+* `#morph-popover` combines `FX` (`F0`–`F5`) and `Spacing` (`Compact`, `Normal`, `Comfortable`) with `>= 44 px` mobile header controls and zero standalone `.density-trigger`.

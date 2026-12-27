@@ -20,6 +20,7 @@
    * Keep legacy `v0.0.1` slug aliases (`terminal -> plain`, `embedded -> solid`, `full -> layered`) in `FidelityProfile::parse`. Reject invalid names.
    * Emit `20` canonical YAML golden vectors (`morph_conformance.rs`), `UiIntent::SetMorphLevel`, `PacingMode::InteractiveNative`, and `SrxMorph*Pod`.
    * Add `FidelityPolicyKernel` and `THEME_SCRIM_MIN_BPS: [u16; 22]` verified by `30` curated vectors (`.srx/morph-vectors-v1.txt`) and the `44`-state APCA-W3 oracle test.
+   * Enforce live `FidelityClampMask::VRAM_PRESSURE` (`5843a65`): elevated pressure (`<= 1 GiB` free or `>= 80%` used) caps `<= F3`, and critical pressure (`<= 512 MiB` free or `>= 90%` used) caps `<= F1` immediately.
 
 2. **Enforce `SealedSafety` and unified surface clamps:**
    * Add `SrxDisplayList::begin_sealed_safety()` rejecting `blur_px > 0` and foreground `alpha < 255`.
@@ -29,7 +30,7 @@
 3. **Add `G17`/`G18`, Wave 3 `.sn` parity, and `pn-site` proofs:**
    * Add `G17-adaptive-fidelity` and `G18-optical-safety` (`20` -> `22` live gates), `srx-gui morph-probe --json`, and `cargo xtask morph check`.
    * Add `wave3/pn_core/src/fidelity.sn`, `pacer_deadline_core` and additive `16 B` native VRR pacer structs in `wave3/pn_render/src/pacer.sn`, and `TOTAL_PRANGRI_GATES = 22` in `wave3/pn_shell/src/gates.sn` under `SRX_ABI_VERSION = 1u`.
-   * Default `prangri.dev` and all surfaces to `Auto`. Use a two-row `F0`–`F5` popover and a tiny SRI-pinned `assets/prefs.js` helper (`<= 1,024 B` gzip) for `localStorage` persistence across pages. Keep finite `280 ms` settle passes and deterministic `F2`–`F4` PNG proofs (`8` -> `11` specimens).
+   * Default `prangri.dev` and all surfaces to `Auto`. Use a unified `#morph-popover` (`FX` `F0`–`F5` and `Spacing` density, `6ea6461f8`) with `>= 44 px` mobile header controls and zero standalone `.density-trigger`. Use a tiny SRI-pinned `assets/prefs.js` helper (`<= 1,024 B` gzip) for `localStorage` persistence across pages. Keep finite `280 ms` settle passes and deterministic `F2`–`F4` PNG proofs (`8` -> `11` specimens).
 
 ## Consequences
 
