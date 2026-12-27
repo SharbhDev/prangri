@@ -28,6 +28,7 @@ pub enum KeyEvent {
     PageUp,
     PageDown,
     Ctrl(u8),
+    F6,
 }
 
 /// Fail-closed validation errors returned by [`sanitize_paste_bytes`].
@@ -243,6 +244,7 @@ fn decode_csi(input: &[u8], start: usize) -> (Option<KeyEvent>, usize) {
         (b"", b'Z') => Some(KeyEvent::BackTab),
         (b"5", b'~') => Some(KeyEvent::PageUp),
         (b"6", b'~') => Some(KeyEvent::PageDown),
+        (b"17", b'~') => Some(KeyEvent::F6),
         _ => None,
     };
     (event, end + 1)

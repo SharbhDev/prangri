@@ -38,6 +38,8 @@ status_pass = "#4ADE80"
 status_warn = "#ED9C0A"
 status_fail = "#ED537C"
 status_info = "#38BDF8"
+fg_disabled = "#6A767F"
+bg_selection = "#164E63"
 
 [anchors.prangri-light]
 bg_canvas = "#E4F4FF"
@@ -48,6 +50,8 @@ status_pass = "#14532D"
 status_warn = "#7F5600"
 status_fail = "#980447"
 status_info = "#075985"
+fg_disabled = "#5F6B73"
+bg_selection = "#BAE6FD"
 
 [quantization.rgb565]
 r_shift = 3
@@ -62,6 +66,9 @@ max_entries = 256
 capsule_normal_bank_start = 0
 capsule_cvd_bank_start = 16
 capsule_bank_end_exclusive = 32
+component_normal_bank_start = 37
+component_cvd_bank_start = 45
+component_bank_end_exclusive = 53
 requires_gamma_lut = true
 
 [safety_capsules]

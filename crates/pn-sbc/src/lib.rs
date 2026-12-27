@@ -5,6 +5,7 @@
 pub mod abi;
 pub mod blitter;
 pub mod color;
+pub mod component_tokens;
 pub mod display;
 pub mod font;
 pub mod grid;
@@ -40,10 +41,15 @@ pub use input::{
 pub use scene::{FrameStats, PaneId, SbcScene};
 pub use seam::{SbcHost, SbcHostError, SbcIntent, SbcViewModel};
 pub use theme::{
-    ALL_THEMES, APCA_LC_CODE_MIN, APCA_LC_HC_MIN, QuantizedApcaAuditReport,
-    QuantizedPaletteAuditReport, SLOT_ACCENT, SLOT_BG_RECESSED, SLOT_BORDER, SLOT_FG_MUTED,
-    SLOT_FG_PRIMARY, SbcThemeId, THEME_COUNT, ThemeSwatches, apca_lc, apca_lc_abs, argb_to_rgb,
-    audit_all_quantized_themes, audit_all_quantized_themes_apca, build_theme_palette,
-    contrast_ratio, quantize_rgb565_rgb, quantized_apca_lc, quantized_apca_lc_abs,
-    quantized_contrast_ratio, relative_luminance, theme_swatches,
+    ALL_THEMES, APCA_LC_CODE_MIN, APCA_LC_HC_MIN, ComponentTokenAuditReport, ComponentTokens,
+    MIN_STATUS_DELTA_E_OK, QuantizedApcaAuditReport, QuantizedPaletteAuditReport, SLOT_ACCENT,
+    SLOT_BG_RECESSED, SLOT_BORDER, SLOT_CVD_DISABLED_FG, SLOT_CVD_FOCUS_RING,
+    SLOT_CVD_SELECTION_BG, SLOT_CVD_SELECTION_FG, SLOT_CVD_STATUS_FAIL, SLOT_CVD_STATUS_INFO,
+    SLOT_CVD_STATUS_PASS, SLOT_CVD_STATUS_WARN, SLOT_DISABLED_FG, SLOT_FG_MUTED, SLOT_FG_PRIMARY,
+    SLOT_FOCUS_RING, SLOT_SELECTION_BG, SLOT_SELECTION_FG, SLOT_STATUS_FAIL, SLOT_STATUS_INFO,
+    SLOT_STATUS_PASS, SLOT_STATUS_WARN, SbcThemeId, THEME_COUNT, ThemeSwatches, apca_lc,
+    apca_lc_abs, argb_to_rgb, audit_all_component_tokens, audit_all_quantized_themes,
+    audit_all_quantized_themes_apca, build_theme_palette, component_tokens, contrast_ratio,
+    delta_e_ok, quantize_rgb565_rgb, quantized_apca_lc, quantized_apca_lc_abs,
+    quantized_contrast_ratio, relative_luminance, srgb_to_oklab, theme_swatches,
 };

@@ -2434,6 +2434,7 @@ fn pn_sbc_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Error
             KeyEvent::PageUp => (13, 0),
             KeyEvent::PageDown => (14, 0),
             KeyEvent::Ctrl(c) => (15, u32::from(c)),
+            KeyEvent::F6 => (16, 0),
         };
         assert_eq!(s_keys.kinds.data[idx], ek, "ansi kind mismatch at {idx}");
         assert_eq!(s_keys.codes.data[idx], ec, "ansi code mismatch at {idx}");

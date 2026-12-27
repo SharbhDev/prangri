@@ -282,6 +282,18 @@ impl SrxDisplayList {
         Ok(())
     }
 
+    /// Auto-closes all lingering clip pushes in `Chrome` and `GlyphGrid` before Band 2 writes.
+    pub fn close_non_overlay_clips(&mut self) -> Result<u16, DisplayListError> {
+        let mut closed = 0u16;
+        for band in [RenderBand::Chrome, RenderBand::GlyphGrid] {
+            while self.band_clip_depth[band as usize] > 0 {
+                self.push(band, DisplayOp::ClipPop)?;
+                closed = closed.saturating_add(1);
+            }
+        }
+        Ok(closed)
+    }
+
     /// Verifies that all pushed clip regions are closed in every band before submission.
     pub fn finalize(&self) -> Result<(), DisplayListError> {
         if self.clip_depth != 0 || self.band_clip_depth.iter().any(|&d| d != 0) {

@@ -126,7 +126,12 @@ struct LayoutNode {
 #[derive(Clone, Debug, Default)]
 pub struct LayoutTree {
     nodes: Vec<LayoutNode>,
+    active_len: usize,
     root: Option<LayoutNodeId>,
+    scratch_stack: Vec<(LayoutNodeId, Rect, bool)>,
+    scratch_visible: Vec<LayoutNodeId>,
+    scratch_sizes: Vec<u32>,
+    scratch_jobs: Vec<(LayoutNodeId, Rect, bool)>,
 }
 
 impl LayoutTree {
@@ -135,22 +140,38 @@ impl LayoutTree {
     pub const fn new() -> Self {
         Self {
             nodes: Vec::new(),
+            active_len: 0,
             root: None,
+            scratch_stack: Vec::new(),
+            scratch_visible: Vec::new(),
+            scratch_sizes: Vec::new(),
+            scratch_jobs: Vec::new(),
         }
     }
 
-    /// Inserts the root node (or replaces the active root handle if already populated).
-    pub fn add_root(&mut self, style: LayoutStyle) -> Result<LayoutNodeId, LayoutError> {
-        if self.nodes.len() >= MAX_LAYOUT_NODES {
+    fn alloc_node(&mut self, style: LayoutStyle) -> Result<LayoutNodeId, LayoutError> {
+        if self.active_len >= MAX_LAYOUT_NODES {
             return Err(LayoutError::CapacityExceeded {
                 max: MAX_LAYOUT_NODES,
             });
         }
-        let id = LayoutNodeId(self.nodes.len());
-        self.nodes.push(LayoutNode {
-            style,
-            children: Vec::new(),
-        });
+        let id = LayoutNodeId(self.active_len);
+        if let Some(slot) = self.nodes.get_mut(self.active_len) {
+            slot.style = style;
+            slot.children.clear();
+        } else {
+            self.nodes.push(LayoutNode {
+                style,
+                children: Vec::new(),
+            });
+        }
+        self.active_len += 1;
+        Ok(id)
+    }
+
+    /// Inserts the root node (or replaces the active root handle if already populated).
+    pub fn add_root(&mut self, style: LayoutStyle) -> Result<LayoutNodeId, LayoutError> {
+        let id = self.alloc_node(style)?;
         self.root = Some(id);
         Ok(id)
     }
@@ -161,25 +182,24 @@ impl LayoutTree {
         parent: LayoutNodeId,
         style: LayoutStyle,
     ) -> Result<LayoutNodeId, LayoutError> {
-        if self.nodes.len() >= MAX_LAYOUT_NODES {
+        if self.active_len >= MAX_LAYOUT_NODES {
             return Err(LayoutError::CapacityExceeded {
                 max: MAX_LAYOUT_NODES,
             });
         }
-        if parent.0 >= self.nodes.len() {
+        if parent.0 >= self.active_len {
             return Err(LayoutError::InvalidParent(parent));
         }
-        let id = LayoutNodeId(self.nodes.len());
-        self.nodes.push(LayoutNode {
-            style,
-            children: Vec::new(),
-        });
+        let id = self.alloc_node(style)?;
         self.nodes[parent.0].children.push(id);
         Ok(id)
     }
 
     /// Updates style properties on an existing node.
     pub fn set_style(&mut self, id: LayoutNodeId, style: LayoutStyle) -> bool {
+        if id.0 >= self.active_len {
+            return false;
+        }
         if let Some(node) = self.nodes.get_mut(id.0) {
             node.style = style;
             true
@@ -188,167 +208,233 @@ impl LayoutTree {
         }
     }
 
+    /// Clears all active nodes while retaining backing allocations for zero-alloc rebuilds.
+    pub fn clear(&mut self) {
+        for node in self.nodes.iter_mut().take(self.active_len) {
+            node.children.clear();
+        }
+        self.active_len = 0;
+        self.root = None;
+        self.scratch_stack.clear();
+        self.scratch_visible.clear();
+        self.scratch_sizes.clear();
+        self.scratch_jobs.clear();
+    }
+
     /// Returns total node count in the tree.
     #[must_use]
-    pub fn len(&self) -> usize {
-        self.nodes.len()
+    pub const fn len(&self) -> usize {
+        self.active_len
     }
 
     /// Reports whether zero nodes exist.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.nodes.is_empty()
+    pub const fn is_empty(&self) -> bool {
+        self.active_len == 0
+    }
+
+    /// Computes non-overlapping integer boxes into caller-owned `out`, reusing scratch buffers.
+    pub fn compute_into(
+        &mut self,
+        viewport: Rect,
+        out: &mut Vec<ComputedBox>,
+    ) -> Result<(), LayoutError> {
+        let root = self.root.ok_or(LayoutError::EmptyTree)?;
+        let active_len = self.active_len;
+        let nodes = &self.nodes[..active_len];
+        compute_with_scratch(
+            nodes,
+            root,
+            viewport,
+            out,
+            &mut self.scratch_stack,
+            &mut self.scratch_visible,
+            &mut self.scratch_sizes,
+            &mut self.scratch_jobs,
+        );
+        Ok(())
     }
 
     /// Computes non-overlapping integer boxes for every node within `viewport`.
     pub fn compute(&self, viewport: Rect) -> Result<Vec<ComputedBox>, LayoutError> {
         let root = self.root.ok_or(LayoutError::EmptyTree)?;
-        let mut out = vec![
-            ComputedBox {
-                id: LayoutNodeId(0),
+        let mut out = Vec::new();
+        let mut stack = Vec::new();
+        let mut visible = Vec::new();
+        let mut sizes = Vec::new();
+        let mut jobs = Vec::new();
+        compute_with_scratch(
+            &self.nodes[..self.active_len],
+            root,
+            viewport,
+            &mut out,
+            &mut stack,
+            &mut visible,
+            &mut sizes,
+            &mut jobs,
+        );
+        Ok(out)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_with_scratch(
+    nodes: &[LayoutNode],
+    root: LayoutNodeId,
+    viewport: Rect,
+    out: &mut Vec<ComputedBox>,
+    stack: &mut Vec<(LayoutNodeId, Rect, bool)>,
+    visible_children: &mut Vec<LayoutNodeId>,
+    sizes: &mut Vec<u32>,
+    child_jobs: &mut Vec<(LayoutNodeId, Rect, bool)>,
+) {
+    out.clear();
+    out.resize(
+        nodes.len(),
+        ComputedBox {
+            id: LayoutNodeId(0),
+            rect: Rect::new(0, 0, 0, 0),
+            visible: false,
+        },
+    );
+    for (idx, item) in out.iter_mut().enumerate() {
+        item.id = LayoutNodeId(idx);
+    }
+
+    stack.clear();
+    stack.push((root, viewport, true));
+    while let Some((id, rect, ancestor_vis)) = stack.pop() {
+        let Some(node) = nodes.get(id.0) else {
+            continue;
+        };
+        let visible = ancestor_vis && !node.style.hidden;
+        if !visible {
+            out[id.0] = ComputedBox {
+                id,
                 rect: Rect::new(0, 0, 0, 0),
                 visible: false,
             };
-            self.nodes.len()
-        ];
-        for (idx, item) in out.iter_mut().enumerate() {
-            item.id = LayoutNodeId(idx);
-        }
-        let mut stack = vec![(root, viewport, true)];
-        while let Some((id, rect, ancestor_vis)) = stack.pop() {
-            let Some(node) = self.nodes.get(id.0) else {
-                continue;
-            };
-            let visible = ancestor_vis && !node.style.hidden;
-            if !visible {
-                out[id.0] = ComputedBox {
-                    id,
-                    rect: Rect::new(0, 0, 0, 0),
-                    visible: false,
-                };
-                for &child in node.children.iter().rev() {
-                    stack.push((child, Rect::new(0, 0, 0, 0), false));
-                }
-                continue;
-            }
-
-            out[id.0] = ComputedBox {
-                id,
-                rect,
-                visible: true,
-            };
-            let visible_children: Vec<LayoutNodeId> = node
-                .children
-                .iter()
-                .copied()
-                .filter(|c| self.nodes.get(c.0).is_some_and(|n| !n.style.hidden))
-                .collect();
             for &child in node.children.iter().rev() {
-                if self.nodes.get(child.0).is_some_and(|n| n.style.hidden) {
-                    stack.push((child, Rect::new(0, 0, 0, 0), false));
+                stack.push((child, Rect::new(0, 0, 0, 0), false));
+            }
+            continue;
+        }
+
+        out[id.0] = ComputedBox {
+            id,
+            rect,
+            visible: true,
+        };
+        visible_children.clear();
+        for &child in &node.children {
+            if nodes.get(child.0).is_some_and(|n| !n.style.hidden) {
+                visible_children.push(child);
+            }
+        }
+        for &child in node.children.iter().rev() {
+            if nodes.get(child.0).is_some_and(|n| n.style.hidden) {
+                stack.push((child, Rect::new(0, 0, 0, 0), false));
+            }
+        }
+        if visible_children.is_empty() {
+            continue;
+        }
+
+        let pad = node.style.padding;
+        let inner_x = saturating_add_u32(rect.x, pad.left);
+        let inner_y = saturating_add_u32(rect.y, pad.top);
+        let inner_w = rect
+            .width
+            .saturating_sub(pad.left.saturating_add(pad.right));
+        let inner_h = rect
+            .height
+            .saturating_sub(pad.top.saturating_add(pad.bottom));
+        let n = visible_children.len();
+        let gap_count = u32::try_from(n.saturating_sub(1)).unwrap_or(u32::MAX);
+        let total_gap = node.style.gap.saturating_mul(gap_count);
+        let is_row = node.style.direction == FlexDirection::Row;
+        let main_avail = if is_row { inner_w } else { inner_h }.saturating_sub(total_gap);
+
+        sizes.clear();
+        sizes.resize(n, 0u32);
+        let mut used_fixed = 0u32;
+        let mut total_weight = 0u64;
+        let mut last_fill_idx: Option<usize> = None;
+
+        for (i, &cid) in visible_children.iter().enumerate() {
+            let spec = if is_row {
+                nodes[cid.0].style.width
+            } else {
+                nodes[cid.0].style.height
+            };
+            match spec {
+                SizeSpec::Fixed(v) => {
+                    let take = v.min(main_avail.saturating_sub(used_fixed));
+                    sizes[i] = take;
+                    used_fixed = used_fixed.saturating_add(take);
+                }
+                SizeSpec::MinMax { min, max } => {
+                    let clamped_min = min.min(max);
+                    let take = clamped_min.min(main_avail.saturating_sub(used_fixed));
+                    sizes[i] = take;
+                    used_fixed = used_fixed.saturating_add(take);
+                }
+                SizeSpec::Fill(weight) => {
+                    total_weight = total_weight.saturating_add(u64::from(weight.max(1)));
+                    last_fill_idx = Some(i);
                 }
             }
-            if visible_children.is_empty() {
-                continue;
-            }
+        }
 
-            let pad = node.style.padding;
-            let inner_x = saturating_add_u32(rect.x, pad.left);
-            let inner_y = saturating_add_u32(rect.y, pad.top);
-            let inner_w = rect
-                .width
-                .saturating_sub(pad.left.saturating_add(pad.right));
-            let inner_h = rect
-                .height
-                .saturating_sub(pad.top.saturating_add(pad.bottom));
-            let n = visible_children.len();
-            let gap_count = u32::try_from(n.saturating_sub(1)).unwrap_or(u32::MAX);
-            let total_gap = node.style.gap.saturating_mul(gap_count);
-            let is_row = node.style.direction == FlexDirection::Row;
-            let main_avail = if is_row { inner_w } else { inner_h }.saturating_sub(total_gap);
-
-            let mut sizes = vec![0u32; n];
-            let mut used_fixed = 0u32;
-            let mut total_weight = 0u64;
-            let mut last_fill_idx: Option<usize> = None;
-
+        let remaining = main_avail.saturating_sub(used_fixed);
+        if total_weight > 0 && remaining > 0 {
+            let mut distributed = 0u32;
             for (i, &cid) in visible_children.iter().enumerate() {
                 let spec = if is_row {
-                    self.nodes[cid.0].style.width
+                    nodes[cid.0].style.width
                 } else {
-                    self.nodes[cid.0].style.height
+                    nodes[cid.0].style.height
                 };
-                match spec {
-                    SizeSpec::Fixed(v) => {
-                        let take = v.min(main_avail.saturating_sub(used_fixed));
-                        sizes[i] = take;
-                        used_fixed = used_fixed.saturating_add(take);
-                    }
-                    SizeSpec::MinMax { min, max } => {
-                        let clamped_min = min.min(max);
-                        let take = clamped_min.min(main_avail.saturating_sub(used_fixed));
-                        sizes[i] = take;
-                        used_fixed = used_fixed.saturating_add(take);
-                    }
-                    SizeSpec::Fill(weight) => {
-                        total_weight = total_weight.saturating_add(u64::from(weight.max(1)));
-                        last_fill_idx = Some(i);
-                    }
-                }
-            }
-
-            let remaining = main_avail.saturating_sub(used_fixed);
-            if total_weight > 0 && remaining > 0 {
-                let mut distributed = 0u32;
-                for (i, &cid) in visible_children.iter().enumerate() {
-                    let spec = if is_row {
-                        self.nodes[cid.0].style.width
+                if let SizeSpec::Fill(weight) = spec {
+                    let share = if last_fill_idx == Some(i) {
+                        remaining.saturating_sub(distributed)
                     } else {
-                        self.nodes[cid.0].style.height
+                        ((u64::from(remaining) * u64::from(weight.max(1))) / total_weight) as u32
                     };
-                    if let SizeSpec::Fill(weight) = spec {
-                        let share = if last_fill_idx == Some(i) {
-                            remaining.saturating_sub(distributed)
-                        } else {
-                            ((u64::from(remaining) * u64::from(weight.max(1))) / total_weight)
-                                as u32
-                        };
-                        sizes[i] = share;
-                        distributed = distributed.saturating_add(share);
-                    }
+                    sizes[i] = share;
+                    distributed = distributed.saturating_add(share);
                 }
-            }
-
-            let mut cursor = if is_row { inner_x } else { inner_y };
-            let mut child_jobs = Vec::with_capacity(n);
-            for (i, &cid) in visible_children.iter().enumerate() {
-                let child_rect = if is_row {
-                    let h = match self.nodes[cid.0].style.height {
-                        SizeSpec::Fixed(v) => v.min(inner_h),
-                        SizeSpec::MinMax { min, max } => {
-                            inner_h.clamp(min.min(max), max.max(min)).min(inner_h)
-                        }
-                        SizeSpec::Fill(_) => inner_h,
-                    };
-                    Rect::new(cursor, inner_y, sizes[i], h)
-                } else {
-                    let w = match self.nodes[cid.0].style.width {
-                        SizeSpec::Fixed(v) => v.min(inner_w),
-                        SizeSpec::MinMax { min, max } => {
-                            inner_w.clamp(min.min(max), max.max(min)).min(inner_w)
-                        }
-                        SizeSpec::Fill(_) => inner_w,
-                    };
-                    Rect::new(inner_x, cursor, w, sizes[i])
-                };
-                child_jobs.push((cid, child_rect, true));
-                cursor = saturating_add_u32(cursor, sizes[i].saturating_add(node.style.gap));
-            }
-            for job in child_jobs.into_iter().rev() {
-                stack.push(job);
             }
         }
-        Ok(out)
+
+        let mut cursor = if is_row { inner_x } else { inner_y };
+        child_jobs.clear();
+        for (i, &cid) in visible_children.iter().enumerate() {
+            let child_rect = if is_row {
+                let h = match nodes[cid.0].style.height {
+                    SizeSpec::Fixed(v) => v.min(inner_h),
+                    SizeSpec::MinMax { min, max } => {
+                        inner_h.clamp(min.min(max), max.max(min)).min(inner_h)
+                    }
+                    SizeSpec::Fill(_) => inner_h,
+                };
+                Rect::new(cursor, inner_y, sizes[i], h)
+            } else {
+                let w = match nodes[cid.0].style.width {
+                    SizeSpec::Fixed(v) => v.min(inner_w),
+                    SizeSpec::MinMax { min, max } => {
+                        inner_w.clamp(min.min(max), max.max(min)).min(inner_w)
+                    }
+                    SizeSpec::Fill(_) => inner_w,
+                };
+                Rect::new(inner_x, cursor, w, sizes[i])
+            };
+            child_jobs.push((cid, child_rect, true));
+            cursor = saturating_add_u32(cursor, sizes[i].saturating_add(node.style.gap));
+        }
+        for job in child_jobs.drain(..).rev() {
+            stack.push(job);
+        }
     }
 }
 

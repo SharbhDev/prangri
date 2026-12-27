@@ -1,5 +1,7 @@
 //! Three-band pure-Rust software [`RenderBackend`] compositor for [`SrxDisplayList`].
 
+use std::collections::HashMap;
+
 use pn_core::{
     DisplayOp, EffectIntent, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList,
 };
@@ -29,6 +31,7 @@ pub struct CompositorStats {
     pub pixels_written: u64,
     pub tile_hits: u64,
     pub tile_misses: u64,
+    pub tile_evictions: u64,
     pub band_ops: [usize; 3],
 }
 
@@ -39,6 +42,7 @@ pub struct SoftwareCompositor {
     clear_argb: u32,
     glyph_text: String,
     shaped_runs: Vec<(u64, String)>,
+    shaped_run_index: HashMap<u64, usize>,
     atlases: Vec<RgbaAtlas>,
     tile_cache: VectorTileCache,
     optical: OpticalBlurPipeline,
@@ -48,6 +52,23 @@ pub struct SoftwareCompositor {
 impl SoftwareCompositor {
     /// Creates a new software compositor initialized with `clear_argb`.
     pub fn new(width: u32, height: u32, clear_argb: u32) -> Result<Self, RenderError> {
+        Self::new_with_tile_budget(
+            width,
+            height,
+            clear_argb,
+            DEFAULT_TILE_CACHE_ENTRIES,
+            DEFAULT_TILE_CACHE_BYTES,
+        )
+    }
+
+    /// Creates a new software compositor with explicit LRU vector tile cache caps.
+    pub fn new_with_tile_budget(
+        width: u32,
+        height: u32,
+        clear_argb: u32,
+        max_tiles: usize,
+        max_tile_bytes: usize,
+    ) -> Result<Self, RenderError> {
         let mut surface = RgbaSurface::new(width, height)?;
         surface.clear(clear_argb);
         Ok(Self {
@@ -55,8 +76,9 @@ impl SoftwareCompositor {
             clear_argb,
             glyph_text: String::new(),
             shaped_runs: Vec::new(),
+            shaped_run_index: HashMap::new(),
             atlases: Vec::new(),
-            tile_cache: VectorTileCache::new(DEFAULT_TILE_CACHE_ENTRIES, DEFAULT_TILE_CACHE_BYTES),
+            tile_cache: VectorTileCache::new(max_tiles, max_tile_bytes),
             optical: OpticalBlurPipeline::new(),
             stats: CompositorStats::default(),
         })
@@ -151,13 +173,15 @@ impl SoftwareCompositor {
         &self.atlases
     }
 
-    /// Registers or updates a `ShapedRun` text payload by ID.
+    /// Registers or updates a `ShapedRun` text payload by ID in `O(1)` amortized time.
     pub fn register_shaped_run(&mut self, run_id: u64, text: impl Into<String>) {
         let owned = text.into();
-        if let Some(entry) = self.shaped_runs.iter_mut().find(|(id, _)| *id == run_id) {
-            entry.1 = owned;
+        if let Some(&idx) = self.shaped_run_index.get(&run_id) {
+            self.shaped_runs[idx].1 = owned;
         } else {
+            let idx = self.shaped_runs.len();
             self.shaped_runs.push((run_id, owned));
+            self.shaped_run_index.insert(run_id, idx);
         }
     }
 
@@ -498,12 +522,10 @@ impl SoftwareCompositor {
         clip: Rect,
         damage: &[Rect],
     ) {
-        let Some(text) = self
-            .shaped_runs
-            .iter()
-            .find(|(id, _)| *id == run_id)
-            .map(|(_, s)| s.clone())
-        else {
+        let Some(&idx) = self.shaped_run_index.get(&run_id) else {
+            return;
+        };
+        let Some((_, text)) = self.shaped_runs.get(idx) else {
             return;
         };
         let mut gx = rect.x;
@@ -512,7 +534,16 @@ impl SoftwareCompositor {
             if gx >= limit_x {
                 break;
             }
-            self.blit_glyph(ch, gx, rect.y, fg_argb, clip, damage);
+            blit_glyph_on_surface(
+                &mut self.surface,
+                &mut self.stats.pixels_written,
+                ch,
+                gx,
+                rect.y,
+                fg_argb,
+                clip,
+                damage,
+            );
             gx = gx.saturating_add(GLYPH_WIDTH as i32);
         }
     }
@@ -526,23 +557,16 @@ impl SoftwareCompositor {
         clip: Rect,
         damage: &[Rect],
     ) {
-        let bitmap = glyph_8x16(ch);
-        for (ry, &bits) in bitmap.iter().enumerate().take(GLYPH_HEIGHT) {
-            if bits == 0 {
-                continue;
-            }
-            for rx in 0..GLYPH_WIDTH {
-                if (bits & (0x80u8 >> rx)) != 0 {
-                    self.write_pixel(
-                        ox.saturating_add(rx as i32),
-                        oy.saturating_add(ry as i32),
-                        fg_argb,
-                        clip,
-                        damage,
-                    );
-                }
-            }
-        }
+        blit_glyph_on_surface(
+            &mut self.surface,
+            &mut self.stats.pixels_written,
+            ch,
+            ox,
+            oy,
+            fg_argb,
+            clip,
+            damage,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -723,9 +747,45 @@ impl RenderBackend for SoftwareCompositor {
             frame_ops = frame_ops.saturating_add(count);
         }
 
+        self.stats.tile_evictions = self.tile_cache.evictions();
         self.stats.ops_executed = self.stats.ops_executed.saturating_add(frame_ops);
         self.stats.frames_submitted = self.stats.frames_submitted.saturating_add(1);
         Ok(())
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blit_glyph_on_surface(
+    surface: &mut RgbaSurface,
+    pixels_written: &mut u64,
+    ch: char,
+    ox: i32,
+    oy: i32,
+    fg_argb: u32,
+    clip: Rect,
+    damage: &[Rect],
+) {
+    let bitmap = glyph_8x16(ch);
+    for (ry, &bits) in bitmap.iter().enumerate().take(GLYPH_HEIGHT) {
+        if bits == 0 {
+            continue;
+        }
+        for rx in 0..GLYPH_WIDTH {
+            if (bits & (0x80u8 >> rx)) == 0 {
+                continue;
+            }
+            let x = ox.saturating_add(rx as i32);
+            let y = oy.saturating_add(ry as i32);
+            if !point_in_rect(x, y, clip) {
+                continue;
+            }
+            if !damage.is_empty() && !damage.iter().any(|d| point_in_rect(x, y, *d)) {
+                continue;
+            }
+            if surface.blend_pixel(x, y, fg_argb) {
+                *pixels_written = pixels_written.saturating_add(1);
+            }
+        }
     }
 }
 

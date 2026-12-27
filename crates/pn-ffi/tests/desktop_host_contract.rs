@@ -145,9 +145,17 @@ fn accesskit_maps_all_nine_roles_scrubs_secrets_and_inerts_under_safety_modal() 
     };
     assert_eq!(map_a11y_role(A11yRole::Window), Role::Window);
     assert_eq!(map_a11y_role(A11yRole::Pane), Role::Pane);
+    assert_eq!(map_a11y_role(A11yRole::Region), Role::Region);
     assert_eq!(map_a11y_role(A11yRole::TextInput), Role::TextInput);
     assert_eq!(map_a11y_role(A11yRole::Terminal), Role::Terminal);
     assert_eq!(map_a11y_role(A11yRole::Button), Role::Button);
+    assert_eq!(map_a11y_role(A11yRole::ListBox), Role::ListBox);
+    assert_eq!(map_a11y_role(A11yRole::Option), Role::ListBoxOption);
+    assert_eq!(map_a11y_role(A11yRole::TabList), Role::TabList);
+    assert_eq!(map_a11y_role(A11yRole::Tab), Role::Tab);
+    assert_eq!(map_a11y_role(A11yRole::TabPanel), Role::TabPanel);
+    assert_eq!(map_a11y_role(A11yRole::Splitter), Role::Splitter);
+    assert_eq!(map_a11y_role(A11yRole::Status), Role::Status);
     assert_eq!(map_a11y_role(A11yRole::SafetyBanner), Role::Alert);
     assert_eq!(map_a11y_role(A11yRole::ModalDialog), Role::Dialog);
     assert_eq!(map_a11y_role(A11yRole::Tile), Role::ListItem);

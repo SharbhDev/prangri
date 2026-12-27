@@ -1,4 +1,4 @@
-//! `AccessKit` tree bridge mapping all `9` [`A11yRole`] variants (`VER-SURF-06`).
+//! `AccessKit` tree bridge mapping all `17` [`A11yRole`] variants (`VER-SURF-06`).
 
 use std::collections::BTreeSet;
 
@@ -54,15 +54,23 @@ fn sanitize_a11y_label(raw: &str) -> String {
     truncate_utf8(&scrubbed, MAX_A11Y_LABEL_BYTES).to_owned()
 }
 
-/// Maps all `9` [`A11yRole`] variants onto `accesskit::Role`.
+/// Maps all `17` [`A11yRole`] variants onto `accesskit::Role`.
 #[must_use]
 pub const fn map_a11y_role(role: A11yRole) -> Role {
     match role {
         A11yRole::Window => Role::Window,
         A11yRole::Pane => Role::Pane,
+        A11yRole::Region => Role::Region,
         A11yRole::TextInput => Role::TextInput,
         A11yRole::Terminal => Role::Terminal,
         A11yRole::Button => Role::Button,
+        A11yRole::ListBox => Role::ListBox,
+        A11yRole::Option => Role::ListBoxOption,
+        A11yRole::TabList => Role::TabList,
+        A11yRole::Tab => Role::Tab,
+        A11yRole::TabPanel => Role::TabPanel,
+        A11yRole::Splitter => Role::Splitter,
+        A11yRole::Status => Role::Status,
         A11yRole::SafetyBanner => Role::Alert,
         A11yRole::ModalDialog => Role::Dialog,
         A11yRole::Tile => Role::ListItem,

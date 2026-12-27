@@ -2,7 +2,8 @@
 
 use core::fmt;
 
-use crate::display_list::Rect;
+use crate::display_list::{DisplayListError, Rect, SrxDisplayList};
+use crate::sanitize::is_unsafe_ui_char;
 
 /// Maximum number of concurrent overlays retained by [`OverlayDispatcher`].
 pub const MAX_OVERLAYS: usize = 32;
@@ -101,25 +102,17 @@ impl fmt::Display for OverlayError {
     }
 }
 
-fn is_unsafe_title_char(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
+/// Single-use capability token authorizing Band 2 (`RenderBand::Overlay`) emissions.
+#[derive(Debug)]
+pub struct OverlayPaintToken {
+    _sealed: (),
 }
 
 fn validate_overlay_title(title: &str) -> Result<(), OverlayError> {
     if title.is_empty()
         || title.len() > MAX_OVERLAY_TITLE_BYTES
         || title.trim() != title
-        || title.chars().any(is_unsafe_title_char)
+        || title.chars().any(is_unsafe_ui_char)
     {
         return Err(OverlayError::InvalidTitle);
     }
@@ -134,6 +127,8 @@ struct StoredOverlay {
     entry: OverlayEntry,
     state: OverlayState,
     safety_meta: Option<SafetyModalMeta>,
+    trigger_node_id: Option<u64>,
+    fallback_landmark_id: Option<u64>,
 }
 
 /// Layered LIFO overlay stack enforcing focus ownership and `INV-GUI-08` occlusion.
@@ -155,7 +150,17 @@ impl OverlayDispatcher {
 
     /// Inserts an overlay entry, rejecting invalid titles/bounds, duplicates, and capacity overflows.
     pub fn push(&mut self, entry: OverlayEntry) -> Result<(), OverlayError> {
-        self.push_internal(entry, None)
+        self.push_internal(entry, None, None, None)
+    }
+
+    /// Inserts an overlay entry recording its focus-restoration trigger and fallback landmark IDs.
+    pub fn push_with_trigger(
+        &mut self,
+        entry: OverlayEntry,
+        trigger_node_id: Option<u64>,
+        fallback_landmark_id: Option<u64>,
+    ) -> Result<(), OverlayError> {
+        self.push_internal(entry, None, trigger_node_id, fallback_landmark_id)
     }
 
     /// Inserts a sealed [`OverlayLayer::SafetyModal`] with summary and risk metadata.
@@ -164,13 +169,26 @@ impl OverlayDispatcher {
         entry: OverlayEntry,
         meta: SafetyModalMeta,
     ) -> Result<(), OverlayError> {
-        self.push_internal(entry, Some(meta))
+        self.push_internal(entry, Some(meta), None, None)
+    }
+
+    /// Inserts a sealed [`OverlayLayer::SafetyModal`] with trigger and fallback focus targets.
+    pub fn push_safety_modal_with_trigger(
+        &mut self,
+        entry: OverlayEntry,
+        meta: SafetyModalMeta,
+        trigger_node_id: Option<u64>,
+        fallback_landmark_id: Option<u64>,
+    ) -> Result<(), OverlayError> {
+        self.push_internal(entry, Some(meta), trigger_node_id, fallback_landmark_id)
     }
 
     fn push_internal(
         &mut self,
         entry: OverlayEntry,
         safety_meta: Option<SafetyModalMeta>,
+        trigger_node_id: Option<u64>,
+        fallback_landmark_id: Option<u64>,
     ) -> Result<(), OverlayError> {
         validate_overlay_title(&entry.title)?;
         if entry.bounds.width == 0 || entry.bounds.height == 0 {
@@ -189,6 +207,8 @@ impl OverlayDispatcher {
             entry,
             state: OverlayState::Active,
             safety_meta,
+            trigger_node_id,
+            fallback_landmark_id,
         });
         Ok(())
     }
@@ -219,17 +239,49 @@ impl OverlayDispatcher {
         Some(self.entries.remove(pos).entry)
     }
 
+    /// Removes a non-`SafetyModal` overlay by `id`, returning its entry and focus-restore target.
+    pub fn dismiss_with_restore(&mut self, id: u64) -> Option<(OverlayEntry, Option<u64>)> {
+        let pos = self.entries.iter().position(|s| s.entry.id == id)?;
+        if self.entries[pos].entry.layer == OverlayLayer::SafetyModal {
+            return None;
+        }
+        let stored = self.entries.remove(pos);
+        let restore = stored.trigger_node_id.or(stored.fallback_landmark_id);
+        Some((stored.entry, restore))
+    }
+
+    /// Returns the preferred focus-restore target (`trigger` or `fallback_landmark`) for `id`.
+    #[must_use]
+    pub fn restore_target_for(&self, id: u64) -> Option<u64> {
+        self.entries
+            .iter()
+            .find(|s| s.entry.id == id)
+            .and_then(|s| s.trigger_node_id.or(s.fallback_landmark_id))
+    }
+
     /// Resolves and removes a [`OverlayLayer::SafetyModal`] (active or minimized).
     pub fn resolve_safety_modal(
         &mut self,
         id: u64,
         decision: SafetyDecision,
     ) -> Option<(OverlayEntry, SafetyDecision)> {
+        self.resolve_safety_modal_with_restore(id, decision)
+            .map(|(entry, dec, _)| (entry, dec))
+    }
+
+    /// Resolves a [`OverlayLayer::SafetyModal`], returning its entry, decision, and restore target.
+    pub fn resolve_safety_modal_with_restore(
+        &mut self,
+        id: u64,
+        decision: SafetyDecision,
+    ) -> Option<(OverlayEntry, SafetyDecision, Option<u64>)> {
         let pos = self
             .entries
             .iter()
             .position(|s| s.entry.id == id && s.entry.layer == OverlayLayer::SafetyModal)?;
-        Some((self.entries.remove(pos).entry, decision))
+        let stored = self.entries.remove(pos);
+        let restore = stored.trigger_node_id.or(stored.fallback_landmark_id);
+        Some((stored.entry, decision, restore))
     }
 
     /// Returns the visibility state of overlay `id`, if present.
@@ -308,6 +360,26 @@ impl OverlayDispatcher {
         })
     }
 
+    /// Reports whether any unminimized [`OverlayLayer::SafetyModal`] is currently active.
+    #[must_use]
+    pub fn has_active_unminimized_safety_modal(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|s| s.entry.layer == OverlayLayer::SafetyModal && s.state == OverlayState::Active)
+    }
+
+    /// Auto-closes Band 0/1 clips, seals Band 2 when a `SafetyModal` is active, and mints a token.
+    pub fn begin_band2_pass(
+        &self,
+        list: &mut SrxDisplayList,
+    ) -> Result<OverlayPaintToken, DisplayListError> {
+        let _ = list.close_non_overlay_clips()?;
+        if self.has_active_unminimized_safety_modal() {
+            list.begin_sealed_safety();
+        }
+        Ok(OverlayPaintToken { _sealed: () })
+    }
+
     /// Reports whether any overlay (active or minimized) occupies `layer`.
     #[must_use]
     pub fn contains_layer(&self, layer: OverlayLayer) -> bool {
@@ -319,6 +391,11 @@ impl OverlayDispatcher {
     /// Strictly blocks `Esc` dismissal of pending approvals (`VER-SURF-27`).
     /// Use [`Self::set_minimized`] for `Alt+A` minimize or [`Self::resolve_safety_modal`] for Allow/Deny.
     pub fn pop_protected(&mut self) -> Option<OverlayEntry> {
+        self.pop_protected_with_restore().map(|(entry, _)| entry)
+    }
+
+    /// Pops the highest-priority active non-`SafetyModal` overlay and returns its restore target.
+    pub fn pop_protected_with_restore(&mut self) -> Option<(OverlayEntry, Option<u64>)> {
         let (idx, entry) = self
             .entries
             .iter()
@@ -328,7 +405,9 @@ impl OverlayDispatcher {
         if entry.entry.layer == OverlayLayer::SafetyModal {
             return None;
         }
-        Some(self.entries.remove(idx).entry)
+        let stored = self.entries.remove(idx);
+        let restore = stored.trigger_node_id.or(stored.fallback_landmark_id);
+        Some((stored.entry, restore))
     }
 
     /// Returns the number of tracked overlays (active and minimized).

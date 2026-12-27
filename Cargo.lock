@@ -79,5 +79,6 @@ version = "0.0.1"
 dependencies = [
  "pn-core",
  "pn-layout",
+ "pn-render",
  "pn-sbc",
 ]

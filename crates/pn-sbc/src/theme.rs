@@ -17,6 +17,15 @@ pub const SLOT_BG_RECESSED: u8 = 35;
 /// Reserved `C8` slot for borders and dividers.
 pub const SLOT_BORDER: u8 = 36;
 
+pub use crate::component_tokens::{
+    ComponentTokenAuditReport, ComponentTokens, MIN_STATUS_DELTA_E_OK, SLOT_CVD_DISABLED_FG,
+    SLOT_CVD_FOCUS_RING, SLOT_CVD_SELECTION_BG, SLOT_CVD_SELECTION_FG, SLOT_CVD_STATUS_FAIL,
+    SLOT_CVD_STATUS_INFO, SLOT_CVD_STATUS_PASS, SLOT_CVD_STATUS_WARN, SLOT_DISABLED_FG,
+    SLOT_FOCUS_RING, SLOT_SELECTION_BG, SLOT_SELECTION_FG, SLOT_STATUS_FAIL, SLOT_STATUS_INFO,
+    SLOT_STATUS_PASS, SLOT_STATUS_WARN, audit_all_component_tokens, component_tokens, delta_e_ok,
+    srgb_to_oklab,
+};
+
 /// Canonical 22-theme identifier aligned with Sharbh `brand/tokens.toml`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SbcThemeId {
@@ -340,13 +349,17 @@ pub const fn theme_swatches(id: SbcThemeId) -> ThemeSwatches {
 /// * Slots `0..16`: normal Safety Capsule bank (`Low`, `Medium`, `High`, `Blocked`).
 /// * Slots `16..32`: color-vision-deficiency (`CVD`) Safety Capsule bank.
 /// * Slots `32..=36`: semantic theme slots (`fg_primary`, `fg_muted`, `accent`, `bg_recessed`, `border`).
+/// * Slots `37..=44`: normal [`ComponentTokens`].
+/// * Slots `45..=52`: CVD-safe [`ComponentTokens`].
 #[must_use]
 pub fn build_theme_palette(id: SbcThemeId) -> C8Palette {
     let sw = theme_swatches(id);
+    let ct = component_tokens(id, false);
+    let ct_cvd = component_tokens(id, true);
     let mut palette = C8Palette::new(sw.bg_canvas);
 
     // Bank 0 (normal): Low (0..4) reuses slot 0 as bg_canvas.
-    let entries: [u32; 36] = [
+    let entries: [u32; 52] = [
         // 1..=3: Low normal fg, border, pad
         sw.fg_primary,
         sw.border,
@@ -392,6 +405,24 @@ pub fn build_theme_palette(id: SbcThemeId) -> C8Palette {
         sw.accent,
         sw.bg_recessed,
         sw.border,
+        // 37..=44: normal component tokens
+        ct.focus_ring,
+        ct.status_pass,
+        ct.status_warn,
+        ct.status_fail,
+        ct.status_info,
+        ct.disabled_fg,
+        ct.selection_bg,
+        ct.selection_fg,
+        // 45..=52: CVD component tokens
+        ct_cvd.focus_ring,
+        ct_cvd.status_pass,
+        ct_cvd.status_warn,
+        ct_cvd.status_fail,
+        ct_cvd.status_info,
+        ct_cvd.disabled_fg,
+        ct_cvd.selection_bg,
+        ct_cvd.selection_fg,
     ];
 
     for color in entries {
@@ -417,7 +448,7 @@ pub const fn quantize_rgb565_rgb(argb: u32) -> (u8, u8, u8) {
     unpack_rgb565(pack_rgb565(r, g, b))
 }
 
-fn srgb_channel_to_linear(channel: u8) -> f64 {
+pub(crate) fn srgb_channel_to_linear(channel: u8) -> f64 {
     let c = f64::from(channel) / 255.0;
     if c <= 0.04045 {
         c / 12.92
@@ -520,8 +551,12 @@ pub fn audit_all_quantized_themes() -> QuantizedPaletteAuditReport {
         }
     }
 
-    let passed =
-        states_checked == THEME_COUNT * 2 && all_under_256_slots && all_aa_passed && hc_aaa_passed;
+    let component_report = audit_all_component_tokens();
+    let passed = states_checked == THEME_COUNT * 2
+        && all_under_256_slots
+        && all_aa_passed
+        && hc_aaa_passed
+        && component_report.passed;
 
     QuantizedPaletteAuditReport {
         states_checked,

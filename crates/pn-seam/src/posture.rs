@@ -587,6 +587,20 @@ mod tests {
     }
 
     #[test]
+    fn sanitize_lane_b_strips_unicode_tags_and_pairing_rejects_them() {
+        assert_eq!(
+            sanitize_lane_b_text("ok\u{E0001}hidden\u{E0041}!"),
+            "okhidden!"
+        );
+        let sheet = ProximityPairingSheet {
+            peer_short_fingerprint: "ab12\u{E0001}cd34".to_owned(),
+            session_ttl_secs: 3_600,
+            foreground_manual_only: true,
+        };
+        assert!(sheet.validate().is_err());
+    }
+
+    #[test]
     fn pairing_sheet_rejects_trimmed_control_and_bidi_chars() {
         for bad_fp in ["\nab12cd34\r", "ab12cd34\t", "ab12\u{202E}cd34"] {
             let sheet = ProximityPairingSheet {

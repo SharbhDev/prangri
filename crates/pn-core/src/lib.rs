@@ -5,18 +5,23 @@
 
 pub mod a11y;
 pub mod display_list;
+pub mod event;
 pub mod morph;
 pub mod overlay;
+pub mod sanitize;
 pub mod telemetry;
 pub mod tv;
 
 pub use a11y::{
-    A11yCoalescer, A11yCommit, A11yNodeSpec, A11yRole, MIN_STREAM_INTERVAL_MS, validate_node_spec,
+    A11yCoalescer, A11yCommit, A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags,
+    AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, MAX_A11Y_LABEL_BYTES, MAX_ARIA_NODES,
+    MIN_STREAM_INTERVAL_MS, validate_node_spec,
 };
 pub use display_list::{
     DisplayListError, DisplayOp, MAX_CLIP_DEPTH, MAX_DISPLAY_OPS, Rect, RenderBackend, RenderBand,
     RenderError, SrxDisplayList, TaggedOp,
 };
+pub use event::{ImeClauseRange, KeyModifiers, PointerButton, WidgetEvent, WidgetId, WidgetKey};
 pub use morph::{
     BackdropMode, Bps, COOLDOWN_L1_MS, COOLDOWN_L2_MS, COOLDOWN_L3_MS, ClampReason,
     DEFAULT_REFRESH_MHZ, DisplayColorSpace, EFFECT_MIX_FULL_BPS, EffectIntent,
@@ -39,12 +44,14 @@ pub use morph::{
 };
 pub use overlay::{
     MAX_OVERLAYS, OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayError,
-    OverlayHitTarget, OverlayLayer, OverlayState, SafetyDecision, SafetyModalMeta,
+    OverlayHitTarget, OverlayLayer, OverlayPaintToken, OverlayState, SafetyDecision,
+    SafetyModalMeta,
 };
+pub use sanitize::{is_unsafe_ui_char, strip_unsafe_ui_chars, strip_unsafe_ui_chars_with_count};
 pub use telemetry::{
-    DEFAULT_RING_MAX_BYTES, DEVICE_LOST_BURST_LIMIT, DEVICE_LOST_RATE_LIMIT_MS, GpuBackend,
-    RingTelemetrySink, SecurityCounters, UiTelemetryEvent, UiTelemetrySink, WebGpuFallbackReason,
-    WebRenderBackend, scrub_k_inv_12,
+    DEFAULT_RING_MAX_BYTES, DEVICE_LOST_BURST_LIMIT, DEVICE_LOST_RATE_LIMIT_MS, DirtyReason,
+    GpuBackend, RingTelemetrySink, SecurityCounters, UiTelemetryEvent, UiTelemetrySink,
+    WebGpuFallbackReason, WebRenderBackend, scrub_k_inv_12,
 };
 pub use tv::{
     Direction, MAX_OLED_SHIFT_PX, NormalizedTileGrid, STALE_OFFLINE_SECS, TileId, TileSlot,

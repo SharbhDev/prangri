@@ -75,6 +75,20 @@ impl UiTelemetryEvent {
     }
 }
 
+/// Reason recorded when a shell marks a frame dirty instead of staying `0 Hz` dormant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DirtyReason {
+    #[default]
+    Clean,
+    Input,
+    Scroll,
+    Resize,
+    Overlay,
+    Theme,
+    Stream,
+    Recovery,
+}
+
 /// Bounded security and rejection counters retained on [`RingTelemetrySink`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SecurityCounters {
@@ -82,6 +96,11 @@ pub struct SecurityCounters {
     pub overlay_errors: u64,
     pub sanitized_payload_count: u64,
     pub stale_handle_rejects: u64,
+    pub display_list_cap_hits: u64,
+    pub clip_overflows: u64,
+    pub layout_cap_hits: u64,
+    pub inv_gui_02_drops: u64,
+    pub modal_cooldown_rejections: u64,
 }
 
 const REDACTED_MARKER: &str = "[REDACTED:secret]";
@@ -392,6 +411,8 @@ pub struct RingTelemetrySink {
     last_device_lost_ms: Option<u64>,
     dropped_rate_limited: u64,
     security_counters: SecurityCounters,
+    last_dirty_reason: DirtyReason,
+    dirty_source_widget_id: u64,
 }
 
 impl Default for RingTelemetrySink {
@@ -413,6 +434,8 @@ impl RingTelemetrySink {
             last_device_lost_ms: None,
             dropped_rate_limited: 0,
             security_counters: SecurityCounters::default(),
+            last_dirty_reason: DirtyReason::Clean,
+            dirty_source_widget_id: 0,
         }
     }
 
@@ -474,6 +497,60 @@ impl RingTelemetrySink {
             .security_counters
             .stale_handle_rejects
             .saturating_add(1);
+    }
+
+    /// Increments the counter of display-list capacity ceiling hits.
+    pub fn record_display_list_cap_hit(&mut self) {
+        self.security_counters.display_list_cap_hits = self
+            .security_counters
+            .display_list_cap_hits
+            .saturating_add(1);
+    }
+
+    /// Increments the counter of clip stack overflow rejections.
+    pub fn record_clip_overflow(&mut self) {
+        self.security_counters.clip_overflows =
+            self.security_counters.clip_overflows.saturating_add(1);
+    }
+
+    /// Increments the counter of layout tree capacity hits.
+    pub fn record_layout_cap_hit(&mut self) {
+        self.security_counters.layout_cap_hits =
+            self.security_counters.layout_cap_hits.saturating_add(1);
+    }
+
+    /// Adds `count` dropped characters or payloads flagged by `INV-GUI-02`.
+    pub fn record_inv_gui_02_drop(&mut self, count: u64) {
+        self.security_counters.inv_gui_02_drops = self
+            .security_counters
+            .inv_gui_02_drops
+            .saturating_add(count);
+    }
+
+    /// Increments the counter of premature `SafetyModal` confirms blocked by the `300 ms` cooldown.
+    pub fn record_modal_cooldown_rejection(&mut self) {
+        self.security_counters.modal_cooldown_rejections = self
+            .security_counters
+            .modal_cooldown_rejections
+            .saturating_add(1);
+    }
+
+    /// Records the most recent frame dirty reason and offending widget ID.
+    pub fn record_dirty_source(&mut self, reason: DirtyReason, widget_id: u64) {
+        self.last_dirty_reason = reason;
+        self.dirty_source_widget_id = widget_id;
+    }
+
+    /// Returns the most recent frame dirty reason.
+    #[must_use]
+    pub const fn last_dirty_reason(&self) -> DirtyReason {
+        self.last_dirty_reason
+    }
+
+    /// Returns the widget ID associated with the most recent dirty transition.
+    #[must_use]
+    pub const fn dirty_source_widget_id(&self) -> u64 {
+        self.dirty_source_widget_id
     }
 }
 

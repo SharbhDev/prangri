@@ -3,12 +3,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cell_backend;
 pub mod compositor;
 pub mod failover;
 pub mod optical;
 pub mod pacer;
 pub mod surface;
 
+pub use cell_backend::{CellBackendStats, DisplayListCellBackend};
 pub use compositor::{CompositorStats, SoftwareCompositor};
 pub use failover::{MAX_FAILOVER_MS, MAX_REINIT_MS, WebGpuFailoverMachine};
 pub use optical::{
