@@ -148,6 +148,7 @@ jobs:
           test -f dist/website/play/apex/index.html
           test -f dist/website/play/pulsar/index.html
           test -f dist/website/play/prismputt/index.html
+          test -f dist/website/play/prismcue/index.html
           test -f dist/website/assets/flagship.css
           ls dist/website/assets/flagship/*-pn_flagship.wasm
           ls dist/website/assets/flagship/*-pn_flagship.js
@@ -242,7 +243,7 @@ jobs:
             echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
             exit 1
           fi
-          for path in "/" "/investors/" "/showcase/" "/proofs/" "/crates/" "/docs/" "/docs/search/" "/docs/principles/" "/docs/plan/" "/docs/dossiers/" "/docs/research/" "/docs/learn/" "/brand/" "/glossary/" "/play/" "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/assets/flagship.css" "/assets/arcade/boot.js" "/assets/arcade/pn_arcade.wasm" "/llms.txt" "/llms-full.txt" "/rss.xml"; do
+          for path in "/" "/investors/" "/showcase/" "/proofs/" "/crates/" "/docs/" "/docs/search/" "/docs/principles/" "/docs/plan/" "/docs/dossiers/" "/docs/research/" "/docs/learn/" "/brand/" "/glossary/" "/play/" "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/play/prismcue/" "/assets/flagship.css" "/assets/arcade/boot.js" "/assets/arcade/pn_arcade.wasm" "/llms.txt" "/llms-full.txt" "/rss.xml"; do
             code="000"
             for route_try in 1 2 3 4 5 6; do
               code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}${path}")
@@ -281,13 +282,13 @@ jobs:
           echo "$inv_headers" | grep -iq "media-src 'none'"
           showcase_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/showcase/")
           echo "$showcase_headers" | grep -iq "content-security-policy:.*script-src 'self';"
-          for apath in "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/"; do
+          for apath in "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/play/prismcue/"; do
             arcade_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${apath}")
             echo "$arcade_headers" | grep -iq "wasm-unsafe-eval"
           done
           studio_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/play/studio/")
           echo "$studio_headers" | grep -iq "worker-src 'none'"
-          for fpath in "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/"; do
+          for fpath in "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/play/prismcue/"; do
             fs_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${fpath}")
             echo "$fs_headers" | grep -iq "worker-src 'none'"
           done
