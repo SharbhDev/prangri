@@ -1,5 +1,7 @@
 //! Bounded retained-mode arenas: `FrameArena`, `PaneEpochArena`, and LRU `AtlasSlab`.
 
+use std::collections::VecDeque;
+
 use pn_sbc::{GLYPH_HEIGHT, PaneId, WorkspaceKind, glyph_8x16};
 
 use crate::intent::SeamError;
@@ -89,7 +91,7 @@ pub struct PaneEpochArena {
     pane_epochs: [u64; 4],
     workspace: WorkspaceKind,
     next_id: u64,
-    observers: Vec<ObserverHandle>,
+    observers: VecDeque<ObserverHandle>,
     total_reclaimed: u64,
 }
 
@@ -101,7 +103,7 @@ impl PaneEpochArena {
             pane_epochs: [1u64; 4],
             workspace,
             next_id: 1,
-            observers: Vec::new(),
+            observers: VecDeque::new(),
             total_reclaimed: 0,
         }
     }
@@ -133,8 +135,12 @@ impl PaneEpochArena {
     /// Registers a new observer stamped with `pane`'s current epoch, evicting the oldest at [`MAX_PANE_OBSERVERS`].
     pub fn register_observer(&mut self, pane: PaneId) -> ObserverHandle {
         if self.observers.len() >= MAX_PANE_OBSERVERS {
-            let _ = self.observers.remove(0);
+            let _ = self.observers.pop_front();
             self.total_reclaimed = self.total_reclaimed.saturating_add(1);
+        }
+        while self.observers.iter().any(|obs| obs.id == self.next_id) {
+            let next = self.next_id.wrapping_add(1);
+            self.next_id = if next == 0 { 1 } else { next };
         }
         let handle = ObserverHandle {
             id: self.next_id,
@@ -143,7 +149,7 @@ impl PaneEpochArena {
         };
         let next = self.next_id.wrapping_add(1);
         self.next_id = if next == 0 { 1 } else { next };
-        self.observers.push(handle);
+        self.observers.push_back(handle);
         handle
     }
 
@@ -352,5 +358,22 @@ mod tests {
         assert_eq!(arena.active_observer_count(), MAX_PANE_OBSERVERS);
         assert_eq!(arena.total_reclaimed(), 1);
         Ok(())
+    }
+
+    #[test]
+    fn pane_epoch_arena_wrap_skips_live_observer_ids() {
+        let mut arena = PaneEpochArena::new(WorkspaceKind::IdeFull);
+        let first = arena.register_observer(PaneId::Editor);
+        assert_eq!(first.id, 1);
+
+        arena.next_id = u64::MAX;
+        let max_handle = arena.register_observer(PaneId::Editor);
+        assert_eq!(max_handle.id, u64::MAX);
+
+        let wrapped = arena.register_observer(PaneId::Editor);
+        assert_eq!(wrapped.id, 2);
+        assert!(arena.is_live(first));
+        assert!(arena.is_live(max_handle));
+        assert!(arena.is_live(wrapped));
     }
 }
