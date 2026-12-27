@@ -126,15 +126,18 @@ fn is_valid_port(port: &str) -> bool {
 }
 
 fn is_valid_hostname(host: &str) -> bool {
-    !host.is_empty()
-        && !host.starts_with('.')
-        && !host.ends_with('.')
-        && !host.starts_with('-')
-        && !host.ends_with('-')
-        && !host.contains("..")
-        && host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+    if host.is_empty() || host.len() > 253 {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    })
 }
 
 fn is_valid_relay_origin(origin: &str) -> bool {
@@ -160,12 +163,7 @@ fn is_valid_relay_origin(origin: &str) -> bool {
         let Some((ipv6, tail)) = after_open.split_once(']') else {
             return false;
         };
-        if ipv6.is_empty()
-            || !ipv6.contains(':')
-            || !ipv6
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.')
-        {
+        if ipv6.parse::<core::net::Ipv6Addr>().is_err() {
             return false;
         }
         let port_opt = if tail.is_empty() {
@@ -202,12 +200,16 @@ pub fn worker_csp(relay_origins: &[&str]) -> Result<String, WebErrorCode> {
         return Err(WebErrorCode::RelayConnectBlocked);
     }
     let mut csp = String::from("default-src 'none'; connect-src 'self'");
+    let mut seen = Vec::with_capacity(relay_origins.len());
     for &origin in relay_origins {
         if !is_valid_relay_origin(origin) {
             return Err(WebErrorCode::RelayConnectBlocked);
         }
-        csp.push(' ');
-        csp.push_str(origin);
+        if !seen.contains(&origin) {
+            seen.push(origin);
+            csp.push(' ');
+            csp.push_str(origin);
+        }
     }
     Ok(csp)
 }
@@ -649,6 +651,33 @@ mod dtn_hud_tests {
         assert_eq!(
             validate_relay_dial("https://relay.sharbh.dev/r/ok\0", &allow, false),
             Err(WebErrorCode::RelayConnectBlocked)
+        );
+
+        let long_label = format!("https://{}.dev", "a".repeat(64));
+        for bad_rfc in [
+            "https://[:::]",
+            "https://[1:2:3:4:5:6:7:8:9]",
+            "https://[g::1]",
+            "https://a.-b.dev",
+            "https://a-.b.dev",
+            long_label.as_str(),
+        ] {
+            assert_eq!(
+                worker_csp(&[bad_rfc]),
+                Err(WebErrorCode::RelayConnectBlocked),
+                "expected invalid host/IPv6 rejected: {bad_rfc}"
+            );
+        }
+        assert_eq!(
+            worker_csp(&[
+                "https://relay.sharbh.dev",
+                "https://relay.sharbh.dev",
+                "wss://[::1]:443",
+            ]),
+            Ok(
+                "default-src 'none'; connect-src 'self' https://relay.sharbh.dev wss://[::1]:443"
+                    .to_owned()
+            )
         );
     }
 }
