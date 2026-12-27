@@ -1,8 +1,8 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
 use crate::core::sim::{
-    BowlMutator, BreakerMutator, DriftMutator, GolfMutator, Match3Mutator, PinballMutator,
-    PoolMutator, RunnerMutator, StarMutator, TowerMutator, WorldPack,
+    BowlMutator, BreakerMutator, DriftMutator, GolfMutator, HockeyMutator, Match3Mutator,
+    PinballMutator, PoolMutator, RunnerMutator, StarMutator, TowerMutator, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -50,6 +50,10 @@ impl WorldPack for PrangriWorld {
         "PRISM BOWL"
     }
 
+    fn hockey_title(self) -> &'static str {
+        "PRISM RINK"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -88,6 +92,10 @@ impl WorldPack for PrangriWorld {
 
     fn bowl_mutator(self) -> BowlMutator {
         BowlMutator::RefractSplit
+    }
+
+    fn hockey_mutator(self) -> HockeyMutator {
+        HockeyMutator::RefractSplit
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -198,6 +206,10 @@ impl WorldPack for PrangriWorld {
 
     fn bowl_caption_start(self) -> &'static str {
         "Arrows/pointer aim and spin, Up/Down power, Space/click bowls, B toggles Refract Split."
+    }
+
+    fn hockey_caption_start(self) -> &'static str {
+        "Mouse or WASD/Arrows steer mallet, Space/click arms Prism Surge, B toggles guide. First to 7."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {
