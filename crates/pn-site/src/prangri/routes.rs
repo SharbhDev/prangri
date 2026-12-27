@@ -719,6 +719,13 @@ pub fn emit_site(
             "PRISM PULSAR",
             "Tier-2 3D space rail-shooter with RefractSpread triple lasers for Prangri.",
         ),
+        (
+            "prismputt",
+            8u32,
+            8u32,
+            "PRISM PUTT",
+            "Tier-2 3D isometric mini-golf with PortalPair warp pads for Prangri.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -908,7 +915,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA PINBALL TRIAD &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA DRIFT TRIAD &middot; DRIFT RACER (3D)</div><h3>PRISM APEX</h3><p class=\"muted\">3D isometric drift racer with Chromatic GhostSplit pace craft and apex nitro gates.</p></div><span class=\"card-foot\">Launch PRISM APEX</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA STAR TRIAD &middot; RAIL-SHOOTER (3D)</div><h3>PRISM PULSAR</h3><p class=\"muted\">3D space rail-shooter with RefractSpread triple lasers and Dreadnought cores.</p></div><span class=\"card-foot\">Launch PRISM PULSAR</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA STAR TRIAD &middot; RAIL-SHOOTER (3D)</div><h3>PRISM PULSAR</h3><p class=\"muted\">3D space rail-shooter with RefractSpread triple lasers and Dreadnought cores.</p></div><span class=\"card-foot\">Launch PRISM PULSAR</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA GOLF TRIAD &middot; MINI-GOLF (3D)</div><h3>PRISM PUTT</h3><p class=\"muted\">3D isometric mini-golf with PortalPair warp pads and 3 multi-stage holes.</p></div><span class=\"card-foot\">Launch PRISM PUTT</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -917,6 +925,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/ricochet/")),
         html_escape(&resolver.href("/play/apex/")),
         html_escape(&resolver.href("/play/pulsar/")),
+        html_escape(&resolver.href("/play/prismputt/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -977,6 +986,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("ricochet", "PRISM RICOCHET"),
                 ("apex", "PRISM APEX"),
                 ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
             ],
         ),
         "shatter" => (
@@ -994,6 +1004,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("ricochet", "PRISM RICOCHET"),
                 ("apex", "PRISM APEX"),
                 ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
             ],
         ),
         "beacon" => (
@@ -1011,6 +1022,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("ricochet", "PRISM RICOCHET"),
                 ("apex", "PRISM APEX"),
                 ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
             ],
         ),
         "ricochet" => (
@@ -1028,6 +1040,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("beacon", "PRISM BEACON"),
                 ("apex", "PRISM APEX"),
                 ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
             ],
         ),
         "apex" => (
@@ -1045,6 +1058,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("beacon", "PRISM BEACON"),
                 ("ricochet", "PRISM RICOCHET"),
                 ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
             ],
         ),
         "pulsar" => (
@@ -1062,6 +1076,25 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("beacon", "PRISM BEACON"),
                 ("ricochet", "PRISM RICOCHET"),
                 ("apex", "PRISM APEX"),
+                ("prismputt", "PRISM PUTT"),
+            ],
+        ),
+        "prismputt" => (
+            "PRISM PUTT",
+            "3D isometric mini-golf with PortalPair warp pads, moving sweeper gates, and 3 multi-stage holes.",
+            "Mini-Golf (3D)",
+            "Tee Off",
+            "Arrows/A/D aim, Up/Down power, Space putts (or aim/click canvas).",
+            "Hole",
+            "Strokes",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
             ],
         ),
         _ => (
@@ -1079,6 +1112,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("ricochet", "PRISM RICOCHET"),
                 ("apex", "PRISM APEX"),
                 ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
             ],
         ),
     };
