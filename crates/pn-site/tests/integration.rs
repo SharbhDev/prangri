@@ -268,9 +268,11 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert!(brand_html.contains("Sharbh Trika"));
     assert!(!brand_html.contains("Sharbh Trinity"));
     for needle in [
-        "Typography &amp; Sharbh Mono Nerd Font",
+        "Typography &amp; Sharbh Nerd Font Suite",
+        "Sharbh Nerd Font",
         "Sharbh Mono Nerd Font",
         "Sharbh Symbols Nerd Font",
+        "--pn-font-sans",
         "--pn-font-mono",
         "https://sharbh.dev/fonts/",
     ] {
