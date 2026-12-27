@@ -41,8 +41,8 @@ pub enum SbcThemeId {
     SutraLight,
     AranyaDark,
     AranyaLight,
-    NalandaDark,
-    NalandaLight,
+    LohaDark,
+    LohaLight,
     YantraDark,
     YantraLight,
     ShulniDark,
@@ -67,8 +67,8 @@ pub const ALL_THEMES: [SbcThemeId; THEME_COUNT] = [
     SbcThemeId::SutraLight,
     SbcThemeId::AranyaDark,
     SbcThemeId::AranyaLight,
-    SbcThemeId::NalandaDark,
-    SbcThemeId::NalandaLight,
+    SbcThemeId::LohaDark,
+    SbcThemeId::LohaLight,
     SbcThemeId::YantraDark,
     SbcThemeId::YantraLight,
     SbcThemeId::ShulniDark,
@@ -96,8 +96,8 @@ impl SbcThemeId {
             Self::SutraLight => "sutra-light",
             Self::AranyaDark => "aranya-dark",
             Self::AranyaLight => "aranya-light",
-            Self::NalandaDark => "nalanda-dark",
-            Self::NalandaLight => "nalanda-light",
+            Self::LohaDark => "loha-dark",
+            Self::LohaLight => "loha-light",
             Self::YantraDark => "yantra-dark",
             Self::YantraLight => "yantra-light",
             Self::ShulniDark => "shulni-dark",
@@ -120,7 +120,7 @@ impl SbcThemeId {
                 | Self::ShunyaDark
                 | Self::SutraDark
                 | Self::AranyaDark
-                | Self::NalandaDark
+                | Self::LohaDark
                 | Self::YantraDark
                 | Self::ShulniDark
                 | Self::PrangriDark
@@ -165,20 +165,20 @@ pub struct ThemeSwatches {
 pub const fn theme_swatches(id: SbcThemeId) -> ThemeSwatches {
     match id {
         SbcThemeId::SharbhDark => ThemeSwatches {
-            bg_canvas: 0xFF0E_1116,
-            fg_primary: 0xFFF0_F3F8,
-            fg_muted: 0xFF9E_A7B8,
-            accent: 0xFFD9_7736,
-            bg_recessed: 0xFF08_0A0E,
-            border: 0xFF2D_3442,
+            bg_canvas: 0xFF18_0C10,
+            fg_primary: 0xFFF8_FAFC,
+            fg_muted: 0xFF94_A3B8,
+            accent: 0xFFDC_820A,
+            bg_recessed: 0xFF10_0408,
+            border: 0xFF47_5569,
         },
         SbcThemeId::SharbhLight => ThemeSwatches {
-            bg_canvas: 0xFFF8_F6F1,
-            fg_primary: 0xFF14_171E,
-            fg_muted: 0xFF4E_5666,
-            accent: 0xFFB3_4E12,
-            bg_recessed: 0xFFEC_E8DF,
-            border: 0xFFC5_BFA9,
+            bg_canvas: 0xFFFF_F3F7,
+            fg_primary: 0xFF14_0B0E,
+            fg_muted: 0xFF47_5569,
+            accent: 0xFF8C_4B00,
+            bg_recessed: 0xFFF7_E7ED,
+            border: 0xFF47_5569,
         },
         SbcThemeId::PatraDark => ThemeSwatches {
             bg_canvas: 0xFF14_110E,
@@ -260,21 +260,21 @@ pub const fn theme_swatches(id: SbcThemeId) -> ThemeSwatches {
             bg_recessed: 0xFFE2_EFE8,
             border: 0xFFB0_C9BC,
         },
-        SbcThemeId::NalandaDark => ThemeSwatches {
-            bg_canvas: 0xFF17_110F,
-            fg_primary: 0xFFF7_ECE6,
-            fg_muted: 0xFFB8_9F94,
-            accent: 0xFFE0_7A54,
-            bg_recessed: 0xFF0F_0A08,
-            border: 0xFF42_2F29,
+        SbcThemeId::LohaDark => ThemeSwatches {
+            bg_canvas: 0xFF0D_1117,
+            fg_primary: 0xFFF8_FAFC,
+            fg_muted: 0xFF94_A3B8,
+            accent: 0xFFEA_580C,
+            bg_recessed: 0xFF07_0A0F,
+            border: 0xFF33_4155,
         },
-        SbcThemeId::NalandaLight => ThemeSwatches {
-            bg_canvas: 0xFFFA_F3EE,
-            fg_primary: 0xFF21_1510,
-            fg_muted: 0xFF63_483E,
-            accent: 0xFF9E_3D1C,
-            bg_recessed: 0xFFF0_E4DC,
-            border: 0xFFC9_B4A8,
+        SbcThemeId::LohaLight => ThemeSwatches {
+            bg_canvas: 0xFFFF_FFFF,
+            fg_primary: 0xFF0F_172A,
+            fg_muted: 0xFF47_5569,
+            accent: 0xFFC2_410C,
+            bg_recessed: 0xFFF6_F8FA,
+            border: 0xFF64_748B,
         },
         SbcThemeId::YantraDark => ThemeSwatches {
             bg_canvas: 0xFF0C_1418,

@@ -1847,8 +1847,8 @@ pub const SCRIM_OPAQUE_SNAP_THRESHOLD_BPS: u16 = 9_200;
 /// Verified by `crates/pn-render/tests/fidelity_scrim_oracle.rs` against both `#000000`
 /// and `#FFFFFF` backdrops in both linear light and `8`-bit sRGB blending.
 pub const THEME_SCRIM_MIN_BPS: [u16; THEME_COUNT] = [
-    8_660, 8_780, 8_790, 8_740, 8_850, 8_810, 10_000, 8_490, 8_880, 8_730, 8_750, 8_730, 8_870,
-    8_890, 8_710, 8_780, 8_840, 8_860, 8_730, 8_750, 10_000, 10_000,
+    8_340, 8_600, 8_790, 8_740, 8_850, 8_810, 10_000, 8_490, 8_880, 8_730, 8_750, 8_730, 8_350,
+    8_250, 8_710, 8_780, 8_840, 8_860, 8_730, 8_750, 10_000, 10_000,
 ];
 
 /// Display refresh rate encoded in millihertz (`[1_000..=1_000_000]`).
