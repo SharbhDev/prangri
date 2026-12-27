@@ -705,6 +705,13 @@ pub fn emit_site(
             "PRISM RICOCHET",
             "Tier-2 3D Tactical Pinball with Chromatic Split twin balls for Prangri.",
         ),
+        (
+            "apex",
+            6u32,
+            8u32,
+            "PRISM APEX",
+            "Tier-2 3D isometric drift racer with Chromatic GhostSplit for Prangri.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -891,13 +898,15 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA PINBALL TRIAD &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA PINBALL TRIAD &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA DRIFT TRIAD &middot; DRIFT RACER (3D)</div><h3>PRISM APEX</h3><p class=\"muted\">3D isometric drift racer with Chromatic GhostSplit pace craft and apex nitro gates.</p></div><span class=\"card-foot\">Launch PRISM APEX</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
         html_escape(&resolver.href("/play/shatter/")),
         html_escape(&resolver.href("/play/beacon/")),
         html_escape(&resolver.href("/play/ricochet/")),
+        html_escape(&resolver.href("/play/apex/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -950,6 +959,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("shatter", "PRISM SHATTER"),
                 ("beacon", "PRISM BEACON"),
                 ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
             ],
         ),
         "shatter" => (
@@ -965,6 +975,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prism", "OPTICAL PRISM"),
                 ("beacon", "PRISM BEACON"),
                 ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
             ],
         ),
         "beacon" => (
@@ -980,6 +991,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prism", "OPTICAL PRISM"),
                 ("shatter", "PRISM SHATTER"),
                 ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
             ],
         ),
         "ricochet" => (
@@ -995,6 +1007,23 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prism", "OPTICAL PRISM"),
                 ("shatter", "PRISM SHATTER"),
                 ("beacon", "PRISM BEACON"),
+                ("apex", "PRISM APEX"),
+            ],
+        ),
+        "apex" => (
+            "PRISM APEX",
+            "3D isometric drift racer with Chromatic GhostSplit pace craft and apex nitro gates.",
+            "Drift Racer (3D)",
+            "Start Apex",
+            "Up/W accelerates, Left/Right steer, Space drifts, B fires Nitro.",
+            "Lap",
+            "Nitro",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
             ],
         ),
         _ => (
@@ -1010,6 +1039,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("shatter", "PRISM SHATTER"),
                 ("beacon", "PRISM BEACON"),
                 ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
             ],
         ),
     };
