@@ -153,7 +153,7 @@ impl SafetyCapsuleCard {
             DisplayOp::FillRect {
                 rect: bounds,
                 color_argb: border,
-                radius_px: 4,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
             },
         )?;
         let inner = Rect::new(
@@ -167,7 +167,9 @@ impl SafetyCapsuleCard {
             DisplayOp::FillRect {
                 rect: inner,
                 color_argb: bg,
-                radius_px: 3,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS
+                    .card_radius_px
+                    .saturating_sub(1),
             },
         )?;
 
@@ -387,7 +389,7 @@ impl TileWallboardWidget {
                 DisplayOp::FillRect {
                     rect,
                     color_argb: border_color,
-                    radius_px: 4,
+                    radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
                 },
             )?;
             let inner = Rect::new(
@@ -401,7 +403,9 @@ impl TileWallboardWidget {
                 DisplayOp::FillRect {
                     rect: inner,
                     color_argb: bg_color,
-                    radius_px: 3,
+                    radius_px: crate::CANONICAL_WIDGET_DEFAULTS
+                        .card_radius_px
+                        .saturating_sub(1),
                 },
             )?;
             if tile.stale {

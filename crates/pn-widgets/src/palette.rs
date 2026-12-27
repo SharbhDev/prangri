@@ -200,7 +200,7 @@ impl CommandPaletteWidget {
             DisplayOp::FillRect {
                 rect: bounds,
                 color_argb: swatches.bg_recessed,
-                radius_px: 6,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
             },
         )?;
         let frame_border = if theme.is_high_contrast() {
@@ -231,7 +231,7 @@ impl CommandPaletteWidget {
             DisplayOp::FillRect {
                 rect: bar_rect,
                 color_argb: swatches.bg_canvas,
-                radius_px: 4,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.control_radius_px,
             },
         )?;
         let bar_bottom = bar_rect.y.saturating_add(clamp_u32_to_i32(bar_rect.height));
@@ -296,7 +296,7 @@ impl CommandPaletteWidget {
                 DisplayOp::FillRect {
                     rect: row_rect,
                     color_argb: row_bg,
-                    radius_px: 2,
+                    radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
                 },
             )?;
 
@@ -426,9 +426,10 @@ mod tests {
                     t.op,
                     DisplayOp::FillRect {
                         color_argb,
-                        radius_px: 2,
+                        radius_px,
                         ..
                     } if color_argb == swatches.accent
+                        && radius_px == crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px
                 )
             })
             .count();

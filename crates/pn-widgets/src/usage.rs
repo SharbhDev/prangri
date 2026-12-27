@@ -195,7 +195,7 @@ impl AmbientUsageBadge {
             DisplayOp::FillRect {
                 rect: bounds,
                 color_argb: border,
-                radius_px: 2,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.badge_radius_px,
             },
         )?;
         let inner = Rect::new(
@@ -209,7 +209,9 @@ impl AmbientUsageBadge {
             DisplayOp::FillRect {
                 rect: inner,
                 color_argb: bg,
-                radius_px: 1,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS
+                    .badge_radius_px
+                    .saturating_sub(1),
             },
         )?;
 

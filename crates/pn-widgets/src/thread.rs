@@ -360,7 +360,7 @@ impl ThreadTimelineWidget {
                 DisplayOp::FillRect {
                     rect: card_rect,
                     color_argb: border,
-                    radius_px: 4,
+                    radius_px: CANONICAL_WIDGET_DEFAULTS.card_radius_px,
                 },
             )?;
             let inner = Rect::new(
@@ -374,7 +374,7 @@ impl ThreadTimelineWidget {
                 DisplayOp::FillRect {
                     rect: inner,
                     color_argb: swatches.bg_recessed,
-                    radius_px: 3,
+                    radius_px: CANONICAL_WIDGET_DEFAULTS.card_radius_px.saturating_sub(1),
                 },
             )?;
             let label_text = match &card.provenance {
