@@ -2,11 +2,14 @@
 
 use std::collections::HashMap;
 
+use pn_core::sanitize::is_unsafe_ui_char;
 use pn_core::{DisplayOp, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList};
 use pn_sbc::{
     BG_CANVAS_SLOT, BlitError, C8Palette, Cell, DirtyGrid, GLYPH_HEIGHT, GLYPH_WIDTH, PixelColor,
     SLOT_FG_PRIMARY, argb_to_rgb,
 };
+
+use crate::compositor::MAX_DAMAGE_RECTS;
 
 /// Hard upper bound on the shared UTF-8 glyph buffer (`256 KiB`).
 pub const MAX_CELL_GLYPH_BUFFER_BYTES: usize = 262_144;
@@ -16,6 +19,9 @@ pub const MAX_CELL_SHAPED_RUNS: usize = 2_048;
 
 /// Hard upper bound on each cached `ShapedRun` UTF-8 payload (`4 KiB`).
 pub const MAX_CELL_SHAPED_RUN_BYTES: usize = 4_096;
+
+/// Maximum character cells scanned per `GlyphSlab` or `ShapedRun` projection.
+const MAX_CELL_GLYPH_CHARS: usize = 65_536;
 
 /// Telemetry counters recorded by [`DisplayListCellBackend`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -98,7 +104,13 @@ impl DisplayListCellBackend {
         self.stats.vector_tile_bytes_allocated
     }
 
-    fn execute_band(&mut self, list: &SrxDisplayList, band: RenderBand, viewport: Rect) -> usize {
+    fn execute_band(
+        &mut self,
+        list: &SrxDisplayList,
+        band: RenderBand,
+        damage: &[Rect],
+        viewport: Rect,
+    ) -> usize {
         let mut clip_stack = vec![viewport];
         let mut executed = 0usize;
 
@@ -120,14 +132,14 @@ impl DisplayListCellBackend {
                 }
                 DisplayOp::FillRect {
                     rect, color_argb, ..
-                } => self.fill_cells(rect, color_argb, clip),
+                } => self.fill_cells(rect, color_argb, clip, damage),
                 DisplayOp::HairlineRule {
                     x0,
                     y0,
                     x1,
                     y1,
                     color_argb,
-                } => self.draw_rule(x0, y0, x1, y1, color_argb, clip),
+                } => self.draw_rule((x0, y0), (x1, y1), color_argb, clip, damage),
                 DisplayOp::GlyphSlab {
                     rect,
                     cols,
@@ -146,12 +158,13 @@ impl DisplayListCellBackend {
                     glyph_offset,
                     glyph_len,
                     clip,
+                    damage,
                 ),
                 DisplayOp::ShapedRun {
                     rect,
                     fg_argb,
                     run_id,
-                } => self.draw_shaped_run(rect, fg_argb, run_id, clip),
+                } => self.draw_shaped_run(rect, fg_argb, run_id, clip, damage),
                 DisplayOp::ImeUnderline {
                     x,
                     y,
@@ -160,7 +173,7 @@ impl DisplayListCellBackend {
                     ..
                 } => {
                     let rule_rect = Rect::new(x, y, width, GLYPH_HEIGHT as u32);
-                    self.fill_rule_glyph(rule_rect, '_', color_argb, clip);
+                    self.fill_rule_glyph(rule_rect, '_', color_argb, clip, damage);
                 }
                 DisplayOp::AtlasQuad { .. } | DisplayOp::CachedVectorTile { .. } => {}
             }
@@ -168,7 +181,7 @@ impl DisplayListCellBackend {
         executed
     }
 
-    fn set_cell_checked(&mut self, col: i64, row: i64, cell: Cell, clip: Rect) {
+    fn set_cell_checked(&mut self, col: i64, row: i64, cell: Cell, clip: Rect, damage: &[Rect]) {
         write_grid_cell(
             &mut self.grid,
             &mut self.stats.cells_written,
@@ -176,10 +189,11 @@ impl DisplayListCellBackend {
             row,
             cell,
             clip,
+            damage,
         );
     }
 
-    fn fill_cells(&mut self, rect: Rect, color_argb: u32, clip: Rect) {
+    fn fill_cells(&mut self, rect: Rect, color_argb: u32, clip: Rect, damage: &[Rect]) {
         if (color_argb >> 24) == 0 {
             return;
         }
@@ -188,21 +202,39 @@ impl DisplayListCellBackend {
         if clipped.width == 0 || clipped.height == 0 {
             return;
         }
-        let (c0, c1, r0, r1) = rect_to_cell_bounds(clipped);
+        let (c0, c1, r0, r1) = clamp_cell_bounds(
+            rect_to_cell_bounds(clipped),
+            self.grid.cols(),
+            self.grid.rows(),
+        );
         for r in r0..r1 {
             for c in c0..c1 {
-                self.set_cell_checked(c, r, Cell::new(' ', self.default_fg, bg), clip);
+                self.set_cell_checked(c, r, Cell::new(' ', self.default_fg, bg), clip, damage);
             }
         }
     }
 
-    fn fill_rule_glyph(&mut self, rect: Rect, ch: char, color_argb: u32, clip: Rect) {
+    fn fill_rule_glyph(
+        &mut self,
+        rect: Rect,
+        ch: char,
+        color_argb: u32,
+        clip: Rect,
+        damage: &[Rect],
+    ) {
+        if (color_argb >> 24) == 0 {
+            return;
+        }
         let fg = nearest_c8_color(&self.palette, color_argb);
         let clipped = intersect_rect(rect, clip);
         if clipped.width == 0 || clipped.height == 0 {
             return;
         }
-        let (c0, c1, r0, r1) = rect_to_cell_bounds(clipped);
+        let (c0, c1, r0, r1) = clamp_cell_bounds(
+            rect_to_cell_bounds(clipped),
+            self.grid.cols(),
+            self.grid.rows(),
+        );
         for r in r0..r1 {
             for c in c0..c1 {
                 let bg = grid_bg_at(&self.grid, self.default_bg, c, r);
@@ -213,12 +245,22 @@ impl DisplayListCellBackend {
                     r,
                     Cell::new(ch, fg, bg),
                     clip,
+                    damage,
                 );
             }
         }
     }
 
-    fn draw_rule(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color_argb: u32, clip: Rect) {
+    fn draw_rule(
+        &mut self,
+        start: (i32, i32),
+        end: (i32, i32),
+        color_argb: u32,
+        clip: Rect,
+        damage: &[Rect],
+    ) {
+        let (x0, y0) = start;
+        let (x1, y1) = end;
         let dx = x1.abs_diff(x0);
         let dy = y1.abs_diff(y0);
         let (ch, rect) = if dy <= dx {
@@ -230,7 +272,7 @@ impl DisplayListCellBackend {
             let h = dy.max(1);
             ('|', Rect::new(x0, ly, GLYPH_WIDTH as u32, h))
         };
-        self.fill_rule_glyph(rect, ch, color_argb, clip);
+        self.fill_rule_glyph(rect, ch, color_argb, clip, damage);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -244,9 +286,10 @@ impl DisplayListCellBackend {
         glyph_offset: u32,
         glyph_len: u32,
         clip: Rect,
+        damage: &[Rect],
     ) {
         if (bg_argb >> 24) != 0 {
-            self.fill_cells(rect, bg_argb, clip);
+            self.fill_cells(rect, bg_argb, clip, damage);
         }
         if cols == 0 || rows == 0 {
             return;
@@ -262,15 +305,22 @@ impl DisplayListCellBackend {
         let bg_override = ((bg_argb >> 24) != 0).then(|| nearest_c8_color(&self.palette, bg_argb));
         let base_c = i64::from(rect.x).div_euclid(GLYPH_WIDTH as i64);
         let base_r = i64::from(rect.y).div_euclid(GLYPH_HEIGHT as i64);
+        let max_chars = usize::from(cols)
+            .saturating_mul(usize::from(rows))
+            .saturating_add(usize::from(rows))
+            .min(MAX_CELL_GLYPH_CHARS);
         let mut col = 0u16;
         let mut row = 0u16;
-        for ch in self.glyph_text[start..end].chars() {
+        for ch in self.glyph_text[start..end].chars().take(max_chars) {
             if ch == '\n' {
                 col = 0;
                 row = row.saturating_add(1);
                 if row >= rows {
                     break;
                 }
+                continue;
+            }
+            if is_unsafe_ui_char(ch) {
                 continue;
             }
             if col >= cols {
@@ -290,32 +340,63 @@ impl DisplayListCellBackend {
                 r,
                 Cell::new(ch, fg, bg),
                 clip,
+                damage,
             );
             col = col.saturating_add(1);
         }
     }
 
-    fn draw_shaped_run(&mut self, rect: Rect, fg_argb: u32, run_id: u64, clip: Rect) {
-        let Some(text) = self.shaped_runs.get(&run_id).cloned() else {
+    fn draw_shaped_run(
+        &mut self,
+        rect: Rect,
+        fg_argb: u32,
+        run_id: u64,
+        clip: Rect,
+        damage: &[Rect],
+    ) {
+        if rect.width == 0 || rect.height == 0 {
+            return;
+        }
+        let Some(text) = self.shaped_runs.get(&run_id) else {
             return;
         };
         let fg = nearest_c8_color(&self.palette, fg_argb);
         let base_c = i64::from(rect.x).div_euclid(GLYPH_WIDTH as i64);
         let base_r = i64::from(rect.y).div_euclid(GLYPH_HEIGHT as i64);
-        let max_cols = (i64::from(rect.width) / (GLYPH_WIDTH as i64)).max(1);
-        for (idx, ch) in text.chars().enumerate() {
-            if (idx as i64) >= max_cols {
+        let max_cols = i64::from(rect.width).div_euclid(GLYPH_WIDTH as i64).max(1);
+        let mut written_cols = 0i64;
+        for ch in text.chars().take(MAX_CELL_GLYPH_CHARS) {
+            if is_unsafe_ui_char(ch) {
+                continue;
+            }
+            if written_cols >= max_cols {
                 break;
             }
-            let c = base_c + idx as i64;
+            let c = base_c + written_cols;
             let bg = grid_bg_at(&self.grid, self.default_bg, c, base_r);
-            self.set_cell_checked(c, base_r, Cell::new(ch, fg, bg), clip);
+            write_grid_cell(
+                &mut self.grid,
+                &mut self.stats.cells_written,
+                c,
+                base_r,
+                Cell::new(ch, fg, bg),
+                clip,
+                damage,
+            );
+            written_cols += 1;
         }
     }
 }
 
 impl RenderBackend for DisplayListCellBackend {
-    fn submit_frame(&mut self, list: &SrxDisplayList, _damage: &[Rect]) -> Result<(), RenderError> {
+    fn submit_frame(&mut self, list: &SrxDisplayList, damage: &[Rect]) -> Result<(), RenderError> {
+        if damage.len() > MAX_DAMAGE_RECTS {
+            return Err(RenderError::InvalidDisplayList(
+                pn_core::DisplayListError::CapacityExceeded {
+                    max: MAX_DAMAGE_RECTS,
+                },
+            ));
+        }
         list.finalize()?;
         let viewport = Rect::new(
             0,
@@ -329,7 +410,7 @@ impl RenderBackend for DisplayListCellBackend {
             RenderBand::GlyphGrid,
             RenderBand::Overlay,
         ] {
-            total = total.saturating_add(self.execute_band(list, band, viewport));
+            total = total.saturating_add(self.execute_band(list, band, damage, viewport));
         }
         self.stats.ops_executed = self.stats.ops_executed.saturating_add(total);
         self.stats.frames_submitted = self.stats.frames_submitted.saturating_add(1);
@@ -368,6 +449,7 @@ fn write_grid_cell(
     row: i64,
     cell: Cell,
     clip: Rect,
+    damage: &[Rect],
 ) {
     if col < 0 || row < 0 {
         return;
@@ -381,14 +463,37 @@ fn write_grid_cell(
     if c >= grid.cols() || r >= grid.rows() {
         return;
     }
-    let px = (c.saturating_mul(GLYPH_WIDTH as u32)) as i32;
-    let py = (r.saturating_mul(GLYPH_HEIGHT as u32)) as i32;
+    let Some(px) = c
+        .checked_mul(GLYPH_WIDTH as u32)
+        .and_then(|v| i32::try_from(v).ok())
+    else {
+        return;
+    };
+    let Some(py) = r
+        .checked_mul(GLYPH_HEIGHT as u32)
+        .and_then(|v| i32::try_from(v).ok())
+    else {
+        return;
+    };
     if !clip.contains(px, py) {
+        return;
+    }
+    if !damage.is_empty() && !damage.iter().any(|d| d.contains(px, py)) {
         return;
     }
     if grid.set_cell(c, r, cell).unwrap_or(false) {
         *cells_written = cells_written.saturating_add(1);
     }
+}
+
+fn clamp_cell_bounds(bounds: (i64, i64, i64, i64), cols: u32, rows: u32) -> (i64, i64, i64, i64) {
+    let max_c = i64::from(cols);
+    let max_r = i64::from(rows);
+    let c0 = bounds.0.clamp(0, max_c);
+    let c1 = bounds.1.clamp(c0, max_c);
+    let r0 = bounds.2.clamp(0, max_r);
+    let r1 = bounds.3.clamp(r0, max_r);
+    (c0, c1, r0, r1)
 }
 
 fn rect_to_cell_bounds(rect: Rect) -> (i64, i64, i64, i64) {
@@ -485,6 +590,41 @@ mod tests {
     }
 
     #[test]
+    fn extreme_hairline_rule_coords_do_not_overflow_and_transparent_rule_is_noop()
+    -> Result<(), RenderError> {
+        let Ok(mut backend) =
+            DisplayListCellBackend::new(16, 4, build_theme_palette(SbcThemeId::PrangriDark))
+        else {
+            panic!("cell backend init failed");
+        };
+        let mut list = SrxDisplayList::new();
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::HairlineRule {
+                x0: i32::MIN,
+                y0: 0,
+                x1: i32::MAX,
+                y1: 0,
+                color_argb: 0xFFFF_FFFF,
+            },
+        )?;
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::HairlineRule {
+                x0: 0,
+                y0: i32::MIN,
+                x1: 0,
+                y1: i32::MAX,
+                color_argb: 0x00FF_FFFF,
+            },
+        )?;
+        backend.submit_frame(&list, &[])?;
+        assert_eq!(backend.grid().cell(0, 0).map(|c| c.ch), Some('-'));
+        assert_eq!(backend.grid().cell(0, 1).map(|c| c.ch), Some(' '));
+        Ok(())
+    }
+
+    #[test]
     fn glyph_buffer_and_shaped_runs_enforce_utf8_and_capacity_bounds() -> Result<(), BlitError> {
         let palette = build_theme_palette(SbcThemeId::SharbhDark);
         let mut backend = DisplayListCellBackend::new(8, 2, palette)?;
@@ -523,6 +663,71 @@ mod tests {
             .unwrap_or("");
         assert!(updated.len() <= MAX_CELL_SHAPED_RUN_BYTES);
         assert_eq!(updated.len() % 4, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn glyph_slab_and_shaped_run_sanitize_unsafe_chars_use_floor_div_and_honor_damage()
+    -> Result<(), RenderError> {
+        let Ok(mut backend) =
+            DisplayListCellBackend::new(10, 2, build_theme_palette(SbcThemeId::PrangriDark))
+        else {
+            panic!("cell backend init failed");
+        };
+        // Negative x = -4 floors to col -1, so 'A' is off-grid and 'B' lands at col 0.
+        let slab_text = "A\x1b\u{202E}\u{E0041}B\u{200B}C";
+        backend.set_glyph_buffer(slab_text);
+        backend.register_shaped_run(1, "X\x1b\u{202E}Y");
+        let mut list = SrxDisplayList::new();
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(-4, 0, 32, 16),
+                cols: 6,
+                rows: 1,
+                cell_w: 8,
+                cell_h: 16,
+                fg_argb: 0xFFFF_FFFF,
+                bg_argb: 0,
+                glyph_offset: 0,
+                glyph_len: slab_text.len() as u32,
+            },
+        )?;
+        // Empty shaped run rect must not paint.
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::ShapedRun {
+                rect: Rect::new(0, 16, 0, 16),
+                fg_argb: 0xFFFF_FFFF,
+                run_id: 1,
+            },
+        )?;
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::ShapedRun {
+                rect: Rect::new(0, 16, 24, 16),
+                fg_argb: 0xFFFF_FFFF,
+                run_id: 1,
+            },
+        )?;
+        // Damage only covers row 0 col 0..2 and row 1 col 0..1.
+        let damage = [Rect::new(0, 0, 16, 16), Rect::new(0, 16, 8, 16)];
+        backend.submit_frame(&list, &damage)?;
+        assert_eq!(backend.grid().cell(0, 0).map(|c| c.ch), Some('B'));
+        assert_eq!(backend.grid().cell(1, 0).map(|c| c.ch), Some('C'));
+        assert_eq!(backend.grid().cell(0, 1).map(|c| c.ch), Some('X'));
+        // Col 1 on row 1 is outside damage, so 'Y' is scissored out.
+        assert_eq!(backend.grid().cell(1, 1).map(|c| c.ch), Some(' '));
+
+        let too_many = vec![Rect::new(0, 0, 8, 16); MAX_DAMAGE_RECTS + 1];
+        assert_eq!(
+            backend.submit_frame(&list, &too_many),
+            Err(RenderError::InvalidDisplayList(
+                pn_core::DisplayListError::CapacityExceeded {
+                    max: MAX_DAMAGE_RECTS,
+                },
+            ))
+        );
         Ok(())
     }
 }
