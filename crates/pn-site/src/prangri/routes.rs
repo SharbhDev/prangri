@@ -391,6 +391,20 @@ pub fn emit_site(
             ),
         );
     }
+    if let Some(cb_doc) = data.learn_docs.iter().find(|d| d.slug == "cookbook-abi") {
+        let cb_body = render_learn_doc_page(&ctx, &route_map, cb_doc, "Cookbook: ABI");
+        pages.insert(
+            "/learn/cookbook-abi/".to_owned(),
+            page_shell(
+                &ctx,
+                "/learn/cookbook-abi/",
+                "Cookbook: Verify C11 ABI",
+                "Verify .srx/abi-golden.yaml, run pn-ffi tests, and check all five katas offline.",
+                false,
+                &cb_body,
+            ),
+        );
+    }
     if !data.katas.is_empty() {
         let katas_body = render_learn_katas(data, resolver);
         pages.insert(
@@ -3807,6 +3821,7 @@ fn emit_doc_section(
             ("/docs/learn", "quickstart") => Some("/learn/quickstart/"),
             ("/docs/learn", "troubleshooting") => Some("/learn/troubleshooting/"),
             ("/docs/learn", "cookbook-gates") => Some("/learn/cookbook-gates/"),
+            ("/docs/learn", "cookbook-abi") => Some("/learn/cookbook-abi/"),
             _ => None,
         };
         pages.insert(
@@ -3864,6 +3879,7 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
     let qs = html_escape(&resolver.href("/learn/quickstart/"));
     let katas = html_escape(&resolver.href("/learn/katas/"));
     let cb = html_escape(&resolver.href("/learn/cookbook-gates/"));
+    let cb_abi = html_escape(&resolver.href("/learn/cookbook-abi/"));
     let tb = html_escape(&resolver.href("/learn/troubleshooting/"));
     let intern = html_escape(&resolver.href("/docs/learn/intern/"));
     let dev = html_escape(&resolver.href("/docs/learn/developer/"));
@@ -3882,8 +3898,9 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{qs}\"><div><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run the 22-gate pure-Rust suite, SBC workloads, and probe harnesses with zero external tools.</p></div><span class=\"card-foot\">/learn/quickstart/</span></a>\n\
 <a class=\"card-link\" href=\"{start_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 2 &middot; START WORK</div><h3>/start Front-Door</h3><p class=\"muted\">Open a fork branch or portable worktree, install local hooks, and verify baseline checks.</p></div><span class=\"card-foot\">.agents/doors/start.md</span></a>\n\
 <a class=\"card-link\" href=\"{land_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 3 &middot; LAND WORK</div><h3>/land Front-Door</h3><p class=\"muted\">Run path-scoped checks, add a DCO 1.1 trailer, rebase onto origin/main, and push cleanly.</p></div><span class=\"card-foot\">.agents/doors/land.md</span></a>\n\
-<a class=\"card-link\" href=\"{katas}\"><div><div class=\"eyebrow\">KATAS</div><h3>Local Practice Katas</h3><p class=\"muted\">Three offline rustc_test exercises run in .srx/learn-scratch/ (not an OS sandbox).</p></div><span class=\"card-foot\">/learn/katas/</span></a>\n\
+<a class=\"card-link\" href=\"{katas}\"><div><div class=\"eyebrow\">KATAS</div><h3>Local Practice Katas</h3><p class=\"muted\">Five offline rustc_test exercises run in .srx/learn-scratch/ (not an OS sandbox).</p></div><span class=\"card-foot\">/learn/katas/</span></a>\n\
 <a class=\"card-link\" href=\"{cb}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>Gates &amp; ABI Recipe</h3><p class=\"muted\">Metadata-checked workflow for 22 gates, SBC workloads, and C11 ABI checks.</p></div><span class=\"card-foot\">/learn/cookbook-gates/</span></a>\n\
+<a class=\"card-link\" href=\"{cb_abi}\"><div><div class=\"eyebrow\">COOKBOOK</div><h3>C11 ABI &amp; Kata Recipe</h3><p class=\"muted\">Verify .srx/abi-golden.yaml, run pn-ffi tests, and check all five katas.</p></div><span class=\"card-foot\">/learn/cookbook-abi/</span></a>\n\
 <a class=\"card-link\" href=\"{tb}\"><div><div class=\"eyebrow\">TROUBLESHOOTING</div><h3>Error Recovery Cards</h3><p class=\"muted\">Four-part cards for ABI drift, REUSE.toml, DCO hooks, and SRX_SN_BIN.</p></div><span class=\"card-foot\">/learn/troubleshooting/</span></a>\n\
 </div>\n\
 <h2>Role-Based Guides</h2>\n\
@@ -4561,6 +4578,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         ("/learn/quickstart/", "Five-Minute Standalone Quickstart"),
         ("/learn/katas/", "Onboarding Katas"),
         ("/learn/cookbook-gates/", "Cookbook: Gates and ABI"),
+        ("/learn/cookbook-abi/", "Cookbook: Verify C11 ABI"),
         ("/learn/troubleshooting/", "Troubleshooting Guide"),
         ("/docs/learn/", "Role-Based Learning Guides"),
         ("/docs/plan/", "Feature Backlog & Plan DAG"),

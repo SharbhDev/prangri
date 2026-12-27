@@ -6,3 +6,7 @@ kata: 02-scrim-snap|developer|beginner|rustc_test|main.rs|sealed_safety_snaps_hi
 hint: 02-scrim-snap|Return 255 when alpha >= 224 so sealed surfaces stay opaque.
 kata: 03-bidi-strip|architect|intermediate|rustc_test|main.rs|strips_bidi_and_control_chars|Strip BiDi and Control Characters|Remove C0, C1, and BiDi override characters from accessibility labels.
 hint: 03-bidi-strip|Filter out is_control() plus U+061C, U+200E..=U+200F, U+202A..=U+202E, and U+2066..=U+2069.
+kata: 04-band2-seal|developer|intermediate|rustc_test|main.rs|rejects_blur_and_translucent_band2_safety_capsule|Seal Band-2 Safety Capsules|Reject blur or foreground alpha below 255 on Band-2 safety capsules fail-closed.
+hint: 04-band2-seal|Require blur_px == 0 && fg_alpha == 255 whenever band == 2.
+kata: 05-concentric-radii|architect|intermediate|rustc_test|main.rs|computes_concentric_inner_radius_with_floor|Compute Concentric Inner Radius|Subtract padding from outer radius with saturating math and clamp to the minimum floor.
+hint: 05-concentric-radii|Compute outer.saturating_sub(pad) and keep 0 when outer == 0, else max(min_floor).
