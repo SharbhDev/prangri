@@ -325,7 +325,7 @@ impl SplitTabStrip {
         ctx.push_chrome_op(DisplayOp::FillRect {
             rect: layout.strip,
             color_argb: bg,
-            radius_px: 0,
+            radius_px: crate::CANONICAL_WIDGET_DEFAULTS.control_radius_px,
         })?;
         let strip_y1 = layout
             .strip
@@ -365,7 +365,7 @@ impl SplitTabStrip {
             ctx.push_chrome_op(DisplayOp::FillRect {
                 rect: tr,
                 color_argb: tab_bg,
-                radius_px: 0,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
             })?;
             if is_selected || is_focused {
                 let underline_color = if is_focused {

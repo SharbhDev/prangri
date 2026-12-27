@@ -318,7 +318,7 @@ impl ActionList {
         ctx.push_chrome_op(DisplayOp::FillRect {
             rect: bounds,
             color_argb: bg,
-            radius_px: 2,
+            radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
         })?;
         let active = self.active_index();
 
@@ -343,7 +343,7 @@ impl ActionList {
             ctx.push_chrome_op(DisplayOp::FillRect {
                 rect: r,
                 color_argb: row_bg,
-                radius_px: 0,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
             })?;
             if self.focused && is_active && !item.disabled {
                 let y1 = r.y.saturating_add(i32::try_from(r.height).unwrap_or(0));

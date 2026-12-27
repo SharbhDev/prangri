@@ -260,7 +260,7 @@ impl TextField {
         ctx.push_chrome_op(DisplayOp::FillRect {
             rect: bounds,
             color_argb: bg,
-            radius_px: 2,
+            radius_px: crate::CANONICAL_WIDGET_DEFAULTS.control_radius_px,
         })?;
         paint_border_hairlines(ctx, bounds, border)?;
 

@@ -353,3 +353,63 @@ fn multi_widget_single_frame_composes_glyph_buf_and_catalog() -> Result<(), Box<
     assert!(snap.nodes.iter().any(|n| n.role == A11yRole::TabPanel));
     Ok(())
 }
+
+#[test]
+fn m2_controls_emit_canonical_concentric_radii() -> Result<(), Box<dyn std::error::Error>> {
+    use pn_core::DisplayOp;
+    use pn_widgets::CANONICAL_WIDGET_DEFAULTS;
+
+    assert_eq!(
+        CANONICAL_WIDGET_DEFAULTS.inner_radius_px + CANONICAL_WIDGET_DEFAULTS.segmented_inset_px,
+        CANONICAL_WIDGET_DEFAULTS.control_radius_px
+    );
+
+    let field = TextField::new(WidgetId(501), "Query", "Search", 64);
+    let list_widget = ActionList::new(
+        WidgetId(502),
+        "Actions",
+        vec![ActionItem::new(1, "Open"), ActionItem::new(2, "Close")],
+        ActionListOrientation::Vertical,
+    );
+    let strip = SplitTabStrip::new(
+        WidgetId(503),
+        "Views",
+        vec![TabItem::new(10, "Code"), TabItem::new(11, "Logs")],
+        FlexDirection::Row,
+        6_000,
+        4,
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        field.paint(&mut ctx, Rect::new(0, 0, 200, 32))?;
+        list_widget.paint(&mut ctx, Rect::new(0, 40, 200, 80))?;
+        strip.paint(&mut ctx, Rect::new(0, 130, 300, 120))?;
+        ctx.finalize()?;
+    }
+
+    let radii: Vec<u16> = list
+        .ops()
+        .iter()
+        .filter_map(|op| match op.op {
+            DisplayOp::FillRect { radius_px, .. } => Some(radius_px),
+            _ => None,
+        })
+        .collect();
+    assert!(radii.contains(&CANONICAL_WIDGET_DEFAULTS.card_radius_px));
+    assert!(radii.contains(&CANONICAL_WIDGET_DEFAULTS.control_radius_px));
+    assert!(radii.contains(&CANONICAL_WIDGET_DEFAULTS.inner_radius_px));
+    Ok(())
+}
