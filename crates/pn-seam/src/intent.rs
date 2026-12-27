@@ -108,10 +108,19 @@ impl Drop for DrainFlagGuard<'_> {
 }
 
 /// Bounded FIFO intent queue that rejects re-entrant drain calls fail-closed.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct IntentQueue {
     items: RefCell<VecDeque<UiIntent>>,
     draining: Cell<bool>,
+}
+
+impl Clone for IntentQueue {
+    fn clone(&self) -> Self {
+        Self {
+            items: RefCell::new(self.items.borrow().clone()),
+            draining: Cell::new(false),
+        }
+    }
 }
 
 impl Default for IntentQueue {
@@ -232,5 +241,35 @@ mod tests {
         });
         assert_eq!(res, Ok(1));
         assert_eq!(drained, vec![UiIntent::FocusPane(PaneId::Terminal)]);
+    }
+
+    #[test]
+    fn clone_during_drain_clears_draining_flag() -> Result<(), SeamError> {
+        let queue = IntentQueue::new();
+        queue.push_shared(UiIntent::FocusPane(PaneId::Editor))?;
+        queue.push_shared(UiIntent::FocusPane(PaneId::Terminal))?;
+
+        let mut cloned_snapshot = None;
+        let drained = queue.drain_with_shared(|intent| {
+            if intent == UiIntent::FocusPane(PaneId::Editor) {
+                cloned_snapshot = Some(queue.clone());
+            }
+            Ok(())
+        })?;
+        assert_eq!(drained, 2);
+
+        let Some(mut cloned) = cloned_snapshot else {
+            return Err(SeamError::QueueFull);
+        };
+        assert!(!cloned.is_draining());
+        assert_eq!(cloned.len(), 1);
+        let mut seen = Vec::new();
+        let cloned_drained = cloned.drain_with(|intent| {
+            seen.push(intent);
+            Ok(())
+        })?;
+        assert_eq!(cloned_drained, 1);
+        assert_eq!(seen, vec![UiIntent::FocusPane(PaneId::Terminal)]);
+        Ok(())
     }
 }
