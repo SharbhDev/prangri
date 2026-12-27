@@ -937,10 +937,14 @@ pub fn morph_probe_json() -> String {
     push_json_escaped(&mut out, &format!("F{}", state.requested.as_u8()));
     out.push_str("\",\"clamp_mask\":\"");
     push_json_escaped(&mut out, &format!("0x{:04x}", state.clamp_mask.bits()));
+    let card_r = state.effective.card_radius_px();
+    let ctrl_r = state.effective.control_radius_px();
+    let inner_r = state.effective.inner_radius_px();
+    let badge_r = state.effective.badge_radius_px();
     let _ = std::fmt::Write::write_fmt(
         &mut out,
         format_args!(
-            "\",\"refresh_mhz\":{},\"theme_count\":{THEME_COUNT},\"probe_health\":{{\"gpu\":\"unsupported\",\"display\":\"unsupported\",\"power\":\"unsupported\",\"thermal\":\"unsupported\",\"memory\":\"unsupported\"}}}}",
+            "\",\"refresh_mhz\":{},\"theme_count\":{THEME_COUNT},\"radii_px\":{{\"card\":{card_r},\"control\":{ctrl_r},\"inner\":{inner_r},\"badge\":{badge_r}}},\"probe_health\":{{\"gpu\":\"unsupported\",\"display\":\"unsupported\",\"power\":\"unsupported\",\"thermal\":\"unsupported\",\"memory\":\"unsupported\"}}}}",
             snap.refresh_rate.millihertz()
         ),
     );
@@ -1016,7 +1020,8 @@ fn gate_g17_adaptive_fidelity() -> GateResult {
     let probe = morph_probe_json();
     let probe_ok = probe.contains("\"source\":\"headless-simulated\"")
         && probe.contains("\"gpu\":\"unsupported\"")
-        && probe.contains("\"effective\":\"F3\"");
+        && probe.contains("\"effective\":\"F3\"")
+        && probe.contains("\"radii_px\":{\"card\":12,\"control\":10,\"inner\":7,\"badge\":6}");
 
     GateResult {
         id: "G17-adaptive-fidelity",
