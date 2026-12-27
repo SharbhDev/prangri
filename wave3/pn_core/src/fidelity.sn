@@ -280,10 +280,10 @@ fn budget_us_for_mhz(mhz: U32) -> U64 ! {} {
 @no_trap
 pub fn fidelity_theme_scrim_min_bps(theme_index: U8) -> U16 ! {} {
     let raw: U16 = if theme_index == 0 {
-        8660
+        8340
     } else {
         if theme_index == 1 {
-            8780
+            8600
         } else {
             if theme_index == 2 {
                 8790
@@ -316,10 +316,10 @@ pub fn fidelity_theme_scrim_min_bps(theme_index: U8) -> U16 ! {} {
                                                     8730
                                                 } else {
                                                     if theme_index == 12 {
-                                                        8870
+                                                        8350
                                                     } else {
                                                         if theme_index == 13 {
-                                                            8890
+                                                            8250
                                                         } else {
                                                             if theme_index == 14 {
                                                                 8710
