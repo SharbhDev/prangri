@@ -13,6 +13,45 @@ pub const MIN_1X_STEM_PEAK: u8 = 200;
 /// Minimum interval in milliseconds between coalesced stream `AccessKit` updates (`<= 15 Hz`).
 pub const MIN_STREAM_INTERVAL_MS: u64 = 67;
 
+/// Maximum UTF-8 byte length retained for an [`EditableA11yThrottle`] label.
+pub const MAX_A11Y_LABEL_BYTES: usize = 256;
+
+/// Wayland `zwp_text_input_v3::content_hint` valid bitmask (`0x1..=0x200`).
+const MAX_WAYLAND_CONTENT_HINT_MASK: u32 = 0x03FF;
+
+/// Wayland `zwp_text_input_v3::content_purpose` max enum value (`terminal = 13`).
+const MAX_WAYLAND_CONTENT_PURPOSE: u32 = 13;
+
+fn is_invisible_or_bidi_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn sanitize_throttle_label(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(MAX_A11Y_LABEL_BYTES));
+    for ch in raw.chars() {
+        let mapped = match ch {
+            '\t' | '\r' | '\n' => Some(' '),
+            c if c.is_control() || is_invisible_or_bidi_char(c) => None,
+            c => Some(c),
+        };
+        if let Some(c) = mapped {
+            if out.len().saturating_add(c.len_utf8()) > MAX_A11Y_LABEL_BYTES {
+                break;
+            }
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Maximum wire string payload accepted by the Wayland `zwp_text_input_v3` decoder.
 pub const MAX_WIRE_STRING_BYTES: usize = 4096;
 
@@ -156,7 +195,11 @@ pub fn decode_wayland_ti3_frame(bytes: &[u8]) -> Result<WaylandTi3WireEvent, OsL
     if bytes.len() < 8 {
         return Err(OsLeafError::FrameTooShort);
     }
-    let mut cursor = 4usize; // skip object_id (bytes 0..4)
+    let mut cursor = 0usize;
+    let object_id = read_u32_le(bytes, &mut cursor)?;
+    if object_id == 0 {
+        return Err(OsLeafError::InvalidObjectId);
+    }
     let word1 = read_u32_le(bytes, &mut cursor)?;
     let opcode = (word1 & 0xFFFF) as u16;
     let msg_len = (word1 >> 16) as usize;
@@ -293,6 +336,12 @@ pub fn encode_wayland_ti3_request(
             4
         }
         WaylandTi3WireRequest::SetContentType { hint, purpose } => {
+            if *hint & !MAX_WAYLAND_CONTENT_HINT_MASK != 0 {
+                return Err(OsLeafError::InvalidEnumValue(*hint));
+            }
+            if *purpose > MAX_WAYLAND_CONTENT_PURPOSE {
+                return Err(OsLeafError::InvalidEnumValue(*purpose));
+            }
             payload.extend_from_slice(&hint.to_le_bytes());
             payload.extend_from_slice(&purpose.to_le_bytes());
             5
@@ -331,9 +380,13 @@ pub fn encode_wayland_ti3_request(
 
 fn has_invalid_path_chars(path: &str) -> bool {
     path.is_empty()
-        || path
-            .chars()
-            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || c == '\\')
+        || path.chars().any(|c| {
+            c == '\0'
+                || c.is_control()
+                || c.is_whitespace()
+                || c == '\\'
+                || is_invisible_or_bidi_char(c)
+        })
         || path.split('/').any(|seg| seg == "..")
 }
 
@@ -361,10 +414,9 @@ pub fn resolve_wayland_socket_path(
         }
         let trimmed = runtime_dir.trim_end_matches('/');
         if trimmed.is_empty() {
-            format!("/{display}")
-        } else {
-            format!("{trimmed}/{display}")
+            return Err(OsLeafError::InvalidSocketPath);
         }
+        format!("{trimmed}/{display}")
     };
     if resolved.len() > MAX_UNIX_SUN_PATH_BYTES || has_invalid_path_chars(&resolved) {
         return Err(OsLeafError::InvalidSocketPath);
@@ -584,6 +636,9 @@ impl WindowsTsfComposition {
                 offset: caret_utf16,
                 len: 0,
             });
+        }
+        if units.len() > MAX_WIRE_STRING_BYTES {
+            return Err(OsLeafError::StringTooLong(units.len()));
         }
         let decoded = String::from_utf16(units).map_err(|_| OsLeafError::InvalidUtf8)?;
         if caret_utf16 > units.len() {
@@ -839,7 +894,12 @@ impl Dpi1xGridHint {
     /// Snaps a baseline coordinate to the nearest integer pixel at `1x` scale.
     #[must_use]
     pub fn snap_baseline_1x(baseline: f32) -> i32 {
-        baseline.round() as i32
+        if !baseline.is_finite() {
+            return 0;
+        }
+        const MIN_I32_F32: f32 = i32::MIN as f32;
+        const MAX_I32_F32: f32 = i32::MAX as f32;
+        baseline.round().clamp(MIN_I32_F32, MAX_I32_F32) as i32
     }
 
     /// Returns `true` when the vertical stem peak satisfies the `ADR-0006` crispness floor.
@@ -863,9 +923,10 @@ impl EditableA11yThrottle {
     /// Creates an editable accessibility throttle for one node.
     #[must_use]
     pub fn new(node_id: u64, label: impl Into<String>) -> Self {
+        let raw_label = label.into();
         Self {
             node_id,
-            label: label.into(),
+            label: sanitize_throttle_label(&raw_label),
             has_stream: false,
             last_stream_ms: 0,
             commits: 0,
@@ -892,7 +953,9 @@ impl EditableA11yThrottle {
         if self.node_id == 0 || self.label.is_empty() {
             return false;
         }
-        if !self.has_stream || now_ms >= self.last_stream_ms.saturating_add(MIN_STREAM_INTERVAL_MS)
+        if !self.has_stream
+            || now_ms < self.last_stream_ms
+            || now_ms >= self.last_stream_ms.saturating_add(MIN_STREAM_INTERVAL_MS)
         {
             self.has_stream = true;
             self.last_stream_ms = now_ms;
@@ -1431,6 +1494,9 @@ impl MacOsTextInputClient {
             return Ok(());
         }
         let text = text.into();
+        if text.len() > MAX_WIRE_STRING_BYTES {
+            return Err(OsLeafError::StringTooLong(text.len()));
+        }
         let utf16_len = text.encode_utf16().count();
         if selected_range.location > utf16_len {
             return Err(OsLeafError::OutOfBounds {

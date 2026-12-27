@@ -7,10 +7,10 @@
 #[cfg(unix)]
 use pn_ffi::os_leaf::WaylandTi3UnixTransport;
 use pn_ffi::os_leaf::{
-    Dpi1xGridHint, EditableA11yThrottle, MAX_OUTBOUND_QUEUE_FRAMES, MAX_UNIX_SUN_PATH_BYTES,
-    MAX_WIRE_BUFFER_BYTES, MAX_WIRE_FRAME_BYTES, MAX_WIRE_STRING_BYTES, MIN_1X_STEM_PEAK,
-    MIN_STREAM_INTERVAL_MS, MacOsTextInputClient, MacOsTextInputEvent, NsRange, OsCaretRect,
-    OsImeLeaf, OsLeafBridge, OsLeafError, WaylandTextInputV3, WaylandTi3ClientSession,
+    Dpi1xGridHint, EditableA11yThrottle, MAX_A11Y_LABEL_BYTES, MAX_OUTBOUND_QUEUE_FRAMES,
+    MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_BUFFER_BYTES, MAX_WIRE_FRAME_BYTES, MAX_WIRE_STRING_BYTES,
+    MIN_1X_STEM_PEAK, MIN_STREAM_INTERVAL_MS, MacOsTextInputClient, MacOsTextInputEvent, NsRange,
+    OsCaretRect, OsImeLeaf, OsLeafBridge, OsLeafError, WaylandTextInputV3, WaylandTi3ClientSession,
     WaylandTi3WireEvent, WaylandTi3WireRequest, WaylandWireFrameBuffer, WindowsTsfComposition,
     WindowsTsfEvent, decode_wayland_ti3_frame, encode_wayland_ti3_request, nstext_first_rect,
     resolve_wayland_socket_path, utf16_to_utf8_offset,
@@ -1210,4 +1210,124 @@ fn os_fidelity_reports_feed_pn_core_kernel_and_fail_closed()
     let live_kernel = FidelityPolicyKernel::new(pod_to_host_snapshot(&live.snapshot)?, 0);
     assert!((live_kernel.state().effective as u8) <= (FidelityProfile::Optical as u8));
     Ok(())
+}
+
+#[test]
+fn os_leaf_hardening_guards_wire_ids_enums_bounds_and_clock_regression() {
+    // 1. Wayland decoder rejects object_id == 0.
+    let mut zero_id_frame = Vec::with_capacity(12);
+    zero_id_frame.extend_from_slice(&0u32.to_le_bytes());
+    zero_id_frame.extend_from_slice(&(((12u32) << 16) | 5u32).to_le_bytes());
+    zero_id_frame.extend_from_slice(&1u32.to_le_bytes());
+    assert_eq!(
+        decode_wayland_ti3_frame(&zero_id_frame),
+        Err(OsLeafError::InvalidObjectId)
+    );
+
+    // 2. Wayland SetContentType enforces hint bitmask and purpose bounds.
+    assert!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetContentType {
+                hint: 0x03FF,
+                purpose: 13,
+            },
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetContentType {
+                hint: 0x0400,
+                purpose: 0,
+            },
+        ),
+        Err(OsLeafError::InvalidEnumValue(0x0400))
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetContentType {
+                hint: 0,
+                purpose: 14,
+            },
+        ),
+        Err(OsLeafError::InvalidEnumValue(14))
+    );
+
+    // 3. Socket path rejects root-only XDG_RUNTIME_DIR and BiDi/invisible chars.
+    assert_eq!(
+        resolve_wayland_socket_path(Some("/"), Some("wayland-0")),
+        Err(OsLeafError::InvalidSocketPath)
+    );
+    assert_eq!(
+        resolve_wayland_socket_path(Some("///"), Some("wayland-0")),
+        Err(OsLeafError::InvalidSocketPath)
+    );
+    for bad_disp in ["wl\u{202E}0", "wl\u{200B}0", "wl\u{E0041}0"] {
+        assert_eq!(
+            resolve_wayland_socket_path(Some("/run/user/1000"), Some(bad_disp)),
+            Err(OsLeafError::InvalidSocketPath)
+        );
+    }
+
+    // 4. Windows TSF and macOS IME bound composition strings fail-closed.
+    let mut tsf = WindowsTsfComposition::new(true);
+    let _ = tsf.update_composition_utf16(&[u16::from(b'a')], 1);
+    let oversized_u16 = vec![u16::from(b'x'); MAX_WIRE_STRING_BYTES + 1];
+    assert_eq!(
+        tsf.update_composition_utf16(&oversized_u16, 0),
+        Err(OsLeafError::StringTooLong(MAX_WIRE_STRING_BYTES + 1))
+    );
+    assert_eq!(tsf.preedit(), "a");
+
+    let mut mac = MacOsTextInputClient::new(true);
+    assert!(
+        mac.set_marked_text(
+            "ok",
+            NsRange {
+                location: 2,
+                length: 0,
+            },
+        )
+        .is_ok()
+    );
+    let oversized_utf8 = "x".repeat(MAX_WIRE_STRING_BYTES + 1);
+    assert_eq!(
+        mac.set_marked_text(
+            oversized_utf8,
+            NsRange {
+                location: 0,
+                length: 0,
+            },
+        ),
+        Err(OsLeafError::StringTooLong(MAX_WIRE_STRING_BYTES + 1))
+    );
+    assert_eq!(mac.preedit(), "ok");
+
+    // 5. snap_baseline_1x handles non-finite and extreme finite floats safely.
+    assert_eq!(Dpi1xGridHint::snap_baseline_1x(f32::NAN), 0);
+    assert_eq!(Dpi1xGridHint::snap_baseline_1x(f32::INFINITY), 0);
+    assert_eq!(Dpi1xGridHint::snap_baseline_1x(f32::NEG_INFINITY), 0);
+    assert_eq!(Dpi1xGridHint::snap_baseline_1x(1e20), i32::MAX);
+    assert_eq!(Dpi1xGridHint::snap_baseline_1x(-1e20), i32::MIN);
+
+    // 6. EditableA11yThrottle sanitizes/caps labels, fails closed when empty, and re-anchors clock.
+    let mut empty_after_strip = EditableA11yThrottle::new(1, "\x1b\u{202E}\u{E0041}");
+    assert!(!empty_after_strip.push_interactive_input(0));
+
+    let long_label = "é".repeat(MAX_A11Y_LABEL_BYTES);
+    let mut throttle = EditableA11yThrottle::new(7, format!("ed\x1b\u{202E}\n{long_label}"));
+    let s0 = throttle.build_snapshot(1_000, false, "ok", 2, false);
+    assert!(s0.as_ref().is_some_and(|s| {
+        s.label.starts_with("ed ")
+            && !s.label.contains('\x1b')
+            && !s.label.contains('\u{202E}')
+            && s.label.len() <= MAX_A11Y_LABEL_BYTES
+    }));
+    // Backward clock jump must re-anchor rather than stalling forever.
+    assert!(throttle.push_stream_update(100));
+    assert!(!throttle.push_stream_update(120));
+    assert!(throttle.push_stream_update(100 + MIN_STREAM_INTERVAL_MS));
 }
