@@ -341,8 +341,8 @@ fn compute_with_scratch(
         }
 
         let pad = node.style.padding;
-        let inner_x = saturating_add_u32(rect.x, pad.left);
-        let inner_y = saturating_add_u32(rect.y, pad.top);
+        let inner_x = saturating_add_u32(rect.x, pad.left.min(rect.width));
+        let inner_y = saturating_add_u32(rect.y, pad.top.min(rect.height));
         let inner_w = rect
             .width
             .saturating_sub(pad.left.saturating_add(pad.right));
@@ -414,7 +414,8 @@ fn compute_with_scratch(
                 let h = match nodes[cid.0].style.height {
                     SizeSpec::Fixed(v) => v.min(inner_h),
                     SizeSpec::MinMax { min, max } => {
-                        inner_h.clamp(min.min(max), max.max(min)).min(inner_h)
+                        let lo = min.min(max);
+                        inner_h.clamp(lo, max).min(inner_h)
                     }
                     SizeSpec::Fill(_) => inner_h,
                 };
@@ -423,7 +424,8 @@ fn compute_with_scratch(
                 let w = match nodes[cid.0].style.width {
                     SizeSpec::Fixed(v) => v.min(inner_w),
                     SizeSpec::MinMax { min, max } => {
-                        inner_w.clamp(min.min(max), max.max(min)).min(inner_w)
+                        let lo = min.min(max);
+                        inner_w.clamp(lo, max).min(inner_w)
                     }
                     SizeSpec::Fill(_) => inner_w,
                 };
@@ -471,7 +473,7 @@ pub fn split_pane_rects(
             if r.is_finite() {
                 f64::from(r.clamp(0.05, 0.95))
             } else {
-                1.0
+                0.5
             }
         })
         .collect();
@@ -571,6 +573,80 @@ mod tree_hardening_tests {
         let deep_boxes = deep.compute(Rect::new(0, 0, 400, 300))?;
         assert_eq!(deep_boxes.len(), 5_001);
         assert!(deep_boxes[5_000].visible);
+        Ok(())
+    }
+
+    #[test]
+    fn cross_axis_inverted_minmax_respects_max_and_excess_padding_stays_in_parent()
+    -> Result<(), LayoutError> {
+        let mut row_tree = LayoutTree::new();
+        let row_root = row_tree.add_root(LayoutStyle {
+            direction: FlexDirection::Row,
+            ..LayoutStyle::default()
+        })?;
+        let row_child = row_tree.add_child(
+            row_root,
+            LayoutStyle {
+                height: SizeSpec::MinMax { min: 250, max: 60 },
+                ..LayoutStyle::default()
+            },
+        )?;
+        let row_boxes = row_tree.compute(Rect::new(0, 0, 500, 100))?;
+        assert_eq!(row_boxes[row_child.0].rect.height, 60);
+
+        let mut col_tree = LayoutTree::new();
+        let col_root = col_tree.add_root(LayoutStyle {
+            direction: FlexDirection::Column,
+            padding: Insets {
+                top: 90,
+                right: 0,
+                bottom: 0,
+                left: 200,
+            },
+            ..LayoutStyle::default()
+        })?;
+        let col_child = col_tree.add_child(
+            col_root,
+            LayoutStyle {
+                width: SizeSpec::MinMax { min: 250, max: 60 },
+                ..LayoutStyle::default()
+            },
+        )?;
+        let col_boxes = col_tree.compute(Rect::new(10, 20, 100, 50))?;
+        assert_eq!(col_boxes[col_child.0].rect.x, 110);
+        assert_eq!(col_boxes[col_child.0].rect.y, 70);
+        assert_eq!(col_boxes[col_child.0].rect.width, 0);
+
+        let mut col_fit = LayoutTree::new();
+        let fit_root = col_fit.add_root(LayoutStyle {
+            direction: FlexDirection::Column,
+            ..LayoutStyle::default()
+        })?;
+        let fit_child = col_fit.add_child(
+            fit_root,
+            LayoutStyle {
+                width: SizeSpec::MinMax { min: 250, max: 60 },
+                ..LayoutStyle::default()
+            },
+        )?;
+        let fit_boxes = col_fit.compute(Rect::new(0, 0, 100, 200))?;
+        assert_eq!(fit_boxes[fit_child.0].rect.width, 60);
+
+        let nan_splits = split_pane_rects(
+            Rect::new(0, 0, 1_000, 100),
+            FlexDirection::Row,
+            &[f32::NAN, 0.95],
+            0,
+        );
+        assert!(nan_splits[0].width < nan_splits[1].width);
+        let inf_splits = split_pane_rects(
+            Rect::new(0, 0, 1_000, 100),
+            FlexDirection::Row,
+            &[f32::INFINITY, f32::NEG_INFINITY],
+            0,
+        );
+        assert_eq!(inf_splits[0].width, 500);
+        assert_eq!(inf_splits[1].width, 500);
         Ok(())
     }
 }
