@@ -131,7 +131,7 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 | `crates/pn-seam` | — | `StranglerSeam` trait contracts, retained arenas, `AtlasSlab`, and `SeamHost`. |
 | `crates/pn-web` | — | Zero-`wgpu` `GLYPH_GRID_WGSL` packer, `Canvas2dBackend`, DOM IME/ARIA/search bridge, and `VER-SURF-67` CSP guards. |
 | `crates/pn-widgets` | — | Pull-based virtual viewport, code editor, unified diff, command palette, sealed `SafetyCapsuleCard`, and TV tile wallboard. |
-| `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `22`-gate verification suite, `pn-shell` reference catalog and `refcheck_core` (`2e856298`), and `diff-ppm` / `swatch-sheet` CLI. |
+| `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `22`-gate verification suite, `pn-shell` reference catalog and `refcheck_core` (`2e856298`), Workbench `Dormant0Hz` optical purge and `G18` Phase-B `F5` verification (`dccf3df3`), and `diff-ppm` / `swatch-sheet` CLI. |
 | `crates/pn-site` | *(excluded)* | Pure-Rust zero-JS static site generator for `prangri.dev`. |
 | `crates/pn-xtask` | *(excluded)* | Pure-Rust repository checks, docs sync, plan DAG, ABI, SBOM, and site CLI. |
 | `crates/pn-arcade` | *(excluded)* | Interactive browser arcade game core compiled to WASM for `/play/`. |
