@@ -19,11 +19,11 @@ use pn_ffi::os_fidelity::{
     parse_macos_bool_default, parse_macos_pmset_power, parse_macos_pmset_thermal,
 };
 use pn_ffi::os_leaf::{
-    MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_BUFFER_BYTES, MacOsTextInputClient, NsRange, OsImeLeaf,
-    OsLeafBridge, OsLeafError, WaylandTextInputV3, WaylandTi3ClientSession, WaylandTi3WireRequest,
-    WaylandWireFrameBuffer, WindowsTsfComposition, decode_wayland_ti3_frame,
-    encode_wayland_ti3_request, nstext_first_rect, resolve_wayland_socket_path,
-    utf16_to_utf8_offset,
+    EditableA11yThrottle, MAX_A11Y_LABEL_BYTES, MAX_UNIX_SUN_PATH_BYTES, MAX_WIRE_BUFFER_BYTES,
+    MacOsTextInputClient, NsRange, OsImeLeaf, OsLeafBridge, OsLeafError, WaylandTextInputV3,
+    WaylandTi3ClientSession, WaylandTi3WireRequest, WaylandWireFrameBuffer, WindowsTsfComposition,
+    decode_wayland_ti3_frame, encode_wayland_ti3_request, nstext_first_rect,
+    resolve_wayland_socket_path, utf16_to_utf8_offset,
 };
 use pn_layout::{
     ByteOffset, FlexDirection, Insets, LayoutStyle, LayoutTree, SizeSpec, Utf16UnitOffset,
@@ -211,10 +211,41 @@ fn fuzz_smoke_wayland_ti3_and_windows_tsf() {
         ) {
             assert_eq!(rect_frame.len(), 24);
         }
+        let ct_hint = rng.next_u64() as u32;
+        let ct_purpose = rng.next_u64() as u32;
+        if encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetContentType {
+                hint: ct_hint,
+                purpose: ct_purpose,
+            },
+        )
+        .is_ok()
+        {
+            assert_eq!(ct_hint & !0x03FF, 0);
+            assert!(ct_purpose <= 13);
+        }
         if let Ok(sock) = resolve_wayland_socket_path(Some("/run/user/1000"), Some(&text)) {
             assert!(sock.len() <= MAX_UNIX_SUN_PATH_BYTES);
             assert!(!sock.contains('\0'));
+            assert!(
+                !sock
+                    .chars()
+                    .any(|c| matches!(c, '\u{202E}' | '\u{200B}' | '\u{E0000}'..='\u{E007F}'))
+            );
             assert!(!sock.split('/').any(|seg| seg == ".."));
+        }
+        let mut throttle = EditableA11yThrottle::new(1, text.clone());
+        let ts = if i % 2 == 0 {
+            10_000u64.saturating_add(i as u64)
+        } else {
+            (i as u64) % 50
+        };
+        if let Some(snap) = throttle.build_snapshot(ts, false, "ok", 2, false) {
+            assert!(snap.label.len() <= MAX_A11Y_LABEL_BYTES);
+            assert!(!snap.label.chars().any(|c| {
+                c.is_control() || matches!(c, '\u{202E}' | '\u{200B}' | '\u{E0000}'..='\u{E007F}')
+            }));
         }
 
         let mut frame_buf = WaylandWireFrameBuffer::new();
@@ -959,5 +990,68 @@ fn fuzz_smoke_os_fidelity_parsers() {
             !report.to_json().chars().any(|c| (c as u32) < 0x20),
             "raw C0 control character leaked in OsFidelityProbeReport JSON"
         );
+    }
+}
+
+#[cfg(feature = "desktop-host")]
+#[test]
+fn fuzz_smoke_desktop_host_a11y_and_shaper() {
+    use std::collections::BTreeSet;
+
+    use pn_core::A11yRole;
+    use pn_ffi::desktop_host::{
+        DesktopHost, MAX_A11Y_LABEL_BYTES as DH_MAX_LABEL_BYTES, MAX_A11Y_NODES,
+        MAX_SHAPED_CACHE_ENTRIES, ROOT_NODE_ID,
+    };
+
+    let Ok(mut host) = DesktopHost::new(32, 32, 0xFF00_0000, "fuzz-dh") else {
+        panic!("DesktopHost::new failed");
+    };
+    let mut rng = SplitMix64(0xDEAD_BEEF_F055_0012);
+    let dims = [0u32, 1, 16, 64, 3_840, 3_841, u32::MAX];
+    let sizes = [-10.0f32, 0.0, 12.5, 1e9, f32::NAN, f32::INFINITY];
+
+    for i in 0..64usize {
+        let w = dims[rng.next_usize(dims.len())];
+        let h = dims[rng.next_usize(dims.len())];
+        let _ = host.resize(w, h);
+        let (cur_w, cur_h) = host.dimensions();
+        assert!((1..=3_840).contains(&cur_w));
+        assert!((1..=2_160).contains(&cur_h));
+
+        let root_label = rng.next_adversarial_text(24);
+        let label_a = rng.next_adversarial_text(28);
+        let label_b = rng.next_adversarial_text(28);
+        let nodes = [
+            (0, A11yRole::Button, label_a.as_str()),
+            (ROOT_NODE_ID, A11yRole::Window, label_b.as_str()),
+            (2, A11yRole::TextInput, label_a.as_str()),
+            (2, A11yRole::Button, label_b.as_str()),
+            (3, A11yRole::SafetyBanner, label_b.as_str()),
+        ];
+        let update = host.build_accesskit_tree(&root_label, i % 2 == 0, &nodes);
+        assert!(update.nodes.len() <= MAX_A11Y_NODES + 1);
+        let mut seen = BTreeSet::new();
+        for (id, node) in &update.nodes {
+            assert!(seen.insert(id.0), "duplicate AccessKit NodeId {}", id.0);
+            if let Some(label) = node.label() {
+                assert!(label.len() <= DH_MAX_LABEL_BYTES);
+                assert!(!label.chars().any(|c| {
+                    c.is_control()
+                        || matches!(
+                            c,
+                            '\u{200B}'..='\u{200F}'
+                                | '\u{2028}'..='\u{202E}'
+                                | '\u{2066}'..='\u{2069}'
+                                | '\u{FEFF}'
+                                | '\u{E0000}'..='\u{E007F}'
+                        )
+                }));
+            }
+        }
+
+        let size = sizes[rng.next_usize(sizes.len())];
+        let _ = host.shape_text_run(&label_a, size);
+        assert!(host.shaper().len() <= MAX_SHAPED_CACHE_ENTRIES);
     }
 }
