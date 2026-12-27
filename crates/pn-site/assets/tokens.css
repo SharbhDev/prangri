@@ -1462,11 +1462,19 @@ th, td { padding: var(--pn-cell-pad); }
   .stack-iso, .stack-l2, .stack-l3, .stack-l4 { animation: none; }
 }
 @media (pointer: coarse) {
-  .btn, .btn-sm, .filter-pill, .mode-opt, .density-opt, .morph-opt, .morph-auto-pill, .morph-trigger,
+  .btn, .btn-sm, .filter-pill, .mode-opt,
   .ade-tab, .pn-tab, .cvd-pill, .stack-stage label.status-pill {
     min-height: 44px; min-width: 44px; padding-inline: 0.9rem;
     display: inline-flex; align-items: center; justify-content: center;
   }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .morph-trigger { min-height: 44px; height: 44px; }
+  .nav-icon-btn { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
+  .morph-auto-pill { min-height: 44px; }
+  .morph-slider { height: 52px; }
+  .morph-opt { min-height: 44px; min-width: 0; padding-inline: 0; }
+  .density-opt { min-height: 44px; height: 44px; min-width: 0; padding-inline: 0.25rem; }
 }
 
 .morph-pop-link {
