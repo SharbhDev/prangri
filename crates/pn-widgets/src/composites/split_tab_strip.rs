@@ -189,11 +189,16 @@ impl SplitTabStrip {
     }
 
     /// Nudges the committed split ratio by `delta_bp`, clamped to `500..=9500`.
+    ///
+    /// The sum saturates at the `i32` bounds before the clamp, so an extreme delta pins
+    /// the ratio to the nearest edge.
     pub fn nudge_split(&mut self, delta_bp: i32) -> WidgetAction {
-        let next = (i32::from(self.split.ratio_bp()) + delta_bp).clamp(
-            i32::from(SplitRatioKernel::MIN_RATIO_BP),
-            i32::from(SplitRatioKernel::MAX_RATIO_BP),
-        ) as u16;
+        let next = i32::from(self.split.ratio_bp())
+            .saturating_add(delta_bp)
+            .clamp(
+                i32::from(SplitRatioKernel::MIN_RATIO_BP),
+                i32::from(SplitRatioKernel::MAX_RATIO_BP),
+            ) as u16;
         self.split.set_preview_bp(next);
         let ratio_bp = self.split.commit_preview();
         WidgetAction::SplitChanged {
