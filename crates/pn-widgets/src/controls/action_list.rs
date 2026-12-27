@@ -7,6 +7,24 @@ use pn_core::{
 
 use crate::primitives::{PaintContext, RovingFocus, SelectionModel, SurfaceMetrics, WidgetAction};
 
+/// Hard upper bound on items retained inside one [`ActionList`].
+pub const MAX_ACTION_LIST_ITEMS: usize = 1_024;
+
+/// Hard upper bound on UTF-8 bytes retained for action list and item labels/details.
+pub const MAX_ACTION_LABEL_BYTES: usize = 512;
+
+fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
+    let mut cleaned = strip_unsafe_ui_chars(raw);
+    if cleaned.len() > max_bytes {
+        let mut end = max_bytes;
+        while !cleaned.is_char_boundary(end) {
+            end -= 1;
+        }
+        cleaned.truncate(end);
+    }
+    cleaned
+}
+
 /// Layout axis for an [`ActionList`] (or [`ButtonBar`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ActionListOrientation {
@@ -30,7 +48,7 @@ impl ActionItem {
     pub fn new(id: u64, label: impl Into<String>) -> Self {
         Self {
             id,
-            label: strip_unsafe_ui_chars(&label.into()),
+            label: sanitize_bounded(&label.into(), MAX_ACTION_LABEL_BYTES),
             disabled: false,
             detail: None,
         }
@@ -46,7 +64,7 @@ impl ActionItem {
     /// Attaches sanitized secondary description text.
     #[must_use]
     pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
-        self.detail = Some(strip_unsafe_ui_chars(&detail.into()));
+        self.detail = Some(sanitize_bounded(&detail.into(), MAX_ACTION_LABEL_BYTES));
         self
     }
 }
@@ -72,12 +90,13 @@ impl ActionList {
     pub fn new(
         widget_id: WidgetId,
         label: impl Into<String>,
-        items: Vec<ActionItem>,
+        mut items: Vec<ActionItem>,
         orientation: ActionListOrientation,
     ) -> Self {
+        items.truncate(MAX_ACTION_LIST_ITEMS);
         let mut list = Self {
             widget_id,
-            label: strip_unsafe_ui_chars(&label.into()),
+            label: sanitize_bounded(&label.into(), MAX_ACTION_LABEL_BYTES),
             focus: RovingFocus::new(items.len()),
             selection: SelectionModel::new(),
             items,
@@ -131,7 +150,8 @@ impl ActionList {
     }
 
     /// Replaces the item collection while keeping roving focus on an enabled item.
-    pub fn set_items(&mut self, items: Vec<ActionItem>) {
+    pub fn set_items(&mut self, mut items: Vec<ActionItem>) {
+        items.truncate(MAX_ACTION_LIST_ITEMS);
         self.items = items;
         self.focus.set_len(self.items.len());
         self.selection.clear();
@@ -176,7 +196,7 @@ impl ActionList {
                 let mut y = bounds.y;
                 for _ in 0..count {
                     rects.push(Rect::new(bounds.x, y, bounds.width, row_h));
-                    y = y.saturating_add(i32::try_from(row_h).unwrap_or(0));
+                    y = y.saturating_add(i32::try_from(row_h).unwrap_or(i32::MAX));
                 }
             }
             ActionListOrientation::Horizontal => {
@@ -185,7 +205,7 @@ impl ActionList {
                 let mut x = bounds.x;
                 for _ in 0..count {
                     rects.push(Rect::new(x, bounds.y, btn_w, h));
-                    x = x.saturating_add(i32::try_from(btn_w).unwrap_or(0));
+                    x = x.saturating_add(i32::try_from(btn_w).unwrap_or(i32::MAX));
                 }
             }
         }
@@ -346,8 +366,10 @@ impl ActionList {
                 radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
             })?;
             if self.focused && is_active && !item.disabled {
-                let y1 = r.y.saturating_add(i32::try_from(r.height).unwrap_or(0));
-                let x1 = r.x.saturating_add(i32::try_from(r.width).unwrap_or(0));
+                let y1 =
+                    r.y.saturating_add(i32::try_from(r.height).unwrap_or(i32::MAX));
+                let x1 =
+                    r.x.saturating_add(i32::try_from(r.width).unwrap_or(i32::MAX));
                 ctx.push_chrome_op(DisplayOp::HairlineRule {
                     x0: r.x,
                     y0: y1,
@@ -372,7 +394,7 @@ impl ActionList {
             let pad_y = r.height.saturating_sub(cell_h) / 2;
             let text_rect = Rect::new(
                 r.x.saturating_add(2),
-                r.y.saturating_add(i32::try_from(pad_y).unwrap_or(0)),
+                r.y.saturating_add(i32::try_from(pad_y).unwrap_or(i32::MAX)),
                 inner_w,
                 cell_h.min(r.height),
             );
@@ -446,5 +468,41 @@ impl A11yNodeSpec for ActionList {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::primitives::SurfaceProfile;
+
+    #[test]
+    fn action_list_caps_items_and_labels_and_handles_large_bounds() {
+        let huge_label = format!("a{}", "😀".repeat(MAX_ACTION_LABEL_BYTES));
+        let many: Vec<ActionItem> = (0..MAX_ACTION_LIST_ITEMS + 64)
+            .map(|i| ActionItem::new(i as u64 + 1, &huge_label).with_detail(&huge_label))
+            .collect();
+        let list = ActionList::new(
+            WidgetId(20),
+            &huge_label,
+            many,
+            ActionListOrientation::Vertical,
+        );
+        assert_eq!(list.items().len(), MAX_ACTION_LIST_ITEMS);
+        assert!(list.a11y_label().len() <= MAX_ACTION_LABEL_BYTES);
+        assert_eq!(list.a11y_label().len() % 4, 1);
+        assert!(list.items()[0].label.len() <= MAX_ACTION_LABEL_BYTES);
+
+        let two = ActionList::new(
+            WidgetId(21),
+            "Two",
+            vec![ActionItem::new(1, "A"), ActionItem::new(2, "B")],
+            ActionListOrientation::Vertical,
+        );
+        let metrics =
+            SurfaceMetrics::for_profile(SurfaceProfile::Desktop, pn_sbc::SbcThemeId::PrangriDark);
+        let rects = two.item_rects(Rect::new(0, 0, u32::MAX, u32::MAX), &metrics);
+        assert_eq!(rects.len(), 2);
+        assert!(rects[1].y > rects[0].y);
     }
 }

@@ -2,4 +2,6 @@
 
 pub mod split_tab_strip;
 
-pub use split_tab_strip::{SplitTabLayout, SplitTabStrip, TabItem};
+pub use split_tab_strip::{
+    MAX_SPLIT_TABS, MAX_TAB_LABEL_BYTES, SplitTabLayout, SplitTabStrip, TabItem,
+};

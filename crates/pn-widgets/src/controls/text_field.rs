@@ -7,6 +7,24 @@ use pn_core::{
 
 use crate::primitives::{PaintContext, TextEditOutcome, TextEditPrimitive, WidgetAction};
 
+/// Hard upper bound on committed/preedit UTF-8 bytes accepted by a [`TextField`].
+pub const MAX_TEXT_FIELD_BYTES: usize = 65_536;
+
+/// Hard upper bound on UTF-8 bytes retained for `label`, `placeholder`, and validation messages.
+pub const MAX_TEXT_FIELD_META_BYTES: usize = 512;
+
+fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
+    let mut cleaned = strip_unsafe_ui_chars(raw);
+    if cleaned.len() > max_bytes {
+        let mut end = max_bytes;
+        while !cleaned.is_char_boundary(end) {
+            end -= 1;
+        }
+        cleaned.truncate(end);
+    }
+    cleaned
+}
+
 /// Validation state produced by a caller-supplied generic validator hook.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum TextFieldValidation {
@@ -51,9 +69,9 @@ impl TextField {
     ) -> Self {
         Self {
             widget_id,
-            label: strip_unsafe_ui_chars(&label.into()),
-            placeholder: strip_unsafe_ui_chars(&placeholder.into()),
-            editor: TextEditPrimitive::new(max_bytes),
+            label: sanitize_bounded(&label.into(), MAX_TEXT_FIELD_META_BYTES),
+            placeholder: sanitize_bounded(&placeholder.into(), MAX_TEXT_FIELD_META_BYTES),
+            editor: TextEditPrimitive::new(max_bytes.min(MAX_TEXT_FIELD_BYTES)),
             focused: false,
             disabled: false,
             read_only: false,
@@ -130,7 +148,7 @@ impl TextField {
         self.validation = match validation {
             TextFieldValidation::Valid => TextFieldValidation::Valid,
             TextFieldValidation::Invalid { message } => TextFieldValidation::Invalid {
-                message: strip_unsafe_ui_chars(&message),
+                message: sanitize_bounded(&message, MAX_TEXT_FIELD_META_BYTES),
             },
         };
     }
@@ -144,7 +162,7 @@ impl TextField {
             Ok(()) => self.validation = TextFieldValidation::Valid,
             Err(message) => {
                 self.validation = TextFieldValidation::Invalid {
-                    message: strip_unsafe_ui_chars(&message),
+                    message: sanitize_bounded(&message, MAX_TEXT_FIELD_META_BYTES),
                 };
             }
         }
@@ -302,7 +320,9 @@ impl TextField {
         let pad_y = bounds.height.saturating_sub(cell_h) / 2;
         let text_rect = Rect::new(
             bounds.x.saturating_add(4),
-            bounds.y.saturating_add(i32::try_from(pad_y).unwrap_or(0)),
+            bounds
+                .y
+                .saturating_add(i32::try_from(pad_y).unwrap_or(i32::MAX)),
             inner_w,
             cell_h.min(bounds.height),
         );
@@ -311,11 +331,11 @@ impl TextField {
         if let Some(pre) = self.editor.preedit() {
             let lead_chars = prefix.chars().count() + self.editor.text().chars().count();
             let base_x = text_rect.x.saturating_add(
-                i32::try_from(lead_chars.saturating_mul(cell_w as usize)).unwrap_or(0),
+                i32::try_from(lead_chars.saturating_mul(cell_w as usize)).unwrap_or(i32::MAX),
             );
             let base_y = text_rect
                 .y
-                .saturating_add(i32::try_from(text_rect.height).unwrap_or(0));
+                .saturating_add(i32::try_from(text_rect.height).unwrap_or(i32::MAX));
             if pre.clauses.is_empty() {
                 let w = u32::try_from(pre.text.chars().count().saturating_mul(cell_w as usize))
                     .unwrap_or(u32::MAX)
@@ -329,10 +349,17 @@ impl TextField {
                 })?;
             } else {
                 for clause in &pre.clauses {
-                    let start_cols = pre.text[..clause.start].chars().count();
-                    let span_cols = pre.text[clause.start..clause.end].chars().count().max(1);
+                    let (Some(head), Some(span)) = (
+                        pre.text.get(..clause.start),
+                        pre.text.get(clause.start..clause.end),
+                    ) else {
+                        continue;
+                    };
+                    let start_cols = head.chars().count();
+                    let span_cols = span.chars().count().max(1);
                     let cx = base_x.saturating_add(
-                        i32::try_from(start_cols.saturating_mul(cell_w as usize)).unwrap_or(0),
+                        i32::try_from(start_cols.saturating_mul(cell_w as usize))
+                            .unwrap_or(i32::MAX),
                     );
                     let cw = u32::try_from(span_cols.saturating_mul(cell_w as usize))
                         .unwrap_or(u32::MAX)
@@ -415,8 +442,10 @@ fn paint_border_hairlines(
     if r.width == 0 || r.height == 0 {
         return Ok(());
     }
-    let x1 = r.x.saturating_add(i32::try_from(r.width).unwrap_or(0));
-    let y1 = r.y.saturating_add(i32::try_from(r.height).unwrap_or(0));
+    let x1 =
+        r.x.saturating_add(i32::try_from(r.width).unwrap_or(i32::MAX));
+    let y1 =
+        r.y.saturating_add(i32::try_from(r.height).unwrap_or(i32::MAX));
     ctx.push_chrome_op(DisplayOp::HairlineRule {
         x0: r.x,
         y0: r.y,
@@ -445,4 +474,49 @@ fn paint_border_hairlines(
         y1,
         color_argb,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::primitives::{HitMap, RenderContext, SurfaceProfile};
+    use pn_core::SrxDisplayList;
+    use pn_sbc::SbcThemeId;
+
+    #[test]
+    fn text_field_bounds_meta_and_buffer_and_avoids_large_rect_collapse() {
+        let huge = format!("a{}", "😀".repeat(MAX_TEXT_FIELD_META_BYTES));
+        let mut field = TextField::new(WidgetId(10), &huge, &huge, usize::MAX);
+        assert!(field.a11y_label().len() <= MAX_TEXT_FIELD_META_BYTES);
+        assert_eq!(field.a11y_label().len() % 4, 1);
+
+        let _ = field.set_text(&"z".repeat(MAX_TEXT_FIELD_BYTES + 128));
+        assert_eq!(field.text().len(), MAX_TEXT_FIELD_BYTES);
+
+        field.set_validation(TextFieldValidation::Invalid { message: huge });
+        if let TextFieldValidation::Invalid { message } = field.validation() {
+            assert!(message.len() <= MAX_TEXT_FIELD_META_BYTES);
+            assert_eq!(message.len() % 4, 1);
+        }
+
+        let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+        let mut list = SrxDisplayList::new();
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        let huge_bounds = Rect::new(10, 20, u32::MAX, u32::MAX);
+        assert!(field.paint(&mut ctx, huge_bounds).is_ok());
+        assert!(list.ops().iter().any(|t| matches!(
+            t.op,
+            DisplayOp::HairlineRule { x1, y1, .. } if x1 == i32::MAX && y1 == i32::MAX
+        )));
+    }
 }

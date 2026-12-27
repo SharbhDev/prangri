@@ -10,6 +10,32 @@ use crate::primitives::{
     PaintContext, RovingFocus, SplitRatioKernel, SurfaceMetrics, SurfaceProfile, WidgetAction,
 };
 
+/// Hard upper bound on tabs retained inside one [`SplitTabStrip`].
+pub const MAX_SPLIT_TABS: usize = 64;
+
+/// Hard upper bound on UTF-8 bytes retained for strip and tab labels.
+pub const MAX_TAB_LABEL_BYTES: usize = 256;
+
+fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
+    let mut cleaned = strip_unsafe_ui_chars(raw);
+    if cleaned.len() > max_bytes {
+        let mut end = max_bytes;
+        while !cleaned.is_char_boundary(end) {
+            end -= 1;
+        }
+        cleaned.truncate(end);
+    }
+    cleaned
+}
+
+const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
+    if base <= u64::MAX - 3_000_000 {
+        base + offset
+    } else {
+        offset
+    }
+}
+
 /// One tab header entry inside a [`SplitTabStrip`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabItem {
@@ -24,7 +50,7 @@ impl TabItem {
     pub fn new(id: u64, label: impl Into<String>) -> Self {
         Self {
             id,
-            label: strip_unsafe_ui_chars(&label.into()),
+            label: sanitize_bounded(&label.into(), MAX_TAB_LABEL_BYTES),
             disabled: false,
         }
     }
@@ -65,14 +91,15 @@ impl SplitTabStrip {
     pub fn new(
         widget_id: WidgetId,
         label: impl Into<String>,
-        tabs: Vec<TabItem>,
+        mut tabs: Vec<TabItem>,
         direction: FlexDirection,
         ratio_bp: u16,
         gap_px: u32,
     ) -> Self {
+        tabs.truncate(MAX_SPLIT_TABS);
         let mut strip = Self {
             widget_id,
-            label: strip_unsafe_ui_chars(&label.into()),
+            label: sanitize_bounded(&label.into(), MAX_TAB_LABEL_BYTES),
             active_tab: 0,
             tab_focus: RovingFocus::new(tabs.len()),
             tabs,
@@ -185,7 +212,9 @@ impl SplitTabStrip {
         let strip = Rect::new(bounds.x, bounds.y, bounds.width, strip_h);
         let body = Rect::new(
             bounds.x,
-            bounds.y.saturating_add(i32::try_from(strip_h).unwrap_or(0)),
+            bounds
+                .y
+                .saturating_add(i32::try_from(strip_h).unwrap_or(i32::MAX)),
             bounds.width,
             bounds.height.saturating_sub(strip_h),
         );
@@ -201,25 +230,19 @@ impl SplitTabStrip {
         let [primary_pane, secondary_pane] = self.split.layout(body);
         let splitter_x = primary_pane
             .x
-            .saturating_add(i32::try_from(primary_pane.width).unwrap_or(0));
+            .saturating_add(i32::try_from(primary_pane.width).unwrap_or(i32::MAX));
         let gap_w = secondary_pane.x.saturating_sub(splitter_x).max(0) as u32;
         let splitter = if gap_w > 0 {
             Rect::new(splitter_x, body.y, gap_w, body.height)
         } else {
+            let splitter_y = primary_pane
+                .y
+                .saturating_add(i32::try_from(primary_pane.height).unwrap_or(i32::MAX));
             Rect::new(
                 primary_pane.x,
-                primary_pane
-                    .y
-                    .saturating_add(i32::try_from(primary_pane.height).unwrap_or(0)),
+                splitter_y,
                 body.width,
-                secondary_pane
-                    .y
-                    .saturating_sub(
-                        primary_pane
-                            .y
-                            .saturating_add(i32::try_from(primary_pane.height).unwrap_or(0)),
-                    )
-                    .max(0) as u32,
+                secondary_pane.y.saturating_sub(splitter_y).max(0) as u32,
             )
         };
         SplitTabLayout {
@@ -330,11 +353,11 @@ impl SplitTabStrip {
         let strip_y1 = layout
             .strip
             .y
-            .saturating_add(i32::try_from(layout.strip.height).unwrap_or(0));
+            .saturating_add(i32::try_from(layout.strip.height).unwrap_or(i32::MAX));
         let strip_x1 = layout
             .strip
             .x
-            .saturating_add(i32::try_from(layout.strip.width).unwrap_or(0));
+            .saturating_add(i32::try_from(layout.strip.width).unwrap_or(i32::MAX));
         ctx.push_chrome_op(DisplayOp::HairlineRule {
             x0: layout.strip.x,
             y0: strip_y1,
@@ -376,7 +399,9 @@ impl SplitTabStrip {
                 ctx.push_chrome_op(DisplayOp::HairlineRule {
                     x0: tr.x,
                     y0: strip_y1,
-                    x1: tr.x.saturating_add(i32::try_from(tr.width).unwrap_or(0)),
+                    x1: tr
+                        .x
+                        .saturating_add(i32::try_from(tr.width).unwrap_or(i32::MAX)),
                     y1: strip_y1,
                     color_argb: underline_color,
                 })?;
@@ -396,29 +421,46 @@ impl SplitTabStrip {
             let pad_y = tr.height.saturating_sub(cell_h) / 2;
             let text_rect = Rect::new(
                 tr.x.saturating_add(2),
-                tr.y.saturating_add(i32::try_from(pad_y).unwrap_or(0)),
+                tr.y.saturating_add(i32::try_from(pad_y).unwrap_or(i32::MAX)),
                 inner_w,
                 cell_h.min(tr.height),
             );
             let _ = ctx.push_glyph_slab_text(text_rect, cols, 1, tab_fg, tab_bg, &label)?;
-            tx = tx.saturating_add(i32::try_from(tab_w).unwrap_or(0));
+            tx = tx.saturating_add(i32::try_from(tab_w).unwrap_or(i32::MAX));
         }
 
         if !layout.collapsed && layout.splitter.width > 0 && layout.splitter.height > 0 {
-            let sx = layout
-                .splitter
-                .x
-                .saturating_add(i32::try_from(layout.splitter.width / 2).unwrap_or(0));
-            ctx.push_chrome_op(DisplayOp::HairlineRule {
-                x0: sx,
-                y0: layout.splitter.y,
-                x1: sx,
-                y1: layout
+            if layout.splitter.width > layout.splitter.height {
+                let sy = layout
                     .splitter
                     .y
-                    .saturating_add(i32::try_from(layout.splitter.height).unwrap_or(0)),
-                color_argb: tokens.focus_ring,
-            })?;
+                    .saturating_add(i32::try_from(layout.splitter.height / 2).unwrap_or(i32::MAX));
+                ctx.push_chrome_op(DisplayOp::HairlineRule {
+                    x0: layout.splitter.x,
+                    y0: sy,
+                    x1: layout
+                        .splitter
+                        .x
+                        .saturating_add(i32::try_from(layout.splitter.width).unwrap_or(i32::MAX)),
+                    y1: sy,
+                    color_argb: tokens.focus_ring,
+                })?;
+            } else {
+                let sx = layout
+                    .splitter
+                    .x
+                    .saturating_add(i32::try_from(layout.splitter.width / 2).unwrap_or(i32::MAX));
+                ctx.push_chrome_op(DisplayOp::HairlineRule {
+                    x0: sx,
+                    y0: layout.splitter.y,
+                    x1: sx,
+                    y1: layout
+                        .splitter
+                        .y
+                        .saturating_add(i32::try_from(layout.splitter.height).unwrap_or(i32::MAX)),
+                    color_argb: tokens.focus_ring,
+                })?;
+            }
         }
 
         let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bounds);
@@ -464,7 +506,7 @@ impl SplitTabStrip {
                     "",
                 );
             }
-            let primary_panel_id = self.widget_id.0.saturating_add(1_000_000);
+            let primary_panel_id = synthetic_child_id(self.widget_id.0, 1_000_000);
             let _ = aria.push_node(
                 primary_panel_id,
                 Some(self.widget_id.0),
@@ -477,7 +519,7 @@ impl SplitTabStrip {
                 "",
             );
             if !layout.collapsed {
-                let splitter_id = self.widget_id.0.saturating_add(2_000_000);
+                let splitter_id = synthetic_child_id(self.widget_id.0, 2_000_000);
                 let ratio_desc = format!("{}%", self.split.effective_ratio_bp() / 100);
                 let _ = aria.push_node(
                     splitter_id,
@@ -490,7 +532,7 @@ impl SplitTabStrip {
                     &ratio_desc,
                     "",
                 );
-                let secondary_panel_id = self.widget_id.0.saturating_add(3_000_000);
+                let secondary_panel_id = synthetic_child_id(self.widget_id.0, 3_000_000);
                 let _ = aria.push_node(
                     secondary_panel_id,
                     Some(self.widget_id.0),
@@ -519,5 +561,66 @@ impl A11yNodeSpec for SplitTabStrip {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::primitives::{HitMap, RenderContext};
+    use pn_core::{AriaMirrorBuilder, SrxDisplayList};
+    use pn_sbc::SbcThemeId;
+
+    #[test]
+    fn split_tab_strip_caps_tabs_orients_column_splitter_and_avoids_id_collision() {
+        let huge = format!("t{}", "😀".repeat(MAX_TAB_LABEL_BYTES));
+        let tabs: Vec<TabItem> = (0..MAX_SPLIT_TABS + 16)
+            .map(|i| TabItem::new(i as u64 + 1, &huge))
+            .collect();
+        let strip = SplitTabStrip::new(
+            WidgetId(u64::MAX),
+            &huge,
+            tabs,
+            FlexDirection::Column,
+            5_000,
+            6,
+        );
+        assert_eq!(strip.tabs().len(), MAX_SPLIT_TABS);
+        assert!(strip.a11y_label().len() <= MAX_TAB_LABEL_BYTES);
+        assert_eq!(strip.a11y_label().len() % 4, 1);
+
+        let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+        let mut list = SrxDisplayList::new();
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut aria = AriaMirrorBuilder::new();
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(strip.paint(&mut ctx, Rect::new(0, 0, 400, 300)).is_ok());
+
+        // Column-mode splitter emits a horizontal HairlineRule (y0 == y1 && x1 > x0).
+        let has_horizontal_splitter = list.ops().iter().any(|t| match t.op {
+            DisplayOp::HairlineRule { x0, y0, x1, y1, .. } => {
+                y0 == y1 && y0 > 32 && x1.saturating_sub(x0) == 400
+            }
+            _ => false,
+        });
+        assert!(has_horizontal_splitter);
+
+        let snap = aria.finish();
+        let synth_ids: Vec<u64> = snap
+            .nodes
+            .iter()
+            .filter(|n| matches!(n.role, A11yRole::TabPanel | A11yRole::Splitter))
+            .map(|n| n.id)
+            .collect();
+        assert_eq!(synth_ids, vec![1_000_000, 2_000_000, 3_000_000]);
     }
 }

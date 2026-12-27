@@ -18,9 +18,11 @@ pub mod thread;
 pub mod usage;
 
 pub use catalog::{ShulniTier, WIDGET_CATALOG, WidgetSpec};
-pub use composites::{SplitTabLayout, SplitTabStrip, TabItem};
+pub use composites::{MAX_SPLIT_TABS, MAX_TAB_LABEL_BYTES, SplitTabLayout, SplitTabStrip, TabItem};
 pub use controls::{
-    ActionItem, ActionList, ActionListOrientation, ButtonBar, TextField, TextFieldValidation,
+    ActionItem, ActionList, ActionListOrientation, ButtonBar, MAX_ACTION_LABEL_BYTES,
+    MAX_ACTION_LIST_ITEMS, MAX_TEXT_FIELD_BYTES, MAX_TEXT_FIELD_META_BYTES, TextField,
+    TextFieldValidation,
 };
 pub use diff::{
     DiffFileSection, DiffHunkRisk, DiffLine, DiffLineKind, DiffSummary, UnifiedDiffWidget,
