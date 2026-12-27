@@ -1196,3 +1196,95 @@ fn fuzz_smoke_m2_controls_aria_mirror_and_cell_backend() {
         assert_eq!(cell.vector_tile_bytes(), 0);
     }
 }
+
+#[test]
+fn fuzz_smoke_sbc_c1_clipboard_html_and_workbench_bounds() {
+    use pn_platform::KeyChord;
+    use pn_sbc::{KeyEvent, PaneId, PlaneCaps, SbcHost, SbcViewModel};
+    use pn_shell::MAX_WORKBENCH_PANE_TEXT_BYTES;
+
+    let mut rng = SplitMix64(0xC1A5_C10B_0012_0012);
+    let c1_samples = [
+        "\u{009B}A",
+        "\u{009B}31m",
+        "\u{009D}0;evil\x07",
+        "\u{009D}0;evil\u{009C}",
+        "\u{0090}dcs_body\u{009C}",
+        "\u{0098}sos_body\u{009C}",
+        "\u{009E}pm_body\u{009C}",
+        "\u{009F}apc_body\u{009C}",
+        "\u{008F}P",
+        "\u{009D}unterminated_evil",
+    ];
+    for i in 0..128usize {
+        let sample = c1_samples[rng.next_usize(c1_samples.len())];
+        let payload = format!("{sample}ok");
+        let keys = decode_ansi_keys(payload.as_bytes());
+        for ev in keys {
+            if let KeyEvent::Char(ch) = ev {
+                assert!(!ch.is_control(), "leaked control char U+{:04X}", ch as u32);
+                assert!(
+                    !matches!(ch, '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{E0000}'..='\u{E007F}'),
+                    "leaked invisible char U+{:04X}",
+                    ch as u32
+                );
+            }
+        }
+        let html = match i % 4 {
+            0 => "<div title=\"1 > 2\">ok</div>",
+            1 => "<script data-x=\"</script>\">alert(1)</script>safe",
+            2 => "<style title=\"</style>\">body{}</style>ok",
+            _ => "<svg data-x=\"</svg>\"><text>hidden</text></svg>end",
+        };
+        let sanitized = quarantine_clipboard(ClipboardPayload::Html(html.as_bytes().to_vec()));
+        if let Ok(SanitizedClipboard::Text(out)) = sanitized {
+            assert!(!out.contains("alert(1)"));
+            assert!(!out.contains("hidden"));
+        }
+    }
+
+    let Ok(mut sbc) = SbcHost::new(
+        320,
+        160,
+        PlaneCaps::new(true, true),
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    ) else {
+        panic!("SbcHost::new failed");
+    };
+    let long_line = "z".repeat(SbcHost::MAX_LINE_CHARS + 32);
+    let mut vm = SbcViewModel::sample_ide(SbcThemeId::PrangriDark, false);
+    vm.editor = (0..(SbcHost::MAX_EDITOR_LINES + 16))
+        .map(|_| format!("x\u{2028}\u{00AD}\u{3164}{long_line}"))
+        .collect();
+    assert!(sbc.apply_view_model(&vm).is_ok());
+    let _ = sbc.flush_to_idle();
+
+    let Ok(mut wb) = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    ) else {
+        panic!("PrangriWorkbench::new failed");
+    };
+    wb.set_pane_text(
+        PaneId::Editor,
+        "a".repeat(MAX_WORKBENCH_PANE_TEXT_BYTES + 128),
+    );
+    assert_eq!(
+        wb.handle_key_chord(KeyChord::plain(KeyEvent::Char('\u{202E}')), 1),
+        None
+    );
+    assert_eq!(
+        wb.handle_clipboard(ClipboardPayload::PlainText(b"overflow".to_vec()), 2),
+        Ok(false)
+    );
+    let rep = wb.step_frame(16_667);
+    assert!(rep.is_ok());
+    assert_eq!(rep.map(|r| r.frame_arena_used_after_reset), Ok(0));
+}

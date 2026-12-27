@@ -497,7 +497,21 @@ fn is_url_ignorable(c: char) -> bool {
     c.is_control()
         || c.is_whitespace()
         || is_bidi_override(c)
-        || matches!(c, '\u{200B}'..='\u{200D}' | '\u{FEFF}')
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200D}'
+                | '\u{2028}'..='\u{2029}'
+                | '\u{2060}'..='\u{2065}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
 }
 
 fn has_non_empty_http_host(url_lower: &str) -> bool {
@@ -704,6 +718,37 @@ fn sanitize_raw_html_line(raw: &str, ctx: &MarkdownContext<'_>) -> String {
     protect_emails(&html_escape(raw))
 }
 
+fn escape_hero_text(text: &str) -> String {
+    let mut decoded = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let mut matched = false;
+        for (entity, replacement) in [
+            ("&nbsp;", "\u{00a0}"),
+            ("&mdash;", "\u{2014}"),
+            ("&ndash;", "\u{2013}"),
+            ("&middot;", "\u{00b7}"),
+            ("&amp;", "&"),
+            ("&lt;", "<"),
+            ("&gt;", ">"),
+            ("&quot;", "\""),
+            ("&#39;", "'"),
+        ] {
+            if let Some(tail) = rest.strip_prefix(entity) {
+                decoded.push_str(replacement);
+                rest = tail;
+                matched = true;
+                break;
+            }
+        }
+        if !matched && let Some(ch) = rest.chars().next() {
+            decoded.push(ch);
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    html_escape(&decoded)
+}
+
 fn sanitize_inline_hero_line(trimmed: &str, ctx: &MarkdownContext<'_>) -> Option<String> {
     if !trimmed.contains('<') {
         return None;
@@ -713,7 +758,7 @@ fn sanitize_inline_hero_line(trimmed: &str, ctx: &MarkdownContext<'_>) -> Option
     while let Some(lt) = rest.find('<') {
         let before = &rest[..lt];
         if !before.is_empty() {
-            out.push_str(&before.replace("&nbsp;", "\u{00a0}"));
+            out.push_str(&escape_hero_text(before));
         }
         let after_lt = &rest[lt..];
         let gt = after_lt.find('>')?;
@@ -730,7 +775,12 @@ fn sanitize_inline_hero_line(trimmed: &str, ctx: &MarkdownContext<'_>) -> Option
             _ if tag_lower.starts_with("<a ") => {
                 let href = extract_attr(tag, "href")?;
                 let safe_href = sanitize_href(&href, ctx);
-                out.push_str(&format!("<a href=\"{}\">", html_escape(&safe_href)));
+                let rel = if safe_href.starts_with("http://") || safe_href.starts_with("https://") {
+                    " rel=\"noopener noreferrer\""
+                } else {
+                    ""
+                };
+                out.push_str(&format!("<a href=\"{}\"{rel}>", html_escape(&safe_href)));
             }
             _ if tag_lower.starts_with("<img ") => {
                 let src = extract_attr(tag, "src")?;
@@ -742,23 +792,81 @@ fn sanitize_inline_hero_line(trimmed: &str, ctx: &MarkdownContext<'_>) -> Option
         rest = &after_lt[gt + 1..];
     }
     if !rest.is_empty() {
-        out.push_str(&rest.replace("&nbsp;", "\u{00a0}"));
+        out.push_str(&escape_hero_text(rest));
     }
     Some(out)
 }
 
 fn extract_attr(tag: &str, attr: &str) -> Option<String> {
-    let needle = format!("{attr}=\"");
-    let lower = tag.to_ascii_lowercase();
-    let start = lower.find(&needle)? + needle.len();
-    let rest = &tag[start..];
-    let end = rest.find('"')?;
-    Some(rest[..end].to_owned())
+    let bytes = tag.as_bytes();
+    if bytes.first() != Some(&b'<') {
+        return None;
+    }
+    let mut i = 1usize;
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/'
+    {
+        i += 1;
+    }
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] == b'>' || bytes[i] == b'/' {
+            break;
+        }
+        let name_start = i;
+        while i < bytes.len()
+            && !bytes[i].is_ascii_whitespace()
+            && bytes[i] != b'='
+            && bytes[i] != b'>'
+            && bytes[i] != b'/'
+        {
+            i += 1;
+        }
+        let name = &tag[name_start..i];
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        let val = if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let quote = bytes[i];
+            i += 1;
+            let val_start = i;
+            while i < bytes.len() && bytes[i] != quote {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                return None;
+            }
+            let slice = &tag[val_start..i];
+            i += 1;
+            slice
+        } else {
+            let val_start = i;
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                i += 1;
+            }
+            &tag[val_start..i]
+        };
+        if name.eq_ignore_ascii_case(attr) {
+            return Some(val.to_owned());
+        }
+    }
+    None
 }
 
 #[cfg(test)]
 mod href_hardening_tests {
-    use super::{MarkdownContext, sanitize_href};
+    use super::{MarkdownContext, extract_attr, sanitize_href, sanitize_inline_hero_line};
     use std::collections::BTreeMap;
     use std::path::Path;
 
@@ -791,6 +899,9 @@ mod href_hardening_tests {
             "https://",
             "http:///path",
             "java\u{200b}script:alert(1)",
+            "java\u{00ad}script:alert(1)",
+            "java\u{3164}script:alert(1)",
+            "java\u{e0041}script:alert(1)",
             "\u{202e}javascript:alert(1)",
         ] {
             assert_eq!(sanitize_href(bad, &ctx_with_dir), "#", "{bad}");
@@ -801,5 +912,50 @@ mod href_hardening_tests {
             "https://prangri.dev/docs/"
         );
         assert_eq!(sanitize_href("#intro", &ctx_no_dir), "#intro");
+    }
+
+    #[test]
+    fn extract_attr_and_inline_hero_sanitize_decoys_entities_and_external_rel() {
+        assert_eq!(
+            extract_attr(
+                "<a data-href=\"javascript:evil\" title=\"href='x'\" href=\"https://prangri.dev/\">",
+                "href"
+            ),
+            Some("https://prangri.dev/".to_owned())
+        );
+        assert_eq!(
+            extract_attr(
+                "<img data-src=\"evil.svg\" src='brand/assets/demo.png' alt=\"Demo\">",
+                "src"
+            ),
+            Some("brand/assets/demo.png".to_owned())
+        );
+
+        let routes = BTreeMap::new();
+        let versions = BTreeMap::new();
+        let icon_fn = |_: &str| "";
+        let ctx = MarkdownContext {
+            repo_root: Path::new("."),
+            repo_blob_base: "https://github.com/SharbhDev/prangri/blob/main",
+            repo_tree_base: "https://github.com/SharbhDev/prangri/tree/main",
+            source_dir: None,
+            base_path: "",
+            route_map: &routes,
+            asset_versions: &versions,
+            brand_assets_dir: Path::new("."),
+            icon_fn: &icon_fn,
+        };
+        let hero = concat!(
+            "A &lt;= B &mdash; C &amp; D &nbsp;",
+            "\"raw\" > ",
+            "<a data-href=\"javascript:x\" href=\"https://prangri.dev/\">Site</a>"
+        );
+        let rendered = sanitize_inline_hero_line(hero, &ctx).unwrap_or_default();
+        assert!(rendered.contains("A &lt;= B \u{2014} C &amp; D \u{00a0}&quot;raw&quot; &gt; "));
+        assert!(
+            rendered
+                .contains("<a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Site</a>")
+        );
+        assert!(!rendered.contains("javascript:"));
     }
 }

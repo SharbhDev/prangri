@@ -364,29 +364,112 @@ fn probe_jpeg_dims(bytes: &[u8]) -> Option<(u32, u32)> {
 }
 
 fn probe_svg_dims(svg: &str) -> Option<(u32, u32)> {
-    if let Some(vb) = extract_svg_attr(svg, "viewBox=\"") {
+    if let Some(vb) = extract_svg_attr(svg, "viewBox") {
         let nums: Vec<f64> = vb
             .split(|c: char| c.is_whitespace() || c == ',')
             .filter(|s| !s.is_empty())
             .filter_map(|s| s.parse::<f64>().ok())
             .collect();
-        if nums.len() == 4 && nums[2] > 0.0 && nums[3] > 0.0 {
-            return Some((nums[2].round() as u32, nums[3].round() as u32));
+        if nums.len() == 4
+            && nums[2].is_finite()
+            && nums[3].is_finite()
+            && nums[2] > 0.0
+            && nums[3] > 0.0
+        {
+            let rw = nums[2].round();
+            let rh = nums[3].round();
+            if (1.0..=65_535.0).contains(&rw) && (1.0..=65_535.0).contains(&rh) {
+                return Some((rw as u32, rh as u32));
+            }
         }
     }
-    let w = extract_svg_attr(svg, "width=\"")
+    let w = extract_svg_attr(svg, "width")
         .and_then(|s| s.trim_end_matches("px").parse::<u32>().ok())?;
-    let h = extract_svg_attr(svg, "height=\"")
+    let h = extract_svg_attr(svg, "height")
         .and_then(|s| s.trim_end_matches("px").parse::<u32>().ok())?;
     if w > 0 && h > 0 { Some((w, h)) } else { None }
 }
 
-fn extract_svg_attr<'a>(svg: &'a str, needle: &str) -> Option<&'a str> {
+fn extract_svg_attr<'a>(svg: &'a str, attr: &str) -> Option<&'a str> {
     let start = svg.find("<svg")?;
     let tag_end = svg[start..].find('>')?;
     let open_tag = &svg[start..start + tag_end];
-    let pos = open_tag.find(needle)? + needle.len();
-    let rest = &open_tag[pos..];
-    let end = rest.find('"')?;
-    Some(&rest[..end])
+    let bytes = open_tag.as_bytes();
+    let mut i = 4usize;
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'/' {
+        i += 1;
+    }
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] == b'/' {
+            break;
+        }
+        let name_start = i;
+        while i < bytes.len()
+            && !bytes[i].is_ascii_whitespace()
+            && bytes[i] != b'='
+            && bytes[i] != b'/'
+        {
+            i += 1;
+        }
+        let name = &open_tag[name_start..i];
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        let val = if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let quote = bytes[i];
+            i += 1;
+            let val_start = i;
+            while i < bytes.len() && bytes[i] != quote {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                return None;
+            }
+            let slice = &open_tag[val_start..i];
+            i += 1;
+            slice
+        } else {
+            let val_start = i;
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            &open_tag[val_start..i]
+        };
+        if name.eq_ignore_ascii_case(attr) {
+            return Some(val);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::probe_svg_dims;
+
+    #[test]
+    fn probe_svg_dims_ignores_prefixed_attrs_and_non_finite_or_zero_viewbox() {
+        assert_eq!(
+            probe_svg_dims(r#"<svg stroke-width="2" width="120" height="60"></svg>"#),
+            Some((120, 60))
+        );
+        assert_eq!(probe_svg_dims(r#"<svg viewBox="0 0 0.1 0.1"></svg>"#), None);
+        assert_eq!(probe_svg_dims(r#"<svg viewBox="0 0 inf 100"></svg>"#), None);
+        assert_eq!(
+            probe_svg_dims(r#"<svg viewBox="0 0 460 120"></svg>"#),
+            Some((460, 120))
+        );
+    }
 }
