@@ -1,11 +1,11 @@
-//! Headless `G13` `C8`/`RGB565` tear-free soak and `44`-state contrast harness (`G13-HW-KMS-SOAK`).
+//! Headless `G13` `C8`/`RGB565` tear-free soak and `48`-state contrast harness (`G13-HW-KMS-SOAK`).
 
 use std::time::Instant;
 
 use pn_sbc::{
     ALL_THEMES, Cell, DisplaySurface, HeadlessDisplay, PaneId, PixelColor, PlaneCaps, RiskTier,
-    SLOT_FG_PRIMARY, SbcFormat, SbcScene, WorkspaceKind, argb_to_rgb, audit_all_quantized_themes,
-    audit_all_quantized_themes_apca, build_theme_palette, pack_rgb565,
+    SLOT_FG_PRIMARY, SbcFormat, SbcScene, THEME_COUNT, WorkspaceKind, argb_to_rgb,
+    audit_all_quantized_themes, audit_all_quantized_themes_apca, build_theme_palette, pack_rgb565,
     sbc_blitter_within_1080p_cap,
 };
 
@@ -17,8 +17,8 @@ pub const MAX_G13_SOAK_FRAMES: u32 = 100_000;
 /// Frame-time ceiling matching `30 Hz` SBC target (`33,333 us`).
 pub const SBC_BUDGET_30HZ_US: u64 = 33_333;
 
-/// Expected `22` themes x `2` `cvd_safe` modes audit count.
-const EXPECTED_CONTRAST_STATES: usize = 44;
+/// Expected `24` themes x `2` `cvd_safe` modes audit count.
+const EXPECTED_CONTRAST_STATES: usize = THEME_COUNT * 2;
 
 /// Configuration for [`run_g13_soak`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,7 +165,7 @@ fn run_format_soak(
     ))
 }
 
-/// Runs `C8` and automatic `RGB565` fallback soaks plus `44`-state `WCAG 2.1` and `APCA-W3` audits.
+/// Runs `C8` and automatic `RGB565` fallback soaks plus `48`-state `WCAG 2.1` and `APCA-W3` audits.
 pub fn run_g13_soak(cfg: G13SoakConfig) -> Result<G13SoakReport, String> {
     if cfg.frames == 0 || cfg.frames > MAX_G13_SOAK_FRAMES {
         return Err(format!(

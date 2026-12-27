@@ -107,7 +107,7 @@ fn g14_bench_rejects_invalid_configs() {
 }
 
 #[test]
-fn g13_soak_passes_c8_and_rgb565_with_44_state_audits() -> Result<(), String> {
+fn g13_soak_passes_c8_and_rgb565_with_48_state_audits() -> Result<(), String> {
     let report = run_g13_soak(G13SoakConfig {
         width: 640,
         height: 480,
@@ -118,14 +118,14 @@ fn g13_soak_passes_c8_and_rgb565_with_44_state_audits() -> Result<(), String> {
     assert_eq!(report.rgb565_frames, 100);
     assert_eq!(report.c8_busy_write_rejects, 0);
     assert_eq!(report.rgb565_busy_write_rejects, 0);
-    assert_eq!(report.wcag_states_checked, 44);
-    assert_eq!(report.apca_states_checked, 44);
+    assert_eq!(report.wcag_states_checked, 48);
+    assert_eq!(report.apca_states_checked, 48);
     assert!(report.wcag_passed);
     assert!(report.apca_passed);
     let json = report.to_json();
     assert!(json.contains("\"mode\":\"headless-sbc-g13\""));
-    assert!(json.contains("\"wcag_states_checked\":44"));
-    assert!(json.contains("\"apca_states_checked\":44"));
+    assert!(json.contains("\"wcag_states_checked\":48"));
+    assert!(json.contains("\"apca_states_checked\":48"));
     assert!(json.contains("\"passed\":true"));
     assert!(json.contains("\"physical_kms_drm\":\"pending\""));
     Ok(())
