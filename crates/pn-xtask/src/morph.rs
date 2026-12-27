@@ -123,7 +123,7 @@ fn run_check(repo_root: &Path, force_shulni: bool) -> Result<(), String> {
         )?;
     }
 
-    println!("OK: morph check passed (workspace tests, morph-probe, 22 live gates, pn-ffi ABI).");
+    println!("OK: morph check passed (workspace tests, morph-probe, 23 live gates, pn-ffi ABI).");
     Ok(())
 }
 

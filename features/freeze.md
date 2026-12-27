@@ -46,9 +46,9 @@ This ledger freezes the `39` committed Prangri features (`PN-F-001`–`PN-F-039`
 | `PN-F-031` | Physical `512 MiB` Pi Zero 2 W `G14` validation | `pn-sbc` | `0.1.0` | `planned` |
 | `PN-F-032` | `< 200 LOC` OS CJK IME/`1x`-DPI spike + `pn-ffi` leaf | `pn-ffi` | `0.2.0` | `done` |
 | `PN-F-033` | Lean offline `dump-state` and `replay` CLI (`ADR-0008`) | `pn-shell` | `0.1.0` | `done` |
-| `PN-F-034` | Layer 1 widget primitives, sealed `PaintContext`, `C8` `37..=52`, `DisplayListCellBackend` | `pn-widgets` | `0.2.0` | `planned` |
-| `PN-F-035` | Core controls (`TextField`, `ActionList`, `SplitTabStrip`) & `pn-web` ARIA mirror | `pn-widgets` | `0.2.0` | `planned` |
-| `PN-F-036` | Factorized showcase runner & `VER-SURF-68` component catalog gate | `pn-shell` | `0.2.0` | `planned` |
+| `PN-F-034` | Layer 1 widget primitives, sealed `PaintContext`, `C8` `37..=52`, `DisplayListCellBackend` | `pn-widgets` | `0.2.0` | `done` |
+| `PN-F-035` | Core controls (`TextField`, `ActionList`, `SplitTabStrip`) & `pn-web` ARIA mirror | `pn-widgets` | `0.2.0` | `done` |
+| `PN-F-036` | Factorized showcase runner & `VER-SURF-68` component catalog gate | `pn-shell` | `0.2.0` | `done` |
 | `PN-F-037` | Allocation-free adaptive fidelity unification, `SealedSafety`, APCA scrim LUT, and Wave 3 `.sn` parity (`ADR-0011`) | `pn-core` | `0.0.1` | `done` |
 | `PN-F-038` | Scoped `deny.desktop-host.toml`, `publish = false`, and opt-in `desktop-host` manifest (`ADR-0013`) | `pn-ffi` | `0.2.0` | `done` |
 | `PN-F-039` | CPU-first concrete `DesktopHost` spike, `SRX_GUI_BACKEND=prangri`, and three-OS CI (`ADR-0013`) | `pn-ffi` | `0.2.0` | `done` |

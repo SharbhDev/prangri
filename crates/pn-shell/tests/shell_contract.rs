@@ -399,3 +399,25 @@ fn workbench_dtn_spool_hud_isolates_content_panes_and_enforces_airgap_override()
     assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
     Ok(())
 }
+
+#[test]
+fn srx_gui_cli_showcase_verify_json_exits_zero() -> Result<(), std::io::Error> {
+    let bin = env!("CARGO_BIN_EXE_srx-gui");
+    let out = Command::new(bin)
+        .args(["showcase", "--verify", "--json"])
+        .output()?;
+    assert!(
+        out.status.success(),
+        "srx-gui showcase --verify --json failed: {out:?}"
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("\"all_passed\":true"), "stdout={stdout}");
+    assert!(stdout.contains("\"tier1_passed\":true"), "stdout={stdout}");
+    assert!(
+        stdout.contains("\"tier2_dormancy_passed\":true"),
+        "stdout={stdout}"
+    );
+    assert!(stdout.contains("\"tier2_passed\":true"), "stdout={stdout}");
+    assert!(stdout.contains("\"tier3_passed\":true"), "stdout={stdout}");
+    Ok(())
+}
