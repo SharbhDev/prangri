@@ -122,25 +122,25 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 
 | Crate | Binary | Purpose |
 | :--- | :--- | :--- |
-| `crates/pn-core` | — | Display list IR (`SrxDisplayList`), overlay stack, TV tile focus grid, `AccessKit` coalescer, and telemetry sink. |
+| `crates/pn-core` | — | Display list IR (`SrxDisplayList`), `SealedSafety` `CachedVectorTile` rejection (`8ffd662`), `F0`–`F5` adaptive morph kernel, overlay stack, TV tile focus grid, `AccessKit` coalescer, and telemetry sink. |
 | `crates/pn-diff` | — | Binary `P6` PPM decoder, `pixeldiff` regression comparator, heatmap renderer, and `44`-state theme swatch sheets. |
 | `crates/pn-layout` | — | Integer Flex/Split `LayoutTree`, reactive `SignalGraph` with cycle breaker, typed text offsets, and `HeightIndex`. |
-| `crates/pn-platform` | — | Clipboard quarantine, SHM seqlock, `UiStateStore`, CUJ 2 GPU recovery, `KeybindingResolver`, and `GlyphRasterizer`. |
+| `crates/pn-platform` | — | Clipboard quarantine, SHM seqlock, `UiStateStore` (`ui_state` byte/duplicate-key limits and `save_atomic` retries, `76b6cbb`), CUJ 2 GPU recovery, `KeybindingResolver`, and `GlyphRasterizer`. |
 | `crates/pn-render` | — | 3-band software compositor, LRU vector tile cache, frame pacer, and `WebGPU` failover state machine. |
 | `crates/pn-sbc` | `srx-sbc` | Blitter, clean-room `8x16` font ROM, dirty-row grid, `W2` 4-pane scene, `G13` 44-state theme audit, `DisplaySurface`, hostile input sanitizer, `FocusRing`, `SbcHost`, PPM export, and Wave 2 ABI parity. |
 | `crates/pn-seam` | — | `StranglerSeam` trait contracts, retained arenas, `AtlasSlab`, and `SeamHost`. |
 | `crates/pn-web` | — | Zero-`wgpu` `GLYPH_GRID_WGSL` packer, `Canvas2dBackend`, DOM IME/ARIA/search bridge, and `VER-SURF-67` CSP guards. |
 | `crates/pn-widgets` | — | Pull-based virtual viewport, code editor, unified diff, command palette, sealed `SafetyCapsuleCard`, and TV tile wallboard. |
-| `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `22`-gate verification suite, and `diff-ppm` / `swatch-sheet` CLI. |
+| `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `22`-gate verification suite, `pn-shell` reference catalog and `refcheck_core` (`2e856298`), and `diff-ppm` / `swatch-sheet` CLI. |
 | `crates/pn-site` | *(excluded)* | Pure-Rust zero-JS static site generator for `prangri.dev`. |
 | `crates/pn-xtask` | *(excluded)* | Pure-Rust repository checks, docs sync, plan DAG, ABI, SBOM, and site CLI. |
 | `crates/pn-arcade` | *(excluded)* | Interactive browser arcade game core compiled to WASM for `/play/`. |
 | `crates/pn-arcade-sys` | *(excluded)* | Thin `wasm32` bindings and WebGL2 host bridge for `pn-arcade`. |
-| `crates/pn-island` | *(excluded)* | Event-driven Rust-WASM SBC studio core for `/play/studio/` (`44` CVD theme states, RGB565/C8, pixeldiff heatmap). |
+| `crates/pn-island` | *(excluded)* | Event-driven Rust-WASM SBC studio core for `/play/studio/` (`44` CVD theme states, RGB565/C8, pixeldiff heatmap, `OverlayDispatcher` Band 2 hit-test, and `F0`–`F5 Optical` probe tiers, `55b08ced`). |
 | `crates/pn-island-sys` | *(excluded)* | Thin `wasm32` bindings and SRI boot loader for `pn-island` (`<= 120 KiB` gzip cap). |
-| `crates/pn-ffi` | *(excluded)* | C-ABI facade and header contract for external host embedding. |
+| `crates/pn-ffi` | *(excluded)* | C-ABI facade, Wave 4 zero-dep live OS fidelity probes (`f2a292a`, `1d888d4d`), CPU-first `DesktopHost` spike (`SRX_GUI_BACKEND`, `eab016ed`, `ebf58ccf`), atomic `DesktopHost::resize` (`ec352b1f`), and `AccessKit`/`ShapedRunCache` hardening (`34d7387f`). |
 
-Core routes on [prangri.dev](https://prangri.dev/) and `gh-pages` ship `0 B` JavaScript and `0 B` WebAssembly (`script-src 'none'`). Opt-in `/play/studio/` and `/play/<game>/` islands on `prangri.dev` run behind SHA-256 SRI and scoped CSP headers (`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`, `worker-src 'none'`).
+Core routes on [prangri.dev](https://prangri.dev/) and `gh-pages` ship `0 B` WebAssembly and use `prefs.js` (`script-src 'self'`, `connect-src 'none'`, zero `wasm-unsafe-eval`) for theme, morph, and density state. Opt-in `/play/studio/` and `/play/<game>/` islands (including [`PRISM BEACON`](https://prangri.dev/play/beacon/) and [`PRISM RICOCHET`](https://prangri.dev/play/ricochet/)) run behind SHA-256 SRI and scoped CSP headers (`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`, `worker-src 'none'`).
 
 ---
 
