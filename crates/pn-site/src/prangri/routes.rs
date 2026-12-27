@@ -1992,12 +1992,7 @@ fn page_shell_with_meta(
         .and_then(|t| t.chrome.get("bg_canvas"))
         .map(String::as_str)
         .unwrap_or("#051925");
-    let light_tc = data
-        .themes
-        .get("prangri-light")
-        .and_then(|t| t.chrome.get("bg_canvas"))
-        .map(String::as_str)
-        .unwrap_or("#E4F4FF");
+    let light_tc = "#F7F9FC";
 
     let morph_radios = "<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\" checked>\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
@@ -2131,7 +2126,7 @@ fn page_shell_with_meta(
         html_escape(&resolver.asset("apple-touch-icon.png")),
         html_escape(&resolver.asset("site.css")),
         html_escape(&resolver.href("/")),
-        html_escape(&resolver.asset("brand/icon.jpg")),
+        html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&data.version),
         icon("sparkles"),
         icon("sun"),
@@ -2551,15 +2546,15 @@ fn render_home(
 <div class=\"hero-band\"><div class=\"hero-bg\" aria-hidden=\"true\"></div>\n\
 <div class=\"apple-hero\">\n\
 {}\
-<div class=\"hero-pills\"><span class=\"eyebrow\">PRANGRI &middot; SHULNI UI TOOLKIT</span><span class=\"status-pill status-pill--ok\">v{} &middot; Apache-2.0 &middot; 6 Screens</span></div>\n\
+<div class=\"hero-badge\">PRANGRI &middot; SHULNI UI TOOLKIT &middot; v{} &middot; 6 SCREENS</div>\n\
 <h1 class=\"clip-title\"><span class=\"gradient-text\">Render Shulni UI on desktop, web, TV, and ARM.</span></h1>\n\
 <p class=\"lead\">Build fast, accessible, hostile-input-hardened interfaces in Shulni for 512 MiB ARM boards, mobile, tablet, 120 Hz desktops, browsers (&le; 2.0 MiB gzip), and TV &mdash; under Apache-2.0 with zero Electron bloat and zero embedded royalties.</p>\n\
 <div class=\"btn-row\">\
 <a class=\"btn btn-primary\" href=\"{}\">{} Inspect Live Proofs {}</a>\
 <a class=\"btn\" href=\"{}\">{} {hero_second_label}</a>\
-<a class=\"btn\" href=\"{}\">{} Explore Shulni &amp; Crates</a>\
 <a class=\"btn\" href=\"{}\">Read Docs ({active_docs})</a>\
 </div>\n\
+<p class=\"muted hero-sublink\"><a href=\"{}\">Explore Shulni &amp; Crates &rarr;</a></p>\n\
 <div class=\"cli-strip\" aria-label=\"Quick verification command\"><span class=\"cli-strip-label\">Select command</span><pre><code>cargo xtask gates check</code></pre><span class=\"cli-strip-note\">Source build: requires Rust toolchain in a cloned repo.</span></div>\n\
 <div class=\"apple-hero-stage forge-beam\"><div class=\"ade-stage\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-1\" checked>\
@@ -2735,8 +2730,8 @@ fn render_home(
 </div>\n\
 </section>\n",
         format_args!(
-            "<img class=\"hero-mark\" src=\"{}\" alt=\"Prangri Hybrid Wave 5 + Cobra emblem\" width=\"68\" height=\"68\">",
-            html_escape(&resolver.asset("brand/icon.jpg"))
+            "<img class=\"hero-mark\" src=\"{}\" alt=\"Prangri geometric mark\" width=\"64\" height=\"64\">",
+            html_escape(&resolver.asset("brand/mark.svg"))
         ),
         html_escape(&data.version),
         html_escape(&resolver.href("/proofs/")),
@@ -2744,9 +2739,8 @@ fn render_home(
         icon("arrow-right"),
         html_escape(&hero_second_href),
         icon("zap"),
-        html_escape(&resolver.href("/crates/")),
-        icon("cpu"),
         html_escape(&resolver.href("/docs/")),
+        html_escape(&resolver.href("/crates/")),
         proofs.g13_audit.states_checked,
         proofs.g13_audit.min_fg_canvas_ratio,
         proofs.g13_audit.min_capsule_ratio,

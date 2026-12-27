@@ -142,7 +142,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     );
     assert!(
         home_html.contains(
-            "<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#E4F4FF\">"
+            "<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#F7F9FC\">"
         ),
         "index.html missing light theme-color meta tag"
     );
