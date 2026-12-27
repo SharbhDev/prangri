@@ -110,7 +110,6 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "docs/plan/index.html",
         "brand/index.html",
         "glossary/index.html",
-        "investors/index.html",
         "404.html",
         "_headers",
         "_redirects",
@@ -127,26 +126,13 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     // Root homepage emits dark and light theme-color meta tags.
     let headers = fs::read_to_string(out.join("_headers"))?;
     assert!(!headers.contains("https://sharbh.dev"));
+    assert!(headers.contains("img-src 'self'"));
     assert!(headers.contains("media-src 'none'"));
     assert!(headers.contains("bluetooth=()"));
-    let investors_html = fs::read_to_string(out.join("investors/index.html"))?;
-    for needle in [
-        "https://sharbh.dev/investors/#labs",
-        "investors@sharbh.dev",
-        "id=\"proof-strip\"",
-        "id=\"studio-cta\"",
-        "id=\"faq\"",
-        "pn-inv-faq",
-        "class=\"filter-pill\"",
-        "0 B JS",
-    ] {
-        assert!(
-            investors_html.contains(needle),
-            "investors/index.html missing {needle}"
-        );
-    }
-    assert!(!investors_html.contains("<video"));
-    assert!(!investors_html.contains("<audio"));
+    assert!(!out.join("investors/index.html").exists());
+    let redirects = fs::read_to_string(out.join("_redirects"))?;
+    assert!(redirects.contains("/investors https://tantrh.com/investors/ 301"));
+    assert!(redirects.contains("/investors/* https://tantrh.com/investors/ 301"));
     let home_html = fs::read_to_string(out.join("index.html"))?;
     assert!(
         home_html.contains(
@@ -207,9 +193,10 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert!(renderer_html.contains("<!--email_off-->"));
     assert!(renderer_html.contains("mmd-svg"));
 
-    // Sitemap excludes noindex superseded archive.
+    // Sitemap excludes noindex superseded archive and redirected /investors/.
     let sitemap = fs::read_to_string(out.join("sitemap.xml"))?;
     assert!(!sitemap.contains("/docs/design/gui/"));
+    assert!(!sitemap.contains("/investors/"));
 
     // Bidirectional Trinity cross-links on homepage and llms.txt.
     let index_html = fs::read_to_string(out.join("index.html"))?;
@@ -290,7 +277,10 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         assert!(index_html.contains(url), "index.html missing {url}");
         assert!(llms_txt.contains(url), "llms.txt missing {url}");
     }
-    assert!(index_html.contains("https://sharbh.dev/investors/#labs"));
+    assert!(index_html.contains("https://tantrh.com/investors/"));
+    assert!(!index_html.contains("https://sharbh.dev/investors/"));
+    assert!(llms_txt.contains("https://tantrh.com/investors/"));
+    assert!(!llms_txt.contains("prangri.dev/investors"));
     assert!(!index_html.contains("<video"));
     assert!(!index_html.contains("srx scan --path ."));
     assert!(!index_html.contains("srx wrap --dry-run -- claude"));

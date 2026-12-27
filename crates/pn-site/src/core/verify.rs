@@ -462,6 +462,23 @@ pub fn verify_site_all(
             }
             let headers = read_verify_utf8_capped(&headers_path, MAX_VERIFY_TEXT_BYTES)?;
             verify_cloudflare_headers_all(&headers, arcade_active, island_active, allow_flagship)?;
+            let redirects_path = out_dir.join("_redirects");
+            if !is_real_file(&redirects_path) {
+                return Err(SiteError::SecurityViolation(
+                    "Output missing Cloudflare _redirects file.".to_owned(),
+                ));
+            }
+            let redirects = read_verify_utf8_capped(&redirects_path, MAX_VERIFY_TEXT_BYTES)?;
+            let html_rels: Vec<String> = html_files
+                .iter()
+                .map(|p| {
+                    p.strip_prefix(out_dir)
+                        .unwrap_or(p)
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                })
+                .collect();
+            verify_redirects_no_static_shadowing(&redirects, &html_rels)?;
         }
         SiteTarget::GhPages => {
             if !is_real_file(&out_dir.join(".nojekyll")) {
@@ -961,6 +978,65 @@ fn verify_cloudflare_headers_all(
         return Err(SiteError::SecurityViolation(
             "Non-flagship _headers must not contain flagship route override.".to_owned(),
         ));
+    }
+    Ok(())
+}
+
+fn verify_redirects_no_static_shadowing(
+    redirects: &str,
+    html_rels: &[String],
+) -> Result<(), SiteError> {
+    let mut rules: Vec<(String, String)> = Vec::new();
+    for raw in redirects.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() < 3 {
+            continue;
+        }
+        let source = parts[0];
+        let status = parts[2].trim_end_matches('!');
+        if (status == "301" || status == "302") && source.starts_with('/') {
+            rules.push((source.to_owned(), status.to_owned()));
+        }
+    }
+    for rel in html_rels {
+        let norm_rel = rel.trim_start_matches('/');
+        let mut routes: Vec<String> = Vec::new();
+        if norm_rel == "index.html" {
+            routes.push("/".to_owned());
+        } else if let Some(dir) = norm_rel.strip_suffix("/index.html") {
+            routes.push(format!("/{dir}/"));
+            routes.push(format!("/{dir}"));
+        } else if let Some(stem) = norm_rel.strip_suffix(".html") {
+            routes.push(format!("/{norm_rel}"));
+            routes.push(format!("/{stem}"));
+        } else {
+            routes.push(format!("/{norm_rel}"));
+        }
+        for (source, status) in &rules {
+            let shadowed = if let Some(prefix_no_star) = source.strip_suffix("/*") {
+                let prefix_slash = format!("{prefix_no_star}/");
+                routes
+                    .iter()
+                    .any(|r| r == prefix_no_star || r.starts_with(&prefix_slash))
+            } else if let Some((prefix, _)) = source.split_once('*') {
+                !prefix.is_empty() && prefix != "/" && routes.iter().any(|r| r.starts_with(prefix))
+            } else if source == "/" {
+                routes.iter().any(|r| r == "/")
+            } else {
+                let trimmed = source.trim_end_matches('/');
+                let with_slash = format!("{trimmed}/");
+                routes.iter().any(|r| r == trimmed || r == &with_slash)
+            };
+            if shadowed {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Static file '{norm_rel}' shadows _redirects {status} rule '{source}'."
+                )));
+            }
+        }
     }
     Ok(())
 }
@@ -2490,6 +2566,43 @@ mod hardening_tests {
         let bad = crate::core::edge::CLOUDFLARE_HEADERS
             .replace("media-src 'none'; ", "media-src https://sharbh.dev; ");
         assert!(verify_cloudflare_headers_all(&bad, false, false, false).is_err());
+        let ok_html = vec![
+            "index.html".to_owned(),
+            "docs/design/renderer/index.html".to_owned(),
+            "proofs/index.html".to_owned(),
+        ];
+        assert!(
+            verify_redirects_no_static_shadowing(crate::core::edge::CLOUDFLARE_REDIRECTS, &ok_html)
+                .is_ok()
+        );
+        for shadowed in [
+            "investors/index.html",
+            "investors/deck/index.html",
+            "investors.html",
+            "design/foo/index.html",
+            "gates/index.html",
+        ] {
+            let files = vec![shadowed.to_owned()];
+            assert!(
+                verify_redirects_no_static_shadowing(
+                    crate::core::edge::CLOUDFLARE_REDIRECTS,
+                    &files
+                )
+                .is_err(),
+                "expected shadowing error for {shadowed}"
+            );
+        }
+        assert!(
+            verify_redirects_no_static_shadowing("/old /new 302\n", &["old/index.html".to_owned()])
+                .is_err()
+        );
+        assert!(
+            verify_redirects_no_static_shadowing(
+                "/old/* /new/:splat 302\n",
+                &["old/page/index.html".to_owned()]
+            )
+            .is_err()
+        );
     }
 
     #[test]

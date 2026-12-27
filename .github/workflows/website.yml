@@ -244,7 +244,7 @@ jobs:
             echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
             exit 1
           fi
-          for path in "/" "/investors/" "/showcase/" "/proofs/" "/crates/" "/docs/" "/docs/search/" "/docs/principles/" "/docs/plan/" "/docs/dossiers/" "/docs/research/" "/docs/learn/" "/brand/" "/glossary/" "/play/" "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/play/prismcue/" "/play/prismbowl/" "/assets/flagship.css" "/assets/arcade/boot.js" "/assets/arcade/pn_arcade.wasm" "/llms.txt" "/llms-full.txt" "/rss.xml"; do
+          for path in "/" "/showcase/" "/proofs/" "/crates/" "/docs/" "/docs/search/" "/docs/principles/" "/docs/plan/" "/docs/dossiers/" "/docs/research/" "/docs/learn/" "/brand/" "/glossary/" "/play/" "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/play/prismcue/" "/play/prismbowl/" "/assets/flagship.css" "/assets/arcade/boot.js" "/assets/arcade/pn_arcade.wasm" "/llms.txt" "/llms-full.txt" "/rss.xml"; do
             code="000"
             for route_try in 1 2 3 4 5 6; do
               code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}${path}")
@@ -258,6 +258,8 @@ jobs:
           done
           headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
           echo "$headers" | grep -iq "content-security-policy:.*script-src 'self';"
+          echo "$headers" | grep -iq "img-src 'self'"
+          echo "$headers" | grep -iq "media-src 'none'"
           echo "$headers" | grep -iq "font-src 'self'"
           echo "$headers" | grep -iq "frame-ancestors 'none'"
           echo "$headers" | grep -iq "x-frame-options: DENY"
@@ -278,9 +280,14 @@ jobs:
             echo "$wf_hdrs" | grep -iq "content-type: font/woff"
             echo "$wf_hdrs" | grep -iq "immutable"
           done
-          inv_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/investors/")
-          echo "$inv_headers" | grep -iq "content-security-policy:.*script-src 'self';"
-          echo "$inv_headers" | grep -iq "media-src 'none'"
+          for inv_path in "/investors" "/investors/"; do
+            inv_resp=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${inv_path}")
+            inv_status=$(echo "$inv_resp" | awk 'toupper($1) ~ /^HTTP\// {code=$2} END {print code}')
+            inv_loc=$(echo "$inv_resp" | awk 'tolower($1) == "location:" {print $2}' | tr -d '\r')
+            echo "${base}${inv_path} -> HTTP ${inv_status} Location: ${inv_loc}"
+            test "$inv_status" -eq 301
+            test "$inv_loc" = "https://tantrh.com/investors/"
+          done
           showcase_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/showcase/")
           echo "$showcase_headers" | grep -iq "content-security-policy:.*script-src 'self';"
           for apath in "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/play/prismcue/" "/play/prismbowl/"; do
@@ -339,7 +346,7 @@ jobs:
             og_hdrs=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/${og_rel}")
             echo "$og_hdrs" | grep -iq "content-type: image/png"
           done
-          for check_path in "/" "/play/studio/" "/investors/" "/docs/design/renderer/"; do
+          for check_path in "/" "/play/studio/" "/docs/design/renderer/"; do
             html=$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -A "Mozilla/5.0" -H "Accept: text/html" "${base}${check_path}")
             if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js|cloudflareinsights\.com|rocket-loader'; then
               echo "ERROR: Cloudflare script injection detected on ${check_path}"

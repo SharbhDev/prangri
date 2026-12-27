@@ -298,6 +298,8 @@ pub const CLOUDFLARE_REDIRECTS: &str = "\
 /gates /proofs/ 301
 /benchmarks/ /proofs/ 301
 /benchmarks /proofs/ 301
+/investors https://tantrh.com/investors/ 301
+/investors/* https://tantrh.com/investors/ 301
 ";
 
 pub fn build_sitemap_xml(urls: &[String], lastmod: &str) -> String {

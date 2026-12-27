@@ -562,21 +562,6 @@ pub fn emit_site(
         ),
     );
 
-    // Dedicated Prangri Investor Brief (website only; omitted on gh-pages).
-    if target == SiteTarget::Website {
-        pages.insert(
-            "/investors/".to_owned(),
-            page_shell(
-                &ctx,
-                "/investors/",
-                "Investors — Prangri",
-                "Informational thesis for Prangri, the 10% gated Act-2 UI toolkit for Shulni under Tantrh.",
-                false,
-                &render_investors_page(data, proofs, island_enabled, resolver),
-            ),
-        );
-    }
-
     // Morph Fidelity Showcase
     let showcase_html = crate::prangri::showcase::render_showcase_page(
         &resolver.href("/docs/"),
@@ -1747,20 +1732,10 @@ fn page_shell_with_meta(
         let url = html_escape(&resolver.href(path));
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
-    if target == SiteTarget::GhPages {
-        mobile_links.push_str(
-            "<a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">Investors</a>",
-        );
-    } else {
-        let current = if route.starts_with("/investors/") {
-            " aria-current=\"page\""
-        } else {
-            ""
-        };
-        mobile_links.push_str(&format!(
-            "<a href=\"{}\"{current}>Investors</a>",
-            html_escape(&resolver.href("/investors/"))
-        ));
+    mobile_links.push_str(
+        "<a href=\"https://tantrh.com/investors/\" rel=\"noopener noreferrer\">Investors</a>",
+    );
+    if target != SiteTarget::GhPages {
         mobile_links.push_str(
             "<a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a>\
 <a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a>",
@@ -1811,16 +1786,8 @@ fn page_shell_with_meta(
         "<meta name=\"robots\" content=\"index,follow,max-image-preview:large,max-snippet:-1\">\n"
     };
 
-    let investors_href = match target {
-        SiteTarget::Website => html_escape(&resolver.href("/investors/")),
-        SiteTarget::GhPages => "https://sharbh.dev/investors/#labs".to_owned(),
-    };
-    let investors_link = match target {
-        SiteTarget::Website => format!("<a href=\"{investors_href}\">Investors</a>"),
-        SiteTarget::GhPages => {
-            format!("<a href=\"{investors_href}\" rel=\"noopener noreferrer\">Investors</a>")
-        }
-    };
+    let investors_link =
+        "<a href=\"https://tantrh.com/investors/\" rel=\"noopener noreferrer\">Investors</a>";
     let footer_html = format!(
         "<footer class=\"site-footer\">\
 <div class=\"footer-cols\">\
@@ -1848,7 +1815,6 @@ fn page_shell_with_meta(
 <li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a></li>\
 <li><a href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\">Mandrh</a></li>\
 <li>{investors_link}</li>\
-<li><a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">Sharbh Labs Deck</a></li>\
 <li><a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a></li>\
 <li><a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a></li>\
 <li><a href=\"{}\">Brand &amp; Origin</a></li>\
@@ -2398,7 +2364,6 @@ fn render_home(
     island_enabled: bool,
     resolver: &UrlResolver,
 ) -> String {
-    let pitch_section = String::new();
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
     let gates_total = proofs.gate_report.gates.len();
     let zero_dep_crates = data.crates.iter().filter(|c| c.external_deps == 0).count();
@@ -2681,7 +2646,6 @@ fn render_home(
 <div class=\"micro-pg\">{pf_radios}<div class=\"pn-tabs\">{pf_tabs}</div><div class=\"pf-panels\">{pf_panes}</div></div>\n\
 </div>\n\
 {nx_sections}\
-{pitch_section}\
 </section>\n\
 <section class=\"home-band reveal-card\" data-band=\"5\">\n\
 <div class=\"card\">\
@@ -2756,361 +2720,6 @@ fn render_home(
         lockup_dark_url = html_escape(&resolver.asset("brand/lockup-dark.svg")),
         lockup_light_url = html_escape(&resolver.asset("brand/lockup-light.svg")),
         arrow_r = icon("arrow-right"),
-    )
-}
-
-fn render_pitch_walkthrough_section(
-    section_id: &str,
-    section_class: &str,
-    cta_href: &str,
-    cta_label: &str,
-    secondary_cta: Option<(&str, &str)>,
-) -> String {
-    let secondary_html = match secondary_cta {
-        Some((href, label)) => format!(
-            "<a class=\"btn\" href=\"{}\">{}</a>",
-            html_escape(href),
-            html_escape(label)
-        ),
-        None => String::new(),
-    };
-    format!(
-        "<section id=\"{section_id}\" class=\"{section_class}\" aria-label=\"Sharbh Trika Presentation Walkthrough\">\n\
-<div class=\"card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA &middot; INFORMATIONAL THESIS</div><h2>Presentation Deck &amp; Media</h2><p class=\"muted\">Informational thesis only &mdash; pre-revenue and pre-incorporation at <code>0.0.1</code>. Video, audio, captions, and the 10-slide deck are hosted solely on <code>sharbh.dev</code> to keep <code>prangri.dev</code> strictly standalone with zero cross-origin requests.</p></div><div class=\"btn-row\">{secondary_html}<a class=\"btn btn-primary\" href=\"{}\" rel=\"noopener noreferrer\">{}</a></div></div>\n\
-<p class=\"pitch-links\">Signed release <a href=\"https://github.com/Tantrh/sharbh/releases/tag/pitch-v0.0.1-r5\" rel=\"noopener noreferrer\"><code>pitch-v0.0.1-r5</code></a> (<code>a2999564e6a4</code>) &middot; Open verified media on <a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">sharbh.dev/investors/#labs</a> &middot; <a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a> &middot; <a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a> &middot; <a href=\"https://sharbh.dev/docs/guides/proof/\" rel=\"noopener noreferrer\">Containment Proof</a></p>\n\
-</div>\n\
-</section>\n",
-        html_escape(cta_href),
-        html_escape(cta_label),
-    )
-}
-
-fn render_investors_page(
-    data: &SiteData,
-    proofs: &ProofBundle,
-    island_enabled: bool,
-    resolver: &UrlResolver,
-) -> String {
-    use crate::core::nx::{
-        NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxFlow, NxFlowNode,
-        NxGauge, NxIslandCta, NxTone, render_accordion, render_bento, render_compare, render_flow,
-        render_gauges, render_island_cta,
-    };
-
-    let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
-    let gates_total = proofs.gate_report.gates.len();
-    let crate_count = data.crates.len();
-    let gates_val = format!("{gates_passed}/{gates_total}");
-    let crates_val = crate_count.to_string();
-    let gates_pct = (gates_passed * 100)
-        .checked_div(gates_total)
-        .map_or(0, |v| v.min(100) as u8);
-    let proof_strip = render_bento(&[
-        NxBentoCard {
-            span: 3,
-            eyebrow: "Measured CI",
-            title: &gates_val,
-            body: "Verified Gates",
-            foot: Some("Automated gate report"),
-            href: Some(&resolver.href("/proofs/")),
-            tone: Some(NxTone::Ok),
-        },
-        NxBentoCard {
-            span: 3,
-            eyebrow: "Zero-Dep Rust",
-            title: &crates_val,
-            body: "Oracle Crates",
-            foot: Some("Differential reference"),
-            href: Some(&resolver.href("/crates/")),
-            tone: Some(NxTone::Info),
-        },
-        NxBentoCard {
-            span: 3,
-            eyebrow: "APCA & WCAG",
-            title: "44",
-            body: "Verified CVD Contrast States",
-            foot: Some("Dark, light & CVD"),
-            href: Some(&resolver.href("/brand/")),
-            tone: Some(NxTone::Accent),
-        },
-        NxBentoCard {
-            span: 3,
-            eyebrow: "G14 Target",
-            title: "512 MiB",
-            body: "SBC Memory Floor",
-            foot: Some("Zero Electron runtime"),
-            href: Some(&resolver.href("/proofs/")),
-            tone: Some(NxTone::Ok),
-        },
-    ]);
-    let studio_cta = if island_enabled {
-        render_island_cta(&NxIslandCta {
-            eyebrow: "Airlocked Visual Studio",
-            title: "Launch the Live Rust-WASM SBC Studio",
-            body: "This brief ships 0 B JS and 0 B WASM. Open /play/studio/ to drive all 44 CVD theme states in real Rust WASM, or inspect deterministic framebuffer PNG proofs.",
-            primary_href: &resolver.href("/play/studio/"),
-            primary_label: "Launch Live WASM SBC Studio",
-            secondary_href: Some(&resolver.href("/proofs/")),
-            secondary_label: Some("Inspect Visual Proofs"),
-            badges: &[
-                NxBadge {
-                    label: "0 B JS",
-                    tone: NxTone::Ok,
-                },
-                NxBadge {
-                    label: "SHA-256 SRI",
-                    tone: NxTone::Info,
-                },
-                NxBadge {
-                    label: "0 Hz Idle",
-                    tone: NxTone::Accent,
-                },
-            ],
-        })
-    } else {
-        render_island_cta(&NxIslandCta {
-            eyebrow: "Zero-JS Visual Proofs",
-            title: "Inspect Deterministic Framebuffer Proofs",
-            body: "This build ships 0 B JS and 0 B WASM on every route. Inspect deterministic framebuffer PNG proofs and 44-state contrast checks under /proofs/.",
-            primary_href: &resolver.href("/proofs/"),
-            primary_label: "Inspect Deterministic Framebuffer Proofs",
-            secondary_href: Some(&resolver.href("/showcase/")),
-            secondary_label: Some("Open Morph Showcase"),
-            badges: &[
-                NxBadge {
-                    label: "0 B JS",
-                    tone: NxTone::Ok,
-                },
-                NxBadge {
-                    label: "0 B WASM",
-                    tone: NxTone::Info,
-                },
-            ],
-        })
-    };
-    let faq = render_accordion(
-        "pn-inv-faq",
-        &[
-            NxAccordionItem {
-                question: "Can Prangri R&D delay or destabilize Sharbh Track A?",
-                answer: "No: CI enforces 0 Cargo edges from Sharbh Track A into prangri, and Act-2 R&D is capped at 10% behind public stop-loss gates.",
-                open: true,
-            },
-            NxAccordionItem {
-                question: "What happens if the G14 512 MiB ARM hardware gate misses budget?",
-                answer: "Act-2 UI toolkit scope pauses or narrows under ADR-0009 stop-loss rules; Track A Sharbh ships natively across six surfaces without Prangri.",
-                open: false,
-            },
-            NxAccordionItem {
-                question: "Why deterministic display lists instead of Electron or WebView on embedded screens?",
-                answer: "Browser engines consume 741+ MiB idle RAM; Prangri targets <= 32 MiB SBC footprint with deterministic framebuffer proofs and 44-state APCA/WCAG contrast checks.",
-                open: false,
-            },
-            NxAccordionItem {
-                question: "Are there per-device or per-seat runtime royalties?",
-                answer: "No: core Prangri crates and Wave 2 .sn modules ship under Apache-2.0 with zero embedded royalties.",
-                open: false,
-            },
-        ],
-    );
-    let walkthrough = render_pitch_walkthrough_section(
-        "walkthrough",
-        "pitch-embed",
-        "https://sharbh.dev/investors/",
-        "Open Full Sharbh Deck",
-        None,
-    );
-    let compare = render_compare(&NxCompare {
-        id: "pn-inv-compare",
-        baseline_name: "Electron GUI Baseline",
-        native_name: "Prangri SBC Target",
-        rows: &[
-            NxCompareRow {
-                metric: "Idle Memory Footprint (Target)",
-                baseline_label: "741+ MiB",
-                baseline_pct: 95,
-                native_label: "<= 32 MiB SBC",
-                native_pct: 10,
-                delta: "Target <= 5%",
-                tone: NxTone::Ok,
-            },
-            NxCompareRow {
-                metric: "Per-Device Embedded Royalties",
-                baseline_label: "Commercial Fees",
-                baseline_pct: 70,
-                native_label: "0 (Apache-2.0)",
-                native_pct: 100,
-                delta: "Zero Royalties",
-                tone: NxTone::Ok,
-            },
-            NxCompareRow {
-                metric: "Contrast Audit States",
-                baseline_label: "Ad-hoc themes",
-                baseline_pct: 40,
-                native_label: "44 Verified States",
-                native_pct: 100,
-                delta: "Automated",
-                tone: NxTone::Info,
-            },
-        ],
-        evidence_summary: Some("Provenance: Target Budgets & Framebuffer Proofs"),
-        evidence_body: Some(
-            "SBC idle RSS targets stay bounded behind physical G14 hardware receipts (Pi Zero 2 W). Contrast and framebuffer PNGs run on every CI build under /proofs/.",
-        ),
-    });
-    let gauges = render_gauges(&[
-        NxGauge {
-            value: &gates_val,
-            label: "Verified CI Gates",
-            status: "Measured",
-            pct: gates_pct,
-            tone: NxTone::Ok,
-            aria_label: "Verified Prangri continuous integration gates",
-        },
-        NxGauge {
-            value: "512M",
-            label: "SBC Hardware Floor",
-            status: "512 MiB G14 Floor",
-            pct: 100,
-            tone: NxTone::Info,
-            aria_label: "512 MiB single-board computer memory floor",
-        },
-        NxGauge {
-            value: "120 Hz",
-            label: "Leaf Frame Target",
-            status: "Design Goal",
-            pct: 100,
-            tone: NxTone::Accent,
-            aria_label: "120 Hertz leaf frame target",
-        },
-        NxGauge {
-            value: "0",
-            label: "Track-A Cargo Edges",
-            status: "CI Blocked",
-            pct: 100,
-            tone: NxTone::Ok,
-            aria_label: "Zero Cargo edges into Sharbh Track A",
-        },
-    ]);
-    let ui_flow = render_flow(&NxFlow {
-        id: "pn-inv-flow",
-        aria_label: "Prangri deterministic UI rendering pipeline",
-        nodes: &[
-            NxFlowNode {
-                id: "pn-if-1",
-                eyebrow: "01 Model",
-                title: "ViewModel (Shulni)",
-                sub: "StranglerSeam",
-                tone: NxTone::Info,
-            },
-            NxFlowNode {
-                id: "pn-if-2",
-                eyebrow: "02 Audit",
-                title: "44-State CVD",
-                sub: "APCA & WCAG",
-                tone: NxTone::Ok,
-            },
-            NxFlowNode {
-                id: "pn-if-3",
-                eyebrow: "03 Raster",
-                title: "Display List",
-                sub: "Zero Electron",
-                tone: NxTone::Accent,
-            },
-            NxFlowNode {
-                id: "pn-if-4",
-                eyebrow: "04 Target",
-                title: "512 MiB SBC",
-                sub: "120 Hz Leaf",
-                tone: NxTone::Warn,
-            },
-        ],
-    });
-    format!(
-        "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Investors</p>\n\
-<div class=\"alert alert-note\"><span class=\"alert-head\"><strong>Informational Thesis Only:</strong></span> \
-This page is not an offer or solicitation to sell securities. At <code>v{}</code>, Sharbh and Prangri are pre-revenue and pre-incorporation under Tantrh. \
-Entity formation targets Pilot #1 LOI. Qualified legal counsel must review public investor text prior to any future offering.</div>\n\
-<section class=\"hero-center\">\n\
-<div class=\"hero-pills\"><span class=\"eyebrow\">SHARBH TRIKA &middot; ACT-2 LABS (10% GATED R&amp;D)</span><span class=\"status-pill status-pill--ok\">v{} &middot; Apache-2.0</span></div>\n\
-<h1 class=\"clip-title\"><span class=\"gradient-text\">Prangri Investor Brief</span></h1>\n\
-<p class=\"lead\">A deterministic UI toolkit for Shulni across desktop, web, mobile, tablet, TV, and 512 MiB ARM boards, gated behind public stop-loss rules with zero dependency edges into the primary Sharbh ADE.</p>\n\
-<div class=\"hero-pills\">\
-<span class=\"badge-pill\">v{}</span>\
-<span class=\"badge-pill\">{gates_passed}/{gates_total} Verified Gates</span>\
-<span class=\"badge-pill\">{crate_count} Oracle Crates</span>\
-<span class=\"badge-pill\">10 Wave 2 .sn Modules</span>\
-<span class=\"badge-pill\">512 MiB SBC Floor &middot; 120 Hz Leaf</span>\
-<span class=\"badge-pill\">Apache-2.0</span>\
-</div>\n\
-<div class=\"btn-row\">\
-<a class=\"btn btn-primary\" href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">Full 10-Slide Sharbh Deck {}</a>\
-<a class=\"btn\" href=\"{}\">{} Inspect Visual Proofs</a>\
-<a class=\"btn\" href=\"{}\">{} Explore Crates &amp; ABI</a>\
-</div>\n\
-<nav class=\"hero-pills\" aria-label=\"Investor brief sections\">\
-<a class=\"filter-pill\" href=\"#walkthrough\">Walkthrough</a>\
-<a class=\"filter-pill\" href=\"#proof-strip\">Proof Strip</a>\
-<a class=\"filter-pill\" href=\"#economics\">Economics</a>\
-<a class=\"filter-pill\" href=\"#governance\">90/10 Split</a>\
-<a class=\"filter-pill\" href=\"#faq\">FAQ</a>\
-<a class=\"filter-pill\" href=\"#diligence\">Diligence</a>\
-</nav>\n\
-</section>\n\
-{walkthrough}\
-<section id=\"proof-strip\" class=\"nx-section\" aria-label=\"Live Repository Proof Strip\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">LIVE REPOSITORY TELEMETRY</div><h2>Verified Counts Across Prangri</h2></div></div>\n\
-{proof_strip}\n\
-</section>\n\
-<section id=\"economics\" class=\"nx-section\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">EMBEDDED &amp; UI ECONOMICS</div><h2>Electron GUI vs. Prangri SBC Target</h2></div></div>\n\
-{ui_flow}\n{compare}\n{gauges}\n\
-</section>\n\
-<section id=\"studio-cta\" class=\"nx-section\" aria-label=\"Prangri Visual Studio\">\n\
-{studio_cta}\n\
-</section>\n\
-<section id=\"governance\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">90/10 GOVERNANCE</div><h2>Trika Priority Split &amp; Cross-Site Briefs</h2></div></div>\n\
-<div class=\"grid grid-3\">\
-<div class=\"card\"><div class=\"eyebrow\">90% ACT-1 CORE</div><h3>Sharbh (sr / srx)</h3><p class=\"muted\">Primary pure-Rust Agentic Development Environment and local-first enterprise control plane. Ships independently with zero Track B build or runtime dependency.</p><a class=\"btn btn-sm\" href=\"https://sharbh.dev/investors/\" rel=\"noopener noreferrer\">Open Sharbh Brief {}</a></div>\
-<div class=\"card\"><div class=\"eyebrow\">10% ACT-2 R&amp;D</div><h3>Shulni (sn / .sn)</h3><p class=\"muted\">Explicit-effect systems language emitting strict ISO C11 and WASI 0.3 for constrained boards, MCUs, and local AI.</p><a class=\"btn btn-sm\" href=\"https://shulni.dev/investors/\" rel=\"noopener noreferrer\">Open Shulni Brief {}</a></div>\
-<div class=\"card card--active\"><div class=\"eyebrow\">10% ACT-2 R&amp;D</div><h3>Prangri (pn)</h3><p class=\"muted\">Secondary UI toolkit R&amp;D targeting deterministic framebuffer rendering, 44-state contrast checks, and 512 MiB embedded displays without Electron overhead.</p><a class=\"btn btn-sm\" href=\"#walkthrough\">Viewing Active Brief</a></div>\
-</div>\n\
-</section>\n\
-<section id=\"faq\" class=\"nx-section\" aria-label=\"Diligence Questions\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">DILIGENCE Q&amp;A</div><h2>Common Technical &amp; Governance Questions</h2></div></div>\n\
-{faq}\n\
-</section>\n\
-<section id=\"diligence\">\n\
-<div class=\"card\">\n\
-<div class=\"eyebrow\">PRIMARY DILIGENCE</div>\n\
-<h2>Inspect Proofs, ABI, and Strategic Docs</h2>\n\
-<ul>\
-<li><a href=\"{}\">Visual Proofs &amp; Gate Suite</a> &mdash; deterministic framebuffer PNGs, 44-state contrast audit, and {gates_passed}/{gates_total} verified gates.</li>\
-<li><a href=\"{}\">Crates &amp; SBC ABI</a> &mdash; 10 Wave 2 .sn modules and {crate_count} zero-dependency Rust differential oracle crates.</li>\
-<li><a href=\"{}\">Documentation Hub</a> &mdash; renderer architecture, normative specs, and accepted ADRs.</li>\
-<li><a href=\"https://sharbh.dev/docs/guides/business/\" rel=\"noopener noreferrer\">Business Model (Target Model &mdash; Pre-Revenue Hypothesis)</a></li>\
-<li><a href=\"https://sharbh.dev/docs/guides/venture/\" rel=\"noopener noreferrer\">Venture Readiness &amp; 90/10 Split</a></li>\
-<li><a href=\"https://sharbh.dev/docs/guides/diligence/\" rel=\"noopener noreferrer\">90-Second Diligence Guide</a></li>\
-</ul>\n\
-<p class=\"muted\">Direct contact: <!--email_off--><a href=\"mailto:investors@sharbh.dev\">investors@sharbh.dev</a><!--/email_off--> (informational inquiries only).</p>\n\
-</div>\n\
-</section>\n",
-        html_escape(&resolver.href("/")),
-        html_escape(&data.version),
-        html_escape(&data.version),
-        html_escape(&data.version),
-        icon("arrow-right"),
-        html_escape(&resolver.href("/proofs/")),
-        icon("eye"),
-        html_escape(&resolver.href("/crates/")),
-        icon("cpu"),
-        icon("arrow-right"),
-        icon("arrow-right"),
-        html_escape(&resolver.href("/proofs/")),
-        html_escape(&resolver.href("/crates/")),
-        html_escape(&resolver.href("/docs/")),
     )
 }
 
@@ -4721,7 +4330,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
 - [Shulni Hub (hub.shulni.dev)](https://hub.shulni.dev/)\n\
 - [Shulni Marketplace (market.shulni.dev)](https://market.shulni.dev/)\n\
 - [Mandrh](https://mandrh.dev/): {}\n\
-- [Sharbh Labs Deck](https://sharbh.dev/investors/#labs)\n",
+- [Investors (Tantrh)](https://tantrh.com/investors/)\n",
         data.narrative.trinity_sharbh,
         data.narrative.trinity_prangri,
         data.narrative.trinity_shulni,
