@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["desktop-vector-tiles"]
+desktop-vector-tiles = []
+
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1" }
 pn-sbc = { path = "../pn-sbc", version = "0.0.1" }

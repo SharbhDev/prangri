@@ -88,6 +88,87 @@ impl RgbaSurface {
         }
     }
 
+    /// Fills the surface-clipped rectangle with an opaque `RGB` color (`alpha = 255`).
+    ///
+    /// Returns the exact number of pixels written.
+    pub fn fill_rect_opaque(&mut self, rect: pn_core::Rect, argb: u32) -> u64 {
+        let Some((x0, y0, x1, y1)) = self.clip_rect_bounds(rect) else {
+            return 0;
+        };
+        let r = ((argb >> 16) & 0xFF) as u8;
+        let g = ((argb >> 8) & 0xFF) as u8;
+        let b = (argb & 0xFF) as u8;
+        let stride = self.width as usize;
+        let span_px = x1 - x0;
+        let mut written = 0u64;
+        for y in y0..y1 {
+            let row_start = (y * stride + x0) * 4;
+            let row_end = row_start + span_px * 4;
+            for px in self.pixels[row_start..row_end].as_chunks_mut::<4>().0 {
+                px[0] = r;
+                px[1] = g;
+                px[2] = b;
+                px[3] = 255;
+            }
+            written = written.saturating_add(span_px as u64);
+        }
+        written
+    }
+
+    /// Composites a flat `0xAARRGGBB` rectangle over contiguous scanlines matching [`Self::blend_pixel`].
+    ///
+    /// Returns the exact number of pixels updated (`0` when `alpha == 0` or clipped empty).
+    pub fn blend_rect_translucent(&mut self, rect: pn_core::Rect, argb: u32) -> u64 {
+        let sa = (argb >> 24) & 0xFF;
+        if sa == 0 {
+            return 0;
+        }
+        if sa == 255 {
+            return self.fill_rect_opaque(rect, argb);
+        }
+        let Some((x0, y0, x1, y1)) = self.clip_rect_bounds(rect) else {
+            return 0;
+        };
+        let inv = 255 - sa;
+        let sr_sa = ((argb >> 16) & 0xFF) * sa;
+        let sg_sa = ((argb >> 8) & 0xFF) * sa;
+        let sb_sa = (argb & 0xFF) * sa;
+        let sa_255 = sa * 255;
+        let stride = self.width as usize;
+        let span_px = x1 - x0;
+        let mut written = 0u64;
+        for y in y0..y1 {
+            let row_start = (y * stride + x0) * 4;
+            let row_end = row_start + span_px * 4;
+            for px in self.pixels[row_start..row_end].as_chunks_mut::<4>().0 {
+                let dr = u32::from(px[0]);
+                let dg = u32::from(px[1]);
+                let db = u32::from(px[2]);
+                let da = u32::from(px[3]);
+                px[0] = ((sr_sa + dr * inv + 127) / 255) as u8;
+                px[1] = ((sg_sa + dg * inv + 127) / 255) as u8;
+                px[2] = ((sb_sa + db * inv + 127) / 255) as u8;
+                px[3] = ((sa_255 + da * inv + 127) / 255).min(255) as u8;
+            }
+            written = written.saturating_add(span_px as u64);
+        }
+        written
+    }
+
+    fn clip_rect_bounds(&self, rect: pn_core::Rect) -> Option<(usize, usize, usize, usize)> {
+        if rect.width == 0 || rect.height == 0 {
+            return None;
+        }
+        let x0 = i64::from(rect.x).max(0);
+        let y0 = i64::from(rect.y).max(0);
+        let x1 = (i64::from(rect.x) + i64::from(rect.width)).min(i64::from(self.width));
+        let y1 = (i64::from(rect.y) + i64::from(rect.height)).min(i64::from(self.height));
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        Some((x0 as usize, y0 as usize, x1 as usize, y1 as usize))
+    }
+
     /// Reads the `RGBA8` pixel at `(x, y)` if in bounds.
     #[must_use]
     pub fn get_pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
@@ -279,6 +360,12 @@ impl VectorTileCache {
             misses: 0,
             evictions: 0,
         }
+    }
+
+    /// Returns the configured byte capacity cap for cached vector tiles.
+    #[must_use]
+    pub const fn max_bytes(&self) -> usize {
+        self.max_bytes
     }
 
     /// Inserts or refreshes a tile, evicting least-recently-used entries as needed.

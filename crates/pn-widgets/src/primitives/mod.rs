@@ -10,7 +10,9 @@ pub use context::{
     BAND2_RESERVED_CLIPS, BAND2_RESERVED_OPS, MAX_GLYPH_BUF_BYTES, MAX_HIT_ENTRIES,
     MAX_SHAPED_RUNS, PaintContext, RenderContext, SurfaceMetrics, SurfaceProfile, WidgetAction,
 };
-pub use focus::{EscOutcome, EscPrecedence, FocusScope, RovingFocus};
+pub use focus::{
+    EscOutcome, EscPrecedence, FocusModality, FocusScope, RovingFocus, focus_ring_visible,
+};
 pub use input::{
     DRAG_DEADZONE_PX, HitEntry, HitMap, MODAL_COOLDOWN_MS, ModalConfirmInput, PointerCapture,
     widget_key_from_sbc,

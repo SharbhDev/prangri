@@ -10,7 +10,7 @@ repository.workspace = true
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1" }
 pn-layout = { path = "../pn-layout", version = "0.0.1" }
-pn-render = { path = "../pn-render", version = "0.0.1" }
+pn-render = { path = "../pn-render", version = "0.0.1", default-features = false }
 
 [lints]
 workspace = true

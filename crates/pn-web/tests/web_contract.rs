@@ -551,6 +551,7 @@ fn inline_style_scanner_and_aria_mirror_dedup_cap_and_priority()
             label: "btn".to_owned(),
             value_text: String::new(),
             description: String::new(),
+            mount_generation: 0,
         });
     }
     // Inject duplicate ID 1.

@@ -89,6 +89,8 @@ pub enum OverlayError {
     InvalidTitle,
     /// Overlay bounds have zero width or zero height.
     InvalidBounds,
+    /// Monotonic overlay mount generation exhausted `u64::MAX`.
+    GenerationOverflow,
 }
 
 impl fmt::Display for OverlayError {
@@ -98,6 +100,7 @@ impl fmt::Display for OverlayError {
             Self::DuplicateId(id) => write!(f, "duplicate overlay id {id}"),
             Self::InvalidTitle => f.write_str("overlay title is empty, oversized, or unsafe"),
             Self::InvalidBounds => f.write_str("overlay bounds must have non-zero area"),
+            Self::GenerationOverflow => f.write_str("overlay mount generation exhausted u64::MAX"),
         }
     }
 }
@@ -200,8 +203,11 @@ impl OverlayDispatcher {
         if self.entries.iter().any(|s| s.entry.id == entry.id) {
             return Err(OverlayError::DuplicateId(entry.id));
         }
-        let order = self.next_order;
-        self.next_order = self.next_order.saturating_add(1);
+        let order = self
+            .next_order
+            .checked_add(1)
+            .ok_or(OverlayError::GenerationOverflow)?;
+        self.next_order = order;
         self.entries.push(StoredOverlay {
             order,
             entry,
@@ -464,6 +470,32 @@ impl OverlayDispatcher {
         refs.into_iter().map(|s| &s.entry).collect()
     }
 
+    /// Writes active overlay indices sorted ascending by `(layer, order)` into caller-owned `out`.
+    pub fn write_render_order_indices(&self, out: &mut Vec<usize>) {
+        out.clear();
+        for (idx, stored) in self.entries.iter().enumerate() {
+            if stored.state == OverlayState::Active {
+                out.push(idx);
+            }
+        }
+        out.sort_unstable_by_key(|&i| (self.entries[i].entry.layer, self.entries[i].order));
+    }
+
+    /// Borrows the overlay entry stored at raw index `index`, if in bounds.
+    #[must_use]
+    pub fn entry_at(&self, index: usize) -> Option<&OverlayEntry> {
+        self.entries.get(index).map(|s| &s.entry)
+    }
+
+    /// Returns the monotonic mount generation (`>= 1`) of overlay `id`, if present.
+    #[must_use]
+    pub fn mount_generation(&self, id: u64) -> Option<u64> {
+        self.entries
+            .iter()
+            .find(|s| s.entry.id == id)
+            .map(|s| s.order)
+    }
+
     /// Resolves Band 2 pointer hit-testing in descending `(layer, insertion_order)` priority.
     ///
     /// Occluded `EmbeddedWebView` entries are skipped (`INV-GUI-08`), including while a
@@ -630,6 +662,46 @@ mod tests {
 
         assert!(!Rect::new(0, 0, 0, 10).contains(0, 0));
         assert!(!Rect::new(0, 0, 10, 0).contains(0, 0));
+    }
+
+    #[test]
+    fn mount_generation_starts_at_one_increments_on_remount_and_checks_overflow() {
+        let mut stack = OverlayDispatcher::new();
+        assert!(stack.push(entry(42, OverlayLayer::CommandPalette)).is_ok());
+        let gen1 = stack.mount_generation(42);
+        assert_eq!(gen1, Some(1));
+        assert!(stack.dismiss(42).is_some());
+        assert_eq!(stack.mount_generation(42), None);
+
+        assert!(stack.push(entry(42, OverlayLayer::CommandPalette)).is_ok());
+        let gen2 = stack.mount_generation(42);
+        assert_eq!(gen2, Some(2));
+        assert!(gen2 > gen1);
+
+        stack.next_order = u64::MAX;
+        assert_eq!(
+            stack.push(entry(99, OverlayLayer::ContextMenu)),
+            Err(OverlayError::GenerationOverflow)
+        );
+    }
+
+    #[test]
+    fn write_render_order_indices_matches_render_order_and_entry_at() {
+        let mut stack = OverlayDispatcher::new();
+        assert!(stack.push(entry(1, OverlayLayer::CommandPalette)).is_ok());
+        assert!(stack.push(entry(2, OverlayLayer::ContextMenu)).is_ok());
+        assert!(stack.push(entry(3, OverlayLayer::SafetyModal)).is_ok());
+        stack.set_minimized(3, true);
+
+        let mut indices = Vec::with_capacity(4);
+        stack.write_render_order_indices(&mut indices);
+        let expected: Vec<u64> = stack.render_order().into_iter().map(|e| e.id).collect();
+        let actual: Vec<u64> = indices
+            .iter()
+            .filter_map(|&i| stack.entry_at(i).map(|e| e.id))
+            .collect();
+        assert_eq!(actual, expected);
+        assert_eq!(stack.entry_at(99), None);
     }
 
     #[test]

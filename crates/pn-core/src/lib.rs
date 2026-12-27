@@ -10,18 +10,22 @@ pub mod morph;
 pub mod overlay;
 pub mod sanitize;
 pub mod telemetry;
+pub mod text_fold;
 pub mod tv;
 
 pub use a11y::{
     A11yCoalescer, A11yCommit, A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags,
-    AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, MAX_A11Y_LABEL_BYTES,
-    MAX_A11Y_TEXT_BYTES, MAX_ARIA_NODES, MIN_STREAM_INTERVAL_MS, validate_node_spec,
+    AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, LocalEditGuard, MAX_A11Y_LABEL_BYTES,
+    MAX_A11Y_TEXT_BYTES, MAX_ARIA_NODES, MAX_LOCAL_A11Y_EDIT_BYTES, MIN_STREAM_INTERVAL_MS,
+    validate_node_spec,
 };
 pub use display_list::{
     DisplayListError, DisplayOp, MAX_CLIP_DEPTH, MAX_DISPLAY_OPS, Rect, RenderBackend, RenderBand,
     RenderError, SrxDisplayList, TaggedOp,
 };
-pub use event::{ImeClauseRange, KeyModifiers, PointerButton, WidgetEvent, WidgetId, WidgetKey};
+pub use event::{
+    FocusModality, ImeClauseRange, KeyModifiers, PointerButton, WidgetEvent, WidgetId, WidgetKey,
+};
 pub use morph::{
     BackdropMode, Bps, COOLDOWN_L1_MS, COOLDOWN_L2_MS, COOLDOWN_L3_MS, ClampReason,
     DEFAULT_REFRESH_MHZ, DisplayColorSpace, EFFECT_MIX_FULL_BPS, EffectIntent,
@@ -53,6 +57,7 @@ pub use telemetry::{
     GpuBackend, RingTelemetrySink, SecurityCounters, UiTelemetryEvent, UiTelemetrySink,
     WebGpuFallbackReason, WebRenderBackend, scrub_k_inv_12,
 };
+pub use text_fold::{fold_char, folded_contains};
 pub use tv::{
     Direction, MAX_OLED_SHIFT_PX, NormalizedTileGrid, STALE_OFFLINE_SECS, TileId, TileSlot,
     TvGridError, oled_shift_px,

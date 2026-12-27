@@ -13,10 +13,19 @@ use crate::pacer::PacingMode;
 use crate::surface::{CachedTile, RgbaAtlas, RgbaSurface, VectorTileCache};
 
 /// Default LRU vector tile cache entry cap.
+#[cfg(feature = "desktop-vector-tiles")]
 const DEFAULT_TILE_CACHE_ENTRIES: usize = 64;
+#[cfg(not(feature = "desktop-vector-tiles"))]
+const DEFAULT_TILE_CACHE_ENTRIES: usize = 0;
 
-/// Default LRU vector tile cache byte cap (`4 MiB`).
+/// Default LRU vector tile cache byte cap (`4 MiB` desktop, `0 B` SBC baseline).
+#[cfg(feature = "desktop-vector-tiles")]
 const DEFAULT_TILE_CACHE_BYTES: usize = 4 * 1024 * 1024;
+#[cfg(not(feature = "desktop-vector-tiles"))]
+const DEFAULT_TILE_CACHE_BYTES: usize = 0;
+
+/// Maximum disjoint damage rectangles eligible for Stage A row-span fast fills.
+const MAX_FAST_DISJOINT_DAMAGE: usize = 16;
 
 /// Maximum damage rectangles accepted per [`SoftwareCompositor::submit_frame`] call.
 pub const MAX_DAMAGE_RECTS: usize = 1_024;
@@ -34,6 +43,8 @@ pub struct CompositorStats {
     pub tile_misses: u64,
     pub tile_evictions: u64,
     pub band_ops: [usize; 3],
+    pub band0_clears: u64,
+    pub flat_rect_fast_fills: u64,
 }
 
 /// Three-band (`Chrome`, `GlyphGrid`, `Overlay`) software rasterizer with damage scissoring.
@@ -156,6 +167,17 @@ impl SoftwareCompositor {
         self.glyph_text = text.into();
     }
 
+    /// Replaces the retained UTF-8 glyph buffer in place without allocating when capacity suffices.
+    pub fn set_glyph_buffer_str(&mut self, text: &str) {
+        self.glyph_text.clear();
+        self.glyph_text.push_str(text);
+    }
+
+    /// Mutably borrows the retained UTF-8 glyph buffer for zero-allocation caller formatting.
+    pub fn glyph_buffer_mut(&mut self) -> &mut String {
+        &mut self.glyph_text
+    }
+
     /// Borrows the retained UTF-8 glyph buffer referenced by `GlyphSlab` ops.
     #[must_use]
     pub fn glyph_text(&self) -> &str {
@@ -207,7 +229,8 @@ impl SoftwareCompositor {
         damage: &[Rect],
         viewport: Rect,
     ) -> usize {
-        let mut clip_stack = vec![viewport];
+        let mut clip_stack = [viewport; pn_core::MAX_CLIP_DEPTH as usize + 1];
+        let mut clip_depth = 1usize;
         let mut executed = 0usize;
 
         for tagged in list.ops() {
@@ -215,15 +238,18 @@ impl SoftwareCompositor {
                 continue;
             }
             executed = executed.saturating_add(1);
-            let active_clip = clip_stack.last().copied().unwrap_or(viewport);
+            let active_clip = clip_stack[clip_depth - 1];
 
             match tagged.op {
                 DisplayOp::ClipPush { rect, .. } => {
-                    clip_stack.push(intersect_rect(active_clip, rect));
+                    if clip_depth < clip_stack.len() {
+                        clip_stack[clip_depth] = intersect_rect(active_clip, rect);
+                        clip_depth += 1;
+                    }
                 }
                 DisplayOp::ClipPop => {
-                    if clip_stack.len() > 1 {
-                        let _ = clip_stack.pop();
+                    if clip_depth > 1 {
+                        clip_depth -= 1;
                     }
                 }
                 DisplayOp::FillRect {
@@ -231,7 +257,16 @@ impl SoftwareCompositor {
                     color_argb,
                     radius_px,
                 } => {
-                    self.draw_fill_rect(rect, color_argb, radius_px, active_clip, damage);
+                    self.draw_fill_rect(
+                        band,
+                        clip_depth,
+                        viewport,
+                        rect,
+                        color_argb,
+                        radius_px,
+                        active_clip,
+                        damage,
+                    );
                 }
                 DisplayOp::ShadowRect {
                     rect,
@@ -326,17 +361,71 @@ impl SoftwareCompositor {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_fill_rect(
         &mut self,
+        band: RenderBand,
+        clip_depth: usize,
+        viewport: Rect,
         rect: Rect,
         argb: u32,
         radius_px: u16,
         clip: Rect,
         damage: &[Rect],
     ) {
+        let alpha = (argb >> 24) & 0xFF;
+        if alpha == 0 {
+            return;
+        }
         let clipped = intersect_rect(rect, clip);
         if clipped.width == 0 || clipped.height == 0 {
             return;
+        }
+        if radius_px == 0 {
+            if band == RenderBand::Chrome
+                && clip_depth == 1
+                && alpha == 0xFF
+                && damage.is_empty()
+                && rect_covers(rect, viewport)
+            {
+                self.surface.clear(argb);
+                self.stats.band0_clears = self.stats.band0_clears.saturating_add(1);
+                let px = u64::from(viewport.width).saturating_mul(u64::from(viewport.height));
+                self.stats.pixels_written = self.stats.pixels_written.saturating_add(px);
+                return;
+            }
+            if damage.is_empty() {
+                let written = self.surface.blend_rect_translucent(clipped, argb);
+                if written > 0 {
+                    self.stats.pixels_written = self.stats.pixels_written.saturating_add(written);
+                    self.stats.flat_rect_fast_fills =
+                        self.stats.flat_rect_fast_fills.saturating_add(1);
+                }
+                return;
+            }
+            if damage.len() == 1 {
+                let span = intersect_rect(clipped, damage[0]);
+                let written = self.surface.blend_rect_translucent(span, argb);
+                if written > 0 {
+                    self.stats.pixels_written = self.stats.pixels_written.saturating_add(written);
+                    self.stats.flat_rect_fast_fills =
+                        self.stats.flat_rect_fast_fills.saturating_add(1);
+                }
+                return;
+            }
+            if damage.len() <= MAX_FAST_DISJOINT_DAMAGE && rects_pairwise_disjoint(damage) {
+                let mut total = 0u64;
+                for &d in damage {
+                    let span = intersect_rect(clipped, d);
+                    total = total.saturating_add(self.surface.blend_rect_translucent(span, argb));
+                }
+                if total > 0 {
+                    self.stats.pixels_written = self.stats.pixels_written.saturating_add(total);
+                    self.stats.flat_rect_fast_fills =
+                        self.stats.flat_rect_fast_fills.saturating_add(1);
+                }
+                return;
+            }
         }
         let half_w = i32::try_from(rect.width / 2).unwrap_or(i32::MAX);
         let half_h = i32::try_from(rect.height / 2).unwrap_or(i32::MAX);
@@ -468,7 +557,17 @@ impl SoftwareCompositor {
         clip: Rect,
         damage: &[Rect],
     ) {
-        self.draw_fill_rect(rect, bg_argb, 0, clip, damage);
+        let viewport = Rect::new(0, 0, self.surface.width(), self.surface.height());
+        self.draw_fill_rect(
+            RenderBand::GlyphGrid,
+            0,
+            viewport,
+            rect,
+            bg_argb,
+            0,
+            clip,
+            damage,
+        );
         if cols == 0 || rows == 0 || cell_w == 0 || cell_h == 0 {
             return;
         }
@@ -772,6 +871,11 @@ impl RenderBackend for SoftwareCompositor {
         }
         list.finalize()?;
         let viewport = Rect::new(0, 0, self.surface.width(), self.surface.height());
+        let effective_damage: &[Rect] = if damage.iter().any(|&d| rect_covers(d, viewport)) {
+            &[]
+        } else {
+            damage
+        };
         let mut frame_ops = 0usize;
 
         for band in [
@@ -779,7 +883,7 @@ impl RenderBackend for SoftwareCompositor {
             RenderBand::GlyphGrid,
             RenderBand::Overlay,
         ] {
-            let count = self.execute_band(list, band, damage, viewport);
+            let count = self.execute_band(list, band, effective_damage, viewport);
             self.stats.band_ops[band as usize] =
                 self.stats.band_ops[band as usize].saturating_add(count);
             frame_ops = frame_ops.saturating_add(count);
@@ -830,6 +934,36 @@ fn blit_glyph_on_surface(
 
 fn point_in_rect(x: i32, y: i32, rect: Rect) -> bool {
     rect.contains(x, y)
+}
+
+fn rect_covers(outer: Rect, inner: Rect) -> bool {
+    if inner.width == 0 || inner.height == 0 {
+        return true;
+    }
+    if outer.width == 0 || outer.height == 0 {
+        return false;
+    }
+    let ox0 = i64::from(outer.x);
+    let oy0 = i64::from(outer.y);
+    let ox1 = ox0 + i64::from(outer.width);
+    let oy1 = oy0 + i64::from(outer.height);
+    let ix0 = i64::from(inner.x);
+    let iy0 = i64::from(inner.y);
+    let ix1 = ix0 + i64::from(inner.width);
+    let iy1 = iy0 + i64::from(inner.height);
+    ox0 <= ix0 && oy0 <= iy0 && ox1 >= ix1 && oy1 >= iy1
+}
+
+fn rects_pairwise_disjoint(rects: &[Rect]) -> bool {
+    for (i, &a) in rects.iter().enumerate() {
+        for &b in &rects[i + 1..] {
+            let inter = intersect_rect(a, b);
+            if inter.width > 0 && inter.height > 0 {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn intersect_rect(a: Rect, b: Rect) -> Rect {
@@ -1094,7 +1228,9 @@ mod tests {
         let Ok(mut unclipped) = SoftwareCompositor::new(32, 16, 0xFF00_0000) else {
             panic!("compositor init failed");
         };
-        let Ok(mut clipped) = SoftwareCompositor::new(32, 16, 0xFF00_0000) else {
+        let Ok(mut clipped) =
+            SoftwareCompositor::new_with_tile_budget(32, 16, 0xFF00_0000, 4, 4096)
+        else {
             panic!("compositor init failed");
         };
         let mut full_list = SrxDisplayList::new();
@@ -1251,5 +1387,122 @@ mod tests {
         }
         assert!(cell0_lit);
         assert!(!cell1_lit);
+    }
+
+    fn naive_reference_fill(
+        surface: &mut RgbaSurface,
+        rect: Rect,
+        argb: u32,
+        clip: Rect,
+        damage: &[Rect],
+    ) -> u64 {
+        let clipped = intersect_rect(rect, clip);
+        let mut written = 0u64;
+        for py in i64::from(clipped.y)..(i64::from(clipped.y) + i64::from(clipped.height)) {
+            let Ok(y) = i32::try_from(py) else { continue };
+            for px in i64::from(clipped.x)..(i64::from(clipped.x) + i64::from(clipped.width)) {
+                let Ok(x) = i32::try_from(px) else { continue };
+                if !damage.is_empty() && !damage.iter().any(|d| point_in_rect(x, y, *d)) {
+                    continue;
+                }
+                if surface.blend_pixel(x, y, argb) {
+                    written = written.saturating_add(1);
+                }
+            }
+        }
+        written
+    }
+
+    #[test]
+    fn stage_a_fast_paths_match_naive_reference_bit_for_bit() {
+        let vp = Rect::new(0, 0, 64, 48);
+        let mut list = SrxDisplayList::new();
+        assert!(
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::FillRect {
+                    rect: vp,
+                    color_argb: 0xFF10_2030,
+                    radius_px: 0,
+                },
+            )
+            .is_ok()
+        );
+        assert!(
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::FillRect {
+                    rect: Rect::new(4, 4, 24, 20),
+                    color_argb: 0x00AA_BBCC,
+                    radius_px: 0,
+                },
+            )
+            .is_ok()
+        );
+        assert!(
+            list.push(
+                RenderBand::Overlay,
+                DisplayOp::FillRect {
+                    rect: Rect::new(8, 8, 48, 32),
+                    color_argb: 0x8020_4080,
+                    radius_px: 0,
+                },
+            )
+            .is_ok()
+        );
+
+        let damage_cases: &[&[Rect]] = &[
+            &[],
+            &[vp],
+            &[Rect::new(10, 10, 20, 16)],
+            &[Rect::new(0, 0, 20, 20), Rect::new(24, 12, 24, 24)],
+            &[Rect::new(8, 8, 24, 20), Rect::new(16, 12, 24, 20)],
+        ];
+
+        for damage in damage_cases {
+            let Ok(mut comp) = SoftwareCompositor::new(64, 48, 0xFF00_0000) else {
+                panic!("compositor init");
+            };
+            assert!(comp.submit_frame(&list, damage).is_ok());
+
+            let Ok(mut ref_surf) = RgbaSurface::new(64, 48) else {
+                panic!("surface init");
+            };
+            ref_surf.clear(0xFF00_0000);
+            let mut ref_written = 0u64;
+            ref_written += naive_reference_fill(&mut ref_surf, vp, 0xFF10_2030, vp, damage);
+            ref_written += naive_reference_fill(
+                &mut ref_surf,
+                Rect::new(4, 4, 24, 20),
+                0x00AA_BBCC,
+                vp,
+                damage,
+            );
+            ref_written += naive_reference_fill(
+                &mut ref_surf,
+                Rect::new(8, 8, 48, 32),
+                0x8020_4080,
+                vp,
+                damage,
+            );
+
+            assert_eq!(comp.surface().pixels(), ref_surf.pixels());
+            assert_eq!(comp.stats().pixels_written, ref_written);
+            if damage.is_empty() || (damage.len() == 1 && rect_covers(damage[0], vp)) {
+                assert_eq!(comp.stats().band0_clears, 1);
+                assert_eq!(comp.stats().flat_rect_fast_fills, 1);
+            }
+        }
+    }
+
+    #[test]
+    fn default_tile_cache_budget_tracks_feature_flag() {
+        let Ok(comp) = SoftwareCompositor::new(32, 32, 0xFF00_0000) else {
+            panic!("compositor init");
+        };
+        #[cfg(feature = "desktop-vector-tiles")]
+        assert_eq!(comp.tile_cache().max_bytes(), 4 * 1024 * 1024);
+        #[cfg(not(feature = "desktop-vector-tiles"))]
+        assert_eq!(comp.tile_cache().max_bytes(), 0);
     }
 }

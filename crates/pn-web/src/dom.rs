@@ -539,6 +539,7 @@ mod tests {
             label: label.to_owned(),
             value_text: String::new(),
             description: String::new(),
+            mount_generation: 0,
         };
 
         let mut dom = WebDomBridge::new();

@@ -12,7 +12,7 @@ use pn_render::{
 #[test]
 fn compositor_renders_all_10_primitives_respects_clips_and_exports_ppm() -> Result<(), RenderError>
 {
-    let mut comp = SoftwareCompositor::new(160, 80, 0xFF10_1418)?;
+    let mut comp = SoftwareCompositor::new_with_tile_budget(160, 80, 0xFF10_1418, 4, 4096)?;
     comp.set_glyph_buffer("HI!");
     comp.register_shaped_run(7, "OK");
 

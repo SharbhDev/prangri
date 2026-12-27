@@ -369,6 +369,7 @@ fn run_cli_code(args: &[String]) -> u8 {
         "gates" => cmd_gates(&args[1..]),
         "showcase" => cmd_showcase(&args[1..]),
         "morph-probe" => cmd_morph_probe(&args[1..]),
+        "bench-compositor" => cmd_bench_compositor(&args[1..]),
         "dump-state" => cmd_dump_state(&args[1..]),
         "replay" => cmd_replay(&args[1..]),
         "preview-ppm" => cmd_preview_ppm(&args[1..]),
@@ -390,6 +391,7 @@ fn print_help() {
          \tsrx-gui gates [--json]\n\
          \tsrx-gui showcase [--verify] [--dump-ppm DIR] [--json]\n\
          \tsrx-gui morph-probe [--json]\n\
+         \tsrx-gui bench-compositor [--json]\n\
          \tsrx-gui dump-state [--out PATH] [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal] [--max-bytes N] [--max-ops N]\n\
          \tsrx-gui replay --events PATH [--expected-fnv1a HEX] [--out PATH] [--max-bytes N] [--max-ops N]\n\
          \tsrx-gui preview-ppm --out PATH [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal]\n\
@@ -550,6 +552,176 @@ fn cmd_morph_probe(args: &[String]) -> u8 {
         println!(
             "source=headless-simulated effective=F3 requested=F4 clamp_mask=0x0008 probe_health=unsupported"
         );
+    }
+    0
+}
+
+fn build_bench_scene(width: u32, height: u32) -> (pn_core::SrxDisplayList, String) {
+    use pn_core::{DisplayOp, RenderBand, SrxDisplayList};
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::with_capacity(256);
+    let _ = list.push(
+        RenderBand::Chrome,
+        DisplayOp::FillRect {
+            rect: Rect::new(0, 0, width, height),
+            color_argb: 0xFF05_1925,
+            radius_px: 0,
+        },
+    );
+    let pane_w = (width / 2).saturating_sub(16);
+    let pane_h = height.saturating_sub(48);
+    let _ = list.push(
+        RenderBand::Chrome,
+        DisplayOp::FillRect {
+            rect: Rect::new(8, 32, pane_w, pane_h),
+            color_argb: 0xFF0B_2230,
+            radius_px: 0,
+        },
+    );
+    let sample = "Prangri Stage A · Café Straße ﬁle";
+    let start = glyph_buf.len() as u32;
+    glyph_buf.push_str(sample);
+    let len = sample.len() as u32;
+    let _ = list.push(
+        RenderBand::GlyphGrid,
+        DisplayOp::GlyphSlab {
+            rect: Rect::new(16, 48, pane_w.saturating_sub(16), 16),
+            cols: sample.chars().count() as u16,
+            rows: 1,
+            cell_w: 8,
+            cell_h: 16,
+            fg_argb: 0xFFEB_F3F9,
+            bg_argb: 0x0000_0000,
+            glyph_offset: start,
+            glyph_len: len,
+        },
+    );
+    let _ = list.push(
+        RenderBand::Overlay,
+        DisplayOp::FillRect {
+            rect: Rect::new(0, 0, width, height),
+            color_argb: 0x6600_0000,
+            radius_px: 0,
+        },
+    );
+    let modal_w = (width / 2).min(420);
+    let modal_h = (height / 2).min(200);
+    let mx = ((width.saturating_sub(modal_w)) / 2) as i32;
+    let my = ((height.saturating_sub(modal_h)) / 2) as i32;
+    let _ = list.push(
+        RenderBand::Overlay,
+        DisplayOp::FillRect {
+            rect: Rect::new(mx, my, modal_w, modal_h),
+            color_argb: 0xFF10_2A3A,
+            radius_px: 0,
+        },
+    );
+    (list, glyph_buf)
+}
+
+fn run_bench_workload(
+    name: &str,
+    width: u32,
+    height: u32,
+    frames: usize,
+) -> Result<String, String> {
+    use pn_core::RenderBackend as _;
+    use pn_render::SoftwareCompositor;
+    use std::time::Instant;
+
+    let (list, glyph_buf) = build_bench_scene(width, height);
+    let mut comp = SoftwareCompositor::new(width, height, 0xFF00_0000)
+        .map_err(|e| format!("compositor init failed: {e}"))?;
+    comp.set_glyph_buffer_str(&glyph_buf);
+
+    let mut samples_us = Vec::with_capacity(frames);
+    for _ in 0..frames {
+        let t0 = Instant::now();
+        comp.submit_frame(&list, &[])
+            .map_err(|e| format!("submit_frame failed: {e}"))?;
+        samples_us.push(t0.elapsed().as_micros() as u64);
+    }
+    samples_us.sort_unstable();
+    let p50 = samples_us[frames / 2];
+    let p95 = samples_us[(frames * 95) / 100];
+    let max = samples_us[frames - 1];
+    let stats = comp.stats();
+
+    // Force overlapping multi-damage path to compare fast output against per-pixel reference.
+    let mut ref_comp = SoftwareCompositor::new(width, height, 0xFF00_0000)
+        .map_err(|e| format!("ref compositor init failed: {e}"))?;
+    ref_comp.set_glyph_buffer_str(&glyph_buf);
+    let half_w = width / 2 + 1;
+    let overlap_dmg = [
+        Rect::new(0, 0, half_w, height),
+        Rect::new((width / 2).saturating_sub(1) as i32, 0, half_w, height),
+    ];
+    ref_comp
+        .submit_frame(&list, &overlap_dmg)
+        .map_err(|e| format!("ref submit_frame failed: {e}"))?;
+    let diff_pixels = comp
+        .surface()
+        .pixels()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(ref_comp.surface().pixels().as_chunks::<4>().0.iter())
+        .filter(|(a, b)| a != b)
+        .count() as u64;
+
+    Ok(format!(
+        "{{\"workload\":\"{name}\",\"width\":{width},\"height\":{height},\"frames\":{frames},\
+         \"p50_us\":{p50},\"p95_us\":{p95},\"max_us\":{max},\
+         \"band0_clears\":{},\"flat_rect_fast_fills\":{},\"diff_pixels\":{diff_pixels}}}",
+        stats.band0_clears, stats.flat_rect_fast_fills
+    ))
+}
+
+fn cmd_bench_compositor(args: &[String]) -> u8 {
+    let mut json = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => {
+                if let Err(err) = set_once_flag(&mut json, "--json") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
+            other => {
+                eprintln!("ERR unknown flag for bench-compositor: {other}");
+                return 1;
+            }
+        }
+    }
+    let desktop = match run_bench_workload("desktop_1280x720", 1280, 720, 60) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("ERR {err}");
+            return 1;
+        }
+    };
+    let sbc = match run_bench_workload("sbc_640x480", 640, 480, 60) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("ERR {err}");
+            return 1;
+        }
+    };
+    if !desktop.contains("\"diff_pixels\":0") || !sbc.contains("\"diff_pixels\":0") {
+        eprintln!("ERR compositor fast-path mismatch against overlapping-damage reference");
+        return 1;
+    }
+    if json {
+        println!(
+            "{{\"schema_version\":1,\"hardware\":\"{}-{}\",\
+             \"command\":\"srx-gui bench-compositor --json\",\
+             \"workloads\":[{desktop},{sbc}]}}",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        );
+    } else {
+        println!("desktop_1280x720 {desktop}");
+        println!("sbc_640x480 {sbc}");
     }
     0
 }
@@ -1258,6 +1430,11 @@ mod tests {
         );
         assert_eq!(run_cli_code(&mk(&["showcase", "--unknown"])), 1);
         assert_eq!(run_cli_code(&mk(&["morph-probe", "--json", "--json"])), 1);
+        assert_eq!(
+            run_cli_code(&mk(&["bench-compositor", "--json", "--json"])),
+            1
+        );
+        assert_eq!(run_cli_code(&mk(&["bench-compositor", "--bogus"])), 1);
         assert_eq!(run_cli_code(&mk(&["preview-ppm", "--out", ""])), 1);
         assert_eq!(
             run_cli_code(&mk(&["preview-ppm", "--out", "a.ppm", "--out", "b.ppm"])),

@@ -1,16 +1,19 @@
 //! [`FocusScope`], 1D [`RovingFocus`], and [`EscPrecedence`] coordinator (`VER-SURF-27`).
 
+pub use pn_core::FocusModality;
 use pn_core::{OverlayDispatcher, OverlayEntry, WidgetId};
-use pn_sbc::{FocusRing, PaneId};
+use pn_sbc::{FocusRing, PaneId, SbcThemeId};
 
+use crate::primitives::context::SurfaceProfile;
 use crate::safety::APPROVAL_ESC_MICRO_HINT;
 
-/// Ordered focus scope with wrap-around traversal and `F6`/`Shift+F6` landmark cycling.
+/// Ordered focus scope with wrap-around traversal, modality tracking, and `F6`/`Shift+F6` landmarks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FocusScope {
     widgets: Vec<WidgetId>,
     active_idx: Option<usize>,
     landmarks: Option<FocusRing>,
+    modality: FocusModality,
 }
 
 impl FocusScope {
@@ -21,6 +24,28 @@ impl FocusScope {
             widgets: Vec::new(),
             active_idx: None,
             landmarks: None,
+            modality: FocusModality::Programmatic,
+        }
+    }
+
+    /// Returns the input modality that caused the current focus state.
+    #[must_use]
+    pub const fn modality(&self) -> FocusModality {
+        self.modality
+    }
+
+    /// Updates the active input modality.
+    pub fn set_modality(&mut self, modality: FocusModality) {
+        self.modality = modality;
+    }
+
+    /// Sets focus to `id` with explicit input `modality` when present in this scope.
+    pub fn focus_with_modality(&mut self, id: WidgetId, modality: FocusModality) -> bool {
+        if self.focus(id) {
+            self.modality = modality;
+            true
+        } else {
+            false
         }
     }
 
@@ -64,6 +89,7 @@ impl FocusScope {
             .active_idx
             .map_or(0, |idx| (idx + 1) % self.widgets.len());
         self.active_idx = Some(next);
+        self.modality = FocusModality::Keyboard;
         self.focused()
     }
 
@@ -77,6 +103,7 @@ impl FocusScope {
             Some(idx) => idx - 1,
         };
         self.active_idx = Some(prev);
+        self.modality = FocusModality::Keyboard;
         self.focused()
     }
 
@@ -227,5 +254,137 @@ impl EscPrecedence {
             };
         }
         EscOutcome::Unhandled
+    }
+}
+
+/// Evaluates whether a structural focus ring must render under top-down surface precedence:
+///
+/// 1. High-contrast themes (`HcDark`, `HcLight`) always show focus rings.
+/// 2. `TV 10-foot` always shows focus rings.
+/// 3. Editable text fields show a focus ring only on `Keyboard` modality (pointer shows caret).
+/// 4. `512 MiB SBC` shows focus rings on `Keyboard` and `Programmatic` modalities.
+/// 5. Desktop, Web, and Mobile hide rings on `Pointer`, show on `Keyboard`, and inherit trigger
+///    modality on `Programmatic` (defaulting to visible when un-triggered).
+#[must_use]
+pub const fn focus_ring_visible(
+    profile: SurfaceProfile,
+    theme: SbcThemeId,
+    modality: FocusModality,
+    is_editable_text: bool,
+    trigger_modality: Option<FocusModality>,
+) -> bool {
+    if theme.is_high_contrast() || matches!(profile, SurfaceProfile::Tv10Foot) {
+        return true;
+    }
+    if is_editable_text {
+        return matches!(modality, FocusModality::Keyboard);
+    }
+    if matches!(profile, SurfaceProfile::Sbc512MiB) {
+        return !matches!(modality, FocusModality::Pointer);
+    }
+    match modality {
+        FocusModality::Pointer => false,
+        FocusModality::Keyboard => true,
+        FocusModality::Programmatic => !matches!(trigger_modality, Some(FocusModality::Pointer)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_ring_visible_follows_six_surface_precedence() {
+        for profile in [
+            SurfaceProfile::Desktop,
+            SurfaceProfile::WebCanvas,
+            SurfaceProfile::WebAria,
+            SurfaceProfile::MobileTablet,
+            SurfaceProfile::Tv10Foot,
+            SurfaceProfile::Sbc512MiB,
+        ] {
+            assert!(focus_ring_visible(
+                profile,
+                SbcThemeId::HcDark,
+                FocusModality::Pointer,
+                true,
+                Some(FocusModality::Pointer),
+            ));
+            assert!(focus_ring_visible(
+                profile,
+                SbcThemeId::HcLight,
+                FocusModality::Pointer,
+                false,
+                Some(FocusModality::Pointer),
+            ));
+        }
+
+        assert!(focus_ring_visible(
+            SurfaceProfile::Tv10Foot,
+            SbcThemeId::PrangriDark,
+            FocusModality::Pointer,
+            true,
+            Some(FocusModality::Pointer),
+        ));
+        assert!(!focus_ring_visible(
+            SurfaceProfile::Desktop,
+            SbcThemeId::PrangriDark,
+            FocusModality::Pointer,
+            false,
+            None,
+        ));
+        assert!(focus_ring_visible(
+            SurfaceProfile::Desktop,
+            SbcThemeId::PrangriDark,
+            FocusModality::Programmatic,
+            false,
+            None,
+        ));
+        assert!(!focus_ring_visible(
+            SurfaceProfile::Desktop,
+            SbcThemeId::PrangriDark,
+            FocusModality::Programmatic,
+            false,
+            Some(FocusModality::Pointer),
+        ));
+        assert!(!focus_ring_visible(
+            SurfaceProfile::Desktop,
+            SbcThemeId::PrangriDark,
+            FocusModality::Programmatic,
+            true,
+            None,
+        ));
+        assert!(focus_ring_visible(
+            SurfaceProfile::Desktop,
+            SbcThemeId::PrangriDark,
+            FocusModality::Keyboard,
+            true,
+            None,
+        ));
+        assert!(!focus_ring_visible(
+            SurfaceProfile::Sbc512MiB,
+            SbcThemeId::ShunyaDark,
+            FocusModality::Pointer,
+            false,
+            None,
+        ));
+        assert!(focus_ring_visible(
+            SurfaceProfile::Sbc512MiB,
+            SbcThemeId::ShunyaDark,
+            FocusModality::Programmatic,
+            false,
+            Some(FocusModality::Pointer),
+        ));
+    }
+
+    #[test]
+    fn focus_scope_tracks_modality_transitions() {
+        let mut scope = FocusScope::new();
+        scope.set_widgets(vec![WidgetId(1), WidgetId(2)]);
+        assert_eq!(scope.modality(), FocusModality::Programmatic);
+        assert!(scope.focus_with_modality(WidgetId(2), FocusModality::Pointer));
+        assert_eq!(scope.modality(), FocusModality::Pointer);
+        assert_eq!(scope.focus_next(), Some(WidgetId(1)));
+        assert_eq!(scope.modality(), FocusModality::Keyboard);
     }
 }

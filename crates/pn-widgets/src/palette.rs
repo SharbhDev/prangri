@@ -24,16 +24,22 @@ pub struct ScoredMatch {
     pub score: i32,
 }
 
-/// Deterministic ASCII case-insensitive subsequence scorer.
+/// Deterministic case- and accent-insensitive subsequence scorer (`wave3` ASCII parity).
 ///
 /// Returns `Some(0)` for an empty query and `None` when `query` is not a subsequence.
+/// On pure ASCII inputs, scores match `wave3/pn_widgets` bit-for-bit.
 #[must_use]
 pub fn fuzzy_score(query: &str, candidate: &str) -> Option<i32> {
     if query.is_empty() {
         return Some(0);
     }
-    let q_bytes = query.as_bytes();
-    let c_bytes = candidate.as_bytes();
+    if query.is_ascii() && candidate.is_ascii() {
+        return fuzzy_score_ascii(query.as_bytes(), candidate.as_bytes());
+    }
+    fuzzy_score_unicode(query, candidate)
+}
+
+fn fuzzy_score_ascii(q_bytes: &[u8], c_bytes: &[u8]) -> Option<i32> {
     let mut qi = 0usize;
     let mut score = 0i32;
     let mut last_match: Option<usize> = None;
@@ -65,6 +71,81 @@ pub fn fuzzy_score(query: &str, candidate: &str) -> Option<i32> {
     } else {
         None
     }
+}
+
+#[inline]
+fn next_folded_char(
+    chars: &mut core::str::Chars<'_>,
+    buf: &mut [char; 3],
+    pos: &mut u8,
+    len: &mut u8,
+) -> Option<char> {
+    loop {
+        if *pos < *len {
+            let ch = buf[*pos as usize];
+            *pos += 1;
+            return Some(ch);
+        }
+        let raw = chars.next()?;
+        let (folded, count) = pn_core::fold_char(raw);
+        if count == 0 {
+            continue;
+        }
+        *buf = folded;
+        *pos = 1;
+        *len = count;
+        return Some(folded[0]);
+    }
+}
+
+fn fuzzy_score_unicode(query: &str, candidate: &str) -> Option<i32> {
+    let mut q_chars = query.chars();
+    let mut q_buf = ['\0'; 3];
+    let (mut q_pos, mut q_len) = (0u8, 0u8);
+    let mut target = match next_folded_char(&mut q_chars, &mut q_buf, &mut q_pos, &mut q_len) {
+        Some(ch) => ch,
+        None => return Some(0),
+    };
+
+    let mut score = 0i32;
+    let mut last_match_ci: Option<usize> = None;
+    let mut prev_src: Option<char> = None;
+
+    for (ci, raw_c) in candidate.chars().enumerate() {
+        let (folded, count) = pn_core::fold_char(raw_c);
+        if count == 0 {
+            continue;
+        }
+        let mut matched_in_src = false;
+        for &fc in &folded[..usize::from(count)] {
+            if fc != target {
+                continue;
+            }
+            score = score.saturating_add(10);
+            if !matched_in_src {
+                if ci == 0 {
+                    score = score.saturating_add(15);
+                } else if matches!(prev_src, Some('_' | '-' | '/' | ' ')) {
+                    score = score.saturating_add(12);
+                }
+            }
+            if matched_in_src || last_match_ci.is_some_and(|prev| prev + 1 == ci) {
+                score = score.saturating_add(8);
+            }
+            if last_match_ci.is_none() {
+                score = score.saturating_sub((ci.min(20)) as i32);
+            }
+            last_match_ci = Some(ci);
+            matched_in_src = true;
+            match next_folded_char(&mut q_chars, &mut q_buf, &mut q_pos, &mut q_len) {
+                Some(next_q) => target = next_q,
+                None => return Some(score),
+            }
+        }
+        prev_src = Some(raw_c);
+    }
+
+    None
 }
 
 /// Retained modal command palette with deterministic ranking and wrapping selection.
@@ -114,19 +195,25 @@ impl CommandPaletteWidget {
 
     /// Updates the filter query, ranks matches deterministically, and resets selection to `0`.
     pub fn set_query(&mut self, query: impl Into<String>) {
-        self.query = query.into();
-        let mut ranked = Vec::new();
+        let owned = query.into();
+        self.set_query_str(&owned);
+    }
+
+    /// Updates the filter query in-place, reusing retained query and match buffers.
+    pub fn set_query_str(&mut self, query: &str) {
+        self.query.clear();
+        self.query.push_str(query);
+        self.matches.clear();
         for (item_idx, item) in self.items.iter().enumerate() {
             if let Some(score) = fuzzy_score(&self.query, &item.label) {
-                ranked.push(ScoredMatch { item_idx, score });
+                self.matches.push(ScoredMatch { item_idx, score });
             }
         }
-        ranked.sort_by(|a, b| {
+        self.matches.sort_unstable_by(|a, b| {
             b.score
                 .cmp(&a.score)
                 .then_with(|| a.item_idx.cmp(&b.item_idx))
         });
-        self.matches = ranked;
         self.selected = 0;
     }
 
@@ -373,6 +460,53 @@ impl A11yNodeSpec for CommandPaletteWidget {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fuzzy_score_preserves_wave3_ascii_and_matches_unicode_ligatures() {
+        assert_eq!(fuzzy_score("go", "git_open"), Some(47));
+        assert_eq!(fuzzy_score("go", "go_top"), Some(43));
+        assert!(fuzzy_score("cafe", "Café").is_some());
+        assert!(fuzzy_score("strasse", "Straße").is_some());
+        assert!(fuzzy_score("file", "ﬁle").is_some());
+        assert!(fuzzy_score("istanbul", "İstanbul").is_some());
+        assert_eq!(fuzzy_score("\u{0301}", "anything"), Some(0));
+    }
+
+    #[test]
+    fn set_query_str_reuses_buffers_and_ranks_deterministically() {
+        let items = vec![
+            PaletteItem {
+                id: 1,
+                label: "Café Menu".to_owned(),
+                shortcut: String::new(),
+                category: "app".to_owned(),
+            },
+            PaletteItem {
+                id: 2,
+                label: "Straße Map".to_owned(),
+                shortcut: String::new(),
+                category: "app".to_owned(),
+            },
+            PaletteItem {
+                id: 3,
+                label: "open ﬁle".to_owned(),
+                shortcut: String::new(),
+                category: "fs".to_owned(),
+            },
+        ];
+        let mut palette = CommandPaletteWidget::new(10, "Commands", items, 8);
+        palette.set_query_str("cafe");
+        let cap_q = palette.query.capacity();
+        let cap_m = palette.matches.capacity();
+        assert_eq!(palette.matches.len(), 1);
+        assert_eq!(palette.matches[0].item_idx, 0);
+
+        palette.set_query_str("file");
+        assert_eq!(palette.matches.len(), 1);
+        assert_eq!(palette.matches[0].item_idx, 2);
+        assert_eq!(palette.query.capacity(), cap_q);
+        assert_eq!(palette.matches.capacity(), cap_m);
+    }
 
     #[test]
     fn palette_gates_shadow_rect_and_emits_focus_hairline() {

@@ -8,8 +8,9 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-default = ["native"]
+default = ["native", "desktop-vector-tiles"]
 native = ["dep:pn-diff"]
+desktop-vector-tiles = ["pn-render/desktop-vector-tiles", "pn-widgets/desktop-vector-tiles"]
 web-host = []
 
 [[bin]]
@@ -22,11 +23,11 @@ pn-core = { path = "../pn-core", version = "0.0.1" }
 pn-diff = { path = "../pn-diff", version = "0.0.1", optional = true }
 pn-layout = { path = "../pn-layout", version = "0.0.1" }
 pn-platform = { path = "../pn-platform", version = "0.0.1" }
-pn-render = { path = "../pn-render", version = "0.0.1" }
+pn-render = { path = "../pn-render", version = "0.0.1", default-features = false }
 pn-sbc = { path = "../pn-sbc", version = "0.0.1" }
 pn-seam = { path = "../pn-seam", version = "0.0.1" }
 pn-web = { path = "../pn-web", version = "0.0.1" }
-pn-widgets = { path = "../pn-widgets", version = "0.0.1" }
+pn-widgets = { path = "../pn-widgets", version = "0.0.1", default-features = false }
 
 [lints]
 workspace = true

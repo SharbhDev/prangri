@@ -125,6 +125,20 @@ impl ActionList {
         &self.items
     }
 
+    /// Writes indices of items whose label or detail matches `query` under Unicode folding.
+    pub fn matching_indices(&self, query: &str, out: &mut Vec<usize>) {
+        out.clear();
+        for (idx, item) in self.items.iter().enumerate() {
+            let detail_hit = item
+                .detail
+                .as_deref()
+                .is_some_and(|d| pn_core::folded_contains(d, query));
+            if pn_core::folded_contains(&item.label, query) || detail_hit {
+                out.push(idx);
+            }
+        }
+    }
+
     /// Returns the currently focused item index, if any item is enabled.
     #[must_use]
     pub fn active_index(&self) -> Option<usize> {
@@ -504,5 +518,28 @@ mod tests {
         let rects = two.item_rects(Rect::new(0, 0, u32::MAX, u32::MAX), &metrics);
         assert_eq!(rects.len(), 2);
         assert!(rects[1].y > rects[0].y);
+    }
+
+    #[test]
+    fn matching_indices_uses_unicode_folding_and_reuses_out_buffer() {
+        let list = ActionList::new(
+            WidgetId(21),
+            "Actions",
+            vec![
+                ActionItem::new(1, "Café Menu"),
+                ActionItem::new(2, "Open").with_detail("Straße map"),
+                ActionItem::new(3, "Close ﬁle"),
+            ],
+            ActionListOrientation::Vertical,
+        );
+        let mut hits = Vec::with_capacity(4);
+        list.matching_indices("cafe", &mut hits);
+        assert_eq!(hits, vec![0]);
+        list.matching_indices("strasse", &mut hits);
+        assert_eq!(hits, vec![1]);
+        list.matching_indices("file", &mut hits);
+        assert_eq!(hits, vec![2]);
+        list.matching_indices("nomatch", &mut hits);
+        assert!(hits.is_empty());
     }
 }

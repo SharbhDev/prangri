@@ -83,6 +83,24 @@ pub const MAX_A11Y_LABEL_BYTES: usize = 512;
 /// Maximum UTF-8 byte length permitted for an accessibility commit text payload.
 pub const MAX_A11Y_TEXT_BYTES: usize = 4_096;
 
+/// Maximum UTF-8 byte length permitted for one local accessibility edit.
+pub const MAX_LOCAL_A11Y_EDIT_BYTES: usize = 1_023;
+
+/// Guard parameters checked by [`A11yCoalescer::validate_local_edit`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LocalEditGuard {
+    pub expected_rev: u64,
+    pub current_rev: u64,
+    pub expected_gen: u64,
+    pub current_gen: u64,
+    pub is_focused: bool,
+    pub is_enabled: bool,
+    pub is_readonly: bool,
+    pub safety_modal_active: bool,
+    pub ime_preedit_active: bool,
+    pub utf8_bytes: usize,
+}
+
 fn truncate_utf8(mut s: String, max_bytes: usize) -> String {
     if s.len() > max_bytes {
         let mut end = max_bytes;
@@ -131,6 +149,8 @@ pub struct AriaMirrorNode {
     pub label: String,
     pub value_text: String,
     pub description: String,
+    /// Monotonic overlay mount generation (`0` for non-overlay static controls).
+    pub mount_generation: u64,
 }
 
 /// Pull-only accessibility snapshot emitted at the end of a paint pass.
@@ -181,7 +201,7 @@ impl AriaMirrorBuilder {
         self.safety_modal_active = active;
     }
 
-    /// Appends a sanitized node, failing closed once [`MAX_ARIA_NODES`] is reached.
+    /// Appends a sanitized static node (`mount_generation = 0`), failing closed at [`MAX_ARIA_NODES`].
     #[allow(clippy::too_many_arguments)]
     pub fn push_node(
         &mut self,
@@ -194,6 +214,35 @@ impl AriaMirrorBuilder {
         label: &str,
         value_text: &str,
         description: &str,
+    ) -> bool {
+        self.push_node_with_generation(
+            id,
+            parent_id,
+            role,
+            bounds,
+            flags,
+            live,
+            label,
+            value_text,
+            description,
+            0,
+        )
+    }
+
+    /// Appends a sanitized node bound to `mount_generation` (`>= 1` for overlays, `0` static).
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_node_with_generation(
+        &mut self,
+        id: u64,
+        parent_id: Option<u64>,
+        role: A11yRole,
+        bounds: Rect,
+        flags: A11yStateFlags,
+        live: A11yLivePoliteness,
+        label: &str,
+        value_text: &str,
+        description: &str,
+        mount_generation: u64,
     ) -> bool {
         if id == 0 || self.nodes.len() >= MAX_ARIA_NODES {
             self.dropped_nodes = self.dropped_nodes.saturating_add(1);
@@ -215,6 +264,7 @@ impl AriaMirrorBuilder {
             label: sanitize_aria_text(label),
             value_text: sanitize_aria_text(value_text),
             description: sanitize_aria_text(description),
+            mount_generation,
         });
         true
     }
@@ -349,6 +399,19 @@ impl A11yCoalescer {
     pub const fn check_buffer_rev(expected_rev: u64, current_rev: u64) -> bool {
         expected_rev == current_rev
     }
+
+    /// Verifies all local edit preconditions before applying an accessibility text edit.
+    #[must_use]
+    pub const fn validate_local_edit(guard: LocalEditGuard) -> bool {
+        guard.expected_rev == guard.current_rev
+            && guard.expected_gen == guard.current_gen
+            && guard.is_focused
+            && guard.is_enabled
+            && !guard.is_readonly
+            && !guard.safety_modal_active
+            && !guard.ime_preedit_active
+            && guard.utf8_bytes <= MAX_LOCAL_A11Y_EDIT_BYTES
+    }
 }
 
 #[cfg(test)]
@@ -450,5 +513,69 @@ mod tests {
             assert!(cm.text.len() <= MAX_A11Y_TEXT_BYTES);
             assert_eq!(cm.text.len() % 4, 1);
         }
+    }
+
+    #[test]
+    fn validate_local_edit_and_mount_generation_enforce_all_guards() {
+        let mut builder = AriaMirrorBuilder::new();
+        assert!(builder.push_node_with_generation(
+            1,
+            None,
+            A11yRole::TextInput,
+            Rect::new(0, 0, 80, 20),
+            A11yStateFlags::default(),
+            A11yLivePoliteness::Off,
+            "Prompt",
+            "",
+            "",
+            3,
+        ));
+        assert_eq!(builder.snapshot().nodes[0].mount_generation, 3);
+
+        let valid = LocalEditGuard {
+            expected_rev: 7,
+            current_rev: 7,
+            expected_gen: 3,
+            current_gen: 3,
+            is_focused: true,
+            is_enabled: true,
+            is_readonly: false,
+            safety_modal_active: false,
+            ime_preedit_active: false,
+            utf8_bytes: MAX_LOCAL_A11Y_EDIT_BYTES,
+        };
+        assert!(A11yCoalescer::validate_local_edit(valid));
+        assert!(!A11yCoalescer::validate_local_edit(LocalEditGuard {
+            expected_rev: 6,
+            ..valid
+        }));
+        assert!(!A11yCoalescer::validate_local_edit(LocalEditGuard {
+            expected_gen: 2,
+            ..valid
+        }));
+        assert!(!A11yCoalescer::validate_local_edit(LocalEditGuard {
+            is_focused: false,
+            ..valid
+        }));
+        assert!(!A11yCoalescer::validate_local_edit(LocalEditGuard {
+            is_enabled: false,
+            ..valid
+        }));
+        assert!(!A11yCoalescer::validate_local_edit(LocalEditGuard {
+            is_readonly: true,
+            ..valid
+        }));
+        assert!(!A11yCoalescer::validate_local_edit(LocalEditGuard {
+            safety_modal_active: true,
+            ..valid
+        }));
+        assert!(!A11yCoalescer::validate_local_edit(LocalEditGuard {
+            ime_preedit_active: true,
+            ..valid
+        }));
+        assert!(!A11yCoalescer::validate_local_edit(LocalEditGuard {
+            utf8_bytes: MAX_LOCAL_A11Y_EDIT_BYTES + 1,
+            ..valid
+        }));
     }
 }

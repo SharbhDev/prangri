@@ -47,6 +47,15 @@ pub enum WidgetKey {
     F6,
 }
 
+/// Input modality that triggered the current focus state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FocusModality {
+    Pointer,
+    Keyboard,
+    #[default]
+    Programmatic,
+}
+
 /// Mouse or touch pointer button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PointerButton {
