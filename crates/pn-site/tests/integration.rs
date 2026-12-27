@@ -817,16 +817,16 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     assert!(index.contains("id=\"morph-auto\" checked"));
     assert!(index.contains("id=\"morph-popover\""));
     assert!(index.contains("popovertarget=\"morph-popover\""));
-    assert!(!index.contains("id=\"density-popover\""));
-    assert!(!index.contains("popovertarget=\"density-popover\""));
-    assert!(!index.contains("density-trigger"));
+    assert!(index.contains("id=\"density-popover\""));
+    assert!(index.contains("popovertarget=\"density-popover\""));
+    assert!(index.contains("density-trigger"));
     assert!(index.contains("class=\"density-slider\""));
     let pop_start = index
-        .find("id=\"morph-popover\"")
-        .ok_or("missing #morph-popover")?;
+        .find("id=\"density-popover\"")
+        .ok_or("missing #density-popover")?;
     let pop_end = index[pop_start..]
         .find("</div>\n<main")
-        .ok_or("missing end of #morph-popover")?;
+        .ok_or("missing end of #density-popover")?;
     let pop_slice = &index[pop_start..pop_start + pop_end];
     assert!(pop_slice.contains("for=\"density-compact\""));
     assert!(pop_slice.contains("for=\"density-normal\""));
@@ -1411,9 +1411,9 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         assert!(index.contains("id=\"morph-auto\" checked"));
         assert!(index.contains("id=\"morph-popover\""));
         assert!(index.contains("popovertarget=\"morph-popover\""));
-        assert!(!index.contains("id=\"density-popover\""));
-        assert!(!index.contains("popovertarget=\"density-popover\""));
-        assert!(!index.contains("density-trigger"));
+        assert!(index.contains("id=\"density-popover\""));
+        assert!(index.contains("popovertarget=\"density-popover\""));
+        assert!(index.contains("density-trigger"));
         assert!(index.contains("class=\"density-slider\""));
         assert!(index.contains("name=\"pn-density\""));
         assert!(index.contains("id=\"density-compact\""));
