@@ -7,7 +7,7 @@
 * **Date:** 2026-12-26
 * **References:** [Specs Index](./README.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [ABI Spec](./abi.md) | [Renderer Spec](./renderer.md) | [Seam Spec](./seam.md) | [Adaptive Fidelity Design](../design/morph.md)
 
-This specification defines normative contracts for the unified `pn-core::morph` module, `pn-render::pacer`, `SrxDisplayList::begin_sealed_safety()`, Wave 3 `.sn` POD layouts, and `.srx/morph-vectors-v1.txt`.
+This specification defines normative contracts for the unified `pn-core::morph` module, `pn-render::pacer`, `pn-ffi::os_fidelity`, `SrxDisplayList::begin_sealed_safety()`, Wave 3 `.sn` POD layouts, and `.srx/morph-vectors-v1.txt`.
 
 ## 1. `FidelityClampMask` Bit Layout (`u16`)
 
@@ -41,7 +41,7 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 
 ## 3. APCA-W3 Scrim Table and `SealedSafety`
 
-* `THEME_SCRIM_MIN_BPS` stores `22` `u16` values (`44 B`) matching `pn_sbc::ALL_THEMES`.
+* `THEME_SCRIM_MIN_BPS` stores `24` `u16` values (`48 B`) matching `pn_sbc::ALL_THEMES` and `wave3/pn_core/src/fidelity.sn`.
 * Verify each entry against `#000000` and `#FFFFFF` in linear light and `8`-bit sRGB blending (`|Lc| >= 75.0` code, `>= 90.0` high contrast).
 * Snap values `>= 9_200 bps` to `10_000 bps`. Force `ShunyaDark`, `HcDark`, and `HcLight` to `10_000 bps` (`OpaqueOccluded`).
 * `SrxDisplayList::begin_sealed_safety()` activates a one-way seal per frame. Reject `blur_px > 0`, foreground `alpha < 255`, and `DisplayOp::CachedVectorTile` with `DisplayListError::SealedSafetyViolation`. Allow transparent `GlyphSlab.bg_argb`.
@@ -69,3 +69,12 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 * `.srx/morph-vectors-v1.txt`: `30` curated pipe-delimited deterministic vectors (`V01`–`V30`, `26` fields) verified identically by `crates/pn-core/tests/morph_vectors.rs` and `crates/pn-ffi/tests/wave3_dual_run_parity.rs` (`ADR-0011`).
 * `prangri.dev` defaults to `Auto` on every page and persists `pn-morph`, `pn-theme`, `pn-density`, and `cvd-safe` via SRI-pinned `assets/prefs.js` (`<= 1,024 B` gzip, `script-src 'self'`).
 * `#morph-popover` combines `FX` (`F0`–`F5`) and `Spacing` (`Compact`, `Normal`, `Comfortable`) with `>= 44 px` mobile header controls and zero standalone `.density-trigger`.
+
+## 7. Wave 4 Live OS Probes, Shadow CLI, and Soak Contract
+
+* **Module boundary (`crates/pn-ffi/src/os_fidelity.rs`):** Keep zero runtime Cargo dependencies, zero `unsafe`, and zero `unwrap`/`expect` calls. Re-export all probe items through `pn_ffi::os_leaf`.
+* **Fail-closed probe vector:** Report seven signals in `OsProbeHealthMap` (`display`, `gpu`, `memory`, `power`, `thermal`, `remote`, `accessibility`). Set `probe_ok = 1` only when all seven signals report `OsProbeHealth::Live`. Any missing signal fails closed to `<= F3`.
+* **Bounded OS readers:** Cap procfs/sysfs reads at `MAX_PROBE_READ_BYTES = 16_384` and refuse symlinks. Cap macOS CLI probes (`pmset`, `defaults`) at `OS_PROBE_CMD_TIMEOUT_MS = 150`.
+* **Software and VDD denylist:** Match `llvmpipe`, `lavapipe`, `lvp`, `softpipe`, `swiftshader`, `Microsoft Basic Render`, `WARP`, `Parsec Virtual`, and `IddSampleDriver` to `adapter_kind = 2` and `software_fallback = 1`.
+* **Shadow CLI and CI (`srx-gui-shadow`):** Run `srx-gui-shadow morph-probe [--theme N] [--backdrop N] [--json]` under `SRX_CORE_BACKEND=rust|shulni|dual`. Exit with code `4` on any parity mismatch across `effective`, `requested`, `clamp_mask`, `backdrop_opaque`, or `scrim_min_bps`.
+* **Wave 3 soak (`pn-wave3-soak`):** Capture `probe_live_os_fidelity(0, 0)` once before the timed loop. Run `run_fidelity_probe_soak_iter` every iteration inside `Target: <= 8,333 us` (`120 Hz`) `p99` latency with zero mismatches (`Measured (macOS aarch64, pn-wave3-soak --iters 500): p99_us = 111, mismatches = 0`).

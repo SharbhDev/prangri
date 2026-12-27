@@ -5,7 +5,7 @@
 * **Status:** Accepted
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-26`
-* **Scope:** `pn-core::morph`, `SrxDisplayList::begin_sealed_safety()`, `pn-render::pacer`, `pn-widgets::FidelityControlWidget`, `pn-web::WebSurfaceHost`, `G17`/`G18`, `wave3/pn_core/src/fidelity.sn`, `wave3/pn_render/src/pacer.sn`, `wave3/pn_shell/src/gates.sn`, and `pn-site` proofs.
+* **Scope:** `pn-core::morph`, `SrxDisplayList::begin_sealed_safety()`, `pn-render::pacer`, `pn-widgets::FidelityControlWidget`, `pn-web::WebSurfaceHost`, `pn-ffi::os_fidelity`, `srx-gui-shadow morph-probe`, `pn-wave3-soak`, `G17`/`G18`, `wave3/pn_core/src/fidelity.sn`, `wave3/pn_render/src/pacer.sn`, `wave3/pn_shell/src/gates.sn`, and `pn-site` proofs.
 * **Extends:** [ADR-0009](./0009-morph.md)
 
 ## Context
@@ -19,7 +19,7 @@
    * Expand the pure-visual ladder to six tiers (`F0 Plain`, `F1 Solid`, `F2 Flat`, `F3 Balanced`, `F4 Layered`, `F5 Optical`) with `DisplayColorSpace`, `SurfaceFidelityBounds`, `TierCapabilities`, `ClampReason::PeerCapabilityLackOptical`, and `OffscreenTargetBudget::on_dormant_0hz()`.
    * Keep legacy `v0.0.1` slug aliases (`terminal -> plain`, `embedded -> solid`, `full -> layered`) in `FidelityProfile::parse`. Reject invalid names.
    * Emit `20` canonical YAML golden vectors (`morph_conformance.rs`), `UiIntent::SetMorphLevel`, `PacingMode::InteractiveNative`, and `SrxMorph*Pod`.
-   * Add `FidelityPolicyKernel` and `THEME_SCRIM_MIN_BPS: [u16; 22]` verified by `30` curated vectors (`.srx/morph-vectors-v1.txt`) and the `44`-state APCA-W3 oracle test.
+   * Add `FidelityPolicyKernel` and `THEME_SCRIM_MIN_BPS: [u16; 24]` verified by `30` curated vectors (`.srx/morph-vectors-v1.txt`) and the `48`-state APCA-W3 oracle test.
    * Enforce live `FidelityClampMask::VRAM_PRESSURE` (`5843a65`): elevated pressure (`<= 1 GiB` free or `>= 80%` used) caps `<= F3`, and critical pressure (`<= 512 MiB` free or `>= 90%` used) caps `<= F1` immediately.
 
 2. **Enforce `SealedSafety` and unified surface clamps:**
@@ -32,8 +32,16 @@
    * Add `wave3/pn_core/src/fidelity.sn`, `pacer_deadline_core` and additive `16 B` native VRR pacer structs in `wave3/pn_render/src/pacer.sn`, and `TOTAL_PRANGRI_GATES = 22` in `wave3/pn_shell/src/gates.sn` under `SRX_ABI_VERSION = 1u`.
    * Default `prangri.dev` and all surfaces to `Auto`. Use a unified `#morph-popover` (`FX` `F0`–`F5` and `Spacing` density, `6ea6461f8`) with `>= 44 px` mobile header controls and zero standalone `.density-trigger`. Use a tiny SRI-pinned `assets/prefs.js` helper (`<= 1,024 B` gzip) for `localStorage` persistence across pages. Keep finite `280 ms` settle passes and deterministic `F2`–`F4` PNG proofs (`8` -> `11` specimens).
 
+4. **Add Wave 4 zero-dependency live OS probes, shadow CLI, and soak parity:**
+   * Add `crates/pn-ffi/src/os_fidelity.rs` (`f2a292a`), re-exported from `pn_ffi::os_leaf`, with zero runtime dependencies and zero `unsafe` code. Unprobed sensors fail closed to `OsProbeHealth::Unsupported`.
+   * Read Linux sysfs/procfs with symlink refusal and a `16 KiB` cap. Run macOS `pmset` and `defaults` probes with a `150 ms` timeout. Emit `SrxFidelitySnapshotPod` and escaped JSON.
+   * Add `srx-gui-shadow morph-probe [--theme N] [--backdrop N] [--json]` (`d125ef3`) across `rust`, `shulni`, and `dual` backends. Verify parity in `gui_shadow_cutover.rs` and `.github/workflows/ci.yml`.
+   * Sync the `24`-theme `Manikya`/`loha`/`Mandrh` scrim LUT across `wave3/pn_core/src/fidelity.sn` and `pn_core_harness.c` (`856ffe9`, `a5039e8`).
+   * Add OS fidelity dual-run soak iterations to `pn-wave3-soak` (`3cb8fc8`). Capture `probe_live_os_fidelity(0, 0)` once before the timed loop. Test `24`-theme scrims, synthetic profiles, and live snapshots every iteration.
+
 ## Consequences
 
 * `pn-core::morph` stays zero-dependency, `#![forbid(unsafe_code)]`, and free of heap-backed ring buffers.
-* All `20` YAML vectors, `30` kernel vectors, `22/22` live gates, `20` C11 headers (`SRX_ABI_VERSION = 1u`), and `356/356` Wave 3 `@no_trap` functions (`575` obligations) verify in CI.
+* All `20` YAML vectors, `30` kernel vectors, `G17`/`G18` gates, `20` C11 headers (`SRX_ABI_VERSION = 1u`), and `356/356` Wave 3 `@no_trap` functions (`575` obligations) verify in CI.
+* Wave 4 soak check meets `Target: <= 8,333 us` (`120 Hz`): `Measured (macOS aarch64, SRX_SN_BIN=/opt/homebrew/bin/srx-sn cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 500)`: `p99_us = 111`, `mismatches = 0`.
 * Track A `../sharbh` keeps zero Cargo dependency on `./prangri/` until Track B retirement.
