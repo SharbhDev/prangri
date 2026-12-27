@@ -16,6 +16,7 @@ pub use input::{
     widget_key_from_sbc,
 };
 pub use text_edit::{
-    PreeditState, SelectionModel, SplitRatioKernel, TextEditOutcome, TextEditPrimitive,
+    MAX_PREEDIT_CLAUSES, MAX_SELECTED_ITEMS, PreeditState, SelectionModel, SplitRatioKernel,
+    TextEditOutcome, TextEditPrimitive,
 };
-pub use viewport::{MIN_THUMB_HEIGHT_PX, SCROLLBAR_WIDTH_PX, VirtualViewport};
+pub use viewport::{MAX_VIEWPORT_LINES, MIN_THUMB_HEIGHT_PX, SCROLLBAR_WIDTH_PX, VirtualViewport};

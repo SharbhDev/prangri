@@ -27,9 +27,10 @@ pub use plan::{PlanChecklistWidget, PlanStepItem, PlanStepKind};
 pub use primitives::viewport;
 pub use primitives::{
     BAND2_RESERVED_CLIPS, BAND2_RESERVED_OPS, DRAG_DEADZONE_PX, EscOutcome, EscPrecedence,
-    FocusScope, HitEntry, HitMap, MAX_GLYPH_BUF_BYTES, MAX_HIT_ENTRIES, MAX_SHAPED_RUNS,
-    MIN_THUMB_HEIGHT_PX, MODAL_COOLDOWN_MS, ModalConfirmInput, PaintContext, PointerCapture,
-    PreeditState, RenderContext, RovingFocus, SCROLLBAR_WIDTH_PX, SelectionModel, SplitRatioKernel,
+    FocusScope, HitEntry, HitMap, MAX_GLYPH_BUF_BYTES, MAX_HIT_ENTRIES, MAX_PREEDIT_CLAUSES,
+    MAX_SELECTED_ITEMS, MAX_SHAPED_RUNS, MAX_VIEWPORT_LINES, MIN_THUMB_HEIGHT_PX,
+    MODAL_COOLDOWN_MS, ModalConfirmInput, PaintContext, PointerCapture, PreeditState,
+    RenderContext, RovingFocus, SCROLLBAR_WIDTH_PX, SelectionModel, SplitRatioKernel,
     SurfaceMetrics, SurfaceProfile, TextEditOutcome, TextEditPrimitive, VirtualViewport,
     WidgetAction, widget_key_from_sbc,
 };

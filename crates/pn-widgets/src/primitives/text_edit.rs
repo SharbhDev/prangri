@@ -5,6 +5,12 @@ use core::ops::Range;
 use pn_core::{ImeClauseRange, Rect, strip_unsafe_ui_chars_with_count};
 use pn_layout::{FlexDirection, split_pane_rects};
 
+/// Hard upper bound on IME preedit clause spans accepted in one update.
+pub const MAX_PREEDIT_CLAUSES: usize = 256;
+
+/// Hard upper bound on indices retained inside one [`SelectionModel`].
+pub const MAX_SELECTED_ITEMS: usize = 65_536;
+
 /// Active IME preedit composition state freezing `buffer_rev` until commit or cancel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreeditState {
@@ -89,6 +95,9 @@ impl TextEditPrimitive {
             self.preedit = None;
             return TextEditOutcome::PreeditCancelled;
         }
+        if clauses.len() > MAX_PREEDIT_CLAUSES {
+            return TextEditOutcome::Ignored;
+        }
         if cursor_byte > text.len() || !text.is_char_boundary(cursor_byte) {
             return TextEditOutcome::Ignored;
         }
@@ -101,13 +110,18 @@ impl TextEditPrimitive {
                 return TextEditOutcome::Ignored;
             }
         }
-        let (cleaned, _) = strip_unsafe_ui_chars_with_count(text);
+        let (mut cleaned, _) = strip_unsafe_ui_chars_with_count(text);
+        let bounded_end = clamp_to_char_boundary(&cleaned, self.max_bytes);
+        let truncated = bounded_end < cleaned.len();
+        if truncated {
+            cleaned.truncate(bounded_end);
+        }
         if cleaned.is_empty() {
             self.preedit = None;
             return TextEditOutcome::PreeditCancelled;
         }
         let safe_cursor = clamp_to_char_boundary(&cleaned, cursor_byte);
-        let safe_clauses = if cleaned.len() == text.len() {
+        let safe_clauses = if !truncated && cleaned.len() == text.len() {
             clauses.to_vec()
         } else {
             Vec::new()
@@ -235,7 +249,7 @@ impl SelectionModel {
     pub fn toggle(&mut self, idx: u32) {
         if let Some(pos) = self.selected.iter().position(|&v| v == idx) {
             self.selected.remove(pos);
-        } else {
+        } else if self.selected.len() < MAX_SELECTED_ITEMS {
             self.selected.push(idx);
             self.selected.sort_unstable();
         }
@@ -250,8 +264,12 @@ impl SelectionModel {
         } else {
             (idx, start)
         };
+        let max_span = (MAX_SELECTED_ITEMS.saturating_sub(1)) as u32;
+        let span = hi.saturating_sub(lo).min(max_span);
+        let capped_hi = lo.saturating_add(span);
         self.selected.clear();
-        for v in lo..=hi {
+        self.selected.reserve((span as usize).saturating_add(1));
+        for v in lo..=capped_hi {
             self.selected.push(v);
         }
     }
@@ -291,7 +309,7 @@ impl SelectionModel {
     pub fn contiguous_range(&self) -> Option<Range<u32>> {
         let first = *self.selected.first()?;
         let last = *self.selected.last()?;
-        if (last - first) as usize + 1 == self.selected.len() {
+        if u64::from(last - first) + 1 == self.selected.len() as u64 {
             Some(first..last.saturating_add(1))
         } else {
             None
@@ -376,5 +394,63 @@ const fn clamp_ratio_bp(ratio_bp: u16) -> u16 {
         SplitRatioKernel::MAX_RATIO_BP
     } else {
         ratio_bp
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preedit_enforces_max_bytes_and_clause_cap() {
+        let mut edit = TextEditPrimitive::new(5);
+        assert_eq!(
+            edit.set_preedit("a😀😀", &[], 0),
+            TextEditOutcome::PreeditUpdated
+        );
+        assert_eq!(edit.preedit().map(|p| p.text.as_str()), Some("a😀"));
+        assert!(
+            edit.preedit()
+                .is_some_and(|p| p.clauses.is_empty() && p.cursor_byte == 0)
+        );
+
+        let mut zero_cap = TextEditPrimitive::new(0);
+        assert_eq!(
+            zero_cap.set_preedit("abc", &[], 0),
+            TextEditOutcome::PreeditCancelled
+        );
+        assert!(zero_cap.preedit().is_none());
+
+        let too_many = vec![
+            ImeClauseRange {
+                start: 0,
+                end: 1,
+                selected: false,
+            };
+            MAX_PREEDIT_CLAUSES + 1
+        ];
+        assert_eq!(
+            edit.set_preedit("abc", &too_many, 0),
+            TextEditOutcome::Ignored
+        );
+    }
+
+    #[test]
+    fn selection_model_caps_range_and_toggle_without_oom() {
+        let mut sel = SelectionModel::new();
+        sel.select_single(0);
+        sel.select_range_to(u32::MAX);
+        assert_eq!(sel.len(), MAX_SELECTED_ITEMS);
+        assert_eq!(sel.contiguous_range(), Some(0..MAX_SELECTED_ITEMS as u32));
+
+        // Additional distinct toggle at cap does not grow beyond MAX_SELECTED_ITEMS.
+        sel.toggle(MAX_SELECTED_ITEMS as u32);
+        assert_eq!(sel.len(), MAX_SELECTED_ITEMS);
+        assert!(!sel.contains(MAX_SELECTED_ITEMS as u32));
+
+        // Deselecting an existing item still succeeds at cap.
+        sel.toggle(0);
+        assert_eq!(sel.len(), MAX_SELECTED_ITEMS - 1);
+        assert!(!sel.contains(0));
     }
 }

@@ -11,6 +11,9 @@ pub const SCROLLBAR_WIDTH_PX: u32 = 6;
 /// Minimum scrollbar thumb height in logical pixels.
 pub const MIN_THUMB_HEIGHT_PX: u32 = 16;
 
+/// Hard upper bound on indexed lines inside one [`VirtualViewport`].
+pub const MAX_VIEWPORT_LINES: usize = 1_000_000;
+
 /// Scroll state wrapping an `O(log N)` prefix-sum [`HeightIndex`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VirtualViewport {
@@ -23,8 +26,9 @@ impl VirtualViewport {
     /// Builds a virtual viewport from explicit per-line pixel heights.
     #[must_use]
     pub fn from_line_heights(heights: &[u32], viewport_h_px: u32) -> Self {
+        let capped = &heights[..heights.len().min(MAX_VIEWPORT_LINES)];
         Self {
-            heights: HeightIndex::from_line_heights(heights),
+            heights: HeightIndex::from_line_heights(capped),
             scroll_y_px: 0,
             viewport_h_px,
         }
@@ -33,7 +37,8 @@ impl VirtualViewport {
     /// Builds a virtual viewport where every line shares one fixed pixel height.
     #[must_use]
     pub fn uniform(line_count: usize, line_height_px: u32, viewport_h_px: u32) -> Self {
-        let heights = vec![line_height_px; line_count];
+        let capped = line_count.min(MAX_VIEWPORT_LINES);
+        let heights = vec![line_height_px; capped];
         Self::from_line_heights(&heights, viewport_h_px)
     }
 
@@ -188,5 +193,11 @@ mod tests {
                 assert!(rect.y >= bounds.y);
             }
         }
+    }
+
+    #[test]
+    fn uniform_caps_extreme_line_count_without_oom() {
+        let vp = VirtualViewport::uniform(usize::MAX, 16, 400);
+        assert_eq!(vp.line_count(), MAX_VIEWPORT_LINES);
     }
 }
