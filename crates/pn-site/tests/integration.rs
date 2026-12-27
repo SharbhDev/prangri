@@ -246,6 +246,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     for url in [
         "https://sharbh.dev/learn/play/",
         "https://shulni.dev/learn/",
+        "https://mandrh.dev/play/",
     ] {
         assert!(
             cap_slim_html.contains(url),

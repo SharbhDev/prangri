@@ -883,6 +883,7 @@ fn trinity_arcades_section() -> &'static str {
 <div class=\"grid grid-2\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/learn/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>6 Sharbh ADE Games</h3><p class=\"muted\">Play CEDAR: BREACH, UNDO: REWIND, TOKENS: CRUSH, LATTICE: TRISHULA, SWARM: REFINERY, and VOICE: GUARD.</p></div><span class=\"card-foot\">sharbh.dev/learn/play/</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>6 Shulni Compiler Games</h3><p class=\"muted\">Play EFFECT: BREAKER, ARENA: FLOOR, SECRET: OPAQUE, CAS: LEASE, C11: STRICT, and PQC: XWING.</p></div><span class=\"card-foot\">shulni.dev/learn/</span></a>\n\
+<a class=\"card-link\" href=\"https://mandrh.dev/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">MANDRH SUBSTRATE &middot; mn</div><h3>6 Mandrh OS Games</h3><p class=\"muted\">Play PCR-11: RATCHET, QUOTE: CUCKOO, BUDGET: 16GIB, IOMMU: RING0, CAP: ATTENUATE, and FORK: RESEED.</p></div><span class=\"card-foot\">mandrh.dev/play/</span></a>\n\
 </div>\n\
 </section>\n"
 }
