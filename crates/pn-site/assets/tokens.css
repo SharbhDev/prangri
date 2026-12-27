@@ -76,8 +76,8 @@
   --pn-sp-3: 1rem;
   --pn-sp-4: 1.25rem;
   --pn-sp-5: 1.5rem;
-  --pn-pad-card: var(--pn-sp-4);
-  --pn-pad-card-sm: var(--pn-sp-3);
+  --pn-pad-card: 0.75rem var(--pn-sp-4);
+  --pn-pad-card-sm: 0.6rem var(--pn-sp-3);
   --pn-gap-grid: var(--pn-sp-3);
   --pn-main-pad: var(--pn-sp-5);
   --pn-section-gap: clamp(2.5rem, 4.5vw, 3.5rem);
@@ -1320,7 +1320,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 /* 3-mode density spacing (Compact / Normal / Comfortable) across all morph modes */
 :root:has(#density-compact:checked) {
   --pn-sp-1: 0.15rem; --pn-sp-2: 0.35rem; --pn-sp-3: 0.65rem; --pn-sp-4: 0.75rem; --pn-sp-5: 0.95rem;
-  --pn-pad-card: var(--pn-sp-4); --pn-pad-card-sm: 0.55rem; --pn-gap-grid: var(--pn-sp-3);
+  --pn-pad-card: 0.5rem var(--pn-sp-4); --pn-pad-card-sm: 0.45rem 0.55rem; --pn-gap-grid: var(--pn-sp-3);
   --pn-main-pad: var(--pn-sp-3); --pn-section-gap: clamp(1.25rem, 2.4vw, 1.75rem);
   --pn-container-px: clamp(10px, 2vw, 16px); --pn-btn-pad: 0.26rem 0.65rem; --pn-btn-fs: 0.81rem;
   --pn-chip-pad: 0.18rem 0.5rem; --pn-badge-pad: 0.14rem 0.44rem; --pn-cell-pad: 0.32rem 0.52rem;
@@ -1328,7 +1328,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 }
 :root:has(#density-comfortable:checked) {
   --pn-sp-1: 0.35rem; --pn-sp-2: 0.75rem; --pn-sp-3: 1.35rem; --pn-sp-4: 1.75rem; --pn-sp-5: 2.25rem;
-  --pn-pad-card: var(--pn-sp-4); --pn-pad-card-sm: 1.25rem; --pn-gap-grid: var(--pn-sp-3);
+  --pn-pad-card: 1.05rem var(--pn-sp-4); --pn-pad-card-sm: 0.85rem 1.25rem; --pn-gap-grid: var(--pn-sp-3);
   --pn-main-pad: var(--pn-sp-5); --pn-section-gap: clamp(3.75rem, 6.5vw, 5.25rem);
   --pn-container-px: clamp(22px, 5vw, 44px); --pn-btn-pad: 0.62rem 1.25rem; --pn-btn-fs: 0.94rem;
   --pn-chip-pad: 0.42rem 0.94rem; --pn-badge-pad: 0.3rem 0.76rem; --pn-cell-pad: 0.85rem 1.15rem;
@@ -1339,7 +1339,14 @@ main { padding-block: var(--pn-main-pad) var(--pn-section-gap); }
 .header-inner, .container, .footer-inner, .footer-cols { padding-inline: var(--pn-container-px); }
 .site-footer { padding-block: var(--pn-section-gap) var(--pn-sp-5); margin-top: 0; }
 .card, .card-link, .doc-article, .micro-pg, .plane-inspector, [popover] { padding: var(--pn-pad-card); }
-.ade-stage, .stage-card { padding: var(--pn-sp-3); }
+.ade-stage, .stage-card { padding: 0.72rem var(--pn-sp-3); }
+.container .nx-section { margin-block: 1rem; }
+.container .nx-stepper, .container .nx-compare { gap: 0.7rem; }
+.container .nx-step-pane, .container .nx-cmp-row { padding-top: var(--nx-sp-2, 0.5rem); }
+.container .nx-cmp-rows { gap: 0.7rem; }
+.container .nx-acc-sum { padding: 0.68rem var(--nx-sp-3, 1rem); }
+.container .nx-acc-body { padding: 0 var(--nx-sp-3, 1rem) 0.72rem; }
+.container .nx-island-stage { padding: 0.75rem var(--nx-sp-3, 1rem); }
 .ade-topbar { padding: 0 0 var(--pn-sp-2); margin-bottom: var(--pn-sp-2); }
 .rail-cell, .diagram-wrap, .code-frame pre, .term-cinema, .alert, .mermaid-block, .doc-sidebar, .doc-toc { padding: var(--pn-sp-3); }
 @container (max-width: 340px) {

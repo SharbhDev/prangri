@@ -951,10 +951,10 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"section-head\"><div><div class=\"eyebrow\">0 B JS &middot; COMMIT-VERIFIED PROOFS</div><h2>Wave 4 OS Fidelity, DesktopHost, and Hardening Receipts</h2></div></div>\n\
 <div class=\"grid grid-2\">\n\
 <div class=\"card\"><div class=\"eyebrow\">OS PROBES &amp; M1/M2 CONTROLS &middot; ZERO WASM DELTA</div><h3>Live OS Fidelity, M1/M2 Controls, and WidgetDefaults</h3>\
-<p class=\"muted\">Wave 4 live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code>. <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code>. Phase-B <code>F5 Optical</code> Dual Kawase and <code>Dormant0Hz</code> purge landed in <code>d5b67345</code> and <code>dccf3df3</code>. Concentric radii landed in <code>a9e1a76e</code>. <code>M1</code> primitives, sanitizer, tokens, and cell backend landed in <code>5327b0b</code>. Canonical <code>WidgetDefaults</code> landed in <code>21d7fb7</code>. <code>M2</code> core controls, ARIA shadow mirror, and <code>wasm32</code> web host landed in <code>d3c506a</code>. Concentric <code>M2</code> <code>TextField</code>, <code>ActionList</code>, and <code>SplitTabStrip</code> defaults landed in <code>052fb33</code>.</p>\
+<p class=\"muted\">Wave 4 live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code>. <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code>. Phase-B <code>F5 Optical</code> Dual Kawase and <code>Dormant0Hz</code> purge landed in <code>d5b67345</code> and <code>dccf3df3</code>. <code>M1</code> primitives, tokens, and <code>WidgetDefaults</code> landed in <code>5327b0b</code> and <code>21d7fb7</code>. <code>M2</code> controls, ARIA mirror, and <code>wasm32</code> host landed in <code>d3c506a</code> and <code>052fb33</code>. Concentric defaults on <code>CommandPalette</code>, <code>SafetyCapsule</code>, <code>ThreadTimeline</code>, and <code>UsageBadge</code> landed in <code>d489bd6</code>. Bounded <code>M2</code> controls and ARIA child ID deduplication landed in <code>7aec81b</code>.</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
 <div class=\"card\"><div class=\"eyebrow\">DESKTOPHOST &amp; HARDENING &middot; ZERO WASM DELTA</div><h3>Renderer/Widget Hardening, Vyuha Parity, and 3D Labs</h3>\
-<p class=\"muted\">CPU-first <code>DesktopHost</code>, atomic resize, AccessKit/<code>ShapedRunCache</code>, and Linux ARM <code>O_NOFOLLOW</code> guards landed in <code>eab016ed</code>, <code>ec352b1f</code>, <code>34d7387f</code>, and <code>6bce884b</code>. Zero <code>draw_rule</code> <code>i32</code> overflow and bounded <code>DisplayListCellBackend</code> landed in <code>529eca5</code> and <code>f903365</code>. Bounded <code>SelectionModel</code>, <code>TextEditPrimitive</code>, and <code>VirtualViewport::uniform</code> landed in <code>e6d2a38</code>. Shared UI char sanitizer and <code>A11yCoalescer</code> hardening landed in <code>bac6a69</code>. <code>6 Mandrh OS Games</code> and <code>mandrh.dev/brand/</code> parity landed in <code>ea305e3</code> and <code>e490a41</code>. 3D <code>Prism Pulsar</code> landed in <code>8d1dc42</code>.</p>\
+<p class=\"muted\">CPU-first <code>DesktopHost</code>, zero <code>draw_rule</code> overflow, bounded <code>DisplayListCellBackend</code>, and UI char sanitizer landed in <code>eab016ed</code>, <code>529eca5</code>, <code>f903365</code>, and <code>bac6a69</code>. <code>srx-gui</code> symlink/CLI/replay/<code>SafetyModal</code> isolation landed in <code>fc947ea</code>. Bounded ARIA shadow mirror and quote-adjacent <code>style=</code> bypass closure landed in <code>bb41e61</code>. <code>WebShellSession</code> viewport guards and <code>M2</code> adversarial fuzz-smoke landed in <code>d0fa716</code>. Vyuha Quartet 3D flagship links landed in <code>72e8b44</code>. <code>Prism Pulsar</code> landed in <code>8d1dc42</code>.</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
 </div>\n\
 </section>\n\
@@ -1834,7 +1834,10 @@ fn page_shell_with_meta(
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
 <meta name=\"twitter:image\" content=\"{}\">\n\
 <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Prangri Changelog\" href=\"{}\">\n\
+<link rel=\"icon\" href=\"{}\" sizes=\"32x32\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
+<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{}\">\n\
+<link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
 {extra_head}</head>\n\
 <body>\n\
@@ -1913,7 +1916,10 @@ fn page_shell_with_meta(
         html_escape(&page_title),
         html_escape(&og_image),
         html_escape(&resolver.href("/rss.xml")),
+        html_escape(&resolver.href("/favicon.ico")),
         html_escape(&resolver.asset("brand/mark.svg")),
+        html_escape(&resolver.asset("favicon-32x32.png")),
+        html_escape(&resolver.asset("apple-touch-icon.png")),
         html_escape(&resolver.asset("site.css")),
         html_escape(&resolver.href("/")),
         html_escape(&resolver.asset("brand/icon.jpg")),

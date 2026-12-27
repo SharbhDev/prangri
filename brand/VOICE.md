@@ -27,8 +27,8 @@
 
 ## LinkedIn `M0` Posture
 
-* **Umbrella `M0` presence:** At `v0.0.1`, `Prangri` appears inside the `Vyuha Labs` Company Page (`/company/vyuhalabs`) `About` section and pinned overview post in `90/10` Sharbh-first framing. Gloss `.sn` as `"Shulni (.sn)"` in LinkedIn body copy.
-* **Expansion gate:** Dedicated `Prangri` LinkedIn Showcase and Product Pages stay deferred until stop-loss gate `G14` passes (`ADR-0009`). If `Shulni` pauses under `ADR-0009`, update `Vyuha Labs` `Slot B` status text to reflect `Prangri` coupling under [ADR-0003](../adr/0003-shulni-exclusive.md).
+* **Umbrella `M0` presence:** At `v0.0.1`, `Prangri` appears inside the `Tantrh` Company Page (`/company/tantrh`) `About` section and pinned overview post in `90/10` Sharbh-first framing. Gloss `.sn` as `"Shulni (.sn)"` in LinkedIn body copy.
+* **Expansion gate:** Dedicated `Prangri` LinkedIn Showcase and Product Pages stay deferred until stop-loss gate `G14` passes (`ADR-0009`). If `Shulni` pauses under `ADR-0009`, update `Tantrh` `Slot B` status text to reflect `Prangri` coupling under [ADR-0003](../adr/0003-shulni-exclusive.md).
 * **Zone-1, assets, and policy boundary:** Use plain-English `"Sharbh ecosystem"` (keep `Sharbh Vyuha` in Zone-2 per `ADR-0033`), default `Register A` geometric marks, plain ASCII `Sarvex Jatasra`, and technical content only (no investor links or Lead Gen forms at `M0`).
 
 ## Sharbh Vyuha Ecosystem
