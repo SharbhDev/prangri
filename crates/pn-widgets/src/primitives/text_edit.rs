@@ -20,10 +20,14 @@ pub struct PreeditState {
 }
 
 /// Outcome returned by [`TextEditPrimitive`] mutating calls.
+///
+/// `Stripped` means the call inserted nothing; `stripped_chars` counts the chars that
+/// sanitization removed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextEditOutcome {
     Ignored,
     Updated { stripped_chars: usize },
+    Stripped { stripped_chars: usize },
     PreeditUpdated,
     PreeditCancelled,
     SuppressedDuringComposition,
@@ -198,7 +202,7 @@ impl TextEditPrimitive {
         let slice = &cleaned[..end];
         if slice.is_empty() {
             return if stripped_chars > 0 {
-                TextEditOutcome::Updated { stripped_chars }
+                TextEditOutcome::Stripped { stripped_chars }
             } else {
                 TextEditOutcome::Ignored
             };
