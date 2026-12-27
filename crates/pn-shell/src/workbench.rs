@@ -3,14 +3,15 @@
 use core::fmt;
 
 use pn_core::{
-    A11yCoalescer, A11yCommit, A11yRole, DEFAULT_REFRESH_MHZ, DisplayListError, DisplayOp,
-    EffectIntent, FidelityAdapterKind, FidelityBackdropMode, FidelityControlState,
-    FidelityEffectIntent, FidelityHostSnapshot, FidelityMode, FidelityPolicyKernel,
-    FidelityPressureEvent, FidelityProbeHealthMap, FidelityProfile, GpuBackend,
-    HostCapabilitySnapshot, MorphPolicyEngine, MorphSliderState, OverlayClickOutcome,
-    OverlayDispatcher, OverlayEntry, OverlayError, OverlayLayer, Rect, RefreshRate, RenderBackend,
-    RenderBand, RenderError, RingTelemetrySink, SafetyDecision, SafetyModalMeta, SrxDisplayList,
-    TierRange, UiTelemetryEvent, UiTelemetrySink, scrub_k_inv_12,
+    A11yCoalescer, A11yCommit, A11yRole, AriaMirrorBuilder, AriaMirrorSnapshot,
+    DEFAULT_REFRESH_MHZ, DirtyReason, DisplayListError, DisplayOp, EffectIntent,
+    FidelityAdapterKind, FidelityBackdropMode, FidelityControlState, FidelityEffectIntent,
+    FidelityHostSnapshot, FidelityMode, FidelityPolicyKernel, FidelityPressureEvent,
+    FidelityProbeHealthMap, FidelityProfile, GpuBackend, HostCapabilitySnapshot, MorphPolicyEngine,
+    MorphSliderState, OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayError,
+    OverlayLayer, Rect, RefreshRate, RenderBackend, RenderBand, RenderError, RingTelemetrySink,
+    SafetyDecision, SafetyModalMeta, SrxDisplayList, TierRange, UiTelemetryEvent, UiTelemetrySink,
+    WidgetId, scrub_k_inv_12,
 };
 use pn_layout::{FlexDirection, split_pane_rects};
 use pn_platform::{
@@ -28,7 +29,9 @@ pub use pn_seam::{
     RadioAdvisory, RenderGuard, SeamError, UiIntent, sanitize_lane_b_text,
 };
 use pn_widgets::{
-    AmbientUsageBadge, DensityProfile, FidelityControlWidget, SafetyCapsuleCard, UsageSnapshot,
+    AmbientUsageBadge, DensityProfile, EscOutcome, EscPrecedence, FidelityControlWidget,
+    FocusScope, HitMap, ModalConfirmInput, PaintContext, PointerCapture, RenderContext,
+    SafetyCapsuleCard, SurfaceProfile, UsageSnapshot,
 };
 
 const HEADER_HEIGHT_PX: u32 = 16;
@@ -238,6 +241,10 @@ pub struct PrangriWorkbench {
     last_morph_intent: EffectIntent,
     fidelity_kernel: FidelityPolicyKernel,
     fidelity_popover_open: bool,
+    hit_map: HitMap,
+    pointer_capture: PointerCapture,
+    focus_scope: FocusScope,
+    last_aria_snapshot: AriaMirrorSnapshot,
 }
 
 fn theme_index(theme: SbcThemeId) -> u8 {
@@ -290,7 +297,7 @@ impl PrangriWorkbench {
         let last_morph_intent = morph_engine.evaluate(&morph_snapshot, &morph_slider, &[], 0);
         let fidelity_kernel =
             FidelityPolicyKernel::new(kernel_snapshot_for_theme(theme, TierRange::DESKTOP_HW), 0);
-        Ok(Self {
+        let mut wb = Self {
             compositor,
             pacer: FramePacer::new(PacingMode::Interactive120Hz),
             failover: WebGpuFailoverMachine::new(),
@@ -336,7 +343,58 @@ impl PrangriWorkbench {
             last_morph_intent,
             fidelity_kernel,
             fidelity_popover_open: false,
-        })
+            hit_map: HitMap::new(),
+            pointer_capture: PointerCapture::new(),
+            focus_scope: FocusScope::new(),
+            last_aria_snapshot: AriaMirrorSnapshot::default(),
+        };
+        wb.sync_focus_scope();
+        Ok(wb)
+    }
+
+    /// Borrows the per-frame [`HitMap`] populated during [`Self::step_frame`].
+    #[must_use]
+    pub const fn hit_map(&self) -> &HitMap {
+        &self.hit_map
+    }
+
+    /// Borrows the [`PointerCapture`] dead-zone and modal-cooldown state machine.
+    #[must_use]
+    pub const fn pointer_capture(&self) -> &PointerCapture {
+        &self.pointer_capture
+    }
+
+    /// Mutably borrows the [`PointerCapture`] state machine.
+    pub fn pointer_capture_mut(&mut self) -> &mut PointerCapture {
+        &mut self.pointer_capture
+    }
+
+    /// Borrows the retained pane [`FocusScope`].
+    #[must_use]
+    pub const fn focus_scope(&self) -> &FocusScope {
+        &self.focus_scope
+    }
+
+    /// Borrows the latest pull-only [`AriaMirrorSnapshot`].
+    #[must_use]
+    pub const fn last_aria_snapshot(&self) -> &AriaMirrorSnapshot {
+        &self.last_aria_snapshot
+    }
+
+    /// Checks whether a `SafetyModal` confirm input clears the lazy `300 ms` cooldown.
+    pub fn allow_modal_confirm(&mut self, input: ModalConfirmInput, now_ms: u64) -> bool {
+        self.pointer_capture.allow_modal_confirm(input, now_ms)
+    }
+
+    fn sync_focus_scope(&mut self) {
+        let mut widgets = Vec::with_capacity(4);
+        for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
+            if self.pane_rect(pane).is_some() {
+                widgets.push(WidgetId(pane as u64 + 1));
+            }
+        }
+        self.focus_scope.set_widgets(widgets);
+        let _ = self.focus_scope.focus(WidgetId(self.focused as u64 + 1));
     }
 
     /// Returns the active [`FidelityControlState`] from the allocation-free kernel.
@@ -394,6 +452,7 @@ impl PrangriWorkbench {
                 .evaluate(&self.morph_snapshot, &self.morph_slider, &[], now_ms);
         let snap = kernel_snapshot_for_theme(theme, TierRange::DESKTOP_HW);
         let _ = self.fidelity_kernel.update_snapshot(snap, now_ms);
+        self.telemetry.record_dirty_source(DirtyReason::Theme, 0);
         self.chrome_dirty = true;
         self.overlay_dirty = true;
     }
@@ -409,6 +468,8 @@ impl PrangriWorkbench {
             traps_focus: false,
         })?;
         self.fidelity_popover_open = true;
+        self.telemetry
+            .record_dirty_source(DirtyReason::Overlay, FIDELITY_POPOVER_OVERLAY_ID);
         self.overlay_dirty = true;
         Ok(())
     }
@@ -775,6 +836,9 @@ impl PrangriWorkbench {
                 cvd_safe: self.cvd_safe,
             },
         )?;
+        let _ = self.pointer_capture.on_safety_modal_mounted(0);
+        self.telemetry
+            .record_dirty_source(DirtyReason::Overlay, AIRGAP_RECEIPT_MODAL_ID);
         self.airgap_view.pending_receipt = Some(prompt);
         self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
@@ -816,6 +880,9 @@ impl PrangriWorkbench {
                 cvd_safe: self.cvd_safe,
             },
         )?;
+        let _ = self.pointer_capture.on_safety_modal_mounted(0);
+        self.telemetry
+            .record_dirty_source(DirtyReason::Overlay, PROXIMITY_PAIRING_MODAL_ID);
         self.proximity_view.pairing_sheet = Some(sheet);
         self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
@@ -905,8 +972,12 @@ impl PrangriWorkbench {
                 cvd_safe: self.cvd_safe,
             },
         )?;
+        let _ = self.pointer_capture.on_safety_modal_mounted(now_ms);
+        self.telemetry
+            .record_dirty_source(DirtyReason::Overlay, LANE_B_QUARANTINE_MODAL_ID);
         self.set_pane_text(PaneId::Diff, sanitized);
         self.focused = PaneId::Diff;
+        self.sync_focus_scope();
         self.lane_b_quarantine = Some(LaneBQuarantineView {
             bundle_id,
             raw_bytes_stripped,
@@ -968,6 +1039,9 @@ impl PrangriWorkbench {
                 cvd_safe: self.cvd_safe,
             },
         )?;
+        let _ = self.pointer_capture.on_safety_modal_mounted(now_ms);
+        self.telemetry
+            .record_dirty_source(DirtyReason::Overlay, OPTICAL_FRONTIER_MODAL_ID);
         self.optical_frontier = Some(sheet);
         self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
@@ -1069,10 +1143,14 @@ impl PrangriWorkbench {
             }
             _ => {}
         }
+        if !self.overlays.has_active_unminimized_safety_modal() {
+            self.pointer_capture.on_safety_modal_closed();
+        }
         self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
         self.chrome_dirty = true;
         self.dirty_panes = [true, true, true, true];
+        self.telemetry.record_dirty_source(DirtyReason::Overlay, id);
         Some(entry)
     }
 
@@ -1244,23 +1322,50 @@ impl PrangriWorkbench {
                     }
                 }
                 KeyAction::DismissOverlay => {
-                    if self.overlays.pop_protected().is_some() {
-                        self.overlay_dirty = true;
-                        self.chrome_dirty = true;
-                        self.dirty_panes = [true, true, true, true];
-                    } else if ctx == KeyContext::SafetyModal {
-                        self.safety_esc_hint_visible = true;
-                        self.overlay_dirty = true;
-                        self.telemetry.record_safety_modal_esc_block();
-                        self.record_security_event(now_ms, "safety modal Escape blocked");
+                    match EscPrecedence::resolve(
+                        &mut self.overlays,
+                        false,
+                        self.render_guard.ime_preedit_active(),
+                        false,
+                        false,
+                    ) {
+                        EscOutcome::DismissedOverlay { entry, .. } => {
+                            if entry.id == FIDELITY_POPOVER_OVERLAY_ID {
+                                self.fidelity_popover_open = false;
+                            }
+                            self.overlay_dirty = true;
+                            self.chrome_dirty = true;
+                            self.dirty_panes = [true, true, true, true];
+                            self.telemetry
+                                .record_dirty_source(DirtyReason::Overlay, entry.id);
+                        }
+                        EscOutcome::CancelledImePreedit => {
+                            self.set_ime_preedit(false);
+                            self.telemetry
+                                .record_dirty_source(DirtyReason::Input, PaneId::Editor as u64 + 1);
+                        }
+                        EscOutcome::BlockedBySafetyModal { .. } => {
+                            self.safety_esc_hint_visible = true;
+                            self.overlay_dirty = true;
+                            self.telemetry.record_dirty_source(DirtyReason::Overlay, 0);
+                            self.telemetry.record_safety_modal_esc_block();
+                            self.record_security_event(now_ms, "safety modal Escape blocked");
+                        }
+                        EscOutcome::ClosedTransientPopover
+                        | EscOutcome::ClearedFilterOrSelection
+                        | EscOutcome::Unhandled => {}
                     }
                 }
                 KeyAction::MinimizeSafetyModal => {
                     if self.overlays.toggle_minimize_top_safety_modal().is_some() {
+                        if !self.overlays.has_active_unminimized_safety_modal() {
+                            self.pointer_capture.on_safety_modal_closed();
+                        }
                         self.safety_esc_hint_visible = false;
                         self.overlay_dirty = true;
                         self.chrome_dirty = true;
                         self.dirty_panes = [true, true, true, true];
+                        self.telemetry.record_dirty_source(DirtyReason::Overlay, 0);
                     }
                 }
                 KeyAction::ConfirmSafetyModal => {
@@ -1374,10 +1479,16 @@ impl PrangriWorkbench {
             self.telemetry.record_sanitized_payload();
             entry.title = cleaned;
         }
+        let id = entry.id;
+        let is_safety = entry.layer == OverlayLayer::SafetyModal;
         if let Err(err) = self.overlays.push(entry) {
             self.telemetry.record_overlay_error();
             return Err(err.into());
         }
+        if is_safety {
+            let _ = self.pointer_capture.on_safety_modal_mounted(0);
+        }
+        self.telemetry.record_dirty_source(DirtyReason::Overlay, id);
         self.overlay_dirty = true;
         Ok(())
     }
@@ -1404,6 +1515,8 @@ impl PrangriWorkbench {
         if self.pane_rect(self.focused).is_none() {
             self.focused = PaneId::Editor;
         }
+        self.sync_focus_scope();
+        self.telemetry.record_dirty_source(DirtyReason::Resize, 0);
         self.chrome_dirty = true;
         self.overlay_dirty = true;
         self.dirty_panes = [true, true, true, true];
@@ -1442,7 +1555,18 @@ impl PrangriWorkbench {
         let palette = build_theme_palette(self.theme);
         let badge = sbc_safety_badge(self.risk_tier as u32, self.cvd_safe);
 
+        self.hit_map.clear();
         let mut list = SrxDisplayList::new();
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut aria = AriaMirrorBuilder::new();
+        aria.set_safety_modal_active(self.overlays.has_active_unminimized_safety_modal());
+        let render = RenderContext::new(
+            self.theme,
+            SurfaceProfile::Desktop,
+            self.cvd_safe,
+            now_us / 1_000,
+        );
         let mut damage: Vec<Rect> = Vec::new();
         let mut visible_count = 0u32;
         let mut repainted_panes = 0u32;
@@ -1479,60 +1603,60 @@ impl PrangriWorkbench {
             None
         };
 
-        if self.chrome_dirty {
-            let full = Rect::new(0, 0, self.width, self.height);
-            list.push(
-                RenderBand::Chrome,
-                DisplayOp::FillRect {
+        let webview_occluded = self.overlays.is_webview_occluded();
+        let pane_rects = [
+            self.pane_rect(PaneId::Rail),
+            self.pane_rect(PaneId::Editor),
+            self.pane_rect(PaneId::Diff),
+            self.pane_rect(PaneId::Terminal),
+        ];
+        {
+            let mut ctx = PaintContext::new(
+                &mut list,
+                &mut glyph_buf,
+                &mut shaped_runs,
+                &mut self.hit_map,
+                Some(&mut aria),
+                &render,
+            );
+            if self.chrome_dirty {
+                let full = Rect::new(0, 0, self.width, self.height);
+                ctx.push_chrome_op(DisplayOp::FillRect {
                     rect: full,
                     color_argb: swatches.bg_canvas,
                     radius_px: 0,
-                },
-            )?;
-            let hdr_bg = palette
-                .get(badge.bg_lut_idx)
-                .unwrap_or(swatches.bg_recessed);
-            let hdr_border = palette.get(badge.border_lut_idx).unwrap_or(swatches.border);
-            let hdr_rect = Rect::new(0, 0, self.width, hdr_h);
-            list.push(
-                RenderBand::Chrome,
-                DisplayOp::FillRect {
+                })?;
+                let hdr_bg = palette
+                    .get(badge.bg_lut_idx)
+                    .unwrap_or(swatches.bg_recessed);
+                let hdr_border = palette.get(badge.border_lut_idx).unwrap_or(swatches.border);
+                let hdr_rect = Rect::new(0, 0, self.width, hdr_h);
+                ctx.push_chrome_op(DisplayOp::FillRect {
                     rect: hdr_rect,
                     color_argb: hdr_bg,
                     radius_px: 0,
-                },
-            )?;
-            list.push(
-                RenderBand::Chrome,
-                DisplayOp::HairlineRule {
+                })?;
+                ctx.push_chrome_op(DisplayOp::HairlineRule {
                     x0: 0,
                     y0: hdr_rect.height.saturating_sub(1) as i32,
                     x1: self.width.saturating_sub(1) as i32,
                     y1: hdr_rect.height.saturating_sub(1) as i32,
                     color_argb: hdr_border,
-                },
-            )?;
-            if let Some((pill_rect, _text_rect, pill_bg)) = badge_pill {
-                list.push(
-                    RenderBand::Chrome,
-                    DisplayOp::FillRect {
+                })?;
+                if let Some((pill_rect, _text_rect, pill_bg)) = badge_pill {
+                    ctx.push_chrome_op(DisplayOp::FillRect {
                         rect: pill_rect,
                         color_argb: pill_bg,
                         radius_px: 2,
-                    },
-                )?;
+                    })?;
+                }
+                damage.push(full);
             }
-            damage.push(full);
-        }
 
-        let mut glyph_buf = String::new();
-        let mut glyph_cursor = 0u32;
-        if let Some((_pill_rect, text_rect, pill_bg)) = badge_pill {
-            let badge_bytes = header_badges.len().min(u32::MAX as usize) as u32;
-            glyph_buf.push_str(&header_badges);
-            list.push(
-                RenderBand::GlyphGrid,
-                DisplayOp::GlyphSlab {
+            if let Some((_pill_rect, text_rect, pill_bg)) = badge_pill
+                && let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&header_badges)
+            {
+                ctx.push_glyph_op(DisplayOp::GlyphSlab {
                     rect: text_rect,
                     cols: badge_chars as u16,
                     rows: 1,
@@ -1540,147 +1664,126 @@ impl PrangriWorkbench {
                     cell_h: GLYPH_HEIGHT as u16,
                     fg_argb: swatches.fg_primary,
                     bg_argb: pill_bg,
-                    glyph_offset: glyph_cursor,
-                    glyph_len: badge_bytes,
-                },
-            )?;
-            glyph_cursor = glyph_cursor.saturating_add(badge_bytes);
-        }
-        if self.chrome_dirty
-            && let Some(usage) = &self.usage_badge
-        {
-            let char_len = usage.label().chars().count().min(u32::MAX as usize) as u32;
-            let byte_len = usage.label().len().min(u32::MAX as usize) as u32;
-            let right_edge = badge_pill
-                .map(|(pill_rect, _, _)| (pill_rect.x as u32).saturating_sub(4))
-                .unwrap_or(self.width);
-            let badge_w = char_len
-                .saturating_mul(GLYPH_WIDTH as u32)
-                .saturating_add(8)
-                .min(right_edge);
-            if badge_w >= 8 {
-                let badge_x = right_edge.saturating_sub(badge_w) as i32;
-                let badge_rect = Rect::new(badge_x, 0, badge_w, hdr_h);
-                glyph_buf.push_str(usage.label());
-                usage.paint_with_offset(
-                    badge_rect,
-                    self.theme,
-                    self.cvd_safe,
-                    glyph_cursor,
-                    &mut list,
-                )?;
-                glyph_cursor = glyph_cursor.saturating_add(byte_len);
+                    glyph_offset,
+                    glyph_len,
+                })?;
             }
-        }
-        for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
-            let Some(rect) = self.pane_rect(pane) else {
-                continue;
-            };
-            visible_count = visible_count.saturating_add(1);
-            if !self.dirty_panes[pane as usize] {
-                continue;
+            if self.chrome_dirty
+                && let Some(usage) = &self.usage_badge
+            {
+                let char_len = usage.label().chars().count().min(u32::MAX as usize) as u32;
+                let right_edge = badge_pill
+                    .map(|(pill_rect, _, _)| (pill_rect.x as u32).saturating_sub(4))
+                    .unwrap_or(self.width);
+                let badge_w = char_len
+                    .saturating_mul(GLYPH_WIDTH as u32)
+                    .saturating_add(8)
+                    .min(right_edge);
+                if badge_w >= 8 {
+                    let badge_x = right_edge.saturating_sub(badge_w) as i32;
+                    let badge_rect = Rect::new(badge_x, 0, badge_w, hdr_h);
+                    usage.paint_with_context(badge_rect, &mut ctx)?;
+                }
             }
-            let text = &self.pane_text[pane as usize];
-            let byte_len = text.len().min(u32::MAX as usize) as u32;
-            glyph_buf.push_str(text);
-            let cols = (rect.width / (GLYPH_WIDTH as u32)).max(1) as u16;
-            let rows = (rect.height / (GLYPH_HEIGHT as u32)).max(1) as u16;
-            let bg = if pane == PaneId::Rail {
-                swatches.bg_recessed
-            } else {
-                swatches.bg_canvas
-            };
-            list.push(
-                RenderBand::GlyphGrid,
-                DisplayOp::GlyphSlab {
-                    rect,
-                    cols,
-                    rows,
-                    cell_w: GLYPH_WIDTH as u16,
-                    cell_h: GLYPH_HEIGHT as u16,
-                    fg_argb: swatches.fg_primary,
-                    bg_argb: bg,
-                    glyph_offset: glyph_cursor,
-                    glyph_len: byte_len,
-                },
-            )?;
-            glyph_cursor = glyph_cursor.saturating_add(byte_len);
-            damage.push(rect);
-            repainted_panes = repainted_panes.saturating_add(1);
-            self.render_guard.record_pane_repaint(pane);
-        }
-
-        let webview_occluded = self.overlays.is_webview_occluded();
-        if self.overlay_dirty || !self.overlays.is_empty() || self.render_guard.ime_preedit_active()
-        {
-            let order = self.overlays.render_order();
-            for entry in &order {
-                if entry.layer == OverlayLayer::SafetyModal {
+            for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
+                let Some(rect) = pane_rects[pane as usize] else {
                     continue;
-                }
-                if entry.layer == OverlayLayer::EmbeddedWebView && webview_occluded {
-                    continue;
-                }
-                if entry.layer == OverlayLayer::ContextMenu
-                    && entry.id == FIDELITY_POPOVER_OVERLAY_ID
-                {
-                    let widget = FidelityControlWidget::new(
-                        FIDELITY_POPOVER_OVERLAY_ID,
-                        "Visual Fidelity",
-                        self.fidelity_kernel.state(),
-                        DensityProfile::for_workspace(self.workspace),
-                    );
-                    widget.paint(entry.bounds, self.theme, &mut list)?;
-                    damage.push(entry.bounds);
-                    continue;
-                }
-                let fill = match entry.layer {
-                    OverlayLayer::CommandPalette => swatches.bg_recessed,
-                    OverlayLayer::EmbeddedWebView => 0xFF18_2028,
-                    _ => swatches.border,
                 };
-                if self.theme.allows_elevation_shadow() {
-                    list.push(
-                        RenderBand::Overlay,
-                        DisplayOp::ShadowRect {
-                            rect: entry.bounds,
-                            spread_px: 2,
-                            blur_px: 4,
-                            color_argb: 0x6600_0000,
-                        },
-                    )?;
+                visible_count = visible_count.saturating_add(1);
+                let _ = ctx.register_hit(WidgetId(pane as u64 + 1), RenderBand::GlyphGrid, rect);
+                if !self.dirty_panes[pane as usize] {
+                    continue;
                 }
-                list.push(
-                    RenderBand::Overlay,
-                    DisplayOp::FillRect {
-                        rect: entry.bounds,
-                        color_argb: fill,
-                        radius_px: 4,
-                    },
-                )?;
-                damage.push(entry.bounds);
+                let text = &self.pane_text[pane as usize];
+                if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(text) {
+                    let cols = (rect.width / (GLYPH_WIDTH as u32)).max(1) as u16;
+                    let rows = (rect.height / (GLYPH_HEIGHT as u32)).max(1) as u16;
+                    let bg = if pane == PaneId::Rail {
+                        swatches.bg_recessed
+                    } else {
+                        swatches.bg_canvas
+                    };
+                    ctx.push_glyph_op(DisplayOp::GlyphSlab {
+                        rect,
+                        cols,
+                        rows,
+                        cell_w: GLYPH_WIDTH as u16,
+                        cell_h: GLYPH_HEIGHT as u16,
+                        fg_argb: swatches.fg_primary,
+                        bg_argb: bg,
+                        glyph_offset,
+                        glyph_len,
+                    })?;
+                }
+                damage.push(rect);
+                repainted_panes = repainted_panes.saturating_add(1);
+                self.render_guard.record_pane_repaint(pane);
             }
+
             if self.render_guard.ime_preedit_active()
-                && let Some(editor_rect) = self.pane_rect(PaneId::Editor)
+                && let Some(editor_rect) = pane_rects[PaneId::Editor as usize]
             {
                 let u_rect = Rect::new(editor_rect.x + 2, editor_rect.y + 18, 24, 2);
-                list.push(
-                    RenderBand::Overlay,
-                    DisplayOp::ImeUnderline {
-                        x: u_rect.x,
-                        y: u_rect.y,
-                        width: u_rect.width,
-                        color_argb: swatches.accent,
-                        dashed: true,
-                    },
-                )?;
+                ctx.push_glyph_op(DisplayOp::ImeUnderline {
+                    x: u_rect.x,
+                    y: u_rect.y,
+                    width: u_rect.width,
+                    color_argb: swatches.accent,
+                    dashed: true,
+                })?;
                 damage.push(u_rect);
             }
-            let has_safety_modal = order
-                .iter()
-                .any(|entry| entry.layer == OverlayLayer::SafetyModal);
-            if has_safety_modal {
-                list.begin_sealed_safety();
+
+            if self.overlay_dirty || !self.overlays.is_empty() {
+                let order = self.overlays.render_order();
+                let token = ctx.begin_band2_pass(&self.overlays)?;
+                for entry in &order {
+                    if entry.layer == OverlayLayer::SafetyModal {
+                        continue;
+                    }
+                    if entry.layer == OverlayLayer::EmbeddedWebView && webview_occluded {
+                        continue;
+                    }
+                    if entry.layer == OverlayLayer::ContextMenu
+                        && entry.id == FIDELITY_POPOVER_OVERLAY_ID
+                    {
+                        let widget = FidelityControlWidget::new(
+                            FIDELITY_POPOVER_OVERLAY_ID,
+                            "Visual Fidelity",
+                            self.fidelity_kernel.state(),
+                            DensityProfile::for_workspace(self.workspace),
+                        );
+                        widget.paint_with_context(entry.bounds, &token, &mut ctx)?;
+                        damage.push(entry.bounds);
+                        continue;
+                    }
+                    let fill = match entry.layer {
+                        OverlayLayer::CommandPalette => swatches.bg_recessed,
+                        OverlayLayer::EmbeddedWebView => 0xFF18_2028,
+                        _ => swatches.border,
+                    };
+                    if self.theme.allows_elevation_shadow() && !ctx.is_safety_sealed() {
+                        ctx.push_band2_op(
+                            &token,
+                            DisplayOp::ShadowRect {
+                                rect: entry.bounds,
+                                spread_px: 2,
+                                blur_px: 4,
+                                color_argb: 0x6600_0000,
+                            },
+                        )?;
+                    }
+                    ctx.push_band2_op(
+                        &token,
+                        DisplayOp::FillRect {
+                            rect: entry.bounds,
+                            color_argb: fill,
+                            radius_px: 4,
+                        },
+                    )?;
+                    let _ = ctx.register_hit(WidgetId(entry.id), RenderBand::Overlay, entry.bounds);
+                    damage.push(entry.bounds);
+                }
                 for entry in &order {
                     if entry.layer != OverlayLayer::SafetyModal {
                         continue;
@@ -1703,18 +1806,14 @@ impl PrangriWorkbench {
                     if self.safety_esc_hint_visible {
                         let _ = card.handle_escape_blocked();
                     }
-                    let text =
-                        card.paint_with_offset(entry.bounds, self.theme, glyph_cursor, &mut list)?;
-                    let byte_len = text.len().min(u32::MAX as usize) as u32;
-                    glyph_buf.push_str(&text);
-                    glyph_cursor = glyph_cursor.saturating_add(byte_len);
+                    let _ = card.paint_with_context(entry.bounds, &token, &mut ctx)?;
                     damage.push(entry.bounds);
                 }
             }
+            ctx.finalize()?;
         }
+        self.last_aria_snapshot = aria.finish();
         self.compositor.set_glyph_buffer(glyph_buf);
-
-        list.finalize()?;
         let ops_submitted = list.len();
         self.compositor.submit_frame(&list, &damage)?;
         self.last_display_ops = list.ops().to_vec();
@@ -1759,9 +1858,13 @@ impl PrangriWorkbench {
                 WorkbenchClickResult::OverlayCard { id, layer }
             }
             OverlayClickOutcome::ScrimDismissed { id, layer } => {
+                if id == FIDELITY_POPOVER_OVERLAY_ID {
+                    self.fidelity_popover_open = false;
+                }
                 self.overlay_dirty = true;
                 self.chrome_dirty = true;
                 self.dirty_panes = [true, true, true, true];
+                self.telemetry.record_dirty_source(DirtyReason::Overlay, id);
                 WorkbenchClickResult::OverlayScrimDismissed { id, layer }
             }
             OverlayClickOutcome::ScrimBlockedSafetyModal { id } => {
@@ -1771,6 +1874,9 @@ impl PrangriWorkbench {
                 for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
                     if self.pane_rect(pane).is_some_and(|r| r.contains(x, y)) {
                         self.focused = pane;
+                        self.sync_focus_scope();
+                        self.telemetry
+                            .record_dirty_source(DirtyReason::Input, pane as u64 + 1);
                         return WorkbenchClickResult::PaneFocused(pane);
                     }
                 }
@@ -1810,6 +1916,7 @@ impl PrangriWorkbench {
             pos - 1
         };
         self.focused = visible[next];
+        self.sync_focus_scope();
     }
 }
 
@@ -2775,5 +2882,56 @@ mod tests {
             Err(WorkbenchError::Seam(SeamError::OutOfMemory))
         );
         assert_eq!(wb.frame_arena.used(), 0);
+    }
+
+    #[test]
+    fn m3a_workbench_wires_paint_context_glyph_grid_ime_hit_map_and_dirty_reason() {
+        let Ok(mut wb) = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        ) else {
+            panic!("workbench init failed");
+        };
+        wb.set_ime_preedit(true);
+        assert!(wb.step_frame(1_000).is_ok());
+        assert!(
+            wb.last_display_ops()
+                .iter()
+                .any(|t| t.band == RenderBand::GlyphGrid
+                    && matches!(t.op, DisplayOp::ImeUnderline { .. }))
+        );
+        assert!(!wb.last_display_ops().iter().any(
+            |t| t.band == RenderBand::Overlay && matches!(t.op, DisplayOp::ImeUnderline { .. })
+        ));
+        assert!(!wb.hit_map().is_empty());
+        assert_eq!(
+            wb.focus_scope().focused(),
+            Some(WidgetId(PaneId::Editor as u64 + 1))
+        );
+
+        wb.set_theme(SbcThemeId::ShunyaDark, 50);
+        assert_eq!(wb.telemetry().last_dirty_reason(), DirtyReason::Theme);
+
+        assert!(
+            wb.open_overlay(OverlayEntry {
+                id: 999,
+                layer: OverlayLayer::SafetyModal,
+                title: "Confirm M3A".to_owned(),
+                bounds: Rect::new(20, 20, 300, 120),
+                traps_focus: true,
+            })
+            .is_ok()
+        );
+        assert_eq!(wb.telemetry().last_dirty_reason(), DirtyReason::Overlay);
+        assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
+        assert!(!wb.allow_modal_confirm(ModalConfirmInput::KeyConfirm, 100));
+        assert!(wb.allow_modal_confirm(ModalConfirmInput::KeyConfirm, 300));
+        assert!(wb.step_frame(20_000).is_ok());
+        assert!(wb.last_aria_snapshot().safety_modal_active);
+        assert!(!wb.last_aria_snapshot().nodes.is_empty());
     }
 }

@@ -1,10 +1,12 @@
 //! Virtualized unified diff widget with non-color CVD sigils (`+`, `-`, `@`).
 
 use pn_core::{
-    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
+    RenderBand, SrxDisplayList, WidgetId,
 };
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
+use crate::primitives::{HitMap, PaintContext, RenderContext, SurfaceProfile};
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
 use crate::{clamp_i64_to_i32, is_disallowed_invisible, sanitize_a11y_label, sanitize_inline_text};
 
@@ -321,38 +323,31 @@ impl UnifiedDiffWidget {
         &mut self.viewport
     }
 
-    /// Paints visible diff rows with tinted fills and non-color sigil `GlyphSlab` markers.
-    pub fn paint(
+    /// Paints visible diff rows through [`PaintContext`] with non-color sigil `GlyphSlab` markers.
+    pub fn paint_with_context(
         &self,
         bounds: Rect,
-        theme: SbcThemeId,
-        cvd_safe: bool,
-        list: &mut SrxDisplayList,
+        ctx: &mut PaintContext<'_>,
     ) -> Result<usize, DisplayListError> {
+        let theme = ctx.render().theme;
+        let cvd_safe = ctx.render().cvd_safe;
         let swatches = theme_swatches(theme);
         let row_h = GLYPH_HEIGHT as u32;
         let content_w = bounds.width.saturating_sub(SCROLLBAR_WIDTH_PX);
 
-        list.push(
-            RenderBand::Chrome,
-            DisplayOp::FillRect {
-                rect: bounds,
-                color_argb: swatches.bg_canvas,
-                radius_px: 0,
-            },
-        )?;
-        list.push(
-            RenderBand::GlyphGrid,
-            DisplayOp::ClipPush {
-                rect: bounds,
-                radius_px: 0,
-            },
-        )?;
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: bounds,
+            color_argb: swatches.bg_canvas,
+            radius_px: 0,
+        })?;
+        ctx.push_glyph_op(DisplayOp::ClipPush {
+            rect: bounds,
+            radius_px: 0,
+        })?;
 
         let range = self.viewport.visible_range();
         let scroll_y = self.viewport.scroll_y_px();
         let mut painted = 0usize;
-        let mut glyph_cursor = 0u32;
 
         for idx in range {
             let Some(line) = self.lines.get(idx) else {
@@ -366,23 +361,18 @@ impl UnifiedDiffWidget {
             let row_rect = Rect::new(bounds.x, y, content_w, row_h);
             let row_bg = diff_row_bg(theme, line.kind, cvd_safe);
 
-            list.push(
-                RenderBand::Chrome,
-                DisplayOp::FillRect {
-                    rect: row_rect,
-                    color_argb: row_bg,
-                    radius_px: 0,
-                },
-            )?;
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: row_rect,
+                color_argb: row_bg,
+                radius_px: 0,
+            })?;
 
-            let cols = (content_w / (GLYPH_WIDTH as u32))
-                .max(1)
-                .min(u16::MAX as u32) as u16;
-            // Include the leading ASCII non-color sigil byte (`+`, `-`, `@`, or ` `).
-            let byte_len = line.text.len().saturating_add(1).min(u32::MAX as usize) as u32;
-            list.push(
-                RenderBand::GlyphGrid,
-                DisplayOp::GlyphSlab {
+            let row_text = format!("{}{}", line.kind.sigil(), line.text);
+            if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&row_text) {
+                let cols = (content_w / (GLYPH_WIDTH as u32))
+                    .max(1)
+                    .min(u16::MAX as u32) as u16;
+                ctx.push_glyph_op(DisplayOp::GlyphSlab {
                     rect: row_rect,
                     cols,
                     rows: 1,
@@ -390,18 +380,61 @@ impl UnifiedDiffWidget {
                     cell_h: row_h as u16,
                     fg_argb: swatches.fg_primary,
                     bg_argb: row_bg,
-                    glyph_offset: glyph_cursor,
-                    glyph_len: byte_len,
-                },
-            )?;
-            glyph_cursor = glyph_cursor.saturating_add(byte_len);
+                    glyph_offset,
+                    glyph_len,
+                })?;
+            }
             painted = painted.saturating_add(1);
         }
 
-        list.push(RenderBand::GlyphGrid, DisplayOp::ClipPop)?;
-        self.viewport
-            .emit_scrollbar(bounds, swatches.bg_recessed, swatches.border, list)?;
+        ctx.push_glyph_op(DisplayOp::ClipPop)?;
+        self.viewport.emit_scrollbar_with_context(
+            bounds,
+            swatches.bg_recessed,
+            swatches.border,
+            ctx,
+        )?;
+
+        let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::GlyphGrid, bounds);
+        if let Some(aria) = ctx.aria_mut() {
+            let summary = self.summary();
+            let value = format!("+{} -{}", summary.additions, summary.deletions);
+            let _ = aria.push_node(
+                self.a11y_id,
+                None,
+                self.a11y_role(),
+                bounds,
+                A11yStateFlags::default(),
+                A11yLivePoliteness::Off,
+                &self.label,
+                &value,
+                "",
+            );
+        }
         Ok(painted)
+    }
+
+    /// Paints visible diff rows with tinted fills and non-color sigil `GlyphSlab` markers.
+    pub fn paint(
+        &self,
+        bounds: Rect,
+        theme: SbcThemeId,
+        cvd_safe: bool,
+        list: &mut SrxDisplayList,
+    ) -> Result<usize, DisplayListError> {
+        let render = RenderContext::new(theme, SurfaceProfile::Desktop, cvd_safe, 0);
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        self.paint_with_context(bounds, &mut ctx)
     }
 }
 

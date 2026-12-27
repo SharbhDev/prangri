@@ -3,10 +3,12 @@
 use core::fmt::Write as _;
 
 use pn_core::{
-    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
+    RenderBand, SrxDisplayList, WidgetId,
 };
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, WorkspaceKind, theme_swatches};
 
+use crate::primitives::{HitMap, PaintContext, RenderContext, SurfaceProfile};
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
 use crate::{clamp_i64_to_i32, clamp_u32_to_i32, sanitize_a11y_label, sanitize_inline_text};
 
@@ -256,38 +258,31 @@ impl ThreadTimelineWidget {
         &mut self.viewport
     }
 
-    /// Paints visible cards honoring `ShunyaDark` zero-shadow rules and active focus borders.
-    pub fn paint(
+    /// Paints visible cards through [`PaintContext`] honoring zero-shadow and focus rules.
+    pub fn paint_with_context(
         &self,
         bounds: Rect,
-        theme: SbcThemeId,
-        list: &mut SrxDisplayList,
+        ctx: &mut PaintContext<'_>,
     ) -> Result<usize, DisplayListError> {
+        let theme = ctx.render().theme;
         let swatches = theme_swatches(theme);
         let row_h = self.density.row_height_px();
         let pad = self.density.padding_px();
         let content_w = bounds.width.saturating_sub(SCROLLBAR_WIDTH_PX);
 
-        list.push(
-            RenderBand::Chrome,
-            DisplayOp::FillRect {
-                rect: bounds,
-                color_argb: swatches.bg_canvas,
-                radius_px: 0,
-            },
-        )?;
-        list.push(
-            RenderBand::GlyphGrid,
-            DisplayOp::ClipPush {
-                rect: bounds,
-                radius_px: 0,
-            },
-        )?;
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: bounds,
+            color_argb: swatches.bg_canvas,
+            radius_px: 0,
+        })?;
+        ctx.push_glyph_op(DisplayOp::ClipPush {
+            rect: bounds,
+            radius_px: 0,
+        })?;
 
         let range = self.viewport.visible_range();
         let scroll_y = self.viewport.scroll_y_px();
         let mut painted = 0usize;
-        let mut glyph_cursor = 0u32;
 
         for idx in range {
             let Some(card) = self.cards.get(idx) else {
@@ -307,54 +302,43 @@ impl ThreadTimelineWidget {
                 row_h.saturating_sub(4),
             );
             if theme.allows_elevation_shadow() {
-                list.push(
-                    RenderBand::Chrome,
-                    DisplayOp::ShadowRect {
-                        rect: card_rect,
-                        spread_px: 1,
-                        blur_px: 3,
-                        color_argb: 0x3300_0000,
-                    },
-                )?;
+                ctx.push_chrome_op(DisplayOp::ShadowRect {
+                    rect: card_rect,
+                    spread_px: 1,
+                    blur_px: 3,
+                    color_argb: 0x3300_0000,
+                })?;
             }
             let border = if idx == self.selected {
                 swatches.accent
             } else {
                 swatches.border
             };
-            list.push(
-                RenderBand::Chrome,
-                DisplayOp::FillRect {
-                    rect: card_rect,
-                    color_argb: border,
-                    radius_px: CANONICAL_WIDGET_DEFAULTS.card_radius_px,
-                },
-            )?;
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: card_rect,
+                color_argb: border,
+                radius_px: CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+            })?;
             let inner = Rect::new(
                 card_rect.x.saturating_add(1),
                 card_rect.y.saturating_add(1),
                 card_rect.width.saturating_sub(2),
                 card_rect.height.saturating_sub(2),
             );
-            list.push(
-                RenderBand::Chrome,
-                DisplayOp::FillRect {
-                    rect: inner,
-                    color_argb: swatches.bg_recessed,
-                    radius_px: CANONICAL_WIDGET_DEFAULTS.card_radius_px.saturating_sub(1),
-                },
-            )?;
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: inner,
+                color_argb: swatches.bg_recessed,
+                radius_px: CANONICAL_WIDGET_DEFAULTS.card_radius_px.saturating_sub(1),
+            })?;
             let label_text = match &card.provenance {
                 Some(prov) => format!("{} {} ({})", card.kind.tag(), card.title, prov.chip_label()),
                 None => format!("{} {}", card.kind.tag(), card.title),
             };
-            let char_len = label_text.len().min(u32::MAX as usize) as u32;
-            let cols = (inner.width / (GLYPH_WIDTH as u32))
-                .max(1)
-                .min(u16::MAX as u32) as u16;
-            list.push(
-                RenderBand::GlyphGrid,
-                DisplayOp::GlyphSlab {
+            if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&label_text) {
+                let cols = (inner.width / (GLYPH_WIDTH as u32))
+                    .max(1)
+                    .min(u16::MAX as u32) as u16;
+                ctx.push_glyph_op(DisplayOp::GlyphSlab {
                     rect: Rect::new(
                         inner.x.saturating_add(clamp_u32_to_i32(pad)),
                         inner.y.saturating_add(4),
@@ -367,18 +351,59 @@ impl ThreadTimelineWidget {
                     cell_h: GLYPH_HEIGHT as u16,
                     fg_argb: swatches.fg_primary,
                     bg_argb: swatches.bg_recessed,
-                    glyph_offset: glyph_cursor,
-                    glyph_len: char_len,
-                },
-            )?;
-            glyph_cursor = glyph_cursor.saturating_add(char_len);
+                    glyph_offset,
+                    glyph_len,
+                })?;
+            }
             painted = painted.saturating_add(1);
         }
 
-        list.push(RenderBand::GlyphGrid, DisplayOp::ClipPop)?;
-        self.viewport
-            .emit_scrollbar(bounds, swatches.bg_recessed, swatches.border, list)?;
+        ctx.push_glyph_op(DisplayOp::ClipPop)?;
+        self.viewport.emit_scrollbar_with_context(
+            bounds,
+            swatches.bg_recessed,
+            swatches.border,
+            ctx,
+        )?;
+
+        let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::GlyphGrid, bounds);
+        if let Some(aria) = ctx.aria_mut() {
+            let value = format!("{} cards", self.cards.len());
+            let _ = aria.push_node(
+                self.a11y_id,
+                None,
+                self.a11y_role(),
+                bounds,
+                A11yStateFlags::default(),
+                A11yLivePoliteness::Off,
+                &self.label,
+                &value,
+                "",
+            );
+        }
         Ok(painted)
+    }
+
+    /// Paints visible cards honoring `ShunyaDark` zero-shadow rules and active focus borders.
+    pub fn paint(
+        &self,
+        bounds: Rect,
+        theme: SbcThemeId,
+        list: &mut SrxDisplayList,
+    ) -> Result<usize, DisplayListError> {
+        let render = RenderContext::new(theme, SurfaceProfile::Desktop, false, 0);
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        self.paint_with_context(bounds, &mut ctx)
     }
 }
 

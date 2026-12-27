@@ -1,13 +1,15 @@
 //! Editable plan preview checklist widget with roving focus and risk badges.
 
 use pn_core::{
-    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
+    RenderBand, SrxDisplayList, WidgetId,
 };
 use pn_sbc::{
     GLYPH_HEIGHT, GLYPH_WIDTH, RiskTier, SbcThemeId, build_theme_palette, sbc_safety_badge,
     theme_swatches,
 };
 
+use crate::primitives::{HitMap, PaintContext, RenderContext, SurfaceProfile};
 use crate::safety::risk_tier_tag;
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
 use crate::{clamp_i64_to_i32, clamp_u32_to_i32, sanitize_a11y_label, sanitize_inline_text};
@@ -179,14 +181,14 @@ impl PlanChecklistWidget {
         ))
     }
 
-    /// Paints the checklist header, visible rows, focus highlight, and scrollbar.
-    pub fn paint(
+    /// Paints the checklist header, visible rows, focus highlight, and scrollbar via [`PaintContext`].
+    pub fn paint_with_context(
         &self,
         bounds: Rect,
-        theme: SbcThemeId,
-        cvd_safe: bool,
-        list: &mut SrxDisplayList,
+        ctx: &mut PaintContext<'_>,
     ) -> Result<usize, DisplayListError> {
+        let theme = ctx.render().theme;
+        let cvd_safe = ctx.render().cvd_safe;
         let swatches = theme_swatches(theme);
         let palette = build_theme_palette(theme);
         let row_h = GLYPH_HEIGHT as u32;
@@ -199,24 +201,18 @@ impl PlanChecklistWidget {
             .max(1)
             .min(u16::MAX as u32) as u16;
 
-        list.push(
-            RenderBand::Chrome,
-            DisplayOp::FillRect {
-                rect: bounds,
-                color_argb: swatches.bg_canvas,
-                radius_px: 0,
-            },
-        )?;
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: bounds,
+            color_argb: swatches.bg_canvas,
+            radius_px: 0,
+        })?;
 
         let hdr_rect = Rect::new(bounds.x, bounds.y, bounds.width, hdr_h);
-        list.push(
-            RenderBand::Chrome,
-            DisplayOp::FillRect {
-                rect: hdr_rect,
-                color_argb: swatches.bg_recessed,
-                radius_px: 0,
-            },
-        )?;
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: hdr_rect,
+            color_argb: swatches.bg_recessed,
+            radius_px: 0,
+        })?;
 
         let hdr_text = format!(
             "{} ({}/{})",
@@ -224,13 +220,11 @@ impl PlanChecklistWidget {
             self.selected_count(),
             self.total_count()
         );
-        let hdr_len = hdr_text.len().min(u32::MAX as usize) as u32;
-        let hdr_cols = (bounds.width / (GLYPH_WIDTH as u32))
-            .max(1)
-            .min(u16::MAX as u32) as u16;
-        list.push(
-            RenderBand::GlyphGrid,
-            DisplayOp::GlyphSlab {
+        if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&hdr_text) {
+            let hdr_cols = (bounds.width / (GLYPH_WIDTH as u32))
+                .max(1)
+                .min(u16::MAX as u32) as u16;
+            ctx.push_glyph_op(DisplayOp::GlyphSlab {
                 rect: hdr_rect,
                 cols: hdr_cols,
                 rows: 1,
@@ -238,23 +232,19 @@ impl PlanChecklistWidget {
                 cell_h: hdr_h.max(1) as u16,
                 fg_argb: swatches.fg_primary,
                 bg_argb: swatches.bg_recessed,
-                glyph_offset: 0,
-                glyph_len: hdr_len,
-            },
-        )?;
+                glyph_offset,
+                glyph_len,
+            })?;
+        }
 
-        list.push(
-            RenderBand::GlyphGrid,
-            DisplayOp::ClipPush {
-                rect: body_bounds,
-                radius_px: 0,
-            },
-        )?;
+        ctx.push_glyph_op(DisplayOp::ClipPush {
+            rect: body_bounds,
+            radius_px: 0,
+        })?;
 
         let range = self.viewport.visible_range();
         let scroll_y = self.viewport.scroll_y_px();
         let mut painted = 0usize;
-        let mut glyph_cursor = hdr_len;
 
         for idx in range {
             let Some(item) = self.items.get(idx) else {
@@ -284,19 +274,14 @@ impl PlanChecklistWidget {
                 (swatches.fg_primary, swatches.bg_canvas)
             };
 
-            list.push(
-                RenderBand::Chrome,
-                DisplayOp::FillRect {
-                    rect: row_rect,
-                    color_argb: row_bg,
-                    radius_px: 0,
-                },
-            )?;
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: row_rect,
+                color_argb: row_bg,
+                radius_px: 0,
+            })?;
 
-            let char_len = row_text.len().min(u32::MAX as usize) as u32;
-            list.push(
-                RenderBand::GlyphGrid,
-                DisplayOp::GlyphSlab {
+            if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&row_text) {
+                ctx.push_glyph_op(DisplayOp::GlyphSlab {
                     rect: row_rect,
                     cols,
                     rows: 1,
@@ -304,18 +289,60 @@ impl PlanChecklistWidget {
                     cell_h: row_h as u16,
                     fg_argb: row_fg,
                     bg_argb: row_bg,
-                    glyph_offset: glyph_cursor,
-                    glyph_len: char_len,
-                },
-            )?;
-            glyph_cursor = glyph_cursor.saturating_add(char_len);
+                    glyph_offset,
+                    glyph_len,
+                })?;
+            }
             painted = painted.saturating_add(1);
         }
 
-        list.push(RenderBand::GlyphGrid, DisplayOp::ClipPop)?;
-        self.viewport
-            .emit_scrollbar(body_bounds, swatches.bg_recessed, swatches.border, list)?;
+        ctx.push_glyph_op(DisplayOp::ClipPop)?;
+        self.viewport.emit_scrollbar_with_context(
+            body_bounds,
+            swatches.bg_recessed,
+            swatches.border,
+            ctx,
+        )?;
+
+        let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::GlyphGrid, bounds);
+        if let Some(aria) = ctx.aria_mut() {
+            let value = format!("{}/{}", self.selected_count(), self.total_count());
+            let _ = aria.push_node(
+                self.a11y_id,
+                None,
+                self.a11y_role(),
+                bounds,
+                A11yStateFlags::default(),
+                A11yLivePoliteness::Off,
+                &self.label,
+                &value,
+                "",
+            );
+        }
         Ok(painted)
+    }
+
+    /// Paints the checklist header, visible rows, focus highlight, and scrollbar.
+    pub fn paint(
+        &self,
+        bounds: Rect,
+        theme: SbcThemeId,
+        cvd_safe: bool,
+        list: &mut SrxDisplayList,
+    ) -> Result<usize, DisplayListError> {
+        let render = RenderContext::new(theme, SurfaceProfile::Desktop, cvd_safe, 0);
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        self.paint_with_context(bounds, &mut ctx)
     }
 }
 

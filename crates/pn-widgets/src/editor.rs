@@ -1,11 +1,13 @@
 //! Pull-based virtualized code editor widget with complex-script promotion and `AccessKit` spec.
 
 use pn_core::{
-    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
+    RenderBand, SrxDisplayList, WidgetId,
 };
 use pn_layout::{ByteOffset, LineRenderPath, classify_line};
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
+use crate::primitives::{HitMap, PaintContext, RenderContext, SurfaceProfile};
 use crate::viewport::{SCROLLBAR_WIDTH_PX, VirtualViewport};
 use crate::{clamp_i64_to_i32, clamp_u32_to_i32, sanitize_a11y_label};
 
@@ -134,13 +136,13 @@ impl CodeEditorWidget {
         self.buffer_rev
     }
 
-    /// Emits display-list ops strictly for visible lines inside `bounds`.
-    pub fn paint(
+    /// Emits display-list ops strictly for visible lines inside `bounds` through [`PaintContext`].
+    pub fn paint_with_context(
         &self,
         bounds: Rect,
-        theme: SbcThemeId,
-        list: &mut SrxDisplayList,
+        ctx: &mut PaintContext<'_>,
     ) -> Result<EditorPaintStats, DisplayListError> {
+        let theme = ctx.render().theme;
         let swatches = theme_swatches(theme);
         let gutter_w = GUTTER_WIDTH_PX.min(bounds.width / 4);
         let text_x = bounds.x.saturating_add(clamp_u32_to_i32(gutter_w));
@@ -149,32 +151,23 @@ impl CodeEditorWidget {
             .saturating_sub(gutter_w)
             .saturating_sub(SCROLLBAR_WIDTH_PX);
 
-        list.push(
-            RenderBand::Chrome,
-            DisplayOp::FillRect {
-                rect: bounds,
-                color_argb: swatches.bg_canvas,
-                radius_px: 0,
-            },
-        )?;
-        list.push(
-            RenderBand::Chrome,
-            DisplayOp::HairlineRule {
-                x0: text_x,
-                y0: bounds.y,
-                x1: text_x,
-                y1: bounds.y.saturating_add(clamp_u32_to_i32(bounds.height)),
-                color_argb: swatches.border,
-            },
-        )?;
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: bounds,
+            color_argb: swatches.bg_canvas,
+            radius_px: 0,
+        })?;
+        ctx.push_chrome_op(DisplayOp::HairlineRule {
+            x0: text_x,
+            y0: bounds.y,
+            x1: text_x,
+            y1: bounds.y.saturating_add(clamp_u32_to_i32(bounds.height)),
+            color_argb: swatches.border,
+        })?;
 
-        list.push(
-            RenderBand::GlyphGrid,
-            DisplayOp::ClipPush {
-                rect: bounds,
-                radius_px: 0,
-            },
-        )?;
+        ctx.push_glyph_op(DisplayOp::ClipPush {
+            rect: bounds,
+            radius_px: 0,
+        })?;
 
         let range = self.viewport.visible_range();
         let scroll_y = self.viewport.scroll_y_px();
@@ -182,7 +175,6 @@ impl CodeEditorWidget {
         let mut glyph_slab_lines = 0usize;
         let mut shaped_run_lines = 0usize;
         let mut ime_underline_emitted = false;
-        let mut glyph_cursor = 0u32;
 
         for line_idx in range {
             let Some(line) = self.lines.get(line_idx) else {
@@ -202,24 +194,20 @@ impl CodeEditorWidget {
             };
 
             if is_caret_line {
-                list.push(
-                    RenderBand::Chrome,
-                    DisplayOp::FillRect {
-                        rect: row_rect,
-                        color_argb: swatches.bg_recessed,
-                        radius_px: 0,
-                    },
-                )?;
+                ctx.push_chrome_op(DisplayOp::FillRect {
+                    rect: row_rect,
+                    color_argb: swatches.bg_recessed,
+                    radius_px: 0,
+                })?;
             }
 
             visible_lines = visible_lines.saturating_add(1);
             match classify_line(line) {
                 LineRenderPath::MonospaceGlyphGrid => {
-                    let cols = (text_w / (GLYPH_WIDTH as u32)).max(1).min(u16::MAX as u32) as u16;
-                    let char_len = line.len().min(u32::MAX as usize) as u32;
-                    list.push(
-                        RenderBand::GlyphGrid,
-                        DisplayOp::GlyphSlab {
+                    if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(line) {
+                        let cols =
+                            (text_w / (GLYPH_WIDTH as u32)).max(1).min(u16::MAX as u32) as u16;
+                        ctx.push_glyph_op(DisplayOp::GlyphSlab {
                             rect: row_rect,
                             cols,
                             rows: 1,
@@ -227,23 +215,20 @@ impl CodeEditorWidget {
                             cell_h: self.line_height_px as u16,
                             fg_argb: swatches.fg_primary,
                             bg_argb: row_bg,
-                            glyph_offset: glyph_cursor,
-                            glyph_len: char_len,
-                        },
-                    )?;
-                    glyph_cursor = glyph_cursor.saturating_add(char_len);
-                    glyph_slab_lines = glyph_slab_lines.saturating_add(1);
+                            glyph_offset,
+                            glyph_len,
+                        })?;
+                        glyph_slab_lines = glyph_slab_lines.saturating_add(1);
+                    }
                 }
                 LineRenderPath::ShapedComplex => {
+                    let _ = ctx.push_shaped_run_text(line);
                     let run_id = ((line_idx as u64) << 16) ^ (line.len() as u64);
-                    list.push(
-                        RenderBand::GlyphGrid,
-                        DisplayOp::ShapedRun {
-                            rect: row_rect,
-                            fg_argb: swatches.fg_primary,
-                            run_id,
-                        },
-                    )?;
+                    ctx.push_glyph_op(DisplayOp::ShapedRun {
+                        rect: row_rect,
+                        fg_argb: swatches.fg_primary,
+                        run_id,
+                    })?;
                     shaped_run_lines = shaped_run_lines.saturating_add(1);
                 }
             }
@@ -252,34 +237,48 @@ impl CodeEditorWidget {
                 let col_end = floor_char_boundary_safe(line, self.caret.byte_col.0);
                 let col_chars = i32::try_from(line[..col_end].chars().count()).unwrap_or(i32::MAX);
                 let cx = text_x.saturating_add(col_chars.saturating_mul(GLYPH_WIDTH as i32));
-                list.push(
-                    RenderBand::Overlay,
-                    DisplayOp::FillRect {
-                        rect: Rect::new(cx, y, 2, self.line_height_px),
-                        color_argb: swatches.accent,
-                        radius_px: 0,
-                    },
-                )?;
+                ctx.push_glyph_op(DisplayOp::FillRect {
+                    rect: Rect::new(cx, y, 2, self.line_height_px),
+                    color_argb: swatches.accent,
+                    radius_px: 0,
+                })?;
                 if self.ime_preedit_active {
                     let ime_off = clamp_u32_to_i32(self.line_height_px.saturating_sub(2));
-                    list.push(
-                        RenderBand::Overlay,
-                        DisplayOp::ImeUnderline {
-                            x: cx,
-                            y: y.saturating_add(ime_off),
-                            width: (GLYPH_WIDTH as u32).saturating_mul(2),
-                            color_argb: swatches.accent,
-                            dashed: true,
-                        },
-                    )?;
+                    ctx.push_glyph_op(DisplayOp::ImeUnderline {
+                        x: cx,
+                        y: y.saturating_add(ime_off),
+                        width: (GLYPH_WIDTH as u32).saturating_mul(2),
+                        color_argb: swatches.accent,
+                        dashed: true,
+                    })?;
                     ime_underline_emitted = true;
                 }
             }
         }
 
-        list.push(RenderBand::GlyphGrid, DisplayOp::ClipPop)?;
-        self.viewport
-            .emit_scrollbar(bounds, swatches.bg_recessed, swatches.border, list)?;
+        ctx.push_glyph_op(DisplayOp::ClipPop)?;
+        self.viewport.emit_scrollbar_with_context(
+            bounds,
+            swatches.bg_recessed,
+            swatches.border,
+            ctx,
+        )?;
+
+        let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::GlyphGrid, bounds);
+        if let Some(aria) = ctx.aria_mut() {
+            let value = self.lines.get(self.caret.line).map_or("", String::as_str);
+            let _ = aria.push_node(
+                self.a11y_id,
+                None,
+                self.a11y_role(),
+                bounds,
+                A11yStateFlags::default(),
+                A11yLivePoliteness::Off,
+                &self.label,
+                value,
+                "",
+            );
+        }
 
         Ok(EditorPaintStats {
             visible_lines,
@@ -287,6 +286,28 @@ impl CodeEditorWidget {
             shaped_run_lines,
             ime_underline_emitted,
         })
+    }
+
+    /// Emits display-list ops strictly for visible lines inside `bounds`.
+    pub fn paint(
+        &self,
+        bounds: Rect,
+        theme: SbcThemeId,
+        list: &mut SrxDisplayList,
+    ) -> Result<EditorPaintStats, DisplayListError> {
+        let render = RenderContext::new(theme, SurfaceProfile::Desktop, false, 0);
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        self.paint_with_context(bounds, &mut ctx)
     }
 }
 

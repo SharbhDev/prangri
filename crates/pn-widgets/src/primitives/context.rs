@@ -235,6 +235,12 @@ impl<'a> PaintContext<'a> {
         self.list.len()
     }
 
+    /// Reports whether Band 2 is currently sealed by an active unminimized `SafetyModal`.
+    #[must_use]
+    pub const fn is_safety_sealed(&self) -> bool {
+        self.list.is_safety_sealed()
+    }
+
     /// Returns cumulative UTF-8 glyph buffer cap rejections during this frame.
     #[must_use]
     pub const fn glyph_cap_hits(&self) -> u64 {

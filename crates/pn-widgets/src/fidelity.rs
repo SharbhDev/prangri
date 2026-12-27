@@ -1,11 +1,13 @@
 //! Accessible [`FidelityControlWidget`] slider implementing `A11yRole::Slider`.
 
 use pn_core::{
-    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, FidelityControlState, FidelityMode,
-    FidelityProfile, Rect, RenderBand, SrxDisplayList,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp,
+    FidelityControlState, FidelityMode, FidelityProfile, OverlayDispatcher, OverlayPaintToken,
+    Rect, RenderBand, SrxDisplayList, WidgetId,
 };
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
+use crate::primitives::{HitMap, PaintContext, RenderContext, SurfaceProfile};
 use crate::thread::DensityProfile;
 use crate::{clamp_u32_to_i32, sanitize_a11y_label};
 
@@ -107,19 +109,23 @@ impl FidelityControlWidget {
         }
     }
 
-    /// Paints the slider track, `F0`–`F5` ticks, active thumb, and non-color status text.
-    pub fn paint(
+    /// Paints the slider track, `F0`–`F5` ticks, active thumb, and status via [`PaintContext`].
+    pub fn paint_with_context(
         &self,
         bounds: Rect,
-        theme: SbcThemeId,
-        list: &mut SrxDisplayList,
+        token: &OverlayPaintToken,
+        ctx: &mut PaintContext<'_>,
     ) -> Result<(), DisplayListError> {
+        let theme = ctx.render().theme;
         let swatches = theme_swatches(theme);
         let pad = self.density.padding_px();
 
-        if theme.allows_elevation_shadow() && self.effective_tier().allows_shadows() {
-            list.push(
-                RenderBand::Overlay,
+        if theme.allows_elevation_shadow()
+            && self.effective_tier().allows_shadows()
+            && !ctx.is_safety_sealed()
+        {
+            ctx.push_band2_op(
+                token,
                 DisplayOp::ShadowRect {
                     rect: bounds,
                     spread_px: 1,
@@ -132,8 +138,8 @@ impl FidelityControlWidget {
         // Panel border and inner fill.
         let outer_radius = self.state.effective.control_radius_px();
         let inner_radius = self.state.effective.inner_radius_px();
-        list.push(
-            RenderBand::Overlay,
+        ctx.push_band2_op(
+            token,
             DisplayOp::FillRect {
                 rect: bounds,
                 color_argb: swatches.border,
@@ -146,8 +152,8 @@ impl FidelityControlWidget {
             bounds.width.saturating_sub(2),
             bounds.height.saturating_sub(2),
         );
-        list.push(
-            RenderBand::Overlay,
+        ctx.push_band2_op(
+            token,
             DisplayOp::FillRect {
                 rect: inner,
                 color_argb: swatches.bg_recessed,
@@ -159,27 +165,28 @@ impl FidelityControlWidget {
         let status = self.status_text();
         let text_w = inner.width.saturating_sub(pad.saturating_mul(2));
         let cols = (text_w / (GLYPH_WIDTH as u32)).max(1).min(u16::MAX as u32) as u16;
-        let text_len = status.len().min(u32::MAX as usize) as u32;
         let pad_i32 = clamp_u32_to_i32(pad);
-        list.push(
-            RenderBand::Overlay,
-            DisplayOp::GlyphSlab {
-                rect: Rect::new(
-                    inner.x.saturating_add(pad_i32),
-                    inner.y.saturating_add(pad_i32),
-                    text_w,
-                    GLYPH_HEIGHT as u32,
-                ),
-                cols,
-                rows: 1,
-                cell_w: GLYPH_WIDTH as u16,
-                cell_h: GLYPH_HEIGHT as u16,
-                fg_argb: swatches.fg_primary,
-                bg_argb: swatches.bg_recessed,
-                glyph_offset: 0,
-                glyph_len: text_len,
-            },
-        )?;
+        if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&status) {
+            ctx.push_band2_op(
+                token,
+                DisplayOp::GlyphSlab {
+                    rect: Rect::new(
+                        inner.x.saturating_add(pad_i32),
+                        inner.y.saturating_add(pad_i32),
+                        text_w,
+                        GLYPH_HEIGHT as u32,
+                    ),
+                    cols,
+                    rows: 1,
+                    cell_w: GLYPH_WIDTH as u16,
+                    cell_h: GLYPH_HEIGHT as u16,
+                    fg_argb: swatches.fg_primary,
+                    bg_argb: swatches.bg_recessed,
+                    glyph_offset,
+                    glyph_len,
+                },
+            )?;
+        }
 
         // Track and six discrete tier ticks (F0..=F5).
         let track_x = inner.x.saturating_add(pad_i32);
@@ -189,8 +196,8 @@ impl FidelityControlWidget {
             .saturating_add(GLYPH_HEIGHT as i32)
             .saturating_add(pad_i32);
         let track_w = inner.width.saturating_sub(pad.saturating_mul(2)).max(25);
-        list.push(
-            RenderBand::Overlay,
+        ctx.push_band2_op(
+            token,
             DisplayOp::FillRect {
                 rect: Rect::new(track_x, track_y, track_w, 4),
                 color_argb: swatches.border,
@@ -214,8 +221,8 @@ impl FidelityControlWidget {
             } else {
                 (4u32, 8u32, track_y.saturating_sub(2))
             };
-            list.push(
-                RenderBand::Overlay,
+            ctx.push_band2_op(
+                token,
                 DisplayOp::FillRect {
                     rect: Rect::new(tx, ty, tw, th),
                     color_argb: tick_color,
@@ -224,7 +231,46 @@ impl FidelityControlWidget {
             )?;
         }
 
+        let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::Overlay, bounds);
+        if let Some(aria) = ctx.aria_mut() {
+            let _ = aria.push_node(
+                self.a11y_id,
+                None,
+                self.a11y_role(),
+                bounds,
+                A11yStateFlags::default(),
+                A11yLivePoliteness::Off,
+                &self.label,
+                &status,
+                "",
+            );
+        }
+
         Ok(())
+    }
+
+    /// Paints the slider track, `F0`–`F5` ticks, active thumb, and non-color status text.
+    pub fn paint(
+        &self,
+        bounds: Rect,
+        theme: SbcThemeId,
+        list: &mut SrxDisplayList,
+    ) -> Result<(), DisplayListError> {
+        let render = RenderContext::new(theme, SurfaceProfile::Desktop, false, 0);
+        let overlays = OverlayDispatcher::new();
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        let token = ctx.begin_band2_pass(&overlays)?;
+        self.paint_with_context(bounds, &token, &mut ctx)
     }
 }
 

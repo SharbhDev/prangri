@@ -2,10 +2,12 @@
 
 use crate::{clamp_u32_to_i32, sanitize_a11y_label};
 use pn_core::{
-    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp,
+    OverlayDispatcher, OverlayPaintToken, Rect, RenderBand, SrxDisplayList, WidgetId,
 };
 use pn_sbc::{GLYPH_HEIGHT, GLYPH_WIDTH, SbcThemeId, theme_swatches};
 
+use crate::primitives::{HitMap, PaintContext, RenderContext, SurfaceProfile};
 /// Single actionable entry listed inside [`CommandPaletteWidget`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaletteItem {
@@ -159,19 +161,20 @@ impl CommandPaletteWidget {
         &self.matches
     }
 
-    /// Emits overlay shadow, frame, search bar, and visible result rows.
-    pub fn paint(
+    /// Emits overlay shadow, frame, search bar, and visible result rows through [`PaintContext`].
+    pub fn paint_with_context(
         &self,
         bounds: Rect,
-        theme: SbcThemeId,
-        list: &mut SrxDisplayList,
+        token: &OverlayPaintToken,
+        ctx: &mut PaintContext<'_>,
     ) -> Result<usize, DisplayListError> {
+        let theme = ctx.render().theme;
         let swatches = theme_swatches(theme);
         let row_h = (GLYPH_HEIGHT as u32).saturating_add(4);
 
-        if theme.allows_elevation_shadow() {
-            list.push(
-                RenderBand::Overlay,
+        if theme.allows_elevation_shadow() && !ctx.is_safety_sealed() {
+            ctx.push_band2_op(
+                token,
                 DisplayOp::ShadowRect {
                     rect: bounds,
                     spread_px: 2,
@@ -180,8 +183,8 @@ impl CommandPaletteWidget {
                 },
             )?;
         }
-        list.push(
-            RenderBand::Overlay,
+        ctx.push_band2_op(
+            token,
             DisplayOp::FillRect {
                 rect: bounds,
                 color_argb: swatches.bg_recessed,
@@ -193,8 +196,8 @@ impl CommandPaletteWidget {
         } else {
             swatches.border
         };
-        list.push(
-            RenderBand::Overlay,
+        ctx.push_band2_op(
+            token,
             DisplayOp::HairlineRule {
                 x0: bounds.x,
                 y0: bounds.y,
@@ -211,8 +214,8 @@ impl CommandPaletteWidget {
             bounds.width.saturating_sub(8),
             bar_h.saturating_sub(4),
         );
-        list.push(
-            RenderBand::Overlay,
+        ctx.push_band2_op(
+            token,
             DisplayOp::FillRect {
                 rect: bar_rect,
                 color_argb: swatches.bg_canvas,
@@ -220,8 +223,8 @@ impl CommandPaletteWidget {
             },
         )?;
         let bar_bottom = bar_rect.y.saturating_add(clamp_u32_to_i32(bar_rect.height));
-        list.push(
-            RenderBand::Overlay,
+        ctx.push_band2_op(
+            token,
             DisplayOp::HairlineRule {
                 x0: bar_rect.x,
                 y0: bar_bottom,
@@ -240,7 +243,6 @@ impl CommandPaletteWidget {
                 .min(self.matches.len().saturating_sub(count))
         };
         let mut painted = 0usize;
-        let mut glyph_cursor = 0u32;
 
         let bounds_bottom = bounds.y.saturating_add(clamp_u32_to_i32(bounds.height));
         for (vis_idx, (match_idx, m)) in self
@@ -278,8 +280,8 @@ impl CommandPaletteWidget {
             } else {
                 swatches.fg_primary
             };
-            list.push(
-                RenderBand::Overlay,
+            ctx.push_band2_op(
+                token,
                 DisplayOp::FillRect {
                     rect: row_rect,
                     color_argb: row_bg,
@@ -287,13 +289,14 @@ impl CommandPaletteWidget {
                 },
             )?;
 
-            if let Some(item) = self.items.get(m.item_idx) {
+            if let Some(item) = self.items.get(m.item_idx)
+                && let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&item.label)
+            {
                 let cols = (row_rect.width / (GLYPH_WIDTH as u32))
                     .max(1)
                     .min(u16::MAX as u32) as u16;
-                let char_len = item.label.len().min(u32::MAX as usize) as u32;
-                list.push(
-                    RenderBand::Overlay,
+                ctx.push_band2_op(
+                    token,
                     DisplayOp::GlyphSlab {
                         rect: row_rect,
                         cols,
@@ -302,16 +305,54 @@ impl CommandPaletteWidget {
                         cell_h: GLYPH_HEIGHT as u16,
                         fg_argb: row_fg,
                         bg_argb: row_bg,
-                        glyph_offset: glyph_cursor,
-                        glyph_len: char_len,
+                        glyph_offset,
+                        glyph_len,
                     },
                 )?;
-                glyph_cursor = glyph_cursor.saturating_add(char_len);
             }
             painted = painted.saturating_add(1);
         }
 
+        let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::Overlay, bounds);
+        if let Some(aria) = ctx.aria_mut() {
+            let _ = aria.push_node(
+                self.a11y_id,
+                None,
+                self.a11y_role(),
+                bounds,
+                A11yStateFlags::default().with(A11yStateFlags::MODAL),
+                A11yLivePoliteness::Off,
+                &self.label,
+                &self.query,
+                "",
+            );
+        }
+
         Ok(painted)
+    }
+
+    /// Emits overlay shadow, frame, search bar, and visible result rows.
+    pub fn paint(
+        &self,
+        bounds: Rect,
+        theme: SbcThemeId,
+        list: &mut SrxDisplayList,
+    ) -> Result<usize, DisplayListError> {
+        let render = RenderContext::new(theme, SurfaceProfile::Desktop, false, 0);
+        let overlays = OverlayDispatcher::new();
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        let token = ctx.begin_band2_pass(&overlays)?;
+        self.paint_with_context(bounds, &token, &mut ctx)
     }
 }
 

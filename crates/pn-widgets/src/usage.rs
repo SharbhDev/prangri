@@ -2,12 +2,15 @@
 
 use crate::sanitize_inline_text;
 use pn_core::{
-    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
+    RenderBand, SrxDisplayList, WidgetId,
 };
 use pn_sbc::{
     GLYPH_HEIGHT, GLYPH_WIDTH, RiskTier, SbcThemeId, build_theme_palette, sbc_safety_badge,
     theme_swatches,
 };
+
+use crate::primitives::{HitMap, PaintContext, RenderContext, SurfaceProfile};
 
 /// Input telemetry rendered inside [`AmbientUsageBadge`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,6 +134,92 @@ impl AmbientUsageBadge {
         &self.snapshot
     }
 
+    /// Paints border, fill, and glyph slab through [`PaintContext`].
+    pub fn paint_with_context(
+        &self,
+        bounds: Rect,
+        ctx: &mut PaintContext<'_>,
+    ) -> Result<(), DisplayListError> {
+        let theme = ctx.render().theme;
+        let cvd_safe = ctx.render().cvd_safe;
+        let swatches = theme_swatches(theme);
+        let (bg, fg, border) = if self.alert {
+            let palette = build_theme_palette(theme);
+            let badge = sbc_safety_badge(RiskTier::High as u32, cvd_safe);
+            (
+                palette
+                    .get(badge.bg_lut_idx)
+                    .unwrap_or(swatches.bg_recessed),
+                palette.get(badge.fg_lut_idx).unwrap_or(swatches.fg_primary),
+                palette.get(badge.border_lut_idx).unwrap_or(swatches.border),
+            )
+        } else {
+            (swatches.bg_recessed, swatches.fg_primary, swatches.border)
+        };
+
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: bounds,
+            color_argb: border,
+            radius_px: crate::CANONICAL_WIDGET_DEFAULTS.badge_radius_px,
+        })?;
+        let inner = Rect::new(
+            bounds.x.saturating_add(1),
+            bounds.y.saturating_add(1),
+            bounds.width.saturating_sub(2),
+            bounds.height.saturating_sub(2),
+        );
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: inner,
+            color_argb: bg,
+            radius_px: crate::CANONICAL_WIDGET_DEFAULTS
+                .badge_radius_px
+                .saturating_sub(1),
+        })?;
+
+        if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&self.label) {
+            let cols = (inner.width / (GLYPH_WIDTH as u32))
+                .max(1)
+                .min(u16::MAX as u32) as u16;
+            ctx.push_glyph_op(DisplayOp::GlyphSlab {
+                rect: Rect::new(
+                    inner.x.saturating_add(2),
+                    inner.y,
+                    inner.width.saturating_sub(4),
+                    inner.height.min(GLYPH_HEIGHT as u32),
+                ),
+                cols,
+                rows: 1,
+                cell_w: GLYPH_WIDTH as u16,
+                cell_h: inner.height.min(GLYPH_HEIGHT as u32).max(1) as u16,
+                fg_argb: fg,
+                bg_argb: bg,
+                glyph_offset,
+                glyph_len,
+            })?;
+        }
+
+        let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::Chrome, bounds);
+        if let Some(aria) = ctx.aria_mut() {
+            let live = if self.alert {
+                A11yLivePoliteness::Polite
+            } else {
+                A11yLivePoliteness::Off
+            };
+            let _ = aria.push_node(
+                self.a11y_id,
+                None,
+                self.a11y_role(),
+                bounds,
+                A11yStateFlags::default(),
+                live,
+                &self.label,
+                "",
+                "",
+            );
+        }
+        Ok(())
+    }
+
     /// Paints the badge at glyph buffer offset `0`.
     pub fn paint(
         &self,
@@ -139,7 +228,19 @@ impl AmbientUsageBadge {
         cvd_safe: bool,
         list: &mut SrxDisplayList,
     ) -> Result<(), DisplayListError> {
-        self.paint_with_offset(bounds, theme, cvd_safe, 0, list)
+        let render = RenderContext::new(theme, SurfaceProfile::Desktop, cvd_safe, 0);
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        self.paint_with_context(bounds, &mut ctx)
     }
 
     /// Paints border, fill, and glyph slab using the provided glyph buffer offset.

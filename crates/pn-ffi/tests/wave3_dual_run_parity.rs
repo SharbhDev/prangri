@@ -948,7 +948,7 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
         )?;
         if is_stale {
             s_tv_list.push(
-                RenderBand::Overlay,
+                RenderBand::Chrome,
                 DisplayOp::GlyphSlab {
                     rect: Rect::new(
                         inner.x.saturating_add(4),
@@ -1243,7 +1243,7 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
             let cx =
                 text_x.saturating_add((s_ed.caret_col as i32).saturating_mul(GLYPH_WIDTH as i32));
             s_ed_list.push(
-                RenderBand::Overlay,
+                RenderBand::GlyphGrid,
                 DisplayOp::FillRect {
                     rect: Rect::new(cx, y, 2, s_ed.line_height_px),
                     color_argb: swatches.accent,
@@ -1252,7 +1252,7 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
             )?;
             if s_ed.ime_preedit_active != 0 {
                 s_ed_list.push(
-                    RenderBand::Overlay,
+                    RenderBand::GlyphGrid,
                     DisplayOp::ImeUnderline {
                         x: cx,
                         y: y.saturating_add(s_ed.line_height_px.saturating_sub(2) as i32),

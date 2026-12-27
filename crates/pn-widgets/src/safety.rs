@@ -2,14 +2,16 @@
 
 use crate::{clamp_u32_to_i32, sanitize_a11y_label};
 use pn_core::{
-    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, NormalizedTileGrid, Rect, RenderBand,
-    SrxDisplayList, TileSlot, oled_shift_px,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp,
+    NormalizedTileGrid, OverlayDispatcher, OverlayPaintToken, Rect, RenderBand, SrxDisplayList,
+    TileSlot, WidgetId, oled_shift_px,
 };
 use pn_sbc::{
     GLYPH_HEIGHT, GLYPH_WIDTH, RiskTier, SafetyBadgePod, SbcThemeId, build_theme_palette,
     sbc_safety_badge, theme_swatches,
 };
 
+use crate::primitives::{HitMap, PaintContext, RenderContext, SurfaceProfile};
 /// Mandatory overscan safe margin along all four TV edges (`5%`).
 pub const TV_OVERSCAN_PERCENT: u32 = 5;
 
@@ -102,6 +104,152 @@ impl SafetyCapsuleCard {
         &self.summary
     }
 
+    /// Emits sealed border, fill, header, summary, and optional `Esc` hint via [`PaintContext`].
+    pub fn paint_with_context(
+        &self,
+        bounds: Rect,
+        token: &OverlayPaintToken,
+        ctx: &mut PaintContext<'_>,
+    ) -> Result<String, DisplayListError> {
+        if self.minimized {
+            return Ok(String::new());
+        }
+        let theme = ctx.render().theme;
+        let palette = build_theme_palette(theme);
+        let badge = self.badge();
+        let bg = palette.get(badge.bg_lut_idx).unwrap_or(0xFF3A_1010);
+        let fg = palette.get(badge.fg_lut_idx).unwrap_or(0xFFFF_FFFF);
+        let border = palette.get(badge.border_lut_idx).unwrap_or(0xFFFF_D166);
+
+        ctx.push_band2_op(
+            token,
+            DisplayOp::FillRect {
+                rect: bounds,
+                color_argb: border,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+            },
+        )?;
+        let inner = Rect::new(
+            bounds.x.saturating_add(2),
+            bounds.y.saturating_add(2),
+            bounds.width.saturating_sub(4),
+            bounds.height.saturating_sub(4),
+        );
+        ctx.push_band2_op(
+            token,
+            DisplayOp::FillRect {
+                rect: inner,
+                color_argb: bg,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS
+                    .card_radius_px
+                    .saturating_sub(1),
+            },
+        )?;
+
+        let mut glyph_text = String::new();
+        let mut row_idx = 0i32;
+        let cols = (inner.width / (GLYPH_WIDTH as u32))
+            .max(1)
+            .min(u16::MAX as u32) as u16;
+
+        let header = format!("{} {}", risk_tier_tag(self.risk_tier), self.title);
+        if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&header) {
+            glyph_text.push_str(&header);
+            ctx.push_band2_op(
+                token,
+                DisplayOp::GlyphSlab {
+                    rect: Rect::new(
+                        inner.x.saturating_add(4),
+                        inner.y.saturating_add(4 + row_idx * GLYPH_HEIGHT as i32),
+                        inner.width.saturating_sub(8),
+                        GLYPH_HEIGHT as u32,
+                    ),
+                    cols,
+                    rows: 1,
+                    cell_w: GLYPH_WIDTH as u16,
+                    cell_h: GLYPH_HEIGHT as u16,
+                    fg_argb: fg,
+                    bg_argb: bg,
+                    glyph_offset,
+                    glyph_len,
+                },
+            )?;
+            row_idx += 1;
+        }
+
+        if !self.summary.is_empty()
+            && let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&self.summary)
+        {
+            glyph_text.push_str(&self.summary);
+            ctx.push_band2_op(
+                token,
+                DisplayOp::GlyphSlab {
+                    rect: Rect::new(
+                        inner.x.saturating_add(4),
+                        inner.y.saturating_add(4 + row_idx * GLYPH_HEIGHT as i32),
+                        inner.width.saturating_sub(8),
+                        GLYPH_HEIGHT as u32,
+                    ),
+                    cols,
+                    rows: 1,
+                    cell_w: GLYPH_WIDTH as u16,
+                    cell_h: GLYPH_HEIGHT as u16,
+                    fg_argb: fg,
+                    bg_argb: bg,
+                    glyph_offset,
+                    glyph_len,
+                },
+            )?;
+            row_idx += 1;
+        }
+
+        if self.esc_hint_visible
+            && let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(APPROVAL_ESC_MICRO_HINT)
+        {
+            glyph_text.push_str(APPROVAL_ESC_MICRO_HINT);
+            ctx.push_band2_op(
+                token,
+                DisplayOp::GlyphSlab {
+                    rect: Rect::new(
+                        inner.x.saturating_add(4),
+                        inner.y.saturating_add(4 + row_idx * GLYPH_HEIGHT as i32),
+                        inner.width.saturating_sub(8),
+                        GLYPH_HEIGHT as u32,
+                    ),
+                    cols,
+                    rows: 1,
+                    cell_w: GLYPH_WIDTH as u16,
+                    cell_h: GLYPH_HEIGHT as u16,
+                    fg_argb: fg,
+                    bg_argb: bg,
+                    glyph_offset,
+                    glyph_len,
+                },
+            )?;
+        }
+
+        let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::Overlay, bounds);
+        if let Some(aria) = ctx.aria_mut() {
+            let desc = if self.esc_hint_visible {
+                APPROVAL_ESC_MICRO_HINT
+            } else {
+                ""
+            };
+            let _ = aria.push_node(
+                self.a11y_id,
+                None,
+                self.a11y_role(),
+                bounds,
+                A11yStateFlags::default().with(A11yStateFlags::MODAL),
+                A11yLivePoliteness::Assertive,
+                &self.title,
+                &self.summary,
+                desc,
+            );
+        }
+        Ok(glyph_text)
+    }
+
     /// Emits sealed border, fill, header, summary, and optional `Esc` hint (zero blur/shadows).
     pub fn paint(
         &self,
@@ -109,7 +257,21 @@ impl SafetyCapsuleCard {
         theme: SbcThemeId,
         list: &mut SrxDisplayList,
     ) -> Result<(), DisplayListError> {
-        let _ = self.paint_with_offset(bounds, theme, 0, list)?;
+        let render = RenderContext::new(theme, SurfaceProfile::Desktop, self.cvd_safe, 0);
+        let overlays = OverlayDispatcher::new();
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        let token = ctx.begin_band2_pass(&overlays)?;
+        let _ = self.paint_with_context(bounds, &token, &mut ctx)?;
         Ok(())
     }
 
@@ -121,6 +283,23 @@ impl SafetyCapsuleCard {
         glyph_offset: u32,
         list: &mut SrxDisplayList,
     ) -> Result<String, DisplayListError> {
+        if glyph_offset == 0 {
+            let render = RenderContext::new(theme, SurfaceProfile::Desktop, self.cvd_safe, 0);
+            let overlays = OverlayDispatcher::new();
+            let mut glyph_buf = String::new();
+            let mut shaped_runs = Vec::new();
+            let mut hit_map = HitMap::new();
+            let mut ctx = PaintContext::new(
+                list,
+                &mut glyph_buf,
+                &mut shaped_runs,
+                &mut hit_map,
+                None,
+                &render,
+            );
+            let token = ctx.begin_band2_pass(&overlays)?;
+            return self.paint_with_context(bounds, &token, &mut ctx);
+        }
         if self.minimized {
             return Ok(String::new());
         }
@@ -339,19 +518,24 @@ impl TileWallboardWidget {
             .collect()
     }
 
-    /// Paints every tile with focus borders and `STALE` badges, returning painted tile count.
-    pub fn paint(
+    /// Paints every tile with focus borders and `STALE` badges in `Chrome` via [`PaintContext`].
+    pub fn paint_with_context(
         &self,
         viewport: Rect,
-        theme: SbcThemeId,
-        list: &mut SrxDisplayList,
+        ctx: &mut PaintContext<'_>,
     ) -> Result<usize, DisplayListError> {
+        let theme = ctx.render().theme;
         let swatches = theme_swatches(theme);
         let focused = self.grid.focused();
         let rects = self.tile_rects(viewport);
+        let stale_span = if rects.iter().any(|(tile, _)| tile.stale) {
+            ctx.push_glyph_text("STALE")
+        } else {
+            None
+        };
         let mut painted = 0usize;
 
-        for (tile, rect) in rects {
+        for (tile, rect) in &rects {
             let is_focused = focused == Some(tile.id);
             let border_color = if is_focused {
                 swatches.accent
@@ -363,55 +547,106 @@ impl TileWallboardWidget {
             } else {
                 swatches.bg_recessed
             };
-            list.push(
-                RenderBand::Chrome,
-                DisplayOp::FillRect {
-                    rect,
-                    color_argb: border_color,
-                    radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
-                },
-            )?;
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: *rect,
+                color_argb: border_color,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
+            })?;
             let inner = Rect::new(
                 rect.x.saturating_add(2),
                 rect.y.saturating_add(2),
                 rect.width.saturating_sub(4),
                 rect.height.saturating_sub(4),
             );
-            list.push(
-                RenderBand::Chrome,
-                DisplayOp::FillRect {
-                    rect: inner,
-                    color_argb: bg_color,
-                    radius_px: crate::CANONICAL_WIDGET_DEFAULTS
-                        .card_radius_px
-                        .saturating_sub(1),
-                },
-            )?;
-            if tile.stale {
-                list.push(
-                    RenderBand::Overlay,
-                    DisplayOp::GlyphSlab {
-                        rect: Rect::new(
-                            inner.x.saturating_add(4),
-                            inner.y.saturating_add(4),
-                            inner.width.saturating_sub(8),
-                            GLYPH_HEIGHT as u32,
-                        ),
-                        cols: 5,
-                        rows: 1,
-                        cell_w: GLYPH_WIDTH as u16,
-                        cell_h: GLYPH_HEIGHT as u16,
-                        fg_argb: swatches.bg_canvas,
-                        bg_argb: bg_color,
-                        glyph_offset: 0,
-                        glyph_len: 5,
-                    },
-                )?;
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: inner,
+                color_argb: bg_color,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS
+                    .card_radius_px
+                    .saturating_sub(1),
+            })?;
+            if tile.stale
+                && let Some((glyph_offset, glyph_len)) = stale_span
+            {
+                ctx.push_chrome_op(DisplayOp::GlyphSlab {
+                    rect: Rect::new(
+                        inner.x.saturating_add(4),
+                        inner.y.saturating_add(4),
+                        inner.width.saturating_sub(8),
+                        GLYPH_HEIGHT as u32,
+                    ),
+                    cols: 5,
+                    rows: 1,
+                    cell_w: GLYPH_WIDTH as u16,
+                    cell_h: GLYPH_HEIGHT as u16,
+                    fg_argb: swatches.bg_canvas,
+                    bg_argb: bg_color,
+                    glyph_offset,
+                    glyph_len,
+                })?;
             }
             painted = painted.saturating_add(1);
         }
 
+        let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::Chrome, viewport);
+        if let Some(aria) = ctx.aria_mut() {
+            let _ = aria.push_node(
+                self.a11y_id,
+                None,
+                self.a11y_role(),
+                viewport,
+                A11yStateFlags::default(),
+                A11yLivePoliteness::Off,
+                &self.label,
+                "",
+                "",
+            );
+            for (tile, rect) in &rects {
+                let flags = if focused == Some(tile.id) {
+                    A11yStateFlags::default().with(A11yStateFlags::FOCUSED)
+                } else {
+                    A11yStateFlags::default()
+                };
+                let value = if tile.stale { "STALE" } else { "" };
+                let _ = aria.push_node(
+                    self.a11y_id
+                        .saturating_add(u64::from(tile.id))
+                        .saturating_add(1),
+                    Some(self.a11y_id),
+                    A11yRole::Tile,
+                    *rect,
+                    flags,
+                    A11yLivePoliteness::Off,
+                    &format!("Tile {}", tile.id),
+                    value,
+                    "",
+                );
+            }
+        }
+
         Ok(painted)
+    }
+
+    /// Paints every tile with focus borders and `STALE` badges, returning painted tile count.
+    pub fn paint(
+        &self,
+        viewport: Rect,
+        theme: SbcThemeId,
+        list: &mut SrxDisplayList,
+    ) -> Result<usize, DisplayListError> {
+        let render = RenderContext::new(theme, SurfaceProfile::Tv10Foot, false, 0);
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        self.paint_with_context(viewport, &mut ctx)
     }
 }
 

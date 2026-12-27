@@ -6,6 +6,8 @@ use crate::clamp_u32_to_i32;
 use pn_core::{DisplayListError, DisplayOp, Rect, RenderBand, SrxDisplayList};
 use pn_layout::HeightIndex;
 
+use crate::primitives::context::PaintContext;
+
 /// Default vertical scrollbar track width in logical pixels.
 pub const SCROLLBAR_WIDTH_PX: u32 = 6;
 
@@ -172,6 +174,53 @@ impl VirtualViewport {
                 radius_px: 2,
             },
         )
+    }
+
+    /// Emits a right-edge scrollbar track and proportional thumb through [`PaintContext`].
+    pub fn emit_scrollbar_with_context(
+        &self,
+        bounds: Rect,
+        track_argb: u32,
+        thumb_argb: u32,
+        ctx: &mut PaintContext<'_>,
+    ) -> Result<(), DisplayListError> {
+        let total = self.heights.total_height_px();
+        if total <= self.viewport_h_px || bounds.width < SCROLLBAR_WIDTH_PX || bounds.height == 0 {
+            return Ok(());
+        }
+        let avail_w = bounds.width.saturating_sub(SCROLLBAR_WIDTH_PX);
+        let bar_off = i32::try_from(avail_w).unwrap_or(i32::MAX);
+        let bar_x = bounds.x.saturating_add(bar_off);
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: Rect::new(bar_x, bounds.y, SCROLLBAR_WIDTH_PX, bounds.height),
+            color_argb: track_argb,
+            radius_px: 0,
+        })?;
+
+        let track_h = u64::from(bounds.height);
+        let proportional =
+            ((u64::from(self.viewport_h_px).saturating_mul(track_h)) / u64::from(total)) as u32;
+        let thumb_h = proportional.max(MIN_THUMB_HEIGHT_PX).min(bounds.height);
+        let travel = bounds.height.saturating_sub(thumb_h);
+        let max_scroll = self.max_scroll_y_px();
+        let thumb_offset = if max_scroll == 0 {
+            0
+        } else {
+            ((u64::from(self.scroll_y_px).saturating_mul(u64::from(travel)))
+                / u64::from(max_scroll)) as u32
+        };
+
+        let thumb_off = i32::try_from(thumb_offset).unwrap_or(i32::MAX);
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: Rect::new(
+                bar_x,
+                bounds.y.saturating_add(thumb_off),
+                SCROLLBAR_WIDTH_PX,
+                thumb_h,
+            ),
+            color_argb: thumb_argb,
+            radius_px: 2,
+        })
     }
 }
 
