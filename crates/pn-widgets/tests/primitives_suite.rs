@@ -151,6 +151,41 @@ fn cuj1_ime_validation_buffer_rev_freeze_and_esc_precedence() -> Result<(), Box<
 }
 
 #[test]
+fn text_edit_insert_char_is_suppressed_while_composing() {
+    let mut edit = TextEditPrimitive::new(16);
+    assert_eq!(
+        edit.insert_char('a'),
+        TextEditOutcome::Updated { stripped_chars: 0 }
+    );
+    let rev = edit.buffer_rev();
+    assert_eq!(
+        edit.set_preedit("\u{65e5}\u{672c}", &[], 6),
+        TextEditOutcome::PreeditUpdated
+    );
+
+    // Composition guard: same outcome as `paste` and `backspace`, state frozen.
+    assert_eq!(
+        edit.insert_char('b'),
+        TextEditOutcome::SuppressedDuringComposition
+    );
+    assert_eq!(edit.text(), "a");
+    assert_eq!(
+        edit.preedit().map(|p| p.text.as_str()),
+        Some("\u{65e5}\u{672c}")
+    );
+    assert_eq!(edit.buffer_rev(), rev);
+
+    // `commit_text` keeps its IME semantics: clear preedit, insert once, advance once.
+    assert_eq!(
+        edit.commit_text("\u{65e5}\u{672c}"),
+        TextEditOutcome::Updated { stripped_chars: 0 }
+    );
+    assert_eq!(edit.text(), "a\u{65e5}\u{672c}");
+    assert!(edit.preedit().is_none());
+    assert_eq!(edit.buffer_rev(), rev + 1);
+}
+
+#[test]
 fn cuj2_mid_drag_safety_modal_cooldown_alt_a_and_clock_regression() -> Result<(), Box<dyn Error>> {
     let mut overlays = OverlayDispatcher::new();
     let mut hit_map = HitMap::new();

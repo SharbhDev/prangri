@@ -132,6 +132,68 @@ fn text_field_supports_generic_validator_ime_and_sanitization() -> Result<(), Bo
 }
 
 #[test]
+fn text_field_suppresses_raw_char_during_ime_composition() {
+    let id = WidgetId(102);
+    let mut field = TextField::new(id, "Name", "Enter name", 64);
+    assert_eq!(
+        field.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) }),
+        WidgetAction::Redraw
+    );
+    let rev = field.editor().buffer_rev();
+
+    // CJK preedit is active: a raw `Char` must not commit, replace the preedit, or bump the rev.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::ImePreedit {
+            text: "\u{65e5}\u{672c}".to_owned(),
+            clauses: Vec::new(),
+            cursor_byte: 6,
+        }),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Char('a'),
+            modifiers: KeyModifiers::none(),
+            now_ms: 10,
+        }),
+        WidgetAction::None
+    );
+    assert_eq!(field.text(), "");
+    assert_eq!(
+        field
+            .editor()
+            .preedit()
+            .map(|p| (p.text.as_str(), p.cursor_byte)),
+        Some(("\u{65e5}\u{672c}", 6))
+    );
+    assert_eq!(field.editor().buffer_rev(), rev);
+
+    // The host commit lands alone, without the suppressed scalar.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::ImeCommit {
+            text: "\u{65e5}\u{672c}".to_owned(),
+            now_ms: 20,
+        }),
+        WidgetAction::TextChanged { widget_id: id }
+    );
+    assert_eq!(field.text(), "\u{65e5}\u{672c}");
+    assert!(field.editor().preedit().is_none());
+    assert_eq!(field.editor().buffer_rev(), rev + 1);
+
+    // Without a preedit a raw `Char` still inserts and advances the rev.
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Char('a'),
+            modifiers: KeyModifiers::none(),
+            now_ms: 30,
+        }),
+        WidgetAction::TextChanged { widget_id: id }
+    );
+    assert_eq!(field.text(), "\u{65e5}\u{672c}a");
+    assert_eq!(field.editor().buffer_rev(), rev + 2);
+}
+
+#[test]
 fn action_list_and_button_bar_skip_disabled_and_honor_min_target_pt() -> Result<(), Box<dyn Error>>
 {
     let items = vec![

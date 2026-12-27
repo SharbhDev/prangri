@@ -149,6 +149,18 @@ impl TextEditPrimitive {
         self.insert_sanitized(raw)
     }
 
+    /// Sanitizes and inserts one typed scalar at the committed cursor when not composing.
+    ///
+    /// Returns `SuppressedDuringComposition` while an IME preedit is active so the preedit
+    /// and `buffer_rev` stay frozen until the host sends `ImeCommit` or `ImeCancel`.
+    pub fn insert_char(&mut self, ch: char) -> TextEditOutcome {
+        if self.is_composing() {
+            return TextEditOutcome::SuppressedDuringComposition;
+        }
+        let mut buf = [0u8; 4];
+        self.insert_sanitized(ch.encode_utf8(&mut buf))
+    }
+
     /// Sanitizes and inserts untrusted paste text at the committed cursor.
     pub fn paste(&mut self, raw: &str) -> TextEditOutcome {
         if self.is_composing() {
