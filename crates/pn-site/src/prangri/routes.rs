@@ -925,6 +925,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     }
     let beacon_href = html_escape(&resolver.href("/play/beacon/"));
     let ricochet_href = html_escape(&resolver.href("/play/ricochet/"));
+    let apex_href = html_escape(&resolver.href("/play/apex/"));
+    let pulsar_href = html_escape(&resolver.href("/play/pulsar/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -934,11 +936,11 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <section class=\"wave-f-proofs\" aria-label=\"OS Fidelity and Safety Capsule Receipts\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">0 B JS &middot; COMMIT-VERIFIED PROOFS</div><h2>Wave 4 OS Fidelity, DesktopHost, and Hardening Receipts</h2></div></div>\n\
 <div class=\"grid grid-2\">\n\
-<div class=\"card\"><div class=\"eyebrow\">OS PROBES &amp; SEALED SAFETY &middot; ZERO WASM DELTA</div><h3>Live OS Fidelity Probes, SealedSafety Rejection, and State Limits</h3>\
-<p class=\"muted\">Wave 4 zero-dependency live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code> (<code>crates/pn-ffi/src/os_fidelity.rs</code>). <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code> (<code>crates/pn-core/src/display_list.rs</code>). <code>ui_state</code> byte/duplicate-key limits, <code>save_atomic</code> retries, and fuzz-smoke landed in <code>76b6cbb</code>. Phase-B <code>F5 Optical</code> Dual Kawase pipeline, 1-strike breaker, and <code>Dormant0Hz</code> purge landed in <code>d5b67345</code>. Concentric fidelity radii and 3-mode density spacing landed in <code>a9e1a76e</code>. Workbench <code>Dormant0Hz</code> optical purge and <code>G18</code> Phase-B <code>F5</code> verification landed in <code>dccf3df3</code>.</p>\
+<div class=\"card\"><div class=\"eyebrow\">OS PROBES &amp; M1 PRIMITIVES &middot; ZERO WASM DELTA</div><h3>Live OS Fidelity, M1 Primitives, and WidgetDefaults</h3>\
+<p class=\"muted\">Wave 4 zero-dependency live OS fidelity probes feed <code>pn-core::morph</code> in <code>f2a292a</code> (<code>crates/pn-ffi/src/os_fidelity.rs</code>). <code>SealedSafety</code> rejects <code>CachedVectorTile</code> in <code>8ffd662</code>. <code>ui_state</code> limits and fuzz-smoke landed in <code>76b6cbb</code>. Phase-B <code>F5 Optical</code> Dual Kawase and <code>Dormant0Hz</code> purge landed in <code>d5b67345</code> and <code>dccf3df3</code>. Concentric radii landed in <code>a9e1a76e</code>. <code>M1</code> primitives, sanitizer, component tokens, and cell backend landed in <code>5327b0b</code>. Canonical <code>WidgetDefaults</code> and <code>DensityProfile::Default</code> parity landed in <code>21d7fb7</code>.</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
-<div class=\"card\"><div class=\"eyebrow\">DESKTOPHOST &amp; HARDENING &middot; ZERO WASM DELTA</div><h3>CPU-First DesktopHost, Site Hardening, and Onboarding</h3>\
-<p class=\"muted\">CPU-first <code>DesktopHost</code> spike, <code>SRX_GUI_BACKEND</code>, contract tests, and three-OS desktop-host CI landed in <code>eab016ed</code> and <code>ebf58ccf</code>. Atomic <code>DesktopHost::resize</code>, AccessKit/<code>ShapedRunCache</code> hardening, and <code>F5 Optical</code> probe tier landed in <code>ec352b1f</code>, <code>34d7387f</code>, and <code>55b08ced</code>. Linux ARM <code>O_NOFOLLOW</code>, symlink-ancestor guards, and CLI/origin validation landed in <code>6bce884b</code>, <code>8ac6cb98</code>, and <code>8c062eed</code>. Phase 1A onboarding landed in <code>302fba35</code>. The <code>pn-shell</code> reference catalog and <code>refcheck_core</code> landed in <code>2e856298</code>. Pure-Rust <code>rustls</code> Cloudflare Pages deploy replaced <code>curl</code> in <code>88865117</code>. Trika cross-portal reference and search links landed in <code>6ff74b70</code>.</p>\
+<div class=\"card\"><div class=\"eyebrow\">DESKTOPHOST &amp; HARDENING &middot; ZERO WASM DELTA</div><h3>CPU-First DesktopHost, Hardening, and 3D Labs</h3>\
+<p class=\"muted\">CPU-first <code>DesktopHost</code>, <code>SRX_GUI_BACKEND</code>, and three-OS CI landed in <code>eab016ed</code> and <code>ebf58ccf</code>. Atomic resize, AccessKit/<code>ShapedRunCache</code>, and <code>F5</code> probes landed in <code>ec352b1f</code>, <code>34d7387f</code>, and <code>55b08ced</code>. Linux ARM <code>O_NOFOLLOW</code> and CLI/origin guards landed in <code>6bce884b</code>, <code>8ac6cb98</code>, and <code>8c062eed</code>. Unicode Tag/line-separator sanitization landed in <code>426f44b</code>. Shrunk optical scratch reclaim and ASCII-only WGSL landed in <code>7cc935d</code>. Telemetry clock-regression guard landed in <code>bd174bd</code>. Phase 2 Under-the-Hood links landed in <code>8dee39d</code>. 3D <code>Prism Pulsar</code> landed in <code>8d1dc42</code>.</p>\
 <span class=\"status-pill status-pill--ok\">Static Proof Card &middot; Zero WASM or boot.js Delta</span></div>\n\
 </div>\n\
 </section>\n\
@@ -946,7 +948,11 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"card\"><div class=\"eyebrow\">TRIKA 3D TOWER DEFENSE TRIAD</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"{beacon_href}\">Prism Beacon (Prangri)</a></p>\
 <div class=\"eyebrow\">TRIKA 3D TACTICAL PINBALL TRIAD</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"{ricochet_href}\">Prism Ricochet (Prangri)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"{ricochet_href}\">Prism Ricochet (Prangri)</a></p>\
+<div class=\"eyebrow\">TRIKA 3D DRIFT RACER TRIAD</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"{apex_href}\">Prism Apex (Prangri)</a></p>\
+<div class=\"eyebrow\">TRIKA 3D SPACE RAIL-SHOOTER TRIAD</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"{pulsar_href}\">Prism Pulsar (Prangri)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
