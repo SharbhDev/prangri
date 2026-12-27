@@ -15,11 +15,11 @@
 | :--- | :--- | :--- | :--- |
 | `og_title` | `60` | `Register A` | `Prangri: Render .sn UI on desktop, web, TV, and ARM.` |
 | `slogan_readme` | `60` | `Register A` | `Render .sn UI on desktop, web, TV, and ARM.` |
-| `og_description` | `155` | `Register A` | `UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
-| `bio_x` | `160` weighted | `Register A` | `UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
-| `bio_linkedin_co` | `120` | `Register A (deferred until G14 passes)` | `UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0.` |
-| `bio_linkedin_about` | `250` words | `Register A (deferred until G14 passes)` | `Prangri is a UI toolkit for Shulni (.sn) across desktop, web, mobile, tablet, TV, and low-memory ARM boards. It targets one renderer interface, contrast floors, colorblind-safe palettes, and isolated security prompts across displays. Core code uses Apache-2.0. Status (v0.0.1): Bootstrap test crates in Rust and hardware probes validate behavior before native .sn ports in SharbhDev/prangri.` |
-| `bio_github` | `350` | `Register A` | `UI toolkit built for Shulni (.sn) across desktop, web, mobile, tablet, TV, and ARM behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports.` |
+| `og_description` | `155` | `Register A` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
+| `bio_x` | `160` weighted | `Register A` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
+| `bio_linkedin_co` | `120` | `Register A (deferred until G14 passes)` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0.` |
+| `bio_linkedin_about` | `250` words | `Register A (deferred until G14 passes)` | `Prangri is a UI toolkit for Shulni across desktop, web, mobile, tablet, TV, and low-memory ARM boards. It targets one renderer interface, contrast floors, colorblind-safe palettes, and isolated security prompts across displays. Core code uses Apache-2.0. Status (v0.0.1): Bootstrap test crates in Rust and hardware probes validate behavior before native .sn ports in SharbhDev/prangri.` |
+| `bio_github` | `350` | `Register A` | `UI toolkit built for Shulni across desktop, web, mobile, tablet, TV, and ARM behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports.` |
 
 * **Prerelease space:** `bio_x` plus a `24`-char `t.co` URL measures `126/160` at `v0.1.0-alpha.10`.
 * **Current status:** `v0.0.1` runs on bootstrap test crates in Rust before native `.sn` ports per [ADR-0003](../adr/0003-shulni-exclusive.md).
@@ -27,7 +27,7 @@
 
 ## LinkedIn `M0` Posture
 
-* **Umbrella `M0` presence:** At `v0.0.1`, `Prangri` appears inside the `Tantrh` Company Page (`/company/tantrh`) `About` section and pinned overview post in `90/10` Sharbh-first framing. Gloss `.sn` as `"Shulni (.sn)"` in LinkedIn body copy.
+* **Umbrella `M0` presence:** At `v0.0.1`, `Prangri` appears inside the `Tantrh` Company Page (`/company/tantrh`) `About` section and pinned overview post in `90/10` Sharbh-first framing. Name the language `"Shulni"` in LinkedIn body copy.
 * **Expansion gate:** Dedicated `Prangri` LinkedIn Showcase and Product Pages stay deferred until stop-loss gate `G14` passes (`ADR-0009`). If `Shulni` pauses under `ADR-0009`, update `Tantrh` `Slot B` status text to reflect `Prangri` coupling under [ADR-0003](../adr/0003-shulni-exclusive.md).
 * **Zone-1, assets, and policy boundary:** Use plain-English `"Sharbh ecosystem"` (keep `Sharbh Vyuha` in Zone-2 per `ADR-0033`), default `Register A` geometric marks, plain ASCII `Sarvex Jatasra`, and technical content only (no investor links or Lead Gen forms at `M0`).
 

@@ -25,6 +25,7 @@ fn usage() {
            changelog check  Validate CHANGELOG.md and CHANGELOG.d/ fragments.\n  \
            changelog fold   Fold CHANGELOG.d/ fragments into CHANGELOG.md [Unreleased].\n  \
            site check       Run crates/pn-site check --repo .\n  \
+           site sync [--check] Sync docs and plan, then build and verify website and gh-pages.\n  \
            abi sync         Regenerate .srx/abi-golden.yaml from Wave 2/3 C11 headers.\n  \
            abi check        Verify .srx/abi-golden.yaml matches tracked C11 headers.\n  \
            sbom [flags]     Verify licenses and emit deterministic SPDX 2.3 JSON SBOM.\n  \
@@ -52,6 +53,7 @@ enum XtaskCommand<'a> {
     ChangelogCheck,
     ChangelogFold,
     SiteCheck,
+    SiteSync(&'a [String]),
     AbiSync,
     AbiCheck,
     Sbom(&'a [String]),
@@ -161,6 +163,7 @@ fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
         ["changelog", "check"] => Ok(XtaskCommand::ChangelogCheck),
         ["changelog", "fold"] => Ok(XtaskCommand::ChangelogFold),
         ["site", "check"] => Ok(XtaskCommand::SiteCheck),
+        ["site", "sync", ..] => Ok(XtaskCommand::SiteSync(&args[2..])),
         ["abi", "sync"] => Ok(XtaskCommand::AbiSync),
         ["abi", "check"] => Ok(XtaskCommand::AbiCheck),
         ["sbom", ..] => Ok(XtaskCommand::Sbom(&args[1..])),
@@ -199,6 +202,7 @@ fn run() -> Result<(), String> {
         XtaskCommand::ChangelogCheck => changelog::check(&root),
         XtaskCommand::ChangelogFold => changelog::fold(&root),
         XtaskCommand::SiteCheck => site::check(&root),
+        XtaskCommand::SiteSync(rest) => site::sync(&root, rest),
         XtaskCommand::AbiSync => abi::sync(&root),
         XtaskCommand::AbiCheck => abi::check(&root),
         XtaskCommand::Sbom(rest) => abi::sbom(&root, rest),

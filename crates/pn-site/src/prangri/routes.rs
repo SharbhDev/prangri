@@ -551,7 +551,7 @@ pub fn emit_site(
                 &ctx,
                 "/investors/",
                 "Investors — Prangri",
-                "Informational thesis for Prangri, the 10% gated Act-2 UI toolkit for Shulni (.sn) under SharbhDev.",
+                "Informational thesis for Prangri, the 10% gated Act-2 UI toolkit for Shulni under SharbhDev.",
                 false,
                 &render_investors_page(data, proofs, island_enabled, resolver),
             ),
@@ -832,7 +832,7 @@ pub fn emit_site(
         "rss.xml".to_owned(),
         build_changelog_rss(
             "Prangri Changelog",
-            "Security-hardened Apache-2.0 Shulni (.sn) UI toolkit releases and repository updates.",
+            "Security-hardened Apache-2.0 Shulni UI toolkit releases and repository updates.",
             &data.changelog_md,
             &format!("{REPO_BLOB_BASE}/CHANGELOG.md"),
             resolver,
@@ -1986,7 +1986,7 @@ fn json_ld_escape(input: &str) -> String {
 }
 
 fn render_home_json_ld(version: &str, canonical_home: &str) -> String {
-    let description = "Prangri builds security-hardened Apache-2.0 UI in Shulni (.sn) for 512 MiB ARM boards, mobile, tablet, desktop, web, and TV.";
+    let description = "Prangri builds security-hardened Apache-2.0 UI in Shulni for 512 MiB ARM boards, mobile, tablet, desktop, web, and TV.";
     format!(
         "<script type=\"application/ld+json\">{{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareApplication\",\"name\":\"Prangri\",\"applicationCategory\":\"DeveloperApplication\",\"softwareVersion\":\"{}\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"url\":\"{}\",\"codeRepository\":\"https://github.com/SharbhDev/prangri\",\"author\":{{\"@type\":\"Person\",\"name\":\"Sarvex Jatasra\"}},\"description\":\"{}\"}}</script>\n",
         json_ld_escape(version),
@@ -2015,7 +2015,7 @@ fn render_prangri_nx_sections(
                 label: ".sn Layout",
                 eyebrow: "Step 01 · Integer Layout Tree",
                 title: "Compute Arena-Safe UI Trees in Shulni",
-                body: "Pure UI layout runs in Shulni (.sn) with integer Flex and Split geometry and zero heap allocations per frame.",
+                body: "Pure UI layout runs in Shulni with integer Flex and Split geometry and zero heap allocations per frame.",
                 code: Some("wave2/layout -> pn_core::layout_frame(arena, viewport)"),
                 badges: &[
                     NxBadge {
@@ -2167,7 +2167,7 @@ fn render_prangri_nx_sections(
         "pn-faq",
         &[
             NxAccordionItem {
-                question: "Why compile UI logic from Shulni (.sn)?",
+                question: "Why compile UI logic from Shulni?",
                 answer: "Shulni enforces lexical arenas and explicit effect rows, eliminating garbage-collection pauses and hidden side effects across every screen size.",
                 open: true,
             },
@@ -2373,9 +2373,9 @@ fn render_home(
         "<section class=\"home-band\" data-band=\"1\">\n\
 <div class=\"apple-hero\">\n\
 {}\
-<div class=\"hero-pills\"><span class=\"eyebrow\">PRANGRI &middot; SHULNI (.sn) UI TOOLKIT</span><span class=\"status-pill status-pill--ok\">v{} &middot; Apache-2.0 &middot; 6 Screens</span></div>\n\
+<div class=\"hero-pills\"><span class=\"eyebrow\">PRANGRI &middot; SHULNI UI TOOLKIT</span><span class=\"status-pill status-pill--ok\">v{} &middot; Apache-2.0 &middot; 6 Screens</span></div>\n\
 <h1 class=\"clip-title\"><span class=\"gradient-text\">Render .sn UI on desktop, web, TV, and ARM.</span></h1>\n\
-<p class=\"lead\">Build fast, accessible, hostile-input-hardened interfaces in Shulni (.sn) for 512 MiB ARM boards, mobile, tablet, 120 Hz desktops, browsers (&le; 2.0 MiB gzip), and TV &mdash; under Apache-2.0 with zero Electron bloat and zero embedded royalties.</p>\n\
+<p class=\"lead\">Build fast, accessible, hostile-input-hardened interfaces in Shulni for 512 MiB ARM boards, mobile, tablet, 120 Hz desktops, browsers (&le; 2.0 MiB gzip), and TV &mdash; under Apache-2.0 with zero Electron bloat and zero embedded royalties.</p>\n\
 <div class=\"btn-row\">\
 <a class=\"btn btn-primary\" href=\"{}\">{} Inspect Live Proofs {}</a>\
 <a class=\"btn\" href=\"{}\">{} {hero_second_label}</a>\
@@ -2845,7 +2845,7 @@ fn render_investors_page(
             NxFlowNode {
                 id: "pn-if-1",
                 eyebrow: "01 Model",
-                title: "ViewModel (.sn)",
+                title: "ViewModel (Shulni)",
                 sub: "StranglerSeam",
                 tone: NxTone::Info,
             },
@@ -2880,7 +2880,7 @@ Entity formation targets Pilot #1 LOI. Qualified legal counsel must review publi
 <section class=\"hero-center\">\n\
 <div class=\"hero-pills\"><span class=\"eyebrow\">SHARBH TRIKA &middot; ACT-2 LABS (10% GATED R&amp;D)</span><span class=\"status-pill status-pill--ok\">v{} &middot; Apache-2.0</span></div>\n\
 <h1 class=\"clip-title\"><span class=\"gradient-text\">Prangri Investor Brief</span></h1>\n\
-<p class=\"lead\">A deterministic UI toolkit for Shulni (.sn) across desktop, web, mobile, tablet, TV, and 512 MiB ARM boards, gated behind public stop-loss rules with zero dependency edges into the primary Sharbh ADE.</p>\n\
+<p class=\"lead\">A deterministic UI toolkit for Shulni across desktop, web, mobile, tablet, TV, and 512 MiB ARM boards, gated behind public stop-loss rules with zero dependency edges into the primary Sharbh ADE.</p>\n\
 <div class=\"hero-pills\">\
 <span class=\"badge-pill\">v{}</span>\
 <span class=\"badge-pill\">{gates_passed}/{gates_total} Verified Gates</span>\
@@ -4420,7 +4420,7 @@ fn render_glossary_page(resolver: &UrlResolver) -> String {
         (
             "Track A / Track B",
             "Tracks",
-            "Track A is pure-Rust desktop/IDE code (sharbh). Track B holds Shulni (.sn) and low-memory SBC display cores.",
+            "Track A is pure-Rust desktop/IDE code (sharbh). Track B holds Shulni and low-memory SBC display cores.",
         ),
         (
             "sr / srx / pn / sn",
@@ -4517,7 +4517,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
     let gates_total = proofs.gate_report.gates.len();
     let mut out = format!(
-        "# Prangri\n\n> Security-hardened Apache-2.0 UI toolkit in Shulni (.sn) for every screen — from 512 MiB ARM boards to mobile, tablet, 120 Hz desktops, browsers (<= 2.0 MiB gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules. {} Wave 2 .sn modules, {} Wave 3 .sn packages, 120 Hz pn-ffi leaf, 6 Arcade games. Version: {}. Gates: {gates_passed}/{gates_total} passed.\n\n## Key Pages\n",
+        "# Prangri\n\n> Security-hardened Apache-2.0 UI toolkit in Shulni for every screen — from 512 MiB ARM boards to mobile, tablet, 120 Hz desktops, browsers (<= 2.0 MiB gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules. {} Wave 2 .sn modules, {} Wave 3 .sn packages, 120 Hz pn-ffi leaf, 6 Arcade games. Version: {}. Gates: {gates_passed}/{gates_total} passed.\n\n## Key Pages\n",
         data.wave2_modules.len(),
         data.wave3_packages.len(),
         data.version

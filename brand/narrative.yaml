@@ -5,13 +5,13 @@ standard: "ASD-STE100 Issue 9"
 site:
   canonical_url: "https://prangri.dev"
   title: "Prangri: Render .sn UI on desktop, web, TV, and ARM."
-  meta_description: "UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1."
-  github_description: "UI toolkit built for Shulni (.sn) across desktop, web, mobile, tablet, TV, and ARM behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports."
+  meta_description: "UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1."
+  github_description: "UI toolkit built for Shulni across desktop, web, mobile, tablet, TV, and ARM behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports."
 
 positioning:
   headline: "Render .sn UI on desktop, web, TV, and ARM."
-  tagline: "UI toolkit for Shulni (.sn) on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1."
-  subhead: "One security-hardened Apache-2.0 UI toolkit for Shulni (.sn) across desktop, web, mobile, tablet, TV, and 512 MiB ARM boards behind StranglerSeam."
+  tagline: "UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1."
+  subhead: "One security-hardened Apache-2.0 UI toolkit for Shulni across desktop, web, mobile, tablet, TV, and 512 MiB ARM boards behind StranglerSeam."
 
 maturity:
   stage: "pre_ga"
@@ -20,5 +20,5 @@ maturity:
 trinity:
   sharbh: "Sharbh runs local code agents across six native surfaces in five monotonic Rust layers with CoW worktrees, secret-injecting srx-proxy, Cedar policies, and instant /undo rollback."
   shulni: "Shulni compiles explicit effects, lexical arenas, opaque secrets, and contracts to strict ISO C11 and WASI 0.3 for constrained boards, MCUs, Prangri UIs, and local AI."
-  prangri: "Prangri builds security-hardened Apache-2.0 UI in Shulni (.sn) with F0-F5 Optical adaptive fidelity, 44-state contrast audits, and Safety Capsules behind StranglerSeam."
+  prangri: "Prangri builds security-hardened Apache-2.0 UI in Shulni with F0-F5 Optical adaptive fidelity, 44-state contrast audits, and Safety Capsules behind StranglerSeam."
   mandrh: "Mandrh isolates autonomous agents in hardware-verified compartments with a 12-op capability ABI, sealed Tier A/B fork_world(), zero-SSH hardened Linux UKI, and channel-bound attestation (ADR-0033)."
