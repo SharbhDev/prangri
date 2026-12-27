@@ -743,7 +743,11 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
     let reference = fs::read_to_string(out.join("reference/index.html"))?;
     assert!(reference.contains("id=\"cmd-srx-gui-gates\""));
     assert!(reference.contains("id=\"env-SRX_CORE_BACKEND\""));
+    assert!(reference.contains("https://mandrh.dev/reference/"));
+    assert!(reference.contains("https://mandrh.dev/docs/search/"));
     assert!(reference.contains("<!--email_off-->"));
+    let learn_hub = fs::read_to_string(out.join("learn/index.html"))?;
+    assert!(learn_hub.contains("https://mandrh.dev/learn/"));
     let ref_abi = fs::read_to_string(out.join("reference/abi/index.html"))?;
     assert!(ref_abi.contains("wave2/layout/abi/layout.h"));
     assert!(ref_abi.contains("<!--email_off-->"));

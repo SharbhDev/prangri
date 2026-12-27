@@ -3460,6 +3460,7 @@ fn render_trika_cross_links() -> &'static str {
 <ul>\n\
 <li><a href=\"https://sharbh.dev/reference/\" rel=\"noopener noreferrer\">Sharbh Reference</a> &middot; <a href=\"https://sharbh.dev/docs/search/\" rel=\"noopener noreferrer\">Sharbh Search</a></li>\n\
 <li><a href=\"https://shulni.dev/reference/\" rel=\"noopener noreferrer\">Shulni Reference</a> &middot; <a href=\"https://shulni.dev/docs/search/\" rel=\"noopener noreferrer\">Shulni Search</a></li>\n\
+<li><a href=\"https://mandrh.dev/reference/\" rel=\"noopener noreferrer\">Mandrh Reference</a> &middot; <a href=\"https://mandrh.dev/docs/search/\" rel=\"noopener noreferrer\">Mandrh Search</a></li>\n\
 </ul>\n\
 </section>\n"
 }
@@ -3779,6 +3780,7 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
 <div class=\"card-grid\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>Sharbh Learn Hub</h3><p class=\"muted\">Pure-Rust ADE onboarding, quickstart, and architecture guides.</p></div><span class=\"card-foot\">sharbh.dev/learn/</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI LANGUAGE &middot; sn / .sn</div><h3>Shulni Learn Hub</h3><p class=\"muted\">Compiler quickstart, drills, and systems language guides.</p></div><span class=\"card-foot\">shulni.dev/learn/</span></a>\n\
+<a class=\"card-link\" href=\"https://mandrh.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">MANDRH SUBSTRATE &middot; mn</div><h3>Mandrh Learn Hub</h3><p class=\"muted\">Agentic OS quickstart, katas, and capability isolation guides.</p></div><span class=\"card-foot\">mandrh.dev/learn/</span></a>\n\
 <a class=\"card-link\" href=\"{contrib}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">CONTRIBUTING</div><h3>Fork &amp; Signing Policy</h3><p class=\"muted\">DCO 1.1 trailers, optional fork SSH signing, and maintainer enforcement on main.</p></div><span class=\"card-foot\">CONTRIBUTING.md</span></a>\n\
 </div>\n"
     )

@@ -43,4 +43,5 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 
 * **Sharbh ADE (`sr` / `srx`):** [sharbh.dev/learn/](https://sharbh.dev/learn/) · [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh)
 * **Shulni Language (`sn` / `.sn`):** [shulni.dev/learn/](https://shulni.dev/learn/) · [SharbhDev/shulni](https://github.com/SharbhDev/shulni)
+* **Mandrh Substrate (`mn`):** [mandrh.dev/learn/](https://mandrh.dev/learn/) · [SharbhDev/mandrh](https://github.com/SharbhDev/mandrh)
 * **Contributing Policy:** [CONTRIBUTING.md](../CONTRIBUTING.md)
