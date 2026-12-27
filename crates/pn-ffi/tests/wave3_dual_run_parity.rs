@@ -927,7 +927,7 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
             DisplayOp::FillRect {
                 rect,
                 color_argb: border_color,
-                radius_px: 4,
+                radius_px: pn_widgets::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
             },
         )?;
         let inner = Rect::new(
@@ -941,7 +941,9 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
             DisplayOp::FillRect {
                 rect: inner,
                 color_argb: bg_color,
-                radius_px: 3,
+                radius_px: pn_widgets::CANONICAL_WIDGET_DEFAULTS
+                    .card_radius_px
+                    .saturating_sub(1),
             },
         )?;
         if is_stale {
@@ -1002,7 +1004,7 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
             DisplayOp::FillRect {
                 rect: cap_bounds,
                 color_argb: border,
-                radius_px: 4,
+                radius_px: pn_widgets::CANONICAL_WIDGET_DEFAULTS.card_radius_px,
             },
         )?;
         let inner = Rect::new(
@@ -1016,7 +1018,9 @@ fn wave3_widgets_pn_diff_frame_parity() -> Result<(), Box<dyn std::error::Error>
             DisplayOp::FillRect {
                 rect: inner,
                 color_argb: bg,
-                radius_px: 3,
+                radius_px: pn_widgets::CANONICAL_WIDGET_DEFAULTS
+                    .card_radius_px
+                    .saturating_sub(1),
             },
         )?;
         let cols = (inner.width / (GLYPH_WIDTH as u32))
