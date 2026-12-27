@@ -1,15 +1,19 @@
 //! Integration contract tests for `crates/pn-widgets`.
 
+use core::error::Error;
+
 use pn_core::{
-    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, NormalizedTileGrid, Rect, RenderBand,
-    SrxDisplayList, TileSlot, validate_node_spec,
+    A11yNodeSpec, A11yRole, DisplayListError, DisplayOp, NormalizedTileGrid, Rect, RenderBackend,
+    RenderBand, SrxDisplayList, TileSlot, validate_node_spec,
 };
 use pn_layout::ByteOffset;
-use pn_sbc::{RiskTier, SbcThemeId};
+use pn_render::SoftwareCompositor;
+use pn_sbc::{RiskTier, SbcThemeId, theme_swatches};
 use pn_widgets::{
     AmbientUsageBadge, CodeEditorWidget, CommandPaletteWidget, DiffFileSection, DiffHunkRisk,
-    DiffLine, DiffLineKind, PaletteItem, PlanChecklistWidget, PlanStepItem, PlanStepKind,
-    SafetyCapsuleCard, TileWallboardWidget, UnifiedDiffWidget, UsageSnapshot, VirtualViewport,
+    DiffLine, DiffLineKind, HitMap, MAX_SHAPED_RUNS, PaintContext, PaletteItem,
+    PlanChecklistWidget, PlanStepItem, PlanStepKind, RenderContext, SafetyCapsuleCard,
+    SurfaceProfile, TileWallboardWidget, UnifiedDiffWidget, UsageSnapshot, VirtualViewport,
     classify_hunk_risk, format_ambient_usage_badge, fuzzy_score, risk_tier_tag,
 };
 
@@ -75,6 +79,139 @@ fn code_editor_50k_lines_paints_only_visible_rows_and_promotes_complex_scripts()
             .iter()
             .any(|t| matches!(t.op, DisplayOp::ShapedRun { .. }))
     );
+    Ok(())
+}
+
+#[test]
+fn code_editor_shaped_run_ids_resolve_in_paint_context_table_and_rasterize()
+-> Result<(), Box<dyn Error>> {
+    let bounds = Rect::new(0, 0, 320, 64);
+    let complex = ["日本語", "مرحبا"];
+    let editor = CodeEditorWidget::new(
+        11,
+        "Editor",
+        vec![
+            "ascii".to_owned(),
+            complex[0].to_owned(),
+            complex[1].to_owned(),
+        ],
+        bounds.height,
+    );
+    let render = RenderContext::new(SbcThemeId::SharbhDark, SurfaceProfile::Desktop, false, 0);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let stats = {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        let stats = editor.paint_with_context(bounds, &mut ctx)?;
+        ctx.finalize()?;
+        stats
+    };
+    assert_eq!(stats.glyph_slab_lines, 1);
+    assert_eq!(stats.shaped_run_lines, 2);
+
+    // Every emitted ShapedRun id joins the PaintContext table entry that holds the row text.
+    let emitted: Vec<(Rect, u64)> = list
+        .ops()
+        .iter()
+        .filter_map(|t| match t.op {
+            DisplayOp::ShapedRun { rect, run_id, .. } => Some((rect, run_id)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(emitted.len(), 2);
+    assert_eq!(shaped_runs.len(), 2);
+    for ((_, run_id), expected) in emitted.iter().zip(complex) {
+        let text = shaped_runs
+            .iter()
+            .find(|(id, _)| id == run_id)
+            .map(|(_, text)| text.as_str());
+        assert_eq!(
+            text,
+            Some(expected),
+            "ShapedRun id {run_id} is missing from the table"
+        );
+    }
+
+    // The table registered into the compositor paints fg_primary glyph pixels on each row.
+    let swatches = theme_swatches(SbcThemeId::SharbhDark);
+    let mut comp = SoftwareCompositor::new(bounds.width, bounds.height, swatches.bg_canvas)?;
+    comp.set_glyph_buffer_str(&glyph_buf);
+    for (run_id, text) in &shaped_runs {
+        comp.register_shaped_run(*run_id, text.as_str());
+    }
+    comp.submit_frame(&list, &[])?;
+    let fg = swatches.fg_primary.to_be_bytes();
+    let surface = comp.surface();
+    let stride = surface.width() as usize * 4;
+    for (rect, run_id) in &emitted {
+        let fg_pixels = (0..rect.height as usize)
+            .flat_map(|dy| (0..rect.width as usize).map(move |dx| (dx, dy)))
+            .filter(|&(dx, dy)| {
+                let idx = (rect.y as usize + dy) * stride + (rect.x as usize + dx) * 4;
+                surface.pixels().get(idx..idx + 3) == Some(&fg[1..4])
+            })
+            .count();
+        assert!(
+            fg_pixels > 0,
+            "ShapedRun {run_id} row at y={} is blank",
+            rect.y
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn code_editor_shaped_run_cap_degrades_row_to_glyph_slab() -> Result<(), DisplayListError> {
+    let bounds = Rect::new(0, 0, 320, 64);
+    let editor = CodeEditorWidget::new(12, "Editor", vec!["日本語".to_owned()], bounds.height);
+    let render = RenderContext::new(SbcThemeId::SharbhDark, SurfaceProfile::Desktop, false, 0);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    // A table that already holds MAX_SHAPED_RUNS entries rejects the next registration.
+    let mut shaped_runs: Vec<(u64, String)> = (1..=MAX_SHAPED_RUNS as u64)
+        .map(|id| (id, "x".to_owned()))
+        .collect();
+    let mut hit_map = HitMap::new();
+    let (stats, cap_hits) = {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        let stats = editor.paint_with_context(bounds, &mut ctx)?;
+        ctx.finalize()?;
+        (stats, ctx.shaped_run_cap_hits())
+    };
+    assert_eq!(cap_hits, 1);
+    assert_eq!(stats.visible_lines, 1);
+    assert_eq!(stats.shaped_run_lines, 0);
+    assert_eq!(stats.glyph_slab_lines, 1);
+    assert_eq!(shaped_runs.len(), MAX_SHAPED_RUNS);
+    assert!(
+        !list
+            .ops()
+            .iter()
+            .any(|t| matches!(t.op, DisplayOp::ShapedRun { .. }))
+    );
+    // The degraded row renders through GlyphSlab from the shared glyph buffer (9 UTF-8 bytes).
+    assert!(
+        list.ops()
+            .iter()
+            .any(|t| matches!(t.op, DisplayOp::GlyphSlab { glyph_len: 9, .. }))
+    );
+    assert_eq!(glyph_buf, "日本語");
     Ok(())
 }
 

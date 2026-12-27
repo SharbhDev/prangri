@@ -137,6 +137,10 @@ impl CodeEditorWidget {
     }
 
     /// Emits display-list ops strictly for visible lines inside `bounds` through [`PaintContext`].
+    ///
+    /// Each complex-script row registers its text in the shared shaped-run table and emits
+    /// `ShapedRun` with the returned table id. Hosts register each table entry with the
+    /// compositor before `submit_frame`. When the table is full, the row degrades to `GlyphSlab`.
     pub fn paint_with_context(
         &self,
         bounds: Rect,
@@ -202,35 +206,33 @@ impl CodeEditorWidget {
             }
 
             visible_lines = visible_lines.saturating_add(1);
-            match classify_line(line) {
-                LineRenderPath::MonospaceGlyphGrid => {
-                    if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(line) {
-                        let cols =
-                            (text_w / (GLYPH_WIDTH as u32)).max(1).min(u16::MAX as u32) as u16;
-                        ctx.push_glyph_op(DisplayOp::GlyphSlab {
-                            rect: row_rect,
-                            cols,
-                            rows: 1,
-                            cell_w: GLYPH_WIDTH as u16,
-                            cell_h: self.line_height_px as u16,
-                            fg_argb: swatches.fg_primary,
-                            bg_argb: row_bg,
-                            glyph_offset,
-                            glyph_len,
-                        })?;
-                        glyph_slab_lines = glyph_slab_lines.saturating_add(1);
-                    }
-                }
-                LineRenderPath::ShapedComplex => {
-                    let _ = ctx.push_shaped_run_text(line);
-                    let run_id = ((line_idx as u64) << 16) ^ (line.len() as u64);
-                    ctx.push_glyph_op(DisplayOp::ShapedRun {
-                        rect: row_rect,
-                        fg_argb: swatches.fg_primary,
-                        run_id,
-                    })?;
-                    shaped_run_lines = shaped_run_lines.saturating_add(1);
-                }
+            // `draw_shaped_run` resolves text only by the table id, so the op must carry the
+            // id that `push_shaped_run_text` returns. A full table degrades to `GlyphSlab`.
+            let shaped_run_id = match classify_line(line) {
+                LineRenderPath::ShapedComplex => ctx.push_shaped_run_text(line),
+                LineRenderPath::MonospaceGlyphGrid => None,
+            };
+            if let Some(run_id) = shaped_run_id {
+                ctx.push_glyph_op(DisplayOp::ShapedRun {
+                    rect: row_rect,
+                    fg_argb: swatches.fg_primary,
+                    run_id,
+                })?;
+                shaped_run_lines = shaped_run_lines.saturating_add(1);
+            } else if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(line) {
+                let cols = (text_w / (GLYPH_WIDTH as u32)).max(1).min(u16::MAX as u32) as u16;
+                ctx.push_glyph_op(DisplayOp::GlyphSlab {
+                    rect: row_rect,
+                    cols,
+                    rows: 1,
+                    cell_w: GLYPH_WIDTH as u16,
+                    cell_h: self.line_height_px as u16,
+                    fg_argb: swatches.fg_primary,
+                    bg_argb: row_bg,
+                    glyph_offset,
+                    glyph_len,
+                })?;
+                glyph_slab_lines = glyph_slab_lines.saturating_add(1);
             }
 
             if line_idx == self.caret.line {
