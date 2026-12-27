@@ -940,6 +940,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let ricochet_href = html_escape(&resolver.href("/play/ricochet/"));
     let apex_href = html_escape(&resolver.href("/play/apex/"));
     let pulsar_href = html_escape(&resolver.href("/play/pulsar/"));
+    let prismputt_href = html_escape(&resolver.href("/play/prismputt/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -971,7 +972,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">VYUHA 3D DRIFT RACER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"{apex_href}\">Prism Apex (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/vector/\" rel=\"noopener noreferrer\">Summit Vector (Mandrh)</a></p>\
 <div class=\"eyebrow\">VYUHA 3D SPACE RAIL-SHOOTER QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"{pulsar_href}\">Prism Pulsar (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/sentinel/\" rel=\"noopener noreferrer\">Summit Sentinel (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"{pulsar_href}\">Prism Pulsar (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/sentinel/\" rel=\"noopener noreferrer\">Summit Sentinel (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D MINI-GOLF QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/green/\" rel=\"noopener noreferrer\">Cyber Green (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagputt/\" rel=\"noopener noreferrer\">Forge Putt (Shulni)</a> &middot; <a href=\"{prismputt_href}\">Prism Putt (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/green/\" rel=\"noopener noreferrer\">Summit Green (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
