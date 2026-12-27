@@ -225,9 +225,7 @@ impl TextField {
                 }
                 match key {
                     WidgetKey::Char(ch) if !self.read_only => {
-                        let mut buf = [0u8; 4];
-                        let s = ch.encode_utf8(&mut buf);
-                        let outcome = self.editor.commit_text(s);
+                        let outcome = self.editor.insert_char(*ch);
                         self.map_edit_outcome(outcome)
                     }
                     WidgetKey::Backspace if !self.read_only => {
