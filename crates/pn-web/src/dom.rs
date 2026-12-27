@@ -1,5 +1,7 @@
 //! Headless DOM IME textarea overlay, pull-only ARIA shadow mirror, and virtualized `Cmd+F` bridge.
 
+use std::collections::{HashMap, HashSet};
+
 use pn_core::{
     A11yLivePoliteness, A11yRole, A11yStateFlags, AriaMirrorSnapshot, OverlayDispatcher,
     is_unsafe_ui_char, scrub_k_inv_12,
@@ -16,6 +18,9 @@ pub const MAX_VIRTUALIZED_FIND_MATCHES: usize = 10_000;
 
 /// Maximum patch operations emitted by one [`WebDomBridge::sync_aria_mirror`] diff.
 pub const MAX_ARIA_PATCH_OPS: usize = 2_048;
+
+/// Maximum deduplicated nodes retained inside [`WebDomBridge`]'s shadow ARIA mirror.
+pub const MAX_ARIA_MIRROR_NODES: usize = pn_core::MAX_ARIA_NODES;
 
 fn sanitize_aria_text(raw: impl Into<String>) -> String {
     let cleaned: String = raw
@@ -269,28 +274,35 @@ impl WebDomBridge {
         overlays: &OverlayDispatcher,
     ) -> Vec<AriaShadowPatch> {
         let safety_modal_active = overlays.has_active_unminimized_safety_modal();
-        let next_nodes: Vec<AriaShadowNode> = snapshot
-            .nodes
-            .iter()
-            .filter(|n| n.id != 0)
-            .map(|n| {
-                let is_safety = matches!(n.role, A11yRole::SafetyBanner | A11yRole::ModalDialog);
-                let inert =
-                    (!is_safety && safety_modal_active) || n.flags.contains(A11yStateFlags::INERT);
-                AriaShadowNode {
-                    id: n.id,
-                    parent_id: n.parent_id,
-                    role: n.role,
-                    role_attr: aria_role_attr(n.role),
-                    label: sanitize_aria_text(&n.label),
-                    value_text: sanitize_aria_text(&n.value_text),
-                    description: sanitize_aria_text(&n.description),
-                    flags: n.flags,
-                    live: n.live,
-                    inert,
-                }
-            })
-            .collect();
+        let cap = snapshot.nodes.len().min(MAX_ARIA_MIRROR_NODES);
+        let mut seen_ids = HashSet::with_capacity(cap);
+        let mut next_nodes = Vec::with_capacity(cap);
+        for n in &snapshot.nodes {
+            if n.id == 0 || !seen_ids.insert(n.id) {
+                continue;
+            }
+            let is_safety = matches!(n.role, A11yRole::SafetyBanner | A11yRole::ModalDialog);
+            let inert =
+                (!is_safety && safety_modal_active) || n.flags.contains(A11yStateFlags::INERT);
+            next_nodes.push(AriaShadowNode {
+                id: n.id,
+                parent_id: n.parent_id,
+                role: n.role,
+                role_attr: aria_role_attr(n.role),
+                label: sanitize_aria_text(&n.label),
+                value_text: sanitize_aria_text(&n.value_text),
+                description: sanitize_aria_text(&n.description),
+                flags: n.flags,
+                live: n.live,
+                inert,
+            });
+            if next_nodes.len() >= MAX_ARIA_MIRROR_NODES {
+                break;
+            }
+        }
+        let next_focus_id = snapshot.focus_node_id.filter(|id| seen_ids.contains(id));
+        let prev_by_id: HashMap<u64, &AriaShadowNode> =
+            self.mirror_nodes.iter().map(|n| (n.id, n)).collect();
 
         let mut patches = Vec::new();
         if safety_modal_active != self.mirror_safety_inert && patches.len() < MAX_ARIA_PATCH_OPS {
@@ -298,11 +310,14 @@ impl WebDomBridge {
                 inert: safety_modal_active,
             });
         }
+        if next_focus_id != self.mirror_focus_id && patches.len() < MAX_ARIA_PATCH_OPS {
+            patches.push(AriaShadowPatch::SetFocus { id: next_focus_id });
+        }
         for prev in &self.mirror_nodes {
             if patches.len() >= MAX_ARIA_PATCH_OPS {
                 break;
             }
-            if !next_nodes.iter().any(|n| n.id == prev.id) {
+            if !seen_ids.contains(&prev.id) {
                 patches.push(AriaShadowPatch::Remove { id: prev.id });
             }
         }
@@ -310,19 +325,13 @@ impl WebDomBridge {
             if patches.len() >= MAX_ARIA_PATCH_OPS {
                 break;
             }
-            let unchanged = self.mirror_nodes.iter().any(|prev| prev == next);
-            if !unchanged {
+            if prev_by_id.get(&next.id).copied() != Some(next) {
                 patches.push(AriaShadowPatch::Upsert(next.clone()));
             }
         }
-        if snapshot.focus_node_id != self.mirror_focus_id && patches.len() < MAX_ARIA_PATCH_OPS {
-            patches.push(AriaShadowPatch::SetFocus {
-                id: snapshot.focus_node_id,
-            });
-        }
 
         self.mirror_nodes = next_nodes;
-        self.mirror_focus_id = snapshot.focus_node_id;
+        self.mirror_focus_id = next_focus_id;
         self.mirror_safety_inert = safety_modal_active;
         patches
     }

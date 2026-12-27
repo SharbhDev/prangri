@@ -14,8 +14,9 @@ pub use canvas2d::{
 };
 pub use dom::{
     AriaLiveAnnouncement, AriaShadowNode, AriaShadowPatch, CaretOverlayRect, ImeTextareaState,
-    MAX_ARIA_ANNOUNCEMENT_CHARS, MAX_ARIA_PATCH_OPS, MAX_VIRTUALIZED_FIND_MATCHES, SearchMatch,
-    WebDomBridge, aria_role_attr, ime_grid_class, virtualized_find,
+    MAX_ARIA_ANNOUNCEMENT_CHARS, MAX_ARIA_MIRROR_NODES, MAX_ARIA_PATCH_OPS,
+    MAX_VIRTUALIZED_FIND_MATCHES, SearchMatch, WebDomBridge, aria_role_attr, ime_grid_class,
+    virtualized_find,
 };
 pub use host::{WebFrameOutput, WebHostError, WebSessionState, WebSurfaceHost};
 pub use security::{

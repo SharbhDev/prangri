@@ -593,20 +593,64 @@ pub const STATIC_ARIA_MIRROR_CSS: &str = ".pn-sr-only{position:absolute;width:1p
 pub fn validate_no_inline_style_attr(html: &str) -> bool {
     let bytes = html.as_bytes();
     let mut i = 0usize;
+    let mut in_tag = false;
+    let mut quote: Option<u8> = None;
     while i < bytes.len() {
-        if i + 6 <= bytes.len()
-            && bytes[i] == b'<'
-            && bytes[i + 1..i + 6].eq_ignore_ascii_case(b"style")
-            && (i + 6 == bytes.len()
-                || bytes[i + 6].is_ascii_whitespace()
-                || matches!(bytes[i + 6], b'>' | b'/'))
-        {
-            return false;
+        let b = bytes[i];
+        if !in_tag {
+            if b == b'<' {
+                if i + 6 <= bytes.len()
+                    && bytes[i + 1..i + 6].eq_ignore_ascii_case(b"style")
+                    && (i + 6 == bytes.len()
+                        || bytes[i + 6].is_ascii_whitespace()
+                        || matches!(bytes[i + 6], b'>' | b'/'))
+                {
+                    return false;
+                }
+                in_tag = true;
+                i += 1;
+                if i < bytes.len() && bytes[i] == b'/' {
+                    i += 1;
+                }
+                while i < bytes.len()
+                    && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'-' | b'_' | b':'))
+                {
+                    i += 1;
+                }
+                continue;
+            }
+            i += 1;
+            continue;
         }
-        if i + 5 <= bytes.len() && bytes[i..i + 5].eq_ignore_ascii_case(b"style") {
-            let prev_ok = i > 0 && (bytes[i - 1].is_ascii_whitespace() || bytes[i - 1] == b'/');
-            if prev_ok {
-                let mut j = i + 5;
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'>' {
+            in_tag = false;
+            i += 1;
+            continue;
+        }
+        if b == b'"' || b == b'\'' {
+            quote = Some(b);
+            i += 1;
+            continue;
+        }
+        if b.is_ascii_alphabetic()
+            && i > 0
+            && (bytes[i - 1].is_ascii_whitespace() || matches!(bytes[i - 1], b'/' | b'"' | b'\''))
+        {
+            let name_start = i;
+            while i < bytes.len()
+                && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'-' | b'_' | b':'))
+            {
+                i += 1;
+            }
+            if bytes[name_start..i].eq_ignore_ascii_case(b"style") {
+                let mut j = i;
                 while j < bytes.len() && bytes[j].is_ascii_whitespace() {
                     j += 1;
                 }
@@ -614,6 +658,7 @@ pub fn validate_no_inline_style_attr(html: &str) -> bool {
                     return false;
                 }
             }
+            continue;
         }
         i += 1;
     }

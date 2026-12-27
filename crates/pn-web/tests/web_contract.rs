@@ -8,13 +8,14 @@ use pn_core::{
 use pn_layout::{ByteOffset, Utf16UnitOffset};
 use pn_web::{
     AriaShadowPatch, BrowserCapabilities, CameraGuard, Canvas2dBackend, Canvas2dOp,
-    CaretOverlayRect, GLYPH_GRID_WGSL, GLYPH_INSTANCE_BYTES, MAX_TV_SOAK_RSS_SLOPE_BYTES,
-    MAX_WEB_BUNDLE_GZIP_BYTES, PAIRING_TICKET_MAX_TTL_SECS, STATIC_ARIA_MIRROR_CSS,
-    TV_SOAK_MIN_HOURS, WebBundleMetrics, WebDomBridge, WebErrorCode, WebHostError, WebSessionState,
-    WebSurfaceHost, aria_role_attr, check_tv_soak_slope, check_w5_bundle_budget, document_headers,
-    encode_instance_bytes, ime_grid_class, pack_glyph_instances, validate_no_inline_style_attr,
-    validate_origin_isolation, validate_pairing_ticket, validate_relay_dial,
-    validate_wgsl_static_contract, virtualized_find, worker_csp,
+    CaretOverlayRect, GLYPH_GRID_WGSL, GLYPH_INSTANCE_BYTES, MAX_ARIA_MIRROR_NODES,
+    MAX_ARIA_PATCH_OPS, MAX_TV_SOAK_RSS_SLOPE_BYTES, MAX_WEB_BUNDLE_GZIP_BYTES,
+    PAIRING_TICKET_MAX_TTL_SECS, STATIC_ARIA_MIRROR_CSS, TV_SOAK_MIN_HOURS, WebBundleMetrics,
+    WebDomBridge, WebErrorCode, WebHostError, WebSessionState, WebSurfaceHost, aria_role_attr,
+    check_tv_soak_slope, check_w5_bundle_budget, document_headers, encode_instance_bytes,
+    ime_grid_class, pack_glyph_instances, validate_no_inline_style_attr, validate_origin_isolation,
+    validate_pairing_ticket, validate_relay_dial, validate_wgsl_static_contract, virtualized_find,
+    worker_csp,
 };
 
 fn sample_display_list() -> Result<SrxDisplayList, DisplayListError> {
@@ -513,5 +514,79 @@ fn cuj3_aria_shadow_mirror_inert_gating_csp_and_glyph_buffer()
 
     let redacted = host.dom_mut().announce_redaction(2);
     assert!(redacted.text.contains("2"));
+    Ok(())
+}
+
+#[test]
+fn inline_style_scanner_and_aria_mirror_dedup_cap_and_priority()
+-> Result<(), Box<dyn core::error::Error>> {
+    for hostile in [
+        r#"<div id="x"style="color:red"></div>"#,
+        r#"<div id='x'STYLE = "color:red"></div>"#,
+        "<div/style=x>",
+        "<style>",
+        r#"<STYLE type="text/css">"#,
+    ] {
+        assert!(
+            !validate_no_inline_style_attr(hostile),
+            "expected rejection for {hostile}"
+        );
+    }
+    assert!(validate_no_inline_style_attr(
+        r#"<div aria-label="style=clean">ok</div>"#
+    ));
+
+    let mut dom = WebDomBridge::new();
+    let mut overlays = OverlayDispatcher::new();
+    let mut snap = AriaMirrorBuilder::new().finish();
+    snap.focus_node_id = Some(999_999);
+    for id in 1..=(MAX_ARIA_MIRROR_NODES as u64 + 64) {
+        snap.nodes.push(pn_core::AriaMirrorNode {
+            id,
+            parent_id: None,
+            role: A11yRole::Button,
+            bounds: Rect::new(0, 0, 10, 10),
+            flags: A11yStateFlags::default(),
+            live: A11yLivePoliteness::Off,
+            label: "btn".to_owned(),
+            value_text: String::new(),
+            description: String::new(),
+        });
+    }
+    // Inject duplicate ID 1.
+    snap.nodes.push(snap.nodes[0].clone());
+
+    let patches = dom.sync_aria_mirror(&snap, &overlays);
+    assert_eq!(dom.mirror_nodes().len(), MAX_ARIA_MIRROR_NODES);
+    assert_eq!(dom.mirror_focus_id(), None);
+    assert_eq!(patches.len(), MAX_ARIA_PATCH_OPS);
+
+    // Activate SafetyModal and move focus to node 1 -> both control patches must come first.
+    overlays.push_safety_modal(
+        OverlayEntry {
+            id: 500,
+            layer: OverlayLayer::SafetyModal,
+            title: "Approve".to_owned(),
+            bounds: Rect::new(0, 0, 100, 80),
+            traps_focus: true,
+        },
+        SafetyModalMeta {
+            summary: "Confirm".to_owned(),
+            risk_tier_code: 2,
+            cvd_safe: false,
+        },
+    )?;
+    snap.focus_node_id = Some(1);
+    let modal_patches = dom.sync_aria_mirror(&snap, &overlays);
+    assert_eq!(
+        modal_patches.first(),
+        Some(&AriaShadowPatch::SetGlobalInert { inert: true })
+    );
+    assert_eq!(
+        modal_patches.get(1),
+        Some(&AriaShadowPatch::SetFocus { id: Some(1) })
+    );
+    assert_eq!(dom.mirror_focus_id(), Some(1));
+    assert!(dom.mirror_safety_inert());
     Ok(())
 }
