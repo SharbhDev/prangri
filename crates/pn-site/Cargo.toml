@@ -20,6 +20,8 @@ pn-sbc = { path = "../pn-sbc", version = "0.0.1" }
 pn-shell = { path = "../pn-shell", version = "0.0.1" }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
 
 [lints.rust]
 unsafe_code = "forbid"

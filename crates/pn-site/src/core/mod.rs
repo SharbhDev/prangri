@@ -1,6 +1,7 @@
 pub mod edge;
 pub mod error;
 pub mod highlight;
+pub mod http;
 pub mod markdown;
 pub mod mermaid;
 pub mod nx;

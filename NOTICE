@@ -6,6 +6,10 @@ Core source code and original documentation are licensed under the Apache Licens
 
 Mirrored first-party components:
 - Sharbh srx-icons packed vector IR (Apache-2.0): mirrored byte-for-byte in crates/pn-site/src/icons/.
+- Sharbh srx-site pure-Rust HTTP/1.1 + rustls client (Apache-2.0): mirrored byte-for-byte in crates/pn-site/src/core/http.rs.
+
+Transitive third-party license notices:
+- ring (https://github.com/briansmith/ring, MIT AND ISC AND OpenSSL): transitive via rustls in pn-site TLS deployment client (clarified in deny.toml).
 
 Optional crates/pn-ffi --features desktop-host transitive license notices (ADR-0013):
 - Unicode-3.0: Unicode data tables, ICU4X, and text-shaping utilities (copyright Unicode, Inc.).
