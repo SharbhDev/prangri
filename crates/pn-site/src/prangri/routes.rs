@@ -55,6 +55,7 @@ pub fn emit_site(
     target: SiteTarget,
     resolver: &UrlResolver,
     git_sha: &str,
+    lastmod: &str,
     arcade: Option<&ArcadeAssets>,
     island: Option<&IslandAssets>,
     flagship: Option<&FlagshipAssets>,
@@ -95,7 +96,11 @@ pub fn emit_site(
     let island_enabled = island.is_some() && target == SiteTarget::Website;
 
     // Flagship Home
-    let home_json_ld = render_home_json_ld(&data.version, &resolver.canonical("/"));
+    let home_extra_head = format!(
+        "<link rel=\"preload\" as=\"image\" href=\"{}\" media=\"(min-width: 720px) and (prefers-color-scheme: dark)\">\n{}",
+        html_escape(&resolver.asset("brand/foundry-hero.jpg")),
+        render_home_json_ld(&data.version, &resolver.canonical("/")),
+    );
     pages.insert(
         "/".to_owned(),
         page_shell_with_meta(
@@ -106,7 +111,7 @@ pub fn emit_site(
             &render_home(data, proofs, target, island_enabled, resolver),
             ShellMeta {
                 noindex: false,
-                extra_head: &home_json_ld,
+                extra_head: &home_extra_head,
                 ..ShellMeta::default()
             },
         ),
@@ -810,6 +815,28 @@ pub fn emit_site(
         ),
     );
 
+    let mut superseded_routes: std::collections::BTreeSet<String> =
+        std::collections::BTreeSet::new();
+    for (section_base, docs) in [
+        ("/docs/design", &data.design_docs),
+        ("/docs/specs", &data.spec_docs),
+        ("/docs/adr", &data.adr_docs),
+        ("/docs/guides", &data.guide_docs),
+        ("/docs/principles", &data.principle_docs),
+        ("/docs/features", &data.feature_docs),
+        ("/docs/brand", &data.brand_docs),
+        ("/docs/dossiers", &data.dossier_docs),
+        ("/docs/research", &data.research_docs),
+        ("/docs/learn", &data.learn_docs),
+        ("/docs/plan", &data.plan_docs),
+    ] {
+        for d in docs {
+            if d.is_superseded {
+                superseded_routes.insert(format!("{section_base}/{}/", d.slug));
+            }
+        }
+    }
+
     let mut sitemap_urls = Vec::new();
     for (route, html) in &pages {
         if route == "/404.html" {
@@ -827,12 +854,15 @@ pub fn emit_site(
         };
         crate::prangri::proofs::ensure_real_dir(&dir)?;
         crate::prangri::proofs::write_regular_atomic(&dir.join("index.html"), html.as_bytes())?;
-        if !html.contains("content=\"noindex, follow\"") {
+        if !superseded_routes.contains(route) {
             sitemap_urls.push(resolver.canonical(route));
         }
     }
 
-    static_files.insert("sitemap.xml".to_owned(), build_sitemap_xml(&sitemap_urls));
+    static_files.insert(
+        "sitemap.xml".to_owned(),
+        build_sitemap_xml(&sitemap_urls, lastmod),
+    );
     static_files.insert(
         "robots.txt".to_owned(),
         build_robots_txt_for_target(resolver, target),
@@ -1649,13 +1679,11 @@ fn page_shell_with_meta(
     } = *ctx;
 
     let nav_items: &[(&str, &str)] = &[
+        ("/docs/", "Docs"),
         ("/proofs/", "Proofs"),
         ("/crates/", "Crates"),
-        ("/docs/", "Docs"),
         ("/play/", "Play"),
-        ("/brand/", "Brand"),
-        ("/glossary/", "Glossary"),
-        ("/investors/", "Investors"),
+        ("/reference/", "Reference"),
     ];
     let mut nav_links = String::new();
     let mut mobile_links = String::new();
@@ -1665,30 +1693,41 @@ fn page_shell_with_meta(
         } else {
             ""
         };
-        let url = if target == SiteTarget::GhPages && path == "/investors/" {
-            "https://sharbh.dev/investors/#labs".to_owned()
-        } else {
-            html_escape(&resolver.href(path))
-        };
-        let rel_attr = if target == SiteTarget::GhPages && path == "/investors/" {
-            " rel=\"noopener noreferrer\""
+        let url = html_escape(&resolver.href(path));
+        nav_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
+        mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
+    }
+    for &(path, label) in &[("/brand/", "Brand"), ("/glossary/", "Glossary")] {
+        let current = if route == path || route.starts_with(path) {
+            " aria-current=\"page\""
         } else {
             ""
         };
-        nav_links.push_str(&format!("<a href=\"{url}\"{current}{rel_attr}>{label}</a>"));
-        mobile_links.push_str(&format!("<a href=\"{url}\"{current}{rel_attr}>{label}</a>"));
+        let url = html_escape(&resolver.href(path));
+        mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
-    if target == SiteTarget::Website {
-        nav_links.push_str(
-            "<a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Market</a>",
+    if target == SiteTarget::GhPages {
+        mobile_links.push_str(
+            "<a href=\"https://sharbh.dev/investors/#labs\" rel=\"noopener noreferrer\">Investors</a>",
         );
+    } else {
+        let current = if route.starts_with("/investors/") {
+            " aria-current=\"page\""
+        } else {
+            ""
+        };
+        mobile_links.push_str(&format!(
+            "<a href=\"{}\"{current}>Investors</a>",
+            html_escape(&resolver.href("/investors/"))
+        ));
         mobile_links.push_str(
             "<a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a>\
 <a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a>",
         );
     }
     mobile_links.push_str(
-        "<a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a>\
+        "<a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Built by Tantrh</a>\
+<a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a>\
 <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a>\
 <a href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\">Mandrh</a>",
     );
@@ -1723,12 +1762,12 @@ fn page_shell_with_meta(
             format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{GH_PAGES_CSP}\">\n")
         }
     };
-    let robots_meta = if noindex {
+    let robots_meta = if target == SiteTarget::GhPages {
+        "<meta name=\"robots\" content=\"noindex,follow\">\n"
+    } else if noindex {
         "<meta name=\"robots\" content=\"noindex, follow\">\n"
-    } else if target == SiteTarget::GhPages {
-        "<meta name=\"robots\" content=\"noindex\">\n"
     } else {
-        ""
+        "<meta name=\"robots\" content=\"index,follow,max-image-preview:large,max-snippet:-1\">\n"
     };
 
     let investors_href = match target {
@@ -1759,6 +1798,7 @@ fn page_shell_with_meta(
 <li><a href=\"{}\">Accepted ADRs</a></li>\
 </ul></div>\
 <div class=\"footer-col\"><h4>Sharbh Trika</h4><ul>\
+<li><a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Built by Tantrh</a></li>\
 <li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a></li>\
 <li><a href=\"https://sharbh.dev/learn/studio/\" rel=\"noopener noreferrer\">Sharbh Proof Studio</a></li>\
 <li><a href=\"{}\">Prangri</a></li>\
@@ -1813,7 +1853,30 @@ fn page_shell_with_meta(
 <label class=\"mode-opt\" for=\"theme-auto\">{}<span>Auto</span></label>\
 <label class=\"mode-opt\" for=\"theme-dark\">{}<span>Dark</span></label>\
 </div>\
-<div class=\"mobile-cvd-row\"><label class=\"cvd-toggle\" for=\"cvd-safe\">{}<span>CVD-Safe Palette</span></label></div>\
+<div class=\"mobile-cvd-row\"><label class=\"cvd-toggle\" for=\"cvd-safe\" aria-label=\"Color vision palette\">{}<span>Vision Palette</span></label></div>\
+<div class=\"mobile-ctrl-section\">\
+<div class=\"mobile-ctrl-head\"><strong>Effects</strong><span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span></div>\
+<div class=\"morph-auto-row\">\
+<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\
+</div>\
+<div class=\"morph-slider\" role=\"group\" aria-label=\"Mobile morph fidelity level\">\
+<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\
+<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Plain\">F0</label>\
+<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Solid\">F1</label>\
+<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\
+<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\
+<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Layered\">F4</label>\
+<label class=\"morph-opt\" for=\"morph-f5\" title=\"F5 Optical\">F5</label>\
+</div>\
+</div>\
+<div class=\"mobile-ctrl-section\">\
+<div class=\"mobile-ctrl-head\"><strong>Density</strong></div>\
+<div class=\"density-slider\" role=\"group\" aria-label=\"Mobile spacing density\">\
+<label class=\"density-opt\" for=\"density-compact\" title=\"Compact spacing\">Compact</label>\
+<label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\
+<label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\
+</div>\
+</div>\
 </nav>\n",
         icon("sun"),
         icon("sun-moon"),
@@ -1876,6 +1939,7 @@ fn page_shell_with_meta(
 <meta name=\"description\" content=\"{}\">\n\
 <link rel=\"canonical\" href=\"{}\">\n\
 <meta property=\"og:site_name\" content=\"Prangri\">\n\
+<meta property=\"og:locale\" content=\"en_US\">\n\
 <meta property=\"og:title\" content=\"{}\">\n\
 <meta property=\"og:description\" content=\"{}\">\n\
 <meta property=\"og:url\" content=\"{}\">\n\
@@ -1885,6 +1949,8 @@ fn page_shell_with_meta(
 <meta property=\"og:image:height\" content=\"{og_height}\">\n\
 <meta property=\"og:image:alt\" content=\"{}\">\n\
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
+<meta name=\"twitter:title\" content=\"{}\">\n\
+<meta name=\"twitter:description\" content=\"{}\">\n\
 <meta name=\"twitter:image\" content=\"{}\">\n\
 <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Prangri Changelog\" href=\"{}\">\n\
 <link rel=\"icon\" href=\"{}\" sizes=\"32x32\">\n\
@@ -1909,12 +1975,13 @@ fn page_shell_with_meta(
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\n\
 <button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" aria-label=\"Morph fidelity level\"><span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span>FX</span><span class=\"morph-trigger-val\" aria-hidden=\"true\"></span></button>\n\
+<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" aria-label=\"Spacing density\"><span>Density</span><span class=\"density-trigger-val\" aria-hidden=\"true\"></span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"theme-light\" title=\"Light mode\">{}<span class=\"sr-only\">Light</span></label>\
 <label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow OS color mode\">{}<span class=\"sr-only\">Auto</span></label>\
 <label class=\"mode-opt\" for=\"theme-dark\" title=\"Dark mode\">{}<span class=\"sr-only\">Dark</span></label>\
 </div>\n\
-<label class=\"cvd-btn\" for=\"cvd-safe\" title=\"Toggle color-vision deficiency palette\">{}<span class=\"cvd-lbl\">CVD</span></label>\n\
+<label class=\"cvd-toggle nav-cvd-toggle\" for=\"cvd-safe\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{}<span class=\"cvd-lbl\">Vision</span></label>\n\
 <a class=\"nav-icon-btn\" href=\"{REPO_URL}\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{}</a>\n\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
@@ -1943,13 +2010,16 @@ fn page_shell_with_meta(
 <span class=\"morph-cap morph-cap--f4\">F4 Layered unlocks frosted glass cards, Display-P3 accents, and a finite 280 ms settle pass.</span>\n\
 <span class=\"morph-cap morph-cap--f5\">F5 Optical unlocks specular glass, HDR/P3 highlights, radiant auras, and full visual fidelity.</span>\n\
 </p>\n\
-<div class=\"density-head\"><strong>Density</strong></div>\n\
-<div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
-<label class=\"density-opt\" for=\"density-compact\" title=\"Compact spacing\">Compact</label>\n\
-<label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\n\
-<label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\n\
-</div>\n\
 <a class=\"morph-pop-link\" href=\"{}\">Morph Fidelity Showcase &rarr;</a>\n\
+</div>\n\
+<div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\n\
+<div class=\"pop-head\"><strong>Spacing Density</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
+<label class=\"density-opt\" for=\"density-compact\" title=\"Compact spacing\">Compact</label>\
+<label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\
+<label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\
+</div>\n\
+<p class=\"morph-caption\">Adjusts card padding, section rhythm, and table spacing across pages.</p>\n\
 </div>\n\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
@@ -1967,6 +2037,8 @@ fn page_shell_with_meta(
         html_escape(&canonical),
         html_escape(&og_image),
         html_escape(&page_title),
+        html_escape(&page_title),
+        html_escape(description),
         html_escape(&og_image),
         html_escape(&resolver.href("/rss.xml")),
         html_escape(&resolver.href("/favicon.ico")),
@@ -1995,6 +2067,8 @@ fn json_ld_escape(input: &str) -> String {
             '<' => out.push_str("\\u003c"),
             '>' => out.push_str("\\u003e"),
             '&' => out.push_str("\\u0026"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
             c if (c as u32) < 0x20 => {}
             c => out.push(c),
         }
@@ -2004,8 +2078,10 @@ fn json_ld_escape(input: &str) -> String {
 
 fn render_home_json_ld(version: &str, canonical_home: &str) -> String {
     let description = "Prangri builds security-hardened Apache-2.0 UI in Shulni for 512 MiB ARM boards, mobile, tablet, desktop, web, and TV.";
+    let app_id = format!("{canonical_home}#app");
     format!(
-        "<script type=\"application/ld+json\">{{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareApplication\",\"name\":\"Prangri\",\"applicationCategory\":\"DeveloperApplication\",\"softwareVersion\":\"{}\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"url\":\"{}\",\"codeRepository\":\"https://github.com/Tantrh/prangri\",\"author\":{{\"@type\":\"Person\",\"name\":\"Sarvex Jatasra\"}},\"description\":\"{}\"}}</script>\n",
+        "<script type=\"application/ld+json\">{{\"@context\":\"https://schema.org\",\"@graph\":[{{\"@type\":\"SoftwareApplication\",\"@id\":\"{}\",\"name\":\"Prangri\",\"applicationCategory\":\"DeveloperApplication\",\"softwareVersion\":\"{}\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"url\":\"{}\",\"codeRepository\":\"https://github.com/Tantrh/prangri\",\"publisher\":{{\"@type\":\"Organization\",\"@id\":\"https://tantrh.com/#org\",\"name\":\"Tantrh\",\"url\":\"https://tantrh.com/\"}},\"author\":{{\"@type\":\"Person\",\"name\":\"Sarvex Jatasra\"}},\"description\":\"{}\"}}]}}</script>\n",
+        json_ld_escape(&app_id),
         json_ld_escape(version),
         json_ld_escape(canonical_home),
         json_ld_escape(description),
@@ -2388,6 +2464,7 @@ fn render_home(
 
     format!(
         "<section class=\"home-band\" data-band=\"1\">\n\
+<div class=\"hero-band\"><div class=\"hero-bg\" aria-hidden=\"true\"></div>\n\
 <div class=\"apple-hero\">\n\
 {}\
 <div class=\"hero-pills\"><span class=\"eyebrow\">PRANGRI &middot; SHULNI UI TOOLKIT</span><span class=\"status-pill status-pill--ok\">v{} &middot; Apache-2.0 &middot; 6 Screens</span></div>\n\
@@ -2446,6 +2523,7 @@ fn render_home(
 <span class=\"tc-line tc-warn\">[NOTE] Site executed pure-CPU oracle crates directly; zero mocked numbers.</span>\
 </div><div class=\"term-controls\"><span>Build-time output from pn-shell::run_all_gates()</span><a href=\"{}\">Gate Ledger</a></div></div>\
 </div></div></div>\n\
+</div>\n\
 </div>\n\
 <div class=\"telemetry-rail\"><div class=\"rail-grid\">\
 <div class=\"rail-cell\"><span class=\"rail-num\">6</span><span class=\"rail-lbl\">Target Screens</span></div>\
@@ -4591,6 +4669,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
     }
     out.push_str(&format!(
         "\n## Sharbh Trika\n\
+- [Tantrh (company hub)](https://tantrh.com/llms.txt): Parent company and repository index.\n\
 - [Sharbh](https://sharbh.dev/): {}\n\
 - [Sharbh Hub (hub.sharbh.dev)](https://hub.sharbh.dev/)\n\
 - [Sharbh Marketplace (market.sharbh.dev)](https://market.sharbh.dev/)\n\

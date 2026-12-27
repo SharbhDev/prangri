@@ -296,17 +296,79 @@ pub const CLOUDFLARE_REDIRECTS: &str = "\
 /benchmarks /proofs/ 301
 ";
 
-pub fn build_sitemap_xml(urls: &[String]) -> String {
+pub fn build_sitemap_xml(urls: &[String], lastmod: &str) -> String {
     let mut sorted = urls.to_vec();
     sorted.sort();
+    let escaped_mod = xml_escape(lastmod);
     let mut out = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
     );
     for u in &sorted {
-        out.push_str(&format!("  <url><loc>{}</loc></url>\n", html_escape(u)));
+        out.push_str(&format!(
+            "  <url><loc>{}</loc><lastmod>{escaped_mod}</lastmod></url>\n",
+            html_escape(u)
+        ));
     }
     out.push_str("</urlset>\n");
     out
+}
+
+fn is_iso_date(raw: &str) -> bool {
+    let b = raw.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b[..4].iter().all(u8::is_ascii_digit)
+        && b[5..7].iter().all(u8::is_ascii_digit)
+        && b[8..10].iter().all(u8::is_ascii_digit)
+}
+
+fn unix_secs_to_iso_date(secs: i64) -> String {
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = y + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Resolves deterministic `sitemap.xml` `<lastmod>` date (`O(1)`):
+/// 1. `SOURCE_DATE_EPOCH` env var, 2. `git show -s --format=%cs HEAD`, 3. latest `CHANGELOG.md` date.
+pub fn resolve_lastmod_date(repo_root: &Path, changelog_md: &str) -> (String, &'static str) {
+    if let Ok(raw) = std::env::var("SOURCE_DATE_EPOCH")
+        && let Ok(secs) = raw.trim().parse::<i64>()
+        && secs >= 0
+    {
+        return (unix_secs_to_iso_date(secs), "source_date_epoch");
+    }
+    if let Ok(output) = std::process::Command::new("git")
+        .args(["show", "-s", "--format=%cs", "HEAD"])
+        .current_dir(repo_root)
+        .output()
+        && output.status.success()
+        && let Ok(text) = String::from_utf8(output.stdout)
+    {
+        let trimmed = text.trim();
+        if is_iso_date(trimmed) {
+            return (trimmed.to_owned(), "git_head");
+        }
+    }
+    for line in changelog_md.lines() {
+        if let Some(heading) = line.strip_prefix("## [")
+            && let Some((_, d)) = heading.split_once("] - ")
+        {
+            let trimmed = d.trim();
+            if is_iso_date(trimmed) {
+                return (trimmed.to_owned(), "changelog");
+            }
+        }
+    }
+    ("1970-01-01".to_owned(), "fallback")
 }
 
 pub const GH_PAGES_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'none'; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";

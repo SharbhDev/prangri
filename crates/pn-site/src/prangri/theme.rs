@@ -281,7 +281,7 @@ pub const SITE_CSS: &str = include_str!("../../assets/tokens.css");
 pub const NX_CSS: &str = include_str!("../../assets/nx.css");
 pub const ARCADE_CSS: &str = include_str!("../../assets/arcade.css");
 pub const PREFS_JS_REL: &str = "assets/prefs.js";
-pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"pn-morph\",\"srx_morph\"],[\"pn-theme\",\"srx_theme\"],[\"pn-density\",\"srx_density\"]];g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});const c=document.getElementById(\"cvd-safe\");if(c&&s.getItem(\"srx_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}if(t.id===\"cvd-safe\")s.setItem(\"srx_cvd\",t.checked?\"1\":\"0\");});}catch(_){}})();";
+pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"pn-morph\",\"pn_morph\"],[\"pn-theme\",\"pn_theme\"],[\"pn-density\",\"pn_density\"]];g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});const c=document.getElementById(\"cvd-safe\");if(c&&s.getItem(\"pn_vision\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}if(t.id===\"cvd-safe\")s.setItem(\"pn_vision\",t.checked?\"1\":\"0\");});}catch(_){}})();";
 
 /// Returns the deterministic SHA-256 SRI hash for `assets/prefs.js`.
 pub fn prefs_js_sri() -> String {
@@ -461,11 +461,22 @@ pub fn prune_unreferenced_brand_assets(out_dir: &Path) -> Result<(), SiteError> 
     let mut scan_files = Vec::new();
     let mut visited = 0usize;
     collect_html_files(out_dir, 0, &mut visited, &mut scan_files)?;
-    let css_path = out_dir.join("assets/site.css");
-    if fs::symlink_metadata(&css_path)
-        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
-    {
-        scan_files.push(css_path);
+    let mut css_haystack = String::new();
+    let assets_dir = out_dir.join("assets");
+    if is_real_dir(&assets_dir)? {
+        for entry in read_dir_bounded(&assets_dir)? {
+            let path = entry.path();
+            let meta = fs::symlink_metadata(&path)?;
+            if !meta.file_type().is_symlink()
+                && meta.file_type().is_file()
+                && path.extension().and_then(|e| e.to_str()) == Some("css")
+                && let Ok(bytes) = read_regular_capped(&path, MAX_SCAN_TEXT_BYTES)
+                && let Ok(content) = String::from_utf8(bytes)
+            {
+                css_haystack.push_str(&content);
+                css_haystack.push('\n');
+            }
+        }
     }
 
     let mut haystack = String::new();
@@ -479,8 +490,12 @@ pub fn prune_unreferenced_brand_assets(out_dir: &Path) -> Result<(), SiteError> 
     }
 
     for (name, path) in candidates {
-        let needle = format!("assets/brand/{name}");
-        if !haystack.contains(&needle) {
+        let html_needle = format!("assets/brand/{name}");
+        let css_needle = format!("brand/{name}");
+        if !haystack.contains(&html_needle)
+            && !css_haystack.contains(&html_needle)
+            && !css_haystack.contains(&css_needle)
+        {
             fs::remove_file(path)?;
         }
     }

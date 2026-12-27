@@ -325,9 +325,13 @@ pub fn render_markdown_doc(md: &str, ctx: &MarkdownContext<'_>) -> RenderedDoc {
                 } else {
                     ""
                 };
-                let cls_attr = if safe.contains("github.com/Tantrh/sharbh") {
+                let cls_attr = if safe.contains("github.com/Tantrh/sharbh")
+                    || safe.contains("github.com/SharbhDev/sharbh")
+                {
                     " class=\"ext-repo-link ext-repo--sharbh\""
-                } else if safe.contains("github.com/Tantrh/shulni") {
+                } else if safe.contains("github.com/Tantrh/shulni")
+                    || safe.contains("github.com/SharbhDev/shulni")
+                {
                     " class=\"ext-repo-link ext-repo--shulni\""
                 } else {
                     ""

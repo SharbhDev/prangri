@@ -539,7 +539,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
     assert!(index.contains("href=\"/prangri/proofs/\""));
     assert!(index.contains("<link rel=\"canonical\" href=\"https://prangri.dev/\">"));
     assert!(index.contains("<meta http-equiv=\"Content-Security-Policy\""));
-    assert!(index.contains("<meta name=\"robots\" content=\"noindex\">"));
+    assert!(index.contains("<meta name=\"robots\" content=\"noindex,follow\">"));
     if let Some(meta_start) = index.find("<meta http-equiv=\"Content-Security-Policy\"")
         && let Some(meta_end) = index[meta_start..].find('>')
     {
@@ -818,9 +818,19 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     assert!(index.contains("id=\"morph-auto\" checked"));
     assert!(index.contains("id=\"morph-popover\""));
     assert!(index.contains("popovertarget=\"morph-popover\""));
-    assert!(!index.contains("id=\"density-popover\""));
-    assert!(!index.contains("density-trigger"));
+    assert!(index.contains("id=\"density-popover\""));
+    assert!(index.contains("popovertarget=\"density-popover\""));
+    assert!(index.contains("density-trigger"));
     assert!(index.contains("class=\"density-slider\""));
+    assert!(index.contains("aria-label=\"Color vision palette\""));
+    assert!(index.contains("class=\"hero-bg\""));
+    assert!(index.contains("https://tantrh.com/#org"));
+    assert!(index.contains("property=\"og:locale\" content=\"en_US\""));
+    assert!(index.contains("name=\"twitter:title\""));
+    assert!(index.contains("name=\"twitter:description\""));
+    assert!(index.contains(
+        "name=\"robots\" content=\"index,follow,max-image-preview:large,max-snippet:-1\""
+    ));
     assert!(index.contains("morph-pop-link"));
     assert!(index.contains("assets/prefs.js"));
     assert!(
@@ -1392,8 +1402,9 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         assert!(index.contains("id=\"morph-auto\" checked"));
         assert!(index.contains("id=\"morph-popover\""));
         assert!(index.contains("popovertarget=\"morph-popover\""));
-        assert!(!index.contains("id=\"density-popover\""));
-        assert!(!index.contains("density-trigger"));
+        assert!(index.contains("id=\"density-popover\""));
+        assert!(index.contains("popovertarget=\"density-popover\""));
+        assert!(index.contains("density-trigger"));
         assert!(index.contains("class=\"density-slider\""));
         assert!(index.contains("name=\"pn-density\""));
         assert!(index.contains("id=\"density-compact\""));

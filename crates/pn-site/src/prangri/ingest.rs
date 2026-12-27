@@ -1007,6 +1007,26 @@ fn parse_doc(repo_root: &Path, rel_path: &str, slug: &str) -> Result<DocPage, Si
     })
 }
 
+fn strip_md_links(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let after_open = &rest[open + 1..];
+        if let Some(close) = after_open.find("](")
+            && let Some(paren_end) = after_open[close + 2..].find(')')
+        {
+            out.push_str(&after_open[..close]);
+            rest = &after_open[close + 2 + paren_end + 1..];
+            continue;
+        }
+        out.push('[');
+        rest = after_open;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn extract_summary(md: &str, fallback: &str) -> String {
     for line in md.lines() {
         let t = line.trim();
@@ -1021,7 +1041,7 @@ fn extract_summary(md: &str, fallback: &str) -> String {
         {
             continue;
         }
-        let cleaned = t
+        let cleaned = strip_md_links(t)
             .replace("**", "")
             .replace('`', "")
             .replace("*(", "(")

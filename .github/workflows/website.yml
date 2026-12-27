@@ -105,7 +105,7 @@ jobs:
       - name: Checkout Sharbh font and brand tools (sparse)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: SharbhDev/sharbh
+          repository: Tantrh/sharbh
           ref: main
           path: .sharbh-fonts
           sparse-checkout: |
@@ -206,7 +206,7 @@ jobs:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not configured in SharbhDev org secrets."
+            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not configured in Tantrh org secrets."
             exit 1
           fi
 

@@ -16,7 +16,8 @@ pub(crate) mod trinity_vectors;
 pub(crate) mod ui_icons;
 
 use crate::core::edge::{
-    BuildManifest, ManifestVal, SiteTarget, resolve_git_sha, sha256_hex12, sha256_sri,
+    BuildManifest, ManifestVal, SiteTarget, resolve_git_sha, resolve_lastmod_date, sha256_hex12,
+    sha256_sri,
 };
 use crate::core::error::SiteError;
 pub use crate::core::pages_deploy::{DeployOptions, DeployReport, deploy_pages};
@@ -431,6 +432,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     let resolver =
         UrlResolver::new(&opts.origin, &opts.base_path).with_asset_versions(asset_versions);
     let git_sha = resolve_git_sha(&opts.repo);
+    let (lastmod_date, lastmod_source) = resolve_lastmod_date(&opts.repo, &data.changelog_md);
 
     let route_count = emit_site(
         &data,
@@ -438,6 +440,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         opts.target,
         &resolver,
         &git_sha,
+        &lastmod_date,
         arcade.as_ref(),
         island.as_ref(),
         flagship.as_ref(),
@@ -486,6 +489,10 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         ManifestVal::Str("/llms.txt".to_owned()),
     );
     extras.insert("json_ld_enabled".to_owned(), ManifestVal::Bool(true));
+    extras.insert(
+        "lastmod_source".to_owned(),
+        ManifestVal::Str(lastmod_source.to_owned()),
+    );
     extras.insert(
         "target".to_owned(),
         ManifestVal::Str(opts.target.as_str().to_owned()),
