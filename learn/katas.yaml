@@ -20,3 +20,7 @@ kata: 09-contrast-apca|architect|beginner|rustc_test|main.rs|enforces_minimum_co
 hint: 09-contrast-apca|Set floor = if is_large { 30 } else { 45 } and compare ratio_x10 >= floor.
 kata: 10-grid-bounds|architect|intermediate|rustc_test|main.rs|rejects_zero_area_or_out_of_bounds_cell_rect|Validate Framebuffer Cell Bounds|Reject zero-area rectangles, u16 overflows, and rects outside the grid.
 hint: 10-grid-bounds|Return false if w == 0 or h == 0, then use checked_add against cols and rows.
+kata: 11-hidpi-scale-clamp|developer|beginner|rustc_test|main.rs|clamps_hidpi_scale_factor_to_safe_bounds|Clamp HiDPI Display Scale|Reject non-finite or non-positive scale factors and clamp valid factors into 1.0..=4.0.
+hint: 11-hidpi-scale-clamp|Return 1.0 if !scale.is_finite() || scale <= 0.0, else scale.clamp(1.0, 4.0).
+kata: 12-clip-stack-balance|architect|intermediate|rustc_test|main.rs|rejects_cross_band_clip_pop_and_tracks_balance|Enforce Per-Band Clip Stack Balance|Reject clip pops when the active band depth is zero and return false on unbalanced exit.
+hint: 12-clip-stack-balance|Decrement depth with checked_sub(1)? on pop and return depth == 0 after all ops.

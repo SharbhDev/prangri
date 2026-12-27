@@ -779,6 +779,13 @@ pub fn emit_site(
             "PRISM RINK",
             "Tier-2 3D air hockey with Refract Split prism bumpers for Prangri.",
         ),
+        (
+            "prismstack",
+            12u32,
+            8u32,
+            "PRISM STACK",
+            "Tier-2 3D tetromino stacker with Chromatic Cascade bonuses for Prangri.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -997,7 +1004,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA GOLF TRIAD &middot; MINI-GOLF (3D)</div><h3>PRISM PUTT</h3><p class=\"muted\">3D isometric mini-golf with PortalPair warp pads and 3 multi-stage holes.</p></div><span class=\"card-foot\">Launch PRISM PUTT</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA CUE QUARTET &middot; BILLIARDS (3D)</div><h3>PRISM CUE</h3><p class=\"muted\">3D isometric billiards with RefractBank pocket magnetism and 3 multi-stage racks.</p></div><span class=\"card-foot\">Launch PRISM CUE</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA BOWL QUARTET &middot; BOWLING (3D)</div><h3>PRISM BOWL</h3><p class=\"muted\">3D ten-pin bowling with Refract Split pin magnet physics and domino pin scatter.</p></div><span class=\"card-foot\">Launch PRISM BOWL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA HOCKEY QUARTET &middot; AIR HOCKEY (3D)</div><h3>PRISM RINK</h3><p class=\"muted\">3D air hockey with Refract Split prism bumpers and first-to-7 arena matches.</p></div><span class=\"card-foot\">Launch PRISM RINK</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA HOCKEY QUARTET &middot; AIR HOCKEY (3D)</div><h3>PRISM RINK</h3><p class=\"muted\">3D air hockey with Refract Split prism bumpers and first-to-7 arena matches.</p></div><span class=\"card-foot\">Launch PRISM RINK</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA STACKER QUARTET &middot; STACKER (3D)</div><h3>PRISM STACK</h3><p class=\"muted\">3D tetromino stacker with Chromatic Cascade bonuses and refractive crest.</p></div><span class=\"card-foot\">Launch PRISM STACK</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1010,6 +1018,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/prismcue/")),
         html_escape(&resolver.href("/play/prismbowl/")),
         html_escape(&resolver.href("/play/prismrink/")),
+        html_escape(&resolver.href("/play/prismstack/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -1028,6 +1037,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let prismcue_href = html_escape(&resolver.href("/play/prismcue/"));
     let prismbowl_href = html_escape(&resolver.href("/play/prismbowl/"));
     let prismrink_href = html_escape(&resolver.href("/play/prismrink/"));
+    let prismstack_href = html_escape(&resolver.href("/play/prismstack/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -1067,7 +1077,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">VYUHA 3D BOWLING QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bowling/\" rel=\"noopener noreferrer\">Cyber Bowl (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagbowl/\" rel=\"noopener noreferrer\">Forge Bowl (Shulni)</a> &middot; <a href=\"{prismbowl_href}\">Prism Bowl (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/bowl/\" rel=\"noopener noreferrer\">Summit Bowl (Mandrh)</a></p>\
 <div class=\"eyebrow\">VYUHA 3D AIR HOCKEY QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/hockey/\" rel=\"noopener noreferrer\">Cyber Rink (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaghockey/\" rel=\"noopener noreferrer\">Forge Rink (Shulni)</a> &middot; <a href=\"{prismrink_href}\">Prism Rink (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/rink/\" rel=\"noopener noreferrer\">Summit Rink (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/hockey/\" rel=\"noopener noreferrer\">Cyber Rink (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaghockey/\" rel=\"noopener noreferrer\">Forge Rink (Shulni)</a> &middot; <a href=\"{prismrink_href}\">Prism Rink (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/rink/\" rel=\"noopener noreferrer\">Summit Rink (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D BLOCK-STACKER QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/stack/\" rel=\"noopener noreferrer\">Cyber Stack (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagstack/\" rel=\"noopener noreferrer\">Forge Stack (Shulni)</a> &middot; <a href=\"{prismstack_href}\">Prism Stack (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/stack/\" rel=\"noopener noreferrer\">Summit Stack (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1095,6 +1107,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismcue", "PRISM CUE"),
                 ("prismbowl", "PRISM BOWL"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
         "shatter" => (
@@ -1116,6 +1129,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismcue", "PRISM CUE"),
                 ("prismbowl", "PRISM BOWL"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
         "beacon" => (
@@ -1137,6 +1151,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismcue", "PRISM CUE"),
                 ("prismbowl", "PRISM BOWL"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
         "ricochet" => (
@@ -1158,6 +1173,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismcue", "PRISM CUE"),
                 ("prismbowl", "PRISM BOWL"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
         "apex" => (
@@ -1179,6 +1195,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismcue", "PRISM CUE"),
                 ("prismbowl", "PRISM BOWL"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
         "pulsar" => (
@@ -1200,6 +1217,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismcue", "PRISM CUE"),
                 ("prismbowl", "PRISM BOWL"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
         "prismputt" => (
@@ -1221,6 +1239,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismcue", "PRISM CUE"),
                 ("prismbowl", "PRISM BOWL"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
         "prismcue" => (
@@ -1242,6 +1261,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismputt", "PRISM PUTT"),
                 ("prismbowl", "PRISM BOWL"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
         "prismbowl" => (
@@ -1263,6 +1283,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismputt", "PRISM PUTT"),
                 ("prismcue", "PRISM CUE"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
         "prismrink" => (
@@ -1284,6 +1305,29 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismputt", "PRISM PUTT"),
                 ("prismcue", "PRISM CUE"),
                 ("prismbowl", "PRISM BOWL"),
+                ("prismstack", "PRISM STACK"),
+            ],
+        ),
+        "prismstack" => (
+            "PRISM STACK",
+            "3D tetromino stacker with Chromatic Cascade bonuses and refractive crest.",
+            "Stacker (3D)",
+            "Start Stack",
+            "A/D shift, W/Up rotate, S/Down soft drop, Space hard drop, B Chromatic Surge. 40 lines.",
+            "Lines",
+            "Level",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
+                ("prismcue", "PRISM CUE"),
+                ("prismbowl", "PRISM BOWL"),
+                ("prismrink", "PRISM RINK"),
             ],
         ),
         _ => (
@@ -1305,6 +1349,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismcue", "PRISM CUE"),
                 ("prismbowl", "PRISM BOWL"),
                 ("prismrink", "PRISM RINK"),
+                ("prismstack", "PRISM STACK"),
             ],
         ),
     };
@@ -1331,7 +1376,11 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
         "prismputt" => ("08-frame-budget", "Latch Degraded Fidelity Tier"),
         "prismcue" => ("09-contrast-apca", "Enforce Contrast Ratio Floor"),
         "prismbowl" => ("10-grid-bounds", "Validate Framebuffer Cell Bounds"),
-        "prismrink" => ("01-clamp-bounds", "Clamp Scroll Offset"),
+        "prismrink" => ("11-hidpi-scale-clamp", "Clamp HiDPI Display Scale"),
+        "prismstack" => (
+            "12-clip-stack-balance",
+            "Enforce Per-Band Clip Stack Balance",
+        ),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(
