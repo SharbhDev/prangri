@@ -2,6 +2,8 @@
 
 use core::fmt;
 
+use pn_core::is_unsafe_ui_char;
+
 /// Maximum gzipped `srx-web` bundle budget (`2.0 MiB`).
 pub const MAX_WEB_BUNDLE_GZIP_BYTES: usize = 2 * 1024 * 1024;
 
@@ -96,30 +98,9 @@ pub const fn document_headers() -> [(&'static str, &'static str); 4] {
     ]
 }
 
-fn is_invisible_or_bidi(c: char) -> bool {
-    matches!(
-        c,
-        '\u{00AD}'
-            | '\u{034F}'
-            | '\u{061C}'
-            | '\u{115F}'
-            | '\u{1160}'
-            | '\u{17B4}'
-            | '\u{17B5}'
-            | '\u{180E}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2064}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{3164}'
-            | '\u{FEFF}'
-            | '\u{FFA0}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
-}
-
 fn is_valid_port(port: &str) -> bool {
     !port.is_empty()
+        && !port.starts_with('0')
         && port.len() <= 5
         && port.bytes().all(|b| b.is_ascii_digit())
         && port.parse::<u16>().is_ok_and(|p| p >= 1)
@@ -263,10 +244,10 @@ pub fn validate_relay_dial(
         || url.len() > MAX_RELAY_URL_BYTES
         || allowlist.len() > MAX_RELAY_ALLOWLIST_ORIGINS
         || url.chars().any(|c| {
-            c.is_control()
-                || c.is_whitespace()
-                || is_invisible_or_bidi(c)
-                || matches!(c, ';' | '*' | '\\' | '\'' | '"')
+            !c.is_ascii()
+                || is_unsafe_ui_char(c)
+                || c.is_ascii_whitespace()
+                || matches!(c, ';' | '*' | '\\' | '\'' | '"' | '#')
         })
     {
         return Err(WebErrorCode::RelayConnectBlocked);
@@ -592,6 +573,9 @@ pub const STATIC_ARIA_MIRROR_CSS: &str = ".pn-sr-only{position:absolute;width:1p
 #[must_use]
 pub fn validate_no_inline_style_attr(html: &str) -> bool {
     let bytes = html.as_bytes();
+    if bytes.contains(&0) {
+        return false;
+    }
     let mut i = 0usize;
     let mut in_tag = false;
     let mut quote: Option<u8> = None;
@@ -603,6 +587,7 @@ pub fn validate_no_inline_style_attr(html: &str) -> bool {
                     && bytes[i + 1..i + 6].eq_ignore_ascii_case(b"style")
                     && (i + 6 == bytes.len()
                         || bytes[i + 6].is_ascii_whitespace()
+                        || bytes[i + 6].is_ascii_control()
                         || matches!(bytes[i + 6], b'>' | b'/'))
                 {
                     return false;
@@ -641,7 +626,9 @@ pub fn validate_no_inline_style_attr(html: &str) -> bool {
         }
         if b.is_ascii_alphabetic()
             && i > 0
-            && (bytes[i - 1].is_ascii_whitespace() || matches!(bytes[i - 1], b'/' | b'"' | b'\''))
+            && (bytes[i - 1].is_ascii_whitespace()
+                || bytes[i - 1].is_ascii_control()
+                || matches!(bytes[i - 1], b'/' | b'"' | b'\''))
         {
             let name_start = i;
             while i < bytes.len()
@@ -651,7 +638,9 @@ pub fn validate_no_inline_style_attr(html: &str) -> bool {
             }
             if bytes[name_start..i].eq_ignore_ascii_case(b"style") {
                 let mut j = i;
-                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                while j < bytes.len()
+                    && (bytes[j].is_ascii_whitespace() || bytes[j].is_ascii_control())
+                {
                     j += 1;
                 }
                 if j < bytes.len() && bytes[j] == b'=' {
@@ -925,6 +914,41 @@ mod optical_qr_tests {
         );
         assert_eq!(
             validate_relay_dial(&long_url, &["https://relay.sharbh.dev"], false),
+            Err(WebErrorCode::RelayConnectBlocked)
+        );
+    }
+
+    #[test]
+    fn inline_style_and_port_guards_reject_quote_adjacent_nul_leading_zero_and_non_ascii() {
+        assert!(!validate_no_inline_style_attr(
+            "<div class=\"x\"style=\"color:red\">bad</div>"
+        ));
+        assert!(!validate_no_inline_style_attr(
+            "<div id='x'style='color:red'>bad</div>"
+        ));
+        assert!(!validate_no_inline_style_attr("<div\0>bad</div>"));
+        assert!(validate_no_inline_style_attr(
+            "<div class=\"pn-sr-only\" aria-label=\"style=safe\">ok</div>"
+        ));
+
+        assert_eq!(
+            worker_csp(&["https://relay.sharbh.dev:0443"]),
+            Err(WebErrorCode::RelayConnectBlocked)
+        );
+        assert_eq!(
+            validate_relay_dial(
+                "https://relay.sharbh.dev/r/ok#frag",
+                &["https://relay.sharbh.dev"],
+                false,
+            ),
+            Err(WebErrorCode::RelayConnectBlocked)
+        );
+        assert_eq!(
+            validate_relay_dial(
+                "https://relay.sharbh.dev/r/caf\u{00E9}",
+                &["https://relay.sharbh.dev"],
+                false,
+            ),
             Err(WebErrorCode::RelayConnectBlocked)
         );
     }

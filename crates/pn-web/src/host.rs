@@ -91,8 +91,13 @@ impl WebSurfaceHost {
         let canvas = Canvas2dBackend::new(width, height)?;
         let mut failover = WebGpuFailoverMachine::new();
         let mut telemetry = RingTelemetrySink::default();
+        let surface_range = if session.tv_mode {
+            TierRange::TV
+        } else {
+            TierRange::WEB_GPU
+        };
         let snap = FidelityHostSnapshot {
-            surface_range: TierRange::WEB_GPU,
+            surface_range,
             backdrop_mode: FidelityBackdropMode::ScrimOnly,
             adapter_kind: FidelityAdapterKind::HardwareIntegrated,
             software_fallback: !caps.has_navigator_gpu,
@@ -201,6 +206,7 @@ impl WebSurfaceHost {
                     self.canvas.submit_frame(list, damage)?;
                     self.canvas.ops().len()
                 } else {
+                    self.canvas.clear_frame_ops(damage);
                     0
                 };
                 Ok(WebFrameOutput {
@@ -353,6 +359,57 @@ mod tests {
 
         let mut canvas_host = WebSurfaceHost::init(&isolated_caps(false), 320, 180, session, 0)?;
         assert_eq!(canvas_host.submit_display_list(&list, &too_many), expected);
+        Ok(())
+    }
+
+    #[test]
+    fn glyph_only_webgpu_frame_clears_stale_canvas_ops_and_tv_mode_clamps_to_f2()
+    -> Result<(), WebHostError> {
+        let tv_session = WebSessionState {
+            auth_token_hash: 11,
+            manifest_id: 22,
+            tv_mode: true,
+        };
+        let mut tv_host = WebSurfaceHost::init(&isolated_caps(true), 640, 360, tv_session, 0)?;
+        let tv_pinned = tv_host.set_fidelity_mode(FidelityMode::Pinned(FidelityProfile::F5), 10);
+        assert_eq!(tv_pinned.effective, FidelityProfile::F2);
+
+        let mut overlay_list = SrxDisplayList::new();
+        overlay_list
+            .push(
+                pn_core::RenderBand::Overlay,
+                pn_core::DisplayOp::FillRect {
+                    rect: Rect::new(0, 0, 64, 32),
+                    color_argb: 0xFFFF_FFFF,
+                    radius_px: 0,
+                },
+            )
+            .map_err(RenderError::from)?;
+        let r1 = tv_host.submit_display_list(&overlay_list, &[Rect::new(0, 0, 64, 32)])?;
+        assert_eq!(r1.canvas_ops_emitted, 1);
+        assert_eq!(tv_host.canvas().ops().len(), 1);
+
+        let mut glyph_only = SrxDisplayList::new();
+        glyph_only
+            .push(
+                pn_core::RenderBand::GlyphGrid,
+                pn_core::DisplayOp::GlyphSlab {
+                    rect: Rect::new(0, 0, 32, 16),
+                    cols: 4,
+                    rows: 1,
+                    cell_w: 8,
+                    cell_h: 16,
+                    fg_argb: 0xFFFF_FFFF,
+                    bg_argb: 0xFF00_0000,
+                    glyph_offset: 0,
+                    glyph_len: 4,
+                },
+            )
+            .map_err(RenderError::from)?;
+        let r2 = tv_host.submit_display_list(&glyph_only, &[Rect::new(0, 0, 32, 16)])?;
+        assert_eq!(r2.canvas_ops_emitted, 0);
+        assert!(tv_host.canvas().ops().is_empty());
+        assert_eq!(tv_host.canvas().last_damage(), &[Rect::new(0, 0, 32, 16)]);
         Ok(())
     }
 }

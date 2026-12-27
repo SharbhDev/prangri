@@ -191,6 +191,65 @@ fn contains_wgsl_attribute(src: &str, name: &str) -> bool {
     false
 }
 
+fn strip_wgsl_comments(src: &str) -> Option<String> {
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(bytes.len());
+    let mut i = 0usize;
+    let mut block_depth = 0usize;
+    while i < bytes.len() {
+        if block_depth == 0 {
+            if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'/') {
+                out.push(' ');
+                i += 2;
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            } else if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+                out.push(' ');
+                block_depth = 1;
+                i += 2;
+            } else {
+                out.push(bytes[i] as char);
+                i += 1;
+            }
+        } else if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            block_depth = block_depth.saturating_add(1);
+            i += 2;
+        } else if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+            block_depth -= 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    (block_depth == 0).then_some(out)
+}
+
+fn contains_zero_multiply_stub(code: &str) -> bool {
+    let compact: Vec<u8> = code.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    for i in 0..compact.len() {
+        if compact[i..].starts_with(b"*0.0") {
+            let after = compact.get(i + 4).copied();
+            if after.is_none_or(|b| !b.is_ascii_digit() && b != b'.') {
+                return true;
+            }
+        }
+        if compact[i..].starts_with(b"0.0") {
+            let before = i.checked_sub(1).and_then(|idx| compact.get(idx).copied());
+            let mut j = i + 3;
+            if matches!(compact.get(j), Some(b'f' | b'h')) {
+                j += 1;
+            }
+            if before.is_none_or(|b| !b.is_ascii_digit() && b != b'.')
+                && compact.get(j) == Some(&b'*')
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Validates WGSL source bounds, control/NUL-byte exclusion, entry points, `r8unorm` atlas bindings, and return derivation.
 #[must_use]
 pub fn validate_wgsl_static_contract(src: &str) -> bool {
@@ -204,18 +263,22 @@ pub fn validate_wgsl_static_contract(src: &str) -> bool {
     {
         return false;
     }
-    contains_wgsl_attribute(src, "vertex")
-        && contains_wgsl_attribute(src, "fragment")
-        && !contains_wgsl_attribute(src, "compute")
-        && src.contains("@group(0) @binding(0)")
-        && src.contains("texture_2d<f32>")
-        && src.contains("@group(0) @binding(1)")
-        && src.contains("sampler")
-        && src.contains("@group(0) @binding(2)")
-        && src.contains("var<uniform>")
-        && src.contains("textureSample(")
-        && src.contains("return mix(")
-        && !src.contains("* 0.0")
+    let Some(code) = strip_wgsl_comments(src) else {
+        return false;
+    };
+    !contains_wgsl_attribute(src, "compute")
+        && !contains_wgsl_attribute(&code, "compute")
+        && contains_wgsl_attribute(&code, "vertex")
+        && contains_wgsl_attribute(&code, "fragment")
+        && code.contains("@group(0) @binding(0)")
+        && code.contains("texture_2d<f32>")
+        && code.contains("@group(0) @binding(1)")
+        && code.contains("sampler")
+        && code.contains("@group(0) @binding(2)")
+        && code.contains("var<uniform>")
+        && code.contains("textureSample(")
+        && code.contains("return mix(")
+        && !contains_zero_multiply_stub(&code)
 }
 
 /// Validates both static Phase-B `F5 Optical` Dual Kawase WGSL shaders against `pn-web` rules.
@@ -265,7 +328,7 @@ pub fn pack_glyph_instances(
         let grid_cells = usize::from(cols).saturating_mul(usize::from(rows));
         let count = grid_cells.min(glyph_len as usize).min(remaining);
         let cols_usize = usize::from(cols);
-        if cols_usize == 0 || count == 0 {
+        if cols_usize == 0 || count == 0 || cell_w == 0 || cell_h == 0 {
             continue;
         }
 
@@ -368,5 +431,46 @@ mod hardening_tests {
         assert!(res.is_ok());
         let packed = pack_glyph_instances(&list, 16, 16);
         assert_eq!(packed.len(), MAX_PACKED_GLYPH_INSTANCES);
+    }
+
+    #[test]
+    fn wgsl_contract_rejects_comment_smuggled_compute_spoofed_comments_and_zero_stubs() {
+        assert!(validate_wgsl_static_contract(GLYPH_GRID_WGSL));
+        let comment_compute = format!("{GLYPH_GRID_WGSL}\n@/*bypass*/compute fn evil() {{}}");
+        assert!(!validate_wgsl_static_contract(&comment_compute));
+        let nested_comment_compute =
+            format!("{GLYPH_GRID_WGSL}\n@/* outer /* inner */ */compute fn evil() {{}}");
+        assert!(!validate_wgsl_static_contract(&nested_comment_compute));
+        let unterminated = format!("{GLYPH_GRID_WGSL}\n/* unterminated");
+        assert!(!validate_wgsl_static_contract(&unterminated));
+        let comment_only = "// @vertex @fragment @group(0) @binding(0) texture_2d<f32> \
+            @group(0) @binding(1) sampler @group(0) @binding(2) var<uniform> \
+            textureSample( return mix(";
+        assert!(!validate_wgsl_static_contract(comment_only));
+        let tight_zero_stub = GLYPH_GRID_WGSL.replace("alpha", "alpha*0.0");
+        assert!(!validate_wgsl_static_contract(&tight_zero_stub));
+        let lhs_zero_stub = GLYPH_GRID_WGSL.replace("alpha", "0.0 * alpha");
+        assert!(!validate_wgsl_static_contract(&lhs_zero_stub));
+
+        let mut zero_cell_list = SrxDisplayList::new();
+        assert!(
+            zero_cell_list
+                .push(
+                    RenderBand::GlyphGrid,
+                    DisplayOp::GlyphSlab {
+                        rect: Rect::new(0, 0, 64, 32),
+                        cols: 4,
+                        rows: 2,
+                        cell_w: 0,
+                        cell_h: 16,
+                        fg_argb: 0xFFFF_FFFF,
+                        bg_argb: 0xFF00_0000,
+                        glyph_offset: 0,
+                        glyph_len: 8,
+                    },
+                )
+                .is_ok()
+        );
+        assert!(pack_glyph_instances(&zero_cell_list, 16, 16).is_empty());
     }
 }
