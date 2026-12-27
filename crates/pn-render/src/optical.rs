@@ -249,7 +249,7 @@ fn contains_wgsl_keyword(src: &str, kw: &str) -> bool {
 
 /// Validates a static optical blur WGSL shader against size, control-byte, `@compute`, and loop bans.
 pub fn validate_optical_wgsl_contract(src: &str) -> Result<(), OpticalPipelineError> {
-    if src.is_empty() || src.len() > MAX_OPTICAL_WGSL_BYTES {
+    if src.is_empty() || src.len() > MAX_OPTICAL_WGSL_BYTES || !src.is_ascii() {
         return Err(OpticalPipelineError::InvalidWgsl);
     }
     if src
@@ -285,6 +285,13 @@ pub struct QuarterResFootprint {
 pub fn compute_quarter_res_footprint(
     scissor: Rect,
 ) -> Result<QuarterResFootprint, OpticalPipelineError> {
+    if scissor.width == 0 || scissor.height == 0 {
+        return Ok(QuarterResFootprint {
+            half_dims: (0, 0),
+            quarter_dims: (0, 0),
+            total_bytes: 0,
+        });
+    }
     let half_w = scissor.width.div_ceil(2).max(1);
     let half_h = scissor.height.div_ceil(2).max(1);
     let quarter_w = half_w.div_ceil(2).max(1);
@@ -358,6 +365,10 @@ impl OpticalScratchTargets {
         budget: &mut OffscreenTargetBudget,
     ) -> Result<QuarterResFootprint, OpticalPipelineError> {
         let footprint = compute_quarter_res_footprint(scissor)?;
+        if footprint.total_bytes == 0 {
+            let _ = self.purge(budget);
+            return Ok(footprint);
+        }
         let (half_w, half_h) = footprint.half_dims;
         let (quarter_w, quarter_h) = footprint.quarter_dims;
         let total_bytes = footprint.total_bytes;
@@ -376,10 +387,18 @@ impl OpticalScratchTargets {
                 max: MAX_OPTICAL_SCRATCH_BYTES,
             })?;
 
-        let resized = self.half_res.len() != half_len || self.quarter_res.len() != quarter_len;
+        let prev_half_len = self.half_res.len();
+        let prev_quarter_len = self.quarter_res.len();
+        let resized = prev_half_len != half_len || prev_quarter_len != quarter_len;
         if resized {
             self.half_res.resize(half_len, 0);
+            if half_len < prev_half_len {
+                self.half_res.shrink_to_fit();
+            }
             self.quarter_res.resize(quarter_len, 0);
+            if quarter_len < prev_quarter_len {
+                self.quarter_res.shrink_to_fit();
+            }
         }
         self.half_dims = (half_w, half_h);
         self.quarter_dims = (quarter_w, quarter_h);

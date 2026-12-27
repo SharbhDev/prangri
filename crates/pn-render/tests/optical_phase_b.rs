@@ -69,6 +69,13 @@ fn wgsl_contract_accepts_optical_shaders_and_rejects_adversarial_inputs() {
         validate_optical_wgsl_contract(&oversized),
         Err(OpticalPipelineError::InvalidWgsl)
     );
+    for bad_ch in ['\u{202E}', '\u{200B}', '\u{E0041}'] {
+        let smuggled = format!("{OPTICAL_DOWNSAMPLE_WGSL}\n// {bad_ch}\n");
+        assert_eq!(
+            validate_optical_wgsl_contract(&smuggled),
+            Err(OpticalPipelineError::InvalidWgsl)
+        );
+    }
 }
 
 #[test]
@@ -267,6 +274,32 @@ fn scratch_budget_overflow_fails_closed() {
         Err(OpticalPipelineError::ScratchBudgetExceeded { requested, max })
             if requested > MAX_OPTICAL_SCRATCH_BYTES && max == MAX_OPTICAL_SCRATCH_BYTES
     ));
+    assert_eq!(budget.allocated_bytes(), 0);
+    assert_eq!(targets.allocated_capacity_bytes(), 0);
+}
+
+#[test]
+fn optical_scratch_shrinks_heap_and_handles_zero_area_scissor() {
+    let mut targets = OpticalScratchTargets::new();
+    let mut budget = pn_core::OffscreenTargetBudget::new();
+    assert!(
+        targets
+            .ensure_for_scissor(Rect::new(0, 0, 1_024, 512), &mut budget)
+            .is_ok()
+    );
+    let large_cap = targets.allocated_capacity_bytes();
+    assert!(large_cap > 0);
+
+    let Ok(fp_small) = targets.ensure_for_scissor(Rect::new(0, 0, 64, 32), &mut budget) else {
+        panic!("expected valid small scissor footprint");
+    };
+    assert!(targets.allocated_capacity_bytes() < large_cap);
+    assert_eq!(budget.allocated_bytes(), fp_small.total_bytes);
+
+    let Ok(fp_zero) = targets.ensure_for_scissor(Rect::new(0, 0, 0, 0), &mut budget) else {
+        panic!("expected zero-area scissor footprint");
+    };
+    assert_eq!(fp_zero.total_bytes, 0);
     assert_eq!(budget.allocated_bytes(), 0);
     assert_eq!(targets.allocated_capacity_bytes(), 0);
 }
