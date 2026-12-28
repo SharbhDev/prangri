@@ -907,6 +907,23 @@ impl PrangriWorkbench {
         &self.proximity_view
     }
 
+    fn dismiss_proximity_pairing_modal_fail_closed(&mut self) {
+        if self
+            .overlays
+            .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
+            .is_some()
+        {
+            if !self.overlays.has_active_unminimized_safety_modal() {
+                self.pointer_capture.on_safety_modal_closed();
+            }
+            self.safety_esc_hint_visible = false;
+            self.overlay_dirty = true;
+            self.dirty_panes = [true, true, true, true];
+            self.telemetry
+                .record_dirty_source(DirtyReason::Overlay, PROXIMITY_PAIRING_MODAL_ID);
+        }
+    }
+
     /// Updates air-gap posture and enforces fail-closed proximity shutdown on `AirgapLocal`.
     pub fn set_airgap_view(&mut self, view: AirgapViewModel) {
         self.airgap_view = view;
@@ -917,20 +934,7 @@ impl PrangriWorkbench {
         if is_airgap {
             self.proximity_view = ProximityViewModel::for_airgap_override();
             self.dtn_spool_hud = DtnSpoolHudView::disabled();
-            if self
-                .overlays
-                .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
-                .is_some()
-            {
-                if !self.overlays.has_active_unminimized_safety_modal() {
-                    self.pointer_capture.on_safety_modal_closed();
-                }
-                self.safety_esc_hint_visible = false;
-                self.overlay_dirty = true;
-                self.dirty_panes = [true, true, true, true];
-                self.telemetry
-                    .record_dirty_source(DirtyReason::Overlay, PROXIMITY_PAIRING_MODAL_ID);
-            }
+            self.dismiss_proximity_pairing_modal_fail_closed();
         }
         self.chrome_dirty = true;
     }
@@ -944,6 +948,7 @@ impl PrangriWorkbench {
         }
         if !self.proximity_view.radio_active {
             self.dtn_spool_hud = DtnSpoolHudView::disabled();
+            self.dismiss_proximity_pairing_modal_fail_closed();
         }
         self.chrome_dirty = true;
     }
@@ -4056,5 +4061,105 @@ mod tests {
             }
         });
         assert_eq!(err, Err(WorkbenchError::FailedToSettle { max_ticks: 6 }));
+    }
+
+    #[test]
+    fn set_proximity_view_disabled_dismisses_pairing_modal_fail_closed() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Clear,
+        ));
+        wb.set_proximity_view(ProximityViewModel::active(900, None));
+        wb.set_dtn_spool_hud(DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: 3,
+            control_bundles: 1,
+            bulk_bundles: 2,
+            tombstones: 0,
+        });
+        let optical = OpticalFrontierSheet {
+            workspace_id: "sharbh-main".to_owned(),
+            repo_head_short: "e2bd4ded".to_owned(),
+            frame_count: 3,
+            signature_verified: true,
+            airgap_enforced: false,
+        };
+        assert_eq!(wb.open_optical_frontier_modal(optical, 1), Ok(true));
+        let sheet = ProximityPairingSheet {
+            peer_short_fingerprint: "ab12cd34".to_owned(),
+            session_ttl_secs: 900,
+            foreground_manual_only: true,
+        };
+        assert_eq!(wb.open_proximity_pairing_modal(sheet.clone()), Ok(true));
+        assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
+        wb.overlay_dirty = false;
+        wb.dirty_panes = [false; 4];
+
+        // Disabling radio while optical_frontier_modal is also mounted dismisses only the
+        // pairing modal, disables DTN HUD, preserves the zero-RF optical frontier sheet,
+        // repaints all panes, and keeps pointer capture held for the optical SafetyModal.
+        wb.set_proximity_view(ProximityViewModel::disabled());
+        assert!(
+            wb.overlays
+                .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
+                .is_none()
+        );
+        assert!(wb.overlays.has_active_unminimized_safety_modal());
+        assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
+        assert!(wb.overlay_dirty);
+        assert_eq!(wb.dirty_panes, [true, true, true, true]);
+        assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+        assert!(wb.optical_frontier_sheet().is_some());
+        assert_eq!(wb.telemetry().last_dirty_reason(), DirtyReason::Overlay);
+
+        // When PROXIMITY_PAIRING_MODAL_ID is the sole SafetyModal, disabling radio releases
+        // pointer capture cleanly.
+        assert!(wb.dismiss_optical_frontier_modal().is_some());
+        wb.set_proximity_view(ProximityViewModel::active(900, None));
+        assert_eq!(wb.open_proximity_pairing_modal(sheet.clone()), Ok(true));
+        assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
+        wb.overlay_dirty = false;
+        wb.dirty_panes = [false; 4];
+        wb.set_proximity_view(ProximityViewModel::disabled());
+        assert!(
+            wb.overlays
+                .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
+                .is_none()
+        );
+        assert!(!wb.overlays.has_active_unminimized_safety_modal());
+        assert!(wb.pointer_capture().modal_cooldown_until_ms().is_none());
+        assert!(wb.overlay_dirty);
+        assert_eq!(wb.dirty_panes, [true, true, true, true]);
+        assert_eq!(wb.telemetry().last_dirty_reason(), DirtyReason::Overlay);
+
+        // When another SafetyModal (AIRGAP_RECEIPT_MODAL_ID) remains mounted, pointer capture stays held.
+        wb.set_proximity_view(ProximityViewModel::active(900, None));
+        assert_eq!(wb.open_proximity_pairing_modal(sheet), Ok(true));
+        let receipt = AirgapReceiptPrompt {
+            receipt_id: "rcpt-pn-2".to_owned(),
+            issuer_key_id: "org-key-1".to_owned(),
+            org_mdm_authorized: true,
+            expires_in_secs: 600,
+        };
+        assert!(wb.open_airgap_receipt_modal(receipt).is_ok());
+        wb.set_proximity_view(ProximityViewModel::disabled());
+        assert!(
+            wb.overlays
+                .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
+                .is_none()
+        );
+        assert!(wb.overlays.has_active_unminimized_safety_modal());
+        assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
+        assert!(wb.airgap_view().pending_receipt.is_some());
     }
 }
