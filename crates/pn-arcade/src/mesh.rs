@@ -56,8 +56,31 @@ impl MeshData {
     /// Encode this mesh as a `CmdOp::UploadMesh` record.
     pub fn encode_upload(&self, out: &mut Vec<u8>) {
         let v_count = self.vertex_count().min(usize::from(u16::MAX));
-        let tri_count = self.tris.len().min(usize::from(u16::MAX));
-        let line_count = self.lines.len().min(usize::from(u16::MAX));
+        let mut valid_tris: Vec<u16> = Vec::with_capacity(self.tris.len());
+        let mut valid_lines: Vec<u16> = Vec::with_capacity(self.lines.len());
+        if v_count > 0 {
+            for tri in self.tris.as_chunks::<3>().0 {
+                if usize::from(tri[0]) < v_count
+                    && usize::from(tri[1]) < v_count
+                    && usize::from(tri[2]) < v_count
+                {
+                    if valid_tris.len() + 3 > usize::from(u16::MAX) {
+                        break;
+                    }
+                    valid_tris.extend_from_slice(tri);
+                }
+            }
+            for seg in self.lines.as_chunks::<2>().0 {
+                if usize::from(seg[0]) < v_count && usize::from(seg[1]) < v_count {
+                    if valid_lines.len() + 2 > usize::from(u16::MAX) {
+                        break;
+                    }
+                    valid_lines.extend_from_slice(seg);
+                }
+            }
+        }
+        let tri_count = valid_tris.len();
+        let line_count = valid_lines.len();
         out.push(CmdOp::UploadMesh as u8);
         out.push(self.id as u8);
         for v in [v_count as u16, tri_count as u16, line_count as u16] {
@@ -66,10 +89,7 @@ impl MeshData {
         for &v in &self.verts[..v_count * 6] {
             push_f32(out, v);
         }
-        for &i in self.tris[..tri_count]
-            .iter()
-            .chain(self.lines[..line_count].iter())
-        {
+        for &i in valid_tris.iter().chain(valid_lines.iter()) {
             out.extend_from_slice(&i.to_le_bytes());
         }
     }
@@ -229,5 +249,35 @@ mod tests {
             assert_eq!(vc, mesh.vertex_count());
             assert_eq!(out.len(), 8 + vc * 24 + (tc + lc) * 2);
         }
+    }
+
+    #[test]
+    fn encode_upload_drops_unaligned_and_oob_primitives() {
+        let mesh = MeshData {
+            id: MeshId::Shard,
+            verts: vec![0.0; 12], // 2 vertices (indices 0, 1 valid)
+            tris: vec![0, 1, 0, 0, 1, 2, 0, 1],
+            lines: vec![0, 1, 1, 2, 0],
+        };
+        let mut out = Vec::new();
+        mesh.encode_upload(&mut out);
+        let vc = u16::from_le_bytes([out[2], out[3]]) as usize;
+        let tc = u16::from_le_bytes([out[4], out[5]]) as usize;
+        let lc = u16::from_le_bytes([out[6], out[7]]) as usize;
+        assert_eq!((vc, tc, lc), (2, 3, 2));
+        assert_eq!(out.len(), 8 + vc * 24 + (tc + lc) * 2);
+
+        let empty = MeshData {
+            id: MeshId::Shard,
+            verts: Vec::new(),
+            tris: vec![0, 0, 0],
+            lines: vec![0, 0],
+        };
+        let mut empty_out = Vec::new();
+        empty.encode_upload(&mut empty_out);
+        let evc = u16::from_le_bytes([empty_out[2], empty_out[3]]);
+        let etc = u16::from_le_bytes([empty_out[4], empty_out[5]]);
+        let elc = u16::from_le_bytes([empty_out[6], empty_out[7]]);
+        assert_eq!((evc, etc, elc), (0, 0, 0));
     }
 }

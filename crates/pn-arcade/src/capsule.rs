@@ -1652,10 +1652,35 @@ impl CapsuleGame {
         let (st, ph, vl) = (self.streak, self.perfect_hits, self.veil_active);
         let (pr, xr, ov) = (self.preset_open, self.xray, self.game_over);
         let (wn, cp) = (self.victory, self.caption);
+        let grade = escape_json_str(grade);
+        let cp = escape_json_str(cp);
+        let rule = escape_json_str(rule);
+        let summary = escape_json_str(&summary);
         format!(
             "{{\"wave\":{w},\"hp\":{hp},\"score\":{sc},\"focus\":{fc},\"streak\":{st},\"grade\":\"{grade}\",\"veil\":{vl},\"preset\":{pr},\"xray\":{xr},\"focus_on\":{focus_on},\"overdrive\":{overdrive},\"boss_hp\":{boss_hp},\"perfect\":{perfect},\"mult\":{mult},\"perf_hits\":{ph},\"over\":{ov},\"won\":{wn},\"caption\":\"{cp}\",\"rule_pg\":\"{rule}\",\"summary\":\"{summary}\"}}"
         )
     }
+}
+
+fn escape_json_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\x08' => out.push_str("\\b"),
+            '\x0C' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let code = c as u32;
+                let _ = core::fmt::Write::write_fmt(&mut out, format_args!("\\u{code:04x}"));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

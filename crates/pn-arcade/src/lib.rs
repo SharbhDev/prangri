@@ -99,6 +99,12 @@ impl ArcadeEngine {
         {
             self.game.tick(0.0, step_input, &mut self.audio_events);
         }
+        // Clear one-shot inputs from the mailbox so consecutive tick() calls
+        // without a fresh host write cannot replay stale actions or restarts.
+        self.input_buf[0] = 0;
+        self.input_buf[1] = 255;
+        self.input_buf[2] = 255;
+        self.input_buf[3] &= !OPT_RESTART;
         if self.audio_events.len() > MAX_AUDIO_EVENTS {
             self.audio_events.truncate(MAX_AUDIO_EVENTS);
         }
@@ -879,5 +885,19 @@ mod tests {
         let len = e.render().unwrap_or_else(|err| panic!("render: {err}"));
         assert!(len > HEADER_SIZE as u32);
         assert!(!e.cmd_ptr().is_null());
+    }
+
+    #[test]
+    fn tick_clears_one_shot_inputs_and_hud_json_escapes_controls() {
+        let mut e = ArcadeEngine::new(GAME_ID_CAPSULE, 20_809, 800, 600, 0)
+            .unwrap_or_else(|err| panic!("init failed: {err}"));
+        e.input_buf[..4].copy_from_slice(&[IN_SHIELD, 1, 0, OPT_REDUCED_MOTION | OPT_RESTART]);
+        assert_eq!(e.tick(TICK_US), RC_OK);
+        assert_eq!(&e.input_buf[..4], &[0, 255, 255, OPT_REDUCED_MOTION]);
+
+        e.game.caption = "cap\"\\a\nb\tc\x00d";
+        let json = e.game.hud_json();
+        assert!(json.contains(r#"cap\"\\a\nb\tc\u0000d"#));
+        assert!(!json.bytes().any(|b| b < 0x20));
     }
 }
