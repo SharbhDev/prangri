@@ -123,6 +123,9 @@ impl PackedViewportReader {
         }
         for attempt in 0..MAX_SEQLOCK_RETRIES {
             let (gen_before, gen_after, frame) = sample_fn(attempt);
+            if gen_before == 0 || !gen_before.is_multiple_of(2) || gen_before != gen_after {
+                continue;
+            }
             if frame.magic != PACKED_VIEWPORT_MAGIC {
                 return Err(ShmError::InvalidMagic);
             }
@@ -141,12 +144,7 @@ impl PackedViewportReader {
                 .last_good
                 .as_ref()
                 .is_some_and(|prev| frame.generation < prev.generation);
-            if gen_before == 0
-                || !gen_before.is_multiple_of(2)
-                || gen_before != gen_after
-                || gen_after != frame.generation
-                || is_stale_rollback
-            {
+            if gen_after != frame.generation || is_stale_rollback {
                 continue;
             }
             let expected_hash = viewport_fnv1a64(frame.cols, frame.rows, &frame.payload);
@@ -258,5 +256,28 @@ mod tests {
             Ok(&gen8)
         );
         assert_eq!(reader.last_good().map(|f| f.generation), Some(8));
+    }
+
+    #[test]
+    fn retries_past_torn_frames_with_corrupt_header_fields() {
+        let mut reader = PackedViewportReader::new();
+        let torn = PackedViewportFrameV1 {
+            magic: 0,
+            version: 99,
+            generation: 3,
+            cols: 0,
+            rows: 0,
+            payload: vec![0u8; 128],
+            fnv1a64: 0,
+        };
+        let good = sample_frame(80, 24, 4);
+
+        let res = reader.read_consistent(64, |attempt| match attempt {
+            0 => (3, 3, torn.clone()),
+            1 => (2, 4, torn.clone()),
+            _ => (4, 4, good.clone()),
+        });
+        assert_eq!(res, Ok(&good));
+        assert_eq!(reader.dropped_stale_frames(), 0);
     }
 }
