@@ -15,6 +15,42 @@ typedef struct srx_slice {
 _Static_assert(sizeof(srx_slice_t) == 16u, "srx_slice_t size");
 _Static_assert(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
 
+typedef struct srx_fg_iou__FgIouAcc {
+    uint64_t fg_left_pixels;
+    uint64_t fg_right_pixels;
+    uint64_t fg_intersection;
+    uint64_t fg_union;
+    uint8_t bg_r;
+    uint8_t bg_g;
+    uint8_t bg_b;
+    uint8_t bg_a;
+    uint8_t max_channel_delta;
+} srx_fg_iou__FgIouAcc_t;
+_Static_assert(sizeof(srx_fg_iou__FgIouAcc_t) == 40u, "srx_fg_iou__FgIouAcc_t size");
+_Static_assert(offsetof(srx_fg_iou__FgIouAcc_t, fg_left_pixels) == 0u, "srx_fg_iou__FgIouAcc_t.fg_left_pixels");
+_Static_assert(offsetof(srx_fg_iou__FgIouAcc_t, fg_right_pixels) == 8u, "srx_fg_iou__FgIouAcc_t.fg_right_pixels");
+_Static_assert(offsetof(srx_fg_iou__FgIouAcc_t, fg_intersection) == 16u, "srx_fg_iou__FgIouAcc_t.fg_intersection");
+_Static_assert(offsetof(srx_fg_iou__FgIouAcc_t, fg_union) == 24u, "srx_fg_iou__FgIouAcc_t.fg_union");
+_Static_assert(offsetof(srx_fg_iou__FgIouAcc_t, bg_r) == 32u, "srx_fg_iou__FgIouAcc_t.bg_r");
+_Static_assert(offsetof(srx_fg_iou__FgIouAcc_t, bg_g) == 33u, "srx_fg_iou__FgIouAcc_t.bg_g");
+_Static_assert(offsetof(srx_fg_iou__FgIouAcc_t, bg_b) == 34u, "srx_fg_iou__FgIouAcc_t.bg_b");
+_Static_assert(offsetof(srx_fg_iou__FgIouAcc_t, bg_a) == 35u, "srx_fg_iou__FgIouAcc_t.bg_a");
+_Static_assert(offsetof(srx_fg_iou__FgIouAcc_t, max_channel_delta) == 36u, "srx_fg_iou__FgIouAcc_t.max_channel_delta");
+
+typedef struct srx_fg_iou__FgIouReportPod {
+    uint64_t fg_left_pixels;
+    uint64_t fg_right_pixels;
+    uint64_t fg_intersection;
+    uint64_t fg_union;
+    uint32_t fg_iou_ppm;
+} srx_fg_iou__FgIouReportPod_t;
+_Static_assert(sizeof(srx_fg_iou__FgIouReportPod_t) == 40u, "srx_fg_iou__FgIouReportPod_t size");
+_Static_assert(offsetof(srx_fg_iou__FgIouReportPod_t, fg_left_pixels) == 0u, "srx_fg_iou__FgIouReportPod_t.fg_left_pixels");
+_Static_assert(offsetof(srx_fg_iou__FgIouReportPod_t, fg_right_pixels) == 8u, "srx_fg_iou__FgIouReportPod_t.fg_right_pixels");
+_Static_assert(offsetof(srx_fg_iou__FgIouReportPod_t, fg_intersection) == 16u, "srx_fg_iou__FgIouReportPod_t.fg_intersection");
+_Static_assert(offsetof(srx_fg_iou__FgIouReportPod_t, fg_union) == 24u, "srx_fg_iou__FgIouReportPod_t.fg_union");
+_Static_assert(offsetof(srx_fg_iou__FgIouReportPod_t, fg_iou_ppm) == 32u, "srx_fg_iou__FgIouReportPod_t.fg_iou_ppm");
+
 typedef struct srx_pixeldiff__PixelDiffAcc {
     uint64_t diff_pixels;
     uint64_t sum_delta;
@@ -170,6 +206,10 @@ _Static_assert(offsetof(srx_swatch__SwatchRectOp_t, radius_px) == 20u, "srx_swat
 _Static_assert(offsetof(srx_swatch__SwatchRectOp_t, band) == 22u, "srx_swatch__SwatchRectOp_t.band");
 _Static_assert(offsetof(srx_swatch__SwatchRectOp_t, valid) == 23u, "srx_swatch__SwatchRectOp_t.valid");
 
+srx_fg_iou__FgIouAcc_t sn_fg_iou__fg_iou_init(uint32_t sn_v_bg_argb, uint8_t sn_v_max_channel_delta);
+void sn_fg_iou__fg_iou_step(srx_fg_iou__FgIouAcc_t * sn_v_acc, uint8_t sn_v_lr, uint8_t sn_v_lg, uint8_t sn_v_lb, uint8_t sn_v_la, uint8_t sn_v_rr, uint8_t sn_v_rg, uint8_t sn_v_rb, uint8_t sn_v_ra);
+srx_fg_iou__FgIouReportPod_t sn_fg_iou__fg_iou_finish(const srx_fg_iou__FgIouAcc_t * sn_v_acc);
+uint8_t sn_fg_iou__fg_iou_passed(const srx_fg_iou__FgIouReportPod_t * sn_v_report, uint32_t sn_v_min_fg_iou_ppm);
 uint8_t sn_pixeldiff__pixeldiff_check_dims(uint32_t sn_v_lw, uint32_t sn_v_lh, uint32_t sn_v_rw, uint32_t sn_v_rh);
 uint64_t sn_pixeldiff__pixeldiff_ppm_header_fnv1a64(uint32_t sn_v_width, uint32_t sn_v_height);
 uint8_t sn_pixeldiff__pixeldiff_max_delta(uint8_t sn_v_lr, uint8_t sn_v_lg, uint8_t sn_v_lb, uint8_t sn_v_la, uint8_t sn_v_rr, uint8_t sn_v_rg, uint8_t sn_v_rb, uint8_t sn_v_ra);
@@ -185,5 +225,6 @@ srx_swatch__SwatchRectOp_t sn_swatch__swatch_sheet_op(uint32_t sn_v_index, srx_s
 uint32_t sn_diff_pixeldiff_verify(void);
 uint32_t sn_diff_ppm_verify(void);
 uint32_t sn_diff_swatch_verify(void);
+uint32_t sn_diff_fg_iou_verify(void);
 
 #endif /* SRX_ABI_PN_DIFF_H */

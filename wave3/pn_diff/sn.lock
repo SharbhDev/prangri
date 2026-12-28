@@ -4,6 +4,12 @@ package_version = "0.0.1"
 manifest_sha256 = "5195132991422b4263109434960c9a0aaaca123e0804ae2c65560a4a21ba654f"
 
 [[module]]
+name = "fg_iou"
+path = "src/fg_iou.sn"
+sha256 = "cae2ae073cf33ec9ba74188a558e58ec44fbf2fb5bb125e738ae54c24e4667f3"
+imports = []
+
+[[module]]
 name = "pixeldiff"
 path = "src/pixeldiff.sn"
 sha256 = "5454af5d3f550abd66764fe3fea2402725094ca65f07e27a3f4baee7aec21810"
@@ -12,8 +18,8 @@ imports = []
 [[module]]
 name = "pn_diff"
 path = "src/lib.sn"
-sha256 = "29ce27b496fbc91448370917a463aebca4a911d097c821d42e73f4226bff6eb7"
-imports = ["pixeldiff", "ppm", "swatch"]
+sha256 = "8e3ec3c17dd45b015e754192b7d3e4ab8c688bb90a27de14852ef5ffad93ed12"
+imports = ["fg_iou", "pixeldiff", "ppm", "swatch"]
 
 [[module]]
 name = "ppm"

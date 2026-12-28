@@ -1080,6 +1080,30 @@ pub struct SrxPixelDiffAcc {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxFgIouAcc {
+    pub fg_left_pixels: u64,
+    pub fg_right_pixels: u64,
+    pub fg_intersection: u64,
+    pub fg_union: u64,
+    pub bg_r: u8,
+    pub bg_g: u8,
+    pub bg_b: u8,
+    pub bg_a: u8,
+    pub max_channel_delta: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxFgIouReportPod {
+    pub fg_left_pixels: u64,
+    pub fg_right_pixels: u64,
+    pub fg_intersection: u64,
+    pub fg_union: u64,
+    pub fg_iou_ppm: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SrxPixelDiffReportPod {
     pub total_pixels: u64,
     pub diff_pixels: u64,
@@ -1826,6 +1850,22 @@ unsafe extern "C" {
     fn sn_diff_pixeldiff_verify() -> u32;
     fn sn_diff_ppm_verify() -> u32;
     fn sn_diff_swatch_verify() -> u32;
+    fn sn_diff_fg_iou_verify() -> u32;
+    fn sn_fg_iou__fg_iou_init(bg_argb: u32, max_channel_delta: u8) -> SrxFgIouAcc;
+    #[allow(clippy::too_many_arguments)]
+    fn sn_fg_iou__fg_iou_step(
+        acc: *mut SrxFgIouAcc,
+        lr: u8,
+        lg: u8,
+        lb: u8,
+        la: u8,
+        rr: u8,
+        rg: u8,
+        rb: u8,
+        ra: u8,
+    );
+    fn sn_fg_iou__fg_iou_finish(acc: *const SrxFgIouAcc) -> SrxFgIouReportPod;
+    fn sn_fg_iou__fg_iou_passed(report: *const SrxFgIouReportPod, min_fg_iou_ppm: u32) -> u8;
 
     // wave3/pn_web
     fn sn_camera__camera_new() -> SrxCameraGuard32;
@@ -3715,6 +3755,57 @@ pub mod diff {
         #[allow(unsafe_code)]
         unsafe {
             sn_diff_pixeldiff_verify()
+        }
+    }
+
+    pub fn fg_iou_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_diff_fg_iou_verify()
+        }
+    }
+
+    pub fn fg_iou_init(bg_argb: u32, max_channel_delta: u8) -> SrxFgIouAcc {
+        // SAFETY: Pure scalar constructor matching `pn_diff.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fg_iou__fg_iou_init(bg_argb, max_channel_delta)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn fg_iou_step(
+        acc: &mut SrxFgIouAcc,
+        lr: u8,
+        lg: u8,
+        lb: u8,
+        la: u8,
+        rr: u8,
+        rg: u8,
+        rb: u8,
+        ra: u8,
+    ) {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fg_iou__fg_iou_step(acc, lr, lg, lb, la, rr, rg, rb, ra);
+        }
+    }
+
+    pub fn fg_iou_finish(acc: &SrxFgIouAcc) -> SrxFgIouReportPod {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fg_iou__fg_iou_finish(acc)
+        }
+    }
+
+    pub fn fg_iou_passed(report: &SrxFgIouReportPod, min_fg_iou_ppm: u32) -> bool {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fg_iou__fg_iou_passed(report, min_fg_iou_ppm) != 0
         }
     }
 

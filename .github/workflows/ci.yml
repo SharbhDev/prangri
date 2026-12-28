@@ -254,6 +254,7 @@ jobs:
           clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_platform/abi /tmp/w3_platform/out/pn_platform.c wave3/pn_platform/pn_platform_harness.c -o /tmp/w3_platform/pn_platform_parity
           /tmp/w3_platform/pn_platform_parity
           "$SN_BIN" fmt --check wave3/pn_diff/src/pixeldiff.sn
+          "$SN_BIN" fmt --check wave3/pn_diff/src/fg_iou.sn
           "$SN_BIN" fmt --check wave3/pn_diff/src/ppm.sn
           "$SN_BIN" fmt --check wave3/pn_diff/src/swatch.sn
           "$SN_BIN" fmt --check wave3/pn_diff/src/lib.sn
@@ -264,6 +265,9 @@ jobs:
           diff -u wave3/pn_diff/abi/pn_diff.h /tmp/w3_diff/abi/pn_diff.h
           clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_diff/abi /tmp/w3_diff/out/pn_diff.c wave3/pn_diff/pn_diff_harness.c -o /tmp/w3_diff/pn_diff_parity
           /tmp/w3_diff/pn_diff_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_diff/abi -c /tmp/w3_diff/out/pn_diff.c -o /tmp/w3_diff/pn_diff.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_diff/abi /tmp/w3_diff/pn_diff.o wave3/pn_diff/pn_diff_cpp23_smoke.cpp -o /tmp/w3_diff/pn_diff_cpp23
+          /tmp/w3_diff/pn_diff_cpp23
           "$SN_BIN" fmt --check wave3/pn_web/src/camera.sn
           "$SN_BIN" fmt --check wave3/pn_web/src/dom.sn
           "$SN_BIN" fmt --check wave3/pn_web/src/security.sn

@@ -3589,3 +3589,103 @@ fn pn_widgets_focus_modality_exhaustive_dual_run_parity() {
     }
     assert_eq!(checked, 3_456);
 }
+
+#[test]
+fn pn_diff_fg_iou_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Error>> {
+    use pn_diff::diff_surfaces_with_bg;
+
+    assert_eq!(sn_diff::fg_iou_verify(), 1);
+    let bg = 0xFF10_2030u32;
+    let hdr = 0xFF20_3040u32;
+    let fg = 0xFFFF_D166u32;
+    let near_bg = 0xFF12_2030u32; // delta = 2 from bg
+
+    let run_case = |left: &RgbaSurface,
+                    right: &RgbaSurface,
+                    max_delta: u8,
+                    max_ratio_ppm: u32,
+                    min_iou_ppm: u32|
+     -> Result<pn_diff::PixelDiffReport, Box<dyn std::error::Error>> {
+        let cfg = PixelDiffConfig {
+            max_channel_delta: max_delta,
+            max_diff_ratio_ppm: max_ratio_ppm,
+        };
+        let r_rep = diff_surfaces_with_bg(left, right, cfg, bg)?;
+        let mut s_acc = sn_diff::fg_iou_init(bg, max_delta);
+        for (lp, rp) in left
+            .pixels()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(right.pixels().as_chunks::<4>().0.iter())
+        {
+            sn_diff::fg_iou_step(
+                &mut s_acc, lp[0], lp[1], lp[2], lp[3], rp[0], rp[1], rp[2], rp[3],
+            );
+        }
+        let s_rep = sn_diff::fg_iou_finish(&s_acc);
+        assert_eq!(s_rep.fg_left_pixels, r_rep.fg_left_pixels);
+        assert_eq!(s_rep.fg_right_pixels, r_rep.fg_right_pixels);
+        assert_eq!(s_rep.fg_iou_ppm, r_rep.fg_iou_ppm);
+        assert_eq!(
+            sn_diff::fg_iou_passed(&s_rep, min_iou_ppm),
+            r_rep.passed_with_min_fg_iou(min_iou_ppm)
+        );
+        Ok(r_rep)
+    };
+
+    // Case 1: Identical frames with header bar at (0, 0).
+    let mut with_hdr = RgbaSurface::new(16, 16)?;
+    with_hdr.clear(bg);
+    with_hdr.fill_rect_opaque(Rect::new(0, 0, 16, 2), hdr);
+    with_hdr.fill_rect_opaque(Rect::new(4, 4, 4, 4), fg);
+    let rep_id = run_case(&with_hdr, &with_hdr, 0, 0, 1_000_000)?;
+    assert_eq!(rep_id.fg_iou_ppm, 1_000_000);
+
+    // Case 2: Both blank.
+    let mut blank = RgbaSurface::new(16, 16)?;
+    blank.clear(bg);
+    let rep_both = run_case(&blank, &blank, 0, 0, 1_000_000)?;
+    assert_eq!(rep_both.fg_left_pixels, 0);
+    assert_eq!(rep_both.fg_right_pixels, 0);
+    assert_eq!(rep_both.fg_iou_ppm, 1_000_000);
+
+    // Case 3: Blank vs foreground.
+    let rep_blank = run_case(&with_hdr, &blank, 0, 1_000_000, 1)?;
+    assert_eq!(rep_blank.fg_right_pixels, 0);
+    assert_eq!(rep_blank.fg_iou_ppm, 0);
+
+    // Case 4: Sparse shifted foreground (pixel diff passes, IoU == 0).
+    let mut left_s = RgbaSurface::new(16, 16)?;
+    left_s.clear(bg);
+    left_s.fill_rect_opaque(Rect::new(2, 2, 2, 2), fg);
+    let mut right_s = RgbaSurface::new(16, 16)?;
+    right_s.clear(bg);
+    right_s.fill_rect_opaque(Rect::new(10, 10, 2, 2), fg);
+    let rep_shift = run_case(&left_s, &right_s, 0, 50_000, 1)?;
+    assert!(rep_shift.passed);
+    assert_eq!(rep_shift.fg_iou_ppm, 0);
+
+    // Case 5: 1/3 overlap (333_333 ppm).
+    let mut left_p = RgbaSurface::new(4, 1)?;
+    left_p.clear(bg);
+    left_p.fill_rect_opaque(Rect::new(0, 0, 2, 1), fg);
+    let mut right_p = RgbaSurface::new(4, 1)?;
+    right_p.clear(bg);
+    right_p.fill_rect_opaque(Rect::new(1, 0, 2, 1), fg);
+    let rep_part = run_case(&left_p, &right_p, 0, 1_000_000, 333_333)?;
+    assert_eq!(rep_part.fg_iou_ppm, 333_333);
+
+    // Case 6: Non-zero max_channel_delta tolerance (delta = 2 ignored).
+    let mut noisy = RgbaSurface::new(4, 4)?;
+    noisy.clear(near_bg);
+    noisy.fill_rect_opaque(Rect::new(1, 1, 2, 2), fg);
+    let mut clean = RgbaSurface::new(4, 4)?;
+    clean.clear(bg);
+    clean.fill_rect_opaque(Rect::new(1, 1, 2, 2), fg);
+    let rep_tol = run_case(&noisy, &clean, 2, 0, 1_000_000)?;
+    assert_eq!(rep_tol.fg_left_pixels, 4);
+    assert_eq!(rep_tol.fg_right_pixels, 4);
+    assert_eq!(rep_tol.fg_iou_ppm, 1_000_000);
+    Ok(())
+}

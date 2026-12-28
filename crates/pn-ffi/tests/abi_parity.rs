@@ -2363,6 +2363,48 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
         },
     );
     m.insert(
+        "srx_fg_iou__FgIouAcc_t",
+        StructLayout {
+            size: size_of::<SrxFgIouAcc>(),
+            offsets: &[
+                ("fg_left_pixels", offset_of!(SrxFgIouAcc, fg_left_pixels)),
+                ("fg_right_pixels", offset_of!(SrxFgIouAcc, fg_right_pixels)),
+                ("fg_intersection", offset_of!(SrxFgIouAcc, fg_intersection)),
+                ("fg_union", offset_of!(SrxFgIouAcc, fg_union)),
+                ("bg_r", offset_of!(SrxFgIouAcc, bg_r)),
+                ("bg_g", offset_of!(SrxFgIouAcc, bg_g)),
+                ("bg_b", offset_of!(SrxFgIouAcc, bg_b)),
+                ("bg_a", offset_of!(SrxFgIouAcc, bg_a)),
+                (
+                    "max_channel_delta",
+                    offset_of!(SrxFgIouAcc, max_channel_delta),
+                ),
+            ],
+        },
+    );
+    m.insert(
+        "srx_fg_iou__FgIouReportPod_t",
+        StructLayout {
+            size: size_of::<SrxFgIouReportPod>(),
+            offsets: &[
+                (
+                    "fg_left_pixels",
+                    offset_of!(SrxFgIouReportPod, fg_left_pixels),
+                ),
+                (
+                    "fg_right_pixels",
+                    offset_of!(SrxFgIouReportPod, fg_right_pixels),
+                ),
+                (
+                    "fg_intersection",
+                    offset_of!(SrxFgIouReportPod, fg_intersection),
+                ),
+                ("fg_union", offset_of!(SrxFgIouReportPod, fg_union)),
+                ("fg_iou_ppm", offset_of!(SrxFgIouReportPod, fg_iou_ppm)),
+            ],
+        },
+    );
+    m.insert(
         "srx_pixeldiff__PixelDiffReportPod_t",
         StructLayout {
             size: size_of::<SrxPixelDiffReportPod>(),

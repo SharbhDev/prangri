@@ -1,0 +1,116 @@
+pub struct FgIouAcc {
+    fg_left_pixels: U64,
+    fg_right_pixels: U64,
+    fg_intersection: U64,
+    fg_union: U64,
+    bg_r: U8,
+    bg_g: U8,
+    bg_b: U8,
+    bg_a: U8,
+    max_channel_delta: U8,
+}
+
+pub struct FgIouReportPod {
+    fg_left_pixels: U64,
+    fg_right_pixels: U64,
+    fg_intersection: U64,
+    fg_union: U64,
+    fg_iou_ppm: U32,
+}
+
+pub const FG_IOU_SCALE_PPM: U32 = 1000000
+
+@no_trap
+fn abs_diff_u8(a: U8, b: U8) -> U8 {
+    if a >= b {
+        a - b
+    } else {
+        b - a
+    }
+}
+
+@no_trap
+fn max_delta4(lr: U8, lg: U8, lb: U8, la: U8, rr: U8, rg: U8, rb: U8, ra: U8) -> U8 {
+    let dr = abs_diff_u8(lr, rr)
+    let dg = abs_diff_u8(lg, rg)
+    let db = abs_diff_u8(lb, rb)
+    let da = abs_diff_u8(la, ra)
+    let m = if dr >= dg {
+        dr
+    } else {
+        dg
+    }
+    if db > m {
+        m = db
+    }
+    if da > m {
+        m = da
+    }
+    m
+}
+
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
+fn sat_inc_u64(v: U64) -> U64 {
+    if v < 18446744073709551615 {
+        v + 1
+    } else {
+        v
+    }
+}
+
+@no_trap
+pub fn fg_iou_init(bg_argb: U32, max_channel_delta: U8) -> FgIouAcc ! {} {
+    let bg_r: U8 = bg_argb >> 16 & 255
+    let bg_g: U8 = bg_argb >> 8 & 255
+    let bg_b: U8 = bg_argb & 255
+    let bg_a: U8 = bg_argb >> 24 & 255
+    FgIouAcc { fg_left_pixels: 0, fg_right_pixels: 0, fg_intersection: 0, fg_union: 0, bg_r: bg_r, bg_g: bg_g, bg_b: bg_b, bg_a: bg_a, max_channel_delta: max_channel_delta }
+}
+
+@no_trap
+pub fn fg_iou_step(acc: &mut FgIouAcc, lr: U8, lg: U8, lb: U8, la: U8, rr: U8, rg: U8, rb: U8, ra: U8) -> Unit ! {} {
+    let left_fg = max_delta4(lr, lg, lb, la, acc.bg_r, acc.bg_g, acc.bg_b, acc.bg_a) > acc.max_channel_delta
+    let right_fg = max_delta4(rr, rg, rb, ra, acc.bg_r, acc.bg_g, acc.bg_b, acc.bg_a) > acc.max_channel_delta
+    if left_fg {
+        acc.fg_left_pixels = sat_inc_u64(acc.fg_left_pixels)
+    }
+    if right_fg {
+        acc.fg_right_pixels = sat_inc_u64(acc.fg_right_pixels)
+    }
+    if left_fg && right_fg {
+        acc.fg_intersection = sat_inc_u64(acc.fg_intersection)
+    }
+    if left_fg || right_fg {
+        acc.fg_union = sat_inc_u64(acc.fg_union)
+    }
+}
+
+@no_trap
+pub fn fg_iou_finish(acc: &FgIouAcc) -> FgIouReportPod ! {} {
+    let ppm: U32 = if acc.fg_union == 0 || acc.fg_intersection >= acc.fg_union {
+        FG_IOU_SCALE_PPM
+    } else {
+        let q: U64 = if acc.fg_intersection <= 18446744073709 {
+            div_or_zero_u64(acc.fg_intersection * 1000000, acc.fg_union)
+        } else {
+            let scaled_u: U64 = div_or_zero_u64(acc.fg_union, 1000000)
+            div_or_zero_u64(acc.fg_intersection, scaled_u)
+        }
+        if q > 1000000 {
+            FG_IOU_SCALE_PPM
+        } else {
+            q & 4294967295
+        }
+    }
+    FgIouReportPod { fg_left_pixels: acc.fg_left_pixels, fg_right_pixels: acc.fg_right_pixels, fg_intersection: acc.fg_intersection, fg_union: acc.fg_union, fg_iou_ppm: ppm }
+}
+
+@no_trap
+pub fn fg_iou_passed(report: &FgIouReportPod, min_fg_iou_ppm: U32) -> Bool ! {} {
+    report.fg_iou_ppm >= min_fg_iou_ppm
+}

@@ -1,6 +1,9 @@
 #include <stdio.h>
 #include "pn_diff.h"
 
+static_assert(sizeof(srx_fg_iou__FgIouAcc_t) == 40u, "FgIouAcc ABI size");
+static_assert(sizeof(srx_fg_iou__FgIouReportPod_t) == 40u, "FgIouReportPod ABI size");
+
 int main(void) {
     if (sn_diff_pixeldiff_verify() != 1u) {
         fprintf(stderr, "diff_pixeldiff_verify failed\n");
@@ -119,6 +122,30 @@ int main(void) {
     if (call_rep.diff_ratio_ppm != 1000000u || call_rep.passed != 1u) {
         fprintf(stderr, "pixeldiff 2x2 all-diff clamp mismatch: ppm=%u passed=%u\n",
                 call_rep.diff_ratio_ppm, call_rep.passed);
+        return 1;
+    }
+
+    if (sn_diff_fg_iou_verify() != 1u) {
+        fprintf(stderr, "diff_fg_iou_verify failed\n");
+        return 1;
+    }
+    srx_fg_iou__FgIouAcc_t fi = sn_fg_iou__fg_iou_init(0xFF102030u, 2u);
+    sn_fg_iou__fg_iou_step(&fi, 0x10u, 0x20u, 0x30u, 0xFFu, 0x12u, 0x20u, 0x30u, 0xFFu); /* within tol */
+    sn_fg_iou__fg_iou_step(&fi, 0x40u, 0x20u, 0x30u, 0xFFu, 0x40u, 0x20u, 0x30u, 0xFFu); /* shared fg */
+    sn_fg_iou__fg_iou_step(&fi, 0x40u, 0x20u, 0x30u, 0xFFu, 0x10u, 0x20u, 0x30u, 0xFFu); /* left only */
+    srx_fg_iou__FgIouReportPod_t fir = sn_fg_iou__fg_iou_finish(&fi);
+    if (fir.fg_left_pixels != 2u || fir.fg_right_pixels != 1u ||
+        fir.fg_intersection != 1u || fir.fg_union != 2u ||
+        fir.fg_iou_ppm != 500000u || sn_fg_iou__fg_iou_passed(&fir, 500000u) == 0u ||
+        sn_fg_iou__fg_iou_passed(&fir, 500001u) != 0u) {
+        fprintf(stderr, "direct fg_iou mismatch: ppm=%u\n", fir.fg_iou_ppm);
+        return 1;
+    }
+    /* Forged huge U64 counters must not overflow fg_iou_finish. */
+    srx_fg_iou__FgIouAcc_t huge = { 1000000000000000ULL, 2000000000000000ULL, 1000000000000000ULL, 2000000000000000ULL, 0u, 0u, 0u, 255u, 0u };
+    srx_fg_iou__FgIouReportPod_t huge_rep = sn_fg_iou__fg_iou_finish(&huge);
+    if (huge_rep.fg_iou_ppm != 500000u) {
+        fprintf(stderr, "huge fg_iou overflow guard mismatch: ppm=%u\n", huge_rep.fg_iou_ppm);
         return 1;
     }
 
