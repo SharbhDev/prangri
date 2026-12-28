@@ -321,12 +321,17 @@ impl SelectionModel {
     }
 
     /// Returns a half-open range when the selection is a single contiguous span.
+    ///
+    /// Returns `None` for an empty selection, for a selection with a gap, and for a span
+    /// that ends at `u32::MAX`. A half-open `Range<u32>` cannot represent an inclusive end
+    /// of `u32::MAX`, so callers read [`Self::items`] for that span.
     #[must_use]
     pub fn contiguous_range(&self) -> Option<Range<u32>> {
         let first = *self.selected.first()?;
         let last = *self.selected.last()?;
+        let end = last.checked_add(1)?;
         if u64::from(last - first) + 1 == self.selected.len() as u64 {
-            Some(first..last.saturating_add(1))
+            Some(first..end)
         } else {
             None
         }
@@ -468,5 +473,31 @@ mod tests {
         sel.toggle(0);
         assert_eq!(sel.len(), MAX_SELECTED_ITEMS - 1);
         assert!(!sel.contains(0));
+    }
+
+    #[test]
+    fn selection_model_contiguous_range_rejects_unrepresentable_end() {
+        let mut sel = SelectionModel::new();
+        sel.select_single(5);
+        assert_eq!(sel.contiguous_range(), Some(5..6));
+
+        sel.select_single(3);
+        sel.select_range_to(7);
+        assert_eq!(sel.contiguous_range(), Some(3..8));
+
+        // A half-open `Range<u32>` cannot hold an inclusive end of `u32::MAX`.
+        sel.select_single(u32::MAX);
+        assert_eq!(sel.len(), 1);
+        assert_eq!(sel.items(), &[u32::MAX]);
+        assert_eq!(sel.contiguous_range(), None);
+
+        sel.select_single(u32::MAX - 2);
+        sel.select_range_to(u32::MAX);
+        assert_eq!(sel.len(), 3);
+        assert_eq!(sel.contiguous_range(), None);
+
+        // The span one below the limit stays representable.
+        sel.select_single(u32::MAX - 1);
+        assert_eq!(sel.contiguous_range(), Some(u32::MAX - 1..u32::MAX));
     }
 }
