@@ -51,9 +51,13 @@ Every dossier MUST include: unique `# H1` title, ASD-STE100 header, multi-surfac
 ## 5. Git Worktree and Signing Rules
 
 * Follow SemVer from `VERSION` (`0.0.1`).
-* Follow trunk-based development on `main`. Do not create task branches.
+* Follow trunk-based development on `main`.
+* Do not create task branches, named feature branches, or pull requests.
 * Use a detached worktree under `~/Knowledge/worktrees/prangri-<slug>` for every task.
+* Always land on `origin/main` from that detached worktree.
+* Push `HEAD:main`. Do not push any other ref.
 * Use commit identity `sarvex <sarvex@tantrh.com>`. Keep the GitHub username as the author name.
 * Do not add agent names, session IDs, or agent trailers to commits.
 * Keep SSH commit and tag signing enabled (`gpg.format=ssh`, `commit.gpgsign=true`). Never pass `--no-gpg-sign` or `--no-verify`.
-* Make atomic signed commits right after checks pass. Rebase on `origin/main`, push `HEAD:main` without force-push, and remove temporary worktrees once pushed.
+* Make atomic signed commits right after checks pass.
+* Rebase on `origin/main`, push `HEAD:main` without force-push, and remove temporary worktrees once pushed.

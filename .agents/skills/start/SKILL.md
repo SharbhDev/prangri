@@ -9,6 +9,7 @@ disable-model-invocation: true
    git fetch origin
    git worktree add --detach "${SRX_WORKTREE_ROOT:-../worktrees}/prangri-<slug>" origin/main
    ```
+   Do not create a task branch.
 2. Install local Git hooks with `cargo xtask install-hooks`.
 3. Confirm `user.name` equals `sarvex` and `user.email` equals `sarvex@tantrh.com`.
    Keep `gpg.format=ssh` and `commit.gpgsign=true`.

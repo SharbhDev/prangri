@@ -88,13 +88,13 @@ Run `grok inspect` to list discovered rules, skills, and hooks.
 * Run `/start` ([.agents/doors/start.md](../.agents/doors/start.md)) before editing.
 * Run `/land` ([.agents/doors/land.md](../.agents/doors/land.md)) before pushing.
 * Commit every change with a DCO 1.1 trailer (`git commit -s`).
-* Review every AI-generated diff yourself before opening a pull request.
+* Review every AI-generated diff yourself before you push `HEAD:main`.
 * Do not edit generated command files directly; edit `.agents/` and run `cargo xtask agents render`.
 
 ## 6. Next Steps
 
 * Follow [cookbook-gates.md](./cookbook-gates.md) for the offline gate and ABI workflow.
-* Follow [cookbook-pr.md](./cookbook-pr.md) to ship your first signed DCO pull request in 15 minutes.
+* Follow [cookbook-pr.md](./cookbook-pr.md) to land your first signed DCO change on `origin/main` in 15 minutes.
 * Check [troubleshooting.md](./troubleshooting.md) for ABI, `REUSE.toml`, DCO, and `SRX_SN_BIN` fixes.
 * Label every performance claim `Target` or `Measured (<hardware>, <command>)` (`P-04`).
 External package publication awaits Shulni `G8` self-hosting and `v0.4.0`–`v1.0.0`.

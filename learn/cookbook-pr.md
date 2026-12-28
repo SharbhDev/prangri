@@ -12,7 +12,7 @@ diagnostics:
   - "G17-adaptive-fidelity"
   - "G18-optical-safety"
 ---
-# Cookbook: Ship Your First Signed PR in 15 Minutes
+# Cookbook: Land Your First Signed Change in 15 Minutes
 
 * **Author:** Sarvex Jatasra
 * **Version:** `0.0.1`
@@ -21,13 +21,14 @@ diagnostics:
 * **Date:** 2026-12-28
 * **References:** [Learn Index](./README.md) | [Quickstart](./quickstart.md) | [Cookbook: Gates](./cookbook-gates.md)
 
-Use this cookbook to prepare a clean branch, run offline toolkit checks, and submit a signed DCO pull request.
+Use this cookbook to prepare a detached worktree, run offline toolkit checks, and land a signed DCO change on `origin/main`.
 All commands run locally with stable Rust `1.92.0+`.
 
 ## Prerequisites
 
-* Fork and clone `Tantrh/prangri`, then install stable Rust `1.92.0+`.
+* Clone `Tantrh/prangri`, then install stable Rust `1.92.0+`.
 * Check your Rust toolchain version first.
+* Create a detached worktree from `origin/main`. Do not create a task branch.
 
 ```sh verify=external
 rustup --version
@@ -78,7 +79,7 @@ git add <owned-paths>
 git commit -s -m "docs(learn): describe your change"
 ```
 
-Push your branch to your fork and open a pull request on GitHub.
+Rebase onto `origin/main` and push `HEAD:main`. Do not open a pull request.
 
 ## Next Steps
 

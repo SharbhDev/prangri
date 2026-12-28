@@ -7,7 +7,7 @@
 
 ## Getting Started
 
-Read these files before opening a pull request:
+Read these files before you edit the repository:
 
 * [learn/quickstart.md](./learn/quickstart.md) for the five-minute standalone quickstart.
 * [learn/README.md](./learn/README.md) for role-based onboarding guides and key terms.
@@ -25,6 +25,8 @@ Read these files before opening a pull request:
    git fetch origin
    git worktree add --detach "${SRX_WORKTREE_ROOT:-../worktrees}/prangri-<slug>" origin/main
    ```
+
+   Do not create a task branch.
 
 2. Install local Git hooks (zero external `srx-flow` binary required):
 
@@ -67,6 +69,8 @@ cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
 
 * Every commit must include a DCO 1.1 `Signed-off-by: Name <email>` trailer (`git commit -s`). Zero CLA is required.
 * Follow trunk-based development on `main`. Do not create task branches.
+* Always land on `origin/main` from the detached worktree. Push `HEAD:main`.
+* Do not open a pull request. Do not push any other ref.
 * **Maintainers:** SSH commit and tag signing (`gpg.format=ssh`, `commit.gpgsign=true`) are enforced server-side on `main` and release tags.
 * Use commit identity `sarvex <sarvex@tantrh.com>`.
 * Make one atomic commit per logical change.
@@ -78,5 +82,6 @@ cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
 ## AI-Assisted Contributions
 
 * Start with `/start` ([.agents/doors/start.md](./.agents/doors/start.md)) and finish with `/land` ([.agents/doors/land.md](./.agents/doors/land.md)).
+* Land on `origin/main` from the detached worktree. Do not create a branch.
 * Review every AI-generated diff yourself before pushing.
 * Keep `cargo xtask agents check` green across all seven runtimes.

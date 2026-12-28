@@ -26,7 +26,7 @@ flowchart LR
 1. **Isolate in a dedicated worktree:** Create detached worktree `~/Knowledge/worktrees/prangri-<slug>` from `origin/main`. Do not create task branches. Never use `/tmp` or share concurrent edits inside a primary checkout.
 2. **Keep commits atomic and SSH-signed:** Group one logical change per commit. Verify `user.name` (`sarvex`), `user.email` (`sarvex@tantrh.com`), `gpg.format=ssh`, and `commit.gpgsign=true` before committing. Never pass `--no-gpg-sign` or `--no-verify`. Do not add agent trailers.
 3. **Deterministic gates govern advisory review:** Deterministic checks (`Bucket D`: `cargo test`, `clippy`, `UBSan`, `pn-diff`, `pn-site check`, `cargo-deny`) always override advisory cold-context review (`Bucket N`).
-4. **Rebase, push, and clean up:** Fetch `origin/main`, rebase cleanly, push `HEAD:main` without force-push, fast-forward the local submodule checkout, and remove the temporary worktree.
+4. **Rebase, push, and clean up:** Fetch `origin/main`, rebase cleanly, push `HEAD:main` without force-push, fast-forward the local submodule checkout, and remove the temporary worktree. Always land on `origin/main`. Do not create a branch or pull request.
 
 ---
 
@@ -78,4 +78,4 @@ The four maintenance doors stay separate:
 * `/fix`: Run read-only intake (`validate-intake --profile prangri`), read-only PR audit (`pr inspect` and pinned `pr review`), or clean-room `prangri-fix-<n>-<slug>` fixes.
 * `/triage`: Classify failing checks and GitHub issues into `OracleDrift`, `AbiMismatch`, `SteViolation`, `BudgetExceeded`, `CspLeak`, or `HardwarePending`.
 * `/review`: Run strictly read-only invariant checks (including `--pr <n>` via `pr inspect --diff`).
-* `/land`: Run `pre-commit`, `site check`, DCO 1.1 + SSH-signed commit, rebase, push, and worktree cleanup (supporting `--reviewed-head <40-hex>`).
+* `/land`: Run `pre-commit`, `site check`, DCO 1.1 + SSH-signed commit, rebase, push `HEAD:main`, and worktree cleanup (supporting `--reviewed-head <40-hex>`). Always land on `origin/main`. Do not create a branch.
