@@ -656,8 +656,9 @@ pub fn render_optical_frontier_card_html(
     } else {
         "SIG:UNVERIFIED"
     };
+    let airgap_suffix = if airgap_enforced { " AIRGAP" } else { "" };
     Ok(format!(
-        "<section class=\"pn-optical-frontier\" data-airgap=\"{airgap_enforced}\" data-verified=\"{signature_verified}\" data-frames=\"{frame_count}\"><span class=\"pn-optical-ws\">{workspace_id}</span> <code class=\"pn-optical-head\">{repo_head_short}</code> <span class=\"pn-optical-status\">{status}</span></section>"
+        "<section class=\"pn-optical-frontier\" data-airgap=\"{airgap_enforced}\" data-verified=\"{signature_verified}\" data-frames=\"{frame_count}\"><span class=\"pn-optical-ws\">{workspace_id}</span> <code class=\"pn-optical-head\">{repo_head_short}</code> <span class=\"pn-optical-status\">{status}{airgap_suffix}</span></section>"
     ))
 }
 
@@ -1469,11 +1470,19 @@ mod optical_qr_tests {
         assert!(rendered.contains("data-airgap=\"true\""));
         assert!(rendered.contains("data-verified=\"true\""));
         assert!(rendered.contains("data-frames=\"3\""));
-        assert!(rendered.contains("SIG:VERIFIED"));
+        assert!(rendered.contains("SIG:VERIFIED AIRGAP"));
         assert!(rendered.contains("ws-airgap-01"));
 
         let unverified = render_optical_frontier_card_html("ws-01", "deadbeef", 1, false, false);
-        assert!(unverified.is_ok_and(|h| h.contains("SIG:UNVERIFIED")));
+        assert!(unverified.is_ok_and(|h| h.contains("SIG:UNVERIFIED") && !h.contains("AIRGAP")));
+
+        let unverified_airgap =
+            render_optical_frontier_card_html("ws-01", "deadbeef", 1, false, true);
+        let Ok(unverified_airgap_html) = unverified_airgap else {
+            panic!("expected valid unverified airgap optical frontier card HTML");
+        };
+        assert!(validate_no_inline_style_attr(&unverified_airgap_html));
+        assert!(unverified_airgap_html.contains("SIG:UNVERIFIED AIRGAP"));
 
         assert_eq!(
             render_optical_frontier_card_html("bad<script>", "deadbeef", 1, true, true),
