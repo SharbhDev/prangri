@@ -6,7 +6,7 @@ use pn_core::theme::{
     DesignSystem, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS, ThemePolarity, ThemeTrustTier,
 };
 use pn_core::theme_pack::decode_theme_pack_v1;
-use pn_core::{Rect, SrxDisplayList};
+use pn_core::{GlyphProvider, Rect, SrxDisplayList};
 use pn_render::glyph_atlas::{GlyphAtlas, MAX_GLYPH_ATLAS_PAGES};
 use pn_sbc::SbcThemeId;
 use pn_widgets::{RenderContext, WIDGET_CATALOG, WidgetSpec};
@@ -99,6 +99,18 @@ impl KitSurface {
         match self {
             Self::Software(driver) => Some(driver.rgba_fnv1a64()),
             Self::Wire(_) | Self::Custom { .. } => None,
+        }
+    }
+
+    /// Installs a glyph rasterizer provider on CPU or custom backend surfaces.
+    pub fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) -> Result<(), KitError> {
+        match self {
+            Self::Software(driver) => {
+                driver.set_glyph_provider(provider);
+                Ok(())
+            }
+            Self::Wire(_) => Err(KitError::DriverUnavailable),
+            Self::Custom { driver, .. } => driver.set_glyph_provider(provider),
         }
     }
 }
@@ -346,6 +358,61 @@ impl PnKitHost {
     /// Cancels a live timer handle.
     pub fn cancel_timer(&mut self, handle: KitHandle<u64>) -> Result<u64, KitError> {
         self.timers.remove(handle)
+    }
+
+    /// Unregisters an external theme handle while protecting built-in dark and light themes.
+    pub fn unregister_theme(
+        &mut self,
+        handle: KitHandle<DesignSystem>,
+    ) -> Result<DesignSystem, KitError> {
+        if handle == self.dark_theme || handle == self.light_theme {
+            return Err(KitError::ProtectedBuiltin);
+        }
+        self.themes.remove(handle)
+    }
+
+    /// Installs a glyph rasterizer provider on a live CPU or custom surface handle.
+    pub fn set_surface_glyph_provider(
+        &mut self,
+        surface: KitHandle<KitSurface>,
+        provider: Box<dyn GlyphProvider>,
+    ) -> Result<(), KitError> {
+        let target = self
+            .surfaces
+            .get_mut(surface)
+            .ok_or(KitError::StaleHandle)?;
+        target.set_glyph_provider(provider)
+    }
+
+    /// Returns the earliest scheduled timer deadline in microseconds (`None` for `0 Hz` dormant idle).
+    #[must_use]
+    pub fn next_timer_deadline_us(&self) -> Option<u64> {
+        self.timers.iter().map(|(_, &deadline)| deadline).min()
+    }
+
+    /// Drains and returns all timers due at or before `now_us`, sorted by `(deadline, index)`.
+    pub fn poll_due_timers(&mut self, now_us: u64) -> Vec<KitHandle<u64>> {
+        let mut due = self.timers.drain_where(|&deadline| deadline <= now_us);
+        due.sort_by_key(|(handle, deadline)| (*deadline, handle.index));
+        due.into_iter().map(|(handle, _)| handle).collect()
+    }
+
+    /// Returns the number of live registered surface handles.
+    #[must_use]
+    pub const fn live_surface_count(&self) -> usize {
+        self.surfaces.len()
+    }
+
+    /// Returns the number of live registered theme handles (including built-in dark and light).
+    #[must_use]
+    pub const fn live_theme_count(&self) -> usize {
+        self.themes.len()
+    }
+
+    /// Returns the number of live scheduled timer handles.
+    #[must_use]
+    pub const fn live_timer_count(&self) -> usize {
+        self.timers.len()
     }
 
     /// Returns all canonical [`WIDGET_CATALOG`] entries exported by `pn-kit`.
@@ -936,6 +1003,100 @@ mod tests {
             Err(KitError::DriverUnavailable)
         );
         assert_eq!(host.surface_wire_bytes(web)?, Some(&[][..]));
+        Ok(())
+    }
+
+    #[test]
+    fn host_timer_deadline_and_poll_due_timers_return_to_dormant_idle() -> Result<(), KitError> {
+        let mut host = PnKitHost::new()?;
+        assert_eq!(host.next_timer_deadline_us(), None);
+        assert_eq!(host.live_timer_count(), 0);
+
+        let t_late = host.schedule_timer(50_000)?;
+        let t_early = host.schedule_timer(10_000)?;
+        let t_mid = host.schedule_timer(25_000)?;
+        assert_eq!(host.next_timer_deadline_us(), Some(10_000));
+        assert_eq!(host.live_timer_count(), 3);
+
+        let due = host.poll_due_timers(25_000);
+        assert_eq!(due, vec![t_early, t_mid]);
+        assert_eq!(host.cancel_timer(t_early), Err(KitError::StaleHandle));
+        assert_eq!(host.next_timer_deadline_us(), Some(50_000));
+        assert_eq!(host.live_timer_count(), 1);
+
+        let due_final = host.poll_due_timers(50_000);
+        assert_eq!(due_final, vec![t_late]);
+        assert_eq!(host.next_timer_deadline_us(), None);
+        assert_eq!(host.live_timer_count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn host_unregister_theme_protects_builtins_and_reclaims_external_slots() -> Result<(), KitError>
+    {
+        let mut host = PnKitHost::new()?;
+        assert_eq!(host.live_theme_count(), 2);
+        assert_eq!(
+            host.unregister_theme(host.dark_theme()),
+            Err(KitError::ProtectedBuiltin)
+        );
+        assert_eq!(
+            host.unregister_theme(host.light_theme()),
+            Err(KitError::ProtectedBuiltin)
+        );
+
+        let mut pack = Vec::new();
+        let _header = encode_theme_pack_v1(&PRANGRI_LIGHT, &PRANGRI_METRICS, &mut pack)
+            .map_err(KitError::ThemePackInvalid)?;
+        let ext = host.register_theme_pack(&pack)?;
+        assert_eq!(host.live_theme_count(), 3);
+
+        let removed = host.unregister_theme(ext)?;
+        assert_eq!(removed.trust, ThemeTrustTier::Untrusted);
+        assert_eq!(host.live_theme_count(), 2);
+        assert_eq!(host.theme(ext), Err(KitError::StaleHandle));
+        Ok(())
+    }
+
+    #[test]
+    fn host_set_surface_glyph_provider_installs_on_software_and_rejects_web_wire()
+    -> Result<(), KitError> {
+        use pn_render::{CachedGlyphProvider, Rom8x16Provider};
+
+        let mut host = PnKitHost::new()?;
+        let desktop = host.create_surface(SurfaceKind::Desktop, 64, 32)?;
+        let web = host.create_surface(SurfaceKind::Web, 64, 32)?;
+        assert_eq!(host.live_surface_count(), 2);
+
+        host.set_surface_glyph_provider(
+            desktop,
+            Box::new(CachedGlyphProvider::with_default_budget(Box::new(
+                Rom8x16Provider,
+            ))),
+        )?;
+        let mut list = SrxDisplayList::new();
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(0, 0, 32, 16),
+                cols: 4,
+                rows: 1,
+                cell_w: 8,
+                cell_h: 16,
+                fg_argb: PRANGRI_DARK.fg_primary,
+                bg_argb: PRANGRI_DARK.bg_canvas,
+                glyph_offset: 0,
+                glyph_len: 4,
+            },
+        )
+        .map_err(|_| KitError::InvalidSurface)?;
+        let out = host.present_surface(desktop, &list, &[], "TEST")?;
+        assert_eq!(out.next_deadline_us, None);
+
+        assert_eq!(
+            host.set_surface_glyph_provider(web, Box::new(Rom8x16Provider)),
+            Err(KitError::DriverUnavailable)
+        );
         Ok(())
     }
 }

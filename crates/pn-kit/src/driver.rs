@@ -116,6 +116,10 @@ pub trait PnBackendDriver: core::fmt::Debug {
         glyph_text: &str,
     ) -> Result<DriverFrameOutput, KitError>;
     fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError>;
+    /// Replaces the backend glyph rasterizer provider when supported by the surface.
+    fn set_glyph_provider(&mut self, _provider: Box<dyn GlyphProvider>) -> Result<(), KitError> {
+        Err(KitError::DriverUnavailable)
+    }
 }
 
 /// Built-in zero-dependency CPU software driver wrapping `SoftwareCompositor`.
@@ -225,6 +229,11 @@ impl PnBackendDriver for SoftwareSurfaceDriver {
         self.compositor
             .set_clear_argb(self.active_theme.tokens.bg_canvas);
         self.compositor.clear_surface();
+        Ok(())
+    }
+
+    fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) -> Result<(), KitError> {
+        self.compositor.set_glyph_provider(provider);
         Ok(())
     }
 }

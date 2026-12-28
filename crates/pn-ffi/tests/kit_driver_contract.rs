@@ -153,6 +153,18 @@ fn pn_kit_host_registers_mobile_and_tv_drivers_across_theme_hot_swap() -> Result
 
     host.apply_theme(mobile_handle, external_light)?;
     host.apply_theme(tv_handle, external_light)?;
+    host.set_surface_glyph_provider(
+        mobile_handle,
+        Box::new(pn_kit::CachedGlyphProvider::with_default_budget(Box::new(
+            pn_kit::Rom8x16Provider,
+        ))),
+    )?;
+    host.set_surface_glyph_provider(
+        tv_handle,
+        Box::new(pn_kit::CachedGlyphProvider::with_default_budget(Box::new(
+            pn_kit::Rom8x16Provider,
+        ))),
+    )?;
 
     let mobile_ctx = host.render_context(mobile_handle, true, 10)?;
     assert_eq!(mobile_ctx.theme, SbcThemeId::PrangriLight);

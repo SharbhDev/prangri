@@ -33,12 +33,22 @@ fn build_frame(
         })
         .map_err(|_| KitError::InvalidSurface)?;
 
+    let catalog_total = WIDGET_CATALOG.len();
+    let catalog_count = format!("{catalog_total}");
+    let catalog_unit = format!("/{catalog_total}");
+    let catalog_pass = format!("{catalog_total}/{catalog_total} pass");
+
     let search = SearchFilterBar::new(WidgetId(7001), "Filter", "Search catalog...")
         .with_query("pn")
         .with_matches(1, 4);
-    let mut kpi = KpiStatCard::new(WidgetId(7002), "Catalog", "58", ToastSeverity::Pass)
-        .with_unit("/58")
-        .with_delta_bps(0);
+    let mut kpi = KpiStatCard::new(
+        WidgetId(7002),
+        "Catalog",
+        catalog_count,
+        ToastSeverity::Pass,
+    )
+    .with_unit(catalog_unit)
+    .with_delta_bps(0);
     for s in [3_300u16, 4_800, 7_500, 10_000] {
         kpi.push_sample(s);
     }
@@ -48,7 +58,7 @@ fn build_frame(
         "Panels",
         vec![
             TabPanelPage::new(1, "Surface", vec!["0 Hz idle".to_owned()]),
-            TabPanelPage::new(2, "Gates", vec!["58/58 pass".to_owned()]),
+            TabPanelPage::new(2, "Gates", vec![catalog_pass.clone()]),
         ],
     );
     let empty = EmptyStateCard::new(
@@ -72,7 +82,7 @@ fn build_frame(
         TerminalLineKind::Command,
         "srx-gui gates",
     ));
-    term.push_line(TerminalLine::new(2, TerminalLineKind::Output, "58/58 pass"));
+    term.push_line(TerminalLine::new(2, TerminalLineKind::Output, catalog_pass));
     let mut inbox = NotificationCenter::new(WidgetId(7008), "Inbox", 16, 48);
     inbox.push(NotificationEntry::new(
         1,
@@ -273,11 +283,17 @@ fn run() -> Result<(), KitError> {
             );
         }
     }
+    let wake = host.schedule_timer(16_667)?;
+    assert_eq!(host.next_timer_deadline_us(), Some(16_667));
+    assert_eq!(host.poll_due_timers(16_667), vec![wake]);
+    assert_eq!(host.next_timer_deadline_us(), None);
     assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
     println!(
-        "OK: exported {} catalog widgets across 6 surfaces (atlas={} B).",
+        "OK: exported {} catalog widgets across {} surfaces (atlas={} B, idle_deadline={:?}).",
         WIDGET_CATALOG.len(),
-        host.glyph_atlas().allocated_bytes()
+        host.live_surface_count(),
+        host.glyph_atlas().allocated_bytes(),
+        host.next_timer_deadline_us()
     );
     Ok(())
 }

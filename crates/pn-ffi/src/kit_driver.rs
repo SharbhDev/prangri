@@ -200,6 +200,11 @@ impl PnBackendDriver for OsLeafKitDriver {
         self.compositor.clear_surface();
         Ok(())
     }
+
+    fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) -> Result<(), KitError> {
+        self.compositor.set_glyph_provider(provider);
+        Ok(())
+    }
 }
 
 /// `PnBackendDriver` wrapping [`MobileSurfaceAdapter`] (`iOS`, `iPadOS`, `Android`).
@@ -290,6 +295,11 @@ impl PnBackendDriver for MobileKitDriver {
         self.adapter.set_clear_argb(ds.tokens.bg_canvas);
         Ok(())
     }
+
+    fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) -> Result<(), KitError> {
+        self.adapter.set_glyph_provider(provider);
+        Ok(())
+    }
 }
 
 /// `PnBackendDriver` wrapping [`TvSurfaceAdapter`] (`tvOS`, `Android TV`, `5%` overscan).
@@ -377,6 +387,11 @@ impl PnBackendDriver for TvKitDriver {
     fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
         self.active_theme = *ds;
         self.adapter.set_clear_argb(ds.tokens.bg_canvas);
+        Ok(())
+    }
+
+    fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) -> Result<(), KitError> {
+        self.adapter.set_glyph_provider(provider);
         Ok(())
     }
 }

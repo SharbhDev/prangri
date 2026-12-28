@@ -71,6 +71,7 @@ pub enum KitError {
     InvalidSurface,
     ThemeRejected(ThemeValidationError),
     ThemePackInvalid(ThemePackError),
+    ProtectedBuiltin,
     DriverUnavailable,
 }
 
@@ -82,6 +83,7 @@ impl fmt::Display for KitError {
             Self::InvalidSurface => f.write_str("invalid surface dimensions or configuration"),
             Self::ThemeRejected(err) => write!(f, "theme rejected: {err}"),
             Self::ThemePackInvalid(err) => write!(f, "theme pack invalid: {err}"),
+            Self::ProtectedBuiltin => f.write_str("cannot remove built-in theme handle"),
             Self::DriverUnavailable => f.write_str("backend driver unavailable"),
         }
     }
@@ -170,6 +172,38 @@ impl<T, const CAP: usize> HandleTable<T, CAP> {
             }
         }
         removed
+    }
+
+    /// Removes and returns every live `(handle, value)` matching `predicate`, bumping each slot's generation.
+    pub fn drain_where<F: FnMut(&T) -> bool>(
+        &mut self,
+        mut predicate: F,
+    ) -> Vec<(KitHandle<T>, T)> {
+        let mut drained = Vec::new();
+        for (idx, slot) in self.slots.iter_mut().enumerate() {
+            if let Some(value) = slot.as_ref()
+                && predicate(value)
+            {
+                let gen_id = self.generations[idx];
+                if let (Ok(idx_u32), Some(taken)) = (u32::try_from(idx), slot.take()) {
+                    let next = gen_id.wrapping_add(1);
+                    self.generations[idx] = if next == 0 { 1 } else { next };
+                    self.live = self.live.saturating_sub(1);
+                    drained.push((KitHandle::new(idx_u32, gen_id), taken));
+                }
+            }
+        }
+        drained
+    }
+
+    /// Iterates over all live `(handle, value)` entries in slot order.
+    pub fn iter(&self) -> impl Iterator<Item = (KitHandle<T>, &T)> {
+        self.slots.iter().enumerate().filter_map(|(idx, slot)| {
+            let value = slot.as_ref()?;
+            let idx_u32 = u32::try_from(idx).ok()?;
+            let gen_id = *self.generations.get(idx)?;
+            Some((KitHandle::new(idx_u32, gen_id), value))
+        })
     }
 
     /// Resolves a live handle immutably, rejecting zeroed or stale generations.
