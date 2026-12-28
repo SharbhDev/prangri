@@ -23,8 +23,8 @@ pub use m3b_chrome::{
     WorkbenchM3bChrome,
 };
 pub use pn_seam::{
-    AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, ProximityPostureView,
-    ProximityViewModel, RadioAdvisory,
+    AirgapBadgeState, AirgapViewModel, DTN_TELEMETRY_WIRE_BYTES, DtnSpoolHudView, DtnTransportMode,
+    ProximityPostureView, ProximityViewModel, RadioAdvisory,
 };
 #[cfg(feature = "native")]
 pub use replay::{

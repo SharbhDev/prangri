@@ -24,9 +24,10 @@ use pn_sbc::{
     build_theme_palette, sbc_safety_badge, theme_swatches,
 };
 pub use pn_seam::{
-    AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, DtnSpoolHudView, DtnTransportMode,
-    FrameArena, IntentQueue, PaneEpochArena, ProximityPairingSheet, ProximityViewModel,
-    RadioAdvisory, RenderGuard, SeamError, UiIntent, sanitize_lane_b_text,
+    AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, DTN_TELEMETRY_WIRE_BYTES,
+    DtnSpoolHudView, DtnTransportMode, FrameArena, IntentQueue, PaneEpochArena,
+    ProximityPairingSheet, ProximityViewModel, RadioAdvisory, RenderGuard, SeamError, UiIntent,
+    sanitize_lane_b_text,
 };
 use pn_widgets::{
     AmbientUsageBadge, DensityProfile, EscOutcome, EscPrecedence, FidelityControlWidget,
@@ -801,6 +802,29 @@ impl PrangriWorkbench {
             self.dtn_spool_hud = hud;
         }
         self.chrome_dirty = true;
+    }
+
+    /// Decodes a 17-byte `shulni` binary DTN telemetry frame into the spool HUD, failing closed.
+    pub fn ingest_dtn_telemetry_wire(
+        &mut self,
+        raw: &[u8],
+    ) -> Result<DtnSpoolHudView, WorkbenchError> {
+        let decoded = DtnSpoolHudView::from_binary_wire(raw).map_err(|msg| {
+            self.dtn_spool_hud = DtnSpoolHudView::disabled();
+            self.chrome_dirty = true;
+            WorkbenchError::InvalidReceipt(msg)
+        })?;
+        self.set_dtn_spool_hud(decoded);
+        Ok(self.dtn_spool_hud)
+    }
+
+    /// Encodes the active DTN carrier spool HUD snapshot into 17 little-endian bytes.
+    pub fn dtn_spool_hud_binary_wire(
+        &self,
+    ) -> Result<[u8; DTN_TELEMETRY_WIRE_BYTES], WorkbenchError> {
+        self.dtn_spool_hud
+            .to_binary_wire()
+            .map_err(WorkbenchError::InvalidReceipt)
     }
 
     /// Formats a compact DTN spool HUD badge when proximity radio is active.
@@ -2727,6 +2751,88 @@ mod tests {
             wb.render_web_dtn_spool_hud_html(),
             "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
         );
+    }
+
+    #[test]
+    fn workbench_ingests_binary_dtn_telemetry_wire_and_fails_closed() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        let mut frame = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        frame[0] = 2; // L2CAP CoC
+        frame[1..5].copy_from_slice(&5u32.to_le_bytes());
+        frame[5..9].copy_from_slice(&2u32.to_le_bytes());
+        frame[9..13].copy_from_slice(&3u32.to_le_bytes());
+        frame[13..17].copy_from_slice(&1u32.to_le_bytes());
+
+        // Under default AirgapLocal, valid wire fails closed to disabled.
+        assert_eq!(
+            wb.ingest_dtn_telemetry_wire(&frame),
+            Ok(DtnSpoolHudView::disabled())
+        );
+        assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+        assert_eq!(
+            wb.dtn_spool_hud_binary_wire(),
+            Ok([0u8; DTN_TELEMETRY_WIRE_BYTES])
+        );
+
+        // Under LanVpnMesh with disabled radio, valid wire also stays disabled.
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Active,
+        ));
+        assert_eq!(
+            wb.ingest_dtn_telemetry_wire(&frame),
+            Ok(DtnSpoolHudView::disabled())
+        );
+
+        // Active proximity accepts canonical 17-byte frame and round-trips identically.
+        wb.set_proximity_view(ProximityViewModel::active(1_800, None));
+        let expected = DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: 5,
+            control_bundles: 2,
+            bulk_bundles: 3,
+            tombstones: 1,
+        };
+        assert_eq!(wb.ingest_dtn_telemetry_wire(&frame), Ok(expected));
+        assert!(
+            wb.header_badge_text()
+                .contains("[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1")
+        );
+        assert_eq!(
+            wb.render_web_dtn_spool_hud_html(),
+            "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
+        );
+        assert_eq!(wb.dtn_spool_hud_binary_wire(), Ok(frame));
+
+        // Corrupted frames return Err and reset active HUD to disabled (fail-closed).
+        let mut bad_mode = frame;
+        bad_mode[0] = 9;
+        let mut bad_disabled = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        bad_disabled[1..5].copy_from_slice(&1u32.to_le_bytes());
+        let mut bad_queued = frame;
+        bad_queued[1..5].copy_from_slice(&4u32.to_le_bytes());
+        for bad in [
+            &frame[..16],
+            &bad_mode[..],
+            &bad_disabled[..],
+            &bad_queued[..],
+        ] {
+            assert!(wb.ingest_dtn_telemetry_wire(&frame).is_ok());
+            assert!(matches!(
+                wb.ingest_dtn_telemetry_wire(bad),
+                Err(WorkbenchError::InvalidReceipt(_))
+            ));
+            assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+        }
     }
 
     #[test]
