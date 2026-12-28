@@ -1698,13 +1698,84 @@ fn pn_platform_dual_run_matches_rust_oracle() {
         5
     );
 
-    // Clipboard quarantine parity (CRLF norm, bracketed paste, controls, C1, invalid UTF-8, images).
+    // Torn reads with corrupt headers retry cleanly to a good frame (matches PR #280).
+    let r_torn = PackedViewportFrameV1 {
+        magic: 0,
+        version: 99,
+        generation: 3,
+        cols: 0,
+        rows: 0,
+        payload: vec![0u8; 128],
+        fnv1a64: 0,
+    };
+    let s_torn = SrxShmFrameHeader {
+        magic: 0,
+        version: 99,
+        generation: 3,
+        cols: 0,
+        rows: 0,
+        payload_len: 128,
+        fnv1a64: 0,
+    };
+    let r_good4 = PackedViewportFrameV1 {
+        generation: 4,
+        ..r_frame.clone()
+    };
+    let s_good4 = SrxShmFrameHeader {
+        generation: 4,
+        ..s_hdr
+    };
+    assert!(
+        r_reader
+            .read_consistent(64, |attempt| match attempt {
+                0 => (3, 3, r_torn.clone()),
+                1 => (2, 4, r_torn.clone()),
+                2 => (0, 0, r_torn.clone()),
+                _ => (4, 4, r_good4.clone()),
+            })
+            .is_ok()
+    );
+    let _ = sn_platform::shm_reader_begin(&mut s_reader);
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 3, 3, s_torn, &s_payload),
+        4
+    );
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 2, 4, s_torn, &s_payload),
+        4
+    );
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 0, 0, s_torn, &s_payload),
+        4
+    );
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 4, 4, s_good4, &s_payload),
+        0
+    );
+    // Stale rollback (generation 2 after committed generation 4) retries cleanly.
+    let _ = sn_platform::shm_reader_begin(&mut s_reader);
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 2, 2, s_hdr, &s_payload),
+        4
+    );
+
+    // Clipboard quarantine parity (CRLF norm, bracketed paste, C1 CSI, controls, BiDi/format/tags, UTF-8).
     let text_cases: &[(&[u8], u8)] = &[
         (b"hello\r\nworld\r!", 0),
+        ("Café 日本語 🚀".as_bytes(), 0),
         (b"\x1b[200~evil\x1b[201~", 3),
+        ("\u{009B}200~evil\u{009B}201~".as_bytes(), 3),
         (b"esc\x1b[31mred", 4),
         (b"del\x7fbyte", 4),
         (b"c1\xc2\x85next", 4),
+        ("bidi\u{202E}spoof".as_bytes(), 4),
+        ("zw\u{200B}sp".as_bytes(), 4),
+        ("soft\u{00AD}hyphen".as_bytes(), 4),
+        ("hangul\u{3164}fill".as_bytes(), 4),
+        ("bom\u{FEFF}mark".as_bytes(), 4),
+        ("fmt\u{206A}ctrl".as_bytes(), 4),
+        ("ann\u{FFF9}mark".as_bytes(), 4),
+        ("tag\u{E0001}char".as_bytes(), 4),
         (&[0xFF, 0xFE], 2),
     ];
     for &(raw, expected_code) in text_cases {

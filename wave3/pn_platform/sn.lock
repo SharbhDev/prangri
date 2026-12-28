@@ -6,7 +6,7 @@ manifest_sha256 = "2e6a83db060eeac10be6b7c6d74aae121b5ea38cf97f30a63a6ed26cd1cca
 [[module]]
 name = "clipboard"
 path = "src/clipboard.sn"
-sha256 = "8df834221766268cc130a9ea31424382d5f694815fbcaec80b3ce5f09c254981"
+sha256 = "b010ea38444493723b3c52cd9fe0dd02f5aa2ac2bd55b96b676928468f2c4e9c"
 imports = []
 
 [[module]]
@@ -18,7 +18,7 @@ imports = []
 [[module]]
 name = "pn_platform"
 path = "src/lib.sn"
-sha256 = "934fab1e16e3a6abbcd094b17ddc856b9fe7475a383252f9bb2e54f6b7cdb501"
+sha256 = "6ce965bf98953ceab621f14b814dc018036d9c4bab47e54f092c08882d26e5c8"
 imports = ["clipboard", "keymap", "recovery", "shm"]
 
 [[module]]
@@ -30,5 +30,5 @@ imports = []
 [[module]]
 name = "shm"
 path = "src/shm.sn"
-sha256 = "00d1066f9fd5b04715f78551d084bd67e0cc77b477c80c6e92451004e0727ebf"
+sha256 = "5f40d764ae5d27202ce6e07e8918bf4183d7b77e52373a140dccdc14509a01bf"
 imports = []

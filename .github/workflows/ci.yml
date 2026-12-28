@@ -253,6 +253,9 @@ jobs:
           diff -u wave3/pn_platform/abi/pn_platform.h /tmp/w3_platform/abi/pn_platform.h
           clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_platform/abi /tmp/w3_platform/out/pn_platform.c wave3/pn_platform/pn_platform_harness.c -o /tmp/w3_platform/pn_platform_parity
           /tmp/w3_platform/pn_platform_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_platform/abi -c /tmp/w3_platform/out/pn_platform.c -o /tmp/w3_platform/pn_platform.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_platform/abi /tmp/w3_platform/pn_platform.o wave3/pn_platform/pn_platform_cpp23_smoke.cpp -o /tmp/w3_platform/pn_platform_cpp23
+          /tmp/w3_platform/pn_platform_cpp23
           "$SN_BIN" fmt --check wave3/pn_diff/src/pixeldiff.sn
           "$SN_BIN" fmt --check wave3/pn_diff/src/fg_iou.sn
           "$SN_BIN" fmt --check wave3/pn_diff/src/ppm.sn

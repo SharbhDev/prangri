@@ -127,6 +127,22 @@ pub fn platform_shm_verify() -> U32 ! {} {
     if shm_reader_step(&mut st, 64, 1, 1, hdr, &p) != SHM_ERR_EXHAUSTED || st.dropped_stale_frames != 1 {
         return 0
     }
+    let torn = ShmFrameHeader { magic: 0, version: 99, generation: 3, cols: 0, rows: 0, payload_len: 128, fnv1a64: 0 }
+    let _b3 = shm_reader_begin(&mut st)
+    if shm_reader_step(&mut st, 64, 3, 3, torn, &p) != SHM_ERR_RETRY {
+        return 0
+    }
+    if shm_reader_step(&mut st, 64, 2, 4, torn, &p) != SHM_ERR_RETRY {
+        return 0
+    }
+    if shm_reader_step(&mut st, 64, 0, 0, torn, &p) != SHM_ERR_RETRY {
+        return 0
+    }
+    let stale_hdr = ShmFrameHeader { magic: PACKED_VIEWPORT_MAGIC, version: PACKED_VIEWPORT_VERSION, generation: 1, cols: 80, rows: 24, payload_len: 2, fnv1a64: hash }
+    let _b4 = shm_reader_begin(&mut st)
+    if shm_reader_step(&mut st, 64, 1, 1, stale_hdr, &p) != SHM_ERR_RETRY {
+        return 0
+    }
     1
 }
 
@@ -149,6 +165,45 @@ pub fn platform_clipboard_verify() -> U32 ! {} {
     let _e4 = clip_buf_push(&mut bad, 48)
     let _e5 = clip_buf_push(&mut bad, 126)
     if clip_quarantine_text(&bad).status != CLIP_ERR_BRACKETED_PASTE {
+        return 0
+    }
+    let bad_c1 = clip_buf_new()
+    let _k0 = clip_buf_push(&mut bad_c1, 194)
+    let _k1 = clip_buf_push(&mut bad_c1, 155)
+    let _k2 = clip_buf_push(&mut bad_c1, 50)
+    let _k3 = clip_buf_push(&mut bad_c1, 48)
+    let _k4 = clip_buf_push(&mut bad_c1, 48)
+    let _k5 = clip_buf_push(&mut bad_c1, 126)
+    if clip_quarantine_text(&bad_c1).status != CLIP_ERR_BRACKETED_PASTE {
+        return 0
+    }
+    let bad_bidi = clip_buf_new()
+    let _bd0 = clip_buf_push(&mut bad_bidi, 226)
+    let _bd1 = clip_buf_push(&mut bad_bidi, 128)
+    let _bd2 = clip_buf_push(&mut bad_bidi, 174)
+    if clip_quarantine_text(&bad_bidi).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_fmt = clip_buf_new()
+    let _bf0 = clip_buf_push(&mut bad_fmt, 226)
+    let _bf1 = clip_buf_push(&mut bad_fmt, 129)
+    let _bf2 = clip_buf_push(&mut bad_fmt, 170)
+    if clip_quarantine_text(&bad_fmt).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_ann = clip_buf_new()
+    let _ba0 = clip_buf_push(&mut bad_ann, 239)
+    let _ba1 = clip_buf_push(&mut bad_ann, 191)
+    let _ba2 = clip_buf_push(&mut bad_ann, 185)
+    if clip_quarantine_text(&bad_ann).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_tag = clip_buf_new()
+    let _bt0 = clip_buf_push(&mut bad_tag, 243)
+    let _bt1 = clip_buf_push(&mut bad_tag, 160)
+    let _bt2 = clip_buf_push(&mut bad_tag, 128)
+    let _bt3 = clip_buf_push(&mut bad_tag, 129)
+    if clip_quarantine_text(&bad_tag).status != CLIP_ERR_CONTROL {
         return 0
     }
     let png: [U8; 16] = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 0]

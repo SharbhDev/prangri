@@ -1,6 +1,10 @@
 #include <stdio.h>
 #include "pn_platform.h"
 
+static_assert(sizeof(srx_shm__ShmFrameHeader_t) == 32u, "ShmFrameHeader ABI size");
+static_assert(sizeof(srx_shm__ShmReaderState_t) == 40u, "ShmReaderState ABI size");
+static_assert(sizeof(srx_clipboard__ClipTextResult_t) == 264u, "ClipTextResult ABI size");
+
 int main(void) {
     if (sn_platform_recovery_verify() != 1u) {
         fprintf(stderr, "platform_recovery_verify failed\n");
@@ -62,6 +66,57 @@ int main(void) {
     if (sn_shm__shm_reader_step(&shm_st, 4096u, 2u, 2u, over_hdr, &over_p) != 3u) {
         fprintf(stderr, "shm_reader_step accepted payload exceeding inline buffer\n");
         return 1;
+    }
+
+    /* Regression: torn reads with corrupt header fields must retry (4), not hard-fail */
+    srx_shm__ShmFrameHeader_t torn_hdr = {0u, 99u, 3u, 0u, 0u, 128u, 0u};
+    (void)sn_shm__shm_reader_begin(&shm_st);
+    if (sn_shm__shm_reader_step(&shm_st, 64u, 3u, 3u, torn_hdr, &over_p) != 4u ||
+        sn_shm__shm_reader_step(&shm_st, 64u, 2u, 4u, torn_hdr, &over_p) != 4u ||
+        sn_shm__shm_reader_step(&shm_st, 64u, 0u, 0u, torn_hdr, &over_p) != 4u) {
+        fprintf(stderr, "shm_reader_step did not retry torn corrupt header\n");
+        return 1;
+    }
+
+    /* Regression: stale rollback retries after committing a newer generation */
+    srx_shm__ShmPayload64_t ok_p = sn_shm__shm_payload_new();
+    (void)sn_shm__shm_payload_push(&ok_p, (uint8_t)'o');
+    (void)sn_shm__shm_payload_push(&ok_p, (uint8_t)'k');
+    uint64_t ok_hash = sn_shm__shm_viewport_fnv1a64(80u, 24u, &ok_p);
+    srx_shm__ShmFrameHeader_t g4 = {1397905494u, 1u, 4u, 80u, 24u, 2u, ok_hash};
+    srx_shm__ShmFrameHeader_t g2 = {1397905494u, 1u, 2u, 80u, 24u, 2u, ok_hash};
+    (void)sn_shm__shm_reader_begin(&shm_st);
+    if (sn_shm__shm_reader_step(&shm_st, 64u, 4u, 4u, g4, &ok_p) != 0u ||
+        sn_shm__shm_reader_step(&shm_st, 64u, 2u, 2u, g2, &ok_p) != 4u) {
+        fprintf(stderr, "shm_reader_step stale rollback check failed\n");
+        return 1;
+    }
+
+    /* Regression: C1 CSI bracketed paste and extended format/annotation/tag rejection */
+    srx_clipboard__ClipBuf256_t cb = sn_clipboard__clip_buf_new();
+    const uint8_t c1_bp[] = {0xC2u, 0x9Bu, '2', '0', '0', '~'};
+    for (uint32_t i = 0u; i < 6u; ++i) {
+        (void)sn_clipboard__clip_buf_push(&cb, c1_bp[i]);
+    }
+    if (sn_clipboard__clip_quarantine_text(&cb).status != 3u) {
+        fprintf(stderr, "clipboard C1 CSI bracketed paste not blocked\n");
+        return 1;
+    }
+    const uint8_t bad_seqs[][4] = {
+        {0xE2u, 0x81u, 0xAAu, 0u}, /* U+206A */
+        {0xEFu, 0xBFu, 0xB9u, 0u}, /* U+FFF9 */
+        {0xF3u, 0xA0u, 0x80u, 0x81u} /* U+E0001 */
+    };
+    const uint32_t bad_lens[3] = {3u, 3u, 4u};
+    for (uint32_t s = 0u; s < 3u; ++s) {
+        srx_clipboard__ClipBuf256_t sb = sn_clipboard__clip_buf_new();
+        for (uint32_t i = 0u; i < bad_lens[s]; ++i) {
+            (void)sn_clipboard__clip_buf_push(&sb, bad_seqs[s][i]);
+        }
+        if (sn_clipboard__clip_quarantine_text(&sb).status != 4u) {
+            fprintf(stderr, "clipboard disallowed scalar seq %u not rejected\n", s);
+            return 1;
+        }
     }
 
     printf("OK wave3/pn_platform C23 UBSan parity passed\n");

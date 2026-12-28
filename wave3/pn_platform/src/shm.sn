@@ -106,23 +106,35 @@ pub fn shm_reader_begin(st: &mut ShmReaderState) -> U32 ! {} {
 }
 
 @no_trap
+fn record_seqlock_retry(st: &mut ShmReaderState) -> U8 {
+    st.attempt = st.attempt + 1
+    if st.attempt >= MAX_SEQLOCK_RETRIES {
+        st.dropped_stale_frames = st.dropped_stale_frames + 1
+        return SHM_ERR_EXHAUSTED
+    }
+    SHM_ERR_RETRY
+}
+
+@no_trap
 pub fn shm_reader_step(st: &mut ShmReaderState, expected_mapping_bytes: U32, gen_before: U64, gen_after: U64, hdr: ShmFrameHeader, payload: &ShmPayload64) -> U8 ! {} {
+    if expected_mapping_bytes == 0 || expected_mapping_bytes > MAX_VIEWPORT_PAYLOAD_BYTES {
+        return SHM_ERR_SIZE
+    }
+    if gen_before == 0 || gen_before % 2 == 1 || gen_before != gen_after {
+        return record_seqlock_retry(st)
+    }
     if hdr.magic != PACKED_VIEWPORT_MAGIC {
         return SHM_ERR_MAGIC
     }
     if hdr.version != PACKED_VIEWPORT_VERSION {
         return SHM_ERR_VERSION
     }
-    if hdr.payload_len > expected_mapping_bytes || hdr.payload_len > MAX_VIEWPORT_PAYLOAD_BYTES || hdr.payload_len > MAX_SHM_INLINE_BYTES || hdr.payload_len != payload.len {
+    if hdr.cols == 0 || hdr.rows == 0 || hdr.payload_len > expected_mapping_bytes || hdr.payload_len > MAX_VIEWPORT_PAYLOAD_BYTES || hdr.payload_len > MAX_SHM_INLINE_BYTES || hdr.payload_len != payload.len {
         return SHM_ERR_SIZE
     }
-    if gen_before % 2 == 1 || gen_before != gen_after || gen_after != hdr.generation {
-        st.attempt = st.attempt + 1
-        if st.attempt >= MAX_SEQLOCK_RETRIES {
-            st.dropped_stale_frames = st.dropped_stale_frames + 1
-            return SHM_ERR_EXHAUSTED
-        }
-        return SHM_ERR_RETRY
+    let is_stale = st.has_good && hdr.generation < st.last_generation
+    if gen_after != hdr.generation || is_stale {
+        return record_seqlock_retry(st)
     }
     let expected = shm_viewport_fnv1a64(hdr.cols, hdr.rows, payload)
     if hdr.fnv1a64 != expected {
