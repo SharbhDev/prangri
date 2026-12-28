@@ -51,7 +51,7 @@ live_gates:
   - id: "G13-theme-44-state"
     wave: "1"
     status: "pass"
-    threshold: "44 quantized RGB565/C8 states satisfy WCAG 2.1 contrast and Machado CVD delta-E_OK >= 0.12."
+    threshold: "48 quantized RGB565/C8 states satisfy WCAG 2.1 contrast and Machado CVD delta-E_OK >= 0.12."
     evidence: "crates/pn-shell/src/gates.rs"
   - id: "G14-sbc-workloads"
     wave: "1"

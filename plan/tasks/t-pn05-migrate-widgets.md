@@ -5,7 +5,7 @@ id = "pn-t-05c"
 key = "t-pn05-migrate-widgets"
 kind = "task"
 title = "Migrate pn-widgets into .sn and retire Rust duplicates"
-status = "in_progress"
+status = "todo"
 priority = "p1"
 epic = "e-pn05-sn-core-migration"
 depends_on = ["t-pn05-migrate-layout-core"]
@@ -18,7 +18,7 @@ milestone = "v0.3.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Todo
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

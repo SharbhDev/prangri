@@ -2,6 +2,14 @@
 
 All notable changes to Prangri are documented in this file. This project follows SemVer.
 
+## [Unreleased]
+
+### Changed
+
+* Record the live suite as `23` gates in `README.md`, `learn/`, and `.srx/gates.yaml`.
+* Record the live `G13` audit as `48` quantized theme and `CVD` states (`24` themes by `2` modes).
+* Keep gate ID `G13-theme-44-state` as the stable ledger key.
+
 ## [0.0.1] - 2026-12-23
 
 ### Added

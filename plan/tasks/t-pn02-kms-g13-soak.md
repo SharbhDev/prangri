@@ -5,7 +5,7 @@ id = "pn-t-02b"
 key = "t-pn02-kms-g13-soak"
 kind = "task"
 title = "Verify physical C8/RGB565 KMS/DRM G13 1,000-frame soak"
-status = "in_progress"
+status = "todo"
 priority = "p0"
 epic = "e-pn02-sbc-hardware"
 depends_on = ["t-pn02-pi-zero-g14"]
@@ -18,7 +18,7 @@ milestone = "v0.1.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Todo
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

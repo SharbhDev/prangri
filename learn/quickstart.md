@@ -11,7 +11,7 @@ Use this guide to build, test, and verify **Prangri (`pn`)** locally with stable
 
 ## 1. Standalone Pure-Rust Check (No External Tools)
 
-Run the 22-gate pure-Rust suite first. You do not need `srx-flow` or `srx-sn` for this step.
+Run the 23-gate pure-Rust suite first. You do not need `srx-flow` or `srx-sn` for this step.
 
 ```bash
 cargo run --bin srx-gui -- gates --json

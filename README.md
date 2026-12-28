@@ -16,7 +16,7 @@
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-1D4ED8?style=flat-square" alt="License: Apache-2.0" /></a>
   <a href="./adr/0003-shulni-exclusive.md"><img src="https://img.shields.io/badge/Runtime-Shulni_%C2%B7_ADR--0003%2F0004-030F17?style=flat-square" alt="Runtime: Shulni, ADR-0003 and ADR-0004" /></a>
-  <a href="./crates/pn-shell/src/gates.rs"><img src="https://img.shields.io/badge/Gates-22_CPU_Oracle_%C2%B7_G14_Planned-047857?style=flat-square" alt="22 pure-CPU oracle gates verified; hardware G14 planned" /></a>
+  <a href="./crates/pn-shell/src/gates.rs"><img src="https://img.shields.io/badge/Gates-23_CPU_Oracle_%C2%B7_G14_Planned-047857?style=flat-square" alt="23 pure-CPU oracle gates verified; hardware G14 planned" /></a>
   <a href="#architecture"><img src="https://img.shields.io/badge/Targets-SBC_%C2%B7_Mobile_%C2%B7_Tablet_%C2%B7_Desktop_%C2%B7_Web_%C2%B7_TV-0B2435?style=flat-square" alt="Targets: SBC, Mobile, Tablet, Desktop, Web, and TV" /></a>
   <a href="https://github.com/Tantrh/prangri/actions/workflows/ci.yml"><img src="https://github.com/Tantrh/prangri/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
 </p>
@@ -35,9 +35,9 @@
 </p>
 
 <p align="center">
-  <img src="./brand/assets/demo.gif" alt="Animated Prangri demo showing workbench preview, Safety Capsule modal, CVD-safe palette, 512 MiB SBC framebuffer renders, and 22 pure-CPU oracle gates" width="100%" />
+  <img src="./brand/assets/demo.gif" alt="Animated Prangri demo showing workbench preview, Safety Capsule modal, CVD-safe palette, 512 MiB SBC framebuffer renders, and 23 pure-CPU oracle gates" width="100%" />
 </p>
-<p align="center"><sub>Build-time framebuffer captures: <strong>Pure-CPU Oracle Verified; Hardware G14 Planned</strong> (<code>22/22</code> CPU oracle gates).</sub></p>
+<p align="center"><sub>Build-time framebuffer captures: <strong>Pure-CPU Oracle Verified; Hardware G14 Planned</strong> (<code>23/23</code> CPU oracle gates).</sub></p>
 
 ## `0.0.1` Trust Strip
 
@@ -82,7 +82,7 @@ Prangri separates a pure Shulni (`.sn`) core (`wave2/` + `wave3/`) behind versio
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/architecture-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./brand/assets/architecture-light.svg" />
-    <img alt="Prangri StranglerSeam and any-screen topology diagram showing pn-seam, core/layout/platform/widgets/diff crates, render/web/sbc backends, and pn-shell 22-gate runner" src="./brand/assets/architecture-dark.svg" width="100%" />
+    <img alt="Prangri StranglerSeam and any-screen topology diagram showing pn-seam, core/layout/platform/widgets/diff crates, render/web/sbc backends, and pn-shell 23-gate runner" src="./brand/assets/architecture-dark.svg" width="100%" />
   </picture>
 </p>
 
@@ -108,7 +108,7 @@ flowchart TD
     Sbc --> Diff
     Sn["wave2/sbc/sbc.sn (Shulni C11 ModuleSeam)"] --> Abi["wave2/sbc/abi/sbc.h (SRX_ABI_VERSION = 1)"]
     Abi --> Sbc
-    Render --> Shell["pn-shell (PrangriWorkbench, 22-Gate Suite, srx-gui CLI)"]
+    Render --> Shell["pn-shell (PrangriWorkbench, 23-Gate Suite, srx-gui CLI)"]
     Diff --> Shell
     Sbc --> Shell
     Web --> Shell
@@ -119,7 +119,7 @@ flowchart TD
 
 ## Crate Architecture
 
-Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsafe_code)]`) until Shulni (`.sn`) ports pass all `22` gates per [ADR-0003](./adr/0003-shulni-exclusive.md), plus excluded tooling and support crates:
+Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsafe_code)]`) until Shulni (`.sn`) ports pass all `23` gates per [ADR-0003](./adr/0003-shulni-exclusive.md), plus excluded tooling and support crates:
 
 | Crate | Binary | Purpose |
 | :--- | :--- | :--- |
@@ -132,7 +132,7 @@ Ten temporary Rust bootstrap oracle crates share one workspace (`#![forbid(unsaf
 | `crates/pn-seam` | — | `StranglerSeam` trait contracts, retained arenas, `AtlasSlab`, and `SeamHost`. |
 | `crates/pn-web` | — | Zero-`wgpu` `GLYPH_GRID_WGSL` packer, `Canvas2dBackend`, DOM IME/ARIA/search bridge, and `VER-SURF-67` CSP guards. |
 | `crates/pn-widgets` | — | Pull-based virtual viewport, code editor, unified diff, command palette, sealed `SafetyCapsuleCard`, and TV tile wallboard. |
-| `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `22`-gate verification suite, `pn-shell` reference catalog and `refcheck_core` (`2e856298`), Workbench `Dormant0Hz` optical purge and `G18` Phase-B `F5` verification (`dccf3df3`), and `diff-ppm` / `swatch-sheet` CLI. |
+| `crates/pn-shell` | `srx-gui` | Integrated `PrangriWorkbench`, `23`-gate verification suite, `pn-shell` reference catalog and `refcheck_core` (`2e856298`), Workbench `Dormant0Hz` optical purge and `G18` Phase-B `F5` verification (`dccf3df3`), and `diff-ppm` / `swatch-sheet` CLI. |
 | `crates/pn-site` | *(excluded)* | Pure-Rust zero-JS static site generator for `prangri.dev`. |
 | `crates/pn-xtask` | *(excluded)* | Pure-Rust repository checks, docs sync, plan DAG, ABI, SBOM, and site CLI. |
 | `crates/pn-arcade` | *(excluded)* | Interactive browser arcade game core compiled to WASM for `/play/`. |
@@ -170,7 +170,7 @@ Current GUI stacks for developer tools and code agents create five failures acro
 
 ## Performance and Gate Budgets
 
-All `22` automated gates run via `cargo run --bin srx-gui -- gates --json`, and SBC workloads run via `cargo run --bin srx-sbc -- workloads --json`:
+All `23` automated gates run via `cargo run --bin srx-gui -- gates --json`, and SBC workloads run via `cargo run --bin srx-sbc -- workloads --json`:
 
 <p align="center">
   <picture>
@@ -219,14 +219,14 @@ Prangri treats every OS event, clipboard byte, font table, and embedded view as 
 
 ## Quick Start
 
-Run the workspace checks, SBC workload gates, 22-gate suite, and static site verification locally:
+Run the workspace checks, SBC workload gates, 23-gate suite, and static site verification locally:
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# Run SBC workload gates and the 22-gate Prangri suite
+# Run SBC workload gates and the 23-gate Prangri suite
 cargo run --bin srx-sbc -- workloads --json
 cargo run --bin srx-gui -- gates --json
 

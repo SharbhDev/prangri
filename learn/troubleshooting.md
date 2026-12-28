@@ -151,5 +151,5 @@ cargo run --bin srx-gui -- gates --json
 ```
 
 ```sh verify=output
-# Exit code: 0 with 22/22 gates passed
+# Exit code: 0 with 23/23 gates passed
 ```
