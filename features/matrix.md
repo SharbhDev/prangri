@@ -24,7 +24,7 @@ This matrix maps Prangri capabilities across all six screens, owning crates, Shu
 | `0 Hz` tickless dormant pacing (`VER-SURF-28`) | Live (model) | Event-driven | Event-driven | `<= 2 Hz` | `0` Timers | `pn-render`, `pn-sbc` | Wave 2–3 | `W1`, `G14` |
 | GPU reset / `WebGPU` failover | Live (model) | `Canvas2D` | OS Native | `Canvas2D` | `RGB565` | `pn-platform`, `pn-render`, `pn-web` | Leaf (`pn-ffi`) | `CUJ 2`, `W5` |
 | Zero-`wgpu` static WGSL + CSP airlock | N/A | Live | N/A | Live | N/A | `pn-web` | `SN-PREREQ-3` | `VER-SURF-67` |
-| `44`-state `WCAG`/`CVD` quantized audit | Live | Live | Live | Live | Live | `pn-sbc`, `pn-diff` | Wave 2 | `G13`, `VER-SURF-66` |
+| `48`-state `WCAG`/`CVD` quantized audit | Live | Live | Live | Live | Live | `pn-sbc`, `pn-diff` | Wave 2 | `G13`, `VER-SURF-66` |
 | Pixel-diff regression & heatmap (`P6` PPM) | CI | CI | CI | CI | CI | `pn-diff` | Rust Oracle | `VER-SURF-66` |
 | Real OS windowing, CJK IME, `1x`-DPI glyphs | Planned | DOM IME | Native | D-pad | KMS/DRM | `pn-ffi` (planned) | OS Leaf | `e-pn04` Spike |
 | 3-layer widget catalog & `sr-only` ARIA mirror | Planned | `sr-only` ARIA | Sheet | D-pad | `DirtyGrid` (`0 B` tiles) | `pn-widgets`, `pn-render`, `pn-web` | Host (`M1`–`M4`) | `G13`, `VER-SURF-67`, `VER-SURF-68` |

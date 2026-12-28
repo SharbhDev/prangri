@@ -37,7 +37,7 @@ Six gaps block Prangri from serving as the canonical adaptive fidelity engine ac
 ## Goals
 
 * **Canonical pure-data kernel (`pn-core::morph`):** Build an allocation-free, zero-dependency policy engine with `FidelityProfile` (`F0`–`F4`), `TierRange`, `FidelityMode`, `FidelityControlState`, `RefreshRate`, `Bps`, `FidelityClampMask`, `HostPolicyCeiling`, `BackdropMode`, `LatchedBackdropCap`, `EffectiveBackdropPresentation`, `ShaderPassId`, and an inline `10`-entry transition ring.
-* **Overflow-free windowing and static APCA scrims:** Use a single fixed `750 ms` tumbling window with a `32`-bin `u16` histogram (`64 B` POD, `O(1)` insert, zero sorting) feeding `ewma_p95_us`. Store a static `22`-entry (`44 B`) `THEME_SCRIM_MIN_BPS` table verified in `#[cfg(test)]` by `pn-sbc::theme::apca_lc` across all `22` themes and `44` states (standard and color-vision-deficiency-safe variants per theme).
+* **Overflow-free windowing and static APCA scrims:** Use a single fixed `750 ms` tumbling window with a `32`-bin `u16` histogram (`64 B` POD, `O(1)` insert, zero sorting) feeding `ewma_p95_us`. Store a static `24`-entry (`48 B`) `THEME_SCRIM_MIN_BPS` table verified in `#[cfg(test)]` by `pn-sbc::theme::apca_lc` across all `24` themes and `48` states (standard and color-vision-deficiency-safe variants per theme).
 * **Uncapped display-native VRR pacing (`pn-render::pacer`):** Replace `PacingMode::Interactive120Hz` with `PacingMode::InteractiveNative(RefreshRate)` using integer nanosecond intervals (`1_000..=1_000_000 mHz`). Preserve `Dormant0Hz` (`idle_timers() == 0`) and apply one shared clock-regression-safe core in Rust and Wave 3 `.sn`.
 * **Fail-closed `SealedSafety` authority:** Keep `DisplayOp` closed at `10` primitives (`PN-F-005`) and `RenderBand` at `3` bands. Add a one-way pure-Rust `SrxDisplayList::begin_sealed_safety()` cursor rejecting `blur_px > 0` and foreground `alpha < 255`. Remove `ShadowRect` from `SafetyCapsuleCard::paint` and `workbench.rs:1099-L1107` while keeping non-safety overlay shadows intact.
 * **Zero `pn-seam` and `RingTelemetrySink` churn:** Keep `pn-seam`, `UiIntent`, `wave3/pn_seam` (`8 B` `IntentItem_t`), and `RingTelemetrySink` structurally unchanged. Route fidelity mode and pressure updates through `PrangriWorkbench` host methods and emit scrubbed `UiTelemetryEvent` summaries (`K-INV-12` secret redaction).
@@ -86,7 +86,7 @@ Six gaps block Prangri from serving as the canonical adaptive fidelity engine ac
 
 ### CUJ 4: `SealedSafety` Modal and `ShunyaDark` / High-Contrast Themes Stay Opaque
 
-* **Given:** A window latches `LatchedBackdropCap::Vibrancy` at creation, displays a `SafetyModal` (`SafetyCapsuleCard`), and cycles through all `22` themes (`44` states).
+* **Given:** A window latches `LatchedBackdropCap::Vibrancy` at creation, displays a `SafetyModal` (`SafetyCapsuleCard`), and cycles through all `24` themes (`48` states).
 * **When:** `PrangriWorkbench::step_frame` emits `SrxDisplayList`.
 * **Then:** `SrxDisplayList::begin_sealed_safety()` rejects `blur_px > 0` or foreground `alpha < 255` fail-closed. `THEME_SCRIM_MIN_BPS` meets APCA-W3 floors (`|Lc| >= 75` code, `>= 90` high contrast, `>= 9_200 bps` snapped to `10_000 bps`). `ShunyaDark` (true-black OLED `#000000`) and `HcDark`/`HcLight` force `OpaqueOccluded` (`alpha = 255`) without recreating the window.
 
@@ -144,8 +144,8 @@ flowchart TD
 
 | Crate / Package | Role in Phase-A Adaptive Fidelity | Dependency Rule |
 | :--- | :--- | :--- |
-| `pn-core` | Owns `pn_core::fidelity` (policy kernel, `64 B` tumbling histogram, `44 B` `THEME_SCRIM_MIN_BPS`, inline `10`-entry transition ring, `ShaderPassId` enum), `A11yRole::Slider`, and `SrxDisplayList::begin_sealed_safety()`. | Zero external or internal deps. |
-| `pn-sbc` | Retains private `srgb_channel_to_linear` and public `apca_lc` / `allows_elevation_shadow()` for `#[cfg(test)]` `44`-state oracle checks; clamped to `F0..=F1`. | Zero external or internal deps. |
+| `pn-core` | Owns `pn_core::fidelity` (policy kernel, `64 B` tumbling histogram, `48 B` `THEME_SCRIM_MIN_BPS`, inline `10`-entry transition ring, `ShaderPassId` enum), `A11yRole::Slider`, and `SrxDisplayList::begin_sealed_safety()`. | Zero external or internal deps. |
+| `pn-sbc` | Retains private `srgb_channel_to_linear` and public `apca_lc` / `allows_elevation_shadow()` for `#[cfg(test)]` `48`-state oracle checks; clamped to `F0..=F1`. | Zero external or internal deps. |
 | `pn-seam` | Unchanged (`UiIntent` and `wave3/pn_seam` `8 B` `IntentItem_t` stay frozen). | Unchanged (`pn-sbc` only). |
 | `pn-render` | Replaces `PacingMode::Interactive120Hz` with `InteractiveNative(RefreshRate)` using nanosecond math; exposes `WebGpuFailoverMachine` `SOFTWARE_BACKEND` clamp helper. | Unchanged (`pn-core`, `pn-sbc`). |
 | `pn-platform` | Exposes `GpuRecoveryController::software_fallback_clamp_mask()`; leaves `ui-state.v1.json` untouched (`VER-SURF-29`). | Unchanged (`pn-core`, `pn-sbc`). |
@@ -176,7 +176,7 @@ flowchart TD
 
 * **VRR pacing (`pn-render::pacer`):** `PacingMode::InteractiveNative(RefreshRate)` computes `interval_ns = 1_000_000_000_000u64 / u64::from(rate.millihertz())` (non-zero divisor for `@no_trap` `.sn`) and exposes `interval_us()`. `Stream15Hz`, `TvWallboard2Hz`, and `Dormant0Hz` (`idle_timers() == 0`) remain intact. Both Rust `pacer.rs` and Wave 3 `pacer.sn` guard backward clocks (`now < last` returns `Some(now)` when dirty, `None` when clean).
 * **One-way `SealedSafety` cursor (`pn-core::display_list`):** Keep `DisplayOp` closed at `10` primitives and `RenderBand` at `3` bands (`Chrome = 0`, `GlyphGrid = 1`, `Overlay = 2`). Add `begin_sealed_safety()` (recording `safety_seal_start: Option<usize>`) and `DisplayListError::SealedSafetyViolation`. Once active, `push` rejects `blur_px > 0` and translucent foregrounds (`alpha < 255`, permitting transparent `GlyphSlab.bg_argb` over an opaque `FillRect`). Non-safety overlays (`CommandPalette`, `FidelityPopover`, `Tooltip`) emit before `begin_sealed_safety()` and retain theme-allowed elevation shadows. Remove `ShadowRect` from `SafetyCapsuleCard::paint` (`crates/pn-widgets/src/safety.rs:107-L128`) and `workbench.rs:1099-L1107`.
-* **Static APCA-verified scrim table (`44 B`):** `pn-core::morph` stores `THEME_SCRIM_MIN_BPS: [u16; 22]`, precomputed for the `22` canonical themes against `#000000` and `#FFFFFF` in both linear light and `8`-bit sRGB blending (`max(alpha_linear, alpha_srgb)`, snapping `>= 9_200 bps` to `10_000 bps`). `#[cfg(test)]` verifies every entry against `pn-sbc::theme::apca_lc` (`|Lc| >= 75` code, `>= 90` HC). No APCA `powf(2.4)` math enters `.sn`.
+* **Static APCA-verified scrim table (`48 B`):** `pn-core::morph` stores `THEME_SCRIM_MIN_BPS: [u16; 24]`, precomputed for the `24` canonical themes against `#000000` and `#FFFFFF` in both linear light and `8`-bit sRGB blending (`max(alpha_linear, alpha_srgb)`, snapping `>= 9_200 bps` to `10_000 bps`). `#[cfg(test)]` verifies every entry against `pn-sbc::theme::apca_lc` (`|Lc| >= 75` code, `>= 90` HC). No APCA `powf(2.4)` math enters `.sn`.
 * **Normative 3-rung fault order:** `specs/morph.md` reserves the 3-rung ladder (`Rung 1: ShaderCircuitBreaker F4 -> F3` -> `Rung 2: OffscreenTargets yield` -> `Rung 3: GpuRecoveryController / WebGpuFailoverMachine`). In Phase A, Rung 3 wires directly into `FidelityClampMask::SOFTWARE_BACKEND` (`<= F1`); Rungs 1 and 2 stay deferred until a live GPU backend exists.
 
 ### 4. Multi-Surface Ceilings, Portal Accessibility, Wave 3 ABI, and Conformance
@@ -193,12 +193,12 @@ flowchart TD
 
 * **Accessibility & Portal (`pn-core::a11y`, `pn-site`):** Add only `A11yRole::Slider` in `pn-core::a11y` (deferring `A11yCommit` range/valuetext fields to `design/component-architecture.md` Wave 1). Map `FidelityPopover` onto `OverlayLayer::ContextMenu = 2` (preserving `SafetyModal = 4`). On `pn-site`, keep `nx.css` and `nx.rs` byte-identical across Trinity sites, render `/showcase/`'s `.showcase-bar` as `role="group"` (eliminating the duplicate detached `role="radiogroup"`), replace `tokens.css:1170`'s infinite `5.5 s` `orbit-beam` with a finite settle pass (`Target <= 300 ms`), and update `routes.rs:1332` and `showcase.rs`.
 * **Additive Wave 3 `.sn` ABI (`SRX_ABI_VERSION = 1u`):** Keep the `10`-package topology and `.srx/abi-golden.yaml` (`header_count: 20`, `10` Wave 2 + `10` Wave 3 headers) intact. Inside `wave3/pn_render/src/pacer.sn`, extract `pacer_deadline_core` to fix legacy `sn_pacer__pacer_next_deadline_us` in place and add `16 B` `srx_pacer__NativeFramePacerState_t` (`mode@0`, `has_last_present@1`, `refresh_mhz@4`, `last_present_ns@8`) plus `16 B` `srx_pacer__NativeDeadlineResult_t`. Inside `wave3/pn_core/src/fidelity.sn`, export fixed-POD `FidelityPolicyKernel` functions (`sn_fidelity__fidelity_engine_new`, `sn_fidelity__fidelity_theme_scrim_min_bps`, `sn_core_fidelity_verify`). Exact C11 struct layouts live in `specs/morph.md`.
-* **Static Conformance & Consolidated Gates:** Check in `~25` curated deterministic vectors (covering `VER-SURF-72`–`77`: clamps, `1,000 Hz` histogram, first-window EWMA, clock regression, `0 Hz` idle, `44`-state APCA scrims, `SealedSafety`, `SOFTWARE_BACKEND`, and `pn-web` failover) verified by Rust tests, `pn_core_harness.c` (C11 UBSan), `pn-ffi` `DualVerify`, and `../sharbh` during Track A. Map `VER-SURF-72`–`77` into `2` live gates (`G17-adaptive-fidelity` and `G18-optical-safety`), raising `EXPECTED_LIVE_GATES` from `20` to `22` (preserving `9` free slots under `GateSuiteState`'s `31`-bit cap). `cargo xtask morph check` runs the suite; `srx-gui morph-probe --json` reuses `crates/pn-shell/src/gates.rs::push_json_escaped` and reports `ProbeHealth::Unsupported` (`Source: Headless/Simulated`).
+* **Static Conformance & Consolidated Gates:** Check in `~25` curated deterministic vectors (covering `VER-SURF-72`–`77`: clamps, `1,000 Hz` histogram, first-window EWMA, clock regression, `0 Hz` idle, `48`-state APCA scrims, `SealedSafety`, `SOFTWARE_BACKEND`, and `pn-web` failover) verified by Rust tests, `pn_core_harness.c` (C11 UBSan), `pn-ffi` `DualVerify`, and `../sharbh` during Track A. Map `VER-SURF-72`–`77` into `2` live gates (`G17-adaptive-fidelity` and `G18-optical-safety`), raising `EXPECTED_LIVE_GATES` from `20` to `22` (preserving `9` free slots under `GateSuiteState`'s `31`-bit cap). `cargo xtask morph check` runs the suite; `srx-gui morph-probe --json` reuses `crates/pn-shell/src/gates.rs::push_json_escaped` and reports `ProbeHealth::Unsupported` (`Source: Headless/Simulated`).
 
 | Gate ID | Covered Verification IDs | Invariant Verified |
 | :--- | :--- | :--- |
 | `G17-adaptive-fidelity` | `VER-SURF-72`, `73`, `74`, `76` | `~25` conformance vectors, `1–1,000 Hz` VRR + clock regression + `0 Hz` idle, `HostPolicyCeiling` without backoff, `SOFTWARE_BACKEND <= F1`, `A11yRole::Slider`. |
-| `G18-optical-safety` | `VER-SURF-75`, `77` | `22`-theme / `44`-state `THEME_SCRIM_MIN_BPS` against APCA-W3, `SealedSafety` zero-blur (`SafetyCapsuleCard` + `workbench.rs`), `OpaqueOccluded`, `pn-web` failover, `pn-site` `0 B` JS. |
+| `G18-optical-safety` | `VER-SURF-75`, `77` | `24`-theme / `48`-state `THEME_SCRIM_MIN_BPS` against APCA-W3, `SealedSafety` zero-blur (`SafetyCapsuleCard` + `workbench.rs`), `OpaqueOccluded`, `pn-web` failover, `pn-site` `0 B` JS. |
 
 ---
 
@@ -234,7 +234,7 @@ flowchart TD
 ## Non-Functional Requirements
 
 * **Security:** `SrxDisplayList::begin_sealed_safety()` enforces `blur_px == 0` and foreground `alpha == 255` (`INV-GUI-08`). `PrangriWorkbench` scrubs diagnostic strings through `scrub_k_inv_12` before recording telemetry. Renderer crates contain zero parsers; `srx-gui morph-probe --json` reuses `push_json_escaped` (RFC 8259 C0 `< 0x20`). `pn-site` standard routes stay `0 B` JS and `0 B` WASM.
-* **Performance and Memory (`Target` until measured on named hardware):** `pn-sbc` stays `Target <= 32 MiB` `VmRSS`. Desktop `pn-shell` stays `Target <= 180 MiB` idle PSS (`Target <= 250 MiB` `VmRSS` at `1440p`, `Target <= 320 MiB` active PSS). `pn-web` stays `Target <= 2.0 MiB` gzip and `Target <= 8 KiB` WGSL. `FidelityPolicyKernel` uses `64 B` histogram + `44 B` scrim table (`0` per-frame heap allocations). Idle pacing stays `0 Hz` (`idle_timers() == 0`, `W1`); keystroke isolation keeps `dirty_panes == 1` (`W2`); `50` layout switches leak `0` observers (`W4`).
+* **Performance and Memory (`Target` until measured on named hardware):** `pn-sbc` stays `Target <= 32 MiB` `VmRSS`. Desktop `pn-shell` stays `Target <= 180 MiB` idle PSS (`Target <= 250 MiB` `VmRSS` at `1440p`, `Target <= 320 MiB` active PSS). `pn-web` stays `Target <= 2.0 MiB` gzip and `Target <= 8 KiB` WGSL. `FidelityPolicyKernel` uses `64 B` histogram + `48 B` scrim table (`0` per-frame heap allocations). Idle pacing stays `0 Hz` (`idle_timers() == 0`, `W1`); keystroke isolation keeps `dirty_panes == 1` (`W2`); `50` layout switches leak `0` observers (`W4`).
 * **Compatibility and Rollback:** `ui-state.v1.json` stays unchanged (`VER-SURF-29`). `SRX_ABI_VERSION = 1u` stays strictly additive (`16 B` `srx_pacer__FramePacerState_t` preserved; `16 B` `srx_pacer__NativeFramePacerState_t` additive). Rollback between Rust and Wave 3 `.sn` stays within `1` process restart (`P-06`). Duplicate Rust policy bodies retire only after `DualVerify` soak passes (`ADR-0004`).
 
 ---
@@ -259,7 +259,7 @@ Paths are relative to the `Tantrh/prangri` repository root in buildable stage or
    * **Scope:** Zero-dependency `#![forbid(unsafe_code)]` adaptive fidelity kernel.
    * **Rationale & Changes:**
      * Define `FidelityProfile`, `TierRange`, `RefreshRate`, `Bps`, `FidelityMode`, `#[repr(transparent)] FidelityClampMask(u16)`, `HostPolicyCeiling`, `BackdropMode`, `LatchedBackdropCap`, `EffectiveBackdropPresentation`, `ProbeHealth`, `ProbeHealthMap`, `GpuAdapterKind`, `PowerSource`, `ThermalLevel`, `RemoteKind`, `ShaderPassId`, `HostCapabilitySnapshot`, `ExternalPressureEvent`, `FidelityControlState`, `EffectIntent`, `FidelityTransitionRecord`, and `FidelityStartupVerdict`.
-     * Add `THEME_SCRIM_MIN_BPS: [u16; 22]` precomputed for all `22` themes (`>= 9_200 bps` snapped to `10_000 bps`).
+     * Add `THEME_SCRIM_MIN_BPS: [u16; 24]` precomputed for all `24` themes (`>= 9_200 bps` snapped to `10_000 bps`).
      * Implement `FidelityPolicyKernel` with a `32`-bin `750 ms` tumbling `u16` histogram (`64 B` POD), direct first-window EWMA initialization, clock-regression guard, analytical event-time hysteresis, `HostPolicyCeiling` separation from oscillation backoff, and inline `[FidelityTransitionRecord; 10]`.
      * Export `pub mod fidelity` in `crates/pn-core/src/lib.rs`.
 2. `crates/pn-core/src/display_list.rs` (`Modify`) and `crates/pn-core/src/a11y.rs` (`Modify`)
@@ -269,7 +269,7 @@ Paths are relative to the `Tantrh/prangri` repository root in buildable stage or
      * Enforce `blur_px == 0` and foreground `alpha == 255` on all ops pushed after `begin_sealed_safety()` while keeping `DisplayOp` at `10` variants and `RenderBand` at `3` bands.
      * Add `A11yRole::Slider` to `crates/pn-core/src/a11y.rs` without altering `A11yCommit`.
 3. `crates/pn-sbc/src/theme.rs` (`Modify`)
-   * **Scope:** `44`-state APCA-W3 oracle test.
+   * **Scope:** `48`-state APCA-W3 oracle test.
    * **Rationale & Changes:** Add a `#[cfg(test)]` verification test proving every entry in `THEME_SCRIM_MIN_BPS` meets `apca_lc` (`|Lc| >= 75` code, `>= 90` HC) in both linear light and `8`-bit sRGB blending without widening public `pn-sbc` APIs.
 4. `crates/pn-render/src/pacer.rs` (`Modify`), `crates/pn-render/src/failover.rs` (`Modify`), `crates/pn-platform/src/recovery.rs` (`Modify`), `crates/pn-shell/src/workbench.rs` (`Modify`), `crates/pn-ffi/tests/dual_run_parity.rs` (`Modify`), and `crates/pn-ffi/tests/wave3_dual_run_parity.rs` (`Modify`)
    * **Scope:** Uncapped VRR `FramePacer` and compile-safe caller migration.
@@ -280,7 +280,7 @@ Paths are relative to the `Tantrh/prangri` repository root in buildable stage or
 5. `crates/pn-widgets/src/safety.rs` (`Modify`), `crates/pn-widgets/src/fidelity.rs` (`Create`), and `crates/pn-widgets/src/lib.rs` (`Modify`)
    * **Scope:** Zero-blur `SafetyCapsuleCard` and `FidelityControlWidget`.
    * **Rationale & Changes:**
-     * Remove blurred `DisplayOp::ShadowRect` emission from `SafetyCapsuleCard::paint` (`safety.rs:107-L128`) so `SafetyModal` passes `begin_sealed_safety()` across all `22` themes.
+     * Remove blurred `DisplayOp::ShadowRect` emission from `SafetyCapsuleCard::paint` (`safety.rs:107-L128`) so `SafetyModal` passes `begin_sealed_safety()` across all `24` themes.
      * Create `FidelityControlWidget` implementing `A11yNodeSpec` (`A11yRole::Slider`) and reusing `DensityProfile` from `crates/pn-widgets/src/thread.rs`.
      * Export `fidelity` in `crates/pn-widgets/src/lib.rs`.
 6. `crates/pn-web/src/host.rs` (`Modify`) and `.srx/morph-vectors-v1.txt` (`Create`)
@@ -320,7 +320,7 @@ Paths are relative to the `Tantrh/prangri` repository root in buildable stage or
 11. `wave3/pn_core/src/fidelity.sn` (`Create`), `wave3/pn_core/src/lib.sn` (`Modify`), `wave3/pn_core/abi/pn_core.h` (`Modify`), `wave3/pn_core/sn.lock` (`Modify`), and `wave3/pn_core/pn_core_harness.c` (`Modify`)
     * **Scope:** Wave 3 `.sn` fidelity policy module inside existing `wave3/pn_core`.
     * **Rationale & Changes:**
-      * Implement `@no_trap` fixed-POD `srx_fidelity__PolicyEngineState_t` (`64 B` histogram + inline `10`-entry ring), `sn_fidelity__step`, `sn_fidelity__theme_scrim_min_bps` (`44 B` static table), and `sn_fidelity__verify`.
+      * Implement `@no_trap` fixed-POD `srx_fidelity__PolicyEngineState_t` (`64 B` histogram + inline `10`-entry ring), `sn_fidelity__step`, `sn_fidelity__theme_scrim_min_bps` (`48 B` static table), and `sn_fidelity__verify`.
       * Regenerate `wave3/pn_core/sn.lock` and `abi/pn_core.h` (`SRX_ABI_VERSION = 1u` with `_Static_assert` on sizes and offsets) and verify all `~25` vectors in `pn_core_harness.c` under C11 UBSan.
 12. `wave3/pn_render/src/pacer.sn` (`Modify`), `wave3/pn_render/src/lib.sn` (`Modify`), `wave3/pn_render/abi/pn_render.h` (`Modify`), `wave3/pn_render/sn.lock` (`Modify`), and `wave3/pn_render/pn_render_harness.c` (`Modify`)
     * **Scope:** Shared clock-regression-safe core and additive `16 B` VRR pacer.
@@ -367,7 +367,7 @@ Paths are relative to the `Tantrh/prangri` repository root in buildable stage or
   * `cargo check --target wasm32-unknown-unknown -p pn-core -p pn-render -p pn-web`.
   * `cargo clippy --workspace --all-targets -- -D warnings`.
 * **Pure-Rust Unit, Oracle, and Integration Tests:**
-  * `cargo test --workspace` (verifies `RefreshRate` bounds and `0 -> 60_000 mHz`, inverted `TierRange`, `1–1,000 Hz` histogram without overflow, direct first-window EWMA, backward clock, `quiescent_wall_ms` wake, `0 ms` safety bypass, `HostPolicyCeiling` backoff immunity, `44`-state `THEME_SCRIM_MIN_BPS` against APCA-W3, `begin_sealed_safety()` zero-blur, `SOFTWARE_BACKEND <= F1`, `W1` `0 Hz` idle, `W2` `dirty_panes == 1`, `W4` `50`-switch zero-leak, and `pn-web` failover).
+  * `cargo test --workspace` (verifies `RefreshRate` bounds and `0 -> 60_000 mHz`, inverted `TierRange`, `1–1,000 Hz` histogram without overflow, direct first-window EWMA, backward clock, `quiescent_wall_ms` wake, `0 ms` safety bypass, `HostPolicyCeiling` backoff immunity, `48`-state `THEME_SCRIM_MIN_BPS` against APCA-W3, `begin_sealed_safety()` zero-blur, `SOFTWARE_BACKEND <= F1`, `W1` `0 Hz` idle, `W2` `dirty_panes == 1`, `W4` `50`-switch zero-leak, and `pn-web` failover).
   * `cargo test --manifest-path crates/pn-xtask/Cargo.toml` and `cargo test --manifest-path crates/pn-site/Cargo.toml`.
   * `cargo run --bin srx-gui -- gates --json` (verifies that all `22` live gates pass).
 * **Wave 3 Shulni (`.sn`) C11 UBSan and `pn-ffi` Parity:**

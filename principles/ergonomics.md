@@ -5,7 +5,7 @@
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 4 — Human Experience
-* **Scope:** `AccessKit` coalescing, `44`-state `CVD` `ΔE_OK >= 0.12`, CJK IME safety, typed text offsets, and `0 ms` reduced motion.
+* **Scope:** `AccessKit` coalescing, `48`-state `CVD` `ΔE_OK >= 0.12`, CJK IME safety, typed text offsets, and `0 ms` reduced motion.
 * **References:** [Principles Index](./README.md) | [Brand Design](../brand/DESIGN.md) | [Defaults](../features/defaults.md) | [Sharbh P-14](https://github.com/Tantrh/sharbh/blob/main/principles/ergonomics.md)
 
 ## 1. Normative Rule
@@ -19,7 +19,7 @@ Prangri interfaces stay calm, predictable, keyboard-first, and accessible out of
 
 ## 2. Mechanism and Crate Bindings
 
-* **Owned crates (`>= 2`):** `pn-core` (`A11yCoalescer`, `A11yNodeSpec`), `pn-layout` (`ByteOffset`/`CharOffset`/`Utf16UnitOffset`, CJK/ZWJ/BiDi promotion), `pn-widgets` (`CodeEditorWidget`, `UnifiedDiffWidget` with `+`/`-`/`@` sigils, `CommandPaletteWidget`), and `pn-sbc` (`G13` 44-state palette audit, `FocusRing`).
+* **Owned crates (`>= 2`):** `pn-core` (`A11yCoalescer`, `A11yNodeSpec`), `pn-layout` (`ByteOffset`/`CharOffset`/`Utf16UnitOffset`, CJK/ZWJ/BiDi promotion), `pn-widgets` (`CodeEditorWidget`, `UnifiedDiffWidget` with `+`/`-`/`@` sigils, `CommandPaletteWidget`), and `pn-sbc` (`G13` 48-state palette audit, `FocusRing`).
 
 ## 3. Enforcement Gates
 
@@ -27,7 +27,7 @@ Prangri interfaces stay calm, predictable, keyboard-first, and accessible out of
 | :--- | :--- | :--- |
 | `VER-SURF-06` widgets, a11y, palette, TV | Live | `srx-gui gates --json` |
 | `VER-SURF-36` typed text offsets | Live | `srx-gui gates --json` |
-| `G13` 44-state quantized contrast audit | Live | `srx-gui gates --json` |
+| `G13` 48-state quantized contrast audit | Live | `srx-gui gates --json` |
 | Real OS CJK IME and `1x`-DPI legibility | Planned (`< 200 LOC` spike) | `plan/tasks/t-pn04-ime-dpi-spike.md` |
 
 ## 4. Refused Anti-Patterns

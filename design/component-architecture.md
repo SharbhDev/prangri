@@ -46,7 +46,7 @@ Delivery phases use **`M0`–`M4`** to avoid collision with Shulni `Wave 2`/`Wav
 | `NormalizedTileGrid` | `pn-core` 2D focus grid enforcing Tarjan SCC = `1` reachability for TV D-pads. |
 | `ShunyaDark` | Zero-shadow dark theme preset used on low-memory and forced-contrast surfaces. |
 | `ADR-0008` | Accepted record ([ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md)) for `SBC_SLAB` Wave 3 parity, guarded overlay dismiss, and offline snapshot replay (`PN-F-033`). |
-| `G13` | `pn-sbc` algebraic contrast gate checking `44` quantized states (`22` themes x `2` `cvd_safe`). |
+| `G13` | `pn-sbc` algebraic contrast gate checking `48` quantized states (`24` themes x `2` `cvd_safe`). |
 | `G14b` | Physical hardware measurement gate for SBC `VmRSS` and timing budgets. |
 | `W5` | Web bundle and `WebGpu`-to-`Canvas2dBackend` failover benchmark gate (`W5-webgpu-failover`). |
 | `pn-site` | Excluded pure-Rust static site validator invoked through `cargo xtask site check`. |
@@ -118,7 +118,7 @@ All performance, memory, and bundle metrics below are **`Target`** budgets until
 * Implement 5 cohesive `primitives/` modules (`context.rs`, `input.rs`, `focus.rs`, `text_edit.rs`, `viewport.rs`) using integer `u32`/`u64` handle IDs with zero raw pointers or cycles.
 * Share `pn-core::sanitize` inside `pn-core` (`0` new Cargo edges). Strip `U+E0000..=U+E007F` in `pn-platform/src/clipboard.rs` and `pn-seam/src/posture.rs`.
 * Seal Band 2 (`RenderBand::Overlay`) behind `OverlayPaintToken`, `BAND2_RESERVED_OPS = 512`, and `BAND2_RESERVED_CLIPS = 4`. Enforce `SafetyModal`-first `EscPrecedence`, `Alt+A` unblock, and lazy `300 ms` cooldown on `PointerDown`, `PointerUp`, and `Key` confirm.
-* Allocate `C8Palette` slots `37..=44` (normal) and `45..=52` (CVD). Verify all `44` quantized theme states in `G13`.
+* Allocate `C8Palette` slots `37..=44` (normal) and `45..=52` (CVD). Verify all `48` quantized theme states in `G13`.
 * Add `DisplayListCellBackend` in `pn-render` projecting `SrxDisplayList` onto `pn_sbc::DirtyGrid` (`0 B` vector tiles, `Target`).
 * Add `LayoutTree::clear()` and `LayoutTree::compute_into(&mut self, viewport, out)` preserving `&self` `compute()`.
 
@@ -153,7 +153,7 @@ All performance, memory, and bundle metrics below are **`Target`** budgets until
 * **No `pn-seam -> pn-core` Cargo edge:** Preserve `pn-seam`'s `pn-sbc`-only dependency graph.
 * **No `#[repr(C)]` POD mandate on heap-owning Rust structs:** Reserve `#[repr(C)]` for `wave3/pn_widgets/abi/pn_widgets.h`.
 * **No ISO-8601 date/time masking in `M2` `TextField`:** Provide a generic validator hook only.
-* **No runtime Markdown parser or arbitrary OKLCH picker:** `srx` parses Markdown upstream; `ThemeCvdPicker` selects among `22` `G13`-audited presets.
+* **No runtime Markdown parser or arbitrary OKLCH picker:** `srx` parses Markdown upstream; `ThemeCvdPicker` selects among `24` `G13`-audited presets.
 * **No `features/widgets.yaml` or `.srx/showcase-goldens.yaml` parser:** Zero-dependency `pn-xtask` cannot import `pn-widgets`. Keep Rust `const` tables.
 * **No `RGBA8` `CachedVectorTile` cache on `pn-sbc`:** Keep SBC at `0 B` vector tiles (`Target`).
 * **No consumer CRUD suites:** Exclude calendars, WYSIWYG editors, editable node-graph IDEs, floating tear-off docking, cascading submenus, and 3D charts.
@@ -191,13 +191,13 @@ None. All brainstorm and review decisions are resolved and reflected in this doc
 
 * **Given:** One scene (`SplitTabStrip`, `ActionList`, `PlanChecklist`, `SafetyCapsuleCard`) runs on a `512 MiB` ARM SBC (`ShunyaDark`/`HcDark`) and a `10-foot` TV (`1080p`, D-pad).
 * **When:** Both surfaces render the scene and process directional navigation and resize inputs.
-* **Then:** On SBC, `DisplayListCellBackend` lowers `SrxDisplayList` to `pn_sbc::DirtyGrid` (`8x16` cells, `0` `ShadowRect` ops, `0 B` vector tiles, `<= 32 MiB` `VmRSS` `Target`) passing all `44` `G13` states; on TV, `DEG-TV-DPAD` enforces `5%` overscan, `>= 64 pt` targets, `NormalizedTileGrid` Tarjan SCC = `1`, `<= 2 Hz` redraws (`Target`), and structural border/glyph focus markers.
+* **Then:** On SBC, `DisplayListCellBackend` lowers `SrxDisplayList` to `pn_sbc::DirtyGrid` (`8x16` cells, `0` `ShadowRect` ops, `0 B` vector tiles, `<= 32 MiB` `VmRSS` `Target`) passing all `48` `G13` states; on TV, `DEG-TV-DPAD` enforces `5%` overscan, `>= 64 pt` targets, `NormalizedTileGrid` Tarjan SCC = `1`, `<= 2 Hz` redraws (`Target`), and structural border/glyph focus markers.
 
 ### CUJ 5: Tickless `0 Hz` Dormancy and `M4` Showcase Gate
 
 * **Given:** CI runs `srx-gui showcase --verify` and headless suites across all registered `WidgetSpec` entries.
 * **When:** Two idle `step_frame` ticks execute with no input, followed by a synthetic 1-pixel drift test on one showcase strip.
-* **Then:** Both idle ticks assert `painted == false && ops_submitted == 0` with `FramePacer::next_deadline_us` returning `None` (any accidental dirty flag logs `DirtyReason` and `dirty_source_widget_id`); Tier 1 verifies `44` `G13` states; Tier 2 verifies replay, `AriaMirrorSnapshot`, `HitMap`, and Band 2 sealing; and Tier 3 flags the mismatched hash against the Rust `const` table in `crates/pn-shell/src/showcase.rs`, writing a `P6` PPM and `pn-diff` heatmap.
+* **Then:** Both idle ticks assert `painted == false && ops_submitted == 0` with `FramePacer::next_deadline_us` returning `None` (any accidental dirty flag logs `DirtyReason` and `dirty_source_widget_id`); Tier 1 verifies `48` `G13` states; Tier 2 verifies replay, `AriaMirrorSnapshot`, `HitMap`, and Band 2 sealing; and Tier 3 flags the mismatched hash against the Rust `const` table in `crates/pn-shell/src/showcase.rs`, writing a `P6` PPM and `pn-diff` heatmap.
 
 ---
 
@@ -366,7 +366,7 @@ Named degradation rules (`DEG-*`):
 ### 7. Observability and Three-Tier Verification Pyramid
 
 * **Telemetry (`pn-core::telemetry`, `pn-render::compositor`):** Add `DirtyReason` and `dirty_source_widget_id: u64` to `WorkbenchFrameReport` and `RingTelemetrySink`. Track `display_list_cap_hits`, `clip_overflows`, `layout_cap_hits`, `inv_gui_02_drops`, and `modal_cooldown_rejections`. Reuse `CompositorStats` (`compositor.rs:16`, which already tracks `tile_misses`) and add `tile_evictions: u64`. Add `SoftwareCompositor::new_with_tile_budget(...)`.
-* **Tier 1 (Algebraic `G13`):** Verify all `44` quantized states (`22` themes x `2` `cvd_safe`) across `C8Palette` slots `37..=52` and per-role floors.
+* **Tier 1 (Algebraic `G13`):** Verify all `48` quantized states (`24` themes x `2` `cvd_safe`) across `C8Palette` slots `37..=52` and per-role floors.
 * **Tier 2 (Headless behavioral):** Run `ADR-0008` replay checks asserting state hashes, `AriaMirrorSnapshot` roles/redaction, `HitMap` bounds, Band 2 sealing (`0` unauthorized ops), forced-colors markers, `pn-web` `AriaShadowPatch`/CSP checks, and two-tick `0 Hz` dormancy (`painted == false && ops_submitted == 0`).
 * **Tier 3 (Sparse showcase anchors):** Build compact strips (`640x360` desktop/web/TV, `384x256` SBC) across `SharbhDark`, `SharbhLight`, `ShunyaDark`, and `HcDark`. Check `(scene_id, surface, theme, display_list_hash, pixel_fnv1a64)` against a Rust `const` table in `crates/pn-shell/src/showcase.rs`. Emit `P6` PPM and `pn-diff` heatmaps only on mismatch or `--dump-ppm`.
 
@@ -408,7 +408,7 @@ Named degradation rules (`DEG-*`):
 
 * **Pros:** Bundles richer standalone formatting, arbitrary colors, and vector charts directly in `pn-widgets`.
 * **Cons:** Runtime Markdown parsing risks quadratic DoS; arbitrary OKLCH colors invalidate `C8` 256-slot palettes and `G13` proofs; and `RGBA8` vector tiles threaten `<= 32 MiB` SBC `VmRSS` (`Target`).
-* **Reason for Rejection:** Parse Markdown upstream in `srx`, constrain colors to `22` `G13`-audited presets, and keep SBC at `0 B` vector tiles (`Target`).
+* **Reason for Rejection:** Parse Markdown upstream in `srx`, constrain colors to `24` `G13`-audited presets, and keep SBC at `0 B` vector tiles (`Target`).
 
 ### Alternative G: Build All 35+ Controls Upfront in `M2`
 
@@ -456,7 +456,7 @@ Named degradation rules (`DEG-*`):
 | `style-src 'self'` coarse IME positioning | Imperfect CJK candidate window offset on `pn-web` | Coarse static CSS grid classes align hidden `<textarea>` without inline styles; document residual offset limit in `pn-web`. |
 | WASM bundle creep from Unicode tables | `pn-web` exceeds `2.0 MiB` gzip (`Target`) | Zero third-party Unicode crates; minimal case-fold tables and `W5` gzip size gate on every release build. |
 | Wave 3 dual-run parity drift | `wave3_dual_run_parity` CI failure | Migrate caret/`ImeUnderline`/`STALE` atomically with `wave3_dual_run_parity.rs` and preserve `VirtualViewport` math. |
-| Non-`prangri` Trinity theme contrast drift | `G13` failure across 20 external themes | Deterministic RGB derivation formula verified by `G13` across all `44` quantized states and `Delta E OK >= 0.12`. |
+| Non-`prangri` Trinity theme contrast drift | `G13` failure across 22 external themes | Deterministic RGB derivation formula verified by `G13` across all `48` quantized states and `Delta E OK >= 0.12`. |
 | Deferred external-agent IPC scope creep | Blocked `M1`–`M2` delivery | Exclude `surface_id`, `epoch`, `A11yAction`, and `ActionOrigin` while external-agent IPC stays deferred. |
 
 ---
@@ -508,7 +508,7 @@ Named degradation rules (`DEG-*`):
 6. `crates/pn-layout/src/tree.rs` (`Modify`)
    * Add `LayoutTree::clear(&mut self)` and `LayoutTree::compute_into(&mut self, viewport: Rect, out: &mut Vec<ComputedBox>)`. Keep `&self` `compute()` intact.
 7. `crates/pn-sbc/src/input.rs` (`Modify`), `crates/pn-sbc/src/theme.rs` (`Modify`), `crates/pn-sbc/src/lib.rs` (`Modify`), `brand/tokens.toml` (`Modify`)
-   * Add `KeyEvent::F6`. Add `ComponentTokens` and populate `C8Palette` slots `37..=44` (normal) and `45..=52` (CVD). Sync `prangri-*` anchor keys in `brand/tokens.toml` and extend `G13` per-role audits across `44` states.
+   * Add `KeyEvent::F6`. Add `ComponentTokens` and populate `C8Palette` slots `37..=44` (normal) and `45..=52` (CVD). Sync `prangri-*` anchor keys in `brand/tokens.toml` and extend `G13` per-role audits across `48` states.
 8. `crates/pn-render/src/compositor.rs` (`Modify`), `crates/pn-render/src/cell_backend.rs` (`Create`), `crates/pn-render/src/lib.rs` (`Modify`)
    * Add `tile_evictions: u64` to `CompositorStats` (`compositor.rs:16`), add `SoftwareCompositor::new_with_tile_budget(...)`, replace `draw_shaped_run`'s linear search with direct indexed lookup (`compositor.rs:412-425`), and implement `DisplayListCellBackend` (`pn_core::RenderBackend` -> `pn_sbc::DirtyGrid`).
 9. `crates/pn-widgets/Cargo.toml` (`Modify`), `crates/pn-widgets/src/lib.rs` (`Modify`), `crates/pn-widgets/src/catalog.rs` (`Create`), `crates/pn-widgets/src/viewport.rs` (`Delete`), `crates/pn-widgets/src/primitives/mod.rs` (`Create`), `crates/pn-widgets/src/primitives/context.rs` (`Create`), `crates/pn-widgets/src/primitives/input.rs` (`Create`), `crates/pn-widgets/src/primitives/focus.rs` (`Create`), `crates/pn-widgets/src/primitives/text_edit.rs` (`Create`), `crates/pn-widgets/src/primitives/viewport.rs` (`Create`), `crates/pn-widgets/tests/primitives_suite.rs` (`Create`), `CHANGELOG.d/20261226-component-arch-m1.md` (`Create`)
@@ -549,7 +549,7 @@ Run each milestone exit checklist inside its dedicated worktree (`~/Knowledge/wo
   * `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings`
   * `cargo test -p pn-core -p pn-layout -p pn-sbc -p pn-render -p pn-widgets`
   * `cargo test -p pn-widgets --no-default-features` (verifies `0 B` SBC vector-tile baseline)
-  * Targeted assertions (CUJ 1, 2, 4): `primitives_suite` verifies `EscPrecedence` step-1 block, `Alt+A` unblock, lazy `300 ms` `PointerDown`/`PointerUp`/`Key` cooldown + clock-regression re-anchor, `OverlayPaintToken` + `BAND2_RESERVED_OPS/CLIPS`, `is_char_boundary` IME validation, `DisplayListCellBackend` `0 B` tiles, `G13` 44-state slots `37..=52`, and `LayoutTree::compute_into`.
+  * Targeted assertions (CUJ 1, 2, 4): `primitives_suite` verifies `EscPrecedence` step-1 block, `Alt+A` unblock, lazy `300 ms` `PointerDown`/`PointerUp`/`Key` cooldown + clock-regression re-anchor, `OverlayPaintToken` + `BAND2_RESERVED_OPS/CLIPS`, `is_char_boundary` IME validation, `DisplayListCellBackend` `0 B` tiles, `G13` 48-state slots `37..=52`, and `LayoutTree::compute_into`.
 * **M2 Exit Checklist:**
   * `cargo test -p pn-widgets --test core_controls_suite`
   * `cargo test -p pn-web` (verifies CUJ 3: `AriaShadowPatch`, `inert` gated on `has_active_unminimized_safety_modal()`, `VER-SURF-67` CSP, `Canvas2dBackend::set_glyph_buffer`, non-latching Canvas2D routing)

@@ -35,7 +35,7 @@ This ledger freezes the `39` committed Prangri features (`PN-F-001`–`PN-F-039`
 | `PN-F-020` | `WebGpuFailoverMachine` (`<= 1.5 s` latch) | `pn-render` | `0.0.1` | `done` |
 | `PN-F-021` | Clean-room `8x16` monochrome font ROM (`95` ASCII + box) | `pn-sbc` | `0.0.1` | `done` |
 | `PN-F-022` | `DirtyGrid` + `1,000`-frame ping-pong swapchain (`G13`) | `pn-sbc` | `0.0.1` | `done` |
-| `PN-F-023` | `44`-state `RGB565`/`C8` WCAG/CVD audit (`G13`) | `pn-sbc` | `0.0.1` | `done` |
+| `PN-F-023` | `48`-state `RGB565`/`C8` WCAG/CVD audit (`G13`) | `pn-sbc` | `0.0.1` | `done` |
 | `PN-F-024` | Wave 2 `sbc.sn` + tracked `abi/sbc.h` (`G16`) | `wave2/sbc` | `0.0.1` | `done` |
 | `PN-F-025` | Zero-`wgpu` `GLYPH_GRID_WGSL` + `Canvas2dBackend` | `pn-web` | `0.0.1` | `done` |
 | `PN-F-026` | DOM IME/ARIA/find bridge & `VER-SURF-67` CSP | `pn-web` | `0.0.1` | `done` |

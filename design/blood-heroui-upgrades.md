@@ -37,7 +37,7 @@ Fixed constraints apply to every PR: `Apache-2.0`, `bundled_ofl_bytes = 0`, zero
 | `Sharbh` / `Shulni` / `Trinity` | `Sharbh` is the center ADE; `Shulni` (`.sn`) is the right-wing language; `Prangri` (`pn`) is the left-wing GUI toolkit. |
 | `wave3` | Verified Shulni `.sn` widget modules under `wave3/pn_widgets` dual-run against Rust for ABI parity (`SRX_ABI_VERSION = 1u`). |
 | `pn-seam` | Minimal UI-intent adapter crate whose sole workspace dependency is `pn-sbc`. |
-| `G13` | `pn-sbc` contrast gate auditing `44` quantized states (`22` themes in normal and `CVD` modes). |
+| `G13` | `pn-sbc` contrast gate auditing `48` quantized states (`24` themes in normal and `CVD` modes). |
 | `PN-AF-007` | Requirement for `0 Hz` tickless idle dormancy (`Target`) when no UI state changes. |
 | `OFL-1.1` | SIL Open Font License 1.1; excluded from Prangri bundles (`bundled_ofl_bytes = 0`). |
 | `Band 0..2` | Three compositor layers: Band 0 canvas, Band 1 panes and text, Band 2 overlays and scrims. |
@@ -58,7 +58,7 @@ The clean-room audit of `Porabuild/BloodHeroUI` v0.1.3 confirms six `Blood` 0.0.
 | `U3` | Focus outset (`3.5 pt`), width (`1.5`), and ink are hardcoded. | Read focus geometry and ink from theme tokens (`C8Palette`). |
 | `U4` | Scalar `border_w` only; no per-side borders or `text_decoration`. | Keep per-side border and decoration hooks in `M1` tokens. |
 | `U5` | RTL `directed_slot` swaps padding but skips `CornerRadii` and alignment. | Mirror padding, radii, alignment, and arrows together later. |
-| `U6` | Light switch renders a black thumb on crimson (`1.66:1` Reported). | Audit all `44` post-`RGB565` states with OKLab in `G13`. |
+| `U6` | Light switch renders a black thumb on crimson (`1.66:1` Reported). | Audit all `48` post-`RGB565` states with OKLab in `G13`. |
 
 ---
 

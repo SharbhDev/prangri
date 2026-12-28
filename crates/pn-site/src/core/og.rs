@@ -65,7 +65,7 @@ fn render_card(
     c.draw_text_checked(
         48,
         590,
-        "PRANGRI // .SN 44-STATE GUI TOOLKIT",
+        "PRANGRI // 48-STATE GUI TOOLKIT",
         2,
         right_margin,
         MUTED,
@@ -80,9 +80,9 @@ pub fn write_route_og_cards(out_dir: &Path) -> Result<(), SiteError> {
     let studio = render_card(
         "PRANGRI // LIVE SBC STUDIO",
         "PRANGRI .SN WASM STUDIO",
-        "44 CVD STATES | C8 PLTE | RGB565 | DIFF",
+        "48 CVD STATES | C8 PLTE | RGB565 | DIFF",
         &[
-            ("01 PALETTE", "22 THEMES", ACCENT),
+            ("01 PALETTE", "24 THEMES", ACCENT),
             ("02 FORMAT", "C8 / 565", OK),
             ("03 CAPSULE", "RISK TIER", WARN),
             ("04 AUDIT", "APCA DIFF", DANGER),
@@ -94,7 +94,7 @@ pub fn write_route_og_cards(out_dir: &Path) -> Result<(), SiteError> {
         "DETERMINISTIC PROOFS",
         "BUILD-TIME FRAMEBUFFER PNGS AND G13 AUDIT",
         &[
-            ("G13", "44 STATES", OK),
+            ("G13", "48 STATES", OK),
             ("PLTE", "INDEXED", ACCENT),
             ("CVD", "SAFE BANK", WARN),
             ("JS", "0 B ZERO", OK),

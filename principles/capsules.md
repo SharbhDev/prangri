@@ -5,7 +5,7 @@
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
 * **Precedence:** Rank 1 — Hard Boundary
-* **Scope:** `INV-GUI-08` non-occlusion, Band 2 focus trap, and sealed 44-state WCAG/CVD Safety Capsule palettes.
+* **Scope:** `INV-GUI-08` non-occlusion, Band 2 focus trap, and sealed 48-state WCAG/CVD Safety Capsule palettes.
 * **References:** [Principles Index](./README.md) | [Brand Design](../brand/DESIGN.md) | [SBC Spec](../specs/sbc.md) | [Sharbh P-03](https://github.com/Tantrh/sharbh/blob/main/principles/consent.md)
 
 ## 1. Normative Rule
@@ -19,14 +19,14 @@ Security warnings, human-approval dialogs, and risk-tier badges must stay visibl
 
 ## 2. Mechanism and Crate Bindings
 
-* **Owned crates (`>= 2`):** `pn-core` (`OverlayDispatcher`), `pn-platform` (`KeybindingResolver`), `pn-widgets` (`SafetyCapsuleCard`), `pn-sbc` (`SafetyBadgePod` and `G13` 44-state palette audit), and `pn-diff` (44-state swatch sheet proofs).
+* **Owned crates (`>= 2`):** `pn-core` (`OverlayDispatcher`), `pn-platform` (`KeybindingResolver`), `pn-widgets` (`SafetyCapsuleCard`), `pn-sbc` (`SafetyBadgePod` and `G13` 48-state palette audit), and `pn-diff` (48-state swatch sheet proofs).
 
 ## 3. Enforcement Gates
 
 | Gate | Status | Check |
 | :--- | :--- | :--- |
 | `INV-GUI-08` overlay occlusion | Live | `srx-gui gates --json` |
-| `G13` 44-state WCAG/CVD audit | Live | `srx-gui gates --json` and `srx-sbc audit-themes` |
+| `G13` 48-state WCAG/CVD audit | Live | `srx-gui gates --json` and `srx-sbc audit-themes` |
 | `VER-SURF-66` swatch sheet proof | Live | `pn-diff` and `pn-site` build-time PNG proof |
 
 ## 4. Refused Anti-Patterns

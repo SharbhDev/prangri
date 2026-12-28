@@ -25,7 +25,7 @@ features:
   - { id: PN-F-020, owner: pn-render, wave: "0.0.1", status: done, gate: W5, title: "WebGpuFailoverMachine (<= 1.5 s latch)" }
   - { id: PN-F-021, owner: pn-sbc, wave: "0.0.1", status: done, gate: G13, title: "Clean-room 8x16 monochrome font ROM" }
   - { id: PN-F-022, owner: pn-sbc, wave: "0.0.1", status: done, gate: G13, title: "DirtyGrid and 1000-frame ping-pong swapchain" }
-  - { id: PN-F-023, owner: pn-sbc, wave: "0.0.1", status: done, gate: G13, title: "44-state RGB565/C8 WCAG/CVD audit" }
+  - { id: PN-F-023, owner: pn-sbc, wave: "0.0.1", status: done, gate: G13, title: "48-state RGB565/C8 WCAG/CVD audit" }
   - { id: PN-F-024, owner: wave2/sbc, wave: "0.0.1", status: done, gate: G16, title: "Wave 2 sbc.sn and tracked abi/sbc.h" }
   - { id: PN-F-025, owner: pn-web, wave: "0.0.1", status: done, gate: W5, title: "Zero-wgpu GLYPH_GRID_WGSL and Canvas2dBackend" }
   - { id: PN-F-026, owner: pn-web, wave: "0.0.1", status: done, gate: VER-SURF-67, title: "DOM IME/ARIA/find bridge and CSP guards" }

@@ -33,13 +33,13 @@ This directory is the normative constitution of **Prangri (`pn`)**. Each princip
 | :--- | :--- | :--- | :--- | :--- |
 | [P-01](./cleanroom.md) | Clean-Room Apache-2.0 and Permissive Dependency Boundary | Rank 1 — Hard Boundary | **Normative** | `Apache-2.0` core, closed SPDX allowlist, zero embedded commercial fees, zero copyleft links. |
 | [P-02](./confinement.md) | Hostile-Boundary Confinement and Input Quarantine | Rank 1 — Hard Boundary | **Normative** | `INV-GUI-02` clipboard quarantine, `VER-SURF-67` CSP, `PROT_READ` SHM, `unsafe` leaf isolation. |
-| [P-03](./capsules.md) | Unoccludable Safety Capsules and Risk Visibility | Rank 1 — Hard Boundary | **Normative** | `INV-GUI-08` non-occlusion, Band 2 focus trap, 44-state sealed WCAG/CVD capsule palettes. |
+| [P-03](./capsules.md) | Unoccludable Safety Capsules and Risk Visibility | Rank 1 — Hard Boundary | **Normative** | `INV-GUI-08` non-occlusion, Band 2 focus trap, 48-state sealed WCAG/CVD capsule palettes. |
 | [P-04](./determinism.md) | Deterministic Proofs and Honest Benchmarks | Rank 2 — Epistemic Integrity | **Normative** | 20+ automated gates, `pn-diff` heatmaps, `Target` vs. `Measured` reporting discipline. |
 | [P-05](./seam.md) | Headless Semantic `StranglerSeam` Portability | Rank 2 — Epistemic Integrity | **Normative** | `ViewModel` / `UiIntent` separation, `SRX_GUI_BACKEND` switch, zero framework leakage. |
 | [P-06](./shulni.md) | Prerequisite-Gated Shulni Core Evolution | Rank 3 — Runtime Architecture | **Normative** | `SN-PREREQ-1..3`, handle-indexed flat-slab C11 ABI, one authoritative implementation, rollback. |
 | [P-07](./frugality.md) | Misery-Floor Frugality and `0 Hz` Dormancy | Rank 3 — Runtime Architecture | **Normative** | `<= 32 MiB` SBC `VmRSS`, `<= 180 MiB` desktop PSS, `<= 2.0 MiB` zero-`wgpu` Web, `0` idle timers. |
 | [P-08](./surfaces.md) | Any-Screen Proportionality and Fault Cushioning | Rank 3 — Runtime Architecture | **Normative** | Surface-native Desktop, Web, Mobile, Tablet, TV, SBC adapters; CUJ 2 and `WebGPU` failover. |
-| [P-09](./ergonomics.md) | Calm Tiling and Universal Accessibility | Rank 4 — Human Experience | **Normative** | `AccessKit` coalescing, `44`-state `CVD` `ΔE_OK >= 0.12`, CJK IME safety, `0 ms` reduced motion. |
+| [P-09](./ergonomics.md) | Calm Tiling and Universal Accessibility | Rank 4 — Human Experience | **Normative** | `AccessKit` coalescing, `48`-state `CVD` `ΔE_OK >= 0.12`, CJK IME safety, `0 ms` reduced motion. |
 | [P-10](./legibility.md) | Unambiguous Prose and ASD-STE100 Discipline | Rank 4 — Human Experience | **Normative** | ASD-STE100 Issue 9 across docs, CLI, and errors; plain-English gate labels; zero bundled dictionary. |
 
 ---
@@ -104,7 +104,7 @@ To amend, suspend, or supersede any principle: open an ADR in [adr/README.md](..
 | :--- | :--- |
 | `CVD` | Color-vision deficiency (protanopia, deuteranopia, tritanopia) tested via Machado (2009) `ΔE_OK >= 0.12`. |
 | `Misery Floor` | Worst-case hardware target: `512 MiB` RAM Linux ARM SBC without GPU drivers or Mesa `Lavapipe`. |
-| `Safety Capsule` | High-contrast, non-occludable risk badge locked across all 44 theme and `CVD` states. |
+| `Safety Capsule` | High-contrast, non-occludable risk badge locked across all 48 theme and `CVD` states. |
 | `StranglerSeam` | Renderer-agnostic `ViewModel`/`UiIntent` trait boundary decoupling hosts from UI backends. |
 | `Target` vs. `Measured` | Label distinguishing design budget caps from numbers timed on named hardware with a command. |
 | `SN-PREREQ-1..3` | Upstream Shulni compiler capabilities required before migrating non-POD Prangri modules to `.sn`. |

@@ -629,7 +629,7 @@ pub fn emit_site(
             &ctx,
             "/showcase/",
             "Morph Fidelity Showcase",
-            "Interactive zero-JS showcase of F0-F4 adaptive fidelity, Three-Zone Optical Graph, and uncapped VRR pacing.",
+            "Interactive zero-JS showcase of F0-F5 adaptive fidelity, Three-Zone Optical Graph, and uncapped VRR pacing.",
             false,
             &showcase_html,
         ),
@@ -685,7 +685,7 @@ pub fn emit_site(
                 &ctx,
                 "/play/studio/",
                 "Live WASM Studio",
-                "Event-driven pure-Rust pn-sbc studio rendering 44 CVD theme states, RGB565, and live pixeldiff heatmaps.",
+                "Event-driven pure-Rust pn-sbc studio rendering 48 CVD theme states, RGB565, and live pixeldiff heatmaps.",
                 &studio_body,
                 ShellMeta {
                     og_image: Some("og/studio.png"),
@@ -1868,13 +1868,13 @@ fn render_studio_page(
 </div>\n\
 <div class=\"nx-island-controls\">\n\
 <label class=\"studio-field\" for=\"st-surf\">Surface<select id=\"st-surf\" class=\"studio-select\"><option value=\"0\" selected>SBC (640x360 Pixel)</option><option value=\"1\">Desktop (1280x720 DPR)</option><option value=\"2\">Web (1280x720 DPR)</option></select></label>\n\
-<label class=\"studio-field\" for=\"st-theme\">Theme (22 Trika Palettes)<select id=\"st-theme\" class=\"studio-select\">{theme_opts}</select></label>\n\
+<label class=\"studio-field\" for=\"st-theme\">Theme (24 Vyuha Palettes)<select id=\"st-theme\" class=\"studio-select\">{theme_opts}</select></label>\n\
 <label class=\"studio-check\" for=\"st-cvd\"><input type=\"checkbox\" id=\"st-cvd\"><span>CVD-Safe Bank (16..32)</span></label>\n\
 <label class=\"studio-field\" for=\"st-fmt\">Pixel Format<select id=\"st-fmt\" class=\"studio-select\"><option value=\"0\" selected>C8 Indexed PLTE</option><option value=\"1\">RGB565 (5-6-5)</option></select></label>\n\
 <label class=\"studio-field\" for=\"st-risk\">Safety Capsule Risk Tier<select id=\"st-risk\" class=\"studio-select\"><option value=\"0\">Low</option><option value=\"1\">Medium</option><option value=\"2\" selected>High</option><option value=\"3\">Blocked</option></select></label>\n\
-<label class=\"studio-field\" for=\"st-view\">View Mode<select id=\"st-view\" class=\"studio-select\"><option value=\"0\" selected>Live Framebuffer</option><option value=\"1\">Normal vs. CVD Pixeldiff Heatmap</option><option value=\"2\">SafetyCapsuleCard BiDi/C0 Sanitization</option><option value=\"3\">OverlayDispatcher Band 2 Hit-Test (ADR-0010)</option><option value=\"4\">Adaptive Fidelity F0-F4 Policy (ADR-0011)</option></select></label>\n\
+<label class=\"studio-field\" for=\"st-view\">View Mode<select id=\"st-view\" class=\"studio-select\"><option value=\"0\" selected>Live Framebuffer</option><option value=\"1\">Normal vs. CVD Pixeldiff Heatmap</option><option value=\"2\">SafetyCapsuleCard BiDi/C0 Sanitization</option><option value=\"3\">OverlayDispatcher Band 2 Hit-Test (ADR-0010)</option><option value=\"4\">Adaptive Fidelity F0-F5 Policy (ADR-0011)</option></select></label>\n\
 <div class=\"nx-studio-actions\" role=\"group\" aria-label=\"Overlay Band 2 Probes\"><button type=\"button\" class=\"btn nx-studio-btn\" data-probe-x=\"90\" data-probe-y=\"120\">WebView Scrim (90,120)</button><button type=\"button\" class=\"btn nx-studio-btn\" data-probe-x=\"320\" data-probe-y=\"164\">SafetyModal Card (320,164)</button><button type=\"button\" class=\"btn nx-studio-btn\" data-probe-x=\"520\" data-probe-y=\"110\">Tooltip Scrim (520,110)</button></div>\n\
-<div class=\"nx-studio-actions\" role=\"group\" aria-label=\"Adaptive Fidelity Tiers\"><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"0\">F0</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"1\">F1</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"2\">F2</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"3\">F3</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"4\">F4</button></div>\n\
+<div class=\"nx-studio-actions\" role=\"group\" aria-label=\"Adaptive Fidelity Tiers\"><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"0\">F0</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"1\">F1</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"2\">F2</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"3\">F3</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"4\">F4</button><button type=\"button\" class=\"btn nx-studio-btn\" data-fidelity=\"5\">F5</button></div>\n\
 <div class=\"nx-studio-actions\"><button type=\"button\" class=\"btn nx-studio-btn\" id=\"studio-copy\">Copy Permalink</button><button type=\"button\" class=\"btn nx-studio-btn\" id=\"studio-reset\">Reset Defaults</button></div>\n\
 <output id=\"studio-status\" class=\"nx-studio-banner\" data-state=\"ok\" aria-live=\"polite\">{initial_status}</output>\n\
 <a class=\"btn\" href=\"{}\">Back to Arcade Hub</a>\n\
@@ -1975,7 +1975,7 @@ fn render_arcade_game_page(slug: &str, arcade_enabled: bool, resolver: &UrlResol
                 "GuardCapsule7To1",
                 "PinC8PlteIndex",
                 "g13.audit(c) =&gt; delta_e_ok &gt;= 0.12 &amp;&amp; ratio &gt;= 7.0",
-                "G13 44-State Contrast &amp; CVD Check",
+                "G13 48-State Contrast &amp; CVD Check",
                 "<div class=\"card\"><h3>1. Valid OKLab Pair</h3><p>Pairs clearing delta_e_ok &gt;= 0.12 under simulated CVD pass immediately.</p><span class=\"status-pill status-pill--ok\">Action: VERIFY (P/2)</span></div>\n\
 <div class=\"card\"><h3>2. Deutan Collision</h3><p>Remap colliding status tones so alerts never merge under colorblind simulation.</p><span class=\"status-pill status-pill--warn\">Action: REMAP (F/1)</span></div>\n\
 <div class=\"card\"><h3>3. RGB565 Rounding Drift</h3><p>Quantize back to safe luminance steps when 16-bit channels collapse contrast.</p><span class=\"status-pill status-pill--info\">Action: QUANTIZE (E/3)</span></div>\n\
@@ -2663,7 +2663,7 @@ fn render_prangri_nx_sections(
                         tone: NxTone::Ok,
                     },
                     NxBadge {
-                        label: "44 CVD States",
+                        label: "48 CVD States",
                         tone: NxTone::Accent,
                     },
                 ],
@@ -2757,7 +2757,7 @@ fn render_prangri_nx_sections(
             status: "Measured",
             pct: 100,
             tone: NxTone::Accent,
-            aria_label: "44 G13 color vision deficiency contrast states checked",
+            aria_label: "48 G13 color vision deficiency contrast states checked",
         },
         NxGauge {
             value: "<=32M",
@@ -2800,7 +2800,7 @@ fn render_prangri_nx_sections(
         render_island_cta(&NxIslandCta {
             eyebrow: "Interactive Proofs & Live Studio",
             title: "Launch the Live Rust-WASM SBC Studio",
-            body: "This homepage ships 0 B JavaScript and 0 B WebAssembly. Open the airlocked /play/studio/ island (script-src 'self' 'wasm-unsafe-eval', connect-src 'self', worker-src 'none') to drive all 44 CVD theme states in real Rust WASM, or play the six WebGL2 toolkit games.",
+            body: "This homepage ships 0 B JavaScript and 0 B WebAssembly. Open the airlocked /play/studio/ island (script-src 'self' 'wasm-unsafe-eval', connect-src 'self', worker-src 'none') to drive all 48 CVD theme states in real Rust WASM, or play the six WebGL2 toolkit games.",
             primary_href: &resolver.href("/play/studio/"),
             primary_label: "Launch Live WASM Studio",
             secondary_href: Some(&resolver.href("/play/")),
@@ -2998,7 +2998,7 @@ fn render_home(
 <div class=\"ade-meta\"><div class=\"ade-dots\"><span class=\"ade-dot ade-dot--r\"></span><span class=\"ade-dot ade-dot--y\"></span><span class=\"ade-dot ade-dot--g\"></span></div><span class=\"status-pill status-pill--ok ade-badge\">Build-Verified &middot; v{ver} Pre-GA</span></div>\
 <div class=\"ade-tabs\">\
 <label class=\"ade-tab\" for=\"wb-1\">Live Proof Frame</label>\
-<label class=\"ade-tab\" for=\"wb-4\">44-State CVD Lab</label>\
+<label class=\"ade-tab\" for=\"wb-4\">48-State CVD Lab</label>\
 <label class=\"ade-tab\" for=\"wb-2\">StranglerSeam</label>\
 <label class=\"ade-tab\" for=\"wb-3\">{gates_total}-Gate Verify</label>\
 </div></div>\
@@ -3023,7 +3023,7 @@ fn render_home(
 </div>\
 <div class=\"cvd-note\">Build-time audit: {} states &middot; min fg {:.2}:1 &middot; min capsule {:.2}:1 (shape + text redundancy always on)</div>\
 <div id=\"pop-g13-proof\" class=\"proof-popover\" popover>\
-<div class=\"pop-head\"><strong>How 44-State Contrast Proof Works</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"pop-g13-proof\" popovertargetaction=\"hide\">Esc</button></div>\
+<div class=\"pop-head\"><strong>How 48-State Contrast Proof Works</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"pop-g13-proof\" popovertargetaction=\"hide\">Esc</button></div>\
 <p>Every theme is checked across light, dark, high-contrast, and color-blindness simulations at build time. Status states pair distinct border patterns and short text labels with hue so no cue relies on color alone.</p>\
 </div></div></div>\
 <div class=\"ade-pane ade-pane-2\">{}</div>\
@@ -3285,7 +3285,7 @@ fn render_proofs_page(proofs: &ProofBundle, resolver: &UrlResolver) -> String {
             crate::core::nx::NxFlowNode {
                 id: "p-f1",
                 eyebrow: "1 · TOKENS",
-                title: "44-State Palette",
+                title: "48-State Palette",
                 sub: "Dark, Light, HC, CVD",
                 tone: crate::core::nx::NxTone::Info,
             },

@@ -25,7 +25,7 @@ The toolkit uses the `StranglerSeam` contract from [Tantrh/sharbh](https://githu
 
 ## Color and Accessibility Parity (`G13`)
 
-Prangri preserves contrast and colorblind safety across `22` themes after palette quantization:
+Prangri preserves contrast and colorblind safety across `24` themes after palette quantization:
 
 * Hardware bit-shift `RGB565` packing maps `8-bit` channels to `5-6-5` bits (`>> 3`, `>> 2`, `>> 3`).
 * `C8` indexed palettes reserve slot `0` for `bg_canvas` and stay under `256` entries.
