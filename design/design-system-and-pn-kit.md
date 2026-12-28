@@ -2,10 +2,13 @@
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Proposed
+* **Status:** Implemented
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-27
-* **References:** [Brand Design](../brand/DESIGN.md) | [Brand Tokens](../brand/tokens.toml) | [Prangri Theme](../brand/themes/prangri.toml) | [Component Architecture](./component-architecture.md) | [Morph](./morph.md) | [Architecture](./architecture.md) | [Portal](./portal.md) | [ADR-0003](../adr/0003-shulni-exclusive.md) | [ADR-0004](../adr/0004-shulni-evolution.md) | [ADR-0005](../adr/0005-namespace-and-governance.md) | [ADR-0006](../adr/0006-os-leaf-ime-dpi-a11y.md) | [ADR-0007](../adr/0007-airgap-proximity.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0010](../adr/0010-component-architecture.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [ADR-0012](../adr/0012-testing.md) | [ADR-0013](../adr/0013-desktop-host-and-staged-shulni.md) | [C11 ABI Spec](../specs/abi.md) | [Feature Freeze](../features/freeze.md)
+* **References:** [Brand Design](../brand/DESIGN.md) | [Brand Tokens](../brand/tokens.toml) | [Prangri Theme](../brand/themes/prangri.toml) | [Component Architecture](./component-architecture.md) | [Morph](./morph.md) | [Architecture](./architecture.md) | [Portal](./portal.md) | [pn-kit & Host ABI RFC](./pn-kit-and-host-abi.md) | [ADR-0003](../adr/0003-shulni-exclusive.md) | [ADR-0004](../adr/0004-shulni-evolution.md) | [ADR-0005](../adr/0005-namespace-and-governance.md) | [ADR-0006](../adr/0006-os-leaf-ime-dpi-a11y.md) | [ADR-0007](../adr/0007-airgap-proximity.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0010](../adr/0010-component-architecture.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [ADR-0012](../adr/0012-testing.md) | [ADR-0013](../adr/0013-desktop-host-and-staged-shulni.md) | [ADR-0014](../adr/0014-design-system-and-display-op-v2.md) | [C11 ABI Spec](../specs/abi.md) | [Feature Freeze](../features/freeze.md)
+
+> [!NOTE]
+> **Implemented on `main` (`e-pn12`):** Stage 1 landed in `e38d572` (`ADR-0014`, `pn_core::{theme,glyph}`, `DisplayOp` v2, `pn_render::{sdf,rom_glyph}`). Stage 2 landed in `0369def` (extended `G13`, showcase presets, `DisplayListWireV1`, `/play/studio/` multi-surface playback, `pn-site` token parity, and `<= 100 KiB` proof PNGs). Deferred scope continues in [pn-kit-and-host-abi.md](./pn-kit-and-host-abi.md).
 
 ## Overview
 
