@@ -1,0 +1,97 @@
+---
+diataxis: howto
+scope: shipped_001
+paths:
+  - "crates/pn-kit/Cargo.toml"
+  - "crates/pn-kit/src/session.rs"
+  - "crates/pn-kit/src/driver.rs"
+  - "crates/pn-xtask/src/consumer.rs"
+  - "crates/pn-ffi/abi/pn_host.h"
+symbols:
+  - "pn-core"
+  - "pn-render"
+  - "pn-ffi"
+  - "srx-gui"
+  - "cargo xtask docs check"
+diagnostics:
+  - "G13-theme-44-state"
+  - "G17-adaptive-fidelity"
+  - "VER-SURF-68-component-catalog-showcase"
+---
+# Cookbook: Export Widgets With `pn-kit` Across Six Surfaces
+
+* **Author:** Sarvex ☠ Jatasra
+* **Version:** `0.0.1`
+* **Status:** Active Canon
+* **Standard:** ASD-STE100 Issue 9
+* **Date:** 2026-12-28
+* **References:** [Learn Index](./README.md) | [Quickstart](./quickstart.md) | [Cookbook: ABI](./cookbook-abi.md)
+
+Use this cookbook to integrate `crates/pn-kit`, hot-swap `ThemePackV1` bundles, and verify six-surface host export offline.
+Every command runs locally with stable Rust `1.92.0+` and zero external tool downloads.
+
+## Prerequisites
+
+* Clone `prangri` and install stable Rust `1.92.0+`.
+* Check your Rust toolchain version first.
+
+```sh verify=external
+rustup --version
+```
+
+```sh verify=output
+rustup 1.28.0
+```
+
+## Step 1: Test `pn-kit` and Run the Six-Surface Example
+
+Run the `pn-kit` unit tests and execute the single-crate Sharbh example:
+
+```sh verify=external
+cargo test --manifest-path crates/pn-kit/Cargo.toml
+```
+
+```sh verify=external
+cargo run --manifest-path crates/pn-kit/Cargo.toml --example sharbh_six_surface_export
+```
+
+The example imports only `pn_kit`, admits an external `ThemePackV1` as `Untrusted`, and renders all six surfaces.
+It confirms `0 Hz` dormant idle (`next_deadline_us == None`), `5%` overscan on `Tv10ft`, and `0 B` atlas allocation.
+
+## Step 2: Compile and Verify a Binary `ThemePackV1` Bundle
+
+Run `cargo xtask theme compile --in brand/themes/prangri.toml --out /tmp/prangri-dark.pnt1` to emit a binary `PNT1` pack.
+Run `cargo xtask theme verify /tmp/prangri-dark.pnt1` to validate its FNV-1a checksum and polarity.
+Delete `/tmp/prangri-dark.pnt1` after inspection.
+`PnKitHost::register_theme_pack` admits external packs strictly as `ThemeTrustTier::Untrusted`.
+
+## Step 3: Run the Offline Single-Crate Consumer Gate
+
+Run `cargo xtask consumer check` to prove `pn-kit` compiles offline without extra dependencies.
+Slice C compiles an external crate that depends only on `pn-kit`.
+It verifies all catalog widgets, Band 2 `SafetyCapsuleCard`, valid `PNW1` wire output, and `Tv10ft` overscan insets.
+
+## Step 4: Verify Opt-In `pn-ffi` Native Host Leaves and Governance
+
+Run the `pn-ffi` unit tests with opt-in `native-fonts` and `surface-leaves` features enabled:
+
+```sh verify=external
+cargo test --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib
+```
+
+Verify documentation, reference facts, and the golden ABI contract:
+
+```sh verify=cmd
+cargo xtask docs check
+```
+
+```sh verify=cmd
+cargo xtask abi check
+```
+
+Pass a custom `PnBackendDriver` to `PnKitHost::register_driver` to attach a host surface without modifying `pn-kit`.
+Call `PnKitHost::render_context` after `apply_theme` to derive polarity-matched `RenderContext` tokens.
+
+## Next Steps
+
+* Return to the [Prangri Learning Hub](./README.md) or [Cookbook: ABI](./cookbook-abi.md).

@@ -281,6 +281,17 @@ impl SoftwareCompositor {
         self.surface.clear(self.clear_argb);
     }
 
+    /// Updates the background clear color used by [`Self::clear_surface`].
+    pub fn set_clear_argb(&mut self, clear_argb: u32) {
+        self.clear_argb = clear_argb;
+    }
+
+    /// Returns the configured background clear color.
+    #[must_use]
+    pub const fn clear_argb(&self) -> u32 {
+        self.clear_argb
+    }
+
     fn execute_band(
         &mut self,
         list: &SrxDisplayList,

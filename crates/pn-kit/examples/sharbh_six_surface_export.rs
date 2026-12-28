@@ -2,23 +2,25 @@
 
 use pn_kit::{
     DisplayOp, EmptyStateCard, HitMap, KitError, KpiStatCard, OverlayDispatcher, OverlayEntry,
-    OverlayLayer, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect,
-    RenderContext, RiskTier, SafetyCapsuleCard, SbcThemeId, SearchFilterBar, SplitDivider,
-    SrxDisplayList, SurfaceKind, TabPanelContainer, TabPanelPage, ThemeTrustTier, ToastSeverity,
-    TooltipPopover, WIDGET_CATALOG, WidgetId, encode_theme_pack_v1, validate_wire_v1,
+    OverlayLayer, PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect, RenderContext,
+    RiskTier, SafetyCapsuleCard, SearchFilterBar, SplitDivider, SrxDisplayList, SurfaceKind,
+    TabPanelContainer, TabPanelPage, ThemeTrustTier, ToastSeverity, TooltipPopover, WIDGET_CATALOG,
+    WidgetId, encode_theme_pack_v1, validate_wire_v1,
 };
 use pn_layout::FlexDirection;
 
 fn build_frame(
-    kind: SurfaceKind,
+    render: &RenderContext,
     width: u32,
     height: u32,
+    bg_canvas: u32,
+    bg_elevated: u32,
+    border_subtle: u32,
 ) -> Result<(SrxDisplayList, String), KitError> {
     let mut list = SrxDisplayList::new();
     let mut glyph_buf = String::new();
     let mut shaped_runs = Vec::new();
     let mut hit_map = HitMap::new();
-    let render = RenderContext::new(SbcThemeId::PrangriDark, kind.to_surface_profile(), true, 0);
     let mut overlays = OverlayDispatcher::new();
     overlays
         .push(OverlayEntry {
@@ -77,11 +79,11 @@ fn build_frame(
         &mut shaped_runs,
         &mut hit_map,
         None,
-        &render,
+        render,
     );
     ctx.push_chrome_op(DisplayOp::FillRect {
         rect: Rect::new(0, 0, width, height),
-        color_argb: PRANGRI_DARK.bg_canvas,
+        color_argb: bg_canvas,
         radius_px: 0,
         border_width_px: 0,
         border_argb: 0,
@@ -92,10 +94,10 @@ fn build_frame(
     let body_rect = Rect::new(12, 100, body_w, body_h);
     ctx.push_chrome_op(DisplayOp::FillRect {
         rect: body_rect,
-        color_argb: PRANGRI_DARK.bg_elevated,
+        color_argb: bg_elevated,
         radius_px: 8,
         border_width_px: 1,
-        border_argb: PRANGRI_DARK.border_subtle,
+        border_argb: border_subtle,
     })
     .map_err(|_| KitError::InvalidSurface)?;
     if body_w >= 80 && body_h >= 80 {
@@ -181,7 +183,16 @@ fn run() -> Result<(), KitError> {
         for widget_id in featured_ids {
             let _ = host.mount_catalog_widget(handle, widget_id)?;
         }
-        let (list, glyph_buf) = build_frame(kind, w, h)?;
+        let render = host.render_context(handle, true, 0)?;
+        let tokens = host.surface_theme(handle)?.tokens;
+        let (list, glyph_buf) = build_frame(
+            &render,
+            w,
+            h,
+            tokens.bg_canvas,
+            tokens.bg_elevated,
+            tokens.border_subtle,
+        )?;
         let out = host.present_surface(handle, &list, &[], &glyph_buf)?;
         assert_eq!(out.next_deadline_us, None);
         let caps = host.surface_capabilities(handle)?;

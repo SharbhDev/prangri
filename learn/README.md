@@ -35,6 +35,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 | [quickstart.md](./quickstart.md) | First-time contributors | Standalone `srx-gui gates`, probe harnesses, optional `SRX_SN_BIN` checks, and AI rules. |
 | [cookbook-gates.md](./cookbook-gates.md) | First-time contributors | Run 23 live gates, SBC workloads, ABI check, and docs check offline. |
 | [cookbook-abi.md](./cookbook-abi.md) | Toolkit and ABI engineers | Verify `.srx/abi-golden.yaml`, run `pn-ffi` tests, and check all ten katas. |
+| [cookbook-pn-kit.md](./cookbook-pn-kit.md) | Host and Sharbh integrators | Export `pn-kit` widgets across six surfaces, compile `ThemePackV1`, and verify Slice C offline. |
 | [cookbook-morph.md](./cookbook-morph.md) | UI and fidelity engineers | Validate gates, morph probes, docs checks, and all ten katas offline. |
 | [cookbook-sbc.md](./cookbook-sbc.md) | Embedded and web engineers | Verify ABI stability, SPDX SBOM, katas, and static portal outputs. |
 | [cookbook-pr.md](./cookbook-pr.md) | First-time contributors | Install hooks, verify ABI and katas, and land a signed DCO change on `origin/main`. |

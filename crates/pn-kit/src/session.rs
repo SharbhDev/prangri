@@ -2,11 +2,14 @@
 
 #![forbid(unsafe_code)]
 
-use pn_core::theme::{DesignSystem, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS, ThemeTrustTier};
+use pn_core::theme::{
+    DesignSystem, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS, ThemePolarity, ThemeTrustTier,
+};
 use pn_core::theme_pack::decode_theme_pack_v1;
 use pn_core::{Rect, SrxDisplayList};
 use pn_render::glyph_atlas::{GlyphAtlas, MAX_GLYPH_ATLAS_PAGES};
-use pn_widgets::{WIDGET_CATALOG, WidgetSpec};
+use pn_sbc::SbcThemeId;
+use pn_widgets::{RenderContext, WIDGET_CATALOG, WidgetSpec};
 
 use crate::driver::{
     DriverFrameOutput, PnBackendDriver, SoftwareSurfaceDriver, SurfaceCapabilities, SurfaceKind,
@@ -22,6 +25,10 @@ use crate::handles::{
 pub enum KitSurface {
     Software(Box<SoftwareSurfaceDriver>),
     Wire(Box<WireSurfaceDriver>),
+    Custom {
+        driver: Box<dyn PnBackendDriver>,
+        active_theme: Box<DesignSystem>,
+    },
 }
 
 impl KitSurface {
@@ -31,6 +38,7 @@ impl KitSurface {
         match self {
             Self::Software(driver) => driver.capabilities(),
             Self::Wire(driver) => driver.capabilities(),
+            Self::Custom { driver, .. } => driver.capabilities(),
         }
     }
 
@@ -44,6 +52,7 @@ impl KitSurface {
         match self {
             Self::Software(driver) => driver.present(list, damage, glyph_text),
             Self::Wire(driver) => driver.present(list, damage, glyph_text),
+            Self::Custom { driver, .. } => driver.present(list, damage, glyph_text),
         }
     }
 
@@ -52,6 +61,14 @@ impl KitSurface {
         match self {
             Self::Software(driver) => driver.set_theme(ds),
             Self::Wire(driver) => driver.set_theme(ds),
+            Self::Custom {
+                driver,
+                active_theme,
+            } => {
+                driver.set_theme(ds)?;
+                **active_theme = *ds;
+                Ok(())
+            }
         }
     }
 
@@ -61,6 +78,7 @@ impl KitSurface {
         match self {
             Self::Software(driver) => driver.theme(),
             Self::Wire(driver) => driver.theme(),
+            Self::Custom { active_theme, .. } => active_theme,
         }
     }
 
@@ -68,7 +86,7 @@ impl KitSurface {
     #[must_use]
     pub fn wire_bytes(&self) -> Option<&[u8]> {
         match self {
-            Self::Software(_) => None,
+            Self::Software(_) | Self::Custom { .. } => None,
             Self::Wire(driver) => Some(driver.wire_bytes()),
         }
     }
@@ -78,7 +96,7 @@ impl KitSurface {
     pub fn rgba_fnv1a64(&self) -> Option<u64> {
         match self {
             Self::Software(driver) => Some(driver.rgba_fnv1a64()),
-            Self::Wire(_) => None,
+            Self::Wire(_) | Self::Custom { .. } => None,
         }
     }
 }
@@ -173,10 +191,52 @@ impl PnKitHost {
         self.surfaces.insert(surface)
     }
 
+    /// Registers an external [`PnBackendDriver`] implementation as a live surface handle.
+    pub fn register_driver(
+        &mut self,
+        mut driver: Box<dyn PnBackendDriver>,
+    ) -> Result<KitHandle<KitSurface>, KitError> {
+        let caps = driver.capabilities();
+        if caps.max_width_px == 0 || caps.max_height_px == 0 {
+            return Err(KitError::InvalidSurface);
+        }
+        let active_theme = *self
+            .themes
+            .get(self.dark_theme)
+            .ok_or(KitError::StaleHandle)?;
+        driver.set_theme(&active_theme)?;
+        self.surfaces.insert(KitSurface::Custom {
+            driver,
+            active_theme: Box::new(active_theme),
+        })
+    }
+
     /// Destroys a live surface handle and bumps its slot generation.
     pub fn destroy_surface(&mut self, handle: KitHandle<KitSurface>) -> Result<(), KitError> {
         let _ = self.surfaces.remove(handle)?;
         Ok(())
+    }
+
+    /// Returns the active [`DesignSystem`] bound to a live surface handle.
+    pub fn surface_theme(&self, surface: KitHandle<KitSurface>) -> Result<&DesignSystem, KitError> {
+        let target = self.surfaces.get(surface).ok_or(KitError::StaleHandle)?;
+        Ok(target.theme())
+    }
+
+    /// Builds a polarity- and profile-matched [`RenderContext`] for a live surface handle.
+    pub fn render_context(
+        &self,
+        surface: KitHandle<KitSurface>,
+        cvd_safe: bool,
+        now_ms: u64,
+    ) -> Result<RenderContext, KitError> {
+        let target = self.surfaces.get(surface).ok_or(KitError::StaleHandle)?;
+        let sbc_theme = match target.theme().tokens.polarity {
+            ThemePolarity::Dark => SbcThemeId::PrangriDark,
+            ThemePolarity::Light => SbcThemeId::PrangriLight,
+        };
+        let profile = target.capabilities().kind.to_surface_profile();
+        Ok(RenderContext::new(sbc_theme, profile, cvd_safe, now_ms))
     }
 
     /// Applies a registered theme handle to a live surface handle.
@@ -494,6 +554,123 @@ mod tests {
             }
         }
         assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn software_theme_hot_swap_updates_compositor_canvas_pixels() -> Result<(), KitError> {
+        let mut host = PnKitHost::new()?;
+        let surface = host.create_surface(SurfaceKind::Desktop, 32, 32)?;
+        let empty = SrxDisplayList::new();
+        let _ = host.present_surface(surface, &empty, &[], "")?;
+        let dark_digest = host.surface_rgba_fnv1a64(surface)?;
+
+        let light_handle = host.light_theme();
+        host.apply_theme(surface, light_handle)?;
+        let _ = host.present_surface(surface, &empty, &[], "")?;
+        let light_digest = host.surface_rgba_fnv1a64(surface)?;
+
+        assert_ne!(dark_digest, light_digest);
+        let mut ref_surface =
+            pn_render::RgbaSurface::new(32, 32).map_err(|_| KitError::InvalidSurface)?;
+        ref_surface.clear(PRANGRI_LIGHT.bg_canvas);
+        assert_eq!(light_digest, Some(ref_surface.fnv1a64()));
+        Ok(())
+    }
+
+    #[derive(Debug)]
+    struct MockCustomDriver {
+        caps: SurfaceCapabilities,
+        last_ops: usize,
+        last_polarity: Option<ThemePolarity>,
+    }
+
+    impl PnBackendDriver for MockCustomDriver {
+        fn capabilities(&self) -> SurfaceCapabilities {
+            self.caps
+        }
+
+        fn present(
+            &mut self,
+            list: &SrxDisplayList,
+            _damage: &[Rect],
+            _glyph_text: &str,
+        ) -> Result<DriverFrameOutput, KitError> {
+            self.last_ops = list.len();
+            Ok(DriverFrameOutput {
+                ops_executed: list.len(),
+                next_deadline_us: None,
+                fallback_engaged: false,
+            })
+        }
+
+        fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
+            self.last_polarity = Some(ds.tokens.polarity);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn host_registers_custom_driver_and_derives_polarity_render_context() -> Result<(), KitError> {
+        let mut host = PnKitHost::new()?;
+        let zero = MockCustomDriver {
+            caps: SurfaceCapabilities {
+                kind: SurfaceKind::Mobile,
+                max_width_px: 0,
+                max_height_px: 844,
+                scale_q8: 512,
+                refresh_hz_q8: 60 * 256,
+                supports_sdf_aa: true,
+                supports_native_fonts: true,
+                supports_shadows: true,
+                safe_insets_px: [0; 4],
+            },
+            last_ops: 0,
+            last_polarity: None,
+        };
+        assert_eq!(
+            host.register_driver(Box::new(zero)),
+            Err(KitError::InvalidSurface)
+        );
+
+        let custom = MockCustomDriver {
+            caps: SurfaceCapabilities {
+                kind: SurfaceKind::Mobile,
+                max_width_px: 390,
+                max_height_px: 844,
+                scale_q8: 512,
+                refresh_hz_q8: 60 * 256,
+                supports_sdf_aa: true,
+                supports_native_fonts: true,
+                supports_shadows: true,
+                safe_insets_px: [47, 0, 34, 0],
+            },
+            last_ops: 0,
+            last_polarity: None,
+        };
+        let handle = host.register_driver(Box::new(custom))?;
+        let dark_ctx = host.render_context(handle, true, 12)?;
+        assert_eq!(dark_ctx.theme, SbcThemeId::PrangriDark);
+        assert_eq!(
+            dark_ctx.metrics.profile,
+            SurfaceKind::Mobile.to_surface_profile()
+        );
+
+        let light = host.light_theme();
+        host.apply_theme(handle, light)?;
+        let light_ctx = host.render_context(handle, true, 24)?;
+        assert_eq!(light_ctx.theme, SbcThemeId::PrangriLight);
+        assert_eq!(
+            host.surface_theme(handle)?.tokens.polarity,
+            ThemePolarity::Light
+        );
+        assert_eq!(host.surface_wire_bytes(handle)?, None);
+        assert_eq!(host.surface_rgba_fnv1a64(handle)?, None);
+
+        let list = sample_list()?;
+        let out = host.present_surface(handle, &list, &[], "custom")?;
+        assert_eq!(out.ops_executed, list.len());
+        assert_eq!(out.next_deadline_us, None);
         Ok(())
     }
 }

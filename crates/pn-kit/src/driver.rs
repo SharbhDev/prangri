@@ -214,6 +214,8 @@ impl PnBackendDriver for SoftwareSurfaceDriver {
 
     fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
         self.active_theme = *ds;
+        self.compositor.set_clear_argb(ds.tokens.bg_canvas);
+        self.compositor.clear_surface();
         Ok(())
     }
 }
