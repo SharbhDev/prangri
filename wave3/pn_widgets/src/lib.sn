@@ -45,6 +45,28 @@ pub use focus::PROFILE_WEB_ARIA
 pub use focus::PROFILE_WEB_CANVAS
 pub use focus::TRIGGER_NONE
 pub use focus::focus_ring_visible
+pub use input::DRAG_DEADZONE_PX
+pub use input::ESC_BLOCKED_BY_SAFETY_MODAL
+pub use input::ESC_CANCELLED_IME_PREEDIT
+pub use input::ESC_CLEARED_FILTER_OR_SELECTION
+pub use input::ESC_CLOSED_TRANSIENT_POPOVER
+pub use input::ESC_DISMISS_OVERLAY
+pub use input::ESC_UNHANDLED
+pub use input::MODAL_COOLDOWN_MS
+pub use input::MODAL_INPUT_KEY_CONFIRM
+pub use input::MODAL_INPUT_POINTER_DOWN
+pub use input::MODAL_INPUT_POINTER_UP
+pub use input::PointerCapturePod
+pub use input::PointerEndOut
+pub use input::esc_precedence_resolve
+pub use input::pointer_capture_allow_modal_confirm
+pub use input::pointer_capture_begin
+pub use input::pointer_capture_cancel
+pub use input::pointer_capture_end
+pub use input::pointer_capture_new
+pub use input::pointer_capture_on_safety_modal_closed
+pub use input::pointer_capture_on_safety_modal_mounted
+pub use input::pointer_capture_update_move
 pub use palette::MAX_LABEL_BYTES
 pub use palette::MAX_PALETTE_ITEMS
 pub use palette::NO_SELECTION
@@ -72,6 +94,18 @@ pub use safety::safety_risk_tag_len
 pub use safety::safety_toggle_minimize
 pub use safety::tv_safe_inset
 pub use safety::tv_tile_rect
+pub use split_ratio::MAX_SPLIT_RATIO_BP
+pub use split_ratio::MIN_SPLIT_RATIO_BP
+pub use split_ratio::SPLIT_DIR_COLUMN
+pub use split_ratio::SPLIT_DIR_ROW
+pub use split_ratio::SplitRatioPod
+pub use split_ratio::split_clamp_ratio_bp
+pub use split_ratio::split_ratio_commit_preview
+pub use split_ratio::split_ratio_effective_bp
+pub use split_ratio::split_ratio_new
+pub use split_ratio::split_ratio_nudge_bp
+pub use split_ratio::split_ratio_revert_preview
+pub use split_ratio::split_ratio_set_preview
 pub use viewport::MAX_VIEWPORT_LINES
 pub use viewport::MIN_THUMB_H_PX
 pub use viewport::SCROLLBAR_W_PX
@@ -325,6 +359,120 @@ pub fn widgets_focus_verify() -> U32 ! {} {
         return 0
     }
     if !focus_ring_visible(PROFILE_SBC_512MIB, 0, MODALITY_PROGRAMMATIC, 0, MODALITY_POINTER) {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn widgets_input_verify() -> U32 ! {} {
+    let cap = pointer_capture_new()
+    if !pointer_capture_begin(&mut cap, 42, 0, 10, 20) {
+        return 0
+    }
+    if pointer_capture_update_move(&mut cap, 12, 21) {
+        return 0
+    }
+    if !pointer_capture_update_move(&mut cap, 12, 22) {
+        return 0
+    }
+    let ended = pointer_capture_end(&mut cap)
+    if !ended.had_owner || ended.owner_id != 42 || !ended.was_dragging {
+        return 0
+    }
+    if !pointer_capture_begin(&mut cap, 99, 1, -2147483648, 0) {
+        return 0
+    }
+    if !pointer_capture_update_move(&mut cap, 2147483647, 0) {
+        return 0
+    }
+    let aborted = pointer_capture_on_safety_modal_mounted(&mut cap, 1000)
+    if !aborted.had_owner || aborted.owner_id != 99 || aborted.was_dragging {
+        return 0
+    }
+    if pointer_capture_allow_modal_confirm(&mut cap, MODAL_INPUT_POINTER_DOWN, 1299) {
+        return 0
+    }
+    if pointer_capture_allow_modal_confirm(&mut cap, MODAL_INPUT_KEY_CONFIRM, 900) {
+        return 0
+    }
+    if pointer_capture_allow_modal_confirm(&mut cap, MODAL_INPUT_POINTER_DOWN, 1199) {
+        return 0
+    }
+    if pointer_capture_allow_modal_confirm(&mut cap, MODAL_INPUT_POINTER_UP, 1200) {
+        return 0
+    }
+    if !pointer_capture_allow_modal_confirm(&mut cap, MODAL_INPUT_POINTER_DOWN, 1200) {
+        return 0
+    }
+    if !pointer_capture_allow_modal_confirm(&mut cap, MODAL_INPUT_POINTER_UP, 1201) {
+        return 0
+    }
+    if !pointer_capture_allow_modal_confirm(&mut cap, MODAL_INPUT_KEY_CONFIRM, 1201) {
+        return 0
+    }
+    if cap.cooldown_rejections != 4 {
+        return 0
+    }
+    if !pointer_capture_on_safety_modal_closed(&mut cap) {
+        return 0
+    }
+    if !pointer_capture_allow_modal_confirm(&mut cap, MODAL_INPUT_POINTER_UP, 0) {
+        return 0
+    }
+    if esc_precedence_resolve(1, 0, 1, 1, 1, 1) != ESC_BLOCKED_BY_SAFETY_MODAL {
+        return 0
+    }
+    if esc_precedence_resolve(1, 1, 1, 1, 1, 1) != ESC_CANCELLED_IME_PREEDIT {
+        return 0
+    }
+    if esc_precedence_resolve(0, 0, 1, 1, 1, 1) != ESC_CANCELLED_IME_PREEDIT {
+        return 0
+    }
+    if esc_precedence_resolve(0, 0, 0, 1, 1, 1) != ESC_CLOSED_TRANSIENT_POPOVER {
+        return 0
+    }
+    if esc_precedence_resolve(0, 0, 0, 0, 1, 1) != ESC_CLEARED_FILTER_OR_SELECTION {
+        return 0
+    }
+    if esc_precedence_resolve(0, 0, 0, 0, 0, 1) != ESC_DISMISS_OVERLAY {
+        return 0
+    }
+    if esc_precedence_resolve(0, 0, 0, 0, 0, 0) != ESC_UNHANDLED {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn widgets_split_ratio_verify() -> U32 ! {} {
+    if split_clamp_ratio_bp(0) != MIN_SPLIT_RATIO_BP || split_clamp_ratio_bp(499) != MIN_SPLIT_RATIO_BP {
+        return 0
+    }
+    if split_clamp_ratio_bp(9501) != MAX_SPLIT_RATIO_BP || split_clamp_ratio_bp(65535) != MAX_SPLIT_RATIO_BP {
+        return 0
+    }
+    let k = split_ratio_new(SPLIT_DIR_ROW, 100, 4)
+    if k.ratio_bp != MIN_SPLIT_RATIO_BP || split_ratio_effective_bp(&k) != MIN_SPLIT_RATIO_BP {
+        return 0
+    }
+    if split_ratio_set_preview(&mut k, 7000) != 7000 || split_ratio_effective_bp(&k) != 7000 {
+        return 0
+    }
+    if split_ratio_revert_preview(&mut k) != MIN_SPLIT_RATIO_BP || split_ratio_effective_bp(&k) != MIN_SPLIT_RATIO_BP {
+        return 0
+    }
+    let _p = split_ratio_set_preview(&mut k, 8000)
+    if split_ratio_commit_preview(&mut k) != 8000 || k.has_preview {
+        return 0
+    }
+    if split_ratio_nudge_bp(&mut k, -2147483648) != MIN_SPLIT_RATIO_BP {
+        return 0
+    }
+    if split_ratio_nudge_bp(&mut k, 2147483647) != MAX_SPLIT_RATIO_BP {
+        return 0
+    }
+    if split_ratio_nudge_bp(&mut k, -500) != 9000 {
         return 0
     }
     1

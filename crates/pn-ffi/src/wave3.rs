@@ -578,6 +578,51 @@ pub struct SrxCodeEditor128 {
     pub is_complex: SrxArrU8_128,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxPointerCapturePod {
+    pub owner_id: u64,
+    pub modal_mount_ms: u64,
+    pub modal_cooldown_until_ms: u64,
+    pub cooldown_rejections: u64,
+    pub start_x: i32,
+    pub start_y: i32,
+    pub has_owner: u8,
+    pub button: u8,
+    pub dragging: u8,
+    pub modal_active: u8,
+    pub fresh_down_after_cooldown: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxPointerEndOut {
+    pub owner_id: u64,
+    pub had_owner: u8,
+    pub was_dragging: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+    pub pad3: u8,
+    pub pad4: u8,
+    pub pad5: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxSplitRatioPod {
+    pub ratio_bp: u32,
+    pub preview_ratio_bp: u32,
+    pub gap_px: u32,
+    pub has_preview: u8,
+    pub direction: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+}
+
 // ---------------------------------------------------------------------------
 // wave3/pn_layout
 // ---------------------------------------------------------------------------
@@ -833,6 +878,16 @@ const _: () = {
     assert!(offset_of!(SrxCodeEditor128, buffer_rev) == 40);
     assert!(offset_of!(SrxCodeEditor128, line_lens) == 48);
     assert!(offset_of!(SrxCodeEditor128, is_complex) == 560);
+    assert!(size_of::<SrxPointerCapturePod>() == 48);
+    assert!(offset_of!(SrxPointerCapturePod, start_x) == 32);
+    assert!(offset_of!(SrxPointerCapturePod, has_owner) == 40);
+    assert!(offset_of!(SrxPointerCapturePod, pad2) == 47);
+    assert!(size_of::<SrxPointerEndOut>() == 16);
+    assert!(offset_of!(SrxPointerEndOut, had_owner) == 8);
+    assert!(offset_of!(SrxPointerEndOut, pad5) == 15);
+    assert!(size_of::<SrxSplitRatioPod>() == 16);
+    assert!(offset_of!(SrxSplitRatioPod, has_preview) == 12);
+    assert!(offset_of!(SrxSplitRatioPod, pad1) == 15);
 
     // wave3/pn_layout
     assert!(size_of::<SrxSplitRect>() == 16);
@@ -1619,6 +1674,48 @@ unsafe extern "C" {
         is_editable_text: u8,
         trigger_modality: u8,
     ) -> u8;
+    fn sn_widgets_input_verify() -> u32;
+    fn sn_input__pointer_capture_new() -> SrxPointerCapturePod;
+    fn sn_input__pointer_capture_begin(
+        c: *mut SrxPointerCapturePod,
+        owner_id: u64,
+        button: u8,
+        x: i32,
+        y: i32,
+    ) -> u8;
+    fn sn_input__pointer_capture_update_move(c: *mut SrxPointerCapturePod, x: i32, y: i32) -> u8;
+    fn sn_input__pointer_capture_end(c: *mut SrxPointerCapturePod) -> SrxPointerEndOut;
+    fn sn_input__pointer_capture_cancel(c: *mut SrxPointerCapturePod) -> SrxPointerEndOut;
+    fn sn_input__pointer_capture_on_safety_modal_mounted(
+        c: *mut SrxPointerCapturePod,
+        mount_ms: u64,
+    ) -> SrxPointerEndOut;
+    fn sn_input__pointer_capture_on_safety_modal_closed(c: *mut SrxPointerCapturePod) -> u8;
+    fn sn_input__pointer_capture_allow_modal_confirm(
+        c: *mut SrxPointerCapturePod,
+        input: u8,
+        now_ms: u64,
+    ) -> u8;
+    fn sn_input__esc_precedence_resolve(
+        has_unminimized_safety_modal: u8,
+        focus_inside_safety_modal: u8,
+        ime_preedit_active: u8,
+        transient_popover_open: u8,
+        filter_or_selection_active: u8,
+        has_dismissible_overlay: u8,
+    ) -> u8;
+    fn sn_widgets_split_ratio_verify() -> u32;
+    fn sn_split_ratio__split_clamp_ratio_bp(ratio_bp: u32) -> u32;
+    fn sn_split_ratio__split_ratio_new(
+        direction: u8,
+        ratio_bp: u32,
+        gap_px: u32,
+    ) -> SrxSplitRatioPod;
+    fn sn_split_ratio__split_ratio_effective_bp(k: *const SrxSplitRatioPod) -> u32;
+    fn sn_split_ratio__split_ratio_set_preview(k: *mut SrxSplitRatioPod, ratio_bp: u32) -> u32;
+    fn sn_split_ratio__split_ratio_commit_preview(k: *mut SrxSplitRatioPod) -> u32;
+    fn sn_split_ratio__split_ratio_revert_preview(k: *mut SrxSplitRatioPod) -> u32;
+    fn sn_split_ratio__split_ratio_nudge_bp(k: *mut SrxSplitRatioPod, delta_bp: i32) -> u32;
 
     fn sn_action_list__action_list_new() -> SrxActionList32;
     fn sn_action_list__action_list_push_item(list: *mut SrxActionList32, disabled: u8) -> u32;
@@ -3023,6 +3120,177 @@ pub mod widgets {
                 u8::from(is_editable_text),
                 trigger_modality,
             ) != 0
+        }
+    }
+
+    pub fn input_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_widgets_input_verify()
+        }
+    }
+
+    pub fn pointer_capture_new() -> SrxPointerCapturePod {
+        // SAFETY: Pure value constructor matching `pn_widgets.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_input__pointer_capture_new()
+        }
+    }
+
+    pub fn pointer_capture_begin(
+        cap: &mut SrxPointerCapturePod,
+        owner_id: u64,
+        button: u8,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_input__pointer_capture_begin(cap, owner_id, button, x, y) != 0
+        }
+    }
+
+    pub fn pointer_capture_update_move(cap: &mut SrxPointerCapturePod, x: i32, y: i32) -> bool {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_input__pointer_capture_update_move(cap, x, y) != 0
+        }
+    }
+
+    pub fn pointer_capture_end(cap: &mut SrxPointerCapturePod) -> SrxPointerEndOut {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_input__pointer_capture_end(cap)
+        }
+    }
+
+    pub fn pointer_capture_cancel(cap: &mut SrxPointerCapturePod) -> SrxPointerEndOut {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_input__pointer_capture_cancel(cap)
+        }
+    }
+
+    pub fn pointer_capture_on_safety_modal_mounted(
+        cap: &mut SrxPointerCapturePod,
+        mount_ms: u64,
+    ) -> SrxPointerEndOut {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_input__pointer_capture_on_safety_modal_mounted(cap, mount_ms)
+        }
+    }
+
+    pub fn pointer_capture_on_safety_modal_closed(cap: &mut SrxPointerCapturePod) -> bool {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_input__pointer_capture_on_safety_modal_closed(cap) != 0
+        }
+    }
+
+    pub fn pointer_capture_allow_modal_confirm(
+        cap: &mut SrxPointerCapturePod,
+        input: u8,
+        now_ms: u64,
+    ) -> bool {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_input__pointer_capture_allow_modal_confirm(cap, input, now_ms) != 0
+        }
+    }
+
+    pub fn esc_precedence_resolve(
+        has_unminimized_safety_modal: bool,
+        focus_inside_safety_modal: bool,
+        ime_preedit_active: bool,
+        transient_popover_open: bool,
+        filter_or_selection_active: bool,
+        has_dismissible_overlay: bool,
+    ) -> u8 {
+        // SAFETY: Pure scalar value function matching `pn_widgets.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_input__esc_precedence_resolve(
+                u8::from(has_unminimized_safety_modal),
+                u8::from(focus_inside_safety_modal),
+                u8::from(ime_preedit_active),
+                u8::from(transient_popover_open),
+                u8::from(filter_or_selection_active),
+                u8::from(has_dismissible_overlay),
+            )
+        }
+    }
+
+    pub fn split_ratio_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_widgets_split_ratio_verify()
+        }
+    }
+
+    pub fn split_clamp_ratio_bp(ratio_bp: u32) -> u32 {
+        // SAFETY: Pure scalar value function matching `pn_widgets.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_split_ratio__split_clamp_ratio_bp(ratio_bp)
+        }
+    }
+
+    pub fn split_ratio_new(direction: u8, ratio_bp: u32, gap_px: u32) -> SrxSplitRatioPod {
+        // SAFETY: Pure scalar value constructor matching `pn_widgets.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_split_ratio__split_ratio_new(direction, ratio_bp, gap_px)
+        }
+    }
+
+    pub fn split_ratio_effective_bp(kernel: &SrxSplitRatioPod) -> u32 {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_split_ratio__split_ratio_effective_bp(kernel)
+        }
+    }
+
+    pub fn split_ratio_set_preview(kernel: &mut SrxSplitRatioPod, ratio_bp: u32) -> u32 {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_split_ratio__split_ratio_set_preview(kernel, ratio_bp)
+        }
+    }
+
+    pub fn split_ratio_commit_preview(kernel: &mut SrxSplitRatioPod) -> u32 {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_split_ratio__split_ratio_commit_preview(kernel)
+        }
+    }
+
+    pub fn split_ratio_revert_preview(kernel: &mut SrxSplitRatioPod) -> u32 {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_split_ratio__split_ratio_revert_preview(kernel)
+        }
+    }
+
+    pub fn split_ratio_nudge_bp(kernel: &mut SrxSplitRatioPod, delta_bp: i32) -> u32 {
+        // SAFETY: Mutable reference is non-null, aligned, and uniquely borrowed.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_split_ratio__split_ratio_nudge_bp(kernel, delta_bp)
         }
     }
 }

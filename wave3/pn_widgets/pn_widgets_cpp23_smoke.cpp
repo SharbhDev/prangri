@@ -39,6 +39,15 @@ int main() {
         std::fprintf(stderr, "C++23 focus_ring_visible mismatch\n");
         return 1;
     }
+    if (sn_widgets_input_verify() != 1u || sn_widgets_split_ratio_verify() != 1u) {
+        std::fprintf(stderr, "C++23 input/split_ratio verify failed\n");
+        return 1;
+    }
+    if (sn_input__esc_precedence_resolve(1u, 0u, 1u, 0u, 0u, 0u) != 0u ||
+        sn_split_ratio__split_clamp_ratio_bp(99999u) != 9500u) {
+        std::fprintf(stderr, "C++23 direct input/split_ratio mismatch\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_widgets C++23 UBSan interop passed\n");
     return 0;
 }

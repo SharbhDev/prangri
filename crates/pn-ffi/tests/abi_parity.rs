@@ -1813,6 +1813,78 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
         },
     );
     m.insert(
+        "srx_input__PointerCapturePod_t",
+        StructLayout {
+            size: size_of::<SrxPointerCapturePod>(),
+            offsets: &[
+                ("owner_id", offset_of!(SrxPointerCapturePod, owner_id)),
+                (
+                    "modal_mount_ms",
+                    offset_of!(SrxPointerCapturePod, modal_mount_ms),
+                ),
+                (
+                    "modal_cooldown_until_ms",
+                    offset_of!(SrxPointerCapturePod, modal_cooldown_until_ms),
+                ),
+                (
+                    "cooldown_rejections",
+                    offset_of!(SrxPointerCapturePod, cooldown_rejections),
+                ),
+                ("start_x", offset_of!(SrxPointerCapturePod, start_x)),
+                ("start_y", offset_of!(SrxPointerCapturePod, start_y)),
+                ("has_owner", offset_of!(SrxPointerCapturePod, has_owner)),
+                ("button", offset_of!(SrxPointerCapturePod, button)),
+                ("dragging", offset_of!(SrxPointerCapturePod, dragging)),
+                (
+                    "modal_active",
+                    offset_of!(SrxPointerCapturePod, modal_active),
+                ),
+                (
+                    "fresh_down_after_cooldown",
+                    offset_of!(SrxPointerCapturePod, fresh_down_after_cooldown),
+                ),
+                ("pad0", offset_of!(SrxPointerCapturePod, pad0)),
+                ("pad1", offset_of!(SrxPointerCapturePod, pad1)),
+                ("pad2", offset_of!(SrxPointerCapturePod, pad2)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_input__PointerEndOut_t",
+        StructLayout {
+            size: size_of::<SrxPointerEndOut>(),
+            offsets: &[
+                ("owner_id", offset_of!(SrxPointerEndOut, owner_id)),
+                ("had_owner", offset_of!(SrxPointerEndOut, had_owner)),
+                ("was_dragging", offset_of!(SrxPointerEndOut, was_dragging)),
+                ("pad0", offset_of!(SrxPointerEndOut, pad0)),
+                ("pad1", offset_of!(SrxPointerEndOut, pad1)),
+                ("pad2", offset_of!(SrxPointerEndOut, pad2)),
+                ("pad3", offset_of!(SrxPointerEndOut, pad3)),
+                ("pad4", offset_of!(SrxPointerEndOut, pad4)),
+                ("pad5", offset_of!(SrxPointerEndOut, pad5)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_split_ratio__SplitRatioPod_t",
+        StructLayout {
+            size: size_of::<SrxSplitRatioPod>(),
+            offsets: &[
+                ("ratio_bp", offset_of!(SrxSplitRatioPod, ratio_bp)),
+                (
+                    "preview_ratio_bp",
+                    offset_of!(SrxSplitRatioPod, preview_ratio_bp),
+                ),
+                ("gap_px", offset_of!(SrxSplitRatioPod, gap_px)),
+                ("has_preview", offset_of!(SrxSplitRatioPod, has_preview)),
+                ("direction", offset_of!(SrxSplitRatioPod, direction)),
+                ("pad0", offset_of!(SrxSplitRatioPod, pad0)),
+                ("pad1", offset_of!(SrxSplitRatioPod, pad1)),
+            ],
+        },
+    );
+    m.insert(
         "srx_palette__PaletteMatch_t",
         StructLayout {
             size: size_of::<SrxPaletteMatch>(),

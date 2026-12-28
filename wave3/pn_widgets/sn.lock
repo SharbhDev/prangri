@@ -28,6 +28,12 @@ sha256 = "d9372c0472aecc717b34c024253e35aae29d29f300e36e00abaf52abd167cb62"
 imports = []
 
 [[module]]
+name = "input"
+path = "src/input.sn"
+sha256 = "89aefa83263619d071e0f7ccec0eefab833190b5780eef669ec762355cc58c4d"
+imports = []
+
+[[module]]
 name = "palette"
 path = "src/palette.sn"
 sha256 = "8e75c2dba548203a2ac243b9e29c4ce5193fe4e661cfee0487f3aa3816dcf757"
@@ -36,13 +42,19 @@ imports = []
 [[module]]
 name = "pn_widgets"
 path = "src/lib.sn"
-sha256 = "6e946396c96b4a44e8492b98d5d13b0593405633bdf38480aedc9491452dd209"
-imports = ["action_list", "diff", "editor", "focus", "palette", "safety", "viewport"]
+sha256 = "1a8365cb22f6b1d71f2c9a8727dbdddd383408ae496428b34bbfa19f3ab54c74"
+imports = ["action_list", "diff", "editor", "focus", "input", "palette", "safety", "split_ratio", "viewport"]
 
 [[module]]
 name = "safety"
 path = "src/safety.sn"
 sha256 = "41b8532dd357a66eec09f817eeb02ad0fac4d83de1871f6d3f99c4165855b5a8"
+imports = []
+
+[[module]]
+name = "split_ratio"
+path = "src/split_ratio.sn"
+sha256 = "5cbe27d0ba15cfbbf9329c96d9c41d13933cf746debba3c8916a067bfe326db3"
 imports = []
 
 [[module]]

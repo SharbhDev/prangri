@@ -150,6 +150,60 @@ _Static_assert(offsetof(srx_editor__CodeEditor128_t, buffer_rev) == 40u, "srx_ed
 _Static_assert(offsetof(srx_editor__CodeEditor128_t, line_lens) == 48u, "srx_editor__CodeEditor128_t.line_lens");
 _Static_assert(offsetof(srx_editor__CodeEditor128_t, is_complex) == 560u, "srx_editor__CodeEditor128_t.is_complex");
 
+typedef struct srx_input__PointerCapturePod {
+    uint64_t owner_id;
+    uint64_t modal_mount_ms;
+    uint64_t modal_cooldown_until_ms;
+    uint64_t cooldown_rejections;
+    int32_t start_x;
+    int32_t start_y;
+    uint8_t has_owner;
+    uint8_t button;
+    uint8_t dragging;
+    uint8_t modal_active;
+    uint8_t fresh_down_after_cooldown;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+} srx_input__PointerCapturePod_t;
+_Static_assert(sizeof(srx_input__PointerCapturePod_t) == 48u, "srx_input__PointerCapturePod_t size");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, owner_id) == 0u, "srx_input__PointerCapturePod_t.owner_id");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, modal_mount_ms) == 8u, "srx_input__PointerCapturePod_t.modal_mount_ms");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, modal_cooldown_until_ms) == 16u, "srx_input__PointerCapturePod_t.modal_cooldown_until_ms");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, cooldown_rejections) == 24u, "srx_input__PointerCapturePod_t.cooldown_rejections");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, start_x) == 32u, "srx_input__PointerCapturePod_t.start_x");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, start_y) == 36u, "srx_input__PointerCapturePod_t.start_y");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, has_owner) == 40u, "srx_input__PointerCapturePod_t.has_owner");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, button) == 41u, "srx_input__PointerCapturePod_t.button");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, dragging) == 42u, "srx_input__PointerCapturePod_t.dragging");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, modal_active) == 43u, "srx_input__PointerCapturePod_t.modal_active");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, fresh_down_after_cooldown) == 44u, "srx_input__PointerCapturePod_t.fresh_down_after_cooldown");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, pad0) == 45u, "srx_input__PointerCapturePod_t.pad0");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, pad1) == 46u, "srx_input__PointerCapturePod_t.pad1");
+_Static_assert(offsetof(srx_input__PointerCapturePod_t, pad2) == 47u, "srx_input__PointerCapturePod_t.pad2");
+
+typedef struct srx_input__PointerEndOut {
+    uint64_t owner_id;
+    uint8_t had_owner;
+    uint8_t was_dragging;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+    uint8_t pad3;
+    uint8_t pad4;
+    uint8_t pad5;
+} srx_input__PointerEndOut_t;
+_Static_assert(sizeof(srx_input__PointerEndOut_t) == 16u, "srx_input__PointerEndOut_t size");
+_Static_assert(offsetof(srx_input__PointerEndOut_t, owner_id) == 0u, "srx_input__PointerEndOut_t.owner_id");
+_Static_assert(offsetof(srx_input__PointerEndOut_t, had_owner) == 8u, "srx_input__PointerEndOut_t.had_owner");
+_Static_assert(offsetof(srx_input__PointerEndOut_t, was_dragging) == 9u, "srx_input__PointerEndOut_t.was_dragging");
+_Static_assert(offsetof(srx_input__PointerEndOut_t, pad0) == 10u, "srx_input__PointerEndOut_t.pad0");
+_Static_assert(offsetof(srx_input__PointerEndOut_t, pad1) == 11u, "srx_input__PointerEndOut_t.pad1");
+_Static_assert(offsetof(srx_input__PointerEndOut_t, pad2) == 12u, "srx_input__PointerEndOut_t.pad2");
+_Static_assert(offsetof(srx_input__PointerEndOut_t, pad3) == 13u, "srx_input__PointerEndOut_t.pad3");
+_Static_assert(offsetof(srx_input__PointerEndOut_t, pad4) == 14u, "srx_input__PointerEndOut_t.pad4");
+_Static_assert(offsetof(srx_input__PointerEndOut_t, pad5) == 15u, "srx_input__PointerEndOut_t.pad5");
+
 typedef struct srx_palette__PaletteMatch {
     uint32_t item_idx;
     int32_t score;
@@ -217,6 +271,24 @@ _Static_assert(offsetof(srx_safety__TvSafeRect_t, y) == 4u, "srx_safety__TvSafeR
 _Static_assert(offsetof(srx_safety__TvSafeRect_t, w) == 8u, "srx_safety__TvSafeRect_t.w");
 _Static_assert(offsetof(srx_safety__TvSafeRect_t, h) == 12u, "srx_safety__TvSafeRect_t.h");
 
+typedef struct srx_split_ratio__SplitRatioPod {
+    uint32_t ratio_bp;
+    uint32_t preview_ratio_bp;
+    uint32_t gap_px;
+    uint8_t has_preview;
+    uint8_t direction;
+    uint8_t pad0;
+    uint8_t pad1;
+} srx_split_ratio__SplitRatioPod_t;
+_Static_assert(sizeof(srx_split_ratio__SplitRatioPod_t) == 16u, "srx_split_ratio__SplitRatioPod_t size");
+_Static_assert(offsetof(srx_split_ratio__SplitRatioPod_t, ratio_bp) == 0u, "srx_split_ratio__SplitRatioPod_t.ratio_bp");
+_Static_assert(offsetof(srx_split_ratio__SplitRatioPod_t, preview_ratio_bp) == 4u, "srx_split_ratio__SplitRatioPod_t.preview_ratio_bp");
+_Static_assert(offsetof(srx_split_ratio__SplitRatioPod_t, gap_px) == 8u, "srx_split_ratio__SplitRatioPod_t.gap_px");
+_Static_assert(offsetof(srx_split_ratio__SplitRatioPod_t, has_preview) == 12u, "srx_split_ratio__SplitRatioPod_t.has_preview");
+_Static_assert(offsetof(srx_split_ratio__SplitRatioPod_t, direction) == 13u, "srx_split_ratio__SplitRatioPod_t.direction");
+_Static_assert(offsetof(srx_split_ratio__SplitRatioPod_t, pad0) == 14u, "srx_split_ratio__SplitRatioPod_t.pad0");
+_Static_assert(offsetof(srx_split_ratio__SplitRatioPod_t, pad1) == 15u, "srx_split_ratio__SplitRatioPod_t.pad1");
+
 typedef struct srx_viewport__VisibleRange {
     uint32_t start_line;
     uint32_t end_line;
@@ -281,6 +353,15 @@ uint8_t sn_editor__editor_set_ime_preedit(srx_editor__CodeEditor128_t * sn_v_e, 
 uint64_t sn_editor__editor_record_edit(srx_editor__CodeEditor128_t * sn_v_e);
 srx_editor__EditorPaintStats_t sn_editor__editor_paint_stats(const srx_editor__CodeEditor128_t * sn_v_e);
 uint8_t sn_focus__focus_ring_visible(uint8_t sn_v_profile, uint8_t sn_v_is_high_contrast, uint8_t sn_v_modality, uint8_t sn_v_is_editable_text, uint8_t sn_v_trigger_modality);
+srx_input__PointerCapturePod_t sn_input__pointer_capture_new(void);
+uint8_t sn_input__pointer_capture_begin(srx_input__PointerCapturePod_t * sn_v_c, uint64_t sn_v_owner_id, uint8_t sn_v_button, int32_t sn_v_x, int32_t sn_v_y);
+uint8_t sn_input__pointer_capture_update_move(srx_input__PointerCapturePod_t * sn_v_c, int32_t sn_v_x, int32_t sn_v_y);
+srx_input__PointerEndOut_t sn_input__pointer_capture_end(srx_input__PointerCapturePod_t * sn_v_c);
+srx_input__PointerEndOut_t sn_input__pointer_capture_cancel(srx_input__PointerCapturePod_t * sn_v_c);
+srx_input__PointerEndOut_t sn_input__pointer_capture_on_safety_modal_mounted(srx_input__PointerCapturePod_t * sn_v_c, uint64_t sn_v_mount_ms);
+uint8_t sn_input__pointer_capture_on_safety_modal_closed(srx_input__PointerCapturePod_t * sn_v_c);
+uint8_t sn_input__pointer_capture_allow_modal_confirm(srx_input__PointerCapturePod_t * sn_v_c, uint8_t sn_v_input, uint64_t sn_v_now_ms);
+uint8_t sn_input__esc_precedence_resolve(uint8_t sn_v_has_unminimized_safety_modal, uint8_t sn_v_focus_inside_safety_modal, uint8_t sn_v_ime_preedit_active, uint8_t sn_v_transient_popover_open, uint8_t sn_v_filter_or_selection_active, uint8_t sn_v_has_dismissible_overlay);
 srx_palette__Palette32_t sn_palette__palette_new(uint32_t sn_v_max_visible);
 uint32_t sn_palette__palette_push_empty_item(srx_palette__Palette32_t * sn_v_p);
 uint8_t sn_palette__palette_append_label_byte(srx_palette__Palette32_t * sn_v_p, uint32_t sn_v_item_idx, uint8_t sn_v_b);
@@ -295,6 +376,13 @@ uint8_t sn_safety__safety_toggle_minimize(srx_safety__SafetyCapsuleState_t * sn_
 uint8_t sn_safety__safety_handle_escape_blocked(srx_safety__SafetyCapsuleState_t * sn_v_c);
 srx_safety__TvSafeRect_t sn_safety__tv_safe_inset(int32_t sn_v_vx, int32_t sn_v_vy, uint32_t sn_v_vw, uint32_t sn_v_vh);
 srx_safety__TvSafeRect_t sn_safety__tv_tile_rect(srx_safety__TvSafeRect_t sn_v_safe, uint32_t sn_v_cols, uint32_t sn_v_rows, uint32_t sn_v_col, uint32_t sn_v_row, uint32_t sn_v_col_span, uint32_t sn_v_row_span, int32_t sn_v_shift_dx, int32_t sn_v_shift_dy);
+uint32_t sn_split_ratio__split_clamp_ratio_bp(uint32_t sn_v_ratio_bp);
+srx_split_ratio__SplitRatioPod_t sn_split_ratio__split_ratio_new(uint8_t sn_v_direction, uint32_t sn_v_ratio_bp, uint32_t sn_v_gap_px);
+uint32_t sn_split_ratio__split_ratio_effective_bp(const srx_split_ratio__SplitRatioPod_t * sn_v_k);
+uint32_t sn_split_ratio__split_ratio_set_preview(srx_split_ratio__SplitRatioPod_t * sn_v_k, uint32_t sn_v_ratio_bp);
+uint32_t sn_split_ratio__split_ratio_commit_preview(srx_split_ratio__SplitRatioPod_t * sn_v_k);
+uint32_t sn_split_ratio__split_ratio_revert_preview(srx_split_ratio__SplitRatioPod_t * sn_v_k);
+uint32_t sn_split_ratio__split_ratio_nudge_bp(srx_split_ratio__SplitRatioPod_t * sn_v_k, int32_t sn_v_delta_bp);
 srx_viewport__VirtualViewport128_t sn_viewport__viewport_new(uint32_t sn_v_viewport_h_px);
 uint8_t sn_viewport__viewport_push_line(srx_viewport__VirtualViewport128_t * sn_v_v, uint32_t sn_v_height_px);
 uint32_t sn_viewport__viewport_total_height(const srx_viewport__VirtualViewport128_t * sn_v_v);
@@ -310,5 +398,7 @@ uint32_t sn_widgets_safety_wallboard_verify(void);
 uint32_t sn_widgets_editor_verify(void);
 uint32_t sn_widgets_action_list_verify(void);
 uint32_t sn_widgets_focus_verify(void);
+uint32_t sn_widgets_input_verify(void);
+uint32_t sn_widgets_split_ratio_verify(void);
 
 #endif /* SRX_ABI_PN_WIDGETS_H */

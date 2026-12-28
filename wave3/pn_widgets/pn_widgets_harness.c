@@ -270,6 +270,58 @@ int main(void) {
         return 1;
     }
 
+    _Static_assert(sizeof(srx_input__PointerCapturePod_t) == 48u, "PointerCapturePod ABI size");
+    _Static_assert(sizeof(srx_input__PointerEndOut_t) == 16u, "PointerEndOut ABI size");
+    _Static_assert(sizeof(srx_split_ratio__SplitRatioPod_t) == 16u, "SplitRatioPod ABI size");
+
+    if (sn_widgets_input_verify() != 1u) {
+        fprintf(stderr, "widgets_input_verify failed\n");
+        return 1;
+    }
+    srx_input__PointerCapturePod_t cap = sn_input__pointer_capture_new();
+    (void)sn_input__pointer_capture_begin(&cap, 7u, 0u, 0, 0);
+    if (sn_input__pointer_capture_update_move(&cap, 2, 1) != 0u ||
+        sn_input__pointer_capture_update_move(&cap, 2, 2) == 0u) {
+        fprintf(stderr, "direct pointer_capture dead-zone mismatch\n");
+        return 1;
+    }
+    srx_input__PointerEndOut_t aborted = sn_input__pointer_capture_on_safety_modal_mounted(&cap, 500u);
+    if (aborted.had_owner == 0u || aborted.owner_id != 7u || aborted.was_dragging != 0u) {
+        fprintf(stderr, "direct pointer_capture modal abort mismatch\n");
+        return 1;
+    }
+    if (sn_input__pointer_capture_allow_modal_confirm(&cap, 0u, 799u) != 0u ||
+        sn_input__pointer_capture_allow_modal_confirm(&cap, 1u, 800u) != 0u ||
+        sn_input__pointer_capture_allow_modal_confirm(&cap, 0u, 800u) == 0u ||
+        sn_input__pointer_capture_allow_modal_confirm(&cap, 1u, 801u) == 0u) {
+        fprintf(stderr, "direct pointer_capture cooldown mismatch\n");
+        return 1;
+    }
+    (void)sn_input__pointer_capture_on_safety_modal_closed(&cap);
+    if (sn_input__esc_precedence_resolve(1u, 0u, 1u, 1u, 1u, 1u) != 0u ||
+        sn_input__esc_precedence_resolve(1u, 1u, 1u, 1u, 1u, 1u) != 1u ||
+        sn_input__esc_precedence_resolve(0u, 0u, 0u, 1u, 1u, 1u) != 2u ||
+        sn_input__esc_precedence_resolve(0u, 0u, 0u, 0u, 1u, 1u) != 3u ||
+        sn_input__esc_precedence_resolve(0u, 0u, 0u, 0u, 0u, 1u) != 4u ||
+        sn_input__esc_precedence_resolve(0u, 0u, 0u, 0u, 0u, 0u) != 5u) {
+        fprintf(stderr, "direct esc_precedence_resolve mismatch\n");
+        return 1;
+    }
+
+    if (sn_widgets_split_ratio_verify() != 1u) {
+        fprintf(stderr, "widgets_split_ratio_verify failed\n");
+        return 1;
+    }
+    srx_split_ratio__SplitRatioPod_t sr = sn_split_ratio__split_ratio_new(0u, 5000u, 4u);
+    if (sn_split_ratio__split_ratio_set_preview(&sr, 12000u) != 9500u ||
+        sn_split_ratio__split_ratio_effective_bp(&sr) != 9500u ||
+        sn_split_ratio__split_ratio_revert_preview(&sr) != 5000u ||
+        sn_split_ratio__split_ratio_nudge_bp(&sr, -100000) != 500u ||
+        sn_split_ratio__split_ratio_nudge_bp(&sr, 100000) != 9500u) {
+        fprintf(stderr, "direct split_ratio mismatch\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_widgets C23 UBSan parity passed\n");
     return 0;
 }

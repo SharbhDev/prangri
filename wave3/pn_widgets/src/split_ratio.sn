@@ -1,0 +1,97 @@
+pub struct SplitRatioPod {
+    ratio_bp: U32,
+    preview_ratio_bp: U32,
+    gap_px: U32,
+    has_preview: Bool,
+    direction: U8,
+    pad0: U8,
+    pad1: U8,
+}
+
+pub const MIN_SPLIT_RATIO_BP: U32 = 500
+
+pub const MAX_SPLIT_RATIO_BP: U32 = 9500
+
+pub const SPLIT_DIR_ROW: U8 = 0
+
+pub const SPLIT_DIR_COLUMN: U8 = 1
+
+@no_trap
+pub fn split_clamp_ratio_bp(ratio_bp: U32) -> U32 ! {} {
+    if ratio_bp < MIN_SPLIT_RATIO_BP {
+        MIN_SPLIT_RATIO_BP
+    } else {
+        if ratio_bp > MAX_SPLIT_RATIO_BP {
+            MAX_SPLIT_RATIO_BP
+        } else {
+            ratio_bp
+        }
+    }
+}
+
+@no_trap
+pub fn split_ratio_new(direction: U8, ratio_bp: U32, gap_px: U32) -> SplitRatioPod ! {} {
+    let clamped = split_clamp_ratio_bp(ratio_bp)
+    let dir: U8 = if direction == SPLIT_DIR_COLUMN {
+        SPLIT_DIR_COLUMN
+    } else {
+        SPLIT_DIR_ROW
+    }
+    SplitRatioPod { ratio_bp: clamped, preview_ratio_bp: clamped, gap_px: gap_px, has_preview: false, direction: dir, pad0: 0, pad1: 0 }
+}
+
+@no_trap
+pub fn split_ratio_effective_bp(k: &SplitRatioPod) -> U32 ! {} {
+    if k.has_preview {
+        k.preview_ratio_bp
+    } else {
+        k.ratio_bp
+    }
+}
+
+@no_trap
+pub fn split_ratio_set_preview(k: &mut SplitRatioPod, ratio_bp: U32) -> U32 ! {} {
+    let clamped = split_clamp_ratio_bp(ratio_bp)
+    k.preview_ratio_bp = clamped
+    k.has_preview = true
+    clamped
+}
+
+@no_trap
+pub fn split_ratio_commit_preview(k: &mut SplitRatioPod) -> U32 ! {} {
+    if k.has_preview {
+        k.ratio_bp = k.preview_ratio_bp
+        k.has_preview = false
+    }
+    k.ratio_bp
+}
+
+@no_trap
+pub fn split_ratio_revert_preview(k: &mut SplitRatioPod) -> U32 ! {} {
+    k.has_preview = false
+    k.preview_ratio_bp = k.ratio_bp
+    k.ratio_bp
+}
+
+@no_trap
+pub fn split_ratio_nudge_bp(k: &mut SplitRatioPod, delta_bp: I32) -> U32 ! {} {
+    let base: I64 = k.ratio_bp
+    let d: I64 = delta_bp
+    let min_bp: I64 = MIN_SPLIT_RATIO_BP
+    let max_bp: I64 = MAX_SPLIT_RATIO_BP
+    let sum: I64 = base + d
+    let clamped: I64 = if sum < min_bp {
+        min_bp
+    } else {
+        if sum > max_bp {
+            max_bp
+        } else {
+            sum
+        }
+    }
+    let next: U32 = clamped & 4294967295
+    k.ratio_bp = next
+    k.preview_ratio_bp = next
+    k.has_preview = false
+    next
+}

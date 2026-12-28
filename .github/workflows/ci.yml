@@ -211,6 +211,8 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_widgets/src/editor.sn
           "$SN_BIN" fmt --check wave3/pn_widgets/src/action_list.sn
           "$SN_BIN" fmt --check wave3/pn_widgets/src/focus.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/input.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/split_ratio.sn
           "$SN_BIN" fmt --check wave3/pn_widgets/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_widgets/sn.toml
           "$SN_BIN" pkg-check wave3/pn_widgets/sn.toml

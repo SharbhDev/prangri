@@ -1,0 +1,210 @@
+pub struct PointerCapturePod {
+    owner_id: U64,
+    modal_mount_ms: U64,
+    modal_cooldown_until_ms: U64,
+    cooldown_rejections: U64,
+    start_x: I32,
+    start_y: I32,
+    has_owner: Bool,
+    button: U8,
+    dragging: Bool,
+    modal_active: Bool,
+    fresh_down_after_cooldown: Bool,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+}
+
+pub struct PointerEndOut {
+    owner_id: U64,
+    had_owner: Bool,
+    was_dragging: Bool,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+    pad3: U8,
+    pad4: U8,
+    pad5: U8,
+}
+
+pub const DRAG_DEADZONE_PX: I32 = 4
+
+pub const MODAL_COOLDOWN_MS: U64 = 300
+
+pub const MODAL_INPUT_POINTER_DOWN: U8 = 0
+
+pub const MODAL_INPUT_POINTER_UP: U8 = 1
+
+pub const MODAL_INPUT_KEY_CONFIRM: U8 = 2
+
+pub const ESC_BLOCKED_BY_SAFETY_MODAL: U8 = 0
+
+pub const ESC_CANCELLED_IME_PREEDIT: U8 = 1
+
+pub const ESC_CLOSED_TRANSIENT_POPOVER: U8 = 2
+
+pub const ESC_CLEARED_FILTER_OR_SELECTION: U8 = 3
+
+pub const ESC_DISMISS_OVERLAY: U8 = 4
+
+pub const ESC_UNHANDLED: U8 = 5
+
+@no_trap
+fn sat_add_u64(a: U64, b: U64) -> U64 {
+    let max_u64: U64 = 18446744073709551615
+    if a > max_u64 - b {
+        max_u64
+    } else {
+        a + b
+    }
+}
+
+@no_trap
+pub fn pointer_capture_new() -> PointerCapturePod ! {} {
+    PointerCapturePod { owner_id: 0, modal_mount_ms: 0, modal_cooldown_until_ms: 0, cooldown_rejections: 0, start_x: 0, start_y: 0, has_owner: false, button: 0, dragging: false, modal_active: false, fresh_down_after_cooldown: false, pad0: 0, pad1: 0, pad2: 0 }
+}
+
+@no_trap
+pub fn pointer_capture_begin(c: &mut PointerCapturePod, owner_id: U64, button: U8, x: I32, y: I32) -> Bool ! {} {
+    c.owner_id = owner_id
+    c.button = button
+    c.start_x = x
+    c.start_y = y
+    c.has_owner = true
+    c.dragging = false
+    true
+}
+
+@no_trap
+pub fn pointer_capture_update_move(c: &mut PointerCapturePod, x: I32, y: I32) -> Bool ! {} {
+    if !c.has_owner {
+        return false
+    }
+    if !c.dragging {
+        let xi: I64 = x
+        let sx: I64 = c.start_x
+        let yi: I64 = y
+        let sy: I64 = c.start_y
+        let dx: I64 = if xi >= sx {
+            xi - sx
+        } else {
+            sx - xi
+        }
+        let dy: I64 = if yi >= sy {
+            yi - sy
+        } else {
+            sy - yi
+        }
+        let dz: I64 = DRAG_DEADZONE_PX
+        if dx + dy >= dz {
+            c.dragging = true
+        }
+    }
+    c.dragging
+}
+
+@no_trap
+pub fn pointer_capture_end(c: &mut PointerCapturePod) -> PointerEndOut ! {} {
+    let had_owner: Bool = c.has_owner
+    let owner_id: U64 = c.owner_id
+    let was_dragging: Bool = if had_owner {
+        c.dragging
+    } else {
+        false
+    }
+    c.has_owner = false
+    c.owner_id = 0
+    c.button = 0
+    c.dragging = false
+    PointerEndOut { owner_id: owner_id, had_owner: had_owner, was_dragging: was_dragging, pad0: 0, pad1: 0, pad2: 0, pad3: 0, pad4: 0, pad5: 0 }
+}
+
+@no_trap
+pub fn pointer_capture_cancel(c: &mut PointerCapturePod) -> PointerEndOut ! {} {
+    let had_owner: Bool = c.has_owner
+    let owner_id: U64 = c.owner_id
+    c.has_owner = false
+    c.owner_id = 0
+    c.button = 0
+    c.dragging = false
+    PointerEndOut { owner_id: owner_id, had_owner: had_owner, was_dragging: false, pad0: 0, pad1: 0, pad2: 0, pad3: 0, pad4: 0, pad5: 0 }
+}
+
+@no_trap
+pub fn pointer_capture_on_safety_modal_mounted(c: &mut PointerCapturePod, mount_ms: U64) -> PointerEndOut ! {} {
+    let aborted = pointer_capture_cancel(c)
+    c.modal_active = true
+    c.modal_mount_ms = mount_ms
+    c.modal_cooldown_until_ms = sat_add_u64(mount_ms, MODAL_COOLDOWN_MS)
+    c.fresh_down_after_cooldown = false
+    aborted
+}
+
+@no_trap
+pub fn pointer_capture_on_safety_modal_closed(c: &mut PointerCapturePod) -> Bool ! {} {
+    c.modal_active = false
+    c.modal_mount_ms = 0
+    c.modal_cooldown_until_ms = 0
+    c.fresh_down_after_cooldown = false
+    true
+}
+
+@no_trap
+pub fn pointer_capture_allow_modal_confirm(c: &mut PointerCapturePod, input: U8, now_ms: U64) -> Bool ! {} {
+    if !c.modal_active {
+        return true
+    }
+    if now_ms < c.modal_mount_ms {
+        c.modal_mount_ms = now_ms
+        c.modal_cooldown_until_ms = sat_add_u64(now_ms, MODAL_COOLDOWN_MS)
+        c.fresh_down_after_cooldown = false
+        c.cooldown_rejections = sat_add_u64(c.cooldown_rejections, 1)
+        return false
+    }
+    if now_ms < c.modal_cooldown_until_ms {
+        if input == MODAL_INPUT_POINTER_DOWN {
+            c.fresh_down_after_cooldown = false
+        }
+        c.cooldown_rejections = sat_add_u64(c.cooldown_rejections, 1)
+        return false
+    }
+    if input == MODAL_INPUT_POINTER_DOWN {
+        c.fresh_down_after_cooldown = true
+        return true
+    }
+    if input == MODAL_INPUT_POINTER_UP {
+        if c.fresh_down_after_cooldown {
+            c.fresh_down_after_cooldown = false
+            return true
+        }
+        c.cooldown_rejections = sat_add_u64(c.cooldown_rejections, 1)
+        return false
+    }
+    if input == MODAL_INPUT_KEY_CONFIRM {
+        return true
+    }
+    false
+}
+
+@no_trap
+pub fn esc_precedence_resolve(has_unminimized_safety_modal: U8, focus_inside_safety_modal: U8, ime_preedit_active: U8, transient_popover_open: U8, filter_or_selection_active: U8, has_dismissible_overlay: U8) -> U8 ! {} {
+    if has_unminimized_safety_modal != 0 {
+        if focus_inside_safety_modal != 0 && ime_preedit_active != 0 {
+            return ESC_CANCELLED_IME_PREEDIT
+        }
+        return ESC_BLOCKED_BY_SAFETY_MODAL
+    }
+    if ime_preedit_active != 0 {
+        return ESC_CANCELLED_IME_PREEDIT
+    }
+    if transient_popover_open != 0 {
+        return ESC_CLOSED_TRANSIENT_POPOVER
+    }
+    if filter_or_selection_active != 0 {
+        return ESC_CLEARED_FILTER_OR_SELECTION
+    }
+    if has_dismissible_overlay != 0 {
+        return ESC_DISMISS_OVERLAY
+    }
+    ESC_UNHANDLED
+}
