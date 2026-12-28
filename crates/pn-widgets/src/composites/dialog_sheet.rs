@@ -108,7 +108,9 @@ impl DialogSheet {
     pub fn sheet_rect(&self, bounds: Rect, profile: SurfaceProfile) -> Rect {
         match profile {
             SurfaceProfile::MobileTablet => {
-                let h = (bounds.height * 2 / 3).max(48).min(bounds.height);
+                let h = (((u64::from(bounds.height) * 2) / 3) as u32)
+                    .max(48)
+                    .min(bounds.height);
                 let y = bounds
                     .y
                     .saturating_add(i32::try_from(bounds.height.saturating_sub(h)).unwrap_or(0));
@@ -118,8 +120,16 @@ impl DialogSheet {
             SurfaceProfile::Desktop | SurfaceProfile::WebCanvas | SurfaceProfile::WebAria => {
                 let pad_x = (bounds.width / 10).min(24);
                 let pad_y = (bounds.height / 10).min(16);
-                let w = bounds.width.saturating_sub(pad_x.saturating_mul(2)).max(1);
-                let h = bounds.height.saturating_sub(pad_y.saturating_mul(2)).max(1);
+                let w = bounds
+                    .width
+                    .saturating_sub(pad_x.saturating_mul(2))
+                    .max(1)
+                    .min(bounds.width);
+                let h = bounds
+                    .height
+                    .saturating_sub(pad_y.saturating_mul(2))
+                    .max(1)
+                    .min(bounds.height);
                 Rect::new(
                     bounds.x.saturating_add(i32::try_from(pad_x).unwrap_or(0)),
                     bounds.y.saturating_add(i32::try_from(pad_y).unwrap_or(0)),

@@ -234,19 +234,15 @@ impl DataTable {
         }
         self.sort_column = Some(col_idx);
         self.sort_order = order;
-        let rows = &self.rows;
+        let keys: Vec<String> = self
+            .rows
+            .iter()
+            .map(|r| folded_sort_key(r.cells.get(col_idx).map_or("", String::as_str)))
+            .collect();
         self.display_order.sort_by(|&a, &b| {
-            let ka = folded_sort_key(
-                rows.get(a)
-                    .and_then(|r| r.cells.get(col_idx))
-                    .map_or("", String::as_str),
-            );
-            let kb = folded_sort_key(
-                rows.get(b)
-                    .and_then(|r| r.cells.get(col_idx))
-                    .map_or("", String::as_str),
-            );
-            let cmp = ka.cmp(&kb);
+            let ka = keys.get(a).map_or("", String::as_str);
+            let kb = keys.get(b).map_or("", String::as_str);
+            let cmp = ka.cmp(kb);
             let ordered = match order {
                 SortOrder::Ascending => cmp,
                 SortOrder::Descending => cmp.reverse(),

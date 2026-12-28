@@ -339,3 +339,155 @@ fn widget_catalog_contains_all_28_entries_including_m3b_batch2() {
         );
     }
 }
+
+#[test]
+fn dialog_sheet_rect_handles_u32_max_and_zero_bounds_without_overflow() {
+    let dlg = DialogSheet::new(WidgetId(110), "Sheet", "Body", vec![], true);
+    let huge = Rect::new(0, 0, u32::MAX, u32::MAX);
+    let mobile = dlg.sheet_rect(huge, SurfaceProfile::MobileTablet);
+    assert_eq!(mobile.height, ((u64::from(u32::MAX) * 2) / 3) as u32);
+    assert_eq!(
+        mobile.y as u64 + u64::from(mobile.height),
+        u64::from(u32::MAX)
+    );
+
+    let zero = Rect::new(4, 8, 0, 0);
+    for profile in [
+        SurfaceProfile::MobileTablet,
+        SurfaceProfile::Desktop,
+        SurfaceProfile::WebCanvas,
+        SurfaceProfile::WebAria,
+        SurfaceProfile::Sbc512MiB,
+        SurfaceProfile::Tv10Foot,
+    ] {
+        let r = dlg.sheet_rect(zero, profile);
+        assert_eq!(r.width, 0, "expected zero width for {profile:?}");
+        assert_eq!(r.height, 0, "expected zero height for {profile:?}");
+    }
+}
+
+#[test]
+fn progress_meter_clips_sparkline_bars_inside_narrow_bounds()
+-> Result<(), pn_core::DisplayListError> {
+    let mut meter = ProgressMeter::new(WidgetId(111), "Narrow", 5_000);
+    for i in 0..MAX_SPARKLINE_SAMPLES {
+        meter.push_sample(((i as u16) * 250).min(MAX_PROGRESS_BPS));
+    }
+    let bounds = Rect::new(10, 10, 20, 48);
+    let inner_right = bounds.x + (bounds.width.saturating_sub(4) as i32) + 2;
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+    let mut list = SrxDisplayList::new();
+    let mut g = String::new();
+    let mut s = Vec::new();
+    let mut h = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(&mut list, &mut g, &mut s, &mut h, None, &render);
+        meter.paint(&mut ctx, bounds)?;
+    }
+    for tagged in list.ops() {
+        if let DisplayOp::FillRect { rect, .. } = tagged.op {
+            assert!(
+                rect.x >= bounds.x && rect.x.saturating_add(rect.width as i32) <= inner_right + 2,
+                "sparkline/fill rect {rect:?} escaped bounds {bounds:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn breadcrumb_trail_highlights_exact_active_duplicate_empty_and_folded_segment()
+-> Result<(), pn_core::DisplayListError> {
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+
+    // Duplicate labels: activating index 2 brackets only the third "pkg".
+    let mut dup = BreadcrumbTrail::new(
+        WidgetId(112),
+        "Dup",
+        vec![
+            BreadcrumbSegment::new(1, "pkg"),
+            BreadcrumbSegment::new(2, "src"),
+            BreadcrumbSegment::new(3, "pkg"),
+        ],
+    );
+    let _ = dup.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(WidgetId(112)),
+    });
+    let _ = dup.handle_event(&key_ev(WidgetKey::Right));
+    let _ = dup.handle_event(&key_ev(WidgetKey::Right));
+    assert_eq!(dup.active_index(), Some(2));
+    let mut list = SrxDisplayList::new();
+    let mut g = String::new();
+    let mut s = Vec::new();
+    let mut h = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(&mut list, &mut g, &mut s, &mut h, None, &render);
+        dup.paint(&mut ctx, Rect::new(0, 0, 320, 24))?;
+    }
+    assert_eq!(g, "pkg / src / [pkg]");
+
+    // Empty sanitized label produces no empty brackets "[]".
+    let mut empty = BreadcrumbTrail::new(
+        WidgetId(113),
+        "Empty",
+        vec![
+            BreadcrumbSegment::new(1, "\u{202E}\u{200B}"),
+            BreadcrumbSegment::new(2, "end"),
+        ],
+    );
+    let _ = empty.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(WidgetId(113)),
+    });
+    let mut list2 = SrxDisplayList::new();
+    let mut g2 = String::new();
+    let mut s2 = Vec::new();
+    let mut h2 = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(&mut list2, &mut g2, &mut s2, &mut h2, None, &render);
+        empty.paint(&mut ctx, Rect::new(0, 0, 320, 24))?;
+    }
+    assert!(!g2.contains("[]"), "unexpected empty brackets in {g2:?}");
+
+    // Folded middle active segment leaves first and last unbracketed.
+    let mut folded = BreadcrumbTrail::new(
+        WidgetId(114),
+        "Folded",
+        vec![
+            BreadcrumbSegment::new(1, "alpha_root"),
+            BreadcrumbSegment::new(2, "beta_middle"),
+            BreadcrumbSegment::new(3, "gamma_leaf"),
+        ],
+    );
+    let _ = folded.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(WidgetId(114)),
+    });
+    let _ = folded.handle_event(&key_ev(WidgetKey::Right));
+    assert_eq!(folded.active_index(), Some(1));
+    let mut list3 = SrxDisplayList::new();
+    let mut g3 = String::new();
+    let mut s3 = Vec::new();
+    let mut h3 = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(&mut list3, &mut g3, &mut s3, &mut h3, None, &render);
+        // Narrow width forces folding (`cols = (160 - 4) / 8 = 19 < len("alpha_root / beta_middle / gamma_leaf")`).
+        folded.paint(&mut ctx, Rect::new(0, 0, 160, 24))?;
+    }
+    assert_eq!(g3, "alpha_root / ... / gamma_leaf");
+    Ok(())
+}
+
+#[test]
+fn data_table_precomputed_folded_sort_preserves_tie_breakers() {
+    let cols = vec![TableColumn::new(1201, "Name", 16)];
+    let rows = vec![
+        TableRow::new(1, vec!["café".to_owned()]),
+        TableRow::new(2, vec!["ALPHA".to_owned()]),
+        TableRow::new(3, vec!["cafe".to_owned()]),
+        TableRow::new(4, vec!["alpha".to_owned()]),
+    ];
+    let mut table = DataTable::new(WidgetId(120), "Tie", cols, rows, 16, 80);
+    table.sort_by_column(0, SortOrder::Ascending);
+    assert_eq!(table.display_order(), &[1, 3, 0, 2]);
+    table.sort_by_column(0, SortOrder::Descending);
+    assert_eq!(table.display_order(), &[0, 2, 1, 3]);
+}

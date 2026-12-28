@@ -188,18 +188,23 @@ impl ProgressMeter {
                 let count = u32::try_from(self.samples.len()).unwrap_or(1).max(1);
                 let col_w = (inner_w / count).max(2);
                 for (idx, &sample) in self.samples.iter().enumerate() {
+                    let x_off = u32::try_from(idx).unwrap_or(u32::MAX).saturating_mul(col_w);
+                    if x_off >= inner_w {
+                        break;
+                    }
+                    let bar_w = col_w.saturating_sub(1).max(1).min(inner_w - x_off);
                     let h = ((u64::from(spark_h).saturating_mul(u64::from(sample)))
                         / u64::from(MAX_PROGRESS_BPS)) as u32;
                     let bh = h.max(1).min(spark_h);
-                    let x = bounds.x.saturating_add(2).saturating_add(
-                        i32::try_from(u32::try_from(idx).unwrap_or(0).saturating_mul(col_w))
-                            .unwrap_or(i32::MAX),
-                    );
+                    let x = bounds
+                        .x
+                        .saturating_add(2)
+                        .saturating_add(i32::try_from(x_off).unwrap_or(i32::MAX));
                     let y = spark_y.saturating_add(
                         i32::try_from(spark_h.saturating_sub(bh)).unwrap_or(i32::MAX),
                     );
                     ctx.push_chrome_op(DisplayOp::FillRect {
-                        rect: Rect::new(x, y, col_w.saturating_sub(1).max(1), bh),
+                        rect: Rect::new(x, y, bar_w, bh),
                         color_argb: tokens.status_info,
                         radius_px: 0,
                         border_width_px: 0,
