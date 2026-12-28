@@ -55,6 +55,8 @@ pub const KEY_PAGEDOWN: U8 = 14
 
 pub const KEY_CTRL: U8 = 15
 
+const KEY_F6_PRIV: U8 = 16
+
 @no_trap
 fn rem_or_zero_u32(a: U32, b: U32) -> U32 requires b > 0 else 0 {
     a % b
@@ -247,6 +249,100 @@ fn is_cont(b: U8) -> Bool {
 }
 
 @no_trap
+fn is_disallowed_invisible_or_bidi(cp: U32) -> Bool {
+    if cp == 173 || cp == 847 || cp == 1564 || cp == 4447 || cp == 4448 || cp == 6068 || cp == 6069 || cp == 6158 {
+        return true
+    }
+    if cp >= 8203 && cp <= 8207 || cp >= 8232 && cp <= 8238 || cp >= 8288 && cp <= 8297 {
+        return true
+    }
+    if cp == 12644 || cp == 65279 || cp == 65440 || cp >= 917504 && cp <= 917631 {
+        return true
+    }
+    false
+}
+
+@no_trap
+fn skip_string_escape(buf: &AnsiBuf64, limit: U32, start: U32, allow_bel: Bool) -> U32 {
+    let j: U32 = start
+    while j < limit {
+        let bb = buf.bytes[j & 63]
+        if allow_bel && bb == 7 {
+            return j + 1
+        }
+        if bb == 27 && j + 1 < limit && buf.bytes[j + 1 & 63] == 92 {
+            return j + 2
+        }
+        if bb == 194 && j + 1 < limit && buf.bytes[j + 1 & 63] == 156 {
+            return j + 2
+        }
+        j = j + 1
+    }
+    limit
+}
+
+@no_trap
+fn decode_csi_into(buf: &AnsiBuf64, limit: U32, start: U32, out: &mut AnsiKeyList32) -> U32 {
+    if start >= limit {
+        return limit
+    }
+    let end: U32 = start
+    while end < limit && (buf.bytes[end & 63] < 64 || buf.bytes[end & 63] > 126) {
+        end = end + 1
+    }
+    if end >= limit {
+        return limit
+    }
+    let param_len: U32 = end - start
+    let fin = buf.bytes[end & 63]
+    if param_len == 0 {
+        if fin == 65 {
+            let _ = push_key(out, KEY_UP, 0)
+        } else {
+            if fin == 66 {
+                let _ = push_key(out, KEY_DOWN, 0)
+            } else {
+                if fin == 67 {
+                    let _ = push_key(out, KEY_RIGHT, 0)
+                } else {
+                    if fin == 68 {
+                        let _ = push_key(out, KEY_LEFT, 0)
+                    } else {
+                        if fin == 72 {
+                            let _ = push_key(out, KEY_HOME, 0)
+                        } else {
+                            if fin == 70 {
+                                let _ = push_key(out, KEY_END, 0)
+                            } else {
+                                if fin == 90 {
+                                    let _ = push_key(out, KEY_BACKTAB, 0)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        if param_len == 1 && fin == 126 {
+            let p0 = buf.bytes[start & 63]
+            if p0 == 53 {
+                let _ = push_key(out, KEY_PAGEUP, 0)
+            } else {
+                if p0 == 54 {
+                    let _ = push_key(out, KEY_PAGEDOWN, 0)
+                }
+            }
+        } else {
+            if param_len == 2 && fin == 126 && buf.bytes[start & 63] == 49 && buf.bytes[start + 1 & 63] == 55 {
+                let _ = push_key(out, KEY_F6_PRIV, 0)
+            }
+        }
+    }
+    end + 1
+}
+
+@no_trap
 pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
     let out = AnsiKeyList32 { len: 0, codes: [0; 32], kinds: [0; 32] }
     let limit: U32 = if buf.len > MAX_ANSI_BYTES {
@@ -264,60 +360,7 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
             }
             let next_b = buf.bytes[i + 1 & 63]
             if next_b == 91 {
-                let start: U32 = i + 2
-                if start >= limit {
-                    break
-                }
-                let end: U32 = start
-                while end < limit && (buf.bytes[end & 63] < 64 || buf.bytes[end & 63] > 126) {
-                    end = end + 1
-                }
-                if end >= limit {
-                    break
-                }
-                let param_len: U32 = end - start
-                let fin = buf.bytes[end & 63]
-                if param_len == 0 {
-                    if fin == 65 {
-                        let _ = push_key(&mut out, KEY_UP, 0)
-                    } else {
-                        if fin == 66 {
-                            let _ = push_key(&mut out, KEY_DOWN, 0)
-                        } else {
-                            if fin == 67 {
-                                let _ = push_key(&mut out, KEY_RIGHT, 0)
-                            } else {
-                                if fin == 68 {
-                                    let _ = push_key(&mut out, KEY_LEFT, 0)
-                                } else {
-                                    if fin == 72 {
-                                        let _ = push_key(&mut out, KEY_HOME, 0)
-                                    } else {
-                                        if fin == 70 {
-                                            let _ = push_key(&mut out, KEY_END, 0)
-                                        } else {
-                                            if fin == 90 {
-                                                let _ = push_key(&mut out, KEY_BACKTAB, 0)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    if param_len == 1 && fin == 126 {
-                        let p0 = buf.bytes[start & 63]
-                        if p0 == 53 {
-                            let _ = push_key(&mut out, KEY_PAGEUP, 0)
-                        } else {
-                            if p0 == 54 {
-                                let _ = push_key(&mut out, KEY_PAGEDOWN, 0)
-                            }
-                        }
-                    }
-                }
-                i = end + 1
+                i = decode_csi_into(buf, limit, i + 2, &mut out)
             } else {
                 if next_b == 79 {
                     let skip: U32 = i + 3
@@ -327,8 +370,16 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
                         skip
                     }
                 } else {
-                    let _ = push_key(&mut out, KEY_ESCAPE, 0)
-                    i = i + 1
+                    if next_b == 93 {
+                        i = skip_string_escape(buf, limit, i + 2, true)
+                    } else {
+                        if next_b == 80 || next_b == 88 || next_b == 94 || next_b == 95 {
+                            i = skip_string_escape(buf, limit, i + 2, false)
+                        } else {
+                            let _ = push_key(&mut out, KEY_ESCAPE, 0)
+                            i = i + 1
+                        }
+                    }
                 }
             }
         } else {
@@ -367,10 +418,31 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
                                         let b0_2: U32 = b & 31
                                         let b1_2: U32 = buf.bytes[i + 1 & 63] & 63
                                         let cp2: U32 = b0_2 << 6 | b1_2
-                                        if cp2 < 127 || cp2 > 159 {
-                                            let _ = push_key(&mut out, KEY_CHAR, cp2)
+                                        if cp2 == 155 {
+                                            i = decode_csi_into(buf, limit, i + 2, &mut out)
+                                        } else {
+                                            if cp2 == 143 {
+                                                let skip_c1: U32 = i + 3
+                                                i = if skip_c1 > limit {
+                                                    limit
+                                                } else {
+                                                    skip_c1
+                                                }
+                                            } else {
+                                                if cp2 == 157 {
+                                                    i = skip_string_escape(buf, limit, i + 2, true)
+                                                } else {
+                                                    if cp2 == 144 || cp2 == 152 || cp2 == 158 || cp2 == 159 {
+                                                        i = skip_string_escape(buf, limit, i + 2, false)
+                                                    } else {
+                                                        if (cp2 < 127 || cp2 > 159) && !is_disallowed_invisible_or_bidi(cp2) {
+                                                            let _ = push_key(&mut out, KEY_CHAR, cp2)
+                                                        }
+                                                        i = i + 2
+                                                    }
+                                                }
+                                            }
                                         }
-                                        i = i + 2
                                     } else {
                                         if b >= 224 && b <= 239 && i + 2 < limit && is_cont(buf.bytes[i + 1 & 63]) && is_cont(buf.bytes[i + 2 & 63]) {
                                             let r1_3 = buf.bytes[i + 1 & 63]
@@ -386,7 +458,9 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
                                                 let b1_3: U32 = r1_3 & 63
                                                 let b2_3: U32 = buf.bytes[i + 2 & 63] & 63
                                                 let cp3: U32 = b0_3 << 12 | b1_3 << 6 | b2_3
-                                                let _ = push_key(&mut out, KEY_CHAR, cp3)
+                                                if !is_disallowed_invisible_or_bidi(cp3) {
+                                                    let _ = push_key(&mut out, KEY_CHAR, cp3)
+                                                }
                                                 i = i + 3
                                             } else {
                                                 i = i + 1
@@ -407,7 +481,9 @@ pub fn ansi_decode_keys(buf: &AnsiBuf64) -> AnsiKeyList32 ! {} {
                                                     let b2_4: U32 = buf.bytes[i + 2 & 63] & 63
                                                     let b3_4: U32 = buf.bytes[i + 3 & 63] & 63
                                                     let cp4: U32 = b0_4 << 18 | b1_4 << 12 | b2_4 << 6 | b3_4
-                                                    let _ = push_key(&mut out, KEY_CHAR, cp4)
+                                                    if !is_disallowed_invisible_or_bidi(cp4) {
+                                                        let _ = push_key(&mut out, KEY_CHAR, cp4)
+                                                    }
                                                     i = i + 4
                                                 } else {
                                                     i = i + 1

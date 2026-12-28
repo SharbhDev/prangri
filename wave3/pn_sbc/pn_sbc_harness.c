@@ -86,6 +86,28 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: OSC/DCS/C1 CSI/F6/Bidi/Unicode tag hardening in ansi_decode_keys */
+    const uint8_t seq[] =
+        "\x1b]0;hi\x07"
+        "\xC2\x9B" "A"
+        "\x1b[17~"
+        "\xC2\x9D" "0;x" "\xC2\x9C"
+        "\xE2\x80\xAE"
+        "\xF3\xA0\x80\x81"
+        "z";
+    srx_input__AnsiBuf64_t ab = sn_input__ansi_buf_new();
+    for (uint32_t i = 0u; i + 1u < (uint32_t)sizeof(seq); ++i) {
+        (void)sn_input__ansi_buf_push(&ab, seq[i]);
+    }
+    srx_input__AnsiKeyList32_t ak = sn_input__ansi_decode_keys(&ab);
+    if (ak.len != 3u ||
+        ak.kinds.data[0] != 7u ||
+        ak.kinds.data[1] != 16u ||
+        ak.kinds.data[2] != 1u || ak.codes.data[2] != (uint32_t)'z') {
+        fprintf(stderr, "ansi_decode_keys C1/OSC/F6/Bidi hardening failed (len=%u)\n", ak.len);
+        return 1;
+    }
+
     printf("OK wave3/pn_sbc C23 UBSan parity passed\n");
     return 0;
 }

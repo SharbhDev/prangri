@@ -143,6 +143,53 @@ pub fn sbc_input_verify() -> U32 ! {} {
     if keys.len != 3 || keys.kinds[0] != KEY_UP || keys.kinds[1] != KEY_ENTER || keys.kinds[2] != KEY_CHAR || keys.codes[2] != 65 {
         return 0
     }
+    let osc = ansi_buf_new()
+    let _ = ansi_buf_push(&mut osc, 27)
+    let _ = ansi_buf_push(&mut osc, 93)
+    let _ = ansi_buf_push(&mut osc, 48)
+    let _ = ansi_buf_push(&mut osc, 59)
+    let _ = ansi_buf_push(&mut osc, 104)
+    let _ = ansi_buf_push(&mut osc, 105)
+    let _ = ansi_buf_push(&mut osc, 7)
+    let _ = ansi_buf_push(&mut osc, 97)
+    let osc_keys = ansi_decode_keys(&osc)
+    if osc_keys.len != 1 || osc_keys.kinds[0] != KEY_CHAR || osc_keys.codes[0] != 97 {
+        return 0
+    }
+    let dcs = ansi_buf_new()
+    let _ = ansi_buf_push(&mut dcs, 27)
+    let _ = ansi_buf_push(&mut dcs, 80)
+    let _ = ansi_buf_push(&mut dcs, 120)
+    let _ = ansi_buf_push(&mut dcs, 27)
+    let _ = ansi_buf_push(&mut dcs, 92)
+    let _ = ansi_buf_push(&mut dcs, 98)
+    let dcs_keys = ansi_decode_keys(&dcs)
+    if dcs_keys.len != 1 || dcs_keys.kinds[0] != KEY_CHAR || dcs_keys.codes[0] != 98 {
+        return 0
+    }
+    let c1 = ansi_buf_new()
+    let _ = ansi_buf_push(&mut c1, 194)
+    let _ = ansi_buf_push(&mut c1, 155)
+    let _ = ansi_buf_push(&mut c1, 65)
+    let _ = ansi_buf_push(&mut c1, 27)
+    let _ = ansi_buf_push(&mut c1, 91)
+    let _ = ansi_buf_push(&mut c1, 49)
+    let _ = ansi_buf_push(&mut c1, 55)
+    let _ = ansi_buf_push(&mut c1, 126)
+    let c1_keys = ansi_decode_keys(&c1)
+    if c1_keys.len != 2 || c1_keys.kinds[0] != KEY_UP || c1_keys.kinds[1] != 16 {
+        return 0
+    }
+    let bidi = ansi_buf_new()
+    let _ = ansi_buf_push(&mut bidi, 97)
+    let _ = ansi_buf_push(&mut bidi, 226)
+    let _ = ansi_buf_push(&mut bidi, 128)
+    let _ = ansi_buf_push(&mut bidi, 174)
+    let _ = ansi_buf_push(&mut bidi, 98)
+    let bidi_keys = ansi_decode_keys(&bidi)
+    if bidi_keys.len != 2 || bidi_keys.codes[0] != 97 || bidi_keys.codes[1] != 98 {
+        return 0
+    }
     1
 }
 

@@ -2766,6 +2766,53 @@ fn pn_sbc_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Error
         assert_eq!(s_keys.codes.data[idx], ec, "ansi code mismatch at {idx}");
     }
 
+    // Adversarial ANSI C1 / OSC / DCS / SOS / PM / APC / Bidi / Unicode tag / F6 parity.
+    for stream in [
+        b"\x1b]0;evil\x07a".as_slice(),
+        b"\x1b]52;c;YQ==\x1b\\b".as_slice(),
+        b"\x1b]0;unterminated".as_slice(),
+        b"\x1bPq#0\x1b\\c".as_slice(),
+        b"\x1bXfoo\xC2\x9Cd".as_slice(),
+        b"\x1b^pm\x1b\\\x1b_apc\x1b\\e".as_slice(),
+        "\u{009B}A\u{009B}17~\u{008F}P\u{009D}0;hi\u{0007}\u{0090}dcs\u{009C}z".as_bytes(),
+        "a\u{00AD}\u{200B}\u{202E}\u{FEFF}\u{E0041}b".as_bytes(),
+        b"\x1b[17~".as_slice(),
+    ] {
+        let r_adv = decode_ansi_keys(stream);
+        let mut s_adv_buf = sn_sbc::ansi_buf_new();
+        for &byte in stream {
+            assert!(sn_sbc::ansi_buf_push(&mut s_adv_buf, byte));
+        }
+        let s_adv = sn_sbc::ansi_decode_keys(&s_adv_buf);
+        assert_eq!(
+            s_adv.len as usize,
+            r_adv.len(),
+            "ansi len mismatch for {stream:?}"
+        );
+        for (idx, rk) in r_adv.iter().enumerate() {
+            let (ek, ec) = match *rk {
+                KeyEvent::Char(ch) => (1u8, ch as u32),
+                KeyEvent::Enter => (2, 0),
+                KeyEvent::Backspace => (3, 0),
+                KeyEvent::Tab => (4, 0),
+                KeyEvent::BackTab => (5, 0),
+                KeyEvent::Escape => (6, 0),
+                KeyEvent::Up => (7, 0),
+                KeyEvent::Down => (8, 0),
+                KeyEvent::Left => (9, 0),
+                KeyEvent::Right => (10, 0),
+                KeyEvent::Home => (11, 0),
+                KeyEvent::End => (12, 0),
+                KeyEvent::PageUp => (13, 0),
+                KeyEvent::PageDown => (14, 0),
+                KeyEvent::Ctrl(c) => (15, u32::from(c)),
+                KeyEvent::F6 => (16, 0),
+            };
+            assert_eq!(s_adv.kinds.data[idx], ek, "adv kind mismatch at {idx}");
+            assert_eq!(s_adv.codes.data[idx], ec, "adv code mismatch at {idx}");
+        }
+    }
+
     // G14 budget evaluator parity.
     let cases = [
         (20_000_000u64, 1280u32, 720u32, 200u32, 0u32, 0u32),
