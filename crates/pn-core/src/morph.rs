@@ -181,6 +181,16 @@ impl FidelityProfile {
         }
     }
 
+    /// Returns the full-pill corner radius in logical pixels for this tier.
+    #[must_use]
+    pub const fn pill_radius_px(self) -> u16 {
+        match self {
+            Self::Plain => 0,
+            Self::Solid => 4,
+            Self::Flat | Self::Balanced | Self::Layered | Self::Optical => 999,
+        }
+    }
+
     /// Steps down one tier, saturating at [`Self::Plain`].
     #[must_use]
     pub const fn step_down(self) -> Self {
@@ -3188,6 +3198,9 @@ mod fidelity_kernel_tests {
         assert_eq!(FidelityProfile::Balanced.control_radius_px(), 10);
         assert_eq!(FidelityProfile::Balanced.inner_radius_px(), 7);
         assert_eq!(FidelityProfile::Balanced.badge_radius_px(), 6);
+        assert_eq!(FidelityProfile::Plain.pill_radius_px(), 0);
+        assert_eq!(FidelityProfile::Solid.pill_radius_px(), 4);
+        assert_eq!(FidelityProfile::Balanced.pill_radius_px(), 999);
 
         for tier in [
             FidelityProfile::Flat,
@@ -3196,6 +3209,7 @@ mod fidelity_kernel_tests {
             FidelityProfile::Optical,
         ] {
             assert_eq!(tier.inner_radius_px() + 3, tier.control_radius_px());
+            assert_eq!(tier.pill_radius_px(), 999);
         }
     }
 

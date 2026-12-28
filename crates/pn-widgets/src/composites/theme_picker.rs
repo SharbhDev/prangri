@@ -6,6 +6,7 @@ use pn_core::{
 };
 use pn_sbc::{ALL_THEMES, SbcThemeId, component_tokens, theme_swatches};
 
+use crate::ThemePolarityMode;
 use crate::primitives::{PaintContext, WidgetAction};
 
 /// Hard upper bound on UTF-8 bytes retained for the picker label.
@@ -34,12 +35,13 @@ pub struct ThemeCvdPicker {
     widget_id: WidgetId,
     label: String,
     selected_index: usize,
+    polarity: ThemePolarityMode,
     cvd_safe: bool,
     focused: bool,
 }
 
 impl ThemeCvdPicker {
-    /// Creates a [`ThemeCvdPicker`] initialized to `(initial_theme, cvd_safe)`.
+    /// Creates a [`ThemeCvdPicker`] initialized to `(initial_theme, cvd_safe)` with `System` polarity.
     #[must_use]
     pub fn new(
         widget_id: WidgetId,
@@ -51,6 +53,7 @@ impl ThemeCvdPicker {
             widget_id,
             label: sanitize_picker_text(&label.into()),
             selected_index: index_of_theme(initial_theme),
+            polarity: crate::CANONICAL_WIDGET_DEFAULTS.theme_mode,
             cvd_safe,
             focused: false,
         }
@@ -78,6 +81,34 @@ impl ThemeCvdPicker {
     #[must_use]
     pub const fn selected_theme(&self) -> SbcThemeId {
         ALL_THEMES[self.selected_index]
+    }
+
+    /// Returns the active [`ThemePolarityMode`] (`System` by default).
+    #[must_use]
+    pub const fn polarity(&self) -> ThemePolarityMode {
+        self.polarity
+    }
+
+    /// Sets the active [`ThemePolarityMode`].
+    pub fn set_polarity(&mut self, polarity: ThemePolarityMode) {
+        self.polarity = polarity;
+    }
+
+    /// Cycles [`ThemePolarityMode`] (`System -> Light -> Dark -> System`).
+    pub fn cycle_polarity(&mut self) -> WidgetAction {
+        self.polarity = self.polarity.cycle();
+        WidgetAction::Redraw
+    }
+
+    /// Resolves the active theme family to light or dark polarity (`System` follows the OS).
+    #[must_use]
+    pub const fn resolve_theme_for_os_light(&self, os_prefers_light: bool) -> SbcThemeId {
+        let pair_base = self.selected_index & !1;
+        if self.polarity.resolve_prefers_light(os_prefers_light) {
+            ALL_THEMES[pair_base + 1]
+        } else {
+            ALL_THEMES[pair_base]
+        }
     }
 
     /// Reports whether CVD-safe token selection is enabled.
@@ -314,5 +345,38 @@ impl A11yNodeSpec for ThemeCvdPicker {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_picker_defaults_to_system_polarity_and_resolves_pair() {
+        let mut picker = ThemeCvdPicker::new(WidgetId(7), "Theme", SbcThemeId::PrangriDark, false);
+        assert_eq!(picker.polarity(), ThemePolarityMode::System);
+        assert_eq!(
+            picker.resolve_theme_for_os_light(true),
+            SbcThemeId::PrangriLight
+        );
+        assert_eq!(
+            picker.resolve_theme_for_os_light(false),
+            SbcThemeId::PrangriDark
+        );
+        assert_eq!(picker.cycle_polarity(), WidgetAction::Redraw);
+        assert_eq!(picker.polarity(), ThemePolarityMode::Light);
+        assert_eq!(
+            picker.resolve_theme_for_os_light(false),
+            SbcThemeId::PrangriLight
+        );
+        assert_eq!(picker.cycle_polarity(), WidgetAction::Redraw);
+        assert_eq!(picker.polarity(), ThemePolarityMode::Dark);
+        assert_eq!(
+            picker.resolve_theme_for_os_light(true),
+            SbcThemeId::PrangriDark
+        );
+        assert_eq!(picker.cycle_polarity(), WidgetAction::Redraw);
+        assert_eq!(picker.polarity(), ThemePolarityMode::System);
     }
 }

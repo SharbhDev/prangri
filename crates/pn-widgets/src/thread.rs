@@ -21,18 +21,80 @@ pub enum DensityProfile {
     Comfortable,
 }
 
+/// Canonical color-mode preference across all six surfaces (`System` by default).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ThemePolarityMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemePolarityMode {
+    /// Returns the canonical snake_case label for this polarity mode.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
+    /// Cycles polarity (`System -> Light -> Dark -> System`).
+    #[must_use]
+    pub const fn cycle(self) -> Self {
+        match self {
+            Self::System => Self::Light,
+            Self::Light => Self::Dark,
+            Self::Dark => Self::System,
+        }
+    }
+
+    /// Resolves whether a light palette should be active given the OS preference.
+    #[must_use]
+    pub const fn resolve_prefers_light(self, os_prefers_light: bool) -> bool {
+        match self {
+            Self::System => os_prefers_light,
+            Self::Light => true,
+            Self::Dark => false,
+        }
+    }
+}
+
+/// Antigravity pill, chip, and button padding metrics scaled by [`DensityProfile`].
+///
+/// Matches Sharbh's `srx_kit::PillPaddingMetrics` pixel-for-pixel across
+/// `Compact`, `Spacious` (`Normal`), and `Comfortable`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PillPaddingMetrics {
+    pub badge_px: u16,
+    pub badge_py: u16,
+    pub chip_px: u16,
+    pub chip_py: u16,
+    pub btn_px: u16,
+    pub btn_py: u16,
+    pub hero_btn_px: u16,
+    pub hero_btn_py: u16,
+    pub btn_gap_px: u16,
+    pub tab_gap_px: u16,
+}
+
 /// Canonical widget geometry and spacing defaults shared across Prangri surfaces.
 ///
 /// Mirrors Sharbh's `CANONICAL_SURFACE_DEFAULTS` (`Normal`/`Spacious`, `F3 Balanced`,
-/// concentric `12/10/7/6` radii with `3 px` segmented inset, `34/44/64 px` targets).
+/// `System` theme polarity, concentric `12/10/7/6` radii with `999 px` pills and
+/// `3 px` segmented inset, `34/44/64 px` targets).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WidgetDefaults {
+    pub theme_mode: ThemePolarityMode,
     pub density: DensityProfile,
     pub fidelity: pn_core::FidelityProfile,
     pub card_radius_px: u16,
     pub control_radius_px: u16,
     pub inner_radius_px: u16,
     pub badge_radius_px: u16,
+    pub pill_radius_px: u16,
     pub segmented_inset_px: u16,
     pub control_min_height_px: u16,
     pub touch_min_target_px: u16,
@@ -41,12 +103,14 @@ pub struct WidgetDefaults {
 
 /// Single-source default widget profile aligned with Sharbh six-surface defaults.
 pub const CANONICAL_WIDGET_DEFAULTS: WidgetDefaults = WidgetDefaults {
+    theme_mode: ThemePolarityMode::System,
     density: DensityProfile::Spacious,
     fidelity: pn_core::FidelityProfile::Balanced,
     card_radius_px: pn_core::FidelityProfile::Balanced.card_radius_px(),
     control_radius_px: pn_core::FidelityProfile::Balanced.control_radius_px(),
     inner_radius_px: pn_core::FidelityProfile::Balanced.inner_radius_px(),
     badge_radius_px: pn_core::FidelityProfile::Balanced.badge_radius_px(),
+    pill_radius_px: pn_core::FidelityProfile::Balanced.pill_radius_px(),
     segmented_inset_px: 3,
     control_min_height_px: 34,
     touch_min_target_px: 44,
@@ -100,6 +164,49 @@ impl DensityProfile {
             Self::Compact => 12,
             Self::Spacious => 24,
             Self::Comfortable => 36,
+        }
+    }
+
+    /// Returns Antigravity pill, chip, and button padding metrics for this density preset.
+    #[must_use]
+    pub const fn pill_padding_px(self) -> PillPaddingMetrics {
+        match self {
+            Self::Compact => PillPaddingMetrics {
+                badge_px: 8,
+                badge_py: 2,
+                chip_px: 8,
+                chip_py: 3,
+                btn_px: 10,
+                btn_py: 4,
+                hero_btn_px: 12,
+                hero_btn_py: 5,
+                btn_gap_px: 6,
+                tab_gap_px: 4,
+            },
+            Self::Spacious => PillPaddingMetrics {
+                badge_px: 10,
+                badge_py: 3,
+                chip_px: 10,
+                chip_py: 4,
+                btn_px: 14,
+                btn_py: 6,
+                hero_btn_px: 16,
+                hero_btn_py: 7,
+                btn_gap_px: 8,
+                tab_gap_px: 6,
+            },
+            Self::Comfortable => PillPaddingMetrics {
+                badge_px: 14,
+                badge_py: 5,
+                chip_px: 14,
+                chip_py: 6,
+                btn_px: 18,
+                btn_py: 9,
+                hero_btn_px: 20,
+                hero_btn_py: 10,
+                btn_gap_px: 12,
+                tab_gap_px: 8,
+            },
         }
     }
 
@@ -581,6 +688,10 @@ mod tests {
     #[test]
     fn canonical_widget_defaults_match_sharbh_six_surface_invariants() {
         assert_eq!(DensityProfile::default(), DensityProfile::Spacious);
+        assert_eq!(
+            CANONICAL_WIDGET_DEFAULTS.theme_mode,
+            ThemePolarityMode::System
+        );
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.density, DensityProfile::Spacious);
         assert_eq!(
             CANONICAL_WIDGET_DEFAULTS.fidelity,
@@ -590,6 +701,7 @@ mod tests {
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.control_radius_px, 10);
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.inner_radius_px, 7);
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.badge_radius_px, 6);
+        assert_eq!(CANONICAL_WIDGET_DEFAULTS.pill_radius_px, 999);
         assert_eq!(
             CANONICAL_WIDGET_DEFAULTS.inner_radius_px
                 + CANONICAL_WIDGET_DEFAULTS.segmented_inset_px,
@@ -598,6 +710,21 @@ mod tests {
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.control_min_height_px, 34);
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.touch_min_target_px, 44);
         assert_eq!(CANONICAL_WIDGET_DEFAULTS.tv_min_target_px, 64);
+
+        let c = DensityProfile::Compact.pill_padding_px();
+        let n = DensityProfile::Spacious.pill_padding_px();
+        let f = DensityProfile::Comfortable.pill_padding_px();
+        assert!(c.badge_px < n.badge_px && n.badge_px < f.badge_px);
+        assert!(c.chip_px < n.chip_px && n.chip_px < f.chip_px);
+        assert!(c.btn_px < n.btn_px && n.btn_px < f.btn_px);
+        assert!(c.hero_btn_px < n.hero_btn_px && n.hero_btn_px < f.hero_btn_px);
+        assert_eq!(ThemePolarityMode::default(), ThemePolarityMode::System);
+        assert_eq!(ThemePolarityMode::System.as_str(), "system");
+        assert_eq!(ThemePolarityMode::System.cycle(), ThemePolarityMode::Light);
+        assert_eq!(ThemePolarityMode::Light.cycle(), ThemePolarityMode::Dark);
+        assert_eq!(ThemePolarityMode::Dark.cycle(), ThemePolarityMode::System);
+        assert!(ThemePolarityMode::System.resolve_prefers_light(true));
+        assert!(!ThemePolarityMode::System.resolve_prefers_light(false));
     }
 
     #[test]

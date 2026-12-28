@@ -53,8 +53,8 @@ pub use safety::{
     risk_tier_tag,
 };
 pub use thread::{
-    CANONICAL_WIDGET_DEFAULTS, ChangeProvenance, DensityProfile, ThreadCard, ThreadCardKind,
-    ThreadTimelineWidget, WidgetDefaults,
+    CANONICAL_WIDGET_DEFAULTS, ChangeProvenance, DensityProfile, PillPaddingMetrics,
+    ThemePolarityMode, ThreadCard, ThreadCardKind, ThreadTimelineWidget, WidgetDefaults,
 };
 pub use usage::{AmbientUsageBadge, UsageSnapshot, format_ambient_usage_badge};
 
