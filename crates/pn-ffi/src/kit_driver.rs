@@ -4,8 +4,8 @@
 #![forbid(unsafe_code)]
 
 use pn_core::{
-    DesignSystem, PRANGRI_DARK, PRANGRI_METRICS, Rect, RenderBackend, SrxDisplayList,
-    ThemeTrustTier,
+    DesignSystem, GlyphProvider, PRANGRI_DARK, PRANGRI_METRICS, Rect, RenderBackend,
+    SrxDisplayList, ThemeTrustTier,
 };
 use pn_kit::{DriverFrameOutput, KitError, PnBackendDriver, SurfaceCapabilities, SurfaceKind};
 use pn_render::SoftwareCompositor;
@@ -132,6 +132,20 @@ impl OsLeafKitDriver {
         &self.active_theme
     }
 
+    /// Replaces the compositor glyph rasterizer provider.
+    pub fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) {
+        self.compositor.set_glyph_provider(provider);
+    }
+
+    /// Installs a [`crate::fonts::NativeGlyphProvider`] backed by this driver's [`OsLeafBridgeV1`].
+    #[cfg(feature = "native-fonts")]
+    pub fn enable_native_fonts(&mut self, backend: crate::fonts::NativeFontBackend) {
+        let mut provider =
+            crate::fonts::NativeGlyphProvider::new(backend, Some(self.bridge.clone()));
+        provider.set_clock_ms(self.clock_ms);
+        self.compositor.set_glyph_provider(Box::new(provider));
+    }
+
     /// Returns the FNV-1a 64-bit digest of the rendered CPU framebuffer.
     #[must_use]
     pub fn rgba_fnv1a64(&self) -> u64 {
@@ -215,6 +229,20 @@ impl MobileKitDriver {
         &mut self.adapter
     }
 
+    /// Replaces the adapter glyph rasterizer provider.
+    pub fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) {
+        self.adapter.set_glyph_provider(provider);
+    }
+
+    /// Installs a [`crate::fonts::NativeGlyphProvider`] backed by the adapter's optional [`OsLeafBridgeV1`].
+    #[cfg(feature = "native-fonts")]
+    pub fn enable_native_fonts(&mut self, backend: crate::fonts::NativeFontBackend) {
+        let mut provider =
+            crate::fonts::NativeGlyphProvider::new(backend, self.adapter.bridge().cloned());
+        provider.set_clock_ms(self.clock_ms);
+        self.adapter.set_glyph_provider(Box::new(provider));
+    }
+
     /// Returns the active [`DesignSystem`].
     #[must_use]
     pub const fn theme(&self) -> &DesignSystem {
@@ -288,6 +316,20 @@ impl TvKitDriver {
     /// Mutably borrows the wrapped [`TvSurfaceAdapter`].
     pub fn adapter_mut(&mut self) -> &mut TvSurfaceAdapter {
         &mut self.adapter
+    }
+
+    /// Replaces the adapter glyph rasterizer provider.
+    pub fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) {
+        self.adapter.set_glyph_provider(provider);
+    }
+
+    /// Installs a [`crate::fonts::NativeGlyphProvider`] backed by the adapter's optional [`OsLeafBridgeV1`].
+    #[cfg(feature = "native-fonts")]
+    pub fn enable_native_fonts(&mut self, backend: crate::fonts::NativeFontBackend) {
+        let mut provider =
+            crate::fonts::NativeGlyphProvider::new(backend, self.adapter.bridge().cloned());
+        provider.set_clock_ms(self.clock_ms);
+        self.adapter.set_glyph_provider(Box::new(provider));
     }
 
     /// Returns the active [`DesignSystem`].

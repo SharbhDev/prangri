@@ -767,6 +767,9 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
     let cb_html = fs::read_to_string(out.join("learn/cookbook-gates/index.html"))?;
     assert!(cb_html.contains("srx-gui gates --json"));
     assert!(!cb_html.contains("diataxis: howto"));
+    let cb_kit_html = fs::read_to_string(out.join("learn/cookbook-pn-kit/index.html"))?;
+    assert!(cb_kit_html.contains("PnKitHost"));
+    assert!(!cb_kit_html.contains("diataxis: howto"));
     assert!(
         pn_site::core::verify::verify_tier1_no_executable_scripts(
             std::path::Path::new("search/index.html"),

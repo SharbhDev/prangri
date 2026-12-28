@@ -6,7 +6,8 @@
 #![forbid(unsafe_code)]
 
 use pn_core::{
-    Direction, NormalizedTileGrid, Rect, RenderBackend, SrxDisplayList, TileId, TileSlot,
+    Direction, GlyphProvider, NormalizedTileGrid, Rect, RenderBackend, SrxDisplayList, TileId,
+    TileSlot,
 };
 use pn_render::{FramePacer, PacingMode, SoftwareCompositor};
 
@@ -120,6 +121,17 @@ impl TvSurfaceAdapter {
     /// Rejects text mutation unconditionally because `10-foot` TV surfaces use `ReadOnly` posture.
     pub fn try_edit_text(&mut self, _text: &str) -> Result<(), SurfaceAdapterError> {
         Err(SurfaceAdapterError::ReadOnlyTextInput)
+    }
+
+    /// Borrows the optional [`OsLeafBridgeV1`].
+    #[must_use]
+    pub const fn bridge(&self) -> Option<&OsLeafBridgeV1> {
+        self.bridge.as_ref()
+    }
+
+    /// Replaces the compositor glyph rasterizer provider.
+    pub fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) {
+        self.compositor.set_glyph_provider(provider);
     }
 
     /// Sets the UTF-8 glyph text buffer used by subsequent compositor frames.

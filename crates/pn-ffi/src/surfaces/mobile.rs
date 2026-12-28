@@ -3,7 +3,7 @@
 
 #![deny(unsafe_code)]
 
-use pn_core::{Rect, RenderBackend, SrxDisplayList};
+use pn_core::{GlyphProvider, Rect, RenderBackend, SrxDisplayList};
 use pn_render::{FramePacer, PacingMode, SoftwareCompositor};
 
 use crate::fault_ring::LEAF_PRESENT;
@@ -126,6 +126,17 @@ impl MobileSurfaceAdapter {
     #[must_use]
     pub const fn utf16_cursor(&self) -> u32 {
         self.utf16_cursor
+    }
+
+    /// Borrows the optional [`OsLeafBridgeV1`].
+    #[must_use]
+    pub const fn bridge(&self) -> Option<&OsLeafBridgeV1> {
+        self.bridge.as_ref()
+    }
+
+    /// Replaces the compositor glyph rasterizer provider.
+    pub fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) {
+        self.compositor.set_glyph_provider(provider);
     }
 
     /// Sets the UTF-8 glyph text buffer used by subsequent compositor frames.

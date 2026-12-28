@@ -189,3 +189,175 @@ fn pn_kit_host_registers_mobile_and_tv_drivers_across_theme_hot_swap() -> Result
     );
     Ok(())
 }
+
+#[cfg(feature = "native-fonts")]
+mod native_fonts_contract {
+    use core::ffi::c_void;
+    use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+
+    use pn_core::{DisplayOp, PRANGRI_DARK, Rect, RenderBand};
+    use pn_ffi::fonts::NativeFontBackend;
+    use pn_ffi::host_abi::{
+        OsLeafBridgeV1, PN_HOST_OK, PnOsLeafVtableV1, PnSurfaceDescriptorV1, PnSurfaceKind,
+    };
+    use pn_ffi::kit_driver::OsLeafKitDriver;
+    use pn_kit::{KitError, PnKitHost, SrxDisplayList};
+
+    static LAST_PRESENT_HASH: AtomicU64 = AtomicU64::new(0);
+    static OK_GLYPH_CALLS: AtomicU32 = AtomicU32::new(0);
+    static FAIL_GLYPH_CALLS: AtomicU32 = AtomicU32::new(0);
+
+    fn fnv1a64(bytes: &[u8]) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &b in bytes {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        h
+    }
+
+    #[allow(unsafe_code)]
+    unsafe extern "C" fn capture_present_rgba(
+        _ctx: *mut c_void,
+        rgba: *const u8,
+        len: u32,
+        _stride: u32,
+    ) -> u32 {
+        if rgba.is_null() {
+            return 1;
+        }
+        // SAFETY: Caller guarantees `rgba` is valid for `len` bytes for the call duration.
+        let bytes = unsafe { core::slice::from_raw_parts(rgba, len as usize) };
+        LAST_PRESENT_HASH.store(fnv1a64(bytes), Ordering::SeqCst);
+        PN_HOST_OK
+    }
+
+    #[allow(unsafe_code)]
+    unsafe extern "C" fn solid_native_glyph_ok(
+        _ctx: *mut c_void,
+        _codepoint: u32,
+        _px_size_q4: u16,
+        _scale_q8: u16,
+        out_r8: *mut u8,
+        out_cap: u32,
+        out_wh4: *mut u16,
+    ) -> u32 {
+        OK_GLYPH_CALLS.fetch_add(1, Ordering::SeqCst);
+        if out_r8.is_null() || out_wh4.is_null() || out_cap < 128 {
+            return 2;
+        }
+        // SAFETY: Checked `out_wh4` non-null and `out_r8` non-null with `out_cap >= 128`.
+        unsafe {
+            *out_wh4 = 8;
+            *out_wh4.add(1) = 16;
+            *out_wh4.add(2) = 0;
+            *out_wh4.add(3) = 14;
+            core::ptr::write_bytes(out_r8, 0xFF, 128);
+        }
+        PN_HOST_OK
+    }
+
+    #[allow(unsafe_code)]
+    unsafe extern "C" fn failing_native_glyph(
+        _ctx: *mut c_void,
+        _codepoint: u32,
+        _px_size_q4: u16,
+        _scale_q8: u16,
+        _out_r8: *mut u8,
+        _out_cap: u32,
+        _out_wh4: *mut u16,
+    ) -> u32 {
+        FAIL_GLYPH_CALLS.fetch_add(1, Ordering::SeqCst);
+        9
+    }
+
+    fn glyph_slab_list() -> Result<SrxDisplayList, KitError> {
+        let mut list = SrxDisplayList::new();
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(0, 0, 32, 16),
+                cols: 4,
+                rows: 1,
+                cell_w: 8,
+                cell_h: 16,
+                fg_argb: PRANGRI_DARK.fg_primary,
+                bg_argb: PRANGRI_DARK.bg_canvas,
+                glyph_offset: 0,
+                glyph_len: 4,
+            },
+        )
+        .map_err(|_| KitError::InvalidSurface)?;
+        Ok(list)
+    }
+
+    #[test]
+    fn pn_kit_host_os_leaf_native_fonts_rasterize_and_trip_breaker_to_rom_fallback()
+    -> Result<(), KitError> {
+        LAST_PRESENT_HASH.store(0, Ordering::SeqCst);
+        OK_GLYPH_CALLS.store(0, Ordering::SeqCst);
+        FAIL_GLYPH_CALLS.store(0, Ordering::SeqCst);
+
+        let desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Desktop, 32, 16, 256);
+        let list = glyph_slab_list()?;
+
+        // 1. ROM baseline hash.
+        let mut rom_vt = PnOsLeafVtableV1::empty(core::ptr::null_mut());
+        rom_vt.present_rgba = Some(capture_present_rgba);
+        let Ok((rom_bridge, _)) = OsLeafBridgeV1::new(rom_vt, 0) else {
+            return Err(KitError::DriverUnavailable);
+        };
+        let rom_driver = OsLeafKitDriver::new(desc, rom_bridge)?;
+        let mut host = PnKitHost::new()?;
+        let rom_handle = host.register_driver(Box::new(rom_driver))?;
+        let rom_out = host.present_surface(rom_handle, &list, &[], "ABCD")?;
+        assert!(!rom_out.fallback_engaged);
+        let rom_hash = LAST_PRESENT_HASH.load(Ordering::SeqCst);
+        assert_ne!(rom_hash, 0);
+
+        // 2. Native font active hash differs from ROM baseline.
+        let mut ok_vt = PnOsLeafVtableV1::empty(core::ptr::null_mut());
+        ok_vt.present_rgba = Some(capture_present_rgba);
+        ok_vt.rasterize_glyph = Some(solid_native_glyph_ok);
+        let Ok((ok_bridge, _)) = OsLeafBridgeV1::new(ok_vt, 0) else {
+            return Err(KitError::DriverUnavailable);
+        };
+        let mut ok_driver = OsLeafKitDriver::new(desc, ok_bridge)?;
+        ok_driver.enable_native_fonts(NativeFontBackend::CoreText);
+        let ok_handle = host.register_driver(Box::new(ok_driver))?;
+        let ok_out = host.present_surface(ok_handle, &list, &[], "ABCD")?;
+        assert!(!ok_out.fallback_engaged);
+        assert_eq!(OK_GLYPH_CALLS.load(Ordering::SeqCst), 4);
+        let native_hash = LAST_PRESENT_HASH.load(Ordering::SeqCst);
+        assert_ne!(native_hash, rom_hash);
+
+        // 3. Native font failures trip LEAF_GLYPH breaker after 3 calls and fall back to ROM parity.
+        let mut fail_vt = PnOsLeafVtableV1::empty(core::ptr::null_mut());
+        fail_vt.present_rgba = Some(capture_present_rgba);
+        fail_vt.rasterize_glyph = Some(failing_native_glyph);
+        let Ok((fail_bridge, _)) = OsLeafBridgeV1::new(fail_vt, 0) else {
+            return Err(KitError::DriverUnavailable);
+        };
+        let mut fail_driver = OsLeafKitDriver::new(desc, fail_bridge)?;
+        fail_driver.set_clock_ms(100);
+        fail_driver.enable_native_fonts(NativeFontBackend::CoreText);
+        let fail_handle = host.register_driver(Box::new(fail_driver))?;
+        let fail_out1 = host.present_surface(fail_handle, &list, &[], "ABCD")?;
+        assert!(!fail_out1.fallback_engaged);
+        assert_eq!(FAIL_GLYPH_CALLS.load(Ordering::SeqCst), 3);
+        assert_eq!(LAST_PRESENT_HASH.load(Ordering::SeqCst), rom_hash);
+
+        let fail_out2 = host.present_surface(fail_handle, &list, &[], "ABCD")?;
+        assert!(!fail_out2.fallback_engaged);
+        assert_eq!(FAIL_GLYPH_CALLS.load(Ordering::SeqCst), 3);
+        assert_eq!(LAST_PRESENT_HASH.load(Ordering::SeqCst), rom_hash);
+
+        let empty = SrxDisplayList::new();
+        assert_eq!(
+            host.present_surface(fail_handle, &empty, &[], "")?
+                .next_deadline_us,
+            None
+        );
+        Ok(())
+    }
+}
