@@ -2,8 +2,8 @@
 
 use crate::core::sim::{
     BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DriftMutator, GolfMutator,
-    HockeyMutator, Match3Mutator, MazeMutator, PinballMutator, PoolMutator, RollMutator,
-    RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator, WorldPack,
+    HockeyMutator, HopMutator, Match3Mutator, MazeMutator, PinballMutator, PoolMutator,
+    RollMutator, RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -79,6 +79,10 @@ impl WorldPack for PrangriWorld {
         "PRISM TANK"
     }
 
+    fn hop_title(self) -> &'static str {
+        "PRISM HOP"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -145,6 +149,10 @@ impl WorldPack for PrangriWorld {
 
     fn tank_mutator(self) -> TankMutator {
         TankMutator::PrismRicochet
+    }
+
+    fn hop_mutator(self) -> HopMutator {
+        HopMutator::PrismApex
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -283,6 +291,10 @@ impl WorldPack for PrangriWorld {
 
     fn tank_caption_start(self) -> &'static str {
         "Arrows/WASD drive and steer, Space/click fires shell, B activates Prism Ricochet."
+    }
+
+    fn hop_caption_start(self) -> &'static str {
+        "WASD/Arrows hop diagonals across the pyramid, Space/B triggers Prism Apex warp."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

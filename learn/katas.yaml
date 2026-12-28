@@ -34,3 +34,5 @@ kata: 16-blink-row-clamp|developer|beginner|rustc_test|main.rs|clamps_phase_blin
 hint: 16-blink-row-clamp|Return None if step == 0 || row > max_row, else row.checked_add(step).map(|r| r.min(max_row)).
 kata: 17-prism-bounce-gain|developer|beginner|rustc_test|main.rs|computes_bounded_bounce_bonus|Compute Bounded Ricochet Bonus|Return 0 if bounces is 0 or exceeds max_bounces, else saturating base + bounces * per_bounce.
 hint: 17-prism-bounce-gain|Return 0 when bounces == 0 || bounces > max_bounces, else base.saturating_add(u32::from(bounces).saturating_mul(per_bounce)).
+kata: 18-warp-disc-quota|developer|beginner|rustc_test|main.rs|consumes_warp_disc_once|Consume Pyramid Warp Disc Once|Allow disc consumption only for bit < 2 when its mask bit is still set.
+hint: 18-warp-disc-quota|Return Some(mask & !(1 << bit)) when bit < 2 && (mask & (1 << bit)) != 0, else None.

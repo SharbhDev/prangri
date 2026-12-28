@@ -352,4 +352,30 @@ mod tests {
         );
         assert!(g.shells_active() >= 1);
     }
+
+    #[test]
+    fn prism_hop_initializes_hops_and_renders() {
+        use crate::core::hop::HopGame;
+        use crate::core::protocol::{GAME_ID_HOP, IN_LEFT, IN_SWAP, InputState};
+        use crate::core::sim::FlagshipGame;
+        let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_HOP, 20_812, 960, 540, 0) {
+            Ok(x) => x,
+            Err(_) => panic!("hop init failed"),
+        };
+        assert_eq!(e.tick(16_667), RC_OK);
+        assert!(e.render().is_ok_and(|n| n > 1_000));
+
+        let mut g = HopGame::new(PrangriWorld, 20_812, 0, 0);
+        let mut aud = Vec::new();
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                actions: IN_LEFT | IN_SWAP,
+                ..InputState::default()
+            },
+            &mut aud,
+        );
+        assert_eq!(g.pos(), (0, 0));
+        assert!(g.score() >= 60);
+    }
 }
