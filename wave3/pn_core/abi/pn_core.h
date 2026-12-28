@@ -282,6 +282,24 @@ _Static_assert(offsetof(srx_signals__SignalGraph64_t, dep_mask) == 832u, "srx_si
 _Static_assert(offsetof(srx_signals__SignalGraph64_t, parent_mask) == 1344u, "srx_signals__SignalGraph64_t.parent_mask");
 _Static_assert(offsetof(srx_signals__SignalGraph64_t, live_count) == 1856u, "srx_signals__SignalGraph64_t.live_count");
 
+typedef struct srx_text_fold__TextFoldOut {
+    uint32_t c0;
+    uint32_t c1;
+    uint32_t c2;
+    uint8_t len;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+} srx_text_fold__TextFoldOut_t;
+_Static_assert(sizeof(srx_text_fold__TextFoldOut_t) == 16u, "srx_text_fold__TextFoldOut_t size");
+_Static_assert(offsetof(srx_text_fold__TextFoldOut_t, c0) == 0u, "srx_text_fold__TextFoldOut_t.c0");
+_Static_assert(offsetof(srx_text_fold__TextFoldOut_t, c1) == 4u, "srx_text_fold__TextFoldOut_t.c1");
+_Static_assert(offsetof(srx_text_fold__TextFoldOut_t, c2) == 8u, "srx_text_fold__TextFoldOut_t.c2");
+_Static_assert(offsetof(srx_text_fold__TextFoldOut_t, len) == 12u, "srx_text_fold__TextFoldOut_t.len");
+_Static_assert(offsetof(srx_text_fold__TextFoldOut_t, pad0) == 13u, "srx_text_fold__TextFoldOut_t.pad0");
+_Static_assert(offsetof(srx_text_fold__TextFoldOut_t, pad1) == 14u, "srx_text_fold__TextFoldOut_t.pad1");
+_Static_assert(offsetof(srx_text_fold__TextFoldOut_t, pad2) == 15u, "srx_text_fold__TextFoldOut_t.pad2");
+
 typedef struct srx_arr_u32_16 {
     uint32_t data[16u];
 } srx_arr_u32_16_t;
@@ -380,6 +398,8 @@ srx_res_u64_signals__SignalErr_t sn_signals__signal_get(const srx_signals__Signa
 srx_res_u32_signals__SignalErr_t sn_signals__signal_add_dep(srx_signals__SignalGraph64_t * sn_v_g, uint32_t sn_v_derived, uint32_t sn_v_dep);
 srx_res_u64_signals__SignalErr_t sn_signals__signal_set(srx_signals__SignalGraph64_t * sn_v_g, uint32_t sn_v_id, uint64_t sn_v_value);
 uint32_t sn_signals__signal_dispose_owner(srx_signals__SignalGraph64_t * sn_v_g, uint32_t sn_v_owner);
+uint8_t sn_text_fold__text_fold_is_combining(uint32_t sn_v_code);
+srx_text_fold__TextFoldOut_t sn_text_fold__text_fold_scalar(uint32_t sn_v_code);
 typedef struct srx_res_tv__TvGrid16_tv__TvErr {
     uint8_t is_ok;
     union {
@@ -408,5 +428,6 @@ uint32_t sn_core_g12_signals_verify(void);
 uint32_t sn_core_inv_gui_08_overlay_verify(void);
 uint32_t sn_core_ver_surf_50_tv_scc_verify(void);
 uint32_t sn_core_fidelity_verify(void);
+uint32_t sn_core_text_fold_verify(void);
 
 #endif /* SRX_ABI_PN_CORE_H */

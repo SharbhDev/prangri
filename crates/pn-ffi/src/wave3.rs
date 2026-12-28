@@ -271,6 +271,18 @@ pub struct SrxTvGrid16 {
     pub occ: SrxArrU8_64,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxTextFoldOut {
+    pub c0: u32,
+    pub c1: u32,
+    pub c2: u32,
+    pub len: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+}
+
 define_sn_result!(SrxResU32OverlayErr, SrxResU32OverlayErrData, u32);
 define_sn_result!(SrxResU64OverlayErr, SrxResU64OverlayErrData, u64);
 define_sn_result!(SrxResU32SignalErr, SrxResU32SignalErrData, u32);
@@ -1407,6 +1419,9 @@ unsafe extern "C" {
     fn sn_core_inv_gui_08_overlay_verify() -> u32;
     fn sn_core_ver_surf_50_tv_scc_verify() -> u32;
     fn sn_core_fidelity_verify() -> u32;
+    fn sn_core_text_fold_verify() -> u32;
+    fn sn_text_fold__text_fold_is_combining(code: u32) -> u8;
+    fn sn_text_fold__text_fold_scalar(code: u32) -> SrxTextFoldOut;
 
     fn sn_fidelity__fidelity_clamp_refresh_mhz(raw_mhz: u32) -> u32;
     fn sn_fidelity__fidelity_theme_scrim_min_bps(theme_index: u8) -> u16;
@@ -2287,6 +2302,30 @@ pub mod core {
         #[allow(unsafe_code)]
         unsafe {
             sn_core_fidelity_verify()
+        }
+    }
+
+    pub fn text_fold_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_core_text_fold_verify()
+        }
+    }
+
+    pub fn text_fold_is_combining(code: u32) -> bool {
+        // SAFETY: Pure value function matching `pn_core.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_text_fold__text_fold_is_combining(code) != 0
+        }
+    }
+
+    pub fn text_fold_scalar(code: u32) -> SrxTextFoldOut {
+        // SAFETY: Pure value function matching `pn_core.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_text_fold__text_fold_scalar(code)
         }
     }
 

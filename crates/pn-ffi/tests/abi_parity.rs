@@ -1606,6 +1606,21 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
         },
     );
     m.insert(
+        "srx_text_fold__TextFoldOut_t",
+        StructLayout {
+            size: size_of::<SrxTextFoldOut>(),
+            offsets: &[
+                ("c0", offset_of!(SrxTextFoldOut, c0)),
+                ("c1", offset_of!(SrxTextFoldOut, c1)),
+                ("c2", offset_of!(SrxTextFoldOut, c2)),
+                ("len", offset_of!(SrxTextFoldOut, len)),
+                ("pad0", offset_of!(SrxTextFoldOut, pad0)),
+                ("pad1", offset_of!(SrxTextFoldOut, pad1)),
+                ("pad2", offset_of!(SrxTextFoldOut, pad2)),
+            ],
+        },
+    );
+    m.insert(
         "srx_tv__TvGrid16_t",
         StructLayout {
             size: size_of::<SrxTvGrid16>(),

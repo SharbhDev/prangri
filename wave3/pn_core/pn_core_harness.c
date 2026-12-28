@@ -2,6 +2,8 @@
 #include <stdio.h>
 #include "pn_core.h"
 
+static_assert(sizeof(srx_text_fold__TextFoldOut_t) == 16u, "TextFoldOut size");
+
 int main(void) {
     /* Self-verifying Shulni package entry points */
     if (sn_core_g12_signals_verify() != 1u) {
@@ -18,6 +20,34 @@ int main(void) {
     }
     if (sn_core_fidelity_verify() != 1u) {
         fprintf(stderr, "core_fidelity_verify failed\n");
+        return 1;
+    }
+    if (sn_core_text_fold_verify() != 1u) {
+        fprintf(stderr, "core_text_fold_verify failed\n");
+        return 1;
+    }
+    if (sn_text_fold__text_fold_is_combining(0x0301u) == 0u ||
+        sn_text_fold__text_fold_is_combining(0x1AB0u) == 0u ||
+        sn_text_fold__text_fold_is_combining(0x1DC0u) == 0u ||
+        sn_text_fold__text_fold_is_combining(0x20D0u) == 0u ||
+        sn_text_fold__text_fold_is_combining(0xFE20u) == 0u ||
+        sn_text_fold__text_fold_is_combining((uint32_t)'a') != 0u) {
+        fprintf(stderr, "text_fold_is_combining check failed\n");
+        return 1;
+    }
+    srx_text_fold__TextFoldOut_t tf_a = sn_text_fold__text_fold_scalar((uint32_t)'A');
+    srx_text_fold__TextFoldOut_t tf_e = sn_text_fold__text_fold_scalar(0x00E9u);
+    srx_text_fold__TextFoldOut_t tf_ss = sn_text_fold__text_fold_scalar(0x00DFu);
+    srx_text_fold__TextFoldOut_t tf_ffi = sn_text_fold__text_fold_scalar(0xFB03u);
+    srx_text_fold__TextFoldOut_t tf_ti = sn_text_fold__text_fold_scalar(0x0130u);
+    srx_text_fold__TextFoldOut_t tf_mul = sn_text_fold__text_fold_scalar(0x00D7u);
+    if (tf_a.len != 1u || tf_a.c0 != (uint32_t)'a' ||
+        tf_e.len != 1u || tf_e.c0 != (uint32_t)'e' ||
+        tf_ss.len != 2u || tf_ss.c0 != (uint32_t)'s' || tf_ss.c1 != (uint32_t)'s' ||
+        tf_ffi.len != 3u || tf_ffi.c0 != (uint32_t)'f' || tf_ffi.c1 != (uint32_t)'f' || tf_ffi.c2 != (uint32_t)'i' ||
+        tf_ti.len != 1u || tf_ti.c0 != (uint32_t)'i' ||
+        tf_mul.len != 1u || tf_mul.c0 != 0x00D7u) {
+        fprintf(stderr, "text_fold_scalar parity failed\n");
         return 1;
     }
     static const uint16_t want_scrim[24] = {
@@ -171,6 +201,6 @@ int main(void) {
         return 1;
     }
 
-    printf("OK wave3/pn_core C11 UBSan parity passed\n");
+    printf("OK wave3/pn_core C23 UBSan parity passed\n");
     return 0;
 }

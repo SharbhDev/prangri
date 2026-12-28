@@ -39,6 +39,9 @@ pub use signals::signal_get
 pub use signals::signal_graph_new
 pub use signals::signal_live_for_owner
 pub use signals::signal_set
+pub use text_fold::TextFoldOut
+pub use text_fold::text_fold_is_combining
+pub use text_fold::text_fold_scalar
 pub use tv::DIR_DOWN
 pub use tv::DIR_LEFT
 pub use tv::DIR_RIGHT
@@ -260,6 +263,39 @@ pub fn core_fidelity_verify() -> U32 ! {} {
     let _w3 = fidelity_record_frame(&mut eng2, 40000, 2250)
     let w4 = fidelity_record_frame(&mut eng2, 40000, 3000)
     if w4.effective != 2 || w4.oscillation_level != 4 || w4.session_latched != 1 {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn core_text_fold_verify() -> U32 ! {} {
+    let a = text_fold_scalar(65)
+    if a.len != 1 || a.c0 != 97 {
+        return 0
+    }
+    let comb = text_fold_scalar(769)
+    if comb.len != 0 || !text_fold_is_combining(769) {
+        return 0
+    }
+    let ss = text_fold_scalar(223)
+    if ss.len != 2 || ss.c0 != 115 || ss.c1 != 115 {
+        return 0
+    }
+    let ffi = text_fold_scalar(64259)
+    if ffi.len != 3 || ffi.c0 != 102 || ffi.c1 != 102 || ffi.c2 != 105 {
+        return 0
+    }
+    let th = text_fold_scalar(222)
+    if th.len != 2 || th.c0 != 116 || th.c1 != 104 {
+        return 0
+    }
+    let ti = text_fold_scalar(304)
+    if ti.len != 1 || ti.c0 != 105 {
+        return 0
+    }
+    let mul = text_fold_scalar(215)
+    if mul.len != 1 || mul.c0 != 215 {
         return 0
     }
     1

@@ -18,13 +18,19 @@ imports = []
 [[module]]
 name = "pn_core"
 path = "src/lib.sn"
-sha256 = "64aadf983f77f9de1b42f32cdc6c2636e79f99ecfbb75d0d8ed83ff100c57865"
-imports = ["fidelity", "overlay", "signals", "tv"]
+sha256 = "5bd7fb25a833b27f8ec8504093d2e0cf74e7c53dd06165204bcb0cebdb800c2d"
+imports = ["fidelity", "overlay", "signals", "text_fold", "tv"]
 
 [[module]]
 name = "signals"
 path = "src/signals.sn"
 sha256 = "a64ec7baadcebb1f6d1d0e75d4ced07078878577902972c00c2fdd8282def928"
+imports = []
+
+[[module]]
+name = "text_fold"
+path = "src/text_fold.sn"
+sha256 = "184d56055f957b2803fcd85d076a66f83e3eb9cef4382c596f84669a56150a9b"
 imports = []
 
 [[module]]

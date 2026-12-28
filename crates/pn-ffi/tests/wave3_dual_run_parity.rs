@@ -3273,3 +3273,43 @@ fn pn_layout_text_exhaustive_unicode_and_wrap_dual_run_parity() {
         }
     }
 }
+
+#[test]
+fn pn_core_text_fold_exhaustive_bmp_and_supplementary_parity() {
+    assert_eq!(sn_core::text_fold_verify(), 1);
+    let mut checked = 0u32;
+    for code in 0u32..=0xFFFFu32 {
+        let Some(ch) = char::from_u32(code) else {
+            continue;
+        };
+        let (r_buf, r_len) = pn_core::fold_char(ch);
+        let s_out = sn_core::text_fold_scalar(code);
+        assert_eq!(s_out.len, r_len, "len mismatch at U+{code:04X}");
+        let expected = [
+            if r_len > 0 { r_buf[0] as u32 } else { 0 },
+            if r_len > 1 { r_buf[1] as u32 } else { 0 },
+            if r_len > 2 { r_buf[2] as u32 } else { 0 },
+        ];
+        assert_eq!(
+            [s_out.c0, s_out.c1, s_out.c2],
+            expected,
+            "scalars mismatch at U+{code:04X}"
+        );
+        assert_eq!(
+            sn_core::text_fold_is_combining(code),
+            r_len == 0,
+            "combining mismatch at U+{code:04X}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 63_488);
+    for code in [0x10000u32, 0x1F600u32, 0x10FFFFu32] {
+        let Some(ch) = char::from_u32(code) else {
+            panic!("invalid supplementary test scalar U+{code:X}");
+        };
+        let (r_buf, r_len) = pn_core::fold_char(ch);
+        let s_out = sn_core::text_fold_scalar(code);
+        assert_eq!(s_out.len, r_len, "len mismatch at U+{code:X}");
+        assert_eq!(s_out.c0, r_buf[0] as u32, "c0 mismatch at U+{code:X}");
+    }
+}

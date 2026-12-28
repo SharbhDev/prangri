@@ -176,7 +176,7 @@ fn run() -> Result<(), String> {
     let out_dir = env::var_os("OUT_DIR")
         .map(PathBuf::from)
         .ok_or_else(|| "OUT_DIR is not set".to_string())?;
-    let cc = env::var_os("CC").unwrap_or_else(|| "cc".into());
+    let cc = env::var_os("CC").unwrap_or_else(|| "clang".into());
 
     if link_w2 {
         build_wave2(&sn_bin, &cc, repo_root, &out_dir)?;
@@ -346,7 +346,7 @@ fn verify_header_and_compile(
 
     let cc_status = Command::new(cc)
         .args([
-            "-std=c11",
+            "-std=c23",
             "-pedantic-errors",
             "-Wall",
             "-Wextra",
