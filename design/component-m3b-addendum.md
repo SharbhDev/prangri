@@ -9,9 +9,9 @@
 
 ## Overview
 
-This addendum specifies ten demand-driven **`M3B`** controls and composites across Batch 1 and Batch 2 for `crates/pn-widgets`. Each widget reuses existing `pn-core` accessibility roles (`Region`, `Button`, `ListBox`, `Option`, `Status`), `A11yStateFlags`, and `WidgetAction` variants. No changes touch `pn-core`, `pn-ffi`, or `pn-web`.
+This addendum specifies fifteen demand-driven **`M3B`** controls and composites across Batches 1 to 3 for `crates/pn-widgets`. Each widget reuses existing `pn-core` accessibility roles (`Region`, `Button`, `ListBox`, `Option`, `Status`, `Slider`, `Terminal`), `A11yStateFlags`, and `WidgetAction` variants. No changes touch `pn-core`, `pn-ffi`, or `pn-web`.
 
-All ten widgets enforce `#![forbid(unsafe_code)]`, zero third-party dependencies, zero internal timers (`0 Hz` dormancy), and fail-closed Band 2 sealing.
+All fifteen widgets enforce `#![forbid(unsafe_code)]`, zero third-party dependencies, zero internal timers (`0 Hz` dormancy), and fail-closed Band 2 sealing.
 
 ## Widget Specifications
 
@@ -92,6 +92,41 @@ All ten widgets enforce `#![forbid(unsafe_code)]`, zero third-party dependencies
 * **Input & focus:** `Escape` closes the sheet; `Left` / `Right` / `Home` / `End` / `Enter` / `Space` delegate to `ButtonBar` and close on activation.
 * **Band 2 fail-closed:** Emits `0` Band 2 ops. When `ctx.is_safety_sealed()` is `true`, all rendering and ARIA emission stop immediately.
 
+### 11. `NumericStepper` (`controls::stepper`)
+
+* **Sharbh / SBC use case:** Bounded integer inputs for timeouts, retry limits, and SBC thresholds.
+* **Bounds:** `MAX_STEPPER_LABEL_BYTES = 256`, `MAX_STEPPER_UNIT_BYTES = 32`. Inverted `min > max` swaps fail-closed; `step < 1` clamps to `1`.
+* **Input & ARIA:** `Up`/`Right` and `Down`/`Left` step; `PageUp`/`PageDown` use `page_step`; `Home`/`End` jump to bounds; `Enter` emits `WidgetAction::Activated`. Respects `disabled` and `read_only`. Emits `A11yRole::Slider`.
+* **Band 2:** Emits `0` Band 2 ops and keeps `0 Hz` idle dormancy.
+
+### 12. `ChipGroup` (`controls::chips`)
+
+* **Sharbh / SBC use case:** Selectable filter tags, status badges, and removable ADE scope chips.
+* **Bounds:** `MAX_CHIPS = 64`, `MAX_CHIP_LABEL_BYTES = 128`. Supports `multi_select` and single-select modes.
+* **Input & ARIA:** `Left`/`Right`/`Home`/`End` skip disabled chips; `Enter`/`Space` toggles; `Backspace` removes removable enabled chips. Emits `A11yRole::Region` plus `A11yRole::Button` nodes (`PRESSED`, `DISABLED`, `FOCUSED`).
+* **Band 2:** Emits `0` Band 2 ops and keeps `0 Hz` idle dormancy.
+
+### 13. `ContextMenu` (`composites::context_menu`)
+
+* **Sharbh / SBC use case:** Flat non-cascading popup action menu anchored to a point.
+* **Bounds:** `MAX_MENU_ITEMS = 64`, `MAX_MENU_TEXT_BYTES = 128`. Popup rect clamps strictly inside `bounds`.
+* **Input & ARIA:** `Down`/`Up`/`Home`/`End` skip separators and disabled items; `Enter`/`Space` activates and closes; `Escape` or focus loss closes. Emits `A11yRole::ListBox` plus `A11yRole::Option` nodes.
+* **Band 2 fail-closed:** Emits `0` Band 2 ops, honors `DEG-SHADOW-FLAT`, and suppresses when closed or when `ctx.is_safety_sealed()` is `true`.
+
+### 14. `LogStreamViewer` (`composites::log_stream`)
+
+* **Sharbh / SBC use case:** Structured build, gate, and SBC diagnostic log streams.
+* **Bounds:** `MAX_LOG_ENTRIES = 10_000` (`VecDeque` ring), `MAX_LOG_MESSAGE_BYTES = 512`.
+* **Filtering & scrolling:** Severity threshold (`Trace..=Error`) plus `folded_contains` filter query. Uses `VirtualViewport` `O(visible)` rendering and `follow_tail` auto-scroll that pauses on upward scroll and resumes on `End`.
+* **Markers & ARIA:** Non-color tags `[TRC]`, `[INF]`, `[WRN]`, `[ERR]`. Emits `A11yRole::Terminal` (`Polite`).
+
+### 15. `ShortcutHelpSheet` (`composites::shortcut_sheet`)
+
+* **Sharbh / SBC use case:** Filterable keybinding reference sheet for ADE and kiosk users.
+* **Bounds:** `MAX_SHORTCUT_ENTRIES = 128`, `MAX_SHORTCUT_TEXT_BYTES = 128`. Filters across category, chord, and description with `folded_contains`.
+* **Input & ARIA:** `Escape` closes; `Up`/`Down`/`PageUp`/`PageDown`/`Home`/`End` scroll via `VirtualViewport`. Emits `A11yRole::Region` plus visible `A11yRole::Option` rows.
+* **Band 2 fail-closed:** Emits `0` Band 2 ops, honors `DEG-SHADOW-FLAT`, and suppresses when closed or when `ctx.is_safety_sealed()` is `true`.
+
 ## Six-Surface `DEG-*` Matrix
 
 | Component | `Desktop` | `Web-Canvas` | `Web-ARIA` | `Mobile / Tablet` | `TV 10-foot` | `512 MiB SBC` |
@@ -106,10 +141,15 @@ All ten widgets enforce `#![forbid(unsafe_code)]`, zero third-party dependencies
 | `composites.accordion_group` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 | `composites.data_table` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 | `composites.dialog_sheet` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `controls.numeric_stepper` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `controls.chip_group` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.context_menu` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.log_stream_viewer` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.shortcut_help_sheet` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 
 ## Verification Criteria
 
-* Add `crates/pn-widgets/tests/m3b_controls_suite.rs` (Batch 1) and `crates/pn-widgets/tests/m3b_batch2_suite.rs` (Batch 2) covering keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
-* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1) and `28` (Batch 2) unique entries.
-* Add showcase scenes `desktop-m3b-controls` and `desktop-m3b-batch2` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `28/28` entries.
-* Pass `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p pn-widgets --no-default-features`, and all `cargo xtask` checks including `site check`.
+* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), and `m3b_batch3_suite.rs` (Batch 3) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
+* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), and `33` (Batch 3) unique entries.
+* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, and `desktop-m3b-batch3` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `33/33` entries.
+* Pass `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p pn-widgets --no-default-features`, `pn-ffi` `steady_state_zero_alloc`, and all `cargo xtask` checks including `site check`.

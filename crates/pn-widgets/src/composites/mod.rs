@@ -1,8 +1,11 @@
 //! Layer 3 composite widgets built from Layer 1 primitives (`ADR-0010`, Milestones `M2`–`M3B`).
 
 pub mod accordion;
+pub mod context_menu;
 pub mod data_table;
 pub mod dialog_sheet;
+pub mod log_stream;
+pub mod shortcut_sheet;
 pub mod split_tab_strip;
 pub mod status_toast;
 pub mod theme_picker;
@@ -19,11 +22,16 @@ pub use crate::usage::AmbientUsageBadge;
 pub use accordion::{
     AccordionGroup, AccordionSection, MAX_ACCORDION_SECTIONS, MAX_ACCORDION_TEXT_BYTES,
 };
+pub use context_menu::{ContextMenu, MAX_MENU_ITEMS, MAX_MENU_TEXT_BYTES, MenuItem, MenuItemKind};
 pub use data_table::{
     DataTable, MAX_TABLE_CELL_BYTES, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, SortOrder, TableColumn,
     TableRow,
 };
 pub use dialog_sheet::{DialogSheet, MAX_DIALOG_TEXT_BYTES};
+pub use log_stream::{LogEntry, LogLevel, LogStreamViewer, MAX_LOG_ENTRIES, MAX_LOG_MESSAGE_BYTES};
+pub use shortcut_sheet::{
+    MAX_SHORTCUT_ENTRIES, MAX_SHORTCUT_TEXT_BYTES, ShortcutEntry, ShortcutHelpSheet,
+};
 pub use split_tab_strip::{
     MAX_SPLIT_TABS, MAX_TAB_LABEL_BYTES, SplitTabLayout, SplitTabStrip, TabItem,
 };

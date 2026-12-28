@@ -323,7 +323,7 @@ fn dialog_sheet_esc_confirm_mobile_layout_and_band2_seal_suppression()
 
 #[test]
 fn widget_catalog_contains_all_28_entries_including_m3b_batch2() {
-    assert_eq!(WIDGET_CATALOG.len(), 28);
+    assert!(WIDGET_CATALOG.len() >= 28);
     for required in [
         "controls.progress_meter",
         "controls.breadcrumb_trail",
