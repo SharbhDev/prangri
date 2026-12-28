@@ -1137,6 +1137,23 @@ impl PrangriWorkbench {
             }
             out.push_str(&hud);
         }
+        if let Some(sheet) = self.optical_frontier.as_ref() {
+            use std::fmt::Write as _;
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            let sig = if sheet.signature_verified {
+                "SIG:VERIFIED"
+            } else {
+                "SIG:UNVERIFIED"
+            };
+            let airgap = if sheet.airgap_enforced { " AIRGAP" } else { "" };
+            let _ = write!(
+                out,
+                "[QR:{}/{} {sig}{airgap}] {} @ {}",
+                sheet.frame_count, sheet.frame_count, sheet.workspace_id, sheet.repo_head_short
+            );
+        }
     }
 
     /// Formats active posture badges as bracketed header labels separated by a single space.
@@ -3023,9 +3040,35 @@ mod tests {
             wb.optical_frontier_badge().as_deref(),
             Some("[QR:3/3 SIG:VERIFIED AIRGAP] ws-airgap-21 @ 0123456789ab")
         );
+        assert_eq!(
+            wb.header_badge_text(),
+            "[AIRGAP:LOCAL] [QR:3/3 SIG:VERIFIED AIRGAP] ws-airgap-21 @ 0123456789ab"
+        );
         wb.set_pacing_mode(PacingMode::Dormant0Hz);
         assert!(wb.render_optical_frontier_modal_html().is_none());
         assert!(wb.optical_frontier_badge().is_none());
+        assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+
+        // Verify dismiss_optical_frontier_modal also clears header badge text.
+        let single_sheet = OpticalFrontierSheet::from_waterline_toml(
+            format!(
+                "version = 1\nworkspace_id = \"ws-airgap-25\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1735689600\nsignature_hex = \"{}\"\n",
+                "d".repeat(128)
+            )
+            .as_bytes(),
+            1,
+            true,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("build single sheet failed: {e}"));
+        wb.set_pacing_mode(PacingMode::Interactive120Hz);
+        assert_eq!(wb.open_optical_frontier_modal(single_sheet, 200), Ok(true));
+        assert_eq!(
+            wb.header_badge_text(),
+            "[AIRGAP:LOCAL] [QR:1/1 SIG:VERIFIED AIRGAP] ws-airgap-25 @ 0123456789ab"
+        );
+        wb.dismiss_optical_frontier_modal();
+        assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
     }
 
     #[test]
