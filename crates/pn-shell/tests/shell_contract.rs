@@ -9,10 +9,11 @@ use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_seam::ProximityPairingSheet;
 use pn_shell::{
     AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, M3B_ALERT_BANNER_ID,
-    M3B_CONTEXT_MENU_ID, M3B_KPI_CARD_ID, M3B_SEARCH_BAR_ID, M3B_SELECT_ID, M3B_SHORTCUT_SHEET_ID,
-    M3B_SPLIT_DIVIDER_ID, M3B_TAB_PANEL_ID, M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, M3B_TOOLTIP_ID,
-    PrangriWorkbench, ProximityViewModel, RadioAdvisory, WorkbenchError, WorkbenchM3bChrome,
-    run_all_gates,
+    M3B_CONTEXT_MENU_ID, M3B_DRAWER_SHEET_ID, M3B_HOTKEY_RECORDER_ID, M3B_KANBAN_BOARD_ID,
+    M3B_KPI_CARD_ID, M3B_METRIC_CHART_ID, M3B_NOTIFICATIONS_ID, M3B_SEARCH_BAR_ID, M3B_SELECT_ID,
+    M3B_SHORTCUT_SHEET_ID, M3B_SPLIT_DIVIDER_ID, M3B_TAB_PANEL_ID, M3B_TERMINAL_PANE_ID,
+    M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, M3B_TOOLTIP_ID, PrangriWorkbench, ProximityViewModel,
+    RadioAdvisory, WorkbenchError, WorkbenchM3bChrome, run_all_gates,
 };
 use pn_widgets::{UsageSnapshot, WidgetAction};
 
@@ -1025,6 +1026,276 @@ fn workbench_m3b_chrome_short_circuits_popup_events_and_clears_collapsed_rail_re
             now_ms: 4,
         }),
         WidgetAction::None
+    );
+    Ok(())
+}
+
+#[test]
+fn workbench_m3b_chrome_batch7_to_8_wiring_aria_short_circuit_and_safety_seal()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    wb.set_pane_text(PaneId::Editor, "fn main() {}");
+    wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(
+        SbcThemeId::PrangriDark,
+        false,
+    )));
+
+    let first = wb.step_frame(0)?;
+    assert!(first.painted);
+    assert_eq!(first.idle_timers, 0);
+    let aria = wb.last_aria_snapshot();
+    for id in [
+        M3B_TERMINAL_PANE_ID.0,
+        M3B_NOTIFICATIONS_ID.0,
+        M3B_METRIC_CHART_ID.0,
+        M3B_HOTKEY_RECORDER_ID.0,
+        M3B_KANBAN_BOARD_ID.0,
+    ] {
+        assert!(
+            aria.nodes.iter().any(|n| n.id == id),
+            "missing ARIA node for Batch 7-8 widget {id}"
+        );
+    }
+    assert!(!aria.nodes.iter().any(|n| n.id == M3B_DRAWER_SHEET_ID.0));
+
+    // Returns to 0 Hz idle dormancy after initial paint.
+    let idle = wb.step_frame(10_000)?;
+    assert!(!idle.painted);
+    assert_eq!(idle.ops_submitted, 0);
+
+    // HotkeyRecorder captures Ctrl+Alt+K.
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::FocusChanged {
+                focused: Some(M3B_HOTKEY_RECORDER_ID),
+            },
+            20,
+        ),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Enter,
+                modifiers: KeyModifiers::default(),
+                now_ms: 21,
+            },
+            21,
+        ),
+        WidgetAction::Redraw
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.hotkey_recorder.is_recording())
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Char('k'),
+                modifiers: KeyModifiers {
+                    ctrl: true,
+                    alt: true,
+                    ..KeyModifiers::default()
+                },
+                now_ms: 22,
+            },
+            22,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_HOTKEY_RECORDER_ID,
+            item_index: 1,
+        }
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.hotkey_recorder.formatted_display() == "Ctrl+Alt+K")
+    );
+
+    // NotificationCenter toggles unread_only filter on Ctrl+U.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_NOTIFICATIONS_ID),
+        },
+        23,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Ctrl(b'u'),
+                modifiers: KeyModifiers {
+                    ctrl: true,
+                    ..KeyModifiers::default()
+                },
+                now_ms: 24,
+            },
+            24,
+        ),
+        WidgetAction::Redraw
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.notifications.unread_only() && c.notifications.visible_count() == 1)
+    );
+
+    // TerminalPane pauses and resumes tail-follow on Home / End.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_TERMINAL_PANE_ID),
+        },
+        25,
+    );
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::Key {
+            key: WidgetKey::Home,
+            modifiers: KeyModifiers::default(),
+            now_ms: 26,
+        },
+        26,
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| !c.terminal_pane.follow_tail())
+    );
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::Key {
+            key: WidgetKey::End,
+            modifiers: KeyModifiers::default(),
+            now_ms: 27,
+        },
+        27,
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.terminal_pane.follow_tail())
+    );
+
+    // MetricBarChart navigates Down and activates index 1 on Enter.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_METRIC_CHART_ID),
+        },
+        28,
+    );
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::Key {
+            key: WidgetKey::Down,
+            modifiers: KeyModifiers::default(),
+            now_ms: 29,
+        },
+        29,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Enter,
+                modifiers: KeyModifiers::default(),
+                now_ms: 30,
+            },
+            30,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_METRIC_CHART_ID,
+            item_index: 1,
+        }
+    );
+
+    // KanbanBoard transfers active card to column 1 on Ctrl+Right.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_KANBAN_BOARD_ID),
+        },
+        31,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Right,
+                modifiers: KeyModifiers {
+                    ctrl: true,
+                    ..KeyModifiers::default()
+                },
+                now_ms: 32,
+            },
+            32,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_KANBAN_BOARD_ID,
+            item_index: 1,
+        }
+    );
+    assert!(wb.m3b_chrome().is_some_and(|c| {
+        c.kanban_board.active_column() == 1 && c.kanban_board.columns()[1].cards.len() == 2
+    }));
+
+    // DrawerSheet short-circuits Escape ahead of overlapping focused strict_toggle.
+    let strict_before = wb
+        .m3b_chrome()
+        .map(|c| c.strict_toggle.is_checked())
+        .ok_or("missing m3b_chrome")?;
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_DRAWER_SHEET_ID),
+        },
+        33,
+    );
+    if let Some(chrome) = wb.m3b_chrome_mut() {
+        chrome.drawer_sheet.set_open(true);
+        let _ = chrome
+            .strict_toggle
+            .handle_event(&WidgetEvent::FocusChanged {
+                focused: Some(M3B_TOGGLE_ID),
+            });
+    }
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::Key {
+            key: WidgetKey::Escape,
+            modifiers: KeyModifiers::default(),
+            now_ms: 34,
+        },
+        34,
+    );
+    assert!(wb.m3b_chrome().is_some_and(|c| {
+        !c.drawer_sheet.is_open() && c.strict_toggle.is_checked() == strict_before
+    }));
+
+    // Reopen drawer and start hotkey recording, paint to verify ARIA, then seal via SafetyModal.
+    if let Some(chrome) = wb.m3b_chrome_mut() {
+        chrome.drawer_sheet.set_open(true);
+        chrome.hotkey_recorder.start_recording();
+    }
+    let open_frame = wb.step_frame(33_333)?;
+    assert!(open_frame.painted);
+    assert!(
+        wb.last_aria_snapshot()
+            .nodes
+            .iter()
+            .any(|n| n.id == M3B_DRAWER_SHEET_ID.0)
+    );
+    wb.open_overlay(OverlayEntry {
+        id: 1001,
+        layer: OverlayLayer::SafetyModal,
+        title: "Seal Batch 7-8".to_owned(),
+        bounds: Rect::new(80, 60, 240, 120),
+        traps_focus: true,
+    })?;
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| { !c.drawer_sheet.is_open() && !c.hotkey_recorder.is_recording() })
+    );
+    let sealed_frame = wb.step_frame(50_000)?;
+    assert!(sealed_frame.painted);
+    assert!(
+        !wb.last_aria_snapshot()
+            .nodes
+            .iter()
+            .any(|n| n.id == M3B_DRAWER_SHEET_ID.0)
     );
     Ok(())
 }

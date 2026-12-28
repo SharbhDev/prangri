@@ -720,6 +720,173 @@ mod tests {
     }
 
     #[test]
+    fn host_renders_m3b_batch7_to_8_widgets_across_six_surfaces_with_seal() -> Result<(), KitError>
+    {
+        use pn_core::{AriaMirrorBuilder, OverlayDispatcher, OverlayEntry, OverlayLayer, WidgetId};
+        use pn_sbc::{RiskTier, SbcThemeId};
+        use pn_widgets::{
+            ChartBar, DrawerEdge, DrawerSheet, HitMap, HotkeyRecorder, KeyBinding, MetricBarChart,
+            NotificationCenter, NotificationEntry, PaintContext, RatingControl, RenderContext,
+            SafetyCapsuleCard, TerminalLine, TerminalLineKind, TerminalPane, TimeInput, TimeValue,
+            ToastSeverity,
+        };
+
+        let mut host = PnKitHost::new()?;
+        let specs = [
+            (SurfaceKind::Desktop, 640u32, 360u32),
+            (SurfaceKind::Web, 640, 360),
+            (SurfaceKind::Mobile, 360, 640),
+            (SurfaceKind::Tablet, 768, 512),
+            (SurfaceKind::Tv10ft, 1280, 720),
+            (SurfaceKind::Sbc512MiB, 320, 240),
+        ];
+        let catalog_ids = [
+            "controls.calendar_grid",
+            "controls.color_swatch_picker",
+            "controls.time_input",
+            "controls.rating_control",
+            "controls.hotkey_recorder",
+            "composites.drawer_sheet",
+            "composites.terminal_pane",
+            "composites.kanban_board",
+            "composites.notification_center",
+            "composites.metric_bar_chart",
+        ];
+
+        for (kind, w, h) in specs {
+            let handle = host.create_surface(kind, w, h)?;
+            for id in catalog_ids {
+                let _ = host.mount_catalog_widget(handle, id)?;
+            }
+            let render =
+                RenderContext::new(SbcThemeId::PrangriDark, kind.to_surface_profile(), true, 0);
+            let mut list = SrxDisplayList::new();
+            let mut glyph_buf = String::new();
+            let mut shaped = Vec::new();
+            let mut hit_map = HitMap::new();
+            let mut aria = AriaMirrorBuilder::new();
+            let mut overlays = OverlayDispatcher::new();
+            overlays
+                .push(OverlayEntry {
+                    id: 1,
+                    layer: OverlayLayer::SafetyModal,
+                    title: "Seal Batch 7-8".to_owned(),
+                    bounds: Rect::new(8, 8, w.saturating_sub(16), 48),
+                    traps_focus: true,
+                })
+                .map_err(|_| KitError::InvalidSurface)?;
+
+            let time = TimeInput::new(WidgetId(9001), "Time", TimeValue::new(14, 30, 0));
+            let rating = RatingControl::new(WidgetId(9002), "Score", 5, 4);
+            let hotkey = HotkeyRecorder::new(
+                WidgetId(9003),
+                "Key",
+                Some(KeyBinding::new(true, false, true, false, "P")),
+            );
+            let mut term = TerminalPane::new(WidgetId(9004), "TTY", 16, 48);
+            term.push_line(TerminalLine::new(
+                1,
+                TerminalLineKind::Command,
+                "srx-gui gates",
+            ));
+            let mut inbox = NotificationCenter::new(WidgetId(9100), "Inbox", 16, 48);
+            inbox.push(NotificationEntry::new(
+                1,
+                ToastSeverity::Pass,
+                "Catalog",
+                "58/58",
+                0,
+            ));
+            let chart = MetricBarChart::new(
+                WidgetId(9200),
+                "Ops",
+                vec![ChartBar::new(1, "SBC", 12, ToastSeverity::Pass)],
+            )
+            .with_unit("us");
+            let mut drawer = DrawerSheet::new(
+                WidgetId(9300),
+                DrawerEdge::Right,
+                "Sealed",
+                vec!["hidden".to_owned()],
+                120,
+                true,
+            );
+            let card = SafetyCapsuleCard::new(1, "Safety", "Confirm", RiskTier::High, true);
+
+            {
+                let mut ctx = PaintContext::new(
+                    &mut list,
+                    &mut glyph_buf,
+                    &mut shaped,
+                    &mut hit_map,
+                    Some(&mut aria),
+                    &render,
+                );
+                let inner_w = w.saturating_sub(16);
+                time.paint(&mut ctx, Rect::new(8, 60, inner_w, 22))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                rating
+                    .paint(&mut ctx, Rect::new(8, 84, inner_w, 22))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                hotkey
+                    .paint(&mut ctx, Rect::new(8, 108, inner_w, 22))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                term.paint(&mut ctx, Rect::new(8, 132, inner_w / 3, 48))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                inbox
+                    .paint(
+                        &mut ctx,
+                        Rect::new(
+                            8 + i32::try_from(inner_w / 3).unwrap_or(0),
+                            132,
+                            inner_w / 3,
+                            48,
+                        ),
+                    )
+                    .map_err(|_| KitError::InvalidSurface)?;
+                chart
+                    .paint(
+                        &mut ctx,
+                        Rect::new(
+                            8 + i32::try_from((inner_w / 3).saturating_mul(2)).unwrap_or(0),
+                            132,
+                            inner_w / 3,
+                            48,
+                        ),
+                    )
+                    .map_err(|_| KitError::InvalidSurface)?;
+                let token = ctx
+                    .begin_band2_pass(&overlays)
+                    .map_err(|_| KitError::InvalidSurface)?;
+                let ops_before_drawer = ctx.op_count();
+                drawer
+                    .paint(&mut ctx, Rect::new(0, 0, w, h))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                assert_eq!(ctx.op_count(), ops_before_drawer);
+                let _ = card
+                    .paint_with_context(Rect::new(8, 8, inner_w, 48), &token, &mut ctx)
+                    .map_err(|_| KitError::InvalidSurface)?;
+                ctx.finalize().map_err(|_| KitError::InvalidSurface)?;
+            }
+            assert!(!aria.finish().nodes.iter().any(|n| n.id == 9300));
+            let out = host.present_surface(handle, &list, &[], &glyph_buf)?;
+            assert_eq!(out.next_deadline_us, None);
+            if matches!(kind, SurfaceKind::Web) {
+                let Some(wire) = host.surface_wire_bytes(handle)? else {
+                    return Err(KitError::DriverUnavailable);
+                };
+                assert!(validate_wire_v1(wire).is_ok());
+            } else {
+                assert!(host.surface_rgba_fnv1a64(handle)?.is_some());
+            }
+            host.destroy_surface(handle)?;
+        }
+        assert_eq!(host.live_widget_count(), 0);
+        assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
+        Ok(())
+    }
+
+    #[test]
     fn wire_surface_driver_clears_stale_bytes_on_failed_present() -> Result<(), KitError> {
         let mut host = PnKitHost::new()?;
         let web = host.create_surface(SurfaceKind::Web, 320, 240)?;

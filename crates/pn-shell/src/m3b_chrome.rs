@@ -1,14 +1,16 @@
-//! Optional Milestone `M3B` chrome bundle (Batches 1–6) for [`PrangriWorkbench`](crate::PrangriWorkbench).
+//! Optional Milestone `M3B` chrome bundle (Batches 1–8) for [`PrangriWorkbench`](crate::PrangriWorkbench).
 
 use pn_core::{DisplayListError, Rect, WidgetEvent, WidgetId};
 use pn_layout::FlexDirection;
 use pn_sbc::{GLYPH_HEIGHT, SbcThemeId};
 use pn_widgets::{
-    ActionItem, AlertBanner, BreadcrumbSegment, BreadcrumbTrail, ContextMenu, KpiStatCard,
-    LogEntry, LogLevel, LogStreamViewer, MenuItem, PaintContext, ProgressMeter, SearchFilterBar,
-    SelectControl, ShortcutEntry, ShortcutHelpSheet, SplitDivider, StatusSegment, StatusToastBar,
-    SurfaceMetrics, SurfaceProfile, TabPanelContainer, TabPanelPage, ThemeCvdPicker, ToastItem,
-    ToastSeverity, ToggleControl, TooltipPopover, TreeNode, TreeView, WidgetAction,
+    ActionItem, AlertBanner, BreadcrumbSegment, BreadcrumbTrail, ChartBar, ContextMenu, DrawerEdge,
+    DrawerSheet, HotkeyRecorder, KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KeyBinding,
+    KpiStatCard, LogEntry, LogLevel, LogStreamViewer, MenuItem, MetricBarChart, NotificationCenter,
+    NotificationEntry, PaintContext, ProgressMeter, SearchFilterBar, SelectControl, ShortcutEntry,
+    ShortcutHelpSheet, SplitDivider, StatusSegment, StatusToastBar, SurfaceMetrics, SurfaceProfile,
+    TabPanelContainer, TabPanelPage, TerminalLine, TerminalLineKind, TerminalPane, ThemeCvdPicker,
+    ToastItem, ToastSeverity, ToggleControl, TooltipPopover, TreeNode, TreeView, WidgetAction,
 };
 
 /// Stable widget ID for the workbench `M3B` explorer [`TreeView`].
@@ -43,8 +45,20 @@ pub const M3B_TOOLTIP_ID: WidgetId = WidgetId(5114);
 pub const M3B_SPLIT_DIVIDER_ID: WidgetId = WidgetId(5115);
 /// Stable widget ID for the workbench `M3B` [`TabPanelContainer`].
 pub const M3B_TAB_PANEL_ID: WidgetId = WidgetId(5116);
+/// Stable widget ID for the workbench `M3B` [`DrawerSheet`].
+pub const M3B_DRAWER_SHEET_ID: WidgetId = WidgetId(5400);
+/// Stable widget ID for the workbench `M3B` [`TerminalPane`].
+pub const M3B_TERMINAL_PANE_ID: WidgetId = WidgetId(5500);
+/// Stable widget ID for the workbench `M3B` [`NotificationCenter`].
+pub const M3B_NOTIFICATIONS_ID: WidgetId = WidgetId(5600);
+/// Stable widget ID for the workbench `M3B` [`MetricBarChart`].
+pub const M3B_METRIC_CHART_ID: WidgetId = WidgetId(5800);
+/// Stable widget ID for the workbench `M3B` [`HotkeyRecorder`].
+pub const M3B_HOTKEY_RECORDER_ID: WidgetId = WidgetId(5900);
+/// Stable widget ID for the workbench `M3B` [`KanbanBoard`].
+pub const M3B_KANBAN_BOARD_ID: WidgetId = WidgetId(7000);
 
-/// Retained bundle of `M3B` Batches 1–6 controls rendered inside `Rail`, bottom strip, and viewport.
+/// Retained bundle of `M3B` Batches 1–8 controls rendered inside `Rail`, bottom strip, and viewport.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkbenchM3bChrome {
     pub tree: TreeView,
@@ -63,9 +77,18 @@ pub struct WorkbenchM3bChrome {
     pub tooltip: TooltipPopover,
     pub split_divider: SplitDivider,
     pub tab_panel: TabPanelContainer,
+    pub drawer_sheet: DrawerSheet,
+    pub terminal_pane: TerminalPane,
+    pub notifications: NotificationCenter,
+    pub metric_chart: MetricBarChart,
+    pub hotkey_recorder: HotkeyRecorder,
+    pub kanban_board: KanbanBoard,
     last_search_rect: Rect,
     last_container_rect: Rect,
     last_tab_panel_rect: Rect,
+    last_drawer_rect: Rect,
+    last_terminal_rect: Rect,
+    last_notifications_rect: Rect,
 }
 
 impl WorkbenchM3bChrome {
@@ -167,8 +190,8 @@ impl WorkbenchM3bChrome {
         .with_dismissible(true);
         let search_bar = SearchFilterBar::new(M3B_SEARCH_BAR_ID, "Filter", "Filter crates...")
             .with_matches(1, 4);
-        let mut kpi_card = KpiStatCard::new(M3B_KPI_CARD_ID, "Catalog", "48", ToastSeverity::Pass)
-            .with_unit("/48")
+        let mut kpi_card = KpiStatCard::new(M3B_KPI_CARD_ID, "Catalog", "58", ToastSeverity::Pass)
+            .with_unit("/58")
             .with_delta_bps(0);
         for sample in [3_300u16, 4_800, 7_500, 10_000] {
             kpi_card.push_sample(sample);
@@ -194,7 +217,71 @@ impl WorkbenchM3bChrome {
                 TabPanelPage::new(
                     5272,
                     "Surface",
-                    vec!["6 surfaces".to_owned(), "48/48 catalog".to_owned()],
+                    vec!["6 surfaces".to_owned(), "58/58 catalog".to_owned()],
+                ),
+            ],
+        );
+        let drawer_sheet = DrawerSheet::new(
+            M3B_DRAWER_SHEET_ID,
+            DrawerEdge::Right,
+            "Details",
+            vec!["58/58 catalog".to_owned(), "0 Hz idle".to_owned()],
+            180,
+            false,
+        )
+        .with_action("Close");
+        let mut terminal_pane =
+            TerminalPane::new(M3B_TERMINAL_PANE_ID, "Console", GLYPH_HEIGHT as u32, 64);
+        terminal_pane.push_line(TerminalLine::new(
+            5281,
+            TerminalLineKind::Command,
+            "srx-gui gates",
+        ));
+        terminal_pane.push_line(TerminalLine::new(
+            5282,
+            TerminalLineKind::Output,
+            "23/23 pass",
+        ));
+        let mut notifications =
+            NotificationCenter::new(M3B_NOTIFICATIONS_ID, "Inbox", GLYPH_HEIGHT as u32, 64);
+        notifications.push(NotificationEntry::new(
+            5291,
+            ToastSeverity::Pass,
+            "Catalog",
+            "58/58 verified",
+            0,
+        ));
+        notifications.push(
+            NotificationEntry::new(5292, ToastSeverity::Info, "Idle", "0 Hz dormant", 1)
+                .with_read(true),
+        );
+        let metric_chart = MetricBarChart::new(
+            M3B_METRIC_CHART_ID,
+            "Frame",
+            vec![
+                ChartBar::new(5301, "SBC", 12, ToastSeverity::Pass),
+                ChartBar::new(5302, "Desk", 38, ToastSeverity::Info),
+            ],
+        )
+        .with_unit("us");
+        let hotkey_recorder = HotkeyRecorder::new(
+            M3B_HOTKEY_RECORDER_ID,
+            "Palette",
+            Some(KeyBinding::new(true, false, true, false, "P")),
+        );
+        let kanban_board = KanbanBoard::new(
+            M3B_KANBAN_BOARD_ID,
+            "Tasks",
+            vec![
+                KanbanColumn::new(
+                    5311,
+                    "Next",
+                    vec![KanbanCard::new(5312, "Verify", KanbanPriority::P1)],
+                ),
+                KanbanColumn::new(
+                    5313,
+                    "Done",
+                    vec![KanbanCard::new(5314, "Ship", KanbanPriority::P2)],
                 ),
             ],
         );
@@ -215,9 +302,18 @@ impl WorkbenchM3bChrome {
             tooltip,
             split_divider,
             tab_panel,
+            drawer_sheet,
+            terminal_pane,
+            notifications,
+            metric_chart,
+            hotkey_recorder,
+            kanban_board,
             last_search_rect: Rect::new(0, 0, 180, 20),
             last_container_rect: Rect::new(0, 0, 640, 360),
             last_tab_panel_rect: Rect::new(0, 0, 180, 48),
+            last_drawer_rect: Rect::new(0, 0, 640, 360),
+            last_terminal_rect: Rect::new(0, 0, 120, 80),
+            last_notifications_rect: Rect::new(0, 0, 120, 80),
         }
     }
 
@@ -227,10 +323,12 @@ impl WorkbenchM3bChrome {
         self.context_menu.set_open(false);
         self.shortcut_sheet.set_open(false);
         self.tooltip.set_open(false);
+        self.drawer_sheet.set_open(false);
+        self.hotkey_recorder.cancel_recording();
         self.split_divider.revert_drag();
     }
 
-    /// Dispatches a normalized [`WidgetEvent`] across the sixteen `M3B` controls.
+    /// Dispatches a normalized [`WidgetEvent`] across the twenty-two `M3B` controls.
     pub fn handle_event(&mut self, event: &WidgetEvent) -> WidgetAction {
         let metrics = SurfaceMetrics::for_profile(
             SurfaceProfile::Desktop,
@@ -241,12 +339,21 @@ impl WorkbenchM3bChrome {
                 self.tooltip.handle_event(event),
                 self.shortcut_sheet.handle_event(event),
                 self.context_menu.handle_event(event),
+                self.drawer_sheet
+                    .handle_event(event, self.last_drawer_rect, metrics),
                 self.alert_banner.handle_event(event),
                 self.search_bar.handle_event(event, self.last_search_rect),
                 self.split_divider
                     .handle_event(event, self.last_container_rect),
                 self.tab_panel
                     .handle_event(event, self.last_tab_panel_rect, metrics),
+                self.hotkey_recorder.handle_event(event),
+                self.terminal_pane
+                    .handle_event(event, self.last_terminal_rect, metrics),
+                self.notifications
+                    .handle_event(event, self.last_notifications_rect, metrics),
+                self.metric_chart.handle_event(event),
+                self.kanban_board.handle_event(event),
                 self.kpi_card.handle_event(event),
                 self.strict_toggle.handle_event(event),
                 self.backend_select.handle_event(event),
@@ -277,12 +384,21 @@ impl WorkbenchM3bChrome {
             self.tooltip.handle_event(event),
             self.shortcut_sheet.handle_event(event),
             self.context_menu.handle_event(event),
+            self.drawer_sheet
+                .handle_event(event, self.last_drawer_rect, metrics),
             self.alert_banner.handle_event(event),
             self.search_bar.handle_event(event, self.last_search_rect),
             self.split_divider
                 .handle_event(event, self.last_container_rect),
             self.tab_panel
                 .handle_event(event, self.last_tab_panel_rect, metrics),
+            self.hotkey_recorder.handle_event(event),
+            self.terminal_pane
+                .handle_event(event, self.last_terminal_rect, metrics),
+            self.notifications
+                .handle_event(event, self.last_notifications_rect, metrics),
+            self.metric_chart.handle_event(event),
+            self.kanban_board.handle_event(event),
             self.kpi_card.handle_event(event),
             self.strict_toggle.handle_event(event),
             self.backend_select.handle_event(event),
@@ -333,6 +449,9 @@ impl WorkbenchM3bChrome {
         self.last_container_rect = Rect::new(0, hdr_y, width, vp_h);
         self.last_search_rect = Rect::new(0, 0, 0, 0);
         self.last_tab_panel_rect = Rect::new(0, 0, 0, 0);
+        self.last_drawer_rect = Rect::new(0, 0, 0, 0);
+        self.last_terminal_rect = Rect::new(0, 0, 0, 0);
+        self.last_notifications_rect = Rect::new(0, 0, 0, 0);
         let mut divider_right_x = 0i32;
 
         if let Some(rail) = rail_rect {
@@ -466,6 +585,39 @@ impl WorkbenchM3bChrome {
                 self.alert_banner
                     .paint(ctx, Rect::new(divider_right_x, hdr_y, banner_w, banner_h))?;
             }
+            let body_y = hdr_y.saturating_add(i32::try_from(banner_h).unwrap_or(0));
+            let body_h = vp_h.saturating_sub(banner_h);
+            if banner_w >= 160 && body_h >= cell_h.saturating_mul(3).saturating_add(8) {
+                let dock_h = (body_h / 2).min(116);
+                let dock_y = body_y
+                    .saturating_add(i32::try_from(body_h.saturating_sub(dock_h)).unwrap_or(0));
+                let hotkey_h = cell_h.saturating_add(4).min(dock_h);
+                self.hotkey_recorder
+                    .paint(ctx, Rect::new(divider_right_x, dock_y, banner_w, hotkey_h))?;
+                let grid_y =
+                    dock_y.saturating_add(i32::try_from(hotkey_h.saturating_add(2)).unwrap_or(0));
+                let grid_h = dock_h.saturating_sub(hotkey_h.saturating_add(2));
+                if grid_h >= cell_h.saturating_mul(2) {
+                    let col_w = banner_w / 4;
+                    let col0_x = divider_right_x;
+                    let col1_x = col0_x.saturating_add(i32::try_from(col_w).unwrap_or(i32::MAX));
+                    let col2_x = col1_x.saturating_add(i32::try_from(col_w).unwrap_or(i32::MAX));
+                    let col3_x = col2_x.saturating_add(i32::try_from(col_w).unwrap_or(i32::MAX));
+                    let col3_w = banner_w.saturating_sub(col_w.saturating_mul(3));
+                    let terminal_rect = Rect::new(col0_x, grid_y, col_w, grid_h);
+                    let notif_rect = Rect::new(col1_x, grid_y, col_w, grid_h);
+                    self.last_terminal_rect = terminal_rect;
+                    self.last_notifications_rect = notif_rect;
+                    self.terminal_pane.paint(ctx, terminal_rect)?;
+                    self.notifications.paint(ctx, notif_rect)?;
+                    self.metric_chart
+                        .paint(ctx, Rect::new(col2_x, grid_y, col_w, grid_h))?;
+                    self.kanban_board
+                        .paint(ctx, Rect::new(col3_x, grid_y, col3_w, grid_h))?;
+                }
+            }
+            self.last_drawer_rect = vp;
+            self.drawer_sheet.paint(ctx, vp)?;
             self.tooltip.paint(ctx, vp)?;
             self.context_menu.paint(ctx, vp)?;
             self.shortcut_sheet.paint(ctx, vp)?;

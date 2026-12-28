@@ -1,11 +1,13 @@
 //! Single-crate Sharbh example exporting themed widgets across all six Prangri surfaces.
 
 use pn_kit::{
-    DisplayOp, EmptyStateCard, HitMap, KitError, KpiStatCard, OverlayDispatcher, OverlayEntry,
+    ChartBar, DisplayOp, DrawerEdge, DrawerSheet, EmptyStateCard, HitMap, KitError, KpiStatCard,
+    MetricBarChart, NotificationCenter, NotificationEntry, OverlayDispatcher, OverlayEntry,
     OverlayLayer, PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect, RenderContext,
     RiskTier, SafetyCapsuleCard, SearchFilterBar, SplitDivider, SrxDisplayList, SurfaceKind,
-    TabPanelContainer, TabPanelPage, ThemeTrustTier, ToastSeverity, TooltipPopover, WIDGET_CATALOG,
-    WidgetId, encode_theme_pack_v1, validate_wire_v1,
+    TabPanelContainer, TabPanelPage, TerminalLine, TerminalLineKind, TerminalPane, ThemeTrustTier,
+    ToastSeverity, TooltipPopover, WIDGET_CATALOG, WidgetId, encode_theme_pack_v1,
+    validate_wire_v1,
 };
 use pn_layout::FlexDirection;
 
@@ -35,8 +37,8 @@ fn build_frame(
     let search = SearchFilterBar::new(WidgetId(7001), "Filter", "Search catalog...")
         .with_query("pn")
         .with_matches(1, 4);
-    let mut kpi = KpiStatCard::new(WidgetId(7002), "Catalog", "48", ToastSeverity::Pass)
-        .with_unit("/48")
+    let mut kpi = KpiStatCard::new(WidgetId(7002), "Catalog", "58", ToastSeverity::Pass)
+        .with_unit("/58")
         .with_delta_bps(0);
     for s in [3_300u16, 4_800, 7_500, 10_000] {
         kpi.push_sample(s);
@@ -47,7 +49,7 @@ fn build_frame(
         "Panels",
         vec![
             TabPanelPage::new(1, "Surface", vec!["0 Hz idle".to_owned()]),
-            TabPanelPage::new(2, "Gates", vec!["48/48 pass".to_owned()]),
+            TabPanelPage::new(2, "Gates", vec!["58/58 pass".to_owned()]),
         ],
     );
     let empty = EmptyStateCard::new(
@@ -63,6 +65,38 @@ fn build_frame(
         "Suppressed when sealed",
         24,
         24,
+        true,
+    );
+    let mut term = TerminalPane::new(WidgetId(7007), "TTY", 16, 48);
+    term.push_line(TerminalLine::new(
+        1,
+        TerminalLineKind::Command,
+        "srx-gui gates",
+    ));
+    term.push_line(TerminalLine::new(2, TerminalLineKind::Output, "58/58 pass"));
+    let mut inbox = NotificationCenter::new(WidgetId(7008), "Inbox", 16, 48);
+    inbox.push(NotificationEntry::new(
+        1,
+        ToastSeverity::Pass,
+        "Build",
+        "Ready",
+        0,
+    ));
+    let chart = MetricBarChart::new(
+        WidgetId(7009),
+        "Frame",
+        vec![
+            ChartBar::new(1, "SBC", 12, ToastSeverity::Pass),
+            ChartBar::new(2, "Desk", 38, ToastSeverity::Info),
+        ],
+    )
+    .with_unit("us");
+    let mut drawer = DrawerSheet::new(
+        WidgetId(7010),
+        DrawerEdge::Right,
+        "Sealed Drawer",
+        vec!["Suppressed when sealed".to_owned()],
+        140,
         true,
     );
     let card = SafetyCapsuleCard::new(
@@ -124,21 +158,36 @@ fn build_frame(
                 16 + i32::try_from(half_w).unwrap_or(0) + 10,
                 row_y,
                 half_w,
-                row_h,
+                top_h,
             ),
         )
         .map_err(|_| KitError::InvalidSurface)?;
         if bot_h >= 20 {
+            let third_w = body_w.saturating_sub(16) / 3;
+            let right_x = 16 + i32::try_from(third_w).unwrap_or(0) + 4;
+            let third_x = right_x + i32::try_from(third_w).unwrap_or(0) + 4;
+            let empty_h = bot_h.min(28);
             empty
-                .paint(&mut ctx, Rect::new(16, bot_y, half_w, bot_h))
+                .paint(&mut ctx, Rect::new(16, bot_y, third_w, empty_h))
+                .map_err(|_| KitError::InvalidSurface)?;
+            term.paint(&mut ctx, Rect::new(16, bot_y, third_w, bot_h))
+                .map_err(|_| KitError::InvalidSurface)?;
+            inbox
+                .paint(&mut ctx, Rect::new(right_x, bot_y, third_w, bot_h))
+                .map_err(|_| KitError::InvalidSurface)?;
+            chart
+                .paint(&mut ctx, Rect::new(third_x, bot_y, third_w, bot_h))
                 .map_err(|_| KitError::InvalidSurface)?;
         }
     }
     let token = ctx
         .begin_band2_pass(&overlays)
         .map_err(|_| KitError::InvalidSurface)?;
-    // TooltipPopover is Band-1 and must remain suppressed while Band 2 is sealed.
+    // TooltipPopover and DrawerSheet are Band-1 and remain suppressed while Band 2 is sealed.
     tip.paint(&mut ctx, body_rect)
+        .map_err(|_| KitError::InvalidSurface)?;
+    drawer
+        .paint(&mut ctx, body_rect)
         .map_err(|_| KitError::InvalidSurface)?;
     let _ = card
         .paint_with_context(
@@ -175,6 +224,10 @@ fn run() -> Result<(), KitError> {
         "composites.search_filter_bar",
         "composites.kpi_stat_card",
         "composites.empty_state_card",
+        "composites.terminal_pane",
+        "composites.notification_center",
+        "composites.metric_bar_chart",
+        "composites.drawer_sheet",
         "composites.safety_capsule_card",
     ];
     for (kind, w, h) in surfaces {
