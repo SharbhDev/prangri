@@ -458,11 +458,50 @@ pub(crate) fn oklab_delta_e(a: (f64, f64, f64), b: (f64, f64, f64)) -> f64 {
     (dl * dl + da * da + db * db).sqrt()
 }
 
+fn all_theme_colors_opaque(tokens: &ThemeTokens) -> bool {
+    [
+        tokens.bg_canvas,
+        tokens.bg_recessed,
+        tokens.bg_elevated,
+        tokens.bg_overlay,
+        tokens.bg_hover,
+        tokens.bg_active,
+        tokens.bg_selection,
+        tokens.fg_primary,
+        tokens.fg_secondary,
+        tokens.fg_muted,
+        tokens.fg_inverse,
+        tokens.fg_disabled,
+        tokens.border_subtle,
+        tokens.border_default,
+        tokens.border_strong,
+        tokens.focus_ring,
+        tokens.focus_ring_outer,
+        tokens.accent_primary,
+        tokens.accent_hover,
+        tokens.accent_active,
+        tokens.accent_on_primary,
+        tokens.status_pass,
+        tokens.status_warn,
+        tokens.status_fail,
+        tokens.status_info,
+        tokens.cvd_status_pass,
+        tokens.cvd_status_warn,
+        tokens.cvd_status_fail,
+        tokens.cvd_status_info,
+    ]
+    .into_iter()
+    .all(|argb| (argb >> 24) == 0xFF)
+}
+
 fn check_anti_spoof(
     tokens: &ThemeTokens,
     metrics: &DesignMetrics,
     trust: ThemeTrustTier,
 ) -> Result<(), ThemeValidationError> {
+    if !all_theme_colors_opaque(tokens) {
+        return Err(ThemeValidationError::AntiSpoofRejected);
+    }
     if trust != ThemeTrustTier::Untrusted {
         return Ok(());
     }
@@ -477,6 +516,9 @@ fn check_anti_spoof(
     {
         return Err(ThemeValidationError::AntiSpoofRejected);
     }
+    let alpha_bps_ok = tokens.bg_hover_alpha_bps <= 10_000
+        && tokens.bg_active_alpha_bps <= 10_000
+        && tokens.bg_selection_alpha_bps <= 10_000;
     let line_heights_ok = metrics.line_height_display_px >= metrics.display_px
         && metrics.line_height_title_px >= metrics.title_px
         && metrics.line_height_heading_px >= metrics.heading_px
@@ -486,8 +528,13 @@ fn check_anti_spoof(
     let elevation_ok = metrics
         .elevation
         .iter()
-        .all(|e| e.blur_px <= 48 && e.spread_px <= 16);
-    if metrics.border_focus_px < 2 || metrics.body_px < 12 || !line_heights_ok || !elevation_ok {
+        .all(|e| e.blur_px <= 48 && e.spread_px <= 16 && e.alpha_bps <= 10_000);
+    if !alpha_bps_ok
+        || metrics.border_focus_px < 2
+        || metrics.body_px < 12
+        || !line_heights_ok
+        || !elevation_ok
+    {
         return Err(ThemeValidationError::AntiSpoofRejected);
     }
     Ok(())
@@ -662,6 +709,38 @@ mod tests {
         tampered.border_focus_px = 0;
         assert_eq!(
             DesignSystem::try_from_tokens(PRANGRI_DARK, tampered, ThemeTrustTier::Untrusted),
+            Err(ThemeValidationError::AntiSpoofRejected)
+        );
+    }
+
+    #[test]
+    fn anti_spoof_rejects_translucent_argb_and_out_of_range_alpha_bps() {
+        let mut invisible_fg = PRANGRI_DARK;
+        invisible_fg.fg_primary &= 0x00FF_FFFF;
+        assert_eq!(
+            DesignSystem::try_from_tokens(invisible_fg, PRANGRI_METRICS, ThemeTrustTier::Untrusted),
+            Err(ThemeValidationError::AntiSpoofRejected)
+        );
+        assert_eq!(
+            DesignSystem::try_from_tokens(invisible_fg, PRANGRI_METRICS, ThemeTrustTier::Builtin),
+            Err(ThemeValidationError::AntiSpoofRejected)
+        );
+
+        let mut bad_hover_bps = PRANGRI_DARK;
+        bad_hover_bps.bg_hover_alpha_bps = 10_001;
+        assert_eq!(
+            DesignSystem::try_from_tokens(
+                bad_hover_bps,
+                PRANGRI_METRICS,
+                ThemeTrustTier::Untrusted
+            ),
+            Err(ThemeValidationError::AntiSpoofRejected)
+        );
+
+        let mut bad_elev_bps = PRANGRI_METRICS;
+        bad_elev_bps.elevation[1].alpha_bps = 10_001;
+        assert_eq!(
+            DesignSystem::try_from_tokens(PRANGRI_DARK, bad_elev_bps, ThemeTrustTier::Untrusted),
             Err(ThemeValidationError::AntiSpoofRejected)
         );
     }

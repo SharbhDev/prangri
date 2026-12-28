@@ -453,6 +453,16 @@ mod tests {
                 ThemeValidationError::AntiSpoofRejected
             ))
         );
+
+        let mut translucent_fg = PRANGRI_DARK;
+        translucent_fg.fg_primary = 0x00EB_F3F9;
+        let _ = encode_theme_pack_v1(&translucent_fg, &PRANGRI_METRICS, &mut spoof_buf)?;
+        assert_eq!(
+            decode_theme_pack_v1(&spoof_buf),
+            Err(ThemePackError::Validation(
+                ThemeValidationError::AntiSpoofRejected
+            ))
+        );
         Ok(())
     }
 }
