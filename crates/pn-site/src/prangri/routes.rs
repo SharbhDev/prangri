@@ -1442,10 +1442,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "12-clip-stack-balance",
             "Enforce Per-Band Clip Stack Balance",
         ),
-        "prismmaze" => (
-            "12-clip-stack-balance",
-            "Enforce Per-Band Clip Stack Balance",
-        ),
+        "prismmaze" => ("13-focus-trap-escape", "Restore Focus on Modal Escape"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

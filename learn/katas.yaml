@@ -24,3 +24,5 @@ kata: 11-hidpi-scale-clamp|developer|beginner|rustc_test|main.rs|clamps_hidpi_sc
 hint: 11-hidpi-scale-clamp|Return 1.0 if !scale.is_finite() || scale <= 0.0, else scale.clamp(1.0, 4.0).
 kata: 12-clip-stack-balance|architect|intermediate|rustc_test|main.rs|rejects_cross_band_clip_pop_and_tracks_balance|Enforce Per-Band Clip Stack Balance|Reject clip pops when the active band depth is zero and return false on unbalanced exit.
 hint: 12-clip-stack-balance|Decrement depth with checked_sub(1)? on pop and return depth == 0 after all ops.
+kata: 13-focus-trap-escape|developer|beginner|rustc_test|main.rs|escapes_modal_focus_trap_and_restores_prior_focus|Restore Focus on Modal Escape|Restore prior focus ID when closing a modal trap while preserving active focus otherwise.
+hint: 13-focus-trap-escape|Return prior_id when modal_open is true, else active_id.
