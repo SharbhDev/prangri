@@ -13,13 +13,13 @@
 
 | Surface | Max Chars | Register | Copy |
 | :--- | :--- | :--- | :--- |
-| `og_title` | `60` | `Register A` | `Prangri: Render Shulni UI on desktop, web, TV, and ARM.` |
-| `slogan_readme` | `60` | `Register A` | `Render Shulni UI on desktop, web, TV, and ARM.` |
-| `og_description` | `155` | `Register A` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
-| `bio_x` | `160` weighted | `Register A` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1.` |
-| `bio_linkedin_co` | `120` | `Register A (deferred until G14 passes)` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0.` |
-| `bio_linkedin_about` | `250` words | `Register A (deferred until G14 passes)` | `Prangri is a UI toolkit for Shulni across desktop, web, mobile, tablet, TV, and low-memory ARM boards. It targets one renderer interface, contrast floors, colorblind-safe palettes, and isolated security prompts across displays. Core code uses Apache-2.0. Status (v0.0.1): Bootstrap test crates in Rust and hardware probes validate behavior before native .sn ports in Tantrh/prangri.` |
-| `bio_github` | `350` | `Register A` | `UI toolkit built for Shulni across desktop, web, mobile, tablet, TV, and ARM behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports.` |
+| `og_title` | `60` | `Register A` | `Prangri: Render Shulni UI on desktop, web, mobile, tablet, TV, and SBC.` |
+| `slogan_readme` | `60` | `Register A` | `Render Shulni UI on desktop, web, mobile, tablet, TV, and SBC.` |
+| `og_description` | `155` | `Register A` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and SBC. Apache-2.0. v0.0.1.` |
+| `bio_x` | `160` weighted | `Register A` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and SBC. Apache-2.0. v0.0.1.` |
+| `bio_linkedin_co` | `120` | `Register A (deferred until G14 passes)` | `UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and SBC. Apache-2.0.` |
+| `bio_linkedin_about` | `250` words | `Register A (deferred until G14 passes)` | `Prangri is a UI toolkit for Shulni across desktop, web, mobile, tablet, TV, and 512 MiB SBCs. It targets one renderer interface, contrast floors, colorblind-safe palettes, and isolated security prompts across displays. Core code uses Apache-2.0. Status (v0.0.1): Bootstrap test crates in Rust and hardware probes validate behavior before native .sn ports in Tantrh/prangri.` |
+| `bio_github` | `350` | `Register A` | `UI toolkit built for Shulni across desktop, web, mobile, tablet, TV, and SBC behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports.` |
 
 * **Prerelease space:** `bio_x` plus a `24`-char `t.co` URL measures `126/160` at `v0.1.0-alpha.10`.
 * **Current status:** `v0.0.1` runs on bootstrap test crates in Rust before native `.sn` ports per [ADR-0003](../adr/0003-shulni-exclusive.md).

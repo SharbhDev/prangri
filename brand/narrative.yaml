@@ -4,14 +4,14 @@ standard: "ASD-STE100 Issue 9"
 
 site:
   canonical_url: "https://prangri.dev"
-  title: "Prangri: Render Shulni UI on desktop, web, TV, and ARM."
-  meta_description: "UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1."
-  github_description: "UI toolkit built for Shulni across desktop, web, mobile, tablet, TV, and ARM behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports."
+  title: "Prangri: Render Shulni UI on desktop, web, mobile, tablet, TV, and SBC."
+  meta_description: "UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and SBC. Apache-2.0. v0.0.1."
+  github_description: "UI toolkit built for Shulni across desktop, web, mobile, tablet, TV, and SBC behind one renderer interface. Apache-2.0. v0.0.1 holds bootstrap test crates in Rust before native .sn ports."
 
 positioning:
-  headline: "Render Shulni UI on desktop, web, TV, and ARM."
-  tagline: "UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and ARM. Apache-2.0. v0.0.1."
-  subhead: "One security-hardened Apache-2.0 UI toolkit for Shulni across desktop, web, mobile, tablet, TV, and 512 MiB ARM boards behind StranglerSeam."
+  headline: "Render Shulni UI on desktop, web, mobile, tablet, TV, and SBC."
+  tagline: "UI toolkit for Shulni on desktop, web, mobile, tablet, TV, and SBC. Apache-2.0. v0.0.1."
+  subhead: "One security-hardened Apache-2.0 UI toolkit for Shulni across desktop, web, mobile, tablet, TV, and 512 MiB SBCs behind StranglerSeam."
 
 maturity:
   stage: "pre_ga"

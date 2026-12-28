@@ -2462,7 +2462,7 @@ fn json_ld_escape(input: &str) -> String {
 }
 
 fn render_home_json_ld(version: &str, canonical_home: &str) -> String {
-    let description = "Prangri builds security-hardened Apache-2.0 UI in Shulni for 512 MiB ARM boards, mobile, tablet, desktop, web, and TV.";
+    let description = "Prangri builds security-hardened Apache-2.0 UI in Shulni for desktop, web, mobile, tablet, TV, and 512 MiB SBCs.";
     let app_id = format!("{canonical_home}#app");
     format!(
         "<script type=\"application/ld+json\">{{\"@context\":\"https://schema.org\",\"@graph\":[{{\"@type\":\"SoftwareApplication\",\"@id\":\"{}\",\"name\":\"Prangri\",\"applicationCategory\":\"DeveloperApplication\",\"softwareVersion\":\"{}\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"url\":\"{}\",\"codeRepository\":\"https://github.com/Tantrh/prangri\",\"publisher\":{{\"@type\":\"Organization\",\"@id\":\"https://tantrh.com/#org\",\"name\":\"Tantrh\",\"url\":\"https://tantrh.com/\"}},\"author\":{{\"@type\":\"Person\",\"name\":\"Sarvex Jatasra\"}},\"description\":\"{}\"}}]}}</script>\n",
@@ -2637,7 +2637,7 @@ fn render_prangri_nx_sections(
             status: "Target",
             pct: 25,
             tone: NxTone::Info,
-            aria_label: "32 MiB idle RSS target on 512 MiB ARM boards",
+            aria_label: "32 MiB idle RSS target on 512 MiB SBCs",
         },
     ]);
 
@@ -2852,8 +2852,8 @@ fn render_home(
 <div class=\"apple-hero\">\n\
 {}\
 <div class=\"hero-badge\">PRANGRI &middot; SHULNI UI TOOLKIT &middot; v{} &middot; 6 SCREENS</div>\n\
-<h1 class=\"clip-title\"><span class=\"gradient-text\">Render Shulni UI on desktop, web, TV, and ARM.</span></h1>\n\
-<p class=\"lead\">Build fast, accessible, hostile-input-hardened interfaces in Shulni for 512 MiB ARM boards, mobile, tablet, 120 Hz desktops, browsers (&le; 2.0 MiB gzip), and TV &mdash; under Apache-2.0 with zero Electron bloat and zero embedded royalties.</p>\n\
+<h1 class=\"clip-title\"><span class=\"gradient-text\">Render Shulni UI on desktop, web, mobile, tablet, TV, and SBC.</span></h1>\n\
+<p class=\"lead\">Build fast, accessible, hostile-input-hardened interfaces in Shulni for desktop, web (&le; 2.0 MiB gzip), mobile, tablet, TV, and 512 MiB SBCs &mdash; under Apache-2.0 with zero Electron bloat and zero embedded royalties.</p>\n\
 <div class=\"btn-row\">\
 <a class=\"btn btn-primary\" href=\"{}\">{} Inspect Live Proofs {}</a>\
 <a class=\"btn\" href=\"{}\">{} {hero_second_label}</a>\
@@ -3007,7 +3007,7 @@ fn render_home(
 <div class=\"plane-inspector\">\
 <div class=\"plane-detail plane-detail-1\"><strong>Layer 01 &middot; Shulni Core</strong><p>Holds widget layout, state transitions, and integer flex math compiled once with zero heap surprises.</p></div>\
 <div class=\"plane-detail plane-detail-2\"><strong>Layer 02 &middot; Hostile-Input Boundary</strong><p>Quarantines clipboard pastes, sanitizes control characters, and locks Safety Capsules away from untrusted text.</p></div>\
-<div class=\"plane-detail plane-detail-3\"><strong>Layer 03 &middot; 3-Band Compositor</strong><p>Draws dirty tiles only for 0 Hz idle on desktop and 512 MiB ARM boards with quantized C8/RGB565 palettes.</p></div>\
+<div class=\"plane-detail plane-detail-3\"><strong>Layer 03 &middot; 3-Band Compositor</strong><p>Draws dirty tiles only for 0 Hz idle on desktop and 512 MiB SBCs with quantized C8/RGB565 palettes.</p></div>\
 <div class=\"plane-detail plane-detail-4\"><strong>Layer 04 &middot; Native Seam &amp; Verification</strong><p>Connects thin OS, GPU, IME, and screen-reader leaves verified by {zero_dep_crates} zero-dependency Rust oracle crates.</p></div>\
 </div>\
 </div>\
@@ -3206,8 +3206,8 @@ fn render_proofs_page(proofs: &ProofBundle, resolver: &UrlResolver) -> String {
 <h2>Hardware Target Budgets (Pre-Device Targets)</h2>\n\
 <p class=\"muted\">Target budgets are separate from in-process CI gates above. Physical 512 MiB SBC timing and GPU frame pacing run outside static site builds.</p>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Surface</th><th>Metric</th><th>Target</th><th>Hard Fail</th></tr></thead><tbody>\
-<tr><td>512 MiB ARM SBC (<code>G14</code>)</td><td>Idle VmRSS</td><td>&le; 32 MiB (&le; 24 MiB probe)</td><td>&gt; 32 MiB</td></tr>\
-<tr><td>512 MiB ARM SBC (<code>G14</code>)</td><td>Dormant CPU (60 s idle)</td><td>&lt; 0.5%, 0 timers</td><td>&ge; 1.0% or &gt; 0 timers</td></tr>\
+<tr><td>512 MiB SBC (<code>G14</code>)</td><td>Idle VmRSS</td><td>&le; 32 MiB (&le; 24 MiB probe)</td><td>&gt; 32 MiB</td></tr>\
+<tr><td>512 MiB SBC (<code>G14</code>)</td><td>Dormant CPU (60 s idle)</td><td>&lt; 0.5%, 0 timers</td><td>&ge; 1.0% or &gt; 0 timers</td></tr>\
 <tr><td>Native Screens &mdash; Desktop, Mobile, Tablet (<code>W1</code>)</td><td>Idle memory (1440p)</td><td>&le; 180 MiB PSS</td><td>&gt; 250 MiB VmRSS</td></tr>\
 <tr><td>Native Screens &mdash; Desktop, Mobile, Tablet (<code>W3</code>)</td><td>Typing latency (120 Hz)</td><td>p50 &le; 8 ms, p99 &le; 12 ms</td><td>p99 &gt; 16.67 ms</td></tr>\
 <tr><td>Web Browsers (<code>pn-web</code> / <code>W5</code>)</td><td>Single gzip bundle</td><td>&le; 1.5 MiB</td><td>&gt; 2.0 MiB</td></tr>\
@@ -4533,7 +4533,7 @@ fn render_glossary_page(resolver: &UrlResolver) -> String {
         (
             "Misery Floor",
             "Hardware",
-            "Worst-case hardware target: a 512 MiB RAM Linux ARM SBC with no GPU driver (<= 32 MiB idle VmRSS).",
+            "Worst-case hardware target: a 512 MiB RAM Linux SBC with no GPU driver (<= 32 MiB idle VmRSS).",
         ),
         (
             "W1 – W5",
@@ -4670,7 +4670,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
     let gates_passed = proofs.gate_report.gates.iter().filter(|g| g.passed).count();
     let gates_total = proofs.gate_report.gates.len();
     let mut out = format!(
-        "# Prangri\n\n> Security-hardened Apache-2.0 UI toolkit in Shulni for every screen — from 512 MiB ARM boards to mobile, tablet, 120 Hz desktops, browsers (<= 2.0 MiB gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules. {} Wave 2 .sn modules, {} Wave 3 .sn packages, 120 Hz pn-ffi leaf, 6 Arcade games. Version: {}. Gates: {gates_passed}/{gates_total} passed.\n\n## Key Pages\n",
+        "# Prangri\n\n> Security-hardened Apache-2.0 UI toolkit in Shulni for every screen — across desktop, web (<= 2.0 MiB gzip), mobile, tablet, TV, and 512 MiB SBCs — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules. {} Wave 2 .sn modules, {} Wave 3 .sn packages, 120 Hz pn-ffi leaf, 6 Arcade games. Version: {}. Gates: {gates_passed}/{gates_total} passed.\n\n## Key Pages\n",
         data.wave2_modules.len(),
         data.wave3_packages.len(),
         data.version

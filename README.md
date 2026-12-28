@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <strong>Render <code>.sn</code> UI on desktop, web, TV, and ARM.</strong><br />
-  <code>512 MiB</code> ARM boards, mobile, tablet, <code>120 Hz</code> desktops, thin Web (<code>&lt;= 2.0 MiB</code> gzip), and <code>10-foot</code> TV &mdash; zero Electron bloat, zero embedded royalties.<br />
+  <strong>Render <code>.sn</code> UI on desktop, web, mobile, tablet, TV, and SBC.</strong><br />
+  Desktop, web (<code>&lt;= 2.0 MiB</code> gzip), mobile, tablet, <code>10-foot</code> TV, and <code>512 MiB</code> SBC &mdash; zero Electron bloat, zero embedded royalties.<br />
   Pronounced <strong><code>PRAHN-gree</code></strong> (<code>/ˈprɑːŋɡriː/</code>) · <a href="./brand/VOICE.md">Verbal Identity Kit</a>.<br />
   Built as the <strong>gated Act-2 UI toolkit (<code>pn</code>)</strong> of the Sharbh Trika under <a href="./adr/0003-shulni-exclusive.md"><strong>ADR-0003</strong></a> and <a href="./adr/0004-shulni-evolution.md"><strong>ADR-0004</strong></a>.
 </p>
@@ -56,7 +56,7 @@
 | **2. Learn Hub** | Role guides, key terms, and Vyuha links (Sharbh, Shulni, Prangri, Mandrh). | [learn/README.md](./learn/README.md) · [prangri.dev/learn/](https://prangri.dev/learn/) |
 | **3. Contribute** | Fork branch or portable worktree, hooks, DCO 1.1, and signing rules. | [CONTRIBUTING.md](./CONTRIBUTING.md) · [.agents/doors/start.md](./.agents/doors/start.md) |
 
-> **In one line:** Security-hardened `Apache-2.0` UI toolkit in **Shulni (`.sn`)** for every screen — from `512 MiB` ARM boards to mobile, tablet, `120 Hz` desktops, browsers (`<= 2.0 MiB` gzip), and TV — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules.
+> **In one line:** Security-hardened `Apache-2.0` UI toolkit in **Shulni (`.sn`)** for every screen — across desktop, web (`<= 2.0 MiB` gzip), mobile, tablet, TV, and `512 MiB` SBCs — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules.
 
 **Prangri (`pn`, pronounced `PRAHN-gree`)** is the gated Act-2 UI toolkit in the **Sharbh Trika**, paired with [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`), and [**Mandrh**](https://mandrh.dev/) (`mn`, capability-isolated Agentic OS substrate) in the **Sharbh Vyuha**.
 
@@ -190,7 +190,7 @@ All `23` automated gates run via `cargo run --bin srx-gui -- gates --json`, and 
 | **Web** | `W5` `srx-web` gzip payload | `<= 1.5 MiB` | `> 2.0 MiB` (`2,097,152 B`) |
 | **Web** | `W5` `GPUDevice.lost` x2 failover | `<= 1.0 s` | `> 1.5 s` or dropped session |
 | **Web** | `VER-SURF-67` DOM bridge and CSP | Strict CSP, zero `wgpu` link | Any CSP bypass |
-| **SBC** | `G14` idle `VmRSS` (`512 MiB` ARM SBC) | `<= 32 MiB` (`<= 24 MiB` probe) | `> 32 MiB` |
+| **SBC** | `G14` idle `VmRSS` (`512 MiB` SBC) | `<= 32 MiB` (`<= 24 MiB` probe) | `> 32 MiB` |
 | **SBC** | `G14` probe C11 source budget | `<= 300 LOC` | `> 300 LOC` |
 | **SBC** | `G13` blitter cap and swapchain | `1080p` max, `1,000` tear-free frames | Any busy-slot write |
 | **SBC** | `G13` palette and accessibility parity | `48` theme/`CVD` states pass `WCAG 2.1` | Any contrast or `CVD` failure |
@@ -317,7 +317,7 @@ cargo xtask site check
 </p>
 
 <p align="center">
-  <img src="./brand/assets/social-preview.png" alt="Prangri (pn) social preview card: Render .sn UI on desktop, web, TV, and ARM. Hybrid Wave 5 + Cobra 3D foundry emblem and matching squircle icon on deep Indranila grid canvas." width="100%" />
+  <img src="./brand/assets/social-preview.png" alt="Prangri (pn) social preview card: Render .sn UI on desktop, web, mobile, tablet, TV, and SBC. Hybrid Wave 5 + Cobra 3D foundry emblem and matching squircle icon on deep Indranila grid canvas." width="100%" />
 </p>
 
 Explore the full Sharbh Vyuha: [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ADE kernel), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`, systems and UI language), [**Prangri**](https://prangri.dev/) (`pn`, Shulni-exclusive UI toolkit), and [**Mandrh**](https://mandrh.dev/) (`mn`, capability-isolated Agentic OS substrate).
