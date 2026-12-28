@@ -57,6 +57,10 @@ impl StudioEngine {
         1
     }
 
+    fn set_error_status(&mut self, reason: &str) {
+        self.status = format!("ERROR ({reason}) · 0 Hz idle").into_bytes();
+    }
+
     /// Renders one frame on demand (`0 Hz` idle between user events).
     ///
     /// Returns `1` on success or `0` on failure.
@@ -69,16 +73,12 @@ impl StudioEngine {
         view_mode: u32,
     ) -> u32 {
         if (theme_idx as usize) >= THEME_COUNT {
-            self.status = "ERROR (unsupported theme_idx) · 0 Hz idle"
-                .as_bytes()
-                .to_vec();
+            self.set_error_status("unsupported theme_idx");
             return 0;
         }
         let theme = ALL_THEMES[theme_idx as usize];
         if cvd_safe > 1 || format_mode > 1 || view_mode > 4 {
-            self.status = "ERROR (unsupported render flag) · 0 Hz idle"
-                .as_bytes()
-                .to_vec();
+            self.set_error_status("unsupported render flag");
             return 0;
         }
         let cvd = cvd_safe == 1;
@@ -89,9 +89,7 @@ impl StudioEngine {
             2 => (RiskTier::High, "High"),
             3 => (RiskTier::Blocked, "Blocked"),
             _ => {
-                self.status = "ERROR (unsupported risk_idx) · 0 Hz idle"
-                    .as_bytes()
-                    .to_vec();
+                self.set_error_status("unsupported risk_idx");
                 return 0;
             }
         };
@@ -125,7 +123,10 @@ impl StudioEngine {
             let mut buf =
                 match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk, false) {
                     Ok(b) => b,
-                    Err(_) => return 0,
+                    Err(_) => {
+                        self.set_error_status("framebuffer render failed");
+                        return 0;
+                    }
                 };
             paint_overlay_scene(
                 &mut buf,
@@ -161,7 +162,10 @@ impl StudioEngine {
             let mut buf =
                 match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk, false) {
                     Ok(b) => b,
-                    Err(_) => return 0,
+                    Err(_) => {
+                        self.set_error_status("framebuffer render failed");
+                        return 0;
+                    }
                 };
             paint_fidelity_treatment(&mut buf, self.width, self.height, prof);
             self.rgba = buf;
@@ -181,25 +185,37 @@ impl StudioEngine {
         let (pixels, diff_count, bidi_blocked) = if view_mode == 0 {
             match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk, false) {
                 Ok(buf) => (buf, None, false),
-                Err(_) => return 0,
+                Err(_) => {
+                    self.set_error_status("framebuffer render failed");
+                    return 0;
+                }
             }
         } else if view_mode == 2 {
             let hostile = "/* \u{202E}ok\u{2066} */\u{001B}[31m\u{200B}allow()";
             let blocked = sanitize_paste_bytes(hostile.as_bytes()).is_err();
             match render_sbc_rgba(self.width, self.height, theme, cvd, rgb565, risk, true) {
                 Ok(buf) => (buf, None, blocked),
-                Err(_) => return 0,
+                Err(_) => {
+                    self.set_error_status("framebuffer render failed");
+                    return 0;
+                }
             }
         } else {
             let normal =
                 match render_sbc_rgba(self.width, self.height, theme, false, rgb565, risk, false) {
                     Ok(buf) => buf,
-                    Err(_) => return 0,
+                    Err(_) => {
+                        self.set_error_status("framebuffer render failed");
+                        return 0;
+                    }
                 };
             let safe =
                 match render_sbc_rgba(self.width, self.height, theme, true, rgb565, risk, false) {
                     Ok(buf) => buf,
-                    Err(_) => return 0,
+                    Err(_) => {
+                        self.set_error_status("framebuffer render failed");
+                        return 0;
+                    }
                 };
             let mut out = vec![0u8; normal.len()];
             let mut changed = 0usize;
@@ -281,6 +297,23 @@ impl StudioEngine {
     }
 }
 
+fn rgba_pixel_offset(x: u32, y: u32, w: u32) -> Option<usize> {
+    let idx = usize::try_from(y)
+        .ok()?
+        .checked_mul(usize::try_from(w).ok()?)?
+        .checked_add(usize::try_from(x).ok()?)?;
+    idx.checked_mul(4)
+}
+
+fn put_rgba_pixel(buf: &mut [u8], w: u32, x: u32, y: u32, color: [u8; 4]) {
+    if let Some(off) = rgba_pixel_offset(x, y, w)
+        && let Some(end) = off.checked_add(4)
+        && let Some(slot) = buf.get_mut(off..end)
+    {
+        slot.copy_from_slice(&color);
+    }
+}
+
 fn stroke_rect_rgba(
     buf: &mut [u8],
     w: u32,
@@ -290,19 +323,19 @@ fn stroke_rect_rgba(
     color: [u8; 4],
 ) {
     let (rx, ry, rw, rh) = rect;
+    if w == 0 || h == 0 || rw == 0 || rh == 0 || thick == 0 || rx >= w || ry >= h {
+        return;
+    }
     let x1 = rx.saturating_add(rw).min(w);
     let y1 = ry.saturating_add(rh).min(h);
-    for y in ry.min(h)..y1 {
-        for x in rx.min(w)..x1 {
+    for y in ry..y1 {
+        for x in rx..x1 {
             let edge = x < rx.saturating_add(thick)
                 || x.saturating_add(thick) >= x1
                 || y < ry.saturating_add(thick)
                 || y.saturating_add(thick) >= y1;
             if edge {
-                let off = ((y * w + x) * 4) as usize;
-                if let Some(px) = buf.get_mut(off..off + 4) {
-                    px.copy_from_slice(&color);
-                }
+                put_rgba_pixel(buf, w, x, y, color);
             }
         }
     }
@@ -328,25 +361,21 @@ fn paint_overlay_scene(
         _ => [0xED, 0x9C, 0x0A, 0xFF],
     };
     stroke_rect_rgba(buf, w, h, (210, 88, 220, 152), 3, modal_color);
-    let mark = match outcome {
-        OverlayClickOutcome::CardClicked { .. } => [0x34, 0xC7, 0x7B, 0xFF],
-        OverlayClickOutcome::ScrimBlockedSafetyModal { .. } => [0xED, 0x9C, 0x0A, 0xFF],
-        _ => [0x38, 0xBD, 0xF8, 0xFF],
-    };
-    let x0 = px.saturating_sub(9);
-    let x1 = px.saturating_add(10).min(w);
-    let y0 = py.saturating_sub(9);
-    let y1 = py.saturating_add(10).min(h);
-    for x in x0..x1 {
-        let off = ((py * w + x) * 4) as usize;
-        if let Some(slot) = buf.get_mut(off..off + 4) {
-            slot.copy_from_slice(&mark);
+    if px < w && py < h {
+        let mark = match outcome {
+            OverlayClickOutcome::CardClicked { .. } => [0x34, 0xC7, 0x7B, 0xFF],
+            OverlayClickOutcome::ScrimBlockedSafetyModal { .. } => [0xED, 0x9C, 0x0A, 0xFF],
+            _ => [0x38, 0xBD, 0xF8, 0xFF],
+        };
+        let x0 = px.saturating_sub(9);
+        let x1 = px.saturating_add(10).min(w);
+        let y0 = py.saturating_sub(9);
+        let y1 = py.saturating_add(10).min(h);
+        for x in x0..x1 {
+            put_rgba_pixel(buf, w, x, py, mark);
         }
-    }
-    for y in y0..y1 {
-        let off = ((y * w + px) * 4) as usize;
-        if let Some(slot) = buf.get_mut(off..off + 4) {
-            slot.copy_from_slice(&mark);
+        for y in y0..y1 {
+            put_rgba_pixel(buf, w, px, y, mark);
         }
     }
 }
@@ -375,8 +404,10 @@ fn paint_fidelity_treatment(buf: &mut [u8], w: u32, h: u32, prof: FidelityProfil
         FidelityProfile::Balanced => {
             for y in 280..h.min(340) {
                 for x in 120..w.min(520) {
-                    let off = ((y * w + x) * 4) as usize;
-                    if let Some(p) = buf.get_mut(off..off + 4) {
+                    if let Some(off) = rgba_pixel_offset(x, y, w)
+                        && let Some(end) = off.checked_add(4)
+                        && let Some(p) = buf.get_mut(off..end)
+                    {
                         p[0] = (p[0] / 3).saturating_add(14);
                         p[1] = (p[1] / 3).saturating_add(18);
                         p[2] = (p[2] / 3).saturating_add(24);
@@ -627,5 +658,56 @@ mod tests {
         assert_eq!(engine.render_frame(0, 0, 0, 0, 5), 0);
         let status = std::str::from_utf8(&engine.status).unwrap_or("");
         assert!(status.contains("ERROR"));
+    }
+
+    #[test]
+    fn render_frame_updates_status_when_framebuffer_render_fails() {
+        let mut engine = StudioEngine::new(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        assert_eq!(engine.render_frame(0, 0, 0, 0, 0), 1);
+        let ok_status = std::str::from_utf8(&engine.status).unwrap_or("").to_owned();
+        assert!(!ok_status.contains("ERROR"));
+
+        engine.width = 0;
+        for view_mode in 0..=4 {
+            engine.status = b"stale ok status".to_vec();
+            assert_eq!(engine.render_frame(0, 0, 0, 0, view_mode), 0);
+            let err_status = std::str::from_utf8(&engine.status).unwrap_or("");
+            assert_eq!(
+                err_status, "ERROR (framebuffer render failed) · 0 Hz idle",
+                "view_mode={view_mode} left stale status: {err_status}"
+            );
+        }
+    }
+
+    #[test]
+    fn paint_overlay_and_stroke_rect_guard_oob_and_overflow() {
+        let mut buf = vec![0x40u8; 8 * 8 * 4];
+        let baseline = buf.clone();
+        stroke_rect_rgba(&mut buf, 8, 8, (0, 0, 8, 8), 0, [0xFF; 4]);
+        stroke_rect_rgba(&mut buf, 8, 8, (8, 0, 4, 4), 1, [0xFF; 4]);
+        stroke_rect_rgba(&mut buf, 0, 8, (0, 0, 4, 4), 1, [0xFF; 4]);
+        stroke_rect_rgba(
+            &mut buf,
+            u32::MAX,
+            u32::MAX,
+            (u32::MAX, u32::MAX, 4, 4),
+            1,
+            [0xFF; 4],
+        );
+        assert_eq!(buf, baseline);
+
+        // Out-of-bounds crosshair coordinates must not wrap into adjacent rows.
+        let mut small = vec![0x20u8; 8 * 8 * 4];
+        paint_overlay_scene(&mut small, 8, 8, 8, 2, OverlayClickOutcome::PassThrough);
+        assert!(
+            small
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|px| *px == [0x10, 0x10, 0x10, 0x20]),
+            "OOB crosshair painted unexpected pixel"
+        );
+
+        assert_eq!(rgba_pixel_offset(0, u32::MAX, u32::MAX), None);
     }
 }
