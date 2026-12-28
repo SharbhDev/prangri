@@ -298,17 +298,29 @@ jobs:
             test "$inv_status" -eq 301
             test "$inv_loc" = "https://tantrh.com/investors/"
           done
-          showcase_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/showcase/")
-          echo "$showcase_headers" | grep -iq "content-security-policy:.*script-src 'self';"
+          check_csp_header() {
+            csp_path="$1"
+            csp_pat="$2"
+            csp_hdrs=""
+            for csp_try in 1 2 3 4 5 6; do
+              csp_hdrs=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${csp_path}")
+              if echo "$csp_hdrs" | grep -iq "$csp_pat"; then
+                return 0
+              fi
+              echo "${base}${csp_path} waiting for CSP '${csp_pat}' (attempt ${csp_try})"
+              sleep 5
+            done
+            echo "ERROR: ${base}${csp_path} missing CSP '${csp_pat}' after 6 attempts"
+            echo "$csp_hdrs" | grep -i "^content-security-policy:" || true
+            return 1
+          }
+          check_csp_header "/showcase/" "content-security-policy:.*script-src 'self';"
           for apath in "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/play/prismcue/" "/play/prismbowl/" "/play/prismrink/" "/play/prismstack/" "/play/prismmaze/" "/play/prismcycle/" "/play/prismroll/" "/play/prismcross/" "/play/prismtank/" "/play/prismhop/" "/play/prisminvade/" "/play/prismbomber/"; do
-            arcade_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${apath}")
-            echo "$arcade_headers" | grep -iq "wasm-unsafe-eval"
+            check_csp_header "$apath" "wasm-unsafe-eval"
           done
-          studio_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/play/studio/")
-          echo "$studio_headers" | grep -iq "worker-src 'none'"
+          check_csp_header "/play/studio/" "worker-src 'none'"
           for fpath in "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/play/prismcue/" "/play/prismbowl/" "/play/prismrink/" "/play/prismstack/" "/play/prismmaze/" "/play/prismcycle/" "/play/prismroll/" "/play/prismcross/" "/play/prismtank/" "/play/prismhop/" "/play/prisminvade/" "/play/prismbomber/"; do
-            fs_headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}${fpath}")
-            echo "$fs_headers" | grep -iq "worker-src 'none'"
+            check_csp_header "$fpath" "worker-src 'none'"
           done
           for fs_path in dist/website/assets/flagship/*-pn_flagship.wasm dist/website/assets/flagship/*-pn_flagship.js; do
             [ -f "$fs_path" ] || continue
