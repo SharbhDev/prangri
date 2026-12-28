@@ -75,6 +75,15 @@ fn write_report_json_writes_and_rejects_symlinks() -> Result<(), String> {
         assert!(write_report_json(&link, "{\"bad\":true}").is_err());
         let kept = fs::read_to_string(&victim).map_err(|e| format!("read victim failed: {e}"))?;
         assert_eq!(kept, "keep");
+
+        let real_dir = dir.join("real-dir");
+        fs::create_dir_all(&real_dir).map_err(|e| format!("mkdir real_dir failed: {e}"))?;
+        let link_dir = dir.join("link-dir");
+        std::os::unix::fs::symlink(&real_dir, &link_dir)
+            .map_err(|e| format!("symlink dir failed: {e}"))?;
+        let via_link_dir = link_dir.join("nested").join("report.json");
+        assert!(write_report_json(&via_link_dir, "{\"bad\":true}").is_err());
+        assert!(!real_dir.join("nested").exists());
     }
 
     let _ = fs::remove_dir_all(&dir);

@@ -19,6 +19,7 @@ enum ParsedCli {
     Run(CliArgs),
 }
 
+#[derive(Debug, PartialEq, Eq)]
 struct CliArgs {
     width: u32,
     height: u32,
@@ -26,41 +27,82 @@ struct CliArgs {
     probe_only: bool,
 }
 
-fn parse_args() -> Result<ParsedCli, String> {
+fn json_escape(raw: &str) -> String {
+    use core::fmt::Write;
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) <= 0x1F => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn parse_args_from<I, S>(iter: I) -> Result<ParsedCli, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
     let mut args = CliArgs {
         width: 1280,
         height: 720,
         frames: 1,
         probe_only: false,
     };
-    let mut raw = env::args().skip(1);
+    let mut seen_frames = false;
+    let mut seen_width = false;
+    let mut seen_height = false;
+    let mut raw = iter.into_iter();
     while let Some(arg) = raw.next() {
-        match arg.as_str() {
+        match arg.as_ref() {
             "--help" | "-h" => return Ok(ParsedCli::Help),
             "--probe" => args.probe_only = true,
             "--frames" => {
+                if seen_frames {
+                    return Err("duplicate flag --frames".to_owned());
+                }
+                seen_frames = true;
                 let value = raw
                     .next()
                     .ok_or_else(|| "missing integer value for --frames".to_owned())?;
-                args.frames = value
+                let text = value.as_ref();
+                args.frames = text
                     .parse::<u32>()
-                    .map_err(|e| format!("invalid --frames '{value}': {e}"))?;
+                    .map_err(|e| format!("invalid --frames '{text}': {e}"))?;
             }
             "--width" => {
+                if seen_width {
+                    return Err("duplicate flag --width".to_owned());
+                }
+                seen_width = true;
                 let value = raw
                     .next()
                     .ok_or_else(|| "missing integer value for --width".to_owned())?;
-                args.width = value
+                let text = value.as_ref();
+                args.width = text
                     .parse::<u32>()
-                    .map_err(|e| format!("invalid --width '{value}': {e}"))?;
+                    .map_err(|e| format!("invalid --width '{text}': {e}"))?;
             }
             "--height" => {
+                if seen_height {
+                    return Err("duplicate flag --height".to_owned());
+                }
+                seen_height = true;
                 let value = raw
                     .next()
                     .ok_or_else(|| "missing integer value for --height".to_owned())?;
-                args.height = value
+                let text = value.as_ref();
+                args.height = text
                     .parse::<u32>()
-                    .map_err(|e| format!("invalid --height '{value}': {e}"))?;
+                    .map_err(|e| format!("invalid --height '{text}': {e}"))?;
             }
             other => {
                 return Err(format!(
@@ -70,6 +112,10 @@ fn parse_args() -> Result<ParsedCli, String> {
         }
     }
     Ok(ParsedCli::Run(args))
+}
+
+fn parse_args() -> Result<ParsedCli, String> {
+    parse_args_from(env::args().skip(1))
 }
 
 fn print_help() {
@@ -105,7 +151,7 @@ fn run_host(args: CliArgs) -> Result<(), String> {
     if args.probe_only {
         println!(
             "{{\"device\":\"{}\",\"has_c8\":{},\"has_gamma_lut\":{},\"format\":\"{:?}\",\"connector_width\":{},\"connector_height\":{}}}",
-            probe.device,
+            json_escape(&probe.device),
             probe.caps.has_c8 != 0,
             probe.caps.has_gamma_lut != 0,
             probe.selected_format,
@@ -119,6 +165,12 @@ fn run_host(args: CliArgs) -> Result<(), String> {
     }
     if args.width == 0 || args.height == 0 {
         return Err("width and height must be non-zero".to_owned());
+    }
+    if !sbc_blitter_within_1080p_cap(args.width, args.height) {
+        return Err(format!(
+            "requested mode {}x{} exceeds the 1080p cap",
+            args.width, args.height
+        ));
     }
 
     let mut kms = KmsDisplay::open(args.width, args.height, Some(path.as_path()))
@@ -174,7 +226,7 @@ fn run_host(args: CliArgs) -> Result<(), String> {
 
     println!(
         "{{\"binary\":\"srx-sbc-kms\",\"device\":\"{}\",\"width\":{},\"height\":{},\"format\":\"{:?}\",\"frames\":{},\"busy_write_rejects\":{},\"idle_timers\":0}}",
-        probe.device,
+        json_escape(&probe.device),
         width,
         height,
         kms.format(),
@@ -201,5 +253,40 @@ fn main() -> ExitCode {
             eprintln!("srx-sbc-kms error: {err}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_escape_escapes_quotes_backslashes_and_controls() {
+        assert_eq!(
+            json_escape("/dev/dri/\"card0\"\\\n\r\t\0"),
+            "/dev/dri/\\\"card0\\\"\\\\\\n\\r\\t\\u0000"
+        );
+        assert_eq!(json_escape("/dev/dri/card0"), "/dev/dri/card0");
+    }
+
+    #[test]
+    fn parse_args_from_handles_valid_and_rejects_duplicates_and_bad_flags() {
+        assert!(matches!(parse_args_from(["--help"]), Ok(ParsedCli::Help)));
+        assert!(matches!(parse_args_from(["-h"]), Ok(ParsedCli::Help)));
+        let parsed = parse_args_from(["--width", "640", "--height", "480", "--frames", "5"]);
+        assert!(matches!(
+            parsed,
+            Ok(ParsedCli::Run(CliArgs {
+                width: 640,
+                height: 480,
+                frames: 5,
+                probe_only: false,
+            }))
+        ));
+        assert!(parse_args_from(["--frames", "1", "--frames", "2"]).is_err());
+        assert!(parse_args_from(["--width", "640", "--width", "800"]).is_err());
+        assert!(parse_args_from(["--height", "480", "--height", "600"]).is_err());
+        assert!(parse_args_from(["--frames"]).is_err());
+        assert!(parse_args_from(["--bogus"]).is_err());
     }
 }

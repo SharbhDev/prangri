@@ -88,6 +88,38 @@ pub const fn kms_host_supported() -> bool {
     cfg!(target_os = "linux")
 }
 
+/// Validates that a DRM device path is non-empty, absolute, traversal-free, and control-free.
+pub fn validate_drm_device_path(path: &Path) -> Result<(), KmsError> {
+    if path.as_os_str().is_empty() {
+        return Err(KmsError::DeviceUnavailable {
+            path: String::new(),
+            detail: "DRM device path must not be empty".to_owned(),
+        });
+    }
+    if !path.is_absolute() {
+        return Err(KmsError::DeviceUnavailable {
+            path: path.display().to_string(),
+            detail: "DRM device path must be absolute".to_owned(),
+        });
+    }
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(KmsError::DeviceUnavailable {
+            path: path.display().to_string(),
+            detail: "DRM device path must not contain '..' traversal".to_owned(),
+        });
+    }
+    if path.to_string_lossy().chars().any(char::is_control) {
+        return Err(KmsError::DeviceUnavailable {
+            path: path.display().to_string(),
+            detail: "DRM device path must not contain control characters".to_owned(),
+        });
+    }
+    Ok(())
+}
+
 /// Resolves the DRM device path from `SRX_DRM_DEVICE` or [`DEFAULT_DRM_DEVICE`].
 #[must_use]
 pub fn drm_device_path() -> PathBuf {
@@ -546,7 +578,34 @@ mod linux {
         if rc < 0 { Err(drm_err(op)) } else { Ok(()) }
     }
 
+    const MAX_DRM_OBJECTS: usize = 1_024;
+    const MAX_DRM_FORMATS: usize = 256;
+    const MAX_DRM_PROPS: usize = 256;
+    const MAX_DRM_MODES: usize = 512;
+
+    fn bounded_drm_count(count: u32, max: usize, op: &'static str) -> Result<usize, KmsError> {
+        let n = count as usize;
+        if n > max {
+            return Err(KmsError::Drm {
+                op,
+                detail: format!("DRM object count {n} exceeds cap {max}"),
+            });
+        }
+        Ok(n)
+    }
+
     fn open_drm(path: &Path) -> Result<std::fs::File, KmsError> {
+        validate_drm_device_path(path)?;
+        let meta = std::fs::symlink_metadata(path).map_err(|e| KmsError::DeviceUnavailable {
+            path: path.display().to_string(),
+            detail: e.to_string(),
+        })?;
+        if meta.file_type().is_symlink() {
+            return Err(KmsError::DeviceUnavailable {
+                path: path.display().to_string(),
+                detail: "DRM device path must not be a symlink".to_owned(),
+            });
+        }
         OpenOptions::new()
             .read(true)
             .write(true)
@@ -657,7 +716,12 @@ mod linux {
             &mut plane_res,
             "get_plane_resources",
         )?;
-        let mut plane_ids = vec![0u32; plane_res.count_planes as usize];
+        let plane_count = bounded_drm_count(
+            plane_res.count_planes,
+            MAX_DRM_OBJECTS,
+            "get_plane_resources",
+        )?;
+        let mut plane_ids = vec![0u32; plane_count];
         if !plane_ids.is_empty() {
             plane_res.plane_id_ptr = plane_ids.as_mut_ptr() as u64;
             ioctl_mut(
@@ -666,6 +730,8 @@ mod linux {
                 &mut plane_res,
                 "get_plane_resources",
             )?;
+            let got = (plane_res.count_planes as usize).min(plane_ids.len());
+            plane_ids.truncate(got);
         }
         let mut has_c8 = false;
         for plane_id in plane_ids {
@@ -679,10 +745,14 @@ mod linux {
                 format_type_ptr: 0,
             };
             ioctl_mut(fd, DRM_IOCTL_MODE_GETPLANE, &mut plane, "get_plane")?;
-            let mut formats = vec![0u32; plane.count_format_types as usize];
+            let fmt_count =
+                bounded_drm_count(plane.count_format_types, MAX_DRM_FORMATS, "get_plane")?;
+            let mut formats = vec![0u32; fmt_count];
             if !formats.is_empty() {
                 plane.format_type_ptr = formats.as_mut_ptr() as u64;
                 ioctl_mut(fd, DRM_IOCTL_MODE_GETPLANE, &mut plane, "get_plane")?;
+                let got = (plane.count_format_types as usize).min(formats.len());
+                formats.truncate(got);
             }
             if formats.contains(&DRM_FORMAT_C8) {
                 has_c8 = true;
@@ -704,31 +774,37 @@ mod linux {
             max_height: 0,
         };
         ioctl_mut(fd, DRM_IOCTL_MODE_GETRESOURCES, &mut res, "get_resources")?;
-        let mut crtcs = vec![0u32; res.count_crtcs as usize];
+        let crtc_count = bounded_drm_count(res.count_crtcs, MAX_DRM_OBJECTS, "get_resources")?;
+        let conn_count = bounded_drm_count(res.count_connectors, MAX_DRM_OBJECTS, "get_resources")?;
+        let enc_count = bounded_drm_count(res.count_encoders, MAX_DRM_OBJECTS, "get_resources")?;
+        let fb_count = bounded_drm_count(res.count_fbs, MAX_DRM_OBJECTS, "get_resources")?;
+        let mut crtcs = vec![0u32; crtc_count];
         res.crtc_id_ptr = if crtcs.is_empty() {
             0
         } else {
             crtcs.as_mut_ptr() as u64
         };
-        let mut connectors = vec![0u32; res.count_connectors as usize];
+        let mut connectors = vec![0u32; conn_count];
         res.connector_id_ptr = if connectors.is_empty() {
             0
         } else {
             connectors.as_mut_ptr() as u64
         };
-        let mut encoders = vec![0u32; res.count_encoders as usize];
+        let mut encoders = vec![0u32; enc_count];
         res.encoder_id_ptr = if encoders.is_empty() {
             0
         } else {
             encoders.as_mut_ptr() as u64
         };
-        let mut fbs = vec![0u32; res.count_fbs as usize];
+        let mut fbs = vec![0u32; fb_count];
         res.fb_id_ptr = if fbs.is_empty() {
             0
         } else {
             fbs.as_mut_ptr() as u64
         };
         ioctl_mut(fd, DRM_IOCTL_MODE_GETRESOURCES, &mut res, "get_resources")?;
+        let got_crtcs = (res.count_crtcs as usize).min(crtcs.len());
+        crtcs.truncate(got_crtcs);
 
         let mut has_gamma = false;
         for crtc_id in crtcs {
@@ -755,8 +831,9 @@ mod linux {
             &mut props,
             "obj_get_properties",
         )?;
-        let mut ids = vec![0u32; props.count_props as usize];
-        let mut values = vec![0u64; props.count_props as usize];
+        let prop_count = bounded_drm_count(props.count_props, MAX_DRM_PROPS, "obj_get_properties")?;
+        let mut ids = vec![0u32; prop_count];
+        let mut values = vec![0u64; prop_count];
         if !ids.is_empty() {
             props.props_ptr = ids.as_mut_ptr() as u64;
             props.prop_values_ptr = values.as_mut_ptr() as u64;
@@ -766,6 +843,8 @@ mod linux {
                 &mut props,
                 "obj_get_properties",
             )?;
+            let got = (props.count_props as usize).min(ids.len());
+            ids.truncate(got);
         }
         for prop_id in ids {
             let mut prop = DrmModeGetProperty {
@@ -805,11 +884,29 @@ mod linux {
             max_height: 0,
         };
         ioctl_mut(fd, DRM_IOCTL_MODE_GETRESOURCES, &mut res, "get_resources")?;
-        let mut connectors = vec![0u32; res.count_connectors as usize];
-        let mut crtcs = vec![0u32; res.count_crtcs as usize];
-        res.connector_id_ptr = connectors.as_mut_ptr() as u64;
-        res.crtc_id_ptr = crtcs.as_mut_ptr() as u64;
+        let conn_count = bounded_drm_count(res.count_connectors, MAX_DRM_OBJECTS, "get_resources")?;
+        let crtc_count = bounded_drm_count(res.count_crtcs, MAX_DRM_OBJECTS, "get_resources")?;
+        let mut connectors = vec![0u32; conn_count];
+        let mut crtcs = vec![0u32; crtc_count];
+        res.connector_id_ptr = if connectors.is_empty() {
+            0
+        } else {
+            connectors.as_mut_ptr() as u64
+        };
+        res.crtc_id_ptr = if crtcs.is_empty() {
+            0
+        } else {
+            crtcs.as_mut_ptr() as u64
+        };
+        res.encoder_id_ptr = 0;
+        res.fb_id_ptr = 0;
+        res.count_encoders = 0;
+        res.count_fbs = 0;
         ioctl_mut(fd, DRM_IOCTL_MODE_GETRESOURCES, &mut res, "get_resources")?;
+        let got_conns = (res.count_connectors as usize).min(connectors.len());
+        let got_crtcs = (res.count_crtcs as usize).min(crtcs.len());
+        connectors.truncate(got_conns);
+        crtcs.truncate(got_crtcs);
 
         for connector_id in connectors {
             let mut conn = DrmModeGetConnector {
@@ -834,6 +931,9 @@ mod linux {
             if conn.connection != DRM_MODE_CONNECTED || conn.count_modes == 0 {
                 continue;
             }
+            let mode_count = bounded_drm_count(conn.count_modes, MAX_DRM_MODES, "get_connector")?;
+            let enc_count =
+                bounded_drm_count(conn.count_encoders, MAX_DRM_OBJECTS, "get_connector")?;
             let mut modes = vec![
                 DrmModeModeinfo {
                     clock: 0,
@@ -852,16 +952,23 @@ mod linux {
                     type_: 0,
                     name: [0; DRM_DISPLAY_MODE_LEN],
                 };
-                conn.count_modes as usize
+                mode_count
             ];
-            let mut enc_ids = vec![0u32; conn.count_encoders as usize];
+            let mut enc_ids = vec![0u32; enc_count];
             conn.modes_ptr = modes.as_mut_ptr() as u64;
             conn.encoders_ptr = if enc_ids.is_empty() {
                 0
             } else {
                 enc_ids.as_mut_ptr() as u64
             };
+            conn.props_ptr = 0;
+            conn.prop_values_ptr = 0;
+            conn.count_props = 0;
             ioctl_mut(fd, DRM_IOCTL_MODE_GETCONNECTOR, &mut conn, "get_connector")?;
+            let got_modes = (conn.count_modes as usize).min(modes.len());
+            let got_encs = (conn.count_encoders as usize).min(enc_ids.len());
+            modes.truncate(got_modes);
+            enc_ids.truncate(got_encs);
             let mode = modes
                 .iter()
                 .copied()
@@ -890,7 +997,12 @@ mod linux {
                 crtcs
                     .iter()
                     .enumerate()
-                    .find(|(idx, _)| encoder.possible_crtcs & (1u32 << idx) != 0)
+                    .find(|(idx, _)| {
+                        u32::try_from(*idx)
+                            .ok()
+                            .and_then(|shift| 1u32.checked_shl(shift))
+                            .is_some_and(|bit| encoder.possible_crtcs & bit != 0)
+                    })
                     .map(|(_, id)| *id)
                     .unwrap_or(0)
             };
@@ -900,6 +1012,18 @@ mod linux {
             return Ok((connector_id, crtc_id, mode));
         }
         Err(KmsError::NoConnectedOutput)
+    }
+
+    fn destroy_dumb_handle(fd: RawFd, handle: u32) {
+        if handle != 0 {
+            let mut destroy = DrmModeDestroyDumb { handle };
+            let _ = ioctl_mut(
+                fd,
+                DRM_IOCTL_MODE_DESTROY_DUMB,
+                &mut destroy,
+                "destroy_dumb",
+            );
+        }
     }
 
     fn create_dumb(
@@ -919,16 +1043,45 @@ mod linux {
             size: 0,
         };
         ioctl_mut(fd, DRM_IOCTL_MODE_CREATE_DUMB, &mut dumb, "create_dumb")?;
+        let size = match usize::try_from(dumb.size) {
+            Ok(s) if s > 0 => s,
+            _ => {
+                destroy_dumb_handle(fd, dumb.handle);
+                return Err(KmsError::Drm {
+                    op: "create_dumb",
+                    detail: "dumb buffer size is zero or exceeds usize".to_owned(),
+                });
+            }
+        };
+        let row_bytes = (width as usize).checked_mul((bpp / 8) as usize);
+        let needed = (dumb.pitch as usize).checked_mul(height as usize);
+        if row_bytes.is_none_or(|rb| (dumb.pitch as usize) < rb) || needed.is_none_or(|n| n > size)
+        {
+            destroy_dumb_handle(fd, dumb.handle);
+            return Err(KmsError::Drm {
+                op: "create_dumb",
+                detail: "dumb buffer pitch or size is smaller than mode geometry".to_owned(),
+            });
+        }
         let mut map = DrmModeMapDumb {
             handle: dumb.handle,
             pad: 0,
             offset: 0,
         };
-        ioctl_mut(fd, DRM_IOCTL_MODE_MAP_DUMB, &mut map, "map_dumb")?;
-        let size = usize::try_from(dumb.size).map_err(|_| KmsError::Drm {
-            op: "create_dumb",
-            detail: "dumb buffer size exceeds usize".to_owned(),
-        })?;
+        if let Err(err) = ioctl_mut(fd, DRM_IOCTL_MODE_MAP_DUMB, &mut map, "map_dumb") {
+            destroy_dumb_handle(fd, dumb.handle);
+            return Err(err);
+        }
+        let map_offset = match i64::try_from(map.offset) {
+            Ok(off) => off,
+            Err(_) => {
+                destroy_dumb_handle(fd, dumb.handle);
+                return Err(KmsError::Drm {
+                    op: "map_dumb",
+                    detail: "dumb buffer map offset exceeds i64".to_owned(),
+                });
+            }
+        };
         // SAFETY: DRM returned a valid map offset for this dumb handle on `fd`.
         let ptr = unsafe {
             mmap(
@@ -937,20 +1090,13 @@ mod linux {
                 PROT_READ | PROT_WRITE,
                 MAP_SHARED,
                 fd,
-                map.offset as i64,
+                map_offset,
             )
         };
         if ptr.is_null() || ptr as isize == -1 {
-            let mut destroy = DrmModeDestroyDumb {
-                handle: dumb.handle,
-            };
-            let _ = ioctl_mut(
-                fd,
-                DRM_IOCTL_MODE_DESTROY_DUMB,
-                &mut destroy,
-                "destroy_dumb",
-            );
-            return Err(drm_err("mmap"));
+            let err = drm_err("mmap");
+            destroy_dumb_handle(fd, dumb.handle);
+            return Err(err);
         }
         let mut fb = DrmModeFbCmd2 {
             fb_id: 0,
@@ -963,19 +1109,11 @@ mod linux {
             offsets: [0; 4],
             modifier: [0; 4],
         };
-        if ioctl_mut(fd, DRM_IOCTL_MODE_ADDFB2, &mut fb, "addfb2").is_err() {
+        if let Err(err) = ioctl_mut(fd, DRM_IOCTL_MODE_ADDFB2, &mut fb, "addfb2") {
             // SAFETY: `ptr` is the mapping created above for `size` bytes.
             let _ = unsafe { munmap(ptr, size) };
-            let mut destroy = DrmModeDestroyDumb {
-                handle: dumb.handle,
-            };
-            let _ = ioctl_mut(
-                fd,
-                DRM_IOCTL_MODE_DESTROY_DUMB,
-                &mut destroy,
-                "destroy_dumb",
-            );
-            return Err(drm_err("addfb2"));
+            destroy_dumb_handle(fd, dumb.handle);
+            return Err(err);
         }
         Ok(DumbBuf {
             handle: dumb.handle,
@@ -994,7 +1132,7 @@ mod linux {
         };
         // SAFETY: `pfd` is a live poll descriptor for the DRM fd.
         let rc = unsafe { poll(&mut pfd, 1, 1_000) };
-        if rc <= 0 {
+        if rc <= 0 || (pfd.revents & POLLIN) == 0 {
             return Err(KmsError::Drm {
                 op: "page_flip_wait",
                 detail: "timed out waiting for DRM flip event".to_owned(),
@@ -1003,13 +1141,27 @@ mod linux {
         let mut buf = [0u8; 256];
         // SAFETY: `buf` is a writable 256-byte stack array; DRM events fit in that size.
         let n = unsafe { read(fd, buf.as_mut_ptr().cast(), buf.len()) };
-        if n < size_of::<DrmEvent>() as isize {
+        if n < 0 {
             return Err(drm_err("read_event"));
+        }
+        let n_bytes = n as usize;
+        if n_bytes < size_of::<DrmEvent>() {
+            return Err(KmsError::Drm {
+                op: "read_event",
+                detail: format!("short DRM event read ({n_bytes} bytes)"),
+            });
         }
         let event = DrmEvent {
             type_: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]),
             length: u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]),
         };
+        let event_len = event.length as usize;
+        if event_len < size_of::<DrmEvent>() || event_len > n_bytes {
+            return Err(KmsError::Drm {
+                op: "read_event",
+                detail: format!("invalid DRM event length {event_len} (read {n_bytes})"),
+            });
+        }
         if event.type_ != DRM_EVENT_FLIP_COMPLETE {
             return Err(KmsError::Drm {
                 op: "read_event",
@@ -1152,12 +1304,23 @@ mod linux {
                 obj_type: DRM_MODE_OBJECT_CRTC,
                 pad: 0,
             };
-            ioctl_mut(
+            if let Err(err) = ioctl_mut(
                 fd,
                 DRM_IOCTL_MODE_OBJ_SETPROPERTY,
                 &mut set,
                 "set_gamma_lut",
-            )?;
+            ) {
+                let mut destroy = DrmModeDestroyBlob {
+                    blob_id: blob.blob_id,
+                };
+                let _ = ioctl_mut(
+                    fd,
+                    DRM_IOCTL_MODE_DESTROYPROPBLOB,
+                    &mut destroy,
+                    "destroy_blob",
+                );
+                return Err(err);
+            }
             self.gamma_blob = blob.blob_id;
             Ok(())
         }
@@ -1169,9 +1332,19 @@ mod linux {
             palette: Option<&C8Palette>,
         ) -> Result<(), KmsError> {
             let bpp_bytes = (self.bpp / 8) as usize;
-            let row_bytes = (self.width as usize).saturating_mul(bpp_bytes);
-            let expected = (src_stride as usize).saturating_mul(self.height as usize);
-            if src.len() < expected || src_stride < row_bytes as u32 {
+            let row_bytes = (self.width as usize)
+                .checked_mul(bpp_bytes)
+                .ok_or_else(|| KmsError::Drm {
+                    op: "present",
+                    detail: "row byte size overflows usize".to_owned(),
+                })?;
+            let expected = (src_stride as usize)
+                .checked_mul(self.height as usize)
+                .ok_or_else(|| KmsError::Drm {
+                    op: "present",
+                    detail: "source buffer size overflows usize".to_owned(),
+                })?;
+            if src.len() < expected || (src_stride as usize) < row_bytes {
                 return Err(KmsError::BufferSize {
                     expected,
                     got: src.len(),
@@ -1184,17 +1357,26 @@ mod linux {
             let back = 1 - self.front;
             let pitch = self.bufs[back].pitch as usize;
             let map = self.bufs[back].map;
+            let buf_size = self.bufs[back].size;
+            let dst_needed = pitch.checked_mul(self.height as usize);
             if map.is_null() {
                 return Err(KmsError::Drm {
                     op: "present",
                     detail: "dumb buffer is unmapped".to_owned(),
                 });
             }
+            if pitch < row_bytes || dst_needed.is_none_or(|n| n > buf_size) {
+                return Err(KmsError::Drm {
+                    op: "present",
+                    detail: "dumb buffer mapping is smaller than frame geometry".to_owned(),
+                });
+            }
             for y in 0..self.height as usize {
-                let src_off = y.saturating_mul(src_stride as usize);
-                let dst_off = y.saturating_mul(pitch);
-                // SAFETY: `map` is a live writable mapping of `self.bufs[back].size` bytes.
-                // `dst_off + row_bytes` stays inside that mapping because pitch >= width * bpp.
+                let src_off = y * (src_stride as usize);
+                let dst_off = y * pitch;
+                // SAFETY: `map` is a live writable mapping of `buf_size` bytes.
+                // Both `src_off + row_bytes <= src.len()` and `dst_off + row_bytes <= buf_size`
+                // are verified above.
                 unsafe {
                     ptr::copy_nonoverlapping(
                         src.as_ptr().add(src_off),
