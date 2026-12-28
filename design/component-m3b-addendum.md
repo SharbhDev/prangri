@@ -226,6 +226,36 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 * **Bounds:** `MAX_EMPTY_STATE_TEXT_BYTES = 256`. Reuses `ToastSeverity` tags (`[i]`, `[v]`, `[!]`, `[X]`).
 * **Rendering & ARIA:** Honors `DEG-SHADOW-FLAT`, emits `0` Band 2 ops, and emits `A11yRole::Region` plus optional `A11yRole::Button`.
 
+### 31. `CalendarGrid` (`controls::calendar`)
+
+* **Sharbh / SBC use case:** Pure-integer Gregorian month calendar picker with leap-year rules and bounds.
+* **Bounds:** `MIN_CALENDAR_YEAR = 1970`, `MAX_CALENDAR_YEAR = 2100`, `MAX_CALENDAR_LABEL_BYTES = 128`. Uses Sakamoto weekday math.
+* **Input & ARIA:** Arrows move day/week, `PageUp`/`PageDown` move month, `Home`/`End` jump edges, `Enter`/`Space` selects. Emits `A11yRole::ListBox` plus active `A11yRole::Option`.
+
+### 32. `ColorSwatchPicker` (`controls::color_swatch`)
+
+* **Sharbh / SBC use case:** CVD-safe 2D color swatch selector with non-color `#RRGGBB` labels.
+* **Bounds:** `MAX_COLOR_SWATCHES = 32`, `MAX_SWATCH_COLUMNS = 8`, `MAX_SWATCH_LABEL_BYTES = 48`.
+* **Input & ARIA:** 2D arrows and `Home`/`End` skip disabled swatches; `Enter`/`Space` selects. Emits `A11yRole::ListBox` plus child `A11yRole::Option` nodes.
+
+### 33. `DrawerSheet` (`composites::drawer_sheet`)
+
+* **Sharbh / SBC use case:** Non-modal edge-docked sheet (`Left`, `Right`, `Bottom`) with scrollable body lines.
+* **Bounds:** `MAX_DRAWER_LINES = 256`, `MAX_DRAWER_TEXT_BYTES = 256`. `sheet_rect` clamps `u32::MAX` bounds safely.
+* **Band 2 fail-closed:** Emits `0` Band 2 ops, honors `DEG-SHADOW-FLAT`, and suppresses ops and ARIA when closed or sealed.
+
+### 34. `TerminalPane` (`composites::terminal_pane`)
+
+* **Sharbh / SBC use case:** Virtualized ring-buffered scrollback pane with `[TAIL]`/`[HOLD]` status.
+* **Bounds:** `MAX_TERMINAL_LINES = 2_048`, `MAX_TERMINAL_LINE_BYTES = 512`. Non-color prefixes use `"  "`, `"$ "`, and `"! "`.
+* **Input & ARIA:** `Up`/`PageUp`/`Home` pause tail-follow; `End` resumes tail-follow. Emits `A11yRole::Terminal` (`Polite`).
+
+### 35. `KanbanBoard` (`composites::kanban`)
+
+* **Sharbh / SBC use case:** Multi-column task board with keyboard card transfer and priority badges.
+* **Bounds:** `MAX_KANBAN_COLUMNS = 8`, `MAX_KANBAN_CARDS = 64`, `MAX_KANBAN_TEXT_BYTES = 128`. Badges use `[P0]`..`[P3]`.
+* **Input & ARIA:** Arrows navigate columns and cards; `Ctrl+Left`/`Ctrl+Right` move enabled cards. Emits `A11yRole::Region`, `A11yRole::ListBox`, and `A11yRole::Option`.
+
 ## Six-Surface `DEG-*` Matrix
 
 | Component | `Desktop` | `Web-Canvas` | `Web-ARIA` | `Mobile / Tablet` | `TV 10-foot` | `512 MiB SBC` |
@@ -260,10 +290,15 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 | `composites.stepper_wizard` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 | `composites.search_filter_bar` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 | `composites.empty_state_card` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `controls.calendar_grid` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `controls.color_swatch_picker` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.drawer_sheet` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.terminal_pane` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.kanban_board` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 
 ## Verification Criteria
 
-* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), and `m3b_batch6_suite.rs` (Batch 6) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
-* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), and `48` (Batch 6) unique entries.
-* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, and `desktop-m3b-batch6` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `48/48` entries.
+* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), and `m3b_batch7_suite.rs` (Batch 7) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
+* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), and `53` (Batch 7) unique entries.
+* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, and `desktop-m3b-batch7` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `53/53` entries.
 * Pass `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p pn-widgets --no-default-features`, `pn-kit`, `pn-ffi` `steady_state_zero_alloc`, and all `cargo xtask` checks including `site check`.

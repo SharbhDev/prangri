@@ -20,19 +20,21 @@ use pn_sbc::{
 };
 use pn_widgets::{
     AccordionGroup, AccordionSection, ActionItem, ActionList, ActionListOrientation, AlertBanner,
-    AmbientUsageBadge, BreadcrumbSegment, BreadcrumbTrail, ButtonBar, ChipGroup, ChipItem,
-    CodeEditorWidget, Combobox, CommandPaletteWidget, ContextMenu, DataTable, DensityProfile,
-    DialogSheet, DiffLine, DiffLineKind, EmptyStateCard, FidelityControlWidget, HitMap,
-    KpiStatCard, LogEntry, LogLevel, LogStreamViewer, MenuItem, NumericStepper, PaginationBar,
-    PaintContext, PaletteItem, PlanChecklistWidget, PlanStepItem, PlanStepKind, ProgressMeter,
-    PropertyEntry, PropertyInspector, RadioGroup, RadioOption, RadioOrientation, RangeSlider,
-    RenderContext, SafetyCapsuleCard, SearchFilterBar, SegmentItem, SegmentedControl,
-    SelectControl, ShortcutEntry, ShortcutHelpSheet, SortOrder, SplitDivider, SplitTabStrip,
-    StatusSegment, StatusToastBar, StepperWizard, SurfaceProfile, TabItem, TabPanelContainer,
-    TabPanelPage, TableColumn, TableRow, TextArea, TextField, ThemeCvdPicker, ThreadCard,
-    ThreadCardKind, ThreadTimelineWidget, TileWallboardWidget, ToastItem, ToastSeverity,
-    ToggleControl, TooltipPopover, TreeNode, TreeView, UnifiedDiffWidget, UsageSnapshot,
-    WIDGET_CATALOG, WizardOrientation, WizardStep, WizardStepStatus,
+    AmbientUsageBadge, BreadcrumbSegment, BreadcrumbTrail, ButtonBar, CalendarDate, CalendarGrid,
+    ChipGroup, ChipItem, CodeEditorWidget, ColorSwatch, ColorSwatchPicker, Combobox,
+    CommandPaletteWidget, ContextMenu, DataTable, DensityProfile, DialogSheet, DiffLine,
+    DiffLineKind, DrawerEdge, DrawerSheet, EmptyStateCard, FidelityControlWidget, HitMap,
+    KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KpiStatCard, LogEntry, LogLevel,
+    LogStreamViewer, MenuItem, NumericStepper, PaginationBar, PaintContext, PaletteItem,
+    PlanChecklistWidget, PlanStepItem, PlanStepKind, ProgressMeter, PropertyEntry,
+    PropertyInspector, RadioGroup, RadioOption, RadioOrientation, RangeSlider, RenderContext,
+    SafetyCapsuleCard, SearchFilterBar, SegmentItem, SegmentedControl, SelectControl,
+    ShortcutEntry, ShortcutHelpSheet, SortOrder, SplitDivider, SplitTabStrip, StatusSegment,
+    StatusToastBar, StepperWizard, SurfaceProfile, TabItem, TabPanelContainer, TabPanelPage,
+    TableColumn, TableRow, TerminalLine, TerminalLineKind, TerminalPane, TextArea, TextField,
+    ThemeCvdPicker, ThreadCard, ThreadCardKind, ThreadTimelineWidget, TileWallboardWidget,
+    ToastItem, ToastSeverity, ToggleControl, TooltipPopover, TreeNode, TreeView, UnifiedDiffWidget,
+    UsageSnapshot, WIDGET_CATALOG, WizardOrientation, WizardStep, WizardStepStatus,
 };
 
 use crate::gates::write_json_escaped;
@@ -56,6 +58,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-m3b-batch4", 0xddd5_c4ea_55c0_3590),
     ("desktop-m3b-batch5", 0xf09d_c6b1_c350_6a1e),
     ("desktop-m3b-batch6", 0x3292_a1e5_b900_9e05),
+    ("desktop-m3b-batch7", 0x3805_1849_e295_e013),
 ];
 
 /// Phase-S1 deterministic design-system showcase surface presets.
@@ -1782,6 +1785,113 @@ fn scene_desktop_m3b_batch6(
     )
 }
 
+fn scene_desktop_m3b_batch7(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let cal = CalendarGrid::new(WidgetId(12001), "Cal", CalendarDate::new(2026, 12, 28));
+    let picker = ColorSwatchPicker::new(
+        WidgetId(12002),
+        "Swatches",
+        vec![
+            ColorSwatch::new(1, "Cyan", 0xFF38_BDF8),
+            ColorSwatch::new(2, "Green", 0xFF4A_DE80),
+            ColorSwatch::new(3, "Amber", 0xFFFB_BF24),
+            ColorSwatch::new(4, "Rose", 0xFFFB_7185),
+        ],
+        2,
+    )
+    .with_selected(0);
+    let mut drawer = DrawerSheet::new(
+        WidgetId(12003),
+        DrawerEdge::Right,
+        "Drawer",
+        vec!["line 1".to_owned(), "line 2".to_owned()],
+        92,
+        true,
+    )
+    .with_action("Done");
+    let mut term = TerminalPane::new(WidgetId(12004), "TTY", 16, 48);
+    term.push_line(TerminalLine::new(
+        1,
+        TerminalLineKind::Command,
+        "cargo test",
+    ));
+    term.push_line(TerminalLine::new(2, TerminalLineKind::Output, "ok 53/53"));
+    let board = KanbanBoard::new(
+        WidgetId(12005),
+        "Board",
+        vec![
+            KanbanColumn::new(
+                1,
+                "Todo",
+                vec![KanbanCard::new(1, "Verify", KanbanPriority::P1)],
+            ),
+            KanbanColumn::new(
+                2,
+                "Done",
+                vec![KanbanCard::new(2, "Ship", KanbanPriority::P2)],
+            ),
+        ],
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        cal.paint(&mut ctx, Rect::new(4, 4, 152, 86))
+            .map_err(|e| e.to_string())?;
+        picker
+            .paint(&mut ctx, Rect::new(160, 4, 156, 46))
+            .map_err(|e| e.to_string())?;
+        term.paint(&mut ctx, Rect::new(4, 94, 152, 82))
+            .map_err(|e| e.to_string())?;
+        board
+            .paint(&mut ctx, Rect::new(160, 54, 156, 122))
+            .map_err(|e| e.to_string())?;
+        drawer
+            .paint(&mut ctx, Rect::new(212, 54, 104, 122))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-batch7",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.calendar_grid",
+                "controls.color_swatch_picker",
+                "composites.drawer_sheet",
+                "composites.terminal_pane",
+                "composites.kanban_board",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -1800,6 +1910,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_m3b_batch4(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch5(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch6(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_batch7(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

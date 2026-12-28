@@ -2,7 +2,9 @@
 
 pub mod action_list;
 pub mod breadcrumb;
+pub mod calendar;
 pub mod chips;
+pub mod color_swatch;
 pub mod combobox;
 pub mod pagination;
 pub mod progress;
@@ -23,7 +25,14 @@ pub use action_list::{
 pub use breadcrumb::{
     BreadcrumbSegment, BreadcrumbTrail, MAX_BREADCRUMB_LABEL_BYTES, MAX_BREADCRUMB_SEGMENTS,
 };
+pub use calendar::{
+    CalendarDate, CalendarGrid, MAX_CALENDAR_LABEL_BYTES, MAX_CALENDAR_YEAR, MIN_CALENDAR_YEAR,
+    days_in_month, is_leap_year, weekday_sun0,
+};
 pub use chips::{ChipGroup, ChipItem, MAX_CHIP_LABEL_BYTES, MAX_CHIPS};
+pub use color_swatch::{
+    ColorSwatch, ColorSwatchPicker, MAX_COLOR_SWATCHES, MAX_SWATCH_COLUMNS, MAX_SWATCH_LABEL_BYTES,
+};
 pub use combobox::{Combobox, MAX_COMBOBOX_OPTIONS, MAX_COMBOBOX_QUERY_BYTES};
 pub use pagination::{MAX_PAGINATION_LABEL_BYTES, MAX_PAGINATION_PAGES, PaginationBar};
 pub use progress::{

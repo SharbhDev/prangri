@@ -5,7 +5,9 @@ pub mod alert_banner;
 pub mod context_menu;
 pub mod data_table;
 pub mod dialog_sheet;
+pub mod drawer_sheet;
 pub mod empty_state;
+pub mod kanban;
 pub mod log_stream;
 pub mod property_inspector;
 pub mod search_bar;
@@ -14,6 +16,7 @@ pub mod split_tab_strip;
 pub mod stat_card;
 pub mod status_toast;
 pub mod tab_panel;
+pub mod terminal_pane;
 pub mod theme_picker;
 pub mod tooltip;
 pub mod tree_view;
@@ -37,7 +40,12 @@ pub use data_table::{
     TableRow,
 };
 pub use dialog_sheet::{DialogSheet, MAX_DIALOG_TEXT_BYTES};
+pub use drawer_sheet::{DrawerEdge, DrawerSheet, MAX_DRAWER_LINES, MAX_DRAWER_TEXT_BYTES};
 pub use empty_state::{EmptyStateCard, MAX_EMPTY_STATE_TEXT_BYTES};
+pub use kanban::{
+    KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, MAX_KANBAN_CARDS, MAX_KANBAN_COLUMNS,
+    MAX_KANBAN_TEXT_BYTES,
+};
 pub use log_stream::{LogEntry, LogLevel, LogStreamViewer, MAX_LOG_ENTRIES, MAX_LOG_MESSAGE_BYTES};
 pub use property_inspector::{
     MAX_INSPECTOR_ROWS, MAX_INSPECTOR_TEXT_BYTES, PropertyEntry, PropertyInspector,
@@ -56,6 +64,9 @@ pub use status_toast::{
 };
 pub use tab_panel::{
     MAX_PANEL_LINE_BYTES, MAX_PANEL_LINES, MAX_TAB_PANELS, TabPanelContainer, TabPanelPage,
+};
+pub use terminal_pane::{
+    MAX_TERMINAL_LINE_BYTES, MAX_TERMINAL_LINES, TerminalLine, TerminalLineKind, TerminalPane,
 };
 pub use theme_picker::ThemeCvdPicker;
 pub use tooltip::{MAX_TOOLTIP_BYTES, TooltipPopover};

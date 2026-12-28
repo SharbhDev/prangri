@@ -2469,3 +2469,133 @@ fn fuzz_smoke_theme_pack_glyph_atlas_host_abi_and_optical_toml() {
         assert!(OpticalFrontierSheet::from_waterline_toml(bad, 1, false, true).is_err());
     }
 }
+
+#[test]
+fn hostile_m3b_batch7_widgets_enforce_bounds_sanitization_and_seal() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        CalendarDate, CalendarGrid, ColorSwatch, ColorSwatchPicker, DrawerEdge, DrawerSheet,
+        HitMap, KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, MAX_COLOR_SWATCHES,
+        MAX_DRAWER_LINES, MAX_KANBAN_CARDS, MAX_KANBAN_COLUMNS, MAX_TERMINAL_LINES, PaintContext,
+        RenderContext, SurfaceProfile, TerminalLine, TerminalLineKind, TerminalPane,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let cal = CalendarGrid::new(WidgetId(701), evil, CalendarDate::new(9999, 99, 99));
+    assert_eq!(cal.selected(), CalendarDate::new(2100, 12, 31));
+
+    let picker = ColorSwatchPicker::new(
+        WidgetId(702),
+        evil,
+        (0..(MAX_COLOR_SWATCHES + 4))
+            .map(|i| ColorSwatch::new(i as u64 + 1, evil, 0xFF00_0000))
+            .collect(),
+        0,
+    );
+    assert_eq!(picker.swatches().len(), MAX_COLOR_SWATCHES);
+    assert_eq!(picker.columns(), 1);
+
+    let mut drawer = DrawerSheet::new(
+        WidgetId(703),
+        DrawerEdge::Bottom,
+        evil,
+        (0..(MAX_DRAWER_LINES + 5))
+            .map(|_| evil.to_owned())
+            .collect(),
+        u32::MAX,
+        true,
+    );
+    assert_eq!(drawer.lines().len(), MAX_DRAWER_LINES);
+
+    let mut term = TerminalPane::new(WidgetId(704), evil, 0, 64);
+    for i in 0..(MAX_TERMINAL_LINES + 5) {
+        term.push_line(TerminalLine::new(i as u64, TerminalLineKind::Error, evil));
+    }
+    assert_eq!(term.lines().len(), MAX_TERMINAL_LINES);
+
+    let board = KanbanBoard::new(
+        WidgetId(705),
+        evil,
+        (0..(MAX_KANBAN_COLUMNS + 3))
+            .map(|c| {
+                KanbanColumn::new(
+                    c as u64 + 1,
+                    evil,
+                    (0..(MAX_KANBAN_CARDS + 5))
+                        .map(|r| KanbanCard::new(r as u64 + 1, evil, KanbanPriority::P1))
+                        .collect(),
+                )
+            })
+            .collect(),
+    );
+    assert_eq!(board.columns().len(), MAX_KANBAN_COLUMNS);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Sbc512MiB, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 3, 3),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 260, 120),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(cal.paint(&mut ctx, rect).is_ok());
+        assert!(picker.paint(&mut ctx, rect).is_ok());
+        assert!(drawer.paint(&mut ctx, rect).is_ok());
+        assert!(term.paint(&mut ctx, rect).is_ok());
+        assert!(board.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+
+    // Safety seal suppresses DrawerSheet completely.
+    let mut sealed = SrxDisplayList::new();
+    sealed.begin_sealed_safety();
+    let mut sg = String::new();
+    let mut ss = Vec::new();
+    let mut sh = HitMap::new();
+    let mut saria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut sealed,
+            &mut sg,
+            &mut ss,
+            &mut sh,
+            Some(&mut saria),
+            &render,
+        );
+        assert!(drawer.paint(&mut ctx, Rect::new(0, 0, 200, 100)).is_ok());
+    }
+    assert!(sealed.ops().is_empty());
+    assert!(saria.finish().nodes.is_empty());
+}
