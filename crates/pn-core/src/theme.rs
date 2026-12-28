@@ -334,17 +334,17 @@ const APCA_LO_WOB_OFFSET: f64 = 0.027;
 const APCA_LO_CLIP: f64 = 0.1;
 
 /// Machado (2009) severity `1.0` linear-RGB simulation matrices.
-const MACHADO_PROTAN: [[f64; 3]; 3] = [
+pub(crate) const MACHADO_PROTAN: [[f64; 3]; 3] = [
     [0.152286, 1.052583, -0.204868],
     [0.114503, 0.786281, 0.099216],
     [-0.003882, -0.048116, 1.051998],
 ];
-const MACHADO_DEUTAN: [[f64; 3]; 3] = [
+pub(crate) const MACHADO_DEUTAN: [[f64; 3]; 3] = [
     [0.367322, 0.860646, -0.227968],
     [0.280085, 0.672501, 0.047413],
     [-0.011820, 0.042940, 0.968881],
 ];
-const MACHADO_TRITAN: [[f64; 3]; 3] = [
+pub(crate) const MACHADO_TRITAN: [[f64; 3]; 3] = [
     [1.255528, -0.076749, -0.178779],
     [-0.078411, 0.930809, 0.147602],
     [0.004733, 0.691367, 0.303900],
@@ -401,7 +401,7 @@ fn apca_luminance(argb: u32) -> f64 {
     }
 }
 
-fn apca_lc_abs(text_argb: u32, bg_argb: u32) -> f64 {
+pub(crate) fn apca_lc_abs(text_argb: u32, bg_argb: u32) -> f64 {
     let y_txt = apca_luminance(text_argb);
     let y_bg = apca_luminance(bg_argb);
     if (y_bg - y_txt).abs() < APCA_DELTA_Y_MIN {
@@ -440,7 +440,7 @@ fn linear_to_oklab(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
     (ok_l, ok_a, ok_b)
 }
 
-fn simulate_machado_oklab(argb: u32, mat: &[[f64; 3]; 3]) -> (f64, f64, f64) {
+pub(crate) fn simulate_machado_oklab(argb: u32, mat: &[[f64; 3]; 3]) -> (f64, f64, f64) {
     let (r8, g8, b8) = argb_rgb(argb);
     let r = SRGB_LINEAR_LUT[r8 as usize];
     let g = SRGB_LINEAR_LUT[g8 as usize];
@@ -451,7 +451,7 @@ fn simulate_machado_oklab(argb: u32, mat: &[[f64; 3]; 3]) -> (f64, f64, f64) {
     linear_to_oklab(sr, sg, sb)
 }
 
-fn oklab_delta_e(a: (f64, f64, f64), b: (f64, f64, f64)) -> f64 {
+pub(crate) fn oklab_delta_e(a: (f64, f64, f64), b: (f64, f64, f64)) -> f64 {
     let dl = a.0 - b.0;
     let da = a.1 - b.1;
     let db = a.2 - b.2;

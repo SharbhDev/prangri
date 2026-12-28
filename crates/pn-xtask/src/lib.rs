@@ -18,6 +18,7 @@ pub mod refcheck_core;
 pub mod release;
 pub mod sha256;
 pub mod site;
+pub mod theme;
 
 use std::fs::{self, OpenOptions};
 use std::io::Read;

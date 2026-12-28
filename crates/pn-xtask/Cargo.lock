@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "pn-core"
+version = "0.0.1"
+
+[[package]]
 name = "pn-xtask"
 version = "0.0.1"
+dependencies = [
+ "pn-core",
+]

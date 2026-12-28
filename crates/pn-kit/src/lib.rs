@@ -1,0 +1,86 @@
+//! Zero-dependency safe export facade for Prangri widgets, design tokens, and `PnBackendDriver`.
+
+#![forbid(unsafe_code)]
+
+pub mod driver;
+pub mod handles;
+
+pub use driver::{
+    DriverFrameOutput, PnBackendDriver, SoftwareSurfaceDriver, SurfaceCapabilities, SurfaceKind,
+    WireSurfaceDriver,
+};
+pub use handles::{
+    HandleTable, KitError, KitHandle, MAX_KIT_SURFACES, MAX_KIT_THEMES, MAX_KIT_TIMERS,
+    MAX_KIT_WIDGETS,
+};
+pub use pn_core::glyph::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
+pub use pn_core::morph::FidelityProfile;
+pub use pn_core::theme::{
+    DesignMetrics, DesignSystem, ElevationSpec, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS,
+    ThemeContrastDiagnostic, ThemePolarity, ThemeTokens, ThemeTrustTier, ThemeValidationError,
+    audit_builtin_themes, composite_srgb_bps,
+};
+pub use pn_core::theme_lut::{
+    APCA_BLK_CLAMP_Q22, APCA_POW_Q16, APCA_TRC_Q24, CBRT_SEED_Q16, CvdKind, SRGB_TO_LIN_Q24,
+    THEME_LUT_ROM_BYTES, apca_lc_abs_q16, oklab_delta_e_q16, simulate_machado_oklab_q16,
+};
+pub use pn_core::theme_pack::{
+    MAX_THEME_PACK_BYTES, THEME_PACK_HEADER_BYTES, THEME_PACK_MAGIC, THEME_PACK_PAYLOAD_BYTES,
+    THEME_PACK_VERSION, ThemePackError, ThemePackHeaderV1, decode_theme_pack_v1,
+    encode_theme_pack_v1, parse_theme_pack_header_v1, theme_pack_fnv1a64,
+};
+pub use pn_render::glyph_atlas::{
+    GLYPH_ATLAS_PAGE_DIM, GlyphAtlas, GlyphAtlasEntry, GlyphAtlasError, MAX_GLYPH_ATLAS_BYTES,
+    MAX_GLYPH_ATLAS_PAGES,
+};
+pub use pn_seam::{IntentQueue, UiIntent};
+pub use pn_web::wire::{
+    MAX_STUDIO_CMD_BYTES, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION, WireError, WireHeader,
+    encode_wire_v1, validate_wire_v1,
+};
+pub use pn_widgets::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_handle_rejected_after_remove_and_wrap() -> Result<(), KitError> {
+        let mut table: HandleTable<u32, 4> = HandleTable::new();
+        let h1 = table.insert(42)?;
+        assert_eq!(table.get(h1), Some(&42));
+        assert_eq!(table.remove(h1)?, 42);
+        assert_eq!(table.get(h1), None);
+        assert_eq!(table.remove(h1), Err(KitError::StaleHandle));
+
+        // Zero generation handle is always invalid.
+        assert_eq!(table.get(KitHandle::new(0, 0)), None);
+
+        let h2 = table.insert(99)?;
+        assert_eq!(h2.index, h1.index);
+        assert_ne!(h2.generation, h1.generation);
+        assert_eq!(table.get(h1), None);
+        assert_eq!(table.get(h2), Some(&99));
+        Ok(())
+    }
+
+    #[test]
+    fn handle_table_enforces_hard_caps() -> Result<(), KitError> {
+        let mut table: HandleTable<u8, 2> = HandleTable::new();
+        let _ = table.insert(1)?;
+        let _ = table.insert(2)?;
+        assert_eq!(table.len(), 2);
+        assert_eq!(table.insert(3), Err(KitError::CapacityExceeded { max: 2 }));
+        Ok(())
+    }
+
+    #[test]
+    fn kit_exports_all_33_catalog_entries() {
+        assert_eq!(WIDGET_CATALOG.len(), 33);
+        let mut seen = std::collections::BTreeSet::new();
+        for spec in WIDGET_CATALOG {
+            assert!(seen.insert(spec.id), "duplicate catalog id {}", spec.id);
+        }
+        assert_eq!(seen.len(), 33);
+    }
+}

@@ -6,6 +6,7 @@
 pub mod cell_backend;
 pub mod compositor;
 pub mod failover;
+pub mod glyph_atlas;
 pub mod optical;
 pub mod pacer;
 pub mod rom_glyph;
@@ -18,6 +19,10 @@ pub use cell_backend::{
 };
 pub use compositor::{CompositorStats, SoftwareCompositor};
 pub use failover::{MAX_FAILOVER_MS, MAX_REINIT_MS, WebGpuFailoverMachine};
+pub use glyph_atlas::{
+    GLYPH_ATLAS_PAGE_DIM, GlyphAtlas, GlyphAtlasEntry, GlyphAtlasError, MAX_GLYPH_ATLAS_BYTES,
+    MAX_GLYPH_ATLAS_PAGES,
+};
 pub use optical::{
     MAX_OPTICAL_SCRATCH_BYTES, MAX_OPTICAL_WGSL_BYTES, OPTICAL_DOWNSAMPLE_WGSL,
     OPTICAL_UPSAMPLE_WGSL, OpticalBlurPipeline, OpticalPassOutcome, OpticalPipelineError,

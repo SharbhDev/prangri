@@ -23,3 +23,4 @@ This directory stores sequential Architecture Decision Records named `NNNN-<slug
 | [ADR-0012](./0012-testing.md) | Trika TDD Adoption, OverlayDispatcher Hit-Tests, and Shulni Lock | **Proposed** | `pn-shell` hit-tests, `SoftwareCompositor`/`pn-diff`, `.srx/shulni.lock` |
 | [ADR-0013](./0013-desktop-host-and-staged-shulni.md) | Opt-In `pn-ffi` `desktop-host` Leaf and Staged Shulni Evolution | **Proposed** | `pn-ffi --features desktop-host`, `deny.desktop-host.toml`, `SRX_GUI_BACKEND=prangri`, `e-pn11` |
 | [ADR-0014](./0014-design-system-and-display-op-v2.md) | Default Design System and `DisplayOp` v2 Amendment | **Accepted** | `PN-F-005` border/radius amendment, `pn_core::theme`, `pn_core::glyph` |
+| [ADR-0015](./0015-pn-kit-and-host-abi.md) | `pn-kit` Export Facade, `PN_HOST_ABI_VERSION`, `GlyphAtlas`, and `ThemePackV1` | **Accepted** | `crates/pn-kit`, `PN_HOST_ABI_VERSION`, `ThemePackV1`, `R8` `GlyphAtlas`, `Q16.16` LUTs |

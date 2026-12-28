@@ -13,6 +13,8 @@ pub mod sanitize;
 pub mod telemetry;
 pub mod text_fold;
 pub mod theme;
+pub mod theme_lut;
+pub mod theme_pack;
 pub mod tv;
 
 pub use a11y::{
@@ -66,6 +68,15 @@ pub use theme::{
     DesignMetrics, DesignSystem, ElevationSpec, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS,
     ThemeContrastDiagnostic, ThemePolarity, ThemeTokens, ThemeTrustTier, ThemeValidationError,
     audit_builtin_themes, composite_srgb_bps,
+};
+pub use theme_lut::{
+    APCA_BLK_CLAMP_Q22, APCA_POW_Q16, APCA_TRC_Q24, CBRT_SEED_Q16, CvdKind, SRGB_TO_LIN_Q24,
+    THEME_LUT_ROM_BYTES, apca_lc_abs_q16, oklab_delta_e_q16, simulate_machado_oklab_q16,
+};
+pub use theme_pack::{
+    MAX_THEME_PACK_BYTES, THEME_PACK_HEADER_BYTES, THEME_PACK_MAGIC, THEME_PACK_PAYLOAD_BYTES,
+    THEME_PACK_VERSION, ThemePackError, ThemePackHeaderV1, decode_theme_pack_v1,
+    encode_theme_pack_v1, parse_theme_pack_header_v1, theme_pack_fnv1a64,
 };
 pub use tv::{
     Direction, MAX_OLED_SHIFT_PX, NormalizedTileGrid, STALE_OFFLINE_SECS, TileId, TileSlot,
