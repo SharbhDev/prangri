@@ -19,9 +19,10 @@ pub mod workbench;
 #[cfg(feature = "native")]
 pub use gates::{GateResult, GateSuiteReport, morph_probe_json, run_all_gates, write_json_escaped};
 pub use m3b_chrome::{
-    M3B_BREADCRUMB_ID, M3B_CONTEXT_MENU_ID, M3B_LOG_STREAM_ID, M3B_PROGRESS_ID, M3B_SELECT_ID,
-    M3B_SHORTCUT_SHEET_ID, M3B_STATUS_ID, M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, M3B_TREE_ID,
-    WorkbenchM3bChrome,
+    M3B_ALERT_BANNER_ID, M3B_BREADCRUMB_ID, M3B_CONTEXT_MENU_ID, M3B_KPI_CARD_ID,
+    M3B_LOG_STREAM_ID, M3B_PROGRESS_ID, M3B_SEARCH_BAR_ID, M3B_SELECT_ID, M3B_SHORTCUT_SHEET_ID,
+    M3B_SPLIT_DIVIDER_ID, M3B_STATUS_ID, M3B_TAB_PANEL_ID, M3B_THEME_PICKER_ID, M3B_TOGGLE_ID,
+    M3B_TOOLTIP_ID, M3B_TREE_ID, WorkbenchM3bChrome,
 };
 pub use pn_seam::{
     AirgapBadgeState, AirgapViewModel, DTN_TELEMETRY_WIRE_BYTES, DtnSpoolHudView, DtnTransportMode,

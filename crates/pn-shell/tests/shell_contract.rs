@@ -8,9 +8,10 @@ use pn_platform::{ClipboardPayload, KeyAction, KeyChord, QuarantineError};
 use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_seam::ProximityPairingSheet;
 use pn_shell::{
-    AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, M3B_SELECT_ID,
-    M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, PrangriWorkbench, ProximityViewModel, RadioAdvisory,
-    WorkbenchError, WorkbenchM3bChrome, run_all_gates,
+    AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, M3B_ALERT_BANNER_ID,
+    M3B_KPI_CARD_ID, M3B_SEARCH_BAR_ID, M3B_SELECT_ID, M3B_SPLIT_DIVIDER_ID, M3B_TAB_PANEL_ID,
+    M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, M3B_TOOLTIP_ID, PrangriWorkbench, ProximityViewModel,
+    RadioAdvisory, WorkbenchError, WorkbenchM3bChrome, run_all_gates,
 };
 use pn_widgets::{UsageSnapshot, WidgetAction};
 
@@ -673,5 +674,194 @@ fn workbench_m3b_chrome_batch2_batch3_popups_close_on_safety_modal()
     let sealed_frame = wb.step_frame(50_000)?;
     assert!(sealed_frame.painted);
     assert_eq!(wb.overlays().top().map(|e| e.id), Some(888));
+    Ok(())
+}
+
+#[test]
+fn workbench_m3b_chrome_batch4_to_6_wiring_aria_and_safety_seal()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(
+        SbcThemeId::PrangriDark,
+        false,
+    )));
+    let first = wb.step_frame(0)?;
+    assert!(first.painted);
+    let aria = wb.last_aria_snapshot();
+    for expected in [
+        M3B_ALERT_BANNER_ID.0,
+        M3B_SEARCH_BAR_ID.0,
+        M3B_KPI_CARD_ID.0,
+        M3B_SPLIT_DIVIDER_ID.0,
+        M3B_TAB_PANEL_ID.0,
+    ] {
+        assert!(
+            aria.nodes.iter().any(|n| n.id == expected),
+            "missing ARIA node for widget id {expected}"
+        );
+    }
+    assert!(
+        aria.nodes
+            .iter()
+            .any(|n| n.role == pn_core::A11yRole::Splitter)
+    );
+    assert!(
+        aria.nodes
+            .iter()
+            .any(|n| n.role == pn_core::A11yRole::TabPanel)
+    );
+    assert!(
+        aria.nodes
+            .iter()
+            .any(|n| n.role == pn_core::A11yRole::TextInput)
+    );
+    assert!(
+        aria.nodes
+            .iter()
+            .any(|n| n.role == pn_core::A11yRole::Status)
+    );
+
+    // Returns to 0 Hz idle dormancy after initial paint.
+    let idle = wb.step_frame(16_666)?;
+    assert!(!idle.painted);
+    assert_eq!(idle.ops_submitted, 0);
+
+    // Focus and type into SearchFilterBar, then step match.
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::FocusChanged {
+                focused: Some(M3B_SEARCH_BAR_ID),
+            },
+            20,
+        ),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Char('p'),
+                modifiers: KeyModifiers::default(),
+                now_ms: 21,
+            },
+            21,
+        ),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Enter,
+                modifiers: KeyModifiers::default(),
+                now_ms: 22,
+            },
+            22,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_SEARCH_BAR_ID,
+            item_index: 2,
+        }
+    );
+    assert!(wb.m3b_chrome().is_some_and(|c| c.search_bar.query() == "p"));
+
+    // SplitDivider responds to Right arrow.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_SPLIT_DIVIDER_ID),
+        },
+        23,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Right,
+                modifiers: KeyModifiers::default(),
+                now_ms: 24,
+            },
+            24,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_SPLIT_DIVIDER_ID,
+            item_index: 3_300,
+        }
+    );
+
+    // TabPanelContainer switches tabs on Right arrow.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_TAB_PANEL_ID),
+        },
+        25,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Right,
+                modifiers: KeyModifiers::default(),
+                now_ms: 26,
+            },
+            26,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_TAB_PANEL_ID,
+            item_index: 1,
+        }
+    );
+
+    // Open tooltip and start a split_divider drag, then mount SafetyModal -> both revert atomically.
+    let div_bounds = wb
+        .last_aria_snapshot()
+        .nodes
+        .iter()
+        .find(|n| n.id == M3B_SPLIT_DIVIDER_ID.0)
+        .map(|n| n.bounds)
+        .ok_or("missing split divider ARIA bounds")?;
+    if let Some(chrome) = wb.m3b_chrome_mut() {
+        chrome.tooltip.set_open(true);
+        let handle =
+            chrome
+                .split_divider
+                .divider_rect(Rect::new(0, div_bounds.y, 640, div_bounds.height));
+        let _ = chrome.handle_event(&WidgetEvent::PointerDown {
+            x: handle.x,
+            y: handle.y,
+            button: pn_core::PointerButton::Primary,
+            now_ms: 30,
+        });
+        let _ = chrome.handle_event(&WidgetEvent::PointerMove {
+            x: 420,
+            y: div_bounds.y.saturating_add(16),
+            now_ms: 31,
+        });
+        assert!(chrome.tooltip.is_open());
+        assert!(chrome.split_divider.is_dragging());
+    }
+    let open_frame = wb.step_frame(33_333)?;
+    assert!(open_frame.painted);
+    assert!(
+        wb.last_aria_snapshot()
+            .nodes
+            .iter()
+            .any(|n| n.id == M3B_TOOLTIP_ID.0)
+    );
+
+    wb.open_overlay(OverlayEntry {
+        id: 999,
+        layer: OverlayLayer::SafetyModal,
+        title: "Seal Batch 4-6".to_owned(),
+        bounds: Rect::new(80, 60, 240, 120),
+        traps_focus: true,
+    })?;
+    assert!(wb.m3b_chrome().is_some_and(|c| {
+        !c.tooltip.is_open()
+            && !c.split_divider.is_dragging()
+            && c.split_divider.effective_ratio_bp() == 3_300
+    }));
     Ok(())
 }

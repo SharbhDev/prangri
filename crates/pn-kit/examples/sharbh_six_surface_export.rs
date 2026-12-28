@@ -1,11 +1,13 @@
 //! Single-crate Sharbh example exporting themed widgets across all six Prangri surfaces.
 
 use pn_kit::{
-    DisplayOp, HitMap, KitError, OverlayDispatcher, OverlayEntry, OverlayLayer, PRANGRI_DARK,
-    PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect, RenderContext, RiskTier,
-    SafetyCapsuleCard, SbcThemeId, SrxDisplayList, SurfaceKind, ThemeTrustTier, WIDGET_CATALOG,
-    encode_theme_pack_v1, validate_wire_v1,
+    DisplayOp, EmptyStateCard, HitMap, KitError, KpiStatCard, OverlayDispatcher, OverlayEntry,
+    OverlayLayer, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect,
+    RenderContext, RiskTier, SafetyCapsuleCard, SbcThemeId, SearchFilterBar, SplitDivider,
+    SrxDisplayList, SurfaceKind, TabPanelContainer, TabPanelPage, ThemeTrustTier, ToastSeverity,
+    TooltipPopover, WIDGET_CATALOG, WidgetId, encode_theme_pack_v1, validate_wire_v1,
 };
+use pn_layout::FlexDirection;
 
 fn build_frame(
     kind: SurfaceKind,
@@ -28,6 +30,39 @@ fn build_frame(
         })
         .map_err(|_| KitError::InvalidSurface)?;
 
+    let search = SearchFilterBar::new(WidgetId(7001), "Filter", "Search catalog...")
+        .with_query("pn")
+        .with_matches(1, 4);
+    let mut kpi = KpiStatCard::new(WidgetId(7002), "Catalog", "48", ToastSeverity::Pass)
+        .with_unit("/48")
+        .with_delta_bps(0);
+    for s in [3_300u16, 4_800, 7_500, 10_000] {
+        kpi.push_sample(s);
+    }
+    let divider = SplitDivider::new(WidgetId(7003), "Split", FlexDirection::Row, 5_000, 6);
+    let mut tabs = TabPanelContainer::new(
+        WidgetId(7004),
+        "Panels",
+        vec![
+            TabPanelPage::new(1, "Surface", vec!["0 Hz idle".to_owned()]),
+            TabPanelPage::new(2, "Gates", vec!["48/48 pass".to_owned()]),
+        ],
+    );
+    let empty = EmptyStateCard::new(
+        WidgetId(7005),
+        ToastSeverity::Info,
+        "Ready",
+        "No pending warnings",
+    )
+    .with_action("Inspect");
+    let tip = TooltipPopover::new(
+        WidgetId(7006),
+        "Hint",
+        "Suppressed when sealed",
+        24,
+        24,
+        true,
+    );
     let card = SafetyCapsuleCard::new(
         1,
         "Safety Capsule",
@@ -35,6 +70,7 @@ fn build_frame(
         RiskTier::High,
         true,
     );
+
     let mut ctx = PaintContext::new(
         &mut list,
         &mut glyph_buf,
@@ -51,21 +87,56 @@ fn build_frame(
         border_argb: 0,
     })
     .map_err(|_| KitError::InvalidSurface)?;
+    let body_w = width.saturating_sub(24);
+    let body_h = height.saturating_sub(112);
+    let body_rect = Rect::new(12, 100, body_w, body_h);
     ctx.push_chrome_op(DisplayOp::FillRect {
-        rect: Rect::new(
-            12,
-            100,
-            width.saturating_sub(24),
-            height.saturating_sub(112),
-        ),
+        rect: body_rect,
         color_argb: PRANGRI_DARK.bg_elevated,
         radius_px: 8,
         border_width_px: 1,
         border_argb: PRANGRI_DARK.border_subtle,
     })
     .map_err(|_| KitError::InvalidSurface)?;
+    if body_w >= 80 && body_h >= 80 {
+        search
+            .paint(&mut ctx, Rect::new(16, 104, body_w.saturating_sub(8), 22))
+            .map_err(|_| KitError::InvalidSurface)?;
+        let half_w = body_w.saturating_sub(18) / 2;
+        let row_y = 130;
+        let row_h = body_h.saturating_sub(34);
+        let top_h = (row_h / 2).max(20);
+        let bot_y = row_y + i32::try_from(top_h).unwrap_or(0) + 4;
+        let bot_h = row_h.saturating_sub(top_h.saturating_add(4));
+        kpi.paint(&mut ctx, Rect::new(16, row_y, half_w, top_h))
+            .map_err(|_| KitError::InvalidSurface)?;
+        divider
+            .paint(
+                &mut ctx,
+                Rect::new(16 + i32::try_from(half_w).unwrap_or(0) + 2, row_y, 6, row_h),
+            )
+            .map_err(|_| KitError::InvalidSurface)?;
+        tabs.paint(
+            &mut ctx,
+            Rect::new(
+                16 + i32::try_from(half_w).unwrap_or(0) + 10,
+                row_y,
+                half_w,
+                row_h,
+            ),
+        )
+        .map_err(|_| KitError::InvalidSurface)?;
+        if bot_h >= 20 {
+            empty
+                .paint(&mut ctx, Rect::new(16, bot_y, half_w, bot_h))
+                .map_err(|_| KitError::InvalidSurface)?;
+        }
+    }
     let token = ctx
         .begin_band2_pass(&overlays)
+        .map_err(|_| KitError::InvalidSurface)?;
+    // TooltipPopover is Band-1 and must remain suppressed while Band 2 is sealed.
+    tip.paint(&mut ctx, body_rect)
         .map_err(|_| KitError::InvalidSurface)?;
     let _ = card
         .paint_with_context(
@@ -96,10 +167,20 @@ fn run() -> Result<(), KitError> {
         (SurfaceKind::Sbc512MiB, 320, 240),
     ];
 
+    let featured_ids = [
+        "controls.split_divider",
+        "composites.tab_panel",
+        "composites.search_filter_bar",
+        "composites.kpi_stat_card",
+        "composites.empty_state_card",
+        "composites.safety_capsule_card",
+    ];
     for (kind, w, h) in surfaces {
         let handle = host.create_surface(kind, w, h)?;
         host.apply_theme(handle, external_light)?;
-        let _ = host.mount_catalog_widget(handle, "composites.safety_capsule_card")?;
+        for widget_id in featured_ids {
+            let _ = host.mount_catalog_widget(handle, widget_id)?;
+        }
         let (list, glyph_buf) = build_frame(kind, w, h)?;
         let out = host.present_surface(handle, &list, &[], &glyph_buf)?;
         assert_eq!(out.next_deadline_us, None);

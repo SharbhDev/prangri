@@ -1,12 +1,14 @@
-//! Optional Milestone `M3B` chrome bundle (Batches 1–3) for [`PrangriWorkbench`](crate::PrangriWorkbench).
+//! Optional Milestone `M3B` chrome bundle (Batches 1–6) for [`PrangriWorkbench`](crate::PrangriWorkbench).
 
 use pn_core::{DisplayListError, Rect, WidgetEvent, WidgetId};
+use pn_layout::FlexDirection;
 use pn_sbc::{GLYPH_HEIGHT, SbcThemeId};
 use pn_widgets::{
-    ActionItem, BreadcrumbSegment, BreadcrumbTrail, ContextMenu, LogEntry, LogLevel,
-    LogStreamViewer, MenuItem, PaintContext, ProgressMeter, SelectControl, ShortcutEntry,
-    ShortcutHelpSheet, StatusSegment, StatusToastBar, ThemeCvdPicker, ToastItem, ToastSeverity,
-    ToggleControl, TreeNode, TreeView, WidgetAction,
+    ActionItem, AlertBanner, BreadcrumbSegment, BreadcrumbTrail, ContextMenu, KpiStatCard,
+    LogEntry, LogLevel, LogStreamViewer, MenuItem, PaintContext, ProgressMeter, SearchFilterBar,
+    SelectControl, ShortcutEntry, ShortcutHelpSheet, SplitDivider, StatusSegment, StatusToastBar,
+    SurfaceMetrics, SurfaceProfile, TabPanelContainer, TabPanelPage, ThemeCvdPicker, ToastItem,
+    ToastSeverity, ToggleControl, TooltipPopover, TreeNode, TreeView, WidgetAction,
 };
 
 /// Stable widget ID for the workbench `M3B` explorer [`TreeView`].
@@ -29,8 +31,20 @@ pub const M3B_LOG_STREAM_ID: WidgetId = WidgetId(5108);
 pub const M3B_CONTEXT_MENU_ID: WidgetId = WidgetId(5109);
 /// Stable widget ID for the workbench `M3B` [`ShortcutHelpSheet`].
 pub const M3B_SHORTCUT_SHEET_ID: WidgetId = WidgetId(5110);
+/// Stable widget ID for the workbench `M3B` [`AlertBanner`].
+pub const M3B_ALERT_BANNER_ID: WidgetId = WidgetId(5111);
+/// Stable widget ID for the workbench `M3B` [`SearchFilterBar`].
+pub const M3B_SEARCH_BAR_ID: WidgetId = WidgetId(5112);
+/// Stable widget ID for the workbench `M3B` [`KpiStatCard`].
+pub const M3B_KPI_CARD_ID: WidgetId = WidgetId(5113);
+/// Stable widget ID for the workbench `M3B` [`TooltipPopover`].
+pub const M3B_TOOLTIP_ID: WidgetId = WidgetId(5114);
+/// Stable widget ID for the workbench `M3B` [`SplitDivider`].
+pub const M3B_SPLIT_DIVIDER_ID: WidgetId = WidgetId(5115);
+/// Stable widget ID for the workbench `M3B` [`TabPanelContainer`].
+pub const M3B_TAB_PANEL_ID: WidgetId = WidgetId(5116);
 
-/// Retained bundle of `M3B` Batches 1–3 controls rendered inside `Rail`, bottom strip, and viewport.
+/// Retained bundle of `M3B` Batches 1–6 controls rendered inside `Rail`, bottom strip, and viewport.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkbenchM3bChrome {
     pub tree: TreeView,
@@ -43,6 +57,15 @@ pub struct WorkbenchM3bChrome {
     pub log_stream: LogStreamViewer,
     pub context_menu: ContextMenu,
     pub shortcut_sheet: ShortcutHelpSheet,
+    pub alert_banner: AlertBanner,
+    pub search_bar: SearchFilterBar,
+    pub kpi_card: KpiStatCard,
+    pub tooltip: TooltipPopover,
+    pub split_divider: SplitDivider,
+    pub tab_panel: TabPanelContainer,
+    last_search_rect: Rect,
+    last_container_rect: Rect,
+    last_tab_panel_rect: Rect,
 }
 
 impl WorkbenchM3bChrome {
@@ -135,6 +158,46 @@ impl WorkbenchM3bChrome {
             96,
             false,
         );
+        let alert_banner = AlertBanner::new(
+            M3B_ALERT_BANNER_ID,
+            ToastSeverity::Info,
+            "Catalog",
+            "Catalog 48/48 ready",
+        )
+        .with_dismissible(true);
+        let search_bar = SearchFilterBar::new(M3B_SEARCH_BAR_ID, "Filter", "Filter crates...")
+            .with_matches(1, 4);
+        let mut kpi_card = KpiStatCard::new(M3B_KPI_CARD_ID, "Catalog", "48", ToastSeverity::Pass)
+            .with_unit("/48")
+            .with_delta_bps(0);
+        for sample in [3_300u16, 4_800, 7_500, 10_000] {
+            kpi_card.push_sample(sample);
+        }
+        let tooltip =
+            TooltipPopover::new(M3B_TOOLTIP_ID, "Hint", "0 Hz idle dormancy", 24, 48, false);
+        let split_divider = SplitDivider::new(
+            M3B_SPLIT_DIVIDER_ID,
+            "Rail Split",
+            FlexDirection::Row,
+            2_800,
+            6,
+        );
+        let tab_panel = TabPanelContainer::new(
+            M3B_TAB_PANEL_ID,
+            "Inspector",
+            vec![
+                TabPanelPage::new(
+                    5271,
+                    "Gates",
+                    vec!["23/23 pass".to_owned(), "0 Hz idle".to_owned()],
+                ),
+                TabPanelPage::new(
+                    5272,
+                    "Surface",
+                    vec!["6 surfaces".to_owned(), "48/48 catalog".to_owned()],
+                ),
+            ],
+        );
         Self {
             tree,
             status,
@@ -146,22 +209,45 @@ impl WorkbenchM3bChrome {
             log_stream,
             context_menu,
             shortcut_sheet,
+            alert_banner,
+            search_bar,
+            kpi_card,
+            tooltip,
+            split_divider,
+            tab_panel,
+            last_search_rect: Rect::new(0, 0, 180, 20),
+            last_container_rect: Rect::new(0, 0, 640, 360),
+            last_tab_panel_rect: Rect::new(0, 0, 180, 48),
         }
     }
 
-    /// Closes all transient Band-1 popups inside this chrome bundle.
+    /// Closes all transient Band-1 popups and reverts uncommitted drags inside this chrome bundle.
     pub fn close_popups(&mut self) {
         let _ = self.backend_select.close();
         self.context_menu.set_open(false);
         self.shortcut_sheet.set_open(false);
+        self.tooltip.set_open(false);
+        self.split_divider.revert_drag();
     }
 
-    /// Dispatches a normalized [`WidgetEvent`] across the ten `M3B` controls.
+    /// Dispatches a normalized [`WidgetEvent`] across the sixteen `M3B` controls.
     pub fn handle_event(&mut self, event: &WidgetEvent) -> WidgetAction {
+        let metrics = SurfaceMetrics::for_profile(
+            SurfaceProfile::Desktop,
+            self.theme_picker.selected_theme(),
+        );
         if matches!(event, WidgetEvent::FocusChanged { .. }) {
             let results = [
+                self.tooltip.handle_event(event),
                 self.shortcut_sheet.handle_event(event),
                 self.context_menu.handle_event(event),
+                self.alert_banner.handle_event(event),
+                self.search_bar.handle_event(event, self.last_search_rect),
+                self.split_divider
+                    .handle_event(event, self.last_container_rect),
+                self.tab_panel
+                    .handle_event(event, self.last_tab_panel_rect, metrics),
+                self.kpi_card.handle_event(event),
                 self.strict_toggle.handle_event(event),
                 self.backend_select.handle_event(event),
                 self.breadcrumb.handle_event(event),
@@ -177,8 +263,16 @@ impl WorkbenchM3bChrome {
             };
         }
         for action in [
+            self.tooltip.handle_event(event),
             self.shortcut_sheet.handle_event(event),
             self.context_menu.handle_event(event),
+            self.alert_banner.handle_event(event),
+            self.search_bar.handle_event(event, self.last_search_rect),
+            self.split_divider
+                .handle_event(event, self.last_container_rect),
+            self.tab_panel
+                .handle_event(event, self.last_tab_panel_rect, metrics),
+            self.kpi_card.handle_event(event),
             self.strict_toggle.handle_event(event),
             self.backend_select.handle_event(event),
             self.breadcrumb.handle_event(event),
@@ -205,9 +299,9 @@ impl WorkbenchM3bChrome {
         self.status.prune_expired(now_ms)
     }
 
-    /// Paints status/toast bar, `Rail`-scoped `M3B` controls, and unsealed popups (`0` Band 2 ops).
+    /// Paints status/toast bar, `Rail`-scoped `M3B` controls, divider, and unsealed popups (`0` Band 2).
     pub fn paint(
-        &self,
+        &mut self,
         ctx: &mut PaintContext<'_>,
         width: u32,
         height: u32,
@@ -227,6 +321,10 @@ impl WorkbenchM3bChrome {
             self.status
                 .paint(ctx, Rect::new(0, strip_y, width, strip_h))?;
         }
+
+        let vp_h = height.saturating_sub(hdr_h.saturating_add(strip_h));
+        self.last_container_rect = Rect::new(0, hdr_h as i32, width, vp_h);
+        let mut divider_right_x = 0i32;
 
         if let Some(rail) = rail_rect {
             let status_top = height.saturating_sub(strip_h) as i32;
@@ -249,9 +347,19 @@ impl WorkbenchM3bChrome {
                     rem_h = rem_h.saturating_sub(crumb_h);
                 }
 
-                // Explorer TreeView (~28% of rail height).
+                // SearchFilterBar row.
                 if rem_h >= cell_h {
-                    let tree_h = (avail_u32 * 7 / 25).max(cell_h).min(rem_h);
+                    let search_h = cell_h.saturating_add(4).min(rem_h);
+                    let search_rect = Rect::new(rail.x, cursor_y, rail.width, search_h);
+                    self.last_search_rect = search_rect;
+                    self.search_bar.paint(ctx, search_rect)?;
+                    cursor_y = cursor_y.saturating_add(i32::try_from(search_h).unwrap_or(0));
+                    rem_h = rem_h.saturating_sub(search_h);
+                }
+
+                // Explorer TreeView (~17% of rail height).
+                if rem_h >= cell_h {
+                    let tree_h = (avail_u32 * 17 / 100).max(cell_h).min(rem_h);
                     self.tree
                         .paint(ctx, Rect::new(rail.x, cursor_y, rail.width, tree_h))?;
                     cursor_y = cursor_y.saturating_add(i32::try_from(tree_h).unwrap_or(0));
@@ -260,7 +368,7 @@ impl WorkbenchM3bChrome {
 
                 // ProgressMeter row.
                 if rem_h >= cell_h {
-                    let meter_h = cell_h.saturating_add(16).min(rem_h);
+                    let meter_h = cell_h.saturating_add(8).min(rem_h);
                     self.progress
                         .paint(ctx, Rect::new(rail.x, cursor_y, rail.width, meter_h))?;
                     cursor_y = cursor_y.saturating_add(i32::try_from(meter_h).unwrap_or(0));
@@ -269,7 +377,7 @@ impl WorkbenchM3bChrome {
 
                 // Strict-mode ToggleControl.
                 if rem_h >= cell_h {
-                    let toggle_h = cell_h.saturating_add(4).min(rem_h);
+                    let toggle_h = cell_h.saturating_add(2).min(rem_h);
                     self.strict_toggle
                         .paint(ctx, Rect::new(rail.x, cursor_y, rail.width, toggle_h))?;
                     cursor_y = cursor_y.saturating_add(i32::try_from(toggle_h).unwrap_or(0));
@@ -278,42 +386,82 @@ impl WorkbenchM3bChrome {
 
                 // ThemeCvdPicker.
                 if rem_h >= cell_h {
-                    let picker_h = cell_h.saturating_mul(2).saturating_add(4).min(rem_h);
+                    let picker_h = cell_h.saturating_mul(2).min(rem_h);
                     self.theme_picker
                         .paint(ctx, Rect::new(rail.x, cursor_y, rail.width, picker_h))?;
                     cursor_y = cursor_y.saturating_add(i32::try_from(picker_h).unwrap_or(0));
                     rem_h = rem_h.saturating_sub(picker_h);
                 }
 
-                // Backend SelectControl (split remaining height with LogStreamViewer when room exists).
+                // Backend SelectControl.
                 if rem_h >= cell_h {
-                    let log_reserve = if rem_h >= cell_h.saturating_mul(3) {
-                        rem_h / 2
-                    } else {
-                        0
-                    };
-                    let select_h = rem_h.saturating_sub(log_reserve);
+                    let select_h = cell_h.saturating_mul(2).min(rem_h);
                     self.backend_select
                         .paint(ctx, Rect::new(rail.x, cursor_y, rail.width, select_h))?;
                     cursor_y = cursor_y.saturating_add(i32::try_from(select_h).unwrap_or(0));
                     rem_h = rem_h.saturating_sub(select_h);
                 }
 
-                // Diagnostic LogStreamViewer.
+                // KpiStatCard summary.
                 if rem_h >= cell_h {
-                    self.log_stream
-                        .paint(ctx, Rect::new(rail.x, cursor_y, rail.width, rem_h))?;
+                    let kpi_h = cell_h.saturating_mul(2).saturating_add(8).min(rem_h);
+                    self.kpi_card
+                        .paint(ctx, Rect::new(rail.x, cursor_y, rail.width, kpi_h))?;
+                    cursor_y = cursor_y.saturating_add(i32::try_from(kpi_h).unwrap_or(0));
+                    rem_h = rem_h.saturating_sub(kpi_h);
+                }
+
+                // Split remaining height between LogStreamViewer and TabPanelContainer.
+                if rem_h >= cell_h {
+                    let tab_reserve = if rem_h >= cell_h.saturating_mul(2) {
+                        rem_h / 2
+                    } else {
+                        rem_h
+                    };
+                    let log_h = rem_h.saturating_sub(tab_reserve);
+                    if log_h >= cell_h {
+                        self.log_stream
+                            .paint(ctx, Rect::new(rail.x, cursor_y, rail.width, log_h))?;
+                        cursor_y = cursor_y.saturating_add(i32::try_from(log_h).unwrap_or(0));
+                        rem_h = rem_h.saturating_sub(log_h);
+                    }
+                    if rem_h >= cell_h {
+                        let tab_rect = Rect::new(rail.x, cursor_y, rail.width, rem_h);
+                        self.last_tab_panel_rect = tab_rect;
+                        self.tab_panel.paint(ctx, tab_rect)?;
+                    }
+                }
+
+                let rail_right = rail
+                    .x
+                    .saturating_add(i32::try_from(rail.width).unwrap_or(i32::MAX));
+                let width_i32 = i32::try_from(width).unwrap_or(i32::MAX);
+                if rail_right < width_i32 {
+                    let div_w = 6u32.min(width_i32.saturating_sub(rail_right) as u32);
+                    if div_w > 0 {
+                        self.split_divider
+                            .paint(ctx, Rect::new(rail_right, rail.y, div_w, avail_u32))?;
+                        divider_right_x =
+                            rail_right.saturating_add(i32::try_from(div_w).unwrap_or(0));
+                    }
                 }
             }
         }
 
-        if !safety_modal_active && !ctx.is_safety_sealed() {
-            let vp_h = height.saturating_sub(hdr_h.saturating_add(strip_h));
-            if vp_h > 0 && width > 0 {
-                let vp = Rect::new(0, hdr_h as i32, width, vp_h);
-                self.context_menu.paint(ctx, vp)?;
-                self.shortcut_sheet.paint(ctx, vp)?;
+        if !safety_modal_active && !ctx.is_safety_sealed() && vp_h > 0 && width > 0 {
+            let vp = Rect::new(0, hdr_h as i32, width, vp_h);
+            let width_i32 = i32::try_from(width).unwrap_or(i32::MAX);
+            let banner_w = width_i32.saturating_sub(divider_right_x).max(0) as u32;
+            let banner_h = cell_h.saturating_add(4).min(vp_h);
+            if banner_w >= 80 && banner_h > 0 {
+                self.alert_banner.paint(
+                    ctx,
+                    Rect::new(divider_right_x, hdr_h as i32, banner_w, banner_h),
+                )?;
             }
+            self.tooltip.paint(ctx, vp)?;
+            self.context_menu.paint(ctx, vp)?;
+            self.shortcut_sheet.paint(ctx, vp)?;
         }
         Ok(())
     }
