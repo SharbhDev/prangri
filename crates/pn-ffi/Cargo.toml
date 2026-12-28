@@ -24,6 +24,10 @@ surface-leaves = [
     "dep:pn-platform",
     "dep:pn-render",
 ]
+kit-driver = [
+    "surface-leaves",
+    "dep:pn-kit",
+]
 desktop-host = [
     "surface-leaves",
     "dep:pn-core",
@@ -75,8 +79,13 @@ required-features = ["desktop-host"]
 name = "sbc_kms_contract"
 required-features = ["sbc-kms"]
 
+[[test]]
+name = "kit_driver_contract"
+required-features = ["kit-driver"]
+
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1", optional = true }
+pn-kit = { path = "../pn-kit", version = "0.0.1", optional = true }
 pn-platform = { path = "../pn-platform", version = "0.0.1", optional = true }
 pn-render = { path = "../pn-render", version = "0.0.1", optional = true }
 pn-sbc = { path = "../pn-sbc", version = "0.0.1", optional = true }

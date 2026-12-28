@@ -448,6 +448,8 @@ jobs:
           cargo test --manifest-path crates/pn-kit/Cargo.toml
           cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --all-targets -- -D warnings
           cargo test --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib
+          cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features kit-driver,native-fonts --all-targets -- -D warnings
+          cargo test --manifest-path crates/pn-ffi/Cargo.toml --features kit-driver,native-fonts --test kit_driver_contract
           if cargo tree --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts -e normal -i zbus 2>/dev/null; then
             echo "ERROR: zbus leaked into pn-ffi --features native-fonts"
             exit 1

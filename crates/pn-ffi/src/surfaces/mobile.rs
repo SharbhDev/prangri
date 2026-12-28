@@ -127,6 +127,23 @@ impl MobileSurfaceAdapter {
     pub const fn utf16_cursor(&self) -> u32 {
         self.utf16_cursor
     }
+
+    /// Sets the UTF-8 glyph text buffer used by subsequent compositor frames.
+    pub fn set_glyph_buffer_str(&mut self, text: &str) {
+        self.compositor.set_glyph_buffer_str(text);
+    }
+
+    /// Updates the canvas background color and clears the software surface.
+    pub fn set_clear_argb(&mut self, clear_argb: u32) {
+        self.compositor.set_clear_argb(clear_argb);
+        self.compositor.clear_surface();
+    }
+
+    /// Returns the FNV-1a 64-bit digest of the rendered `RGBA8` framebuffer.
+    #[must_use]
+    pub fn rgba_fnv1a64(&self) -> u64 {
+        self.compositor.surface().fnv1a64()
+    }
 }
 
 impl SurfaceLeafAdapter for MobileSurfaceAdapter {

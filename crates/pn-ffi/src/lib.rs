@@ -20,6 +20,8 @@ pub mod fault_ring;
 #[cfg(feature = "native-fonts")]
 pub mod fonts;
 pub mod host_abi;
+#[cfg(feature = "kit-driver")]
+pub mod kit_driver;
 pub mod os_fidelity;
 pub mod os_leaf;
 pub mod rollback;

@@ -1675,6 +1675,7 @@ dependencies = [
  "parley",
  "pn-core",
  "pn-diff",
+ "pn-kit",
  "pn-layout",
  "pn-platform",
  "pn-render",
@@ -1686,6 +1687,19 @@ dependencies = [
  "softbuffer",
  "swash",
  "winit",
+]
+
+[[package]]
+name = "pn-kit"
+version = "0.0.1"
+dependencies = [
+ "pn-core",
+ "pn-layout",
+ "pn-render",
+ "pn-sbc",
+ "pn-seam",
+ "pn-web",
+ "pn-widgets",
 ]
 
 [[package]]
