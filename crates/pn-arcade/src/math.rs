@@ -32,13 +32,28 @@ impl Vec3 {
         )
     }
 
+    fn finite_or(self, fallback: Self) -> Self {
+        if self.x.is_finite() && self.y.is_finite() && self.z.is_finite() {
+            self
+        } else {
+            fallback
+        }
+    }
+
     pub fn normalize(self) -> Self {
         if !self.x.is_finite() || !self.y.is_finite() || !self.z.is_finite() {
             return Self::new(0.0, 1.0, 0.0);
         }
-        let len = (self.dot(self)).sqrt();
+        let max_abs = self.x.abs().max(self.y.abs()).max(self.z.abs());
+        if !max_abs.is_finite() || max_abs <= 1e-30 {
+            return Self::new(0.0, 1.0, 0.0);
+        }
+        let sx = self.x / max_abs;
+        let sy = self.y / max_abs;
+        let sz = self.z / max_abs;
+        let len = (sx * sx + sy * sy + sz * sz).sqrt();
         if len.is_finite() && len > 1e-6 {
-            Self::new(self.x / len, self.y / len, self.z / len)
+            Self::new(sx / len, sy / len, sz / len)
         } else {
             Self::new(0.0, 1.0, 0.0)
         }
@@ -91,6 +106,9 @@ impl Mat4 {
     }
 
     pub fn rotate_y(angle: f32) -> Self {
+        if !angle.is_finite() {
+            return Self::identity();
+        }
         let (s, c) = angle.sin_cos();
         let mut m = Self::identity();
         m.0[0] = c;
@@ -101,6 +119,9 @@ impl Mat4 {
     }
 
     pub fn rotate_x(angle: f32) -> Self {
+        if !angle.is_finite() {
+            return Self::identity();
+        }
         let (s, c) = angle.sin_cos();
         let mut m = Self::identity();
         m.0[5] = c;
@@ -157,6 +178,9 @@ impl Mat4 {
     }
 
     pub fn look_at(eye: Vec3, target: Vec3, up: Vec3) -> Self {
+        let eye = eye.finite_or(Vec3::new(0.0, 0.0, 1.0));
+        let target = target.finite_or(Vec3::new(0.0, 0.0, 0.0));
+        let up = up.finite_or(Vec3::new(0.0, 1.0, 0.0));
         let f = target.delta(eye).normalize();
         let raw_s = f.cross(up);
         let raw_s_sq = raw_s.dot(raw_s);
@@ -171,7 +195,7 @@ impl Mat4 {
             f.cross(fallback_up).normalize()
         };
         let u = s.cross(f);
-        Self([
+        let out = [
             s.x,
             u.x,
             -f.x,
@@ -188,7 +212,12 @@ impl Mat4 {
             -u.dot(eye),
             f.dot(eye),
             1.0,
-        ])
+        ];
+        if out.iter().all(|v| v.is_finite()) {
+            Self(out)
+        } else {
+            Self::identity()
+        }
     }
 }
 
@@ -347,5 +376,23 @@ mod tests {
             (up_len_sq - 1.0).abs() < 1e-4,
             "up row degenerate: {up_len_sq}"
         );
+    }
+
+    #[test]
+    fn normalize_preserves_direction_on_extreme_magnitudes_and_rotations_guard_nan() {
+        let huge = Vec3::new(1e30, 0.0, 0.0).normalize();
+        assert!((huge.x - 1.0).abs() < 1e-5 && huge.y.abs() < 1e-5 && huge.z.abs() < 1e-5);
+        let tiny = Vec3::new(0.0, 0.0, 1e-25).normalize();
+        assert!(tiny.x.abs() < 1e-5 && tiny.y.abs() < 1e-5 && (tiny.z - 1.0).abs() < 1e-5);
+
+        assert_eq!(Mat4::rotate_x(f32::NAN), Mat4::identity());
+        assert_eq!(Mat4::rotate_y(f32::INFINITY), Mat4::identity());
+
+        let m = Mat4::look_at(
+            Vec3::new(f32::NAN, 1.0, 2.0),
+            Vec3::new(0.0, f32::INFINITY, 0.0),
+            Vec3::new(0.0, 1.0, f32::NAN),
+        );
+        assert!(m.0.iter().all(|v| v.is_finite()));
     }
 }
