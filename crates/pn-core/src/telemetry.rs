@@ -161,13 +161,21 @@ pub fn scrub_k_inv_12(input: &str) -> String {
             continue;
         }
 
-        // Redact "Bearer <token>" (case-insensitive).
-        if starts_with_ignore_ascii_case(rest, "bearer ") && at_word_boundary(bytes, idx) {
-            out.push_str(&rest[..7]);
+        // Redact "Bearer <token>" (case-insensitive, tolerating spaces/tabs).
+        if starts_with_ignore_ascii_case(rest, "bearer")
+            && matches!(rest.as_bytes().get(6), Some(b' ' | b'\t'))
+            && at_word_boundary(bytes, idx)
+        {
+            let mut prefix_len = 6usize;
+            while matches!(rest.as_bytes().get(prefix_len), Some(b' ' | b'\t')) {
+                prefix_len += 1;
+            }
+            out.push_str(&rest[..prefix_len]);
             out.push_str(REDACTED_MARKER);
-            let skip_len = 7 + rest[7..]
-                .find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | '}'))
-                .unwrap_or(rest.len() - 7);
+            let skip_len = prefix_len
+                + rest[prefix_len..]
+                    .find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | '}'))
+                    .unwrap_or(rest.len() - prefix_len);
             advance_past(&mut chars, idx + skip_len);
             continue;
         }
@@ -224,8 +232,9 @@ fn match_pem_private_key_block(rest: &str) -> Option<usize> {
     if !rest.starts_with("-----BEGIN ") {
         return None;
     }
-    let header_end = rest.find('\n').unwrap_or(rest.len()).min(80);
-    let header = &rest[..header_end];
+    let header_limit = rest.find('\n').unwrap_or(rest.len()).min(80);
+    let header = truncate_utf8(rest, header_limit);
+    let header_end = header.len();
     if !header.contains("PRIVATE KEY-----") {
         return None;
     }
@@ -237,11 +246,12 @@ fn match_pem_private_key_block(rest: &str) -> Option<usize> {
     let body = &rest[after_begin..];
     if let Some(end_pos) = body.find("-----END ") {
         let end_tail = &body[end_pos..];
-        let line_end = end_tail.find('\n').unwrap_or(end_tail.len()).min(80);
-        if end_tail[..line_end].contains("PRIVATE KEY-----") {
-            let marker_end = end_tail[..line_end]
+        let line_limit = end_tail.find('\n').unwrap_or(end_tail.len()).min(80);
+        let end_line = truncate_utf8(end_tail, line_limit);
+        if end_line.contains("PRIVATE KEY-----") {
+            let marker_end = end_line
                 .find("PRIVATE KEY-----")
-                .map_or(line_end, |p| p + "PRIVATE KEY-----".len());
+                .map_or(end_line.len(), |p| p + "PRIVATE KEY-----".len());
             return Some(after_begin + end_pos + marker_end);
         }
     }
@@ -255,20 +265,20 @@ fn match_url_userinfo(rest: &str) -> Option<usize> {
     }
     let authority = &rest[3..];
     let mut saw_colon = false;
+    let mut last_at_with_colon: Option<usize> = None;
     for (offset, b) in authority.bytes().enumerate() {
         match b {
             b'@' => {
                 if saw_colon && offset > 0 {
-                    return Some(3 + offset + 1);
+                    last_at_with_colon = Some(3 + offset + 1);
                 }
-                return None;
             }
             b':' => saw_colon = true,
-            b'/' | b'?' | b'#' | b'"' | b'\'' | b' ' | b'\t' | b'\r' | b'\n' => return None,
+            b'/' | b'?' | b'#' | b'"' | b'\'' | b' ' | b'\t' | b'\r' | b'\n' => break,
             _ => {}
         }
     }
-    None
+    last_at_with_colon
 }
 
 fn match_json_quoted_secret(rest: &str) -> Option<(usize, usize)> {
@@ -327,20 +337,35 @@ fn match_secret_kv(rest: &str) -> Option<(usize, usize)> {
         if !starts_with_ignore_ascii_case(rest, key) {
             continue;
         }
-        let sep = *bytes.get(key.len())?;
+        let mut pos = key.len();
+        while matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+            pos += 1;
+        }
+        let sep = *bytes.get(pos)?;
         if sep != b'=' && sep != b':' {
             continue;
         }
-        let mut prefix_len = key.len() + 1;
-        if sep == b':' {
-            while matches!(bytes.get(prefix_len), Some(b' ' | b'\t')) {
-                prefix_len += 1;
-            }
+        let mut prefix_len = pos + 1;
+        while matches!(bytes.get(prefix_len), Some(b' ' | b'\t')) {
+            prefix_len += 1;
         }
-        if bytes.get(prefix_len) == Some(&b'"') {
+        if let Some(&quote) = bytes.get(prefix_len)
+            && (quote == b'"' || quote == b'\'')
+        {
             let inner = prefix_len + 1;
-            let val_len = rest[inner..].find('"').unwrap_or(rest.len() - inner);
-            return Some((inner, inner + val_len));
+            let vb = &bytes[inner..];
+            let mut i = 0usize;
+            while i < vb.len() {
+                if vb[i] == b'\\' {
+                    i = i.saturating_add(2);
+                    continue;
+                }
+                if vb[i] == quote {
+                    return Some((inner, inner + i));
+                }
+                i += 1;
+            }
+            return Some((inner, rest.len()));
         }
         let val_len = rest[prefix_len..]
             .find(|c: char| c.is_whitespace() || matches!(c, '&' | ',' | ';' | '"' | '\'' | '}'))
@@ -656,6 +681,57 @@ mod scrub_tests {
         let unclosed = "before -----BEGIN PRIVATE KEY-----\nUNCLOSED_BODY_DATA_98765";
         let unclosed_out = scrub_k_inv_12(unclosed);
         assert_eq!(unclosed_out, "before [REDACTED:secret]");
+    }
+
+    #[test]
+    fn scrubs_pem_multibyte_boundary_quoted_kv_spaced_bearer_and_at_in_userinfo() {
+        // Multi-byte UTF-8 straddling byte 80 in PEM BEGIN/END lines must not panic.
+        let mut pem_begin_utf8 = String::from("-----BEGIN ");
+        pem_begin_utf8.push_str(&"a".repeat(68));
+        pem_begin_utf8.push('é');
+        pem_begin_utf8.push_str("tail");
+        assert_eq!(scrub_k_inv_12(&pem_begin_utf8), pem_begin_utf8);
+
+        let mut pem_end_utf8 = String::from("-----BEGIN PRIVATE KEY-----\nSECRET_BODY\n-----END ");
+        pem_end_utf8.push_str(&"b".repeat(70));
+        pem_end_utf8.push('é');
+        pem_end_utf8.push_str("PRIVATE KEY-----");
+        let pem_end_out = scrub_k_inv_12(&pem_end_utf8);
+        assert!(!pem_end_out.contains("SECRET_BODY"));
+        assert_eq!(pem_end_out, "[REDACTED:secret]");
+
+        // Single-quoted, escaped-quote, spaced kv, multi-space/tab Bearer, and '@' in URL pass.
+        let tricky = concat!(
+            "password='hunter2' ",
+            r#"token="abc\"def" "#,
+            "api_key = sp_val_1 ",
+            "secret= sp_val_2 ",
+            "Bearer  multi_space_tok ",
+            "Bearer\ttab_tok ",
+            "https://alice:p@ss@example.com/v1 ",
+            "secret prose stays intact"
+        );
+        let out = scrub_k_inv_12(tricky);
+        for leak in [
+            "hunter2",
+            "abc",
+            "def",
+            "sp_val_1",
+            "sp_val_2",
+            "multi_space_tok",
+            "tab_tok",
+            "p@ss",
+        ] {
+            assert!(!out.contains(leak), "leaked {leak} in: {out}");
+        }
+        assert!(out.contains("password='[REDACTED:secret]'"));
+        assert!(out.contains(r#"token="[REDACTED:secret]""#));
+        assert!(out.contains("api_key = [REDACTED:secret]"));
+        assert!(out.contains("secret= [REDACTED:secret]"));
+        assert!(out.contains("Bearer  [REDACTED:secret]"));
+        assert!(out.contains("Bearer\t[REDACTED:secret]"));
+        assert!(out.contains("https://[REDACTED:secret]@example.com/v1"));
+        assert!(out.ends_with("secret prose stays intact"));
     }
 
     #[test]
