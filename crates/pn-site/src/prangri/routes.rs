@@ -2257,11 +2257,11 @@ fn page_shell_with_meta(
 </div>\
 {}\
 </nav>\n",
-        crate::prangri::theme::community_theme_mobile_block(),
         icon("sun"),
         icon("sun-moon"),
         icon("moon"),
         icon("eye"),
+        crate::prangri::theme::community_theme_mobile_block(),
     );
 
     let (og_image, og_width, og_height) = match og_rel {
