@@ -28,13 +28,26 @@ const fn unix_o_nofollow() -> i32 {
     {
         0x0100
     }
-    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        )
+    ))]
     {
         0o100000
     }
     #[cfg(all(
         target_os = "linux",
-        not(any(target_arch = "aarch64", target_arch = "arm"))
+        not(any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        ))
     ))]
     {
         0x2_0000
@@ -64,9 +77,28 @@ const fn unix_o_nonblock() -> i32 {
     {
         0x0004
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(all(
+        target_os = "linux",
+        not(any(
+            target_arch = "mips",
+            target_arch = "mips64",
+            target_arch = "sparc",
+            target_arch = "sparc64"
+        ))
+    ))]
     {
         0x0800
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "mips", target_arch = "mips64")))]
+    {
+        0x0080
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "sparc", target_arch = "sparc64")
+    ))]
+    {
+        0x4000
     }
     #[cfg(not(any(
         target_os = "macos",
@@ -115,7 +147,7 @@ fn reject_symlink_or_nonfile(path: &Path) -> Result<(), io::Error> {
     }
 }
 
-fn read_state_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, io::Error> {
+fn read_state_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, io::Error> {
     reject_symlink_parent(path)?;
     let meta = fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -164,7 +196,7 @@ fn read_state_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, io::Err
             format!("ui-state file exceeds {max_bytes} byte limit"),
         ));
     }
-    String::from_utf8(buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    Ok(buf)
 }
 
 /// Logical surface state persisted across UI backend swaps.
@@ -359,17 +391,20 @@ pub struct UiStateStore;
 impl UiStateStore {
     /// Loads `path`, or rotates corrupt/unsupported files to `<path>.bak` and returns defaults.
     pub fn load_or_rotate(path: &Path) -> Result<(UiStateRecord, bool), io::Error> {
-        let raw = match read_state_utf8_capped(path, MAX_UI_STATE_BYTES) {
-            Ok(s) => s,
+        let bytes = match read_state_bytes_capped(path, MAX_UI_STATE_BYTES) {
+            Ok(b) => b,
             Err(err) if err.kind() == io::ErrorKind::NotFound => {
                 return Ok((UiStateRecord::default(), false));
             }
             Err(err) => return Err(err),
         };
 
-        match decode_ui_state_json(&raw) {
-            Ok(rec) => Ok((rec, false)),
-            Err(_) => {
+        let decoded = core::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|raw| decode_ui_state_json(raw).ok());
+        match decoded {
+            Some(rec) => Ok((rec, false)),
+            None => {
                 let bak = sibling_with_suffix(path, ".bak");
                 reject_symlink_or_nonfile(&bak)?;
                 fs::rename(path, bak)?;
@@ -607,12 +642,19 @@ impl<'a> JsonParser<'a> {
         Err(StateDecodeError::InvalidJson)
     }
 
+    const fn is_json_delimiter(b: Option<u8>) -> bool {
+        matches!(
+            b,
+            None | Some(b' ' | b'\n' | b'\r' | b'\t' | b',' | b'}' | b']')
+        )
+    }
+
     pub fn parse_bool(&mut self, field: &'static str) -> Result<bool, StateDecodeError> {
         let rest = &self.bytes[self.pos..];
-        if rest.starts_with(b"true") {
+        if rest.starts_with(b"true") && Self::is_json_delimiter(rest.get(4).copied()) {
             self.pos += 4;
             Ok(true)
-        } else if rest.starts_with(b"false") {
+        } else if rest.starts_with(b"false") && Self::is_json_delimiter(rest.get(5).copied()) {
             self.pos += 5;
             Ok(false)
         } else {
@@ -782,7 +824,8 @@ impl<'a> JsonParser<'a> {
                 Ok(())
             }
             Some(b'n') => {
-                if self.bytes[self.pos..].starts_with(b"null") {
+                let rest = &self.bytes[self.pos..];
+                if rest.starts_with(b"null") && Self::is_json_delimiter(rest.get(4).copied()) {
                     self.pos += 4;
                     Ok(())
                 } else {
@@ -973,5 +1016,39 @@ mod hardening_tests {
             Some((rec, false))
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_or_rotate_rotates_non_utf8_file_and_json_parser_checks_literal_boundaries() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("pn-state-utf8-{}-{nanos}", std::process::id()));
+        assert!(fs::create_dir_all(&dir).is_ok());
+        let target = dir.join("ui-state.v1.json");
+        let bak = dir.join("ui-state.v1.json.bak");
+        assert!(fs::write(&target, [0xFFu8, 0xFE, 0x00, 0x80]).is_ok());
+        assert_eq!(
+            UiStateStore::load_or_rotate(&target).ok(),
+            Some((UiStateRecord::default(), true))
+        );
+        assert!(bak.is_file());
+        assert!(!target.exists());
+        let _ = fs::remove_dir_all(&dir);
+
+        let mut p_true = JsonParser::new("trueish");
+        assert_eq!(
+            p_true.parse_bool("flag"),
+            Err(StateDecodeError::InvalidValue("flag"))
+        );
+        let mut p_false = JsonParser::new("false0");
+        assert_eq!(
+            p_false.parse_bool("flag"),
+            Err(StateDecodeError::InvalidValue("flag"))
+        );
+        let mut p_null = JsonParser::new("nullx");
+        assert_eq!(p_null.skip_value(0), Err(StateDecodeError::InvalidJson));
     }
 }
