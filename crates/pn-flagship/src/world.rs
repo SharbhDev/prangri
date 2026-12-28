@@ -1,10 +1,10 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
 use crate::core::sim::{
-    BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DriftMutator, GolfMutator,
-    HockeyMutator, HopMutator, InvadeMutator, Match3Mutator, MazeMutator, PinballMutator,
-    PoolMutator, RollMutator, RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator,
-    WorldPack,
+    BomberMutator, BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DriftMutator,
+    GolfMutator, HockeyMutator, HopMutator, InvadeMutator, Match3Mutator, MazeMutator,
+    PinballMutator, PoolMutator, RollMutator, RunnerMutator, StackMutator, StarMutator,
+    TankMutator, TowerMutator, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -88,6 +88,10 @@ impl WorldPack for PrangriWorld {
         "PRISM INVADE"
     }
 
+    fn bomber_title(self) -> &'static str {
+        "PRISM BOMBER"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -162,6 +166,10 @@ impl WorldPack for PrangriWorld {
 
     fn invade_mutator(self) -> InvadeMutator {
         InvadeMutator::PrismSplit
+    }
+
+    fn bomber_mutator(self) -> BomberMutator {
+        BomberMutator::PrismCross
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -308,6 +316,10 @@ impl WorldPack for PrangriWorld {
 
     fn invade_caption_start(self) -> &'static str {
         "Arrows/AD strafe, Space/click fires plasma, B triggers Prism Split fan."
+    }
+
+    fn bomber_caption_start(self) -> &'static str {
+        "WASD/Arrows move, Space/click drops bomb, B activates Prism Cross."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

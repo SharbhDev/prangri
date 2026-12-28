@@ -849,6 +849,13 @@ pub fn emit_site(
             "PRISM INVADE",
             "Tier-2 3D neon formation invaders with diving raiders, bunkers, and Prism Split.",
         ),
+        (
+            "prismbomber",
+            20u32,
+            8u32,
+            "PRISM BOMBER",
+            "Tier-2 3D neon grid bomber with chain blasts, hover-drones, and Prism Cross.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -1075,7 +1082,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA LANE-HOPPER QUARTET &middot; LANE-HOPPER (3D)</div><h3>PRISM CROSS</h3><p class=\"muted\">3D neon lane-hopper with hover-traffic, plasma river rafts, and Prism Blink.</p></div><span class=\"card-foot\">Launch PRISM CROSS</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA TANK QUARTET &middot; TANK ARENA (3D)</div><h3>PRISM TANK</h3><p class=\"muted\">3D neon tank arena with ricochet shells, cover monoliths, and Prism Ricochet.</p></div><span class=\"card-foot\">Launch PRISM TANK</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA ISO-PYRAMID QUARTET &middot; ISO-PYRAMID (3D)</div><h3>PRISM HOP</h3><p class=\"muted\">3D neon iso-pyramid with Warp Discs, chasing orbs, and Prism Apex.</p></div><span class=\"card-foot\">Launch PRISM HOP</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA INVADERS QUARTET &middot; FORMATION INVADERS (3D)</div><h3>PRISM INVADE</h3><p class=\"muted\">3D neon formation invaders with diving raiders, bunkers, and Prism Split.</p></div><span class=\"card-foot\">Launch PRISM INVADE</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA INVADERS QUARTET &middot; FORMATION INVADERS (3D)</div><h3>PRISM INVADE</h3><p class=\"muted\">3D neon formation invaders with diving raiders, bunkers, and Prism Split.</p></div><span class=\"card-foot\">Launch PRISM INVADE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA BOMBER QUARTET &middot; GRID BOMBER (3D)</div><h3>PRISM BOMBER</h3><p class=\"muted\">3D neon grid bomber with chain blasts, hover-drones, and Prism Cross.</p></div><span class=\"card-foot\">Launch PRISM BOMBER</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1096,6 +1104,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/prismtank/")),
         html_escape(&resolver.href("/play/prismhop/")),
         html_escape(&resolver.href("/play/prisminvade/")),
+        html_escape(&resolver.href("/play/prismbomber/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -1122,6 +1131,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let prismtank_href = html_escape(&resolver.href("/play/prismtank/"));
     let prismhop_href = html_escape(&resolver.href("/play/prismhop/"));
     let prisminvade_href = html_escape(&resolver.href("/play/prisminvade/"));
+    let prismbomber_href = html_escape(&resolver.href("/play/prismbomber/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -1177,7 +1187,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">VYUHA 3D NEON ISO-PYRAMID QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/hop/\" rel=\"noopener noreferrer\">Cyber Hop (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaghop/\" rel=\"noopener noreferrer\">Forge Hop (Shulni)</a> &middot; <a href=\"{prismhop_href}\">Prism Hop (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/hop/\" rel=\"noopener noreferrer\">Summit Hop (Mandrh)</a></p>\
 <div class=\"eyebrow\">VYUHA 3D FORMATION INVADERS QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/invade/\" rel=\"noopener noreferrer\">Cyber Invade (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaginvade/\" rel=\"noopener noreferrer\">Forge Invade (Shulni)</a> &middot; <a href=\"{prisminvade_href}\">Prism Invade (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/invade/\" rel=\"noopener noreferrer\">Summit Invade (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/invade/\" rel=\"noopener noreferrer\">Cyber Invade (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaginvade/\" rel=\"noopener noreferrer\">Forge Invade (Shulni)</a> &middot; <a href=\"{prisminvade_href}\">Prism Invade (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/invade/\" rel=\"noopener noreferrer\">Summit Invade (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D GRID BOMBER QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bomber/\" rel=\"noopener noreferrer\">Cyber Bomber (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagbomber/\" rel=\"noopener noreferrer\">Forge Bomber (Shulni)</a> &middot; <a href=\"{prismbomber_href}\">Prism Bomber (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/bomber/\" rel=\"noopener noreferrer\">Summit Bomber (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1600,6 +1612,29 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismhop", "PRISM HOP"),
             ],
         ),
+        "prismbomber" => (
+            "PRISM BOMBER",
+            "3D neon grid bomber with destructible crates, chain blasts, hover-drones, and Prism Cross.",
+            "Neon Grid Bomber (3D)",
+            "Start Bomber",
+            "WASD/Arrows move, Space/click drops bomb, B activates Prism Cross.",
+            "Sector",
+            "Drones",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
+                ("prismcue", "PRISM CUE"),
+                ("prismbowl", "PRISM BOWL"),
+                ("prismrink", "PRISM RINK"),
+                ("prisminvade", "PRISM INVADE"),
+            ],
+        ),
         _ => (
             "GLASS SKYRAIL",
             "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
@@ -1661,6 +1696,10 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
         "prisminvade" => (
             "19-tempo-cadence-curve",
             "Scale March Cadence With Survivors",
+        ),
+        "prismbomber" => (
+            "20-fuse-tick-scheduler",
+            "Schedule Saturating Bomb Fuse Ticks",
         ),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };

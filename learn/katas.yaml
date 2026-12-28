@@ -38,3 +38,5 @@ kata: 18-warp-disc-quota|developer|beginner|rustc_test|main.rs|consumes_warp_dis
 hint: 18-warp-disc-quota|Return Some(mask & !(1 << bit)) when bit < 2 && (mask & (1 << bit)) != 0, else None.
 kata: 19-tempo-cadence-curve|developer|beginner|rustc_test|main.rs|scales_march_cadence_with_survivors|Scale March Cadence With Survivors|Interpolate march interval linearly from min_ms to max_ms without dividing by zero.
 hint: 19-tempo-cadence-curve|Return min_ms if total == 0 || alive == 0, else min_ms + (max_ms - min_ms) * alive.min(total) / total.
+kata: 20-fuse-tick-scheduler|developer|beginner|rustc_test|main.rs|ticks_fuses_saturating_and_checks_quota|Schedule Saturating Bomb Fuse Ticks|Decrement active bomb fuses with saturating_sub, count detonations, and report remaining < active_cap.
+hint: 20-fuse-tick-scheduler|Skip already-zero fuses; decrement nonzero fuses by dt_ms; count those hitting zero vs staying positive.
