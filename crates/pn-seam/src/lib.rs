@@ -14,8 +14,9 @@ pub use arena::{
 pub use host::{RenderGuard, SeamHost, StepReport};
 pub use intent::{DrainError, IntentQueue, MAX_INTENT_QUEUE, SeamError, UiIntent};
 pub use posture::{
-    AIRGAP_BADGE_LOCAL, AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, DtnSpoolHudView,
-    DtnTransportMode, PROXIMITY_BADGE_ACTIVE, PROXIMITY_CONTROLLER_POWER_DISCLOSURE,
-    PROXIMITY_HOSTNAME_EXPOSURE_WARNING, PROXIMITY_OVERSIZE_FALLBACK_HINT, ProximityPairingSheet,
-    ProximityPostureView, ProximityViewModel, RadioAdvisory, sanitize_lane_b_text,
+    AIRGAP_BADGE_LOCAL, AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel,
+    DTN_TELEMETRY_WIRE_BYTES, DtnSpoolHudView, DtnTransportMode, PROXIMITY_BADGE_ACTIVE,
+    PROXIMITY_CONTROLLER_POWER_DISCLOSURE, PROXIMITY_HOSTNAME_EXPOSURE_WARNING,
+    PROXIMITY_OVERSIZE_FALLBACK_HINT, ProximityPairingSheet, ProximityPostureView,
+    ProximityViewModel, RadioAdvisory, sanitize_lane_b_text,
 };

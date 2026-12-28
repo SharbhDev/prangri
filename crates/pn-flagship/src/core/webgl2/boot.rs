@@ -32,7 +32,10 @@ const hasL=!!gl.getExtension("OES_texture_float_linear");
 const useRgbm=(hasF&&hasL)?0:1;
 let ex=null,mem=null,act=0,opt=matchMedia("(prefers-reduced-motion:reduce)").matches?{OPT_REDUCED_MOTION}:0;
 let muted=false,ac=null,nBuf=null,raf=0,last=0,lost=false,running=false,starting=false,bakeMs=0,dprCap=Math.min(devicePixelRatio||1,1.75),shSz=1024;
-addEventListener("keydown",e=>{{if((starting||running)&&!(D.activeElement&&/INPUT|TEXTAREA|SELECT/.test(D.activeElement.tagName))&&(e.code==="Space"||e.key===" "||e.key==="ArrowUp"||e.key==="ArrowDown"||e.key==="ArrowLeft"||e.key==="ArrowRight"))e.preventDefault();}},{{capture:true}});
+const noScr=e=>{{if((starting||running)&&!(D.activeElement&&/INPUT|TEXTAREA|SELECT/.test(D.activeElement.tagName))&&(e.code==="Space"||e.key===" "||e.key==="Spacebar"||e.key==="ArrowUp"||e.key==="ArrowDown"||e.key==="ArrowLeft"||e.key==="ArrowRight")){{e.preventDefault();if(e.type==="keypress")e.stopPropagation();}}}};
+addEventListener("keydown",noScr,{{capture:true,passive:false}});
+addEventListener("keypress",noScr,{{capture:true,passive:false}});
+addEventListener("keyup",noScr,{{capture:true,passive:false}});
 let fSamples=[],selCell=null,dragStart=null,shareLine="",lastPtr=[0,0],cellSwap=[0,0,0,0],stageReq=0,padPrev=0,keysHeld=0;
 let progs=[],meshes=[],instBuf=null,fboSh=null,texSh=null,fboSc=null,texSc=null,depSc=null,fboCp=null,texCp=null,fboB0=null,texB0=null,fboB1=null,texB1=null;
 let texA=null,texN=null,texE=null,fullW=960,fullH=540,vA=0;
@@ -121,40 +124,49 @@ function bindInst(stride,cnt,arr,hasCol,hasMat){{
 }}
 function exec(ptr,len){{
   if(len<32)return;
+  ptr>>>=0;len>>>=0;const bl=mem.buffer.byteLength;
+  if(!ptr||ptr+len>bl)return;
   const dv=new DataView(mem.buffer,ptr,len);
   if(dv.getUint32({o_mag},true)!=={FLAGSHIP_MAGIC}||dv.getUint32({o_ver},true)!=={FLAGSHIP_ABI_VERSION})return;
   const cmdB=dv.getUint32({o_cmd},true),audC=dv.getUint32({o_aud},true),hof=dv.getUint32({o_hof},true),hsz=dv.getUint32({o_hsz},true),flg=dv.getUint32({o_flg},true),drw=dv.getUint32({o_drw},true);
   if(32+audC+cmdB>len||hof+hsz>len)return;
-  const aBase=ptr+32;for(let i=0;i<audC;i++)playCue(new Uint8Array(mem.buffer,aBase+i,1)[0]);
+  if(hsz>0&&hof<32)return;
+  const u8=new Uint8Array(mem.buffer),fdv=new DataView(mem.buffer);
+  const aBase=ptr+32;for(let i=0;i<audC;i++)playCue(u8[aBase+i]);
   let o=aBase+audC,end=o+cmdB;const dec=new TextDecoder();
-  const rU=()=>{{const v=new DataView(mem.buffer).getUint32(o,true);o+=4;return v;}};
-  const rF=()=>{{const v=new DataView(mem.buffer).getFloat32(o,true);o+=4;return v;}};
+  const need=k=>k>=0&&o+k<=end;
+  const rU=()=>{{const v=fdv.getUint32(o,true);o+=4;return v;}};
+  const rF=()=>{{const v=fdv.getFloat32(o,true);o+=4;return v;}};
   const rM=()=>{{const a=new Float32Array(16);for(let i=0;i<16;i++)a[i]=rF();return a;}};
   const rA=n=>{{const a=new Float32Array(n);for(let i=0;i<n;i++)a[i]=rF();return a;}};
-  const rS=()=>{{const n=rU();const s=dec.decode(new Uint8Array(mem.buffer,o,n));o+=n;return s;}};
+  const rS=()=>{{if(!need(4))return null;const n=rU();if(!need(n))return null;const s=dec.decode(u8.subarray(o,o+n));o+=n;return s;}};
   let cp=null,inSh=false;
   while(o<end){{
-    const op=new Uint8Array(mem.buffer,o,1)[0];o++;
+    const op=u8[o++];
     if(op===1){{
-      const s=[];for(let i=0;i<13;i++)s.push(rS());
+      const s=[];for(let i=0;i<13;i++){{const src=rS();if(src===null)return;s.push(src);}}
       progs=[mkProg(s[0],s[1]),mkProg(s[2],s[3]),mkProg(s[4],s[5]),mkProg(s[6],s[7]),mkProg(s[0],s[8]),mkProg(s[0],s[9]),mkProg(s[0],s[10]),mkProg(s[11],s[12])];
       instBuf=gl.createBuffer();vA=gl.createVertexArray();
     }}else if(op===2){{bake();allocTargets();}}
     else if(op===3){{
-      const mid=new Uint8Array(mem.buffer,o,1)[0];o++;const vc=rU(),ic=rU();
-      const vd=new Float32Array(mem.buffer.slice(o,o+vc*32));o+=vc*32;
-      const id=new Uint16Array(mem.buffer.slice(o,o+ic*2));o+=ic*2;
+      if(!need(9))return;
+      const mid=u8[o++],vc=rU(),ic=rU(),vb=vc*32,ib=ic*2;
+      if(vc>65535||ic>1048576||!need(vb+ib))return;
+      const vd=new Float32Array(mem.buffer.slice(o,o+vb));o+=vb;
+      const id=new Uint16Array(mem.buffer.slice(o,o+ib));o+=ib;
       const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-      const vb=gl.createBuffer();gl.bindBuffer(34962,vb);gl.bufferData(34962,vd,35044);
-      const ib=gl.createBuffer();gl.bindBuffer(34963,ib);gl.bufferData(34963,id,35044);
+      const vbObj=gl.createBuffer();gl.bindBuffer(34962,vbObj);gl.bufferData(34962,vd,35044);
+      const ibObj=gl.createBuffer();gl.bindBuffer(34963,ibObj);gl.bufferData(34963,id,35044);
       gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,5126,false,32,0);
       gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,5126,false,32,12);
       gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,5126,false,32,24);
       meshes[mid]={{vao,ic}};
     }}else if(op===4){{
+      if(!need(64))return;
       const lvp=rM();inSh=true;cp=progs[1];gl.bindFramebuffer(36160,fboSh);gl.viewport(0,0,shSz,shSz);
       gl.disable(3042);gl.depthMask(true);gl.enable(2929);gl.clear(256);gl.useProgram(cp);gl.uniformMatrix4fv(gl.getUniformLocation(cp,"uLvp"),false,lvp);
     }}else if(op===5){{
+      if(!need(384))return;
       inSh=false;
       const vp=rM(),ivp=rM(),lvp=rM(),ex_=rF(),ey_=rF(),ez_=rF(),lx=rF(),ly=rF(),lz=rF(),lr=rF(),lg=rF(),lb=rF(),fr=rF(),fg=rF(),fb=rF(),fd=rF(),pu=rF(),tm=rF(),sm=rF(),pp=rA(16),pc=rA(16);
       gl.bindFramebuffer(36160,fboSc);gl.viewport(0,0,fullW,fullH);gl.disable(3042);
@@ -184,13 +196,16 @@ function exec(ptr,len){{
       const bindT=(u,i,t)=>{{gl.activeTexture(33984+i);gl.bindTexture(3553,t);gl.uniform1i(gl.getUniformLocation(cp,u),i);}};
       bindT("uTexA",0,texA);bindT("uTexN",1,texN);bindT("uEnv",2,texE);bindT("uShadow",3,texSh);
     }}else if(op===6||op===8||op===11){{
-      const mid=new Uint8Array(mem.buffer,o,1)[0];o++;const cnt=rU();
+      if(!need(5))return;
+      const mid=u8[o++],cnt=rU();
       const nf=op===6?24:20,st=nf*4;
+      if(cnt>16384||!need(cnt*st))return;
       const arr=new Float32Array(mem.buffer.slice(o,o+cnt*st));o+=cnt*st;
       const m=meshes[mid];if(!m)continue;
       gl.bindVertexArray(m.vao);bindInst(st,cnt,arr,op!==6||!inSh,op===6&&!inSh);
       gl.drawElementsInstanced(4,m.ic,5123,0,cnt);
     }}else if(op===7){{
+      if(!need(104))return;
       const vp=rM(),ex_=rF(),ey_=rF(),ez_=rF(),lx=rF(),ly=rF(),lz=rF(),lr=rF(),lg=rF(),lb=rF(),tm=rF();
       gl.bindFramebuffer(36008,fboSc);gl.bindFramebuffer(36009,fboCp);
       gl.blitFramebuffer(0,0,fullW,fullH,0,0,Math.max(1,fullW>>1),Math.max(1,fullH>>1),16384,9729);
@@ -205,12 +220,14 @@ function exec(ptr,len){{
       gl.activeTexture(33984);gl.bindTexture(3553,texCp);gl.uniform1i(gl.getUniformLocation(cp,"uSceneCopy"),0);
       gl.activeTexture(33985);gl.bindTexture(3553,texE);gl.uniform1i(gl.getUniformLocation(cp,"uEnv"),1);
     }}else if(op===10){{
+      if(!need(76))return;
       const vp=rM(),ex_=rF(),ey_=rF(),ez_=rF();
       cp=progs[7];gl.bindFramebuffer(36160,fboSc);gl.viewport(0,0,fullW,fullH);
       gl.enable(2929);gl.depthMask(false);gl.enable(3042);gl.blendFunc(1,1);
       gl.useProgram(cp);gl.uniformMatrix4fv(gl.getUniformLocation(cp,"uVp"),false,vp);
       gl.uniform3f(gl.getUniformLocation(cp,"uEye"),ex_,ey_,ez_);
     }}else if(op===9){{
+      if(!need(24))return;
       const bt=rF(),bs=rF(),xp=rF(),vg=rF(),fl=rF(),ch=rF();
       gl.disable(3042);gl.depthMask(true);gl.disable(2929);gl.bindVertexArray(vA);
       const bw=Math.max(1,fullW>>2),bh=Math.max(1,fullH>>2),bp=progs[4];
@@ -232,7 +249,9 @@ function exec(ptr,len){{
     }}else break;
   }}
   if(hsz>0){{
-    const h=JSON.parse(dec.decode(new Uint8Array(mem.buffer,ptr+hof,hsz)));
+    let h=null;
+    try{{h=JSON.parse(dec.decode(u8.subarray(ptr+hof,ptr+hof+hsz)));}}catch{{return;}}
+    if(!h||typeof h!=="object")return;
     shareLine=h.share||"";
     const tx=(i,v)=>{{const e=$(i);if(e)e.textContent=v;}};
     tx("fs-score",h.score);tx("fs-ma-l",h.mlA);tx("fs-ma",h.mA);tx("fs-mb-l",h.mlB);tx("fs-mb",h.mB);tx("fs-status",h.status);
@@ -253,8 +272,10 @@ function stepFrame(ts){{
     if(p90>17.5&&dprCap>1.0){{dprCap=Math.max(1.0,dprCap-0.25);shSz=512;fit();}}
   }}
   pollPad();
-  const ip=ex.flagship_input_ptr(),dv=new DataView(mem.buffer,ip,64);
-  const aOut=act|stageReq|(gid===3||gid===5||gid===6||gid===7||gid===8||gid===9||gid===10||gid===11||gid===15?keysHeld:0);
+  const ip=ex.flagship_input_ptr()>>>0;
+  if(!ip||ip+64>mem.buffer.byteLength)return;
+  const dv=new DataView(mem.buffer,ip,64);
+  const aOut=act|stageReq|(gid===3||gid===5||gid===6||gid===7||gid===8||gid===9||gid===10||gid===11||gid===13||gid===15?keysHeld:gid===12?(keysHeld&{IN_ROLL}):0);
   dv.setUint32(0,aOut,true);dv.setUint32(4,opt,true);
   dv.setFloat32(8,lastPtr[0],true);dv.setFloat32(12,lastPtr[1],true);
   dv.setUint8(16,cellSwap[0]);dv.setUint8(17,cellSwap[1]);dv.setUint8(18,cellSwap[2]);dv.setUint8(19,cellSwap[3]);
@@ -287,7 +308,7 @@ function bindInput(){{
     if(k==="arrowleft"||k==="a"||(gid===5&&k==="z")){{act|={IN_LEFT};keysHeld|={IN_LEFT};}}
     else if(k==="arrowright"||k==="d"||(gid===5&&k==="/")){{act|={IN_RIGHT};keysHeld|={IN_RIGHT};}}
     else if(k==="arrowup"||k==="w"){{act|={IN_JUMP};if(gid===6||gid===7||gid===8||gid===9||gid===10||gid===11||gid===13||gid===14||gid===15)keysHeld|={IN_JUMP};}}
-    else if(sp||k==="enter"){{const f=gid===4||gid===6||gid===7||gid===8||gid===9||gid===10||gid===11||gid===12||gid===14||gid===15?{IN_SWAP}:{IN_JUMP};act|=f;if(gid===5||gid===6||gid===7)keysHeld|=f;}}
+    else if(sp||k==="enter"){{const f=gid===4||gid===6||gid===7||gid===8||gid===9||gid===10||gid===11||gid===12||gid===14||gid===15||gid===16?{IN_SWAP}:{IN_JUMP};act|=f;if(gid===5||gid===6||gid===7)keysHeld|=f;}}
     else if(k==="arrowdown"||k==="s"){{act|={IN_ROLL};if(gid===5||gid===6||gid===7||gid===8||gid===9||gid===10||gid===11||gid===12||gid===13||gid===15)keysHeld|={IN_ROLL};}}
     else if(k==="b")act|={IN_BOARD};
     else if(gid===4&&(k==="1"||k==="2"||k==="3"||k==="4"))cellSwap[1]=+k;
@@ -307,8 +328,8 @@ function bindInput(){{
     else if((gid===6||gid===7)&&(sp||k==="enter"))keysHeld&=~{IN_SWAP};
     else if((gid===6||gid===7||gid===8||gid===9||gid===10||gid===11||gid===12||gid===13||gid===15)&&(k==="arrowdown"||k==="s"))keysHeld&=~{IN_ROLL};
   }};
-  addEventListener("keydown",kb,{{capture:true}});
-  addEventListener("keyup",ku);
+  addEventListener("keydown",kb,{{capture:true,passive:false}});
+  addEventListener("keyup",ku,{{capture:true,passive:false}});
   addEventListener("blur",()=>{{keysHeld=0;}});
   cv.addEventListener("pointermove",e=>{{
     if(gid===3){{const r=cv.getBoundingClientRect();lastPtr=[((e.clientX-r.left)/Math.max(1,r.width))*2-1,1];}}
@@ -319,7 +340,7 @@ function bindInput(){{
     cv.focus({{preventScroll:true}});
     if(gid===3){{const r=cv.getBoundingClientRect();lastPtr=[((e.clientX-r.left)/Math.max(1,r.width))*2-1,1];act|={IN_JUMP};return;}}
     if(gid===7){{const r=cv.getBoundingClientRect();lastPtr=[((e.clientX-r.left)/Math.max(1,r.width))*2-1,((e.clientY-r.top)/Math.max(1,r.height))*2-1];act|={IN_SWAP};keysHeld|={IN_SWAP};return;}}
-    if(gid===8||gid===9||gid===10||gid===11||gid===12||gid===13||gid===14||gid===15){{const r=cv.getBoundingClientRect();lastPtr=[((e.clientX-r.left)/Math.max(1,r.width))*2-1,((e.clientY-r.top)/Math.max(1,r.height))*2-1];act|={IN_SWAP};return;}}
+    if(gid===8||gid===9||gid===10||gid===11||gid===12||gid===13||gid===14||gid===15||gid===16){{const r=cv.getBoundingClientRect();lastPtr=[((e.clientX-r.left)/Math.max(1,r.width))*2-1,((e.clientY-r.top)/Math.max(1,r.height))*2-1];act|={IN_SWAP};return;}}
     if(gid===4){{const tc=towerCell(e);if(tc)selCell=tc;act|={IN_SWAP};return;}}
     if(gid===5){{const r=cv.getBoundingClientRect();const x=(e.clientX-r.left)/Math.max(1,r.width);const f=x<0.42?{IN_LEFT}:x>0.58?{IN_RIGHT}:{IN_JUMP};act|=f;keysHeld|=f;return;}}
     if(gid===6){{const r=cv.getBoundingClientRect();const x=(e.clientX-r.left)/Math.max(1,r.width);const f=x<0.38?({IN_LEFT}|{IN_JUMP}):x>0.62?({IN_RIGHT}|{IN_JUMP}):({IN_JUMP}|{IN_SWAP});act|=f|(x>=0.38&&x<=0.62?{IN_BOARD}:0);keysHeld|=f;return;}}
@@ -347,7 +368,7 @@ function bindInput(){{
   wire("fs-next",()=>{{stageReq={IN_STAGE_NEXT};}});
   wire("fs-share",()=>{{if(navigator.clipboard&&shareLine)navigator.clipboard.writeText(shareLine).catch(()=>{{}});}});
   cv.addEventListener("webglcontextlost",e=>{{e.preventDefault();lost=true;cancelAnimationFrame(raf);}});
-  cv.addEventListener("webglcontextrestored",()=>{{lost=false;if(ex){{const day=Math.floor(Date.now()/86400000);ex.flagship_init(gid,day,fullW,fullH,opt);raf=requestAnimationFrame(stepFrame);}}}});
+  cv.addEventListener("webglcontextrestored",()=>{{lost=false;if(ex){{const day=Math.floor(Date.now()/86400000);if(ex.flagship_init(gid,day,fullW,fullH,opt)===0)raf=requestAnimationFrame(stepFrame);}}}});
   addEventListener("resize",fit);
 }}
 async function start(){{
@@ -360,8 +381,8 @@ async function start(){{
   const mod=await WebAssembly.instantiate(buf,{{}});
   ex=mod.instance.exports;mem=ex.memory;fit();
   const day=Math.floor(Date.now()/86400000);
-  ex.flagship_init(gid,day,fullW,fullH,opt);
-  bindInput();running=true;starting=false;last=0;raf=requestAnimationFrame(stepFrame);
+  if(ex.flagship_init(gid,day,fullW,fullH,opt)!==0)throw new Error("init failed");
+  bindInput();running=true;starting=false;cv.focus({{preventScroll:true}});last=0;raf=requestAnimationFrame(stepFrame);
 }}
 const btn=$("fs-start");if(btn)btn.addEventListener("click",()=>{{btn.classList.add("fs-hidden");btn.blur();cv.focus({{preventScroll:true}});starting=true;start().catch(()=>{{starting=false;const s=$("fs-status");if(s)s.textContent="Failed to initialize engine.";}});}});
 }})();
@@ -382,6 +403,11 @@ mod tests {
         assert!(js.contains("if(!res.ok)throw new Error(\"wasm fetch failed\");"));
         assert!(js.contains("cv.tabIndex=0;"));
         assert!(js.contains("e.code===\"Space\""));
-        assert!(js.contains("{capture:true}"));
+        assert!(js.contains("addEventListener(\"keypress\",noScr"));
+        assert!(js.contains("if(!ptr||ptr+len>bl)return;"));
+        assert!(js.contains("if(!ip||ip+64>mem.buffer.byteLength)return;"));
+        assert!(js.contains("if(!need(384))return;"));
+        assert!(js.contains("if(ex.flagship_init(gid,day,fullW,fullH,opt)!==0)"));
+        assert!(js.contains("gid===13||gid===15?keysHeld:gid===12?"));
     }
 }

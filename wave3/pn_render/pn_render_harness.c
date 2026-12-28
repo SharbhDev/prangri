@@ -84,6 +84,6 @@ int main(void) {
         return 1;
     }
 
-    printf("OK wave3/pn_render C11 UBSan parity passed\n");
+    printf("OK wave3/pn_render C23 UBSan parity passed\n");
     return 0;
 }

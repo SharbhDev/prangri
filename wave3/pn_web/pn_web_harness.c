@@ -44,6 +44,6 @@ int main(void) {
         }
     }
 
-    printf("OK wave3/pn_web C11 UBSan parity passed\n");
+    printf("OK wave3/pn_web C23 UBSan parity passed\n");
     return 0;
 }

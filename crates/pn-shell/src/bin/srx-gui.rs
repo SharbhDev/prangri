@@ -301,8 +301,8 @@ use pn_diff::{
 };
 use pn_sbc::{PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_shell::{
-    DEFAULT_MAX_REPLAY_FILE_BYTES, PrangriWorkbench, SnapshotCaps, dump_workbench_state_json,
-    morph_probe_json, run_all_gates, run_replay_json, run_showcase,
+    DEFAULT_MAX_REPLAY_FILE_BYTES, PrangriWorkbench, SnapshotCaps, WorkbenchM3bChrome,
+    dump_workbench_state_json, morph_probe_json, run_all_gates, run_replay_json, run_showcase,
 };
 
 fn set_once_path(slot: &mut Option<String>, val: &str, flag: &str) -> Result<(), String> {
@@ -394,7 +394,7 @@ fn print_help() {
          \tsrx-gui bench-compositor [--json]\n\
          \tsrx-gui dump-state [--out PATH] [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal] [--max-bytes N] [--max-ops N]\n\
          \tsrx-gui replay --events PATH [--expected-fnv1a HEX] [--out PATH] [--max-bytes N] [--max-ops N]\n\
-         \tsrx-gui preview-ppm --out PATH [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal]\n\
+         \tsrx-gui preview-ppm --out PATH [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal] [--m3b-chrome]\n\
          \tsrx-gui diff-ppm --left PATH --right PATH [--tolerance N] [--max-ppm N] [--heatmap PATH]\n\
          \tsrx-gui swatch-sheet --theme SLUG --out PATH [--cvd]\n\
          \tsrx-gui --help | --version"
@@ -759,6 +759,7 @@ fn cmd_preview_ppm(args: &[String]) -> u8 {
     let mut theme_opt: Option<SbcThemeId> = None;
     let mut cvd_safe = false;
     let mut safety_modal = false;
+    let mut m3b_chrome = false;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -831,6 +832,12 @@ fn cmd_preview_ppm(args: &[String]) -> u8 {
                     return 1;
                 }
             }
+            "--m3b-chrome" => {
+                if let Err(err) = set_once_flag(&mut m3b_chrome, "--m3b-chrome") {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
             other => {
                 eprintln!("ERR unknown flag for preview-ppm: {other}");
                 return 1;
@@ -877,6 +884,10 @@ fn cmd_preview_ppm(args: &[String]) -> u8 {
         PaneId::Terminal,
         "$ srx-gui gates --json\nOK all_passed=true",
     );
+
+    if m3b_chrome {
+        wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(theme, cvd_safe)));
+    }
 
     if safety_modal {
         let mw = (width / 2).max(32);

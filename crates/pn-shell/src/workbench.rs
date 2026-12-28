@@ -11,7 +11,7 @@ use pn_core::{
     MorphSliderState, OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayError,
     OverlayLayer, Rect, RefreshRate, RenderBackend, RenderBand, RenderError, RingTelemetrySink,
     SafetyDecision, SafetyModalMeta, SrxDisplayList, TierRange, UiTelemetryEvent, UiTelemetrySink,
-    WidgetId, scrub_k_inv_12,
+    WidgetEvent, WidgetId, scrub_k_inv_12,
 };
 use pn_layout::{FlexDirection, split_pane_rects_pair};
 use pn_platform::{
@@ -24,15 +24,18 @@ use pn_sbc::{
     build_theme_palette, sbc_safety_badge, theme_swatches,
 };
 pub use pn_seam::{
-    AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, DtnSpoolHudView, DtnTransportMode,
-    FrameArena, IntentQueue, PaneEpochArena, ProximityPairingSheet, ProximityViewModel,
-    RadioAdvisory, RenderGuard, SeamError, UiIntent, sanitize_lane_b_text,
+    AirgapBadgeState, AirgapReceiptPrompt, AirgapViewModel, DTN_TELEMETRY_WIRE_BYTES,
+    DtnSpoolHudView, DtnTransportMode, FrameArena, IntentQueue, PaneEpochArena,
+    ProximityPairingSheet, ProximityViewModel, RadioAdvisory, RenderGuard, SeamError, UiIntent,
+    sanitize_lane_b_text,
 };
 use pn_widgets::{
     AmbientUsageBadge, DensityProfile, EscOutcome, EscPrecedence, FidelityControlWidget,
     FocusScope, HitMap, ModalConfirmInput, PaintContext, PointerCapture, RenderContext,
-    SafetyCapsuleCard, SurfaceProfile, UsageSnapshot,
+    SafetyCapsuleCard, SurfaceProfile, UsageSnapshot, WidgetAction,
 };
+
+use crate::m3b_chrome::WorkbenchM3bChrome;
 
 const HEADER_HEIGHT_PX: u32 = 16;
 const FRAME_ARENA_BYTES: usize = 64 * 1024;
@@ -246,6 +249,7 @@ pub struct PrangriWorkbench {
     last_a11y_commit: Option<A11yCommit>,
     last_display_ops: Vec<pn_core::TaggedOp>,
     usage_badge: Option<AmbientUsageBadge>,
+    m3b_chrome: Option<WorkbenchM3bChrome>,
     morph_engine: MorphPolicyEngine,
     morph_slider: MorphSliderState,
     morph_snapshot: HostCapabilitySnapshot,
@@ -355,6 +359,7 @@ impl PrangriWorkbench {
             last_a11y_commit: None,
             last_display_ops: Vec::new(),
             usage_badge: None,
+            m3b_chrome: None,
             morph_engine,
             morph_slider,
             morph_snapshot,
@@ -797,6 +802,29 @@ impl PrangriWorkbench {
             self.dtn_spool_hud = hud;
         }
         self.chrome_dirty = true;
+    }
+
+    /// Decodes a 17-byte `shulni` binary DTN telemetry frame into the spool HUD, failing closed.
+    pub fn ingest_dtn_telemetry_wire(
+        &mut self,
+        raw: &[u8],
+    ) -> Result<DtnSpoolHudView, WorkbenchError> {
+        let decoded = DtnSpoolHudView::from_binary_wire(raw).map_err(|msg| {
+            self.dtn_spool_hud = DtnSpoolHudView::disabled();
+            self.chrome_dirty = true;
+            WorkbenchError::InvalidReceipt(msg)
+        })?;
+        self.set_dtn_spool_hud(decoded);
+        Ok(self.dtn_spool_hud)
+    }
+
+    /// Encodes the active DTN carrier spool HUD snapshot into 17 little-endian bytes.
+    pub fn dtn_spool_hud_binary_wire(
+        &self,
+    ) -> Result<[u8; DTN_TELEMETRY_WIRE_BYTES], WorkbenchError> {
+        self.dtn_spool_hud
+            .to_binary_wire()
+            .map_err(WorkbenchError::InvalidReceipt)
     }
 
     /// Formats a compact DTN spool HUD badge when proximity radio is active.
@@ -1518,6 +1546,67 @@ impl PrangriWorkbench {
         Ok(false)
     }
 
+    /// Attaches or clears the optional `M3B` Batch 1 chrome bundle and marks chrome dirty.
+    pub fn set_m3b_chrome(&mut self, chrome: Option<WorkbenchM3bChrome>) {
+        self.m3b_chrome = chrome;
+        self.chrome_dirty = true;
+    }
+
+    /// Borrows the attached `M3B` Batch 1 chrome bundle, if any.
+    #[must_use]
+    pub const fn m3b_chrome(&self) -> Option<&WorkbenchM3bChrome> {
+        self.m3b_chrome.as_ref()
+    }
+
+    /// Mutably borrows the attached `M3B` Batch 1 chrome bundle and marks chrome dirty.
+    pub fn m3b_chrome_mut(&mut self) -> Option<&mut WorkbenchM3bChrome> {
+        if self.m3b_chrome.is_some() {
+            self.chrome_dirty = true;
+        }
+        self.m3b_chrome.as_mut()
+    }
+
+    /// Returns the earliest `M3B` toast expiry deadline in ms, or `None` when idle (`0 Hz`).
+    #[must_use]
+    pub fn next_m3b_deadline_ms(&self) -> Option<u64> {
+        self.m3b_chrome
+            .as_ref()
+            .and_then(WorkbenchM3bChrome::next_deadline_ms)
+    }
+
+    /// Prunes expired `M3B` toasts at monotonic `now_ms`, marking chrome dirty if any expired.
+    pub fn prune_m3b_toasts(&mut self, now_ms: u64) -> bool {
+        let pruned = self
+            .m3b_chrome
+            .as_mut()
+            .is_some_and(|chrome| chrome.prune_expired(now_ms));
+        if pruned {
+            self.chrome_dirty = true;
+        }
+        pruned
+    }
+
+    /// Dispatches a normalized [`WidgetEvent`] into attached `M3B` chrome and syncs theme/CVD.
+    pub fn dispatch_m3b_event(&mut self, event: &WidgetEvent, now_ms: u64) -> WidgetAction {
+        let Some(chrome) = &mut self.m3b_chrome else {
+            return WidgetAction::None;
+        };
+        let action = chrome.handle_event(event);
+        let next_theme = chrome.theme_picker.selected_theme();
+        let next_cvd = chrome.theme_picker.cvd_safe();
+        if next_theme != self.theme {
+            self.set_theme(next_theme, now_ms);
+        }
+        if next_cvd != self.cvd_safe {
+            self.cvd_safe = next_cvd;
+            self.chrome_dirty = true;
+        }
+        if action != WidgetAction::None {
+            self.chrome_dirty = true;
+        }
+        action
+    }
+
     /// Pushes an overlay entry with boundary title sanitization and marks the overlay band dirty.
     pub fn open_overlay(&mut self, mut entry: OverlayEntry) -> Result<(), WorkbenchError> {
         let cleaned = sanitize_lane_b_text(&entry.title);
@@ -1533,6 +1622,10 @@ impl PrangriWorkbench {
         }
         if is_safety {
             let _ = self.pointer_capture.on_safety_modal_mounted(0);
+            if let Some(chrome) = &mut self.m3b_chrome {
+                let _ = chrome.backend_select.close();
+                self.chrome_dirty = true;
+            }
         }
         self.telemetry.record_dirty_source(DirtyReason::Overlay, id);
         self.overlay_dirty = true;
@@ -1686,6 +1779,7 @@ impl PrangriWorkbench {
             safety_esc_hint_visible,
             last_display_ops,
             usage_badge,
+            m3b_chrome,
             fidelity_kernel,
             hit_map,
             last_aria_snapshot,
@@ -1872,6 +1966,18 @@ impl PrangriWorkbench {
                     dashed: true,
                 })?;
                 damage_buf.push(u_rect);
+            }
+
+            if *chrome_dirty && let Some(chrome) = m3b_chrome {
+                let safety_active = overlays.has_active_unminimized_safety_modal();
+                chrome.paint(
+                    &mut ctx,
+                    *width,
+                    *height,
+                    hdr_h,
+                    pane_rects[PaneId::Rail as usize],
+                    safety_active,
+                )?;
             }
 
             if *overlay_dirty || !overlays.is_empty() {
@@ -2645,6 +2751,88 @@ mod tests {
             wb.render_web_dtn_spool_hud_html(),
             "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
         );
+    }
+
+    #[test]
+    fn workbench_ingests_binary_dtn_telemetry_wire_and_fails_closed() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        let mut frame = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        frame[0] = 2; // L2CAP CoC
+        frame[1..5].copy_from_slice(&5u32.to_le_bytes());
+        frame[5..9].copy_from_slice(&2u32.to_le_bytes());
+        frame[9..13].copy_from_slice(&3u32.to_le_bytes());
+        frame[13..17].copy_from_slice(&1u32.to_le_bytes());
+
+        // Under default AirgapLocal, valid wire fails closed to disabled.
+        assert_eq!(
+            wb.ingest_dtn_telemetry_wire(&frame),
+            Ok(DtnSpoolHudView::disabled())
+        );
+        assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+        assert_eq!(
+            wb.dtn_spool_hud_binary_wire(),
+            Ok([0u8; DTN_TELEMETRY_WIRE_BYTES])
+        );
+
+        // Under LanVpnMesh with disabled radio, valid wire also stays disabled.
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Active,
+        ));
+        assert_eq!(
+            wb.ingest_dtn_telemetry_wire(&frame),
+            Ok(DtnSpoolHudView::disabled())
+        );
+
+        // Active proximity accepts canonical 17-byte frame and round-trips identically.
+        wb.set_proximity_view(ProximityViewModel::active(1_800, None));
+        let expected = DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: 5,
+            control_bundles: 2,
+            bulk_bundles: 3,
+            tombstones: 1,
+        };
+        assert_eq!(wb.ingest_dtn_telemetry_wire(&frame), Ok(expected));
+        assert!(
+            wb.header_badge_text()
+                .contains("[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1")
+        );
+        assert_eq!(
+            wb.render_web_dtn_spool_hud_html(),
+            "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
+        );
+        assert_eq!(wb.dtn_spool_hud_binary_wire(), Ok(frame));
+
+        // Corrupted frames return Err and reset active HUD to disabled (fail-closed).
+        let mut bad_mode = frame;
+        bad_mode[0] = 9;
+        let mut bad_disabled = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        bad_disabled[1..5].copy_from_slice(&1u32.to_le_bytes());
+        let mut bad_queued = frame;
+        bad_queued[1..5].copy_from_slice(&4u32.to_le_bytes());
+        for bad in [
+            &frame[..16],
+            &bad_mode[..],
+            &bad_disabled[..],
+            &bad_queued[..],
+        ] {
+            assert!(wb.ingest_dtn_telemetry_wire(&frame).is_ok());
+            assert!(matches!(
+                wb.ingest_dtn_telemetry_wire(bad),
+                Err(WorkbenchError::InvalidReceipt(_))
+            ));
+            assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+        }
     }
 
     #[test]

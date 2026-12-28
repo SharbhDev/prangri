@@ -4,6 +4,7 @@
 
 #[cfg(feature = "native")]
 pub mod gates;
+pub mod m3b_chrome;
 #[cfg(feature = "native")]
 pub mod ref_catalog;
 #[cfg(feature = "native")]
@@ -17,9 +18,13 @@ pub mod workbench;
 
 #[cfg(feature = "native")]
 pub use gates::{GateResult, GateSuiteReport, morph_probe_json, run_all_gates, write_json_escaped};
+pub use m3b_chrome::{
+    M3B_SELECT_ID, M3B_STATUS_ID, M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, M3B_TREE_ID,
+    WorkbenchM3bChrome,
+};
 pub use pn_seam::{
-    AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, ProximityPostureView,
-    ProximityViewModel, RadioAdvisory,
+    AirgapBadgeState, AirgapViewModel, DTN_TELEMETRY_WIRE_BYTES, DtnSpoolHudView, DtnTransportMode,
+    ProximityPostureView, ProximityViewModel, RadioAdvisory,
 };
 #[cfg(feature = "native")]
 pub use replay::{

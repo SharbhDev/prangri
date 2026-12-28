@@ -24,32 +24,35 @@ const ex=instance.exports,W=640,H=360,LW=1280,LH=720;
 if(!ex.studio_init(W,H))throw new Error("init failed");
 const td=new TextDecoder();
 const replay=(m,cp,cn)=>{
+if(cn<20||cn>65536||cp<0||cp+cn>m.byteLength)return 0;
 const dv=new DataView(m,cp,cn),u32=p=>dv.getUint32(p,true),i32=p=>dv.getInt32(p,true),u16=p=>dv.getUint16(p,true);
-if(u32(0)!==0x31574e50||u16(4)!==1)return 0;
+if(u32(0)!==0x31574e50||u16(4)!==1||u16(6)!==0)return 0;
 const oc=u32(8),so=u32(12),sl=u32(16);
-if(so<20||so+sl>cn)return 0;
+if(so<20||so+sl!==cn)return 0;
 const sb=new Uint8Array(m,cp+so,sl),dpr=Math.min(3,Math.max(1,window.devicePixelRatio||1));
 const bw=Math.round(LW*dpr),bh=Math.round(LH*dpr);
 if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh;}
 ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,LW,LH);
 ctx.textBaseline="top";ctx.font='13px ui-monospace,"Sharbh Mono",monospace';
-let o=20;
+let o=20,cd=0;
+try{
 for(let i=0;i<oc;i++){
 if(o>=so)return 0;
 const tag=dv.getUint8(o++);
 if(tag===0){if(o+28>so)return 0;const x=i32(o),y=i32(o+4),w=u32(o+8),h=u32(o+12),col=u32(o+16),rad=u16(o+20),bw2=u16(o+22),bc=u32(o+24);o+=28;if(col>>>24){rr(ctx,x,y,w,h,rad);ctx.fillStyle=argb(col);ctx.fill();}if(bw2>0&&(bc>>>24)){const q=bw2/2;rr(ctx,x+q,y+q,Math.max(0,w-bw2),Math.max(0,h-bw2),Math.max(0,rad-q));ctx.lineWidth=bw2;ctx.strokeStyle=argb(bc);ctx.stroke();}}
 else if(tag===1){if(o+28>so)return 0;const x=i32(o),y=i32(o+4),w=u32(o+8),h=u32(o+12),sp=u16(o+16),bl=u16(o+18),rad=u16(o+20),col=u32(o+24);o+=28;ctx.save();ctx.shadowColor=argb(col);ctx.shadowBlur=bl;rr(ctx,x-sp,y-sp,w+sp*2,h+sp*2,rad+sp);ctx.fillStyle=argb(col);ctx.fill();ctx.restore();}
 else if(tag===2){if(o+20>so)return 0;const x0=i32(o),y0=i32(o+4),x1=i32(o+8),y1=i32(o+12),col=u32(o+16);o+=20;ctx.beginPath();ctx.moveTo(x0,y0+.5);ctx.lineTo(x1,y1+.5);ctx.lineWidth=1;ctx.strokeStyle=argb(col);ctx.stroke();}
-else if(tag===3){if(o+20>so)return 0;const x=i32(o),y=i32(o+4),w=u32(o+8),h=u32(o+12),rad=u16(o+16);o+=20;ctx.save();rr(ctx,x,y,w,h,rad);ctx.clip();}
-else if(tag===4){ctx.restore();}
+else if(tag===3){if(o+20>so||cd>=64)return 0;const x=i32(o),y=i32(o+4),w=u32(o+8),h=u32(o+12),rad=u16(o+16);o+=20;ctx.save();rr(ctx,x,y,w,h,rad);ctx.clip();cd++;}
+else if(tag===4){if(!cd)return 0;cd--;ctx.restore();}
 else if(tag===5){if(o+40>so)return 0;const x=i32(o),y=i32(o+4),cw=u16(o+20),ch=u16(o+22),fg=u32(o+24),bg=u32(o+28),to=u32(o+32),tl=u32(o+36);o+=40;if(to+tl>sl)return 0;const tx=td.decode(sb.subarray(to,to+tl));if(bg>>>24){ctx.fillStyle=argb(bg);ctx.fillRect(x,y,tx.length*cw,ch);}ctx.font=ch+'px ui-monospace,"Sharbh Mono",monospace';ctx.fillStyle=argb(fg);ctx.fillText(tx,x,y);}
 else if(tag===6){if(o+28>so)return 0;const x=i32(o),y=i32(o+4),fg=u32(o+16),to=u32(o+20),tl=u32(o+24);o+=28;if(to+tl>sl)return 0;ctx.fillStyle=argb(fg);ctx.fillText(td.decode(sb.subarray(to,to+tl)),x,y);}
-else if(tag===7){if(o+20>so)return 0;const x=i32(o),y=i32(o+4),w=u32(o+8),col=u32(o+12),ds=dv.getUint8(o+16);o+=20;ctx.save();if(ds)ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineWidth=2;ctx.strokeStyle=argb(col);ctx.stroke();ctx.restore();}
+else if(tag===7){if(o+20>so)return 0;const x=i32(o),y=i32(o+4),w=u32(o+8),col=u32(o+12),ds=dv.getUint8(o+16);o+=20;if(ds>1)return 0;ctx.save();if(ds)ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineWidth=2;ctx.strokeStyle=argb(col);ctx.stroke();ctx.restore();}
 else if(tag===8){if(o+20>so)return 0;const x=i32(o),y=i32(o+4),w=u32(o+8),h=u32(o+12),col=u32(o+16);o+=20;ctx.fillStyle=argb(col);ctx.fillRect(x,y,w,h);}
 else if(tag===9){if(o+16>so)return 0;o+=16;}
 else return 0;
 }
-return o===so?1:0;
+return o===so&&cd===0?1:0;
+}finally{while(cd-->0)ctx.restore();}
 };
 const draw=(sync)=>{
 const rawSu=sf?(+sf.value||0):0,su=rawSu===1||rawSu===2?rawSu:0;
@@ -124,5 +127,12 @@ mod tests {
         assert!(!STUDIO_BOOT_JS.contains("Fidelity F0-F4"));
         assert!(STUDIO_BOOT_JS.contains("0x31574e50"));
         assert!(STUDIO_BOOT_JS.contains("ptr+len>ml"));
+        assert!(STUDIO_BOOT_JS.contains("cp+cn>m.byteLength"));
+        assert!(STUDIO_BOOT_JS.contains("u16(6)!==0"));
+        assert!(STUDIO_BOOT_JS.contains("so+sl!==cn"));
+        assert!(STUDIO_BOOT_JS.contains("cd>=64"));
+        assert!(STUDIO_BOOT_JS.contains("while(cd-->0)ctx.restore()"));
+        assert!(STUDIO_BOOT_JS.contains("if(ds>1)return 0;"));
+        assert!(STUDIO_BOOT_JS.contains("o===so&&cd===0?1:0"));
     }
 }

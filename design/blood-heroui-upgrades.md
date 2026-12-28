@@ -189,6 +189,9 @@ All three staged pull requests landed directly on `main` as SSH-signed commits w
 | PR 1 | `6987cd3` | Added `dossiers/blood-heroui/README.md`, synced dossier counts (`28 -> 29`), and amended `design/component-architecture.md`. |
 | PR 2 | `bdae50a` | Added `pn-core::text_fold`, `FocusModality`, overlay mount guards, `LocalEditGuard`, `pn-render` feature isolation, Stage A fast paths, and `srx-gui bench-compositor`. |
 | PR 3 | `4ee3c26` | Added `fg_iou_ppm`, `PrangriWorkbench::settle`, `steady_state_zero_alloc.rs`, and `cargo xtask consumer check`. |
+| Sync | `d79d355` | Marked this doc `Implemented` and updated `/docs/dossiers/` summary copy to `Twenty-nine`. |
+| Zero-alloc | `e8d9217` | Eliminated steady-state allocations across `PrangriWorkbench::step_frame` and expanded `steady_state_zero_alloc.rs`. |
+| Wave 3 | `844253c` | Graduated `text_fold` to `wave3/pn_core/src/text_fold.sn` with strict C23 and C++23 parity (`63,488` BMP scalars). |
 
 `Measured (macos-aarch64, cargo run --release --bin srx-gui -- bench-compositor --json)`:
 
@@ -208,6 +211,5 @@ All three staged pull requests landed directly on `main` as SSH-signed commits w
 ## Future Improvements
 
 * **Opt-in Stage B bounded save-under (`<= 1 MiB` `Target`):** Add only if measured Stage A moving-overlay p95 exceeds `8.33 ms` (`Target`), disabled in `--no-default-features`.
-* **`M3A` full-workbench zero-alloc expansion:** Extend `steady_state_zero_alloc.rs` to `PrangriWorkbench::step_frame` once `workbench.rs` removes frame-buffer allocations.
-* **Wave 3 `.sn` graduation:** Port `text_fold` and `M2` collection projection into Shulni (`.sn`) after `SBC_SLAB` soak ends.
+* **Wave 3 `M2` collection projection:** Port `M2` collection filtering into Shulni (`.sn`) after `SBC_SLAB` soak ends.
 * **Unified RTL mirroring policy:** Mirror padding, `CornerRadii`, alignment, and horizontal arrows together when RTL enters scope (avoiding `U5`).

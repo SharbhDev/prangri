@@ -38,6 +38,6 @@ pub use wgsl::{
     validate_wgsl_static_contract,
 };
 pub use wire::{
-    MAX_STUDIO_CMD_BYTES, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION, WireError, WireHeader,
-    encode_wire_v1, validate_wire_v1,
+    MAX_STUDIO_CMD_BYTES, MAX_WIRE_CLIP_DEPTH, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION,
+    WireError, WireHeader, encode_wire_v1, validate_wire_v1,
 };

@@ -10,7 +10,7 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | Document | Status | Contents |
 | :--- | :--- | :--- |
 | [prangri.md](./prangri.md) | Active | Vision brief, namespace rules, `Target` vs. `Measured` contract, SWOT, STRIDE, and FMEA. |
-| [landscape.md](./landscape.md) | Active | Competitive synthesis of 29 dossiers and 4 watchlist projects across six surfaces. |
+| [landscape.md](./landscape.md) | Active | Competitive synthesis of 33 dossiers (zero pending watchlist projects) across six surfaces. |
 | [architecture.md](./architecture.md) | Active | Layered Rust-to-Shulni (`.sn`) topology, `pn-ffi` leaf, and flat-slab C11 ABI design. |
 | [roadmap.md](./roadmap.md) | Active | Release roadmap (`v0.0.1` to `v1.0.0`), `SN-PREREQ-1..3`, and crate retirement matrix. |
 | [gtm.md](./gtm.md) | Active | Four-phase GTM wedge strategy, competitive TCO table, JTBD personas, and switching costs. |
@@ -28,6 +28,7 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [rust-host-shulni-exit.md](./rust-host-shulni-exit.md) | Proposed | Trimmed `e-pn11` (`ADR-0013`) CPU-first `pn-ffi` `DesktopHost` spike, scoped `deny.desktop-host.toml`, three-OS CI, and deferred follow-on milestones. |
 | [morph.md](./morph.md) | Accepted | Allocation-free `pn-core::morph` adaptive fidelity engine, `SealedSafety`, APCA scrim LUT, `G17`/`G18`, Wave 3 `.sn` parity, and `pn-site` proofs. |
 | [blood-heroui-upgrades.md](./blood-heroui-upgrades.md) | Implemented | Staged 3-PR BloodHeroUI-derived upgrades re-baselined on `main`: dossier, `component-architecture.md` amendments, compositor hardening, and verification gates. |
-| [design-system-and-pn-kit.md](./design-system-and-pn-kit.md) | Proposed | Phase-0/S1 pure-Rust default `DesignSystem`, verified 48-state CVD overlays, additive 10-op integer-SDF AA (`ADR-0014`), zero-alloc `pn_core::glyph`, and `pn_web`-backed `/play/studio/`. |
+| [design-system-and-pn-kit.md](./design-system-and-pn-kit.md) | Implemented | Phase-0/S1 pure-Rust default `DesignSystem`, verified 48-state CVD overlays, additive 10-op integer-SDF AA (`ADR-0014`), zero-alloc `pn_core::glyph`, and `pn_web`-backed `/play/studio/`. |
+| [pn-kit-and-host-abi.md](./pn-kit-and-host-abi.md) | Proposed | Follow-on RFC for `crates/pn-kit` export facade, six-surface `OsSurfaceLeafV1` C11 ABI, `FfiFaultRing`, shelf-packed `R8` `GlyphAtlas`, `ThemePackV1`, and `Q16.16` APCA/OKLab LUTs. |
 | [brainstorm.md](./brainstorm.md) | Superseded by [prangri.md](./prangri.md) | Initial 2026-12-22 brainstorm synthesis, 7-lens critique resolution, TRIZ contradictions, IFR, and weighed alternatives. |
 | [gui.md](./gui.md) | Superseded by [renderer.md](./renderer.md) | Legacy audit of 29 Rust GUI libraries and benchmark criteria. |

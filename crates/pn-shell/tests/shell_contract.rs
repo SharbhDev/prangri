@@ -3,15 +3,16 @@
 use std::fs;
 use std::process::Command;
 
-use pn_core::{OverlayEntry, OverlayLayer, Rect};
+use pn_core::{KeyModifiers, OverlayEntry, OverlayLayer, Rect, WidgetEvent, WidgetKey};
 use pn_platform::{ClipboardPayload, KeyAction, KeyChord, QuarantineError};
 use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_seam::ProximityPairingSheet;
 use pn_shell::{
-    AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, PrangriWorkbench,
-    ProximityViewModel, RadioAdvisory, WorkbenchError, run_all_gates,
+    AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, M3B_SELECT_ID,
+    M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, PrangriWorkbench, ProximityViewModel, RadioAdvisory,
+    WorkbenchError, WorkbenchM3bChrome, run_all_gates,
 };
-use pn_widgets::UsageSnapshot;
+use pn_widgets::{UsageSnapshot, WidgetAction};
 
 fn snap_pane_rgba(wb: &PrangriWorkbench, pane: PaneId) -> Vec<u8> {
     let Some(rect) = wb.pane_rect(pane) else {
@@ -419,5 +420,203 @@ fn srx_gui_cli_showcase_verify_json_exits_zero() -> Result<(), std::io::Error> {
     );
     assert!(stdout.contains("\"tier2_passed\":true"), "stdout={stdout}");
     assert!(stdout.contains("\"tier3_passed\":true"), "stdout={stdout}");
+    Ok(())
+}
+
+#[test]
+fn workbench_m3b_chrome_preserves_0hz_idle_theme_sync_and_safety_seal() -> Result<(), WorkbenchError>
+{
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    wb.set_pane_text(PaneId::Editor, "fn main() {}");
+    wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(
+        SbcThemeId::PrangriDark,
+        false,
+    )));
+
+    let first = wb.step_frame(0)?;
+    assert!(first.painted);
+    assert!(first.idle_timers == 0);
+    assert!(
+        wb.last_aria_snapshot()
+            .nodes
+            .iter()
+            .any(|n| n.id == M3B_TOGGLE_ID.0)
+    );
+    assert!(
+        wb.last_aria_snapshot()
+            .nodes
+            .iter()
+            .any(|n| n.id == M3B_SELECT_ID.0)
+    );
+
+    let idle = wb.step_frame(10_000)?;
+    assert!(!idle.painted);
+    assert_eq!(idle.ops_submitted, 0);
+    assert_eq!(idle.idle_timers, 0);
+
+    // Toast expiry is purely caller-driven (`0 Hz` idle once pruned).
+    assert_eq!(wb.next_m3b_deadline_ms(), Some(5_000));
+    assert!(wb.prune_m3b_toasts(5_000));
+    assert_eq!(wb.next_m3b_deadline_ms(), None);
+
+    // Toggle checkbox via normalized focus + key events.
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::FocusChanged {
+                focused: Some(M3B_TOGGLE_ID),
+            },
+            5_100,
+        ),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Char(' '),
+                modifiers: KeyModifiers::default(),
+                now_ms: 5_110,
+            },
+            5_110,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_TOGGLE_ID,
+            item_index: 0,
+        }
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| !c.strict_toggle.is_checked())
+    );
+
+    // Open SelectControl dropdown, then mount SafetyModal and verify fail-closed close.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_SELECT_ID),
+        },
+        5_200,
+    );
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::Key {
+            key: WidgetKey::Enter,
+            modifiers: KeyModifiers::default(),
+            now_ms: 5_210,
+        },
+        5_210,
+    );
+    assert!(wb.m3b_chrome().is_some_and(|c| c.backend_select.is_open()));
+
+    // ThemeCvdPicker syncs workbench theme cleanly.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_THEME_PICKER_ID),
+        },
+        5_300,
+    );
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::Key {
+            key: WidgetKey::Down,
+            modifiers: KeyModifiers::default(),
+            now_ms: 5_310,
+        },
+        5_310,
+    );
+    let rep_sync = wb.step_frame(5_320_000)?;
+    assert!(rep_sync.painted);
+
+    // W2 Editor keystroke still isolates untouched panes and returns to 0 Hz idle.
+    let _ = wb.handle_key_chord(KeyChord::plain(KeyEvent::Char('x')), 5_400);
+    let rep_w2 = wb.step_frame(5_410_000)?;
+    assert!(rep_w2.painted);
+    assert_eq!(rep_w2.dirty_panes, 1);
+    assert_eq!(rep_w2.untouched_panes, 3);
+    let idle2 = wb.step_frame(5_420_000)?;
+    assert!(!idle2.painted);
+    assert_eq!(idle2.ops_submitted, 0);
+
+    // SafetyModal mount closes SelectControl popup and retains top authority.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_SELECT_ID),
+        },
+        5_500,
+    );
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::Key {
+            key: WidgetKey::Enter,
+            modifiers: KeyModifiers::default(),
+            now_ms: 5_510,
+        },
+        5_510,
+    );
+    wb.open_overlay(OverlayEntry {
+        id: 777,
+        layer: OverlayLayer::SafetyModal,
+        title: "Cedar Gate".to_owned(),
+        bounds: Rect::new(80, 60, 240, 120),
+        traps_focus: true,
+    })?;
+    assert!(wb.m3b_chrome().is_some_and(|c| !c.backend_select.is_open()));
+    let rep_modal = wb.step_frame(5_600_000)?;
+    assert!(rep_modal.painted);
+    assert_eq!(wb.overlays().top().map(|e| e.id), Some(777));
+    Ok(())
+}
+
+#[test]
+fn srx_gui_cli_preview_ppm_m3b_chrome_exits_zero() -> Result<(), std::io::Error> {
+    let bin = env!("CARGO_BIN_EXE_srx-gui");
+    let pid = std::process::id();
+    let plain = std::env::temp_dir().join(format!("srx_gui_plain_{pid}.ppm"));
+    let chrome = std::env::temp_dir().join(format!("srx_gui_m3b_{pid}.ppm"));
+    let plain_s = plain.to_string_lossy().into_owned();
+    let chrome_s = chrome.to_string_lossy().into_owned();
+
+    let r1 = Command::new(bin)
+        .args([
+            "preview-ppm",
+            "--out",
+            &plain_s,
+            "--width",
+            "640",
+            "--height",
+            "360",
+            "--theme",
+            "prangri-dark",
+        ])
+        .output()?;
+    let r2 = Command::new(bin)
+        .args([
+            "preview-ppm",
+            "--out",
+            &chrome_s,
+            "--width",
+            "640",
+            "--height",
+            "360",
+            "--theme",
+            "prangri-dark",
+            "--m3b-chrome",
+        ])
+        .output()?;
+    assert!(r1.status.success(), "plain preview-ppm failed: {r1:?}");
+    assert!(r2.status.success(), "m3b preview-ppm failed: {r2:?}");
+
+    let b1 = fs::read(&plain)?;
+    let b2 = fs::read(&chrome)?;
+    let _ = fs::remove_file(&plain);
+    let _ = fs::remove_file(&chrome);
+    let hdr = b"P6\n640 360\n255\n";
+    assert!(b1.starts_with(hdr));
+    assert!(b2.starts_with(hdr));
+    assert_eq!(b1.len(), hdr.len() + 640 * 360 * 3);
+    assert_eq!(b2.len(), hdr.len() + 640 * 360 * 3);
+    assert_ne!(b1, b2, "--m3b-chrome output must differ from plain preview");
     Ok(())
 }

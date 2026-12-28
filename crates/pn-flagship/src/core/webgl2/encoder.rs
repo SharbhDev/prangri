@@ -2,17 +2,18 @@
 
 use crate::core::bowl::BowlGame;
 use crate::core::breaker::BreakerGame;
+use crate::core::cross::CrossGame;
 use crate::core::cycle::CycleGame;
 use crate::core::match3::Match3Game;
 use crate::core::math::{Mat4, TICK_US};
 use crate::core::mesh::{MeshData, build_all_meshes};
 use crate::core::protocol::{
     CMD_FRAME_CAP, CMD_INIT_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
-    GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CYCLE, GAME_ID_DRIFT, GAME_ID_GOLF, GAME_ID_HOCKEY,
-    GAME_ID_MAZE, GAME_ID_METRO, GAME_ID_PINBALL, GAME_ID_POOL, GAME_ID_ROLL, GAME_ID_STACK,
-    GAME_ID_STAR, GAME_ID_TOWER, GAME_ID_VAULT, HEADER_SIZE, InputState, MAX_AUDIO_EVENTS,
-    MESH_COUNT, MeshId, OPT_CVD_SAFE, OPT_HIGH_CONTRAST, OPT_REDUCED_MOTION, OPT_RESTART,
-    RC_INVALID_GAME, RC_OK, RC_OVERFLOW, push_f32, push_mat4, push_u32,
+    GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CROSS, GAME_ID_CYCLE, GAME_ID_DRIFT, GAME_ID_GOLF,
+    GAME_ID_HOCKEY, GAME_ID_MAZE, GAME_ID_METRO, GAME_ID_PINBALL, GAME_ID_POOL, GAME_ID_ROLL,
+    GAME_ID_STACK, GAME_ID_STAR, GAME_ID_TOWER, GAME_ID_VAULT, HEADER_SIZE, InputState,
+    MAX_AUDIO_EVENTS, MESH_COUNT, MeshId, OPT_CVD_SAFE, OPT_HIGH_CONTRAST, OPT_REDUCED_MOTION,
+    OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW, push_f32, push_mat4, push_u32,
 };
 
 const ALL_INIT_OPT_FLAGS: u32 = OPT_CVD_SAFE | OPT_HIGH_CONTRAST | OPT_REDUCED_MOTION;
@@ -50,6 +51,7 @@ enum ActiveGame<W: WorldPack> {
     Maze(Box<MazeGame<W>>),
     Cycle(Box<CycleGame<W>>),
     Roll(Box<RollGame<W>>),
+    Cross(Box<CrossGame<W>>),
 }
 
 macro_rules! dispatch_game {
@@ -70,6 +72,7 @@ macro_rules! dispatch_game {
             Self::Maze($g) => $body,
             Self::Cycle($g) => $body,
             Self::Roll($g) => $body,
+            Self::Cross($g) => $body,
         }
     };
 }
@@ -152,6 +155,9 @@ impl<W: WorldPack> FlagshipEngine<W> {
             GAME_ID_ROLL => {
                 ActiveGame::Roll(Box::new(RollGame::new(world, utc_day, 0, safe_flags)))
             }
+            GAME_ID_CROSS => {
+                ActiveGame::Cross(Box::new(CrossGame::new(world, utc_day, 0, safe_flags)))
+            }
             _ => return Err(RC_INVALID_GAME),
         };
         Ok(Self {
@@ -191,6 +197,16 @@ impl<W: WorldPack> FlagshipEngine<W> {
         if !stepped && (step_input.actions != 0 || step_input.options != 0) {
             self.game.tick(0.0, step_input, &mut self.audio_events);
         }
+        // Clear one-shot actions and restart bit in the mailbox so consecutive
+        // tick() calls without a fresh host write cannot replay stale inputs.
+        self.input_buf[0..4].fill(0);
+        let remaining_opts = u32::from_le_bytes([
+            self.input_buf[4],
+            self.input_buf[5],
+            self.input_buf[6],
+            self.input_buf[7],
+        ]) & !OPT_RESTART;
+        self.input_buf[4..8].copy_from_slice(&remaining_opts.to_le_bytes());
         if self.audio_events.len() > MAX_AUDIO_EVENTS {
             self.audio_events.truncate(MAX_AUDIO_EVENTS);
         }
@@ -391,10 +407,11 @@ impl<W: WorldPack> FlagshipEngine<W> {
             let mut vfx_buckets: [Vec<[f32; 20]>; MESH_COUNT] =
                 core::array::from_fn(|_| Vec::new());
             for pt in &self.frame.particles {
+                let vlen = pt.vel.len();
                 let model = if pt.mesh == MeshId::Ring {
                     Mat4::trs(pt.pos.to_array(), [pt.scale, pt.scale * 0.28, pt.scale])
-                } else if pt.vel.len() > 0.05 {
-                    let stretch = (pt.scale * (1.5 + pt.vel.len() * 0.22)).min(pt.scale * 6.5);
+                } else if vlen.is_finite() && vlen > 0.05 {
+                    let stretch = (pt.scale * (1.5 + vlen * 0.22)).min(pt.scale * 6.5);
                     Mat4::look_dir(pt.pos, pt.vel, [pt.scale * 0.55, stretch, pt.scale * 0.55])
                 } else {
                     Mat4::trs(pt.pos.to_array(), [pt.scale; 3])
@@ -489,9 +506,9 @@ mod tests {
     use super::*;
     use crate::core::protocol::{AudioCue, IN_LEFT};
     use crate::core::sim::{
-        BowlMutator, BreakerMutator, CycleMutator, DriftMutator, GolfMutator, HockeyMutator,
-        Match3Mutator, MazeMutator, PinballMutator, PoolMutator, RollMutator, RunnerMutator,
-        StackMutator, StarMutator, TowerMutator, WorldPack,
+        BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DriftMutator, GolfMutator,
+        HockeyMutator, Match3Mutator, MazeMutator, PinballMutator, PoolMutator, RollMutator,
+        RunnerMutator, StackMutator, StarMutator, TowerMutator, WorldPack,
     };
 
     #[derive(Clone, Copy)]
@@ -543,6 +560,9 @@ mod tests {
         fn roll_title(self) -> &'static str {
             "TEST"
         }
+        fn cross_title(self) -> &'static str {
+            "TEST"
+        }
         fn runner_mutator(self) -> RunnerMutator {
             RunnerMutator::SwitchTracks
         }
@@ -587,6 +607,9 @@ mod tests {
         }
         fn roll_mutator(self) -> RollMutator {
             RollMutator::CedarMagnet
+        }
+        fn cross_mutator(self) -> CrossMutator {
+            CrossMutator::CedarFreeze
         }
         fn runner_bg_fog(self) -> [f32; 3] {
             [0.1; 3]
@@ -672,6 +695,9 @@ mod tests {
         fn roll_caption_start(self) -> &'static str {
             "start"
         }
+        fn cross_caption_start(self) -> &'static str {
+            "start"
+        }
         fn runner_easter_egg_label(self) -> &'static str {
             "egg"
         }
@@ -692,5 +718,27 @@ mod tests {
             .filter(|&&c| c == AudioCue::LaneShift as u8)
             .count();
         assert_eq!(lane_shifts, 1);
+    }
+
+    #[test]
+    fn tick_clears_one_shot_actions_and_restart_from_input_buf() {
+        let mut eng = match FlagshipEngine::new(TestWorld, GAME_ID_METRO, 20_812, 960, 540, 0) {
+            Ok(e) => e,
+            Err(rc) => panic!("init failed: {rc}"),
+        };
+        eng.input_buf[0..4].copy_from_slice(&IN_LEFT.to_le_bytes());
+        eng.input_buf[4..8].copy_from_slice(&(OPT_CVD_SAFE | OPT_RESTART).to_le_bytes());
+        assert_eq!(eng.tick(16_667), RC_OK);
+        assert_eq!(&eng.input_buf[0..4], &[0u8; 4]);
+        assert_eq!(&eng.input_buf[4..8], &OPT_CVD_SAFE.to_le_bytes());
+
+        eng.audio_events.clear();
+        assert_eq!(eng.tick(16_667), RC_OK);
+        let replayed_shifts = eng
+            .audio_events
+            .iter()
+            .filter(|&&c| c == AudioCue::LaneShift as u8)
+            .count();
+        assert_eq!(replayed_shifts, 0);
     }
 }

@@ -13,7 +13,7 @@ cmd: srx-gui|diff-ppm|srx-gui-diff-ppm|shipped|--heatmap,--left,--max-ppm,--righ
 cmd: srx-gui|dump-state|srx-gui-dump-state|shipped|--cvd,--height,--max-bytes,--max-ops,--out,--safety-modal,--theme,--width|Emit a deterministic JSON snapshot of workbench state.
 cmd: srx-gui|gates|srx-gui-gates|shipped|--json|Run all 23 live pure-Rust Prangri verification gates.
 cmd: srx-gui|morph-probe|srx-gui-morph-probe|shipped|--json|Emit adaptive fidelity morph probe diagnostics as JSON.
-cmd: srx-gui|preview-ppm|srx-gui-preview-ppm|shipped|--cvd,--height,--out,--safety-modal,--theme,--width|Render a deterministic workbench frame to a PPM image.
+cmd: srx-gui|preview-ppm|srx-gui-preview-ppm|shipped|--cvd,--height,--m3b-chrome,--out,--safety-modal,--theme,--width|Render a deterministic workbench frame to a PPM image.
 cmd: srx-gui|replay|srx-gui-replay|shipped|--events,--expected-fnv1a,--max-bytes,--max-ops,--out|Replay a JSON event fixture and check its FNV-1a digest.
 cmd: srx-gui|showcase|srx-gui-showcase|shipped|--dump-ppm,--json,--verify|Run the three-tier M4 component catalog showcase verification suite.
 cmd: srx-gui|swatch-sheet|srx-gui-swatch-sheet|shipped|--cvd,--out,--theme|Render a theme swatch sheet to a PPM image.

@@ -1,6 +1,6 @@
 /*
  * Wave 2 srx-sbc (Pratyangira) parity harness (strict ISO C11).
- * Verifies sbc.sn generated C11 against OQ-2, G13, G14, and srx-kit VER-SURF-26 contracts.
+ * Verifies sbc.sn generated C23 against OQ-2, G13, G14, and srx-kit VER-SURF-26 contracts.
  */
 
 #include "sbc.h"
@@ -8,14 +8,14 @@
 #include <stdint.h>
 #include <stdio.h>
 
-_Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
-_Static_assert(sizeof(srx_PlaneCaps_t) == 4u, "PlaneCaps size");
-_Static_assert(sizeof(srx_SwapchainSpec_t) == 24u, "SwapchainSpec size");
-_Static_assert(sizeof(srx_DirtyRowSpan_t) == 12u, "DirtyRowSpan size");
-_Static_assert(sizeof(srx_DamageRect_t) == 16u, "DamageRect size");
-_Static_assert(sizeof(srx_LayoutMetricsPod_t) == 8u, "LayoutMetricsPod size");
-_Static_assert(sizeof(srx_SafetyBadgePod_t) == 8u, "SafetyBadgePod size");
-_Static_assert(sizeof(srx_FrameSwapState_t) == 12u, "FrameSwapState POD size");
+static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
+static_assert(sizeof(srx_PlaneCaps_t) == 4u, "PlaneCaps size");
+static_assert(sizeof(srx_SwapchainSpec_t) == 24u, "SwapchainSpec size");
+static_assert(sizeof(srx_DirtyRowSpan_t) == 12u, "DirtyRowSpan size");
+static_assert(sizeof(srx_DamageRect_t) == 16u, "DamageRect size");
+static_assert(sizeof(srx_LayoutMetricsPod_t) == 8u, "LayoutMetricsPod size");
+static_assert(sizeof(srx_SafetyBadgePod_t) == 8u, "SafetyBadgePod size");
+static_assert(sizeof(srx_FrameSwapState_t) == 12u, "FrameSwapState POD size");
 
 static int check_swapchain_and_oq2(void) {
     srx_PlaneCaps_t c8_caps = {1u, 1u, 0u};

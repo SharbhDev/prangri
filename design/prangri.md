@@ -40,13 +40,13 @@ Today, CI executes pure-CPU logic, pixel-diff, contrast, and UBSan ABI checks. H
 
 ---
 
-## 4. Twenty-Nine-Toolkit Evolutionary Lineage Summary
+## 4. Thirty-Three-Toolkit Evolutionary Lineage Summary
 
-Prangri studies 29 contemporary GUI toolkits and agentic UI protocols across four evolutionary lineages ([dossiers/README.md](../dossiers/README.md)):
+Prangri studies 33 contemporary GUI toolkits and agentic UI protocols across four evolutionary lineages ([dossiers/README.md](../dossiers/README.md)):
 
-1. **Lineage A — Language / DSL + GUI Co-Evolution (9):** `Flutter`, `SwiftUI`, `Compose Multiplatform`, `Slint`, `Qt/QML`, `Makepad`, `Ribir`, `WaterUI`, `BloodHeroUI`. Key lesson: co-designing layout/state semantics with a language removes runtime diff bloat, but commercial embedded royalties (`Slint`), LGPL/GPL friction (`Qt`), or proprietary lock-in (`SwiftUI`) block clean-room `Apache-2.0` adoption.
-2. **Lineage B — IDE / Editor / Desktop-Driven Rust Toolkits (8):** `GPUI`, `GPUI Kit`, `Xilem/Masonry`, `Iced`, `Floem`, `Rune`, `Vizia`, `Freya`. Key lesson: flagship editors prove `120 Hz` Rust GUI speed (`GPUI`), reactive signals (`Floem`), and Sparse Strips CPU/GPU decomposition (`Xilem/Masonry`), yet none targets `512 MiB` SBCs alongside `<= 2.0 MiB` zero-`wgpu` Web and `Apache-2.0` clean-room security capsules.
-3. **Lineage C — Misery-Floor & Multi-Surface Toolkits (6):** `LVGL`, `Clay`, `Dear ImGui`, `egui`, `Dioxus/Blitz`, `libghostty`. Key lesson: arena-based zero-alloc layout (`Clay`) and `RGB565` dirty-span rendering (`LVGL`) prove Misery-Floor feasibility, while immediate-mode redraws (`egui`, `Dear ImGui`) fail `0 Hz` dormancy and `Stylo` (`MPL-2.0`) blocks `Blitz`.
+1. **Lineage A — Language / DSL + GUI Co-Evolution (10):** `Flutter`, `SwiftUI`, `Compose Multiplatform`, `Slint`, `Qt/QML`, `Makepad`, `Ribir`, `WaterUI`, `BloodHeroUI`, `Lynx`. Key lesson: co-designing layout/state semantics with a language removes runtime diff bloat, but commercial embedded royalties (`Slint`), LGPL/GPL friction (`Qt`), proprietary lock-in (`SwiftUI`), or embedded JS VMs (`Lynx`) block clean-room `Apache-2.0` adoption.
+2. **Lineage B — IDE / Editor / Desktop-Driven Rust Toolkits (9):** `GPUI`, `GPUI Kit`, `Xilem/Masonry`, `Iced`, `Floem`, `Rune`, `Vizia`, `Freya`, `KAS`. Key lesson: flagship editors prove `120 Hz` Rust GUI speed (`GPUI`), reactive signals (`Floem`), and Sparse Strips CPU/GPU decomposition (`Xilem/Masonry`), yet none targets `512 MiB` SBCs alongside `<= 2.0 MiB` zero-`wgpu` Web and `Apache-2.0` clean-room security capsules.
+3. **Lineage C — Misery-Floor & Multi-Surface Toolkits (8):** `LVGL`, `Clay`, `Dear ImGui`, `egui`, `Dioxus/Blitz`, `libghostty`, `DVUI`, `Ratatui`. Key lesson: arena-based zero-alloc layout (`Clay`) and `RGB565` dirty-span rendering (`LVGL`) prove Misery-Floor feasibility, `Ratatui` covers separate `srx-tui` SSH sessions (`Interop`), while immediate-mode redraws (`egui`, `Dear ImGui`, `DVUI`) fail `0 Hz` dormancy and `Stylo` (`MPL-2.0`) blocks `Blitz`.
 4. **Lineage D — Agentic & Generative UI Protocols / SDUI Runtimes (6):** `A2UI`, `json-render`, `Hashbrown`, `DivKit`, `MCP Apps`, `W3C WebMCP`. Key lesson: external wire protocols stay out-of-process in `srx` (`Interop`), while embedded JS/expression runtimes are superseded to protect zero-JS core (`PN-AF-009`) and `0 Hz` idle (`PN-AF-007`).
 
 ---

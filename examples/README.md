@@ -22,14 +22,14 @@ Supported `--theme` values are `dark`, `light`, `hc-dark`, and `hc-light`.
 
 ## 2. Shulni Starter (`examples/shulni/`)
 
-The `hello_sn` package defines a bounded `CounterCard` POD struct, exports strict C11 ABI headers (`SRX_ABI_VERSION = 1u`), passes a C11 UBSan parity harness, and emits a `wasm32` artifact with zero `wgpu` or `naga` references.
+The `hello_sn` package defines a bounded `CounterCard` POD struct, exports strict C ABI headers (`SRX_ABI_VERSION = 1u`), passes a C23 UBSan parity harness, and emits a `wasm32` artifact with zero `wgpu` or `naga` references.
 
 ```bash
 "$SN_BIN" pkg-lock --check examples/shulni/sn.toml
 "$SN_BIN" pkg-check examples/shulni/sn.toml
 "$SN_BIN" pkg-emit-c11 --out-dir /tmp/ex_sn/out --abi-dir /tmp/ex_sn/abi examples/shulni/sn.toml
 diff -u examples/shulni/abi/hello_sn.h /tmp/ex_sn/abi/hello_sn.h
-cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/ex_sn/abi /tmp/ex_sn/out/hello_sn.c examples/shulni/hello_sn_harness.c -o /tmp/ex_sn/hello_sn_parity
+clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/ex_sn/abi /tmp/ex_sn/out/hello_sn.c examples/shulni/hello_sn_harness.c -o /tmp/ex_sn/hello_sn_parity
 /tmp/ex_sn/hello_sn_parity
 "$SN_BIN" pkg-emit-wasm --locked --out-dir /tmp/ex_sn/wasm examples/shulni/sn.toml
 ```

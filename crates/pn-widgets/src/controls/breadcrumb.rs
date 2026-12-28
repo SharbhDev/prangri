@@ -119,6 +119,10 @@ impl BreadcrumbTrail {
     /// Formats full path when within `max_chars`, else folds middle to `first / ... / last`.
     #[must_use]
     pub fn format_folded(&self, max_chars: usize) -> String {
+        self.format_display(max_chars, None)
+    }
+
+    fn format_display(&self, max_chars: usize, active_idx: Option<usize>) -> String {
         if self.segments.is_empty() {
             return String::new();
         }
@@ -128,12 +132,43 @@ impl BreadcrumbTrail {
             .map(|s| s.label.as_str())
             .collect::<Vec<_>>()
             .join(" / ");
-        if full.chars().count() <= max_chars || self.segments.len() <= 2 {
-            return full;
+        let folded = full.chars().count() > max_chars && self.segments.len() > 2;
+        if !folded {
+            let mut out = String::new();
+            for (idx, seg) in self.segments.iter().enumerate() {
+                if idx > 0 {
+                    out.push_str(" / ");
+                }
+                if active_idx == Some(idx) && !seg.label.is_empty() {
+                    out.push('[');
+                    out.push_str(&seg.label);
+                    out.push(']');
+                } else {
+                    out.push_str(&seg.label);
+                }
+            }
+            return out;
         }
+        let last_idx = self.segments.len() - 1;
         let first = self.segments[0].label.as_str();
-        let last = self.segments[self.segments.len() - 1].label.as_str();
-        format!("{first} / ... / {last}")
+        let last = self.segments[last_idx].label.as_str();
+        let mut out = String::new();
+        if active_idx == Some(0) && !first.is_empty() {
+            out.push('[');
+            out.push_str(first);
+            out.push(']');
+        } else {
+            out.push_str(first);
+        }
+        out.push_str(" / ... / ");
+        if active_idx == Some(last_idx) && !last.is_empty() {
+            out.push('[');
+            out.push_str(last);
+            out.push(']');
+        } else {
+            out.push_str(last);
+        }
+        out
     }
 
     /// Handles normalized keyboard and focus events, skipping disabled segments.
@@ -275,17 +310,8 @@ impl BreadcrumbTrail {
         let inner_w = bounds.width.saturating_sub(4);
         let cols = (inner_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
         let active = self.active_index();
-        let mut display = self.format_folded(usize::from(cols));
-        if self.focused
-            && let Some(idx) = active
-            && let Some(seg) = self.segments.get(idx)
-        {
-            let target = seg.label.as_str();
-            let marked = format!("[{target}]");
-            if let Some(pos) = display.find(target) {
-                display.replace_range(pos..pos + target.len(), &marked);
-            }
-        }
+        let highlight = if self.focused { active } else { None };
+        let display = self.format_display(usize::from(cols), highlight);
         let pad_y = bounds.height.saturating_sub(cell_h) / 2;
         let _ = ctx.push_glyph_slab_text(
             Rect::new(

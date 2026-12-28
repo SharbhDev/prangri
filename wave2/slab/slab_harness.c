@@ -158,6 +158,6 @@ int main(void) {
         return 1;
     }
 
-    printf("OK wave2/slab C11 UBSan parity passed\n");
+    printf("OK wave2/slab C23 UBSan parity passed\n");
     return 0;
 }
