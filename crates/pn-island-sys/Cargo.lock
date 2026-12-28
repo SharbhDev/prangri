@@ -12,6 +12,7 @@ version = "0.0.1"
 dependencies = [
  "pn-core",
  "pn-sbc",
+ "pn-web",
 ]
 
 [[package]]
@@ -22,5 +23,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "pn-layout"
+version = "0.0.1"
+dependencies = [
+ "pn-core",
+]
+
+[[package]]
+name = "pn-render"
+version = "0.0.1"
+dependencies = [
+ "pn-core",
+ "pn-sbc",
+]
+
+[[package]]
 name = "pn-sbc"
 version = "0.0.1"
+
+[[package]]
+name = "pn-web"
+version = "0.0.1"
+dependencies = [
+ "pn-core",
+ "pn-layout",
+ "pn-render",
+]

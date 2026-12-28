@@ -1,4 +1,4 @@
-//! Minimal `cdylib` C-ABI leaf exporting the 7 `pn-island` WASM studio functions.
+//! Minimal `cdylib` C-ABI leaf exporting the 10 `pn-island` WASM studio functions.
 
 use pn_island::StudioEngine;
 use std::ptr;
@@ -53,6 +53,31 @@ pub extern "C" fn studio_render(
     with_studio(0, |engine| {
         engine.render_frame(theme_idx, cvd_safe, format_mode, risk_idx, view_mode)
     })
+}
+
+/// Select the active Phase-S1 studio surface (`0` SBC, `1` Desktop, `2` Web).
+// SAFETY: Exports a flat scalar-only C ABI symbol with zero pointer arguments.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_set_surface(surface_idx: u32) -> u32 {
+    let idx = u8::try_from(surface_idx).unwrap_or(u8::MAX);
+    with_studio(0, |engine| engine.set_surface(idx))
+}
+
+/// Return a const pointer to the `DisplayListWireV1` command buffer in WASM linear memory.
+// SAFETY: Pointer stays valid until the next `studio_render` call in single-threaded WASM.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_cmd_ptr() -> *const u8 {
+    with_studio(ptr::null(), |engine| engine.cmd_ptr())
+}
+
+/// Return the byte length of the `DisplayListWireV1` command buffer.
+// SAFETY: Exports a flat scalar-only C ABI symbol returning a byte length.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_cmd_len() -> usize {
+    with_studio(0, |engine| engine.cmd_len())
 }
 
 /// Update the Band 2 pointer probe `(x, y)` or fidelity tier when `x == 0xFFFF`.
@@ -125,6 +150,17 @@ mod tests {
         assert_eq!(studio_rgba_len(), 640 * 360 * 4);
         assert!(!studio_status_ptr().is_null());
         assert!(studio_status_len() > 0);
+        assert_eq!(studio_cmd_len(), 0);
+        assert_eq!(studio_set_surface(1), 1);
+        assert_eq!(studio_render(18, 0, 0, 2, 0), 1);
+        assert!(!studio_cmd_ptr().is_null());
+        assert!(studio_cmd_len() > 20);
+        assert_eq!(studio_set_surface(2), 1);
+        assert_eq!(studio_render(18, 0, 0, 2, 0), 1);
+        assert!(studio_cmd_len() > 20);
+        assert_eq!(studio_set_surface(99), 1);
+        assert_eq!(studio_render(18, 0, 0, 2, 0), 1);
+        assert_eq!(studio_cmd_len(), 0);
 
         reset_studio();
     }
@@ -151,6 +187,9 @@ mod tests {
         assert_eq!(studio_rgba_len(), 0);
         assert!(studio_status_ptr().is_null());
         assert_eq!(studio_status_len(), 0);
+        assert!(studio_cmd_ptr().is_null());
+        assert_eq!(studio_cmd_len(), 0);
+        assert_eq!(studio_set_surface(1), 0);
 
         assert_eq!(studio_init(640, 360), 1);
         assert!(!STUDIO.is_poisoned());

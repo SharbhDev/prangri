@@ -8,6 +8,7 @@ pub mod dom;
 pub mod host;
 pub mod security;
 pub mod wgsl;
+pub mod wire;
 
 pub use canvas2d::{
     Canvas2dBackend, Canvas2dOp, MAX_CANVAS_GLYPH_BUF_BYTES, MAX_CANVAS_HEIGHT, MAX_CANVAS_WIDTH,
@@ -35,4 +36,8 @@ pub use wgsl::{
     FONT_ATLAS_WIDTH_PX, GLYPH_GRID_WGSL, GLYPH_INSTANCE_BYTES, GlyphInstance, MAX_WGSL_BYTES,
     build_ascii_rom_1bit, encode_instance_bytes, pack_glyph_instances, unpack_ascii_atlas_r8unorm,
     validate_wgsl_static_contract,
+};
+pub use wire::{
+    MAX_STUDIO_CMD_BYTES, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION, WireError, WireHeader,
+    encode_wire_v1, validate_wire_v1,
 };

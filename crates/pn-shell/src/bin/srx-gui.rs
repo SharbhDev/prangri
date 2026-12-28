@@ -389,7 +389,7 @@ fn print_help() {
          \n\
          USAGE:\n\
          \tsrx-gui gates [--json]\n\
-         \tsrx-gui showcase [--verify] [--dump-ppm DIR] [--json]\n\
+         \tsrx-gui showcase [--verify] [--dump-ppm DIR | --ppm-dir DIR] [--json]\n\
          \tsrx-gui morph-probe [--json]\n\
          \tsrx-gui bench-compositor [--json]\n\
          \tsrx-gui dump-state [--out PATH] [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal] [--max-bytes N] [--max-ops N]\n\
@@ -456,10 +456,11 @@ fn cmd_showcase(args: &[String]) -> u8 {
                     return 1;
                 }
             }
-            "--dump-ppm" => {
+            "--dump-ppm" | "--ppm-dir" => {
+                let flag = args[i].as_str();
                 i += 1;
                 let Some(val) = args.get(i) else {
-                    eprintln!("ERR missing value for --dump-ppm");
+                    eprintln!("ERR missing value for {flag}");
                     return 1;
                 };
                 if let Err(err) = set_once_path(&mut dump_dir, val, "--dump-ppm") {
@@ -501,6 +502,16 @@ fn cmd_showcase(args: &[String]) -> u8 {
                 return 1;
             }
         }
+        for preset in &report.presets {
+            let Some(bytes) = preset.ppm_bytes.as_deref() else {
+                continue;
+            };
+            let out = dir.join(format!("{}.ppm", preset.preset));
+            if let Err(err) = write_atomic_nofollow(&out, bytes) {
+                eprintln!("ERR failed writing {}: {err}", out.display());
+                return 1;
+            }
+        }
     }
 
     if json {
@@ -511,6 +522,13 @@ fn cmd_showcase(args: &[String]) -> u8 {
             println!(
                 "{status} {} fnv1a=0x{:016x} — {}",
                 s.id, s.fnv1a64, s.detail
+            );
+        }
+        for p in &report.presets {
+            let status = if p.passed { "OK" } else { "FAIL" };
+            println!(
+                "{status} preset={} {}x{} fnv1a=0x{:016x}",
+                p.preset, p.width, p.height, p.fnv1a64
             );
         }
         println!(

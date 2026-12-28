@@ -23,6 +23,7 @@ path = "src/bin/pn_island_boot.rs"
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1" }
 pn-sbc = { path = "../pn-sbc", version = "0.0.1" }
+pn-web = { path = "../pn-web", version = "0.0.1", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

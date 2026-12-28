@@ -27,7 +27,11 @@ pub use replay::{
     ReplayEvent, ReplayFixture, ReplayOutput, parse_replay_fixture, run_replay_json,
 };
 #[cfg(feature = "native")]
-pub use showcase::{SHOWCASE_GOLDEN_HASHES, ShowcaseReport, ShowcaseSceneResult, run_showcase};
+pub use showcase::{
+    SHOWCASE_GOLDEN_HASHES, SURFACE_PRESET_GOLDEN_HASHES, SURFACE_PRESETS, ShowcaseReport,
+    ShowcaseSceneResult, SurfacePreset, SurfacePresetResult, render_surface_preset, run_showcase,
+    run_surface_presets,
+};
 #[cfg(feature = "native")]
 pub use snapshot::{
     DEFAULT_MAX_SNAPSHOT_BYTES, DEFAULT_MAX_SNAPSHOT_OPS, SNAPSHOT_SCHEMA_VERSION, SnapshotCaps,

@@ -29,7 +29,8 @@ use pn_render::{
 use pn_sbc::{
     ALL_THEMES, APCA_LC_CODE_MIN, APCA_LC_HC_MIN, G14BudgetSample, KeyEvent, PaneId, RiskTier,
     SbcThemeId, TARGET_SBC_DORMANT_CPU_MILLIPCT, TARGET_SBC_PROBE_RSS_BYTES, WorkspaceKind,
-    apca_lc, audit_all_quantized_themes, evaluate_g14_budget, run_sbc_workloads, theme_swatches,
+    apca_lc, audit_all_quantized_themes, audit_all_quantized_themes_apca, evaluate_g14_budget,
+    run_sbc_workloads, theme_swatches,
 };
 use pn_seam::{AtlasSlab, DrainError, IntentQueue, MAX_INTENT_QUEUE, SeamError, UiIntent};
 use pn_web::{
@@ -535,13 +536,20 @@ fn gate_g11_intent_reentrancy() -> GateResult {
 }
 
 fn gate_g13_theme_44_state() -> GateResult {
-    let report = audit_all_quantized_themes();
+    let wcag = audit_all_quantized_themes();
+    let apca = audit_all_quantized_themes_apca();
+    let builtin = pn_core::theme::audit_builtin_themes();
+    let passed = wcag.passed && apca.passed && builtin.is_ok();
     GateResult {
         id: "G13-theme-44-state",
-        passed: report.passed,
+        passed,
         detail: format!(
-            "states={} min_fg={:.2} min_cap={:.2}",
-            report.states_checked, report.min_fg_canvas_ratio, report.min_capsule_ratio
+            "states={} min_fg={:.2} min_cap={:.2} min_apca={:.1} builtin_ok={}",
+            wcag.states_checked,
+            wcag.min_fg_canvas_ratio,
+            wcag.min_capsule_ratio,
+            apca.min_fg_canvas_lc,
+            builtin.is_ok()
         ),
     }
 }

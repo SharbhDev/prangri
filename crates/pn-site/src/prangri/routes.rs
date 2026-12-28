@@ -1631,6 +1631,7 @@ fn render_studio_page(
 <div class=\"studio-fallback\">{fallback_img}<p class=\"muted\">Build-time static proof frame from <code>pn-sbc</code> (PrangriDark C8 PLTE). Zero <code>&lt;noscript&gt;</code> tags used.</p></div>\
 </div>\n\
 <div class=\"nx-island-controls\">\n\
+<label class=\"studio-field\" for=\"st-surf\">Surface<select id=\"st-surf\" class=\"studio-select\"><option value=\"0\" selected>SBC (640x360 Pixel)</option><option value=\"1\">Desktop (1280x720 DPR)</option><option value=\"2\">Web (1280x720 DPR)</option></select></label>\n\
 <label class=\"studio-field\" for=\"st-theme\">Theme (22 Trika Palettes)<select id=\"st-theme\" class=\"studio-select\">{theme_opts}</select></label>\n\
 <label class=\"studio-check\" for=\"st-cvd\"><input type=\"checkbox\" id=\"st-cvd\"><span>CVD-Safe Bank (16..32)</span></label>\n\
 <label class=\"studio-field\" for=\"st-fmt\">Pixel Format<select id=\"st-fmt\" class=\"studio-select\"><option value=\"0\" selected>C8 Indexed PLTE</option><option value=\"1\">RGB565 (5-6-5)</option></select></label>\n\

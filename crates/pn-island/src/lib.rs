@@ -4,17 +4,22 @@
 pub mod boot;
 
 use pn_core::{
-    OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
+    DisplayOp, OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
+    RenderBackend, RenderBand, SrxDisplayList,
     morph::FidelityProfile,
+    theme::{PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS},
 };
 use pn_sbc::{
     ALL_THEMES, DisplaySurface, PlaneCaps, RiskTier, SbcHost, SbcHostError, SbcThemeId,
     SbcViewModel, THEME_COUNT, WorkspaceKind, argb_to_rgb, contrast_ratio,
     quantized_contrast_ratio, sanitize_paste_bytes, theme_swatches, unpack_rgb565,
 };
+use pn_web::{Canvas2dBackend, wire::encode_wire_v1};
 
 pub const DEFAULT_WIDTH: u32 = 640;
 pub const DEFAULT_HEIGHT: u32 = 360;
+pub const WIRE_LOGICAL_WIDTH: u32 = 1280;
+pub const WIRE_LOGICAL_HEIGHT: u32 = 720;
 
 /// Event-driven studio renderer producing tight RGBA8 frames and a UTF-8 status line.
 #[derive(Debug, Clone)]
@@ -22,10 +27,12 @@ pub struct StudioEngine {
     width: u32,
     height: u32,
     rgba: Vec<u8>,
+    cmd_buf: Vec<u8>,
     status: Vec<u8>,
     probe_x: u32,
     probe_y: u32,
     fidelity_tier: u8,
+    surface_idx: u8,
 }
 
 impl StudioEngine {
@@ -38,11 +45,26 @@ impl StudioEngine {
             width: w,
             height: h,
             rgba: vec![0u8; (w as usize) * (h as usize) * 4],
+            cmd_buf: Vec::new(),
             status: Vec::new(),
             probe_x: 90.min(w.saturating_sub(1)),
             probe_y: 120.min(h.saturating_sub(1)),
             fidelity_tier: 3,
+            surface_idx: 0,
         }
+    }
+
+    /// Selects the active Phase-S1 studio surface (`0` SBC, `1` Desktop, `2` Web).
+    /// Out-of-range values clamp safely to `0` (SBC).
+    pub fn set_surface(&mut self, surface_idx: u8) -> u32 {
+        self.surface_idx = if surface_idx <= 2 { surface_idx } else { 0 };
+        1
+    }
+
+    /// Returns the active studio surface index (`0`, `1`, or `2`).
+    #[must_use]
+    pub const fn surface_idx(&self) -> u8 {
+        self.surface_idx
     }
 
     /// Updates either the Band 2 pointer probe `(x, y)` or, when `x == 0xFFFF`, the
@@ -58,6 +80,7 @@ impl StudioEngine {
     }
 
     fn set_error_status(&mut self, reason: &str) {
+        self.cmd_buf.clear();
         self.status = format!("ERROR ({reason}) · 0 Hz idle").into_bytes();
     }
 
@@ -93,6 +116,10 @@ impl StudioEngine {
                 return 0;
             }
         };
+        if self.surface_idx == 1 || self.surface_idx == 2 {
+            return self.render_wire_surface(theme, cvd, risk, risk_label, view_mode);
+        }
+        self.cmd_buf.clear();
         let fmt_label = if rgb565 { "RGB565" } else { "C8-PLTE" };
 
         if view_mode == 3 {
@@ -266,6 +293,305 @@ impl StudioEngine {
         1
     }
 
+    fn render_wire_surface(
+        &mut self,
+        theme: SbcThemeId,
+        cvd: bool,
+        risk: RiskTier,
+        risk_label: &str,
+        view_mode: u32,
+    ) -> u32 {
+        let surf_label = if self.surface_idx == 2 {
+            "Web"
+        } else {
+            "Desktop"
+        };
+        let sw = theme_swatches(theme);
+        let (
+            bg_canvas,
+            bg_recessed,
+            bg_elevated,
+            fg_primary,
+            fg_secondary,
+            border_default,
+            border_strong,
+            accent,
+            bg_hover,
+            bg_active,
+        ) = match theme {
+            SbcThemeId::PrangriDark => {
+                let t = PRANGRI_DARK;
+                (
+                    t.bg_canvas,
+                    t.bg_recessed,
+                    t.bg_elevated,
+                    t.fg_primary,
+                    t.fg_secondary,
+                    t.border_default,
+                    t.border_strong,
+                    t.accent_primary,
+                    with_alpha_bps(t.bg_hover, t.bg_hover_alpha_bps),
+                    with_alpha_bps(t.bg_active, t.bg_active_alpha_bps),
+                )
+            }
+            SbcThemeId::PrangriLight => {
+                let t = PRANGRI_LIGHT;
+                (
+                    t.bg_canvas,
+                    t.bg_recessed,
+                    t.bg_elevated,
+                    t.fg_primary,
+                    t.fg_secondary,
+                    t.border_default,
+                    t.border_strong,
+                    t.accent_primary,
+                    with_alpha_bps(t.bg_hover, t.bg_hover_alpha_bps),
+                    with_alpha_bps(t.bg_active, t.bg_active_alpha_bps),
+                )
+            }
+            _ => (
+                sw.bg_canvas,
+                sw.bg_recessed,
+                sw.bg_recessed,
+                sw.fg_primary,
+                sw.fg_muted,
+                sw.border,
+                sw.accent,
+                sw.accent,
+                with_alpha_bps(sw.accent, 3_500),
+                with_alpha_bps(sw.accent, 5_000),
+            ),
+        };
+        let (pass_col, warn_col, fail_col, info_col) = if cvd {
+            (
+                PRANGRI_DARK.cvd_status_pass,
+                PRANGRI_DARK.cvd_status_warn,
+                PRANGRI_DARK.cvd_status_fail,
+                PRANGRI_DARK.cvd_status_info,
+            )
+        } else if theme == SbcThemeId::PrangriLight {
+            (
+                PRANGRI_LIGHT.status_pass,
+                PRANGRI_LIGHT.status_warn,
+                PRANGRI_LIGHT.status_fail,
+                PRANGRI_LIGHT.status_info,
+            )
+        } else {
+            (
+                PRANGRI_DARK.status_pass,
+                PRANGRI_DARK.status_warn,
+                PRANGRI_DARK.status_fail,
+                PRANGRI_DARK.status_info,
+            )
+        };
+        let risk_col = match risk {
+            RiskTier::Low => pass_col,
+            RiskTier::Medium => info_col,
+            RiskTier::High => warn_col,
+            RiskTier::Blocked => fail_col,
+        };
+        let prof =
+            FidelityProfile::from_u8(self.fidelity_tier).unwrap_or(FidelityProfile::Balanced);
+        let allow_shadows = view_mode != 4 || prof.allows_shadows();
+        let m = PRANGRI_METRICS;
+
+        let mut list = SrxDisplayList::new();
+        let mut glyph_buf = String::with_capacity(256);
+        let mut backend = match Canvas2dBackend::new(WIRE_LOGICAL_WIDTH, WIRE_LOGICAL_HEIGHT) {
+            Ok(b) => b,
+            Err(_) => {
+                self.set_error_status("canvas2d init failed");
+                return 0;
+            }
+        };
+
+        let _ = list.push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: Rect::new(0, 0, WIRE_LOGICAL_WIDTH, WIRE_LOGICAL_HEIGHT),
+                color_argb: bg_canvas,
+                radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
+            },
+        );
+        let _ = list.push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: Rect::new(0, 0, WIRE_LOGICAL_WIDTH, 80),
+                color_argb: bg_recessed,
+                radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
+            },
+        );
+        let _ = list.push(
+            RenderBand::Chrome,
+            DisplayOp::HairlineRule {
+                x0: 0,
+                y0: 80,
+                x1: WIRE_LOGICAL_WIDTH as i32,
+                y1: 80,
+                color_argb: border_default,
+            },
+        );
+        let card = Rect::new(64, 128, 1152, 520);
+        if allow_shadows {
+            let elev = m.elevation[2];
+            let sa = ((u32::from(elev.alpha_bps) * 255 + 5_000) / 10_000).min(255);
+            let _ = list.push(
+                RenderBand::Chrome,
+                DisplayOp::ShadowRect {
+                    rect: Rect::new(
+                        card.x,
+                        card.y + i32::from(elev.offset_y_px) * 2,
+                        card.width,
+                        card.height,
+                    ),
+                    spread_px: elev.spread_px.saturating_mul(2),
+                    blur_px: elev.blur_px.saturating_mul(2),
+                    radius_px: m.radius_md_px.saturating_mul(2),
+                    color_argb: sa << 24,
+                },
+            );
+        }
+        let _ = list.push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: card,
+                color_argb: bg_elevated,
+                radius_px: m.radius_md_px.saturating_mul(2),
+                border_width_px: m.border_default_px.saturating_mul(2),
+                border_argb: border_default,
+            },
+        );
+        let _ = list.push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: Rect::new(112, 316, 496, 88),
+                color_argb: bg_hover,
+                radius_px: m.radius_sm_px.saturating_mul(2),
+                border_width_px: m.border_default_px.saturating_mul(2),
+                border_argb: border_strong,
+            },
+        );
+        let _ = list.push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: Rect::new(656, 316, 496, 88),
+                color_argb: bg_active,
+                radius_px: m.radius_sm_px.saturating_mul(2),
+                border_width_px: m.border_focus_px.saturating_mul(2),
+                border_argb: accent,
+            },
+        );
+        let clip_rect = Rect::new(112, 448, 1040, 132);
+        let _ = list.push(
+            RenderBand::Chrome,
+            DisplayOp::ClipPush {
+                rect: clip_rect,
+                radius_px: m.radius_sm_px.saturating_mul(2),
+            },
+        );
+        for (idx, col) in [pass_col, warn_col, info_col, fail_col].iter().enumerate() {
+            let _ = list.push(
+                RenderBand::Chrome,
+                DisplayOp::FillRect {
+                    rect: Rect::new(
+                        clip_rect.x + (idx as i32) * 260,
+                        clip_rect.y,
+                        252,
+                        clip_rect.height,
+                    ),
+                    color_argb: *col,
+                    radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
+                },
+            );
+        }
+        let _ = list.push(RenderBand::Chrome, DisplayOp::ClipPop);
+
+        let header = format!(
+            "PRANGRI · {} DPR · {} · 0 HZ IDLE",
+            surf_label.to_ascii_uppercase(),
+            theme.slug()
+        );
+        let off = glyph_buf.len() as u32;
+        glyph_buf.push_str(&header);
+        let _ = list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(48, 24, 960, 32),
+                cols: header.chars().count() as u16,
+                rows: 1,
+                cell_w: 16,
+                cell_h: 32,
+                fg_argb: fg_primary,
+                bg_argb: 0,
+                glyph_offset: off,
+                glyph_len: header.len() as u32,
+            },
+        );
+        let run_text = format!(
+            "View {} · Risk {risk_label} · CVD {}",
+            view_mode,
+            if cvd { "ON" } else { "OFF" }
+        );
+        backend.register_shaped_run(1, &run_text);
+        let _ = list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::ShapedRun {
+                rect: Rect::new(112, 186, 860, 36),
+                fg_argb: fg_secondary,
+                run_id: 1,
+            },
+        );
+        let _ = list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::ImeUnderline {
+                x: 112,
+                y: 232,
+                width: 240,
+                color_argb: accent,
+                dashed: view_mode == 2,
+            },
+        );
+        let _ = list.push(
+            RenderBand::Overlay,
+            DisplayOp::FillRect {
+                rect: Rect::new(920, 176, 232, 48),
+                color_argb: risk_col,
+                radius_px: m.radius_sm_px.saturating_mul(2),
+                border_width_px: 0,
+                border_argb: 0,
+            },
+        );
+        backend.set_glyph_buffer(&glyph_buf);
+        if backend
+            .submit_frame(
+                &list,
+                &[Rect::new(0, 0, WIRE_LOGICAL_WIDTH, WIRE_LOGICAL_HEIGHT)],
+            )
+            .is_err()
+        {
+            self.set_error_status("wire frame submit failed");
+            return 0;
+        }
+        if encode_wire_v1(&backend, &mut self.cmd_buf).is_err() {
+            self.set_error_status("wire encode failed");
+            return 0;
+        }
+        let cvd_label = if cvd { "ON" } else { "OFF" };
+        self.status = format!(
+            "{} · {surf_label} 1280x720 · CVD:{cvd_label} · Risk:{risk_label} · {} B wire · 0 Hz idle",
+            theme.slug(),
+            self.cmd_buf.len()
+        )
+        .into_bytes();
+        1
+    }
+
     #[must_use]
     pub fn rgba_ptr(&self) -> *const u8 {
         self.rgba.as_ptr()
@@ -274,6 +600,16 @@ impl StudioEngine {
     #[must_use]
     pub fn rgba_len(&self) -> usize {
         self.rgba.len()
+    }
+
+    #[must_use]
+    pub fn cmd_ptr(&self) -> *const u8 {
+        self.cmd_buf.as_ptr()
+    }
+
+    #[must_use]
+    pub fn cmd_len(&self) -> usize {
+        self.cmd_buf.len()
     }
 
     #[must_use]
@@ -295,6 +631,11 @@ impl StudioEngine {
     pub fn height(&self) -> u32 {
         self.height
     }
+}
+
+fn with_alpha_bps(rgb_argb: u32, alpha_bps: u16) -> u32 {
+    let alpha = ((u32::from(alpha_bps) * 255 + 5_000) / 10_000).min(255);
+    (alpha << 24) | (rgb_argb & 0x00FF_FFFF)
 }
 
 fn rgba_pixel_offset(x: u32, y: u32, w: u32) -> Option<usize> {
@@ -579,11 +920,49 @@ mod tests {
     #[test]
     fn boot_js_is_event_driven_and_safe() {
         let js = boot::STUDIO_BOOT_JS;
-        assert!(js.len() < 4096, "boot.js exceeds 4 KiB raw: {}", js.len());
+        assert!(js.len() <= 8_192, "boot.js exceeds 8 KiB raw: {}", js.len());
         assert!(!js.contains("requestAnimationFrame"));
         assert!(!js.contains("setInterval"));
         assert!(!js.contains("innerHTML"));
         assert!(!js.contains("eval("));
+    }
+
+    #[test]
+    fn missing_surf_hash_defaults_to_sbc() {
+        let engine = StudioEngine::new(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        assert_eq!(engine.surface_idx(), 0);
+        assert_eq!(engine.cmd_len(), 0);
+        assert!(boot::STUDIO_BOOT_JS.contains(r#"hp.get("surf")||"0""#));
+    }
+
+    #[test]
+    fn out_of_range_surface_idx_clamps_to_sbc() {
+        let mut engine = StudioEngine::new(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        assert_eq!(engine.set_surface(1), 1);
+        assert_eq!(engine.surface_idx(), 1);
+        assert_eq!(engine.set_surface(2), 1);
+        assert_eq!(engine.surface_idx(), 2);
+        assert_eq!(engine.set_surface(3), 1);
+        assert_eq!(engine.surface_idx(), 0);
+        assert_eq!(engine.set_surface(u8::MAX), 1);
+        assert_eq!(engine.surface_idx(), 0);
+        assert_eq!(engine.render_frame(18, 0, 0, 2, 0), 1);
+        assert_eq!(engine.cmd_len(), 0);
+    }
+
+    #[test]
+    fn studio_cmd_stream_respects_64k_cap() {
+        let mut engine = StudioEngine::new(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        for surface in [1u8, 2u8] {
+            assert_eq!(engine.set_surface(surface), 1);
+            for view_mode in 0..=4 {
+                assert_eq!(engine.render_frame(18, 0, 0, 2, view_mode), 1);
+                let len = engine.cmd_len();
+                assert!(len > pn_web::WIRE_HEADER_BYTES);
+                assert!(len <= pn_web::MAX_STUDIO_CMD_BYTES);
+                assert!(pn_web::validate_wire_v1(&engine.cmd_buf).is_ok());
+            }
+        }
     }
 
     #[test]

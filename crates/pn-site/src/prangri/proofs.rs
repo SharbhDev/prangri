@@ -4,13 +4,16 @@ use crate::core::png::{
     has_multiple_colors_rgba,
 };
 use crate::core::url::fnv1a64;
+use crate::core::verify::PROOF_PNG_HARD_CAP;
 use pn_core::{FidelityMode, FidelityProfile, OverlayEntry, OverlayLayer, Rect};
 use pn_diff::{render_diff_heatmap, render_theme_swatch_sheet};
 use pn_sbc::{
     DisplaySurface, PaneId, PlaneCaps, QuantizedPaletteAuditReport, RiskTier, SbcHost, SbcThemeId,
     SbcViewModel, WorkspaceKind, audit_all_quantized_themes, unpack_rgb565,
 };
-use pn_shell::{GateSuiteReport, PrangriWorkbench, run_all_gates};
+use pn_shell::{
+    GateSuiteReport, PrangriWorkbench, SurfacePreset, render_surface_preset, run_all_gates,
+};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
@@ -376,6 +379,37 @@ pub fn generate_proofs(out_dir: &Path) -> Result<ProofBundle, SiteError> {
             "PrangriWorkbench rendering the F4 Layered FidelityPopover control.",
             FidelityProfile::F4,
             gates_total,
+        )?,
+        // 12-14. Phase-S1 design system surface showcase proofs (SBC, Desktop, Web)
+        emit_showcase_surface_proof(
+            &proofs_dir,
+            "showcase-sbc",
+            "showcase-sbc.png",
+            "Design System Showcase (SBC 640x360 1x)",
+            "pn-shell::render_surface_preset(Sbc)",
+            "PRANGRI_DARK design system preset rendered at 640x360 1x without SDF AA.",
+            "Prangri design system showcase card rendered for SBC 1x surface.",
+            SurfacePreset::Sbc,
+        )?,
+        emit_showcase_surface_proof(
+            &proofs_dir,
+            "showcase-desktop",
+            "showcase-desktop.png",
+            "Design System Showcase (Desktop 1280x720 2x)",
+            "pn-shell::render_surface_preset(Desktop)",
+            "PRANGRI_DARK design system preset rendered at 1280x720 2x with integer SDF AA.",
+            "Prangri design system showcase card rendered for Desktop 2x surface.",
+            SurfacePreset::Desktop,
+        )?,
+        emit_showcase_surface_proof(
+            &proofs_dir,
+            "showcase-web",
+            "showcase-web.png",
+            "Design System Showcase (Web 1280x720 2x)",
+            "pn-shell::render_surface_preset(Web)",
+            "PRANGRI_DARK design system preset rendered at 1280x720 2x matching Web wire playback.",
+            "Prangri design system showcase card rendered for Web 2x surface.",
+            SurfacePreset::Web,
         )?,
     ];
 
@@ -787,6 +821,50 @@ fn emit_diff_heatmap(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
+fn emit_showcase_surface_proof(
+    proofs_dir: &Path,
+    id: &'static str,
+    filename: &'static str,
+    title: &'static str,
+    producer: &'static str,
+    caption: &'static str,
+    alt: &'static str,
+    preset: SurfacePreset,
+) -> Result<ProofArtifact, SiteError> {
+    let surf = render_surface_preset(preset)
+        .map_err(|e| SiteError::GateFailure(format!("showcase preset ({id}): {e}")))?;
+    let pixels = surf.pixels();
+    if !has_multiple_colors_rgba(pixels) {
+        return Err(SiteError::GateFailure(format!(
+            "Proof {id} produced a blank single-color PNG."
+        )));
+    }
+    let png = encode_rgba8(surf.width(), surf.height(), pixels)?;
+    let bytes = png.len();
+    if (bytes as u64) > PROOF_PNG_HARD_CAP {
+        return Err(SiteError::BudgetExceeded(format!(
+            "Proof {filename} exceeds {PROOF_PNG_HARD_CAP} B cap ({bytes} B)."
+        )));
+    }
+    let digest = format!("{:016x}", fnv1a64(&png));
+    write_regular_atomic(&proofs_dir.join(filename), &png)?;
+    Ok(ProofArtifact {
+        id,
+        filename,
+        rel_asset: format!("proofs/{filename}"),
+        title,
+        format_label: "RGBA8 Showcase PNG",
+        producer,
+        caption,
+        alt,
+        width: surf.width(),
+        height: surf.height(),
+        bytes,
+        fnv1a64: digest,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -838,5 +916,46 @@ mod tests {
         assert!(!real_dir.join("nested").exists());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn showcase_proof_pngs_under_100_kib() -> Result<(), SiteError> {
+        let dir = unique_temp_dir("showcase");
+        ensure_real_dir(&dir)?;
+        for (preset, id, file, exp_w, exp_h) in [
+            (
+                SurfacePreset::Sbc,
+                "showcase-sbc",
+                "showcase-sbc.png",
+                640,
+                360,
+            ),
+            (
+                SurfacePreset::Desktop,
+                "showcase-desktop",
+                "showcase-desktop.png",
+                1280,
+                720,
+            ),
+            (
+                SurfacePreset::Web,
+                "showcase-web",
+                "showcase-web.png",
+                1280,
+                720,
+            ),
+        ] {
+            let art =
+                emit_showcase_surface_proof(&dir, id, file, id, "test", "test", "test", preset)?;
+            assert_eq!(art.width, exp_w);
+            assert_eq!(art.height, exp_h);
+            assert!(
+                (art.bytes as u64) <= PROOF_PNG_HARD_CAP,
+                "{file} exceeded cap: {} B",
+                art.bytes
+            );
+        }
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
