@@ -753,6 +753,57 @@ pub const fn check_tv_soak_slope(
         && rss_end_bytes.saturating_sub(rss_start_bytes) <= MAX_TV_SOAK_RSS_SLOPE_BYTES
 }
 
+/// Fixed binary wire length for DTN spool telemetry matching `shulni`, `srx-kit`, and `srx-mobile`.
+pub const DTN_TELEMETRY_WIRE_BYTES: usize = 17;
+
+/// Renders a strict CSP zero-JS DTN spool HUD badge directly from a 17-byte binary wire frame.
+///
+/// Fails closed on invalid length, unknown transport mode, non-zero counters while disabled,
+/// integer overflow, or `queued < control + bulk`. Returns an empty string when `airgap_local`
+/// is true or the transport mode is disabled (`0`).
+pub fn render_dtn_spool_hud_from_wire_html(
+    airgap_local: bool,
+    raw: &[u8],
+) -> Result<String, WebErrorCode> {
+    if raw.len() != DTN_TELEMETRY_WIRE_BYTES {
+        return Err(WebErrorCode::PairingTicketRejected);
+    }
+    let mode = raw[0];
+    let queued = u32::from_le_bytes([raw[1], raw[2], raw[3], raw[4]]);
+    let control = u32::from_le_bytes([raw[5], raw[6], raw[7], raw[8]]);
+    let bulk = u32::from_le_bytes([raw[9], raw[10], raw[11], raw[12]]);
+    let tombstones = u32::from_le_bytes([raw[13], raw[14], raw[15], raw[16]]);
+    let label = match mode {
+        0 => {
+            if queued != 0 || control != 0 || bulk != 0 || tombstones != 0 {
+                return Err(WebErrorCode::PairingTicketRejected);
+            }
+            return Ok(String::new());
+        }
+        1 => "GATT",
+        2 => "L2CAP",
+        _ => return Err(WebErrorCode::PairingTicketRejected),
+    };
+    let min_q = control
+        .checked_add(bulk)
+        .ok_or(WebErrorCode::PairingTicketRejected)?;
+    if queued < min_q {
+        return Err(WebErrorCode::PairingTicketRejected);
+    }
+    if airgap_local {
+        return Ok(String::new());
+    }
+    Ok(render_dtn_spool_hud_html(
+        false,
+        true,
+        Some(label),
+        queued,
+        control,
+        bulk,
+        tombstones,
+    ))
+}
+
 /// Renders a fail-closed DTN spool HUD badge for the pure-Rust web shell.
 ///
 /// Returns an empty string when `airgap_local` is true, `radio_active` is false,
@@ -918,6 +969,64 @@ mod dtn_hud_tests {
             render_dtn_spool_hud_html(false, true, Some("L2CAP"), 5, 2, 3, 1),
             "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
         );
+    }
+
+    #[test]
+    fn dtn_spool_hud_from_wire_html_validates_binary_frame_and_enforces_airgap() {
+        let mut l2cap = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        l2cap[0] = 2;
+        l2cap[1..5].copy_from_slice(&5u32.to_le_bytes());
+        l2cap[5..9].copy_from_slice(&2u32.to_le_bytes());
+        l2cap[9..13].copy_from_slice(&3u32.to_le_bytes());
+        l2cap[13..17].copy_from_slice(&1u32.to_le_bytes());
+
+        let Ok(html) = render_dtn_spool_hud_from_wire_html(false, &l2cap) else {
+            panic!("expected valid L2CAP HUD HTML");
+        };
+        assert!(validate_no_inline_style_attr(&html));
+        assert_eq!(
+            html,
+            "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
+        );
+        assert_eq!(
+            render_dtn_spool_hud_from_wire_html(true, &l2cap),
+            Ok(String::new())
+        );
+
+        let mut gatt = l2cap;
+        gatt[0] = 1;
+        assert_eq!(
+            render_dtn_spool_hud_from_wire_html(false, &gatt),
+            Ok("<span class=\"pn-dtn-hud\" data-transport=\"GATT\">[BLE:GATT] q=5 ctrl=2 bulk=3 tomb=1</span>".to_owned())
+        );
+        assert_eq!(
+            render_dtn_spool_hud_from_wire_html(false, &[0u8; DTN_TELEMETRY_WIRE_BYTES]),
+            Ok(String::new())
+        );
+
+        let mut bad_mode = l2cap;
+        bad_mode[0] = 9;
+        let mut bad_disabled = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        bad_disabled[1..5].copy_from_slice(&1u32.to_le_bytes());
+        let mut bad_overflow = l2cap;
+        bad_overflow[5..9].copy_from_slice(&u32::MAX.to_le_bytes());
+        bad_overflow[9..13].copy_from_slice(&1u32.to_le_bytes());
+        let mut bad_queued = l2cap;
+        bad_queued[1..5].copy_from_slice(&4u32.to_le_bytes());
+        let trailing = [0u8; DTN_TELEMETRY_WIRE_BYTES + 1];
+        for bad in [
+            &l2cap[..16],
+            &trailing[..],
+            &bad_mode[..],
+            &bad_disabled[..],
+            &bad_overflow[..],
+            &bad_queued[..],
+        ] {
+            assert_eq!(
+                render_dtn_spool_hud_from_wire_html(false, bad),
+                Err(WebErrorCode::PairingTicketRejected)
+            );
+        }
     }
 
     #[test]

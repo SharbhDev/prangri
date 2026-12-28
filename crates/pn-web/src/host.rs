@@ -14,7 +14,8 @@ use crate::canvas2d::Canvas2dBackend;
 use crate::dom::WebDomBridge;
 use crate::security::{
     BrowserCapabilities, CameraGuard, OpticalQrFrameCollector, WebErrorCode,
-    render_dtn_spool_hud_html, render_optical_frontier_card_html, validate_origin_isolation,
+    render_dtn_spool_hud_from_wire_html, render_dtn_spool_hud_html,
+    render_optical_frontier_card_html, validate_origin_isolation,
 };
 use crate::wgsl::{encode_instance_bytes, pack_glyph_instances};
 
@@ -335,6 +336,11 @@ impl WebSurfaceHost {
         )
     }
 
+    /// Renders a fail-closed DTN spool HUD badge directly from a 17-byte binary wire frame.
+    pub fn render_dtn_spool_hud_from_wire_html(&self, raw: &[u8]) -> Result<String, WebErrorCode> {
+        render_dtn_spool_hud_from_wire_html(self.airgap_local, raw)
+    }
+
     /// Renders a strict CSP zero-JS HTML card for a decoded optical `SyncFrontier` sheet.
     pub fn render_optical_frontier_card_html(
         &self,
@@ -544,6 +550,14 @@ mod tests {
         let hud = host.render_dtn_spool_hud_html(true, Some("L2CAP"), 5, 2, 3, 1);
         assert!(crate::security::validate_no_inline_style_attr(&hud));
         assert!(hud.contains("[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1"));
+        let wire: [u8; crate::security::DTN_TELEMETRY_WIRE_BYTES] =
+            [2, 5, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0];
+        assert_eq!(host.render_dtn_spool_hud_from_wire_html(&wire), Ok(hud));
+        host.set_airgap_local(true);
+        assert_eq!(
+            host.render_dtn_spool_hud_from_wire_html(&wire),
+            Ok(String::new())
+        );
 
         host.camera_mut().request_track(12, true, true)?;
         let _ = host.ingest_optical_qr_frame(&frames[0])?;
