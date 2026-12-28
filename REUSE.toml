@@ -10,7 +10,7 @@ path = [
   ".gitattributes", ".gitignore", ".gitmodules", ".cargo/**", ".githooks/**", ".github/**", ".srx/**",
   ".agents/**", ".claude/**", ".codex/**", ".cursor/**", ".gemini/**", ".grok/**", ".opencode/**",
   "AGENTS.md", "GEMINI.md", "README.md", "CONTRIBUTING.md", "GOVERNANCE.md", "MAINTAINERS.md",
-  "SECURITY.md", "SUPPORT.md", "CONDUCT.md", "CHANGELOG.md", "DEFERRED.md",
+  "SECURITY.md", "SUPPORT.md", "CONDUCT.md", "CHANGELOG.md", "DEFERRED.md", "CRITIQUE.md",
   "LICENSE", "NOTICE", "DCO", "TRADEMARKS.md",
   "crates/**", "examples/**", "fuzz/**", "probes/**", "wave2/**", "wave3/**",
   "adr/**", "brand/**", "design/**", "dossiers/**", "features/**", "learn/**",

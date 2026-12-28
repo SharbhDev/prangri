@@ -4,6 +4,10 @@ All notable changes to Prangri are documented in this file. This project follows
 
 ## [Unreleased]
 
+### Added
+
+* Record the 28 Dec 2026 industry critique in `CRITIQUE.md`.
+
 ### Changed
 
 * Record the live suite as `23` gates in `README.md`, `learn/`, and `.srx/gates.yaml`.

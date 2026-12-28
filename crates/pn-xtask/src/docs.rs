@@ -215,6 +215,7 @@ const ROOT_DOCS: &[&str] = &[
     "GEMINI.md",
     "CONTRIBUTING.md",
     "DEFERRED.md",
+    "CRITIQUE.md",
 ];
 
 const BANNED_FILLER_VERBS: &[&str] = &[
