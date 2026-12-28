@@ -842,6 +842,13 @@ pub fn emit_site(
             "PRISM HOP",
             "Tier-2 3D neon iso-pyramid with Warp Discs, chasing orbs, and Prism Apex.",
         ),
+        (
+            "prisminvade",
+            19u32,
+            8u32,
+            "PRISM INVADE",
+            "Tier-2 3D neon formation invaders with diving raiders, bunkers, and Prism Split.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -1067,7 +1074,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SKY-RUN QUARTET &middot; MARBLE SKY-RUN (3D)</div><h3>PRISM ROLL</h3><p class=\"muted\">3D neon marble sky-run with moving bridges, bumpers, data-gems, and Prism Hop.</p></div><span class=\"card-foot\">Launch PRISM ROLL</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA LANE-HOPPER QUARTET &middot; LANE-HOPPER (3D)</div><h3>PRISM CROSS</h3><p class=\"muted\">3D neon lane-hopper with hover-traffic, plasma river rafts, and Prism Blink.</p></div><span class=\"card-foot\">Launch PRISM CROSS</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA TANK QUARTET &middot; TANK ARENA (3D)</div><h3>PRISM TANK</h3><p class=\"muted\">3D neon tank arena with ricochet shells, cover monoliths, and Prism Ricochet.</p></div><span class=\"card-foot\">Launch PRISM TANK</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA ISO-PYRAMID QUARTET &middot; ISO-PYRAMID (3D)</div><h3>PRISM HOP</h3><p class=\"muted\">3D neon iso-pyramid with Warp Discs, chasing orbs, and Prism Apex.</p></div><span class=\"card-foot\">Launch PRISM HOP</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA ISO-PYRAMID QUARTET &middot; ISO-PYRAMID (3D)</div><h3>PRISM HOP</h3><p class=\"muted\">3D neon iso-pyramid with Warp Discs, chasing orbs, and Prism Apex.</p></div><span class=\"card-foot\">Launch PRISM HOP</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA INVADERS QUARTET &middot; FORMATION INVADERS (3D)</div><h3>PRISM INVADE</h3><p class=\"muted\">3D neon formation invaders with diving raiders, bunkers, and Prism Split.</p></div><span class=\"card-foot\">Launch PRISM INVADE</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1087,6 +1095,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/prismcross/")),
         html_escape(&resolver.href("/play/prismtank/")),
         html_escape(&resolver.href("/play/prismhop/")),
+        html_escape(&resolver.href("/play/prisminvade/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -1112,6 +1121,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let prismcross_href = html_escape(&resolver.href("/play/prismcross/"));
     let prismtank_href = html_escape(&resolver.href("/play/prismtank/"));
     let prismhop_href = html_escape(&resolver.href("/play/prismhop/"));
+    let prisminvade_href = html_escape(&resolver.href("/play/prisminvade/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -1165,7 +1175,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">VYUHA 3D NEON TANK ARENA QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/tank/\" rel=\"noopener noreferrer\">Cyber Tank (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagtank/\" rel=\"noopener noreferrer\">Forge Tank (Shulni)</a> &middot; <a href=\"{prismtank_href}\">Prism Tank (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/tank/\" rel=\"noopener noreferrer\">Summit Tank (Mandrh)</a></p>\
 <div class=\"eyebrow\">VYUHA 3D NEON ISO-PYRAMID QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/hop/\" rel=\"noopener noreferrer\">Cyber Hop (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaghop/\" rel=\"noopener noreferrer\">Forge Hop (Shulni)</a> &middot; <a href=\"{prismhop_href}\">Prism Hop (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/hop/\" rel=\"noopener noreferrer\">Summit Hop (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/hop/\" rel=\"noopener noreferrer\">Cyber Hop (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaghop/\" rel=\"noopener noreferrer\">Forge Hop (Shulni)</a> &middot; <a href=\"{prismhop_href}\">Prism Hop (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/hop/\" rel=\"noopener noreferrer\">Summit Hop (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D FORMATION INVADERS QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/invade/\" rel=\"noopener noreferrer\">Cyber Invade (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaginvade/\" rel=\"noopener noreferrer\">Forge Invade (Shulni)</a> &middot; <a href=\"{prisminvade_href}\">Prism Invade (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/invade/\" rel=\"noopener noreferrer\">Summit Invade (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1565,6 +1577,29 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismtank", "PRISM TANK"),
             ],
         ),
+        "prisminvade" => (
+            "PRISM INVADE",
+            "3D neon formation defender with 40 sculpted invaders, diving raiders, bunkers, and Prism Split.",
+            "Neon Formation Invaders (3D)",
+            "Start Invade",
+            "Arrows/AD strafe, Space/click fires plasma, B triggers Prism Split fan.",
+            "Wave",
+            "Left",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
+                ("prismcue", "PRISM CUE"),
+                ("prismbowl", "PRISM BOWL"),
+                ("prismrink", "PRISM RINK"),
+                ("prismhop", "PRISM HOP"),
+            ],
+        ),
         _ => (
             "GLASS SKYRAIL",
             "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
@@ -1623,6 +1658,10 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
         "prismcross" => ("16-blink-row-clamp", "Clamp Phase Blink Row Target"),
         "prismtank" => ("17-prism-bounce-gain", "Compute Bounded Ricochet Bonus"),
         "prismhop" => ("18-warp-disc-quota", "Consume Pyramid Warp Disc Once"),
+        "prisminvade" => (
+            "19-tempo-cadence-curve",
+            "Scale March Cadence With Survivors",
+        ),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

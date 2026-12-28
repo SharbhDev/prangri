@@ -36,3 +36,5 @@ kata: 17-prism-bounce-gain|developer|beginner|rustc_test|main.rs|computes_bounde
 hint: 17-prism-bounce-gain|Return 0 when bounces == 0 || bounces > max_bounces, else base.saturating_add(u32::from(bounces).saturating_mul(per_bounce)).
 kata: 18-warp-disc-quota|developer|beginner|rustc_test|main.rs|consumes_warp_disc_once|Consume Pyramid Warp Disc Once|Allow disc consumption only for bit < 2 when its mask bit is still set.
 hint: 18-warp-disc-quota|Return Some(mask & !(1 << bit)) when bit < 2 && (mask & (1 << bit)) != 0, else None.
+kata: 19-tempo-cadence-curve|developer|beginner|rustc_test|main.rs|scales_march_cadence_with_survivors|Scale March Cadence With Survivors|Interpolate march interval linearly from min_ms to max_ms without dividing by zero.
+hint: 19-tempo-cadence-curve|Return min_ms if total == 0 || alive == 0, else min_ms + (max_ms - min_ms) * alive.min(total) / total.
