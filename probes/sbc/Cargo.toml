@@ -12,6 +12,10 @@ authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
 description = "Zero-dependency pure-Rust G14 and G13 SBC hardware probe harness."
 publish = false
 
+[features]
+default = []
+sbc-kms = ["dep:pn-ffi"]
+
 [lib]
 name = "pn_sbc_probe"
 path = "src/lib.rs"
@@ -26,6 +30,9 @@ path = "src/bin/pn_sbc_g13_soak.rs"
 
 [dependencies]
 pn-sbc = { path = "../../crates/pn-sbc", version = "0.0.1" }
+pn-ffi = { path = "../../crates/pn-ffi", version = "0.0.1", optional = true, default-features = false, features = [
+    "sbc-kms",
+] }
 
 [lints.rust]
 unsafe_code = "forbid"

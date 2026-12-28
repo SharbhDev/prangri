@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "pn-ffi"
+version = "0.0.1"
+dependencies = [
+ "pn-sbc",
+]
+
+[[package]]
 name = "pn-sbc"
 version = "0.0.1"
 
@@ -10,5 +17,6 @@ version = "0.0.1"
 name = "pn-sbc-probe"
 version = "0.0.1"
 dependencies = [
+ "pn-ffi",
  "pn-sbc",
 ]

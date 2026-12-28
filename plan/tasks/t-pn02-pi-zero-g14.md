@@ -29,4 +29,5 @@ milestone = "v0.1.0"
 
 * Added zero-dependency pure-Rust `probes/sbc/` `pn-sbc-g14-bench` and the `sbc-probes` CI job.
 * Verified headless `pn-sbc-g14-bench --frames 300` (`0` idle timers, `500/500` editor repaints, `0` untouched pane repaints, `0` busy rejects, `p99_us=28`, `max_us=50 < 33,333`).
+* Added `--idle-secs`, `--pace-30hz`, and `--require-physical-pi` so the harness can capture `VmRSS`, `60 s` dormant CPU, and `30 Hz` flood CPU.
 * Physical Raspberry Pi Zero 2 W `VmRSS` and CPU capture stays open before task closure.

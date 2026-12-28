@@ -12,7 +12,10 @@ fn g14_bench_passes_and_emits_expected_json() -> Result<(), String> {
         width: 640,
         height: 480,
         flood_frames: 60,
+        idle_secs: 0,
+        pace_30hz: false,
         require_linux_rss: false,
+        require_physical_pi: false,
     })?;
     assert!(report.passed);
     assert_eq!(report.w1_idle_timers, 0);
@@ -34,7 +37,10 @@ fn g14_bench_require_linux_rss_gates_pass_status() -> Result<(), String> {
         width: 640,
         height: 480,
         flood_frames: 30,
+        idle_secs: 0,
+        pace_30hz: false,
         require_linux_rss: true,
+        require_physical_pi: false,
     })?;
     let expected = report.rss_source == "proc-self-status"
         && report.idle_rss_bytes > 0
@@ -76,13 +82,16 @@ fn write_report_json_writes_and_rejects_symlinks() -> Result<(), String> {
 }
 
 #[test]
-fn g14_bench_rejects_invalid_configs() {
+fn g14_bench_rejects_invalid_configs() -> Result<(), String> {
     assert!(
         run_g14_bench(G14BenchConfig {
             width: 640,
             height: 480,
             flood_frames: 0,
+            idle_secs: 0,
+            pace_30hz: false,
             require_linux_rss: false,
+            require_physical_pi: false,
         })
         .is_err()
     );
@@ -91,7 +100,10 @@ fn g14_bench_rejects_invalid_configs() {
             width: 640,
             height: 480,
             flood_frames: MAX_G14_FLOOD_FRAMES + 1,
+            idle_secs: 0,
+            pace_30hz: false,
             require_linux_rss: false,
+            require_physical_pi: false,
         })
         .is_err()
     );
@@ -100,10 +112,25 @@ fn g14_bench_rejects_invalid_configs() {
             width: 3840,
             height: 2160,
             flood_frames: 10,
+            idle_secs: 0,
+            pace_30hz: false,
             require_linux_rss: false,
+            require_physical_pi: false,
         })
         .is_err()
     );
+    let physical = run_g14_bench(G14BenchConfig {
+        width: 640,
+        height: 480,
+        flood_frames: 8,
+        idle_secs: 0,
+        pace_30hz: false,
+        require_linux_rss: false,
+        require_physical_pi: true,
+    })?;
+    assert!(!physical.passed);
+    assert_eq!(physical.physical_pi_zero_2w, "pending");
+    Ok(())
 }
 
 #[test]
@@ -112,6 +139,7 @@ fn g13_soak_passes_c8_and_rgb565_with_48_state_audits() -> Result<(), String> {
         width: 640,
         height: 480,
         frames: 100,
+        require_kms: false,
     })?;
     assert!(report.passed);
     assert_eq!(report.c8_frames, 100);
@@ -123,7 +151,7 @@ fn g13_soak_passes_c8_and_rgb565_with_48_state_audits() -> Result<(), String> {
     assert!(report.wcag_passed);
     assert!(report.apca_passed);
     let json = report.to_json();
-    assert!(json.contains("\"mode\":\"headless-sbc-g13\""));
+    assert!(json.contains("\"mode\":\"sbc-g13\""));
     assert!(json.contains("\"wcag_states_checked\":48"));
     assert!(json.contains("\"apca_states_checked\":48"));
     assert!(json.contains("\"passed\":true"));
@@ -138,6 +166,7 @@ fn g13_soak_rejects_invalid_configs() {
             width: 640,
             height: 480,
             frames: 0,
+            require_kms: false,
         })
         .is_err()
     );
@@ -146,6 +175,7 @@ fn g13_soak_rejects_invalid_configs() {
             width: 640,
             height: 480,
             frames: MAX_G13_SOAK_FRAMES + 1,
+            require_kms: false,
         })
         .is_err()
     );
@@ -154,6 +184,7 @@ fn g13_soak_rejects_invalid_configs() {
             width: 3840,
             height: 2160,
             frames: 10,
+            require_kms: false,
         })
         .is_err()
     );

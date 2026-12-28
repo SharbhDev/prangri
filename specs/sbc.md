@@ -51,6 +51,7 @@ This document defines the normative ABI, quantization, and swapchain contract fo
 * `src/input.rs` enforces the `64 KiB` input cap, rejects bracketed-paste escapes and control injection fail-closed, decodes ANSI key streams, and provides `FocusRing` with strong-connectivity proofs across breakpoints.
 * `src/seam.rs` implements the `SbcHost` `StranglerSeam` host (`SbcViewModel`, `SbcIntent`, `0 Hz` tickless idle when synchronized), binary `P6` PPM export, and deterministic 64-bit FNV-1a frame digests.
 * `src/bin/srx-sbc.rs` provides the zero-dependency `srx-sbc` CLI (`audit-themes`, `workloads`, `g14-check`, and `render-ppm`).
+* `crates/pn-ffi --features sbc-kms` owns Linux KMS/DRM scanout. `srx-sbc-kms` presents the `srx-sbc` scene at the active connector mode.
 
 ## 5. Verification
 

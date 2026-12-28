@@ -1,0 +1,1237 @@
+//! Opt-in Linux KMS/DRM scanout leaf for `pn-ffi --features sbc-kms`.
+//!
+//! The ten runtime crates stay `#![forbid(unsafe_code)]`. This module owns DRM
+//! ioctls, dumb-buffer mapping, `C8` `GAMMA_LUT` programming, and tear-free
+//! page flips for `G13-HW-KMS-SOAK`.
+
+use core::fmt;
+use std::path::{Path, PathBuf};
+
+use pn_sbc::{C8Palette, PlaneCaps, SbcFormat};
+#[cfg(target_os = "linux")]
+use pn_sbc::{argb_to_rgb, sbc_select_format};
+
+/// Default DRM device node used when `SRX_DRM_DEVICE` is unset.
+pub const DEFAULT_DRM_DEVICE: &str = "/dev/dri/card0";
+
+/// `DRM_FORMAT_C8` fourcc (`C8  `).
+pub const DRM_FORMAT_C8: u32 = 0x2020_3843;
+/// `DRM_FORMAT_RGB565` fourcc (`RG16`).
+pub const DRM_FORMAT_RGB565: u32 = 0x3631_4752;
+
+#[cfg(target_os = "linux")]
+const DRM_MODE_CONNECTED: u32 = 1;
+#[cfg(target_os = "linux")]
+const DRM_MODE_OBJECT_CRTC: u32 = 0xcccc_cccc;
+#[cfg(target_os = "linux")]
+const DRM_CLIENT_CAP_UNIVERSAL_PLANES: u64 = 2;
+#[cfg(target_os = "linux")]
+const DRM_MODE_PAGE_FLIP_EVENT: u32 = 0x01;
+#[cfg(target_os = "linux")]
+const DRM_EVENT_FLIP_COMPLETE: u32 = 0x02;
+#[cfg(target_os = "linux")]
+const DRM_PROP_NAME_LEN: usize = 32;
+#[cfg(target_os = "linux")]
+const DRM_DISPLAY_MODE_LEN: usize = 32;
+#[cfg(target_os = "linux")]
+const GAMMA_LUT_ENTRIES: usize = 256;
+
+/// Errors returned by the SBC KMS/DRM leaf.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KmsError {
+    /// Host is not Linux, so KMS/DRM is unavailable.
+    UnsupportedHost,
+    /// DRM device node is missing or cannot open.
+    DeviceUnavailable { path: String, detail: String },
+    /// DRM ioctl or mapping failed.
+    Drm { op: &'static str, detail: String },
+    /// No connected connector with a usable mode exists.
+    NoConnectedOutput,
+    /// Framebuffer bytes do not match the active swapchain.
+    BufferSize { expected: usize, got: usize },
+    /// Palette is required for `C8` scanout and was omitted.
+    MissingPalette,
+}
+
+impl fmt::Display for KmsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnsupportedHost => f.write_str("KMS/DRM scanout requires Linux"),
+            Self::DeviceUnavailable { path, detail } => {
+                write!(f, "DRM device '{path}' is unavailable: {detail}")
+            }
+            Self::Drm { op, detail } => write!(f, "DRM {op} failed: {detail}"),
+            Self::NoConnectedOutput => f.write_str("no connected DRM connector with a usable mode"),
+            Self::BufferSize { expected, got } => {
+                write!(f, "scanout buffer size {got} does not match {expected}")
+            }
+            Self::MissingPalette => f.write_str("C8 scanout requires a 256-entry palette"),
+        }
+    }
+}
+
+impl core::error::Error for KmsError {}
+
+/// Result of a DRM plane and CRTC capability probe.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrmProbe {
+    pub device: String,
+    pub caps: PlaneCaps,
+    pub selected_format: SbcFormat,
+    pub connector_width: u32,
+    pub connector_height: u32,
+}
+
+/// Returns `true` when this host can attempt Linux KMS/DRM.
+#[must_use]
+pub const fn kms_host_supported() -> bool {
+    cfg!(target_os = "linux")
+}
+
+/// Resolves the DRM device path from `SRX_DRM_DEVICE` or [`DEFAULT_DRM_DEVICE`].
+#[must_use]
+pub fn drm_device_path() -> PathBuf {
+    std::env::var_os("SRX_DRM_DEVICE")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_DRM_DEVICE))
+}
+
+/// Probes `DRM_FORMAT_C8` and CRTC `GAMMA_LUT` on `device`.
+pub fn probe_drm(device: Option<&Path>) -> Result<DrmProbe, KmsError> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::probe_drm(device.unwrap_or_else(|| Path::new(DEFAULT_DRM_DEVICE)))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = device;
+        Err(KmsError::UnsupportedHost)
+    }
+}
+
+/// Double-buffered KMS/DRM scanout surface.
+pub struct KmsDisplay {
+    #[cfg(target_os = "linux")]
+    inner: linux::LinuxKmsDisplay,
+    #[cfg(not(target_os = "linux"))]
+    _unsupported: (),
+}
+
+impl KmsDisplay {
+    /// Opens `device`, probes plane caps, and modesets a connected output.
+    pub fn open(width: u32, height: u32, device: Option<&Path>) -> Result<Self, KmsError> {
+        Self::open_with_format(width, height, device, None)
+    }
+
+    /// Opens `device` and forces `format` when the hardware path must fall back to `RGB565`.
+    pub fn open_with_format(
+        width: u32,
+        height: u32,
+        device: Option<&Path>,
+        format: Option<SbcFormat>,
+    ) -> Result<Self, KmsError> {
+        #[cfg(target_os = "linux")]
+        {
+            Ok(Self {
+                inner: linux::LinuxKmsDisplay::open(
+                    width,
+                    height,
+                    device.unwrap_or_else(|| Path::new(DEFAULT_DRM_DEVICE)),
+                    format,
+                )?,
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (width, height, device, format);
+            Err(KmsError::UnsupportedHost)
+        }
+    }
+
+    /// Returns probed plane capabilities.
+    #[must_use]
+    pub fn caps(&self) -> PlaneCaps {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.caps
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            PlaneCaps::new(false, false)
+        }
+    }
+
+    /// Returns the active scanout format.
+    #[must_use]
+    pub fn format(&self) -> SbcFormat {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.format
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            SbcFormat::Unknown
+        }
+    }
+
+    /// Returns scanout width in pixels.
+    #[must_use]
+    pub fn width(&self) -> u32 {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.width
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            0
+        }
+    }
+
+    /// Returns scanout height in pixels.
+    #[must_use]
+    pub fn height(&self) -> u32 {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.height
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            0
+        }
+    }
+
+    /// Copies `src` into the back dumb buffer, programs `C8` gamma when needed, and page-flips.
+    pub fn present(
+        &mut self,
+        src: &[u8],
+        src_stride: u32,
+        palette: Option<&C8Palette>,
+    ) -> Result<(), KmsError> {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.present(src, src_stride, palette)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (src, src_stride, palette);
+            Err(KmsError::UnsupportedHost)
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::*;
+    use core::ffi::{c_int, c_ulong, c_void};
+    use core::mem::{offset_of, size_of};
+    use std::fs::OpenOptions;
+    use std::io;
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::io::{AsRawFd, RawFd};
+    use std::ptr;
+
+    const O_CLOEXEC: i32 = 0o2000000;
+    const PROT_READ: i32 = 1;
+    const PROT_WRITE: i32 = 2;
+    const MAP_SHARED: i32 = 1;
+    const POLLIN: i16 = 0x0001;
+
+    const fn iowr(nr: u8, size: usize) -> u64 {
+        (3u64 << 30) | ((size as u64) << 16) | (0x64u64 << 8) | (nr as u64)
+    }
+    const fn iow(nr: u8, size: usize) -> u64 {
+        (1u64 << 30) | ((size as u64) << 16) | (0x64u64 << 8) | (nr as u64)
+    }
+
+    const DRM_IOCTL_SET_CLIENT_CAP: u64 = iowr(0x0d, size_of::<DrmSetClientCap>());
+    const DRM_IOCTL_MODE_GETRESOURCES: u64 = iowr(0xa0, size_of::<DrmModeCardRes>());
+    const DRM_IOCTL_MODE_SETCRTC: u64 = iowr(0xa2, size_of::<DrmModeCrtc>());
+    const DRM_IOCTL_MODE_GETENCODER: u64 = iowr(0xa6, size_of::<DrmModeGetEncoder>());
+    const DRM_IOCTL_MODE_GETCONNECTOR: u64 = iowr(0xa7, size_of::<DrmModeGetConnector>());
+    const DRM_IOCTL_MODE_GETPROPERTY: u64 = iowr(0xaa, size_of::<DrmModeGetProperty>());
+    const DRM_IOCTL_MODE_RMFB: u64 = iowr(0xaf, size_of::<u32>());
+    const DRM_IOCTL_MODE_PAGE_FLIP: u64 = iowr(0xb0, size_of::<DrmModeCrtcPageFlip>());
+    const DRM_IOCTL_MODE_CREATE_DUMB: u64 = iowr(0xb2, size_of::<DrmModeCreateDumb>());
+    const DRM_IOCTL_MODE_MAP_DUMB: u64 = iowr(0xb3, size_of::<DrmModeMapDumb>());
+    const DRM_IOCTL_MODE_DESTROY_DUMB: u64 = iowr(0xb4, size_of::<DrmModeDestroyDumb>());
+    const DRM_IOCTL_MODE_GETPLANERESOURCES: u64 = iowr(0xb5, size_of::<DrmModeGetPlaneRes>());
+    const DRM_IOCTL_MODE_GETPLANE: u64 = iowr(0xb6, size_of::<DrmModeGetPlane>());
+    const DRM_IOCTL_MODE_ADDFB2: u64 = iowr(0xb8, size_of::<DrmModeFbCmd2>());
+    const DRM_IOCTL_MODE_OBJ_GETPROPERTIES: u64 = iowr(0xb9, size_of::<DrmModeObjGetProperties>());
+    const DRM_IOCTL_MODE_OBJ_SETPROPERTY: u64 = iowr(0xba, size_of::<DrmModeObjSetProperty>());
+    const DRM_IOCTL_MODE_CREATEPROPBLOB: u64 = iowr(0xbd, size_of::<DrmModeCreateBlob>());
+    const DRM_IOCTL_MODE_DESTROYPROPBLOB: u64 = iowr(0xbe, size_of::<DrmModeDestroyBlob>());
+    const _: u64 = iow(0x00, 0);
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmSetClientCap {
+        capability: u64,
+        value: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeCardRes {
+        fb_id_ptr: u64,
+        crtc_id_ptr: u64,
+        connector_id_ptr: u64,
+        encoder_id_ptr: u64,
+        count_fbs: u32,
+        count_crtcs: u32,
+        count_connectors: u32,
+        count_encoders: u32,
+        min_width: u32,
+        max_width: u32,
+        min_height: u32,
+        max_height: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeModeinfo {
+        clock: u32,
+        hdisplay: u16,
+        hsync_start: u16,
+        hsync_end: u16,
+        htotal: u16,
+        hskew: u16,
+        vdisplay: u16,
+        vsync_start: u16,
+        vsync_end: u16,
+        vtotal: u16,
+        vscan: u16,
+        vrefresh: u32,
+        flags: u32,
+        type_: u32,
+        name: [u8; DRM_DISPLAY_MODE_LEN],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeCrtc {
+        set_connectors_ptr: u64,
+        count_connectors: u32,
+        crtc_id: u32,
+        fb_id: u32,
+        x: u32,
+        y: u32,
+        gamma_size: u32,
+        mode_valid: u32,
+        mode: DrmModeModeinfo,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeGetEncoder {
+        encoder_id: u32,
+        encoder_type: u32,
+        crtc_id: u32,
+        possible_crtcs: u32,
+        possible_clones: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeGetConnector {
+        encoders_ptr: u64,
+        modes_ptr: u64,
+        props_ptr: u64,
+        prop_values_ptr: u64,
+        count_modes: u32,
+        count_props: u32,
+        count_encoders: u32,
+        encoder_id: u32,
+        connector_id: u32,
+        connector_type: u32,
+        connector_type_id: u32,
+        connection: u32,
+        mm_width: u32,
+        mm_height: u32,
+        subpixel: u32,
+        pad: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeGetPlaneRes {
+        plane_id_ptr: u64,
+        count_planes: u32,
+        pad: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeGetPlane {
+        plane_id: u32,
+        crtc_id: u32,
+        fb_id: u32,
+        possible_crtcs: u32,
+        gamma_size: u32,
+        count_format_types: u32,
+        format_type_ptr: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeGetProperty {
+        values_ptr: u64,
+        enum_blob_ptr: u64,
+        prop_id: u32,
+        flags: u32,
+        name: [u8; DRM_PROP_NAME_LEN],
+        count_values: u32,
+        count_enum_blobs: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeObjGetProperties {
+        props_ptr: u64,
+        prop_values_ptr: u64,
+        count_props: u32,
+        obj_id: u32,
+        obj_type: u32,
+        pad: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeObjSetProperty {
+        value: u64,
+        prop_id: u32,
+        obj_id: u32,
+        obj_type: u32,
+        pad: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeCreateDumb {
+        height: u32,
+        width: u32,
+        bpp: u32,
+        flags: u32,
+        handle: u32,
+        pitch: u32,
+        size: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeMapDumb {
+        handle: u32,
+        pad: u32,
+        offset: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeDestroyDumb {
+        handle: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeFbCmd2 {
+        fb_id: u32,
+        width: u32,
+        height: u32,
+        pixel_format: u32,
+        flags: u32,
+        handles: [u32; 4],
+        pitches: [u32; 4],
+        offsets: [u32; 4],
+        modifier: [u64; 4],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeCrtcPageFlip {
+        crtc_id: u32,
+        fb_id: u32,
+        flags: u32,
+        reserved: u32,
+        user_data: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeCreateBlob {
+        data: u64,
+        length: u32,
+        blob_id: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeDestroyBlob {
+        blob_id: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmColorLut {
+        red: u16,
+        green: u16,
+        blue: u16,
+        reserved: u16,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmEvent {
+        type_: u32,
+        length: u32,
+    }
+
+    #[repr(C)]
+    struct PollFd {
+        fd: i32,
+        events: i16,
+        revents: i16,
+    }
+
+    const _: () = {
+        assert!(size_of::<DrmSetClientCap>() == 16);
+        assert!(size_of::<DrmModeCardRes>() == 64);
+        assert!(size_of::<DrmModeModeinfo>() == 68);
+        assert!(size_of::<DrmModeCrtc>() == 104);
+        assert!(size_of::<DrmModeGetEncoder>() == 20);
+        assert!(size_of::<DrmModeGetConnector>() == 80);
+        assert!(size_of::<DrmModeGetPlaneRes>() == 16);
+        assert!(size_of::<DrmModeGetPlane>() == 32);
+        assert!(size_of::<DrmModeGetProperty>() == 64);
+        assert!(size_of::<DrmModeObjGetProperties>() == 32);
+        assert!(offset_of!(DrmModeObjGetProperties, obj_type) == 24);
+        assert!(size_of::<DrmModeObjSetProperty>() == 24);
+        assert!(size_of::<DrmModeCreateDumb>() == 32);
+        assert!(size_of::<DrmModeMapDumb>() == 16);
+        assert!(size_of::<DrmModeDestroyDumb>() == 4);
+        assert!(size_of::<DrmModeFbCmd2>() == 104);
+        assert!(offset_of!(DrmModeFbCmd2, modifier) == 72);
+        assert!(size_of::<DrmModeCrtcPageFlip>() == 24);
+        assert!(size_of::<DrmModeCreateBlob>() == 16);
+        assert!(size_of::<DrmColorLut>() == 8);
+        assert!(size_of::<DrmEvent>() == 8);
+    };
+
+    unsafe extern "C" {
+        fn ioctl(fd: c_int, request: c_ulong, arg: *mut c_void) -> c_int;
+        fn mmap(
+            addr: *mut c_void,
+            len: usize,
+            prot: i32,
+            flags: i32,
+            fd: i32,
+            offset: i64,
+        ) -> *mut c_void;
+        fn munmap(addr: *mut c_void, len: usize) -> i32;
+        fn poll(fds: *mut PollFd, nfds: u64, timeout: i32) -> i32;
+        fn read(fd: i32, buf: *mut c_void, count: usize) -> isize;
+    }
+
+    fn drm_err(op: &'static str) -> KmsError {
+        KmsError::Drm {
+            op,
+            detail: io::Error::last_os_error().to_string(),
+        }
+    }
+
+    fn ioctl_mut<T>(fd: RawFd, req: u64, arg: &mut T, op: &'static str) -> Result<(), KmsError> {
+        // SAFETY: `fd` is an open DRM device. `arg` is a live `repr(C)` struct whose
+        // layout matches the kernel ioctl identified by `req`.
+        let rc = unsafe { ioctl(fd, req as c_ulong, (arg as *mut T).cast()) };
+        if rc < 0 { Err(drm_err(op)) } else { Ok(()) }
+    }
+
+    fn open_drm(path: &Path) -> Result<std::fs::File, KmsError> {
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(O_CLOEXEC)
+            .open(path)
+            .map_err(|e| KmsError::DeviceUnavailable {
+                path: path.display().to_string(),
+                detail: e.to_string(),
+            })
+    }
+
+    fn cstr_name(bytes: &[u8]) -> &str {
+        let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+        core::str::from_utf8(&bytes[..end]).unwrap_or("")
+    }
+
+    fn scale_u16(channel: u8) -> u16 {
+        (u16::from(channel) << 8) | u16::from(channel)
+    }
+
+    struct DumbBuf {
+        handle: u32,
+        fb_id: u32,
+        pitch: u32,
+        size: usize,
+        map: *mut u8,
+    }
+
+    impl DumbBuf {
+        fn destroy(&mut self, fd: RawFd) {
+            if !self.map.is_null() {
+                // SAFETY: `map` came from `mmap` of this dumb buffer and `size` is the mapped length.
+                let _ = unsafe { munmap(self.map.cast(), self.size) };
+                self.map = ptr::null_mut();
+            }
+            if self.fb_id != 0 {
+                let mut fb = self.fb_id;
+                let _ = ioctl_mut(fd, DRM_IOCTL_MODE_RMFB, &mut fb, "rmfb");
+                self.fb_id = 0;
+            }
+            if self.handle != 0 {
+                let mut destroy = DrmModeDestroyDumb {
+                    handle: self.handle,
+                };
+                let _ = ioctl_mut(
+                    fd,
+                    DRM_IOCTL_MODE_DESTROY_DUMB,
+                    &mut destroy,
+                    "destroy_dumb",
+                );
+                self.handle = 0;
+            }
+        }
+    }
+
+    pub(super) struct LinuxKmsDisplay {
+        file: std::fs::File,
+        pub caps: PlaneCaps,
+        pub format: SbcFormat,
+        pub width: u32,
+        pub height: u32,
+        bpp: u32,
+        crtc_id: u32,
+        connector_id: u32,
+        mode: DrmModeModeinfo,
+        bufs: [DumbBuf; 2],
+        front: usize,
+        gamma_prop: Option<u32>,
+        gamma_blob: u32,
+        modeset_done: bool,
+    }
+
+    impl Drop for LinuxKmsDisplay {
+        fn drop(&mut self) {
+            let fd = self.file.as_raw_fd();
+            if self.gamma_blob != 0 {
+                let mut blob = DrmModeDestroyBlob {
+                    blob_id: self.gamma_blob,
+                };
+                let _ = ioctl_mut(
+                    fd,
+                    DRM_IOCTL_MODE_DESTROYPROPBLOB,
+                    &mut blob,
+                    "destroy_blob",
+                );
+                self.gamma_blob = 0;
+            }
+            self.bufs[0].destroy(fd);
+            self.bufs[1].destroy(fd);
+        }
+    }
+
+    fn probe_caps(fd: RawFd) -> Result<PlaneCaps, KmsError> {
+        let mut cap = DrmSetClientCap {
+            capability: DRM_CLIENT_CAP_UNIVERSAL_PLANES,
+            value: 1,
+        };
+        let _ = ioctl_mut(fd, DRM_IOCTL_SET_CLIENT_CAP, &mut cap, "set_client_cap");
+
+        let mut plane_res = DrmModeGetPlaneRes {
+            plane_id_ptr: 0,
+            count_planes: 0,
+            pad: 0,
+        };
+        ioctl_mut(
+            fd,
+            DRM_IOCTL_MODE_GETPLANERESOURCES,
+            &mut plane_res,
+            "get_plane_resources",
+        )?;
+        let mut plane_ids = vec![0u32; plane_res.count_planes as usize];
+        if !plane_ids.is_empty() {
+            plane_res.plane_id_ptr = plane_ids.as_mut_ptr() as u64;
+            ioctl_mut(
+                fd,
+                DRM_IOCTL_MODE_GETPLANERESOURCES,
+                &mut plane_res,
+                "get_plane_resources",
+            )?;
+        }
+        let mut has_c8 = false;
+        for plane_id in plane_ids {
+            let mut plane = DrmModeGetPlane {
+                plane_id,
+                crtc_id: 0,
+                fb_id: 0,
+                possible_crtcs: 0,
+                gamma_size: 0,
+                count_format_types: 0,
+                format_type_ptr: 0,
+            };
+            ioctl_mut(fd, DRM_IOCTL_MODE_GETPLANE, &mut plane, "get_plane")?;
+            let mut formats = vec![0u32; plane.count_format_types as usize];
+            if !formats.is_empty() {
+                plane.format_type_ptr = formats.as_mut_ptr() as u64;
+                ioctl_mut(fd, DRM_IOCTL_MODE_GETPLANE, &mut plane, "get_plane")?;
+            }
+            if formats.contains(&DRM_FORMAT_C8) {
+                has_c8 = true;
+            }
+        }
+
+        let mut res = DrmModeCardRes {
+            fb_id_ptr: 0,
+            crtc_id_ptr: 0,
+            connector_id_ptr: 0,
+            encoder_id_ptr: 0,
+            count_fbs: 0,
+            count_crtcs: 0,
+            count_connectors: 0,
+            count_encoders: 0,
+            min_width: 0,
+            max_width: 0,
+            min_height: 0,
+            max_height: 0,
+        };
+        ioctl_mut(fd, DRM_IOCTL_MODE_GETRESOURCES, &mut res, "get_resources")?;
+        let mut crtcs = vec![0u32; res.count_crtcs as usize];
+        res.crtc_id_ptr = if crtcs.is_empty() {
+            0
+        } else {
+            crtcs.as_mut_ptr() as u64
+        };
+        let mut connectors = vec![0u32; res.count_connectors as usize];
+        res.connector_id_ptr = if connectors.is_empty() {
+            0
+        } else {
+            connectors.as_mut_ptr() as u64
+        };
+        let mut encoders = vec![0u32; res.count_encoders as usize];
+        res.encoder_id_ptr = if encoders.is_empty() {
+            0
+        } else {
+            encoders.as_mut_ptr() as u64
+        };
+        let mut fbs = vec![0u32; res.count_fbs as usize];
+        res.fb_id_ptr = if fbs.is_empty() {
+            0
+        } else {
+            fbs.as_mut_ptr() as u64
+        };
+        ioctl_mut(fd, DRM_IOCTL_MODE_GETRESOURCES, &mut res, "get_resources")?;
+
+        let mut has_gamma = false;
+        for crtc_id in crtcs {
+            if crtc_gamma_lut_prop(fd, crtc_id)?.is_some() {
+                has_gamma = true;
+                break;
+            }
+        }
+        Ok(PlaneCaps::new(has_c8, has_gamma))
+    }
+
+    fn crtc_gamma_lut_prop(fd: RawFd, crtc_id: u32) -> Result<Option<u32>, KmsError> {
+        let mut props = DrmModeObjGetProperties {
+            props_ptr: 0,
+            prop_values_ptr: 0,
+            count_props: 0,
+            obj_id: crtc_id,
+            obj_type: DRM_MODE_OBJECT_CRTC,
+            pad: 0,
+        };
+        ioctl_mut(
+            fd,
+            DRM_IOCTL_MODE_OBJ_GETPROPERTIES,
+            &mut props,
+            "obj_get_properties",
+        )?;
+        let mut ids = vec![0u32; props.count_props as usize];
+        let mut values = vec![0u64; props.count_props as usize];
+        if !ids.is_empty() {
+            props.props_ptr = ids.as_mut_ptr() as u64;
+            props.prop_values_ptr = values.as_mut_ptr() as u64;
+            ioctl_mut(
+                fd,
+                DRM_IOCTL_MODE_OBJ_GETPROPERTIES,
+                &mut props,
+                "obj_get_properties",
+            )?;
+        }
+        for prop_id in ids {
+            let mut prop = DrmModeGetProperty {
+                values_ptr: 0,
+                enum_blob_ptr: 0,
+                prop_id,
+                flags: 0,
+                name: [0; DRM_PROP_NAME_LEN],
+                count_values: 0,
+                count_enum_blobs: 0,
+            };
+            ioctl_mut(fd, DRM_IOCTL_MODE_GETPROPERTY, &mut prop, "get_property")?;
+            if cstr_name(&prop.name) == "GAMMA_LUT" {
+                return Ok(Some(prop_id));
+            }
+        }
+        Ok(None)
+    }
+
+    fn pick_output(
+        fd: RawFd,
+        want_w: u32,
+        want_h: u32,
+    ) -> Result<(u32, u32, DrmModeModeinfo), KmsError> {
+        let mut res = DrmModeCardRes {
+            fb_id_ptr: 0,
+            crtc_id_ptr: 0,
+            connector_id_ptr: 0,
+            encoder_id_ptr: 0,
+            count_fbs: 0,
+            count_crtcs: 0,
+            count_connectors: 0,
+            count_encoders: 0,
+            min_width: 0,
+            max_width: 0,
+            min_height: 0,
+            max_height: 0,
+        };
+        ioctl_mut(fd, DRM_IOCTL_MODE_GETRESOURCES, &mut res, "get_resources")?;
+        let mut connectors = vec![0u32; res.count_connectors as usize];
+        let mut crtcs = vec![0u32; res.count_crtcs as usize];
+        res.connector_id_ptr = connectors.as_mut_ptr() as u64;
+        res.crtc_id_ptr = crtcs.as_mut_ptr() as u64;
+        ioctl_mut(fd, DRM_IOCTL_MODE_GETRESOURCES, &mut res, "get_resources")?;
+
+        for connector_id in connectors {
+            let mut conn = DrmModeGetConnector {
+                encoders_ptr: 0,
+                modes_ptr: 0,
+                props_ptr: 0,
+                prop_values_ptr: 0,
+                count_modes: 0,
+                count_props: 0,
+                count_encoders: 0,
+                encoder_id: 0,
+                connector_id,
+                connector_type: 0,
+                connector_type_id: 0,
+                connection: 0,
+                mm_width: 0,
+                mm_height: 0,
+                subpixel: 0,
+                pad: 0,
+            };
+            ioctl_mut(fd, DRM_IOCTL_MODE_GETCONNECTOR, &mut conn, "get_connector")?;
+            if conn.connection != DRM_MODE_CONNECTED || conn.count_modes == 0 {
+                continue;
+            }
+            let mut modes = vec![
+                DrmModeModeinfo {
+                    clock: 0,
+                    hdisplay: 0,
+                    hsync_start: 0,
+                    hsync_end: 0,
+                    htotal: 0,
+                    hskew: 0,
+                    vdisplay: 0,
+                    vsync_start: 0,
+                    vsync_end: 0,
+                    vtotal: 0,
+                    vscan: 0,
+                    vrefresh: 0,
+                    flags: 0,
+                    type_: 0,
+                    name: [0; DRM_DISPLAY_MODE_LEN],
+                };
+                conn.count_modes as usize
+            ];
+            let mut enc_ids = vec![0u32; conn.count_encoders as usize];
+            conn.modes_ptr = modes.as_mut_ptr() as u64;
+            conn.encoders_ptr = if enc_ids.is_empty() {
+                0
+            } else {
+                enc_ids.as_mut_ptr() as u64
+            };
+            ioctl_mut(fd, DRM_IOCTL_MODE_GETCONNECTOR, &mut conn, "get_connector")?;
+            let mode = modes
+                .iter()
+                .copied()
+                .find(|m| u32::from(m.hdisplay) == want_w && u32::from(m.vdisplay) == want_h)
+                .or_else(|| modes.first().copied())
+                .ok_or(KmsError::NoConnectedOutput)?;
+            let encoder_id = if conn.encoder_id != 0 {
+                conn.encoder_id
+            } else {
+                enc_ids.first().copied().unwrap_or(0)
+            };
+            if encoder_id == 0 {
+                continue;
+            }
+            let mut encoder = DrmModeGetEncoder {
+                encoder_id,
+                encoder_type: 0,
+                crtc_id: 0,
+                possible_crtcs: 0,
+                possible_clones: 0,
+            };
+            ioctl_mut(fd, DRM_IOCTL_MODE_GETENCODER, &mut encoder, "get_encoder")?;
+            let crtc_id = if encoder.crtc_id != 0 {
+                encoder.crtc_id
+            } else {
+                crtcs
+                    .iter()
+                    .enumerate()
+                    .find(|(idx, _)| encoder.possible_crtcs & (1u32 << idx) != 0)
+                    .map(|(_, id)| *id)
+                    .unwrap_or(0)
+            };
+            if crtc_id == 0 {
+                continue;
+            }
+            return Ok((connector_id, crtc_id, mode));
+        }
+        Err(KmsError::NoConnectedOutput)
+    }
+
+    fn create_dumb(
+        fd: RawFd,
+        width: u32,
+        height: u32,
+        bpp: u32,
+        fourcc: u32,
+    ) -> Result<DumbBuf, KmsError> {
+        let mut dumb = DrmModeCreateDumb {
+            height,
+            width,
+            bpp,
+            flags: 0,
+            handle: 0,
+            pitch: 0,
+            size: 0,
+        };
+        ioctl_mut(fd, DRM_IOCTL_MODE_CREATE_DUMB, &mut dumb, "create_dumb")?;
+        let mut map = DrmModeMapDumb {
+            handle: dumb.handle,
+            pad: 0,
+            offset: 0,
+        };
+        ioctl_mut(fd, DRM_IOCTL_MODE_MAP_DUMB, &mut map, "map_dumb")?;
+        let size = usize::try_from(dumb.size).map_err(|_| KmsError::Drm {
+            op: "create_dumb",
+            detail: "dumb buffer size exceeds usize".to_owned(),
+        })?;
+        // SAFETY: DRM returned a valid map offset for this dumb handle on `fd`.
+        let ptr = unsafe {
+            mmap(
+                ptr::null_mut(),
+                size,
+                PROT_READ | PROT_WRITE,
+                MAP_SHARED,
+                fd,
+                map.offset as i64,
+            )
+        };
+        if ptr.is_null() || ptr as isize == -1 {
+            let mut destroy = DrmModeDestroyDumb {
+                handle: dumb.handle,
+            };
+            let _ = ioctl_mut(
+                fd,
+                DRM_IOCTL_MODE_DESTROY_DUMB,
+                &mut destroy,
+                "destroy_dumb",
+            );
+            return Err(drm_err("mmap"));
+        }
+        let mut fb = DrmModeFbCmd2 {
+            fb_id: 0,
+            width,
+            height,
+            pixel_format: fourcc,
+            flags: 0,
+            handles: [dumb.handle, 0, 0, 0],
+            pitches: [dumb.pitch, 0, 0, 0],
+            offsets: [0; 4],
+            modifier: [0; 4],
+        };
+        if ioctl_mut(fd, DRM_IOCTL_MODE_ADDFB2, &mut fb, "addfb2").is_err() {
+            // SAFETY: `ptr` is the mapping created above for `size` bytes.
+            let _ = unsafe { munmap(ptr, size) };
+            let mut destroy = DrmModeDestroyDumb {
+                handle: dumb.handle,
+            };
+            let _ = ioctl_mut(
+                fd,
+                DRM_IOCTL_MODE_DESTROY_DUMB,
+                &mut destroy,
+                "destroy_dumb",
+            );
+            return Err(drm_err("addfb2"));
+        }
+        Ok(DumbBuf {
+            handle: dumb.handle,
+            fb_id: fb.fb_id,
+            pitch: dumb.pitch,
+            size,
+            map: ptr.cast(),
+        })
+    }
+
+    fn wait_flip(fd: RawFd) -> Result<(), KmsError> {
+        let mut pfd = PollFd {
+            fd,
+            events: POLLIN,
+            revents: 0,
+        };
+        // SAFETY: `pfd` is a live poll descriptor for the DRM fd.
+        let rc = unsafe { poll(&mut pfd, 1, 1_000) };
+        if rc <= 0 {
+            return Err(KmsError::Drm {
+                op: "page_flip_wait",
+                detail: "timed out waiting for DRM flip event".to_owned(),
+            });
+        }
+        let mut buf = [0u8; 256];
+        // SAFETY: `buf` is a writable 256-byte stack array; DRM events fit in that size.
+        let n = unsafe { read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if n < size_of::<DrmEvent>() as isize {
+            return Err(drm_err("read_event"));
+        }
+        let event = DrmEvent {
+            type_: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]),
+            length: u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]),
+        };
+        if event.type_ != DRM_EVENT_FLIP_COMPLETE {
+            return Err(KmsError::Drm {
+                op: "read_event",
+                detail: format!("unexpected DRM event type {}", event.type_),
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn probe_drm(path: &Path) -> Result<DrmProbe, KmsError> {
+        let file = open_drm(path)?;
+        let fd = file.as_raw_fd();
+        let caps = probe_caps(fd)?;
+        let selected = if sbc_select_format(caps) == SbcFormat::C8 as u32 {
+            SbcFormat::C8
+        } else {
+            SbcFormat::Rgb565
+        };
+        let (_conn, _crtc, mode) = pick_output(fd, 0, 0).or_else(|_| pick_output(fd, 1280, 720))?;
+        Ok(DrmProbe {
+            device: path.display().to_string(),
+            caps,
+            selected_format: selected,
+            connector_width: u32::from(mode.hdisplay),
+            connector_height: u32::from(mode.vdisplay),
+        })
+    }
+
+    impl LinuxKmsDisplay {
+        pub(super) fn open(
+            width: u32,
+            height: u32,
+            path: &Path,
+            forced: Option<SbcFormat>,
+        ) -> Result<Self, KmsError> {
+            let file = open_drm(path)?;
+            let fd = file.as_raw_fd();
+            let caps = probe_caps(fd)?;
+            let probed = if sbc_select_format(caps) == SbcFormat::C8 as u32 {
+                SbcFormat::C8
+            } else {
+                SbcFormat::Rgb565
+            };
+            let format = match forced {
+                Some(SbcFormat::Rgb565) => SbcFormat::Rgb565,
+                Some(SbcFormat::C8) if probed == SbcFormat::C8 => SbcFormat::C8,
+                Some(SbcFormat::C8) => {
+                    return Err(KmsError::Drm {
+                        op: "select_format",
+                        detail: "C8 scanout requires DRM_FORMAT_C8 and GAMMA_LUT".to_owned(),
+                    });
+                }
+                Some(SbcFormat::Unknown) | None => probed,
+            };
+            let (connector_id, crtc_id, mode) = pick_output(fd, width, height)?;
+            let scan_w = u32::from(mode.hdisplay);
+            let scan_h = u32::from(mode.vdisplay);
+            if scan_w == 0 || scan_h == 0 || scan_w > 1920 || scan_h > 1080 {
+                return Err(KmsError::Drm {
+                    op: "pick_output",
+                    detail: format!("connector mode {scan_w}x{scan_h} exceeds the 1080p cap"),
+                });
+            }
+            let (bpp, fourcc) = match format {
+                SbcFormat::C8 => (8, DRM_FORMAT_C8),
+                SbcFormat::Rgb565 | SbcFormat::Unknown => (16, DRM_FORMAT_RGB565),
+            };
+            let buf0 = create_dumb(fd, scan_w, scan_h, bpp, fourcc)?;
+            let buf1 = match create_dumb(fd, scan_w, scan_h, bpp, fourcc) {
+                Ok(buf) => buf,
+                Err(err) => {
+                    let mut first = buf0;
+                    first.destroy(fd);
+                    return Err(err);
+                }
+            };
+            let gamma_prop = if format == SbcFormat::C8 {
+                crtc_gamma_lut_prop(fd, crtc_id)?
+            } else {
+                None
+            };
+            Ok(Self {
+                file,
+                caps,
+                format,
+                width: scan_w,
+                height: scan_h,
+                bpp,
+                crtc_id,
+                connector_id,
+                mode,
+                bufs: [buf0, buf1],
+                front: 0,
+                gamma_prop,
+                gamma_blob: 0,
+                modeset_done: false,
+            })
+        }
+
+        fn program_gamma(&mut self, palette: &C8Palette) -> Result<(), KmsError> {
+            let Some(prop_id) = self.gamma_prop else {
+                return Err(KmsError::MissingPalette);
+            };
+            let fd = self.file.as_raw_fd();
+            let mut lut = [DrmColorLut {
+                red: 0,
+                green: 0,
+                blue: 0,
+                reserved: 0,
+            }; GAMMA_LUT_ENTRIES];
+            for (idx, slot) in lut.iter_mut().enumerate() {
+                let argb = palette.get(idx as u8).unwrap_or(0);
+                let (r, g, b) = argb_to_rgb(argb);
+                slot.red = scale_u16(r);
+                slot.green = scale_u16(g);
+                slot.blue = scale_u16(b);
+            }
+            if self.gamma_blob != 0 {
+                let mut destroy = DrmModeDestroyBlob {
+                    blob_id: self.gamma_blob,
+                };
+                let _ = ioctl_mut(
+                    fd,
+                    DRM_IOCTL_MODE_DESTROYPROPBLOB,
+                    &mut destroy,
+                    "destroy_blob",
+                );
+                self.gamma_blob = 0;
+            }
+            let mut blob = DrmModeCreateBlob {
+                data: lut.as_ptr() as u64,
+                length: (size_of::<DrmColorLut>() * GAMMA_LUT_ENTRIES) as u32,
+                blob_id: 0,
+            };
+            ioctl_mut(fd, DRM_IOCTL_MODE_CREATEPROPBLOB, &mut blob, "create_blob")?;
+            let mut set = DrmModeObjSetProperty {
+                value: u64::from(blob.blob_id),
+                prop_id,
+                obj_id: self.crtc_id,
+                obj_type: DRM_MODE_OBJECT_CRTC,
+                pad: 0,
+            };
+            ioctl_mut(
+                fd,
+                DRM_IOCTL_MODE_OBJ_SETPROPERTY,
+                &mut set,
+                "set_gamma_lut",
+            )?;
+            self.gamma_blob = blob.blob_id;
+            Ok(())
+        }
+
+        pub(super) fn present(
+            &mut self,
+            src: &[u8],
+            src_stride: u32,
+            palette: Option<&C8Palette>,
+        ) -> Result<(), KmsError> {
+            let bpp_bytes = (self.bpp / 8) as usize;
+            let row_bytes = (self.width as usize).saturating_mul(bpp_bytes);
+            let expected = (src_stride as usize).saturating_mul(self.height as usize);
+            if src.len() < expected || src_stride < row_bytes as u32 {
+                return Err(KmsError::BufferSize {
+                    expected,
+                    got: src.len(),
+                });
+            }
+            if self.format == SbcFormat::C8 {
+                let pal = palette.ok_or(KmsError::MissingPalette)?;
+                self.program_gamma(pal)?;
+            }
+            let back = 1 - self.front;
+            let pitch = self.bufs[back].pitch as usize;
+            let map = self.bufs[back].map;
+            if map.is_null() {
+                return Err(KmsError::Drm {
+                    op: "present",
+                    detail: "dumb buffer is unmapped".to_owned(),
+                });
+            }
+            for y in 0..self.height as usize {
+                let src_off = y.saturating_mul(src_stride as usize);
+                let dst_off = y.saturating_mul(pitch);
+                // SAFETY: `map` is a live writable mapping of `self.bufs[back].size` bytes.
+                // `dst_off + row_bytes` stays inside that mapping because pitch >= width * bpp.
+                unsafe {
+                    ptr::copy_nonoverlapping(
+                        src.as_ptr().add(src_off),
+                        map.add(dst_off),
+                        row_bytes,
+                    );
+                }
+            }
+            let fd = self.file.as_raw_fd();
+            let fb_id = self.bufs[back].fb_id;
+            if !self.modeset_done {
+                let mut crtc = DrmModeCrtc {
+                    set_connectors_ptr: (&self.connector_id as *const u32) as u64,
+                    count_connectors: 1,
+                    crtc_id: self.crtc_id,
+                    fb_id,
+                    x: 0,
+                    y: 0,
+                    gamma_size: 0,
+                    mode_valid: 1,
+                    mode: self.mode,
+                };
+                ioctl_mut(fd, DRM_IOCTL_MODE_SETCRTC, &mut crtc, "setcrtc")?;
+                self.modeset_done = true;
+            } else {
+                let mut flip = DrmModeCrtcPageFlip {
+                    crtc_id: self.crtc_id,
+                    fb_id,
+                    flags: DRM_MODE_PAGE_FLIP_EVENT,
+                    reserved: 0,
+                    user_data: 0,
+                };
+                ioctl_mut(fd, DRM_IOCTL_MODE_PAGE_FLIP, &mut flip, "page_flip")?;
+                wait_flip(fd)?;
+            }
+            self.front = back;
+            Ok(())
+        }
+    }
+}

@@ -30,4 +30,6 @@ milestone = "v0.1.0"
 
 * Added zero-dependency pure-Rust `probes/sbc/` `pn-sbc-g13-soak` and the `sbc-probes` CI job.
 * Verified headless `pn-sbc-g13-soak --frames 1000` (`1,000` `C8` + `1,000` `RGB565` frames, `0` busy rejects, `44`-state WCAG + APCA pass, `p99_us=13`, `max_us=2,738 < 33,333`).
+* Added `pn-ffi --features sbc-kms` and `pn-sbc-g13-soak --require-kms` for `C8`/`RGB565` scanout.
+* Added `srx-sbc-kms` live host and matched soak dimensions to the active connector mode.
 * Physical KMS/DRM capture stays open before task closure.

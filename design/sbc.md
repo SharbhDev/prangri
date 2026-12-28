@@ -34,6 +34,7 @@ Prangri preserves contrast and colorblind safety across `22` themes after palett
 ## Repository Layout
 
 * `probes/sbc/` — Wave 0 throwaway KMS/DRM probe (`main.sn` and `main.c`, `<= 300 LOC`).
+* `crates/pn-ffi --features sbc-kms` — Linux KMS/DRM leaf and `srx-sbc-kms` live host.
 * `wave2/sbc/` — Wave 2 `srx-sbc` core (`sbc.sn`), tracked ABI header (`abi/sbc.h`), and UBSan harness (`sbc_harness.c`).
 * [specs/sbc.md](../specs/sbc.md) — Normative `srx-sbc` ABI and swapchain contract.
 * [adr/0002-sbc-architecture.md](../adr/0002-sbc-architecture.md) — Architecture decision for `StranglerSeam` and `srx-sbc`.

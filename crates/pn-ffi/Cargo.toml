@@ -6,12 +6,15 @@ rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/Tantrh/prangri"
 publish = false
-description = "Isolated deny(unsafe_code) C11 ABI mirror, catch_unwind trampoline, opt-in Wave 2/3 Shulni link leaf, and opt-in desktop-host leaf for Prangri."
+description = "Isolated deny(unsafe_code) C11 ABI mirror, catch_unwind trampoline, opt-in Wave 2/3 Shulni link leaf, opt-in SBC KMS/DRM leaf, and opt-in desktop-host leaf for Prangri."
 
 [features]
 default = []
 link-wave2 = []
 link-wave3 = []
+sbc-kms = [
+    "dep:pn-sbc",
+]
 native-fonts = [
     "dep:pn-core",
     "dep:pn-render",
@@ -44,6 +47,11 @@ name = "pn-wave3-soak"
 path = "src/bin/pn_wave3_soak.rs"
 required-features = ["link-wave3"]
 
+[[bin]]
+name = "srx-sbc-kms"
+path = "src/bin/srx_sbc_kms.rs"
+required-features = ["sbc-kms"]
+
 [[example]]
 name = "srx-sbc-shadow"
 path = "examples/srx_sbc_shadow.rs"
@@ -63,10 +71,15 @@ required-features = ["desktop-host"]
 name = "desktop_host_contract"
 required-features = ["desktop-host"]
 
+[[test]]
+name = "sbc_kms_contract"
+required-features = ["sbc-kms"]
+
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1", optional = true }
 pn-platform = { path = "../pn-platform", version = "0.0.1", optional = true }
 pn-render = { path = "../pn-render", version = "0.0.1", optional = true }
+pn-sbc = { path = "../pn-sbc", version = "0.0.1", optional = true }
 winit = { version = "0.30.13", optional = true, default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle"] }
 softbuffer = { version = "0.4.8", optional = true, default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 parley = { version = "0.13.0", optional = true }

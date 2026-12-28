@@ -47,6 +47,7 @@ cargo run --release --manifest-path probes/graduation/Cargo.toml --bin pn-w1-w5-
 
 # Headless G14 and G13 SBC probe harnesses
 cargo test --manifest-path probes/sbc/Cargo.toml
+cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_kms_contract
 ```
 
 ## 3. Standalone Starter Template (Pure Rust)

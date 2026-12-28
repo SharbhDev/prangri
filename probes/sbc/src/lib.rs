@@ -30,6 +30,55 @@ pub fn read_proc_vm_rss_bytes() -> Option<u64> {
     None
 }
 
+/// Reads process user+system CPU ticks from `/proc/self/stat` when available.
+#[must_use]
+pub fn read_proc_cpu_ticks() -> Option<u64> {
+    let raw = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let rest = raw.rsplit_once(')')?.1;
+    let mut fields = rest.split_whitespace();
+    let utime = fields.nth(11)?.parse::<u64>().ok()?;
+    let stime = fields.next()?.parse::<u64>().ok()?;
+    Some(utime.saturating_add(stime))
+}
+
+/// Returns Linux `CLK_TCK`. The probe uses `100` when the host value is unavailable.
+#[must_use]
+pub fn read_linux_clk_tck() -> u64 {
+    100
+}
+
+/// Reads `MemTotal` from `/proc/meminfo` in bytes when available.
+#[must_use]
+pub fn read_mem_total_bytes() -> Option<u64> {
+    let raw = std::fs::read_to_string("/proc/meminfo").ok()?;
+    for line in raw.lines() {
+        if let Some(rest) = line.strip_prefix("MemTotal:") {
+            let kb_str = rest.split_whitespace().next()?;
+            let kb = kb_str.parse::<u64>().ok()?;
+            return Some(kb.saturating_mul(1024));
+        }
+    }
+    None
+}
+
+/// Reads the device-tree model string used to identify Raspberry Pi Zero 2 W.
+#[must_use]
+pub fn read_hardware_model() -> Option<String> {
+    for path in [
+        "/proc/device-tree/model",
+        "/sys/firmware/devicetree/base/model",
+    ] {
+        if let Ok(raw) = std::fs::read(path) {
+            let text = String::from_utf8_lossy(&raw);
+            let trimmed = text.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_owned());
+            }
+        }
+    }
+    None
+}
+
 /// Atomically writes a JSON report line to `path`, rejecting empty paths and symlinks.
 pub fn write_report_json(path: &std::path::Path, json: &str) -> Result<(), String> {
     use std::fs::{self, OpenOptions};

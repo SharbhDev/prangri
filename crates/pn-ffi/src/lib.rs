@@ -23,6 +23,9 @@ pub mod host_abi;
 pub mod os_fidelity;
 pub mod os_leaf;
 pub mod rollback;
+#[cfg(feature = "sbc-kms")]
+#[allow(unsafe_code)]
+pub mod sbc_kms;
 #[cfg(feature = "surface-leaves")]
 pub mod surfaces;
 #[cfg(feature = "link-wave2")]

@@ -49,9 +49,12 @@ fn parse_args() -> Result<CliArgs, String> {
                     .ok_or_else(|| "missing path value for --out-json".to_owned())?;
                 out_json = Some(PathBuf::from(raw));
             }
+            "--require-kms" => {
+                cfg.require_kms = true;
+            }
             other => {
                 return Err(format!(
-                    "unknown argument '{other}' (expected --frames N --width W --height H --out-json PATH)"
+                    "unknown argument '{other}' (expected --frames N --width W --height H --out-json PATH --require-kms)"
                 ));
             }
         }

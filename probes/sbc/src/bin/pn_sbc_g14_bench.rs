@@ -52,9 +52,28 @@ fn parse_args() -> Result<CliArgs, String> {
             "--require-linux-rss" => {
                 cfg.require_linux_rss = true;
             }
+            "--idle-secs" => {
+                let raw = args
+                    .next()
+                    .ok_or_else(|| "missing integer value for --idle-secs".to_owned())?;
+                cfg.idle_secs = raw
+                    .parse::<u32>()
+                    .map_err(|e| format!("invalid --idle-secs '{raw}': {e}"))?;
+            }
+            "--pace-30hz" => {
+                cfg.pace_30hz = true;
+            }
+            "--require-physical-pi" => {
+                cfg.require_physical_pi = true;
+                cfg.require_linux_rss = true;
+                cfg.pace_30hz = true;
+                if cfg.idle_secs < pn_sbc_probe::g14::PHYSICAL_IDLE_SECS {
+                    cfg.idle_secs = pn_sbc_probe::g14::PHYSICAL_IDLE_SECS;
+                }
+            }
             other => {
                 return Err(format!(
-                    "unknown argument '{other}' (expected --frames N --width W --height H --out-json PATH --require-linux-rss)"
+                    "unknown argument '{other}' (expected --frames N --width W --height H --out-json PATH --require-linux-rss --idle-secs N --pace-30hz --require-physical-pi)"
                 ));
             }
         }
