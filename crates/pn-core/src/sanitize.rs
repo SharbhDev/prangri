@@ -1,6 +1,8 @@
 //! Shared `INV-GUI-02` UI text sanitization predicates.
 
 /// Reports whether `c` is a disallowed control, BiDi override, invisible format, or Unicode Tag char.
+///
+/// The invisible format range `U+2060..=U+206F` includes the deprecated controls `U+206A..=U+206F`.
 #[must_use]
 pub const fn is_unsafe_ui_char(c: char) -> bool {
     matches!(
@@ -15,7 +17,7 @@ pub const fn is_unsafe_ui_char(c: char) -> bool {
             | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
+            | '\u{2060}'..='\u{206F}'
             | '\u{3164}'
             | '\u{FEFF}'
             | '\u{FFA0}'
@@ -100,5 +102,26 @@ mod tests {
         assert_eq!(cleaned, "caf\u{00e9}!");
         assert_eq!(dropped, 4);
         assert_eq!(strip_unsafe_ui_chars(raw), cleaned);
+    }
+
+    #[test]
+    fn rejects_deprecated_format_controls_and_keeps_neighbors() {
+        // `U+206A..=U+206F` are deprecated Unicode format controls with zero visible width.
+        for bad in [
+            '\u{206A}', '\u{206B}', '\u{206C}', '\u{206D}', '\u{206E}', '\u{206F}',
+        ] {
+            assert!(
+                is_unsafe_ui_char(bad),
+                "expected unsafe: U+{:04X}",
+                bad as u32
+            );
+        }
+        for ok in ['\u{205F}', '\u{2070}'] {
+            assert!(!is_unsafe_ui_char(ok), "expected safe: U+{:04X}", ok as u32);
+        }
+        let raw = "A\u{206A}B\u{206B}\u{206C}\u{206D}\u{206E}\u{206F}C";
+        let (cleaned, dropped) = strip_unsafe_ui_chars_with_count(raw);
+        assert_eq!(cleaned, "ABC");
+        assert_eq!(dropped, 6);
     }
 }

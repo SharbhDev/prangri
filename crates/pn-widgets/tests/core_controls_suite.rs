@@ -11,9 +11,9 @@ use pn_layout::FlexDirection;
 use pn_render::DisplayListCellBackend;
 use pn_sbc::{SbcThemeId, build_theme_palette};
 use pn_widgets::{
-    ActionItem, ActionList, ActionListOrientation, ButtonBar, HitMap, PaintContext, RenderContext,
-    SplitRatioKernel, SplitTabStrip, SurfaceMetrics, SurfaceProfile, TabItem, TextField,
-    TextFieldValidation, WIDGET_CATALOG, WidgetAction,
+    ActionItem, ActionList, ActionListOrientation, ButtonBar, CommandPaletteWidget, HitMap,
+    PaintContext, RenderContext, SplitRatioKernel, SplitTabStrip, SurfaceMetrics, SurfaceProfile,
+    TabItem, TextField, TextFieldValidation, WIDGET_CATALOG, WidgetAction,
 };
 
 #[test]
@@ -607,4 +607,55 @@ fn m2_controls_emit_canonical_concentric_radii() -> Result<(), Box<dyn std::erro
     assert!(radii.contains(&CANONICAL_WIDGET_DEFAULTS.control_radius_px));
     assert!(radii.contains(&CANONICAL_WIDGET_DEFAULTS.inner_radius_px));
     Ok(())
+}
+
+#[test]
+fn text_field_action_item_and_tab_labels_strip_deprecated_format_controls() {
+    // `U+206A..=U+206F` are deprecated invisible format controls. `INV-GUI-02` requires one
+    // shared sanitizer, so labels routed through `pn-core` must match the palette path.
+    let raw = "A\u{206A}B\u{206B}\u{206C}\u{206D}\u{206E}\u{206F}C";
+    let palette = CommandPaletteWidget::new(1, raw, Vec::new(), 4);
+    assert_eq!(palette.a11y_label(), "ABC");
+
+    let id = WidgetId(110);
+    let mut field = TextField::new(id, raw, raw, 64);
+    assert_eq!(field.a11y_label(), palette.a11y_label());
+    assert_eq!(
+        field.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) }),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Paste {
+            text: raw.to_owned(),
+            now_ms: 10,
+        }),
+        WidgetAction::TextChanged { widget_id: id }
+    );
+    assert_eq!(field.text(), "ABC");
+
+    let list = ActionList::new(
+        WidgetId(111),
+        raw,
+        vec![ActionItem::new(1, raw)],
+        ActionListOrientation::Vertical,
+    );
+    assert_eq!(list.a11y_label(), "ABC");
+    assert_eq!(
+        list.items().first().map(|item| item.label.as_str()),
+        Some("ABC")
+    );
+
+    let strip = SplitTabStrip::new(
+        WidgetId(112),
+        raw,
+        vec![TabItem::new(1, raw)],
+        FlexDirection::Row,
+        5_000,
+        4,
+    );
+    assert_eq!(strip.a11y_label(), "ABC");
+    assert_eq!(
+        strip.tabs().first().map(|tab| tab.label.as_str()),
+        Some("ABC")
+    );
 }

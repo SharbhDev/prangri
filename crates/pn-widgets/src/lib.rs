@@ -4,6 +4,8 @@
 
 #![forbid(unsafe_code)]
 
+use pn_core::{is_unsafe_ui_char, strip_unsafe_ui_chars};
+
 pub mod catalog;
 pub mod composites;
 pub mod controls;
@@ -62,29 +64,17 @@ pub use thread::{
 };
 pub use usage::{AmbientUsageBadge, UsageSnapshot, format_ambient_usage_badge};
 
-pub(crate) const fn is_disallowed_invisible(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{00AD}'
-            | '\u{034F}'
-            | '\u{061C}'
-            | '\u{115F}'..='\u{1160}'
-            | '\u{17B4}'..='\u{17B5}'
-            | '\u{180E}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{3164}'
-            | '\u{FEFF}'
-            | '\u{FFA0}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
+/// Reports whether `ch` is an invisible format, BiDi, or Unicode Tag char that widgets drop.
+///
+/// Delegates to [`pn_core::is_unsafe_ui_char`] (`INV-GUI-02`) and excludes C0/C1 controls, so
+/// callers can map a control to a space instead of a drop.
+pub(crate) fn is_disallowed_invisible(ch: char) -> bool {
+    !ch.is_control() && is_unsafe_ui_char(ch)
 }
 
+/// Removes every char matched by [`pn_core::is_unsafe_ui_char`] from an accessibility label.
 pub(crate) fn sanitize_a11y_label(raw: &str) -> String {
-    raw.chars()
-        .filter(|&c| !c.is_control() && !is_disallowed_invisible(c))
-        .collect()
+    strip_unsafe_ui_chars(raw)
 }
 
 pub(crate) fn sanitize_inline_text(raw: &str) -> String {
@@ -107,4 +97,34 @@ pub(crate) fn clamp_i64_to_i32(v: i64) -> i32 {
 
 pub(crate) fn clamp_u32_to_i32(v: u32) -> i32 {
     i32::try_from(v).unwrap_or(i32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use pn_core::{is_unsafe_ui_char, strip_unsafe_ui_chars};
+
+    use super::{is_disallowed_invisible, sanitize_a11y_label, sanitize_inline_text};
+
+    /// `INV-GUI-02` / `DEG-SAFE-TEXT`: widget paths and `pn-core` reject the same scalars.
+    #[test]
+    fn shared_predicate_covers_deprecated_format_controls_over_all_chars() {
+        for cp in 0u32..=0x10_FFFF {
+            let Some(ch) = char::from_u32(cp) else {
+                continue;
+            };
+            assert_eq!(
+                ch.is_control() || is_disallowed_invisible(ch),
+                is_unsafe_ui_char(ch),
+                "predicate mismatch at U+{cp:04X}"
+            );
+        }
+    }
+
+    #[test]
+    fn a11y_and_inline_sanitizers_strip_deprecated_format_controls() {
+        let raw = "A\u{206A}B\u{206B}\u{206C}\u{206D}\u{206E}\u{206F}C\tD";
+        assert_eq!(sanitize_a11y_label(raw), "ABCD");
+        assert_eq!(sanitize_a11y_label(raw), strip_unsafe_ui_chars(raw));
+        assert_eq!(sanitize_inline_text(raw), "ABC D");
+    }
 }
