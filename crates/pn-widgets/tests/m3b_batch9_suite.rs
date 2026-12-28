@@ -9,11 +9,11 @@ use pn_core::{
 use pn_render::DisplayListCellBackend;
 use pn_sbc::{SbcThemeId, build_theme_palette};
 use pn_widgets::{
-    AvatarBadge, DropRejectReason, FileDropZone, HitMap, MAX_DROP_FILES, MAX_PIN_CELLS,
-    MAX_SKELETON_ROWS, MIN_PIN_CELLS, MarkdownBlockKind, MarkdownViewer, PaintContext,
-    PinCodeInput, PresenceStatus, RenderContext, SkeletonPlaceholder, SkeletonVariant,
-    SurfaceMetrics, SurfaceProfile, WIDGET_CATALOG, WidgetAction, format_size_bytes,
-    parse_markdown_lines,
+    AvatarBadge, DropRejectReason, FileDropZone, HitMap, MAX_DROP_FILES, MAX_DROP_NAME_BYTES,
+    MAX_PIN_CELLS, MAX_SKELETON_ROWS, MIN_PIN_CELLS, MarkdownBlockKind, MarkdownViewer,
+    PaintContext, PinCodeInput, PresenceStatus, RenderContext, SkeletonPlaceholder,
+    SkeletonVariant, SurfaceMetrics, SurfaceProfile, WIDGET_CATALOG, WidgetAction,
+    format_size_bytes, parse_markdown_lines,
 };
 
 fn key_event(key: WidgetKey) -> WidgetEvent {
@@ -325,6 +325,57 @@ fn file_drop_zone_validates_extensions_blocks_traversal_and_emits_unique_aria()
     }
     assert!(snap.nodes.iter().any(|n| n.role == A11yRole::Option));
     Ok(())
+}
+
+#[test]
+fn file_drop_zone_blocks_truncation_allowlist_bypass_dots_colons_and_untrimmed_names() {
+    let mut dz = FileDropZone::new(WidgetId(9041), "Hardened")
+        .with_allowed_extensions(["../exe", "rs/sh", "bad:ext", ".toml"]);
+    let oversized = format!("{}.toml.exe", "a".repeat(MAX_DROP_NAME_BYTES - 5));
+    assert_eq!(
+        dz.try_add_file(1, &oversized, 128),
+        Err(DropRejectReason::UnsafeName)
+    );
+    for bad in [
+        ".",
+        "report.",
+        "C:config.toml",
+        "config.toml:Zone.Identifier",
+        " config.toml",
+        "config.toml ",
+    ] {
+        assert_eq!(
+            dz.try_add_file(2, bad, 128),
+            Err(DropRejectReason::UnsafeName),
+            "expected unsafe rejection for {bad:?}"
+        );
+    }
+    assert_eq!(
+        dz.try_add_file(3, ".toml", 128),
+        Err(DropRejectReason::DisallowedExtension)
+    );
+    assert!(dz.try_add_file(4, "ok.toml", 128).is_ok());
+    assert_eq!(
+        dz.try_add_file(5, "ok.exe", 128),
+        Err(DropRejectReason::DisallowedExtension)
+    );
+}
+
+#[test]
+fn markdown_viewer_sanitizes_controls_and_bidi_before_block_and_fence_classification() {
+    let src = "\u{200B}# Hidden\n\x1b```rust\nlet a = 1;\n\u{202E}```\n---   \nplain";
+    let parsed = parse_markdown_lines(src);
+    let summary: Vec<(MarkdownBlockKind, &str)> =
+        parsed.iter().map(|l| (l.kind, l.text.as_str())).collect();
+    assert_eq!(
+        summary,
+        vec![
+            (MarkdownBlockKind::Heading1, "Hidden"),
+            (MarkdownBlockKind::Code, "let a = 1;"),
+            (MarkdownBlockKind::Rule, ""),
+            (MarkdownBlockKind::Paragraph, "plain"),
+        ]
+    );
 }
 
 #[test]

@@ -494,6 +494,7 @@ impl GlyphProvider for CachedGlyphProvider {
         if key.scale_q8 == 0 {
             return Err(GlyphError::InvalidScale);
         }
+        self.atlas.advance_epoch();
         if let Some(entry) = self.atlas.get(key) {
             let needed = usize::from(entry.width).saturating_mul(usize::from(entry.height));
             if dst_r8.len() < needed {
@@ -709,6 +710,69 @@ mod tests {
         assert_eq!(cached.atlas().allocated_bytes(), 0);
         assert_eq!(cached.hits(), 0);
         assert_eq!(cached.misses(), 2);
+        Ok(())
+    }
+
+    #[derive(Clone, Debug)]
+    struct FullPageMockProvider {
+        calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl GlyphProvider for FullPageMockProvider {
+        fn rasterize_into(
+            &mut self,
+            key: GlyphKey,
+            dst_r8: &mut [u8],
+        ) -> Result<GlyphMetrics, GlyphError> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let m = metrics(GLYPH_ATLAS_PAGE_DIM, GLYPH_ATLAS_PAGE_DIM);
+            let needed = usize::from(m.width).saturating_mul(usize::from(m.height));
+            if dst_r8.len() < needed {
+                return Err(GlyphError::BufferTooSmall { needed });
+            }
+            dst_r8[..needed].fill((key.codepoint & 0xFF) as u8);
+            Ok(m)
+        }
+
+        fn clone_box(&self) -> Box<dyn GlyphProvider> {
+            Box::new(self.clone())
+        }
+    }
+
+    #[test]
+    fn cached_glyph_provider_advances_lru_epoch_automatically() -> Result<(), GlyphError> {
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let inner = FullPageMockProvider {
+            calls: std::sync::Arc::clone(&calls),
+        };
+        let mut cached = CachedGlyphProvider::with_default_budget(Box::new(inner));
+        let mut buf = vec![0u8; PAGE_PIXELS];
+        let k1 = key(0x4E01);
+        let k2 = key(0x4E02);
+        let k3 = key(0x4E03);
+        let k4 = key(0x4E04);
+
+        let _ = cached.rasterize_into(k1, &mut buf)?;
+        let _ = cached.rasterize_into(k2, &mut buf)?;
+        let _ = cached.rasterize_into(k3, &mut buf)?;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+
+        // Touch k1 so Page 2 (k2) becomes the least recently used page without manual advance_epoch().
+        let _ = cached.rasterize_into(k1, &mut buf)?;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert_eq!(buf[0], (k1.codepoint & 0xFF) as u8);
+
+        let _ = cached.rasterize_into(k4, &mut buf)?;
+        assert_eq!(cached.atlas().evictions(), 1);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 4);
+
+        // k1 and k3 must remain cached; k2 must be the evicted victim.
+        let _ = cached.rasterize_into(k1, &mut buf)?;
+        let _ = cached.rasterize_into(k3, &mut buf)?;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 4);
+
+        let _ = cached.rasterize_into(k2, &mut buf)?;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 5);
         Ok(())
     }
 }

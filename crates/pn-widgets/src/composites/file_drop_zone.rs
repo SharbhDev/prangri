@@ -103,7 +103,12 @@ impl FileDropZone {
             }
             let raw = sanitize_drop_text(&ext.into());
             let trimmed = raw.trim().trim_start_matches('.').to_ascii_lowercase();
-            if !trimmed.is_empty() && !out.contains(&trimmed) {
+            if !trimmed.is_empty()
+                && trimmed
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                && !out.contains(&trimmed)
+            {
                 out.push(trimmed);
             }
         }
@@ -146,9 +151,14 @@ impl FileDropZone {
         if self.files.len() >= MAX_DROP_FILES {
             return Err(DropRejectReason::CapacityFull);
         }
-        if raw_name.trim().is_empty()
+        if raw_name.is_empty()
+            || raw_name != raw_name.trim()
+            || raw_name.len() > MAX_DROP_NAME_BYTES
+            || raw_name == "."
+            || raw_name.ends_with('.')
             || raw_name.contains('/')
             || raw_name.contains('\\')
+            || raw_name.contains(':')
             || raw_name.contains("..")
             || raw_name
                 .chars()
@@ -156,18 +166,21 @@ impl FileDropZone {
         {
             return Err(DropRejectReason::UnsafeName);
         }
-        let clean = sanitize_drop_text(raw_name.trim());
-        if clean.is_empty() {
-            return Err(DropRejectReason::UnsafeName);
-        }
         if !self.allowed_extensions.is_empty() {
-            let ext = clean
-                .rsplit_once('.')
-                .map(|(_, e)| e.to_ascii_lowercase())
-                .unwrap_or_default();
-            if !self.allowed_extensions.iter().any(|a| a == &ext) {
+            let Some((stem, ext)) = raw_name.rsplit_once('.') else {
+                return Err(DropRejectReason::DisallowedExtension);
+            };
+            if stem.is_empty() || ext.is_empty() {
                 return Err(DropRejectReason::DisallowedExtension);
             }
+            let ext_lower = ext.to_ascii_lowercase();
+            if !self.allowed_extensions.iter().any(|a| a == &ext_lower) {
+                return Err(DropRejectReason::DisallowedExtension);
+            }
+        }
+        let clean = sanitize_drop_text(raw_name);
+        if clean.is_empty() {
+            return Err(DropRejectReason::UnsafeName);
         }
         self.files.push(DroppedFile {
             id,

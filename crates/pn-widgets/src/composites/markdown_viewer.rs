@@ -13,17 +13,20 @@ pub const MAX_MARKDOWN_LINES: usize = 1_024;
 /// Hard upper bound on UTF-8 bytes retained for one markdown line or viewer title.
 pub const MAX_MARKDOWN_LINE_BYTES: usize = 256;
 
-fn sanitize_md_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_MARKDOWN_LINE_BYTES {
+fn truncate_md_bytes(mut text: String) -> String {
+    if text.len() > MAX_MARKDOWN_LINE_BYTES {
         let mut end = MAX_MARKDOWN_LINE_BYTES;
-        while !cleaned.is_char_boundary(end) {
+        while !text.is_char_boundary(end) {
             end -= 1;
         }
-        cleaned.truncate(end);
+        text.truncate(end);
     }
-    cleaned
+    text
+}
+
+fn sanitize_md_text(raw: &str) -> String {
+    let scrubbed = scrub_k_inv_12(raw);
+    truncate_md_bytes(strip_unsafe_ui_chars(&scrubbed))
 }
 
 /// Structural block classification for one rendered markdown row.
@@ -71,7 +74,8 @@ pub fn parse_markdown_lines(source: &str) -> Vec<MarkdownLine> {
         if out.len() >= MAX_MARKDOWN_LINES {
             break;
         }
-        let trimmed = raw.trim_start();
+        let clean_raw = strip_unsafe_ui_chars(&scrub_k_inv_12(raw));
+        let trimmed = clean_raw.trim_start();
         if trimmed.starts_with("```") {
             in_code = !in_code;
             continue;
@@ -79,7 +83,7 @@ pub fn parse_markdown_lines(source: &str) -> Vec<MarkdownLine> {
         if in_code {
             out.push(MarkdownLine {
                 kind: MarkdownBlockKind::Code,
-                text: sanitize_md_text(raw),
+                text: truncate_md_bytes(clean_raw),
             });
             continue;
         }
@@ -96,14 +100,14 @@ pub fn parse_markdown_lines(source: &str) -> Vec<MarkdownLine> {
             (MarkdownBlockKind::Bullet, rest)
         } else if let Some(rest) = trimmed.strip_prefix("> ") {
             (MarkdownBlockKind::Quote, rest)
-        } else if trimmed == "---" || trimmed == "***" {
+        } else if trimmed.trim_end() == "---" || trimmed.trim_end() == "***" {
             (MarkdownBlockKind::Rule, "")
         } else {
-            (MarkdownBlockKind::Paragraph, raw)
+            (MarkdownBlockKind::Paragraph, clean_raw.as_str())
         };
         out.push(MarkdownLine {
             kind,
-            text: sanitize_md_text(body),
+            text: truncate_md_bytes(body.to_owned()),
         });
     }
     out
