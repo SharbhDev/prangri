@@ -762,21 +762,101 @@ pub struct ExternalPressureEvent {
     pub vram_usage_bytes: Option<u64>,
 }
 
+/// Three-level VRAM pressure classification shared across `pn-core`, `pn-ffi`, and Wave 3 `.sn`.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum VramPressureLevel {
+    #[default]
+    None = 0,
+    Elevated = 1,
+    Critical = 2,
+}
+
+impl VramPressureLevel {
+    /// Returns the ABI integer encoding (`0 = None`, `1 = Elevated`, `2 = Critical`).
+    #[must_use]
+    pub const fn as_u8(self) -> u8 {
+        self as u8
+    }
+
+    /// Decodes an ABI integer fail-closed (`0 => None`, `1 => Elevated`, `_ => Critical`).
+    #[must_use]
+    pub const fn from_u8(raw: u8) -> Self {
+        match raw {
+            0 => Self::None,
+            1 => Self::Elevated,
+            _ => Self::Critical,
+        }
+    }
+}
+
+/// Classifies VRAM headroom using exact `CRITICAL_VRAM_*` and `ELEVATED_VRAM_*` thresholds.
+///
+/// Missing budget (`None` or `0`) or missing usage (`None`) returns [`VramPressureLevel::None`].
+#[must_use]
+pub const fn classify_vram_pressure(
+    budget_bytes: Option<u64>,
+    usage_bytes: Option<u64>,
+) -> VramPressureLevel {
+    let budget = match budget_bytes {
+        Some(b) if b > 0 => b,
+        _ => return VramPressureLevel::None,
+    };
+    let usage = match usage_bytes {
+        Some(u) => u,
+        None => return VramPressureLevel::None,
+    };
+    let free = budget.saturating_sub(usage);
+    let clamped_usage = if usage < budget { usage } else { budget };
+    let used_bps = ((clamped_usage as u128 * 10_000) / (budget as u128)) as u16;
+    if free < CRITICAL_VRAM_FREE_BYTES || used_bps >= CRITICAL_VRAM_USAGE_BPS {
+        VramPressureLevel::Critical
+    } else if free < ELEVATED_VRAM_FREE_BYTES || used_bps >= ELEVATED_VRAM_USAGE_BPS {
+        VramPressureLevel::Elevated
+    } else {
+        VramPressureLevel::None
+    }
+}
+
 fn vram_pressure_cap(
     budget_bytes: Option<u64>,
     usage_bytes: Option<u64>,
 ) -> Option<(FidelityProfile, bool)> {
-    let budget = budget_bytes.filter(|&b| b > 0)?;
-    let usage = usage_bytes?;
-    let free = budget.saturating_sub(usage);
-    let used_bps =
-        ((u128::from(usage.min(budget)).saturating_mul(10_000)) / u128::from(budget)) as u16;
-    if free < CRITICAL_VRAM_FREE_BYTES || used_bps >= CRITICAL_VRAM_USAGE_BPS {
-        Some((FidelityProfile::Flat, true))
-    } else if free < ELEVATED_VRAM_FREE_BYTES || used_bps >= ELEVATED_VRAM_USAGE_BPS {
-        Some((FidelityProfile::Balanced, false))
-    } else {
-        None
+    match classify_vram_pressure(budget_bytes, usage_bytes) {
+        VramPressureLevel::Critical => Some((FidelityProfile::Flat, true)),
+        VramPressureLevel::Elevated => Some((FidelityProfile::Balanced, false)),
+        VramPressureLevel::None => None,
+    }
+}
+
+/// Applies additive VRAM headroom clamping onto an evaluated [`FidelityControlState`].
+#[must_use]
+pub const fn apply_vram_pressure_to_control_state(
+    mut state: FidelityControlState,
+    budget_bytes: Option<u64>,
+    usage_bytes: Option<u64>,
+) -> FidelityControlState {
+    match classify_vram_pressure(budget_bytes, usage_bytes) {
+        VramPressureLevel::None => state,
+        VramPressureLevel::Elevated => {
+            state.clamp_mask = FidelityClampMask::from_bits(
+                state.clamp_mask.bits() | FidelityClampMask::VRAM_PRESSURE.bits(),
+            );
+            if (FidelityProfile::Balanced as u8) < (state.effective as u8) {
+                state.effective = FidelityProfile::Balanced;
+            }
+            state
+        }
+        VramPressureLevel::Critical => {
+            state.clamp_mask = FidelityClampMask::from_bits(
+                state.clamp_mask.bits() | FidelityClampMask::VRAM_PRESSURE.bits(),
+            );
+            if (FidelityProfile::Flat as u8) < (state.effective as u8) {
+                state.effective = FidelityProfile::Flat;
+            }
+            state.backdrop = EffectiveBackdropPresentation::OpaqueOccluded;
+            state
+        }
     }
 }
 
@@ -3319,6 +3399,94 @@ mod fidelity_kernel_tests {
             .transition_at(eng_ov.transition_count() - 1)
             .and_then(|t| t.reason);
         assert_eq!(last_ov_reason, Some(ClampReason::VramPressure));
+    }
+
+    #[test]
+    fn classify_and_apply_vram_pressure_thresholds() {
+        let gib = 1_024 * 1_024 * 1_024u64;
+        assert_eq!(
+            classify_vram_pressure(None, Some(100)),
+            VramPressureLevel::None
+        );
+        assert_eq!(
+            classify_vram_pressure(Some(0), Some(100)),
+            VramPressureLevel::None
+        );
+        assert_eq!(
+            classify_vram_pressure(Some(8 * gib), None),
+            VramPressureLevel::None
+        );
+        assert_eq!(
+            classify_vram_pressure(Some(12 * gib), Some(4 * gib)),
+            VramPressureLevel::None
+        );
+        // 80% used -> Elevated
+        assert_eq!(
+            classify_vram_pressure(Some(10 * gib), Some(8 * gib)),
+            VramPressureLevel::Elevated
+        );
+        // < 1 GiB free on large GPU (even < 80% used if huge budget)
+        assert_eq!(
+            classify_vram_pressure(Some(2 * gib), Some(gib + 1)),
+            VramPressureLevel::Elevated
+        );
+        // 90% used -> Critical
+        assert_eq!(
+            classify_vram_pressure(Some(10 * gib), Some(9 * gib)),
+            VramPressureLevel::Critical
+        );
+        // < 512 MiB free -> Critical
+        assert_eq!(
+            classify_vram_pressure(Some(2 * gib), Some(2 * gib - 256 * 1_024 * 1_024)),
+            VramPressureLevel::Critical
+        );
+        // Usage > budget -> Critical
+        assert_eq!(
+            classify_vram_pressure(Some(8 * gib), Some(9 * gib)),
+            VramPressureLevel::Critical
+        );
+        assert_eq!(VramPressureLevel::from_u8(0), VramPressureLevel::None);
+        assert_eq!(VramPressureLevel::from_u8(1), VramPressureLevel::Elevated);
+        assert_eq!(VramPressureLevel::from_u8(99), VramPressureLevel::Critical);
+
+        let snap = FidelityHostSnapshot {
+            surface_range: TierRange::new(FidelityProfile::Flat, FidelityProfile::Optical),
+            refresh_rate: RefreshRate::from_millihertz(120_000),
+            adapter_kind: FidelityAdapterKind::HardwareDiscrete,
+            power_source: FidelityPowerSource::Ac,
+            thermal_level: FidelityThermalLevel::Nominal,
+            remote_kind: FidelityRemoteKind::Local,
+            probe_health: FidelityProbeHealthMap::all_ok(),
+            backdrop_mode: FidelityBackdropMode::Auto,
+            theme_index: 0,
+            ..FidelityHostSnapshot::default()
+        };
+        let base = FidelityPolicyKernel::new(snap, 0).state();
+        assert_eq!(base.effective, FidelityProfile::Optical);
+
+        let none_st = apply_vram_pressure_to_control_state(base, Some(12 * gib), Some(2 * gib));
+        assert_eq!(none_st, base);
+
+        let elev_st = apply_vram_pressure_to_control_state(base, Some(10 * gib), Some(8 * gib));
+        assert_eq!(elev_st.effective, FidelityProfile::Balanced);
+        assert!(
+            elev_st
+                .clamp_mask
+                .contains(FidelityClampMask::VRAM_PRESSURE)
+        );
+        assert_eq!(elev_st.backdrop, base.backdrop);
+
+        let crit_st = apply_vram_pressure_to_control_state(base, Some(10 * gib), Some(9 * gib));
+        assert_eq!(crit_st.effective, FidelityProfile::Flat);
+        assert!(
+            crit_st
+                .clamp_mask
+                .contains(FidelityClampMask::VRAM_PRESSURE)
+        );
+        assert_eq!(
+            crit_st.backdrop,
+            EffectiveBackdropPresentation::OpaqueOccluded
+        );
     }
 
     fn healthy_auto_snapshot() -> HostCapabilitySnapshot {

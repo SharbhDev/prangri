@@ -14,9 +14,10 @@ use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend}
 use pn_ffi::wave3::{
     SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU32_8, SrxDtnSpoolHudPod, SrxFidelityPressurePod,
     SrxFidelitySnapshotPod, SrxG14SamplePod, SrxHostCapsPod, SrxKeyChordPod,
-    SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core,
-    diff as sn_diff, layout as sn_layout, platform as sn_platform, render as sn_render,
-    sbc as sn_sbc, seam as sn_seam, shell as sn_shell, web as sn_web, widgets as sn_widgets,
+    SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod,
+    SrxVramHeadroomPod, core as sn_core, diff as sn_diff, layout as sn_layout,
+    platform as sn_platform, render as sn_render, sbc as sn_sbc, seam as sn_seam,
+    shell as sn_shell, web as sn_web, widgets as sn_widgets,
 };
 
 const DEFAULT_ITERS: u32 = 500;
@@ -316,6 +317,35 @@ fn run_fidelity_probe_soak_iter(live_pod: SrxFidelitySnapshotPod, iter: u32) -> 
         mismatches += 1;
     }
     ops += 1;
+
+    // 7. Additive VRAM headroom overlay (elevated -> F3, critical -> F2 opaque).
+    let gib = 1_024 * 1_024 * 1_024u64;
+    let v_elev = SrxVramHeadroomPod {
+        has_budget: 1,
+        has_usage: 1,
+        budget_bytes: 10 * gib,
+        usage_bytes: 8 * gib,
+    };
+    let v_crit = SrxVramHeadroomPod {
+        has_budget: 1,
+        has_usage: 1,
+        budget_bytes: 10 * gib,
+        usage_bytes: 9 * gib,
+    };
+    let base_full = sn_core::fidelity_state(&sn_core::fidelity_engine_new(full.snapshot, 0));
+    let st_elev = sn_core::fidelity_apply_vram_to_state(base_full, v_elev);
+    let st_crit = sn_core::fidelity_apply_vram_to_state(base_full, v_crit);
+    if sn_core::fidelity_classify_vram_pressure(v_elev) != 1
+        || sn_core::fidelity_classify_vram_pressure(v_crit) != 2
+        || st_elev.effective != 3
+        || (st_elev.clamp_mask & (1 << 14)) == 0
+        || st_crit.effective != 2
+        || st_crit.backdrop_opaque != 1
+        || st_crit.scrim_min_bps != 10_000
+    {
+        mismatches += 1;
+    }
+    ops += 2;
 
     (ops, mismatches)
 }

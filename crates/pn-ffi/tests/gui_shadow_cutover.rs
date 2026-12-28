@@ -265,12 +265,15 @@ fn gui_morph_probe_shadow_cutover_parity() -> Result<(), Box<dyn std::error::Err
         EffectiveBackdropPresentation, FidelityAdapterKind, FidelityBackdropMode,
         FidelityHostSnapshot, FidelityPolicyKernel, FidelityPowerSource, FidelityProbeHealthMap,
         FidelityProfile, FidelityRemoteKind, FidelityThermalLevel, RefreshRate, TierRange,
+        apply_vram_pressure_to_control_state,
     };
     use pn_ffi::os_fidelity::{
         OsFidelityProbeInput, build_os_fidelity_probe_report, probe_live_os_fidelity,
     };
 
-    let assert_dual_parity = |pod: pn_ffi::wave3::SrxFidelitySnapshotPod, label: &str| {
+    let assert_dual_parity = |pod: pn_ffi::wave3::SrxFidelitySnapshotPod,
+                              vram: pn_ffi::wave3::SrxVramHeadroomPod,
+                              label: &str| {
         let min_tier = FidelityProfile::from_u8(pod.min_tier).ok_or("bad min_tier")?;
         let max_tier = FidelityProfile::from_u8(pod.max_tier).ok_or("bad max_tier")?;
         let snap = FidelityHostSnapshot {
@@ -320,9 +323,15 @@ fn gui_morph_probe_shadow_cutover_parity() -> Result<(), Box<dyn std::error::Err
             memory_pressure: pod.memory_pressure != 0,
             software_fallback: pod.software_fallback != 0,
         };
-        let r_st = FidelityPolicyKernel::new(snap, 0).state();
+        let budget = (vram.has_budget != 0).then_some(vram.budget_bytes);
+        let usage = (vram.has_usage != 0).then_some(vram.usage_bytes);
+        let r_st = apply_vram_pressure_to_control_state(
+            FidelityPolicyKernel::new(snap, 0).state(),
+            budget,
+            usage,
+        );
         let s_eng = sn_core::fidelity_engine_new(pod, 0);
-        let s_st = sn_core::fidelity_state(&s_eng);
+        let s_st = sn_core::fidelity_apply_vram_to_state(sn_core::fidelity_state(&s_eng), vram);
         assert_eq!(s_st.effective, r_st.effective.as_u8(), "{label}: effective");
         assert_eq!(s_st.requested, r_st.requested.as_u8(), "{label}: requested");
         assert_eq!(
@@ -347,10 +356,11 @@ fn gui_morph_probe_shadow_cutover_parity() -> Result<(), Box<dyn std::error::Err
             let json = report.to_json();
             assert!(json.contains("\"health\":{"), "missing health in {json}");
             assert!(!json.chars().any(char::is_control));
-            assert_dual_parity(report.snapshot, report.source)?;
+            assert_dual_parity(report.snapshot, report.vram, report.source)?;
         }
     }
 
+    let gib = 1_024 * 1_024 * 1_024u64;
     for report in [
         build_os_fidelity_probe_report(
             &OsFidelityProbeInput {
@@ -361,9 +371,41 @@ fn gui_morph_probe_shadow_cutover_parity() -> Result<(), Box<dyn std::error::Err
                 thermal_temp_milli_c: Some(55_000),
                 psi_some_avg10_bps: Some(100),
                 reduced_motion: Some(false),
+                vram_budget_bytes: Some(12 * gib),
+                vram_usage_bytes: Some(2 * gib),
                 ..OsFidelityProbeInput::default()
             },
             "full-240hz",
+        ),
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                gpu_adapter_name: Some("AMD Radeon RX 7900 XTX"),
+                gpu_is_discrete: Some(true),
+                refresh_hz: Some(120),
+                on_ac_power: Some(true),
+                thermal_temp_milli_c: Some(55_000),
+                psi_some_avg10_bps: Some(100),
+                reduced_motion: Some(false),
+                vram_budget_bytes: Some(10 * gib),
+                vram_usage_bytes: Some(8 * gib),
+                ..OsFidelityProbeInput::default()
+            },
+            "vram-elevated",
+        ),
+        build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                gpu_adapter_name: Some("AMD Radeon RX 7900 XTX"),
+                gpu_is_discrete: Some(true),
+                refresh_hz: Some(120),
+                on_ac_power: Some(true),
+                thermal_temp_milli_c: Some(55_000),
+                psi_some_avg10_bps: Some(100),
+                reduced_motion: Some(false),
+                vram_budget_bytes: Some(10 * gib),
+                vram_usage_bytes: Some(9 * gib),
+                ..OsFidelityProbeInput::default()
+            },
+            "vram-critical",
         ),
         build_os_fidelity_probe_report(
             &OsFidelityProbeInput {
@@ -396,7 +438,7 @@ fn gui_morph_probe_shadow_cutover_parity() -> Result<(), Box<dyn std::error::Err
         let json = report.to_json();
         assert!(json.contains("\"health\":{"));
         assert!(!json.chars().any(char::is_control));
-        assert_dual_parity(report.snapshot, report.source)?;
+        assert_dual_parity(report.snapshot, report.vram, report.source)?;
     }
     Ok(())
 }

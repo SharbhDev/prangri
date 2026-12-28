@@ -315,6 +315,15 @@ pub struct SrxArrU64_10 {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SrxVramHeadroomPod {
+    pub has_budget: u8,
+    pub has_usage: u8,
+    pub budget_bytes: u64,
+    pub usage_bytes: u64,
+}
+
+#[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SrxFidelitySnapshotPod {
     pub min_tier: u8,
@@ -937,6 +946,11 @@ const _: () = {
     assert!(offset_of!(SrxWorkbenchState, ime_preedit) == 32);
     assert!(size_of::<SrxFrameStepOut>() == 24);
     assert!(offset_of!(SrxFrameStepOut, painted) == 20);
+    assert!(size_of::<SrxVramHeadroomPod>() == 24);
+    assert!(offset_of!(SrxVramHeadroomPod, has_budget) == 0);
+    assert!(offset_of!(SrxVramHeadroomPod, has_usage) == 1);
+    assert!(offset_of!(SrxVramHeadroomPod, budget_bytes) == 8);
+    assert!(offset_of!(SrxVramHeadroomPod, usage_bytes) == 16);
 };
 
 #[repr(C)]
@@ -1472,6 +1486,11 @@ unsafe extern "C" {
         now_ms: u64,
     ) -> SrxFidelityStateOut;
     fn sn_fidelity__fidelity_state(st: *const SrxFidelityPolicyState) -> SrxFidelityStateOut;
+    fn sn_fidelity__fidelity_classify_vram_pressure(vram: SrxVramHeadroomPod) -> u8;
+    fn sn_fidelity__fidelity_apply_vram_to_state(
+        state: SrxFidelityStateOut,
+        vram: SrxVramHeadroomPod,
+    ) -> SrxFidelityStateOut;
 
     // wave3/pn_widgets
     fn sn_diff__diff_sigil(kind: u8) -> u8;
@@ -2437,6 +2456,25 @@ pub mod core {
         #[allow(unsafe_code)]
         unsafe {
             sn_fidelity__fidelity_record_frame(st, frame_us, now_ms)
+        }
+    }
+
+    pub fn fidelity_classify_vram_pressure(vram: SrxVramHeadroomPod) -> u8 {
+        // SAFETY: Pure value function matching `pn_core.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fidelity__fidelity_classify_vram_pressure(vram)
+        }
+    }
+
+    pub fn fidelity_apply_vram_to_state(
+        state: SrxFidelityStateOut,
+        vram: SrxVramHeadroomPod,
+    ) -> SrxFidelityStateOut {
+        // SAFETY: Pure value function matching `pn_core.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_fidelity__fidelity_apply_vram_to_state(state, vram)
         }
     }
 

@@ -2,8 +2,11 @@ pub use fidelity::FidelityPolicyState
 pub use fidelity::FidelityPressurePod
 pub use fidelity::FidelitySnapshotPod
 pub use fidelity::FidelityStateOut
+pub use fidelity::VramHeadroomPod
 pub use fidelity::fidelity_apply_pressure
+pub use fidelity::fidelity_apply_vram_to_state
 pub use fidelity::fidelity_clamp_refresh_mhz
+pub use fidelity::fidelity_classify_vram_pressure
 pub use fidelity::fidelity_engine_new
 pub use fidelity::fidelity_record_frame
 pub use fidelity::fidelity_set_mode
@@ -263,6 +266,19 @@ pub fn core_fidelity_verify() -> U32 ! {} {
     let _w3 = fidelity_record_frame(&mut eng2, 40000, 2250)
     let w4 = fidelity_record_frame(&mut eng2, 40000, 3000)
     if w4.effective != 2 || w4.oscillation_level != 4 || w4.session_latched != 1 {
+        return 0
+    }
+    let v_none = VramHeadroomPod { has_budget: 1, has_usage: 1, budget_bytes: 10737418240, usage_bytes: 2147483648 }
+    let v_elev = VramHeadroomPod { has_budget: 1, has_usage: 1, budget_bytes: 10737418240, usage_bytes: 8589934592 }
+    let v_crit = VramHeadroomPod { has_budget: 1, has_usage: 1, budget_bytes: 10737418240, usage_bytes: 9663676416 }
+    let v_miss = VramHeadroomPod { has_budget: 0, has_usage: 1, budget_bytes: 0, usage_bytes: 9663676416 }
+    if fidelity_classify_vram_pressure(v_none) != 0 || fidelity_classify_vram_pressure(v_miss) != 0 || fidelity_classify_vram_pressure(v_elev) != 1 || fidelity_classify_vram_pressure(v_crit) != 2 {
+        return 0
+    }
+    let base_st = FidelityStateOut { mode: 0, requested: 5, effective: 5, clamp_mask: 0, latched_backdrop: 2, backdrop_opaque: 0, scrim_min_bps: 8340, oscillation_level: 0, session_latched: 0, ewma_p95_us: 0 }
+    let st_elev = fidelity_apply_vram_to_state(base_st, v_elev)
+    let st_crit = fidelity_apply_vram_to_state(base_st, v_crit)
+    if st_elev.effective != 3 || st_elev.clamp_mask != 16384 || st_elev.backdrop_opaque != 0 || st_crit.effective != 2 || st_crit.clamp_mask != 16384 || st_crit.backdrop_opaque != 1 || st_crit.scrim_min_bps != 10000 {
         return 0
     }
     1

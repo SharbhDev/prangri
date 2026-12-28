@@ -1,3 +1,10 @@
+pub struct VramHeadroomPod {
+    has_budget: U8,
+    has_usage: U8,
+    budget_bytes: U64,
+    usage_bytes: U64,
+}
+
 pub struct FidelitySnapshotPod {
     min_tier: U8,
     max_tier: U8,
@@ -128,6 +135,24 @@ pub const CLAMP_MEMORY_PRESSURE: U16 = 2048
 pub const CLAMP_FRAME_BUDGET: U16 = 4096
 
 pub const CLAMP_HOST_POLICY: U16 = 8192
+
+pub const CLAMP_VRAM_PRESSURE: U16 = 16384
+
+pub const VRAM_PRESSURE_NONE: U8 = 0
+
+pub const VRAM_PRESSURE_ELEVATED: U8 = 1
+
+pub const VRAM_PRESSURE_CRITICAL: U8 = 2
+
+pub const CRITICAL_VRAM_FREE_BYTES: U64 = 536870912
+
+pub const ELEVATED_VRAM_FREE_BYTES: U64 = 1073741824
+
+pub const CRITICAL_VRAM_USAGE_BPS: U16 = 9000
+
+pub const ELEVATED_VRAM_USAGE_BPS: U16 = 8000
+
+const U64_MAX_DIV_10000: U64 = 1844674407370955
 
 pub const BACKDROP_MODE_AUTO: U8 = 0
 
@@ -931,4 +956,57 @@ pub fn fidelity_record_frame(st: &mut FidelityPolicyState, frame_us: U64, now_ms
         }
     }
     recompute(st, now_ms, false)
+}
+
+@no_trap
+pub fn fidelity_classify_vram_pressure(vram: VramHeadroomPod) -> U8 ! {} {
+    if vram.has_budget == 0 || vram.has_usage == 0 || vram.budget_bytes == 0 {
+        return VRAM_PRESSURE_NONE
+    }
+    let free: U64 = if vram.budget_bytes > vram.usage_bytes {
+        vram.budget_bytes - vram.usage_bytes
+    } else {
+        0
+    }
+    let clamped_usage: U64 = if vram.usage_bytes < vram.budget_bytes {
+        vram.usage_bytes
+    } else {
+        vram.budget_bytes
+    }
+    let used_bps: U64 = if vram.budget_bytes <= U64_MAX_DIV_10000 {
+        div_or_zero_u64(clamped_usage * 10000, vram.budget_bytes)
+    } else {
+        div_or_zero_u64((clamped_usage >> 14) * 10000, vram.budget_bytes >> 14)
+    }
+    if free < CRITICAL_VRAM_FREE_BYTES || used_bps >= 9000 {
+        VRAM_PRESSURE_CRITICAL
+    } else {
+        if free < ELEVATED_VRAM_FREE_BYTES || used_bps >= 8000 {
+            VRAM_PRESSURE_ELEVATED
+        } else {
+            VRAM_PRESSURE_NONE
+        }
+    }
+}
+
+@no_trap
+pub fn fidelity_apply_vram_to_state(state: FidelityStateOut, vram: VramHeadroomPod) -> FidelityStateOut ! {} {
+    let level: U8 = fidelity_classify_vram_pressure(vram)
+    let out: FidelityStateOut = state
+    if level == VRAM_PRESSURE_ELEVATED {
+        out.clamp_mask = out.clamp_mask | CLAMP_VRAM_PRESSURE
+        if FIDELITY_F3 < out.effective {
+            out.effective = FIDELITY_F3
+        }
+    } else {
+        if level == VRAM_PRESSURE_CRITICAL {
+            out.clamp_mask = out.clamp_mask | CLAMP_VRAM_PRESSURE
+            if FIDELITY_F2 < out.effective {
+                out.effective = FIDELITY_F2
+            }
+            out.backdrop_opaque = 1
+            out.scrim_min_bps = 10000
+        }
+    }
+    out
 }

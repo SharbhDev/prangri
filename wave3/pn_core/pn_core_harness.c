@@ -66,6 +66,28 @@ int main(void) {
         return 1;
     }
 
+    /* Additive VRAM headroom classification and overlay checks */
+    srx_fidelity__VramHeadroomPod_t v_none = { 1u, 1u, 10737418240ULL, 2147483648ULL };
+    srx_fidelity__VramHeadroomPod_t v_elev = { 1u, 1u, 10737418240ULL, 8589934592ULL };
+    srx_fidelity__VramHeadroomPod_t v_crit = { 1u, 1u, 10737418240ULL, 9663676416ULL };
+    srx_fidelity__VramHeadroomPod_t v_zero = { 1u, 1u, 0ULL, 9663676416ULL };
+    if (sn_fidelity__fidelity_classify_vram_pressure(v_none) != 0u ||
+        sn_fidelity__fidelity_classify_vram_pressure(v_zero) != 0u ||
+        sn_fidelity__fidelity_classify_vram_pressure(v_elev) != 1u ||
+        sn_fidelity__fidelity_classify_vram_pressure(v_crit) != 2u) {
+        fprintf(stderr, "fidelity_classify_vram_pressure failed\n");
+        return 1;
+    }
+    srx_fidelity__FidelityStateOut_t v_base = { 0u, 5u, 5u, 0u, 2u, 0u, 8340u, 0u, 0u, 0ULL };
+    srx_fidelity__FidelityStateOut_t v_out_elev = sn_fidelity__fidelity_apply_vram_to_state(v_base, v_elev);
+    srx_fidelity__FidelityStateOut_t v_out_crit = sn_fidelity__fidelity_apply_vram_to_state(v_base, v_crit);
+    if (v_out_elev.effective != 3u || v_out_elev.clamp_mask != 16384u || v_out_elev.backdrop_opaque != 0u ||
+        v_out_crit.effective != 2u || v_out_crit.clamp_mask != 16384u || v_out_crit.backdrop_opaque != 1u ||
+        v_out_crit.scrim_min_bps != 10000u) {
+        fprintf(stderr, "fidelity_apply_vram_to_state failed\n");
+        return 1;
+    }
+
     /* Direct C11 host calls on SignalGraph64 (G12) */
     srx_signals__SignalGraph64_t g = sn_signals__signal_graph_new();
     srx_res_u32_signals__SignalErr_t s0 = sn_signals__signal_create(&g, 1u, 100u);

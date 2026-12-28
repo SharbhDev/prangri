@@ -4,10 +4,51 @@
 //! Missing, unreadable, or unverified OS sensors always fail closed to
 //! [`OsProbeHealth::Unsupported`] so callers cap fidelity at `<= Balanced (F3)`.
 
-use crate::wave3::SrxFidelitySnapshotPod;
+use crate::wave3::{SrxFidelitySnapshotPod, SrxVramHeadroomPod};
 
 /// Maximum byte count read from any OS sysfs/procfs file or bounded probe command.
 pub const MAX_PROBE_READ_BYTES: usize = 16_384;
+
+/// Maximum total stdout bytes drained from a bounded probe command before stopping.
+#[cfg(target_os = "macos")]
+const MAX_PROBE_DRAIN_BYTES: usize = 262_144;
+
+/// Critical VRAM headroom threshold (`< 512 MiB` free) matching `pn-core::morph`.
+pub const CRITICAL_VRAM_FREE_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Elevated VRAM headroom threshold (`< 1,024 MiB` free) matching `pn-core::morph`.
+pub const ELEVATED_VRAM_FREE_BYTES: u64 = 1_024 * 1024 * 1024;
+
+/// Critical VRAM utilization ratio (`>= 90% = 9_000 bps`) matching `pn-core::morph`.
+pub const CRITICAL_VRAM_USAGE_BPS: u16 = 9_000;
+
+/// Elevated VRAM utilization ratio (`>= 80% = 8_000 bps`) matching `pn-core::morph`.
+pub const ELEVATED_VRAM_USAGE_BPS: u16 = 8_000;
+
+/// Classifies VRAM headroom into `0 = None`, `1 = Elevated`, or `2 = Critical`.
+///
+/// Missing budget (`None` or `0`) or missing usage (`None`) returns `0`.
+#[must_use]
+pub const fn classify_vram_pressure_u8(budget_bytes: Option<u64>, usage_bytes: Option<u64>) -> u8 {
+    let budget = match budget_bytes {
+        Some(b) if b > 0 => b,
+        _ => return 0,
+    };
+    let usage = match usage_bytes {
+        Some(u) => u,
+        None => return 0,
+    };
+    let free = budget.saturating_sub(usage);
+    let clamped_usage = if usage < budget { usage } else { budget };
+    let used_bps = ((clamped_usage as u128 * 10_000) / (budget as u128)) as u16;
+    if free < CRITICAL_VRAM_FREE_BYTES || used_bps >= CRITICAL_VRAM_USAGE_BPS {
+        2
+    } else if free < ELEVATED_VRAM_FREE_BYTES || used_bps >= ELEVATED_VRAM_USAGE_BPS {
+        1
+    } else {
+        0
+    }
+}
 
 /// Maximum wall-clock timeout in milliseconds for a single bounded macOS probe command.
 pub const OS_PROBE_CMD_TIMEOUT_MS: u64 = 150;
@@ -133,6 +174,8 @@ pub struct OsFidelityProbeInput<'a> {
     pub thermal_temp_milli_c: Option<i64>,
     pub macos_thermal_level: Option<u8>,
     pub psi_some_avg10_bps: Option<u16>,
+    pub vram_budget_bytes: Option<u64>,
+    pub vram_usage_bytes: Option<u64>,
     pub reduced_motion: Option<bool>,
     pub reduced_transparency: Option<bool>,
     pub high_contrast: Option<bool>,
@@ -147,6 +190,9 @@ pub struct OsFidelityProbeReport {
     pub source: &'static str,
     pub snapshot: SrxFidelitySnapshotPod,
     pub health: OsProbeHealthMap,
+    pub vram: SrxVramHeadroomPod,
+    pub vram_health: OsProbeHealth,
+    pub vram_pressure_level: u8,
 }
 
 fn push_json_escaped(out: &mut String, raw: &str) {
@@ -179,7 +225,7 @@ impl OsFidelityProbeReport {
         let _ = core::fmt::Write::write_fmt(
             &mut out,
             format_args!(
-                "\"min_tier\":{},\"max_tier\":{},\"refresh_mhz\":{},\"adapter_kind\":{},\"power_source\":{},\"thermal_level\":{},\"remote_kind\":{},\"probe_ok\":{},\"backdrop_mode\":{},\"theme_index\":{},\"reduced_motion\":{},\"reduced_transparency\":{},\"high_contrast\":{},\"true_black_oled\":{},\"memory_pressure\":{},\"software_fallback\":{},\"health\":{{\"display\":\"{}\",\"gpu\":\"{}\",\"memory\":\"{}\",\"power\":\"{}\",\"thermal\":\"{}\",\"remote\":\"{}\",\"accessibility\":\"{}\"}}}}",
+                "\"min_tier\":{},\"max_tier\":{},\"refresh_mhz\":{},\"adapter_kind\":{},\"power_source\":{},\"thermal_level\":{},\"remote_kind\":{},\"probe_ok\":{},\"backdrop_mode\":{},\"theme_index\":{},\"reduced_motion\":{},\"reduced_transparency\":{},\"high_contrast\":{},\"true_black_oled\":{},\"memory_pressure\":{},\"software_fallback\":{},\"vram_budget_bytes\":{},\"vram_usage_bytes\":{},\"vram_pressure_level\":{},\"vram_health\":\"{}\",\"health\":{{\"display\":\"{}\",\"gpu\":\"{}\",\"memory\":\"{}\",\"power\":\"{}\",\"thermal\":\"{}\",\"remote\":\"{}\",\"accessibility\":\"{}\"}}}}",
                 s.min_tier,
                 s.max_tier,
                 s.refresh_mhz,
@@ -196,6 +242,10 @@ impl OsFidelityProbeReport {
                 s.true_black_oled,
                 s.memory_pressure,
                 s.software_fallback,
+                self.vram.budget_bytes,
+                self.vram.usage_bytes,
+                self.vram_pressure_level,
+                self.vram_health.as_str(),
                 h.display.as_str(),
                 h.gpu.as_str(),
                 h.memory.as_str(),
@@ -508,6 +558,21 @@ pub fn build_os_fidelity_probe_report(
     };
 
     let probe_ok = u8::from(health.is_all_live());
+    let has_vram_budget = input.vram_budget_bytes.is_some_and(|b| b > 0);
+    let has_vram_usage = input.vram_usage_bytes.is_some();
+    let vram = SrxVramHeadroomPod {
+        has_budget: u8::from(has_vram_budget),
+        has_usage: u8::from(has_vram_usage),
+        budget_bytes: input.vram_budget_bytes.unwrap_or(0),
+        usage_bytes: input.vram_usage_bytes.unwrap_or(0),
+    };
+    let vram_health = if has_vram_budget && has_vram_usage {
+        OsProbeHealth::Live
+    } else {
+        OsProbeHealth::Unsupported
+    };
+    let vram_pressure_level =
+        classify_vram_pressure_u8(input.vram_budget_bytes, input.vram_usage_bytes);
     OsFidelityProbeReport {
         source,
         snapshot: SrxFidelitySnapshotPod {
@@ -529,6 +594,9 @@ pub fn build_os_fidelity_probe_report(
             software_fallback,
         },
         health,
+        vram,
+        vram_health,
+        vram_pressure_level,
     }
 }
 
@@ -580,6 +648,139 @@ fn probe_linux_drm_refresh_hz() -> Option<u32> {
     best
 }
 
+/// Parses a single unsigned integer from Linux sysfs/sysctl output (ASCII digits only).
+#[must_use]
+pub fn parse_linux_sysfs_u64(contents: &str) -> Option<u64> {
+    let trimmed = cap_probe_str(contents).trim();
+    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    trimmed.parse::<u64>().ok()
+}
+
+fn parse_u64_after_quoted_key(line: &str, key: &str) -> Option<u64> {
+    let pos = line.find(key)?;
+    let tail = line[pos + key.len()..].trim_start();
+    let tail = tail.strip_prefix('=')?.trim_start();
+    let digits = tail
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .unwrap_or("");
+    if digits.is_empty() {
+        return None;
+    }
+    digits.parse::<u64>().ok()
+}
+
+/// Parses macOS `ioreg -r -c IOAccelerator -d 1` VRAM counters into `(budget_bytes, usage_bytes)`.
+///
+/// Prefers discrete `"vramUsedBytes"` + `"vramFreeBytes"`. Falls back to Apple Silicon unified
+/// `"In use system memory"` (excluding `"(driver)"`) with a `75%` budget derived from `hw.memsize`.
+#[must_use]
+pub fn parse_macos_ioreg_vram(
+    ioreg_output: &str,
+    hw_memsize_bytes: Option<u64>,
+) -> Option<(u64, u64)> {
+    let capped = cap_probe_str(ioreg_output);
+    let mut best_discrete: Option<(u64, u64)> = None;
+    let mut best_unified: Option<(u64, u64)> = None;
+    for line in capped.lines() {
+        if !line.contains("PerformanceStatistics") {
+            continue;
+        }
+        if let (Some(used), Some(free)) = (
+            parse_u64_after_quoted_key(line, "\"vramUsedBytes\""),
+            parse_u64_after_quoted_key(line, "\"vramFreeBytes\""),
+        ) {
+            let total = used.saturating_add(free);
+            if total > 0 {
+                let candidate = (total, used);
+                best_discrete = Some(match best_discrete {
+                    Some(cur)
+                        if cur.0 > candidate.0
+                            || (cur.0 == candidate.0 && cur.1 >= candidate.1) =>
+                    {
+                        cur
+                    }
+                    _ => candidate,
+                });
+            }
+        } else if let Some(used) = parse_u64_after_quoted_key(line, "\"In use system memory\"")
+            && let Some(memsize) = hw_memsize_bytes.filter(|&m| m > 0)
+        {
+            let budget = (memsize / 4).saturating_mul(3);
+            if budget > 0 {
+                let candidate = (budget, used);
+                best_unified = Some(match best_unified {
+                    Some(cur)
+                        if cur.0 > candidate.0
+                            || (cur.0 == candidate.0 && cur.1 >= candidate.1) =>
+                    {
+                        cur
+                    }
+                    _ => candidate,
+                });
+            }
+        }
+    }
+    best_discrete.or(best_unified)
+}
+
+#[cfg(target_os = "linux")]
+fn probe_linux_drm_vram() -> Option<(u64, u64)> {
+    let entries = std::fs::read_dir("/sys/class/drm").ok()?;
+    let mut best: Option<(u64, u64)> = None;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        let Some(card_digits) = name_str.strip_prefix("card") else {
+            continue;
+        };
+        if card_digits.is_empty() || !card_digits.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let dev_dir = entry.path().join("device");
+        let Some(total_raw) = read_regular_capped(&dev_dir.join("mem_info_vram_total"), 64) else {
+            continue;
+        };
+        let Some(used_raw) = read_regular_capped(&dev_dir.join("mem_info_vram_used"), 64) else {
+            continue;
+        };
+        let (Some(total), Some(used)) = (
+            parse_linux_sysfs_u64(&total_raw),
+            parse_linux_sysfs_u64(&used_raw),
+        ) else {
+            continue;
+        };
+        if total == 0 {
+            continue;
+        }
+        best = Some(match best {
+            Some(cur) if cur.0 > total || (cur.0 == total && cur.1 >= used) => cur,
+            _ => (total, used),
+        });
+    }
+    best
+}
+
+#[cfg(target_os = "macos")]
+fn decode_utf8_prefix(mut buf: Vec<u8>) -> Option<String> {
+    match String::from_utf8(buf) {
+        Ok(s) => Some(s),
+        Err(err) => {
+            if err.utf8_error().error_len().is_some() {
+                return None;
+            }
+            let valid_up_to = err.utf8_error().valid_up_to();
+            buf = err.into_bytes();
+            buf.truncate(valid_up_to);
+            String::from_utf8(buf).ok()
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn run_bounded_command(bin: &str, args: &[&str], timeout_ms: u64) -> Option<String> {
     use std::io::Read;
@@ -596,11 +797,34 @@ fn run_bounded_command(bin: &str, args: &[&str], timeout_ms: u64) -> Option<Stri
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
+    let mut stdout = child.stdout.take()?;
+    // Drain stdout concurrently to prevent pipe deadlock on large outputs like `ioreg`.
+    let reader = std::thread::spawn(move || {
+        let mut retained = Vec::with_capacity(MAX_PROBE_READ_BYTES.min(4_096));
+        let mut scratch = [0u8; 4_096];
+        let mut drained = 0usize;
+        while drained < MAX_PROBE_DRAIN_BYTES {
+            let chunk_cap = scratch.len().min(MAX_PROBE_DRAIN_BYTES - drained);
+            match stdout.read(&mut scratch[..chunk_cap]) {
+                Ok(0) => break,
+                Ok(n) => {
+                    drained += n;
+                    if retained.len() < MAX_PROBE_READ_BYTES {
+                        let keep = n.min(MAX_PROBE_READ_BYTES - retained.len());
+                        retained.extend_from_slice(&scratch[..keep]);
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        retained
+    });
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
                 if !status.success() {
+                    let _ = reader.join();
                     return None;
                 }
                 break;
@@ -609,6 +833,7 @@ fn run_bounded_command(bin: &str, args: &[&str], timeout_ms: u64) -> Option<Stri
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
+                    let _ = reader.join();
                     return None;
                 }
                 std::thread::sleep(Duration::from_millis(5));
@@ -616,17 +841,13 @@ fn run_bounded_command(bin: &str, args: &[&str], timeout_ms: u64) -> Option<Stri
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                let _ = reader.join();
                 return None;
             }
         }
     }
-    let stdout = child.stdout.take()?;
-    let mut buf = Vec::new();
-    stdout
-        .take(MAX_PROBE_READ_BYTES as u64)
-        .read_to_end(&mut buf)
-        .ok()?;
-    String::from_utf8(buf).ok()
+    let buf = reader.join().ok()?;
+    decode_utf8_prefix(buf)
 }
 
 fn env_nonempty(key: &str) -> bool {
@@ -697,6 +918,10 @@ pub fn probe_live_os_fidelity(theme_index: u8, backdrop_mode: u8) -> OsFidelityP
         ) {
             input.thermal_temp_milli_c = parse_linux_thermal_milli_c(&raw);
         }
+        if let Some((budget, usage)) = probe_linux_drm_vram() {
+            input.vram_budget_bytes = Some(budget);
+            input.vram_usage_bytes = Some(usage);
+        }
         "linux-live-sysfs"
     };
 
@@ -725,6 +950,21 @@ pub fn probe_live_os_fidelity(theme_index: u8, backdrop_mode: u8) -> OsFidelityP
             OS_PROBE_CMD_TIMEOUT_MS,
         ) {
             input.reduced_transparency = parse_macos_bool_default(&rt);
+        }
+        let hw_memsize = run_bounded_command(
+            "/usr/sbin/sysctl",
+            &["-n", "hw.memsize"],
+            OS_PROBE_CMD_TIMEOUT_MS,
+        )
+        .and_then(|s| parse_linux_sysfs_u64(&s));
+        if let Some(ioreg) = run_bounded_command(
+            "/usr/sbin/ioreg",
+            &["-r", "-c", "IOAccelerator", "-d", "1"],
+            OS_PROBE_CMD_TIMEOUT_MS,
+        ) && let Some((budget, usage)) = parse_macos_ioreg_vram(&ioreg, hw_memsize)
+        {
+            input.vram_budget_bytes = Some(budget);
+            input.vram_usage_bytes = Some(usage);
         }
         "macos-live-cli"
     };
@@ -775,5 +1015,63 @@ mod tests {
         assert_eq!(parse_macos_pmset_thermal("CPU_Speed_Limit = 999"), None);
         assert_eq!(parse_macos_pmset_thermal("CPU_Speed_Limit = 100"), Some(0));
         assert_eq!(parse_macos_pmset_thermal("CPU_Speed_Limit = 0"), Some(3));
+    }
+
+    #[test]
+    fn linux_sysfs_and_macos_ioreg_vram_parsers_handle_discrete_and_unified() {
+        assert_eq!(parse_linux_sysfs_u64("12884901888\n"), Some(12_884_901_888));
+        assert_eq!(parse_linux_sysfs_u64(""), None);
+        assert_eq!(parse_linux_sysfs_u64("-1"), None);
+        assert_eq!(parse_linux_sysfs_u64("123abc"), None);
+
+        // Discrete GPU sample
+        let discrete = r#"  |   "PerformanceStatistics" = {"vramFreeBytes"=4294967296,"vramUsedBytes"=12884901888}"#;
+        assert_eq!(
+            parse_macos_ioreg_vram(discrete, None),
+            Some((17_179_869_184, 12_884_901_888))
+        );
+
+        // Apple Silicon unified sample must ignore "In use system memory (driver)"=0
+        let unified = r#"  |   "PerformanceStatistics" = {"In use system memory (driver)"=0,"Alloc system memory"=8935047168,"In use system memory"=6200344576}"#;
+        assert_eq!(
+            parse_macos_ioreg_vram(unified, Some(38_654_705_664)),
+            Some((28_991_029_248, 6_200_344_576))
+        );
+        assert_eq!(parse_macos_ioreg_vram(unified, None), None);
+        assert_eq!(parse_macos_ioreg_vram("unrelated line", Some(16_000)), None);
+
+        let gib = 1_024 * 1_024 * 1_024u64;
+        let elev = build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                vram_budget_bytes: Some(10 * gib),
+                vram_usage_bytes: Some(8 * gib),
+                ..OsFidelityProbeInput::default()
+            },
+            "vram-elevated",
+        );
+        assert_eq!(elev.vram_health, OsProbeHealth::Live);
+        assert_eq!(elev.vram_pressure_level, 1);
+        assert_eq!(elev.vram.has_budget, 1);
+        assert_eq!(elev.vram.has_usage, 1);
+        assert!(elev.to_json().contains("\"vram_pressure_level\":1"));
+        assert!(elev.to_json().contains("\"vram_health\":\"live\""));
+
+        let crit = build_os_fidelity_probe_report(
+            &OsFidelityProbeInput {
+                vram_budget_bytes: Some(10 * gib),
+                vram_usage_bytes: Some(9 * gib),
+                ..OsFidelityProbeInput::default()
+            },
+            "vram-critical",
+        );
+        assert_eq!(crit.vram_health, OsProbeHealth::Live);
+        assert_eq!(crit.vram_pressure_level, 2);
+        assert!(crit.to_json().contains("\"vram_pressure_level\":2"));
+
+        let missing = build_os_fidelity_probe_report(&OsFidelityProbeInput::default(), "vram-none");
+        assert_eq!(missing.vram_health, OsProbeHealth::Unsupported);
+        assert_eq!(missing.vram_pressure_level, 0);
+        assert_eq!(missing.vram.has_budget, 0);
+        assert_eq!(missing.vram.has_usage, 0);
     }
 }

@@ -47,10 +47,11 @@ pub use morph::{
     RemoteKind, SCRIM_OPAQUE_SNAP_THRESHOLD_BPS, STEP_UP_CLEAN_ACTIVE_FRAMES,
     STEP_UP_CLEAN_ACTIVE_MS, ShaderFaultBreaker, ShaderPassId, SurfaceFidelityBounds, THEME_COUNT,
     THEME_SCRIM_MIN_BPS, TRANSITION_RING_CAP, ThermalLevel, TierCapabilities, TierRange,
-    TumblingHistogram, VrrTearingMode, WINDOW_DURATION_MS, YieldSignal,
-    canonical_golden_vectors_yaml, evaluate_phase_b_shader_pass, format_golden_vectors_yaml,
-    latch_backdrop_cap, resolve_backdrop_vibrancy, resolve_vrr_tearing_mode, target_budget_us,
-    theme_scrim_min_bps, tier_capabilities, uncapped_interval_us,
+    TumblingHistogram, VramPressureLevel, VrrTearingMode, WINDOW_DURATION_MS, YieldSignal,
+    apply_vram_pressure_to_control_state, canonical_golden_vectors_yaml, classify_vram_pressure,
+    evaluate_phase_b_shader_pass, format_golden_vectors_yaml, latch_backdrop_cap,
+    resolve_backdrop_vibrancy, resolve_vrr_tearing_mode, target_budget_us, theme_scrim_min_bps,
+    tier_capabilities, uncapped_interval_us,
 };
 pub use overlay::{
     MAX_OVERLAYS, OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayError,

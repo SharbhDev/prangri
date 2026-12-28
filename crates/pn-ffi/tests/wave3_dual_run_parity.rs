@@ -3215,6 +3215,82 @@ fn os_fidelity_probe_reports_match_wave3_shulni_and_rust_kernel()
             report.source
         );
     }
+
+    // VRAM headroom threshold dual-run parity (None, budget=0, healthy, 80%, <1 GiB free, 90%, <512 MiB free, usage > budget).
+    let gib = 1_024 * 1_024 * 1_024u64;
+    let mib = 1_024 * 1_024u64;
+    let vram_cases = [
+        (None, Some(4 * gib)),
+        (Some(0), Some(4 * gib)),
+        (Some(10 * gib), None),
+        (Some(10 * gib), Some(2 * gib)),
+        (Some(10 * gib), Some(8 * gib)),
+        (Some(2 * gib), Some(gib + 1)),
+        (Some(10 * gib), Some(9 * gib)),
+        (Some(2 * gib), Some(2 * gib - 256 * mib)),
+        (Some(8 * gib), Some(9 * gib)),
+    ];
+    let base_snap = FidelityHostSnapshot {
+        surface_range: TierRange::new(FidelityProfile::Flat, FidelityProfile::Optical),
+        refresh_rate: RefreshRate::from_millihertz(120_000),
+        adapter_kind: FidelityAdapterKind::HardwareDiscrete,
+        power_source: FidelityPowerSource::Ac,
+        thermal_level: FidelityThermalLevel::Nominal,
+        remote_kind: FidelityRemoteKind::Local,
+        probe_health: FidelityProbeHealthMap::all_ok(),
+        backdrop_mode: FidelityBackdropMode::Auto,
+        theme_index: 0,
+        ..FidelityHostSnapshot::default()
+    };
+    let r_base = FidelityPolicyKernel::new(base_snap, 0).state();
+    let s_base = sn_core::fidelity_state(&sn_core::fidelity_engine_new(
+        pn_ffi::wave3::SrxFidelitySnapshotPod {
+            min_tier: 2,
+            max_tier: 5,
+            refresh_mhz: 120_000,
+            adapter_kind: 0,
+            power_source: 0,
+            thermal_level: 0,
+            remote_kind: 0,
+            probe_ok: 1,
+            backdrop_mode: 0,
+            theme_index: 0,
+            reduced_motion: 0,
+            reduced_transparency: 0,
+            high_contrast: 0,
+            true_black_oled: 0,
+            memory_pressure: 0,
+            software_fallback: 0,
+        },
+        0,
+    ));
+    for (budget, usage) in vram_cases {
+        let pod = pn_ffi::wave3::SrxVramHeadroomPod {
+            has_budget: u8::from(budget.is_some()),
+            has_usage: u8::from(usage.is_some()),
+            budget_bytes: budget.unwrap_or(0),
+            usage_bytes: usage.unwrap_or(0),
+        };
+        let r_lvl = pn_core::classify_vram_pressure(budget, usage);
+        let s_lvl = sn_core::fidelity_classify_vram_pressure(pod);
+        assert_eq!(
+            s_lvl,
+            r_lvl.as_u8(),
+            "vram level mismatch for ({budget:?}, {usage:?})"
+        );
+        let r_out = pn_core::apply_vram_pressure_to_control_state(r_base, budget, usage);
+        let s_out = sn_core::fidelity_apply_vram_to_state(s_base, pod);
+        assert_eq!(s_out.effective, r_out.effective.as_u8());
+        assert_eq!(s_out.clamp_mask, r_out.clamp_mask.bits());
+        let (r_op, r_sc) = match r_out.backdrop {
+            EffectiveBackdropPresentation::OpaqueOccluded => (1u8, 10_000u16),
+            EffectiveBackdropPresentation::TranslucentWithScrim { scrim_min_bps } => {
+                (0u8, scrim_min_bps.value())
+            }
+        };
+        assert_eq!(s_out.backdrop_opaque, r_op);
+        assert_eq!(s_out.scrim_min_bps, r_sc);
+    }
     Ok(())
 }
 

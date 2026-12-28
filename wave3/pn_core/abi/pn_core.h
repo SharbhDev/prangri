@@ -225,6 +225,18 @@ _Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, oscillation_level) == 
 _Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, session_latched) == 11u, "srx_fidelity__FidelityStateOut_t.session_latched");
 _Static_assert(offsetof(srx_fidelity__FidelityStateOut_t, ewma_p95_us) == 16u, "srx_fidelity__FidelityStateOut_t.ewma_p95_us");
 
+typedef struct srx_fidelity__VramHeadroomPod {
+    uint8_t has_budget;
+    uint8_t has_usage;
+    uint64_t budget_bytes;
+    uint64_t usage_bytes;
+} srx_fidelity__VramHeadroomPod_t;
+_Static_assert(sizeof(srx_fidelity__VramHeadroomPod_t) == 24u, "srx_fidelity__VramHeadroomPod_t size");
+_Static_assert(offsetof(srx_fidelity__VramHeadroomPod_t, has_budget) == 0u, "srx_fidelity__VramHeadroomPod_t.has_budget");
+_Static_assert(offsetof(srx_fidelity__VramHeadroomPod_t, has_usage) == 1u, "srx_fidelity__VramHeadroomPod_t.has_usage");
+_Static_assert(offsetof(srx_fidelity__VramHeadroomPod_t, budget_bytes) == 8u, "srx_fidelity__VramHeadroomPod_t.budget_bytes");
+_Static_assert(offsetof(srx_fidelity__VramHeadroomPod_t, usage_bytes) == 16u, "srx_fidelity__VramHeadroomPod_t.usage_bytes");
+
 typedef struct srx_arr_u64_32 {
     uint64_t data[32u];
 } srx_arr_u64_32_t;
@@ -345,6 +357,8 @@ srx_fidelity__FidelityPolicyState_t sn_fidelity__fidelity_engine_new(srx_fidelit
 srx_fidelity__FidelityStateOut_t sn_fidelity__fidelity_set_mode(srx_fidelity__FidelityPolicyState_t * sn_v_st, uint8_t sn_v_mode, uint8_t sn_v_pinned_tier, uint64_t sn_v_now_ms);
 srx_fidelity__FidelityStateOut_t sn_fidelity__fidelity_apply_pressure(srx_fidelity__FidelityPolicyState_t * sn_v_st, srx_fidelity__FidelityPressurePod_t sn_v_ev, uint64_t sn_v_now_ms);
 srx_fidelity__FidelityStateOut_t sn_fidelity__fidelity_record_frame(srx_fidelity__FidelityPolicyState_t * sn_v_st, uint64_t sn_v_frame_us, uint64_t sn_v_now_ms);
+uint8_t sn_fidelity__fidelity_classify_vram_pressure(srx_fidelity__VramHeadroomPod_t sn_v_vram);
+srx_fidelity__FidelityStateOut_t sn_fidelity__fidelity_apply_vram_to_state(srx_fidelity__FidelityStateOut_t sn_v_state, srx_fidelity__VramHeadroomPod_t sn_v_vram);
 srx_overlay__OverlayStack32_t sn_overlay__overlay_stack_new(void);
 typedef struct srx_res_u32_overlay__OverlayErr {
     uint8_t is_ok;

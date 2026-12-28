@@ -1331,3 +1331,39 @@ fn os_leaf_hardening_guards_wire_ids_enums_bounds_and_clock_regression() {
     assert!(!throttle.push_stream_update(120));
     assert!(throttle.push_stream_update(100 + MIN_STREAM_INTERVAL_MS));
 }
+
+#[test]
+fn os_fidelity_vram_pod_layout_and_parsers_contract() {
+    use core::mem::{offset_of, size_of};
+    use pn_ffi::os_leaf::{
+        OsFidelityProbeInput, OsProbeHealth, build_os_fidelity_probe_report, parse_linux_sysfs_u64,
+        parse_macos_ioreg_vram,
+    };
+    use pn_ffi::wave3::SrxVramHeadroomPod;
+
+    assert_eq!(size_of::<SrxVramHeadroomPod>(), 24);
+    assert_eq!(offset_of!(SrxVramHeadroomPod, has_budget), 0);
+    assert_eq!(offset_of!(SrxVramHeadroomPod, has_usage), 1);
+    assert_eq!(offset_of!(SrxVramHeadroomPod, budget_bytes), 8);
+    assert_eq!(offset_of!(SrxVramHeadroomPod, usage_bytes), 16);
+
+    assert_eq!(parse_linux_sysfs_u64("8589934592\n"), Some(8_589_934_592));
+    assert_eq!(parse_linux_sysfs_u64("bad"), None);
+
+    let ioreg = r#""PerformanceStatistics" = {"In use system memory (driver)"=0,"In use system memory"=4096}"#;
+    assert_eq!(
+        parse_macos_ioreg_vram(ioreg, Some(16_384)),
+        Some((12_288, 4_096))
+    );
+
+    let r = build_os_fidelity_probe_report(
+        &OsFidelityProbeInput {
+            vram_budget_bytes: Some(12_288),
+            vram_usage_bytes: Some(4_096),
+            ..OsFidelityProbeInput::default()
+        },
+        "contract-vram",
+    );
+    assert_eq!(r.vram_health, OsProbeHealth::Live);
+    assert_eq!(r.vram_pressure_level, 2); // < 512 MiB free triggers Critical
+}

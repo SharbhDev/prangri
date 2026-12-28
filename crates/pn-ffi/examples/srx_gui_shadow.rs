@@ -14,7 +14,7 @@ use pn_core::{
     EffectiveBackdropPresentation, FidelityAdapterKind, FidelityBackdropMode, FidelityHostSnapshot,
     FidelityPolicyKernel, FidelityPowerSource, FidelityProbeHealthMap, FidelityProfile,
     FidelityRemoteKind, FidelityThermalLevel, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
-    RefreshRate, SafetyDecision, TierRange,
+    RefreshRate, SafetyDecision, TierRange, apply_vram_pressure_to_control_state,
 };
 use pn_ffi::os_fidelity::{OsFidelityProbeReport, probe_live_os_fidelity};
 use pn_ffi::rollback::RuntimeBackend;
@@ -754,7 +754,13 @@ fn evaluate_morph_probe(
 ) -> Result<MorphProbeShadowSummary, &'static str> {
     let run_rust = || -> Result<MorphProbeShadowSummary, &'static str> {
         let snap = pod_to_host_snapshot(&report.snapshot)?;
-        let st = FidelityPolicyKernel::new(snap, 0).state();
+        let budget = (report.vram.has_budget != 0).then_some(report.vram.budget_bytes);
+        let usage = (report.vram.has_usage != 0).then_some(report.vram.usage_bytes);
+        let st = apply_vram_pressure_to_control_state(
+            FidelityPolicyKernel::new(snap, 0).state(),
+            budget,
+            usage,
+        );
         let (backdrop_opaque, scrim_min_bps) = match st.backdrop {
             EffectiveBackdropPresentation::OpaqueOccluded => (true, 10_000u16),
             EffectiveBackdropPresentation::TranslucentWithScrim { scrim_min_bps } => {
@@ -773,7 +779,8 @@ fn evaluate_morph_probe(
 
     let run_shulni = || {
         let s_eng = sn_core::fidelity_engine_new(report.snapshot, 0);
-        let s_st = sn_core::fidelity_state(&s_eng);
+        let s_st =
+            sn_core::fidelity_apply_vram_to_state(sn_core::fidelity_state(&s_eng), report.vram);
         MorphProbeShadowSummary {
             effective: s_st.effective,
             requested: s_st.requested,
