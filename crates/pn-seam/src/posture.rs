@@ -325,6 +325,9 @@ pub enum DtnTransportMode {
     L2capCoc,
 }
 
+/// Fixed binary wire length for `SnDtnSpoolTelemetry` (`mode: u8` + four `u32` LE counters).
+pub const DTN_TELEMETRY_WIRE_BYTES: usize = 1 + 4 * 4;
+
 impl DtnTransportMode {
     /// Parses a wire transport string, returning `None` for disabled or unknown modes.
     #[must_use]
@@ -333,6 +336,27 @@ impl DtnTransportMode {
             "gatt" => Some(Self::Gatt),
             "l2cap_coc" => Some(Self::L2capCoc),
             _ => None,
+        }
+    }
+
+    /// Parses a binary wire transport byte (`0`=Disabled, `1`=GATT, `2`=L2CAP CoC).
+    #[must_use]
+    pub const fn from_wire_byte(b: u8) -> Option<Self> {
+        match b {
+            0 => Some(Self::Disabled),
+            1 => Some(Self::Gatt),
+            2 => Some(Self::L2capCoc),
+            _ => None,
+        }
+    }
+
+    /// Encodes this transport mode into its canonical `shulni` wire byte.
+    #[must_use]
+    pub const fn to_wire_byte(self) -> u8 {
+        match self {
+            Self::Disabled => 0,
+            Self::Gatt => 1,
+            Self::L2capCoc => 2,
         }
     }
 
@@ -391,6 +415,54 @@ impl DtnSpoolHudView {
         }
     }
 
+    /// Encodes this telemetry snapshot into the canonical 17-byte `shulni` binary wire format.
+    pub fn to_binary_wire(&self) -> Result<[u8; DTN_TELEMETRY_WIRE_BYTES], &'static str> {
+        if self.transport == DtnTransportMode::Disabled
+            && (self.queued_bundles | self.control_bundles | self.bulk_bundles | self.tombstones)
+                != 0
+        {
+            return Err("disabled DTN telemetry must have zero counters");
+        }
+        if self.queued_bundles < self.control_bundles.saturating_add(self.bulk_bundles) {
+            return Err("queued_bundles must be >= control + bulk");
+        }
+        let mut out = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        out[0] = self.transport.to_wire_byte();
+        out[1..5].copy_from_slice(&self.queued_bundles.to_le_bytes());
+        out[5..9].copy_from_slice(&self.control_bundles.to_le_bytes());
+        out[9..13].copy_from_slice(&self.bulk_bundles.to_le_bytes());
+        out[13..17].copy_from_slice(&self.tombstones.to_le_bytes());
+        Ok(out)
+    }
+
+    /// Decodes a 17-byte `shulni` binary telemetry frame fail-closed.
+    pub fn from_binary_wire(raw: &[u8]) -> Result<Self, &'static str> {
+        if raw.len() != DTN_TELEMETRY_WIRE_BYTES {
+            return Err("invalid DTN telemetry wire length");
+        }
+        let transport =
+            DtnTransportMode::from_wire_byte(raw[0]).ok_or("unknown DTN transport wire byte")?;
+        let queued_bundles = u32::from_le_bytes([raw[1], raw[2], raw[3], raw[4]]);
+        let control_bundles = u32::from_le_bytes([raw[5], raw[6], raw[7], raw[8]]);
+        let bulk_bundles = u32::from_le_bytes([raw[9], raw[10], raw[11], raw[12]]);
+        let tombstones = u32::from_le_bytes([raw[13], raw[14], raw[15], raw[16]]);
+        if transport == DtnTransportMode::Disabled
+            && (queued_bundles | control_bundles | bulk_bundles | tombstones) != 0
+        {
+            return Err("disabled DTN telemetry must have zero counters");
+        }
+        if queued_bundles < control_bundles.saturating_add(bulk_bundles) {
+            return Err("queued_bundles must be >= control + bulk");
+        }
+        Ok(Self {
+            transport,
+            queued_bundles,
+            control_bundles,
+            bulk_bundles,
+            tombstones,
+        })
+    }
+
     /// Formats a compact DTN spool HUD badge when transport is active.
     #[must_use]
     pub fn summary_badge(&self) -> Option<String> {
@@ -422,6 +494,61 @@ mod tests {
         let relay =
             AirgapViewModel::from_posture(AirgapBadgeState::InternetRelay, RadioAdvisory::Active);
         assert_eq!(relay.badge_label, "EGRESS:RELAY");
+    }
+
+    #[test]
+    fn dtn_spool_hud_binary_wire_matches_shulni_and_fails_closed() {
+        let disabled = DtnSpoolHudView::disabled();
+        let dis_bytes = disabled
+            .to_binary_wire()
+            .unwrap_or_else(|e| panic!("encode disabled failed: {e}"));
+        assert_eq!(dis_bytes, [0u8; DTN_TELEMETRY_WIRE_BYTES]);
+        assert_eq!(DtnSpoolHudView::from_binary_wire(&dis_bytes), Ok(disabled));
+
+        let l2cap = DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: 7,
+            control_bundles: 2,
+            bulk_bundles: 4,
+            tombstones: 3,
+        };
+        let wire = l2cap
+            .to_binary_wire()
+            .unwrap_or_else(|e| panic!("encode l2cap failed: {e}"));
+        assert_eq!(wire[0], 2);
+        assert_eq!(wire[1..5], 7u32.to_le_bytes());
+        assert_eq!(wire[5..9], 2u32.to_le_bytes());
+        assert_eq!(wire[9..13], 4u32.to_le_bytes());
+        assert_eq!(wire[13..17], 3u32.to_le_bytes());
+        assert_eq!(DtnSpoolHudView::from_binary_wire(&wire), Ok(l2cap));
+
+        let gatt = DtnSpoolHudView {
+            transport: DtnTransportMode::Gatt,
+            queued_bundles: 3,
+            control_bundles: 1,
+            bulk_bundles: 2,
+            tombstones: 0,
+        };
+        let gatt_wire = gatt
+            .to_binary_wire()
+            .unwrap_or_else(|e| panic!("encode gatt failed: {e}"));
+        assert_eq!(gatt_wire[0], 1);
+        assert_eq!(DtnSpoolHudView::from_binary_wire(&gatt_wire), Ok(gatt));
+
+        // Fail-closed checks: short, trailing, bad mode, disabled+nonzero, queued < ctrl+bulk.
+        assert!(DtnSpoolHudView::from_binary_wire(&wire[..16]).is_err());
+        let mut trailing = [0u8; DTN_TELEMETRY_WIRE_BYTES + 1];
+        trailing[..DTN_TELEMETRY_WIRE_BYTES].copy_from_slice(&wire);
+        assert!(DtnSpoolHudView::from_binary_wire(&trailing).is_err());
+        let mut bad_mode = wire;
+        bad_mode[0] = 9;
+        assert!(DtnSpoolHudView::from_binary_wire(&bad_mode).is_err());
+        let mut bad_disabled = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        bad_disabled[1..5].copy_from_slice(&1u32.to_le_bytes());
+        assert!(DtnSpoolHudView::from_binary_wire(&bad_disabled).is_err());
+        let mut bad_queued = wire;
+        bad_queued[1..5].copy_from_slice(&5u32.to_le_bytes());
+        assert!(DtnSpoolHudView::from_binary_wire(&bad_queued).is_err());
     }
 
     #[test]
