@@ -65,8 +65,10 @@ impl KitSurface {
                 driver,
                 active_theme,
             } => {
-                driver.set_theme(ds)?;
-                **active_theme = *ds;
+                let validated = DesignSystem::try_from_tokens(ds.tokens, ds.metrics, ds.trust)
+                    .map_err(KitError::ThemeRejected)?;
+                driver.set_theme(&validated)?;
+                **active_theme = validated;
                 Ok(())
             }
         }
@@ -883,6 +885,40 @@ mod tests {
         }
         assert_eq!(host.live_widget_count(), 0);
         assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn custom_surface_rejects_forged_design_system_before_driver_call() -> Result<(), KitError> {
+        let valid =
+            DesignSystem::try_from_tokens(PRANGRI_DARK, PRANGRI_METRICS, ThemeTrustTier::Builtin)
+                .map_err(KitError::ThemeRejected)?;
+        let mut forged = valid;
+        forged.tokens.fg_primary = forged.tokens.bg_canvas;
+
+        let mut surface = KitSurface::Custom {
+            driver: Box::new(MockCustomDriver {
+                caps: SurfaceCapabilities {
+                    kind: SurfaceKind::Mobile,
+                    max_width_px: 390,
+                    max_height_px: 844,
+                    scale_q8: 512,
+                    refresh_hz_q8: 60 * 256,
+                    supports_sdf_aa: true,
+                    supports_native_fonts: true,
+                    supports_shadows: true,
+                    safe_insets_px: [0; 4],
+                },
+                last_ops: 0,
+                last_polarity: None,
+            }),
+            active_theme: Box::new(valid),
+        };
+        assert!(matches!(
+            surface.set_theme(&forged),
+            Err(KitError::ThemeRejected(_))
+        ));
+        assert_eq!(*surface.theme(), valid);
         Ok(())
     }
 

@@ -178,7 +178,9 @@ impl<T, const CAP: usize> HandleTable<T, CAP> {
         if handle.generation == 0 {
             return None;
         }
-        let idx = handle.index as usize;
+        let Ok(idx) = usize::try_from(handle.index) else {
+            return None;
+        };
         if self.generations.get(idx).copied() != Some(handle.generation) {
             return None;
         }
@@ -190,7 +192,9 @@ impl<T, const CAP: usize> HandleTable<T, CAP> {
         if handle.generation == 0 {
             return None;
         }
-        let idx = handle.index as usize;
+        let Ok(idx) = usize::try_from(handle.index) else {
+            return None;
+        };
         if self.generations.get(idx).copied() != Some(handle.generation) {
             return None;
         }
@@ -202,7 +206,9 @@ impl<T, const CAP: usize> HandleTable<T, CAP> {
         if handle.generation == 0 {
             return Err(KitError::StaleHandle);
         }
-        let idx = handle.index as usize;
+        let Ok(idx) = usize::try_from(handle.index) else {
+            return Err(KitError::StaleHandle);
+        };
         if self.generations.get(idx).copied() != Some(handle.generation) {
             return Err(KitError::StaleHandle);
         }

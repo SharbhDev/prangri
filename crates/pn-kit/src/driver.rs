@@ -65,14 +65,14 @@ impl SurfaceKind {
     pub const fn default_safe_insets_px(self, width: u32, height: u32) -> [u16; 4] {
         match self {
             Self::Tv10ft => {
-                let top_bottom = height.saturating_mul(5) / 100;
-                let left_right = width.saturating_mul(5) / 100;
-                let tb = if top_bottom > u16::MAX as u32 {
+                let top_bottom = ((height as u64) * 5).div_ceil(100);
+                let left_right = ((width as u64) * 5).div_ceil(100);
+                let tb = if top_bottom > u16::MAX as u64 {
                     u16::MAX
                 } else {
                     top_bottom as u16
                 };
-                let lr = if left_right > u16::MAX as u32 {
+                let lr = if left_right > u16::MAX as u64 {
                     u16::MAX
                 } else {
                     left_right as u16
@@ -213,8 +213,12 @@ impl PnBackendDriver for SoftwareSurfaceDriver {
     }
 
     fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
-        self.active_theme = *ds;
-        self.compositor.set_clear_argb(ds.tokens.bg_canvas);
+        let _ = self
+            .active_theme
+            .try_apply_tokens(ds.tokens, ds.metrics, ds.trust)
+            .map_err(KitError::ThemeRejected)?;
+        self.compositor
+            .set_clear_argb(self.active_theme.tokens.bg_canvas);
         self.compositor.clear_surface();
         Ok(())
     }
@@ -294,7 +298,71 @@ impl PnBackendDriver for WireSurfaceDriver {
     }
 
     fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
-        self.active_theme = *ds;
+        let _ = self
+            .active_theme
+            .try_apply_tokens(ds.tokens, ds.metrics, ds.trust)
+            .map_err(KitError::ThemeRejected)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tv_default_safe_insets_enforces_ceiling_five_percent_and_avoids_u32_overflow() {
+        assert_eq!(
+            SurfaceKind::Tv10ft.default_safe_insets_px(1920, 1080),
+            [54, 96, 54, 96]
+        );
+        assert_eq!(
+            SurfaceKind::Tv10ft.default_safe_insets_px(1366, 768),
+            [39, 69, 39, 69]
+        );
+        assert_eq!(
+            SurfaceKind::Tv10ft.default_safe_insets_px(0, 0),
+            [0, 0, 0, 0]
+        );
+        assert_eq!(
+            SurfaceKind::Tv10ft.default_safe_insets_px(u32::MAX, u32::MAX),
+            [u16::MAX; 4]
+        );
+        for kind in [
+            SurfaceKind::Desktop,
+            SurfaceKind::Web,
+            SurfaceKind::Mobile,
+            SurfaceKind::Tablet,
+            SurfaceKind::Sbc512MiB,
+        ] {
+            assert_eq!(kind.default_safe_insets_px(1920, 1080), [0; 4]);
+        }
+    }
+
+    #[test]
+    fn software_and_wire_drivers_reject_forged_design_system_without_mutating_state()
+    -> Result<(), KitError> {
+        let mut sw = SoftwareSurfaceDriver::new(SurfaceKind::Desktop, 64, 64, false)?;
+        let mut wire = WireSurfaceDriver::new(64, 64)?;
+        let sw_before_theme = *sw.theme();
+        let sw_before_hash = sw.rgba_fnv1a64();
+        let wire_before_theme = *wire.theme();
+
+        let mut forged = sw_before_theme;
+        forged.tokens.fg_primary = forged.tokens.bg_canvas;
+
+        assert!(matches!(
+            sw.set_theme(&forged),
+            Err(KitError::ThemeRejected(_))
+        ));
+        assert_eq!(*sw.theme(), sw_before_theme);
+        assert_eq!(sw.rgba_fnv1a64(), sw_before_hash);
+
+        assert!(matches!(
+            wire.set_theme(&forged),
+            Err(KitError::ThemeRejected(_))
+        ));
+        assert_eq!(*wire.theme(), wire_before_theme);
         Ok(())
     }
 }
