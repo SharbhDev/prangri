@@ -28,7 +28,7 @@ fn usage() {
            consumer check   Verify offline external crate builds for SBC and desktop profiles.\n  \
            site check       Run crates/pn-site check --repo .\n  \
            site sync [--check] Sync docs and plan, then build and verify website and gh-pages.\n  \
-           theme <subcmd>   Compile or verify binary ThemePackV1 (PNT1) packs.\n  \
+           theme <subcmd>   Compile, verify, or check parity of binary ThemePackV1 (PNT1) packs.\n  \
            abi sync         Regenerate .srx/abi-golden.yaml from Wave 2/3 C11 headers.\n  \
            abi check        Verify .srx/abi-golden.yaml matches tracked C11 headers.\n  \
            sbom [flags]     Verify licenses and emit deterministic SPDX 2.3 JSON SBOM.\n  \

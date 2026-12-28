@@ -8,7 +8,10 @@ use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use pn_core::theme::{DesignMetrics, ElevationSpec, ThemePolarity, ThemeTokens};
+use pn_core::theme::{
+    DesignMetrics, ElevationSpec, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS, ThemePolarity,
+    ThemeTokens, ThemeTrustTier, audit_builtin_themes,
+};
 use pn_core::theme_pack::{
     MAX_THEME_PACK_BYTES, decode_theme_pack_v1, encode_theme_pack_v1, parse_theme_pack_header_v1,
 };
@@ -473,12 +476,66 @@ fn verify_pack(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Dispatches `cargo xtask theme compile|verify`.
+fn check_parity(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    if !args.is_empty() {
+        return Err("usage: cargo xtask theme check".to_owned());
+    }
+    let theme_path = repo_root.join("brand/themes/prangri.toml");
+    let tokens_path = repo_root.join("brand/tokens.toml");
+    let theme_src = read_utf8_capped(&theme_path, MAX_TOML_BYTES)?;
+    let tokens_src = read_utf8_capped(&tokens_path, MAX_TOML_BYTES)?;
+    let theme_sections = parse_flat_toml_sections(&theme_src)?;
+    let token_sections = parse_flat_toml_sections(&tokens_src)?;
+
+    let dark = build_tokens_from_toml(&theme_sections, "prangri-dark")?;
+    let light = build_tokens_from_toml(&theme_sections, "prangri-light")?;
+    let metrics = build_metrics_from_toml(&token_sections)?;
+
+    if dark != PRANGRI_DARK {
+        return Err(
+            "brand/themes/prangri.toml [themes.prangri-dark] drifted from pn_core::theme::PRANGRI_DARK"
+                .to_owned(),
+        );
+    }
+    if light != PRANGRI_LIGHT {
+        return Err(
+            "brand/themes/prangri.toml [themes.prangri-light] drifted from pn_core::theme::PRANGRI_LIGHT"
+                .to_owned(),
+        );
+    }
+    if metrics != PRANGRI_METRICS {
+        return Err(
+            "brand/tokens.toml metrics drifted from pn_core::theme::PRANGRI_METRICS".to_owned(),
+        );
+    }
+    let _ = audit_builtin_themes().map_err(|e| format!("builtin theme audit failed: {e}"))?;
+
+    for (slug, expected) in [
+        ("prangri-dark", PRANGRI_DARK),
+        ("prangri-light", PRANGRI_LIGHT),
+    ] {
+        let mut buf = Vec::new();
+        let _hdr = encode_theme_pack_v1(&expected, &metrics, &mut buf)
+            .map_err(|e| format!("failed encoding PNT1 for {slug}: {e}"))?;
+        let ds = decode_theme_pack_v1(&buf)
+            .map_err(|e| format!("failed decoding PNT1 for {slug}: {e}"))?;
+        if ds.tokens != expected || ds.metrics != metrics || ds.trust != ThemeTrustTier::Untrusted {
+            return Err(format!("PNT1 roundtrip mismatch for {slug}"));
+        }
+    }
+    println!(
+        "OK: theme check passed (prangri-dark + prangri-light + metrics parity with pn-core, PNT1 roundtrip verified)."
+    );
+    Ok(())
+}
+
+/// Dispatches `cargo xtask theme compile|verify|check`.
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("compile") => compile_pack(repo_root, &args[1..]),
         Some("verify") => verify_pack(&args[1..]),
-        _ => Err("usage: cargo xtask theme compile --in <toml> --out <pnt1> [--theme <slug>] | verify <pnt1>".to_owned()),
+        Some("check") => check_parity(repo_root, &args[1..]),
+        _ => Err("usage: cargo xtask theme compile --in <toml> --out <pnt1> [--theme <slug>] | verify <pnt1> | check".to_owned()),
     }
 }
 
@@ -517,6 +574,14 @@ mod tests {
             run(&repo, &["verify".to_owned(), out_str])?;
         }
         let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn theme_check_passes_against_repo_brand_files() -> Result<(), String> {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        run(&repo, &["check".to_owned()])?;
+        assert!(run(&repo, &["check".to_owned(), "extra".to_owned()]).is_err());
         Ok(())
     }
 

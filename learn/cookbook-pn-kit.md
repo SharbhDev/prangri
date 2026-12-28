@@ -24,7 +24,7 @@ diagnostics:
 * **Version:** `0.0.1`
 * **Status:** Active Canon
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** 2026-12-28
+* **Date:** 2026-12-29
 * **References:** [Learn Index](./README.md) | [Quickstart](./quickstart.md) | [Cookbook: ABI](./cookbook-abi.md)
 
 Use this cookbook to integrate `crates/pn-kit`, hot-swap `ThemePackV1` bundles, and verify six-surface host export offline.
@@ -58,12 +58,14 @@ cargo run --manifest-path crates/pn-kit/Cargo.toml --example sharbh_six_surface_
 The example imports only `pn_kit`, admits an external `ThemePackV1` as `Untrusted`, and renders all six surfaces.
 It confirms `0 Hz` dormant idle (`next_deadline_us == None`), `5%` overscan on `Tv10ft`, and `0 B` atlas allocation.
 
-## Step 2: Compile and Verify a Binary `ThemePackV1` Bundle
+## Step 2: Check Brand Parity and Compile a `ThemePackV1` Bundle
 
+Run `cargo xtask theme check` to verify zero drift between `brand/themes/prangri.toml`, `brand/tokens.toml`, and `pn_core::theme`.
 Run `cargo xtask theme compile --in brand/themes/prangri.toml --out /tmp/prangri-dark.pnt1` to emit a binary `PNT1` pack.
 Run `cargo xtask theme verify /tmp/prangri-dark.pnt1` to validate its FNV-1a checksum and polarity.
 Delete `/tmp/prangri-dark.pnt1` after inspection.
 `PnKitHost::register_theme_pack` admits external packs strictly as `ThemeTrustTier::Untrusted`.
+Call `PnKitHost::unregister_theme` to reclaim an external theme slot while keeping built-in dark and light themes protected.
 
 ## Step 3: Run the Offline Single-Crate Consumer Gate
 
@@ -73,10 +75,14 @@ It verifies all catalog widgets, Band 2 `SafetyCapsuleCard`, valid `PNW1` wire o
 
 ## Step 4: Verify Opt-In `pn-ffi` Native Host Leaves and Governance
 
-Run the `pn-ffi` unit tests with opt-in `native-fonts` and `surface-leaves` features enabled:
+Run the `pn-ffi` unit and `kit-driver` contract tests with opt-in features enabled:
 
 ```sh verify=external
 cargo test --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib
+```
+
+```sh verify=external
+cargo test --manifest-path crates/pn-ffi/Cargo.toml --features kit-driver,native-fonts --test kit_driver_contract
 ```
 
 Verify documentation, reference facts, and the golden ABI contract:
@@ -90,6 +96,8 @@ cargo xtask abi check
 ```
 
 Pass a custom `PnBackendDriver` to `PnKitHost::register_driver` to attach a host surface without modifying `pn-kit`.
+Call `PnKitHost::set_surface_glyph_provider` to attach a `CachedGlyphProvider` on CPU or custom surfaces.
+Call `PnKitHost::next_timer_deadline_us` and `PnKitHost::poll_due_timers` to wake hosts and return to `0 Hz` dormant idle.
 Call `PnKitHost::render_context` after `apply_theme` to derive polarity-matched `RenderContext` tokens.
 
 ## Next Steps
