@@ -1419,6 +1419,13 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         assert!(index.contains("id=\"density-compact\""));
         assert!(index.contains("id=\"density-normal\" checked"));
         assert!(index.contains("id=\"density-comfortable\""));
+        assert!(index.contains(
+            "class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-light\""
+        ));
+        assert!(index.contains("class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked"));
+        assert!(index.contains(
+            "class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-dark\""
+        ));
         assert!(
             pn_site::core::verify::verify_tier1_no_executable_scripts(
                 std::path::Path::new("index.html"),
@@ -1428,12 +1435,13 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         );
         assert!(index.contains("type=\"application/ld+json\""));
         let css = fs::read_to_string(out.join("assets/site.css"))?;
+        assert!(!css.contains(":root:not(:has(.theme-radio))"));
         assert!(css.contains(":root:has(#density-compact:checked)"));
         assert!(css.contains(":root:has(#density-comfortable:checked)"));
         assert!(css.contains("--pn-pad-card"));
         assert!(css.contains("--pn-pad-card-sm"));
-        assert!(css.contains("--pn-sp-1: 0.25rem"));
-        assert!(css.contains("--pn-sp-5: 1.5rem"));
+        assert!(css.contains("--pn-sp-1: 0.15rem"));
+        assert!(css.contains("--pn-sp-5: 0.8rem"));
         assert!(css.contains("--nx-pad-card: var(--pn-pad-card)"));
         assert!(css.contains(".section-head + *"));
         assert!(css.contains("--pn-r-ctrl: 10px"));

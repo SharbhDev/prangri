@@ -2153,9 +2153,9 @@ fn page_shell_with_meta(
 {extra_head}</head>\n\
 <body>\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
-<input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-light\">\
-<input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked>\
-<input class=\"state-input\" type=\"radio\" name=\"pn-theme\" id=\"theme-dark\">\
+<input class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-light\">\
+<input class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked>\
+<input class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-dark\">\
 <input class=\"state-input\" type=\"checkbox\" id=\"cvd-safe\">\
 {morph_radios}<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-compact\">\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-normal\" checked>\
