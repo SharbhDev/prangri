@@ -2,9 +2,9 @@
 
 use crate::core::sim::{
     BomberMutator, BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DriftMutator,
-    GolfMutator, HockeyMutator, HopMutator, InvadeMutator, Match3Mutator, MazeMutator,
-    MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RollMutator, RunnerMutator,
-    StackMutator, StarMutator, TankMutator, TowerMutator, WorldPack,
+    GolfMutator, HockeyMutator, HopMutator, InvadeMutator, LanderMutator, Match3Mutator,
+    MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RollMutator,
+    RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -100,6 +100,10 @@ impl WorldPack for PrangriWorld {
         "PRISM MISSILE"
     }
 
+    fn lander_title(self) -> &'static str {
+        "PRISM LANDER"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -186,6 +190,10 @@ impl WorldPack for PrangriWorld {
 
     fn missile_mutator(self) -> MissileMutator {
         MissileMutator::PrismLens
+    }
+
+    fn lander_mutator(self) -> LanderMutator {
+        LanderMutator::PrismGlide
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -344,6 +352,10 @@ impl WorldPack for PrangriWorld {
 
     fn missile_caption_start(self) -> &'static str {
         "Mouse or WASD/Arrows aim reticle, Space/click launches interceptor, B activates Prism Lens."
+    }
+
+    fn lander_caption_start(self) -> &'static str {
+        "A/D tilt, Space/W thrusts, S levels, B activates Prism Glide."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

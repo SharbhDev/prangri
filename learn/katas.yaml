@@ -44,3 +44,5 @@ kata: 21-inertia-drag-clamp|developer|beginner|rustc_test|main.rs|damps_and_clam
 hint: 21-inertia-drag-clamp|Multiply by drag.clamp(0.0, 1.0), compute hypot, and rescale when speed exceeds max_speed.
 kata: 22-mirv-split-altitude|developer|beginner|rustc_test|main.rs|splits_mirv_only_within_altitude_and_cap|Guard MIRV Split Altitude and Cap|Split only when altitude is positive and at or below split_min_m with active + 2 <= cap.
 hint: 22-mirv-split-altitude|Check alt_m > 0 && alt_m <= split_min_m && active.checked_add(2).is_some_and(|n| n <= cap).
+kata: 23-pad-score-multiplier|developer|beginner|rustc_test|main.rs|computes_checked_lunar_landing_score|Compute Checked Pad Score Multiplier|Reject pad multipliers outside 1..=4 and use checked multiply-add with fuel * 5.
+hint: 23-pad-score-multiplier|Return None if !(1..=4).contains(&pad_mult), else base.checked_mul(pad_mult)?.checked_add(fuel_left.checked_mul(5)?).

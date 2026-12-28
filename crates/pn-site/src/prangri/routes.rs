@@ -884,6 +884,13 @@ pub fn emit_site(
             "PRISM MISSILE",
             "Tier-2 3D missile defense with 6 geodesic cities, MIRV splitters, and Prism Lens.",
         ),
+        (
+            "prismlander",
+            23u32,
+            8u32,
+            "PRISM LANDER",
+            "Tier-2 3D lunar descent with crosswind, finite fuel, 3 landing pads, and Prism Glide.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -1113,7 +1120,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA INVADERS QUARTET &middot; FORMATION INVADERS (3D)</div><h3>PRISM INVADE</h3><p class=\"muted\">3D neon formation invaders with diving raiders, bunkers, and Prism Split.</p></div><span class=\"card-foot\">Launch PRISM INVADE</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA BOMBER QUARTET &middot; GRID BOMBER (3D)</div><h3>PRISM BOMBER</h3><p class=\"muted\">3D neon grid bomber with chain blasts, hover-drones, and Prism Cross.</p></div><span class=\"card-foot\">Launch PRISM BOMBER</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA METEOR QUARTET &middot; VECTOR METEOR FIELD (3D)</div><h3>PRISM METEOR</h3><p class=\"muted\">3D toroidal meteor field with 3-tier splits, saucers, and Prism Spread.</p></div><span class=\"card-foot\">Launch PRISM METEOR</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SKY SHIELD QUARTET &middot; SKY SHIELD (3D)</div><h3>PRISM MISSILE</h3><p class=\"muted\">3D missile defense with 6 geodesic cities, MIRV splitters, and Prism Lens.</p></div><span class=\"card-foot\">Launch PRISM MISSILE</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SKY SHIELD QUARTET &middot; SKY SHIELD (3D)</div><h3>PRISM MISSILE</h3><p class=\"muted\">3D missile defense with 6 geodesic cities, MIRV splitters, and Prism Lens.</p></div><span class=\"card-foot\">Launch PRISM MISSILE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA LUNAR LANDER QUARTET &middot; LUNAR LANDER (3D)</div><h3>PRISM LANDER</h3><p class=\"muted\">3D lunar descent with crosswind, finite fuel, 3 landing pads, and Prism Glide.</p></div><span class=\"card-foot\">Launch PRISM LANDER</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1137,6 +1145,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/prismbomber/")),
         html_escape(&resolver.href("/play/prismmeteor/")),
         html_escape(&resolver.href("/play/prismmissile/")),
+        html_escape(&resolver.href("/play/prismlander/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -1166,6 +1175,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let prismbomber_href = html_escape(&resolver.href("/play/prismbomber/"));
     let prismmeteor_href = html_escape(&resolver.href("/play/prismmeteor/"));
     let prismmissile_href = html_escape(&resolver.href("/play/prismmissile/"));
+    let prismlander_href = html_escape(&resolver.href("/play/prismlander/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -1227,7 +1237,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">VYUHA 3D METEOR FIELD QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/meteor/\" rel=\"noopener noreferrer\">Cyber Meteor (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmeteor/\" rel=\"noopener noreferrer\">Forge Meteor (Shulni)</a> &middot; <a href=\"{prismmeteor_href}\">Prism Meteor (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/meteor/\" rel=\"noopener noreferrer\">Summit Meteor (Mandrh)</a></p>\
 <div class=\"eyebrow\">VYUHA 3D SKY SHIELD QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/missile/\" rel=\"noopener noreferrer\">Cyber Missile (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmissile/\" rel=\"noopener noreferrer\">Forge Missile (Shulni)</a> &middot; <a href=\"{prismmissile_href}\">Prism Missile (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/missile/\" rel=\"noopener noreferrer\">Summit Missile (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/missile/\" rel=\"noopener noreferrer\">Cyber Missile (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmissile/\" rel=\"noopener noreferrer\">Forge Missile (Shulni)</a> &middot; <a href=\"{prismmissile_href}\">Prism Missile (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/missile/\" rel=\"noopener noreferrer\">Summit Missile (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D LUNAR LANDER QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/lander/\" rel=\"noopener noreferrer\">Cyber Lander (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaglander/\" rel=\"noopener noreferrer\">Forge Lander (Shulni)</a> &middot; <a href=\"{prismlander_href}\">Prism Lander (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/lander/\" rel=\"noopener noreferrer\">Summit Lander (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1719,6 +1731,29 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismmeteor", "PRISM METEOR"),
             ],
         ),
+        "prismlander" => (
+            "PRISM LANDER",
+            "3D lunar descent with crosswind, finite fuel, 3 landing pads, and Prism Glide.",
+            "Neon Lunar Lander (3D)",
+            "Begin Descent",
+            "A/D tilt, Space/W thrusts, S levels, B activates Prism Glide.",
+            "Sector",
+            "Fuel",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
+                ("prismcue", "PRISM CUE"),
+                ("prismbowl", "PRISM BOWL"),
+                ("prismrink", "PRISM RINK"),
+                ("prismmissile", "PRISM MISSILE"),
+            ],
+        ),
         _ => (
             "GLASS SKYRAIL",
             "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
@@ -1789,6 +1824,10 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
         "prismmissile" => (
             "22-mirv-split-altitude",
             "Guard MIRV Split Altitude and Cap",
+        ),
+        "prismlander" => (
+            "23-pad-score-multiplier",
+            "Compute Checked Pad Score Multiplier",
         ),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
