@@ -19,6 +19,23 @@ pub const MAX_CANVAS_GLYPH_BUF_BYTES: usize = 262_144;
 /// Maximum distinct `ShapedRun` strings retained inside [`Canvas2dBackend`].
 pub const MAX_SHAPED_RUNS: usize = 2_048;
 
+/// Maximum UTF-8 bytes retained for one `ShapedRun` payload (`8 KiB`).
+pub const MAX_SHAPED_RUN_BYTES: usize = 8_192;
+
+/// Maximum aggregate UTF-8 bytes retained across all `ShapedRun` payloads (`256 KiB`).
+pub const MAX_SHAPED_RUNS_TOTAL_BYTES: usize = MAX_CANVAS_GLYPH_BUF_BYTES;
+
+fn clamp_utf8_bytes(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
 /// Closed command stream matching browser `CanvasRenderingContext2D` primitives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Canvas2dOp {
@@ -90,6 +107,7 @@ pub struct Canvas2dBackend {
     last_damage: Vec<Rect>,
     glyph_text: String,
     shaped_runs: Vec<(u64, String)>,
+    shaped_runs_bytes: usize,
     frames_rendered: u64,
 }
 
@@ -106,21 +124,46 @@ impl Canvas2dBackend {
             last_damage: Vec::new(),
             glyph_text: String::new(),
             shaped_runs: Vec::new(),
+            shaped_runs_bytes: 0,
             frames_rendered: 0,
         })
     }
 
-    /// Registers or updates a `ShapedRun` text payload by ID, capped at [`MAX_SHAPED_RUNS`].
+    /// Registers or updates a `ShapedRun` text payload by ID, bounded by [`MAX_SHAPED_RUNS`],
+    /// [`MAX_SHAPED_RUN_BYTES`], and [`MAX_SHAPED_RUNS_TOTAL_BYTES`].
     pub fn register_shaped_run(&mut self, run_id: u64, utf8: &str) {
+        let bounded = clamp_utf8_bytes(utf8, MAX_SHAPED_RUN_BYTES);
         if let Some((_, text)) = self.shaped_runs.iter_mut().find(|(id, _)| *id == run_id) {
+            let other_bytes = self.shaped_runs_bytes.saturating_sub(text.len());
+            let remaining = MAX_SHAPED_RUNS_TOTAL_BYTES.saturating_sub(other_bytes);
+            let clamped = clamp_utf8_bytes(bounded, remaining);
             text.clear();
-            text.push_str(utf8);
+            text.push_str(clamped);
+            self.shaped_runs_bytes = other_bytes.saturating_add(text.len());
             return;
         }
         if self.shaped_runs.len() >= MAX_SHAPED_RUNS {
             return;
         }
-        self.shaped_runs.push((run_id, utf8.to_owned()));
+        let remaining = MAX_SHAPED_RUNS_TOTAL_BYTES.saturating_sub(self.shaped_runs_bytes);
+        let clamped = clamp_utf8_bytes(bounded, remaining);
+        if !bounded.is_empty() && clamped.is_empty() {
+            return;
+        }
+        self.shaped_runs_bytes = self.shaped_runs_bytes.saturating_add(clamped.len());
+        self.shaped_runs.push((run_id, clamped.to_owned()));
+    }
+
+    /// Clears all retained `ShapedRun` payloads and resets the aggregate byte counter.
+    pub fn clear_shaped_runs(&mut self) {
+        self.shaped_runs.clear();
+        self.shaped_runs_bytes = 0;
+    }
+
+    /// Returns total UTF-8 bytes currently retained across all `ShapedRun` payloads.
+    #[must_use]
+    pub const fn shaped_runs_total_bytes(&self) -> usize {
+        self.shaped_runs_bytes
     }
 
     /// Looks up a registered `ShapedRun` UTF-8 payload by ID.
@@ -135,15 +178,8 @@ impl Canvas2dBackend {
     /// Stores the frame's shared UTF-8 glyph buffer, clamped at a UTF-8 char boundary.
     pub fn set_glyph_buffer(&mut self, text: &str) {
         self.glyph_text.clear();
-        if text.len() <= MAX_CANVAS_GLYPH_BUF_BYTES {
-            self.glyph_text.push_str(text);
-            return;
-        }
-        let mut end = MAX_CANVAS_GLYPH_BUF_BYTES;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        self.glyph_text.push_str(&text[..end]);
+        self.glyph_text
+            .push_str(clamp_utf8_bytes(text, MAX_CANVAS_GLYPH_BUF_BYTES));
     }
 
     /// Borrows the retained UTF-8 glyph buffer backing `DrawGlyphSlab` ops.
@@ -370,5 +406,55 @@ mod tests {
         assert_eq!(backend.frames_rendered(), 1);
         assert_eq!(backend.ops().len(), 1);
         assert_eq!(backend.last_damage().len(), 1);
+    }
+
+    #[test]
+    fn shaped_runs_clamp_utf8_per_run_and_enforce_total_byte_budget() {
+        let Ok(mut backend) = Canvas2dBackend::new(320, 180) else {
+            panic!("valid canvas dimensions must succeed");
+        };
+
+        // Multi-byte UTF-8 payload exceeding MAX_SHAPED_RUN_BYTES clamps at a char boundary.
+        let mut wide = String::from("a");
+        wide.push_str(&"é".repeat(MAX_SHAPED_RUN_BYTES));
+        backend.register_shaped_run(1, &wide);
+        let stored = backend.shaped_run(1).unwrap_or("");
+        assert!(stored.len() <= MAX_SHAPED_RUN_BYTES);
+        assert_eq!(stored.len(), MAX_SHAPED_RUN_BYTES - 1);
+        assert_eq!(backend.shaped_runs_total_bytes(), stored.len());
+
+        // In-place update reclaims previous bytes accurately.
+        backend.register_shaped_run(1, "hello");
+        assert_eq!(backend.shaped_run(1), Some("hello"));
+        assert_eq!(backend.shaped_runs_total_bytes(), 5);
+
+        backend.clear_shaped_runs();
+        assert_eq!(backend.shaped_run(1), None);
+        assert_eq!(backend.shaped_runs_total_bytes(), 0);
+
+        // Fill aggregate byte budget across distinct runs; extra non-empty run is rejected.
+        let chunk = "x".repeat(MAX_SHAPED_RUN_BYTES);
+        let full_slots = MAX_SHAPED_RUNS_TOTAL_BYTES / MAX_SHAPED_RUN_BYTES;
+        for id in 0..full_slots {
+            backend.register_shaped_run(id as u64, &chunk);
+        }
+        assert_eq!(
+            backend.shaped_runs_total_bytes(),
+            MAX_SHAPED_RUNS_TOTAL_BYTES
+        );
+        backend.register_shaped_run(9_999, "overflow");
+        assert_eq!(backend.shaped_run(9_999), None);
+        assert_eq!(
+            backend.shaped_runs_total_bytes(),
+            MAX_SHAPED_RUNS_TOTAL_BYTES
+        );
+
+        // Updating an existing run at capacity still replaces cleanly within budget.
+        backend.register_shaped_run(0, "updated");
+        assert_eq!(backend.shaped_run(0), Some("updated"));
+        assert_eq!(
+            backend.shaped_runs_total_bytes(),
+            MAX_SHAPED_RUNS_TOTAL_BYTES - MAX_SHAPED_RUN_BYTES + "updated".len()
+        );
     }
 }

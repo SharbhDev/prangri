@@ -12,6 +12,7 @@ pub mod wire;
 
 pub use canvas2d::{
     Canvas2dBackend, Canvas2dOp, MAX_CANVAS_GLYPH_BUF_BYTES, MAX_CANVAS_HEIGHT, MAX_CANVAS_WIDTH,
+    MAX_SHAPED_RUN_BYTES, MAX_SHAPED_RUNS, MAX_SHAPED_RUNS_TOTAL_BYTES,
 };
 pub use dom::{
     AriaLiveAnnouncement, AriaShadowNode, AriaShadowPatch, CaretOverlayRect, ImeTextareaState,
