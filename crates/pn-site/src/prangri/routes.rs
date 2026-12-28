@@ -807,6 +807,13 @@ pub fn emit_site(
             "PRISM MAZE",
             "Tier-2 3D neon maze with Power Cores, 4 AI Sentinels, and Prism Warp phase-blink.",
         ),
+        (
+            "prismcycle",
+            14u32,
+            8u32,
+            "PRISM CYCLE",
+            "Tier-2 3D neon light-cycles arena with 3 AI rivals and Prism Phase.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -1027,7 +1034,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA BOWL QUARTET &middot; BOWLING (3D)</div><h3>PRISM BOWL</h3><p class=\"muted\">3D ten-pin bowling with Refract Split pin magnet physics and domino pin scatter.</p></div><span class=\"card-foot\">Launch PRISM BOWL</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA HOCKEY QUARTET &middot; AIR HOCKEY (3D)</div><h3>PRISM RINK</h3><p class=\"muted\">3D air hockey with Refract Split prism bumpers and first-to-7 arena matches.</p></div><span class=\"card-foot\">Launch PRISM RINK</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA STACKER QUARTET &middot; STACKER (3D)</div><h3>PRISM STACK</h3><p class=\"muted\">3D tetromino stacker with Chromatic Cascade bonuses and refractive crest.</p></div><span class=\"card-foot\">Launch PRISM STACK</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA MAZE QUARTET &middot; NEON MAZE (3D)</div><h3>PRISM MAZE</h3><p class=\"muted\">3D neon corridor maze with Power Cores, 4 AI Sentinels, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM MAZE</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA MAZE QUARTET &middot; NEON MAZE (3D)</div><h3>PRISM MAZE</h3><p class=\"muted\">3D neon corridor maze with Power Cores, 4 AI Sentinels, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM MAZE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA CYCLE QUARTET &middot; LIGHT-CYCLES (3D)</div><h3>PRISM CYCLE</h3><p class=\"muted\">3D neon light-cycle arena with 3 AI rivals, solid glowing ribbons, and Prism Phase.</p></div><span class=\"card-foot\">Launch PRISM CYCLE</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1042,6 +1050,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/prismrink/")),
         html_escape(&resolver.href("/play/prismstack/")),
         html_escape(&resolver.href("/play/prismmaze/")),
+        html_escape(&resolver.href("/play/prismcycle/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -1062,6 +1071,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let prismrink_href = html_escape(&resolver.href("/play/prismrink/"));
     let prismstack_href = html_escape(&resolver.href("/play/prismstack/"));
     let prismmaze_href = html_escape(&resolver.href("/play/prismmaze/"));
+    let prismcycle_href = html_escape(&resolver.href("/play/prismcycle/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -1105,7 +1115,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">VYUHA 3D BLOCK-STACKER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/stack/\" rel=\"noopener noreferrer\">Cyber Stack (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagstack/\" rel=\"noopener noreferrer\">Forge Stack (Shulni)</a> &middot; <a href=\"{prismstack_href}\">Prism Stack (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/stack/\" rel=\"noopener noreferrer\">Summit Stack (Mandrh)</a></p>\
 <div class=\"eyebrow\">VYUHA 3D NEON MAZE QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/maze/\" rel=\"noopener noreferrer\">Cyber Maze (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmaze/\" rel=\"noopener noreferrer\">Forge Maze (Shulni)</a> &middot; <a href=\"{prismmaze_href}\">Prism Maze (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/maze/\" rel=\"noopener noreferrer\">Summit Maze (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/maze/\" rel=\"noopener noreferrer\">Cyber Maze (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmaze/\" rel=\"noopener noreferrer\">Forge Maze (Shulni)</a> &middot; <a href=\"{prismmaze_href}\">Prism Maze (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/maze/\" rel=\"noopener noreferrer\">Summit Maze (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D LIGHT-CYCLES QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/cycle/\" rel=\"noopener noreferrer\">Cyber Cycle (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagcycle/\" rel=\"noopener noreferrer\">Forge Cycle (Shulni)</a> &middot; <a href=\"{prismcycle_href}\">Prism Cycle (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/cycle/\" rel=\"noopener noreferrer\">Summit Cycle (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1390,6 +1402,29 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismstack", "PRISM STACK"),
             ],
         ),
+        "prismcycle" => (
+            "PRISM CYCLE",
+            "3D neon light-cycles arena with solid light-ribbons, 3 AI rivals, turbo boost, and Prism Phase.",
+            "Light-Cycles (3D)",
+            "Start Cycle",
+            "A/D or Left/Right steer 90 deg, W/Up turbo, Space/B Prism Phase passes ribbons.",
+            "Rivals",
+            "Lives",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
+                ("prismcue", "PRISM CUE"),
+                ("prismbowl", "PRISM BOWL"),
+                ("prismrink", "PRISM RINK"),
+                ("prismmaze", "PRISM MAZE"),
+            ],
+        ),
         _ => (
             "GLASS SKYRAIL",
             "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
@@ -1443,6 +1478,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "Enforce Per-Band Clip Stack Balance",
         ),
         "prismmaze" => ("13-focus-trap-escape", "Restore Focus on Modal Escape"),
+        "prismcycle" => ("13-focus-trap-escape", "Restore Focus on Modal Escape"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(
