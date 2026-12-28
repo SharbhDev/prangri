@@ -27,7 +27,7 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 | `11` | `MEMORY_PRESSURE` | Caps `<= F1`. |
 | `12` | `FRAME_BUDGET` | Drives oscillation backoff (`30 s -> 120 s -> 600 s -> latched`). |
 | `13` | `HOST_POLICY` | Opaque `HostPolicyCeiling`, `0 ms` bypass, zero backoff churn. |
-| `14` | `VRAM_PRESSURE` | Elevated (`<= 1 GiB` free or `>= 80%` used) caps `<= F3`; Critical (`<= 512 MiB` free or `>= 90%` used) caps `<= F1`. |
+| `14` | `VRAM_PRESSURE` | Elevated (`< 1 GiB` free or `>= 80%` used) caps `<= F3`; Critical (`< 512 MiB` free or `>= 90%` used) caps `<= F2` opaque. |
 | `15` | `SHADER_BREAKER` | Reserved Phase-B hook (`<= F3`). |
 
 ## 2. Histogram, EWMA, and Hysteresis
@@ -56,6 +56,7 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 | `srx_fidelity__FidelityPressurePod_t` | `9` | `wave3/pn_core` |
 | `srx_fidelity__FidelityStateOut_t` | `24` | `wave3/pn_core` |
 | `srx_fidelity__FidelityPolicyState_t` | `296` | `wave3/pn_core` |
+| `srx_fidelity__VramHeadroomPod_t` | `24` | `wave3/pn_core` |
 
 ## 5. Normative Phase-B Three-Rung Fault Ladder
 
@@ -74,7 +75,8 @@ This specification defines normative contracts for the unified `pn-core::morph` 
 
 * **Module boundary (`crates/pn-ffi/src/os_fidelity.rs`):** Keep zero runtime Cargo dependencies, zero `unsafe`, and zero `unwrap`/`expect` calls. Re-export all probe items through `pn_ffi::os_leaf`.
 * **Fail-closed probe vector:** Report seven signals in `OsProbeHealthMap` (`display`, `gpu`, `memory`, `power`, `thermal`, `remote`, `accessibility`). Set `probe_ok = 1` only when all seven signals report `OsProbeHealth::Live`. Any missing signal fails closed to `<= F3`.
-* **Bounded OS readers:** Cap procfs/sysfs reads at `MAX_PROBE_READ_BYTES = 16_384` and refuse symlinks. Cap macOS CLI probes (`pmset`, `defaults`) at `OS_PROBE_CMD_TIMEOUT_MS = 150`.
+* **Bounded OS readers:** Cap procfs/sysfs reads at `MAX_PROBE_READ_BYTES = 16_384` and refuse symlinks, including Linux DRM `card*/device/mem_info_vram_{total,used}`. Run macOS `pmset`, `defaults`, `sysctl`, and `ioreg` (`IOAccelerator`) probes with a `150 ms` timeout. Drain stdout concurrently (`<= 16 KiB` retained, `<= 256 KiB` drained) to prevent pipe deadlocks.
+* **VRAM headroom probe:** Report `vram_budget_bytes`, `vram_usage_bytes`, `vram_pressure_level`, and `vram_health` separately from `OsProbeHealthMap`. Missing VRAM counters stay `vram_health = "unsupported"` and do not trigger `PROBE_UNSUPPORTED`.
 * **Software and VDD denylist:** Match `llvmpipe`, `lavapipe`, `lvp`, `softpipe`, `swiftshader`, `Microsoft Basic Render`, `WARP`, `Parsec Virtual`, and `IddSampleDriver` to `adapter_kind = 2` and `software_fallback = 1`.
 * **Shadow CLI and CI (`srx-gui-shadow`):** Run `srx-gui-shadow morph-probe [--theme N] [--backdrop N] [--json]` under `SRX_CORE_BACKEND=rust|shulni|dual`. Exit with code `4` on any parity mismatch across `effective`, `requested`, `clamp_mask`, `backdrop_opaque`, or `scrim_min_bps`.
-* **Wave 3 soak (`pn-wave3-soak`):** Capture `probe_live_os_fidelity(0, 0)` once before the timed loop. Run `run_fidelity_probe_soak_iter` every iteration inside `Target: <= 8,333 us` (`120 Hz`) `p99` latency with zero mismatches (`Measured (macOS aarch64, pn-wave3-soak --iters 500): p99_us = 111, mismatches = 0`).
+* **Wave 3 soak (`pn-wave3-soak`):** Capture `probe_live_os_fidelity(0, 0)` once before the timed loop. Run `run_fidelity_probe_soak_iter` and additive `VramHeadroomPod` overlay checks every iteration inside `Target: <= 8,333 us` (`120 Hz`) `p99` latency with zero mismatches (`Measured (macOS aarch64, pn-wave3-soak --iters 500): p99_us = 38, mismatches = 0`).

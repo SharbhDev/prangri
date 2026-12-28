@@ -124,7 +124,7 @@ pub fn emit_site(
             &ctx,
             "/proofs/",
             "Visual Proofs & Gates",
-            "Build-time deterministic framebuffer PNG proofs, G13 44-state palette audit, and live verification gates.",
+            "Build-time deterministic framebuffer PNG proofs, G13 48-state palette audit, and live verification gates.",
             &render_proofs_page(proofs, resolver),
             ShellMeta {
                 og_image: Some("og/proofs.png"),
@@ -1003,7 +1003,7 @@ const ARCADE_TITLES: &[(&str, u32, &str, &str)] = &[
         "contrast",
         3,
         "PALETTE: G13",
-        "Interactive 44-state G13 CVD contrast, RGB565, and C8 PLTE arcade for Prangri.",
+        "Interactive 48-state G13 CVD contrast, RGB565, and C8 PLTE arcade for Prangri.",
     ),
     (
         "seam",
@@ -1039,7 +1039,7 @@ fn trinity_arcades_section() -> &'static str {
 fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let (studio_desc, studio_foot) = if island_enabled {
         (
-            "Interactive event-driven <code>pn-sbc</code> studio: switch all 22 themes, CVD-safe bank, C8 PLTE / RGB565, risk tiers, and live pixeldiff heatmap.",
+            "Interactive event-driven <code>pn-sbc</code> studio: switch all 24 themes, CVD-safe bank, C8 PLTE / RGB565, risk tiers, and live pixeldiff heatmap.",
             "Launch Live Studio",
         )
     } else {
@@ -1839,7 +1839,7 @@ fn render_arcade_game_page(slug: &str, arcade_enabled: bool, resolver: &UrlResol
             ),
             "contrast" => (
                 "PALETTE: G13",
-                "Keep 44-state G13 palettes legible across deutan/protan simulation, RGB565 quantization, and C8 PLTE tables.",
+                "Keep 48-state G13 palettes legible across deutan/protan simulation, RGB565 quantization, and C8 PLTE tables.",
                 "RGB565 / CVD COLLISION veil active. Press X or Dismiss Veil.",
                 "Press Ignite Auditor to start WebAudio cues and the daily UTC seed.",
                 "Ignite Auditor",
@@ -2954,7 +2954,7 @@ fn render_home(
 <div class=\"table-scroll\"><table><thead><tr><th>Capability</th><th>Status</th><th>Details</th></tr></thead><tbody>\
 <tr><td>Shulni Core (Wave 2 &amp; Wave 3)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{wave2_count} Wave 2 <code>.sn</code> modules (<code>sbc</code>..<code>slab</code>), {wave3_count} Wave 3 multi-module packages ({wave3_code_list}), and 120 Hz <code>pn-ffi</code> dual-run leaf</td></tr>\
 <tr><td>Differential Verification Oracle</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>{zero_dep_crates} zero-dependency Rust crates (<code>#![forbid(unsafe_code)]</code>) enforcing {gates_passed}/{gates_total} automated gates and pixeldiff checks</td></tr>\
-<tr><td>SBC Framebuffer &amp; G13 Contrast</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td><code>wave2/sbc/sbc.sn</code> + <code>pn-sbc</code> blitter, Apache-2.0 8&times;16 font ROM, and 44-state <code>RGB565</code>/<code>C8</code> CVD contrast audit</td></tr>\
+<tr><td>SBC Framebuffer &amp; G13 Contrast</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td><code>wave2/sbc/sbc.sn</code> + <code>pn-sbc</code> blitter, Apache-2.0 8&times;16 font ROM, and 48-state <code>RGB565</code>/<code>C8</code> CVD contrast audit</td></tr>\
 <tr><td>Zero-wgpu Web Adapter (<code>pn-web</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Static WGSL <code>GlyphGrid</code> + <code>Canvas2D</code> failover, DOM IME/ARIA bridge, hostile-HTML sanitizer, and &le;2.0 MiB gzip target</td></tr>\
 <tr><td>OS Leaf, Fuzz &amp; Hardening (<code>ADR-0006</code>/<code>0008</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Unified 3-OS <code>OsLeafBridge</code>, <code>srx-sbc</code>/<code>srx-gui</code> shadow cutover, 10 adversarial fuzz-smoke boundaries (<code>display_list_compositor</code>, <code>replay_snapshot_json</code>), and BiDi/control stripping (<code>Pure-CPU Oracle Verified</code>)</td></tr>\
 <tr><td>Hit-Testing &amp; Fidelity (<code>ADR-0011</code>/<code>0012</code>)</td><td><span class=\"status-pill status-pill--ok\">Ships Today</span></td><td>Band 2 <code>OverlayDispatcher</code> hit-testing, <code>.srx/shulni.lock</code>, <code>F0</code>&ndash;<code>F4</code> adaptive fidelity, <code>SealedSafety</code>, native VRR pacer (<code>G17</code>/<code>G18</code>, <code>PN-F-037</code>), and <code>Apache-2.0</code> <code>srx-icons</code> IR</td></tr>\n\
@@ -4518,7 +4518,7 @@ fn render_glossary_page(resolver: &UrlResolver) -> String {
         (
             "Safety Capsules",
             "Accessibility",
-            "High-contrast, colorblind-safe risk badges locked across all 22 themes and hardware C8 palette slots 0..32.",
+            "High-contrast, colorblind-safe risk badges locked across all 24 themes and hardware C8 palette slots 0..32.",
         ),
         (
             "Misery Floor",
@@ -4533,7 +4533,7 @@ fn render_glossary_page(resolver: &UrlResolver) -> String {
         (
             "G11 / G13 / G14 / G16",
             "Gates",
-            "G11 intent non-reentrancy; G13 44-state quantized RGB565/C8 contrast audit; G14 SBC workloads budget; G16 byte-exact C11 sbc.h ABI match.",
+            "G11 intent non-reentrancy; G13 48-state quantized RGB565/C8 contrast audit; G14 SBC workloads budget; G16 byte-exact C11 sbc.h ABI match.",
         ),
         (
             "CUJ 1 – CUJ 4",
