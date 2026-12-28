@@ -485,12 +485,30 @@ impl OpticalQrFrameCollector {
         self.expected_total = None;
         Ok(out)
     }
+
+    /// Drains collected frames in canonical order, decodes RFC 9285 Base45 payloads, and concatenates bytes.
+    pub fn take_reassembled_bytes(&mut self) -> Result<Vec<u8>, WebErrorCode> {
+        let ordered = self.take_ordered_frames()?;
+        let max_total =
+            usize::from(OPTICAL_FRONTIER_MAX_FRAMES) * OPTICAL_FRONTIER_MAX_BINARY_BYTES;
+        let mut out = Vec::new();
+        for frame in ordered {
+            let (_, _, chunk) = decode_optical_frontier_qr_frame(&frame)?;
+            if out.len().saturating_add(chunk.len()) > max_total {
+                return Err(WebErrorCode::CameraAccessAborted);
+            }
+            out.extend_from_slice(&chunk);
+        }
+        Ok(out)
+    }
 }
 
 /// Header prefix for optical Base45 QR `SyncFrontier` frames.
 pub const OPTICAL_FRONTIER_QR_PREFIX: &str = "SRX-FRONTIER-V1:";
 /// Maximum numbered optical frames permitted for one `SyncFrontier` waterline.
 pub const OPTICAL_FRONTIER_MAX_FRAMES: u8 = 8;
+/// Maximum binary payload bytes decoded from one QR version-40 frame.
+pub const OPTICAL_FRONTIER_MAX_BINARY_BYTES: usize = 2_953;
 /// Maximum RFC 9285 Base45 alphanumeric characters per QR frame.
 pub const OPTICAL_FRONTIER_MAX_BASE45_CHARS: usize = 4_296;
 /// Maximum total wire bytes allowed for one optical Base45 QR frame (`prefix + "8/8:" + payload`).
@@ -559,6 +577,66 @@ pub fn validate_optical_frontier_qr_frame(frame: &str) -> Result<(u8, u8), WebEr
         }
     }
     Ok((idx, total))
+}
+
+/// Decodes one optical `SRX-FRONTIER-V1:<idx>/<total>:<base45>` QR frame into binary bytes fail-closed.
+pub fn decode_optical_frontier_qr_frame(frame: &str) -> Result<(u8, u8, Vec<u8>), WebErrorCode> {
+    if frame.len() > OPTICAL_FRONTIER_MAX_FRAME_BYTES {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    let rest = frame
+        .strip_prefix(OPTICAL_FRONTIER_QR_PREFIX)
+        .ok_or(WebErrorCode::CameraAccessAborted)?;
+    let (header, b45) = rest
+        .split_once(':')
+        .ok_or(WebErrorCode::CameraAccessAborted)?;
+    let (idx_s, total_s) = header
+        .split_once('/')
+        .ok_or(WebErrorCode::CameraAccessAborted)?;
+    if idx_s.len() != 1 || total_s.len() != 1 {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    let idx_b = idx_s.as_bytes()[0];
+    let total_b = total_s.as_bytes()[0];
+    if !matches!(idx_b, b'1'..=b'8') || !matches!(total_b, b'1'..=b'8') {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    let idx = idx_b - b'0';
+    let total = total_b - b'0';
+    if idx == 0 || total == 0 || idx > total || total > OPTICAL_FRONTIER_MAX_FRAMES {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    let bytes = b45.as_bytes();
+    if bytes.is_empty() || bytes.len() > OPTICAL_FRONTIER_MAX_BASE45_CHARS || bytes.len() % 3 == 1 {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    let mut out = Vec::with_capacity((bytes.len() / 3) * 2 + usize::from(bytes.len() % 3 == 2));
+    let mut i = 0usize;
+    while i + 3 <= bytes.len() {
+        let c = base45_digit(bytes[i]).ok_or(WebErrorCode::CameraAccessAborted)?;
+        let d = base45_digit(bytes[i + 1]).ok_or(WebErrorCode::CameraAccessAborted)?;
+        let e = base45_digit(bytes[i + 2]).ok_or(WebErrorCode::CameraAccessAborted)?;
+        let val = c + d * 45 + e * 2025;
+        if val > 65_535 {
+            return Err(WebErrorCode::CameraAccessAborted);
+        }
+        out.push((val >> 8) as u8);
+        out.push((val & 0xFF) as u8);
+        i += 3;
+    }
+    if bytes.len() % 3 == 2 {
+        let c = base45_digit(bytes[i]).ok_or(WebErrorCode::CameraAccessAborted)?;
+        let d = base45_digit(bytes[i + 1]).ok_or(WebErrorCode::CameraAccessAborted)?;
+        let val = c + d * 45;
+        if val > 255 {
+            return Err(WebErrorCode::CameraAccessAborted);
+        }
+        out.push(val as u8);
+    }
+    if out.is_empty() || out.len() > OPTICAL_FRONTIER_MAX_BINARY_BYTES {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    Ok((idx, total, out))
 }
 
 /// Measured artifact metrics evaluated by [`check_w5_bundle_budget`].
@@ -950,6 +1028,60 @@ mod optical_qr_tests {
         assert_eq!(collector.expected_total(), None);
         assert_eq!(collector.received_count(), 0);
         assert!(!collector.is_complete());
+    }
+
+    #[test]
+    fn optical_qr_base45_decoder_matches_rfc9285_and_reassembles_out_of_order() {
+        assert_eq!(
+            decode_optical_frontier_qr_frame("SRX-FRONTIER-V1:1/1:BB8"),
+            Ok((1, 1, b"AB".to_vec()))
+        );
+        assert_eq!(
+            decode_optical_frontier_qr_frame("SRX-FRONTIER-V1:1/1:%69 VD92EX0"),
+            Ok((1, 1, b"Hello!!".to_vec()))
+        );
+        assert_eq!(
+            decode_optical_frontier_qr_frame("SRX-FRONTIER-V1:1/1:UJCLQE7W581"),
+            Ok((1, 1, b"base-45".to_vec()))
+        );
+
+        for bad in [
+            "SRX-FRONTIER-V1:1/1:ZZZ",
+            "SRX-FRONTIER-V1:1/1:::",
+            "SRX-FRONTIER-V1:0/1:BB8",
+            "SRX-FRONTIER-V1:2/1:BB8",
+            "SRX-FRONTIER-V1:1/9:BB8",
+            "SRX-FRONTIER-V1:1/1:A",
+            "WRONG:1/1:BB8",
+        ] {
+            assert_eq!(
+                decode_optical_frontier_qr_frame(bad),
+                Err(WebErrorCode::CameraAccessAborted)
+            );
+        }
+
+        let mut guard = CameraGuard::new();
+        let mut collector = OpticalQrFrameCollector::new();
+        assert_eq!(guard.request_track(1, true, true), Ok(()));
+        assert_eq!(
+            collector.ingest_scanned_frame(&mut guard, "SRX-FRONTIER-V1:2/2:%69 VD92EX0"),
+            Ok((1, 2, false))
+        );
+        assert_eq!(
+            collector.take_reassembled_bytes(),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(guard.request_track(2, true, true), Ok(()));
+        assert_eq!(
+            collector.ingest_scanned_frame(&mut guard, "SRX-FRONTIER-V1:1/2:BB8"),
+            Ok((2, 2, true))
+        );
+        assert_eq!(
+            collector.take_reassembled_bytes(),
+            Ok(b"ABHello!!".to_vec())
+        );
+        assert_eq!(guard.active_track_count(), 0);
+        assert_eq!(collector.received_count(), 0);
     }
 
     #[test]

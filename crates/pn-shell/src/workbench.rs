@@ -1160,6 +1160,12 @@ impl PrangriWorkbench {
         self.optical_qr_collector.take_ordered_frames()
     }
 
+    /// Stops any lingering camera track and drains reassembled RFC 9285 Base45 optical QR bytes.
+    pub fn take_completed_optical_qr_bytes(&mut self) -> Result<Vec<u8>, pn_web::WebErrorCode> {
+        let _ = self.optical_qr_camera.stop_all_tracks();
+        self.optical_qr_collector.take_reassembled_bytes()
+    }
+
     /// Stops all active QR camera tracks and clears buffered optical QR frames.
     pub fn abort_optical_qr_scan(&mut self) {
         let _ = self.optical_qr_camera.stop_all_tracks();
@@ -2624,6 +2630,19 @@ mod tests {
         assert_eq!(wb.begin_optical_qr_camera_scan(14, true, true), Ok(()));
         assert_eq!(wb.optical_qr_active_camera_tracks(), 1);
         assert_eq!(wb.dismiss_optical_frontier_modal(), None);
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
+        assert_eq!(wb.optical_qr_progress(), (0, None, false));
+
+        // Out-of-order frames reassemble exact binary bytes with zero active tracks.
+        assert_eq!(wb.begin_optical_qr_camera_scan(15, true, true), Ok(()));
+        assert_eq!(wb.ingest_optical_qr_frame(f2), Ok((1, 2, false)));
+        assert_eq!(wb.begin_optical_qr_camera_scan(16, true, true), Ok(()));
+        assert_eq!(wb.ingest_optical_qr_frame(f1), Ok((2, 2, true)));
+        assert_eq!(wb.begin_optical_qr_camera_scan(17, true, true), Ok(()));
+        assert_eq!(
+            wb.take_completed_optical_qr_bytes(),
+            Ok(b"ABHello!!".to_vec())
+        );
         assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
         assert_eq!(wb.optical_qr_progress(), (0, None, false));
     }
