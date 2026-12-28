@@ -1497,9 +1497,15 @@ impl PrangriWorkbench {
         let _ = self
             .overlays
             .resolve_safety_modal(OPTICAL_FRONTIER_MODAL_ID, SafetyDecision::Deny);
+        if !self.overlays.has_active_unminimized_safety_modal() {
+            self.pointer_capture.on_safety_modal_closed();
+        }
         self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
         self.chrome_dirty = true;
+        self.dirty_panes = [true, true, true, true];
+        self.telemetry
+            .record_dirty_source(DirtyReason::Overlay, OPTICAL_FRONTIER_MODAL_ID);
         Some(prev)
     }
 
@@ -1518,9 +1524,15 @@ impl PrangriWorkbench {
         } else {
             self.dirty_panes[PaneId::Diff as usize] = true;
         }
+        if !self.overlays.has_active_unminimized_safety_modal() {
+            self.pointer_capture.on_safety_modal_closed();
+        }
         self.safety_esc_hint_visible = false;
         self.overlay_dirty = true;
         self.chrome_dirty = true;
+        self.dirty_panes = [true, true, true, true];
+        self.telemetry
+            .record_dirty_source(DirtyReason::Overlay, LANE_B_QUARANTINE_MODAL_ID);
         Some(view.bundle_id)
     }
 
@@ -3069,6 +3081,73 @@ mod tests {
         );
         wb.dismiss_optical_frontier_modal();
         assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+    }
+
+    #[test]
+    fn dismiss_optical_and_lane_b_modals_release_pointer_capture_and_repaint_all_panes() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+        let _ = wb.step_frame(0);
+
+        let head = "0123456789abcdef0123456789abcdef01234567";
+        let blake = "ab".repeat(32);
+        let sheet = OpticalFrontierSheet::from_waterline_toml(
+            format!(
+                "version = 1\nworkspace_id = \"ws-dismiss-27\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1735689600\n"
+            )
+            .as_bytes(),
+            1,
+            false,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("build sheet failed: {e}"));
+        assert_eq!(wb.open_optical_frontier_modal(sheet, 100), Ok(true));
+        let _ = wb.step_frame(116);
+        assert!(
+            !wb.pointer_capture
+                .allow_modal_confirm(ModalConfirmInput::PointerDown, 120)
+        );
+        assert!(wb.dismiss_optical_frontier_modal().is_some());
+        assert!(
+            wb.pointer_capture
+                .allow_modal_confirm(ModalConfirmInput::PointerDown, 125)
+        );
+        let rep = wb
+            .step_frame(133)
+            .unwrap_or_else(|e| panic!("step_frame after optical dismiss failed: {e}"));
+        assert!(rep.painted);
+        assert_eq!(rep.dirty_panes, 4);
+
+        assert!(
+            wb.open_lane_b_quarantine_diff("bundle-27", "diff --git a/x b/x", 200)
+                .is_ok()
+        );
+        let _ = wb.step_frame(216);
+        assert!(
+            !wb.pointer_capture
+                .allow_modal_confirm(ModalConfirmInput::PointerDown, 220)
+        );
+        assert_eq!(
+            wb.resolve_lane_b_quarantine(LaneBDecision::Rejected)
+                .as_deref(),
+            Some("bundle-27")
+        );
+        assert!(
+            wb.pointer_capture
+                .allow_modal_confirm(ModalConfirmInput::PointerDown, 225)
+        );
+        let rep2 = wb
+            .step_frame(233)
+            .unwrap_or_else(|e| panic!("step_frame after lane b dismiss failed: {e}"));
+        assert!(rep2.painted);
+        assert_eq!(rep2.dirty_panes, 4);
     }
 
     #[test]
