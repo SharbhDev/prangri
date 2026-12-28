@@ -27,8 +27,12 @@ pub enum TvPlatformKind {
 /// Computes minimum `5%` overscan safe insets along each edge of `(width_px, height_px)`.
 #[must_use]
 pub fn tv_min_overscan_insets(width_px: u32, height_px: u32) -> [u16; 4] {
-    let horiz = (width_px / 20).min(u32::from(u16::MAX)) as u16;
-    let vert = (height_px / 20).min(u32::from(u16::MAX)) as u16;
+    let horiz = (u64::from(width_px) * 5)
+        .div_ceil(100)
+        .min(u64::from(u16::MAX)) as u16;
+    let vert = (u64::from(height_px) * 5)
+        .div_ceil(100)
+        .min(u64::from(u16::MAX)) as u16;
     [vert, horiz, vert, horiz]
 }
 
@@ -194,8 +198,18 @@ impl SurfaceLeafAdapter for TvSurfaceAdapter {
         if let Some(bridge) = self.bridge.as_mut()
             && !is_clean
         {
-            let stride = self.descriptor.width_px.saturating_mul(4);
+            let stride = self
+                .descriptor
+                .width_px
+                .checked_mul(4)
+                .ok_or(SurfaceAdapterError::InvalidDimensions)?;
+            let expected = (stride as usize)
+                .checked_mul(self.descriptor.height_px as usize)
+                .ok_or(SurfaceAdapterError::InvalidDimensions)?;
             let bytes = self.compositor.surface().pixels();
+            if bytes.len() != expected {
+                return Err(SurfaceAdapterError::InvalidDimensions);
+            }
             if bridge.fault_ring().is_breaker_open(LEAF_PRESENT)
                 || bridge.present_rgba(bytes, stride, now_ms).is_err()
             {
@@ -259,5 +273,36 @@ mod tests {
         };
         assert_eq!(res.next_deadline_us, None);
         assert_eq!(res.ops_executed, 0);
+    }
+
+    #[test]
+    fn tv_min_overscan_insets_uses_ceiling_5_percent_and_saturates_at_u16_max() {
+        assert_eq!(tv_min_overscan_insets(0, 0), [0; 4]);
+        assert_eq!(tv_min_overscan_insets(19, 19), [1; 4]);
+        assert_eq!(tv_min_overscan_insets(1366, 768), [39, 69, 39, 69]);
+        assert_eq!(tv_min_overscan_insets(1920, 1080), [54, 96, 54, 96]);
+        assert_eq!(tv_min_overscan_insets(u32::MAX, u32::MAX), [u16::MAX; 4]);
+
+        let desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Tv10ft, 1366, 768, 256);
+        let tiles = vec![TileSlot {
+            id: 1,
+            col: 0,
+            row: 0,
+            col_span: 1,
+            row_span: 1,
+            stale: false,
+        }];
+        let Ok(tv) = TvSurfaceAdapter::new(
+            TvPlatformKind::AndroidTv,
+            desc,
+            1,
+            1,
+            tiles,
+            0xFF00_0000,
+            None,
+        ) else {
+            panic!("valid 1366x768 TV descriptor and grid must succeed");
+        };
+        assert_eq!(tv.safe_insets_px(), [39, 69, 39, 69]);
     }
 }

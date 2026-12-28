@@ -199,8 +199,18 @@ impl SurfaceLeafAdapter for MobileSurfaceAdapter {
         if let Some(bridge) = self.bridge.as_mut()
             && !is_clean
         {
-            let stride = self.descriptor.width_px.saturating_mul(4);
+            let stride = self
+                .descriptor
+                .width_px
+                .checked_mul(4)
+                .ok_or(SurfaceAdapterError::InvalidDimensions)?;
+            let expected = (stride as usize)
+                .checked_mul(self.descriptor.height_px as usize)
+                .ok_or(SurfaceAdapterError::InvalidDimensions)?;
             let bytes = self.compositor.surface().pixels();
+            if bytes.len() != expected {
+                return Err(SurfaceAdapterError::InvalidDimensions);
+            }
             if bridge.fault_ring().is_breaker_open(LEAF_PRESENT)
                 || bridge.present_rgba(bytes, stride, now_ms).is_err()
             {
