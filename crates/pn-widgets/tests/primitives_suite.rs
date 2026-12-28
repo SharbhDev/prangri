@@ -508,3 +508,31 @@ fn tokens_48_state_audit_layout_reuse_and_sbc_cell_backend() -> Result<(), Box<d
     assert_eq!(backend.grid().cell(3, 0).map(|c| c.ch), Some('T'));
     Ok(())
 }
+
+#[test]
+fn synthetic_aria_child_id_is_disjoint_injective_and_handles_extremes() {
+    use pn_widgets::synthetic_aria_child_id;
+    use std::collections::BTreeSet;
+
+    let mut seen = BTreeSet::new();
+    for parent in 0u64..256 {
+        for slot in 0u16..32 {
+            let id = synthetic_aria_child_id(parent, slot);
+            assert!(id >= 10_000, "synthetic id {id} overlaps sequential ids");
+            assert_ne!(id, parent);
+            assert!(
+                seen.insert(id),
+                "duplicate synthetic id for ({parent}, {slot})"
+            );
+        }
+    }
+    assert_eq!(seen.len(), 256 * 32);
+
+    let mut max_seen = BTreeSet::new();
+    for slot in [0u16, 1, 2, 10, 100, u16::MAX] {
+        let id = synthetic_aria_child_id(u64::MAX, slot);
+        assert_ne!(id, 0);
+        assert_ne!(id, u64::MAX);
+        assert!(max_seen.insert(id), "collision for (u64::MAX, {slot})");
+    }
+}

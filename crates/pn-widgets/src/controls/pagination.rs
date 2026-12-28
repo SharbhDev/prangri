@@ -5,7 +5,7 @@ use pn_core::{
     RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
 };
 
-use crate::primitives::{PaintContext, WidgetAction};
+use crate::primitives::{PaintContext, WidgetAction, synthetic_aria_child_id};
 
 /// Hard upper bound on UTF-8 bytes retained for pagination labels.
 pub const MAX_PAGINATION_LABEL_BYTES: usize = 128;
@@ -240,8 +240,8 @@ impl PaginationBar {
                 &val_text,
                 "",
             );
-            let prev_id = self.widget_id.0.wrapping_add(1).max(1);
-            let next_id = self.widget_id.0.wrapping_add(2).max(2);
+            let prev_id = synthetic_aria_child_id(self.widget_id.0, 1);
+            let next_id = synthetic_aria_child_id(self.widget_id.0, 2);
             let half_w = bounds.width / 2;
             let prev_flags = if self.current_page <= 1 {
                 A11yStateFlags::default().with(A11yStateFlags::DISABLED)

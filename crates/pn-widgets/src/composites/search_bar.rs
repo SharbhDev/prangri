@@ -6,7 +6,9 @@ use pn_core::{
     strip_unsafe_ui_chars,
 };
 
-use crate::primitives::{PaintContext, TextEditOutcome, TextEditPrimitive, WidgetAction};
+use crate::primitives::{
+    PaintContext, TextEditOutcome, TextEditPrimitive, WidgetAction, synthetic_aria_child_id,
+};
 
 /// Hard upper bound on UTF-8 bytes retained for a search query.
 pub const MAX_SEARCH_QUERY_BYTES: usize = 256;
@@ -25,14 +27,6 @@ fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 6_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 /// Search query bar with case/word toggles and match stepping (`0` Band 2, `0 Hz`).
@@ -501,7 +495,7 @@ impl SearchFilterBar {
                 "",
             );
             let _ = aria.push_node(
-                synthetic_child_id(self.widget_id.0, 1),
+                synthetic_aria_child_id(self.widget_id.0, 1),
                 Some(self.widget_id.0),
                 A11yRole::TextInput,
                 Rect::new(query_x, bounds.y, input_w, bounds.height),
@@ -513,7 +507,7 @@ impl SearchFilterBar {
             );
             let status_text = format!("{} of {} matches", self.match_index, self.match_count);
             let _ = aria.push_node(
-                synthetic_child_id(self.widget_id.0, 2),
+                synthetic_aria_child_id(self.widget_id.0, 2),
                 Some(self.widget_id.0),
                 A11yRole::Status,
                 bounds,

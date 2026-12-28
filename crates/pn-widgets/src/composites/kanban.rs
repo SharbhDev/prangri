@@ -5,7 +5,7 @@ use pn_core::{
     RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
 };
 
-use crate::primitives::{PaintContext, WidgetAction};
+use crate::primitives::{PaintContext, WidgetAction, synthetic_aria_child_id};
 
 /// Hard upper bound on columns retained inside one [`KanbanBoard`].
 pub const MAX_KANBAN_COLUMNS: usize = 8;
@@ -27,14 +27,6 @@ fn sanitize_kanban_text(raw: &str) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 11_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 /// Non-color priority tag for one [`KanbanCard`].
@@ -472,7 +464,7 @@ impl KanbanBoard {
                 "",
             );
             for (cidx, col) in self.columns.iter().enumerate() {
-                let col_id = synthetic_child_id(self.widget_id.0, 1 + (cidx as u64) * 100);
+                let col_id = synthetic_aria_child_id(self.widget_id.0, 1 + (cidx as u16) * 100);
                 let _ = aria.push_node(
                     col_id,
                     Some(self.widget_id.0),
@@ -496,7 +488,10 @@ impl KanbanBoard {
                         }
                     }
                     let _ = aria.push_node(
-                        synthetic_child_id(col_id, 1 + ridx as u64),
+                        synthetic_aria_child_id(
+                            self.widget_id.0,
+                            2 + (cidx as u16) * 100 + (ridx as u16),
+                        ),
                         Some(col_id),
                         A11yRole::Option,
                         bounds,

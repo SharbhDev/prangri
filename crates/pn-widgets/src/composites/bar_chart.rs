@@ -6,7 +6,7 @@ use pn_core::{
 };
 
 use crate::composites::ToastSeverity;
-use crate::primitives::{PaintContext, WidgetAction};
+use crate::primitives::{PaintContext, WidgetAction, synthetic_aria_child_id};
 
 /// Hard upper bound on bars retained inside one [`MetricBarChart`].
 pub const MAX_CHART_BARS: usize = 32;
@@ -25,14 +25,6 @@ fn sanitize_chart_text(raw: &str) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 13_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 const fn severity_tag(severity: ToastSeverity) -> &'static str {
@@ -346,7 +338,7 @@ impl MetricBarChart {
                 }
                 let val = format!("{}{}", bar.value, self.unit);
                 let _ = aria.push_node(
-                    synthetic_child_id(self.widget_id.0, 1 + idx as u64),
+                    synthetic_aria_child_id(self.widget_id.0, 1 + idx as u16),
                     Some(self.widget_id.0),
                     A11yRole::Option,
                     bounds,

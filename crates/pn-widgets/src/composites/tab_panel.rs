@@ -7,7 +7,9 @@ use pn_core::{
 };
 
 use crate::composites::TabItem;
-use crate::primitives::{PaintContext, SurfaceMetrics, VirtualViewport, WidgetAction};
+use crate::primitives::{
+    PaintContext, SurfaceMetrics, VirtualViewport, WidgetAction, synthetic_aria_child_id,
+};
 
 /// Hard upper bound on tab pages retained inside one [`TabPanelContainer`].
 pub const MAX_TAB_PANELS: usize = 16;
@@ -31,14 +33,6 @@ fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 4_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 /// One tab header paired with sanitized virtualized body lines.
@@ -575,7 +569,7 @@ impl TabPanelContainer {
                 "",
                 "",
             );
-            let tablist_id = synthetic_child_id(self.widget_id.0, 1);
+            let tablist_id = synthetic_aria_child_id(self.widget_id.0, 1);
             let _ = aria.push_node(
                 tablist_id,
                 Some(self.widget_id.0),
@@ -601,7 +595,7 @@ impl TabPanelContainer {
                     i32::try_from((idx as u32).saturating_mul(tw)).unwrap_or(i32::MAX),
                 );
                 let _ = aria.push_node(
-                    synthetic_child_id(self.widget_id.0, 10 + idx as u64),
+                    synthetic_aria_child_id(self.widget_id.0, 10 + idx as u16),
                     Some(tablist_id),
                     A11yRole::Tab,
                     Rect::new(tx, bounds.y, tw, strip_h),

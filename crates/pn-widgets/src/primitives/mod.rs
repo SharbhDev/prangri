@@ -9,6 +9,7 @@ pub mod viewport;
 pub use context::{
     BAND2_RESERVED_CLIPS, BAND2_RESERVED_OPS, MAX_GLYPH_BUF_BYTES, MAX_HIT_ENTRIES,
     MAX_SHAPED_RUNS, PaintContext, RenderContext, SurfaceMetrics, SurfaceProfile, WidgetAction,
+    synthetic_aria_child_id,
 };
 pub use focus::{
     EscOutcome, EscPrecedence, FocusModality, FocusScope, RovingFocus, focus_ring_visible,

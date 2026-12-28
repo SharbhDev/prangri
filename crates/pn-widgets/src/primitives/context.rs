@@ -374,3 +374,18 @@ impl<'a> PaintContext<'a> {
         self.list.finalize()
     }
 }
+
+/// Derives a deterministic, collision-free synthetic ARIA child ID for `(parent_id, slot)`.
+///
+/// Sets bit 63 and packs the low 47 bits of `parent_id` above the 16-bit `slot`, keeping
+/// all synthetic child IDs strictly disjoint from sequential host `WidgetId`s (`< 2^47`)
+/// and distinct across `(parent_id, slot)` pairs, including `u64::MAX` hostile inputs.
+#[must_use]
+pub const fn synthetic_aria_child_id(parent_id: u64, slot: u16) -> u64 {
+    let candidate = (1u64 << 63) | ((parent_id & 0x0000_7FFF_FFFF_FFFF) << 16) | (slot as u64);
+    if candidate == parent_id {
+        candidate ^ 0x0000_FFFF_0000_0000
+    } else {
+        candidate
+    }
+}

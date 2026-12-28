@@ -2855,4 +2855,63 @@ fn hostile_m3b_batch8_widgets_enforce_bounds_and_sanitization() {
             );
         }
     }
+
+    // u64::MAX WidgetIds must still emit distinct, non-zero synthetic ARIA child IDs.
+    let mut max_nc = NotificationCenter::new(WidgetId(u64::MAX), "Inbox", 16, 48);
+    max_nc.push(NotificationEntry::new(1, ToastSeverity::Info, "A", "b", 0));
+    max_nc.push(NotificationEntry::new(2, ToastSeverity::Warn, "C", "d", 1));
+    let max_chart = MetricBarChart::new(
+        WidgetId(u64::MAX),
+        "Ops",
+        vec![
+            ChartBar::new(1, "X", 10, ToastSeverity::Pass),
+            ChartBar::new(2, "Y", 20, ToastSeverity::Fail),
+        ],
+    );
+    let mut nc_list = SrxDisplayList::new();
+    let mut nc_g = String::new();
+    let mut nc_s = Vec::new();
+    let mut nc_h = HitMap::new();
+    let mut nc_aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut nc_list,
+            &mut nc_g,
+            &mut nc_s,
+            &mut nc_h,
+            Some(&mut nc_aria),
+            &render,
+        );
+        assert!(max_nc.paint(&mut ctx, Rect::new(0, 0, 220, 80)).is_ok());
+    }
+    let mut ch_list = SrxDisplayList::new();
+    let mut ch_g = String::new();
+    let mut ch_s = Vec::new();
+    let mut ch_h = HitMap::new();
+    let mut ch_aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut ch_list,
+            &mut ch_g,
+            &mut ch_s,
+            &mut ch_h,
+            Some(&mut ch_aria),
+            &render,
+        );
+        assert!(max_chart.paint(&mut ctx, Rect::new(0, 0, 220, 80)).is_ok());
+    }
+    for (widget_name, snap) in [
+        ("NotificationCenter", nc_aria.finish()),
+        ("MetricBarChart", ch_aria.finish()),
+    ] {
+        let mut seen = std::collections::BTreeSet::new();
+        for node in snap.nodes {
+            assert_ne!(node.id, 0, "{widget_name} emitted zero ARIA id");
+            assert!(
+                seen.insert(node.id),
+                "{widget_name} emitted duplicate ARIA id {}",
+                node.id
+            );
+        }
+    }
 }

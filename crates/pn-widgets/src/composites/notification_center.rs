@@ -8,7 +8,9 @@ use pn_core::{
 };
 
 use crate::composites::ToastSeverity;
-use crate::primitives::{PaintContext, SurfaceMetrics, VirtualViewport, WidgetAction};
+use crate::primitives::{
+    PaintContext, SurfaceMetrics, VirtualViewport, WidgetAction, synthetic_aria_child_id,
+};
 
 /// Hard upper bound on notifications retained inside one [`NotificationCenter`].
 pub const MAX_NOTIFICATIONS: usize = 128;
@@ -27,14 +29,6 @@ fn sanitize_notif_text(raw: &str) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 12_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 const fn severity_tag(severity: ToastSeverity) -> &'static str {
@@ -526,7 +520,7 @@ impl NotificationCenter {
                     }
                 }
                 let _ = aria.push_node(
-                    synthetic_child_id(self.widget_id.0, 1 + vidx as u64),
+                    synthetic_aria_child_id(self.widget_id.0, 1 + vidx as u16),
                     Some(self.widget_id.0),
                     A11yRole::Option,
                     rect,

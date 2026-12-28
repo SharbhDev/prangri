@@ -78,7 +78,7 @@ pub use primitives::{
     MIN_THUMB_HEIGHT_PX, MODAL_COOLDOWN_MS, ModalConfirmInput, PaintContext, PointerCapture,
     PreeditState, RenderContext, RovingFocus, SCROLLBAR_WIDTH_PX, SelectionModel, SplitRatioKernel,
     SurfaceMetrics, SurfaceProfile, TextEditOutcome, TextEditPrimitive, VirtualViewport,
-    WidgetAction, focus_ring_visible, widget_key_from_sbc,
+    WidgetAction, focus_ring_visible, synthetic_aria_child_id, widget_key_from_sbc,
 };
 pub use safety::{
     APPROVAL_ESC_MICRO_HINT, SafetyCapsuleCard, TV_OVERSCAN_PERCENT, TileWallboardWidget,

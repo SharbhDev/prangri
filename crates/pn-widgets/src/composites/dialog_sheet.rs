@@ -6,7 +6,7 @@ use pn_core::{
 };
 
 use crate::controls::{ActionItem, ActionListOrientation, ButtonBar};
-use crate::primitives::{PaintContext, SurfaceProfile, WidgetAction};
+use crate::primitives::{PaintContext, SurfaceProfile, WidgetAction, synthetic_aria_child_id};
 
 /// Hard upper bound on UTF-8 bytes retained for dialog title and body text.
 pub const MAX_DIALOG_TEXT_BYTES: usize = 1_024;
@@ -46,7 +46,7 @@ impl DialogSheet {
         open: bool,
     ) -> Self {
         let clean_title = sanitize_dialog_text(&title.into());
-        let bar_id = WidgetId(widget_id.0.saturating_add(0x30_0000));
+        let bar_id = WidgetId(synthetic_aria_child_id(widget_id.0, 1));
         Self {
             widget_id,
             body: sanitize_dialog_text(&body.into()),

@@ -656,6 +656,8 @@ fn finish_scene(
             && n.value_text == scrub_k_inv_12(&n.value_text)
             && n.description == scrub_k_inv_12(&n.description)
     });
+    let mut aria_ids = BTreeSet::new();
+    let aria_unique_ids = snap.nodes.iter().all(|n| aria_ids.insert(n.id));
 
     let mut comp = SoftwareCompositor::new(SHOWCASE_WIDTH, SHOWCASE_HEIGHT, render.bg_canvas())
         .map_err(|err| format!("{id}: compositor init failed: {err}"))?;
@@ -676,6 +678,7 @@ fn finish_scene(
     let passed = utf8_ok
         && seal_ok
         && aria_clean
+        && aria_unique_ids
         && !hit_map.is_empty()
         && !snap.nodes.is_empty()
         && shadow_ops_after_seal == 0
@@ -690,7 +693,7 @@ fn finish_scene(
         )
     } else {
         format!(
-            "utf8={utf8_ok} seal={seal_ok} aria_clean={aria_clean} hash={hash_matched} shadow_after_seal={shadow_ops_after_seal}"
+            "utf8={utf8_ok} seal={seal_ok} aria_clean={aria_clean} aria_unique={aria_unique_ids} hash={hash_matched} shadow_after_seal={shadow_ops_after_seal}"
         )
     };
     let ppm_bytes = if capture_ppm {

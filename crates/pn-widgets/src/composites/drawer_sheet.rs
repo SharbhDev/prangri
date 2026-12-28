@@ -6,7 +6,9 @@ use pn_core::{
     strip_unsafe_ui_chars,
 };
 
-use crate::primitives::{PaintContext, SurfaceMetrics, VirtualViewport, WidgetAction};
+use crate::primitives::{
+    PaintContext, SurfaceMetrics, VirtualViewport, WidgetAction, synthetic_aria_child_id,
+};
 
 /// Hard upper bound on lines retained inside one [`DrawerSheet`].
 pub const MAX_DRAWER_LINES: usize = 256;
@@ -25,14 +27,6 @@ fn sanitize_drawer_text(raw: &str) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 10_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 /// Edge where [`DrawerSheet`] docks inside its container bounds.
@@ -470,7 +464,7 @@ impl DrawerSheet {
             );
             if let Some(action) = self.action_label.as_deref() {
                 let _ = aria.push_node(
-                    synthetic_child_id(self.widget_id.0, 1),
+                    synthetic_aria_child_id(self.widget_id.0, 1),
                     Some(self.widget_id.0),
                     A11yRole::Button,
                     srect,

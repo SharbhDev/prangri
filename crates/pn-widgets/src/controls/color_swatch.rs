@@ -5,7 +5,7 @@ use pn_core::{
     RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
 };
 
-use crate::primitives::{PaintContext, WidgetAction};
+use crate::primitives::{PaintContext, WidgetAction, synthetic_aria_child_id};
 
 /// Hard upper bound on swatches retained inside one [`ColorSwatchPicker`].
 pub const MAX_COLOR_SWATCHES: usize = 32;
@@ -27,14 +27,6 @@ fn sanitize_swatch_text(raw: &str) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 9_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 /// One selectable `0xAARRGGBB` swatch entry with non-color hex label.
@@ -422,7 +414,7 @@ impl ColorSwatchPicker {
                     sflags = sflags.with(A11yStateFlags::FOCUSED);
                 }
                 let _ = aria.push_node(
-                    synthetic_child_id(self.widget_id.0, 1 + idx as u64),
+                    synthetic_aria_child_id(self.widget_id.0, 1 + idx as u16),
                     Some(self.widget_id.0),
                     A11yRole::Option,
                     bounds,

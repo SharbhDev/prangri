@@ -6,7 +6,9 @@ use pn_core::{
 };
 
 use crate::controls::ActionItem;
-use crate::primitives::{PaintContext, RovingFocus, SurfaceMetrics, WidgetAction};
+use crate::primitives::{
+    PaintContext, RovingFocus, SurfaceMetrics, WidgetAction, synthetic_aria_child_id,
+};
 
 /// Hard upper bound on options retained inside one [`SelectControl`].
 pub const MAX_SELECT_OPTIONS: usize = 256;
@@ -508,7 +510,7 @@ impl SelectControl {
                 "",
             );
             if let Some((p_rect, rows)) = popup {
-                let list_id = self.widget_id.0.saturating_add(0x10_0000);
+                let list_id = synthetic_aria_child_id(self.widget_id.0, 1);
                 let _ = aria.push_node(
                     list_id,
                     Some(self.widget_id.0),

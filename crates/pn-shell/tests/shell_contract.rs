@@ -1299,3 +1299,54 @@ fn workbench_m3b_chrome_batch7_to_8_wiring_aria_short_circuit_and_safety_seal()
     );
     Ok(())
 }
+
+#[test]
+fn workbench_m3b_chrome_emits_strictly_unique_aria_ids_with_all_popups_open()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::collections::BTreeSet;
+
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    wb.set_pane_text(PaneId::Editor, "fn main() {}");
+    let mut chrome = WorkbenchM3bChrome::demo(SbcThemeId::PrangriDark, false);
+    let _ = chrome.backend_select.open();
+    chrome.tooltip.set_open(true);
+    chrome.context_menu.set_open(true);
+    chrome.shortcut_sheet.set_open(true);
+    chrome.drawer_sheet.set_open(true);
+    wb.set_m3b_chrome(Some(chrome));
+
+    let frame = wb.step_frame(0)?;
+    assert!(frame.painted);
+    let snap = wb.last_aria_snapshot();
+    let mut seen = BTreeSet::new();
+    for node in &snap.nodes {
+        assert!(
+            seen.insert(node.id),
+            "duplicate ARIA node id {} (role={:?}, label={:?})",
+            node.id,
+            node.role,
+            node.label
+        );
+    }
+    for required in [
+        M3B_SEARCH_BAR_ID.0,
+        M3B_KPI_CARD_ID.0,
+        M3B_TOOLTIP_ID.0,
+        M3B_TAB_PANEL_ID.0,
+        M3B_DRAWER_SHEET_ID.0,
+    ] {
+        assert_eq!(
+            snap.nodes.iter().filter(|n| n.id == required).count(),
+            1,
+            "expected exactly one ARIA node for {required}"
+        );
+    }
+    Ok(())
+}

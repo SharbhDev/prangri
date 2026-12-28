@@ -5,7 +5,7 @@ use pn_core::{
     RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
 };
 
-use crate::primitives::{PaintContext, WidgetAction};
+use crate::primitives::{PaintContext, WidgetAction, synthetic_aria_child_id};
 
 /// Earliest supported Gregorian year inside [`CalendarGrid`].
 pub const MIN_CALENDAR_YEAR: u16 = 1970;
@@ -27,14 +27,6 @@ fn sanitize_calendar_label(raw: &str) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 8_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 /// Reports whether Gregorian `year` is a leap year.
@@ -523,7 +515,7 @@ impl CalendarGrid {
             }
             let day_label = self.focused_date.format_iso();
             let _ = aria.push_node(
-                synthetic_child_id(self.widget_id.0, 1),
+                synthetic_aria_child_id(self.widget_id.0, 1),
                 Some(self.widget_id.0),
                 A11yRole::Option,
                 bounds,

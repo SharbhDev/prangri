@@ -7,7 +7,7 @@ use pn_core::{
 };
 
 use crate::composites::ToastSeverity;
-use crate::primitives::{PaintContext, WidgetAction};
+use crate::primitives::{PaintContext, WidgetAction, synthetic_aria_child_id};
 
 /// Hard upper bound on UTF-8 bytes retained for empty-state text fields.
 pub const MAX_EMPTY_STATE_TEXT_BYTES: usize = 256;
@@ -23,14 +23,6 @@ fn sanitize_empty_state_text(raw: &str) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 7_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 const fn severity_tag(severity: ToastSeverity) -> &'static str {
@@ -365,7 +357,7 @@ impl EmptyStateCard {
                     bflags = bflags.with(A11yStateFlags::DISABLED);
                 }
                 let _ = aria.push_node(
-                    synthetic_child_id(self.widget_id.0, 1),
+                    synthetic_aria_child_id(self.widget_id.0, 1),
                     Some(self.widget_id.0),
                     A11yRole::Button,
                     cta.unwrap_or(bounds),

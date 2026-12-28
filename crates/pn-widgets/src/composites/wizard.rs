@@ -6,7 +6,7 @@ use pn_core::{
     strip_unsafe_ui_chars,
 };
 
-use crate::primitives::{PaintContext, WidgetAction};
+use crate::primitives::{PaintContext, WidgetAction, synthetic_aria_child_id};
 
 /// Hard upper bound on steps retained inside one [`StepperWizard`].
 pub const MAX_WIZARD_STEPS: usize = 16;
@@ -25,14 +25,6 @@ fn sanitize_wizard_text(raw: &str) -> String {
         cleaned.truncate(end);
     }
     cleaned
-}
-
-const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
-    if base <= u64::MAX - 5_000_000 {
-        base + offset
-    } else {
-        offset
-    }
 }
 
 /// Non-color progress state for one [`WizardStep`].
@@ -607,7 +599,7 @@ impl StepperWizard {
                     }
                 }
                 let _ = aria.push_node(
-                    synthetic_child_id(self.widget_id.0, 10 + idx as u64),
+                    synthetic_aria_child_id(self.widget_id.0, 10 + idx as u16),
                     Some(self.widget_id.0),
                     A11yRole::Option,
                     bounds,
