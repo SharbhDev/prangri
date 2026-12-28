@@ -635,17 +635,17 @@ pub fn render_optical_frontier_card_html(
     signature_verified: bool,
     airgap_enforced: bool,
 ) -> Result<String, WebErrorCode> {
-    let ws = workspace_id.trim();
-    if ws.is_empty()
-        || ws.len() > 64
-        || !ws
+    if workspace_id.is_empty()
+        || workspace_id.len() > 64
+        || !workspace_id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
     {
         return Err(WebErrorCode::CameraAccessAborted);
     }
-    let head = repo_head_short.trim();
-    if !(4..=64).contains(&head.len()) || !head.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !(4..=64).contains(&repo_head_short.len())
+        || !repo_head_short.bytes().all(|b| b.is_ascii_hexdigit())
+    {
         return Err(WebErrorCode::CameraAccessAborted);
     }
     if frame_count == 0 || frame_count > OPTICAL_FRONTIER_MAX_FRAMES {
@@ -657,7 +657,7 @@ pub fn render_optical_frontier_card_html(
         "SIG:UNVERIFIED"
     };
     Ok(format!(
-        "<section class=\"pn-optical-frontier\" data-airgap=\"{airgap_enforced}\" data-verified=\"{signature_verified}\" data-frames=\"{frame_count}\"><span class=\"pn-optical-ws\">{ws}</span> <code class=\"pn-optical-head\">{head}</code> <span class=\"pn-optical-status\">{status}</span></section>"
+        "<section class=\"pn-optical-frontier\" data-airgap=\"{airgap_enforced}\" data-verified=\"{signature_verified}\" data-frames=\"{frame_count}\"><span class=\"pn-optical-ws\">{workspace_id}</span> <code class=\"pn-optical-head\">{repo_head_short}</code> <span class=\"pn-optical-status\">{status}</span></section>"
     ))
 }
 
@@ -856,6 +856,22 @@ pub fn validate_no_inline_style_attr(html: &str) -> bool {
         let b = bytes[i];
         if !in_tag {
             if b == b'<' {
+                if i + 4 <= bytes.len() && &bytes[i..i + 4] == b"<!--" {
+                    let mut c = i + 4;
+                    let mut closed = false;
+                    while c + 3 <= bytes.len() {
+                        if &bytes[c..c + 3] == b"-->" {
+                            i = c + 3;
+                            closed = true;
+                            break;
+                        }
+                        c += 1;
+                    }
+                    if !closed {
+                        return false;
+                    }
+                    continue;
+                }
                 if i + 16 <= bytes.len()
                     && bytes[i + 1..i + 16].eq_ignore_ascii_case(b"?xml-stylesheet")
                     && (i + 16 == bytes.len()
@@ -939,7 +955,7 @@ pub fn validate_no_inline_style_attr(html: &str) -> bool {
         }
         i += 1;
     }
-    true
+    !in_tag && quote.is_none()
 }
 
 #[cfg(test)]
@@ -1485,5 +1501,31 @@ mod optical_qr_tests {
             Err(WebErrorCode::CameraAccessAborted)
         );
         assert!(encode_optical_frontier_qr_frames(&vec![1u8; 8 * 2_850 + 1]).is_err());
+
+        for (ws, head) in [
+            (" ws-01", "deadbeef"),
+            ("ws-01\n", "deadbeef"),
+            ("ws-01", " deadbeef"),
+            ("ws-01", "deadbeef\t"),
+        ] {
+            assert_eq!(
+                render_optical_frontier_card_html(ws, head, 1, true, true),
+                Err(WebErrorCode::CameraAccessAborted),
+                "expected untrimmed optical card field rejected: ws={ws:?} head={head:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn inline_style_guard_blocks_comment_quote_bypass_and_unterminated_constructs() {
+        assert!(!validate_no_inline_style_attr(
+            "<!-- don't --><div style=\"color:red\">x</div>"
+        ));
+        assert!(!validate_no_inline_style_attr("<!-- unterminated"));
+        assert!(!validate_no_inline_style_attr("<div class=\"unclosed"));
+        assert!(!validate_no_inline_style_attr("<div class=\"ok\""));
+        assert!(validate_no_inline_style_attr(
+            "<!-- don't --><div class=\"pn-sr-only\">ok</div>"
+        ));
     }
 }

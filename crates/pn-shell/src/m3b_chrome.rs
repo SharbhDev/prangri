@@ -262,7 +262,18 @@ impl WorkbenchM3bChrome {
                 WidgetAction::None
             };
         }
-        for action in [
+        macro_rules! dispatch_first {
+            ($($expr:expr),+ $(,)?) => {{
+                $(
+                    let action = $expr;
+                    if action != WidgetAction::None {
+                        return action;
+                    }
+                )+
+                WidgetAction::None
+            }};
+        }
+        dispatch_first!(
             self.tooltip.handle_event(event),
             self.shortcut_sheet.handle_event(event),
             self.context_menu.handle_event(event),
@@ -280,12 +291,7 @@ impl WorkbenchM3bChrome {
             self.theme_picker.handle_event(event),
             self.log_stream.handle_event(event),
             self.status.handle_event(event),
-        ] {
-            if action != WidgetAction::None {
-                return action;
-            }
-        }
-        WidgetAction::None
+        )
     }
 
     /// Returns the earliest toast expiry deadline in milliseconds, or `None` when idle (`0 Hz`).
@@ -316,18 +322,21 @@ impl WorkbenchM3bChrome {
         } else {
             cell_h.saturating_mul(2).saturating_add(4).min(max_strip)
         };
+        let hdr_y = i32::try_from(hdr_h).unwrap_or(i32::MAX);
         if strip_h > 0 {
-            let strip_y = height.saturating_sub(strip_h) as i32;
+            let strip_y = i32::try_from(height.saturating_sub(strip_h)).unwrap_or(i32::MAX);
             self.status
                 .paint(ctx, Rect::new(0, strip_y, width, strip_h))?;
         }
 
         let vp_h = height.saturating_sub(hdr_h.saturating_add(strip_h));
-        self.last_container_rect = Rect::new(0, hdr_h as i32, width, vp_h);
+        self.last_container_rect = Rect::new(0, hdr_y, width, vp_h);
+        self.last_search_rect = Rect::new(0, 0, 0, 0);
+        self.last_tab_panel_rect = Rect::new(0, 0, 0, 0);
         let mut divider_right_x = 0i32;
 
         if let Some(rail) = rail_rect {
-            let status_top = height.saturating_sub(strip_h) as i32;
+            let status_top = i32::try_from(height.saturating_sub(strip_h)).unwrap_or(i32::MAX);
             let rail_bottom = rail
                 .y
                 .saturating_add(i32::try_from(rail.height).unwrap_or(i32::MAX))
@@ -449,15 +458,13 @@ impl WorkbenchM3bChrome {
         }
 
         if !safety_modal_active && !ctx.is_safety_sealed() && vp_h > 0 && width > 0 {
-            let vp = Rect::new(0, hdr_h as i32, width, vp_h);
+            let vp = Rect::new(0, hdr_y, width, vp_h);
             let width_i32 = i32::try_from(width).unwrap_or(i32::MAX);
             let banner_w = width_i32.saturating_sub(divider_right_x).max(0) as u32;
             let banner_h = cell_h.saturating_add(4).min(vp_h);
             if banner_w >= 80 && banner_h > 0 {
-                self.alert_banner.paint(
-                    ctx,
-                    Rect::new(divider_right_x, hdr_h as i32, banner_w, banner_h),
-                )?;
+                self.alert_banner
+                    .paint(ctx, Rect::new(divider_right_x, hdr_y, banner_w, banner_h))?;
             }
             self.tooltip.paint(ctx, vp)?;
             self.context_menu.paint(ctx, vp)?;

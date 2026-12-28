@@ -9,9 +9,10 @@ use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_seam::ProximityPairingSheet;
 use pn_shell::{
     AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, M3B_ALERT_BANNER_ID,
-    M3B_KPI_CARD_ID, M3B_SEARCH_BAR_ID, M3B_SELECT_ID, M3B_SPLIT_DIVIDER_ID, M3B_TAB_PANEL_ID,
-    M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, M3B_TOOLTIP_ID, PrangriWorkbench, ProximityViewModel,
-    RadioAdvisory, WorkbenchError, WorkbenchM3bChrome, run_all_gates,
+    M3B_CONTEXT_MENU_ID, M3B_KPI_CARD_ID, M3B_SEARCH_BAR_ID, M3B_SELECT_ID, M3B_SHORTCUT_SHEET_ID,
+    M3B_SPLIT_DIVIDER_ID, M3B_TAB_PANEL_ID, M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, M3B_TOOLTIP_ID,
+    PrangriWorkbench, ProximityViewModel, RadioAdvisory, WorkbenchError, WorkbenchM3bChrome,
+    run_all_gates,
 };
 use pn_widgets::{UsageSnapshot, WidgetAction};
 
@@ -863,5 +864,93 @@ fn workbench_m3b_chrome_batch4_to_6_wiring_aria_and_safety_seal()
             && !c.split_divider.is_dragging()
             && c.split_divider.effective_ratio_bp() == 3_300
     }));
+    Ok(())
+}
+
+#[test]
+fn workbench_m3b_chrome_short_circuits_popup_events_and_clears_collapsed_rail_rects()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut chrome = WorkbenchM3bChrome::demo(SbcThemeId::PrangriDark, false);
+
+    // Focus ContextMenu, open it, and seed overlapping focus on SearchFilterBar to prove
+    // handle_event short-circuits instead of evaluating lower-priority widgets.
+    let _ = chrome.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(M3B_SEARCH_BAR_ID),
+    });
+    let _ = chrome.handle_event(&WidgetEvent::Key {
+        key: WidgetKey::Char('z'),
+        modifiers: KeyModifiers::default(),
+        now_ms: 1,
+    });
+    assert_eq!(chrome.search_bar.query(), "z");
+
+    let initial_strict = chrome.strict_toggle.is_checked();
+    let _ = chrome.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(M3B_CONTEXT_MENU_ID),
+    });
+    chrome.context_menu.set_open(true);
+    let _ = chrome.search_bar.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_SEARCH_BAR_ID),
+        },
+        Rect::new(0, 0, 180, 20),
+    );
+    let _ = chrome.handle_event(&WidgetEvent::Key {
+        key: WidgetKey::Escape,
+        modifiers: KeyModifiers::default(),
+        now_ms: 2,
+    });
+    assert!(!chrome.context_menu.is_open());
+    assert_eq!(chrome.search_bar.query(), "z");
+    assert_eq!(chrome.strict_toggle.is_checked(), initial_strict);
+
+    // Same short-circuit proof for ShortcutHelpSheet over focused strict_toggle.
+    let _ = chrome.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(M3B_SHORTCUT_SHEET_ID),
+    });
+    chrome.shortcut_sheet.set_open(true);
+    let _ = chrome
+        .strict_toggle
+        .handle_event(&WidgetEvent::FocusChanged {
+            focused: Some(M3B_TOGGLE_ID),
+        });
+    let _ = chrome.handle_event(&WidgetEvent::Key {
+        key: WidgetKey::Escape,
+        modifiers: KeyModifiers::default(),
+        now_ms: 3,
+    });
+    assert!(!chrome.shortcut_sheet.is_open());
+    assert_eq!(chrome.strict_toggle.is_checked(), initial_strict);
+
+    // Painting with rail_rect = None must clear last_search_rect so clicks at (10, 10) miss.
+    let render = pn_widgets::RenderContext::new(
+        SbcThemeId::PrangriDark,
+        pn_widgets::SurfaceProfile::Desktop,
+        true,
+        0,
+    );
+    let mut list = pn_core::SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = pn_widgets::HitMap::new();
+    let mut ctx = pn_widgets::PaintContext::new(
+        &mut list,
+        &mut glyph_buf,
+        &mut shaped,
+        &mut hit_map,
+        None,
+        &render,
+    );
+    chrome.paint(&mut ctx, 640, 360, 24, None, false)?;
+    ctx.finalize()?;
+    assert_eq!(
+        chrome.handle_event(&WidgetEvent::PointerDown {
+            x: 10,
+            y: 10,
+            button: pn_core::PointerButton::Primary,
+            now_ms: 4,
+        }),
+        WidgetAction::None
+    );
     Ok(())
 }
