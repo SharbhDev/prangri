@@ -86,7 +86,13 @@ pub fn quarantine_clipboard(
                     max: MAX_CLIPBOARD_IMAGE_BYTES,
                 });
             }
-            let normalized = mime.trim().to_ascii_lowercase();
+            if mime
+                .chars()
+                .any(|c| c.is_control() || is_disallowed_format_or_bidi(c))
+            {
+                return Err(QuarantineError::BlockedMime);
+            }
+            let normalized = mime.trim_matches(' ').to_ascii_lowercase();
             let valid_magic = match normalized.as_str() {
                 "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
                 "image/jpeg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
@@ -117,10 +123,11 @@ const fn is_disallowed_format_or_bidi(c: char) -> bool {
             | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
+            | '\u{2060}'..='\u{206F}'
             | '\u{3164}'
             | '\u{FEFF}'
             | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
             | '\u{E0000}'..='\u{E007F}'
     )
 }
@@ -166,24 +173,34 @@ fn sanitize_text_bytes(raw: &[u8]) -> Result<String, QuarantineError> {
     Ok(out)
 }
 
-fn match_active_open_tag(lower_bytes: &[u8]) -> Option<&'static str> {
-    if lower_bytes.first() != Some(&b'<') {
+fn match_active_open_tag(lower: &str) -> Option<&str> {
+    let bytes = lower.as_bytes();
+    if bytes.first() != Some(&b'<') {
         return None;
     }
-    for &tag in ACTIVE_HTML_BLOCK_TAGS {
-        let tb = tag.as_bytes();
-        let end = 1 + tb.len();
-        if lower_bytes.len() >= end && &lower_bytes[1..end] == tb {
-            let is_delim = matches!(
-                lower_bytes.get(end).copied(),
-                None | Some(b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')
-            );
-            if is_delim {
-                return Some(tag);
-            }
-        }
+    let mut end = 1usize;
+    while end < bytes.len()
+        && (bytes[end].is_ascii_alphanumeric() || matches!(bytes[end], b'-' | b'_' | b':'))
+    {
+        end += 1;
     }
-    None
+    if end == 1 {
+        return None;
+    }
+    let is_delim = matches!(
+        bytes.get(end).copied(),
+        None | Some(b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')
+    );
+    if !is_delim {
+        return None;
+    }
+    let tag_name = &lower[1..end];
+    let local = tag_name.rsplit_once(':').map_or(tag_name, |(_, l)| l);
+    if ACTIVE_HTML_BLOCK_TAGS.contains(&local) {
+        Some(tag_name)
+    } else {
+        None
+    }
 }
 
 fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
@@ -224,7 +241,7 @@ fn strip_html_to_text(html: &str) -> String {
             }
             continue;
         }
-        if let Some(tag) = match_active_open_tag(&lower_bytes[i..]) {
+        if let Some(tag) = match_active_open_tag(&lower[i..]) {
             i = skip_block_element(&lower, i, tag);
             continue;
         }
@@ -364,6 +381,43 @@ mod tests {
                 quarantine_clipboard(ClipboardPayload::Html(html.as_bytes().to_vec())),
                 Ok(SanitizedClipboard::Text(expected.to_owned())),
                 "failed case: {html}"
+            );
+        }
+    }
+
+    #[test]
+    fn quarantine_blocks_namespaced_active_html_extended_invisibles_and_mime_controls() {
+        let html = concat!(
+            "<p>ok</p>",
+            "<svg:script>alert(1)</svg:script>",
+            "<X:STYLE type=\"text/css\">body{display:none}</X:STYLE>",
+            "<xhtml:iframe>hidden</xhtml:iframe>",
+            "<p>done</p>"
+        );
+        assert_eq!(
+            quarantine_clipboard(ClipboardPayload::Html(html.as_bytes().to_vec())),
+            Ok(SanitizedClipboard::Text("okdone".to_owned()))
+        );
+
+        for hostile in [
+            "ok\u{206A}fmt",
+            "ok\u{206F}fmt",
+            "ok\u{FFF9}ann",
+            "ok\u{FFFB}ann",
+        ] {
+            assert_eq!(
+                quarantine_clipboard(ClipboardPayload::PlainText(hostile.as_bytes().to_vec())),
+                Err(QuarantineError::ControlInjection)
+            );
+        }
+
+        for bad_mime in ["image/png\r\n", "\timage/png\n", "image/png\u{202E}"] {
+            assert_eq!(
+                quarantine_clipboard(ClipboardPayload::Image {
+                    mime: bad_mime.to_owned(),
+                    bytes: b"\x89PNG\r\n\x1a\n1234".to_vec(),
+                }),
+                Err(QuarantineError::BlockedMime)
             );
         }
     }
