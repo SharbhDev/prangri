@@ -1213,6 +1213,18 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
         },
     );
     m.insert(
+        "srx_fidelity__VramHeadroomPod_t",
+        StructLayout {
+            size: size_of::<SrxVramHeadroomPod>(),
+            offsets: &[
+                ("has_budget", offset_of!(SrxVramHeadroomPod, has_budget)),
+                ("has_usage", offset_of!(SrxVramHeadroomPod, has_usage)),
+                ("budget_bytes", offset_of!(SrxVramHeadroomPod, budget_bytes)),
+                ("usage_bytes", offset_of!(SrxVramHeadroomPod, usage_bytes)),
+            ],
+        },
+    );
+    m.insert(
         "srx_fidelity__FidelityPolicyState_t",
         StructLayout {
             size: size_of::<SrxFidelityPolicyState>(),
