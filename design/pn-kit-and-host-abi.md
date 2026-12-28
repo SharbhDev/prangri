@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Proposed
+* **Status:** Implemented
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-28
 * **References:** [Design System & Substrate](./design-system-and-pn-kit.md) | [Component Architecture](./component-architecture.md) | [M3B Addendum](./component-m3b-addendum.md) | [Rust Host Exit](./rust-host-shulni-exit.md) | [Architecture](./architecture.md) | [C11 ABI Spec](../specs/abi.md) | [Brand Design](../brand/DESIGN.md) | [ADR-0004](../adr/0004-shulni-evolution.md) | [ADR-0005](../adr/0005-namespace-and-governance.md) | [ADR-0006](../adr/0006-os-leaf-ime-dpi-a11y.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [ADR-0010](../adr/0010-component-architecture.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [ADR-0013](../adr/0013-desktop-host-and-staged-shulni.md) | [ADR-0014](../adr/0014-design-system-and-display-op-v2.md)
@@ -259,13 +259,13 @@ pub enum FfiFaultKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FfiFaultEntry {
     pub timestamp_ms: u64,
+    pub seq: u64,
     pub leaf_id: u32,
     pub status_code: u32,
+    pub extra: u32,
     pub kind: u8,
     pub tripped: u8,
     pub reserved: u16,
-    pub seq: u64,
-    pub extra: u32,
 } // 32 bytes (64 * 32 = 2_048 B ring, Target)
 ```
 

@@ -5,7 +5,7 @@ id = "pn-t-13b"
 key = "t-pn13-stage-b-host-abi-faults"
 kind = "task"
 title = "Implement OsSurfaceLeafV1 C11 header, FfiFaultRing, native fonts, and mobile/TV leaves"
-status = "todo"
+status = "done"
 priority = "p1"
 epic = "e-pn13-pn-kit-host-abi"
 depends_on = ["t-pn13-stage-a-pn-kit-atlas-pack"]
@@ -18,7 +18,7 @@ milestone = "v0.3.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Todo
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

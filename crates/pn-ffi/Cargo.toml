@@ -12,7 +12,17 @@ description = "Isolated deny(unsafe_code) C11 ABI mirror, catch_unwind trampolin
 default = []
 link-wave2 = []
 link-wave3 = []
+native-fonts = [
+    "dep:pn-core",
+    "dep:pn-render",
+]
+surface-leaves = [
+    "dep:pn-core",
+    "dep:pn-platform",
+    "dep:pn-render",
+]
 desktop-host = [
+    "surface-leaves",
     "dep:pn-core",
     "dep:pn-platform",
     "dep:pn-render",

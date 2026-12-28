@@ -16,9 +16,15 @@ use std::panic::{AssertUnwindSafe, UnwindSafe, catch_unwind};
 
 #[cfg(feature = "desktop-host")]
 pub mod desktop_host;
+pub mod fault_ring;
+#[cfg(feature = "native-fonts")]
+pub mod fonts;
+pub mod host_abi;
 pub mod os_fidelity;
 pub mod os_leaf;
 pub mod rollback;
+#[cfg(feature = "surface-leaves")]
+pub mod surfaces;
 #[cfg(feature = "link-wave2")]
 #[allow(unsafe_code)]
 pub mod wave2;

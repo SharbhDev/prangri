@@ -1,0 +1,570 @@
+//! `#[repr(C)]` mirrors of `crates/pn-ffi/abi/pn_host.h` (`PN_HOST_ABI_VERSION = 1u`)
+//! with fail-closed vtable validation, `catch_unwind` callback shims, and `FfiFaultRing`
+//! circuit-breaker integration (`ADR-0015`).
+
+#![deny(unsafe_code)]
+
+use core::ffi::c_void;
+use core::mem::{offset_of, size_of};
+use std::panic::{AssertUnwindSafe, UnwindSafe, catch_unwind};
+
+use crate::SRX_FFI_PANIC_STATUS;
+use crate::fault_ring::{
+    FfiFaultKind, FfiFaultRing, LEAF_A11Y, LEAF_CLIPBOARD, LEAF_GLYPH, LEAF_IME, LEAF_PRESENT,
+    LEAF_WAKE,
+};
+
+/// Canonical six-surface host ABI version matching `crates/pn-ffi/abi/pn_host.h`.
+pub const PN_HOST_ABI_VERSION: u32 = 1;
+
+/// Status code returned by host vtable functions on success.
+pub const PN_HOST_OK: u32 = 0;
+
+/// Canonical six-surface target classification matching `pn_SurfaceKind_t`.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PnSurfaceKind {
+    Desktop = 0,
+    Web = 1,
+    Mobile = 2,
+    Tablet = 3,
+    Tv10ft = 4,
+    Sbc512MiB = 5,
+}
+
+/// Fixed 32-byte `#[repr(C)]` surface descriptor matching `pn_SurfaceDescriptorV1_t`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PnSurfaceDescriptorV1 {
+    pub kind: u8,
+    pub flags: u8,
+    pub scale_q8: u16,
+    pub width_px: u32,
+    pub height_px: u32,
+    pub refresh_hz_q8: u16,
+    pub reserved: u16,
+    pub inset_top_px: u16,
+    pub inset_right_px: u16,
+    pub inset_bottom_px: u16,
+    pub inset_left_px: u16,
+    pub surface_epoch: u64,
+}
+
+impl PnSurfaceDescriptorV1 {
+    /// Constructs a validated descriptor with zero insets and `60 Hz` refresh rate.
+    #[must_use]
+    pub const fn new(kind: PnSurfaceKind, width_px: u32, height_px: u32, scale_q8: u16) -> Self {
+        Self {
+            kind: kind as u8,
+            flags: 0,
+            scale_q8,
+            width_px,
+            height_px,
+            refresh_hz_q8: 60 * 256,
+            reserved: 0,
+            inset_top_px: 0,
+            inset_right_px: 0,
+            inset_bottom_px: 0,
+            inset_left_px: 0,
+            surface_epoch: 1,
+        }
+    }
+
+    /// Returns the typed [`PnSurfaceKind`] if `self.kind` is a valid discriminant.
+    #[must_use]
+    pub const fn surface_kind(self) -> Option<PnSurfaceKind> {
+        match self.kind {
+            0 => Some(PnSurfaceKind::Desktop),
+            1 => Some(PnSurfaceKind::Web),
+            2 => Some(PnSurfaceKind::Mobile),
+            3 => Some(PnSurfaceKind::Tablet),
+            4 => Some(PnSurfaceKind::Tv10ft),
+            5 => Some(PnSurfaceKind::Sbc512MiB),
+            _ => None,
+        }
+    }
+}
+
+/// Function-pointer signature for `pn_OsLeafVtableV1_t.present_rgba`.
+pub type PresentRgbaFn = unsafe extern "C" fn(*mut c_void, *const u8, u32, u32) -> u32;
+/// Function-pointer signature for `pn_OsLeafVtableV1_t.request_wake`.
+pub type RequestWakeFn = unsafe extern "C" fn(*mut c_void, u64) -> u32;
+/// Function-pointer signature for `pn_OsLeafVtableV1_t.query_ime_rect`.
+pub type QueryImeRectFn = unsafe extern "C" fn(*mut c_void, *mut i32) -> u32;
+/// Function-pointer signature for `pn_OsLeafVtableV1_t.push_a11y_update`.
+pub type PushA11yUpdateFn = unsafe extern "C" fn(*mut c_void, *const u8, u32) -> u32;
+/// Function-pointer signature for `pn_OsLeafVtableV1_t.rasterize_glyph`.
+pub type RasterizeGlyphFn =
+    unsafe extern "C" fn(*mut c_void, u32, u16, u16, *mut u8, u32, *mut u16) -> u32;
+/// Function-pointer signature for `pn_OsLeafVtableV1_t.read_clipboard_sanitized`.
+pub type ReadClipboardSanitizedFn =
+    unsafe extern "C" fn(*mut c_void, *mut u8, u32, *mut u32) -> u32;
+
+/// Host OS leaf vtable matching `pn_OsLeafVtableV1_t` (`8 + 7 * size_of::<*const c_void>()`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PnOsLeafVtableV1 {
+    pub struct_size: u32,
+    pub abi_version: u32,
+    pub user_ctx: *mut c_void,
+    pub present_rgba: Option<PresentRgbaFn>,
+    pub request_wake: Option<RequestWakeFn>,
+    pub query_ime_rect: Option<QueryImeRectFn>,
+    pub push_a11y_update: Option<PushA11yUpdateFn>,
+    pub rasterize_glyph: Option<RasterizeGlyphFn>,
+    pub read_clipboard_sanitized: Option<ReadClipboardSanitizedFn>,
+}
+
+impl PnOsLeafVtableV1 {
+    /// Constructs an empty versioned vtable with zeroed optional callbacks.
+    #[must_use]
+    pub const fn empty(user_ctx: *mut c_void) -> Self {
+        Self {
+            struct_size: size_of::<Self>() as u32,
+            abi_version: PN_HOST_ABI_VERSION,
+            user_ctx,
+            present_rgba: None,
+            request_wake: None,
+            query_ime_rect: None,
+            push_a11y_update: None,
+            rasterize_glyph: None,
+            read_clipboard_sanitized: None,
+        }
+    }
+}
+
+const _: () = {
+    let ptr = size_of::<*const c_void>();
+    assert!(size_of::<PnSurfaceDescriptorV1>() == 32);
+    assert!(offset_of!(PnSurfaceDescriptorV1, kind) == 0);
+    assert!(offset_of!(PnSurfaceDescriptorV1, flags) == 1);
+    assert!(offset_of!(PnSurfaceDescriptorV1, scale_q8) == 2);
+    assert!(offset_of!(PnSurfaceDescriptorV1, width_px) == 4);
+    assert!(offset_of!(PnSurfaceDescriptorV1, height_px) == 8);
+    assert!(offset_of!(PnSurfaceDescriptorV1, refresh_hz_q8) == 12);
+    assert!(offset_of!(PnSurfaceDescriptorV1, reserved) == 14);
+    assert!(offset_of!(PnSurfaceDescriptorV1, inset_top_px) == 16);
+    assert!(offset_of!(PnSurfaceDescriptorV1, inset_right_px) == 18);
+    assert!(offset_of!(PnSurfaceDescriptorV1, inset_bottom_px) == 20);
+    assert!(offset_of!(PnSurfaceDescriptorV1, inset_left_px) == 22);
+    assert!(offset_of!(PnSurfaceDescriptorV1, surface_epoch) == 24);
+
+    assert!(size_of::<PnOsLeafVtableV1>() == 8 + 7 * ptr);
+    assert!(offset_of!(PnOsLeafVtableV1, struct_size) == 0);
+    assert!(offset_of!(PnOsLeafVtableV1, abi_version) == 4);
+    assert!(offset_of!(PnOsLeafVtableV1, user_ctx) == 8);
+    assert!(offset_of!(PnOsLeafVtableV1, present_rgba) == 8 + ptr);
+    assert!(offset_of!(PnOsLeafVtableV1, request_wake) == 8 + 2 * ptr);
+    assert!(offset_of!(PnOsLeafVtableV1, query_ime_rect) == 8 + 3 * ptr);
+    assert!(offset_of!(PnOsLeafVtableV1, push_a11y_update) == 8 + 4 * ptr);
+    assert!(offset_of!(PnOsLeafVtableV1, rasterize_glyph) == 8 + 5 * ptr);
+    assert!(offset_of!(PnOsLeafVtableV1, read_clipboard_sanitized) == 8 + 6 * ptr);
+};
+
+/// Validates `abi_version` and `struct_size` fail-closed before calling any vtable callback.
+pub fn validate_vtable(
+    vtable: &PnOsLeafVtableV1,
+    ring: &mut FfiFaultRing,
+    now_ms: u64,
+) -> Result<(), FfiFaultKind> {
+    if vtable.abi_version != PN_HOST_ABI_VERSION {
+        ring.record(
+            LEAF_PRESENT,
+            FfiFaultKind::AbiMismatch,
+            vtable.abi_version,
+            PN_HOST_ABI_VERSION,
+            now_ms,
+        );
+        return Err(FfiFaultKind::AbiMismatch);
+    }
+    let expected = size_of::<PnOsLeafVtableV1>() as u32;
+    if vtable.struct_size < expected {
+        ring.record(
+            LEAF_PRESENT,
+            FfiFaultKind::AbiMismatch,
+            vtable.struct_size,
+            expected,
+            now_ms,
+        );
+        return Err(FfiFaultKind::AbiMismatch);
+    }
+    Ok(())
+}
+
+/// Validates a nullable raw C vtable pointer fail-closed and copies it by value.
+///
+/// # Safety
+/// If `ptr` is non-null, it must be aligned and readable for `size_of::<PnOsLeafVtableV1>()` bytes.
+#[allow(unsafe_code)]
+pub unsafe fn validate_vtable_ptr(
+    ptr: *const PnOsLeafVtableV1,
+    ring: &mut FfiFaultRing,
+    now_ms: u64,
+) -> Result<PnOsLeafVtableV1, FfiFaultKind> {
+    if ptr.is_null() {
+        ring.record(LEAF_PRESENT, FfiFaultKind::NullPointer, 0, 0, now_ms);
+        return Err(FfiFaultKind::NullPointer);
+    }
+    // SAFETY: Caller guarantees non-null `ptr` is valid for reading `PnOsLeafVtableV1`.
+    let vtable = unsafe { *ptr };
+    validate_vtable(&vtable, ring, now_ms)?;
+    Ok(vtable)
+}
+
+/// Runs a host callback inside `catch_unwind` and logs panics or host errors into `ring`.
+pub fn invoke_host_callback<F>(ring: &mut FfiFaultRing, leaf_id: u32, now_ms: u64, f: F) -> u32
+where
+    F: FnOnce() -> u32 + UnwindSafe,
+{
+    if ring.is_breaker_open(leaf_id) {
+        return SRX_FFI_PANIC_STATUS;
+    }
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(PN_HOST_OK) => {
+            ring.record_success(leaf_id);
+            PN_HOST_OK
+        }
+        Ok(status) => {
+            ring.record(leaf_id, FfiFaultKind::HostError, status, 0, now_ms);
+            status
+        }
+        Err(_) => {
+            ring.record(
+                leaf_id,
+                FfiFaultKind::CallbackPanic,
+                SRX_FFI_PANIC_STATUS,
+                0,
+                now_ms,
+            );
+            SRX_FFI_PANIC_STATUS
+        }
+    }
+}
+
+/// Validated `OsLeaf` bridge pairing a copied `PnOsLeafVtableV1` with an [`FfiFaultRing`].
+#[derive(Clone, Debug)]
+pub struct OsLeafBridgeV1 {
+    vtable: PnOsLeafVtableV1,
+    ring: FfiFaultRing,
+}
+
+impl OsLeafBridgeV1 {
+    /// Validates `vtable` and constructs a bridge backed by a fresh [`FfiFaultRing`].
+    pub fn new(
+        vtable: PnOsLeafVtableV1,
+        now_ms: u64,
+    ) -> Result<(Self, FfiFaultRing), FfiFaultKind> {
+        let mut ring = FfiFaultRing::new();
+        validate_vtable(&vtable, &mut ring, now_ms)?;
+        Ok((
+            Self {
+                vtable,
+                ring: FfiFaultRing::new(),
+            },
+            ring,
+        ))
+    }
+
+    /// Borrows the bridge's [`FfiFaultRing`].
+    #[must_use]
+    pub const fn fault_ring(&self) -> &FfiFaultRing {
+        &self.ring
+    }
+
+    /// Mutably borrows the bridge's [`FfiFaultRing`].
+    pub fn fault_ring_mut(&mut self) -> &mut FfiFaultRing {
+        &mut self.ring
+    }
+
+    /// Copies the validated vtable.
+    #[must_use]
+    pub const fn vtable(&self) -> PnOsLeafVtableV1 {
+        self.vtable
+    }
+
+    /// Calls `present_rgba` if wired and `LEAF_PRESENT` breaker is closed.
+    #[allow(unsafe_code)]
+    pub fn present_rgba(
+        &mut self,
+        rgba: &[u8],
+        stride: u32,
+        now_ms: u64,
+    ) -> Result<(), FfiFaultKind> {
+        if self.ring.is_breaker_open(LEAF_PRESENT) {
+            return Err(FfiFaultKind::HostError);
+        }
+        let Some(cb) = self.vtable.present_rgba else {
+            self.ring
+                .record(LEAF_PRESENT, FfiFaultKind::NullPointer, 0, 0, now_ms);
+            return Err(FfiFaultKind::NullPointer);
+        };
+        let Ok(len_u32) = u32::try_from(rgba.len()) else {
+            self.ring
+                .record(LEAF_PRESENT, FfiFaultKind::BufferTooSmall, 0, 0, now_ms);
+            return Err(FfiFaultKind::BufferTooSmall);
+        };
+        let ctx = self.vtable.user_ctx;
+        let ptr = rgba.as_ptr();
+        let status = invoke_host_callback(&mut self.ring, LEAF_PRESENT, now_ms, || {
+            // SAFETY: `ptr` borrows `rgba` for `len_u32` bytes strictly during this synchronous call.
+            unsafe { cb(ctx, ptr, len_u32, stride) }
+        });
+        status_to_result(status)
+    }
+
+    /// Calls `request_wake` if wired and `LEAF_WAKE` breaker is closed.
+    #[allow(unsafe_code)]
+    pub fn request_wake(&mut self, deadline_us: u64, now_ms: u64) -> Result<(), FfiFaultKind> {
+        if self.ring.is_breaker_open(LEAF_WAKE) {
+            return Err(FfiFaultKind::HostError);
+        }
+        let Some(cb) = self.vtable.request_wake else {
+            self.ring
+                .record(LEAF_WAKE, FfiFaultKind::NullPointer, 0, 0, now_ms);
+            return Err(FfiFaultKind::NullPointer);
+        };
+        let ctx = self.vtable.user_ctx;
+        let status = invoke_host_callback(&mut self.ring, LEAF_WAKE, now_ms, || {
+            // SAFETY: Host callback receives its own opaque `ctx` and scalar `deadline_us`.
+            unsafe { cb(ctx, deadline_us) }
+        });
+        status_to_result(status)
+    }
+
+    /// Calls `query_ime_rect` if wired and `LEAF_IME` breaker is closed.
+    #[allow(unsafe_code)]
+    pub fn query_ime_rect(&mut self, now_ms: u64) -> Result<[i32; 4], FfiFaultKind> {
+        if self.ring.is_breaker_open(LEAF_IME) {
+            return Err(FfiFaultKind::HostError);
+        }
+        let Some(cb) = self.vtable.query_ime_rect else {
+            self.ring
+                .record(LEAF_IME, FfiFaultKind::NullPointer, 0, 0, now_ms);
+            return Err(FfiFaultKind::NullPointer);
+        };
+        let ctx = self.vtable.user_ctx;
+        let mut xywh = [0i32; 4];
+        let out_ptr = xywh.as_mut_ptr();
+        let status = invoke_host_callback(&mut self.ring, LEAF_IME, now_ms, || {
+            // SAFETY: `out_ptr` points to a 4-element `i32` stack buffer valid for the call.
+            unsafe { cb(ctx, out_ptr) }
+        });
+        status_to_result(status)?;
+        Ok(xywh)
+    }
+
+    /// Calls `push_a11y_update` if wired and `LEAF_A11Y` breaker is closed.
+    #[allow(unsafe_code)]
+    pub fn push_a11y_update(&mut self, utf8_json: &str, now_ms: u64) -> Result<(), FfiFaultKind> {
+        if self.ring.is_breaker_open(LEAF_A11Y) {
+            return Err(FfiFaultKind::HostError);
+        }
+        let Some(cb) = self.vtable.push_a11y_update else {
+            self.ring
+                .record(LEAF_A11Y, FfiFaultKind::NullPointer, 0, 0, now_ms);
+            return Err(FfiFaultKind::NullPointer);
+        };
+        let Ok(len_u32) = u32::try_from(utf8_json.len()) else {
+            self.ring
+                .record(LEAF_A11Y, FfiFaultKind::BufferTooSmall, 0, 0, now_ms);
+            return Err(FfiFaultKind::BufferTooSmall);
+        };
+        let ctx = self.vtable.user_ctx;
+        let ptr = utf8_json.as_ptr();
+        let status = invoke_host_callback(&mut self.ring, LEAF_A11Y, now_ms, || {
+            // SAFETY: `ptr` borrows valid UTF-8 `utf8_json` for `len_u32` bytes during this call.
+            unsafe { cb(ctx, ptr, len_u32) }
+        });
+        status_to_result(status)
+    }
+
+    /// Calls `rasterize_glyph` into caller-owned `dst_r8` and validates returned dimensions.
+    #[allow(unsafe_code)]
+    pub fn rasterize_glyph(
+        &mut self,
+        codepoint: u32,
+        px_q4: u16,
+        scale_q8: u16,
+        dst_r8: &mut [u8],
+        now_ms: u64,
+    ) -> Result<[u16; 4], FfiFaultKind> {
+        if self.ring.is_breaker_open(LEAF_GLYPH) {
+            return Err(FfiFaultKind::HostError);
+        }
+        let Some(cb) = self.vtable.rasterize_glyph else {
+            self.ring
+                .record(LEAF_GLYPH, FfiFaultKind::NullPointer, 0, 0, now_ms);
+            return Err(FfiFaultKind::NullPointer);
+        };
+        let Ok(cap_u32) = u32::try_from(dst_r8.len()) else {
+            self.ring
+                .record(LEAF_GLYPH, FfiFaultKind::BufferTooSmall, 0, 0, now_ms);
+            return Err(FfiFaultKind::BufferTooSmall);
+        };
+        let ctx = self.vtable.user_ctx;
+        let dst_ptr = dst_r8.as_mut_ptr();
+        let mut wh4 = [0u16; 4];
+        let wh_ptr = wh4.as_mut_ptr();
+        let status = invoke_host_callback(&mut self.ring, LEAF_GLYPH, now_ms, || {
+            // SAFETY: `dst_ptr` is writable for `cap_u32` bytes and `wh_ptr` for 4 `u16` values.
+            unsafe { cb(ctx, codepoint, px_q4, scale_q8, dst_ptr, cap_u32, wh_ptr) }
+        });
+        status_to_result(status)?;
+        let needed = usize::from(wh4[0]).saturating_mul(usize::from(wh4[1]));
+        if needed > dst_r8.len() {
+            self.ring.record(
+                LEAF_GLYPH,
+                FfiFaultKind::BufferTooSmall,
+                needed as u32,
+                dst_r8.len() as u32,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
+        Ok(wh4)
+    }
+
+    /// Calls `read_clipboard_sanitized` and validates UTF-8 and returned byte length.
+    #[allow(unsafe_code)]
+    pub fn read_clipboard_sanitized(
+        &mut self,
+        dst_utf8: &mut [u8],
+        now_ms: u64,
+    ) -> Result<usize, FfiFaultKind> {
+        if self.ring.is_breaker_open(LEAF_CLIPBOARD) {
+            return Err(FfiFaultKind::HostError);
+        }
+        let Some(cb) = self.vtable.read_clipboard_sanitized else {
+            self.ring
+                .record(LEAF_CLIPBOARD, FfiFaultKind::NullPointer, 0, 0, now_ms);
+            return Err(FfiFaultKind::NullPointer);
+        };
+        let Ok(cap_u32) = u32::try_from(dst_utf8.len()) else {
+            self.ring
+                .record(LEAF_CLIPBOARD, FfiFaultKind::BufferTooSmall, 0, 0, now_ms);
+            return Err(FfiFaultKind::BufferTooSmall);
+        };
+        let ctx = self.vtable.user_ctx;
+        let dst_ptr = dst_utf8.as_mut_ptr();
+        let mut out_len = 0u32;
+        let out_ptr = &mut out_len as *mut u32;
+        let status = invoke_host_callback(&mut self.ring, LEAF_CLIPBOARD, now_ms, || {
+            // SAFETY: `dst_ptr` is writable for `cap_u32` bytes and `out_ptr` points to one `u32`.
+            unsafe { cb(ctx, dst_ptr, cap_u32, out_ptr) }
+        });
+        status_to_result(status)?;
+        let len = out_len as usize;
+        if len > dst_utf8.len() {
+            self.ring.record(
+                LEAF_CLIPBOARD,
+                FfiFaultKind::BufferTooSmall,
+                out_len,
+                dst_utf8.len() as u32,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
+        if core::str::from_utf8(&dst_utf8[..len]).is_err() {
+            self.ring.record(
+                LEAF_CLIPBOARD,
+                FfiFaultKind::InvalidUtf8,
+                out_len,
+                0,
+                now_ms,
+            );
+            return Err(FfiFaultKind::InvalidUtf8);
+        }
+        Ok(len)
+    }
+}
+
+const fn status_to_result(status: u32) -> Result<(), FfiFaultKind> {
+    if status == PN_HOST_OK {
+        Ok(())
+    } else if status == SRX_FFI_PANIC_STATUS {
+        Err(FfiFaultKind::CallbackPanic)
+    } else {
+        Err(FfiFaultKind::HostError)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::ptr;
+
+    #[allow(unsafe_code)]
+    unsafe extern "C" fn ok_present(
+        _ctx: *mut c_void,
+        _rgba: *const u8,
+        len: u32,
+        stride: u32,
+    ) -> u32 {
+        if len == 0 || stride == 0 {
+            1
+        } else {
+            PN_HOST_OK
+        }
+    }
+
+    #[test]
+    fn host_abi_size_and_offset_match_c11_header() {
+        let ptr_sz = size_of::<*const c_void>();
+        assert_eq!(PN_HOST_ABI_VERSION, 1);
+        assert_eq!(size_of::<PnSurfaceDescriptorV1>(), 32);
+        assert_eq!(offset_of!(PnSurfaceDescriptorV1, surface_epoch), 24);
+        assert_eq!(size_of::<PnOsLeafVtableV1>(), 8 + 7 * ptr_sz);
+        assert_eq!(offset_of!(PnOsLeafVtableV1, present_rgba), 8 + ptr_sz);
+        assert_eq!(
+            offset_of!(PnOsLeafVtableV1, read_clipboard_sanitized),
+            8 + 6 * ptr_sz
+        );
+    }
+
+    #[test]
+    fn panicking_callback_returns_sentinel_and_logs_fault() {
+        let mut ring = FfiFaultRing::new();
+        let status = invoke_host_callback(&mut ring, LEAF_PRESENT, 1_000, || {
+            panic!("synthetic host callback panic");
+        });
+        assert_eq!(status, SRX_FFI_PANIC_STATUS);
+        assert_eq!(ring.total_faults(), 1);
+        let Some(first) = ring.first_fault() else {
+            panic!("panic fault must be recorded");
+        };
+        assert_eq!(first.kind, FfiFaultKind::CallbackPanic as u8);
+        assert_eq!(first.status_code, SRX_FFI_PANIC_STATUS);
+        assert_eq!(first.leaf_id, LEAF_PRESENT);
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn rejects_mismatched_abi_version_or_struct_size() {
+        let mut ring = FfiFaultRing::new();
+
+        // SAFETY: Passing null explicitly tests the fail-closed null check.
+        let null_res = unsafe { validate_vtable_ptr(ptr::null(), &mut ring, 10) };
+        assert!(matches!(null_res, Err(FfiFaultKind::NullPointer)));
+
+        let mut bad_ver = PnOsLeafVtableV1::empty(ptr::null_mut());
+        bad_ver.abi_version = 99;
+        assert_eq!(
+            validate_vtable(&bad_ver, &mut ring, 20),
+            Err(FfiFaultKind::AbiMismatch)
+        );
+
+        let mut bad_size = PnOsLeafVtableV1::empty(ptr::null_mut());
+        bad_size.struct_size = 16;
+        assert_eq!(
+            validate_vtable(&bad_size, &mut ring, 30),
+            Err(FfiFaultKind::AbiMismatch)
+        );
+
+        let mut good = PnOsLeafVtableV1::empty(ptr::null_mut());
+        good.present_rgba = Some(ok_present);
+        let Ok((mut bridge, _)) = OsLeafBridgeV1::new(good, 40) else {
+            panic!("valid vtable must initialize bridge");
+        };
+        assert_eq!(bridge.present_rgba(&[0u8; 16], 16, 50), Ok(()));
+    }
+}

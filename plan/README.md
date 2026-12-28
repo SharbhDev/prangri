@@ -12,8 +12,8 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 14 | **Tasks:** 35 (`25` done, `9` in progress, `0` in review, `0` blocked, `1` todo, `0` backlog, `0` cancelled)
-* **Next Ready Task:** `t-pn13-stage-b-host-abi-faults` (Implement OsSurfaceLeafV1 C11 header, FfiFaultRing, native fonts, and mobile/TV leaves)
+* **Epics:** 14 | **Tasks:** 35 (`26` done, `9` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
+* **Next Ready Task:** none
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -34,7 +34,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | [`e-pn10-adaptive-fidelity`](./epics/e-pn10-adaptive-fidelity.md) | `done` | `p1` | `v0.0.1` | `3/3` | Adaptive Fidelity Unification, SealedSafety, and Wave 3 Parity |
 | [`e-pn11-desktop-host`](./epics/e-pn11-desktop-host.md) | `done` | `p1` | `v0.2.0` | `3/3` | Opt-In pn-ffi desktop-host Spike and Three-OS CI |
 | [`e-pn12-design-system-substrate`](./epics/e-pn12-design-system-substrate.md) | `done` | `p1` | `v0.2.0` | `2/2` | Default Design System, DisplayOp v2 SDF AA, and Multi-Surface Studio |
-| [`e-pn13-pn-kit-host-abi`](./epics/e-pn13-pn-kit-host-abi.md) | `in_progress` | `p1` | `v0.3.0` | `1/2` | pn-kit Export Facade, GlyphAtlas, ThemePackV1, and Six-Surface Host ABI |
+| [`e-pn13-pn-kit-host-abi`](./epics/e-pn13-pn-kit-host-abi.md) | `done` | `p1` | `v0.3.0` | `2/2` | pn-kit Export Facade, GlyphAtlas, ThemePackV1, and Six-Surface Host ABI |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
@@ -72,7 +72,7 @@ flowchart TD
     n_t_pn12_phase0_tokens_sdf["[DONE] t-pn12-phase0-tokens-sdf"]
     n_t_pn12_s1_studio_gates["[DONE] t-pn12-s1-studio-gates"]
     n_t_pn13_stage_a_pn_kit_atlas_pack["[DONE] t-pn13-stage-a-pn-kit-atlas-pack"]
-    n_t_pn13_stage_b_host_abi_faults["[TODO] t-pn13-stage-b-host-abi-faults"]
+    n_t_pn13_stage_b_host_abi_faults["[DONE] t-pn13-stage-b-host-abi-faults"]
     n_t_pn06_tv_soak_and_gpui_beat["[WIP] t-pn06-tv-soak-and-gpui-beat"]
     n_t_pn06_web_bundle_failover["[WIP] t-pn06-web-bundle-failover"]
     n_t_pn07_standalone_docs_gtm["[WIP] t-pn07-standalone-docs-gtm"]
@@ -152,7 +152,7 @@ flowchart TD
 | [`t-pn12-phase0-tokens-sdf`](./tasks/t-pn12-phase0-tokens-sdf.md) | `done` | `p1` | `e-pn12-design-system-substrate` | `v0.2.0` | - | t-pn09-m4-verification, t-pn10-fidelity-wave3 | Add pn_core theme, DisplayOp v2 SDF AA, and zero-alloc GlyphProvider |
 | [`t-pn12-s1-studio-gates`](./tasks/t-pn12-s1-studio-gates.md) | `done` | `p1` | `e-pn12-design-system-substrate` | `v0.2.0` | - | t-pn12-phase0-tokens-sdf | Wire G13 builtin audit, showcase presets, DisplayListWireV1, and studio playback |
 | [`t-pn13-stage-a-pn-kit-atlas-pack`](./tasks/t-pn13-stage-a-pn-kit-atlas-pack.md) | `done` | `p1` | `e-pn13-pn-kit-host-abi` | `v0.3.0` | - | t-pn12-s1-studio-gates | Implement ADR-0015, pn-kit facade, R8 GlyphAtlas, ThemePackV1, and Q16.16 LUTs |
-| [`t-pn13-stage-b-host-abi-faults`](./tasks/t-pn13-stage-b-host-abi-faults.md) | `todo` | `p1` | `e-pn13-pn-kit-host-abi` | `v0.3.0` | - | t-pn13-stage-a-pn-kit-atlas-pack | Implement OsSurfaceLeafV1 C11 header, FfiFaultRing, native fonts, and mobile/TV leaves |
+| [`t-pn13-stage-b-host-abi-faults`](./tasks/t-pn13-stage-b-host-abi-faults.md) | `done` | `p1` | `e-pn13-pn-kit-host-abi` | `v0.3.0` | - | t-pn13-stage-a-pn-kit-atlas-pack | Implement OsSurfaceLeafV1 C11 header, FfiFaultRing, native fonts, and mobile/TV leaves |
 | [`t-pn06-tv-soak-and-gpui-beat`](./tasks/t-pn06-tv-soak-and-gpui-beat.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn05-migrate-widgets, t-pn06-web-bundle-failover | Complete 72 h TV soak and W1-W5 gpui graduation benchmarks |
 | [`t-pn06-web-bundle-failover`](./tasks/t-pn06-web-bundle-failover.md) | `in_progress` | `p2` | `e-pn06-web-tv-graduation` | `v0.3.0` | - | t-pn03-sn-prereq-3 | Measure browser <= 2.0 MiB Web bundle and GPUDevice.lost failover |
 | [`t-pn07-standalone-docs-gtm`](./tasks/t-pn07-standalone-docs-gtm.md) | `in_progress` | `p2` | `e-pn07-standalone-ga` | `v0.4.0` | - | t-pn02-kms-g13-soak, t-pn06-tv-soak-and-gpui-beat | Publish standalone Rust/Shulni quickstart and Phase 3 GTM kit |

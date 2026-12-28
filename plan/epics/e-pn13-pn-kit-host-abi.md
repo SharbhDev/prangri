@@ -5,7 +5,7 @@ id = "pn-e-13"
 key = "e-pn13-pn-kit-host-abi"
 kind = "epic"
 title = "pn-kit Export Facade, GlyphAtlas, ThemePackV1, and Six-Surface Host ABI"
-status = "in_progress"
+status = "done"
 priority = "p1"
 
 [ext]
@@ -17,7 +17,7 @@ wave = "Wave 4"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Scope
