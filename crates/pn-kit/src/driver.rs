@@ -279,6 +279,7 @@ impl PnBackendDriver for WireSurfaceDriver {
         damage: &[Rect],
         glyph_text: &str,
     ) -> Result<DriverFrameOutput, KitError> {
+        self.wire_buf.clear();
         self.backend.set_glyph_buffer(glyph_text);
         self.backend
             .submit_frame(list, damage)

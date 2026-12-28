@@ -2599,3 +2599,159 @@ fn hostile_m3b_batch7_widgets_enforce_bounds_sanitization_and_seal() {
     assert!(sealed.ops().is_empty());
     assert!(saria.finish().nodes.is_empty());
 }
+
+#[test]
+fn m16_web_csp_optical_card_and_m3b_chrome_hostile_fuzz_smoke() {
+    use pn_core::{KeyModifiers, PointerButton, WidgetEvent, WidgetKey};
+    use pn_sbc::SbcThemeId;
+    use pn_shell::{
+        M3B_CONTEXT_MENU_ID, M3B_SEARCH_BAR_ID, M3B_SHORTCUT_SHEET_ID, M3B_TOGGLE_ID,
+        WorkbenchM3bChrome,
+    };
+    use pn_web::host::{WebSessionState, WebSurfaceHost};
+    use pn_web::security::{
+        BrowserCapabilities, decode_optical_frontier_qr_frame, render_optical_frontier_card_html,
+        validate_no_inline_style_attr,
+    };
+    use pn_widgets::{HitMap, PaintContext, RenderContext, SurfaceProfile, WidgetAction};
+
+    // 1. HTML comment-quote smuggling and unterminated constructs fail closed.
+    assert!(!validate_no_inline_style_attr(
+        "<!-- don't --><div style=\"color:red\">x</div>"
+    ));
+    assert!(!validate_no_inline_style_attr("<!-- unterminated"));
+    assert!(!validate_no_inline_style_attr("<div class=\"unclosed"));
+    assert!(!validate_no_inline_style_attr("<div class=\"ok\""));
+    assert!(validate_no_inline_style_attr(
+        "<!-- don't --><div class=\"pn-sr-only\">ok</div>"
+    ));
+
+    let seed_html = "<!-- don't --><div style=\"color:red\">x</div>";
+    let mut state = 0x16C0_FFEE_u64;
+    for _ in 0..ITERS_PER_BOUNDARY {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        let cut = (state as usize) % (seed_html.len() + 1);
+        let _ = validate_no_inline_style_attr(&seed_html[..cut]);
+    }
+
+    // 2. Optical frontier card rejects untrimmed whitespace, controls, bidi, HTML, and bad frame counts.
+    for (ws, head, frames) in [
+        (" ws-01", "deadbeef", 1),
+        ("ws-01\n", "deadbeef", 1),
+        ("ws-01\u{202E}", "deadbeef", 1),
+        ("ws-01<script>", "deadbeef", 1),
+        ("ws-01", " deadbeef", 1),
+        ("ws-01", "deadbeef\t", 1),
+        ("ws-01", "deadbeef", 0),
+        ("ws-01", "deadbeef", 9),
+    ] {
+        assert!(render_optical_frontier_card_html(ws, head, frames, true, true).is_err());
+    }
+
+    // 3. WebSurfaceHost enforces air-gap DTN HUD silence and rejects corrupted optical QR frames.
+    let caps = BrowserCapabilities {
+        cross_origin_isolated: true,
+        web_crypto: true,
+        has_navigator_gpu: true,
+        airgap_local: true,
+    };
+    let session = WebSessionState {
+        auth_token_hash: 1,
+        manifest_id: 2,
+        tv_mode: false,
+    };
+    let Ok(mut host) = WebSurfaceHost::init(&caps, 320, 180, session, 0) else {
+        panic!("WebSurfaceHost::init failed");
+    };
+    assert!(
+        host.render_dtn_spool_hud_html(true, Some("L2CAP"), 3, 1, 2, 0)
+            .is_empty()
+    );
+    assert!(host.camera_mut().request_track(1, true, true).is_ok());
+    assert!(
+        host.ingest_optical_qr_frame("SRX-FRONTIER-V1:1/1:ZZZ")
+            .is_err()
+    );
+    assert_eq!(host.camera().active_track_count(), 0);
+    assert!(decode_optical_frontier_qr_frame("SRX-FRONTIER-V1:1/2:ZZZ").is_err());
+
+    // 4. WorkbenchM3bChrome short-circuits open popups and survives extreme paint viewports.
+    let mut chrome = WorkbenchM3bChrome::demo(SbcThemeId::PrangriDark, false);
+    let _ = chrome.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(M3B_SEARCH_BAR_ID),
+    });
+    let _ = chrome.handle_event(&WidgetEvent::Key {
+        key: WidgetKey::Char('k'),
+        modifiers: KeyModifiers::default(),
+        now_ms: 1,
+    });
+    let strict_before = chrome.strict_toggle.is_checked();
+    let _ = chrome.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(M3B_CONTEXT_MENU_ID),
+    });
+    chrome.context_menu.set_open(true);
+    let _ = chrome.search_bar.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_SEARCH_BAR_ID),
+        },
+        Rect::new(0, 0, 180, 20),
+    );
+    let _ = chrome.handle_event(&WidgetEvent::Key {
+        key: WidgetKey::Escape,
+        modifiers: KeyModifiers::default(),
+        now_ms: 2,
+    });
+    assert!(!chrome.context_menu.is_open());
+    assert_eq!(chrome.search_bar.query(), "k");
+
+    let _ = chrome.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(M3B_SHORTCUT_SHEET_ID),
+    });
+    chrome.shortcut_sheet.set_open(true);
+    let _ = chrome
+        .strict_toggle
+        .handle_event(&WidgetEvent::FocusChanged {
+            focused: Some(M3B_TOGGLE_ID),
+        });
+    let _ = chrome.handle_event(&WidgetEvent::Key {
+        key: WidgetKey::Escape,
+        modifiers: KeyModifiers::default(),
+        now_ms: 3,
+    });
+    assert!(!chrome.shortcut_sheet.is_open());
+    assert_eq!(chrome.strict_toggle.is_checked(), strict_before);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 0);
+    for (w, h, hdr) in [
+        (0u32, 0u32, 0u32),
+        (1, 1, 0),
+        (64, 64, 16),
+        (u32::MAX, u32::MAX, u32::MAX),
+    ] {
+        let mut list = SrxDisplayList::new();
+        let mut glyph_buf = String::new();
+        let mut shaped = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            None,
+            &render,
+        );
+        assert!(chrome.paint(&mut ctx, w, h, hdr, None, false).is_ok());
+        assert!(ctx.finalize().is_ok());
+        assert_eq!(
+            chrome.handle_event(&WidgetEvent::PointerDown {
+                x: 10,
+                y: 10,
+                button: PointerButton::Primary,
+                now_ms: 4,
+            }),
+            WidgetAction::None
+        );
+    }
+}

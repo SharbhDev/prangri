@@ -211,9 +211,10 @@ impl PnKitHost {
         })
     }
 
-    /// Destroys a live surface handle and bumps its slot generation.
+    /// Destroys a live surface handle, sweeps its mounted widgets, and bumps slot generations.
     pub fn destroy_surface(&mut self, handle: KitHandle<KitSurface>) -> Result<(), KitError> {
         let _ = self.surfaces.remove(handle)?;
+        let _ = self.widgets.remove_where(|slot| slot.surface == handle);
         Ok(())
     }
 
@@ -311,6 +312,28 @@ impl PnKitHost {
             catalog_id: spec.id,
             surface,
         })
+    }
+
+    /// Resolves a live mounted widget handle.
+    pub fn widget(&self, handle: KitHandle<KitWidgetSlot>) -> Result<KitWidgetSlot, KitError> {
+        self.widgets
+            .get(handle)
+            .copied()
+            .ok_or(KitError::StaleHandle)
+    }
+
+    /// Unmounts a live widget handle and bumps its slot generation.
+    pub fn unmount_widget(
+        &mut self,
+        handle: KitHandle<KitWidgetSlot>,
+    ) -> Result<KitWidgetSlot, KitError> {
+        self.widgets.remove(handle)
+    }
+
+    /// Returns the number of live mounted widget handles across all surfaces.
+    #[must_use]
+    pub const fn live_widget_count(&self) -> usize {
+        self.widgets.len()
     }
 
     /// Registers a timer deadline handle (used for bounded wake scheduling).
@@ -671,6 +694,45 @@ mod tests {
         let out = host.present_surface(handle, &list, &[], "custom")?;
         assert_eq!(out.ops_executed, list.len());
         assert_eq!(out.next_deadline_us, None);
+        Ok(())
+    }
+
+    #[test]
+    fn destroy_surface_sweeps_mounted_widgets_and_keeps_other_surfaces() -> Result<(), KitError> {
+        let mut host = PnKitHost::new()?;
+        let s1 = host.create_surface(SurfaceKind::Desktop, 320, 240)?;
+        let s2 = host.create_surface(SurfaceKind::Web, 320, 240)?;
+        let w1 = host.mount_catalog_widget(s1, "composites.alert_banner")?;
+        let w2 = host.mount_catalog_widget(s1, "composites.kpi_stat_card")?;
+        let w_other = host.mount_catalog_widget(s2, "composites.alert_banner")?;
+        assert_eq!(host.live_widget_count(), 3);
+        assert_eq!(host.widget(w1)?.surface, s1);
+
+        host.destroy_surface(s1)?;
+        assert_eq!(host.live_widget_count(), 1);
+        assert_eq!(host.widget(w1), Err(KitError::StaleHandle));
+        assert_eq!(host.widget(w2), Err(KitError::StaleHandle));
+        assert_eq!(host.widget(w_other)?.surface, s2);
+        let _ = host.unmount_widget(w_other)?;
+        assert_eq!(host.live_widget_count(), 0);
+        assert_eq!(host.widget(w_other), Err(KitError::StaleHandle));
+        Ok(())
+    }
+
+    #[test]
+    fn wire_surface_driver_clears_stale_bytes_on_failed_present() -> Result<(), KitError> {
+        let mut host = PnKitHost::new()?;
+        let web = host.create_surface(SurfaceKind::Web, 320, 240)?;
+        let list = sample_list()?;
+        let _ = host.present_surface(web, &list, &[], "ok")?;
+        assert!(host.surface_wire_bytes(web)?.is_some_and(|b| !b.is_empty()));
+
+        let too_many = vec![Rect::new(0, 0, 1, 1); pn_web::canvas2d::MAX_DAMAGE_RECTS + 1];
+        assert_eq!(
+            host.present_surface(web, &list, &too_many, "bad"),
+            Err(KitError::DriverUnavailable)
+        );
+        assert_eq!(host.surface_wire_bytes(web)?, Some(&[][..]));
         Ok(())
     }
 }

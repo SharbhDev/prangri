@@ -137,19 +137,39 @@ impl<T, const CAP: usize> HandleTable<T, CAP> {
         for (idx, slot) in self.slots.iter_mut().enumerate() {
             if slot.is_none() {
                 let gen_id = self.generations[idx];
+                let idx_u32 =
+                    u32::try_from(idx).map_err(|_| KitError::CapacityExceeded { max: CAP })?;
                 *slot = Some(value);
                 self.live = self.live.saturating_add(1);
-                return Ok(KitHandle::new(idx as u32, gen_id));
+                return Ok(KitHandle::new(idx_u32, gen_id));
             }
         }
         if self.slots.len() >= CAP {
             return Err(KitError::CapacityExceeded { max: CAP });
         }
         let idx = self.slots.len();
+        let idx_u32 = u32::try_from(idx).map_err(|_| KitError::CapacityExceeded { max: CAP })?;
         self.slots.push(Some(value));
         self.generations.push(1);
         self.live = self.live.saturating_add(1);
-        Ok(KitHandle::new(idx as u32, 1))
+        Ok(KitHandle::new(idx_u32, 1))
+    }
+
+    /// Removes every live entry matching `predicate`, bumping each slot's generation.
+    pub fn remove_where<F: FnMut(&T) -> bool>(&mut self, mut predicate: F) -> usize {
+        let mut removed = 0usize;
+        for (idx, slot) in self.slots.iter_mut().enumerate() {
+            if let Some(value) = slot.as_ref()
+                && predicate(value)
+            {
+                *slot = None;
+                let next = self.generations[idx].wrapping_add(1);
+                self.generations[idx] = if next == 0 { 1 } else { next };
+                self.live = self.live.saturating_sub(1);
+                removed = removed.saturating_add(1);
+            }
+        }
+        removed
     }
 
     /// Resolves a live handle immutably, rejecting zeroed or stale generations.
