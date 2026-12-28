@@ -35,6 +35,30 @@ enum srx_tv__TvErr {
     SRX_TV__TVERR_TV__CAPACITYEXCEEDED = 4u
 };
 
+typedef struct srx_a11y_guard__LocalEditGuardPod {
+    uint64_t expected_rev;
+    uint64_t current_rev;
+    uint64_t expected_gen;
+    uint64_t current_gen;
+    uint32_t utf8_bytes;
+    uint8_t is_focused;
+    uint8_t is_enabled;
+    uint8_t is_readonly;
+    uint8_t safety_modal_active;
+    uint8_t ime_preedit_active;
+} srx_a11y_guard__LocalEditGuardPod_t;
+_Static_assert(sizeof(srx_a11y_guard__LocalEditGuardPod_t) == 48u, "srx_a11y_guard__LocalEditGuardPod_t size");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, expected_rev) == 0u, "srx_a11y_guard__LocalEditGuardPod_t.expected_rev");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, current_rev) == 8u, "srx_a11y_guard__LocalEditGuardPod_t.current_rev");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, expected_gen) == 16u, "srx_a11y_guard__LocalEditGuardPod_t.expected_gen");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, current_gen) == 24u, "srx_a11y_guard__LocalEditGuardPod_t.current_gen");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, utf8_bytes) == 32u, "srx_a11y_guard__LocalEditGuardPod_t.utf8_bytes");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, is_focused) == 36u, "srx_a11y_guard__LocalEditGuardPod_t.is_focused");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, is_enabled) == 37u, "srx_a11y_guard__LocalEditGuardPod_t.is_enabled");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, is_readonly) == 38u, "srx_a11y_guard__LocalEditGuardPod_t.is_readonly");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, safety_modal_active) == 39u, "srx_a11y_guard__LocalEditGuardPod_t.safety_modal_active");
+_Static_assert(offsetof(srx_a11y_guard__LocalEditGuardPod_t, ime_preedit_active) == 40u, "srx_a11y_guard__LocalEditGuardPod_t.ime_preedit_active");
+
 typedef struct srx_arr_u16_32 {
     uint16_t data[32u];
 } srx_arr_u16_32_t;
@@ -350,6 +374,7 @@ _Static_assert(offsetof(srx_tv__TvGrid16_t, ch) == 128u, "srx_tv__TvGrid16_t.ch"
 _Static_assert(offsetof(srx_tv__TvGrid16_t, stale) == 144u, "srx_tv__TvGrid16_t.stale");
 _Static_assert(offsetof(srx_tv__TvGrid16_t, occ) == 160u, "srx_tv__TvGrid16_t.occ");
 
+uint8_t sn_a11y_guard__validate_local_edit(const srx_a11y_guard__LocalEditGuardPod_t * sn_v_g);
 uint32_t sn_fidelity__fidelity_clamp_refresh_mhz(uint32_t sn_v_raw_mhz);
 uint16_t sn_fidelity__fidelity_theme_scrim_min_bps(uint8_t sn_v_theme_index);
 srx_fidelity__FidelityStateOut_t sn_fidelity__fidelity_state(const srx_fidelity__FidelityPolicyState_t * sn_v_st);
@@ -443,5 +468,6 @@ uint32_t sn_core_inv_gui_08_overlay_verify(void);
 uint32_t sn_core_ver_surf_50_tv_scc_verify(void);
 uint32_t sn_core_fidelity_verify(void);
 uint32_t sn_core_text_fold_verify(void);
+uint32_t sn_core_a11y_guard_verify(void);
 
 #endif /* SRX_ABI_PN_CORE_H */

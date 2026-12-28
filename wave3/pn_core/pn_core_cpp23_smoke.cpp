@@ -10,6 +10,7 @@ extern "C" {
 #undef _Static_assert
 
 static_assert(sizeof(srx_text_fold__TextFoldOut_t) == 16u, "TextFoldOut ABI size");
+static_assert(sizeof(srx_a11y_guard__LocalEditGuardPod_t) == 48u, "LocalEditGuardPod ABI size");
 
 int main() {
     if (sn_core_text_fold_verify() != 1u) {
@@ -19,6 +20,17 @@ int main() {
     const srx_text_fold__TextFoldOut_t out = sn_text_fold__text_fold_scalar(0xFB03u);
     if (out.len != 3u || out.c0 != 'f' || out.c1 != 'f' || out.c2 != 'i') {
         std::fprintf(stderr, "C++23 text_fold_scalar(0xFB03) mismatch\n");
+        return 1;
+    }
+    if (sn_core_a11y_guard_verify() != 1u) {
+        std::fprintf(stderr, "C++23 core_a11y_guard_verify failed\n");
+        return 1;
+    }
+    const srx_a11y_guard__LocalEditGuardPod_t guard = {
+        7ULL, 7ULL, 2ULL, 2ULL, 1023u, 1u, 1u, 0u, 0u, 0u
+    };
+    if (sn_a11y_guard__validate_local_edit(&guard) == 0u) {
+        std::fprintf(stderr, "C++23 validate_local_edit mismatch\n");
         return 1;
     }
     std::printf("OK wave3/pn_core C++23 UBSan interop passed\n");

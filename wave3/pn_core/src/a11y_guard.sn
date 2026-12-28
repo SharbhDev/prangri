@@ -1,0 +1,19 @@
+pub struct LocalEditGuardPod {
+    expected_rev: U64,
+    current_rev: U64,
+    expected_gen: U64,
+    current_gen: U64,
+    utf8_bytes: U32,
+    is_focused: U8,
+    is_enabled: U8,
+    is_readonly: U8,
+    safety_modal_active: U8,
+    ime_preedit_active: U8,
+}
+
+pub const MAX_LOCAL_A11Y_EDIT_BYTES: U32 = 1023
+
+@no_trap
+pub fn validate_local_edit(g: &LocalEditGuardPod) -> Bool ! {} {
+    g.expected_rev == g.current_rev && g.expected_gen == g.current_gen && g.is_focused != 0 && g.is_enabled != 0 && g.is_readonly == 0 && g.safety_modal_active == 0 && g.ime_preedit_active == 0 && g.utf8_bytes <= MAX_LOCAL_A11Y_EDIT_BYTES
+}

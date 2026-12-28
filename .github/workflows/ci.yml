@@ -179,6 +179,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_core/src/tv.sn
           "$SN_BIN" fmt --check wave3/pn_core/src/fidelity.sn
           "$SN_BIN" fmt --check wave3/pn_core/src/text_fold.sn
+          "$SN_BIN" fmt --check wave3/pn_core/src/a11y_guard.sn
           "$SN_BIN" fmt --check wave3/pn_core/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_core/sn.toml
           "$SN_BIN" pkg-check wave3/pn_core/sn.toml
@@ -196,6 +197,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_widgets/src/safety.sn
           "$SN_BIN" fmt --check wave3/pn_widgets/src/editor.sn
           "$SN_BIN" fmt --check wave3/pn_widgets/src/action_list.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/focus.sn
           "$SN_BIN" fmt --check wave3/pn_widgets/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_widgets/sn.toml
           "$SN_BIN" pkg-check wave3/pn_widgets/sn.toml

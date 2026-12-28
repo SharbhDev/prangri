@@ -3,6 +3,7 @@
 #include "pn_core.h"
 
 static_assert(sizeof(srx_text_fold__TextFoldOut_t) == 16u, "TextFoldOut size");
+static_assert(sizeof(srx_a11y_guard__LocalEditGuardPod_t) == 48u, "LocalEditGuardPod size");
 
 int main(void) {
     /* Self-verifying Shulni package entry points */
@@ -220,6 +221,22 @@ int main(void) {
     forged_g.live_count = 0u;
     if (sn_signals__signal_dispose_owner(&forged_g, 7u) != 1u || forged_g.live_count != 0u) {
         fprintf(stderr, "signal dispose live_count underflow guard failed\n");
+        return 1;
+    }
+
+    if (sn_core_a11y_guard_verify() != 1u) {
+        fprintf(stderr, "core_a11y_guard_verify failed\n");
+        return 1;
+    }
+    srx_a11y_guard__LocalEditGuardPod_t lg_ok = {
+        3ULL, 3ULL, 1ULL, 1ULL, 1023u, 1u, 1u, 0u, 0u, 0u
+    };
+    srx_a11y_guard__LocalEditGuardPod_t lg_bad = {
+        3ULL, 3ULL, 1ULL, 1ULL, 1024u, 1u, 1u, 0u, 0u, 0u
+    };
+    if (sn_a11y_guard__validate_local_edit(&lg_ok) == 0u ||
+        sn_a11y_guard__validate_local_edit(&lg_bad) != 0u) {
+        fprintf(stderr, "direct validate_local_edit mismatch\n");
         return 1;
     }
 

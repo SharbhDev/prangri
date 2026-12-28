@@ -273,6 +273,21 @@ pub struct SrxTvGrid16 {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxLocalEditGuardPod {
+    pub expected_rev: u64,
+    pub current_rev: u64,
+    pub expected_gen: u64,
+    pub current_gen: u64,
+    pub utf8_bytes: u32,
+    pub is_focused: u8,
+    pub is_enabled: u8,
+    pub is_readonly: u8,
+    pub safety_modal_active: u8,
+    pub ime_preedit_active: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SrxTextFoldOut {
     pub c0: u32,
     pub c1: u32,
@@ -1460,6 +1475,8 @@ unsafe extern "C" {
     fn sn_core_ver_surf_50_tv_scc_verify() -> u32;
     fn sn_core_fidelity_verify() -> u32;
     fn sn_core_text_fold_verify() -> u32;
+    fn sn_core_a11y_guard_verify() -> u32;
+    fn sn_a11y_guard__validate_local_edit(g: *const SrxLocalEditGuardPod) -> u8;
     fn sn_text_fold__text_fold_is_combining(code: u32) -> u8;
     fn sn_text_fold__text_fold_scalar(code: u32) -> SrxTextFoldOut;
 
@@ -1570,6 +1587,14 @@ unsafe extern "C" {
     fn sn_widgets_safety_wallboard_verify() -> u32;
     fn sn_widgets_editor_verify() -> u32;
     fn sn_widgets_action_list_verify() -> u32;
+    fn sn_widgets_focus_verify() -> u32;
+    fn sn_focus__focus_ring_visible(
+        profile: u8,
+        is_high_contrast: u8,
+        modality: u8,
+        is_editable_text: u8,
+        trigger_modality: u8,
+    ) -> u8;
 
     fn sn_action_list__action_list_new() -> SrxActionList32;
     fn sn_action_list__action_list_push_item(list: *mut SrxActionList32, disabled: u8) -> u32;
@@ -2379,6 +2404,22 @@ pub mod core {
         }
     }
 
+    pub fn a11y_guard_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_core_a11y_guard_verify()
+        }
+    }
+
+    pub fn validate_local_edit(guard: &SrxLocalEditGuardPod) -> bool {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_a11y_guard__validate_local_edit(guard) != 0
+        }
+    }
+
     pub fn text_fold_is_combining(code: u32) -> bool {
         // SAFETY: Pure value function matching `pn_core.h`.
         #[allow(unsafe_code)]
@@ -2914,6 +2955,34 @@ pub mod widgets {
         #[allow(unsafe_code)]
         unsafe {
             sn_action_list__action_list_filter(list, query, query_len)
+        }
+    }
+
+    pub fn focus_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_widgets_focus_verify()
+        }
+    }
+
+    pub fn focus_ring_visible(
+        profile: u8,
+        is_high_contrast: bool,
+        modality: u8,
+        is_editable_text: bool,
+        trigger_modality: u8,
+    ) -> bool {
+        // SAFETY: Pure scalar value function matching `pn_widgets.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_focus__focus_ring_visible(
+                profile,
+                u8::from(is_high_contrast),
+                modality,
+                u8::from(is_editable_text),
+                trigger_modality,
+            ) != 0
         }
     }
 }

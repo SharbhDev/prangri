@@ -3489,3 +3489,103 @@ fn pn_widgets_action_list_dual_run_matches_rust_oracle() {
         assert_eq!(s_indices, r_out, "filter parity mismatch for query {q:?}");
     }
 }
+
+#[test]
+fn pn_core_a11y_guard_exhaustive_dual_run_parity() {
+    use pn_core::{A11yCoalescer, LocalEditGuard};
+    use pn_ffi::wave3::SrxLocalEditGuardPod;
+
+    assert_eq!(sn_core::a11y_guard_verify(), 1);
+    let mut checked = 0usize;
+    for flags in 0u8..32u8 {
+        let is_focused = (flags & 1) != 0;
+        let is_enabled = (flags & 2) != 0;
+        let is_readonly = (flags & 4) != 0;
+        let safety_modal_active = (flags & 8) != 0;
+        let ime_preedit_active = (flags & 16) != 0;
+        for rev_match in [false, true] {
+            let (expected_rev, current_rev) = if rev_match { (7, 7) } else { (6, 7) };
+            for gen_match in [false, true] {
+                let (expected_gen, current_gen) = if gen_match { (2, 2) } else { (1, 2) };
+                for utf8_bytes in [0usize, 1, 1_023, 1_024, 4_096] {
+                    let r_guard = LocalEditGuard {
+                        expected_rev,
+                        current_rev,
+                        expected_gen,
+                        current_gen,
+                        is_focused,
+                        is_enabled,
+                        is_readonly,
+                        safety_modal_active,
+                        ime_preedit_active,
+                        utf8_bytes,
+                    };
+                    let s_guard = SrxLocalEditGuardPod {
+                        expected_rev,
+                        current_rev,
+                        expected_gen,
+                        current_gen,
+                        utf8_bytes: utf8_bytes as u32,
+                        is_focused: u8::from(is_focused),
+                        is_enabled: u8::from(is_enabled),
+                        is_readonly: u8::from(is_readonly),
+                        safety_modal_active: u8::from(safety_modal_active),
+                        ime_preedit_active: u8::from(ime_preedit_active),
+                    };
+                    assert_eq!(
+                        sn_core::validate_local_edit(&s_guard),
+                        A11yCoalescer::validate_local_edit(r_guard),
+                        "validate_local_edit mismatch flags={flags} rev={rev_match} gen={gen_match} len={utf8_bytes}"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(checked, 640);
+}
+
+#[test]
+fn pn_widgets_focus_modality_exhaustive_dual_run_parity() {
+    use pn_widgets::{FocusModality, focus_ring_visible};
+
+    assert_eq!(sn_widgets::focus_verify(), 1);
+    let profiles = [
+        (SurfaceProfile::Desktop, 0u8),
+        (SurfaceProfile::WebCanvas, 1u8),
+        (SurfaceProfile::WebAria, 2u8),
+        (SurfaceProfile::MobileTablet, 3u8),
+        (SurfaceProfile::Tv10Foot, 4u8),
+        (SurfaceProfile::Sbc512MiB, 5u8),
+    ];
+    let modalities = [
+        (FocusModality::Pointer, 0u8),
+        (FocusModality::Keyboard, 1u8),
+        (FocusModality::Programmatic, 2u8),
+    ];
+    let triggers = [
+        (None, 255u8),
+        (Some(FocusModality::Pointer), 0u8),
+        (Some(FocusModality::Keyboard), 1u8),
+        (Some(FocusModality::Programmatic), 2u8),
+    ];
+    let mut checked = 0usize;
+    for (profile, p_code) in profiles {
+        for theme in ALL_THEMES {
+            let hc = theme.is_high_contrast();
+            for (modality, m_code) in modalities {
+                for is_editable in [false, true] {
+                    for (trigger, t_code) in triggers {
+                        assert_eq!(
+                            sn_widgets::focus_ring_visible(p_code, hc, m_code, is_editable, t_code),
+                            focus_ring_visible(profile, theme, modality, is_editable, trigger),
+                            "focus_ring_visible mismatch profile={profile:?} theme={theme:?} modality={modality:?} editable={is_editable} trigger={trigger:?}"
+                        );
+                        checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(checked, 3_456);
+}

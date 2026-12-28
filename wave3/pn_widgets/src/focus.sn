@@ -1,0 +1,39 @@
+pub const PROFILE_DESKTOP: U8 = 0
+
+pub const PROFILE_WEB_CANVAS: U8 = 1
+
+pub const PROFILE_WEB_ARIA: U8 = 2
+
+pub const PROFILE_MOBILE_TABLET: U8 = 3
+
+pub const PROFILE_TV_10FOOT: U8 = 4
+
+pub const PROFILE_SBC_512MIB: U8 = 5
+
+pub const MODALITY_POINTER: U8 = 0
+
+pub const MODALITY_KEYBOARD: U8 = 1
+
+pub const MODALITY_PROGRAMMATIC: U8 = 2
+
+pub const TRIGGER_NONE: U8 = 255
+
+@no_trap
+pub fn focus_ring_visible(profile: U8, is_high_contrast: U8, modality: U8, is_editable_text: U8, trigger_modality: U8) -> Bool ! {} {
+    if is_high_contrast != 0 || profile == PROFILE_TV_10FOOT {
+        return true
+    }
+    if is_editable_text != 0 {
+        return modality == MODALITY_KEYBOARD
+    }
+    if profile == PROFILE_SBC_512MIB {
+        return modality != MODALITY_POINTER
+    }
+    if modality == MODALITY_POINTER {
+        return false
+    }
+    if modality == MODALITY_KEYBOARD {
+        return true
+    }
+    trigger_modality != MODALITY_POINTER
+}

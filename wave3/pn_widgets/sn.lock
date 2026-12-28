@@ -22,6 +22,12 @@ sha256 = "8d3b45e2f65068d08f3beeca723789fd2b6acbc157725b9d66c4d9737a6149d4"
 imports = []
 
 [[module]]
+name = "focus"
+path = "src/focus.sn"
+sha256 = "d9372c0472aecc717b34c024253e35aae29d29f300e36e00abaf52abd167cb62"
+imports = []
+
+[[module]]
 name = "palette"
 path = "src/palette.sn"
 sha256 = "8e75c2dba548203a2ac243b9e29c4ce5193fe4e661cfee0487f3aa3816dcf757"
@@ -30,8 +36,8 @@ imports = []
 [[module]]
 name = "pn_widgets"
 path = "src/lib.sn"
-sha256 = "69471e4947167da2dc458b23f1c9fa45e6267e78f66a60229abf7111440dabb8"
-imports = ["action_list", "diff", "editor", "palette", "safety", "viewport"]
+sha256 = "6e946396c96b4a44e8492b98d5d13b0593405633bdf38480aedc9491452dd209"
+imports = ["action_list", "diff", "editor", "focus", "palette", "safety", "viewport"]
 
 [[module]]
 name = "safety"

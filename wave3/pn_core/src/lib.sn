@@ -1,3 +1,6 @@
+pub use a11y_guard::LocalEditGuardPod
+pub use a11y_guard::MAX_LOCAL_A11Y_EDIT_BYTES
+pub use a11y_guard::validate_local_edit
 pub use fidelity::FidelityPolicyState
 pub use fidelity::FidelityPressurePod
 pub use fidelity::FidelitySnapshotPod
@@ -312,6 +315,47 @@ pub fn core_text_fold_verify() -> U32 ! {} {
     }
     let mul = text_fold_scalar(215)
     if mul.len != 1 || mul.c0 != 215 {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn core_a11y_guard_verify() -> U32 ! {} {
+    let ok = LocalEditGuardPod { expected_rev: 3, current_rev: 3, expected_gen: 1, current_gen: 1, utf8_bytes: 1023, is_focused: 1, is_enabled: 1, is_readonly: 0, safety_modal_active: 0, ime_preedit_active: 0 }
+    if !validate_local_edit(&ok) {
+        return 0
+    }
+    let bad_rev = LocalEditGuardPod { expected_rev: 2, current_rev: 3, expected_gen: 1, current_gen: 1, utf8_bytes: 1, is_focused: 1, is_enabled: 1, is_readonly: 0, safety_modal_active: 0, ime_preedit_active: 0 }
+    if validate_local_edit(&bad_rev) {
+        return 0
+    }
+    let bad_gen = LocalEditGuardPod { expected_rev: 3, current_rev: 3, expected_gen: 0, current_gen: 1, utf8_bytes: 1, is_focused: 1, is_enabled: 1, is_readonly: 0, safety_modal_active: 0, ime_preedit_active: 0 }
+    if validate_local_edit(&bad_gen) {
+        return 0
+    }
+    let bad_focus = LocalEditGuardPod { expected_rev: 3, current_rev: 3, expected_gen: 1, current_gen: 1, utf8_bytes: 1, is_focused: 0, is_enabled: 1, is_readonly: 0, safety_modal_active: 0, ime_preedit_active: 0 }
+    if validate_local_edit(&bad_focus) {
+        return 0
+    }
+    let bad_enabled = LocalEditGuardPod { expected_rev: 3, current_rev: 3, expected_gen: 1, current_gen: 1, utf8_bytes: 1, is_focused: 1, is_enabled: 0, is_readonly: 0, safety_modal_active: 0, ime_preedit_active: 0 }
+    if validate_local_edit(&bad_enabled) {
+        return 0
+    }
+    let bad_ro = LocalEditGuardPod { expected_rev: 3, current_rev: 3, expected_gen: 1, current_gen: 1, utf8_bytes: 1, is_focused: 1, is_enabled: 1, is_readonly: 1, safety_modal_active: 0, ime_preedit_active: 0 }
+    if validate_local_edit(&bad_ro) {
+        return 0
+    }
+    let bad_modal = LocalEditGuardPod { expected_rev: 3, current_rev: 3, expected_gen: 1, current_gen: 1, utf8_bytes: 1, is_focused: 1, is_enabled: 1, is_readonly: 0, safety_modal_active: 1, ime_preedit_active: 0 }
+    if validate_local_edit(&bad_modal) {
+        return 0
+    }
+    let bad_ime = LocalEditGuardPod { expected_rev: 3, current_rev: 3, expected_gen: 1, current_gen: 1, utf8_bytes: 1, is_focused: 1, is_enabled: 1, is_readonly: 0, safety_modal_active: 0, ime_preedit_active: 1 }
+    if validate_local_edit(&bad_ime) {
+        return 0
+    }
+    let bad_len = LocalEditGuardPod { expected_rev: 3, current_rev: 3, expected_gen: 1, current_gen: 1, utf8_bytes: 1024, is_focused: 1, is_enabled: 1, is_readonly: 0, safety_modal_active: 0, ime_preedit_active: 0 }
+    if validate_local_edit(&bad_len) {
         return 0
     }
     1

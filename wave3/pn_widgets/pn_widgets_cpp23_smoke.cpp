@@ -30,6 +30,15 @@ int main() {
         std::fprintf(stderr, "C++23 action_list_filter mismatch\n");
         return 1;
     }
+    if (sn_widgets_focus_verify() != 1u) {
+        std::fprintf(stderr, "C++23 widgets_focus_verify failed\n");
+        return 1;
+    }
+    if (sn_focus__focus_ring_visible(0u, 0u, 1u, 1u, 255u) == 0u ||
+        sn_focus__focus_ring_visible(0u, 0u, 2u, 0u, 0u) != 0u) {
+        std::fprintf(stderr, "C++23 focus_ring_visible mismatch\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_widgets C++23 UBSan interop passed\n");
     return 0;
 }

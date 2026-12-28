@@ -1618,6 +1618,36 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
         },
     );
     m.insert(
+        "srx_a11y_guard__LocalEditGuardPod_t",
+        StructLayout {
+            size: size_of::<SrxLocalEditGuardPod>(),
+            offsets: &[
+                (
+                    "expected_rev",
+                    offset_of!(SrxLocalEditGuardPod, expected_rev),
+                ),
+                ("current_rev", offset_of!(SrxLocalEditGuardPod, current_rev)),
+                (
+                    "expected_gen",
+                    offset_of!(SrxLocalEditGuardPod, expected_gen),
+                ),
+                ("current_gen", offset_of!(SrxLocalEditGuardPod, current_gen)),
+                ("utf8_bytes", offset_of!(SrxLocalEditGuardPod, utf8_bytes)),
+                ("is_focused", offset_of!(SrxLocalEditGuardPod, is_focused)),
+                ("is_enabled", offset_of!(SrxLocalEditGuardPod, is_enabled)),
+                ("is_readonly", offset_of!(SrxLocalEditGuardPod, is_readonly)),
+                (
+                    "safety_modal_active",
+                    offset_of!(SrxLocalEditGuardPod, safety_modal_active),
+                ),
+                (
+                    "ime_preedit_active",
+                    offset_of!(SrxLocalEditGuardPod, ime_preedit_active),
+                ),
+            ],
+        },
+    );
+    m.insert(
         "srx_text_fold__TextFoldOut_t",
         StructLayout {
             size: size_of::<SrxTextFoldOut>(),

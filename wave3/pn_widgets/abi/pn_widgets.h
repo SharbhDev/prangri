@@ -280,6 +280,7 @@ uint8_t sn_editor__editor_set_selection(srx_editor__CodeEditor128_t * sn_v_e, ui
 uint8_t sn_editor__editor_set_ime_preedit(srx_editor__CodeEditor128_t * sn_v_e, uint8_t sn_v_active);
 uint64_t sn_editor__editor_record_edit(srx_editor__CodeEditor128_t * sn_v_e);
 srx_editor__EditorPaintStats_t sn_editor__editor_paint_stats(const srx_editor__CodeEditor128_t * sn_v_e);
+uint8_t sn_focus__focus_ring_visible(uint8_t sn_v_profile, uint8_t sn_v_is_high_contrast, uint8_t sn_v_modality, uint8_t sn_v_is_editable_text, uint8_t sn_v_trigger_modality);
 srx_palette__Palette32_t sn_palette__palette_new(uint32_t sn_v_max_visible);
 uint32_t sn_palette__palette_push_empty_item(srx_palette__Palette32_t * sn_v_p);
 uint8_t sn_palette__palette_append_label_byte(srx_palette__Palette32_t * sn_v_p, uint32_t sn_v_item_idx, uint8_t sn_v_b);
@@ -308,5 +309,6 @@ uint32_t sn_widgets_palette_verify(void);
 uint32_t sn_widgets_safety_wallboard_verify(void);
 uint32_t sn_widgets_editor_verify(void);
 uint32_t sn_widgets_action_list_verify(void);
+uint32_t sn_widgets_focus_verify(void);
 
 #endif /* SRX_ABI_PN_WIDGETS_H */

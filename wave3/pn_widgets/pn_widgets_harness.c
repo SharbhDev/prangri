@@ -258,6 +258,18 @@ int main(void) {
         return 1;
     }
 
+    if (sn_widgets_focus_verify() != 1u) {
+        fprintf(stderr, "widgets_focus_verify failed\n");
+        return 1;
+    }
+    if (sn_focus__focus_ring_visible(0u, 0u, 0u, 0u, 255u) != 0u ||
+        sn_focus__focus_ring_visible(0u, 1u, 0u, 1u, 0u) == 0u ||
+        sn_focus__focus_ring_visible(4u, 0u, 0u, 1u, 0u) == 0u ||
+        sn_focus__focus_ring_visible(5u, 0u, 2u, 0u, 0u) == 0u) {
+        fprintf(stderr, "direct focus_ring_visible mismatch\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_widgets C23 UBSan parity passed\n");
     return 0;
 }

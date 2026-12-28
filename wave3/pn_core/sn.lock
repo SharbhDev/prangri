@@ -4,6 +4,12 @@ package_version = "0.0.1"
 manifest_sha256 = "9c10a1b3ca6dd2b29c6b622b16fb1fb47378da5328398e9530cab227253cb433"
 
 [[module]]
+name = "a11y_guard"
+path = "src/a11y_guard.sn"
+sha256 = "5cb493fce01c4e7bcd5d49594a5b1c0f4178d97c82aace699ce46254eee94173"
+imports = []
+
+[[module]]
 name = "fidelity"
 path = "src/fidelity.sn"
 sha256 = "67889b78d9080fe28ab0f7dafb5c5f8d233e672c904e0191efb70328fc41876b"
@@ -18,8 +24,8 @@ imports = []
 [[module]]
 name = "pn_core"
 path = "src/lib.sn"
-sha256 = "35d106e41623d45aed514b0eaec1edabe1fbae0c0b975ea84c2d532c2be0a217"
-imports = ["fidelity", "overlay", "signals", "text_fold", "tv"]
+sha256 = "7b62bb8ba978b0d1a8b2fce93d4facbe1995aad43b71a4af32ff5b96db754b18"
+imports = ["a11y_guard", "fidelity", "overlay", "signals", "text_fold", "tv"]
 
 [[module]]
 name = "signals"
