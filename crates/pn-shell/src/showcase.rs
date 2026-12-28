@@ -21,20 +21,22 @@ use pn_sbc::{
 use pn_widgets::{
     AccordionGroup, AccordionSection, ActionItem, ActionList, ActionListOrientation, AlertBanner,
     AmbientUsageBadge, BreadcrumbSegment, BreadcrumbTrail, ButtonBar, CalendarDate, CalendarGrid,
-    ChipGroup, ChipItem, CodeEditorWidget, ColorSwatch, ColorSwatchPicker, Combobox,
+    ChartBar, ChipGroup, ChipItem, CodeEditorWidget, ColorSwatch, ColorSwatchPicker, Combobox,
     CommandPaletteWidget, ContextMenu, DataTable, DensityProfile, DialogSheet, DiffLine,
     DiffLineKind, DrawerEdge, DrawerSheet, EmptyStateCard, FidelityControlWidget, HitMap,
-    KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KpiStatCard, LogEntry, LogLevel,
-    LogStreamViewer, MenuItem, NumericStepper, PaginationBar, PaintContext, PaletteItem,
+    HotkeyRecorder, KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KeyBinding, KpiStatCard,
+    LogEntry, LogLevel, LogStreamViewer, MenuItem, MetricBarChart, NotificationCenter,
+    NotificationEntry, NumericStepper, PaginationBar, PaintContext, PaletteItem,
     PlanChecklistWidget, PlanStepItem, PlanStepKind, ProgressMeter, PropertyEntry,
-    PropertyInspector, RadioGroup, RadioOption, RadioOrientation, RangeSlider, RenderContext,
-    SafetyCapsuleCard, SearchFilterBar, SegmentItem, SegmentedControl, SelectControl,
-    ShortcutEntry, ShortcutHelpSheet, SortOrder, SplitDivider, SplitTabStrip, StatusSegment,
-    StatusToastBar, StepperWizard, SurfaceProfile, TabItem, TabPanelContainer, TabPanelPage,
-    TableColumn, TableRow, TerminalLine, TerminalLineKind, TerminalPane, TextArea, TextField,
-    ThemeCvdPicker, ThreadCard, ThreadCardKind, ThreadTimelineWidget, TileWallboardWidget,
-    ToastItem, ToastSeverity, ToggleControl, TooltipPopover, TreeNode, TreeView, UnifiedDiffWidget,
-    UsageSnapshot, WIDGET_CATALOG, WizardOrientation, WizardStep, WizardStepStatus,
+    PropertyInspector, RadioGroup, RadioOption, RadioOrientation, RangeSlider, RatingControl,
+    RenderContext, SafetyCapsuleCard, SearchFilterBar, SegmentItem, SegmentedControl,
+    SelectControl, ShortcutEntry, ShortcutHelpSheet, SortOrder, SplitDivider, SplitTabStrip,
+    StatusSegment, StatusToastBar, StepperWizard, SurfaceProfile, TabItem, TabPanelContainer,
+    TabPanelPage, TableColumn, TableRow, TerminalLine, TerminalLineKind, TerminalPane, TextArea,
+    TextField, ThemeCvdPicker, ThreadCard, ThreadCardKind, ThreadTimelineWidget,
+    TileWallboardWidget, TimeInput, TimeValue, ToastItem, ToastSeverity, ToggleControl,
+    TooltipPopover, TreeNode, TreeView, UnifiedDiffWidget, UsageSnapshot, WIDGET_CATALOG,
+    WizardOrientation, WizardStep, WizardStepStatus,
 };
 
 use crate::gates::write_json_escaped;
@@ -59,6 +61,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-m3b-batch5", 0xf09d_c6b1_c350_6a1e),
     ("desktop-m3b-batch6", 0x3292_a1e5_b900_9e05),
     ("desktop-m3b-batch7", 0x3805_1849_e295_e013),
+    ("desktop-m3b-batch8", 0x82df_a30e_1cc1_9f13),
 ];
 
 /// Phase-S1 deterministic design-system showcase surface presets.
@@ -1892,6 +1895,101 @@ fn scene_desktop_m3b_batch7(
     )
 }
 
+fn scene_desktop_m3b_batch8(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let time = TimeInput::new(WidgetId(13001), "Time", TimeValue::new(14, 30, 0));
+    let rating = RatingControl::new(WidgetId(13002), "Score", 5, 4);
+    let hotkey = HotkeyRecorder::new(
+        WidgetId(13003),
+        "Key",
+        Some(KeyBinding::new(true, false, true, false, "P")),
+    );
+    let mut inbox = NotificationCenter::new(WidgetId(13004), "Inbox", 16, 48);
+    inbox.push(NotificationEntry::new(
+        1,
+        ToastSeverity::Pass,
+        "Build",
+        "58/58 ok",
+        100,
+    ));
+    inbox.push(NotificationEntry::new(
+        2,
+        ToastSeverity::Warn,
+        "Gate",
+        "Check",
+        200,
+    ));
+    let chart = MetricBarChart::new(
+        WidgetId(13005),
+        "Ops",
+        vec![
+            ChartBar::new(1, "SBC", 12, ToastSeverity::Pass),
+            ChartBar::new(2, "Desk", 38, ToastSeverity::Info),
+            ChartBar::new(3, "Web", 24, ToastSeverity::Warn),
+        ],
+    )
+    .with_unit("us");
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        time.paint(&mut ctx, Rect::new(4, 4, 154, 24))
+            .map_err(|e| e.to_string())?;
+        rating
+            .paint(&mut ctx, Rect::new(162, 4, 154, 24))
+            .map_err(|e| e.to_string())?;
+        hotkey
+            .paint(&mut ctx, Rect::new(4, 32, 312, 24))
+            .map_err(|e| e.to_string())?;
+        inbox
+            .paint(&mut ctx, Rect::new(4, 60, 154, 116))
+            .map_err(|e| e.to_string())?;
+        chart
+            .paint(&mut ctx, Rect::new(162, 60, 154, 116))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-batch8",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.time_input",
+                "controls.rating_control",
+                "controls.hotkey_recorder",
+                "composites.notification_center",
+                "composites.metric_bar_chart",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -1911,6 +2009,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_m3b_batch5(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch6(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch7(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_batch8(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

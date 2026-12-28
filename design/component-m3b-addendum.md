@@ -256,6 +256,36 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 * **Bounds:** `MAX_KANBAN_COLUMNS = 8`, `MAX_KANBAN_CARDS = 64`, `MAX_KANBAN_TEXT_BYTES = 128`. Badges use `[P0]`..`[P3]`.
 * **Input & ARIA:** Arrows navigate columns and cards; `Ctrl+Left`/`Ctrl+Right` move enabled cards. Emits `A11yRole::Region`, `A11yRole::ListBox`, and `A11yRole::Option`.
 
+### 36. `TimeInput` (`controls::time_input`)
+
+* **Sharbh / SBC use case:** Segment-editable 12-hour or 24-hour wall-clock time picker.
+* **Bounds:** `MAX_TIME_LABEL_BYTES = 128`. `TimeValue::new` clamps hours to `0..=23` and minutes/seconds to `0..=59`.
+* **Input & ARIA:** `Left`/`Right` change segment, `Up`/`Down` wrap values, `Home`/`End` jump edges. Emits `A11yRole::Slider`.
+
+### 37. `RatingControl` (`controls::rating`)
+
+* **Sharbh / SBC use case:** Bounded integer score selector with ASCII star markers.
+* **Bounds:** `MAX_RATING_STARS = 10`, `MAX_RATING_LABEL_BYTES = 128`. Non-color markers use `[*]`, `[ ]`, and `[-]`.
+* **Input & ARIA:** Arrows, digits `0..=9`, `Home`/`End` adjust value; read-only blocks edits. Emits `A11yRole::Slider` (`READ_ONLY`, `DISABLED`).
+
+### 38. `HotkeyRecorder` (`controls::hotkey_recorder`)
+
+* **Sharbh / SBC use case:** Interactive keyboard shortcut capture control for keymap editors.
+* **Bounds:** `MAX_HOTKEY_LABEL_BYTES = 64`. Formats chords such as `Ctrl+Shift+P`, `[Press key...]`, and `[Unbound]`.
+* **Input & ARIA:** `Enter`/`Space` start capture, `Escape` cancels, `Backspace` clears idle binding. Emits `A11yRole::TextInput`.
+
+### 39. `NotificationCenter` (`composites::notification_center`)
+
+* **Sharbh / SBC use case:** Ring-buffered inbox with O(1) unread counter and unread-only filter.
+* **Bounds:** `MAX_NOTIFICATIONS = 128`, `MAX_NOTIFICATION_TEXT_BYTES = 160`. Reuses `VirtualViewport` and `ToastSeverity`.
+* **Input & ARIA:** `Ctrl+U` toggles unread filter, `Enter`/`Space` marks read, `Backspace` dismisses. Emits `A11yRole::ListBox` and `A11yRole::Option`.
+
+### 40. `MetricBarChart` (`composites::bar_chart`)
+
+* **Sharbh / SBC use case:** Overflow-safe horizontal bar chart using integer `u128` ratio scaling.
+* **Bounds:** `MAX_CHART_BARS = 32`, `MAX_CHART_LABEL_BYTES = 64`. Zero `max_value` fails closed to `1`.
+* **Input & ARIA:** Arrows and `Home`/`End` move active bar; `Enter`/`Space` activates. Emits `A11yRole::Region` and `A11yRole::Option`.
+
 ## Six-Surface `DEG-*` Matrix
 
 | Component | `Desktop` | `Web-Canvas` | `Web-ARIA` | `Mobile / Tablet` | `TV 10-foot` | `512 MiB SBC` |
@@ -295,10 +325,15 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 | `composites.drawer_sheet` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 | `composites.terminal_pane` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 | `composites.kanban_board` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `controls.time_input` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `controls.rating_control` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `controls.hotkey_recorder` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.notification_center` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.metric_bar_chart` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 
 ## Verification Criteria
 
-* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), and `m3b_batch7_suite.rs` (Batch 7) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
-* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), and `53` (Batch 7) unique entries.
-* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, and `desktop-m3b-batch7` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `53/53` entries.
+* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), `m3b_batch7_suite.rs` (Batch 7), and `m3b_batch8_suite.rs` (Batch 8) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
+* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), `53` (Batch 7), and `58` (Batch 8) unique entries.
+* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, `desktop-m3b-batch7`, and `desktop-m3b-batch8` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `58/58` entries.
 * Pass `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p pn-widgets --no-default-features`, `pn-kit`, `pn-ffi` `steady_state_zero_alloc`, and all `cargo xtask` checks including `site check`.

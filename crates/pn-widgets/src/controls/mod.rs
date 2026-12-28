@@ -6,9 +6,11 @@ pub mod calendar;
 pub mod chips;
 pub mod color_swatch;
 pub mod combobox;
+pub mod hotkey_recorder;
 pub mod pagination;
 pub mod progress;
 pub mod radio_group;
+pub mod rating;
 pub mod segmented;
 pub mod select;
 pub mod slider;
@@ -16,6 +18,7 @@ pub mod split_divider;
 pub mod stepper;
 pub mod text_area;
 pub mod text_field;
+pub mod time_input;
 pub mod toggle;
 
 pub use action_list::{
@@ -34,6 +37,7 @@ pub use color_swatch::{
     ColorSwatch, ColorSwatchPicker, MAX_COLOR_SWATCHES, MAX_SWATCH_COLUMNS, MAX_SWATCH_LABEL_BYTES,
 };
 pub use combobox::{Combobox, MAX_COMBOBOX_OPTIONS, MAX_COMBOBOX_QUERY_BYTES};
+pub use hotkey_recorder::{HotkeyRecorder, KeyBinding, MAX_HOTKEY_LABEL_BYTES};
 pub use pagination::{MAX_PAGINATION_LABEL_BYTES, MAX_PAGINATION_PAGES, PaginationBar};
 pub use progress::{
     MAX_PROGRESS_BPS, MAX_PROGRESS_LABEL_BYTES, MAX_SPARKLINE_SAMPLES, ProgressMeter,
@@ -41,6 +45,7 @@ pub use progress::{
 pub use radio_group::{
     MAX_RADIO_LABEL_BYTES, MAX_RADIO_OPTIONS, RadioGroup, RadioOption, RadioOrientation,
 };
+pub use rating::{MAX_RATING_LABEL_BYTES, MAX_RATING_STARS, RatingControl};
 pub use segmented::{MAX_SEGMENT_LABEL_BYTES, MAX_SEGMENTS, SegmentItem, SegmentedControl};
 pub use select::{MAX_SELECT_LABEL_BYTES, MAX_SELECT_OPTIONS, SelectControl};
 pub use slider::{MAX_SLIDER_LABEL_BYTES, MAX_SLIDER_UNIT_BYTES, RangeSlider, SliderThumb};
@@ -55,4 +60,5 @@ pub use text_area::{
 pub use text_field::{
     MAX_TEXT_FIELD_BYTES, MAX_TEXT_FIELD_META_BYTES, TextField, TextFieldValidation,
 };
+pub use time_input::{MAX_TIME_LABEL_BYTES, TimeFieldSegment, TimeInput, TimeValue};
 pub use toggle::{MAX_TOGGLE_LABEL_BYTES, ToggleControl, ToggleKind};

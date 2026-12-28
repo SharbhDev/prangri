@@ -2755,3 +2755,104 @@ fn m16_web_csp_optical_card_and_m3b_chrome_hostile_fuzz_smoke() {
         );
     }
 }
+
+#[test]
+fn hostile_m3b_batch8_widgets_enforce_bounds_and_sanitization() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        ChartBar, HitMap, HotkeyRecorder, KeyBinding, MAX_CHART_BARS, MAX_NOTIFICATIONS,
+        MAX_RATING_STARS, MetricBarChart, NotificationCenter, NotificationEntry, PaintContext,
+        RatingControl, RenderContext, SurfaceProfile, TimeInput, TimeValue, ToastSeverity,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let ti = TimeInput::new(
+        WidgetId(801),
+        evil,
+        TimeValue::new(u8::MAX, u8::MAX, u8::MAX),
+    );
+    assert_eq!(ti.value(), TimeValue::new(23, 59, 59));
+
+    let rc = RatingControl::new(WidgetId(802), evil, u8::MAX, u8::MAX);
+    assert_eq!(rc.max_stars(), MAX_RATING_STARS);
+    assert_eq!(rc.value(), MAX_RATING_STARS);
+
+    let hr = HotkeyRecorder::new(
+        WidgetId(803),
+        evil,
+        Some(KeyBinding::new(true, true, true, true, evil)),
+    );
+
+    let mut nc = NotificationCenter::new(WidgetId(804), evil, 0, 48);
+    for i in 0..(MAX_NOTIFICATIONS + 8) {
+        nc.push(NotificationEntry::new(
+            i as u64,
+            ToastSeverity::Fail,
+            evil,
+            evil,
+            u64::MAX,
+        ));
+    }
+    assert_eq!(nc.entries().len(), MAX_NOTIFICATIONS);
+    assert_eq!(nc.unread_count(), MAX_NOTIFICATIONS);
+
+    let chart = MetricBarChart::new(
+        WidgetId(805),
+        evil,
+        (0..(MAX_CHART_BARS + 8))
+            .map(|i| ChartBar::new(i as u64 + 1, evil, u64::MAX, ToastSeverity::Warn))
+            .collect(),
+    )
+    .with_unit(evil)
+    .with_max_value(0);
+    assert_eq!(chart.bars().len(), MAX_CHART_BARS);
+    assert_eq!(chart.effective_max_value(), 1);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Sbc512MiB, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 1, 1),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 260, 120),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(ti.paint(&mut ctx, rect).is_ok());
+        assert!(rc.paint(&mut ctx, rect).is_ok());
+        assert!(hr.paint(&mut ctx, rect).is_ok());
+        assert!(nc.paint(&mut ctx, rect).is_ok());
+        assert!(chart.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+}

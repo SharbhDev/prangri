@@ -2,6 +2,7 @@
 
 pub mod accordion;
 pub mod alert_banner;
+pub mod bar_chart;
 pub mod context_menu;
 pub mod data_table;
 pub mod dialog_sheet;
@@ -9,6 +10,7 @@ pub mod drawer_sheet;
 pub mod empty_state;
 pub mod kanban;
 pub mod log_stream;
+pub mod notification_center;
 pub mod property_inspector;
 pub mod search_bar;
 pub mod shortcut_sheet;
@@ -34,6 +36,7 @@ pub use accordion::{
     AccordionGroup, AccordionSection, MAX_ACCORDION_SECTIONS, MAX_ACCORDION_TEXT_BYTES,
 };
 pub use alert_banner::{AlertBanner, MAX_ALERT_TEXT_BYTES};
+pub use bar_chart::{ChartBar, MAX_CHART_BARS, MAX_CHART_LABEL_BYTES, MetricBarChart};
 pub use context_menu::{ContextMenu, MAX_MENU_ITEMS, MAX_MENU_TEXT_BYTES, MenuItem, MenuItemKind};
 pub use data_table::{
     DataTable, MAX_TABLE_CELL_BYTES, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, SortOrder, TableColumn,
@@ -47,6 +50,9 @@ pub use kanban::{
     MAX_KANBAN_TEXT_BYTES,
 };
 pub use log_stream::{LogEntry, LogLevel, LogStreamViewer, MAX_LOG_ENTRIES, MAX_LOG_MESSAGE_BYTES};
+pub use notification_center::{
+    MAX_NOTIFICATION_TEXT_BYTES, MAX_NOTIFICATIONS, NotificationCenter, NotificationEntry,
+};
 pub use property_inspector::{
     MAX_INSPECTOR_ROWS, MAX_INSPECTOR_TEXT_BYTES, PropertyEntry, PropertyInspector,
 };
