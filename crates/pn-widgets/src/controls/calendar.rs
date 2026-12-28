@@ -115,12 +115,12 @@ impl CalendarDate {
     /// Shifts this date by `delta_days`, clamping to `MIN_CALENDAR_YEAR..=MAX_CALENDAR_YEAR`.
     #[must_use]
     pub fn add_days(self, delta_days: i32) -> Self {
-        let mut cur = self;
-        let mut remaining = delta_days;
+        let mut cur = Self::new(self.year, self.month, self.day);
+        let mut remaining = i64::from(delta_days);
         while remaining > 0 {
             let dim = days_in_month(cur.year, cur.month);
             if cur.day < dim {
-                let step = remaining.min(i32::from(dim - cur.day));
+                let step = remaining.min(i64::from(dim - cur.day));
                 cur.day += step as u8;
                 remaining -= step;
             } else if cur.month < 12 {
@@ -138,7 +138,7 @@ impl CalendarDate {
         }
         while remaining < 0 {
             if cur.day > 1 {
-                let step = (-remaining).min(i32::from(cur.day - 1));
+                let step = (-remaining).min(i64::from(cur.day - 1));
                 cur.day -= step as u8;
                 remaining += step;
             } else if cur.month > 1 {
@@ -160,16 +160,17 @@ impl CalendarDate {
     /// Shifts this date by `delta_months`, clamping day to the target month's length.
     #[must_use]
     pub fn add_months(self, delta_months: i32) -> Self {
-        let total = i32::from(self.year)
+        let cur = Self::new(self.year, self.month, self.day);
+        let total = i32::from(cur.year)
             .saturating_mul(12)
-            .saturating_add(i32::from(self.month - 1))
+            .saturating_add(i32::from(cur.month - 1))
             .saturating_add(delta_months);
         let min_total = i32::from(MIN_CALENDAR_YEAR) * 12;
         let max_total = i32::from(MAX_CALENDAR_YEAR) * 12 + 11;
         let clamped = total.clamp(min_total, max_total);
         let y = (clamped / 12) as u16;
         let m = ((clamped % 12) + 1) as u8;
-        Self::new(y, m, self.day)
+        Self::new(y, m, cur.day)
     }
 
     /// Formats this date as ISO `YYYY-MM-DD`.
@@ -196,6 +197,7 @@ impl CalendarGrid {
     /// Creates a [`CalendarGrid`] initialized to `initial`.
     #[must_use]
     pub fn new(widget_id: WidgetId, label: impl Into<String>, initial: CalendarDate) -> Self {
+        let initial = CalendarDate::new(initial.year, initial.month, initial.day);
         Self {
             widget_id,
             label: sanitize_calendar_label(&label.into()),
@@ -215,6 +217,8 @@ impl CalendarGrid {
         min_date: Option<CalendarDate>,
         max_date: Option<CalendarDate>,
     ) -> Self {
+        let min_date = min_date.map(|d| CalendarDate::new(d.year, d.month, d.day));
+        let max_date = max_date.map(|d| CalendarDate::new(d.year, d.month, d.day));
         let (lo, hi) = match (min_date, max_date) {
             (Some(a), Some(b)) if a > b => (Some(b), Some(a)),
             pair => pair,
@@ -280,6 +284,7 @@ impl CalendarGrid {
     /// Reports whether `date` lies within configured `[min_date, max_date]` bounds.
     #[must_use]
     pub fn is_in_range(&self, date: CalendarDate) -> bool {
+        let date = CalendarDate::new(date.year, date.month, date.day);
         if let Some(min) = self.min_date
             && date < min
         {
@@ -295,6 +300,7 @@ impl CalendarGrid {
 
     /// Commits `date` if it lies within range.
     pub fn select_date(&mut self, date: CalendarDate) -> bool {
+        let date = CalendarDate::new(date.year, date.month, date.day);
         if !self.is_in_range(date) {
             return false;
         }

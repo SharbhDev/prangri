@@ -176,7 +176,9 @@ impl KanbanBoard {
         if self.columns.is_empty() {
             return false;
         }
-        let target_i = self.active_col as isize + delta_col;
+        let Some(target_i) = (self.active_col as isize).checked_add(delta_col) else {
+            return false;
+        };
         if target_i < 0 || target_i >= self.columns.len() as isize {
             return false;
         }

@@ -113,6 +113,7 @@ impl TerminalPane {
         line.text = sanitize_terminal_text(&line.text);
         if self.lines.len() >= MAX_TERMINAL_LINES {
             let _ = self.lines.pop_front();
+            self.selected_line = self.selected_line.and_then(|idx| idx.checked_sub(1));
         }
         self.lines.push_back(line);
         self.sync_viewport(self.viewport.viewport_h_px(), self.line_h_px);
@@ -271,7 +272,9 @@ impl TerminalPane {
                         WidgetAction::Redraw
                     }
                     WidgetKey::Enter => {
-                        if let Some(idx) = self.selected_line {
+                        if let Some(idx) = self.selected_line
+                            && idx < self.lines.len()
+                        {
                             WidgetAction::Activated {
                                 widget_id: self.widget_id,
                                 item_index: idx,

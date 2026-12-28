@@ -2,7 +2,8 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12,
+    strip_unsafe_ui_chars,
 };
 
 use crate::primitives::{PaintContext, WidgetAction};
@@ -76,8 +77,14 @@ impl KeyBinding {
 fn widget_key_label(key: WidgetKey) -> Option<String> {
     match key {
         WidgetKey::Char(' ') => Some("Space".to_owned()),
-        WidgetKey::Char(ch) => Some(ch.to_ascii_uppercase().to_string()),
-        WidgetKey::Ctrl(b) => Some((b as char).to_ascii_uppercase().to_string()),
+        WidgetKey::Char(ch) if !ch.is_control() && !is_unsafe_ui_char(ch) => {
+            Some(ch.to_ascii_uppercase().to_string())
+        }
+        WidgetKey::Char(_) => None,
+        WidgetKey::Ctrl(b) if b.is_ascii_graphic() => {
+            Some((b as char).to_ascii_uppercase().to_string())
+        }
+        WidgetKey::Ctrl(_) => None,
         WidgetKey::Enter => Some("Enter".to_owned()),
         WidgetKey::Backspace => Some("Backspace".to_owned()),
         WidgetKey::Up => Some("Up".to_owned()),
@@ -112,7 +119,10 @@ impl HotkeyRecorder {
         Self {
             widget_id,
             label: sanitize_hotkey_text(&label.into()),
-            binding,
+            binding: binding.map(|mut b| {
+                b.key_label = sanitize_hotkey_text(&b.key_label);
+                b
+            }),
             recording: false,
             allow_clear: true,
             disabled: false,

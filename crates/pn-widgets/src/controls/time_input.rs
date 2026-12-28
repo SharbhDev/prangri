@@ -103,7 +103,7 @@ impl TimeInput {
         Self {
             widget_id,
             label: sanitize_time_label(&label.into()),
-            value: initial,
+            value: TimeValue::new(initial.hour, initial.minute, initial.second),
             segment: TimeFieldSegment::Hour,
             show_seconds: true,
             use_12h: false,
@@ -156,7 +156,7 @@ impl TimeInput {
 
     /// Sets the current [`TimeValue`].
     pub fn set_value(&mut self, value: TimeValue) {
-        self.value = value;
+        self.value = TimeValue::new(value.hour, value.minute, value.second);
     }
 
     /// Formats the current time according to `use_12h` and `show_seconds`.
@@ -215,18 +215,16 @@ impl TimeInput {
     }
 
     fn adjust_active(&mut self, delta: i8) {
+        let d = i16::from(delta);
         match self.segment {
             TimeFieldSegment::Hour => {
-                let next = (self.value.hour as i8 + delta).rem_euclid(24) as u8;
-                self.value.hour = next;
+                self.value.hour = (i16::from(self.value.hour) + d).rem_euclid(24) as u8;
             }
             TimeFieldSegment::Minute => {
-                let next = (self.value.minute as i8 + delta).rem_euclid(60) as u8;
-                self.value.minute = next;
+                self.value.minute = (i16::from(self.value.minute) + d).rem_euclid(60) as u8;
             }
             TimeFieldSegment::Second => {
-                let next = (self.value.second as i8 + delta).rem_euclid(60) as u8;
-                self.value.second = next;
+                self.value.second = (i16::from(self.value.second) + d).rem_euclid(60) as u8;
             }
         }
     }

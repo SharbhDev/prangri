@@ -362,3 +362,79 @@ fn widget_catalog_reaches_53_including_m3b_batch7() {
         );
     }
 }
+
+#[test]
+fn m17_batch7_normalizes_dates_checks_kanban_delta_and_shifts_terminal_selection() {
+    let raw = CalendarDate {
+        year: 0,
+        month: 0,
+        day: 99,
+    };
+    let shifted_min = raw.add_days(i32::MIN);
+    assert_eq!(shifted_min, CalendarDate::new(1970, 1, 1));
+    let shifted_max = raw.add_days(i32::MAX);
+    assert_eq!(shifted_max, CalendarDate::new(2100, 12, 31));
+    let months = raw.add_months(1);
+    assert_eq!(months, CalendarDate::new(1970, 2, 28));
+
+    let mut cal = CalendarGrid::new(WidgetId(7901), "Cal", raw).with_bounds(
+        Some(CalendarDate {
+            year: 9999,
+            month: 99,
+            day: 99,
+        }),
+        Some(raw),
+    );
+    assert_eq!(cal.selected(), CalendarDate::new(1970, 1, 31));
+    assert!(!cal.select_date(CalendarDate::new(1970, 1, 1)));
+    assert!(cal.select_date(CalendarDate::new(2025, 1, 1)));
+    assert_eq!(cal.selected(), CalendarDate::new(2025, 1, 1));
+    assert!(cal.select_date(CalendarDate {
+        year: 2025,
+        month: 2,
+        day: 99,
+    }));
+    assert_eq!(cal.selected(), CalendarDate::new(2025, 2, 28));
+
+    let mut board = KanbanBoard::new(
+        WidgetId(7902),
+        "Board",
+        vec![
+            KanbanColumn::new(
+                1,
+                "Todo",
+                vec![KanbanCard::new(10, "Task", KanbanPriority::P1)],
+            ),
+            KanbanColumn::new(2, "Done", Vec::new()),
+        ],
+    );
+    assert!(!board.move_active_card(isize::MAX));
+    assert!(!board.move_active_card(isize::MIN));
+    assert_eq!(board.active_column(), 0);
+
+    let mut term = TerminalPane::new(WidgetId(7903), "Term", 16, 64);
+    for i in 0..MAX_TERMINAL_LINES {
+        term.push_line(TerminalLine::new(
+            i as u64,
+            TerminalLineKind::Output,
+            format!("L{i}"),
+        ));
+    }
+    let bounds = Rect::new(0, 0, 200, 80);
+    let metrics = SurfaceMetrics::for_profile(SurfaceProfile::Desktop, SbcThemeId::PrangriDark);
+    let _ = term.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(WidgetId(7903)),
+        },
+        bounds,
+        metrics,
+    );
+    let _ = term.handle_event(&key_event(WidgetKey::Home), bounds, metrics);
+    assert_eq!(term.selected_line(), Some(0));
+    term.push_line(TerminalLine::new(
+        9999,
+        TerminalLineKind::Output,
+        "overflow",
+    ));
+    assert_eq!(term.selected_line(), None);
+}

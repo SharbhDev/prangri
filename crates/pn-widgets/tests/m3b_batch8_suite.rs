@@ -388,3 +388,58 @@ fn widget_catalog_reaches_58_including_m3b_batch8() {
         );
     }
 }
+
+#[test]
+fn m17_batch8_normalizes_time_value_and_hardens_hotkey_recorder() {
+    let id_t = WidgetId(8901);
+    let mut time = TimeInput::new(
+        id_t,
+        "Alarm",
+        TimeValue {
+            hour: 127,
+            minute: 200,
+            second: 255,
+        },
+    );
+    assert_eq!(time.value(), TimeValue::new(23, 59, 59));
+    let _ = time.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(id_t),
+    });
+    let _ = time.handle_event(&key_event(WidgetKey::Up));
+    assert_eq!(time.value(), TimeValue::new(0, 59, 59));
+    time.set_value(TimeValue {
+        hour: 250,
+        minute: 250,
+        second: 250,
+    });
+    assert_eq!(time.value(), TimeValue::new(23, 59, 59));
+    let _ = time.handle_event(&key_event(WidgetKey::Down));
+    assert_eq!(time.value(), TimeValue::new(22, 59, 59));
+
+    let id_h = WidgetId(8902);
+    let raw_binding = KeyBinding {
+        ctrl: true,
+        alt: false,
+        shift: false,
+        meta: false,
+        key_label: "sk-1234567890abcdef\u{202E}P".to_owned(),
+    };
+    let mut rec = HotkeyRecorder::new(id_h, "Bind", Some(raw_binding));
+    let sanitized = rec.binding().map(|b| b.key_label.as_str()).unwrap_or("");
+    assert!(!sanitized.contains("sk-1234567890abcdef"));
+    assert!(!sanitized.contains('\u{202E}'));
+
+    let _ = rec.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(id_h),
+    });
+    rec.start_recording();
+    for hostile in [
+        WidgetKey::Char('\x1b'),
+        WidgetKey::Char('\u{202E}'),
+        WidgetKey::Ctrl(0),
+        WidgetKey::Ctrl(0xFF),
+    ] {
+        assert_eq!(rec.handle_event(&key_event(hostile)), WidgetAction::None);
+        assert!(rec.is_recording());
+    }
+}
