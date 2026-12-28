@@ -21,24 +21,27 @@ pub mod usage;
 
 pub use catalog::{ShulniTier, WIDGET_CATALOG, WidgetSpec};
 pub use composites::{
-    AccordionGroup, AccordionSection, ContextMenu, DataTable, DialogSheet, LogEntry, LogLevel,
-    LogStreamViewer, MAX_ACCORDION_SECTIONS, MAX_ACCORDION_TEXT_BYTES, MAX_DIALOG_TEXT_BYTES,
+    AccordionGroup, AccordionSection, AlertBanner, ContextMenu, DataTable, DialogSheet, LogEntry,
+    LogLevel, LogStreamViewer, MAX_ACCORDION_SECTIONS, MAX_ACCORDION_TEXT_BYTES,
+    MAX_ALERT_TEXT_BYTES, MAX_DIALOG_TEXT_BYTES, MAX_INSPECTOR_ROWS, MAX_INSPECTOR_TEXT_BYTES,
     MAX_LOG_ENTRIES, MAX_LOG_MESSAGE_BYTES, MAX_MENU_ITEMS, MAX_MENU_TEXT_BYTES,
     MAX_SHORTCUT_ENTRIES, MAX_SHORTCUT_TEXT_BYTES, MAX_SPLIT_TABS, MAX_STATUS_SEGMENTS,
     MAX_TAB_LABEL_BYTES, MAX_TABLE_CELL_BYTES, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, MAX_TOAST_BYTES,
     MAX_TOASTS, MAX_TREE_DEPTH, MAX_TREE_LABEL_BYTES, MAX_TREE_NODES, MenuItem, MenuItemKind,
-    ShortcutEntry, ShortcutHelpSheet, SortOrder, SplitTabLayout, SplitTabStrip, StatusSegment,
-    StatusToastBar, TabItem, TableColumn, TableRow, ThemeCvdPicker, ToastItem, ToastSeverity,
-    TreeNode, TreeView,
+    PropertyEntry, PropertyInspector, ShortcutEntry, ShortcutHelpSheet, SortOrder, SplitTabLayout,
+    SplitTabStrip, StatusSegment, StatusToastBar, TabItem, TableColumn, TableRow, ThemeCvdPicker,
+    ToastItem, ToastSeverity, TreeNode, TreeView,
 };
 pub use controls::{
     ActionItem, ActionList, ActionListOrientation, BreadcrumbSegment, BreadcrumbTrail, ButtonBar,
     ChipGroup, ChipItem, MAX_ACTION_LABEL_BYTES, MAX_ACTION_LIST_ITEMS, MAX_BREADCRUMB_LABEL_BYTES,
-    MAX_BREADCRUMB_SEGMENTS, MAX_CHIP_LABEL_BYTES, MAX_CHIPS, MAX_PROGRESS_BPS,
-    MAX_PROGRESS_LABEL_BYTES, MAX_SELECT_LABEL_BYTES, MAX_SELECT_OPTIONS, MAX_SPARKLINE_SAMPLES,
-    MAX_STEPPER_LABEL_BYTES, MAX_STEPPER_UNIT_BYTES, MAX_TEXT_FIELD_BYTES,
-    MAX_TEXT_FIELD_META_BYTES, MAX_TOGGLE_LABEL_BYTES, NumericStepper, ProgressMeter,
-    SelectControl, TextField, TextFieldValidation, ToggleControl, ToggleKind,
+    MAX_BREADCRUMB_SEGMENTS, MAX_CHIP_LABEL_BYTES, MAX_CHIPS, MAX_PAGINATION_LABEL_BYTES,
+    MAX_PAGINATION_PAGES, MAX_PROGRESS_BPS, MAX_PROGRESS_LABEL_BYTES, MAX_RADIO_LABEL_BYTES,
+    MAX_RADIO_OPTIONS, MAX_SELECT_LABEL_BYTES, MAX_SELECT_OPTIONS, MAX_SLIDER_LABEL_BYTES,
+    MAX_SLIDER_UNIT_BYTES, MAX_SPARKLINE_SAMPLES, MAX_STEPPER_LABEL_BYTES, MAX_STEPPER_UNIT_BYTES,
+    MAX_TEXT_FIELD_BYTES, MAX_TEXT_FIELD_META_BYTES, MAX_TOGGLE_LABEL_BYTES, NumericStepper,
+    PaginationBar, ProgressMeter, RadioGroup, RadioOption, RadioOrientation, RangeSlider,
+    SelectControl, SliderThumb, TextField, TextFieldValidation, ToggleControl, ToggleKind,
 };
 pub use diff::{
     DiffFileSection, DiffHunkRisk, DiffLine, DiffLineKind, DiffSummary, UnifiedDiffWidget,

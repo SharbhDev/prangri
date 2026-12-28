@@ -2004,3 +2004,97 @@ fn fuzz_smoke_m15_theme_pack_glyph_atlas_and_host_abi() {
         let _ = oklab_delta_e_q16(lf, lb);
     }
 }
+
+#[test]
+fn hostile_m3b_batch4_widgets_enforce_bounds_and_sanitization() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        AlertBanner, HitMap, MAX_INSPECTOR_ROWS, MAX_RADIO_OPTIONS, PaginationBar, PaintContext,
+        PropertyEntry, PropertyInspector, RadioGroup, RadioOption, RadioOrientation, RangeSlider,
+        RenderContext, SurfaceProfile, ToastSeverity,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let slider = RangeSlider::range(
+        WidgetId(401),
+        evil,
+        i64::MAX,
+        i64::MIN,
+        0,
+        i64::MAX,
+        i64::MIN,
+    )
+    .with_unit(evil);
+    let radios = RadioGroup::new(
+        WidgetId(402),
+        evil,
+        (0..(MAX_RADIO_OPTIONS + 12))
+            .map(|i| RadioOption::new(i as u64 + 1, if i % 2 == 0 { "\u{202E}" } else { evil }))
+            .collect(),
+        RadioOrientation::Horizontal,
+    );
+    assert_eq!(radios.options().len(), MAX_RADIO_OPTIONS);
+    let pager = PaginationBar::new(WidgetId(403), evil, u32::MAX, u32::MAX);
+    let insp = PropertyInspector::new(
+        WidgetId(404),
+        evil,
+        (0..(MAX_INSPECTOR_ROWS + 20))
+            .map(|i| PropertyEntry::new(i as u64 + 1, evil, evil, evil))
+            .collect(),
+        16,
+        64,
+    );
+    assert_eq!(insp.entries().len(), MAX_INSPECTOR_ROWS);
+    let banner = AlertBanner::new(WidgetId(405), ToastSeverity::Fail, evil, evil)
+        .with_action_label("\u{202E}\u{200B}")
+        .with_dismissible(true);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 3, 3),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 260, 80),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(slider.paint(&mut ctx, rect).is_ok());
+        assert!(radios.paint(&mut ctx, rect).is_ok());
+        assert!(pager.paint(&mut ctx, rect).is_ok());
+        assert!(insp.paint(&mut ctx, rect).is_ok());
+        assert!(banner.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+        "[]",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+}
