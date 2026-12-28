@@ -350,7 +350,7 @@ fn gui_morph_probe_shadow_cutover_parity() -> Result<(), Box<dyn std::error::Err
         Ok::<(), Box<dyn std::error::Error>>(())
     };
 
-    for theme in [0u8, 6, 20, 21] {
+    for theme in [0u8, 6, 20, 21, 22, 23] {
         for backdrop in [0u8, 1, 2, 3] {
             let report = probe_live_os_fidelity(theme, backdrop);
             let json = report.to_json();

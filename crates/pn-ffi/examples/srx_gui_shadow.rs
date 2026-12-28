@@ -14,7 +14,7 @@ use pn_core::{
     EffectiveBackdropPresentation, FidelityAdapterKind, FidelityBackdropMode, FidelityHostSnapshot,
     FidelityPolicyKernel, FidelityPowerSource, FidelityProbeHealthMap, FidelityProfile,
     FidelityRemoteKind, FidelityThermalLevel, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
-    RefreshRate, SafetyDecision, TierRange, apply_vram_pressure_to_control_state,
+    RefreshRate, SafetyDecision, THEME_COUNT, TierRange, apply_vram_pressure_to_control_state,
 };
 use pn_ffi::os_fidelity::{OsFidelityProbeReport, probe_live_os_fidelity};
 use pn_ffi::rollback::RuntimeBackend;
@@ -843,7 +843,7 @@ fn cmd_morph_probe(backend: RuntimeBackend, args: &[String]) -> ExitCode {
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
-            "--theme" => match parse_next_u8(args, &mut i, "--theme", 21) {
+            "--theme" => match parse_next_u8(args, &mut i, "--theme", (THEME_COUNT - 1) as u8) {
                 Ok(v) => theme_index = v,
                 Err(code) => return code,
             },
