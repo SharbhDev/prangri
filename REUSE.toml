@@ -8,7 +8,7 @@ SPDX-PackageDownloadLocation = "https://github.com/Tantrh/prangri"
 path = [
   "Cargo.toml", "REUSE.toml", "LICENSES/**", "Cargo.lock", "VERSION", "deny.toml", "about.toml", "rust-toolchain.toml", "rustfmt.toml",
   ".gitattributes", ".gitignore", ".gitmodules", ".cargo/**", ".githooks/**", ".github/**", ".srx/**",
-  ".agents/**", ".claude/**", ".codex/**", ".cursor/**", ".gemini/**", ".opencode/**",
+  ".agents/**", ".claude/**", ".codex/**", ".cursor/**", ".gemini/**", ".grok/**", ".opencode/**",
   "AGENTS.md", "GEMINI.md", "README.md", "CONTRIBUTING.md", "GOVERNANCE.md", "MAINTAINERS.md",
   "SECURITY.md", "SUPPORT.md", "CONDUCT.md", "CHANGELOG.md", "DEFERRED.md",
   "LICENSE", "NOTICE", "DCO", "TRADEMARKS.md",

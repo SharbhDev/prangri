@@ -9,7 +9,7 @@ State the single logical change in this pull request.
 
 ## Compliance Checklist
 
-* [ ] Commits are atomic and SSH-signed as `Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>`.
+* [ ] Commits are atomic and SSH-signed as `sarvex <sarvex@tantrh.com>` with no agent trailers.
 * [ ] Core code obeys the `Apache-2.0` license and dependencies obey the allowlist in [AGENTS.md](../AGENTS.md).
 * [ ] Every commit includes a `Signed-off-by:` DCO 1.1 trailer ([DCO](../DCO)).
 * [ ] All ten runtime crates preserve `#![forbid(unsafe_code)]` with zero external dependencies.

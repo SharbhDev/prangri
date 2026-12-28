@@ -23,10 +23,10 @@ flowchart LR
     SIGN --> PUSH["Rebase + Push origin/main"]
 ```
 
-1. **Isolate in a dedicated worktree:** Create `~/Knowledge/worktrees/prangri-<slug>` branched from `origin/main`. Never use `/tmp` or share concurrent edits inside a primary checkout.
-2. **Keep commits atomic and SSH-signed:** Group one logical change per commit. Verify `user.name` (`Sarvex ☠ Jatasra`), `user.email` (`sarvex.jatasra@gmail.com`), `gpg.format=ssh`, and `commit.gpgsign=true` before committing. Never pass `--no-gpg-sign` or `--no-verify`.
+1. **Isolate in a dedicated worktree:** Create detached worktree `~/Knowledge/worktrees/prangri-<slug>` from `origin/main`. Do not create task branches. Never use `/tmp` or share concurrent edits inside a primary checkout.
+2. **Keep commits atomic and SSH-signed:** Group one logical change per commit. Verify `user.name` (`sarvex`), `user.email` (`sarvex@tantrh.com`), `gpg.format=ssh`, and `commit.gpgsign=true` before committing. Never pass `--no-gpg-sign` or `--no-verify`. Do not add agent trailers.
 3. **Deterministic gates govern advisory review:** Deterministic checks (`Bucket D`: `cargo test`, `clippy`, `UBSan`, `pn-diff`, `pn-site check`, `cargo-deny`) always override advisory cold-context review (`Bucket N`).
-4. **Rebase, push, and clean up:** Fetch `origin/main`, rebase cleanly, push without force-push, fast-forward the local submodule checkout, and remove the temporary worktree.
+4. **Rebase, push, and clean up:** Fetch `origin/main`, rebase cleanly, push `HEAD:main` without force-push, fast-forward the local submodule checkout, and remove the temporary worktree.
 
 ---
 

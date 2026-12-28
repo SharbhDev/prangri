@@ -9,12 +9,13 @@
 
 This guide walks new contributors from a fresh fork to a verified DCO-signed commit in Prangri.
 
-## 1. Set Up a Branch or Portable Worktree
+## 1. Set Up a Detached Worktree
 
-1. Work on a feature branch in your fork, or create a portable worktree from `origin/main`:
+1. Create a detached worktree from `origin/main`:
 
    ```sh
-   git worktree add -b feat/<slug> "${SRX_WORKTREE_ROOT:-../worktrees}/prangri-<slug>" origin/main
+   git fetch origin
+   git worktree add --detach "${SRX_WORKTREE_ROOT:-../worktrees}/prangri-<slug>" origin/main
    ```
 
 2. Install local Git hooks:

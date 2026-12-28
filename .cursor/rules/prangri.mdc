@@ -37,7 +37,7 @@ Every dossier MUST include: unique `# H1` title, ASD-STE100 header, multi-surfac
 * Use `pn-*` for portable toolkit crates/types and `srx-*` for Sharbh host binaries and adapters ([ADR-0005](./adr/0005-namespace-and-governance.md)).
 * Standardize spelling to `Prangri` and `Shulni`. Confine classical mythology to origin/iconography sections.
 * Keep brand documentation inside `brand/DESIGN.md` and `brand/ICONOGRAPHY.md` (do not create `design/brand.md`). Keep `brand/themes/prangri.toml` synchronized with `brand/tokens.toml`.
-* Edit agent rules and doors strictly under `.agents/` (`13` doors, `3` hand-authored skills); run `cargo xtask agents render` to project `AGENTS.md`, `GEMINI.md`, and Core 6 runtime files.
+* Edit agent rules and doors strictly under `.agents/` (`13` doors, `3` hand-authored skills); run `cargo xtask agents render` to project `AGENTS.md`, `GEMINI.md`, and Core 7 runtime files.
 * **Pure-Rust tooling only:** Do not invoke ad-hoc `python`, `python3`, `ruby`, `perl`, `node`, or `php` one-liners for validation, parsing, or automation. Use `cargo xtask`, Rust tools, or minimal POSIX utilities.
 * Run `cargo xtask docs check`, `cargo xtask plan check`, `cargo xtask agents check`, `cargo xtask gates check`, `cargo xtask changelog check`, and `cargo xtask site check` before commits.
 * Check role-based onboarding and architecture guides under `learn/`.
@@ -56,7 +56,9 @@ Every dossier MUST include: unique `# H1` title, ASD-STE100 header, multi-surfac
 ## 5. Git Worktree and Signing Rules
 
 * Follow SemVer from `VERSION` (`0.0.1`).
-* Use a dedicated worktree under `~/Knowledge/worktrees/prangri-<slug>` for every task branch.
-* Use repo-local identity `Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>`.
+* Follow trunk-based development on `main`. Do not create task branches.
+* Use a detached worktree under `~/Knowledge/worktrees/prangri-<slug>` for every task.
+* Use commit identity `sarvex <sarvex@tantrh.com>`. Keep the GitHub username as the author name.
+* Do not add agent names, session IDs, or agent trailers to commits.
 * Keep SSH commit and tag signing enabled (`gpg.format=ssh`, `commit.gpgsign=true`). Never pass `--no-gpg-sign` or `--no-verify`.
-* Make atomic signed commits right after checks pass. Rebase on `origin/main`, push without force-push, and remove temporary worktrees once pushed.
+* Make atomic signed commits right after checks pass. Rebase on `origin/main`, push `HEAD:main` without force-push, and remove temporary worktrees once pushed.

@@ -654,7 +654,7 @@ Submit two independent atomic PR stages in order. Each stage builds and passes i
 * `cargo run --manifest-path crates/pn-site/Cargo.toml --release -- check --repo . --island-dir /tmp/pn-studio-stage --target website` — verifies `<= 120 KiB` gzip WASM (`Target`), `<= 4 KiB` gzip `boot.js` (`Target`), and SRI tags.
 * `cargo xtask docs check` — verifies document structure and links.
 * `cargo xtask plan check` — verifies acyclic `e-pn12` / `t-pn12` DAG.
-* `cargo xtask agents check` — verifies Core 6 runtime sync.
+* `cargo xtask agents check` — verifies Core 7 runtime sync.
 * `cargo xtask gates check` — verifies the **22**-gate registry stays unchanged.
 * `cargo xtask changelog check` — verifies `CHANGELOG.d/20261227-design-system-substrate.md`.
 * `cargo xtask site check` — verifies `website` and `gh-pages` builds (`0 B` JS/WASM on standard routes, `Target`).

@@ -564,4 +564,4 @@ Run each milestone exit checklist inside its dedicated worktree (`~/Knowledge/wo
   * `cargo run --bin srx-sbc -- workloads --json`
   * `cargo xtask gates check && cargo xtask abi check && cargo xtask docs check && cargo xtask plan check && cargo xtask changelog check && cargo xtask site check`
 * **Git Worktree and Signing:**
-  * Use repo-local identity `Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>` with SSH signing (`gpg.format=ssh`, `commit.gpgsign=true`). Never pass `--no-gpg-sign` or `--no-verify`.
+  * Use commit identity `sarvex <sarvex@tantrh.com>` with SSH signing (`gpg.format=ssh`, `commit.gpgsign=true`). Never pass `--no-gpg-sign` or `--no-verify`.

@@ -81,7 +81,9 @@ srx-sn pkg-emit-wasm --locked --out-dir /tmp/ex_sn/wasm examples/shulni/sn.toml
 ## 5. AI-Assisted Contributors
 
 Canonical agent rules and front-doors live under `.agents/`.
-Six coding-agent runtimes share the same projections (`cargo xtask agents check`).
+Seven coding-agent runtimes share the same projections (`cargo xtask agents check`).
+Grok Build loads project files after folder trust.
+Run `grok inspect` to list discovered rules, skills, and hooks.
 
 * Run `/start` ([.agents/doors/start.md](../.agents/doors/start.md)) before editing.
 * Run `/land` ([.agents/doors/land.md](../.agents/doors/land.md)) before pushing.

@@ -28,7 +28,7 @@ const BANNED_FILLERS: &[&str] = &["utilize", "leverage", "ensure"];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RepoConfig {
     /// Stem of `.agents/rules/<rule_stem>.md`, `.claude/rules/<rule_stem>.md`,
-    /// and `.cursor/rules/<rule_stem>.mdc`.
+    /// `.cursor/rules/<rule_stem>.mdc`, and `.grok/rules/<rule_stem>.md`.
     pub rule_stem: &'static str,
     /// Front-matter description written to `.cursor/rules/<rule_stem>.mdc`.
     pub cursor_desc: &'static str,
@@ -553,6 +553,10 @@ fn cursor_hooks_json() -> &'static str {
     "{\n  \"version\": 1,\n  \"hooks\": {\n    \"preToolUse\": [{\"command\": \"cargo xtask hook pre-tool\"}]\n  }\n}\n"
 }
 
+fn grok_hooks_json() -> &'static str {
+    "{\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"hooks\": [{\"type\": \"command\", \"command\": \"cargo xtask hook pre-tool\", \"timeout\": 15}]\n      }\n    ]\n  }\n}\n"
+}
+
 /// Build the complete deterministic projection map `(relative_path, expected_content)`.
 pub fn build_projections(
     repo_root: &Path,
@@ -582,11 +586,15 @@ pub fn build_projections(
     out.push((PathBuf::from("GEMINI.md"), rule_body.clone()));
     out.push((
         PathBuf::from(format!(".claude/rules/{}.md", cfg.rule_stem)),
-        rule_body,
+        rule_body.clone(),
     ));
     out.push((
         PathBuf::from(format!(".cursor/rules/{}.mdc", cfg.rule_stem)),
         cursor_rule,
+    ));
+    out.push((
+        PathBuf::from(format!(".grok/rules/{}.md", cfg.rule_stem)),
+        rule_body,
     ));
 
     for door in &doors {
@@ -622,6 +630,10 @@ pub fn build_projections(
         ));
         out.push((
             PathBuf::from(format!(".opencode/commands/{}.md", door.slug)),
+            md_args.clone(),
+        ));
+        out.push((
+            PathBuf::from(format!(".grok/commands/{}.md", door.slug)),
             md_args,
         ));
         out.push((
@@ -630,6 +642,10 @@ pub fn build_projections(
         ));
         out.push((
             PathBuf::from(format!(".agents/skills/{}/SKILL.md", door.slug)),
+            skill_md.clone(),
+        ));
+        out.push((
+            PathBuf::from(format!(".grok/skills/{}/SKILL.md", door.slug)),
             skill_md,
         ));
     }
@@ -637,6 +653,10 @@ pub fn build_projections(
     for (name, content) in skills {
         out.push((
             PathBuf::from(format!(".claude/skills/{name}/SKILL.md")),
+            content.clone(),
+        ));
+        out.push((
+            PathBuf::from(format!(".grok/skills/{name}/SKILL.md")),
             content,
         ));
     }
@@ -656,6 +676,10 @@ pub fn build_projections(
     out.push((
         PathBuf::from(".cursor/hooks.json"),
         cursor_hooks_json().to_owned(),
+    ));
+    out.push((
+        PathBuf::from(".grok/hooks/prangri.json"),
+        grok_hooks_json().to_owned(),
     ));
 
     out.sort_by(|a, b| a.0.cmp(&b.0));
@@ -688,7 +712,12 @@ pub fn check(repo_root: &Path, cfg: RepoConfig) -> Result<(), String> {
         }
     }
 
-    for dir_rel in [".claude/commands", ".cursor/commands", ".opencode/commands"] {
+    for dir_rel in [
+        ".claude/commands",
+        ".cursor/commands",
+        ".opencode/commands",
+        ".grok/commands",
+    ] {
         let dir = repo_root.join(dir_rel);
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
@@ -702,6 +731,24 @@ pub fn check(repo_root: &Path, cfg: RepoConfig) -> Result<(), String> {
                 && content.contains(GENERATED_DOOR_MARKER)
             {
                 drift.push(format!("{} (stale generated door)", rel.display()));
+            }
+        }
+    }
+
+    let grok_skills = repo_root.join(".grok/skills");
+    if let Ok(entries) = fs::read_dir(&grok_skills) {
+        for entry in entries.flatten() {
+            let skill_rel = PathBuf::from(".grok/skills")
+                .join(entry.file_name())
+                .join("SKILL.md");
+            if expected_set.contains(&skill_rel) {
+                continue;
+            }
+            if let Ok(content) =
+                read_regular_utf8_capped(&repo_root.join(&skill_rel), MAX_SKILL_BYTES)
+                && content.contains(GENERATED_DOOR_MARKER)
+            {
+                drift.push(format!("{} (stale generated door)", skill_rel.display()));
             }
         }
     }
@@ -826,6 +873,7 @@ mod tests {
             ".gemini/settings.json",
             ".codex/hooks.json",
             ".cursor/hooks.json",
+            ".grok/hooks/prangri.json",
         ] {
             let content = fs::read_to_string(dir.join(cfg_rel));
             assert!(
@@ -836,8 +884,21 @@ mod tests {
             );
         }
 
+        let grok_rule = fs::read_to_string(dir.join(".grok/rules/demo.md"));
+        assert!(grok_rule.is_ok_and(|s| s.contains("# Demo Rules")));
+        let grok_cmd = fs::read_to_string(dir.join(".grok/commands/start.md"));
+        assert!(
+            grok_cmd.is_ok_and(|s| s.contains("$ARGUMENTS") && s.contains(GENERATED_DOOR_MARKER))
+        );
+        let grok_skill = fs::read_to_string(dir.join(".grok/skills/start/SKILL.md"));
+        assert!(grok_skill.is_ok_and(|s| {
+            s.contains("disable-model-invocation: true") && s.contains("<argument>")
+        }));
+
         let helper_mirror = fs::read_to_string(dir.join(".claude/skills/helper/SKILL.md"));
         assert!(helper_mirror.is_ok_and(|s| s.contains("Helper skill.")));
+        let grok_helper = fs::read_to_string(dir.join(".grok/skills/helper/SKILL.md"));
+        assert!(grok_helper.is_ok_and(|s| s.contains("Helper skill.")));
 
         let _ = fs::write(dir.join("AGENTS.md"), "# Drifted\n");
         assert!(check(&dir, TEST_CFG).is_err());

@@ -498,6 +498,7 @@ pub fn select_pre_commit_checks(staged: &[String]) -> PreCommitPlan {
             || path.starts_with(".cursor/")
             || path.starts_with(".gemini/")
             || path.starts_with(".opencode/")
+            || path.starts_with(".grok/")
             || path == "AGENTS.md"
             || path == "GEMINI.md"
             || path.starts_with("crates/pn-xtask/src/agents")

@@ -17,12 +17,13 @@ Read these files before opening a pull request:
 * [design/workflows.md](./design/workflows.md) for the workflow lifecycle and CI gates.
 * [CONDUCT.md](./CONDUCT.md) for community expectations.
 
-## Local Branch, Worktree, and Hook Setup
+## Local Worktree and Hook Setup
 
-1. Work on a branch inside your fork, or create a portable worktree outside the primary checkout:
+1. Create a detached worktree outside the primary checkout:
 
    ```sh
-   git worktree add -b feat/<slug> "${SRX_WORKTREE_ROOT:-../worktrees}/prangri-<slug>" origin/main
+   git fetch origin
+   git worktree add --detach "${SRX_WORKTREE_ROOT:-../worktrees}/prangri-<slug>" origin/main
    ```
 
 2. Install local Git hooks (zero external `srx-flow` binary required):
@@ -38,11 +39,12 @@ Read these files before opening a pull request:
    git config user.email
    ```
 
-   Any non-empty name and email are accepted on external forks.
+   Maintainer commits use `sarvex` and `sarvex@tantrh.com`.
+   Do not add agent names, session IDs, or agent trailers to commits.
 
 ## Required Verification Before Commit
 
-Run the checks that match your changes inside your branch or worktree:
+Run the checks that match your changes inside your worktree:
 
 ```sh
 cargo xtask agents check
@@ -64,8 +66,9 @@ cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
 ## Commit and Signing Rules
 
 * Every commit must include a DCO 1.1 `Signed-off-by: Name <email>` trailer (`git commit -s`). Zero CLA is required.
-* **External fork contributors:** SSH commit signing is optional on pull requests.
+* Follow trunk-based development on `main`. Do not create task branches.
 * **Maintainers:** SSH commit and tag signing (`gpg.format=ssh`, `commit.gpgsign=true`) are enforced server-side on `main` and release tags.
+* Use commit identity `sarvex <sarvex@tantrh.com>`.
 * Make one atomic commit per logical change.
 * Never pass `--no-verify`.
 * Do not commit `.js`, `.mjs`, or generated proof PNG files outside scoped island builds.
@@ -76,4 +79,4 @@ cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
 
 * Start with `/start` ([.agents/doors/start.md](./.agents/doors/start.md)) and finish with `/land` ([.agents/doors/land.md](./.agents/doors/land.md)).
 * Review every AI-generated diff yourself before pushing.
-* Keep `cargo xtask agents check` green across all six runtimes.
+* Keep `cargo xtask agents check` green across all seven runtimes.
