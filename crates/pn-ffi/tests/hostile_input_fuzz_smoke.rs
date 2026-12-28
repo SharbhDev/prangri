@@ -1772,3 +1772,235 @@ fn hostile_m3b_batch3_widgets_enforce_bounds_sanitization_and_seal() {
     assert!(sealed.is_empty());
     assert!(saria.finish().nodes.is_empty());
 }
+
+#[test]
+fn fuzz_smoke_m15_theme_pack_glyph_atlas_and_host_abi() {
+    use core::ptr;
+
+    use pn_core::theme::{PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS};
+    use pn_core::theme_lut::{
+        CvdKind, apca_lc_abs_q16, oklab_delta_e_q16, simulate_machado_oklab_q16,
+    };
+    use pn_core::theme_pack::{
+        MAX_THEME_PACK_BYTES, THEME_PACK_HEADER_BYTES, ThemePackError, decode_theme_pack_v1,
+        encode_theme_pack_v1,
+    };
+    use pn_core::{GlyphKey, GlyphMetrics};
+    use pn_ffi::SRX_FFI_PANIC_STATUS;
+    use pn_ffi::fault_ring::{
+        FfiFaultKind, FfiFaultRing, LEAF_GLYPH, LEAF_PRESENT, MAX_FFI_LEAVES,
+    };
+    use pn_ffi::host_abi::{PnOsLeafVtableV1, invoke_host_callback, validate_vtable};
+    use pn_render::glyph_atlas::{
+        GLYPH_ATLAS_PAGE_DIM, GlyphAtlas, GlyphAtlasError, MAX_GLYPH_ATLAS_BYTES,
+        MAX_GLYPH_ATLAS_PAGES,
+    };
+
+    // 1. ThemePackV1 roundtrip, explicit errors, and deterministic byte corruptions.
+    let mut dark_buf = Vec::new();
+    let Ok(dark_hdr) = encode_theme_pack_v1(&PRANGRI_DARK, &PRANGRI_METRICS, &mut dark_buf) else {
+        panic!("PRANGRI_DARK must encode cleanly");
+    };
+    assert_eq!(dark_hdr.version, 1);
+    assert!(decode_theme_pack_v1(&dark_buf).is_ok());
+
+    let mut light_buf = Vec::new();
+    let Ok(_) = encode_theme_pack_v1(&PRANGRI_LIGHT, &PRANGRI_METRICS, &mut light_buf) else {
+        panic!("PRANGRI_LIGHT must encode cleanly");
+    };
+    assert!(decode_theme_pack_v1(&light_buf).is_ok());
+
+    assert_eq!(
+        decode_theme_pack_v1(&dark_buf[..THEME_PACK_HEADER_BYTES - 1]),
+        Err(ThemePackError::TruncatedHeader)
+    );
+    let mut bad_magic = dark_buf.clone();
+    bad_magic[0] ^= 0xFF;
+    assert_eq!(
+        decode_theme_pack_v1(&bad_magic),
+        Err(ThemePackError::BadMagic)
+    );
+
+    let mut bad_ver = dark_buf.clone();
+    bad_ver[4..6].copy_from_slice(&2u16.to_le_bytes());
+    assert_eq!(
+        decode_theme_pack_v1(&bad_ver),
+        Err(ThemePackError::UnsupportedVersion(2))
+    );
+
+    let mut bad_flags = dark_buf.clone();
+    bad_flags[6..8].copy_from_slice(&1u16.to_le_bytes());
+    assert_eq!(
+        decode_theme_pack_v1(&bad_flags),
+        Err(ThemePackError::UnsupportedFlags(1))
+    );
+
+    let mut bad_sum = dark_buf.clone();
+    let last_idx = bad_sum.len() - 1;
+    bad_sum[last_idx] ^= 0x01;
+    assert_eq!(
+        decode_theme_pack_v1(&bad_sum),
+        Err(ThemePackError::ChecksumMismatch)
+    );
+
+    let oversized = vec![0u8; MAX_THEME_PACK_BYTES + 1];
+    assert!(matches!(
+        decode_theme_pack_v1(&oversized),
+        Err(ThemePackError::CapacityExceeded { .. })
+    ));
+
+    let mut state = 0xD15E_A5E5_u64;
+    for _ in 0..ITERS_PER_BOUNDARY {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        let mut mutated = dark_buf.clone();
+        let idx = (state as usize) % mutated.len();
+        mutated[idx] ^= ((state >> 32) as u8).max(1);
+        let _ = decode_theme_pack_v1(&mutated);
+
+        let rlen = ((state >> 48) as usize) % 256;
+        let mut rand_buf = vec![0u8; rlen];
+        for b in &mut rand_buf {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            *b = (state >> 56) as u8;
+        }
+        let _ = decode_theme_pack_v1(&rand_buf);
+    }
+
+    // 2. GlyphAtlas zero-page disable, oversized rejection, pinned page 0, and LRU cap.
+    let mut disabled = GlyphAtlas::new(0);
+    let key_bang = GlyphKey {
+        codepoint: u32::from(b'!'),
+        font_role: 0,
+        px_size_q4: 16 * 16,
+        scale_q8: 256,
+    };
+    let m_small = GlyphMetrics {
+        width: 8,
+        height: 16,
+        bearing_x: 0,
+        bearing_y: 16,
+        advance_q8: 8 * 256,
+    };
+    assert_eq!(disabled.allocated_bytes(), 0);
+    assert_eq!(
+        disabled.insert(key_bang, m_small, &[0xFF; 128], true),
+        Err(GlyphAtlasError::Disabled)
+    );
+
+    let mut atlas = GlyphAtlas::new(MAX_GLYPH_ATLAS_PAGES);
+    let m_huge = GlyphMetrics {
+        width: GLYPH_ATLAS_PAGE_DIM + 1,
+        height: 8,
+        bearing_x: 0,
+        bearing_y: 8,
+        advance_q8: 0,
+    };
+    assert!(matches!(
+        atlas.insert(key_bang, m_huge, &[], false),
+        Err(GlyphAtlasError::OversizedGlyph { .. })
+    ));
+    assert!(matches!(
+        atlas.insert(key_bang, m_small, &[0u8; 4], true),
+        Err(GlyphAtlasError::BitmapLenMismatch { .. })
+    ));
+    assert!(atlas.insert(key_bang, m_small, &[0xAA; 128], true).is_ok());
+
+    let m_big = GlyphMetrics {
+        width: 256,
+        height: 256,
+        bearing_x: 0,
+        bearing_y: 256,
+        advance_q8: 0,
+    };
+    let big_bitmap = vec![0x77u8; 256 * 256];
+    for cp in 0x4E00u32..0x4E14u32 {
+        atlas.advance_epoch();
+        let key = GlyphKey {
+            codepoint: cp,
+            font_role: 1,
+            px_size_q4: 24 * 16,
+            scale_q8: 256,
+        };
+        let _ = atlas.insert(key, m_big, &big_bitmap, false);
+        assert!(atlas.allocated_bytes() <= MAX_GLYPH_ATLAS_BYTES);
+    }
+    assert!(atlas.get(key_bang).is_some());
+
+    // 3. FfiFaultRing sticky first-fault, clock regression, OOB fail-closed, and host_abi.
+    assert_eq!(FfiFaultRing::ring_byte_size(), 2_048);
+    let mut ring = FfiFaultRing::new();
+    let _ = ring.record(LEAF_GLYPH, FfiFaultKind::HostError, 11, 22, 1_000);
+    for i in 1..256u64 {
+        let _ = ring.record(
+            LEAF_PRESENT,
+            FfiFaultKind::Timeout,
+            i as u32,
+            0,
+            1_000 + i.wrapping_mul(10_000),
+        );
+    }
+    assert_eq!(ring.total_faults(), 256);
+    let Some(first) = ring.first_fault() else {
+        panic!("first_fault must stay sticky across 256 wraparound records");
+    };
+    assert_eq!(first.seq, 1);
+    assert_eq!(first.leaf_id, LEAF_GLYPH);
+    assert!(ring.is_breaker_open(MAX_FFI_LEAVES as u32));
+
+    let mut reg_ring = FfiFaultRing::new();
+    assert!(!reg_ring.record(LEAF_GLYPH, FfiFaultKind::HostError, 1, 0, 5_000));
+    assert!(!reg_ring.record(LEAF_GLYPH, FfiFaultKind::HostError, 2, 0, 6_000));
+    assert!(!reg_ring.record(LEAF_GLYPH, FfiFaultKind::HostError, 3, 0, 1_000));
+    assert!(!reg_ring.is_breaker_open(LEAF_GLYPH));
+
+    let mut bad_ver = PnOsLeafVtableV1::empty(ptr::null_mut());
+    bad_ver.abi_version = 42;
+    assert_eq!(
+        validate_vtable(&bad_ver, &mut reg_ring, 7_000),
+        Err(FfiFaultKind::AbiMismatch)
+    );
+    let mut bad_size = PnOsLeafVtableV1::empty(ptr::null_mut());
+    bad_size.struct_size = 4;
+    assert_eq!(
+        validate_vtable(&bad_size, &mut reg_ring, 7_001),
+        Err(FfiFaultKind::AbiMismatch)
+    );
+    let panic_status = invoke_host_callback(&mut reg_ring, LEAF_PRESENT, 7_002, || {
+        panic!("m15 synthetic host callback panic");
+    });
+    assert_eq!(panic_status, SRX_FFI_PANIC_STATUS);
+
+    // 4. Q16.16 theme_lut corner and random RGB pairs never panic or overflow.
+    let corners = [
+        0xFF00_0000u32,
+        0xFFFF_FFFF,
+        0xFFFF_0000,
+        0xFF00_FF00,
+        0xFF00_00FF,
+    ];
+    for &a in &corners {
+        for &b in &corners {
+            let _ = apca_lc_abs_q16(a, b);
+            for kind in [CvdKind::Protan, CvdKind::Deutan, CvdKind::Tritan] {
+                let la = simulate_machado_oklab_q16(a, kind);
+                let lb = simulate_machado_oklab_q16(b, kind);
+                let _ = oklab_delta_e_q16(la, lb);
+            }
+        }
+    }
+    for _ in 0..ITERS_PER_BOUNDARY {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        let fg = 0xFF00_0000 | ((state as u32) & 0x00FF_FFFF);
+        let bg = 0xFF00_0000 | (((state >> 24) as u32) & 0x00FF_FFFF);
+        let _ = apca_lc_abs_q16(fg, bg);
+        let lf = simulate_machado_oklab_q16(fg, CvdKind::Deutan);
+        let lb = simulate_machado_oklab_q16(bg, CvdKind::Deutan);
+        let _ = oklab_delta_e_q16(lf, lb);
+    }
+}

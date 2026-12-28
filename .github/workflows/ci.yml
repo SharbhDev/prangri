@@ -50,6 +50,16 @@ jobs:
           /tmp/os_leaf_protocol_spike
           rm -f /tmp/os_leaf_protocol_spike
 
+      - name: Check crates/pn-ffi/abi/pn_host.h under strict C11 and C23 UBSan
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I crates/pn-ffi/abi crates/pn-ffi/abi/pn_host_check.c -o /tmp/pn_host_c11
+          /tmp/pn_host_c11
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I crates/pn-ffi/abi crates/pn-ffi/abi/pn_host_check.c -o /tmp/pn_host_c23
+          /tmp/pn_host_c23
+          rm -f /tmp/pn_host_c11 /tmp/pn_host_c23
+
       - name: Check probes/os-leaf/macos_spike.m budget and run macOS AppKit/CoreText spike
         if: runner.os == 'macOS'
         shell: bash
@@ -406,6 +416,15 @@ jobs:
           cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/pn-ffi/Cargo.toml
           cargo test --manifest-path crates/pn-ffi/Cargo.toml --test steady_state_zero_alloc --release
+          cargo fmt --manifest-path crates/pn-kit/Cargo.toml -- --check
+          cargo clippy --manifest-path crates/pn-kit/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/pn-kit/Cargo.toml
+          cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --all-targets -- -D warnings
+          cargo test --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib
+          if cargo tree --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts -e normal -i zbus 2>/dev/null; then
+            echo "ERROR: zbus leaked into pn-ffi --features native-fonts"
+            exit 1
+          fi
           cargo xtask consumer check
           cargo xtask docs check
           cargo xtask plan check
@@ -461,6 +480,13 @@ jobs:
           command: check
           arguments: --config deny.toml
           manifest-path: crates/pn-xtask/Cargo.toml
+
+      - name: Run cargo-deny on pn-kit
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config deny.toml
+          manifest-path: crates/pn-kit/Cargo.toml
 
       - name: Run cargo-deny on pn-ffi
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
