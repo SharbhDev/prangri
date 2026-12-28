@@ -3029,3 +3029,248 @@ fn hostile_m3b_batch9_widgets_enforce_bounds_sanitization_and_unique_aria() {
         assert!(seen.insert(node.id), "duplicate ARIA id {}", node.id);
     }
 }
+
+#[test]
+fn m17_batch7_batch8_calendar_time_hotkey_kanban_terminal_fuzz_smoke() {
+    use pn_core::{
+        AriaMirrorBuilder, KeyModifiers, PointerButton, WidgetEvent, WidgetId, WidgetKey,
+    };
+    use pn_sbc::SbcThemeId;
+    use pn_shell::{
+        M3B_DRAWER_SHEET_ID, M3B_HOTKEY_RECORDER_ID, M3B_KANBAN_BOARD_ID, M3B_METRIC_CHART_ID,
+        M3B_NOTIFICATIONS_ID, M3B_TERMINAL_PANE_ID, WorkbenchM3bChrome,
+    };
+    use pn_widgets::{
+        CalendarDate, CalendarGrid, HitMap, HotkeyRecorder, KanbanBoard, KanbanCard, KanbanColumn,
+        KanbanPriority, KeyBinding, MAX_TERMINAL_LINES, PaintContext, RenderContext,
+        SurfaceMetrics, SurfaceProfile, TerminalLine, TerminalLineKind, TerminalPane, TimeInput,
+        TimeValue, WidgetAction,
+    };
+
+    let key_ev = |key| WidgetEvent::Key {
+        key,
+        modifiers: KeyModifiers::default(),
+        now_ms: 1,
+    };
+
+    // 1. CalendarDate extreme shifts and unnormalized literals + CalendarGrid inverted bounds.
+    let raw_dates = [
+        CalendarDate {
+            year: 0,
+            month: 0,
+            day: 255,
+        },
+        CalendarDate {
+            year: u16::MAX,
+            month: u8::MAX,
+            day: 0,
+        },
+        CalendarDate::new(1970, 1, 1),
+        CalendarDate::new(2100, 12, 31),
+    ];
+    for date in raw_dates {
+        for delta in [i32::MIN, i32::MAX, -1, 0, 1] {
+            let shifted = date.add_days(delta);
+            assert!((1970..=2100).contains(&shifted.year));
+            assert!((1..=12).contains(&shifted.month));
+            assert!((1..=31).contains(&shifted.day));
+        }
+        for delta in [i32::MIN, i32::MAX] {
+            let shifted = date.add_months(delta);
+            assert!((1970..=2100).contains(&shifted.year));
+            assert!((1..=12).contains(&shifted.month));
+            assert!((1..=31).contains(&shifted.day));
+        }
+    }
+    let mut cal = CalendarGrid::new(WidgetId(9001), "Cal", raw_dates[0]).with_bounds(
+        Some(CalendarDate {
+            year: u16::MAX,
+            month: u8::MAX,
+            day: u8::MAX,
+        }),
+        Some(raw_dates[0]),
+    );
+    assert_eq!(cal.selected(), CalendarDate::new(1970, 1, 31));
+    assert!(!cal.select_date(CalendarDate::new(1970, 1, 1)));
+    assert!(cal.select_date(CalendarDate {
+        year: 2025,
+        month: 2,
+        day: 99,
+    }));
+    assert_eq!(cal.selected(), CalendarDate::new(2025, 2, 28));
+
+    // 2. TimeInput with unnormalized struct-literal TimeValue across navigation/adjustment keys.
+    let mut ti = TimeInput::new(
+        WidgetId(9002),
+        "Alarm",
+        TimeValue {
+            hour: 127,
+            minute: 255,
+            second: 255,
+        },
+    );
+    assert_eq!(ti.value(), TimeValue::new(23, 59, 59));
+    ti.set_value(TimeValue {
+        hour: 127,
+        minute: 255,
+        second: 255,
+    });
+    assert_eq!(ti.value(), TimeValue::new(23, 59, 59));
+    let _ = ti.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(WidgetId(9002)),
+    });
+    for key in [
+        WidgetKey::Up,
+        WidgetKey::Down,
+        WidgetKey::Left,
+        WidgetKey::Right,
+        WidgetKey::Home,
+        WidgetKey::End,
+    ] {
+        let _ = ti.handle_event(&key_ev(key));
+        let v = ti.value();
+        assert!(v.hour < 24 && v.minute < 60 && v.second < 60);
+    }
+
+    // 3. HotkeyRecorder sanitizes struct-literal binding and rejects hostile keys while recording.
+    let mut hr = HotkeyRecorder::new(
+        WidgetId(9003),
+        "Bind",
+        Some(KeyBinding {
+            ctrl: true,
+            alt: false,
+            shift: false,
+            meta: false,
+            key_label: "sk-1234567890abcdef\u{202E}X".to_owned(),
+        }),
+    );
+    let sanitized = hr.binding().map_or("", |b| b.key_label.as_str());
+    assert!(!sanitized.contains("sk-1234567890abcdef"));
+    assert!(!sanitized.contains('\u{202E}'));
+    let _ = hr.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(WidgetId(9003)),
+    });
+    hr.start_recording();
+    for hostile in [
+        WidgetKey::Char('\x1b'),
+        WidgetKey::Char('\u{202E}'),
+        WidgetKey::Ctrl(0),
+        WidgetKey::Ctrl(0xFF),
+    ] {
+        assert_eq!(hr.handle_event(&key_ev(hostile)), WidgetAction::None);
+        assert!(hr.is_recording());
+    }
+
+    // 4. KanbanBoard checked delta on extreme offsets.
+    let mut board = KanbanBoard::new(
+        WidgetId(9004),
+        "Board",
+        vec![
+            KanbanColumn::new(
+                1,
+                "Todo",
+                vec![KanbanCard::new(10, "Task", KanbanPriority::P1)],
+            ),
+            KanbanColumn::new(2, "Done", Vec::new()),
+        ],
+    );
+    for delta in [isize::MIN, isize::MAX, -100, 100] {
+        assert!(!board.move_active_card(delta));
+        assert_eq!(board.active_column(), 0);
+    }
+
+    // 5. TerminalPane ring eviction tracks and clears selected_line.
+    let mut term = TerminalPane::new(WidgetId(9005), "Term", 16, 64);
+    for i in 0..MAX_TERMINAL_LINES {
+        term.push_line(TerminalLine::new(
+            i as u64,
+            TerminalLineKind::Output,
+            format!("line-{i}"),
+        ));
+    }
+    let bounds = Rect::new(0, 0, 220, 80);
+    let metrics = SurfaceMetrics::for_profile(SurfaceProfile::Desktop, SbcThemeId::PrangriDark);
+    let _ = term.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(WidgetId(9005)),
+        },
+        bounds,
+        metrics,
+    );
+    let _ = term.handle_event(&key_ev(WidgetKey::Home), bounds, metrics);
+    assert_eq!(term.selected_line(), Some(0));
+    for extra in 0..16 {
+        term.push_line(TerminalLine::new(
+            (MAX_TERMINAL_LINES + extra) as u64,
+            TerminalLineKind::Output,
+            format!("evict-{extra}"),
+        ));
+        assert_eq!(term.selected_line(), None);
+    }
+    assert_eq!(
+        term.handle_event(&key_ev(WidgetKey::Enter), bounds, metrics),
+        WidgetAction::None
+    );
+
+    // 6. WorkbenchM3bChrome Batch 7-8 controls across close_popups() and extreme viewports.
+    let mut chrome = WorkbenchM3bChrome::demo(SbcThemeId::PrangriDark, false);
+    chrome.drawer_sheet.set_open(true);
+    chrome.hotkey_recorder.start_recording();
+    chrome.close_popups();
+    assert!(!chrome.drawer_sheet.is_open());
+    for id in [
+        M3B_DRAWER_SHEET_ID,
+        M3B_TERMINAL_PANE_ID,
+        M3B_NOTIFICATIONS_ID,
+        M3B_METRIC_CHART_ID,
+        M3B_HOTKEY_RECORDER_ID,
+        M3B_KANBAN_BOARD_ID,
+    ] {
+        let _ = chrome.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) });
+        let _ = chrome.handle_event(&key_ev(WidgetKey::Down));
+        let _ = chrome.handle_event(&key_ev(WidgetKey::Enter));
+    }
+    let _ = chrome.terminal_pane.selected_line();
+    let _ = chrome.notifications.unread_count();
+    let _ = chrome.metric_chart.active_index();
+    let _ = chrome.kanban_board.active_column();
+    let _ = chrome.hotkey_recorder.is_recording();
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 0);
+    for (w, h, hdr) in [
+        (0u32, 0u32, 0u32),
+        (1, 1, 0),
+        (64, 64, 16),
+        (u32::MAX, u32::MAX, u32::MAX),
+    ] {
+        let mut list = SrxDisplayList::new();
+        let mut glyph_buf = String::new();
+        let mut shaped = Vec::new();
+        let mut hit_map = HitMap::new();
+        let mut aria = AriaMirrorBuilder::new();
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(chrome.paint(&mut ctx, w, h, hdr, None, false).is_ok());
+        assert!(ctx.finalize().is_ok());
+        let mut seen = std::collections::BTreeSet::new();
+        for node in aria.finish().nodes {
+            assert_ne!(node.id, 0);
+            assert!(seen.insert(node.id), "duplicate ARIA id {}", node.id);
+        }
+        assert_eq!(
+            chrome.handle_event(&WidgetEvent::PointerDown {
+                x: 10,
+                y: 10,
+                button: PointerButton::Primary,
+                now_ms: 2,
+            }),
+            WidgetAction::None
+        );
+    }
+}
