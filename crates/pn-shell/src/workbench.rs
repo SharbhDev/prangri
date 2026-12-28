@@ -1512,6 +1512,9 @@ impl PrangriWorkbench {
     }
 
     /// Dispatches a keyboard chord through `KeybindingResolver` with strict `SafetyModal` isolation.
+    ///
+    /// While an IME preedit is active, this method drops raw `Char` input. The `Editor` pane
+    /// text, the a11y commit, and `BufferRev` then stay frozen until commit or cancel.
     pub fn handle_key_chord(&mut self, chord: KeyChord, now_ms: u64) -> Option<KeyAction> {
         let ctx = if self
             .overlays
@@ -1641,6 +1644,9 @@ impl PrangriWorkbench {
             && !chord.meta
             && let KeyEvent::Char(ch) = chord.key
         {
+            if self.render_guard.ime_preedit_active() {
+                return None;
+            }
             if pn_core::is_unsafe_ui_char(ch) {
                 self.telemetry.record_sanitized_payload();
                 return None;
@@ -3483,6 +3489,50 @@ mod tests {
             wb.pane_text[PaneId::Editor as usize].len(),
             MAX_WORKBENCH_PANE_TEXT_BYTES
         );
+    }
+
+    #[test]
+    fn handle_key_chord_suppresses_raw_char_while_ime_preedit_is_active() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+        wb.set_pane_text(PaneId::Editor, "x");
+        wb.set_ime_preedit(true);
+        let rev_before = wb.render_guard().buffer_rev();
+        assert!(wb.last_a11y_commit().is_none());
+
+        // A raw Char during composition leaves pane text, a11y, and BufferRev untouched.
+        assert_eq!(
+            wb.handle_key_chord(KeyChord::plain(KeyEvent::Char('a')), 1),
+            None
+        );
+        assert_eq!(wb.pane_text[PaneId::Editor as usize], "x");
+        assert!(wb.last_a11y_commit().is_none());
+        assert_eq!(wb.render_guard().buffer_rev(), rev_before);
+        assert!(wb.render_guard().ime_preedit_active());
+
+        // Commit ends composition and advances BufferRev exactly once.
+        wb.set_ime_preedit(false);
+        assert!(!wb.render_guard().ime_preedit_active());
+        assert_eq!(wb.render_guard().buffer_rev(), rev_before + 1);
+
+        // After commit the same Char lands exactly once and emits one TextInput update.
+        assert_eq!(
+            wb.handle_key_chord(KeyChord::plain(KeyEvent::Char('a')), 2),
+            None
+        );
+        assert_eq!(wb.pane_text[PaneId::Editor as usize], "xa");
+        assert_eq!(wb.render_guard().buffer_rev(), rev_before + 2);
+        assert!(matches!(
+            wb.last_a11y_commit(),
+            Some(c) if c.role == A11yRole::TextInput && c.text == "xa" && c.timestamp_ms == 2
+        ));
     }
 
     #[test]
