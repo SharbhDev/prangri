@@ -42,7 +42,7 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 ## 5. Renderer IR and Surface Contracts (`crates/pn-core`)
 
 * `src/display_list.rs`: closed ten-primitive `SrxDisplayList` (`MAX_DISPLAY_OPS = 65_536`, `MAX_CLIP_DEPTH = 32`), one-way `begin_sealed_safety()` cursor, and `RenderBackend` trait.
-* `src/morph.rs`: unified zero-dependency `F0`–`F4` `MorphPolicyEngine` and `FidelityPolicyKernel`, `64 B` `TumblingHistogram`, inline `10`-entry transition ring, and `22`-theme APCA scrim table.
+* `src/morph.rs`: unified zero-dependency `F0`–`F5` `MorphPolicyEngine` and `FidelityPolicyKernel`, `64 B` `TumblingHistogram`, inline `10`-entry transition ring, and `24`-theme APCA scrim table.
 * `src/overlay.rs`: layered `OverlayDispatcher` (`INV-GUI-08` WebView occlusion under `SafetyModal` and strict focus ownership).
 * `src/tv.rs`: `NormalizedTileGrid` with Tarjan SCC reachability (`VER-SURF-50`), `(row, col)` spanning tie-break, `60 s` stale retention (`VER-SURF-49`), and clamped OLED pixel shift.
 * `src/a11y.rs`: `A11yNodeSpec` checks and `A11yCoalescer` (`0 ms` input flush, `<= 15 Hz` stream cap, and `BufferRev` CAS guard, `VER-SURF-06`).
@@ -96,7 +96,7 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 
 * `src/ppm.rs`: fail-closed binary `P6` PPM decoder (`maxval = 255`, `3840 x 2160` cap, comment skipping).
 * `src/pixeldiff.rs`: deterministic `diff_surfaces` comparator with tight bounding boxes, JSON reports, and `render_diff_heatmap`.
-* `src/swatch.rs`: `render_theme_swatch_sheet` and `audit_all_swatch_sheets` rendering all `44` `(theme, cvd_safe)` states with six core swatches and four sealed `SafetyCapsule` cards.
+* `src/swatch.rs`: `render_theme_swatch_sheet` and `audit_all_swatch_sheets` rendering all `48` `(theme, cvd_safe)` states with six core swatches and four sealed `SafetyCapsule` cards.
 
 ## 13. Shulni Runtime State Machines (`wave2/runtime`)
 
