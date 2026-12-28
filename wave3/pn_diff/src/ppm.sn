@@ -14,7 +14,7 @@ pub struct PpmHeaderOut {
     status: U8,
 }
 
-struct TokenParseOut {
+pub struct TokenParseOut {
     next_pos: U32,
     value: U32,
     ok: Bool,

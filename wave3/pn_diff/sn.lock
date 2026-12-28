@@ -24,7 +24,7 @@ imports = ["fg_iou", "pixeldiff", "ppm", "swatch"]
 [[module]]
 name = "ppm"
 path = "src/ppm.sn"
-sha256 = "62cfbb5821cefe5383c737cd803a94a249a5064c20fbf0317a60a2b832b2eff6"
+sha256 = "c2bdbb37a7ce1ed5db42a53f796c99580bd4eb2f9e7822a5aa7f17414e3ecd35"
 imports = []
 
 [[module]]

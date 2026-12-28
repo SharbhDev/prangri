@@ -13,7 +13,7 @@ pub struct ActionFilterOut32 {
     indices: [U32; 32],
 }
 
-struct FoldedBuf64 {
+pub struct FoldedBuf64 {
     data: [U32; 64],
     len: U32,
 }
