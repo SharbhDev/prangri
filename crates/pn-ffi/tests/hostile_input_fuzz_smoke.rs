@@ -2098,3 +2098,122 @@ fn hostile_m3b_batch4_widgets_enforce_bounds_and_sanitization() {
         }
     }
 }
+
+#[test]
+fn hostile_m3b_batch5_widgets_enforce_bounds_sanitization_and_seal() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        ActionItem, Combobox, HitMap, KpiStatCard, MAX_COMBOBOX_OPTIONS, MAX_SEGMENTS,
+        MAX_STAT_SAMPLES, MAX_TEXT_AREA_LINES, PaintContext, RenderContext, SegmentItem,
+        SegmentedControl, SurfaceProfile, TextArea, ToastSeverity, TooltipPopover,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let many_lines: String = (0..(MAX_TEXT_AREA_LINES + 10))
+        .map(|_| format!("{evil}\n"))
+        .collect();
+    let area = TextArea::new(WidgetId(501), evil, evil, 16, 64).with_text(&many_lines);
+    assert!(area.line_count() <= MAX_TEXT_AREA_LINES);
+
+    let mut combo = Combobox::new(
+        WidgetId(502),
+        evil,
+        evil,
+        (0..(MAX_COMBOBOX_OPTIONS + 20))
+            .map(|i| ActionItem::new(i as u64 + 1, evil))
+            .collect(),
+    );
+    combo.open();
+
+    let seg = SegmentedControl::new(
+        WidgetId(503),
+        evil,
+        (0..(MAX_SEGMENTS + 8))
+            .map(|i| SegmentItem::new(i as u64 + 1, evil))
+            .collect(),
+    );
+    assert_eq!(seg.items().len(), MAX_SEGMENTS);
+
+    let tip = TooltipPopover::new(WidgetId(504), evil, evil, i32::MAX, i32::MIN, true);
+    let mut card = KpiStatCard::new(WidgetId(505), evil, evil, ToastSeverity::Warn)
+        .with_unit(evil)
+        .with_delta_bps(i32::MAX);
+    for i in 0..(MAX_STAT_SAMPLES + 10) {
+        card.push_sample((i as u16).saturating_mul(1_000));
+    }
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 3, 3),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 260, 96),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(area.paint(&mut ctx, rect).is_ok());
+        assert!(combo.paint(&mut ctx, rect).is_ok());
+        assert!(seg.paint(&mut ctx, rect).is_ok());
+        assert!(tip.paint(&mut ctx, rect).is_ok());
+        assert!(card.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+
+    // Safety seal suppresses TooltipPopover and Combobox dropdown options.
+    let mut sealed = SrxDisplayList::new();
+    sealed.begin_sealed_safety();
+    let mut sg = String::new();
+    let mut ss = Vec::new();
+    let mut sh = HitMap::new();
+    let mut saria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut sealed,
+            &mut sg,
+            &mut ss,
+            &mut sh,
+            Some(&mut saria),
+            &render,
+        );
+        assert!(tip.paint(&mut ctx, Rect::new(0, 0, 200, 100)).is_ok());
+        assert!(combo.paint(&mut ctx, Rect::new(0, 0, 200, 100)).is_ok());
+    }
+    assert!(
+        !saria
+            .finish()
+            .nodes
+            .iter()
+            .any(|n| n.id == 504 || n.role == pn_core::A11yRole::Option)
+    );
+}

@@ -21,15 +21,17 @@ use pn_sbc::{
 use pn_widgets::{
     AccordionGroup, AccordionSection, ActionItem, ActionList, ActionListOrientation, AlertBanner,
     AmbientUsageBadge, BreadcrumbSegment, BreadcrumbTrail, ButtonBar, ChipGroup, ChipItem,
-    CodeEditorWidget, CommandPaletteWidget, ContextMenu, DataTable, DensityProfile, DialogSheet,
-    DiffLine, DiffLineKind, FidelityControlWidget, HitMap, LogEntry, LogLevel, LogStreamViewer,
-    MenuItem, NumericStepper, PaginationBar, PaintContext, PaletteItem, PlanChecklistWidget,
-    PlanStepItem, PlanStepKind, ProgressMeter, PropertyEntry, PropertyInspector, RadioGroup,
-    RadioOption, RadioOrientation, RangeSlider, RenderContext, SafetyCapsuleCard, SelectControl,
-    ShortcutEntry, ShortcutHelpSheet, SortOrder, SplitTabStrip, StatusSegment, StatusToastBar,
-    SurfaceProfile, TabItem, TableColumn, TableRow, TextField, ThemeCvdPicker, ThreadCard,
+    CodeEditorWidget, Combobox, CommandPaletteWidget, ContextMenu, DataTable, DensityProfile,
+    DialogSheet, DiffLine, DiffLineKind, FidelityControlWidget, HitMap, KpiStatCard, LogEntry,
+    LogLevel, LogStreamViewer, MenuItem, NumericStepper, PaginationBar, PaintContext, PaletteItem,
+    PlanChecklistWidget, PlanStepItem, PlanStepKind, ProgressMeter, PropertyEntry,
+    PropertyInspector, RadioGroup, RadioOption, RadioOrientation, RangeSlider, RenderContext,
+    SafetyCapsuleCard, SegmentItem, SegmentedControl, SelectControl, ShortcutEntry,
+    ShortcutHelpSheet, SortOrder, SplitTabStrip, StatusSegment, StatusToastBar, SurfaceProfile,
+    TabItem, TableColumn, TableRow, TextArea, TextField, ThemeCvdPicker, ThreadCard,
     ThreadCardKind, ThreadTimelineWidget, TileWallboardWidget, ToastItem, ToastSeverity,
-    ToggleControl, TreeNode, TreeView, UnifiedDiffWidget, UsageSnapshot, WIDGET_CATALOG,
+    ToggleControl, TooltipPopover, TreeNode, TreeView, UnifiedDiffWidget, UsageSnapshot,
+    WIDGET_CATALOG,
 };
 
 use crate::gates::write_json_escaped;
@@ -51,6 +53,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-m3b-batch2", 0x861f_393f_ff94_54b3),
     ("desktop-m3b-batch3", 0xd91e_c75a_ea08_3d11),
     ("desktop-m3b-batch4", 0xddd5_c4ea_55c0_3590),
+    ("desktop-m3b-batch5", 0xf09d_c6b1_c350_6a1e),
 ];
 
 /// Phase-S1 deterministic design-system showcase surface presets.
@@ -1594,6 +1597,94 @@ fn scene_desktop_m3b_batch4(
     )
 }
 
+fn scene_desktop_m3b_batch5(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let area = TextArea::new(WidgetId(10001), "Notes", "Draft", 16, 52).with_text("line 1\nline 2");
+    let mut combo = Combobox::new(
+        WidgetId(10002),
+        "Preset",
+        "Search",
+        vec![
+            ActionItem::new(10003, "PrangriDark"),
+            ActionItem::new(10004, "HcDark"),
+        ],
+    )
+    .with_selected(0);
+    combo.open();
+    let seg = SegmentedControl::new(
+        WidgetId(10005),
+        "Mode",
+        vec![
+            SegmentItem::new(10006, "Edit"),
+            SegmentItem::new(10007, "Diff"),
+        ],
+    )
+    .with_selected(0);
+    let tip = TooltipPopover::new(WidgetId(10008), "Hint", "0 Hz idle", 16, 128, true);
+    let mut card = KpiStatCard::new(WidgetId(10009), "p99", "28", ToastSeverity::Pass)
+        .with_unit("us")
+        .with_delta_bps(-50);
+    for s in [2_000u16, 4_000, 6_000, 3_500, 7_500] {
+        card.push_sample(s);
+    }
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        seg.paint(&mut ctx, Rect::new(8, 4, 304, 22))
+            .map_err(|e| e.to_string())?;
+        area.paint(&mut ctx, Rect::new(8, 30, 148, 84))
+            .map_err(|e| e.to_string())?;
+        combo
+            .paint(&mut ctx, Rect::new(164, 30, 148, 84))
+            .map_err(|e| e.to_string())?;
+        card.paint(&mut ctx, Rect::new(164, 118, 148, 56))
+            .map_err(|e| e.to_string())?;
+        tip.paint(&mut ctx, Rect::new(8, 118, 148, 56))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-batch5",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.text_area",
+                "controls.combobox",
+                "controls.segmented_control",
+                "composites.tooltip_popover",
+                "composites.kpi_stat_card",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -1610,6 +1701,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_m3b_batch2(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch3(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch4(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_batch5(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

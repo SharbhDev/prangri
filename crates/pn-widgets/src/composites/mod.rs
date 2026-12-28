@@ -9,8 +9,10 @@ pub mod log_stream;
 pub mod property_inspector;
 pub mod shortcut_sheet;
 pub mod split_tab_strip;
+pub mod stat_card;
 pub mod status_toast;
 pub mod theme_picker;
+pub mod tooltip;
 pub mod tree_view;
 
 pub use crate::diff::UnifiedDiffWidget;
@@ -41,9 +43,11 @@ pub use shortcut_sheet::{
 pub use split_tab_strip::{
     MAX_SPLIT_TABS, MAX_TAB_LABEL_BYTES, SplitTabLayout, SplitTabStrip, TabItem,
 };
+pub use stat_card::{KpiStatCard, MAX_STAT_SAMPLES, MAX_STAT_TEXT_BYTES};
 pub use status_toast::{
     MAX_STATUS_SEGMENTS, MAX_TOAST_BYTES, MAX_TOASTS, StatusSegment, StatusToastBar, ToastItem,
     ToastSeverity,
 };
 pub use theme_picker::ThemeCvdPicker;
+pub use tooltip::{MAX_TOOLTIP_BYTES, TooltipPopover};
 pub use tree_view::{MAX_TREE_DEPTH, MAX_TREE_LABEL_BYTES, MAX_TREE_NODES, TreeNode, TreeView};
