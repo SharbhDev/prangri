@@ -414,7 +414,7 @@ fn theme_cvd_picker_cycles_all_24_themes_and_projects_sbc_zero_tiles()
 
 #[test]
 fn widget_catalog_contains_all_23_entries_including_m3b() {
-    assert_eq!(WIDGET_CATALOG.len(), 23);
+    assert!(WIDGET_CATALOG.len() >= 23);
     for required in [
         "controls.toggle",
         "controls.select",

@@ -19,11 +19,13 @@ use pn_sbc::{
     build_theme_palette,
 };
 use pn_widgets::{
-    ActionItem, ActionList, ActionListOrientation, AmbientUsageBadge, ButtonBar, CodeEditorWidget,
-    CommandPaletteWidget, DensityProfile, DiffLine, DiffLineKind, FidelityControlWidget, HitMap,
-    PaintContext, PaletteItem, PlanChecklistWidget, PlanStepItem, PlanStepKind, RenderContext,
-    SafetyCapsuleCard, SelectControl, SplitTabStrip, StatusSegment, StatusToastBar, SurfaceProfile,
-    TabItem, TextField, ThemeCvdPicker, ThreadCard, ThreadCardKind, ThreadTimelineWidget,
+    AccordionGroup, AccordionSection, ActionItem, ActionList, ActionListOrientation,
+    AmbientUsageBadge, BreadcrumbSegment, BreadcrumbTrail, ButtonBar, CodeEditorWidget,
+    CommandPaletteWidget, DataTable, DensityProfile, DialogSheet, DiffLine, DiffLineKind,
+    FidelityControlWidget, HitMap, PaintContext, PaletteItem, PlanChecklistWidget, PlanStepItem,
+    PlanStepKind, ProgressMeter, RenderContext, SafetyCapsuleCard, SelectControl, SortOrder,
+    SplitTabStrip, StatusSegment, StatusToastBar, SurfaceProfile, TabItem, TableColumn, TableRow,
+    TextField, ThemeCvdPicker, ThreadCard, ThreadCardKind, ThreadTimelineWidget,
     TileWallboardWidget, ToastItem, ToastSeverity, ToggleControl, TreeNode, TreeView,
     UnifiedDiffWidget, UsageSnapshot, WIDGET_CATALOG,
 };
@@ -36,7 +38,7 @@ pub const SHOWCASE_WIDTH: u32 = 320;
 /// Canonical compact showcase canvas height in pixels.
 pub const SHOWCASE_HEIGHT: u32 = 180;
 
-/// Rust `const` golden FNV-1a 64-bit hashes for the six covering-array showcase scenes.
+/// Rust `const` golden FNV-1a 64-bit hashes for the seven covering-array showcase scenes.
 pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-core-controls", 0x0aec_25e5_1f89_a6a1),
     ("desktop-ade-widgets", 0x6e6c_884d_f1ed_9931),
@@ -44,6 +46,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("tv-wallboard-10ft", 0x6487_411a_ee7d_c93f),
     ("sbc-high-contrast-forced", 0xcae4_df4b_24cd_543e),
     ("desktop-m3b-controls", 0xbf1d_86a6_5d28_7f12),
+    ("desktop-m3b-batch2", 0x861f_393f_ff94_54b3),
 ];
 
 /// Phase-S1 deterministic design-system showcase surface presets.
@@ -1292,6 +1295,114 @@ fn scene_desktop_m3b_controls(
     )
 }
 
+fn scene_desktop_m3b_batch2(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let mut meter = ProgressMeter::new(WidgetId(7001), "Build", 6_500);
+    for s in [2_000u16, 4_500, 3_200, 7_800, 6_500] {
+        meter.push_sample(s);
+    }
+    let crumbs = BreadcrumbTrail::new(
+        WidgetId(7002),
+        "Path",
+        vec![
+            BreadcrumbSegment::new(7003, "prangri"),
+            BreadcrumbSegment::new(7004, "crates"),
+            BreadcrumbSegment::new(7005, "pn-widgets"),
+        ],
+    );
+    let accordion = AccordionGroup::new(
+        WidgetId(7006),
+        "Panels",
+        vec![
+            AccordionSection::new(7007, "Theme", "PrangriDark", true),
+            AccordionSection::new(7008, "Pacing", "0 Hz idle", false),
+        ],
+        false,
+    );
+    let mut table = DataTable::new(
+        WidgetId(7009),
+        "Gates",
+        vec![
+            TableColumn::new(7010, "ID", 10),
+            TableColumn::new(7011, "Status", 8),
+        ],
+        vec![
+            TableRow::new(7012, vec!["G13".to_owned(), "PASS".to_owned()]),
+            TableRow::new(7013, vec!["G17".to_owned(), "PASS".to_owned()]),
+        ],
+        16,
+        52,
+    );
+    table.sort_by_column(0, SortOrder::Ascending);
+    let dialog = DialogSheet::new(
+        WidgetId(7014),
+        "Confirm",
+        "Apply view?",
+        vec![ActionItem::new(7015, "OK"), ActionItem::new(7016, "Cancel")],
+        true,
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        crumbs
+            .paint(&mut ctx, Rect::new(8, 4, 304, 20))
+            .map_err(|e| e.to_string())?;
+        meter
+            .paint(&mut ctx, Rect::new(8, 28, 148, 44))
+            .map_err(|e| e.to_string())?;
+        accordion
+            .paint(&mut ctx, Rect::new(164, 28, 148, 48))
+            .map_err(|e| e.to_string())?;
+        table
+            .paint(&mut ctx, Rect::new(8, 78, 148, 94))
+            .map_err(|e| e.to_string())?;
+        dialog
+            .paint(&mut ctx, Rect::new(164, 82, 148, 90))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-batch2",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.progress_meter",
+                "controls.breadcrumb_trail",
+                "composites.accordion_group",
+                "composites.data_table",
+                "composites.dialog_sheet",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -1305,6 +1416,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_tv_wallboard_10ft(capture_ppm, &mut seen)?,
         scene_sbc_high_contrast_forced(capture_ppm, &mut seen)?,
         scene_desktop_m3b_controls(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_batch2(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

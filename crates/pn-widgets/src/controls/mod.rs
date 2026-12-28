@@ -1,6 +1,8 @@
 //! Layer 2 generic reusable UI controls (`ADR-0010`, Milestones `M2`, `M3B`).
 
 pub mod action_list;
+pub mod breadcrumb;
+pub mod progress;
 pub mod select;
 pub mod text_field;
 pub mod toggle;
@@ -8,6 +10,12 @@ pub mod toggle;
 pub use action_list::{
     ActionItem, ActionList, ActionListOrientation, ButtonBar, MAX_ACTION_LABEL_BYTES,
     MAX_ACTION_LIST_ITEMS,
+};
+pub use breadcrumb::{
+    BreadcrumbSegment, BreadcrumbTrail, MAX_BREADCRUMB_LABEL_BYTES, MAX_BREADCRUMB_SEGMENTS,
+};
+pub use progress::{
+    MAX_PROGRESS_BPS, MAX_PROGRESS_LABEL_BYTES, MAX_SPARKLINE_SAMPLES, ProgressMeter,
 };
 pub use select::{MAX_SELECT_LABEL_BYTES, MAX_SELECT_OPTIONS, SelectControl};
 pub use text_field::{
