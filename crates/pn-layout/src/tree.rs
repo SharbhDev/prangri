@@ -234,6 +234,8 @@ impl LayoutTree {
     }
 
     /// Computes non-overlapping integer boxes into caller-owned `out`, reusing scratch buffers.
+    ///
+    /// Clamps the `viewport` extent so `x + width` and `y + height` are at most `i32::MAX + 1`.
     pub fn compute_into(
         &mut self,
         viewport: Rect,
@@ -256,6 +258,8 @@ impl LayoutTree {
     }
 
     /// Computes non-overlapping integer boxes for every node within `viewport`.
+    ///
+    /// Clamps the `viewport` extent so `x + width` and `y + height` are at most `i32::MAX + 1`.
     pub fn compute(&self, viewport: Rect) -> Result<Vec<ComputedBox>, LayoutError> {
         let root = self.root.ok_or(LayoutError::EmptyTree)?;
         let mut out = Vec::new();
@@ -288,6 +292,7 @@ fn compute_with_scratch(
     sizes: &mut Vec<u32>,
     child_jobs: &mut Vec<(LayoutNodeId, Rect, bool)>,
 ) {
+    let viewport = fit_rect(viewport);
     out.clear();
     out.resize(
         nodes.len(),
@@ -445,7 +450,24 @@ fn saturating_add_u32(coord: i32, delta: u32) -> i32 {
     i32::try_from(sum).unwrap_or(if sum < 0 { i32::MIN } else { i32::MAX })
 }
 
+/// Returns the largest extent from `origin` so `origin + extent` is at most `i32::MAX + 1`.
+fn fit(origin: i32) -> u32 {
+    u32::try_from(i64::from(i32::MAX) - i64::from(origin) + 1).unwrap_or(u32::MAX)
+}
+
+/// Clamps `rect` so `x + width` and `y + height` are at most `i32::MAX + 1`.
+fn fit_rect(rect: Rect) -> Rect {
+    Rect::new(
+        rect.x,
+        rect.y,
+        rect.width.min(fit(rect.x)),
+        rect.height.min(fit(rect.y)),
+    )
+}
+
 /// Partitions `container` into two non-overlapping rects with zero heap allocation.
+///
+/// Clamps the `container` extent so `x + width` and `y + height` are at most `i32::MAX + 1`.
 ///
 /// Uses the exact same clamping (`0.05..=0.95`, non-finite -> `0.5`) and floor rounding
 /// as [`split_pane_rects`] for a two-element ratio slice.
@@ -457,6 +479,7 @@ pub fn split_pane_rects_pair(
     second_ratio: f32,
     gap_px: u32,
 ) -> [Rect; 2] {
+    let container = fit_rect(container);
     let is_row = direction == FlexDirection::Row;
     let main_avail = if is_row {
         container.width
@@ -493,6 +516,8 @@ pub fn split_pane_rects_pair(
 }
 
 /// Partitions `container` into non-overlapping rects matching clamped ratios (`0.05..=0.95`).
+///
+/// Clamps the `container` extent so `x + width` and `y + height` are at most `i32::MAX + 1`.
 #[must_use]
 pub fn split_pane_rects(
     container: Rect,
@@ -503,6 +528,7 @@ pub fn split_pane_rects(
     if ratios.is_empty() {
         return Vec::new();
     }
+    let container = fit_rect(container);
     let n = ratios.len();
     let gap_count = u32::try_from(n.saturating_sub(1)).unwrap_or(u32::MAX);
     let total_gap = gap_px.saturating_mul(gap_count);
@@ -596,6 +622,98 @@ mod tree_hardening_tests {
         assert_eq!(splits.len(), 2);
         assert!(splits[1].x >= splits[0].x);
         Ok(())
+    }
+
+    #[test]
+    fn extents_past_i32_max_clamp_so_siblings_stay_disjoint() -> Result<(), LayoutError> {
+        let mut violations = Vec::new();
+
+        let mut row = LayoutTree::new();
+        let row_root = row.add_root(LayoutStyle::default())?;
+        let mut row_children = Vec::new();
+        for _ in 0..3 {
+            row_children.push(row.add_child(row_root, LayoutStyle::default())?);
+        }
+        let row_boxes = row.compute(Rect::new(0, 0, u32::MAX, 100))?;
+        let row_rects: Vec<Rect> = row_children.iter().map(|c| row_boxes[c.0].rect).collect();
+        if let Some(v) = disjoint_violation(&row_rects) {
+            violations.push(format!("row fill x3 at width u32::MAX: {v}"));
+        }
+
+        let mut col = LayoutTree::new();
+        let col_root = col.add_root(LayoutStyle {
+            direction: FlexDirection::Column,
+            ..LayoutStyle::default()
+        })?;
+        let fixed = LayoutStyle {
+            height: SizeSpec::Fixed(40),
+            ..LayoutStyle::default()
+        };
+        let col_a = col.add_child(col_root, fixed)?;
+        let col_b = col.add_child(col_root, fixed)?;
+        let col_boxes = col.compute(Rect::new(0, i32::MAX - 20, 100, 100))?;
+        let col_rects = [col_boxes[col_a.0].rect, col_boxes[col_b.0].rect];
+        if let Some(v) = disjoint_violation(&col_rects) {
+            violations.push(format!("column fixed x2 at y = i32::MAX - 20: {v}"));
+        }
+
+        let splits = split_pane_rects(
+            Rect::new(0, 0, u32::MAX, 100),
+            FlexDirection::Row,
+            &[0.33, 0.33, 0.34],
+            0,
+        );
+        if let Some(v) = disjoint_violation(&splits) {
+            violations.push(format!("split_pane_rects at width u32::MAX: {v}"));
+        }
+
+        let pair = split_pane_rects_pair(
+            Rect::new(i32::MAX - 10, 0, 100, 100),
+            FlexDirection::Row,
+            0.5,
+            0.5,
+            0,
+        );
+        if let Some(v) = disjoint_violation(&pair) {
+            violations.push(format!("split_pane_rects_pair at x = i32::MAX - 10: {v}"));
+        }
+
+        assert!(violations.is_empty(), "{}", violations.join("\n"));
+        let row_total: u64 = row_rects.iter().map(|r| u64::from(r.width)).sum();
+        assert_eq!(row_total, 1u64 << 31);
+        assert_eq!(pair[0], Rect::new(i32::MAX - 10, 0, 5, 100));
+        assert_eq!(pair[1], Rect::new(i32::MAX - 5, 0, 6, 100));
+        Ok(())
+    }
+
+    /// Returns the first overlap of two non-empty rects, or the first far edge past `i32::MAX + 1`.
+    fn disjoint_violation(rects: &[Rect]) -> Option<String> {
+        let x0 = |r: &Rect| i64::from(r.x);
+        let y0 = |r: &Rect| i64::from(r.y);
+        let x1 = |r: &Rect| i64::from(r.x) + i64::from(r.width);
+        let y1 = |r: &Rect| i64::from(r.y) + i64::from(r.height);
+        for (i, a) in rects.iter().enumerate() {
+            if a.width == 0 || a.height == 0 {
+                continue;
+            }
+            for b in rects.iter().skip(i + 1) {
+                if b.width == 0 || b.height == 0 {
+                    continue;
+                }
+                let overlap_x = x1(a).min(x1(b)) - x0(a).max(x0(b));
+                let overlap_y = y1(a).min(y1(b)) - y0(a).max(y0(b));
+                if overlap_x > 0 && overlap_y > 0 {
+                    return Some(format!(
+                        "{a:?} overlaps {b:?} by {overlap_x} x {overlap_y} px"
+                    ));
+                }
+            }
+        }
+        let limit = i64::from(i32::MAX) + 1;
+        rects
+            .iter()
+            .find(|r| x1(r) > limit || y1(r) > limit)
+            .map(|r| format!("far edge of {r:?} exceeds i32::MAX + 1"))
     }
 
     #[test]

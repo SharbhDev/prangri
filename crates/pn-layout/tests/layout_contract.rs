@@ -96,6 +96,21 @@ fn layout_tree_flex_row_col_padding_gap_minmax_and_split_ratios() -> Result<(), 
     assert_eq!(splits[0].x, 0);
     assert!(splits[1].x == splits[0].x + splits[0].width as i32 + 4);
     assert!(splits[2].x == splits[1].x + splits[1].width as i32 + 4);
+
+    // Extents clamp so `x + width` is at most `i32::MAX + 1` and siblings abut without overlap.
+    let wide = split_pane_rects(
+        Rect::new(0, 0, u32::MAX, 100),
+        FlexDirection::Row,
+        &[0.33, 0.33, 0.34],
+        0,
+    );
+    assert_eq!(wide.len(), 3);
+    for pair in wide.windows(2) {
+        let far_edge = i64::from(pair[0].x) + i64::from(pair[0].width);
+        assert_eq!(i64::from(pair[1].x), far_edge);
+    }
+    let last_edge = i64::from(wide[2].x) + i64::from(wide[2].width);
+    assert!(last_edge <= i64::from(i32::MAX) + 1);
     Ok(())
 }
 
