@@ -3028,6 +3028,18 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
             ],
         },
     );
+    m.insert(
+        "srx_workbench__SettleOut_t",
+        StructLayout {
+            size: size_of::<SrxSettleOut>(),
+            offsets: &[
+                ("frames_painted", offset_of!(SrxSettleOut, frames_painted)),
+                ("buffer_rev", offset_of!(SrxSettleOut, buffer_rev)),
+                ("ticks_executed", offset_of!(SrxSettleOut, ticks_executed)),
+                ("settled", offset_of!(SrxSettleOut, settled)),
+            ],
+        },
+    );
     m
 }
 

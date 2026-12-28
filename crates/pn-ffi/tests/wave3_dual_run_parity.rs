@@ -203,6 +203,12 @@ fn pn_core_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
         traps_focus: true,
     })?;
     assert!(sn_core::overlay_push(&mut s_ov, 30, OverlayLayer::SafetyModal as u8, true).is_ok());
+    for id in [10u64, 20, 30, 999] {
+        assert_eq!(
+            sn_core::overlay_mount_generation(&s_ov, id),
+            r_ov.mount_generation(id).unwrap_or(0)
+        );
+    }
     assert_eq!(
         r_ov.is_webview_occluded(),
         sn_core::overlay_is_webview_occluded(&s_ov)
@@ -256,6 +262,34 @@ fn pn_core_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
         r_ov.active_focus_owner(),
         sn_core::overlay_active_focus_owner(&s_ov).ok()
     );
+    // Unmounted / resolved SafetyModal reports 0; re-pushing same id yields monotonic gen >= 4.
+    assert_eq!(r_ov.mount_generation(30), None);
+    assert_eq!(sn_core::overlay_mount_generation(&s_ov, 30), 0);
+    r_ov.push(OverlayEntry {
+        id: 30,
+        layer: OverlayLayer::CommandPalette,
+        title: "pal-re".into(),
+        bounds: b,
+        traps_focus: true,
+    })?;
+    assert!(sn_core::overlay_push(&mut s_ov, 30, OverlayLayer::CommandPalette as u8, true).is_ok());
+    assert_eq!(
+        Some(sn_core::overlay_mount_generation(&s_ov, 30)),
+        r_ov.mount_generation(30)
+    );
+    assert_eq!(sn_core::overlay_mount_generation(&s_ov, 30), 4);
+    assert!(sn_core::overlay_dismiss(&mut s_ov, 30).is_ok());
+    assert!(r_ov.dismiss(30).is_some());
+    assert_eq!(sn_core::overlay_mount_generation(&s_ov, 30), 0);
+    // Exhausted next_order fails closed with GenerationOverflow (discriminant 3).
+    let mut s_ov_max = sn_core::overlay_stack_new();
+    s_ov_max.next_order = u64::MAX;
+    assert_eq!(
+        sn_core::overlay_push(&mut s_ov_max, 99, OverlayLayer::Tooltip as u8, false),
+        Err(3)
+    );
+    assert_eq!(s_ov_max.len, 0);
+    assert_eq!(s_ov_max.next_order, u64::MAX);
 
     // VER-SURF-50 NormalizedTileGrid SCC and offline stale focus retention.
     let tiles = vec![
@@ -2876,6 +2910,60 @@ fn pn_shell_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Err
     assert_eq!(sn_shell::workbench_morph_workspace(&mut s_w, 0), 2);
     let _ = sn_shell::workbench_step_frame(&mut s_w);
     let _ = r_w.step_frame(40_000)?;
+
+    // Two-tick 0 Hz settle parity (max_ticks=0, insufficient budget, dirty, clean, post-edit).
+    let mut r_s0 = PrangriWorkbench::new(
+        1280,
+        720,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    let mut s_s0 = sn_shell::workbench_new(1280, 720, 1);
+    assert!(r_s0.settle(1_000, 0).is_err());
+    let s_zero = sn_shell::workbench_settle(&mut s_s0, 0);
+    assert_eq!(s_zero.settled, 0);
+    assert_eq!(s_zero.ticks_executed, 0);
+    assert_eq!(s_zero.frames_painted, 0);
+
+    assert!(r_s0.settle(1_000, 2).is_err());
+    let s_short = sn_shell::workbench_settle(&mut s_s0, 2);
+    assert_eq!(s_short.settled, 0);
+    assert_eq!(s_short.ticks_executed, 2);
+    assert_eq!(s_short.frames_painted, 1);
+
+    let r_clean = r_s0.settle(20_000, 8)?;
+    let s_clean = sn_shell::workbench_settle(&mut s_s0, 8);
+    assert_eq!(s_clean.settled, 1);
+    assert_eq!(s_clean.ticks_executed, 2);
+    assert_eq!(s_clean.frames_painted, 1);
+    assert!(r_clean.ticks_executed >= 2);
+
+    let mut r_sd = PrangriWorkbench::new(
+        1280,
+        720,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    let mut s_sd = sn_shell::workbench_new(1280, 720, 1);
+    let r_dirty = r_sd.settle(1_000, 8)?;
+    let s_dirty = sn_shell::workbench_settle(&mut s_sd, 8);
+    assert_eq!(s_dirty.settled, 1);
+    assert_eq!(s_dirty.ticks_executed, r_dirty.ticks_executed);
+    assert_eq!(s_dirty.ticks_executed, 3);
+    assert_eq!(s_dirty.frames_painted, 1);
+
+    r_sd.set_pane_text(PaneId::Editor, "after-settle");
+    let _ = sn_shell::workbench_record_edit(&mut s_sd, 1);
+    let r_edit = r_sd.settle(r_dirty.final_now_us.saturating_add(20_000), 8)?;
+    let s_edit = sn_shell::workbench_settle(&mut s_sd, 8);
+    assert_eq!(s_edit.settled, 1);
+    assert_eq!(s_edit.ticks_executed, r_edit.ticks_executed);
+    assert_eq!(s_edit.ticks_executed, 3);
+    assert_eq!(s_edit.frames_painted, 2);
 
     // Gate suite aggregator parity.
     let mut gs = sn_shell::gate_suite_new(22);

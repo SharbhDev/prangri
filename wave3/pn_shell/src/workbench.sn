@@ -30,6 +30,13 @@ pub struct FrameStepOut {
     painted: Bool,
 }
 
+pub struct SettleOut {
+    frames_painted: U64,
+    buffer_rev: U64,
+    ticks_executed: U32,
+    settled: Bool,
+}
+
 pub const HEADER_HEIGHT_PX: U32 = 16
 
 pub const WS_THREAD_FIRST: U8 = 0
@@ -274,4 +281,27 @@ pub fn workbench_step_frame(wb: &mut WorkbenchState) -> FrameStepOut ! {} {
     wb.overlay_dirty = false
     wb.frames_painted = wb.frames_painted + 1
     FrameStepOut { buffer_rev: wb.buffer_rev, dirty_panes: dirty, untouched_panes: untouched, visible_panes: vis, painted: true }
+}
+
+@no_trap
+pub fn workbench_settle(wb: &mut WorkbenchState, max_ticks: U32) -> SettleOut ! {} {
+    if max_ticks == 0 {
+        return SettleOut { frames_painted: wb.frames_painted, buffer_rev: wb.buffer_rev, ticks_executed: 0, settled: false }
+    }
+    let clean_streak: U32 = 0
+    let tick: U32 = 0
+    while tick < max_ticks {
+        let step = workbench_step_frame(wb)
+        let any_dirty = wb.chrome_dirty || wb.overlay_dirty || wb.dirty_rail || wb.dirty_editor || wb.dirty_diff || wb.dirty_term
+        if !step.painted && !any_dirty {
+            clean_streak = clean_streak + 1
+            if clean_streak >= 2 {
+                return SettleOut { frames_painted: wb.frames_painted, buffer_rev: wb.buffer_rev, ticks_executed: tick + 1, settled: true }
+            }
+        } else {
+            clean_streak = 0
+        }
+        tick = tick + 1
+    }
+    SettleOut { frames_painted: wb.frames_painted, buffer_rev: wb.buffer_rev, ticks_executed: max_ticks, settled: false }
 }

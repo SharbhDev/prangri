@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include "pn_shell.h"
 
+_Static_assert(sizeof(srx_workbench__SettleOut_t) == 24u, "SettleOut ABI size");
+
 int main(void) {
     if (sn_shell_posture_verify() != 1u) {
         fprintf(stderr, "shell_posture_verify failed\n");
@@ -54,6 +56,29 @@ int main(void) {
     srx_workbench__PaneRectPod_t term_big = sn_workbench__workbench_pane_rect(4000000000u, 3500000000u, 1u, 3u);
     if (diff_big.visible != 1u || diff_big.x != 2147483647 || term_big.visible != 1u || term_big.y != 2147483647) {
         fprintf(stderr, "workbench_pane_rect saturation regression: diff.x=%d term.y=%d\n", diff_big.x, term_big.y);
+        return 1;
+    }
+
+    srx_workbench__WorkbenchState_t wb = sn_workbench__workbench_new(1280u, 720u, 1u);
+    srx_workbench__SettleOut_t s0 = sn_workbench__workbench_settle(&wb, 0u);
+    if (s0.settled != 0u || s0.ticks_executed != 0u || s0.frames_painted != 0u) {
+        fprintf(stderr, "workbench_settle max_ticks=0 mismatch\n");
+        return 1;
+    }
+    srx_workbench__SettleOut_t s2 = sn_workbench__workbench_settle(&wb, 2u);
+    if (s2.settled != 0u || s2.ticks_executed != 2u || s2.frames_painted != 1u) {
+        fprintf(stderr, "workbench_settle max_ticks=2 mismatch\n");
+        return 1;
+    }
+    srx_workbench__SettleOut_t sc = sn_workbench__workbench_settle(&wb, 8u);
+    if (sc.settled == 0u || sc.ticks_executed != 2u || sc.frames_painted != 1u) {
+        fprintf(stderr, "workbench_settle clean mismatch\n");
+        return 1;
+    }
+    srx_workbench__WorkbenchState_t wb_dirty = sn_workbench__workbench_new(1280u, 720u, 1u);
+    srx_workbench__SettleOut_t sd = sn_workbench__workbench_settle(&wb_dirty, 8u);
+    if (sd.settled == 0u || sd.ticks_executed != 3u || sd.frames_painted != 1u) {
+        fprintf(stderr, "workbench_settle dirty mismatch\n");
         return 1;
     }
 

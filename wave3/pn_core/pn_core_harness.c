@@ -137,6 +137,13 @@ int main(void) {
         fprintf(stderr, "safety modal must occlude webview\n");
         return 1;
     }
+    if (sn_overlay__overlay_mount_generation(&os, 10u) != 1u ||
+        sn_overlay__overlay_mount_generation(&os, 20u) != 2u ||
+        sn_overlay__overlay_mount_generation(&os, 30u) != 3u ||
+        sn_overlay__overlay_mount_generation(&os, 999u) != 0u) {
+        fprintf(stderr, "overlay_mount_generation mismatch\n");
+        return 1;
+    }
     srx_res_u64_overlay__OverlayErr_t fo = sn_overlay__overlay_active_focus_owner(&os);
     if (fo.is_ok == 0u || fo.data.ok != 30u) {
         fprintf(stderr, "focus owner must be SafetyModal\n");
@@ -184,6 +191,13 @@ int main(void) {
         fprintf(stderr, "focus owner must be empty after popping 20 and resolving 30\n");
         return 1;
     }
+    if (sn_overlay__overlay_mount_generation(&os, 20u) != 0u ||
+        sn_overlay__overlay_mount_generation(&os, 30u) != 0u ||
+        sn_overlay__overlay_push(&os, 20u, 3u, 1u).is_ok == 0u ||
+        sn_overlay__overlay_mount_generation(&os, 20u) != 4u) {
+        fprintf(stderr, "overlay_mount_generation monotonic re-push mismatch\n");
+        return 1;
+    }
 
     /* Direct C11 host calls on TvGrid16 (VER-SURF-50) */
     srx_res_tv__TvGrid16_tv__TvErr_t tg = sn_tv__tv_grid_new(2u, 2u);
@@ -208,11 +222,15 @@ int main(void) {
         return 1;
     }
 
-    /* Forged next_order and live_count saturation/underflow hardening */
+    /* Forged next_order fail-closed overflow and live_count underflow hardening */
     srx_overlay__OverlayStack32_t forged_os = sn_overlay__overlay_stack_new();
     forged_os.next_order = UINT64_MAX;
-    if (sn_overlay__overlay_push(&forged_os, 99u, 1u, 1u).is_ok == 0u || forged_os.next_order != UINT64_MAX) {
-        fprintf(stderr, "overlay next_order saturation failed\n");
+    srx_res_u32_overlay__OverlayErr_t ov_err = sn_overlay__overlay_push(&forged_os, 99u, 1u, 1u);
+    if (ov_err.is_ok != 0u ||
+        ov_err.data.err != SRX_OVERLAY__OVERLAYERR_OVERLAY__GENERATIONOVERFLOW ||
+        forged_os.len != 0u ||
+        forged_os.next_order != UINT64_MAX) {
+        fprintf(stderr, "overlay next_order overflow must fail closed\n");
         return 1;
     }
     srx_signals__SignalGraph64_t forged_g = sn_signals__signal_graph_new();

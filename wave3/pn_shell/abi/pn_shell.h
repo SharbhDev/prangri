@@ -177,6 +177,18 @@ _Static_assert(offsetof(srx_workbench__FrameStepOut_t, untouched_panes) == 12u, 
 _Static_assert(offsetof(srx_workbench__FrameStepOut_t, visible_panes) == 16u, "srx_workbench__FrameStepOut_t.visible_panes");
 _Static_assert(offsetof(srx_workbench__FrameStepOut_t, painted) == 20u, "srx_workbench__FrameStepOut_t.painted");
 
+typedef struct srx_workbench__SettleOut {
+    uint64_t frames_painted;
+    uint64_t buffer_rev;
+    uint32_t ticks_executed;
+    uint8_t settled;
+} srx_workbench__SettleOut_t;
+_Static_assert(sizeof(srx_workbench__SettleOut_t) == 24u, "srx_workbench__SettleOut_t size");
+_Static_assert(offsetof(srx_workbench__SettleOut_t, frames_painted) == 0u, "srx_workbench__SettleOut_t.frames_painted");
+_Static_assert(offsetof(srx_workbench__SettleOut_t, buffer_rev) == 8u, "srx_workbench__SettleOut_t.buffer_rev");
+_Static_assert(offsetof(srx_workbench__SettleOut_t, ticks_executed) == 16u, "srx_workbench__SettleOut_t.ticks_executed");
+_Static_assert(offsetof(srx_workbench__SettleOut_t, settled) == 20u, "srx_workbench__SettleOut_t.settled");
+
 srx_gates__GateSuiteState_t sn_gates__gate_suite_new(uint32_t sn_v_total_gates);
 uint8_t sn_gates__gate_suite_record(srx_gates__GateSuiteState_t * sn_v_st, uint32_t sn_v_gate_idx, uint8_t sn_v_passed, uint8_t sn_v_is_hard_fail);
 srx_gates__GateSuiteVerdict_t sn_gates__gate_suite_verdict(const srx_gates__GateSuiteState_t * sn_v_st);
@@ -204,6 +216,7 @@ uint64_t sn_workbench__workbench_set_ime_preedit(srx_workbench__WorkbenchState_t
 uint32_t sn_workbench__workbench_morph_workspace(srx_workbench__WorkbenchState_t * sn_v_wb, uint8_t sn_v_next_ws);
 uint8_t sn_workbench__workbench_cycle_focus(srx_workbench__WorkbenchState_t * sn_v_wb, uint8_t sn_v_forward);
 srx_workbench__FrameStepOut_t sn_workbench__workbench_step_frame(srx_workbench__WorkbenchState_t * sn_v_wb);
+srx_workbench__SettleOut_t sn_workbench__workbench_settle(srx_workbench__WorkbenchState_t * sn_v_wb, uint32_t sn_v_max_ticks);
 uint32_t sn_shell_posture_verify(void);
 uint32_t sn_shell_modals_verify(void);
 uint32_t sn_shell_workbench_verify(void);

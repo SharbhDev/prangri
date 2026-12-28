@@ -18,7 +18,8 @@ _Static_assert(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
 enum srx_overlay__OverlayErr {
     SRX_OVERLAY__OVERLAYERR_OVERLAY__STACKFULL = 0u,
     SRX_OVERLAY__OVERLAYERR_OVERLAY__DUPLICATEID = 1u,
-    SRX_OVERLAY__OVERLAYERR_OVERLAY__NOTFOUND = 2u
+    SRX_OVERLAY__OVERLAYERR_OVERLAY__NOTFOUND = 2u,
+    SRX_OVERLAY__OVERLAYERR_OVERLAY__GENERATIONOVERFLOW = 3u
 };
 
 enum srx_signals__SignalErr {
@@ -395,6 +396,7 @@ typedef struct srx_res_u32_overlay__OverlayErr {
 _Static_assert(sizeof(srx_res_u32_overlay__OverlayErr_t) == 16u, "srx_res_u32_overlay__OverlayErr_t size");
 
 srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_push(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id, uint8_t sn_v_layer, uint8_t sn_v_traps_focus);
+uint64_t sn_overlay__overlay_mount_generation(const srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id);
 srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_dismiss(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id);
 srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_resolve_safety_modal(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id);
 uint8_t sn_overlay__overlay_set_minimized(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id, uint8_t sn_v_minimized);

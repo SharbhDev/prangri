@@ -33,6 +33,23 @@ int main() {
         std::fprintf(stderr, "C++23 validate_local_edit mismatch\n");
         return 1;
     }
+    if (sn_core_inv_gui_08_overlay_verify() != 1u) {
+        std::fprintf(stderr, "C++23 core_inv_gui_08_overlay_verify failed\n");
+        return 1;
+    }
+    srx_overlay__OverlayStack32_t os = sn_overlay__overlay_stack_new();
+    if (sn_overlay__overlay_push(&os, 42u, 1u, 0u).is_ok == 0u ||
+        sn_overlay__overlay_mount_generation(&os, 42u) != 1u) {
+        std::fprintf(stderr, "C++23 overlay_mount_generation mismatch\n");
+        return 1;
+    }
+    os.next_order = UINT64_MAX;
+    const srx_res_u32_overlay__OverlayErr_t ov_err = sn_overlay__overlay_push(&os, 43u, 1u, 0u);
+    if (ov_err.is_ok != 0u ||
+        ov_err.data.err != SRX_OVERLAY__OVERLAYERR_OVERLAY__GENERATIONOVERFLOW) {
+        std::fprintf(stderr, "C++23 overlay GenerationOverflow mismatch\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_core C++23 UBSan interop passed\n");
     return 0;
 }

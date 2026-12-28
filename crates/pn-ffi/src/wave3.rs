@@ -1016,6 +1016,11 @@ const _: () = {
     assert!(offset_of!(SrxWorkbenchState, ime_preedit) == 32);
     assert!(size_of::<SrxFrameStepOut>() == 24);
     assert!(offset_of!(SrxFrameStepOut, painted) == 20);
+    assert!(size_of::<SrxSettleOut>() == 24);
+    assert!(offset_of!(SrxSettleOut, frames_painted) == 0);
+    assert!(offset_of!(SrxSettleOut, buffer_rev) == 8);
+    assert!(offset_of!(SrxSettleOut, ticks_executed) == 16);
+    assert!(offset_of!(SrxSettleOut, settled) == 20);
     assert!(size_of::<SrxVramHeadroomPod>() == 24);
     assert!(offset_of!(SrxVramHeadroomPod, has_budget) == 0);
     assert!(offset_of!(SrxVramHeadroomPod, has_usage) == 1);
@@ -1404,6 +1409,15 @@ pub struct SrxFrameStepOut {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxSettleOut {
+    pub frames_painted: u64,
+    pub buffer_rev: u64,
+    pub ticks_executed: u32,
+    pub settled: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SrxDirtyGrid64 {
     pub origin_x: u32,
     pub origin_y: u32,
@@ -1505,6 +1519,7 @@ unsafe extern "C" {
         layer: u8,
         traps_focus: u8,
     ) -> SrxResU32OverlayErr;
+    fn sn_overlay__overlay_mount_generation(s: *const SrxOverlayStack32, id: u64) -> u64;
     fn sn_overlay__overlay_dismiss(s: *mut SrxOverlayStack32, id: u64) -> SrxResU32OverlayErr;
     fn sn_overlay__overlay_resolve_safety_modal(
         s: *mut SrxOverlayStack32,
@@ -2136,6 +2151,7 @@ unsafe extern "C" {
     fn sn_workbench__workbench_morph_workspace(wb: *mut SrxWorkbenchState, next_ws: u8) -> u32;
     fn sn_workbench__workbench_cycle_focus(wb: *mut SrxWorkbenchState, forward: u8) -> u8;
     fn sn_workbench__workbench_step_frame(wb: *mut SrxWorkbenchState) -> SrxFrameStepOut;
+    fn sn_workbench__workbench_settle(wb: *mut SrxWorkbenchState, max_ticks: u32) -> SrxSettleOut;
 
     fn sn_shell_posture_verify() -> u32;
     fn sn_shell_modals_verify() -> u32;
@@ -2333,6 +2349,14 @@ pub mod core {
         // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
         #[allow(unsafe_code)]
         unsafe { sn_overlay__overlay_push(stack, id, layer, u8::from(traps_focus)) }.into_result()
+    }
+
+    pub fn overlay_mount_generation(stack: &SrxOverlayStack32, id: u64) -> u64 {
+        // SAFETY: Shared reference is non-null, aligned, and valid for reads.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_overlay__overlay_mount_generation(stack, id)
+        }
     }
 
     pub fn overlay_dismiss(stack: &mut SrxOverlayStack32, id: u64) -> Result<u32, u64> {
@@ -4872,6 +4896,14 @@ pub mod shell {
         #[allow(unsafe_code)]
         unsafe {
             sn_workbench__workbench_step_frame(wb)
+        }
+    }
+
+    pub fn workbench_settle(wb: &mut SrxWorkbenchState, max_ticks: u32) -> SrxSettleOut {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_workbench__workbench_settle(wb, max_ticks)
         }
     }
 

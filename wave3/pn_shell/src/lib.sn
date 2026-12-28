@@ -46,6 +46,7 @@ pub use workbench::PANE_EDITOR
 pub use workbench::PANE_RAIL
 pub use workbench::PANE_TERMINAL
 pub use workbench::PaneRectPod
+pub use workbench::SettleOut
 pub use workbench::WS_IDE_FULL
 pub use workbench::WS_THREAD_FIRST
 pub use workbench::WorkbenchState
@@ -56,6 +57,7 @@ pub use workbench::workbench_new
 pub use workbench::workbench_pane_rect
 pub use workbench::workbench_record_edit
 pub use workbench::workbench_set_ime_preedit
+pub use workbench::workbench_settle
 pub use workbench::workbench_step_frame
 
 @no_trap
@@ -130,6 +132,24 @@ pub fn shell_workbench_verify() -> U32 ! {} {
         return 0
     }
     if workbench_morph_workspace(&mut wb, WS_THREAD_FIRST) != 2 {
+        return 0
+    }
+    let wb2 = workbench_new(1280, 720, WS_IDE_FULL)
+    let s0 = workbench_settle(&mut wb2, 0)
+    if s0.settled || s0.ticks_executed != 0 || s0.frames_painted != 0 {
+        return 0
+    }
+    let s2 = workbench_settle(&mut wb2, 2)
+    if s2.settled || s2.ticks_executed != 2 || s2.frames_painted != 1 {
+        return 0
+    }
+    let sc = workbench_settle(&mut wb2, 8)
+    if !sc.settled || sc.ticks_executed != 2 || sc.frames_painted != 1 {
+        return 0
+    }
+    let wb3 = workbench_new(1280, 720, WS_IDE_FULL)
+    let sd = workbench_settle(&mut wb3, 8)
+    if !sd.settled || sd.ticks_executed != 3 || sd.frames_painted != 1 {
         return 0
     }
     1

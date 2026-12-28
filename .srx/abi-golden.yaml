@@ -67,10 +67,10 @@ headers:
     exports: 15
   - path: "wave3/pn_core/abi/pn_core.h"
     wave: 3
-    sha256: "bc0a3fc4ffa80b8c32b64e322445467e9c1a6db5de255b8d5397aa70faaee626"
-    bytes: 29154
+    sha256: "fc87ac2afefe83a516d4eacd029b445f708c638f07056d5d8e014fe4ab596ea4"
+    bytes: 29327
     static_asserts: 151
-    exports: 41
+    exports: 42
   - path: "wave3/pn_diff/abi/pn_diff.h"
     wave: 3
     sha256: "04a33555e80cc7ec314d6b48f6cc6a7cb092be3d40c3be5b6f9190ca9e289ef5"
@@ -109,10 +109,10 @@ headers:
     exports: 20
   - path: "wave3/pn_shell/abi/pn_shell.h"
     wave: 3
-    sha256: "ac7bee20af2e707e7369efae7fce0c9c602f09a0982e445a3020e2ec4e2d50e4"
-    bytes: 14432
-    static_asserts: 73
-    exports: 31
+    sha256: "fca503db6a563f584f2a4fb52ebe2ef9976f83f5e125ad4f6951d4fc8663839c"
+    bytes: 15294
+    static_asserts: 78
+    exports: 32
   - path: "wave3/pn_web/abi/pn_web.h"
     wave: 3
     sha256: "8986f336e9edd0f4a744a9eff32a2e155161e70ad52d9e9085db1c33787cf9fc"

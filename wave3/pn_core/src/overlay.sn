@@ -11,6 +11,7 @@ pub enum OverlayErr {
     StackFull,
     DuplicateId,
     NotFound,
+    GenerationOverflow,
 }
 
 pub const MAX_OVERLAYS_32: U32 = 32
@@ -44,9 +45,14 @@ pub fn overlay_push(s: &mut OverlayStack32, id: U64, layer: U8, traps_focus: Boo
             return Err(OverlayErr::DuplicateId)
         }
     }
+    if s.next_order == 18446744073709551615 {
+        return Err(OverlayErr::GenerationOverflow)
+    }
+    let order: U64 = s.next_order + 1
+    s.next_order = order
     let idx = s.len
     s.ids[idx & 31] = id
-    s.orders[idx & 31] = s.next_order
+    s.orders[idx & 31] = order
     s.layers[idx & 31] = layer
     s.traps_focus[idx & 31] = if traps_focus {
         1
@@ -54,10 +60,22 @@ pub fn overlay_push(s: &mut OverlayStack32, id: U64, layer: U8, traps_focus: Boo
         0
     }
     s.len += 1
-    if s.next_order < 18446744073709551615 {
-        s.next_order += 1
-    }
     Ok(s.len)
+}
+
+@no_trap
+pub fn overlay_mount_generation(s: &OverlayStack32, id: U64) -> U64 ! {} {
+    let n: U32 = if s.len > MAX_OVERLAYS_32 {
+        MAX_OVERLAYS_32
+    } else {
+        s.len
+    }
+    for i in 0..n {
+        if s.ids[i & 31] == id {
+            return s.orders[i & 31]
+        }
+    }
+    0
 }
 
 @no_trap

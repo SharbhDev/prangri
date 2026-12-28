@@ -29,6 +29,7 @@ pub use overlay::overlay_active_focus_owner
 pub use overlay::overlay_dismiss
 pub use overlay::overlay_is_minimized
 pub use overlay::overlay_is_webview_occluded
+pub use overlay::overlay_mount_generation
 pub use overlay::overlay_pop_protected
 pub use overlay::overlay_push
 pub use overlay::overlay_resolve_safety_modal
@@ -167,6 +168,9 @@ pub fn core_inv_gui_08_overlay_verify() -> U32 ! {} {
     if !u32_eq(overlay_push(&mut s, 3, LAYER_SAFETY_MODAL, true), 3) {
         return 0
     }
+    if overlay_mount_generation(&s, 1) != 1 || overlay_mount_generation(&s, 2) != 2 || overlay_mount_generation(&s, 3) != 3 || overlay_mount_generation(&s, 999) != 0 {
+        return 0
+    }
     if !overlay_is_webview_occluded(&s) || !u64_eq(overlay_active_focus_owner(&s), 3) {
         return 0
     }
@@ -198,6 +202,17 @@ pub fn core_inv_gui_08_overlay_verify() -> U32 ! {} {
         return 0
     }
     if !u64_eq(overlay_pop_protected(&mut s), 2) || overlay_is_webview_occluded(&s) {
+        return 0
+    }
+    if overlay_mount_generation(&s, 2) != 0 {
+        return 0
+    }
+    if !u32_eq(overlay_push(&mut s, 2, LAYER_PALETTE, true), 2) || overlay_mount_generation(&s, 2) != 4 {
+        return 0
+    }
+    let ov_max = overlay_stack_new()
+    ov_max.next_order = 18446744073709551615
+    if !u32_is_err(overlay_push(&mut ov_max, 99, LAYER_TOOLTIP, false)) || ov_max.len != 0 || ov_max.next_order != 18446744073709551615 {
         return 0
     }
     1
