@@ -33,6 +33,7 @@ pub use security::SEC_WEB_OK
 pub use security::TV_SOAK_MIN_HOURS
 pub use security::security_check_bundle_budget
 pub use security::security_check_tv_slope
+pub use security::security_validate_no_inline_style
 pub use security::security_validate_origin
 pub use security::security_validate_pairing
 pub use security::security_validate_relay
@@ -128,6 +129,61 @@ pub fn web_security_verify() -> U32 ! {} {
     }
     url[1] = 42
     if security_validate_relay(url, 2, false, true) != SEC_ERR_RELAY_BLOCKED {
+        return 0
+    }
+    url[1] = 35
+    if security_validate_relay(url, 2, false, true) != SEC_ERR_RELAY_BLOCKED {
+        return 0
+    }
+    url[1] = 64
+    if security_validate_relay(url, 2, false, true) != SEC_ERR_RELAY_BLOCKED {
+        return 0
+    }
+    let ok_html: [U8; 256] = [0; 256]
+    ok_html[0] = 60
+    ok_html[1] = 100
+    ok_html[2] = 105
+    ok_html[3] = 118
+    ok_html[4] = 62
+    ok_html[5] = 111
+    ok_html[6] = 107
+    if !security_validate_no_inline_style(ok_html, 7) {
+        return 0
+    }
+    let bad_html: [U8; 256] = [0; 256]
+    bad_html[0] = 60
+    bad_html[1] = 115
+    bad_html[2] = 116
+    bad_html[3] = 121
+    bad_html[4] = 108
+    bad_html[5] = 101
+    bad_html[6] = 62
+    if security_validate_no_inline_style(bad_html, 7) {
+        return 0
+    }
+    let cmt_html: [U8; 256] = [0; 256]
+    cmt_html[0] = 60
+    cmt_html[1] = 33
+    cmt_html[2] = 45
+    cmt_html[3] = 45
+    cmt_html[4] = 39
+    cmt_html[5] = 45
+    cmt_html[6] = 45
+    cmt_html[7] = 62
+    cmt_html[8] = 60
+    cmt_html[9] = 97
+    cmt_html[10] = 32
+    cmt_html[11] = 115
+    cmt_html[12] = 116
+    cmt_html[13] = 121
+    cmt_html[14] = 108
+    cmt_html[15] = 101
+    cmt_html[16] = 61
+    cmt_html[17] = 34
+    cmt_html[18] = 120
+    cmt_html[19] = 34
+    cmt_html[20] = 62
+    if security_validate_no_inline_style(cmt_html, 21) {
         return 0
     }
     if !security_check_bundle_budget(24778, false, false, false) {

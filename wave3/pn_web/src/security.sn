@@ -60,12 +60,147 @@ pub fn security_validate_relay(url: [U8; 128], url_len: U32, airgap_local: Bool,
     let i: U32 = 0
     while i < url_len {
         let b = url[i & 127]
-        if b <= 32 || b >= 127 || b == 34 || b == 39 || b == 42 || b == 44 || b == 59 || b == 60 || b == 62 || b == 92 {
+        if b <= 32 || b >= 127 || b == 34 || b == 35 || b == 39 || b == 42 || b == 44 || b == 59 || b == 60 || b == 62 || b == 64 || b == 92 {
             return SEC_ERR_RELAY_BLOCKED
         }
         i = i + 1
     }
     SEC_WEB_OK
+}
+
+@no_trap
+fn ascii_lower_u8(b: U8) -> U8 {
+    if b >= 65 && b <= 90 {
+        b + 32
+    } else {
+        b
+    }
+}
+
+@no_trap
+fn is_ws_or_ctrl(b: U8) -> Bool {
+    b <= 32 || b == 127
+}
+
+@no_trap
+fn is_ascii_alpha(b: U8) -> Bool {
+    b >= 65 && b <= 90 || b >= 97 && b <= 122
+}
+
+@no_trap
+fn is_name_byte(b: U8) -> Bool {
+    is_ascii_alpha(b) || b >= 48 && b <= 57 || b == 45 || b == 95 || b == 58
+}
+
+@no_trap
+fn eq_style_5(html: [U8; 256], start: U32) -> Bool {
+    ascii_lower_u8(html[start & 255]) == 115 && ascii_lower_u8(html[start + 1 & 255]) == 116 && ascii_lower_u8(html[start + 2 & 255]) == 121 && ascii_lower_u8(html[start + 3 & 255]) == 108 && ascii_lower_u8(html[start + 4 & 255]) == 101
+}
+
+@no_trap
+fn eq_xml_stylesheet_15(html: [U8; 256], start: U32) -> Bool {
+    html[start & 255] == 63 && ascii_lower_u8(html[start + 1 & 255]) == 120 && ascii_lower_u8(html[start + 2 & 255]) == 109 && ascii_lower_u8(html[start + 3 & 255]) == 108 && html[start + 4 & 255] == 45 && eq_style_5(html, start + 5) && ascii_lower_u8(html[start + 10 & 255]) == 115 && ascii_lower_u8(html[start + 11 & 255]) == 104 && ascii_lower_u8(html[start + 12 & 255]) == 101 && ascii_lower_u8(html[start + 13 & 255]) == 101 && ascii_lower_u8(html[start + 14 & 255]) == 116
+}
+
+@no_trap
+pub fn security_validate_no_inline_style(html: [U8; 256], html_len: U32) -> Bool ! {} {
+    if html_len > 256 {
+        return false
+    }
+    let z: U32 = 0
+    while z < html_len {
+        if html[z & 255] == 0 {
+            return false
+        }
+        z = z + 1
+    }
+    let i: U32 = 0
+    let in_tag = false
+    let quote: U8 = 0
+    while i < html_len {
+        let b = html[i & 255]
+        if !in_tag {
+            if b == 60 {
+                if i + 4 <= html_len && html[i & 255] == 60 && html[i + 1 & 255] == 33 && html[i + 2 & 255] == 45 && html[i + 3 & 255] == 45 {
+                    let c: U32 = i + 4
+                    let closed = false
+                    while c + 3 <= html_len {
+                        if html[c & 255] == 45 && html[c + 1 & 255] == 45 && html[c + 2 & 255] == 62 {
+                            i = c + 3
+                            closed = true
+                            break
+                        }
+                        c = c + 1
+                    }
+                    if !closed {
+                        return false
+                    }
+                    continue
+                }
+                if i + 16 <= html_len && eq_xml_stylesheet_15(html, i + 1) {
+                    if i + 16 == html_len || is_ws_or_ctrl(html[i + 16 & 255]) || html[i + 16 & 255] == 63 || html[i + 16 & 255] == 62 {
+                        return false
+                    }
+                }
+                in_tag = true
+                i = i + 1
+                let is_closing = i < html_len && html[i & 255] == 47
+                if is_closing {
+                    i = i + 1
+                }
+                let tag_start: U32 = i
+                while i < html_len && is_name_byte(html[i & 255]) {
+                    i = i + 1
+                }
+                let tag_len: U32 = i - tag_start
+                let is_style_tag = tag_len == 5 && eq_style_5(html, tag_start) || tag_len >= 6 && i >= 6 && html[i - 6 & 255] == 58 && eq_style_5(html, i - 5)
+                if !is_closing && is_style_tag && (i == html_len || is_ws_or_ctrl(html[i & 255]) || html[i & 255] == 62 || html[i & 255] == 47) {
+                    return false
+                }
+                continue
+            }
+            i = i + 1
+            continue
+        }
+        if quote != 0 {
+            if b == quote {
+                quote = 0
+            }
+            i = i + 1
+            continue
+        }
+        if b == 62 {
+            in_tag = false
+            i = i + 1
+            continue
+        }
+        if b == 34 || b == 39 {
+            quote = b
+            i = i + 1
+            continue
+        }
+        if is_ascii_alpha(b) && i > 0 {
+            let prev = html[i - 1 & 255]
+            if is_ws_or_ctrl(prev) || prev == 47 || prev == 34 || prev == 39 {
+                let name_start: U32 = i
+                while i < html_len && is_name_byte(html[i & 255]) {
+                    i = i + 1
+                }
+                if i - name_start == 5 && eq_style_5(html, name_start) {
+                    let j: U32 = i
+                    while j < html_len && is_ws_or_ctrl(html[j & 255]) {
+                        j = j + 1
+                    }
+                    if j < html_len && html[j & 255] == 61 {
+                        return false
+                    }
+                }
+                continue
+            }
+        }
+        i = i + 1
+    }
+    !in_tag && quote == 0
 }
 
 @no_trap

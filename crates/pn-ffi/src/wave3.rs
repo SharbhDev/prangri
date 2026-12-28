@@ -2026,6 +2026,7 @@ unsafe extern "C" {
         airgap_local: u8,
         origin_allowed: u8,
     ) -> u32;
+    fn sn_security__security_validate_no_inline_style(html: SrxArrU8_256, html_len: u32) -> u8;
     fn sn_security__security_check_bundle_budget(
         gzip_bytes: u32,
         has_wgpu: u8,
@@ -4295,6 +4296,14 @@ pub mod web {
                 u8::from(airgap_local),
                 u8::from(origin_allowed),
             )
+        }
+    }
+
+    pub fn security_validate_no_inline_style(html: SrxArrU8_256, html_len: u32) -> bool {
+        // SAFETY: Pure value function matching `pn_web.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_security__security_validate_no_inline_style(html, html_len) != 0
         }
     }
 

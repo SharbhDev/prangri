@@ -14,11 +14,11 @@ use pn_diff::{
     diff_surfaces, render_diff_heatmap, render_theme_swatch_sheet,
 };
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU8_128, SrxArrU32_8, SrxDtnSpoolHudPod,
-    SrxG14SamplePod, SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod, SrxShmFrameHeader,
-    SrxSplitRect, SrxSwatchColorsPod, core as sn_core, diff as sn_diff, layout as sn_layout,
-    platform as sn_platform, render as sn_render, sbc as sn_sbc, seam as sn_seam,
-    shell as sn_shell, web as sn_web, widgets as sn_widgets,
+    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU8_128, SrxArrU8_256, SrxArrU32_8,
+    SrxDtnSpoolHudPod, SrxG14SamplePod, SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod,
+    SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core, diff as sn_diff,
+    layout as sn_layout, platform as sn_platform, render as sn_render, sbc as sn_sbc,
+    seam as sn_seam, shell as sn_shell, web as sn_web, widgets as sn_widgets,
 };
 use pn_layout::{
     ByteOffset, CharOffset, FlexDirection, HeightIndex, LineRenderPath, OwnerId, SignalGraph,
@@ -2492,6 +2492,8 @@ fn pn_web_dual_run_matches_rust_oracle() {
         ("https://relay.prangri.dev/ws", true),
         ("https://evil.example/ws", false),
         ("https://relay.prangri.dev/*", false),
+        ("https://relay.prangri.dev#frag", false),
+        ("https://relay.prangri.dev@evil.example", false),
     ] {
         let mut buf = [0u8; 128];
         buf[..url.len()].copy_from_slice(url.as_bytes());
@@ -2536,6 +2538,41 @@ fn pn_web_dual_run_matches_rust_oracle() {
             check_tv_soak_slope(s, e, h)
         );
     }
+
+    for html in [
+        "",
+        "<div class=\"ok\">hello</div>",
+        "<!-- don't --><div class=\"pn-sr-only\">ok</div>",
+        "<div title=\"style=1\">ok</div>",
+        "<div data-style=\"x\">ok</div>",
+        "<stylex>ok</stylex>",
+        "</style>",
+        "<section class=\"pn-optical-frontier\" data-airgap=\"true\">ok</section>",
+        "<div style=\"color:red\">x</div>",
+        "<div STYLE = 'x'>y</div>",
+        "<div/style=\"x\">y</div>",
+        "<!-- don't --><div style=\"color:red\">x</div>",
+        "<!-- unterminated",
+        "<div class=\"unclosed",
+        "<div class=\"ok\"",
+        "<style>body{}</style>",
+        "<svg:style>x</svg:style>",
+        "<?xml-stylesheet href=\"a.css\"?>",
+        "<div\0>x</div>",
+    ] {
+        let mut hbuf = [0u8; 256];
+        let hb = html.as_bytes();
+        hbuf[..hb.len()].copy_from_slice(hb);
+        assert_eq!(
+            sn_web::security_validate_no_inline_style(SrxArrU8_256 { data: hbuf }, hb.len() as u32),
+            pn_web::validate_no_inline_style_attr(html),
+            "CSP inline-style parity mismatch for {html:?}"
+        );
+    }
+    assert!(!sn_web::security_validate_no_inline_style(
+        SrxArrU8_256 { data: [b'a'; 256] },
+        257
+    ));
 }
 
 #[test]

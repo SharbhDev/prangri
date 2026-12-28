@@ -106,6 +106,7 @@ typedef struct srx_arr_u8_128 {
 _Static_assert(sizeof(srx_arr_u8_128_t) == 128u, "srx_arr_u8_128_t size");
 
 uint32_t sn_security__security_validate_relay(srx_arr_u8_128_t sn_v_url, uint32_t sn_v_url_len, uint8_t sn_v_airgap_local, uint8_t sn_v_origin_allowed);
+uint8_t sn_security__security_validate_no_inline_style(srx_arr_u8_256_t sn_v_html, uint32_t sn_v_html_len);
 uint8_t sn_security__security_check_bundle_budget(uint32_t sn_v_gzip_bytes, uint8_t sn_v_has_wgpu, uint8_t sn_v_has_naga, uint8_t sn_v_has_fonts);
 uint8_t sn_security__security_check_tv_slope(uint64_t sn_v_rss_start, uint64_t sn_v_rss_end, uint32_t sn_v_elapsed_hours);
 uint32_t sn_web_camera_verify(void);

@@ -1,6 +1,17 @@
 #include <stdio.h>
 #include "pn_web.h"
 
+static srx_arr_u8_256_t make_html_256(const char *s, uint32_t *out_len) {
+    srx_arr_u8_256_t buf = {{0}};
+    uint32_t n = 0u;
+    while (s[n] != '\0' && n < 256u) {
+        buf.data[n] = (uint8_t)s[n];
+        n++;
+    }
+    *out_len = n;
+    return buf;
+}
+
 int main(void) {
     if (sn_web_camera_verify() != 1u) {
         fprintf(stderr, "web_camera_verify failed\n");
@@ -32,9 +43,9 @@ int main(void) {
         return 1;
     }
 
-    /* Relay URL validator must reject CSP delimiters, quotes, angle brackets, and non-ASCII bytes. */
-    const uint8_t bad_bytes[] = {',', '"', '\'', '<', '>', '\\', 0x80u, 0xE2u};
-    for (uint32_t i = 0u; i < 8u; ++i) {
+    /* Relay URL validator must reject CSP delimiters, quotes, angle brackets, fragment/userinfo, and non-ASCII bytes. */
+    const uint8_t bad_bytes[] = {',', '"', '\'', '<', '>', '\\', '#', '@', 0x80u, 0xE2u};
+    for (uint32_t i = 0u; i < 10u; ++i) {
         srx_arr_u8_128_t u = {{0}};
         u.data[0] = 'h';
         u.data[1] = bad_bytes[i];
@@ -42,6 +53,43 @@ int main(void) {
             fprintf(stderr, "security_validate_relay accepted unsafe byte 0x%02x\n", bad_bytes[i]);
             return 1;
         }
+    }
+
+    /* Strict CSP inline-style and HTML comment-quote bypass guard. */
+    uint32_t hlen = 0u;
+    const char *safe_html[] = {
+        "<!-- don't --><div class=\"pn-sr-only\">ok</div>",
+        "<div title=\"style=1\">ok</div>",
+        "<div data-style=\"x\">ok</div>"
+    };
+    for (uint32_t i = 0u; i < 3u; ++i) {
+        srx_arr_u8_256_t h = make_html_256(safe_html[i], &hlen);
+        if (sn_security__security_validate_no_inline_style(h, hlen) == 0u) {
+            fprintf(stderr, "security_validate_no_inline_style rejected safe html: %s\n", safe_html[i]);
+            return 1;
+        }
+    }
+    const char *unsafe_html[] = {
+        "<!-- don't --><div style=\"color:red\">x</div>",
+        "<!-- unterminated",
+        "<div class=\"unclosed",
+        "<div class=\"ok\"",
+        "<svg:style>x</svg:style>",
+        "<?xml-stylesheet href=\"a.css\"?>",
+        "<div/style = \"x\">"
+    };
+    for (uint32_t i = 0u; i < 7u; ++i) {
+        srx_arr_u8_256_t h = make_html_256(unsafe_html[i], &hlen);
+        if (sn_security__security_validate_no_inline_style(h, hlen) != 0u) {
+            fprintf(stderr, "security_validate_no_inline_style accepted unsafe html: %s\n", unsafe_html[i]);
+            return 1;
+        }
+    }
+    srx_arr_u8_256_t nul_h = {{'<', 'd', 'i', 'v', 0u, '>', 0u}};
+    if (sn_security__security_validate_no_inline_style(nul_h, 6u) != 0u ||
+        sn_security__security_validate_no_inline_style(nul_h, 257u) != 0u) {
+        fprintf(stderr, "security_validate_no_inline_style NUL/len guard failed\n");
+        return 1;
     }
 
     printf("OK wave3/pn_web C23 UBSan parity passed\n");
