@@ -1005,7 +1005,15 @@ pub fn target_budget_us(refresh_mhz: u32) -> u64 {
     (1_000_000_000u64 / u64::from(effective)).clamp(4_170, 16_670)
 }
 
-/// Computes the uncapped native frame interval in microseconds for `FramePacer`.
+/// Computes the uncapped native frame interval in microseconds.
+///
+/// This function applies no `1..=1_000 Hz` bound. `pn-render::FramePacer` derives
+/// `PacingMode::InteractiveNative` from [`RefreshRate::from_millihertz`], which clamps the
+/// rate before it computes [`RefreshRate::interval_us`]. Call that path instead.
+#[deprecated(
+    since = "0.0.1",
+    note = "use `RefreshRate::from_millihertz(mhz).interval_us()`; the pacer clamps to 1..=1_000 Hz"
+)]
 pub fn uncapped_interval_us(refresh_mhz: u32) -> u64 {
     let effective = if refresh_mhz == 0 {
         DEFAULT_REFRESH_MHZ
@@ -3127,6 +3135,25 @@ mod fidelity_kernel_tests {
         assert_eq!(RefreshRate::from_hz(480).interval_us(), 2_083);
         assert!(!RefreshRate::from_hz(144).is_high_rate_opaque());
         assert!(RefreshRate::from_hz(145).is_high_rate_opaque());
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn deprecated_uncapped_interval_matches_clamped_path_in_range() {
+        // The deprecation note names `RefreshRate::from_millihertz(mhz).interval_us()` as the
+        // replacement. Both paths agree for `0` and every in-range millihertz value.
+        for mhz in [0u32, 1_000, 60_000, 120_000, 144_000, 540_000, 1_000_000] {
+            assert_eq!(
+                uncapped_interval_us(mhz),
+                RefreshRate::from_millihertz(mhz).interval_us(),
+                "mhz={mhz}"
+            );
+        }
+        // Out-of-range inputs diverge: the clamped path bounds them to `1..=1_000 Hz`.
+        assert_eq!(uncapped_interval_us(1), 1_000_000_000);
+        assert_eq!(RefreshRate::from_millihertz(1).interval_us(), 1_000_000);
+        assert_eq!(uncapped_interval_us(2_000_000), 500);
+        assert_eq!(RefreshRate::from_millihertz(2_000_000).interval_us(), 1_000);
     }
 
     #[test]

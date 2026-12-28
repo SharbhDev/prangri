@@ -5,7 +5,7 @@
 * **Status:** Accepted
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-26`
-* **Scope:** `pn-core::morph`, `pn-render::FramePacer` uncapped VRR pacing, `pn-seam` `UiIntent::SetMorphLevel`, `pn-shell::PrangriWorkbench`, and `pn-ffi` `#[repr(C)]` ABI pods.
+* **Scope:** `pn-core::morph`, `pn-render::FramePacer` display-native VRR pacing (clamped per the PR #265 amendment), `pn-seam` `UiIntent::SetMorphLevel`, `pn-shell::PrangriWorkbench`, and `pn-ffi` `#[repr(C)]` ABI pods.
 
 ## Context
 
@@ -22,6 +22,7 @@ Existing `pn-render::FramePacer` capped interactive pacing at `120 Hz` (`8,333 u
 
 2. **Add uncapped native VRR pacing to `pn-render::FramePacer`:**
    * Add `PacingMode::InteractiveNative { refresh_mhz: u32 }` backed by `pn_core::morph::uncapped_interval_us`.
+   * Amendment ([PR #265](https://github.com/Tantrh/prangri/pull/265), `6b77db5`): `FramePacer::interval_us` now derives `InteractiveNative` from `RefreshRate::from_millihertz(refresh_mhz).interval_us()`, which clamps to `1..=1_000 Hz` like `interval_ns`. This amendment deprecates `pn_core::morph::uncapped_interval_us`, which has zero callers in the workspace.
    * Map `0 mHz` to `60_000 mHz` (`16,666 us`) and preserve `Dormant0Hz` with zero periodic timers.
    * Retain `PacingMode::Interactive120Hz` for backward compatibility.
 

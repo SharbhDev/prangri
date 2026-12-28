@@ -51,8 +51,12 @@ pub use morph::{
     apply_vram_pressure_to_control_state, canonical_golden_vectors_yaml, classify_vram_pressure,
     evaluate_phase_b_shader_pass, format_golden_vectors_yaml, latch_backdrop_cap,
     resolve_backdrop_vibrancy, resolve_vrr_tearing_mode, target_budget_us, theme_scrim_min_bps,
-    tier_capabilities, uncapped_interval_us,
+    tier_capabilities,
 };
+// `uncapped_interval_us` is deprecated. Keep its crate-root path stable for external callers
+// until a later `pn-core` API removal pass; `-D warnings` rejects the re-export without this.
+#[allow(deprecated)]
+pub use morph::uncapped_interval_us;
 pub use overlay::{
     MAX_OVERLAYS, OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayError,
     OverlayHitTarget, OverlayLayer, OverlayPaintToken, OverlayState, SafetyDecision,
