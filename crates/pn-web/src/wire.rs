@@ -18,6 +18,9 @@ pub const WIRE_HEADER_BYTES: usize = 20;
 /// Maximum encoded byte length permitted for a studio command stream (`64 KiB`).
 pub const MAX_STUDIO_CMD_BYTES: usize = 65_536;
 
+/// Maximum nested `TAG_CLIP_PUSH` depth accepted by [`validate_wire_v1`].
+pub const MAX_WIRE_CLIP_DEPTH: usize = 64;
+
 pub const TAG_FILL_RECT: u8 = 0;
 pub const TAG_SHADOW_RECT: u8 = 1;
 pub const TAG_HAIRLINE_RULE: u8 = 2;
@@ -35,9 +38,12 @@ pub enum WireError {
     CapacityExceeded { needed: usize, max: usize },
     BadMagic,
     UnsupportedVersion(u16),
+    UnsupportedFlags(u16),
     TruncatedHeader,
     TruncatedOp { index: usize },
     UnknownTag(u8),
+    UnbalancedClipStack,
+    InvalidPayload { index: usize },
     InvalidTextSlab,
     InvalidUtf8,
 }
@@ -50,9 +56,12 @@ impl fmt::Display for WireError {
             }
             Self::BadMagic => f.write_str("wire stream magic mismatch (expected PNW1)"),
             Self::UnsupportedVersion(v) => write!(f, "unsupported wire stream version {v}"),
+            Self::UnsupportedFlags(flags) => write!(f, "unsupported wire stream flags {flags:#x}"),
             Self::TruncatedHeader => f.write_str("wire stream header truncated"),
             Self::TruncatedOp { index } => write!(f, "wire stream op {index} truncated"),
             Self::UnknownTag(tag) => write!(f, "unknown wire stream op tag {tag}"),
+            Self::UnbalancedClipStack => f.write_str("wire stream clip stack unbalanced"),
+            Self::InvalidPayload { index } => write!(f, "wire stream op {index} payload invalid"),
             Self::InvalidTextSlab => f.write_str("wire stream text slab out of bounds"),
             Self::InvalidUtf8 => f.write_str("wire stream text slab is not valid UTF-8"),
         }
@@ -83,7 +92,25 @@ fn push_i32(buf: &mut Vec<u8>, v: i32) {
     buf.extend_from_slice(&v.to_le_bytes());
 }
 
-fn append_text_slice(slab: &mut Vec<u8>, text: &str) -> Result<(u32, u32), WireError> {
+fn check_wire_capacity(ops_len: usize, slab_len: usize) -> Result<usize, WireError> {
+    let total = WIRE_HEADER_BYTES
+        .saturating_add(ops_len)
+        .saturating_add(slab_len);
+    if total > MAX_STUDIO_CMD_BYTES {
+        return Err(WireError::CapacityExceeded {
+            needed: total,
+            max: MAX_STUDIO_CMD_BYTES,
+        });
+    }
+    Ok(total)
+}
+
+fn append_text_slice(
+    slab: &mut Vec<u8>,
+    ops_len: usize,
+    text: &str,
+) -> Result<(u32, u32), WireError> {
+    let _ = check_wire_capacity(ops_len, slab.len().saturating_add(text.len()))?;
     let off = u32::try_from(slab.len()).map_err(|_| WireError::CapacityExceeded {
         needed: slab.len(),
         max: MAX_STUDIO_CMD_BYTES,
@@ -282,7 +309,7 @@ pub fn encode_wire_v1(backend: &Canvas2dBackend, out: &mut Vec<u8>) -> Result<()
                 glyph_len,
             } => {
                 let text = safe_glyph_slice(backend.glyph_text(), glyph_offset, glyph_len);
-                let (off, len) = append_text_slice(&mut slab, text)?;
+                let (off, len) = append_text_slice(&mut slab, ops_buf.len(), text)?;
                 ops_buf.push(TAG_GLYPH_SLAB);
                 push_i32(&mut ops_buf, rect.x);
                 push_i32(&mut ops_buf, rect.y);
@@ -304,7 +331,7 @@ pub fn encode_wire_v1(backend: &Canvas2dBackend, out: &mut Vec<u8>) -> Result<()
                 run_id,
             } => {
                 let text = backend.shaped_run(run_id).unwrap_or("");
-                let (off, len) = append_text_slice(&mut slab, text)?;
+                let (off, len) = append_text_slice(&mut slab, ops_buf.len(), text)?;
                 ops_buf.push(TAG_SHAPED_RUN);
                 push_i32(&mut ops_buf, rect.x);
                 push_i32(&mut ops_buf, rect.y);
@@ -349,17 +376,10 @@ pub fn encode_wire_v1(backend: &Canvas2dBackend, out: &mut Vec<u8>) -> Result<()
                 op_count = op_count.saturating_add(1);
             }
         }
+        let _ = check_wire_capacity(ops_buf.len(), slab.len())?;
     }
 
-    let total = WIRE_HEADER_BYTES
-        .saturating_add(ops_buf.len())
-        .saturating_add(slab.len());
-    if total > MAX_STUDIO_CMD_BYTES {
-        return Err(WireError::CapacityExceeded {
-            needed: total,
-            max: MAX_STUDIO_CMD_BYTES,
-        });
-    }
+    let total = check_wire_capacity(ops_buf.len(), slab.len())?;
     let text_slab_offset = WIRE_HEADER_BYTES + ops_buf.len();
     let text_slab_len = slab.len();
 
@@ -421,6 +441,9 @@ pub fn validate_wire_v1(bytes: &[u8]) -> Result<WireHeader, WireError> {
         return Err(WireError::UnsupportedVersion(version));
     }
     let flags = read_u16_le(bytes, 6).ok_or(WireError::TruncatedHeader)?;
+    if flags != 0 {
+        return Err(WireError::UnsupportedFlags(flags));
+    }
     let op_count = read_u32_le(bytes, 8).ok_or(WireError::TruncatedHeader)?;
     let text_slab_offset = read_u32_le(bytes, 12).ok_or(WireError::TruncatedHeader)?;
     let text_slab_len = read_u32_le(bytes, 16).ok_or(WireError::TruncatedHeader)?;
@@ -430,7 +453,7 @@ pub fn validate_wire_v1(bytes: &[u8]) -> Result<WireHeader, WireError> {
     let slab_end = slab_start
         .checked_add(slab_len)
         .ok_or(WireError::InvalidTextSlab)?;
-    if slab_start < WIRE_HEADER_BYTES || slab_end > bytes.len() {
+    if slab_start < WIRE_HEADER_BYTES || slab_end != bytes.len() {
         return Err(WireError::InvalidTextSlab);
     }
     let slab_bytes = bytes
@@ -439,6 +462,7 @@ pub fn validate_wire_v1(bytes: &[u8]) -> Result<WireHeader, WireError> {
     let slab_str = core::str::from_utf8(slab_bytes).map_err(|_| WireError::InvalidUtf8)?;
 
     let mut cursor = WIRE_HEADER_BYTES;
+    let mut clip_depth = 0usize;
     for index in 0..(op_count as usize) {
         if cursor >= slab_start {
             return Err(WireError::TruncatedOp { index });
@@ -452,29 +476,52 @@ pub fn validate_wire_v1(bytes: &[u8]) -> Result<WireHeader, WireError> {
         if next > slab_start {
             return Err(WireError::TruncatedOp { index });
         }
-        if tag == TAG_GLYPH_SLAB || tag == TAG_SHAPED_RUN {
-            let (off_pos, len_pos) = if tag == TAG_GLYPH_SLAB {
-                (cursor + 32, cursor + 36)
-            } else {
-                (cursor + 20, cursor + 24)
-            };
-            let toff =
-                read_u32_le(bytes, off_pos).ok_or(WireError::TruncatedOp { index })? as usize;
-            let tlen =
-                read_u32_le(bytes, len_pos).ok_or(WireError::TruncatedOp { index })? as usize;
-            let tend = toff.checked_add(tlen).ok_or(WireError::InvalidTextSlab)?;
-            if tend > slab_str.len()
-                || !slab_str.is_char_boundary(toff)
-                || !slab_str.is_char_boundary(tend)
-            {
-                return Err(WireError::InvalidTextSlab);
+        match tag {
+            TAG_CLIP_PUSH => {
+                if clip_depth >= MAX_WIRE_CLIP_DEPTH {
+                    return Err(WireError::UnbalancedClipStack);
+                }
+                clip_depth += 1;
             }
+            TAG_CLIP_POP => {
+                if clip_depth == 0 {
+                    return Err(WireError::UnbalancedClipStack);
+                }
+                clip_depth -= 1;
+            }
+            TAG_IME_UNDERLINE => {
+                if bytes[cursor + 16] > 1 || bytes[cursor + 17..cursor + 20] != [0, 0, 0] {
+                    return Err(WireError::InvalidPayload { index });
+                }
+            }
+            TAG_GLYPH_SLAB | TAG_SHAPED_RUN => {
+                let (off_pos, len_pos) = if tag == TAG_GLYPH_SLAB {
+                    (cursor + 32, cursor + 36)
+                } else {
+                    (cursor + 20, cursor + 24)
+                };
+                let toff =
+                    read_u32_le(bytes, off_pos).ok_or(WireError::TruncatedOp { index })? as usize;
+                let tlen =
+                    read_u32_le(bytes, len_pos).ok_or(WireError::TruncatedOp { index })? as usize;
+                let tend = toff.checked_add(tlen).ok_or(WireError::InvalidTextSlab)?;
+                if tend > slab_str.len()
+                    || !slab_str.is_char_boundary(toff)
+                    || !slab_str.is_char_boundary(tend)
+                {
+                    return Err(WireError::InvalidTextSlab);
+                }
+            }
+            _ => {}
         }
         cursor = next;
     }
 
     if cursor != slab_start {
         return Err(WireError::InvalidTextSlab);
+    }
+    if clip_depth != 0 {
+        return Err(WireError::UnbalancedClipStack);
     }
 
     Ok(WireHeader {
@@ -697,5 +744,101 @@ mod tests {
         let len = read_u32_le(&wire, run_op + 1 + 24).unwrap_or(0) as usize;
         assert_eq!(off, label.len());
         assert_eq!(&slab[off..off + len], run.as_bytes());
+    }
+
+    fn build_wire(op_count: u32, ops_buf: &[u8], slab: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(WIRE_HEADER_BYTES + ops_buf.len() + slab.len());
+        out.extend_from_slice(&WIRE_MAGIC);
+        push_u16(&mut out, WIRE_VERSION);
+        push_u16(&mut out, 0);
+        push_u32(&mut out, op_count);
+        push_u32(&mut out, (WIRE_HEADER_BYTES + ops_buf.len()) as u32);
+        push_u32(&mut out, slab.len() as u32);
+        out.extend_from_slice(ops_buf);
+        out.extend_from_slice(slab);
+        out
+    }
+
+    #[test]
+    fn wire_rejects_nonzero_flags_trailing_bytes_and_invalid_ime_payload() {
+        let mut nonzero_flags = build_wire(0, &[], &[]);
+        nonzero_flags[6..8].copy_from_slice(&1u16.to_le_bytes());
+        assert_eq!(
+            validate_wire_v1(&nonzero_flags),
+            Err(WireError::UnsupportedFlags(1))
+        );
+
+        let mut trailing = build_wire(0, &[], b"ok");
+        trailing.push(0xAA);
+        assert_eq!(validate_wire_v1(&trailing), Err(WireError::InvalidTextSlab));
+
+        let mut bad_dash = Vec::new();
+        bad_dash.push(TAG_IME_UNDERLINE);
+        bad_dash.extend_from_slice(&[0u8; 16]);
+        bad_dash.push(2);
+        bad_dash.extend_from_slice(&[0u8; 3]);
+        assert_eq!(
+            validate_wire_v1(&build_wire(1, &bad_dash, &[])),
+            Err(WireError::InvalidPayload { index: 0 })
+        );
+
+        let mut bad_pad = bad_dash;
+        bad_pad[17] = 1;
+        bad_pad[18] = 7;
+        assert_eq!(
+            validate_wire_v1(&build_wire(1, &bad_pad, &[])),
+            Err(WireError::InvalidPayload { index: 0 })
+        );
+    }
+
+    #[test]
+    fn wire_enforces_clip_balance_and_max_clip_depth() {
+        let push_op = {
+            let mut v = vec![TAG_CLIP_PUSH];
+            v.extend_from_slice(&[0u8; 20]);
+            v
+        };
+
+        // Unmatched pop fails closed.
+        assert_eq!(
+            validate_wire_v1(&build_wire(1, &[TAG_CLIP_POP], &[])),
+            Err(WireError::UnbalancedClipStack)
+        );
+
+        // Unclosed push fails closed.
+        assert_eq!(
+            validate_wire_v1(&build_wire(1, &push_op, &[])),
+            Err(WireError::UnbalancedClipStack)
+        );
+
+        // Balanced push/pop up to MAX_WIRE_CLIP_DEPTH succeeds.
+        let mut exact_ops = Vec::new();
+        for _ in 0..MAX_WIRE_CLIP_DEPTH {
+            exact_ops.extend_from_slice(&push_op);
+        }
+        exact_ops.extend(std::iter::repeat_n(TAG_CLIP_POP, MAX_WIRE_CLIP_DEPTH));
+        assert!(
+            validate_wire_v1(&build_wire(
+                (MAX_WIRE_CLIP_DEPTH * 2) as u32,
+                &exact_ops,
+                &[]
+            ))
+            .is_ok()
+        );
+
+        // Depth MAX_WIRE_CLIP_DEPTH + 1 fails closed.
+        let mut deep_ops = Vec::new();
+        for _ in 0..=MAX_WIRE_CLIP_DEPTH {
+            deep_ops.extend_from_slice(&push_op);
+        }
+        deep_ops.extend(std::iter::repeat_n(TAG_CLIP_POP, MAX_WIRE_CLIP_DEPTH + 1));
+        assert_eq!(
+            validate_wire_v1(&build_wire(
+                ((MAX_WIRE_CLIP_DEPTH + 1) * 2) as u32,
+                &deep_ops,
+                &[]
+            )),
+            Err(WireError::UnbalancedClipStack)
+        );
     }
 }
