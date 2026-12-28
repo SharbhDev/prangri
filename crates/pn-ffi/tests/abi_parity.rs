@@ -1736,6 +1736,41 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
         },
     );
     m.insert(
+        "srx_action_list__ActionList32_t",
+        StructLayout {
+            size: size_of::<SrxActionList32>(),
+            offsets: &[
+                ("count", offset_of!(SrxActionList32, count)),
+                ("focus_idx", offset_of!(SrxActionList32, focus_idx)),
+                ("disabled", offset_of!(SrxActionList32, disabled)),
+                ("label_lens", offset_of!(SrxActionList32, label_lens)),
+                ("detail_lens", offset_of!(SrxActionList32, detail_lens)),
+                ("labels", offset_of!(SrxActionList32, labels)),
+                ("details", offset_of!(SrxActionList32, details)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_action_list__ActionFilterOut32_t",
+        StructLayout {
+            size: size_of::<SrxActionFilterOut32>(),
+            offsets: &[
+                ("count", offset_of!(SrxActionFilterOut32, count)),
+                ("indices", offset_of!(SrxActionFilterOut32, indices)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_action_list__FoldedBuf64_t",
+        StructLayout {
+            size: size_of::<SrxFoldedBuf64>(),
+            offsets: &[
+                ("data", offset_of!(SrxFoldedBuf64, data)),
+                ("len", offset_of!(SrxFoldedBuf64, len)),
+            ],
+        },
+    );
+    m.insert(
         "srx_palette__PaletteMatch_t",
         StructLayout {
             size: size_of::<SrxPaletteMatch>(),

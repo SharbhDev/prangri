@@ -4,6 +4,12 @@ package_version = "0.0.1"
 manifest_sha256 = "e1f1d33fd5a2632ea825bfce947204d69bd6336d793020c33a68b08122888a3c"
 
 [[module]]
+name = "action_list"
+path = "src/action_list.sn"
+sha256 = "df7e584a2fd0303a536cceea8984cfdcfe4156fd6e41769559b86f5d8b3a1673"
+imports = []
+
+[[module]]
 name = "diff"
 path = "src/diff.sn"
 sha256 = "d983258d02325e0e223119be016997b967c515409b02a90ec0b061fc15e5c346"
@@ -24,8 +30,8 @@ imports = []
 [[module]]
 name = "pn_widgets"
 path = "src/lib.sn"
-sha256 = "c131f48fd2446f038e94effb2d2737902636ab59a780f5ff69d6259643e749b4"
-imports = ["diff", "editor", "palette", "safety", "viewport"]
+sha256 = "69471e4947167da2dc458b23f1c9fa45e6267e78f66a60229abf7111440dabb8"
+imports = ["action_list", "diff", "editor", "palette", "safety", "viewport"]
 
 [[module]]
 name = "safety"

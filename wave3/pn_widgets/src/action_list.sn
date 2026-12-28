@@ -1,0 +1,480 @@
+pub struct ActionList32 {
+    count: U32,
+    focus_idx: U32,
+    disabled: [U8; 32],
+    label_lens: [U8; 32],
+    detail_lens: [U8; 32],
+    labels: [U8; 512],
+    details: [U8; 512],
+}
+
+pub struct ActionFilterOut32 {
+    count: U32,
+    indices: [U32; 32],
+}
+
+struct FoldedBuf64 {
+    data: [U32; 64],
+    len: U32,
+}
+
+pub const MAX_ACTION_ITEMS: U32 = 32
+
+pub const MAX_ACTION_LABEL_BYTES: U32 = 16
+
+pub const NO_ACTION_FOCUS: U32 = 4294967295
+
+@no_trap
+fn rem_or_zero_u32(a: U32, b: U32) -> U32 requires b > 0 else 0 {
+    a % b
+}
+
+@no_trap
+fn is_combining_mark(code: U32) -> Bool {
+    if code >= 768 && code <= 879 {
+        return true
+    }
+    if code >= 6832 && code <= 6911 {
+        return true
+    }
+    if code >= 7616 && code <= 7679 {
+        return true
+    }
+    if code >= 8400 && code <= 8447 {
+        return true
+    }
+    if code >= 65056 && code <= 65071 {
+        return true
+    }
+    false
+}
+
+@no_trap
+fn fold_latin1_byte(code: U32) -> U32 {
+    if code >= 192 && code <= 197 || code >= 224 && code <= 229 {
+        return 97
+    }
+    if code == 199 || code == 231 {
+        return 99
+    }
+    if code >= 200 && code <= 203 || code >= 232 && code <= 235 {
+        return 101
+    }
+    if code >= 204 && code <= 207 || code >= 236 && code <= 239 {
+        return 105
+    }
+    if code == 208 || code == 240 {
+        return 100
+    }
+    if code == 209 || code == 241 {
+        return 110
+    }
+    if code >= 210 && code <= 214 || code == 216 || code >= 242 && code <= 246 || code == 248 {
+        return 111
+    }
+    if code >= 217 && code <= 220 || code >= 249 && code <= 252 {
+        return 117
+    }
+    if code == 221 || code == 253 || code == 255 {
+        return 121
+    }
+    0
+}
+
+@no_trap
+fn fold_latin_ext_a_byte(code: U32) -> U32 {
+    if code >= 256 && code <= 261 {
+        return 97
+    }
+    if code >= 262 && code <= 269 {
+        return 99
+    }
+    if code >= 270 && code <= 273 {
+        return 100
+    }
+    if code >= 274 && code <= 283 {
+        return 101
+    }
+    if code >= 284 && code <= 291 {
+        return 103
+    }
+    if code >= 292 && code <= 295 {
+        return 104
+    }
+    if code >= 296 && code <= 305 {
+        return 105
+    }
+    if code == 308 || code == 309 {
+        return 106
+    }
+    if code >= 310 && code <= 312 {
+        return 107
+    }
+    if code >= 313 && code <= 322 {
+        return 108
+    }
+    if code >= 323 && code <= 331 {
+        return 110
+    }
+    if code >= 332 && code <= 337 {
+        return 111
+    }
+    if code >= 340 && code <= 345 {
+        return 114
+    }
+    if code >= 346 && code <= 353 || code == 383 {
+        return 115
+    }
+    if code >= 354 && code <= 359 {
+        return 116
+    }
+    if code >= 360 && code <= 371 {
+        return 117
+    }
+    if code == 372 || code == 373 {
+        return 119
+    }
+    if code >= 374 && code <= 376 {
+        return 121
+    }
+    if code >= 377 && code <= 382 {
+        return 122
+    }
+    0
+}
+
+@no_trap
+fn push_folded(out: &mut FoldedBuf64, scalar: U32) -> Unit {
+    if out.len < 64 {
+        let idx: U32 = out.len
+        out.data[idx & 63] = scalar
+        out.len = idx + 1
+    }
+}
+
+@no_trap
+fn append_folded_scalar(out: &mut FoldedBuf64, code: U32) -> Unit {
+    if code <= 127 {
+        if code >= 65 && code <= 90 {
+            push_folded(out, code + 32)
+        } else {
+            push_folded(out, code)
+        }
+        return
+    }
+    if is_combining_mark(code) {
+        return
+    }
+    if code == 223 || code == 7838 {
+        push_folded(out, 115)
+        push_folded(out, 115)
+        return
+    }
+    if code == 198 || code == 230 {
+        push_folded(out, 97)
+        push_folded(out, 101)
+        return
+    }
+    if code == 306 || code == 307 {
+        push_folded(out, 105)
+        push_folded(out, 106)
+        return
+    }
+    if code == 338 || code == 339 {
+        push_folded(out, 111)
+        push_folded(out, 101)
+        return
+    }
+    if code == 64256 {
+        push_folded(out, 102)
+        push_folded(out, 102)
+        return
+    }
+    if code == 64257 {
+        push_folded(out, 102)
+        push_folded(out, 105)
+        return
+    }
+    if code == 64258 {
+        push_folded(out, 102)
+        push_folded(out, 108)
+        return
+    }
+    if code == 64259 {
+        push_folded(out, 102)
+        push_folded(out, 102)
+        push_folded(out, 105)
+        return
+    }
+    if code == 64260 {
+        push_folded(out, 102)
+        push_folded(out, 102)
+        push_folded(out, 108)
+        return
+    }
+    if code == 64261 || code == 64262 {
+        push_folded(out, 115)
+        push_folded(out, 116)
+        return
+    }
+    if code == 222 || code == 254 {
+        push_folded(out, 116)
+        push_folded(out, 104)
+        return
+    }
+    if code >= 192 && code <= 255 {
+        let m = fold_latin1_byte(code)
+        if m != 0 {
+            push_folded(out, m)
+        } else {
+            push_folded(out, code)
+        }
+        return
+    }
+    if code >= 256 && code <= 383 {
+        let m = fold_latin_ext_a_byte(code)
+        if m != 0 {
+            push_folded(out, m)
+        } else {
+            push_folded(out, code)
+        }
+        return
+    }
+    push_folded(out, code)
+}
+
+@no_trap
+fn fold_utf8_16(bytes: [U8; 16], raw_len: U32) -> FoldedBuf64 {
+    let lim: U32 = if raw_len > MAX_ACTION_LABEL_BYTES {
+        MAX_ACTION_LABEL_BYTES
+    } else {
+        raw_len
+    }
+    let out = FoldedBuf64 { data: [0; 64], len: 0 }
+    let i: U32 = 0
+    while i < lim {
+        let b0: U32 = bytes[i & 15]
+        if b0 < 128 {
+            append_folded_scalar(&mut out, b0)
+            i += 1
+        } else {
+            if b0 >= 194 && b0 <= 223 && i + 1 < lim {
+                let b1: U32 = bytes[i + 1 & 15]
+                if b1 >= 128 && b1 <= 191 {
+                    let cp: U32 = (b0 - 192) * 64 + b1 - 128
+                    append_folded_scalar(&mut out, cp)
+                    i += 2
+                } else {
+                    i += 1
+                }
+            } else {
+                if b0 >= 224 && b0 <= 239 && i + 2 < lim {
+                    let b1: U32 = bytes[i + 1 & 15]
+                    let b2: U32 = bytes[i + 2 & 15]
+                    if b1 >= 128 && b1 <= 191 && b2 >= 128 && b2 <= 191 {
+                        let cp: U32 = (b0 - 224) * 4096 + (b1 - 128) * 64 + b2 - 128
+                        if cp >= 2048 && !(cp >= 55296 && cp <= 57343) {
+                            append_folded_scalar(&mut out, cp)
+                        }
+                        i += 3
+                    } else {
+                        i += 1
+                    }
+                } else {
+                    if b0 >= 240 && b0 <= 244 && i + 3 < lim {
+                        let b1: U32 = bytes[i + 1 & 15]
+                        let b2: U32 = bytes[i + 2 & 15]
+                        let b3: U32 = bytes[i + 3 & 15]
+                        if b1 >= 128 && b1 <= 191 && b2 >= 128 && b2 <= 191 && b3 >= 128 && b3 <= 191 {
+                            let cp: U32 = (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + b3 - 128
+                            if cp >= 65536 && cp <= 1114111 {
+                                append_folded_scalar(&mut out, cp)
+                            }
+                            i += 4
+                        } else {
+                            i += 1
+                        }
+                    } else {
+                        i += 1
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+@no_trap
+fn folded_contains(hay: &FoldedBuf64, needle: &FoldedBuf64) -> Bool {
+    if needle.len == 0 {
+        return true
+    }
+    if needle.len > hay.len {
+        return false
+    }
+    let last_start: U32 = hay.len - needle.len + 1
+    for start in 0..last_start {
+        let matched = true
+        for k in 0..needle.len {
+            if hay.data[start + k & 63] != needle.data[k & 63] {
+                matched = false
+            }
+        }
+        if matched {
+            return true
+        }
+    }
+    false
+}
+
+@no_trap
+pub fn action_list_new() -> ActionList32 ! {} {
+    ActionList32 { count: 0, focus_idx: NO_ACTION_FOCUS, disabled: [0; 32], label_lens: [0; 32], detail_lens: [0; 32], labels: [0; 512], details: [0; 512] }
+}
+
+@no_trap
+pub fn action_list_push_item(list: &mut ActionList32, disabled: Bool) -> U32 ! {} {
+    if list.count >= MAX_ACTION_ITEMS {
+        return NO_ACTION_FOCUS
+    }
+    let idx: U32 = list.count
+    list.disabled[idx & 31] = if disabled {
+        1
+    } else {
+        0
+    }
+    list.label_lens[idx & 31] = 0
+    list.detail_lens[idx & 31] = 0
+    if !disabled && list.focus_idx == NO_ACTION_FOCUS {
+        list.focus_idx = idx
+    }
+    list.count = idx + 1
+    idx
+}
+
+@no_trap
+pub fn action_list_append_label_byte(list: &mut ActionList32, idx: U32, byte: U8) -> Bool ! {} {
+    if idx >= list.count || idx >= MAX_ACTION_ITEMS {
+        return false
+    }
+    let len: U32 = list.label_lens[idx & 31]
+    if len >= MAX_ACTION_LABEL_BYTES {
+        return false
+    }
+    let slot: U32 = idx * MAX_ACTION_LABEL_BYTES + len
+    list.labels[slot & 511] = byte
+    list.label_lens[idx & 31] = len + 1 & 255
+    true
+}
+
+@no_trap
+pub fn action_list_append_detail_byte(list: &mut ActionList32, idx: U32, byte: U8) -> Bool ! {} {
+    if idx >= list.count || idx >= MAX_ACTION_ITEMS {
+        return false
+    }
+    let len: U32 = list.detail_lens[idx & 31]
+    if len >= MAX_ACTION_LABEL_BYTES {
+        return false
+    }
+    let slot: U32 = idx * MAX_ACTION_LABEL_BYTES + len
+    list.details[slot & 511] = byte
+    list.detail_lens[idx & 31] = len + 1 & 255
+    true
+}
+
+@no_trap
+pub fn action_list_move_next(list: &mut ActionList32) -> U32 ! {} {
+    let n: U32 = if list.count > MAX_ACTION_ITEMS {
+        MAX_ACTION_ITEMS
+    } else {
+        list.count
+    }
+    if n == 0 {
+        return NO_ACTION_FOCUS
+    }
+    let cur: U32 = if list.focus_idx >= n {
+        n - 1
+    } else {
+        list.focus_idx
+    }
+    for step in 1..n + 1 {
+        let cand: U32 = rem_or_zero_u32(cur + step, n)
+        if list.disabled[cand & 31] == 0 {
+            list.focus_idx = cand
+            return cand
+        }
+    }
+    list.focus_idx = NO_ACTION_FOCUS
+    NO_ACTION_FOCUS
+}
+
+@no_trap
+pub fn action_list_move_prev(list: &mut ActionList32) -> U32 ! {} {
+    let n: U32 = if list.count > MAX_ACTION_ITEMS {
+        MAX_ACTION_ITEMS
+    } else {
+        list.count
+    }
+    if n == 0 {
+        return NO_ACTION_FOCUS
+    }
+    let cur: U32 = if list.focus_idx >= n {
+        0
+    } else {
+        list.focus_idx
+    }
+    for step in 1..n + 1 {
+        let cand: U32 = rem_or_zero_u32(cur + n - rem_or_zero_u32(step, n), n)
+        if list.disabled[cand & 31] == 0 {
+            list.focus_idx = cand
+            return cand
+        }
+    }
+    list.focus_idx = NO_ACTION_FOCUS
+    NO_ACTION_FOCUS
+}
+
+@no_trap
+pub fn action_list_filter(list: &ActionList32, query: [U8; 16], query_len: U32) -> ActionFilterOut32 ! {} {
+    let out = ActionFilterOut32 { count: 0, indices: [0; 32] }
+    let n: U32 = if list.count > MAX_ACTION_ITEMS {
+        MAX_ACTION_ITEMS
+    } else {
+        list.count
+    }
+    let needle = fold_utf8_16(query, query_len)
+    for idx in 0..n {
+        let lbl: [U8; 16] = [0; 16]
+        let raw_llen: U32 = list.label_lens[idx & 31]
+        let llen: U32 = if raw_llen > MAX_ACTION_LABEL_BYTES {
+            MAX_ACTION_LABEL_BYTES
+        } else {
+            raw_llen
+        }
+        let base: U32 = idx * MAX_ACTION_LABEL_BYTES
+        for b in 0..llen {
+            lbl[b & 15] = list.labels[base + b & 511]
+        }
+        let lhay = fold_utf8_16(lbl, llen)
+        let hit = folded_contains(&lhay, &needle)
+        if !hit {
+            let det: [U8; 16] = [0; 16]
+            let raw_dlen: U32 = list.detail_lens[idx & 31]
+            let dlen: U32 = if raw_dlen > MAX_ACTION_LABEL_BYTES {
+                MAX_ACTION_LABEL_BYTES
+            } else {
+                raw_dlen
+            }
+            for b in 0..dlen {
+                det[b & 15] = list.details[base + b & 511]
+            }
+            let dhay = fold_utf8_16(det, dlen)
+            hit = folded_contains(&dhay, &needle)
+        }
+        if hit && out.count < MAX_ACTION_ITEMS {
+            out.indices[out.count & 31] = idx
+            out.count += 1
+        }
+    }
+    out
+}

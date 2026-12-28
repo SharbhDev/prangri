@@ -3313,3 +3313,103 @@ fn pn_core_text_fold_exhaustive_bmp_and_supplementary_parity() {
         assert_eq!(s_out.c0, r_buf[0] as u32, "c0 mismatch at U+{code:X}");
     }
 }
+
+#[test]
+fn pn_widgets_action_list_dual_run_matches_rust_oracle() {
+    use pn_core::{KeyModifiers, WidgetEvent, WidgetId, WidgetKey};
+    use pn_widgets::{ActionItem, ActionList, ActionListOrientation};
+
+    assert_eq!(sn_widgets::action_list_verify(), 1);
+
+    let items: Vec<(&str, Option<&str>, bool)> = vec![
+        ("Disabled", None, true),
+        ("Café", None, false),
+        ("Skip", Some("hidden"), true),
+        ("Straße", None, false),
+        ("Menu", Some("open ﬁle"), false),
+        ("İstanbul", None, false),
+        ("Alpha", Some("café note"), false),
+    ];
+
+    let rust_items: Vec<ActionItem> = items
+        .iter()
+        .enumerate()
+        .map(|(i, &(label, detail, disabled))| {
+            let mut item = ActionItem::new(i as u64, label).with_disabled(disabled);
+            if let Some(d) = detail {
+                item = item.with_detail(d);
+            }
+            item
+        })
+        .collect();
+    let mut r_list = ActionList::new(
+        WidgetId(7),
+        "Actions",
+        rust_items,
+        ActionListOrientation::Vertical,
+    );
+    r_list.set_focused(true);
+
+    let mut s_list = sn_widgets::action_list_new();
+    for &(label, detail, disabled) in &items {
+        let idx = sn_widgets::action_list_push_item(&mut s_list, disabled);
+        assert_ne!(idx, u32::MAX);
+        for &b in label.as_bytes() {
+            assert!(sn_widgets::action_list_append_label_byte(
+                &mut s_list,
+                idx,
+                b
+            ));
+        }
+        if let Some(d) = detail {
+            for &b in d.as_bytes() {
+                assert!(sn_widgets::action_list_append_detail_byte(
+                    &mut s_list,
+                    idx,
+                    b
+                ));
+            }
+        }
+    }
+
+    assert_eq!(Some(s_list.focus_idx as usize), r_list.active_index());
+    let down = WidgetEvent::Key {
+        key: WidgetKey::Down,
+        modifiers: KeyModifiers::default(),
+        now_ms: 0,
+    };
+    let up = WidgetEvent::Key {
+        key: WidgetKey::Up,
+        modifiers: KeyModifiers::default(),
+        now_ms: 0,
+    };
+    for _ in 0..8 {
+        let _ = r_list.handle_event(&down);
+        let s_idx = sn_widgets::action_list_move_next(&mut s_list);
+        assert_eq!(Some(s_idx as usize), r_list.active_index());
+    }
+    for _ in 0..8 {
+        let _ = r_list.handle_event(&up);
+        let s_idx = sn_widgets::action_list_move_prev(&mut s_list);
+        assert_eq!(Some(s_idx as usize), r_list.active_index());
+    }
+
+    let queries = [
+        "", "\u{0301}", "cafe", "CAFE", "straße", "STRASSE", "file", "istanbul", "note", "alpha",
+        "hidden", "nomatch",
+    ];
+    let mut r_out = Vec::new();
+    for q in queries {
+        let q_bytes = q.as_bytes();
+        assert!(q_bytes.len() <= 16);
+        let mut s_q = SrxArrU8_16 { data: [0; 16] };
+        s_q.data[..q_bytes.len()].copy_from_slice(q_bytes);
+        r_list.matching_indices(q, &mut r_out);
+        let s_out = sn_widgets::action_list_filter(&s_list, s_q, q_bytes.len() as u32);
+        let s_indices: Vec<usize> = s_out.indices.data[..s_out.count as usize]
+            .iter()
+            .map(|&i| i as usize)
+            .collect();
+        assert_eq!(s_indices, r_out, "filter parity mismatch for query {q:?}");
+    }
+}

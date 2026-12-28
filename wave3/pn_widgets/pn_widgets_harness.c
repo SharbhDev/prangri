@@ -1,6 +1,33 @@
 #include <stdio.h>
 #include "pn_widgets.h"
 
+static_assert(sizeof(srx_action_list__ActionList32_t) == 1128u, "ActionList32 ABI size");
+static_assert(sizeof(srx_action_list__ActionFilterOut32_t) == 132u, "ActionFilterOut32 ABI size");
+static_assert(sizeof(srx_action_list__FoldedBuf64_t) == 260u, "FoldedBuf64 ABI size");
+
+static void push_label(srx_action_list__ActionList32_t *list, uint32_t idx, const char *s) {
+    for (uint32_t i = 0u; s[i] != '\0'; i++) {
+        (void)sn_action_list__action_list_append_label_byte(list, idx, (uint8_t)s[i]);
+    }
+}
+
+static void push_detail(srx_action_list__ActionList32_t *list, uint32_t idx, const char *s) {
+    for (uint32_t i = 0u; s[i] != '\0'; i++) {
+        (void)sn_action_list__action_list_append_detail_byte(list, idx, (uint8_t)s[i]);
+    }
+}
+
+static srx_arr_u8_16_t make_query(const char *s, uint32_t *out_len) {
+    srx_arr_u8_16_t q = {{0u}};
+    uint32_t n = 0u;
+    while (s[n] != '\0' && n < 16u) {
+        q.data[n] = (uint8_t)s[n];
+        n++;
+    }
+    *out_len = n;
+    return q;
+}
+
 int main(void) {
     /* Self-verifying Shulni package entry points */
     if (sn_widgets_viewport_verify() != 1u) {
@@ -179,6 +206,55 @@ int main(void) {
     srx_viewport__ThumbRect_t th_sat = sn_viewport__viewport_scrollbar_thumb(&vp, 2147483600, 2147483640, 400u, 50u);
     if (th_sat.visible == 0u || th_sat.bar_x != 2147483647 || th_sat.thumb_y != 2147483647) {
         fprintf(stderr, "viewport_scrollbar_thumb saturation regression\n");
+        return 1;
+    }
+
+    if (sn_widgets_action_list_verify() != 1u) {
+        fprintf(stderr, "widgets_action_list_verify failed\n");
+        return 1;
+    }
+
+    /* Direct C23 host calls on ActionList32 */
+    srx_action_list__ActionList32_t al = sn_action_list__action_list_new();
+    uint32_t i0 = sn_action_list__action_list_push_item(&al, 1u); /* disabled */
+    push_label(&al, i0, "Disabled");
+    uint32_t i1 = sn_action_list__action_list_push_item(&al, 0u);
+    push_label(&al, i1, "Caf\xC3\xA9"); /* Café */
+    uint32_t i2 = sn_action_list__action_list_push_item(&al, 1u); /* disabled */
+    push_label(&al, i2, "Skip");
+    uint32_t i3 = sn_action_list__action_list_push_item(&al, 0u);
+    push_label(&al, i3, "Stra\xC3\x9F" "e"); /* Straße */
+    uint32_t i4 = sn_action_list__action_list_push_item(&al, 0u);
+    push_label(&al, i4, "Menu");
+    push_detail(&al, i4, "open \xEF\xAC\x81le"); /* open ﬁle */
+
+    if (al.focus_idx != i1 ||
+        sn_action_list__action_list_move_next(&al) != i3 ||
+        sn_action_list__action_list_move_next(&al) != i4 ||
+        sn_action_list__action_list_move_next(&al) != i1 ||
+        sn_action_list__action_list_move_prev(&al) != i4 ||
+        sn_action_list__action_list_move_prev(&al) != i3) {
+        fprintf(stderr, "action_list roving focus mismatch\n");
+        return 1;
+    }
+
+    uint32_t qlen = 0u;
+    srx_arr_u8_16_t qc = make_query("cafe", &qlen);
+    srx_action_list__ActionFilterOut32_t fc = sn_action_list__action_list_filter(&al, qc, qlen);
+    if (fc.count != 1u || fc.indices.data[0] != i1) {
+        fprintf(stderr, "action_list filter 'cafe' mismatch\n");
+        return 1;
+    }
+    srx_arr_u8_16_t qs = make_query("STRASSE", &qlen);
+    srx_action_list__ActionFilterOut32_t fs = sn_action_list__action_list_filter(&al, qs, qlen);
+    if (fs.count != 1u || fs.indices.data[0] != i3) {
+        fprintf(stderr, "action_list filter 'STRASSE' mismatch\n");
+        return 1;
+    }
+    srx_arr_u8_16_t qf = make_query("file", &qlen);
+    srx_action_list__ActionFilterOut32_t ff = sn_action_list__action_list_filter(&al, qf, qlen);
+    if (ff.count != 1u || ff.indices.data[0] != i4) {
+        fprintf(stderr, "action_list filter 'file' mismatch\n");
         return 1;
     }
 

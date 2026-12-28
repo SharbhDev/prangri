@@ -195,6 +195,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_widgets/src/palette.sn
           "$SN_BIN" fmt --check wave3/pn_widgets/src/safety.sn
           "$SN_BIN" fmt --check wave3/pn_widgets/src/editor.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/action_list.sn
           "$SN_BIN" fmt --check wave3/pn_widgets/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_widgets/sn.toml
           "$SN_BIN" pkg-check wave3/pn_widgets/sn.toml
@@ -203,6 +204,9 @@ jobs:
           diff -u wave3/pn_widgets/abi/pn_widgets.h /tmp/w3_widgets/abi/pn_widgets.h
           clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_widgets/abi /tmp/w3_widgets/out/pn_widgets.c wave3/pn_widgets/pn_widgets_harness.c -o /tmp/w3_widgets/pn_widgets_parity
           /tmp/w3_widgets/pn_widgets_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_widgets/abi -c /tmp/w3_widgets/out/pn_widgets.c -o /tmp/w3_widgets/pn_widgets.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_widgets/abi /tmp/w3_widgets/pn_widgets.o wave3/pn_widgets/pn_widgets_cpp23_smoke.cpp -o /tmp/w3_widgets/pn_widgets_cpp23
+          /tmp/w3_widgets/pn_widgets_cpp23
           "$SN_BIN" fmt --check wave3/pn_layout/src/text.sn
           "$SN_BIN" fmt --check wave3/pn_layout/src/heights.sn
           "$SN_BIN" fmt --check wave3/pn_layout/src/flex.sn

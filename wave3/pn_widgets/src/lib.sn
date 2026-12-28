@@ -1,3 +1,15 @@
+pub use action_list::ActionFilterOut32
+pub use action_list::ActionList32
+pub use action_list::MAX_ACTION_ITEMS
+pub use action_list::MAX_ACTION_LABEL_BYTES
+pub use action_list::NO_ACTION_FOCUS
+pub use action_list::action_list_append_detail_byte
+pub use action_list::action_list_append_label_byte
+pub use action_list::action_list_filter
+pub use action_list::action_list_move_next
+pub use action_list::action_list_move_prev
+pub use action_list::action_list_new
+pub use action_list::action_list_push_item
 pub use diff::DIFF_ADDED
 pub use diff::DIFF_CONTEXT
 pub use diff::DIFF_HUNK
@@ -227,6 +239,49 @@ pub fn widgets_editor_verify() -> U32 ! {} {
     }
     let _im2 = editor_set_ime_preedit(&mut e, false)
     if editor_record_edit(&mut e) != 1 {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn widgets_action_list_verify() -> U32 ! {} {
+    let list = action_list_new()
+    let i0 = action_list_push_item(&mut list, true)
+    let i1 = action_list_push_item(&mut list, false)
+    let i2 = action_list_push_item(&mut list, false)
+    if i0 != 0 || i1 != 1 || i2 != 2 || list.focus_idx != 1 {
+        return 0
+    }
+    if action_list_move_next(&mut list) != 2 || action_list_move_next(&mut list) != 1 {
+        return 0
+    }
+    if action_list_move_prev(&mut list) != 2 {
+        return 0
+    }
+    let _c0 = action_list_append_label_byte(&mut list, i1, 67)
+    let _c1 = action_list_append_label_byte(&mut list, i1, 97)
+    let _c2 = action_list_append_label_byte(&mut list, i1, 102)
+    let _c3 = action_list_append_label_byte(&mut list, i1, 195)
+    let _c4 = action_list_append_label_byte(&mut list, i1, 169)
+    let _d0 = action_list_append_detail_byte(&mut list, i2, 239)
+    let _d1 = action_list_append_detail_byte(&mut list, i2, 172)
+    let _d2 = action_list_append_detail_byte(&mut list, i2, 129)
+    let _d3 = action_list_append_detail_byte(&mut list, i2, 108)
+    let _d4 = action_list_append_detail_byte(&mut list, i2, 101)
+    let q_cafe: [U8; 16] = [99, 97, 102, 101, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let r_cafe = action_list_filter(&list, q_cafe, 4)
+    if r_cafe.count != 1 || r_cafe.indices[0] != 1 {
+        return 0
+    }
+    let q_file: [U8; 16] = [102, 105, 108, 101, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let r_file = action_list_filter(&list, q_file, 4)
+    if r_file.count != 1 || r_file.indices[0] != 2 {
+        return 0
+    }
+    let q_comb: [U8; 16] = [204, 129, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let r_comb = action_list_filter(&list, q_comb, 2)
+    if r_comb.count != 3 {
         return 0
     }
     1

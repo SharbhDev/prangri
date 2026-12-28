@@ -443,6 +443,32 @@ pub struct SrxPaletteMatch {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxActionList32 {
+    pub count: u32,
+    pub focus_idx: u32,
+    pub disabled: SrxArrU8_32,
+    pub label_lens: SrxArrU8_32,
+    pub detail_lens: SrxArrU8_32,
+    pub labels: SrxArrU8_512,
+    pub details: SrxArrU8_512,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxActionFilterOut32 {
+    pub count: u32,
+    pub indices: SrxArrU32_32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxFoldedBuf64 {
+    pub data: SrxArrU32_64,
+    pub len: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SrxPalette32 {
     pub item_count: u32,
     pub labels: SrxArrU8_512,
@@ -1524,6 +1550,27 @@ unsafe extern "C" {
     fn sn_widgets_palette_verify() -> u32;
     fn sn_widgets_safety_wallboard_verify() -> u32;
     fn sn_widgets_editor_verify() -> u32;
+    fn sn_widgets_action_list_verify() -> u32;
+
+    fn sn_action_list__action_list_new() -> SrxActionList32;
+    fn sn_action_list__action_list_push_item(list: *mut SrxActionList32, disabled: u8) -> u32;
+    fn sn_action_list__action_list_append_label_byte(
+        list: *mut SrxActionList32,
+        idx: u32,
+        byte: u8,
+    ) -> u8;
+    fn sn_action_list__action_list_append_detail_byte(
+        list: *mut SrxActionList32,
+        idx: u32,
+        byte: u8,
+    ) -> u8;
+    fn sn_action_list__action_list_move_next(list: *mut SrxActionList32) -> u32;
+    fn sn_action_list__action_list_move_prev(list: *mut SrxActionList32) -> u32;
+    fn sn_action_list__action_list_filter(
+        list: *const SrxActionList32,
+        query: SrxArrU8_16,
+        query_len: u32,
+    ) -> SrxActionFilterOut32;
 
     // wave3/pn_layout
     fn sn_flex__split_pane_rects_8(
@@ -2761,6 +2808,74 @@ pub mod widgets {
         #[allow(unsafe_code)]
         unsafe {
             sn_widgets_editor_verify()
+        }
+    }
+
+    pub fn action_list_verify() -> u32 {
+        // SAFETY: Self-contained verification function with no pointer arguments.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_widgets_action_list_verify()
+        }
+    }
+
+    pub fn action_list_new() -> SrxActionList32 {
+        // SAFETY: Pure value constructor matching `pn_widgets.h`.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_action_list__action_list_new()
+        }
+    }
+
+    pub fn action_list_push_item(list: &mut SrxActionList32, disabled: bool) -> u32 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_action_list__action_list_push_item(list, u8::from(disabled))
+        }
+    }
+
+    pub fn action_list_append_label_byte(list: &mut SrxActionList32, idx: u32, byte: u8) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_action_list__action_list_append_label_byte(list, idx, byte) != 0
+        }
+    }
+
+    pub fn action_list_append_detail_byte(list: &mut SrxActionList32, idx: u32, byte: u8) -> bool {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_action_list__action_list_append_detail_byte(list, idx, byte) != 0
+        }
+    }
+
+    pub fn action_list_move_next(list: &mut SrxActionList32) -> u32 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_action_list__action_list_move_next(list)
+        }
+    }
+
+    pub fn action_list_move_prev(list: &mut SrxActionList32) -> u32 {
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_action_list__action_list_move_prev(list)
+        }
+    }
+
+    pub fn action_list_filter(
+        list: &SrxActionList32,
+        query: SrxArrU8_16,
+        query_len: u32,
+    ) -> SrxActionFilterOut32 {
+        // SAFETY: Shared reference is non-null, aligned, and valid for read.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_action_list__action_list_filter(list, query, query_len)
         }
     }
 }

@@ -121,7 +121,7 @@ headers:
     exports: 21
   - path: "wave3/pn_widgets/abi/pn_widgets.h"
     wave: 3
-    sha256: "30f327d569df697a0fa51f46fd5fdc2d1a9608e24a1bf0acdb93fb9b632b9344"
-    bytes: 15788
-    static_asserts: 80
-    exports: 41
+    sha256: "80e37c51ab05bc89c1370ef94226d601c75ec42c927e5fdb57da40fbf4d42ea7"
+    bytes: 18994
+    static_asserts: 95
+    exports: 49
