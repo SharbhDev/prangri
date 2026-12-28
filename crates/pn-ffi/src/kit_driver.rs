@@ -180,8 +180,18 @@ impl PnBackendDriver for OsLeafKitDriver {
         let fallback_engaged = if self.bridge.fault_ring().is_breaker_open(LEAF_PRESENT) {
             true
         } else {
-            let stride = self.descriptor.width_px.saturating_mul(4);
+            let stride = self
+                .descriptor
+                .width_px
+                .checked_mul(4)
+                .ok_or(KitError::InvalidSurface)?;
+            let expected = (stride as usize)
+                .checked_mul(self.descriptor.height_px as usize)
+                .ok_or(KitError::InvalidSurface)?;
             let pixels = self.compositor.surface().pixels();
+            if pixels.len() != expected {
+                return Err(KitError::InvalidSurface);
+            }
             let err = self.bridge.present_rgba(pixels, stride, self.clock_ms);
             self.clock_ms = self.clock_ms.saturating_add(1);
             err.is_err()
@@ -195,8 +205,12 @@ impl PnBackendDriver for OsLeafKitDriver {
     }
 
     fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
-        self.active_theme = *ds;
-        self.compositor.set_clear_argb(ds.tokens.bg_canvas);
+        let _ = self
+            .active_theme
+            .try_apply_tokens(ds.tokens, ds.metrics, ds.trust)
+            .map_err(KitError::ThemeRejected)?;
+        self.compositor
+            .set_clear_argb(self.active_theme.tokens.bg_canvas);
         self.compositor.clear_surface();
         Ok(())
     }
@@ -291,8 +305,12 @@ impl PnBackendDriver for MobileKitDriver {
     }
 
     fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
-        self.active_theme = *ds;
-        self.adapter.set_clear_argb(ds.tokens.bg_canvas);
+        let _ = self
+            .active_theme
+            .try_apply_tokens(ds.tokens, ds.metrics, ds.trust)
+            .map_err(KitError::ThemeRejected)?;
+        self.adapter
+            .set_clear_argb(self.active_theme.tokens.bg_canvas);
         Ok(())
     }
 
@@ -385,8 +403,12 @@ impl PnBackendDriver for TvKitDriver {
     }
 
     fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
-        self.active_theme = *ds;
-        self.adapter.set_clear_argb(ds.tokens.bg_canvas);
+        let _ = self
+            .active_theme
+            .try_apply_tokens(ds.tokens, ds.metrics, ds.trust)
+            .map_err(KitError::ThemeRejected)?;
+        self.adapter
+            .set_clear_argb(self.active_theme.tokens.bg_canvas);
         Ok(())
     }
 

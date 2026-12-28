@@ -12,7 +12,7 @@ use pn_ffi::surfaces::{
     MobilePlatformKind, MobileSurfaceAdapter, TvPlatformKind, TvSurfaceAdapter,
 };
 use pn_kit::{
-    KitError, PnKitHost, SbcThemeId, SrxDisplayList, SurfaceKind, ThemeTrustTier,
+    KitError, PnBackendDriver, PnKitHost, SbcThemeId, SrxDisplayList, SurfaceKind, ThemeTrustTier,
     encode_theme_pack_v1,
 };
 
@@ -427,4 +427,101 @@ mod native_fonts_contract {
         assert_eq!(SBC_GLYPH_CALLS.load(Ordering::SeqCst), 8);
         Ok(())
     }
+}
+
+#[test]
+fn kit_drivers_reject_forged_design_system_without_mutating_state() -> Result<(), KitError> {
+    let vtable = PnOsLeafVtableV1::empty(core::ptr::null_mut());
+    let Ok((bridge, _)) = OsLeafBridgeV1::new(vtable, 0) else {
+        return Err(KitError::DriverUnavailable);
+    };
+    let os_desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Desktop, 32, 32, 512);
+    let mut os_driver = OsLeafKitDriver::new(os_desc, bridge)?;
+
+    let mobile_desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Mobile, 64, 64, 512);
+    let Ok(mobile_adapter) = MobileSurfaceAdapter::new(
+        MobilePlatformKind::IosUiKit,
+        mobile_desc,
+        PRANGRI_DARK.bg_canvas,
+        None,
+    ) else {
+        return Err(KitError::InvalidSurface);
+    };
+    let mut mobile_driver = MobileKitDriver::new(mobile_adapter)?;
+
+    let tv_desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Tv10ft, 64, 64, 512);
+    let tiles = vec![TileSlot {
+        id: 1,
+        col: 0,
+        row: 0,
+        col_span: 1,
+        row_span: 1,
+        stale: false,
+    }];
+    let Ok(tv_adapter) = TvSurfaceAdapter::new(
+        TvPlatformKind::TvOs,
+        tv_desc,
+        1,
+        1,
+        tiles,
+        PRANGRI_DARK.bg_canvas,
+        None,
+    ) else {
+        return Err(KitError::InvalidSurface);
+    };
+    let mut tv_driver = TvKitDriver::new(tv_adapter)?;
+
+    let os_theme_before = *os_driver.theme();
+    let os_hash_before = os_driver.rgba_fnv1a64();
+    let mobile_theme_before = *mobile_driver.theme();
+    let mobile_hash_before = mobile_driver.adapter().rgba_fnv1a64();
+    let tv_theme_before = *tv_driver.theme();
+    let tv_hash_before = tv_driver.adapter().rgba_fnv1a64();
+
+    let mut forged = os_theme_before;
+    forged.tokens.fg_primary = forged.tokens.bg_canvas;
+
+    assert!(matches!(
+        os_driver.set_theme(&forged),
+        Err(KitError::ThemeRejected(_))
+    ));
+    assert_eq!(*os_driver.theme(), os_theme_before);
+    assert_eq!(os_driver.rgba_fnv1a64(), os_hash_before);
+
+    assert!(matches!(
+        mobile_driver.set_theme(&forged),
+        Err(KitError::ThemeRejected(_))
+    ));
+    assert_eq!(*mobile_driver.theme(), mobile_theme_before);
+    assert_eq!(mobile_driver.adapter().rgba_fnv1a64(), mobile_hash_before);
+
+    assert!(matches!(
+        tv_driver.set_theme(&forged),
+        Err(KitError::ThemeRejected(_))
+    ));
+    assert_eq!(*tv_driver.theme(), tv_theme_before);
+    assert_eq!(tv_driver.adapter().rgba_fnv1a64(), tv_hash_before);
+    Ok(())
+}
+
+#[test]
+fn os_leaf_kit_driver_rejects_zero_dimensions_and_invalid_surface_kind() -> Result<(), KitError> {
+    let mut bad_kind = PnSurfaceDescriptorV1::new(PnSurfaceKind::Desktop, 64, 32, 512);
+    bad_kind.kind = 99;
+    let bad_descs = [
+        PnSurfaceDescriptorV1::new(PnSurfaceKind::Desktop, 0, 32, 512),
+        PnSurfaceDescriptorV1::new(PnSurfaceKind::Desktop, 64, 0, 512),
+        bad_kind,
+    ];
+    for desc in bad_descs {
+        let vtable = PnOsLeafVtableV1::empty(core::ptr::null_mut());
+        let Ok((bridge, _)) = OsLeafBridgeV1::new(vtable, 0) else {
+            return Err(KitError::DriverUnavailable);
+        };
+        assert_eq!(
+            OsLeafKitDriver::new(desc, bridge).err(),
+            Some(KitError::InvalidSurface)
+        );
+    }
+    Ok(())
 }
