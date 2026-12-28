@@ -1057,6 +1057,9 @@ impl PrangriWorkbench {
             "Receipt {} (expires {}s)",
             prompt.receipt_id, prompt.expires_in_secs
         ));
+        let _ = self
+            .overlays
+            .resolve_safety_modal(AIRGAP_RECEIPT_MODAL_ID, SafetyDecision::Deny);
         self.overlays.push_safety_modal(
             OverlayEntry {
                 id: AIRGAP_RECEIPT_MODAL_ID,
@@ -1101,6 +1104,9 @@ impl PrangriWorkbench {
             "Peer {} (TTL {}s)",
             sheet.peer_short_fingerprint, sheet.session_ttl_secs
         ));
+        let _ = self
+            .overlays
+            .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny);
         self.overlays.push_safety_modal(
             OverlayEntry {
                 id: PROXIMITY_PAIRING_MODAL_ID,
@@ -4230,5 +4236,59 @@ mod tests {
         assert!(wb.proximity_disclosure_lines().is_empty());
         assert!(!wb.posture_badges().contains(&"BLE:ACTIVE"));
         assert!(!wb.header_badge_text().contains("BLE:ACTIVE"));
+    }
+
+    #[test]
+    fn reopening_airgap_receipt_or_proximity_pairing_modal_deduplicates_stack() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        let r1 = AirgapReceiptPrompt {
+            receipt_id: "rcpt-dup-1".to_owned(),
+            issuer_key_id: "org-key-1".to_owned(),
+            org_mdm_authorized: true,
+            expires_in_secs: 600,
+        };
+        let r2 = AirgapReceiptPrompt {
+            receipt_id: "rcpt-dup-2".to_owned(),
+            ..r1.clone()
+        };
+        assert!(wb.open_airgap_receipt_modal(r1).is_ok());
+        assert!(wb.open_airgap_receipt_modal(r2.clone()).is_ok());
+        assert_eq!(wb.airgap_view().pending_receipt, Some(r2));
+        assert!(
+            wb.resolve_safety_modal(AIRGAP_RECEIPT_MODAL_ID, SafetyDecision::Allow)
+                .is_some()
+        );
+        assert!(!wb.overlays.has_active_unminimized_safety_modal());
+        assert!(wb.pointer_capture().modal_cooldown_until_ms().is_none());
+
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Clear,
+        ));
+        wb.set_proximity_view(ProximityViewModel::active(900, None));
+        let p1 = ProximityPairingSheet {
+            peer_short_fingerprint: "aa11bb22".to_owned(),
+            session_ttl_secs: 900,
+            foreground_manual_only: true,
+        };
+        let p2 = ProximityPairingSheet {
+            peer_short_fingerprint: "cc33dd44".to_owned(),
+            ..p1.clone()
+        };
+        assert_eq!(wb.open_proximity_pairing_modal(p1), Ok(true));
+        assert_eq!(wb.open_proximity_pairing_modal(p2.clone()), Ok(true));
+        assert_eq!(wb.proximity_view().pairing_sheet, Some(p2));
+        wb.set_proximity_view(ProximityViewModel::disabled());
+        assert!(!wb.overlays.has_active_unminimized_safety_modal());
+        assert!(wb.pointer_capture().modal_cooldown_until_ms().is_none());
     }
 }
