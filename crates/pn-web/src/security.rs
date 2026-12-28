@@ -121,6 +121,51 @@ fn is_valid_hostname(host: &str) -> bool {
     })
 }
 
+fn is_allowed_relay_ipv6(addr: core::net::Ipv6Addr) -> bool {
+    let seg0 = addr.segments()[0];
+    let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+    !addr.is_unspecified()
+        && !is_link_local
+        && !addr.is_multicast()
+        && addr.to_ipv4_mapped().is_none()
+}
+
+fn is_allowed_relay_ipv4(addr: core::net::Ipv4Addr) -> bool {
+    !addr.is_unspecified() && !addr.is_link_local() && !addr.is_multicast() && !addr.is_broadcast()
+}
+
+fn is_dot_dot_segment(seg: &str) -> bool {
+    seg == ".."
+        || seg.eq_ignore_ascii_case("%2e%2e")
+        || seg.eq_ignore_ascii_case(".%2e")
+        || seg.eq_ignore_ascii_case("%2e.")
+}
+
+fn has_unsafe_relay_suffix(rest: &str) -> bool {
+    if rest.starts_with("//") {
+        return true;
+    }
+    let path = rest.split_once('?').map_or(rest, |(p, _)| p);
+    if path.split('/').any(is_dot_dot_segment) {
+        return true;
+    }
+    let bytes = rest.as_bytes();
+    let mut i = 0usize;
+    while i + 2 < bytes.len() {
+        if bytes[i] == b'%' {
+            let code = &bytes[i + 1..i + 3];
+            if code.eq_ignore_ascii_case(b"00")
+                || code.eq_ignore_ascii_case(b"2f")
+                || code.eq_ignore_ascii_case(b"5c")
+            {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 fn is_valid_relay_origin(origin: &str) -> bool {
     if origin.is_empty()
         || origin.len() > MAX_RELAY_ORIGIN_BYTES
@@ -144,7 +189,10 @@ fn is_valid_relay_origin(origin: &str) -> bool {
         let Some((ipv6, tail)) = after_open.split_once(']') else {
             return false;
         };
-        if ipv6.parse::<core::net::Ipv6Addr>().is_err() {
+        let Ok(addr) = ipv6.parse::<core::net::Ipv6Addr>() else {
+            return false;
+        };
+        if !is_allowed_relay_ipv6(addr) {
             return false;
         }
         let port_opt = if tail.is_empty() {
@@ -169,7 +217,15 @@ fn is_valid_relay_origin(origin: &str) -> bool {
         return false;
     }
     match scheme {
-        "https" | "wss" => authority.starts_with('[') || is_valid_hostname(host),
+        "https" | "wss" => {
+            if authority.starts_with('[') {
+                true
+            } else if let Ok(ipv4) = host.parse::<core::net::Ipv4Addr>() {
+                is_allowed_relay_ipv4(ipv4)
+            } else {
+                is_valid_hostname(host)
+            }
+        }
         "http" | "ws" => host == "127.0.0.1",
         _ => false,
     }
@@ -181,12 +237,15 @@ pub fn worker_csp(relay_origins: &[&str]) -> Result<String, WebErrorCode> {
         return Err(WebErrorCode::RelayConnectBlocked);
     }
     let mut csp = String::from("default-src 'none'; connect-src 'self'");
-    let mut seen = Vec::with_capacity(relay_origins.len());
+    let mut seen: Vec<&str> = Vec::with_capacity(relay_origins.len());
     for &origin in relay_origins {
         if !is_valid_relay_origin(origin) {
             return Err(WebErrorCode::RelayConnectBlocked);
         }
-        if !seen.contains(&origin) {
+        if !seen
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(origin))
+        {
             seen.push(origin);
             csp.push(' ');
             csp.push_str(origin);
@@ -247,7 +306,7 @@ pub fn validate_relay_dial(
             !c.is_ascii()
                 || is_unsafe_ui_char(c)
                 || c.is_ascii_whitespace()
-                || matches!(c, ';' | '*' | '\\' | '\'' | '"' | '#')
+                || matches!(c, ';' | '*' | '\\' | '\'' | '"' | '#' | '@')
         })
     {
         return Err(WebErrorCode::RelayConnectBlocked);
@@ -259,7 +318,7 @@ pub fn validate_relay_dial(
         url == origin
             || url
                 .strip_prefix(origin)
-                .is_some_and(|rest| rest.starts_with('/'))
+                .is_some_and(|rest| rest.starts_with('/') && !has_unsafe_relay_suffix(rest))
     });
     if !allowed {
         return Err(WebErrorCode::RelayConnectBlocked);
@@ -583,24 +642,39 @@ pub fn validate_no_inline_style_attr(html: &str) -> bool {
         let b = bytes[i];
         if !in_tag {
             if b == b'<' {
-                if i + 6 <= bytes.len()
-                    && bytes[i + 1..i + 6].eq_ignore_ascii_case(b"style")
-                    && (i + 6 == bytes.len()
-                        || bytes[i + 6].is_ascii_whitespace()
-                        || bytes[i + 6].is_ascii_control()
-                        || matches!(bytes[i + 6], b'>' | b'/'))
+                if i + 16 <= bytes.len()
+                    && bytes[i + 1..i + 16].eq_ignore_ascii_case(b"?xml-stylesheet")
+                    && (i + 16 == bytes.len()
+                        || bytes[i + 16].is_ascii_whitespace()
+                        || bytes[i + 16].is_ascii_control()
+                        || matches!(bytes[i + 16], b'?' | b'>'))
                 {
                     return false;
                 }
                 in_tag = true;
                 i += 1;
-                if i < bytes.len() && bytes[i] == b'/' {
+                let is_closing = i < bytes.len() && bytes[i] == b'/';
+                if is_closing {
                     i += 1;
                 }
+                let tag_start = i;
                 while i < bytes.len()
                     && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'-' | b'_' | b':'))
                 {
                     i += 1;
+                }
+                let tag_name = &bytes[tag_start..i];
+                let is_style_tag = tag_name.eq_ignore_ascii_case(b"style")
+                    || (tag_name.len() >= 6
+                        && tag_name[tag_name.len() - 6..].eq_ignore_ascii_case(b":style"));
+                if !is_closing
+                    && is_style_tag
+                    && (i == bytes.len()
+                        || bytes[i].is_ascii_whitespace()
+                        || bytes[i].is_ascii_control()
+                        || matches!(bytes[i], b'>' | b'/'))
+                {
+                    return false;
                 }
                 continue;
             }
@@ -951,5 +1025,68 @@ mod optical_qr_tests {
             ),
             Err(WebErrorCode::RelayConnectBlocked)
         );
+    }
+
+    #[test]
+    fn relay_security_rejects_metadata_ips_path_smuggling_and_namespaced_style_tags() {
+        for bad_origin in [
+            "https://0.0.0.0:443",
+            "https://169.254.169.254",
+            "wss://169.254.1.2:443",
+            "https://255.255.255.255",
+            "https://224.0.0.1",
+            "https://[::]:443",
+            "https://[fe80::1]:443",
+            "wss://[::ffff:169.254.169.254]:443",
+            "https://[ff02::1]:443",
+        ] {
+            assert_eq!(
+                worker_csp(&[bad_origin]),
+                Err(WebErrorCode::RelayConnectBlocked),
+                "expected special-use IP origin rejected: {bad_origin}"
+            );
+        }
+
+        // Case-insensitive deduplication in worker_csp.
+        assert_eq!(
+            worker_csp(&["https://Relay.Sharbh.Dev", "https://relay.sharbh.dev"]),
+            Ok("default-src 'none'; connect-src 'self' https://Relay.Sharbh.Dev".to_owned())
+        );
+
+        let allow = ["https://relay.sharbh.dev"];
+        assert_eq!(
+            validate_relay_dial("https://relay.sharbh.dev/r/ok?token=a..b", &allow, false),
+            Ok(())
+        );
+        for bad_dial in [
+            "https://relay.sharbh.dev//evil.com",
+            "https://relay.sharbh.dev/../admin",
+            "https://relay.sharbh.dev/r/%2e%2e/admin",
+            "https://relay.sharbh.dev/r/.%2E/admin",
+            "https://relay.sharbh.dev/r/%2e./admin",
+            "https://relay.sharbh.dev/r/ok%2fadmin",
+            "https://relay.sharbh.dev/r/ok%5Cadmin",
+            "https://relay.sharbh.dev/r/ok%00tail",
+            "https://relay.sharbh.dev/r/user@evil.com",
+        ] {
+            assert_eq!(
+                validate_relay_dial(bad_dial, &allow, false),
+                Err(WebErrorCode::RelayConnectBlocked),
+                "expected unsafe relay dial rejected: {bad_dial}"
+            );
+        }
+
+        assert!(!validate_no_inline_style_attr(
+            "<svg:style>body{display:none}</svg:style>"
+        ));
+        assert!(!validate_no_inline_style_attr(
+            "<X:STYLE type=\"text/css\">a{}</X:STYLE>"
+        ));
+        assert!(!validate_no_inline_style_attr(
+            "<?xml-stylesheet type=\"text/css\" href=\"evil.css\"?>"
+        ));
+        assert!(validate_no_inline_style_attr(
+            "<svg:rect class=\"pn-sr-only\"></svg:rect>"
+        ));
     }
 }
