@@ -12,7 +12,10 @@ use pn_render::WebGpuFailoverMachine;
 
 use crate::canvas2d::Canvas2dBackend;
 use crate::dom::WebDomBridge;
-use crate::security::{BrowserCapabilities, CameraGuard, WebErrorCode, validate_origin_isolation};
+use crate::security::{
+    BrowserCapabilities, CameraGuard, OpticalQrFrameCollector, WebErrorCode,
+    render_dtn_spool_hud_html, render_optical_frontier_card_html, validate_origin_isolation,
+};
 use crate::wgsl::{encode_instance_bytes, pack_glyph_instances};
 
 const DEFAULT_ATLAS_COLS: u32 = 16;
@@ -72,6 +75,8 @@ pub struct WebSurfaceHost {
     canvas: Canvas2dBackend,
     dom: WebDomBridge,
     camera: CameraGuard,
+    optical_qr: OpticalQrFrameCollector,
+    airgap_local: bool,
     telemetry: RingTelemetrySink,
     session: WebSessionState,
     atlas_cols: u32,
@@ -123,6 +128,8 @@ impl WebSurfaceHost {
             canvas,
             dom: WebDomBridge::new(),
             camera: CameraGuard::new(),
+            optical_qr: OpticalQrFrameCollector::new(),
+            airgap_local: caps.airgap_local,
             telemetry,
             session,
             atlas_cols: DEFAULT_ATLAS_COLS,
@@ -271,6 +278,80 @@ impl WebSurfaceHost {
         &mut self.camera
     }
 
+    /// Reports whether `EgressTier::AirgapLocal` is enforced on this web surface host.
+    #[must_use]
+    pub const fn airgap_local(&self) -> bool {
+        self.airgap_local
+    }
+
+    /// Updates the host air-gap posture flag (`AirgapLocal` disables DTN HUD telemetry).
+    pub fn set_airgap_local(&mut self, airgap_local: bool) {
+        self.airgap_local = airgap_local;
+    }
+
+    /// Borrows the zero-RF optical Base45 QR frame collector.
+    #[must_use]
+    pub const fn optical_qr(&self) -> &OpticalQrFrameCollector {
+        &self.optical_qr
+    }
+
+    /// Ingests one optical Base45 QR `SyncFrontier` frame (permitted under `AirgapLocal`).
+    pub fn ingest_optical_qr_frame(&mut self, frame: &str) -> Result<(u8, u8, bool), WebErrorCode> {
+        self.optical_qr
+            .ingest_scanned_frame(&mut self.camera, frame)
+    }
+
+    /// Stops active camera tracks and returns reassembled optical QR payload bytes.
+    pub fn take_completed_optical_qr_bytes(&mut self) -> Result<Vec<u8>, WebErrorCode> {
+        let _ = self.camera.stop_all_tracks();
+        self.optical_qr.take_reassembled_bytes()
+    }
+
+    /// Stops active camera tracks and clears buffered optical QR frames.
+    pub fn abort_optical_qr_scan(&mut self) {
+        let _ = self.camera.stop_all_tracks();
+        self.optical_qr.reset();
+    }
+
+    /// Renders a fail-closed DTN spool HUD badge (empty under `AirgapLocal`).
+    #[must_use]
+    pub fn render_dtn_spool_hud_html(
+        &self,
+        radio_active: bool,
+        transport_label: Option<&str>,
+        queued: u32,
+        control: u32,
+        bulk: u32,
+        tombstones: u32,
+    ) -> String {
+        render_dtn_spool_hud_html(
+            self.airgap_local,
+            radio_active,
+            transport_label,
+            queued,
+            control,
+            bulk,
+            tombstones,
+        )
+    }
+
+    /// Renders a strict CSP zero-JS HTML card for a decoded optical `SyncFrontier` sheet.
+    pub fn render_optical_frontier_card_html(
+        &self,
+        workspace_id: &str,
+        repo_head_short: &str,
+        frame_count: u8,
+        signature_verified: bool,
+    ) -> Result<String, WebErrorCode> {
+        render_optical_frontier_card_html(
+            workspace_id,
+            repo_head_short,
+            frame_count,
+            signature_verified,
+            self.airgap_local,
+        )
+    }
+
     /// Borrows the scrubbed telemetry sink.
     #[must_use]
     pub const fn telemetry(&self) -> &RingTelemetrySink {
@@ -412,6 +493,63 @@ mod tests {
         assert_eq!(r2.canvas_ops_emitted, 0);
         assert!(tv_host.canvas().ops().is_empty());
         assert_eq!(tv_host.canvas().last_damage(), &[Rect::new(0, 0, 32, 16)]);
+        Ok(())
+    }
+
+    #[test]
+    fn web_surface_host_enforces_airgap_dtn_hud_and_zero_rf_optical_qr_roundtrip()
+    -> Result<(), WebHostError> {
+        let caps = BrowserCapabilities {
+            cross_origin_isolated: true,
+            web_crypto: true,
+            has_navigator_gpu: true,
+            airgap_local: true,
+        };
+        let session = WebSessionState {
+            auth_token_hash: 42,
+            manifest_id: 7,
+            tv_mode: false,
+        };
+        let mut host = WebSurfaceHost::init(&caps, 640, 360, session, 0)?;
+        assert!(host.airgap_local());
+        assert!(
+            host.render_dtn_spool_hud_html(true, Some("L2CAP"), 5, 2, 3, 1)
+                .is_empty()
+        );
+
+        host.camera_mut().request_track(11, true, true)?;
+        assert_eq!(host.camera().active_track_count(), 1);
+        let payload: Vec<u8> = (0..7_000usize).map(|i| (i % 251) as u8).collect();
+        let mut frames = crate::security::encode_optical_frontier_qr_frames(&payload)?;
+        assert_eq!(frames.len(), 3);
+        frames.reverse();
+        for (idx, frame) in frames.iter().enumerate() {
+            let done = idx + 1 == frames.len();
+            assert_eq!(
+                host.ingest_optical_qr_frame(frame)?,
+                ((idx + 1) as u8, 3, done)
+            );
+        }
+        let reassembled = host.take_completed_optical_qr_bytes()?;
+        assert_eq!(reassembled, payload);
+        assert_eq!(host.camera().active_track_count(), 0);
+
+        let card =
+            host.render_optical_frontier_card_html("ws-airgap-22", "aaaaaaaaaaaa", 3, true)?;
+        assert!(crate::security::validate_no_inline_style_attr(&card));
+        assert!(card.contains("data-airgap=\"true\""));
+        assert!(card.contains("SIG:VERIFIED"));
+
+        host.set_airgap_local(false);
+        let hud = host.render_dtn_spool_hud_html(true, Some("L2CAP"), 5, 2, 3, 1);
+        assert!(crate::security::validate_no_inline_style_attr(&hud));
+        assert!(hud.contains("[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1"));
+
+        host.camera_mut().request_track(12, true, true)?;
+        let _ = host.ingest_optical_qr_frame(&frames[0])?;
+        host.abort_optical_qr_scan();
+        assert_eq!(host.camera().active_track_count(), 0);
+        assert_eq!(host.optical_qr().received_count(), 0);
         Ok(())
     }
 }
