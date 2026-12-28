@@ -1776,6 +1776,58 @@ fn pn_platform_dual_run_matches_rust_oracle() {
         assert_eq!(s_exp.recent_resets, 1);
     }
 
+    // Clock-regression pruning, exact 60,000 ms boundary, and wal_flushes saturation parity.
+    let tui_caps = HostCapabilities {
+        has_display: false,
+        has_tty: true,
+        software_fallback_ok: false,
+        is_windows: false,
+    };
+    let s_tui_caps = SrxHostCapsPod {
+        has_display: 0,
+        has_tty: 1,
+        software_fallback_ok: 0,
+        is_windows: 0,
+    };
+    let map_outcome = |o: RecoveryOutcome| -> (u8, i32) {
+        match o {
+            RecoveryOutcome::ContinueHardware => (0, 0),
+            RecoveryOutcome::SwitchSoftware(_) => (1, 0),
+            RecoveryOutcome::LaunchTui { .. } => (2, 0),
+            RecoveryOutcome::ExitNonZeroWithAttachLog { exit_code, .. } => (3, exit_code),
+            RecoveryOutcome::ShowCrashSafeDialog { .. } => (4, 0),
+        }
+    };
+    let mut r_skew = GpuRecoveryController::new("sess-skew", GpuBackend::Vulkan);
+    let mut s_skew = sn_platform::recovery_new(1);
+    for ts in [500_000u64, 10_000, 20_000, 30_000] {
+        let (r_code, r_exit) = map_outcome(r_skew.on_device_lost(ts, tui_caps, &mut sink));
+        let s_out = sn_platform::recovery_on_device_lost(&mut s_skew, ts, s_tui_caps);
+        assert_eq!(s_out.outcome, r_code);
+        assert_eq!(s_out.exit_code, r_exit);
+        assert_eq!(s_out.recent_resets as usize, r_skew.recent_reset_count());
+        assert_eq!(s_out.active_backend, 1);
+        assert_eq!(s_out.wal_flushes, r_skew.wal_flushes());
+    }
+    let mut r_bnd = GpuRecoveryController::new("sess-bnd", GpuBackend::Vulkan);
+    let mut s_bnd = sn_platform::recovery_new(1);
+    for ts in [10_000u64, 70_000, 70_001] {
+        let (r_code, _) = map_outcome(r_bnd.on_device_lost(ts, tui_caps, &mut sink));
+        let s_out = sn_platform::recovery_on_device_lost(&mut s_bnd, ts, s_tui_caps);
+        assert_eq!(s_out.outcome, r_code);
+        assert_eq!(s_out.recent_resets as usize, r_bnd.recent_reset_count());
+    }
+    let mut s_sat = sn_platform::recovery_new(1);
+    s_sat.wal_flushes = u64::MAX - 1;
+    assert_eq!(
+        sn_platform::recovery_on_device_lost(&mut s_sat, 1_000, s_tui_caps).wal_flushes,
+        u64::MAX
+    );
+    assert_eq!(
+        sn_platform::recovery_on_device_lost(&mut s_sat, 2_000, s_tui_caps).wal_flushes,
+        u64::MAX
+    );
+
     // PackedViewportReader seqlock parity + FNV-1a checksum parity.
     let bytes = b"hello world";
     let mut s_payload = sn_platform::shm_payload_new();

@@ -99,6 +99,30 @@ pub fn platform_recovery_verify() -> U32 ! {} {
     if s3.recent_resets != 3 || s3.wal_flushes != 3 {
         return 0
     }
+    let r_skew = recovery_new(BACKEND_VULKAN)
+    let tui_caps = HostCapsPod { has_display: false, has_tty: true, software_fallback_ok: false, is_windows: false }
+    let k0 = recovery_on_device_lost(&mut r_skew, 500000, tui_caps)
+    let k1 = recovery_on_device_lost(&mut r_skew, 10000, tui_caps)
+    let k2 = recovery_on_device_lost(&mut r_skew, 20000, tui_caps)
+    let k3 = recovery_on_device_lost(&mut r_skew, 30000, tui_caps)
+    if k0.outcome != OUTCOME_CONTINUE_HW || k0.recent_resets != 1 {
+        return 0
+    }
+    if k1.outcome != OUTCOME_CONTINUE_HW || k1.recent_resets != 1 {
+        return 0
+    }
+    if k2.outcome != OUTCOME_CONTINUE_HW || k2.recent_resets != 2 {
+        return 0
+    }
+    if k3.outcome != OUTCOME_LAUNCH_TUI || k3.recent_resets != 3 || k3.wal_flushes != 4 {
+        return 0
+    }
+    let r_sat = recovery_new(BACKEND_VULKAN)
+    r_sat.wal_flushes = 18446744073709551615
+    let sat_out = recovery_on_device_lost(&mut r_sat, 1000, caps)
+    if sat_out.wal_flushes != 18446744073709551615 {
+        return 0
+    }
     1
 }
 

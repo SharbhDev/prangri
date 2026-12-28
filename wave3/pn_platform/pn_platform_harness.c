@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include "pn_platform.h"
 
@@ -30,6 +31,40 @@ int main(void) {
     srx_recovery__RecoveryStepOut_t out = sn_recovery__recovery_on_device_lost(&r, 3000u, caps);
     if (out.outcome != 2u || out.wal_flushes != 3u) {
         fprintf(stderr, "recovery LaunchTui mismatch\n");
+        return 1;
+    }
+
+    /* Regression: backward clock jump prunes future-skewed timestamps */
+    srx_recovery__GpuRecovery16_t r_skew = sn_recovery__recovery_new(1u);
+    srx_recovery__RecoveryStepOut_t k0 = sn_recovery__recovery_on_device_lost(&r_skew, 500000u, caps);
+    srx_recovery__RecoveryStepOut_t k1 = sn_recovery__recovery_on_device_lost(&r_skew, 10000u, caps);
+    srx_recovery__RecoveryStepOut_t k2 = sn_recovery__recovery_on_device_lost(&r_skew, 20000u, caps);
+    srx_recovery__RecoveryStepOut_t k3 = sn_recovery__recovery_on_device_lost(&r_skew, 30000u, caps);
+    if (k0.recent_resets != 1u || k0.outcome != 0u ||
+        k1.recent_resets != 1u || k1.outcome != 0u ||
+        k2.recent_resets != 2u || k2.outcome != 0u ||
+        k3.recent_resets != 3u || k3.outcome != 2u || k3.wal_flushes != 4u) {
+        fprintf(stderr, "recovery clock-regression prune mismatch\n");
+        return 1;
+    }
+
+    /* Regression: exact 60,000 ms sliding-window boundary */
+    srx_recovery__GpuRecovery16_t r_bnd = sn_recovery__recovery_new(1u);
+    (void)sn_recovery__recovery_on_device_lost(&r_bnd, 10000u, caps);
+    srx_recovery__RecoveryStepOut_t b1 = sn_recovery__recovery_on_device_lost(&r_bnd, 70000u, caps);
+    srx_recovery__RecoveryStepOut_t b2 = sn_recovery__recovery_on_device_lost(&r_bnd, 70001u, caps);
+    if (b1.recent_resets != 2u || b2.recent_resets != 2u) {
+        fprintf(stderr, "recovery 60000ms boundary mismatch\n");
+        return 1;
+    }
+
+    /* Regression: wal_flushes saturates at UINT64_MAX instead of wrapping */
+    srx_recovery__GpuRecovery16_t r_sat = sn_recovery__recovery_new(1u);
+    r_sat.wal_flushes = UINT64_MAX - 1u;
+    srx_recovery__RecoveryStepOut_t s_max = sn_recovery__recovery_on_device_lost(&r_sat, 1000u, caps);
+    srx_recovery__RecoveryStepOut_t s_sat = sn_recovery__recovery_on_device_lost(&r_sat, 2000u, caps);
+    if (s_max.wal_flushes != UINT64_MAX || s_sat.wal_flushes != UINT64_MAX) {
+        fprintf(stderr, "recovery wal_flushes saturation mismatch\n");
         return 1;
     }
 
