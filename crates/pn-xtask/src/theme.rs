@@ -16,7 +16,63 @@ use pn_core::theme_pack::{
 const MAX_TOML_BYTES: u64 = 1024 * 1024;
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn reject_symlink_ancestors(path: &Path) -> Result<(), String> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        for ancestor in parent.ancestors() {
+            if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+                continue;
+            }
+            match fs::symlink_metadata(ancestor) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                        return Err(format!(
+                            "refusing symlink or non-directory ancestor {}",
+                            ancestor.display()
+                        ));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    return Err(format!(
+                        "failed reading metadata for {}: {e}",
+                        ancestor.display()
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn reject_non_regular_target(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => Err(format!(
+            "refusing to overwrite symlink or non-file {}",
+            path.display()
+        )),
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!(
+            "failed reading metadata for {}: {e}",
+            path.display()
+        )),
+    }
+}
+
 fn read_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    reject_symlink_ancestors(path)?;
     let meta = fs::symlink_metadata(path)
         .map_err(|e| format!("failed reading metadata for {}: {e}", path.display()))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -36,6 +92,12 @@ fn read_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
         .read(true)
         .open(path)
         .map_err(|e| format!("failed opening {}: {e}", path.display()))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("failed statting opened {}: {e}", path.display()))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(format!("refusing non-regular file {}", path.display()));
+    }
     let mut buf = Vec::new();
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut buf)
@@ -55,14 +117,8 @@ fn write_atomic_regular(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if path.as_os_str().is_empty() {
         return Err("output path must not be empty".to_owned());
     }
-    if let Ok(meta) = fs::symlink_metadata(path)
-        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
-    {
-        return Err(format!(
-            "refusing to overwrite symlink or non-file {}",
-            path.display()
-        ));
-    }
+    reject_symlink_ancestors(path)?;
+    reject_non_regular_target(path)?;
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -71,20 +127,52 @@ fn write_atomic_regular(path: &Path, bytes: &[u8]) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|e| format!("failed creating {}: {e}", parent.display()))?;
     }
-    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    reject_symlink_ancestors(path)?;
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("pack");
-    let tmp = parent.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
-    let mut opts = OpenOptions::new();
-    opts.write(true).create_new(true);
-    let mut file = opts
-        .open(&tmp)
-        .map_err(|e| format!("failed creating temp {}: {e}", tmp.display()))?;
+    let mut created = None;
+    for _ in 0..64 {
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = parent.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        match opts.open(&tmp) {
+            Ok(file) => {
+                created = Some((tmp, file));
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("failed creating temp {}: {e}", tmp.display())),
+        }
+    }
+    let Some((tmp, mut file)) = created else {
+        return Err(format!(
+            "failed allocating unique temp file for {} after 64 attempts",
+            path.display()
+        ));
+    };
+    let opened_meta = match file.metadata() {
+        Ok(m) => m,
+        Err(e) => {
+            drop(file);
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("failed statting temp {}: {e}", tmp.display()));
+        }
+    };
+    if !opened_meta.file_type().is_file() {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("refusing non-regular temp file {}", tmp.display()));
+    }
     if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
         drop(file);
         let _ = fs::remove_file(&tmp);
         return Err(format!("failed writing temp {}: {e}", tmp.display()));
     }
     drop(file);
+    if let Err(e) = reject_symlink_ancestors(path).and_then(|()| reject_non_regular_target(path)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
     fs::rename(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!(
@@ -297,29 +385,49 @@ fn compile_pack(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let mut in_path: Option<&str> = None;
     let mut out_path: Option<&str> = None;
     let mut tokens_path: Option<&str> = None;
-    let mut slug = "prangri-dark";
+    let mut theme_arg: Option<&str> = None;
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
             "--in" => {
+                if in_path.is_some() {
+                    return Err("duplicate flag --in".to_owned());
+                }
                 i += 1;
                 in_path = Some(args.get(i).ok_or("missing value for --in")?.as_str());
             }
             "--out" => {
+                if out_path.is_some() {
+                    return Err("duplicate flag --out".to_owned());
+                }
                 i += 1;
                 out_path = Some(args.get(i).ok_or("missing value for --out")?.as_str());
             }
             "--theme" => {
+                if theme_arg.is_some() {
+                    return Err("duplicate flag --theme".to_owned());
+                }
                 i += 1;
-                slug = args.get(i).ok_or("missing value for --theme")?.as_str();
+                theme_arg = Some(args.get(i).ok_or("missing value for --theme")?.as_str());
             }
             "--tokens" => {
+                if tokens_path.is_some() {
+                    return Err("duplicate flag --tokens".to_owned());
+                }
                 i += 1;
                 tokens_path = Some(args.get(i).ok_or("missing value for --tokens")?.as_str());
             }
             other => return Err(format!("unknown flag for theme compile: {other}")),
         }
         i += 1;
+    }
+    let slug = theme_arg.unwrap_or("prangri-dark");
+    if slug.is_empty()
+        || slug
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+    {
+        return Err(format!("invalid --theme slug: '{slug}'"));
     }
     let in_p = Path::new(in_path.ok_or("theme compile requires --in <theme.toml>")?);
     let out_p = Path::new(out_path.ok_or("theme compile requires --out <pack.pnt1>")?);
@@ -408,6 +516,67 @@ mod tests {
             run(&repo, &compile_args)?;
             run(&repo, &["verify".to_owned(), out_str])?;
         }
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn theme_io_rejects_symlink_ancestors_symlink_targets_and_retries_stale_temp()
+    -> Result<(), String> {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("pn-xtask-theme-sec-{}-{nanos}", std::process::id()));
+        let real = dir.join("real");
+        fs::create_dir_all(&real).map_err(|e| e.to_string())?;
+
+        // Duplicate flag and invalid theme slug rejection.
+        let dup_args = vec![
+            "compile".to_owned(),
+            "--in".to_owned(),
+            "a.toml".to_owned(),
+            "--in".to_owned(),
+            "b.toml".to_owned(),
+            "--out".to_owned(),
+            "out.pnt1".to_owned(),
+        ];
+        assert!(run(&repo, &dup_args).is_err());
+        let bad_slug_args = vec![
+            "compile".to_owned(),
+            "--in".to_owned(),
+            "a.toml".to_owned(),
+            "--out".to_owned(),
+            "out.pnt1".to_owned(),
+            "--theme".to_owned(),
+            "../evil".to_owned(),
+        ];
+        assert!(run(&repo, &bad_slug_args).is_err());
+
+        // Pre-existing temp file is skipped by the retry loop.
+        let target = real.join("retry.pnt1");
+        let seq_next = TMP_SEQ.load(Ordering::Relaxed);
+        let colliding = real.join(format!(".retry.pnt1.{}.{seq_next}.tmp", std::process::id()));
+        fs::write(&colliding, b"stale").map_err(|e| e.to_string())?;
+        write_atomic_regular(&target, b"fresh")?;
+        assert_eq!(fs::read(&target).map_err(|e| e.to_string())?, b"fresh");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link_dir = dir.join("linkdir");
+            symlink(&real, &link_dir).map_err(|e| e.to_string())?;
+            assert!(write_atomic_regular(&link_dir.join("out.pnt1"), b"x").is_err());
+            assert!(read_bytes_capped(&link_dir.join("retry.pnt1"), 1024).is_err());
+
+            let link_file = real.join("sym.pnt1");
+            symlink(&target, &link_file).map_err(|e| e.to_string())?;
+            assert!(write_atomic_regular(&link_file, b"x").is_err());
+            assert!(read_bytes_capped(&link_file, 1024).is_err());
+        }
+
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }

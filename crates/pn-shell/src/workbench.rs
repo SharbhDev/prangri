@@ -122,6 +122,12 @@ impl OpticalFrontierSheet {
             return Err("waterline TOML size out of bounds");
         }
         let text = core::str::from_utf8(toml_bytes).map_err(|_| "waterline TOML is not UTF-8")?;
+        if text
+            .chars()
+            .any(|ch| pn_core::is_unsafe_ui_char(ch) && !matches!(ch, '\n' | '\r' | '\t'))
+        {
+            return Err("waterline TOML contains unsafe control or invisible characters");
+        }
         let mut version: Option<u8> = None;
         let mut workspace_id: Option<String> = None;
         let mut repo_head_oid_hex: Option<String> = None;
@@ -144,6 +150,9 @@ impl OpticalFrontierSheet {
                     if version.is_some() {
                         return Err("duplicate version field");
                     }
+                    if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                        return Err("invalid waterline version");
+                    }
                     let v: u8 = val.parse().map_err(|_| "invalid waterline version")?;
                     if v != 1 {
                         return Err("unsupported SyncFrontier waterline version");
@@ -155,6 +164,10 @@ impl OpticalFrontierSheet {
                         return Err("duplicate workspace_id field");
                     }
                     let s = Self::parse_quoted_toml_str(val)?;
+                    if s.is_empty() || s.len() > 64 || !s.bytes().all(Self::is_safe_workspace_byte)
+                    {
+                        return Err("invalid workspace_id");
+                    }
                     workspace_id = Some(s.to_owned());
                 }
                 "repo_head_oid_hex" => {
@@ -181,6 +194,9 @@ impl OpticalFrontierSheet {
                 "created_unix_secs" => {
                     if created_unix_secs.is_some() {
                         return Err("duplicate created_unix_secs field");
+                    }
+                    if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                        return Err("invalid created_unix_secs");
                     }
                     let ts: u64 = val.parse().map_err(|_| "invalid created_unix_secs")?;
                     if ts == 0 {
@@ -211,6 +227,9 @@ impl OpticalFrontierSheet {
         let head = repo_head_oid_hex.ok_or("missing repo_head_oid_hex")?;
         let _ = crdt_frontier_blake3_hex.ok_or("missing crdt_frontier_blake3_hex")?;
         let _ = created_unix_secs.ok_or("missing created_unix_secs")?;
+        if signature_verified && signature_hex.is_none() {
+            return Err("missing signature_hex for verified waterline");
+        }
 
         let sheet = Self {
             workspace_id: ws,
@@ -2977,6 +2996,52 @@ mod tests {
         assert!(card_html.contains("SIG:VERIFIED"));
         wb.set_pacing_mode(PacingMode::Dormant0Hz);
         assert!(wb.render_optical_frontier_modal_html().is_none());
+    }
+
+    #[test]
+    fn waterline_toml_rejects_signed_ints_padded_workspace_invisibles_and_unsigned_verified() {
+        let head = "0123456789abcdef0123456789abcdef01234567";
+        let blake = "ab".repeat(32);
+        let sig = "cd".repeat(64);
+        let unsigned_toml = format!(
+            "version = 1\nworkspace_id = \"ws-1\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1700000000\n"
+        );
+        let signed_toml = format!("{unsigned_toml}signature_hex = \"{sig}\"\n");
+
+        // Verified flag without signature_hex must fail closed.
+        assert!(
+            OpticalFrontierSheet::from_waterline_toml(unsigned_toml.as_bytes(), 1, true, true)
+                .is_err()
+        );
+        assert!(
+            OpticalFrontierSheet::from_waterline_toml(unsigned_toml.as_bytes(), 1, false, true)
+                .is_ok()
+        );
+
+        let plus_ver = signed_toml.replacen("version = 1", "version = +1", 1);
+        let plus_ts = signed_toml.replacen(
+            "created_unix_secs = 1700000000",
+            "created_unix_secs = +1700000000",
+            1,
+        );
+        let padded_ws =
+            signed_toml.replacen("workspace_id = \"ws-1\"", "workspace_id = \" ws-1 \"", 1);
+        let bidi_ws = format!("{signed_toml}# \u{202E}spoof\n");
+        let nul_line = format!("{signed_toml}# \0nul\n");
+        let zwsp_line = format!("{signed_toml}# \u{200B}zwsp\n");
+        for bad in [
+            plus_ver.as_bytes(),
+            plus_ts.as_bytes(),
+            padded_ws.as_bytes(),
+            bidi_ws.as_bytes(),
+            nul_line.as_bytes(),
+            zwsp_line.as_bytes(),
+        ] {
+            assert!(
+                OpticalFrontierSheet::from_waterline_toml(bad, 1, true, true).is_err(),
+                "expected rejection for adversarial waterline TOML"
+            );
+        }
     }
 
     #[test]
