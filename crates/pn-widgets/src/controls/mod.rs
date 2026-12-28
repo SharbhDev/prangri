@@ -5,9 +5,11 @@ pub mod avatar_badge;
 pub mod breadcrumb;
 pub mod calendar;
 pub mod chips;
+pub mod collapsible;
 pub mod color_swatch;
 pub mod combobox;
 pub mod hotkey_recorder;
+pub mod meter_gauge;
 pub mod pagination;
 pub mod pin_code;
 pub mod progress;
@@ -19,6 +21,7 @@ pub mod skeleton;
 pub mod slider;
 pub mod split_divider;
 pub mod stepper;
+pub mod tag_input;
 pub mod text_area;
 pub mod text_field;
 pub mod time_input;
@@ -37,11 +40,13 @@ pub use calendar::{
     days_in_month, is_leap_year, weekday_sun0,
 };
 pub use chips::{ChipGroup, ChipItem, MAX_CHIP_LABEL_BYTES, MAX_CHIPS};
+pub use collapsible::{CollapsibleSection, MAX_COLLAPSIBLE_LINES, MAX_COLLAPSIBLE_TEXT_BYTES};
 pub use color_swatch::{
     ColorSwatch, ColorSwatchPicker, MAX_COLOR_SWATCHES, MAX_SWATCH_COLUMNS, MAX_SWATCH_LABEL_BYTES,
 };
 pub use combobox::{Combobox, MAX_COMBOBOX_OPTIONS, MAX_COMBOBOX_QUERY_BYTES};
 pub use hotkey_recorder::{HotkeyRecorder, KeyBinding, MAX_HOTKEY_LABEL_BYTES};
+pub use meter_gauge::{GaugeZone, MAX_METER_LABEL_BYTES, MAX_METER_UNIT_BYTES, MeterGauge};
 pub use pagination::{MAX_PAGINATION_LABEL_BYTES, MAX_PAGINATION_PAGES, PaginationBar};
 pub use pin_code::{MAX_PIN_CELLS, MAX_PIN_LABEL_BYTES, MIN_PIN_CELLS, PinCodeInput};
 pub use progress::{
@@ -62,6 +67,7 @@ pub use split_divider::{
     SplitDivider,
 };
 pub use stepper::{MAX_STEPPER_LABEL_BYTES, MAX_STEPPER_UNIT_BYTES, NumericStepper};
+pub use tag_input::{MAX_TAG_BYTES, MAX_TAG_ITEMS, MAX_TAG_LABEL_BYTES, TagInput};
 pub use text_area::{
     MAX_TEXT_AREA_LINE_BYTES, MAX_TEXT_AREA_LINES, MAX_TEXT_AREA_TOTAL_BYTES, TextArea,
 };

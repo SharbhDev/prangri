@@ -63,6 +63,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-m3b-batch7", 0x3805_1849_e295_e013),
     ("desktop-m3b-batch8", 0x82df_a30e_1cc1_9f13),
     ("desktop-m3b-batch9", 0x9202_69e7_d921_f1cb),
+    ("desktop-m3b-batch10", 0xe9bf_77e0_e86b_9151),
 ];
 
 /// Phase-S1 deterministic design-system showcase surface presets.
@@ -2069,6 +2070,104 @@ fn scene_desktop_m3b_batch9(
     )
 }
 
+fn scene_desktop_m3b_batch10(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    use pn_widgets::{
+        CollapsibleSection, CommandBar, CommandBarItem, MeterGauge, TagInput, TimelineEvent,
+        TimelineFeed,
+    };
+
+    let meter = MeterGauge::new(WidgetId(15001), "CPU", 0, 100, 62)
+        .with_unit("%")
+        .with_thresholds(50, 85, 20);
+    let tags = TagInput::new(
+        WidgetId(15002),
+        "Tags",
+        vec!["pn".to_owned(), "sbc".to_owned()],
+    );
+    let sec = CollapsibleSection::new(
+        WidgetId(15003),
+        "Info",
+        vec!["68/68 ok".to_owned(), "0 Hz idle".to_owned()],
+        true,
+    );
+    let bar = CommandBar::new(
+        WidgetId(15004),
+        "Bar",
+        vec![
+            CommandBarItem::button(1, "Run").with_shortcut("F5"),
+            CommandBarItem::separator(2),
+            CommandBarItem::toggle(3, "Pin", true),
+        ],
+    );
+    let mut feed = TimelineFeed::new(
+        WidgetId(15005),
+        "Feed",
+        vec![
+            TimelineEvent::new(1, ToastSeverity::Pass, "12:00", "ci", "68/68 ok"),
+            TimelineEvent::new(2, ToastSeverity::Info, "12:01", "pn", "0 Hz"),
+        ],
+        16,
+        56,
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        bar.paint(&mut ctx, Rect::new(4, 4, 312, 24))
+            .map_err(|e| e.to_string())?;
+        meter
+            .paint(&mut ctx, Rect::new(4, 32, 154, 38))
+            .map_err(|e| e.to_string())?;
+        tags.paint(&mut ctx, Rect::new(162, 32, 154, 38))
+            .map_err(|e| e.to_string())?;
+        sec.paint(&mut ctx, Rect::new(4, 74, 154, 102))
+            .map_err(|e| e.to_string())?;
+        feed.paint(&mut ctx, Rect::new(162, 74, 154, 102))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-batch10",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.meter_gauge",
+                "controls.tag_input",
+                "controls.collapsible_section",
+                "composites.command_bar",
+                "composites.timeline_feed",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -2090,6 +2189,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_m3b_batch7(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch8(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch9(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_batch10(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

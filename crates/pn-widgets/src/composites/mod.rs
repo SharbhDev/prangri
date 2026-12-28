@@ -3,6 +3,7 @@
 pub mod accordion;
 pub mod alert_banner;
 pub mod bar_chart;
+pub mod command_bar;
 pub mod context_menu;
 pub mod data_table;
 pub mod dialog_sheet;
@@ -22,6 +23,7 @@ pub mod status_toast;
 pub mod tab_panel;
 pub mod terminal_pane;
 pub mod theme_picker;
+pub mod timeline_feed;
 pub mod tooltip;
 pub mod tree_view;
 pub mod wizard;
@@ -39,6 +41,9 @@ pub use accordion::{
 };
 pub use alert_banner::{AlertBanner, MAX_ALERT_TEXT_BYTES};
 pub use bar_chart::{ChartBar, MAX_CHART_BARS, MAX_CHART_LABEL_BYTES, MetricBarChart};
+pub use command_bar::{
+    CommandBar, CommandBarItem, CommandBarItemKind, MAX_COMMAND_BAR_ITEMS, MAX_COMMAND_LABEL_BYTES,
+};
 pub use context_menu::{ContextMenu, MAX_MENU_ITEMS, MAX_MENU_TEXT_BYTES, MenuItem, MenuItemKind};
 pub use data_table::{
     DataTable, MAX_TABLE_CELL_BYTES, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, SortOrder, TableColumn,
@@ -85,6 +90,9 @@ pub use terminal_pane::{
     MAX_TERMINAL_LINE_BYTES, MAX_TERMINAL_LINES, TerminalLine, TerminalLineKind, TerminalPane,
 };
 pub use theme_picker::ThemeCvdPicker;
+pub use timeline_feed::{
+    MAX_TIMELINE_EVENTS, MAX_TIMELINE_TEXT_BYTES, TimelineEvent, TimelineFeed,
+};
 pub use tooltip::{MAX_TOOLTIP_BYTES, TooltipPopover};
 pub use tree_view::{MAX_TREE_DEPTH, MAX_TREE_LABEL_BYTES, MAX_TREE_NODES, TreeNode, TreeView};
 pub use wizard::{

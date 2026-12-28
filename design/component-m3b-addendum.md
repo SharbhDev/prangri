@@ -316,6 +316,36 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 * **Bounds:** `MAX_DROP_FILES = 32`, `MAX_DROP_EXTENSIONS = 16`, `MAX_DROP_NAME_BYTES = 128`.
 * **Input & ARIA:** Arrows navigate, `Backspace` removes active entry, `Enter`/`Space` activates. Emits `A11yRole::Region` and `A11yRole::Option` via `synthetic_aria_child_id`.
 
+### 46. `MeterGauge` (`controls::meter_gauge`)
+
+* **Sharbh / SBC use case:** Threshold-aware signed integer gauge for CPU, memory, voltage, and quota telemetry.
+* **Bounds:** `MAX_METER_LABEL_BYTES = 96`, `MAX_METER_UNIT_BYTES = 16`. Uses `i64::abs_diff` and `u128` ratio scaling.
+* **Rendering & ARIA:** Emits `[OK]`, `[WRN]`, and `[CRIT]` tags with `A11yRole::Status` (`0` Band 2 ops, `0 Hz`).
+
+### 47. `TagInput` (`controls::tag_input`)
+
+* **Sharbh / SBC use case:** Deduplicated multi-tag chip entry reusing `TextEditPrimitive`.
+* **Bounds:** `MAX_TAG_ITEMS = 24`, `MAX_TAG_BYTES = 48`, `MAX_TAG_LABEL_BYTES = 128`.
+* **Input & ARIA:** `,` and `Enter` commit; `Backspace` edits draft or removes last tag. Emits `A11yRole::TextInput` and `A11yRole::Option`.
+
+### 48. `CollapsibleSection` (`controls::collapsible`)
+
+* **Sharbh / SBC use case:** Single-section expandable disclosure panel for compact inspector drawers.
+* **Bounds:** `MAX_COLLAPSIBLE_LINES = 64`, `MAX_COLLAPSIBLE_TEXT_BYTES = 256`.
+* **Input & ARIA:** `Enter`, `Space`, `Left`, and `Right` toggle state. Emits `A11yRole::Button` with `EXPANDED`.
+
+### 49. `CommandBar` (`composites::command_bar`)
+
+* **Sharbh / SBC use case:** Horizontal action toolbar with toggle buttons, separators, and `(+N)` overflow.
+* **Bounds:** `MAX_COMMAND_BAR_ITEMS = 24`, `MAX_COMMAND_LABEL_BYTES = 48`.
+* **Input & ARIA:** `Left`/`Right`/`Home`/`End` skip separators and disabled items. Emits `A11yRole::Region` and `A11yRole::Button` (`PRESSED`).
+
+### 50. `TimelineFeed` (`composites::timeline_feed`)
+
+* **Sharbh / SBC use case:** Chronological event stream with O(1) `VecDeque` ring eviction and `VirtualViewport`.
+* **Bounds:** `MAX_TIMELINE_EVENTS = 256`, `MAX_TIMELINE_TEXT_BYTES = 160`.
+* **Input & ARIA:** `Up`/`Down`/`Home`/`End` and `Wheel` navigate rows. Emits `A11yRole::ListBox` and `A11yRole::Option`.
+
 ## Six-Surface `DEG-*` Matrix
 
 | Component | `Desktop` | `Web-Canvas` | `Web-ARIA` | `Mobile / Tablet` | `TV 10-foot` | `512 MiB SBC` |
@@ -365,10 +395,15 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 | `controls.skeleton_placeholder` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 | `composites.markdown_viewer` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 | `composites.file_drop_zone` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `controls.meter_gauge` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `controls.tag_input` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `controls.collapsible_section` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.command_bar` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.timeline_feed` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 
 ## Verification Criteria
 
-* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), `m3b_batch7_suite.rs` (Batch 7), `m3b_batch8_suite.rs` (Batch 8), and `m3b_batch9_suite.rs` (Batch 9) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
-* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), `53` (Batch 7), `58` (Batch 8), and `63` (Batch 9) unique entries.
-* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, `desktop-m3b-batch7`, `desktop-m3b-batch8`, and `desktop-m3b-batch9` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `63/63` entries.
+* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), `m3b_batch7_suite.rs` (Batch 7), `m3b_batch8_suite.rs` (Batch 8), `m3b_batch9_suite.rs` (Batch 9), and `m3b_batch10_suite.rs` (Batch 10) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
+* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), `53` (Batch 7), `58` (Batch 8), `63` (Batch 9), and `68` (Batch 10) unique entries.
+* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, `desktop-m3b-batch7`, `desktop-m3b-batch8`, `desktop-m3b-batch9`, and `desktop-m3b-batch10` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `68/68` entries.
 * Pass `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p pn-widgets --no-default-features`, `pn-kit`, `pn-ffi` `steady_state_zero_alloc`, and all `cargo xtask` checks including `site check`.

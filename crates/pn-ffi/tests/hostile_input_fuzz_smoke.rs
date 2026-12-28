@@ -3274,3 +3274,121 @@ fn m17_batch7_batch8_calendar_time_hotkey_kanban_terminal_fuzz_smoke() {
         );
     }
 }
+
+#[test]
+fn hostile_m3b_batch10_widgets_enforce_bounds_sanitization_and_unique_aria() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        CollapsibleSection, CommandBar, CommandBarItem, HitMap, MAX_COLLAPSIBLE_LINES,
+        MAX_COMMAND_BAR_ITEMS, MAX_TAG_ITEMS, MAX_TIMELINE_EVENTS, MeterGauge, PaintContext,
+        RenderContext, SurfaceProfile, TagInput, TimelineEvent, TimelineFeed, ToastSeverity,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let meter = MeterGauge::new(WidgetId(1001), evil, i64::MAX, i64::MIN, i64::MIN).with_unit(evil);
+    assert_eq!(meter.min(), i64::MIN);
+    assert_eq!(meter.max(), i64::MAX);
+    assert_eq!(meter.ratio_bps(), 0);
+
+    let mut tag_in = TagInput::new(WidgetId(u64::MAX), evil, Vec::new());
+    for i in 0..(MAX_TAG_ITEMS + 6) {
+        let _ = tag_in.try_push_tag(&format!("{evil}-{i}"));
+    }
+    assert_eq!(tag_in.tags().len(), MAX_TAG_ITEMS);
+
+    let many_lines: Vec<String> = (0..(MAX_COLLAPSIBLE_LINES + 10))
+        .map(|_| evil.to_owned())
+        .collect();
+    let sec = CollapsibleSection::new(WidgetId(1002), evil, many_lines, true);
+    assert_eq!(sec.lines().len(), MAX_COLLAPSIBLE_LINES);
+
+    let items: Vec<CommandBarItem> = (0..(MAX_COMMAND_BAR_ITEMS + 8))
+        .map(|i| CommandBarItem::button(i as u64, evil).with_shortcut(evil))
+        .collect();
+    let bar = CommandBar::new(WidgetId(u64::MAX), evil, items);
+    assert_eq!(bar.items().len(), MAX_COMMAND_BAR_ITEMS);
+
+    let events: Vec<TimelineEvent> = (0..(MAX_TIMELINE_EVENTS + 10))
+        .map(|i| TimelineEvent::new(i as u64, ToastSeverity::Warn, evil, evil, evil))
+        .collect();
+    let mut feed = TimelineFeed::new(WidgetId(u64::MAX), evil, events, 0, 64);
+    assert_eq!(feed.events().len(), MAX_TIMELINE_EVENTS);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Sbc512MiB, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 1, 1),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 260, 120),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(meter.paint(&mut ctx, rect).is_ok());
+        assert!(tag_in.paint(&mut ctx, rect).is_ok());
+        assert!(sec.paint(&mut ctx, rect).is_ok());
+        assert!(bar.paint(&mut ctx, rect).is_ok());
+        assert!(feed.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+
+    // Verify WidgetId(u64::MAX) emits strictly unique non-zero ARIA IDs per widget.
+    for (name, case) in [("TagInput", 0u8), ("CommandBar", 1), ("TimelineFeed", 2)] {
+        let mut blist = SrxDisplayList::new();
+        let mut bg = String::new();
+        let mut bs = Vec::new();
+        let mut bh = HitMap::new();
+        let mut baria = AriaMirrorBuilder::new();
+        {
+            let mut ctx = PaintContext::new(
+                &mut blist,
+                &mut bg,
+                &mut bs,
+                &mut bh,
+                Some(&mut baria),
+                &render,
+            );
+            let rect = Rect::new(0, 0, 260, 120);
+            match case {
+                0 => assert!(tag_in.paint(&mut ctx, rect).is_ok()),
+                1 => assert!(bar.paint(&mut ctx, rect).is_ok()),
+                _ => assert!(feed.paint(&mut ctx, rect).is_ok()),
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for node in baria.finish().nodes {
+            assert_ne!(node.id, 0, "{name} emitted zero ARIA id");
+            assert!(seen.insert(node.id), "{name} duplicate ARIA id {}", node.id);
+        }
+    }
+}
