@@ -869,12 +869,35 @@ fn fuzz_smoke_display_list_compositor_overlay_and_layout() {
                     },
                 );
             }
-            let _ = tree.compute(Rect::new(
+            if let Ok(boxes) = tree.compute(Rect::new(
                 extreme_coords[rng.next_usize(extreme_coords.len())],
                 extreme_coords[rng.next_usize(extreme_coords.len())],
                 extreme_spans[rng.next_usize(extreme_spans.len())],
                 extreme_spans[rng.next_usize(extreme_spans.len())],
-            ));
+            )) {
+                let limit = i64::from(i32::MAX) + 1;
+                for b in &boxes {
+                    assert!(i64::from(b.rect.x) + i64::from(b.rect.width) <= limit);
+                    assert!(i64::from(b.rect.y) + i64::from(b.rect.height) <= limit);
+                }
+                let kids: Vec<Rect> = boxes
+                    .iter()
+                    .skip(1)
+                    .filter(|b| b.visible && b.rect.width > 0 && b.rect.height > 0)
+                    .map(|b| b.rect)
+                    .collect();
+                for (i, a) in kids.iter().enumerate() {
+                    let ax1 = i64::from(a.x) + i64::from(a.width);
+                    let ay1 = i64::from(a.y) + i64::from(a.height);
+                    for b in kids.iter().skip(i + 1) {
+                        let bx1 = i64::from(b.x) + i64::from(b.width);
+                        let by1 = i64::from(b.y) + i64::from(b.height);
+                        let x_hit = i64::from(a.x) < bx1 && i64::from(b.x) < ax1;
+                        let y_hit = i64::from(a.y) < by1 && i64::from(b.y) < ay1;
+                        assert!(!(x_hit && y_hit), "sibling {a:?} overlaps {b:?}");
+                    }
+                }
+            }
         }
 
         let rcount = 1 + rng.next_usize(5);
