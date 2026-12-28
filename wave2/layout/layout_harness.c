@@ -139,6 +139,33 @@ static int check_split_rect_2(void) {
         fprintf(stderr, "gap > span must collapse spans to zero\n");
         return 1;
     }
+
+    srx_RectPod_t near_max = sn_rect_make(INT32_MAX - 10, 0, 100u, 100u);
+    srx_SplitPairPod_t nsp = sn_split_rect_2(near_max, SRX_SPLITAXIS_AXISROW, 1u, 1u, 0u);
+    if (nsp.first.x != INT32_MAX - 10 || nsp.first.y != 0 || nsp.first.width != 5u
+        || nsp.first.height != 100u || nsp.second.x != INT32_MAX - 5 || nsp.second.y != 0
+        || nsp.second.width != 6u || nsp.second.height != 100u) {
+        fprintf(stderr, "near-INT32_MAX row split mismatch\n");
+        return 1;
+    }
+
+    srx_RectPod_t huge_wh = sn_rect_make(0, 0, UINT32_MAX, UINT32_MAX);
+    srx_SplitPairPod_t hsp = sn_split_rect_2(huge_wh, SRX_SPLITAXIS_AXISROW, 1u, 1u, 0u);
+    if (hsp.first.width != 0x40000000u || hsp.second.width != 0x40000000u
+        || hsp.first.height != 0x80000000u || hsp.second.height != 0x80000000u
+        || hsp.second.x != 0x40000000) {
+        fprintf(stderr, "UINT32_MAX row split extent clamp mismatch\n");
+        return 1;
+    }
+
+    srx_RectPod_t neg_wide = sn_rect_make(-1000000000, 0, UINT32_MAX, 100u);
+    srx_SplitPairPod_t nwsp = sn_split_rect_2(neg_wide, SRX_SPLITAXIS_AXISROW, 3u, 1u, 0u);
+    if (nwsp.first.width != 2360612736u || nwsp.second.x != 1360612736
+        || nwsp.second.width != 786870912u
+        || (int64_t)nwsp.second.x + (int64_t)nwsp.second.width != (int64_t)INT32_MAX + 1) {
+        fprintf(stderr, "negative-origin wide row split mismatch\n");
+        return 1;
+    }
     return 0;
 }
 

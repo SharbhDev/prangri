@@ -103,8 +103,41 @@ int main(void) {
     srx_flex__SplitRect_t huge_rect = {2147483640, -100, 0xFFFFFFFFu, 600u};
     srx_arr_u32_8_t hw = {{500u, 500u, 0u}};
     srx_flex__SplitOut8_t huge_out = sn_flex__split_pane_rects_8(huge_rect, 0u, hw, 2u, 100u);
-    if (huge_out.count != 2u || huge_out.x.data[1] != 2147483647) {
+    if (huge_out.count != 2u || huge_out.x.data[1] != 2147483647
+        || huge_out.width.data[0] != 0u || huge_out.width.data[1] != 0u) {
         fprintf(stderr, "split_pane_rects_8 cursor clamp failed\n");
+        return 1;
+    }
+
+    /* Clamped extents keep siblings adjacent and bounded by INT32_MAX + 1. */
+    srx_flex__SplitRect_t wide_rect = {0, 0, 0xFFFFFFFFu, 100u};
+    srx_arr_u32_8_t ww = {{330u, 330u, 340u, 0u}};
+    srx_flex__SplitOut8_t wide_out = sn_flex__split_pane_rects_8(wide_rect, 0u, ww, 3u, 0u);
+    if (wide_out.count != 3u
+        || (int64_t)wide_out.x.data[1] != (int64_t)wide_out.x.data[0] + (int64_t)wide_out.width.data[0]
+        || (int64_t)wide_out.x.data[2] != (int64_t)wide_out.x.data[1] + (int64_t)wide_out.width.data[1]
+        || (uint64_t)wide_out.width.data[0] + (uint64_t)wide_out.width.data[1]
+               + (uint64_t)wide_out.width.data[2]
+               != 2147483648ULL) {
+        fprintf(stderr, "split_pane_rects_8 wide extent clamp failed\n");
+        return 1;
+    }
+
+    srx_flex__SplitRect_t near_max_rect = {2147483637, 0, 100u, 100u};
+    srx_flex__SplitOut8_t near_out = sn_flex__split_pane_rects_8(near_max_rect, 0u, hw, 2u, 0u);
+    if (near_out.count != 2u || near_out.x.data[0] != 2147483637 || near_out.x.data[1] != 2147483642
+        || near_out.width.data[0] != 5u || near_out.width.data[1] != 6u) {
+        fprintf(stderr, "split_pane_rects_8 near-max clamp failed\n");
+        return 1;
+    }
+
+    srx_flex__SplitRect_t neg_wide_rect = {-1000000000, 0, 0xFFFFFFFFu, 100u};
+    srx_arr_u32_8_t nw = {{750u, 250u, 0u}};
+    srx_flex__SplitOut8_t neg_wide_out = sn_flex__split_pane_rects_8(neg_wide_rect, 0u, nw, 2u, 0u);
+    if (neg_wide_out.count != 2u || neg_wide_out.x.data[0] != -1000000000
+        || neg_wide_out.width.data[0] != 2360612736u || neg_wide_out.x.data[1] != 1360612736
+        || neg_wide_out.width.data[1] != 786870912u) {
+        fprintf(stderr, "split_pane_rects_8 negative wide clamp failed\n");
         return 1;
     }
 

@@ -6,7 +6,7 @@ manifest_sha256 = "4ce785bdaca14787a927b143a482646b98b01379bc8efec17fcb19f68c822
 [[module]]
 name = "flex"
 path = "src/flex.sn"
-sha256 = "a0d248cda8ce1349a5342ef5313c119dab18166fe30f3c0f2e75df7d656de670"
+sha256 = "a0f0c8c5a0263a6008130408907ca2c5301f6c2ddaf8c9375ab4a3f48b01fada"
 imports = []
 
 [[module]]

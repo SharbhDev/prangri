@@ -46,6 +46,22 @@ fn clamp_i64_to_i32(v: I64) -> I32 ! {} {
 }
 
 @no_trap
+fn fit_extent_i32(origin: I32, extent: U32) -> U32 ! {} {
+    let o: I64 = origin
+    let max_ext: I64 = 2147483648 - o
+    let ext: I64 = extent
+    if max_ext >= 4294967295 {
+        extent
+    } else {
+        if ext > max_ext {
+            max_ext & 4294967295
+        } else {
+            extent
+        }
+    }
+}
+
+@no_trap
 fn sub_sat_u32(a: U32, b: U32) -> U32 ! {} {
     if a <= b {
         0
@@ -176,6 +192,8 @@ pub fn rect_inset(r: RectPod, ins: InsetsPod) -> RectPod ! {} {
 
 @no_trap
 pub fn split_rect_2(container: RectPod, axis: U32, first_weight: U32, second_weight: U32, gap_px: U32) -> SplitPairPod ! {} {
+    let cw: U32 = fit_extent_i32(container.x, container.width)
+    let ch: U32 = fit_extent_i32(container.y, container.height)
     let w1: U64 = if first_weight == 0 {
         1
     } else {
@@ -189,9 +207,9 @@ pub fn split_rect_2(container: RectPod, axis: U32, first_weight: U32, second_wei
     let total_w: U64 = w1 + w2
     let is_row = axis == AxisRow
     let main_span: U32 = if is_row {
-        container.width
+        cw
     } else {
-        container.height
+        ch
     }
     let avail: U32 = sub_sat_u32(main_span, gap_px)
     let avail_u64: U64 = avail
@@ -203,16 +221,16 @@ pub fn split_rect_2(container: RectPod, axis: U32, first_weight: U32, second_wei
         let fs: I64 = first_span
         let gp: I64 = gap_px
         let sx = clamp_i64_to_i32(cx + fs + gp)
-        let first = RectPod { x: container.x, y: container.y, width: first_span, height: container.height }
-        let second = RectPod { x: sx, y: container.y, width: second_span, height: container.height }
+        let first = RectPod { x: container.x, y: container.y, width: first_span, height: ch }
+        let second = RectPod { x: sx, y: container.y, width: second_span, height: ch }
         SplitPairPod { first: first, second: second }
     } else {
         let cy: I64 = container.y
         let fs: I64 = first_span
         let gp: I64 = gap_px
         let sy = clamp_i64_to_i32(cy + fs + gp)
-        let first = RectPod { x: container.x, y: container.y, width: container.width, height: first_span }
-        let second = RectPod { x: container.x, y: sy, width: container.width, height: second_span }
+        let first = RectPod { x: container.x, y: container.y, width: cw, height: first_span }
+        let second = RectPod { x: container.x, y: sy, width: cw, height: second_span }
         SplitPairPod { first: first, second: second }
     }
 }

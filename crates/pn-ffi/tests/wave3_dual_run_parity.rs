@@ -701,6 +701,66 @@ fn pn_layout_dual_run_matches_rust_oracle() {
             assert_eq!(s_out.height.data[i], rr.height);
         }
     }
+
+    // Extreme-extent parity against Rust `fit_rect` (P-06).
+    let extreme_cases = [
+        (
+            Rect::new(0, 0, u32::MAX, 100),
+            FlexDirection::Row,
+            false,
+            &[250u32, 250, 500][..],
+            &[0.25f32, 0.25, 0.50][..],
+            0u32,
+        ),
+        (
+            Rect::new(i32::MAX - 10, 0, 100, 100),
+            FlexDirection::Row,
+            false,
+            &[500u32, 500][..],
+            &[0.5f32, 0.5][..],
+            0u32,
+        ),
+        (
+            Rect::new(-1_000_000_000, 0, u32::MAX, 100),
+            FlexDirection::Row,
+            false,
+            &[750u32, 250][..],
+            &[0.75f32, 0.25][..],
+            0u32,
+        ),
+        (
+            Rect::new(0, i32::MAX - 10, u32::MAX, 100),
+            FlexDirection::Column,
+            true,
+            &[500u32, 500][..],
+            &[0.5f32, 0.5][..],
+            0u32,
+        ),
+    ];
+    for (container, dir, is_col, iw, fw, gap) in extreme_cases {
+        let r_rects = split_pane_rects(container, dir, fw, gap);
+        let mut w_data = [0u32; 8];
+        w_data[..iw.len()].copy_from_slice(iw);
+        let s_out = sn_layout::split_pane_rects_8(
+            SrxSplitRect {
+                x: container.x,
+                y: container.y,
+                width: container.width,
+                height: container.height,
+            },
+            is_col,
+            SrxArrU32_8 { data: w_data },
+            iw.len() as u32,
+            gap,
+        );
+        assert_eq!(s_out.count as usize, r_rects.len());
+        for (i, rr) in r_rects.iter().enumerate() {
+            assert_eq!(s_out.x.data[i], rr.x);
+            assert_eq!(s_out.y.data[i], rr.y);
+            assert_eq!(s_out.width.data[i], rr.width);
+            assert_eq!(s_out.height.data[i], rr.height);
+        }
+    }
 }
 
 #[test]

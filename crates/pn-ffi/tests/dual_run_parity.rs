@@ -417,17 +417,72 @@ fn dual_run_layout_matches_pn_layout() {
         (-6, 28, 184, 76)
     );
 
-    // Split parity against split_pane_rects
-    for (dir, axis) in [(FlexDirection::Row, 0u32), (FlexDirection::Column, 1u32)] {
-        let container = Rect::new(10, 20, 640, 480);
+    // Split parity against split_pane_rects (including extents past i32::MAX)
+    let split_cases = [
+        (
+            Rect::new(10, 20, 640, 480),
+            FlexDirection::Row,
+            0u32,
+            [0.3f32, 0.7],
+            30u32,
+            70u32,
+            8u32,
+        ),
+        (
+            Rect::new(10, 20, 640, 480),
+            FlexDirection::Column,
+            1u32,
+            [0.3f32, 0.7],
+            30u32,
+            70u32,
+            8u32,
+        ),
+        (
+            Rect::new(0, 0, u32::MAX, 100),
+            FlexDirection::Row,
+            0u32,
+            [0.5f32, 0.5],
+            50u32,
+            50u32,
+            0u32,
+        ),
+        (
+            Rect::new(i32::MAX - 10, 0, 100, 100),
+            FlexDirection::Row,
+            0u32,
+            [0.5f32, 0.5],
+            50u32,
+            50u32,
+            0u32,
+        ),
+        (
+            Rect::new(-1_000_000_000, 0, u32::MAX, 100),
+            FlexDirection::Row,
+            0u32,
+            [0.75f32, 0.25],
+            75u32,
+            25u32,
+            0u32,
+        ),
+        (
+            Rect::new(0, i32::MAX - 10, u32::MAX, 100),
+            FlexDirection::Column,
+            1u32,
+            [0.5f32, 0.5],
+            50u32,
+            50u32,
+            0u32,
+        ),
+    ];
+    for (container, dir, axis, fw, w1, w2, gap) in split_cases {
         let sn_c = SrxRectPod {
             x: container.x,
             y: container.y,
             width: container.width,
             height: container.height,
         };
-        let rs_splits = split_pane_rects(container, dir, &[0.3, 0.7], 8);
-        let sn_splits = wave2::split_rect_2(sn_c, axis, 30, 70, 8);
+        let rs_splits = split_pane_rects(container, dir, &fw, gap);
+        let sn_splits = wave2::split_rect_2(sn_c, axis, w1, w2, gap);
         if let (Some(r0), Some(r1)) = (rs_splits.first(), rs_splits.get(1)) {
             assert_eq!(
                 (
