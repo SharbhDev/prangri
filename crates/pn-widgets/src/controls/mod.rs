@@ -10,6 +10,7 @@ pub mod radio_group;
 pub mod segmented;
 pub mod select;
 pub mod slider;
+pub mod split_divider;
 pub mod stepper;
 pub mod text_area;
 pub mod text_field;
@@ -34,6 +35,10 @@ pub use radio_group::{
 pub use segmented::{MAX_SEGMENT_LABEL_BYTES, MAX_SEGMENTS, SegmentItem, SegmentedControl};
 pub use select::{MAX_SELECT_LABEL_BYTES, MAX_SELECT_OPTIONS, SelectControl};
 pub use slider::{MAX_SLIDER_LABEL_BYTES, MAX_SLIDER_UNIT_BYTES, RangeSlider, SliderThumb};
+pub use split_divider::{
+    DEFAULT_SPLITTER_STEP_BP, MAX_SPLITTER_LABEL_BYTES, MAX_SPLITTER_STEP_BP, MIN_SPLITTER_STEP_BP,
+    SplitDivider,
+};
 pub use stepper::{MAX_STEPPER_LABEL_BYTES, MAX_STEPPER_UNIT_BYTES, NumericStepper};
 pub use text_area::{
     MAX_TEXT_AREA_LINE_BYTES, MAX_TEXT_AREA_LINES, MAX_TEXT_AREA_TOTAL_BYTES, TextArea,

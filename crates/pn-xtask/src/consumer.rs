@@ -163,7 +163,7 @@ fn main() {
     let light = host.register_theme_pack(&pack).expect(\"register\");
     assert_eq!(host.theme(light).expect(\"theme\").trust, ThemeTrustTier::Untrusted);
     assert_eq!(host.catalog_entries().len(), WIDGET_CATALOG.len());
-    assert_eq!(WIDGET_CATALOG.len(), 43);
+    assert_eq!(WIDGET_CATALOG.len(), 48);
 
     let mut list = SrxDisplayList::new();
     let mut glyph_buf = String::new();

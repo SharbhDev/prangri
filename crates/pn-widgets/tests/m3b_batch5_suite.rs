@@ -325,7 +325,7 @@ fn kpi_stat_card_formats_delta_clips_sparkline_and_projects_sbc()
 
 #[test]
 fn widget_catalog_contains_all_43_entries_including_m3b_batch5() {
-    assert_eq!(WIDGET_CATALOG.len(), 43);
+    assert!(WIDGET_CATALOG.len() >= 43);
     for required in [
         "controls.text_area",
         "controls.combobox",

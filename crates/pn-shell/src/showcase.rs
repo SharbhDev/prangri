@@ -22,16 +22,17 @@ use pn_widgets::{
     AccordionGroup, AccordionSection, ActionItem, ActionList, ActionListOrientation, AlertBanner,
     AmbientUsageBadge, BreadcrumbSegment, BreadcrumbTrail, ButtonBar, ChipGroup, ChipItem,
     CodeEditorWidget, Combobox, CommandPaletteWidget, ContextMenu, DataTable, DensityProfile,
-    DialogSheet, DiffLine, DiffLineKind, FidelityControlWidget, HitMap, KpiStatCard, LogEntry,
-    LogLevel, LogStreamViewer, MenuItem, NumericStepper, PaginationBar, PaintContext, PaletteItem,
-    PlanChecklistWidget, PlanStepItem, PlanStepKind, ProgressMeter, PropertyEntry,
-    PropertyInspector, RadioGroup, RadioOption, RadioOrientation, RangeSlider, RenderContext,
-    SafetyCapsuleCard, SegmentItem, SegmentedControl, SelectControl, ShortcutEntry,
-    ShortcutHelpSheet, SortOrder, SplitTabStrip, StatusSegment, StatusToastBar, SurfaceProfile,
-    TabItem, TableColumn, TableRow, TextArea, TextField, ThemeCvdPicker, ThreadCard,
+    DialogSheet, DiffLine, DiffLineKind, EmptyStateCard, FidelityControlWidget, HitMap,
+    KpiStatCard, LogEntry, LogLevel, LogStreamViewer, MenuItem, NumericStepper, PaginationBar,
+    PaintContext, PaletteItem, PlanChecklistWidget, PlanStepItem, PlanStepKind, ProgressMeter,
+    PropertyEntry, PropertyInspector, RadioGroup, RadioOption, RadioOrientation, RangeSlider,
+    RenderContext, SafetyCapsuleCard, SearchFilterBar, SegmentItem, SegmentedControl,
+    SelectControl, ShortcutEntry, ShortcutHelpSheet, SortOrder, SplitDivider, SplitTabStrip,
+    StatusSegment, StatusToastBar, StepperWizard, SurfaceProfile, TabItem, TabPanelContainer,
+    TabPanelPage, TableColumn, TableRow, TextArea, TextField, ThemeCvdPicker, ThreadCard,
     ThreadCardKind, ThreadTimelineWidget, TileWallboardWidget, ToastItem, ToastSeverity,
     ToggleControl, TooltipPopover, TreeNode, TreeView, UnifiedDiffWidget, UsageSnapshot,
-    WIDGET_CATALOG,
+    WIDGET_CATALOG, WizardOrientation, WizardStep, WizardStepStatus,
 };
 
 use crate::gates::write_json_escaped;
@@ -54,6 +55,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-m3b-batch3", 0xd91e_c75a_ea08_3d11),
     ("desktop-m3b-batch4", 0xddd5_c4ea_55c0_3590),
     ("desktop-m3b-batch5", 0xf09d_c6b1_c350_6a1e),
+    ("desktop-m3b-batch6", 0x3292_a1e5_b900_9e05),
 ];
 
 /// Phase-S1 deterministic design-system showcase surface presets.
@@ -1685,6 +1687,101 @@ fn scene_desktop_m3b_batch5(
     )
 }
 
+fn scene_desktop_m3b_batch6(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let div = SplitDivider::new(WidgetId(11001), "Split", FlexDirection::Row, 5_000, 6);
+    let mut tabs = TabPanelContainer::new(
+        WidgetId(11002),
+        "Panels",
+        vec![
+            TabPanelPage::new(
+                1,
+                "Logs",
+                vec!["ok boot".to_owned(), "0 Hz idle".to_owned()],
+            ),
+            TabPanelPage::new(2, "Audit", vec!["DCO ok".to_owned()]),
+        ],
+    );
+    let wiz = StepperWizard::new(
+        WidgetId(11003),
+        "Setup",
+        vec![
+            WizardStep::new(1, "Key", "SSH ready").with_status(WizardStepStatus::Completed),
+            WizardStep::new(2, "Gate", "Check DAG").with_status(WizardStepStatus::Active),
+            WizardStep::new(3, "Ship", "Push main").with_status(WizardStepStatus::Pending),
+        ],
+    )
+    .with_orientation(WizardOrientation::Horizontal);
+    let search = SearchFilterBar::new(WidgetId(11004), "Find", "Filter...")
+        .with_query("pn")
+        .with_case_sensitive(true)
+        .with_matches(2, 5);
+    let empty = EmptyStateCard::new(
+        WidgetId(11005),
+        ToastSeverity::Info,
+        "No Alerts",
+        "All checks green",
+    )
+    .with_action("Refresh");
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        search
+            .paint(&mut ctx, Rect::new(8, 4, 304, 24))
+            .map_err(|e| e.to_string())?;
+        wiz.paint(&mut ctx, Rect::new(8, 32, 304, 44))
+            .map_err(|e| e.to_string())?;
+        tabs.paint(&mut ctx, Rect::new(8, 80, 146, 92))
+            .map_err(|e| e.to_string())?;
+        div.paint(&mut ctx, Rect::new(156, 80, 8, 92))
+            .map_err(|e| e.to_string())?;
+        empty
+            .paint(&mut ctx, Rect::new(166, 80, 146, 92))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-batch6",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.split_divider",
+                "composites.tab_panel",
+                "composites.stepper_wizard",
+                "composites.search_filter_bar",
+                "composites.empty_state_card",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -1702,6 +1799,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_m3b_batch3(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch4(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch5(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_batch6(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

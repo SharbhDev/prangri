@@ -196,6 +196,36 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 * **Bounds:** `MAX_STAT_TEXT_BYTES = 128`, `MAX_STAT_SAMPLES = 24`. Reuses `ToastSeverity` and clamps deltas to `-100_000..=100_000` bps.
 * **Rendering & ARIA:** Top severity stripe, non-color `[+x.y%]`/`[-x.y%]`/`[ 0.0%]` delta tag, clipped sparkline bars, and `A11yRole::Status` (`Polite`).
 
+### 26. `SplitDivider` (`controls::split_divider`)
+
+* **Sharbh / SBC use case:** Interactive keyboard and pointer divider wrapping `SplitRatioKernel`.
+* **Bounds:** `MAX_SPLITTER_LABEL_BYTES = 128`, `DEFAULT_SPLITTER_STEP_BP = 500`, `MIN_SPLITTER_STEP_BP = 50`, `MAX_SPLITTER_STEP_BP = 2_500`.
+* **Input & ARIA:** Arrow keys adjust ratio along the split axis; `Home`/`End` jump to bounds; pointer drags preview and commit on release or revert on `Escape`. Emits `A11yRole::Splitter` (`FOCUSED`, `DISABLED`).
+
+### 27. `TabPanelContainer` (`composites::tab_panel`)
+
+* **Sharbh / SBC use case:** Accessible tab strip paired with a virtualized line-oriented panel body.
+* **Bounds:** `MAX_TAB_PANELS = 16`, `MAX_PANEL_LINES = 512`, `MAX_PANEL_LINE_BYTES = 256`. Reuses `TabItem` and `VirtualViewport`.
+* **Input & ARIA:** `Left`/`Right`/`Home`/`End` skip disabled tabs; `Up`/`Down`/`PageUp`/`PageDown` and `Wheel` scroll body lines. Emits `A11yRole::TabPanel`, `A11yRole::TabList`, and `A11yRole::Tab`.
+
+### 28. `StepperWizard` (`composites::wizard`)
+
+* **Sharbh / SBC use case:** Multi-step workflow indicator for onboarding, migrations, and airgap ceremonies.
+* **Bounds:** `MAX_WIZARD_STEPS = 16`, `MAX_WIZARD_TEXT_BYTES = 160`. Non-color markers use `[ ]`, `[*]`, `[v]`, `[!]`, and `[-]`.
+* **Input & ARIA:** Arrows, `Home`/`End`, and pointer clicks skip disabled steps; `Enter`/`Space` activates. Emits `A11yRole::Region` plus child `A11yRole::Option` nodes (`SELECTED`, `DISABLED`, `INVALID`).
+
+### 29. `SearchFilterBar` (`composites::search_bar`)
+
+* **Sharbh / SBC use case:** Composable query input with case/word toggles and wrapped match stepping.
+* **Bounds:** `MAX_SEARCH_QUERY_BYTES = 256`, `MAX_SEARCH_PLACEHOLDER_BYTES = 128`. Reuses `TextEditPrimitive`.
+* **Input & ARIA:** `Enter`/`Down` step forward; `Up` steps back; `Ctrl+I` and `Ctrl+W` toggle flags; `Escape` clears or dismisses. Emits `A11yRole::Region`, `A11yRole::TextInput`, and `A11yRole::Status` (`Polite`).
+
+### 30. `EmptyStateCard` (`composites::empty_state`)
+
+* **Sharbh / SBC use case:** Structured zero-data, offline, or error card with optional primary CTA button.
+* **Bounds:** `MAX_EMPTY_STATE_TEXT_BYTES = 256`. Reuses `ToastSeverity` tags (`[i]`, `[v]`, `[!]`, `[X]`).
+* **Rendering & ARIA:** Honors `DEG-SHADOW-FLAT`, emits `0` Band 2 ops, and emits `A11yRole::Region` plus optional `A11yRole::Button`.
+
 ## Six-Surface `DEG-*` Matrix
 
 | Component | `Desktop` | `Web-Canvas` | `Web-ARIA` | `Mobile / Tablet` | `TV 10-foot` | `512 MiB SBC` |
@@ -225,10 +255,15 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 | `controls.segmented_control` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 | `composites.tooltip_popover` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 | `composites.kpi_stat_card` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `controls.split_divider` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.tab_panel` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.stepper_wizard` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.search_filter_bar` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.empty_state_card` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 
 ## Verification Criteria
 
-* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), and `m3b_batch5_suite.rs` (Batch 5) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
-* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), and `43` (Batch 5) unique entries.
-* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, and `desktop-m3b-batch5` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `43/43` entries.
+* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), and `m3b_batch6_suite.rs` (Batch 6) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
+* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), and `48` (Batch 6) unique entries.
+* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, and `desktop-m3b-batch6` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `48/48` entries.
 * Pass `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p pn-widgets --no-default-features`, `pn-kit`, `pn-ffi` `steady_state_zero_alloc`, and all `cargo xtask` checks including `site check`.

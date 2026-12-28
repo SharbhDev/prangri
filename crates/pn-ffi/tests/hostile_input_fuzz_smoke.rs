@@ -2217,3 +2217,98 @@ fn hostile_m3b_batch5_widgets_enforce_bounds_sanitization_and_seal() {
             .any(|n| n.id == 504 || n.role == pn_core::A11yRole::Option)
     );
 }
+
+#[test]
+fn hostile_m3b_batch6_widgets_enforce_bounds_and_sanitization() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_layout::FlexDirection;
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        EmptyStateCard, HitMap, MAX_PANEL_LINES, MAX_TAB_PANELS, MAX_WIZARD_STEPS, PaintContext,
+        RenderContext, SearchFilterBar, SplitDivider, StepperWizard, SurfaceProfile,
+        TabPanelContainer, TabPanelPage, ToastSeverity, WizardStep,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let div = SplitDivider::new(WidgetId(601), evil, FlexDirection::Row, u16::MAX, u32::MAX);
+    assert_eq!(div.ratio_bp(), 9_500);
+
+    let pages: Vec<TabPanelPage> = (0..(MAX_TAB_PANELS + 4))
+        .map(|i| {
+            TabPanelPage::new(
+                i as u64 + 1,
+                evil,
+                (0..(MAX_PANEL_LINES + 8))
+                    .map(|_| evil.to_owned())
+                    .collect(),
+            )
+        })
+        .collect();
+    let mut tabs = TabPanelContainer::new(WidgetId(602), evil, pages);
+    assert_eq!(tabs.pages().len(), MAX_TAB_PANELS);
+    assert_eq!(
+        tabs.active_page().map(|p| p.lines.len()),
+        Some(MAX_PANEL_LINES)
+    );
+
+    let steps: Vec<WizardStep> = (0..(MAX_WIZARD_STEPS + 4))
+        .map(|i| WizardStep::new(i as u64 + 1, evil, evil))
+        .collect();
+    let wiz = StepperWizard::new(WidgetId(603), evil, steps);
+    assert_eq!(wiz.steps().len(), MAX_WIZARD_STEPS);
+
+    let search = SearchFilterBar::new(WidgetId(604), evil, evil)
+        .with_query(evil)
+        .with_matches(u32::MAX, 5);
+    assert_eq!(search.match_index(), 5);
+
+    let empty =
+        EmptyStateCard::new(WidgetId(605), ToastSeverity::Fail, evil, evil).with_action(evil);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Sbc512MiB, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 3, 3),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 260, 96),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(div.paint(&mut ctx, rect).is_ok());
+        assert!(tabs.paint(&mut ctx, rect).is_ok());
+        assert!(wiz.paint(&mut ctx, rect).is_ok());
+        assert!(search.paint(&mut ctx, rect).is_ok());
+        assert!(empty.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+}
