@@ -71,6 +71,7 @@ const FLAGSHIP_ROUTES: &[(&str, &str, &str, &str)] = &[
         "14",
         "8",
     ),
+    ("play/prismroll/index.html", "/play/prismroll/*", "15", "8"),
 ];
 const ISLAND_ROUTE_REL: &str = "play/studio/index.html";
 const ISLAND_HEADER_PAT: &str = "/play/studio/*";

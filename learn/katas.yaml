@@ -26,3 +26,7 @@ kata: 12-clip-stack-balance|architect|intermediate|rustc_test|main.rs|rejects_cr
 hint: 12-clip-stack-balance|Decrement depth with checked_sub(1)? on pop and return depth == 0 after all ops.
 kata: 13-focus-trap-escape|developer|beginner|rustc_test|main.rs|escapes_modal_focus_trap_and_restores_prior_focus|Restore Focus on Modal Escape|Restore prior focus ID when closing a modal trap while preserving active focus otherwise.
 hint: 13-focus-trap-escape|Return prior_id when modal_open is true, else active_id.
+kata: 14-dirty-tile-cap|developer|beginner|rustc_test|main.rs|caps_dirty_tile_count_and_triggers_full_redraw|Cap Dirty Tile Counter|Return None on checked_add overflow or when total dirty tiles exceed max_tiles.
+hint: 14-dirty-tile-cap|Use dirty_count.checked_add(added)? and return Some(next) only when next <= max_tiles.
+kata: 15-scroll-velocity-clamp|architect|intermediate|rustc_test|main.rs|rejects_non_finite_and_clamps_scroll_velocity|Clamp Scroll Velocity Bounds|Return 0.0 on non-finite or non-positive max_v and clamp velocity symmetrically.
+hint: 15-scroll-velocity-clamp|Guard !v.is_finite() || !max_v.is_finite() || max_v <= 0.0, then return v.clamp(-max_v, max_v).

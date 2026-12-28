@@ -2,8 +2,8 @@
 
 use crate::core::sim::{
     BowlMutator, BreakerMutator, CycleMutator, DriftMutator, GolfMutator, HockeyMutator,
-    Match3Mutator, MazeMutator, PinballMutator, PoolMutator, RunnerMutator, StackMutator,
-    StarMutator, TowerMutator, WorldPack,
+    Match3Mutator, MazeMutator, PinballMutator, PoolMutator, RollMutator, RunnerMutator,
+    StackMutator, StarMutator, TowerMutator, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -67,6 +67,10 @@ impl WorldPack for PrangriWorld {
         "PRISM CYCLE"
     }
 
+    fn roll_title(self) -> &'static str {
+        "PRISM ROLL"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -121,6 +125,10 @@ impl WorldPack for PrangriWorld {
 
     fn cycle_mutator(self) -> CycleMutator {
         CycleMutator::PrismPhase
+    }
+
+    fn roll_mutator(self) -> RollMutator {
+        RollMutator::PrismHop
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -247,6 +255,10 @@ impl WorldPack for PrangriWorld {
 
     fn cycle_caption_start(self) -> &'static str {
         "A/D or Left/Right steer 90 deg, W/Up turbo, Space/B Prism Phase passes ribbons."
+    }
+
+    fn roll_caption_start(self) -> &'static str {
+        "WASD/Arrows tilt marble, Space/B triggers Prism Hop over gaps. Reach the vortex."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {
