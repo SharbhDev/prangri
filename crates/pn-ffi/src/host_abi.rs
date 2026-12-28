@@ -5,7 +5,7 @@
 #![deny(unsafe_code)]
 
 use core::ffi::c_void;
-use core::mem::{offset_of, size_of};
+use core::mem::{align_of, offset_of, size_of};
 use std::panic::{AssertUnwindSafe, UnwindSafe, catch_unwind};
 
 use crate::SRX_FFI_PANIC_STATUS;
@@ -191,10 +191,29 @@ pub fn validate_vtable(
     Ok(())
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+struct PnVtableHeader {
+    struct_size: u32,
+    abi_version: u32,
+}
+
+const _: () = {
+    assert!(size_of::<PnVtableHeader>() == 8);
+    assert!(offset_of!(PnVtableHeader, struct_size) == 0);
+    assert!(offset_of!(PnVtableHeader, abi_version) == 4);
+    assert!(align_of::<PnVtableHeader>() <= align_of::<PnOsLeafVtableV1>());
+};
+
 /// Validates a nullable raw C vtable pointer fail-closed and copies it by value.
 ///
+/// Reads only the 8-byte `(struct_size, abi_version)` header until both fields pass validation,
+/// so truncated or older vtables never trigger an out-of-bounds read.
+///
 /// # Safety
-/// If `ptr` is non-null, it must be aligned and readable for `size_of::<PnOsLeafVtableV1>()` bytes.
+/// If `ptr` is non-null, it must be valid for reading at least the 8-byte header
+/// (`struct_size`, `abi_version`), and when `struct_size >= size_of::<PnOsLeafVtableV1>()`,
+/// readable for the full `PnOsLeafVtableV1`.
 #[allow(unsafe_code)]
 pub unsafe fn validate_vtable_ptr(
     ptr: *const PnOsLeafVtableV1,
@@ -205,7 +224,42 @@ pub unsafe fn validate_vtable_ptr(
         ring.record(LEAF_PRESENT, FfiFaultKind::NullPointer, 0, 0, now_ms);
         return Err(FfiFaultKind::NullPointer);
     }
-    // SAFETY: Caller guarantees non-null `ptr` is valid for reading `PnOsLeafVtableV1`.
+    if !ptr.is_aligned() {
+        ring.record(
+            LEAF_PRESENT,
+            FfiFaultKind::AbiMismatch,
+            0,
+            align_of::<PnOsLeafVtableV1>() as u32,
+            now_ms,
+        );
+        return Err(FfiFaultKind::AbiMismatch);
+    }
+    // SAFETY: `ptr` is non-null and aligned for `PnOsLeafVtableV1` (and thus `PnVtableHeader`).
+    // Caller guarantees at least the 8-byte header is readable.
+    let header = unsafe { *ptr.cast::<PnVtableHeader>() };
+    if header.abi_version != PN_HOST_ABI_VERSION {
+        ring.record(
+            LEAF_PRESENT,
+            FfiFaultKind::AbiMismatch,
+            header.abi_version,
+            PN_HOST_ABI_VERSION,
+            now_ms,
+        );
+        return Err(FfiFaultKind::AbiMismatch);
+    }
+    let expected = size_of::<PnOsLeafVtableV1>() as u32;
+    if header.struct_size < expected {
+        ring.record(
+            LEAF_PRESENT,
+            FfiFaultKind::AbiMismatch,
+            header.struct_size,
+            expected,
+            now_ms,
+        );
+        return Err(FfiFaultKind::AbiMismatch);
+    }
+    // SAFETY: Header validation proved `header.struct_size >= size_of::<PnOsLeafVtableV1>()`
+    // and pointer alignment was checked above.
     let vtable = unsafe { *ptr };
     validate_vtable(&vtable, ring, now_ms)?;
     Ok(vtable)
@@ -566,5 +620,51 @@ mod tests {
             panic!("valid vtable must initialize bridge");
         };
         assert_eq!(bridge.present_rgba(&[0u8; 16], 16, 50), Ok(()));
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn validate_vtable_ptr_rejects_truncated_header_without_oob_read() {
+        #[repr(C, align(8))]
+        struct TruncatedVtableHeader {
+            struct_size: u32,
+            abi_version: u32,
+        }
+
+        let header = TruncatedVtableHeader {
+            struct_size: 8,
+            abi_version: PN_HOST_ABI_VERSION,
+        };
+        let mut ring = FfiFaultRing::new();
+        let ptr = core::ptr::from_ref(&header).cast::<PnOsLeafVtableV1>();
+        // SAFETY: `header` provides the 8-byte `(struct_size, abi_version)` prefix aligned to 8.
+        let res = unsafe { validate_vtable_ptr(ptr, &mut ring, 60) };
+        assert_eq!(res.err(), Some(FfiFaultKind::AbiMismatch));
+        assert_eq!(ring.total_faults(), 1);
+        let Some(first) = ring.first_fault() else {
+            panic!("truncated vtable fault must be recorded");
+        };
+        assert_eq!(first.kind, FfiFaultKind::AbiMismatch as u8);
+        assert_eq!(first.status_code, 8);
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn validate_vtable_ptr_rejects_misaligned_pointer() {
+        #[repr(C, align(8))]
+        struct AlignedBuf([u8; size_of::<PnOsLeafVtableV1>() + 8]);
+
+        let buf = AlignedBuf([0u8; size_of::<PnOsLeafVtableV1>() + 8]);
+        let ptr = core::ptr::from_ref(&buf.0[1]).cast::<PnOsLeafVtableV1>();
+        let mut ring = FfiFaultRing::new();
+        // SAFETY: `validate_vtable_ptr` rejects unaligned pointers before any dereference.
+        let res = unsafe { validate_vtable_ptr(ptr, &mut ring, 70) };
+        assert_eq!(res.err(), Some(FfiFaultKind::AbiMismatch));
+        assert_eq!(ring.total_faults(), 1);
+        let Some(first) = ring.first_fault() else {
+            panic!("misaligned vtable fault must be recorded");
+        };
+        assert_eq!(first.kind, FfiFaultKind::AbiMismatch as u8);
+        assert_eq!(first.extra, align_of::<PnOsLeafVtableV1>() as u32);
     }
 }

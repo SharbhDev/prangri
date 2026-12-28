@@ -429,6 +429,9 @@ jobs:
             echo "ERROR: zbus leaked into pn-ffi --features native-fonts"
             exit 1
           fi
+          cargo xtask theme compile --in brand/themes/prangri.toml --out /tmp/prangri-dark.pnt1
+          cargo xtask theme verify /tmp/prangri-dark.pnt1
+          rm -f /tmp/prangri-dark.pnt1
           cargo xtask consumer check
           cargo xtask docs check
           cargo xtask plan check

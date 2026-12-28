@@ -38,9 +38,21 @@ jobs:
             MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test -p "${pkg}" --lib || echo "::warning::Tree Borrows advisory check reported issues for ${pkg}"
             echo "::endgroup::"
           done
+          echo "::group::Miri Stacked Borrows: pn-kit"
+          MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --manifest-path crates/pn-kit/Cargo.toml --lib
+          echo "::endgroup::"
+          echo "::group::Miri Tree Borrows (advisory): pn-kit"
+          MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --manifest-path crates/pn-kit/Cargo.toml --lib || echo "::warning::Tree Borrows advisory check reported issues for pn-kit"
+          echo "::endgroup::"
           echo "::group::Miri Stacked Borrows: pn-ffi"
           MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --lib
           echo "::endgroup::"
           echo "::group::Miri Tree Borrows (advisory): pn-ffi"
           MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --lib || echo "::warning::Tree Borrows advisory check reported issues for pn-ffi"
+          echo "::endgroup::"
+          echo "::group::Miri Stacked Borrows: pn-ffi (native-fonts,surface-leaves)"
+          MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib
+          echo "::endgroup::"
+          echo "::group::Miri Tree Borrows (advisory): pn-ffi (native-fonts,surface-leaves)"
+          MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib || echo "::warning::Tree Borrows advisory check reported issues for pn-ffi (native-fonts,surface-leaves)"
           echo "::endgroup::"
