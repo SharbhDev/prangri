@@ -2,6 +2,10 @@ use crate::core::markdown::html_escape;
 
 /// Hard node cap for Mermaid DAG compilation.
 pub const MAX_MERMAID_NODES: usize = 250;
+/// Hard unique-edge cap for Mermaid DAG compilation.
+pub const MAX_MERMAID_EDGES: usize = 1_000;
+/// Hard subgraph cap for Mermaid DAG compilation.
+pub const MAX_MERMAID_SUBGRAPHS: usize = 64;
 /// Hard byte cap for Mermaid DAG source (`32 KiB`).
 pub const MAX_MERMAID_BYTES: usize = 32 * 1024;
 
@@ -30,12 +34,19 @@ pub fn sanitize_mermaid_block(raw: &str) -> Option<String> {
             (c.is_control() && c != '\t')
                 || matches!(
                     c,
-                    '\u{202A}'..='\u{202E}'
-                        | '\u{2066}'..='\u{2069}'
-                        | '\u{200E}'
-                        | '\u{200F}'
+                    '\u{00AD}'
+                        | '\u{034F}'
                         | '\u{061C}'
+                        | '\u{115F}'..='\u{1160}'
+                        | '\u{17B4}'..='\u{17B5}'
+                        | '\u{180E}'
+                        | '\u{200B}'..='\u{200F}'
+                        | '\u{2028}'..='\u{202E}'
+                        | '\u{2060}'..='\u{2069}'
+                        | '\u{3164}'
                         | '\u{FEFF}'
+                        | '\u{FFA0}'
+                        | '\u{E0000}'..='\u{E007F}'
                 )
         }) {
             continue;
@@ -120,6 +131,8 @@ pub fn compile_mermaid_layout(src: &str) -> Option<(Vec<LayoutRect>, String)> {
 
     let mut nodes: Vec<(String, String)> = Vec::new();
     let mut edges: Vec<FlowEdge> = Vec::new();
+    let mut seen_edges: std::collections::BTreeSet<(usize, usize, bool)> =
+        std::collections::BTreeSet::new();
     let mut subgraphs: Vec<FlowSubgraph> = Vec::new();
     let mut sg_stack: Vec<usize> = Vec::new();
 
@@ -134,6 +147,9 @@ pub fn compile_mermaid_layout(src: &str) -> Option<(Vec<LayoutRect>, String)> {
             continue;
         }
         if lower.starts_with("subgraph ") {
+            if subgraphs.len() >= MAX_MERMAID_SUBGRAPHS {
+                return None;
+            }
             let rest = line[9..].trim();
             let (_id, lbl) = parse_node_token(rest);
             let idx = subgraphs.len();
@@ -153,6 +169,9 @@ pub fn compile_mermaid_layout(src: &str) -> Option<(Vec<LayoutRect>, String)> {
         if segments.len() == 1 {
             for part in split_fanout(segments[0].1) {
                 let _ = upsert_node_tracked(&mut nodes, part, &mut subgraphs, &sg_stack);
+                if nodes.len() > MAX_MERMAID_NODES {
+                    return None;
+                }
             }
             continue;
         }
@@ -163,6 +182,9 @@ pub fn compile_mermaid_layout(src: &str) -> Option<(Vec<LayoutRect>, String)> {
             let mut cur_group = Vec::new();
             for part in split_fanout(cleaned) {
                 if let Some(id) = upsert_node_tracked(&mut nodes, part, &mut subgraphs, &sg_stack) {
+                    if nodes.len() > MAX_MERMAID_NODES {
+                        return None;
+                    }
                     cur_group.push(id);
                 }
             }
@@ -170,12 +192,17 @@ pub fn compile_mermaid_layout(src: &str) -> Option<(Vec<LayoutRect>, String)> {
                 let dashed = *sep == "-.->";
                 for &from in &prev_group {
                     for &to in &cur_group {
-                        edges.push(FlowEdge {
-                            from,
-                            to,
-                            dashed,
-                            cycle: false,
-                        });
+                        if seen_edges.insert((from, to, dashed)) {
+                            if edges.len() >= MAX_MERMAID_EDGES {
+                                return None;
+                            }
+                            edges.push(FlowEdge {
+                                from,
+                                to,
+                                dashed,
+                                cycle: false,
+                            });
+                        }
                     }
                 }
             }
@@ -808,5 +835,74 @@ mod bidi_control_tests {
         assert!(!out.contains("spoof"));
         assert!(!out.contains("c1"));
         assert!(!out.contains("G --> H"));
+    }
+
+    #[test]
+    fn sanitize_mermaid_block_strips_zwsp_fillers_line_separators_and_unicode_tags() {
+        let input = concat!(
+            "flowchart TD\n",
+            "A[Safe] --> B[Ok]\n",
+            "Z1[\u{200b}zwsp] --> Z2\n",
+            "F1[\u{00ad}shy] --> F2\n",
+            "F3[\u{034f}cgj] --> F4\n",
+            "F5[\u{115f}hangul] --> F6\n",
+            "F7[\u{17b4}khmer] --> F8\n",
+            "F9[\u{180e}mvs] --> F10\n",
+            "L1[\u{2028}lsep] --> L2\n",
+            "L3[\u{2029}psep] --> L4\n",
+            "W1[\u{2060}wj] --> W2\n",
+            "H1[\u{3164}hf] --> H2\n",
+            "H3[\u{ffa0}hw] --> H4\n",
+            "T1[\u{e0041}tag] --> T2",
+        );
+        let out = sanitize_mermaid_block(input).unwrap_or_default();
+        assert!(out.contains("A[Safe] --> B[Ok]"));
+        for marker in [
+            "zwsp", "shy", "cgj", "hangul", "khmer", "mvs", "lsep", "psep", "wj", "hf", "hw", "tag",
+        ] {
+            assert!(!out.contains(marker), "expected {marker} line stripped");
+        }
+    }
+
+    #[test]
+    fn compile_mermaid_layout_enforces_edge_and_subgraph_caps_and_deduplicates_edges() {
+        use std::fmt::Write as _;
+
+        // Duplicate edges collapse into a single edge so many repeated lines stay under MAX_MERMAID_EDGES.
+        let mut dup_src = String::from("flowchart TD\n");
+        for _ in 0..(super::MAX_MERMAID_EDGES + 50) {
+            dup_src.push_str("A --> B\n");
+        }
+        assert!(
+            compile_mermaid_layout(&dup_src).is_some(),
+            "duplicate edges must deduplicate cleanly"
+        );
+
+        // Over MAX_MERMAID_SUBGRAPHS subgraphs fails closed.
+        let mut sg_src = String::from("flowchart TD\n");
+        for i in 0..=super::MAX_MERMAID_SUBGRAPHS {
+            let _ = writeln!(sg_src, "subgraph S{i}\nN{i}[N{i}]\nend");
+        }
+        assert!(
+            compile_mermaid_layout(&sg_src).is_none(),
+            "exceeding MAX_MERMAID_SUBGRAPHS must fail closed"
+        );
+
+        // Over MAX_MERMAID_EDGES unique edges fails closed (46 nodes -> 46*45/2 = 1035 > 1000).
+        let mut edge_src = String::from("flowchart LR\n");
+        let mut count = 0usize;
+        'outer: for i in 0..50usize {
+            for j in (i + 1)..50usize {
+                let _ = writeln!(edge_src, "N{i} --> N{j}");
+                count += 1;
+                if count > super::MAX_MERMAID_EDGES {
+                    break 'outer;
+                }
+            }
+        }
+        assert!(
+            compile_mermaid_layout(&edge_src).is_none(),
+            "exceeding MAX_MERMAID_EDGES unique edges must fail closed"
+        );
     }
 }

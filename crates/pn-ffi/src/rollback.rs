@@ -21,17 +21,26 @@ pub const MAX_SOAK_ITERATIONS: u32 = 100_000;
 /// Maximum sanitized characters retained in [`BackendConfigError::UnknownBackend`].
 const MAX_ERROR_VALUE_CHARS: usize = 64;
 
-fn is_unsafe_display_char(ch: char) -> bool {
-    ch.is_control()
-        || matches!(
-            ch,
-            '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2069}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
+/// Matches `pn_core::sanitize::is_unsafe_ui_char` without adding a mandatory `pn-core` dep.
+const fn is_unsafe_display_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{0000}'..='\u{001F}'
+            | '\u{007F}'..='\u{009F}'
+            | '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
 }
 
 fn sanitize_backend_value(raw: &str) -> String {
@@ -276,5 +285,25 @@ mod tests {
         assert!(!direct_str.contains('\u{200B}'));
         assert!(!direct_str.contains('\u{E0001}'));
         assert!(direct_str.contains("'badval'"));
+
+        let invisibles = "a\u{00AD}\u{2028}\u{2029}\u{3164}\u{FFA0}\u{180E}b";
+        let Err(core_err) = RuntimeBackend::parse(invisibles) else {
+            panic!("expected unknown core backend error");
+        };
+        let Err(gui_err) = GuiBackend::parse(invisibles) else {
+            panic!("expected unknown gui backend error");
+        };
+        for rendered in [core_err.to_string(), gui_err.to_string()] {
+            for bad in [
+                '\u{00AD}', '\u{2028}', '\u{2029}', '\u{3164}', '\u{FFA0}', '\u{180E}',
+            ] {
+                assert!(
+                    !rendered.contains(bad),
+                    "expected U+{:04X} stripped from {rendered:?}",
+                    bad as u32
+                );
+            }
+            assert!(rendered.contains("'ab'"), "expected 'ab' in {rendered:?}");
+        }
     }
 }

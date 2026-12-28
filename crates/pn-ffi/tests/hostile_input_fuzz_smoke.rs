@@ -1291,3 +1291,119 @@ fn fuzz_smoke_sbc_c1_clipboard_html_and_workbench_bounds() {
     assert!(rep.is_ok());
     assert_eq!(rep.map(|r| r.frame_arena_used_after_reset), Ok(0));
 }
+
+#[test]
+fn fuzz_smoke_layout_zero_width_signal_caps_and_rollback_sanitizer() {
+    use pn_core::is_unsafe_ui_char;
+    use pn_ffi::rollback::{GuiBackend, RuntimeBackend};
+    use pn_layout::{
+        HeightIndex, LineRenderPath, MAX_HEIGHT_INDEX_LINES, MAX_SIGNAL_EDGES_PER_NODE, OwnerId,
+        SignalError, SignalGraph, display_cell_width, wrap_line_cells,
+    };
+
+    // 1. Invisible, filler, line/paragraph separator, and Unicode Tag characters in pn-layout.
+    let invisibles = [
+        '\u{00AD}',
+        '\u{034F}',
+        '\u{061C}',
+        '\u{115F}',
+        '\u{1160}',
+        '\u{17B4}',
+        '\u{17B5}',
+        '\u{180E}',
+        '\u{200B}',
+        '\u{200F}',
+        '\u{2028}',
+        '\u{2029}',
+        '\u{202E}',
+        '\u{2060}',
+        '\u{2066}',
+        '\u{2069}',
+        '\u{3164}',
+        '\u{FEFF}',
+        '\u{FFA0}',
+        '\u{E0000}',
+        '\u{E0041}',
+        '\u{E007F}',
+    ];
+    for ch in invisibles {
+        assert!(is_unsafe_ui_char(ch), "expected unsafe U+{:04X}", ch as u32);
+        let s = format!("a{ch}b");
+        assert_eq!(
+            classify_line(&s),
+            LineRenderPath::ShapedComplex,
+            "U+{:04X} must promote off MonospaceGlyphGrid",
+            ch as u32
+        );
+        assert_eq!(
+            display_cell_width(ch),
+            0,
+            "U+{:04X} must contribute zero cells",
+            ch as u32
+        );
+        let wrapped = wrap_line_cells(&s, 4);
+        assert_eq!(wrapped.len(), 1);
+    }
+
+    // 2. HeightIndex caps overly large line slices at MAX_HEIGHT_INDEX_LINES without panicking.
+    let big_heights = vec![16u32; MAX_HEIGHT_INDEX_LINES + 16];
+    let idx = HeightIndex::from_line_heights(&big_heights);
+    assert_eq!(idx.line_count(), MAX_HEIGHT_INDEX_LINES);
+
+    // 3. SignalGraph enforces MAX_SIGNAL_EDGES_PER_NODE atomically without orphaning nodes.
+    let mut graph = SignalGraph::new();
+    let owner = OwnerId(1);
+    let mut deps = Vec::with_capacity(MAX_SIGNAL_EDGES_PER_NODE + 1);
+    for i in 0..=MAX_SIGNAL_EDGES_PER_NODE {
+        let Ok(sig) = graph.create_signal(owner, i as u64) else {
+            panic!("create_signal failed at {i}");
+        };
+        deps.push(sig);
+    }
+    let nodes_before = graph.len();
+    let err = graph.create_derived(owner, &deps);
+    assert_eq!(
+        err,
+        Err(SignalError::CapacityExceeded {
+            max: MAX_SIGNAL_EDGES_PER_NODE
+        })
+    );
+    assert_eq!(
+        graph.len(),
+        nodes_before,
+        "failed create_derived must not orphan a node"
+    );
+
+    let Ok(exact) = graph.create_derived(owner, &deps[..MAX_SIGNAL_EDGES_PER_NODE]) else {
+        panic!("expected exact MAX_SIGNAL_EDGES_PER_NODE derived signal to succeed");
+    };
+    assert_eq!(
+        graph.add_dependency(exact, deps[MAX_SIGNAL_EDGES_PER_NODE]),
+        Err(SignalError::CapacityExceeded {
+            max: MAX_SIGNAL_EDGES_PER_NODE
+        })
+    );
+
+    // 4. RuntimeBackend::parse and GuiBackend::parse strip every unsafe UI char.
+    for ch in invisibles {
+        let raw = format!("bad{ch}val");
+        let Err(core_err) = RuntimeBackend::parse(&raw) else {
+            panic!("expected core backend error for U+{:04X}", ch as u32);
+        };
+        let Err(gui_err) = GuiBackend::parse(&raw) else {
+            panic!("expected gui backend error for U+{:04X}", ch as u32);
+        };
+        for rendered in [core_err.to_string(), gui_err.to_string()] {
+            assert!(
+                !rendered.contains(ch),
+                "rollback error leaked U+{:04X}: {rendered:?}",
+                ch as u32
+            );
+            assert!(
+                rendered.contains("'badval'"),
+                "rollback error mangled safe text for U+{:04X}: {rendered:?}",
+                ch as u32
+            );
+        }
+    }
+}
