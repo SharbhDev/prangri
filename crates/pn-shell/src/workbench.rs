@@ -1034,7 +1034,10 @@ impl PrangriWorkbench {
         if !self.airgap_view.badge_label.is_empty() {
             badges.push(self.airgap_view.badge_label.as_str());
         }
-        if self.proximity_view.radio_active && !self.proximity_view.badge_label.is_empty() {
+        if self.airgap_view.egress_state != AirgapBadgeState::AirgapLocal
+            && self.proximity_view.radio_active
+            && !self.proximity_view.badge_label.is_empty()
+        {
             badges.push(self.proximity_view.badge_label.as_str());
         }
         badges
@@ -1130,12 +1133,22 @@ impl PrangriWorkbench {
         {
             return Vec::new();
         }
-        vec![
-            self.proximity_view.hostname_exposure_warning.clone(),
-            self.proximity_view.controller_power_disclosure.clone(),
-            format!("TTL remaining: {}s", self.proximity_view.ttl_remaining_secs),
-            format!("Fallback: {}", self.proximity_view.oversize_fallback_hint),
-        ]
+        let mut lines = vec![
+            sanitize_lane_b_text(&self.proximity_view.hostname_exposure_warning),
+            sanitize_lane_b_text(&self.proximity_view.controller_power_disclosure),
+            sanitize_lane_b_text(&format!(
+                "TTL remaining: {}s",
+                self.proximity_view.ttl_remaining_secs
+            )),
+            sanitize_lane_b_text(&format!(
+                "Fallback: {}",
+                self.proximity_view.oversize_fallback_hint
+            )),
+        ];
+        if let Some(hud) = self.dtn_spool_hud_summary() {
+            lines.push(sanitize_lane_b_text(&hud));
+        }
+        lines
     }
 
     /// Writes active posture badges into `out` without allocating when `out` has capacity.
@@ -1146,7 +1159,10 @@ impl PrangriWorkbench {
             out.push_str(&self.airgap_view.badge_label);
             out.push(']');
         }
-        if self.proximity_view.radio_active && !self.proximity_view.badge_label.is_empty() {
+        if self.airgap_view.egress_state != AirgapBadgeState::AirgapLocal
+            && self.proximity_view.radio_active
+            && !self.proximity_view.badge_label.is_empty()
+        {
             if !out.is_empty() {
                 out.push(' ');
             }
@@ -4161,5 +4177,58 @@ mod tests {
         assert!(wb.overlays.has_active_unminimized_safety_modal());
         assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
         assert!(wb.airgap_view().pending_receipt.is_some());
+    }
+
+    #[test]
+    fn proximity_disclosure_lines_sanitize_hazards_and_include_active_dtn_hud() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Clear,
+        ));
+        let mut dirty_prox = ProximityViewModel::active(900, None);
+        dirty_prox.hostname_exposure_warning =
+            "\x1b[31mBLE 0x2A00\u{202E} exposed\x1b[0m".to_owned();
+        dirty_prox.oversize_fallback_hint = "srx bundle\u{202E} export".to_owned();
+        wb.set_proximity_view(dirty_prox);
+        let lines = wb.proximity_disclosure_lines();
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines[0], "BLE 0x2A00 exposed");
+        assert_eq!(lines[3], "Fallback: srx bundle export");
+
+        wb.set_dtn_spool_hud(DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: 5,
+            control_bundles: 2,
+            bulk_bundles: 3,
+            tombstones: 1,
+        });
+        let lines_with_hud = wb.proximity_disclosure_lines();
+        assert_eq!(lines_with_hud.len(), 5);
+        assert_eq!(lines_with_hud[4], "[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1");
+
+        // Direct mutation of airgap_view to AirgapLocal still suppresses BLE badges and disclosures.
+        wb.airgap_view =
+            AirgapViewModel::from_posture(AirgapBadgeState::AirgapLocal, RadioAdvisory::Clear);
+        assert!(wb.proximity_disclosure_lines().is_empty());
+        assert!(!wb.posture_badges().contains(&"BLE:ACTIVE"));
+        assert!(!wb.header_badge_text().contains("BLE:ACTIVE"));
+
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Clear,
+        ));
+        wb.set_proximity_view(ProximityViewModel::disabled());
+        assert!(wb.proximity_disclosure_lines().is_empty());
+        assert!(!wb.posture_badges().contains(&"BLE:ACTIVE"));
+        assert!(!wb.header_badge_text().contains("BLE:ACTIVE"));
     }
 }
