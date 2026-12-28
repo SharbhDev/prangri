@@ -221,6 +221,37 @@ pub fn widgets_palette_verify() -> U32 ! {} {
     if palette_move_down(&mut p) != 0 || palette_selected_item(&p) != i1 {
         return 0
     }
+    let up = palette_new(5)
+    let u0 = palette_push_empty_item(&mut up)
+    let _u00 = palette_append_label_byte(&mut up, u0, 67)
+    let _u01 = palette_append_label_byte(&mut up, u0, 97)
+    let _u02 = palette_append_label_byte(&mut up, u0, 102)
+    let _u03 = palette_append_label_byte(&mut up, u0, 195)
+    let _u04 = palette_append_label_byte(&mut up, u0, 169)
+    let u1 = palette_push_empty_item(&mut up)
+    let _u10 = palette_append_label_byte(&mut up, u1, 83)
+    let _u11 = palette_append_label_byte(&mut up, u1, 116)
+    let _u12 = palette_append_label_byte(&mut up, u1, 114)
+    let _u13 = palette_append_label_byte(&mut up, u1, 97)
+    let _u14 = palette_append_label_byte(&mut up, u1, 195)
+    let _u15 = palette_append_label_byte(&mut up, u1, 159)
+    let _u16 = palette_append_label_byte(&mut up, u1, 101)
+    let u2 = palette_push_empty_item(&mut up)
+    let _u20 = palette_append_label_byte(&mut up, u2, 111)
+    let _u21 = palette_append_label_byte(&mut up, u2, 239)
+    let _u22 = palette_append_label_byte(&mut up, u2, 172)
+    let _u23 = palette_append_label_byte(&mut up, u2, 131)
+    let _u24 = palette_append_label_byte(&mut up, u2, 99)
+    let _u25 = palette_append_label_byte(&mut up, u2, 101)
+    let q_cafe: [U8; 16] = [99, 97, 102, 101, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let q_ss: [U8; 16] = [115, 115, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let q_ffi: [U8; 16] = [102, 102, 105, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let mu0 = palette_score_item(&up, u0, q_cafe, 4)
+    let mu1 = palette_score_item(&up, u1, q_ss, 2)
+    let mu2 = palette_score_item(&up, u2, q_ffi, 3)
+    if !mu0.matched || mu0.score != 79 || !mu1.matched || mu1.score != 35 || !mu2.matched || mu2.score != 45 {
+        return 0
+    }
     1
 }
 

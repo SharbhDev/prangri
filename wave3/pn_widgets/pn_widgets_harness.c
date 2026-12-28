@@ -116,6 +116,38 @@ int main(void) {
         return 1;
     }
 
+    srx_palette__Palette32_t upal = sn_palette__palette_new(5u);
+    uint32_t u0 = sn_palette__palette_push_empty_item(&upal);
+    const char *ul0 = "Caf\xC3\xA9";
+    for (uint32_t i = 0u; ul0[i] != '\0'; i++) {
+        sn_palette__palette_append_label_byte(&upal, u0, (uint8_t)ul0[i]);
+    }
+    uint32_t u1 = sn_palette__palette_push_empty_item(&upal);
+    const char *ul1 = "Stra\xC3\x9F" "e";
+    for (uint32_t i = 0u; ul1[i] != '\0'; i++) {
+        sn_palette__palette_append_label_byte(&upal, u1, (uint8_t)ul1[i]);
+    }
+    uint32_t u2 = sn_palette__palette_push_empty_item(&upal);
+    const char *ul2 = "o\xEF\xAC\x83" "ce";
+    for (uint32_t i = 0u; ul2[i] != '\0'; i++) {
+        sn_palette__palette_append_label_byte(&upal, u2, (uint8_t)ul2[i]);
+    }
+    uint32_t uq_len = 0u;
+    srx_arr_u8_16_t uq_cafe = make_query("cafe", &uq_len);
+    srx_palette__PaletteMatch_t um0 = sn_palette__palette_score_item(&upal, u0, uq_cafe, uq_len);
+    srx_arr_u8_16_t uq_ss = make_query("ss", &uq_len);
+    srx_palette__PaletteMatch_t um1 = sn_palette__palette_score_item(&upal, u1, uq_ss, uq_len);
+    srx_arr_u8_16_t uq_ffi = make_query("ffi", &uq_len);
+    srx_palette__PaletteMatch_t um2 = sn_palette__palette_score_item(&upal, u2, uq_ffi, uq_len);
+    if (um0.matched == 0u || um0.score != 79 ||
+        um1.matched == 0u || um1.score != 35 ||
+        um2.matched == 0u || um2.score != 45 ||
+        sn_palette__palette_filter(&upal, uq_cafe, 4u) != 1u ||
+        sn_palette__palette_selected_item(&upal) != u0) {
+        fprintf(stderr, "palette unicode folded scoring mismatch\n");
+        return 1;
+    }
+
     if (sn_widgets_safety_wallboard_verify() != 1u) {
         fprintf(stderr, "widgets_safety_wallboard_verify failed\n");
         return 1;

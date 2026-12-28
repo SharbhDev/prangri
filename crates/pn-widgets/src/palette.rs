@@ -24,10 +24,11 @@ pub struct ScoredMatch {
     pub score: i32,
 }
 
-/// Deterministic case- and accent-insensitive subsequence scorer (`wave3` ASCII parity).
+/// Deterministic case- and accent-insensitive subsequence scorer (`wave3` Unicode parity).
 ///
 /// Returns `Some(0)` for an empty query and `None` when `query` is not a subsequence.
-/// On pure ASCII inputs, scores match `wave3/pn_widgets` bit-for-bit.
+/// Matches `wave3/pn_widgets` bit-for-bit across ASCII, Latin-1, Latin Extended-A,
+/// combining marks, and all `15` ligatures plus thorn (`Þ`/`þ`).
 #[must_use]
 pub fn fuzzy_score(query: &str, candidate: &str) -> Option<i32> {
     if query.is_empty() {

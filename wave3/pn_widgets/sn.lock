@@ -36,13 +36,13 @@ imports = []
 [[module]]
 name = "palette"
 path = "src/palette.sn"
-sha256 = "8e75c2dba548203a2ac243b9e29c4ce5193fe4e661cfee0487f3aa3816dcf757"
+sha256 = "ed99627a771a09032ad379cb72ce2d302216efb5e1592f2ccd6cf23b04bb2be8"
 imports = []
 
 [[module]]
 name = "pn_widgets"
 path = "src/lib.sn"
-sha256 = "1a8365cb22f6b1d71f2c9a8727dbdddd383408ae496428b34bbfa19f3ab54c74"
+sha256 = "5a328e1c7e8b0df8ca4aa20ea7531cbbe2b72c3a8a6b8daa9948fd8fd6adf7ed"
 imports = ["action_list", "diff", "editor", "focus", "input", "palette", "safety", "split_ratio", "viewport"]
 
 [[module]]

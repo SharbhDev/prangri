@@ -466,6 +466,80 @@ fn pn_widgets_dual_run_matches_rust_oracle() {
             r_pal.selected_item().map_or(u32::MAX, |it| it.id)
         );
     }
+
+    // Unicode case/diacritic/combining-mark/ligature folded fuzzy scoring parity.
+    let u_labels = [
+        "Café",
+        "Cafe\u{0301}s",
+        "Straße",
+        "oﬃce",
+        "_Þorn",
+        "İstanbul",
+        "naïve",
+        "Æther",
+        "a×b",
+    ];
+    let u_items: Vec<PaletteItem> = u_labels
+        .iter()
+        .enumerate()
+        .map(|(i, label)| PaletteItem {
+            id: i as u32,
+            label: (*label).into(),
+            shortcut: String::new(),
+            category: String::new(),
+        })
+        .collect();
+    let mut ru_pal = CommandPaletteWidget::new(3, "upalette", u_items, 9);
+    let mut su_pal = sn_widgets::palette_new(9);
+    for label in &u_labels {
+        assert!(label.len() <= 16);
+        let idx = sn_widgets::palette_push_empty_item(&mut su_pal);
+        for &b in label.as_bytes() {
+            assert!(sn_widgets::palette_append_label_byte(&mut su_pal, idx, b));
+        }
+    }
+    for query in [
+        "", "\u{0301}", "cafe", "cafes", "ss", "strasse", "ffi", "office", "th", "ist", "naive",
+        "ae", "a×b", "zzz",
+    ] {
+        let mut qd = [0u8; 16];
+        let qb = query.as_bytes();
+        assert!(qb.len() <= 16);
+        qd[..qb.len()].copy_from_slice(qb);
+        let qu = SrxArrU8_16 { data: qd };
+        for (idx, label) in u_labels.iter().enumerate() {
+            let r_score = fuzzy_score(query, label);
+            let s_m = sn_widgets::palette_score_item(&su_pal, idx as u32, qu, qb.len() as u32);
+            assert_eq!(
+                s_m.matched != 0,
+                r_score.is_some(),
+                "match mismatch for query={query:?} label={label:?}"
+            );
+            if let Some(score) = r_score {
+                assert_eq!(
+                    s_m.score, score,
+                    "score mismatch for query={query:?} label={label:?}"
+                );
+            }
+        }
+        ru_pal.set_query(query);
+        let s_count = sn_widgets::palette_filter(&mut su_pal, qu, qb.len() as u32) as usize;
+        assert_eq!(
+            s_count,
+            ru_pal.matches().len(),
+            "count mismatch for {query:?}"
+        );
+        for (rank, rm) in ru_pal.matches().iter().enumerate() {
+            assert_eq!(
+                su_pal.match_idx.data[rank] as usize, rm.item_idx,
+                "rank {rank} mismatch for query={query:?}"
+            );
+            assert_eq!(
+                su_pal.match_score.data[rank], rm.score,
+                "rank {rank} score mismatch for query={query:?}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -18,6 +18,39 @@ int main() {
         std::fprintf(stderr, "C++23 widgets_action_list_verify failed\n");
         return 1;
     }
+    if (sn_widgets_palette_verify() != 1u) {
+        std::fprintf(stderr, "C++23 widgets_palette_verify failed\n");
+        return 1;
+    }
+    srx_palette__Palette32_t upal = sn_palette__palette_new(5u);
+    const uint32_t u0 = sn_palette__palette_push_empty_item(&upal);
+    const char *ul0 = "Caf\xC3\xA9";
+    for (uint32_t i = 0u; ul0[i] != '\0'; i++) {
+        (void)sn_palette__palette_append_label_byte(&upal, u0, static_cast<uint8_t>(ul0[i]));
+    }
+    const uint32_t u1 = sn_palette__palette_push_empty_item(&upal);
+    const char *ul1 = "Stra\xC3\x9F" "e";
+    for (uint32_t i = 0u; ul1[i] != '\0'; i++) {
+        (void)sn_palette__palette_append_label_byte(&upal, u1, static_cast<uint8_t>(ul1[i]));
+    }
+    const uint32_t u2 = sn_palette__palette_push_empty_item(&upal);
+    const char *ul2 = "o\xEF\xAC\x83" "ce";
+    for (uint32_t i = 0u; ul2[i] != '\0'; i++) {
+        (void)sn_palette__palette_append_label_byte(&upal, u2, static_cast<uint8_t>(ul2[i]));
+    }
+    const srx_arr_u8_16_t uq_cafe = {{'c', 'a', 'f', 'e', 0u}};
+    const srx_arr_u8_16_t uq_ss = {{'s', 's', 0u}};
+    const srx_arr_u8_16_t uq_ffi = {{'f', 'f', 'i', 0u}};
+    const srx_palette__PaletteMatch_t um0 = sn_palette__palette_score_item(&upal, u0, uq_cafe, 4u);
+    const srx_palette__PaletteMatch_t um1 = sn_palette__palette_score_item(&upal, u1, uq_ss, 2u);
+    const srx_palette__PaletteMatch_t um2 = sn_palette__palette_score_item(&upal, u2, uq_ffi, 3u);
+    if (um0.matched == 0u || um0.score != 79 ||
+        um1.matched == 0u || um1.score != 35 ||
+        um2.matched == 0u || um2.score != 45 ||
+        sn_palette__palette_filter(&upal, uq_cafe, 4u) != 1u) {
+        std::fprintf(stderr, "C++23 palette unicode folded scoring mismatch\n");
+        return 1;
+    }
     srx_action_list__ActionList32_t al = sn_action_list__action_list_new();
     const uint32_t idx = sn_action_list__action_list_push_item(&al, 0u);
     const char *label = "Caf\xC3\xA9";

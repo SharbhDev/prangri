@@ -27,17 +27,236 @@ fn rem_or_zero_u32(a: U32, b: U32) -> U32 requires b > 0 else 0 {
 }
 
 @no_trap
-fn to_ascii_lower(b: U8) -> U8 {
-    if b >= 65 && b <= 90 {
-        b + 32
-    } else {
-        b
-    }
+fn is_word_sep_u32(cp: U32) -> Bool {
+    cp == 95 || cp == 45 || cp == 47 || cp == 32
 }
 
 @no_trap
-fn is_word_sep(b: U8) -> Bool {
-    b == 95 || b == 45 || b == 47 || b == 32
+fn is_combining_mark(code: U32) -> Bool {
+    if code >= 768 && code <= 879 {
+        return true
+    }
+    if code >= 6832 && code <= 6911 {
+        return true
+    }
+    if code >= 7616 && code <= 7679 {
+        return true
+    }
+    if code >= 8400 && code <= 8447 {
+        return true
+    }
+    if code >= 65056 && code <= 65071 {
+        return true
+    }
+    false
+}
+
+@no_trap
+fn fold_latin1_byte(code: U32) -> U32 {
+    if code >= 192 && code <= 197 || code >= 224 && code <= 229 {
+        return 97
+    }
+    if code == 199 || code == 231 {
+        return 99
+    }
+    if code >= 200 && code <= 203 || code >= 232 && code <= 235 {
+        return 101
+    }
+    if code >= 204 && code <= 207 || code >= 236 && code <= 239 {
+        return 105
+    }
+    if code == 208 || code == 240 {
+        return 100
+    }
+    if code == 209 || code == 241 {
+        return 110
+    }
+    if code >= 210 && code <= 214 || code == 216 || code >= 242 && code <= 246 || code == 248 {
+        return 111
+    }
+    if code >= 217 && code <= 220 || code >= 249 && code <= 252 {
+        return 117
+    }
+    if code == 221 || code == 253 || code == 255 {
+        return 121
+    }
+    0
+}
+
+@no_trap
+fn fold_latin_ext_a_byte(code: U32) -> U32 {
+    if code >= 256 && code <= 261 {
+        return 97
+    }
+    if code >= 262 && code <= 269 {
+        return 99
+    }
+    if code >= 270 && code <= 273 {
+        return 100
+    }
+    if code >= 274 && code <= 283 {
+        return 101
+    }
+    if code >= 284 && code <= 291 {
+        return 103
+    }
+    if code >= 292 && code <= 295 {
+        return 104
+    }
+    if code >= 296 && code <= 305 {
+        return 105
+    }
+    if code == 308 || code == 309 {
+        return 106
+    }
+    if code >= 310 && code <= 312 {
+        return 107
+    }
+    if code >= 313 && code <= 322 {
+        return 108
+    }
+    if code >= 323 && code <= 331 {
+        return 110
+    }
+    if code >= 332 && code <= 337 {
+        return 111
+    }
+    if code >= 340 && code <= 345 {
+        return 114
+    }
+    if code >= 346 && code <= 353 || code == 383 {
+        return 115
+    }
+    if code >= 354 && code <= 359 {
+        return 116
+    }
+    if code >= 360 && code <= 371 {
+        return 117
+    }
+    if code == 372 || code == 373 {
+        return 119
+    }
+    if code >= 374 && code <= 376 {
+        return 121
+    }
+    if code >= 377 && code <= 382 {
+        return 122
+    }
+    0
+}
+
+@no_trap
+fn fold_scalar_len(code: U32) -> U32 {
+    if code <= 127 {
+        return 1
+    }
+    if is_combining_mark(code) {
+        return 0
+    }
+    if code == 64259 || code == 64260 {
+        return 3
+    }
+    if code == 223 || code == 7838 || code == 198 || code == 230 || code == 306 || code == 307 || code == 338 || code == 339 || code == 64256 || code == 64257 || code == 64258 || code == 64261 || code == 64262 || code == 222 || code == 254 {
+        return 2
+    }
+    1
+}
+
+@no_trap
+fn fold_scalar_at(code: U32, idx: U32) -> U32 {
+    if code <= 127 {
+        return if code >= 65 && code <= 90 {
+            code + 32
+        } else {
+            code
+        }
+    }
+    if code == 223 || code == 7838 {
+        return 115
+    }
+    if code == 198 || code == 230 {
+        return if idx == 0 {
+            97
+        } else {
+            101
+        }
+    }
+    if code == 306 || code == 307 {
+        return if idx == 0 {
+            105
+        } else {
+            106
+        }
+    }
+    if code == 338 || code == 339 {
+        return if idx == 0 {
+            111
+        } else {
+            101
+        }
+    }
+    if code == 64256 {
+        return 102
+    }
+    if code == 64257 {
+        return if idx == 0 {
+            102
+        } else {
+            105
+        }
+    }
+    if code == 64258 {
+        return if idx == 0 {
+            102
+        } else {
+            108
+        }
+    }
+    if code == 64259 {
+        return if idx < 2 {
+            102
+        } else {
+            105
+        }
+    }
+    if code == 64260 {
+        return if idx < 2 {
+            102
+        } else {
+            108
+        }
+    }
+    if code == 64261 || code == 64262 {
+        return if idx == 0 {
+            115
+        } else {
+            116
+        }
+    }
+    if code == 222 || code == 254 {
+        return if idx == 0 {
+            116
+        } else {
+            104
+        }
+    }
+    if code >= 192 && code <= 255 {
+        let m = fold_latin1_byte(code)
+        return if m != 0 {
+            m
+        } else {
+            code
+        }
+    }
+    if code >= 256 && code <= 383 {
+        let m = fold_latin_ext_a_byte(code)
+        return if m != 0 {
+            m
+        } else {
+            code
+        }
+    }
+    code
 }
 
 @no_trap
@@ -88,6 +307,85 @@ pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U
     if eff_qlen == 0 {
         return PaletteMatch { item_idx: item_idx, score: 0, matched: true }
     }
+    let q_buf: [U32; 64] = [0; 64]
+    let q_len: U32 = 0
+    let qp: U32 = 0
+    while qp < eff_qlen {
+        let qb0: U32 = query[qp & 15]
+        if qb0 < 128 {
+            let flen: U32 = fold_scalar_len(qb0)
+            for fi in 0..flen {
+                if q_len < 64 {
+                    q_buf[q_len & 63] = fold_scalar_at(qb0, fi)
+                    q_len += 1
+                }
+            }
+            qp += 1
+        } else {
+            if qb0 >= 194 && qb0 <= 223 && qp + 1 < eff_qlen {
+                let qb1: U32 = query[qp + 1 & 15]
+                if qb1 >= 128 && qb1 <= 191 {
+                    let cp: U32 = (qb0 - 192) * 64 + qb1 - 128
+                    let flen: U32 = fold_scalar_len(cp)
+                    for fi in 0..flen {
+                        if q_len < 64 {
+                            q_buf[q_len & 63] = fold_scalar_at(cp, fi)
+                            q_len += 1
+                        }
+                    }
+                    qp += 2
+                } else {
+                    qp += 1
+                }
+            } else {
+                if qb0 >= 224 && qb0 <= 239 && qp + 2 < eff_qlen {
+                    let qb1: U32 = query[qp + 1 & 15]
+                    let qb2: U32 = query[qp + 2 & 15]
+                    if qb1 >= 128 && qb1 <= 191 && qb2 >= 128 && qb2 <= 191 {
+                        let cp: U32 = (qb0 - 224) * 4096 + (qb1 - 128) * 64 + qb2 - 128
+                        if cp >= 2048 && !(cp >= 55296 && cp <= 57343) {
+                            let flen: U32 = fold_scalar_len(cp)
+                            for fi in 0..flen {
+                                if q_len < 64 {
+                                    q_buf[q_len & 63] = fold_scalar_at(cp, fi)
+                                    q_len += 1
+                                }
+                            }
+                        }
+                        qp += 3
+                    } else {
+                        qp += 1
+                    }
+                } else {
+                    if qb0 >= 240 && qb0 <= 244 && qp + 3 < eff_qlen {
+                        let qb1: U32 = query[qp + 1 & 15]
+                        let qb2: U32 = query[qp + 2 & 15]
+                        let qb3: U32 = query[qp + 3 & 15]
+                        if qb1 >= 128 && qb1 <= 191 && qb2 >= 128 && qb2 <= 191 && qb3 >= 128 && qb3 <= 191 {
+                            let cp: U32 = (qb0 - 240) * 262144 + (qb1 - 128) * 4096 + (qb2 - 128) * 64 + qb3 - 128
+                            if cp >= 65536 && cp <= 1114111 {
+                                let flen: U32 = fold_scalar_len(cp)
+                                for fi in 0..flen {
+                                    if q_len < 64 {
+                                        q_buf[q_len & 63] = fold_scalar_at(cp, fi)
+                                        q_len += 1
+                                    }
+                                }
+                            }
+                            qp += 4
+                        } else {
+                            qp += 1
+                        }
+                    } else {
+                        qp += 1
+                    }
+                }
+            }
+        }
+    }
+    if q_len == 0 {
+        return PaletteMatch { item_idx: item_idx, score: 0, matched: true }
+    }
     let raw_clen: U32 = p.label_lens[item_idx & 31]
     let clen: U32 = if raw_clen > MAX_LABEL_BYTES {
         MAX_LABEL_BYTES
@@ -95,41 +393,111 @@ pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U
         raw_clen
     }
     let base: U32 = item_idx * MAX_LABEL_BYTES
+    let c_bytes: [U8; 16] = [0; 16]
+    for bi in 0..clen {
+        c_bytes[bi & 15] = p.labels[base + bi & 511]
+    }
     let qi: U32 = 0
     let score: I32 = 0
     let has_last = false
     let last_ci: U32 = 0
-    for ci in 0..clen {
-        if qi < eff_qlen {
-            let cb = to_ascii_lower(p.labels[base + ci & 511])
-            let qb = to_ascii_lower(query[qi & 15])
-            if cb == qb {
-                score += 10
-                if ci == 0 {
-                    score += 15
+    let has_prev_src = false
+    let prev_src: U32 = 0
+    let ci: U32 = 0
+    let pos: U32 = 0
+    while pos < clen {
+        let b0: U32 = c_bytes[pos & 15]
+        let valid = false
+        let cp: U32 = 0
+        let step: U32 = 1
+        if b0 < 128 {
+            valid = true
+            cp = b0
+            step = 1
+        } else {
+            if b0 >= 194 && b0 <= 223 && pos + 1 < clen {
+                let b1: U32 = c_bytes[pos + 1 & 15]
+                if b1 >= 128 && b1 <= 191 {
+                    valid = true
+                    cp = (b0 - 192) * 64 + b1 - 128
+                    step = 2
+                }
+            } else {
+                if b0 >= 224 && b0 <= 239 && pos + 2 < clen {
+                    let b1: U32 = c_bytes[pos + 1 & 15]
+                    let b2: U32 = c_bytes[pos + 2 & 15]
+                    if b1 >= 128 && b1 <= 191 && b2 >= 128 && b2 <= 191 {
+                        let cand: U32 = (b0 - 224) * 4096 + (b1 - 128) * 64 + b2 - 128
+                        if cand >= 2048 && !(cand >= 55296 && cand <= 57343) {
+                            valid = true
+                            cp = cand
+                        }
+                        step = 3
+                    }
                 } else {
-                    if is_word_sep(p.labels[base + ci - 1 & 511]) {
-                        score += 12
+                    if b0 >= 240 && b0 <= 244 && pos + 3 < clen {
+                        let b1: U32 = c_bytes[pos + 1 & 15]
+                        let b2: U32 = c_bytes[pos + 2 & 15]
+                        let b3: U32 = c_bytes[pos + 3 & 15]
+                        if b1 >= 128 && b1 <= 191 && b2 >= 128 && b2 <= 191 && b3 >= 128 && b3 <= 191 {
+                            let cand: U32 = (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + b3 - 128
+                            if cand >= 65536 && cand <= 1114111 {
+                                valid = true
+                                cp = cand
+                            }
+                            step = 4
+                        }
                     }
                 }
-                if has_last && last_ci + 1 == ci {
-                    score += 8
-                }
-                if !has_last {
-                    let pen: I32 = if ci > 20 {
-                        20
-                    } else {
-                        ci & 255
+            }
+        }
+        pos += step
+        if valid {
+            let flen: U32 = fold_scalar_len(cp)
+            if flen == 0 {
+                ci += 1
+            } else {
+                let matched_in_src = false
+                for fi in 0..flen {
+                    let fc: U32 = fold_scalar_at(cp, fi)
+                    if qi < q_len && fc == q_buf[qi & 63] {
+                        score += 10
+                        if !matched_in_src {
+                            if ci == 0 {
+                                score += 15
+                            } else {
+                                if has_prev_src && is_word_sep_u32(prev_src) {
+                                    score += 12
+                                }
+                            }
+                        }
+                        if matched_in_src || has_last && last_ci + 1 == ci {
+                            score += 8
+                        }
+                        if !has_last {
+                            let pen: I32 = if ci > 20 {
+                                20
+                            } else {
+                                ci & 255
+                            }
+                            score -= pen
+                        }
+                        has_last = true
+                        last_ci = ci
+                        matched_in_src = true
+                        qi += 1
+                        if qi == q_len {
+                            return PaletteMatch { item_idx: item_idx, score: score, matched: true }
+                        }
                     }
-                    score -= pen
                 }
-                has_last = true
-                last_ci = ci
-                qi += 1
+                has_prev_src = true
+                prev_src = cp
+                ci += 1
             }
         }
     }
-    PaletteMatch { item_idx: item_idx, score: score, matched: qi == eff_qlen }
+    PaletteMatch { item_idx: item_idx, score: score, matched: false }
 }
 
 @no_trap
