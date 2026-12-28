@@ -46,7 +46,7 @@ This document defines the normative ABI, quantization, and swapchain contract fo
 * `src/scene.rs` (`SbcScene`) composes the sealed `SafetyBadgePod` header bar and responsive panes (`Rail`, `Editor`, `Diff`, `Terminal`).
 * Untouched panes never repaint during `500` consecutive keystroke cycles (`W2`).
 * Busy or front swapchain rejections keep dirty-row state intact and fail closed.
-* `src/theme.rs` builds `22` Trinity `C8` palettes (`slot 0 == bg_canvas`, sealed normal and `CVD` Safety Capsule banks) and audits all `44` states after `RGB565` quantization (`G13`, WCAG AA `>= 4.5:1`, HC AAA `>= 7.0:1`).
+* `src/theme.rs` builds `24` Trinity `C8` palettes (`slot 0 == bg_canvas`, sealed normal and `CVD` Safety Capsule banks) and audits all `48` states after `RGB565` quantization (`G13`, WCAG AA `>= 4.5:1`, HC AAA `>= 7.0:1`).
 * `src/display.rs` defines `DisplaySurface`, `HeadlessDisplay`, `evaluate_g14_budget` (`<= 32 MiB` idle `VmRSS`, `<= 5.0%` stop-loss CPU, `0` idle timers, `0` busy-slot writes), and `run_sbc_workloads` (`W1`–`W4`, `1,000` frames).
 * `src/input.rs` enforces the `64 KiB` input cap, rejects bracketed-paste escapes and control injection fail-closed, decodes ANSI key streams, and provides `FocusRing` with strong-connectivity proofs across breakpoints.
 * `src/seam.rs` implements the `SbcHost` `StranglerSeam` host (`SbcViewModel`, `SbcIntent`, `0 Hz` tickless idle when synchronized), binary `P6` PPM export, and deterministic 64-bit FNV-1a frame digests.
