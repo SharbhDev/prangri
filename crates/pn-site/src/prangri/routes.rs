@@ -317,7 +317,7 @@ pub fn emit_site(
             &ctx,
             "/docs/dossiers/",
             "Contemporary GUI Toolkit Dossiers",
-            "Twenty-eight contemporary GUI toolkit and agentic UI protocol dossiers across language, IDE, Misery-Floor, and agentic lineages.",
+            "Twenty-nine contemporary GUI toolkit and agentic UI protocol dossiers across language, IDE, Misery-Floor, and agentic lineages.",
             false,
             &render_doc_index(
                 "Contemporary GUI Toolkit Dossiers",

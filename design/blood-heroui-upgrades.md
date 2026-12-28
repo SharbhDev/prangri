@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Draft
+* **Status:** Implemented
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-27
 * **References:** [Component Architecture](./component-architecture.md) | [Renderer](./renderer.md) | [Architecture](./architecture.md) | [Landscape](./landscape.md) | [Workflows](./workflows.md) | [ADR-0004](../adr/0004-shulni-evolution.md) | [Workspace Rules](../AGENTS.md)
@@ -179,6 +179,23 @@ flowchart TD
 * **External Unicode crates:** Break zero-dependency rules and inflate WASM `.rodata` by roughly `50` to `200 KiB` (`Target`). Use `< 1.5 KiB` (`Target`) static Latin/combining/ligature tables.
 
 ---
+
+## Implementation Record
+
+All three staged pull requests landed directly on `main` as SSH-signed commits with DCO 1.1 trailers:
+
+| Stage | Commit | Scope |
+| :--- | :--- | :--- |
+| PR 1 | `6987cd3` | Added `dossiers/blood-heroui/README.md`, synced dossier counts (`28 -> 29`), and amended `design/component-architecture.md`. |
+| PR 2 | `bdae50a` | Added `pn-core::text_fold`, `FocusModality`, overlay mount guards, `LocalEditGuard`, `pn-render` feature isolation, Stage A fast paths, and `srx-gui bench-compositor`. |
+| PR 3 | `4ee3c26` | Added `fg_iou_ppm`, `PrangriWorkbench::settle`, `steady_state_zero_alloc.rs`, and `cargo xtask consumer check`. |
+
+`Measured (macos-aarch64, cargo run --release --bin srx-gui -- bench-compositor --json)`:
+
+| Workload | Frames | `p50_us` | `p95_us` | `max_us` | `band0_clears` | `flat_rect_fast_fills` | `diff_pixels` |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `desktop_1280x720` | `60` | `1065` | `1369` | `1611` | `60` | `180` | `0` |
+| `sbc_640x480` | `60` | `287` | `519` | `701` | `60` | `180` | `0` |
 
 ## Additional Resources
 
