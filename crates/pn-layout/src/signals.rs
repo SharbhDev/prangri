@@ -6,6 +6,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// Hard upper bound on live signals inside one [`SignalGraph`].
 pub const MAX_SIGNAL_NODES: usize = 10_000;
 
+/// Hard upper bound on incoming dependencies or outgoing dependents per signal node.
+pub const MAX_SIGNAL_EDGES_PER_NODE: usize = 256;
+
 /// Maximum propagation steps per [`SignalGraph::set`] call.
 pub const MAX_PROPAGATION_STEPS: usize = 65_536;
 
@@ -124,37 +127,55 @@ impl SignalGraph {
         owner: OwnerId,
         deps: &[SignalId],
     ) -> Result<SignalId, SignalError> {
-        if deps.len() > MAX_SIGNAL_NODES {
-            return Err(SignalError::CapacityExceeded {
-                max: MAX_SIGNAL_NODES,
-            });
-        }
+        let mut unique_deps = Vec::new();
+        let mut seen = BTreeSet::new();
         for &dep in deps {
-            if !self.nodes.contains_key(&dep) {
-                return Err(SignalError::UnknownSignal(dep));
+            let pnode = self
+                .nodes
+                .get(&dep)
+                .ok_or(SignalError::UnknownSignal(dep))?;
+            if seen.insert(dep) {
+                if unique_deps.len() >= MAX_SIGNAL_EDGES_PER_NODE
+                    || pnode.dependents.len() >= MAX_SIGNAL_EDGES_PER_NODE
+                {
+                    return Err(SignalError::CapacityExceeded {
+                        max: MAX_SIGNAL_EDGES_PER_NODE,
+                    });
+                }
+                unique_deps.push(dep);
             }
         }
         let id = self.create_signal(owner, 0)?;
-        for &dep in deps {
+        for dep in unique_deps {
             self.add_dependency(id, dep)?;
         }
         Ok(id)
     }
 
-    /// Links `derived -> dep`, rejecting self-loops and multi-hop cycles fail-closed.
+    /// Links `derived -> dep`, rejecting self-loops, multi-hop cycles, and edge overflow fail-closed.
     pub fn add_dependency(&mut self, derived: SignalId, dep: SignalId) -> Result<(), SignalError> {
-        if !self.nodes.contains_key(&derived) {
-            return Err(SignalError::UnknownSignal(derived));
-        }
-        if !self.nodes.contains_key(&dep) {
-            return Err(SignalError::UnknownSignal(dep));
+        let (already_linked, derived_deps_len) = match self.nodes.get(&derived) {
+            Some(node) => (node.deps.contains(&dep), node.deps.len()),
+            None => return Err(SignalError::UnknownSignal(derived)),
+        };
+        let parent_dependents_len = match self.nodes.get(&dep) {
+            Some(node) => node.dependents.len(),
+            None => return Err(SignalError::UnknownSignal(dep)),
+        };
+        if already_linked {
+            return Ok(());
         }
         if derived == dep || self.has_ancestor(dep, derived) {
             return Err(SignalError::CycleDetected);
         }
-        if let Some(dnode) = self.nodes.get_mut(&derived)
-            && !dnode.deps.contains(&dep)
+        if derived_deps_len >= MAX_SIGNAL_EDGES_PER_NODE
+            || parent_dependents_len >= MAX_SIGNAL_EDGES_PER_NODE
         {
+            return Err(SignalError::CapacityExceeded {
+                max: MAX_SIGNAL_EDGES_PER_NODE,
+            });
+        }
+        if let Some(dnode) = self.nodes.get_mut(&derived) {
             dnode.deps.push(dep);
         }
         if let Some(pnode) = self.nodes.get_mut(&dep)
@@ -304,6 +325,59 @@ mod tests {
         assert_eq!(graph.get(c), None);
         assert_eq!(graph.get(b), Some(0));
         assert_eq!(graph.set(b, 5)?, Vec::<SignalId>::new());
+        Ok(())
+    }
+
+    #[test]
+    fn signal_graph_enforces_edge_cap_atomically_without_orphaning_nodes() -> Result<(), SignalError>
+    {
+        let mut graph = SignalGraph::new();
+        let owner = OwnerId(1);
+        let root = graph.create_signal(owner, 0)?;
+        let mut sources = Vec::with_capacity(MAX_SIGNAL_EDGES_PER_NODE + 1);
+        for i in 0..=MAX_SIGNAL_EDGES_PER_NODE {
+            sources.push(graph.create_signal(owner, i as u64)?);
+        }
+
+        // create_derived rejects > MAX_SIGNAL_EDGES_PER_NODE distinct deps without leaking a node.
+        let len_before = graph.len();
+        assert_eq!(
+            graph.create_derived(owner, &sources),
+            Err(SignalError::CapacityExceeded {
+                max: MAX_SIGNAL_EDGES_PER_NODE
+            })
+        );
+        assert_eq!(graph.len(), len_before);
+
+        // Fill incoming deps of one derived node to capacity; duplicate remains idempotent.
+        let derived = graph.create_derived(owner, &sources[..MAX_SIGNAL_EDGES_PER_NODE])?;
+        assert_eq!(graph.add_dependency(derived, sources[0]), Ok(()));
+        assert_eq!(
+            graph.add_dependency(derived, sources[MAX_SIGNAL_EDGES_PER_NODE]),
+            Err(SignalError::CapacityExceeded {
+                max: MAX_SIGNAL_EDGES_PER_NODE
+            })
+        );
+        assert_eq!(
+            graph
+                .nodes
+                .get(&sources[MAX_SIGNAL_EDGES_PER_NODE])
+                .map(|n| n.dependents.len()),
+            Some(0)
+        );
+
+        // Fill outgoing dependents of root to capacity; create_derived must fail without orphan.
+        for _ in 0..MAX_SIGNAL_EDGES_PER_NODE {
+            let _ = graph.create_derived(owner, &[root])?;
+        }
+        let full_len = graph.len();
+        assert_eq!(
+            graph.create_derived(owner, &[root]),
+            Err(SignalError::CapacityExceeded {
+                max: MAX_SIGNAL_EDGES_PER_NODE
+            })
+        );
+        assert_eq!(graph.len(), full_len);
         Ok(())
     }
 }

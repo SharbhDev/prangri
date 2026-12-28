@@ -177,6 +177,9 @@ pub fn wrap_line_cells(line: &str, max_cols: u32) -> Vec<(usize, usize)> {
     out
 }
 
+/// Hard upper bound on lines indexed by [`HeightIndex::from_line_heights`].
+pub const MAX_HEIGHT_INDEX_LINES: usize = 1_000_000;
+
 /// Prefix-sum line height index supporting `O(log N)` scroll-to-line lookup.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeightIndex {
@@ -184,13 +187,14 @@ pub struct HeightIndex {
 }
 
 impl HeightIndex {
-    /// Builds a prefix-sum index from per-line pixel heights.
+    /// Builds a prefix-sum index from per-line pixel heights (capped at [`MAX_HEIGHT_INDEX_LINES`]).
     #[must_use]
     pub fn from_line_heights(heights: &[u32]) -> Self {
-        let mut prefix = Vec::with_capacity(heights.len().saturating_add(1));
+        let len = heights.len().min(MAX_HEIGHT_INDEX_LINES);
+        let mut prefix = Vec::with_capacity(len.saturating_add(1));
         prefix.push(0);
         let mut sum = 0u32;
-        for &h in heights {
+        for &h in &heights[..len] {
             sum = sum.saturating_add(h);
             prefix.push(sum);
         }
@@ -328,5 +332,13 @@ mod tests {
         assert_eq!(display_cell_width('\u{1100}'), 2);
         assert_eq!(display_cell_width('\u{20000}'), 2);
         assert_eq!(display_cell_width('\u{F0000}'), 1);
+    }
+
+    #[test]
+    fn height_index_caps_input_slice_at_max_lines() {
+        let oversized = vec![16u32; MAX_HEIGHT_INDEX_LINES + 32];
+        let idx = HeightIndex::from_line_heights(&oversized);
+        assert_eq!(idx.line_count(), MAX_HEIGHT_INDEX_LINES);
+        assert_eq!(idx.total_height_px(), (MAX_HEIGHT_INDEX_LINES as u32) * 16);
     }
 }
