@@ -3392,3 +3392,214 @@ fn hostile_m3b_batch10_widgets_enforce_bounds_sanitization_and_unique_aria() {
         }
     }
 }
+
+#[test]
+fn m18_batch10_and_tv_overscan_hostile_fuzz_smoke() {
+    use pn_core::{
+        A11yStateFlags, AriaMirrorBuilder, KeyModifiers, WidgetEvent, WidgetId, WidgetKey,
+    };
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        CommandBar, CommandBarItem, GaugeZone, HitMap, MAX_TIMELINE_EVENTS, MeterGauge,
+        PaintContext, RenderContext, SurfaceMetrics, SurfaceProfile, TagInput, TimelineEvent,
+        TimelineFeed, ToastSeverity,
+    };
+
+    let key_ev = |key| WidgetEvent::Key {
+        key,
+        modifiers: KeyModifiers::default(),
+        now_ms: 1,
+    };
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Sbc512MiB, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, 220, 38),
+    ];
+
+    // 1. TagInput uncommitted draft containing secret, ANSI, and bidi chars never leaks.
+    let tag_id = WidgetId(18_001);
+    let mut tags = TagInput::new(tag_id, "Tags", Vec::new());
+    let _ = tags.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(tag_id),
+    });
+    for ch in "sk-1234567890abcdef\x1b\u{202E}".chars() {
+        let _ = tags.handle_event(&key_ev(WidgetKey::Char(ch)));
+    }
+    let mut tlist = SrxDisplayList::new();
+    let mut tg = String::new();
+    let mut ts = Vec::new();
+    let mut th = HitMap::new();
+    let mut taria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut tlist,
+            &mut tg,
+            &mut ts,
+            &mut th,
+            Some(&mut taria),
+            &render,
+        );
+        assert!(tags.paint(&mut ctx, rect).is_ok());
+    }
+    let tsnap = taria.finish();
+    for forbidden in ["sk-1234567890abcdef", "\x1b", "\u{202E}"] {
+        assert!(!tg.contains(forbidden));
+        for node in &tsnap.nodes {
+            assert!(!node.description.contains(forbidden));
+        }
+    }
+
+    // 2. MeterGauge with extreme and out-of-range thresholds across extreme rects.
+    let meters = [
+        MeterGauge::new(WidgetId(18_002), "M1", i64::MIN, i64::MAX, 0).with_thresholds(
+            i64::MIN,
+            i64::MAX,
+            i64::MAX,
+        ),
+        MeterGauge::new(WidgetId(18_003), "M2", i64::MAX, i64::MIN, i64::MIN).with_thresholds(
+            i64::MAX,
+            i64::MIN,
+            i64::MIN,
+        ),
+        MeterGauge::new(WidgetId(18_004), "M3", 0, 100, 100).with_thresholds(10, 50, 999),
+    ];
+    assert_eq!(meters[2].zone(), GaugeZone::Optimum);
+    for meter in &meters {
+        for rect in rects {
+            let mut mlist = SrxDisplayList::new();
+            let mut mg = String::new();
+            let mut ms = Vec::new();
+            let mut mh = HitMap::new();
+            let mut maria = AriaMirrorBuilder::new();
+            let mut ctx = PaintContext::new(
+                &mut mlist,
+                &mut mg,
+                &mut ms,
+                &mut mh,
+                Some(&mut maria),
+                &render,
+            );
+            assert!(meter.paint(&mut ctx, rect).is_ok());
+        }
+    }
+
+    // 3. TimelineFeed ring eviction across MAX_TIMELINE_EVENTS + 32 pushes.
+    let feed_id = WidgetId(18_005);
+    let bounds = Rect::new(0, 0, 260, 80);
+    let metrics = SurfaceMetrics::for_profile(SurfaceProfile::Desktop, SbcThemeId::PrangriDark);
+    let initial: Vec<TimelineEvent> = (0..MAX_TIMELINE_EVENTS)
+        .map(|i| {
+            TimelineEvent::new(
+                i as u64,
+                ToastSeverity::Info,
+                "12:00",
+                "bot",
+                format!("e{i}"),
+            )
+        })
+        .collect();
+    let mut feed = TimelineFeed::new(feed_id, "Feed", initial, 16, 62);
+    assert!(!feed.viewport().visible_range().is_empty());
+    let _ = feed.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(feed_id),
+        },
+        bounds,
+        metrics,
+    );
+    let _ = feed.handle_event(&key_ev(WidgetKey::Down), bounds, metrics);
+    let _ = feed.handle_event(&key_ev(WidgetKey::Down), bounds, metrics);
+    for extra in 0..32usize {
+        feed.push_event(TimelineEvent::new(
+            (MAX_TIMELINE_EVENTS + extra) as u64,
+            ToastSeverity::Warn,
+            "12:01",
+            "bot",
+            format!("x{extra}"),
+        ));
+        assert_eq!(feed.events().len(), MAX_TIMELINE_EVENTS);
+        assert!(feed.active_index() < MAX_TIMELINE_EVENTS);
+    }
+    assert_eq!(feed.active_index(), 0);
+    for rect in rects {
+        let mut flist = SrxDisplayList::new();
+        let mut fg = String::new();
+        let mut fs = Vec::new();
+        let mut fh = HitMap::new();
+        let mut faria = AriaMirrorBuilder::new();
+        let mut ctx = PaintContext::new(
+            &mut flist,
+            &mut fg,
+            &mut fs,
+            &mut fh,
+            Some(&mut faria),
+            &render,
+        );
+        assert!(feed.paint(&mut ctx, rect).is_ok());
+    }
+
+    // 4. All-disabled CommandBar while focused emits zero FOCUSED child ARIA and unique IDs.
+    let bar_id = WidgetId(18_006);
+    let mut bar = CommandBar::new(
+        bar_id,
+        "Disabled",
+        vec![
+            CommandBarItem::button(1, "A").with_disabled(true),
+            CommandBarItem::separator(2),
+            CommandBarItem::button(3, "B").with_disabled(true),
+        ],
+    );
+    let _ = bar.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(bar_id),
+    });
+    let mut blist = SrxDisplayList::new();
+    let mut bg = String::new();
+    let mut bs = Vec::new();
+    let mut bh = HitMap::new();
+    let mut baria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut blist,
+            &mut bg,
+            &mut bs,
+            &mut bh,
+            Some(&mut baria),
+            &render,
+        );
+        assert!(bar.paint(&mut ctx, Rect::new(0, 0, 220, 26)).is_ok());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for node in baria.finish().nodes {
+        assert_ne!(node.id, 0);
+        assert!(seen.insert(node.id), "duplicate ARIA id {}", node.id);
+        if node.parent_id == Some(bar_id.0) {
+            assert!(!node.flags.contains(A11yStateFlags::FOCUSED));
+        }
+    }
+
+    // 5. TV 5% ceiling overscan invariants across extreme dimensions.
+    #[cfg(feature = "surface-leaves")]
+    {
+        use pn_ffi::surfaces::tv::tv_min_overscan_insets;
+        for (w, h, expected) in [
+            (0u32, 0u32, [0u16; 4]),
+            (1, 1, [1, 1, 1, 1]),
+            (19, 19, [1, 1, 1, 1]),
+            (1366, 768, [39, 69, 39, 69]),
+            (1920, 1080, [54, 96, 54, 96]),
+            (u32::MAX, u32::MAX, [u16::MAX; 4]),
+        ] {
+            let insets = tv_min_overscan_insets(w, h);
+            assert_eq!(insets, expected);
+            assert_eq!(insets[0], insets[2]);
+            assert_eq!(insets[1], insets[3]);
+            if w <= 1_310_700 {
+                assert!(u64::from(insets[1]) * 100 >= u64::from(w) * 5);
+            }
+            if h <= 1_310_700 {
+                assert!(u64::from(insets[0]) * 100 >= u64::from(h) * 5);
+            }
+        }
+    }
+}
