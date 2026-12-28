@@ -6,14 +6,45 @@
 
 #define SRX_ABI_VERSION 1u
 
+#ifndef SRX_STATIC_ASSERT
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define SRX_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
+#else
+#define SRX_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
+#endif
+#endif
+
+#ifndef SRX_ZERO_INIT
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define SRX_ZERO_INIT {}
+#else
+#define SRX_ZERO_INIT {0}
+#endif
+#endif
+
+#ifndef SRX_SLICE_LIT
+#ifdef __cplusplus
+#define SRX_SLICE_LIT(len_u) srx_slice_t{0u, 0u, (len_u), 0u}
+#else
+#define SRX_SLICE_LIT(len_u) (srx_slice_t){0u, 0u, (len_u), 0u}
+#endif
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#ifndef SRX_SLICE_T_DEFINED
+#define SRX_SLICE_T_DEFINED
 typedef struct srx_slice {
     uint32_t arena_id;
     uint32_t offset;
     uint32_t len;
     uint32_t reserved;
 } srx_slice_t;
-_Static_assert(sizeof(srx_slice_t) == 16u, "srx_slice_t size");
-_Static_assert(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
+SRX_STATIC_ASSERT(sizeof(srx_slice_t) == 16u, "srx_slice_t size");
+SRX_STATIC_ASSERT(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
+#endif
 
 enum srx_PacingMode {
     SRX_PACINGMODE_MODEINTERACTIVE120HZ = 0u,
@@ -45,15 +76,15 @@ typedef struct srx_FramePacerState {
     uint16_t pad1;
     uint32_t pad2;
 } srx_FramePacerState_t;
-_Static_assert(sizeof(srx_FramePacerState_t) == 32u, "srx_FramePacerState_t size");
-_Static_assert(offsetof(srx_FramePacerState_t, mode) == 0u, "srx_FramePacerState_t.mode");
-_Static_assert(offsetof(srx_FramePacerState_t, idle_timers) == 4u, "srx_FramePacerState_t.idle_timers");
-_Static_assert(offsetof(srx_FramePacerState_t, last_present_us) == 8u, "srx_FramePacerState_t.last_present_us");
-_Static_assert(offsetof(srx_FramePacerState_t, frames_presented) == 16u, "srx_FramePacerState_t.frames_presented");
-_Static_assert(offsetof(srx_FramePacerState_t, dirty) == 24u, "srx_FramePacerState_t.dirty");
-_Static_assert(offsetof(srx_FramePacerState_t, pad0) == 25u, "srx_FramePacerState_t.pad0");
-_Static_assert(offsetof(srx_FramePacerState_t, pad1) == 26u, "srx_FramePacerState_t.pad1");
-_Static_assert(offsetof(srx_FramePacerState_t, pad2) == 28u, "srx_FramePacerState_t.pad2");
+SRX_STATIC_ASSERT(sizeof(srx_FramePacerState_t) == 32u, "srx_FramePacerState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_FramePacerState_t, mode) == 0u, "srx_FramePacerState_t.mode");
+SRX_STATIC_ASSERT(offsetof(srx_FramePacerState_t, idle_timers) == 4u, "srx_FramePacerState_t.idle_timers");
+SRX_STATIC_ASSERT(offsetof(srx_FramePacerState_t, last_present_us) == 8u, "srx_FramePacerState_t.last_present_us");
+SRX_STATIC_ASSERT(offsetof(srx_FramePacerState_t, frames_presented) == 16u, "srx_FramePacerState_t.frames_presented");
+SRX_STATIC_ASSERT(offsetof(srx_FramePacerState_t, dirty) == 24u, "srx_FramePacerState_t.dirty");
+SRX_STATIC_ASSERT(offsetof(srx_FramePacerState_t, pad0) == 25u, "srx_FramePacerState_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_FramePacerState_t, pad1) == 26u, "srx_FramePacerState_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_FramePacerState_t, pad2) == 28u, "srx_FramePacerState_t.pad2");
 
 typedef struct srx_FailoverState {
     uint32_t backend;
@@ -66,16 +97,16 @@ typedef struct srx_FailoverState {
     uint16_t pad1;
     uint32_t pad2;
 } srx_FailoverState_t;
-_Static_assert(sizeof(srx_FailoverState_t) == 32u, "srx_FailoverState_t size");
-_Static_assert(offsetof(srx_FailoverState_t, backend) == 0u, "srx_FailoverState_t.backend");
-_Static_assert(offsetof(srx_FailoverState_t, losses) == 4u, "srx_FailoverState_t.losses");
-_Static_assert(offsetof(srx_FailoverState_t, atlas_rebuilds) == 8u, "srx_FailoverState_t.atlas_rebuilds");
-_Static_assert(offsetof(srx_FailoverState_t, reason) == 12u, "srx_FailoverState_t.reason");
-_Static_assert(offsetof(srx_FailoverState_t, last_failover_ms) == 16u, "srx_FailoverState_t.last_failover_ms");
-_Static_assert(offsetof(srx_FailoverState_t, session_intact) == 24u, "srx_FailoverState_t.session_intact");
-_Static_assert(offsetof(srx_FailoverState_t, pad0) == 25u, "srx_FailoverState_t.pad0");
-_Static_assert(offsetof(srx_FailoverState_t, pad1) == 26u, "srx_FailoverState_t.pad1");
-_Static_assert(offsetof(srx_FailoverState_t, pad2) == 28u, "srx_FailoverState_t.pad2");
+SRX_STATIC_ASSERT(sizeof(srx_FailoverState_t) == 32u, "srx_FailoverState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_FailoverState_t, backend) == 0u, "srx_FailoverState_t.backend");
+SRX_STATIC_ASSERT(offsetof(srx_FailoverState_t, losses) == 4u, "srx_FailoverState_t.losses");
+SRX_STATIC_ASSERT(offsetof(srx_FailoverState_t, atlas_rebuilds) == 8u, "srx_FailoverState_t.atlas_rebuilds");
+SRX_STATIC_ASSERT(offsetof(srx_FailoverState_t, reason) == 12u, "srx_FailoverState_t.reason");
+SRX_STATIC_ASSERT(offsetof(srx_FailoverState_t, last_failover_ms) == 16u, "srx_FailoverState_t.last_failover_ms");
+SRX_STATIC_ASSERT(offsetof(srx_FailoverState_t, session_intact) == 24u, "srx_FailoverState_t.session_intact");
+SRX_STATIC_ASSERT(offsetof(srx_FailoverState_t, pad0) == 25u, "srx_FailoverState_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_FailoverState_t, pad1) == 26u, "srx_FailoverState_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_FailoverState_t, pad2) == 28u, "srx_FailoverState_t.pad2");
 
 typedef struct srx_A11yCoalescerState {
     uint8_t has_flushed;
@@ -86,22 +117,22 @@ typedef struct srx_A11yCoalescerState {
     uint64_t flushed_commits;
     uint64_t coalesced_drops;
 } srx_A11yCoalescerState_t;
-_Static_assert(sizeof(srx_A11yCoalescerState_t) == 32u, "srx_A11yCoalescerState_t size");
-_Static_assert(offsetof(srx_A11yCoalescerState_t, has_flushed) == 0u, "srx_A11yCoalescerState_t.has_flushed");
-_Static_assert(offsetof(srx_A11yCoalescerState_t, has_pending) == 1u, "srx_A11yCoalescerState_t.has_pending");
-_Static_assert(offsetof(srx_A11yCoalescerState_t, pad0) == 2u, "srx_A11yCoalescerState_t.pad0");
-_Static_assert(offsetof(srx_A11yCoalescerState_t, pad1) == 4u, "srx_A11yCoalescerState_t.pad1");
-_Static_assert(offsetof(srx_A11yCoalescerState_t, last_flush_ms) == 8u, "srx_A11yCoalescerState_t.last_flush_ms");
-_Static_assert(offsetof(srx_A11yCoalescerState_t, flushed_commits) == 16u, "srx_A11yCoalescerState_t.flushed_commits");
-_Static_assert(offsetof(srx_A11yCoalescerState_t, coalesced_drops) == 24u, "srx_A11yCoalescerState_t.coalesced_drops");
+SRX_STATIC_ASSERT(sizeof(srx_A11yCoalescerState_t) == 32u, "srx_A11yCoalescerState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_A11yCoalescerState_t, has_flushed) == 0u, "srx_A11yCoalescerState_t.has_flushed");
+SRX_STATIC_ASSERT(offsetof(srx_A11yCoalescerState_t, has_pending) == 1u, "srx_A11yCoalescerState_t.has_pending");
+SRX_STATIC_ASSERT(offsetof(srx_A11yCoalescerState_t, pad0) == 2u, "srx_A11yCoalescerState_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_A11yCoalescerState_t, pad1) == 4u, "srx_A11yCoalescerState_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_A11yCoalescerState_t, last_flush_ms) == 8u, "srx_A11yCoalescerState_t.last_flush_ms");
+SRX_STATIC_ASSERT(offsetof(srx_A11yCoalescerState_t, flushed_commits) == 16u, "srx_A11yCoalescerState_t.flushed_commits");
+SRX_STATIC_ASSERT(offsetof(srx_A11yCoalescerState_t, coalesced_drops) == 24u, "srx_A11yCoalescerState_t.coalesced_drops");
 
 typedef struct srx_OledShiftPod {
     int32_t dx;
     int32_t dy;
 } srx_OledShiftPod_t;
-_Static_assert(sizeof(srx_OledShiftPod_t) == 8u, "srx_OledShiftPod_t size");
-_Static_assert(offsetof(srx_OledShiftPod_t, dx) == 0u, "srx_OledShiftPod_t.dx");
-_Static_assert(offsetof(srx_OledShiftPod_t, dy) == 4u, "srx_OledShiftPod_t.dy");
+SRX_STATIC_ASSERT(sizeof(srx_OledShiftPod_t) == 8u, "srx_OledShiftPod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_OledShiftPod_t, dx) == 0u, "srx_OledShiftPod_t.dx");
+SRX_STATIC_ASSERT(offsetof(srx_OledShiftPod_t, dy) == 4u, "srx_OledShiftPod_t.dy");
 
 typedef struct srx_GpuRecoveryState {
     uint64_t window_start_ms;
@@ -112,14 +143,14 @@ typedef struct srx_GpuRecoveryState {
     uint16_t pad1;
     uint32_t pad2;
 } srx_GpuRecoveryState_t;
-_Static_assert(sizeof(srx_GpuRecoveryState_t) == 24u, "srx_GpuRecoveryState_t size");
-_Static_assert(offsetof(srx_GpuRecoveryState_t, window_start_ms) == 0u, "srx_GpuRecoveryState_t.window_start_ms");
-_Static_assert(offsetof(srx_GpuRecoveryState_t, resets_in_window) == 8u, "srx_GpuRecoveryState_t.resets_in_window");
-_Static_assert(offsetof(srx_GpuRecoveryState_t, wal_flushes) == 12u, "srx_GpuRecoveryState_t.wal_flushes");
-_Static_assert(offsetof(srx_GpuRecoveryState_t, software_fallback) == 16u, "srx_GpuRecoveryState_t.software_fallback");
-_Static_assert(offsetof(srx_GpuRecoveryState_t, pad0) == 17u, "srx_GpuRecoveryState_t.pad0");
-_Static_assert(offsetof(srx_GpuRecoveryState_t, pad1) == 18u, "srx_GpuRecoveryState_t.pad1");
-_Static_assert(offsetof(srx_GpuRecoveryState_t, pad2) == 20u, "srx_GpuRecoveryState_t.pad2");
+SRX_STATIC_ASSERT(sizeof(srx_GpuRecoveryState_t) == 24u, "srx_GpuRecoveryState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_GpuRecoveryState_t, window_start_ms) == 0u, "srx_GpuRecoveryState_t.window_start_ms");
+SRX_STATIC_ASSERT(offsetof(srx_GpuRecoveryState_t, resets_in_window) == 8u, "srx_GpuRecoveryState_t.resets_in_window");
+SRX_STATIC_ASSERT(offsetof(srx_GpuRecoveryState_t, wal_flushes) == 12u, "srx_GpuRecoveryState_t.wal_flushes");
+SRX_STATIC_ASSERT(offsetof(srx_GpuRecoveryState_t, software_fallback) == 16u, "srx_GpuRecoveryState_t.software_fallback");
+SRX_STATIC_ASSERT(offsetof(srx_GpuRecoveryState_t, pad0) == 17u, "srx_GpuRecoveryState_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_GpuRecoveryState_t, pad1) == 18u, "srx_GpuRecoveryState_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_GpuRecoveryState_t, pad2) == 20u, "srx_GpuRecoveryState_t.pad2");
 
 uint64_t sn_pacer_min_interval_us(uint32_t sn_v_mode);
 srx_FramePacerState_t sn_pacer_init(uint32_t sn_v_mode);
@@ -142,5 +173,9 @@ srx_GpuRecoveryState_t sn_recovery_init(void);
 srx_GpuRecoveryState_t sn_recovery_on_device_lost(srx_GpuRecoveryState_t sn_v_state, uint64_t sn_v_now_ms);
 uint8_t sn_overlay_is_webview_occluded(uint8_t sn_v_has_webview, uint8_t sn_v_has_safety_modal);
 uint8_t sn_overlay_blocks_global_shortcut(uint8_t sn_v_has_safety_modal);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SRX_ABI_RUNTIME_H */

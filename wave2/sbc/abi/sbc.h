@@ -6,14 +6,45 @@
 
 #define SRX_ABI_VERSION 1u
 
+#ifndef SRX_STATIC_ASSERT
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define SRX_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
+#else
+#define SRX_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
+#endif
+#endif
+
+#ifndef SRX_ZERO_INIT
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define SRX_ZERO_INIT {}
+#else
+#define SRX_ZERO_INIT {0}
+#endif
+#endif
+
+#ifndef SRX_SLICE_LIT
+#ifdef __cplusplus
+#define SRX_SLICE_LIT(len_u) srx_slice_t{0u, 0u, (len_u), 0u}
+#else
+#define SRX_SLICE_LIT(len_u) (srx_slice_t){0u, 0u, (len_u), 0u}
+#endif
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#ifndef SRX_SLICE_T_DEFINED
+#define SRX_SLICE_T_DEFINED
 typedef struct srx_slice {
     uint32_t arena_id;
     uint32_t offset;
     uint32_t len;
     uint32_t reserved;
 } srx_slice_t;
-_Static_assert(sizeof(srx_slice_t) == 16u, "srx_slice_t size");
-_Static_assert(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
+SRX_STATIC_ASSERT(sizeof(srx_slice_t) == 16u, "srx_slice_t size");
+SRX_STATIC_ASSERT(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
+#endif
 
 enum srx_SbcFormat {
     SRX_SBCFORMAT_FMTUNKNOWN = 0u,
@@ -51,10 +82,10 @@ typedef struct srx_PlaneCaps {
     uint8_t has_gamma_lut;
     uint16_t reserved;
 } srx_PlaneCaps_t;
-_Static_assert(sizeof(srx_PlaneCaps_t) == 4u, "srx_PlaneCaps_t size");
-_Static_assert(offsetof(srx_PlaneCaps_t, has_c8) == 0u, "srx_PlaneCaps_t.has_c8");
-_Static_assert(offsetof(srx_PlaneCaps_t, has_gamma_lut) == 1u, "srx_PlaneCaps_t.has_gamma_lut");
-_Static_assert(offsetof(srx_PlaneCaps_t, reserved) == 2u, "srx_PlaneCaps_t.reserved");
+SRX_STATIC_ASSERT(sizeof(srx_PlaneCaps_t) == 4u, "srx_PlaneCaps_t size");
+SRX_STATIC_ASSERT(offsetof(srx_PlaneCaps_t, has_c8) == 0u, "srx_PlaneCaps_t.has_c8");
+SRX_STATIC_ASSERT(offsetof(srx_PlaneCaps_t, has_gamma_lut) == 1u, "srx_PlaneCaps_t.has_gamma_lut");
+SRX_STATIC_ASSERT(offsetof(srx_PlaneCaps_t, reserved) == 2u, "srx_PlaneCaps_t.reserved");
 
 typedef struct srx_SwapchainSpec {
     uint32_t width;
@@ -64,13 +95,13 @@ typedef struct srx_SwapchainSpec {
     uint32_t buffer_bytes;
     uint32_t double_buffer_bytes;
 } srx_SwapchainSpec_t;
-_Static_assert(sizeof(srx_SwapchainSpec_t) == 24u, "srx_SwapchainSpec_t size");
-_Static_assert(offsetof(srx_SwapchainSpec_t, width) == 0u, "srx_SwapchainSpec_t.width");
-_Static_assert(offsetof(srx_SwapchainSpec_t, height) == 4u, "srx_SwapchainSpec_t.height");
-_Static_assert(offsetof(srx_SwapchainSpec_t, format) == 8u, "srx_SwapchainSpec_t.format");
-_Static_assert(offsetof(srx_SwapchainSpec_t, stride_bytes) == 12u, "srx_SwapchainSpec_t.stride_bytes");
-_Static_assert(offsetof(srx_SwapchainSpec_t, buffer_bytes) == 16u, "srx_SwapchainSpec_t.buffer_bytes");
-_Static_assert(offsetof(srx_SwapchainSpec_t, double_buffer_bytes) == 20u, "srx_SwapchainSpec_t.double_buffer_bytes");
+SRX_STATIC_ASSERT(sizeof(srx_SwapchainSpec_t) == 24u, "srx_SwapchainSpec_t size");
+SRX_STATIC_ASSERT(offsetof(srx_SwapchainSpec_t, width) == 0u, "srx_SwapchainSpec_t.width");
+SRX_STATIC_ASSERT(offsetof(srx_SwapchainSpec_t, height) == 4u, "srx_SwapchainSpec_t.height");
+SRX_STATIC_ASSERT(offsetof(srx_SwapchainSpec_t, format) == 8u, "srx_SwapchainSpec_t.format");
+SRX_STATIC_ASSERT(offsetof(srx_SwapchainSpec_t, stride_bytes) == 12u, "srx_SwapchainSpec_t.stride_bytes");
+SRX_STATIC_ASSERT(offsetof(srx_SwapchainSpec_t, buffer_bytes) == 16u, "srx_SwapchainSpec_t.buffer_bytes");
+SRX_STATIC_ASSERT(offsetof(srx_SwapchainSpec_t, double_buffer_bytes) == 20u, "srx_SwapchainSpec_t.double_buffer_bytes");
 
 typedef struct srx_DirtyRowSpan {
     uint32_t x0;
@@ -79,12 +110,12 @@ typedef struct srx_DirtyRowSpan {
     uint8_t pad0;
     uint16_t pad1;
 } srx_DirtyRowSpan_t;
-_Static_assert(sizeof(srx_DirtyRowSpan_t) == 12u, "srx_DirtyRowSpan_t size");
-_Static_assert(offsetof(srx_DirtyRowSpan_t, x0) == 0u, "srx_DirtyRowSpan_t.x0");
-_Static_assert(offsetof(srx_DirtyRowSpan_t, x1) == 4u, "srx_DirtyRowSpan_t.x1");
-_Static_assert(offsetof(srx_DirtyRowSpan_t, dirty) == 8u, "srx_DirtyRowSpan_t.dirty");
-_Static_assert(offsetof(srx_DirtyRowSpan_t, pad0) == 9u, "srx_DirtyRowSpan_t.pad0");
-_Static_assert(offsetof(srx_DirtyRowSpan_t, pad1) == 10u, "srx_DirtyRowSpan_t.pad1");
+SRX_STATIC_ASSERT(sizeof(srx_DirtyRowSpan_t) == 12u, "srx_DirtyRowSpan_t size");
+SRX_STATIC_ASSERT(offsetof(srx_DirtyRowSpan_t, x0) == 0u, "srx_DirtyRowSpan_t.x0");
+SRX_STATIC_ASSERT(offsetof(srx_DirtyRowSpan_t, x1) == 4u, "srx_DirtyRowSpan_t.x1");
+SRX_STATIC_ASSERT(offsetof(srx_DirtyRowSpan_t, dirty) == 8u, "srx_DirtyRowSpan_t.dirty");
+SRX_STATIC_ASSERT(offsetof(srx_DirtyRowSpan_t, pad0) == 9u, "srx_DirtyRowSpan_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_DirtyRowSpan_t, pad1) == 10u, "srx_DirtyRowSpan_t.pad1");
 
 typedef struct srx_DamageRect {
     uint32_t x;
@@ -92,11 +123,11 @@ typedef struct srx_DamageRect {
     uint32_t width;
     uint32_t height;
 } srx_DamageRect_t;
-_Static_assert(sizeof(srx_DamageRect_t) == 16u, "srx_DamageRect_t size");
-_Static_assert(offsetof(srx_DamageRect_t, x) == 0u, "srx_DamageRect_t.x");
-_Static_assert(offsetof(srx_DamageRect_t, y) == 4u, "srx_DamageRect_t.y");
-_Static_assert(offsetof(srx_DamageRect_t, width) == 8u, "srx_DamageRect_t.width");
-_Static_assert(offsetof(srx_DamageRect_t, height) == 12u, "srx_DamageRect_t.height");
+SRX_STATIC_ASSERT(sizeof(srx_DamageRect_t) == 16u, "srx_DamageRect_t size");
+SRX_STATIC_ASSERT(offsetof(srx_DamageRect_t, x) == 0u, "srx_DamageRect_t.x");
+SRX_STATIC_ASSERT(offsetof(srx_DamageRect_t, y) == 4u, "srx_DamageRect_t.y");
+SRX_STATIC_ASSERT(offsetof(srx_DamageRect_t, width) == 8u, "srx_DamageRect_t.width");
+SRX_STATIC_ASSERT(offsetof(srx_DamageRect_t, height) == 12u, "srx_DamageRect_t.height");
 
 typedef struct srx_LayoutMetricsPod {
     uint32_t breakpoint;
@@ -104,11 +135,11 @@ typedef struct srx_LayoutMetricsPod {
     uint8_t left_rail_open;
     uint8_t fold_breadcrumb;
 } srx_LayoutMetricsPod_t;
-_Static_assert(sizeof(srx_LayoutMetricsPod_t) == 8u, "srx_LayoutMetricsPod_t size");
-_Static_assert(offsetof(srx_LayoutMetricsPod_t, breakpoint) == 0u, "srx_LayoutMetricsPod_t.breakpoint");
-_Static_assert(offsetof(srx_LayoutMetricsPod_t, min_touch_pt) == 4u, "srx_LayoutMetricsPod_t.min_touch_pt");
-_Static_assert(offsetof(srx_LayoutMetricsPod_t, left_rail_open) == 6u, "srx_LayoutMetricsPod_t.left_rail_open");
-_Static_assert(offsetof(srx_LayoutMetricsPod_t, fold_breadcrumb) == 7u, "srx_LayoutMetricsPod_t.fold_breadcrumb");
+SRX_STATIC_ASSERT(sizeof(srx_LayoutMetricsPod_t) == 8u, "srx_LayoutMetricsPod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_LayoutMetricsPod_t, breakpoint) == 0u, "srx_LayoutMetricsPod_t.breakpoint");
+SRX_STATIC_ASSERT(offsetof(srx_LayoutMetricsPod_t, min_touch_pt) == 4u, "srx_LayoutMetricsPod_t.min_touch_pt");
+SRX_STATIC_ASSERT(offsetof(srx_LayoutMetricsPod_t, left_rail_open) == 6u, "srx_LayoutMetricsPod_t.left_rail_open");
+SRX_STATIC_ASSERT(offsetof(srx_LayoutMetricsPod_t, fold_breadcrumb) == 7u, "srx_LayoutMetricsPod_t.fold_breadcrumb");
 
 typedef struct srx_SafetyBadgePod {
     uint32_t risk_tier;
@@ -117,12 +148,12 @@ typedef struct srx_SafetyBadgePod {
     uint8_t border_lut_idx;
     uint8_t sealed;
 } srx_SafetyBadgePod_t;
-_Static_assert(sizeof(srx_SafetyBadgePod_t) == 8u, "srx_SafetyBadgePod_t size");
-_Static_assert(offsetof(srx_SafetyBadgePod_t, risk_tier) == 0u, "srx_SafetyBadgePod_t.risk_tier");
-_Static_assert(offsetof(srx_SafetyBadgePod_t, bg_lut_idx) == 4u, "srx_SafetyBadgePod_t.bg_lut_idx");
-_Static_assert(offsetof(srx_SafetyBadgePod_t, fg_lut_idx) == 5u, "srx_SafetyBadgePod_t.fg_lut_idx");
-_Static_assert(offsetof(srx_SafetyBadgePod_t, border_lut_idx) == 6u, "srx_SafetyBadgePod_t.border_lut_idx");
-_Static_assert(offsetof(srx_SafetyBadgePod_t, sealed) == 7u, "srx_SafetyBadgePod_t.sealed");
+SRX_STATIC_ASSERT(sizeof(srx_SafetyBadgePod_t) == 8u, "srx_SafetyBadgePod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_SafetyBadgePod_t, risk_tier) == 0u, "srx_SafetyBadgePod_t.risk_tier");
+SRX_STATIC_ASSERT(offsetof(srx_SafetyBadgePod_t, bg_lut_idx) == 4u, "srx_SafetyBadgePod_t.bg_lut_idx");
+SRX_STATIC_ASSERT(offsetof(srx_SafetyBadgePod_t, fg_lut_idx) == 5u, "srx_SafetyBadgePod_t.fg_lut_idx");
+SRX_STATIC_ASSERT(offsetof(srx_SafetyBadgePod_t, border_lut_idx) == 6u, "srx_SafetyBadgePod_t.border_lut_idx");
+SRX_STATIC_ASSERT(offsetof(srx_SafetyBadgePod_t, sealed) == 7u, "srx_SafetyBadgePod_t.sealed");
 
 typedef struct srx_FrameSwapState {
     uint8_t front_slot;
@@ -132,13 +163,13 @@ typedef struct srx_FrameSwapState {
     uint32_t frames_presented;
     uint32_t busy_write_rejects;
 } srx_FrameSwapState_t;
-_Static_assert(sizeof(srx_FrameSwapState_t) == 12u, "srx_FrameSwapState_t size");
-_Static_assert(offsetof(srx_FrameSwapState_t, front_slot) == 0u, "srx_FrameSwapState_t.front_slot");
-_Static_assert(offsetof(srx_FrameSwapState_t, slot0_busy) == 1u, "srx_FrameSwapState_t.slot0_busy");
-_Static_assert(offsetof(srx_FrameSwapState_t, slot1_busy) == 2u, "srx_FrameSwapState_t.slot1_busy");
-_Static_assert(offsetof(srx_FrameSwapState_t, pad0) == 3u, "srx_FrameSwapState_t.pad0");
-_Static_assert(offsetof(srx_FrameSwapState_t, frames_presented) == 4u, "srx_FrameSwapState_t.frames_presented");
-_Static_assert(offsetof(srx_FrameSwapState_t, busy_write_rejects) == 8u, "srx_FrameSwapState_t.busy_write_rejects");
+SRX_STATIC_ASSERT(sizeof(srx_FrameSwapState_t) == 12u, "srx_FrameSwapState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_FrameSwapState_t, front_slot) == 0u, "srx_FrameSwapState_t.front_slot");
+SRX_STATIC_ASSERT(offsetof(srx_FrameSwapState_t, slot0_busy) == 1u, "srx_FrameSwapState_t.slot0_busy");
+SRX_STATIC_ASSERT(offsetof(srx_FrameSwapState_t, slot1_busy) == 2u, "srx_FrameSwapState_t.slot1_busy");
+SRX_STATIC_ASSERT(offsetof(srx_FrameSwapState_t, pad0) == 3u, "srx_FrameSwapState_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_FrameSwapState_t, frames_presented) == 4u, "srx_FrameSwapState_t.frames_presented");
+SRX_STATIC_ASSERT(offsetof(srx_FrameSwapState_t, busy_write_rejects) == 8u, "srx_FrameSwapState_t.busy_write_rejects");
 
 uint32_t sn_sbc_select_format(srx_PlaneCaps_t sn_v_caps);
 srx_SwapchainSpec_t sn_sbc_compute_swapchain(uint32_t sn_v_width, uint32_t sn_v_height, srx_PlaneCaps_t sn_v_caps);
@@ -159,5 +190,9 @@ uint8_t sn_sbc_swap_can_write_slot(srx_FrameSwapState_t sn_v_state, uint8_t sn_v
 uint8_t sn_sbc_swap_acquire_back(srx_FrameSwapState_t sn_v_state);
 srx_FrameSwapState_t sn_sbc_swap_present(srx_FrameSwapState_t sn_v_state, uint8_t sn_v_slot);
 srx_FrameSwapState_t sn_sbc_swap_release(srx_FrameSwapState_t sn_v_state, uint8_t sn_v_slot);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SRX_ABI_SBC_H */

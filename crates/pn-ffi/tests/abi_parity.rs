@@ -968,7 +968,10 @@ fn all_wave2_c11_headers_match_rust_mirrors() -> Result<(), String> {
 
         for line in src.lines() {
             let t = line.trim();
-            if let Some(rest) = t.strip_prefix("_Static_assert(sizeof(") {
+            if let Some(rest) = t
+                .strip_prefix("_Static_assert(sizeof(")
+                .or_else(|| t.strip_prefix("SRX_STATIC_ASSERT(sizeof("))
+            {
                 let Some((ty_name, rhs_part)) = rest.split_once(") ==") else {
                     return Err(format!("malformed sizeof assert: {t}"));
                 };
@@ -981,7 +984,10 @@ fn all_wave2_c11_headers_match_rust_mirrors() -> Result<(), String> {
                 };
                 assert_eq!(rust.size, c_size, "{module}: size mismatch for {ty_name}");
                 size_checks += 1;
-            } else if let Some(rest) = t.strip_prefix("_Static_assert(offsetof(") {
+            } else if let Some(rest) = t
+                .strip_prefix("_Static_assert(offsetof(")
+                .or_else(|| t.strip_prefix("SRX_STATIC_ASSERT(offsetof("))
+            {
                 let Some((pair, rhs_part)) = rest.split_once(") ==") else {
                     return Err(format!("malformed offsetof assert: {t}"));
                 };
@@ -3076,7 +3082,10 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
 
         for line in src.lines() {
             let t = line.trim();
-            if let Some(rest) = t.strip_prefix("_Static_assert(sizeof(") {
+            if let Some(rest) = t
+                .strip_prefix("_Static_assert(sizeof(")
+                .or_else(|| t.strip_prefix("SRX_STATIC_ASSERT(sizeof("))
+            {
                 let Some((ty_name, rhs_part)) = rest.split_once(") ==") else {
                     return Err(format!("malformed sizeof assert: {t}"));
                 };
@@ -3091,7 +3100,10 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
                 };
                 assert_eq!(rust.size, c_size, "{pkg}: size mismatch for {ty_name}");
                 size_checks += 1;
-            } else if let Some(rest) = t.strip_prefix("_Static_assert(offsetof(") {
+            } else if let Some(rest) = t
+                .strip_prefix("_Static_assert(offsetof(")
+                .or_else(|| t.strip_prefix("SRX_STATIC_ASSERT(offsetof("))
+            {
                 let Some((pair, rhs_part)) = rest.split_once(") ==") else {
                     return Err(format!("malformed offsetof assert: {t}"));
                 };

@@ -7,121 +7,121 @@ header_count: 20
 headers:
   - path: "wave2/layout/abi/layout.h"
     wave: 2
-    sha256: "ae2357c7eae69ac452642aea82f3bbb755b928eb346c685ea4d738e1f328da6a"
-    bytes: 2634
+    sha256: "53d5a83363600a9e74f380b3c3affda6e44ce21df0266f97a90c428dd307137e"
+    bytes: 3439
     static_asserts: 15
     exports: 8
   - path: "wave2/platform/abi/platform.h"
     wave: 2
-    sha256: "d17b40c67ed362f15adf5ae1513f0a0ef232d26cfd3a36707ce46d9ffb83c909"
-    bytes: 8697
+    sha256: "1cb0d0fb894074867cdf50464e9994c55a1f8c0391c07eb6a5c425e928a592be"
+    bytes: 9583
     static_asserts: 42
     exports: 10
   - path: "wave2/render/abi/render.h"
     wave: 2
-    sha256: "16fe952464762f971017ccf23a5c8362bcec74cf1860219cb069016dd935b4d0"
-    bytes: 2868
+    sha256: "1546c351253b3098b153dd9e00891176204ed1759f8cf7a0708d01bbe36e3d6b"
+    bytes: 3658
     static_asserts: 10
     exports: 8
   - path: "wave2/runtime/abi/runtime.h"
     wave: 2
-    sha256: "ce89890d186e0fd1b810feffa250750effbf4a94e68c82d55debe297aafbdfea"
-    bytes: 7486
+    sha256: "7234f0458f4e040c53ae4a00b73695c4973fc584c7b5055a812905aba37d821a"
+    bytes: 8366
     static_asserts: 40
     exports: 21
   - path: "wave2/sbc/abi/sbc.h"
     wave: 2
-    sha256: "02656784663d38a58cef9d38b1ab7103ce9a0f23368d833ab83a619531163b6f"
-    bytes: 7506
+    sha256: "b46e275cdbd314a3ada52d5486891bd877f23384981a6cdc6d32c1c1684672df"
+    bytes: 8392
     static_asserts: 42
     exports: 19
   - path: "wave2/seam/abi/seam.h"
     wave: 2
-    sha256: "f71d489a19070e4dcfd164dede0f598f8ac90b6788495cafb9efa84044f755e6"
-    bytes: 8036
+    sha256: "2cb1dafaf9e9151ace1e595cef2c08e398892a26414ccd5845c04d9ff4909412"
+    bytes: 8934
     static_asserts: 46
     exports: 18
   - path: "wave2/slab/abi/slab.h"
     wave: 2
-    sha256: "3eaed947239153a21cfe90082c735304e70ea4bf3d702338f662f3eb72e780d2"
-    bytes: 8221
+    sha256: "bc5dcce49abcd245fb20de40d7a8a0ceba3b3af3fa1dd6dc9e59d73025fcb69f"
+    bytes: 9131
     static_asserts: 50
     exports: 12
   - path: "wave2/text/abi/text.h"
     wave: 2
-    sha256: "5abcb95da4f95ed4dcf869cd63089d4daeca6f26d4abfe6236c6174e6ffda4f4"
-    bytes: 3936
+    sha256: "a562d83d4981e5586ccfbcfb7a783fd3fbceb361ce9128d829ac119cfab49a93"
+    bytes: 4765
     static_asserts: 23
     exports: 9
   - path: "wave2/web/abi/web.h"
     wave: 2
-    sha256: "c28f6e1cd40b41f32e9c0fdbccb2ae78448e0b8ea6cadb44b58f7cf3776a2f6c"
-    bytes: 6518
+    sha256: "7a37feb0fa631a7b394a9c5fd5a2da0c06eef2a1a8a16ef37731d8702bc01408"
+    bytes: 7383
     static_asserts: 35
     exports: 14
   - path: "wave2/widgets/abi/widgets.h"
     wave: 2
-    sha256: "0c2e60dd470d38874129d4f0f7f5d0526f116aeeec2561de1d9e62765cf80dc9"
-    bytes: 6785
+    sha256: "5c1f6aa9d8f063f2505d1cc52bbc804c592fa5a3d1a1fb6ee7f7142fc4dadae9"
+    bytes: 7653
     static_asserts: 36
     exports: 15
   - path: "wave3/pn_core/abi/pn_core.h"
     wave: 3
-    sha256: "fc87ac2afefe83a516d4eacd029b445f708c638f07056d5d8e014fe4ab596ea4"
-    bytes: 29327
+    sha256: "4a6db37ee69dfd70bf00be9d8cf9ca6b9f38a25debce5a1b4f037bb3f959caa8"
+    bytes: 30540
     static_asserts: 151
     exports: 42
   - path: "wave3/pn_diff/abi/pn_diff.h"
     wave: 3
-    sha256: "04a33555e80cc7ec314d6b48f6cc6a7cb092be3d40c3be5b6f9190ca9e289ef5"
-    bytes: 14825
+    sha256: "9c7c306162d45d96053ed76fdb623e09ba163d0a239c948290be2024307685c9"
+    bytes: 15843
     static_asserts: 86
     exports: 20
   - path: "wave3/pn_layout/abi/pn_layout.h"
     wave: 3
-    sha256: "b66953b26aabfaf37d5f42aa18f70b54bfbcb43a06a719ee6a9156cc4981f114"
-    bytes: 8154
+    sha256: "4bf8863e033129ecba1ae452a65b5de2a258d3d810accf7e402ea31135d2bd5d"
+    bytes: 9049
     static_asserts: 45
     exports: 20
   - path: "wave3/pn_platform/abi/pn_platform.h"
     wave: 3
-    sha256: "5b2f7acc31a9d334fef25cfe54d54731d607d318a0008ee196a70f9ffcd50db6"
-    bytes: 10509
+    sha256: "45c222e3fb66afbd0e57c136220a8be93b5d763f0705d7e5e360d90e6797050a"
+    bytes: 11446
     static_asserts: 59
     exports: 20
   - path: "wave3/pn_render/abi/pn_render.h"
     wave: 3
-    sha256: "7ed00e530e7659bf3e51366b821c57a66ec1fdd1e37421ff9cec94d3d4244074"
-    bytes: 8007
+    sha256: "1402a678d538f8113512374a955b7466c870ea26989615d13e955139d31c0147"
+    bytes: 8878
     static_asserts: 37
     exports: 24
   - path: "wave3/pn_sbc/abi/pn_sbc.h"
     wave: 3
-    sha256: "e31b4fd8fd883081691cd1a94174652c0678fd27d30ade0cf0a4431c2ec27ab1"
-    bytes: 12362
+    sha256: "d75fbe319d8003b17eab3aa69930b3821ef015f90b6fdb1223f5ca48ded83060"
+    bytes: 13320
     static_asserts: 66
     exports: 36
   - path: "wave3/pn_seam/abi/pn_seam.h"
     wave: 3
-    sha256: "69a8d7147477cc9c240b8734b9fbba2d173b3898d5782c1d67b82c76f6dea76d"
-    bytes: 9912
+    sha256: "7e7788a86231f9b50c2140a0d885dcb28abc74bc2bb99e018a6f64af05d003ef"
+    bytes: 10807
     static_asserts: 45
     exports: 20
   - path: "wave3/pn_shell/abi/pn_shell.h"
     wave: 3
-    sha256: "fca503db6a563f584f2a4fb52ebe2ef9976f83f5e125ad4f6951d4fc8663839c"
-    bytes: 15294
+    sha256: "3873c8ec712850eab0c9bd35b93519f61bb8d5d7f932a2e2ab00683686cbf6b0"
+    bytes: 16288
     static_asserts: 78
     exports: 32
   - path: "wave3/pn_web/abi/pn_web.h"
     wave: 3
-    sha256: "e309195d705839278b8ecc53dee707e41e762cb9f1c632d9ab823822faba8717"
-    bytes: 6353
+    sha256: "9f9e0d193d083f36b16ecd366b0b07eccb2750ae83b2c0d63529cc53dc8e9feb"
+    bytes: 7200
     static_asserts: 29
     exports: 22
   - path: "wave3/pn_widgets/abi/pn_widgets.h"
     wave: 3
-    sha256: "85f57949f39a4ed4982776085ffc5c4c94bdaeee95b5c766d4efedf7d6e58a65"
-    bytes: 25987
+    sha256: "6935edde8e8d5b279719f858f31be5d9c77087de33549a74577b4c4eb1cbeba6"
+    bytes: 27131
     static_asserts: 128
     exports: 69

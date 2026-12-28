@@ -6,14 +6,45 @@
 
 #define SRX_ABI_VERSION 1u
 
+#ifndef SRX_STATIC_ASSERT
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define SRX_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
+#else
+#define SRX_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
+#endif
+#endif
+
+#ifndef SRX_ZERO_INIT
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define SRX_ZERO_INIT {}
+#else
+#define SRX_ZERO_INIT {0}
+#endif
+#endif
+
+#ifndef SRX_SLICE_LIT
+#ifdef __cplusplus
+#define SRX_SLICE_LIT(len_u) srx_slice_t{0u, 0u, (len_u), 0u}
+#else
+#define SRX_SLICE_LIT(len_u) (srx_slice_t){0u, 0u, (len_u), 0u}
+#endif
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#ifndef SRX_SLICE_T_DEFINED
+#define SRX_SLICE_T_DEFINED
 typedef struct srx_slice {
     uint32_t arena_id;
     uint32_t offset;
     uint32_t len;
     uint32_t reserved;
 } srx_slice_t;
-_Static_assert(sizeof(srx_slice_t) == 16u, "srx_slice_t size");
-_Static_assert(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
+SRX_STATIC_ASSERT(sizeof(srx_slice_t) == 16u, "srx_slice_t size");
+SRX_STATIC_ASSERT(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
+#endif
 
 typedef struct srx_gates__GateSuiteState {
     uint32_t recorded_mask;
@@ -21,11 +52,11 @@ typedef struct srx_gates__GateSuiteState {
     uint32_t hard_fail_mask;
     uint32_t total_gates;
 } srx_gates__GateSuiteState_t;
-_Static_assert(sizeof(srx_gates__GateSuiteState_t) == 16u, "srx_gates__GateSuiteState_t size");
-_Static_assert(offsetof(srx_gates__GateSuiteState_t, recorded_mask) == 0u, "srx_gates__GateSuiteState_t.recorded_mask");
-_Static_assert(offsetof(srx_gates__GateSuiteState_t, passed_mask) == 4u, "srx_gates__GateSuiteState_t.passed_mask");
-_Static_assert(offsetof(srx_gates__GateSuiteState_t, hard_fail_mask) == 8u, "srx_gates__GateSuiteState_t.hard_fail_mask");
-_Static_assert(offsetof(srx_gates__GateSuiteState_t, total_gates) == 12u, "srx_gates__GateSuiteState_t.total_gates");
+SRX_STATIC_ASSERT(sizeof(srx_gates__GateSuiteState_t) == 16u, "srx_gates__GateSuiteState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteState_t, recorded_mask) == 0u, "srx_gates__GateSuiteState_t.recorded_mask");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteState_t, passed_mask) == 4u, "srx_gates__GateSuiteState_t.passed_mask");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteState_t, hard_fail_mask) == 8u, "srx_gates__GateSuiteState_t.hard_fail_mask");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteState_t, total_gates) == 12u, "srx_gates__GateSuiteState_t.total_gates");
 
 typedef struct srx_gates__GateSuiteVerdict {
     uint32_t total_gates;
@@ -35,13 +66,13 @@ typedef struct srx_gates__GateSuiteVerdict {
     uint8_t hard_fail_breached;
     uint8_t all_passed;
 } srx_gates__GateSuiteVerdict_t;
-_Static_assert(sizeof(srx_gates__GateSuiteVerdict_t) == 16u, "srx_gates__GateSuiteVerdict_t size");
-_Static_assert(offsetof(srx_gates__GateSuiteVerdict_t, total_gates) == 0u, "srx_gates__GateSuiteVerdict_t.total_gates");
-_Static_assert(offsetof(srx_gates__GateSuiteVerdict_t, passed_count) == 4u, "srx_gates__GateSuiteVerdict_t.passed_count");
-_Static_assert(offsetof(srx_gates__GateSuiteVerdict_t, failed_count) == 8u, "srx_gates__GateSuiteVerdict_t.failed_count");
-_Static_assert(offsetof(srx_gates__GateSuiteVerdict_t, tier0_pass) == 12u, "srx_gates__GateSuiteVerdict_t.tier0_pass");
-_Static_assert(offsetof(srx_gates__GateSuiteVerdict_t, hard_fail_breached) == 13u, "srx_gates__GateSuiteVerdict_t.hard_fail_breached");
-_Static_assert(offsetof(srx_gates__GateSuiteVerdict_t, all_passed) == 14u, "srx_gates__GateSuiteVerdict_t.all_passed");
+SRX_STATIC_ASSERT(sizeof(srx_gates__GateSuiteVerdict_t) == 16u, "srx_gates__GateSuiteVerdict_t size");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteVerdict_t, total_gates) == 0u, "srx_gates__GateSuiteVerdict_t.total_gates");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteVerdict_t, passed_count) == 4u, "srx_gates__GateSuiteVerdict_t.passed_count");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteVerdict_t, failed_count) == 8u, "srx_gates__GateSuiteVerdict_t.failed_count");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteVerdict_t, tier0_pass) == 12u, "srx_gates__GateSuiteVerdict_t.tier0_pass");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteVerdict_t, hard_fail_breached) == 13u, "srx_gates__GateSuiteVerdict_t.hard_fail_breached");
+SRX_STATIC_ASSERT(offsetof(srx_gates__GateSuiteVerdict_t, all_passed) == 14u, "srx_gates__GateSuiteVerdict_t.all_passed");
 
 typedef struct srx_modals__ModalBoundsPod {
     int32_t x;
@@ -49,11 +80,11 @@ typedef struct srx_modals__ModalBoundsPod {
     uint32_t w;
     uint32_t h;
 } srx_modals__ModalBoundsPod_t;
-_Static_assert(sizeof(srx_modals__ModalBoundsPod_t) == 16u, "srx_modals__ModalBoundsPod_t size");
-_Static_assert(offsetof(srx_modals__ModalBoundsPod_t, x) == 0u, "srx_modals__ModalBoundsPod_t.x");
-_Static_assert(offsetof(srx_modals__ModalBoundsPod_t, y) == 4u, "srx_modals__ModalBoundsPod_t.y");
-_Static_assert(offsetof(srx_modals__ModalBoundsPod_t, w) == 8u, "srx_modals__ModalBoundsPod_t.w");
-_Static_assert(offsetof(srx_modals__ModalBoundsPod_t, h) == 12u, "srx_modals__ModalBoundsPod_t.h");
+SRX_STATIC_ASSERT(sizeof(srx_modals__ModalBoundsPod_t) == 16u, "srx_modals__ModalBoundsPod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ModalBoundsPod_t, x) == 0u, "srx_modals__ModalBoundsPod_t.x");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ModalBoundsPod_t, y) == 4u, "srx_modals__ModalBoundsPod_t.y");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ModalBoundsPod_t, w) == 8u, "srx_modals__ModalBoundsPod_t.w");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ModalBoundsPod_t, h) == 12u, "srx_modals__ModalBoundsPod_t.h");
 
 typedef struct srx_modals__ShellModalState {
     uint32_t width;
@@ -69,19 +100,19 @@ typedef struct srx_modals__ShellModalState {
     uint8_t receipt_pending;
     uint8_t pairing_pending;
 } srx_modals__ShellModalState_t;
-_Static_assert(sizeof(srx_modals__ShellModalState_t) == 20u, "srx_modals__ShellModalState_t size");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, width) == 0u, "srx_modals__ShellModalState_t.width");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, height) == 4u, "srx_modals__ShellModalState_t.height");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, active_safety_mask) == 8u, "srx_modals__ShellModalState_t.active_safety_mask");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, palette_open) == 9u, "srx_modals__ShellModalState_t.palette_open");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, lane_b_active) == 10u, "srx_modals__ShellModalState_t.lane_b_active");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, lane_b_hazards_stripped) == 11u, "srx_modals__ShellModalState_t.lane_b_hazards_stripped");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, optical_active) == 12u, "srx_modals__ShellModalState_t.optical_active");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, optical_frames) == 13u, "srx_modals__ShellModalState_t.optical_frames");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, optical_sig_verified) == 14u, "srx_modals__ShellModalState_t.optical_sig_verified");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, optical_airgap_enforced) == 15u, "srx_modals__ShellModalState_t.optical_airgap_enforced");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, receipt_pending) == 16u, "srx_modals__ShellModalState_t.receipt_pending");
-_Static_assert(offsetof(srx_modals__ShellModalState_t, pairing_pending) == 17u, "srx_modals__ShellModalState_t.pairing_pending");
+SRX_STATIC_ASSERT(sizeof(srx_modals__ShellModalState_t) == 20u, "srx_modals__ShellModalState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, width) == 0u, "srx_modals__ShellModalState_t.width");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, height) == 4u, "srx_modals__ShellModalState_t.height");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, active_safety_mask) == 8u, "srx_modals__ShellModalState_t.active_safety_mask");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, palette_open) == 9u, "srx_modals__ShellModalState_t.palette_open");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, lane_b_active) == 10u, "srx_modals__ShellModalState_t.lane_b_active");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, lane_b_hazards_stripped) == 11u, "srx_modals__ShellModalState_t.lane_b_hazards_stripped");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, optical_active) == 12u, "srx_modals__ShellModalState_t.optical_active");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, optical_frames) == 13u, "srx_modals__ShellModalState_t.optical_frames");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, optical_sig_verified) == 14u, "srx_modals__ShellModalState_t.optical_sig_verified");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, optical_airgap_enforced) == 15u, "srx_modals__ShellModalState_t.optical_airgap_enforced");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, receipt_pending) == 16u, "srx_modals__ShellModalState_t.receipt_pending");
+SRX_STATIC_ASSERT(offsetof(srx_modals__ShellModalState_t, pairing_pending) == 17u, "srx_modals__ShellModalState_t.pairing_pending");
 
 typedef struct srx_posture__DtnSpoolHudPod {
     uint32_t queued_bundles;
@@ -90,22 +121,22 @@ typedef struct srx_posture__DtnSpoolHudPod {
     uint32_t tombstones;
     uint8_t transport;
 } srx_posture__DtnSpoolHudPod_t;
-_Static_assert(sizeof(srx_posture__DtnSpoolHudPod_t) == 20u, "srx_posture__DtnSpoolHudPod_t size");
-_Static_assert(offsetof(srx_posture__DtnSpoolHudPod_t, queued_bundles) == 0u, "srx_posture__DtnSpoolHudPod_t.queued_bundles");
-_Static_assert(offsetof(srx_posture__DtnSpoolHudPod_t, control_bundles) == 4u, "srx_posture__DtnSpoolHudPod_t.control_bundles");
-_Static_assert(offsetof(srx_posture__DtnSpoolHudPod_t, bulk_bundles) == 8u, "srx_posture__DtnSpoolHudPod_t.bulk_bundles");
-_Static_assert(offsetof(srx_posture__DtnSpoolHudPod_t, tombstones) == 12u, "srx_posture__DtnSpoolHudPod_t.tombstones");
-_Static_assert(offsetof(srx_posture__DtnSpoolHudPod_t, transport) == 16u, "srx_posture__DtnSpoolHudPod_t.transport");
+SRX_STATIC_ASSERT(sizeof(srx_posture__DtnSpoolHudPod_t) == 20u, "srx_posture__DtnSpoolHudPod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_posture__DtnSpoolHudPod_t, queued_bundles) == 0u, "srx_posture__DtnSpoolHudPod_t.queued_bundles");
+SRX_STATIC_ASSERT(offsetof(srx_posture__DtnSpoolHudPod_t, control_bundles) == 4u, "srx_posture__DtnSpoolHudPod_t.control_bundles");
+SRX_STATIC_ASSERT(offsetof(srx_posture__DtnSpoolHudPod_t, bulk_bundles) == 8u, "srx_posture__DtnSpoolHudPod_t.bulk_bundles");
+SRX_STATIC_ASSERT(offsetof(srx_posture__DtnSpoolHudPod_t, tombstones) == 12u, "srx_posture__DtnSpoolHudPod_t.tombstones");
+SRX_STATIC_ASSERT(offsetof(srx_posture__DtnSpoolHudPod_t, transport) == 16u, "srx_posture__DtnSpoolHudPod_t.transport");
 
 typedef struct srx_posture__PostureState {
     srx_posture__DtnSpoolHudPod_t dtn;
     uint8_t egress_state;
     uint8_t radio_active;
 } srx_posture__PostureState_t;
-_Static_assert(sizeof(srx_posture__PostureState_t) == 24u, "srx_posture__PostureState_t size");
-_Static_assert(offsetof(srx_posture__PostureState_t, dtn) == 0u, "srx_posture__PostureState_t.dtn");
-_Static_assert(offsetof(srx_posture__PostureState_t, egress_state) == 20u, "srx_posture__PostureState_t.egress_state");
-_Static_assert(offsetof(srx_posture__PostureState_t, radio_active) == 21u, "srx_posture__PostureState_t.radio_active");
+SRX_STATIC_ASSERT(sizeof(srx_posture__PostureState_t) == 24u, "srx_posture__PostureState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_posture__PostureState_t, dtn) == 0u, "srx_posture__PostureState_t.dtn");
+SRX_STATIC_ASSERT(offsetof(srx_posture__PostureState_t, egress_state) == 20u, "srx_posture__PostureState_t.egress_state");
+SRX_STATIC_ASSERT(offsetof(srx_posture__PostureState_t, radio_active) == 21u, "srx_posture__PostureState_t.radio_active");
 
 typedef struct srx_posture__PostureBadgeFlags {
     uint8_t show_airgap;
@@ -113,11 +144,11 @@ typedef struct srx_posture__PostureBadgeFlags {
     uint8_t show_dtn_hud;
     uint8_t pairing_allowed;
 } srx_posture__PostureBadgeFlags_t;
-_Static_assert(sizeof(srx_posture__PostureBadgeFlags_t) == 4u, "srx_posture__PostureBadgeFlags_t size");
-_Static_assert(offsetof(srx_posture__PostureBadgeFlags_t, show_airgap) == 0u, "srx_posture__PostureBadgeFlags_t.show_airgap");
-_Static_assert(offsetof(srx_posture__PostureBadgeFlags_t, show_proximity) == 1u, "srx_posture__PostureBadgeFlags_t.show_proximity");
-_Static_assert(offsetof(srx_posture__PostureBadgeFlags_t, show_dtn_hud) == 2u, "srx_posture__PostureBadgeFlags_t.show_dtn_hud");
-_Static_assert(offsetof(srx_posture__PostureBadgeFlags_t, pairing_allowed) == 3u, "srx_posture__PostureBadgeFlags_t.pairing_allowed");
+SRX_STATIC_ASSERT(sizeof(srx_posture__PostureBadgeFlags_t) == 4u, "srx_posture__PostureBadgeFlags_t size");
+SRX_STATIC_ASSERT(offsetof(srx_posture__PostureBadgeFlags_t, show_airgap) == 0u, "srx_posture__PostureBadgeFlags_t.show_airgap");
+SRX_STATIC_ASSERT(offsetof(srx_posture__PostureBadgeFlags_t, show_proximity) == 1u, "srx_posture__PostureBadgeFlags_t.show_proximity");
+SRX_STATIC_ASSERT(offsetof(srx_posture__PostureBadgeFlags_t, show_dtn_hud) == 2u, "srx_posture__PostureBadgeFlags_t.show_dtn_hud");
+SRX_STATIC_ASSERT(offsetof(srx_posture__PostureBadgeFlags_t, pairing_allowed) == 3u, "srx_posture__PostureBadgeFlags_t.pairing_allowed");
 
 typedef struct srx_workbench__PaneRectPod {
     int32_t x;
@@ -126,12 +157,12 @@ typedef struct srx_workbench__PaneRectPod {
     uint32_t h;
     uint8_t visible;
 } srx_workbench__PaneRectPod_t;
-_Static_assert(sizeof(srx_workbench__PaneRectPod_t) == 20u, "srx_workbench__PaneRectPod_t size");
-_Static_assert(offsetof(srx_workbench__PaneRectPod_t, x) == 0u, "srx_workbench__PaneRectPod_t.x");
-_Static_assert(offsetof(srx_workbench__PaneRectPod_t, y) == 4u, "srx_workbench__PaneRectPod_t.y");
-_Static_assert(offsetof(srx_workbench__PaneRectPod_t, w) == 8u, "srx_workbench__PaneRectPod_t.w");
-_Static_assert(offsetof(srx_workbench__PaneRectPod_t, h) == 12u, "srx_workbench__PaneRectPod_t.h");
-_Static_assert(offsetof(srx_workbench__PaneRectPod_t, visible) == 16u, "srx_workbench__PaneRectPod_t.visible");
+SRX_STATIC_ASSERT(sizeof(srx_workbench__PaneRectPod_t) == 20u, "srx_workbench__PaneRectPod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__PaneRectPod_t, x) == 0u, "srx_workbench__PaneRectPod_t.x");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__PaneRectPod_t, y) == 4u, "srx_workbench__PaneRectPod_t.y");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__PaneRectPod_t, w) == 8u, "srx_workbench__PaneRectPod_t.w");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__PaneRectPod_t, h) == 12u, "srx_workbench__PaneRectPod_t.h");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__PaneRectPod_t, visible) == 16u, "srx_workbench__PaneRectPod_t.visible");
 
 typedef struct srx_workbench__WorkbenchState {
     uint64_t buffer_rev;
@@ -148,20 +179,20 @@ typedef struct srx_workbench__WorkbenchState {
     uint8_t overlay_dirty;
     uint8_t ime_preedit;
 } srx_workbench__WorkbenchState_t;
-_Static_assert(sizeof(srx_workbench__WorkbenchState_t) == 40u, "srx_workbench__WorkbenchState_t size");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, buffer_rev) == 0u, "srx_workbench__WorkbenchState_t.buffer_rev");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, frames_painted) == 8u, "srx_workbench__WorkbenchState_t.frames_painted");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, width) == 16u, "srx_workbench__WorkbenchState_t.width");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, height) == 20u, "srx_workbench__WorkbenchState_t.height");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, workspace) == 24u, "srx_workbench__WorkbenchState_t.workspace");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, focused) == 25u, "srx_workbench__WorkbenchState_t.focused");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, dirty_rail) == 26u, "srx_workbench__WorkbenchState_t.dirty_rail");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, dirty_editor) == 27u, "srx_workbench__WorkbenchState_t.dirty_editor");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, dirty_diff) == 28u, "srx_workbench__WorkbenchState_t.dirty_diff");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, dirty_term) == 29u, "srx_workbench__WorkbenchState_t.dirty_term");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, chrome_dirty) == 30u, "srx_workbench__WorkbenchState_t.chrome_dirty");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, overlay_dirty) == 31u, "srx_workbench__WorkbenchState_t.overlay_dirty");
-_Static_assert(offsetof(srx_workbench__WorkbenchState_t, ime_preedit) == 32u, "srx_workbench__WorkbenchState_t.ime_preedit");
+SRX_STATIC_ASSERT(sizeof(srx_workbench__WorkbenchState_t) == 40u, "srx_workbench__WorkbenchState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, buffer_rev) == 0u, "srx_workbench__WorkbenchState_t.buffer_rev");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, frames_painted) == 8u, "srx_workbench__WorkbenchState_t.frames_painted");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, width) == 16u, "srx_workbench__WorkbenchState_t.width");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, height) == 20u, "srx_workbench__WorkbenchState_t.height");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, workspace) == 24u, "srx_workbench__WorkbenchState_t.workspace");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, focused) == 25u, "srx_workbench__WorkbenchState_t.focused");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, dirty_rail) == 26u, "srx_workbench__WorkbenchState_t.dirty_rail");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, dirty_editor) == 27u, "srx_workbench__WorkbenchState_t.dirty_editor");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, dirty_diff) == 28u, "srx_workbench__WorkbenchState_t.dirty_diff");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, dirty_term) == 29u, "srx_workbench__WorkbenchState_t.dirty_term");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, chrome_dirty) == 30u, "srx_workbench__WorkbenchState_t.chrome_dirty");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, overlay_dirty) == 31u, "srx_workbench__WorkbenchState_t.overlay_dirty");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__WorkbenchState_t, ime_preedit) == 32u, "srx_workbench__WorkbenchState_t.ime_preedit");
 
 typedef struct srx_workbench__FrameStepOut {
     uint64_t buffer_rev;
@@ -170,12 +201,12 @@ typedef struct srx_workbench__FrameStepOut {
     uint32_t visible_panes;
     uint8_t painted;
 } srx_workbench__FrameStepOut_t;
-_Static_assert(sizeof(srx_workbench__FrameStepOut_t) == 24u, "srx_workbench__FrameStepOut_t size");
-_Static_assert(offsetof(srx_workbench__FrameStepOut_t, buffer_rev) == 0u, "srx_workbench__FrameStepOut_t.buffer_rev");
-_Static_assert(offsetof(srx_workbench__FrameStepOut_t, dirty_panes) == 8u, "srx_workbench__FrameStepOut_t.dirty_panes");
-_Static_assert(offsetof(srx_workbench__FrameStepOut_t, untouched_panes) == 12u, "srx_workbench__FrameStepOut_t.untouched_panes");
-_Static_assert(offsetof(srx_workbench__FrameStepOut_t, visible_panes) == 16u, "srx_workbench__FrameStepOut_t.visible_panes");
-_Static_assert(offsetof(srx_workbench__FrameStepOut_t, painted) == 20u, "srx_workbench__FrameStepOut_t.painted");
+SRX_STATIC_ASSERT(sizeof(srx_workbench__FrameStepOut_t) == 24u, "srx_workbench__FrameStepOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__FrameStepOut_t, buffer_rev) == 0u, "srx_workbench__FrameStepOut_t.buffer_rev");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__FrameStepOut_t, dirty_panes) == 8u, "srx_workbench__FrameStepOut_t.dirty_panes");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__FrameStepOut_t, untouched_panes) == 12u, "srx_workbench__FrameStepOut_t.untouched_panes");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__FrameStepOut_t, visible_panes) == 16u, "srx_workbench__FrameStepOut_t.visible_panes");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__FrameStepOut_t, painted) == 20u, "srx_workbench__FrameStepOut_t.painted");
 
 typedef struct srx_workbench__SettleOut {
     uint64_t frames_painted;
@@ -183,11 +214,11 @@ typedef struct srx_workbench__SettleOut {
     uint32_t ticks_executed;
     uint8_t settled;
 } srx_workbench__SettleOut_t;
-_Static_assert(sizeof(srx_workbench__SettleOut_t) == 24u, "srx_workbench__SettleOut_t size");
-_Static_assert(offsetof(srx_workbench__SettleOut_t, frames_painted) == 0u, "srx_workbench__SettleOut_t.frames_painted");
-_Static_assert(offsetof(srx_workbench__SettleOut_t, buffer_rev) == 8u, "srx_workbench__SettleOut_t.buffer_rev");
-_Static_assert(offsetof(srx_workbench__SettleOut_t, ticks_executed) == 16u, "srx_workbench__SettleOut_t.ticks_executed");
-_Static_assert(offsetof(srx_workbench__SettleOut_t, settled) == 20u, "srx_workbench__SettleOut_t.settled");
+SRX_STATIC_ASSERT(sizeof(srx_workbench__SettleOut_t) == 24u, "srx_workbench__SettleOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__SettleOut_t, frames_painted) == 0u, "srx_workbench__SettleOut_t.frames_painted");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__SettleOut_t, buffer_rev) == 8u, "srx_workbench__SettleOut_t.buffer_rev");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__SettleOut_t, ticks_executed) == 16u, "srx_workbench__SettleOut_t.ticks_executed");
+SRX_STATIC_ASSERT(offsetof(srx_workbench__SettleOut_t, settled) == 20u, "srx_workbench__SettleOut_t.settled");
 
 srx_gates__GateSuiteState_t sn_gates__gate_suite_new(uint32_t sn_v_total_gates);
 uint8_t sn_gates__gate_suite_record(srx_gates__GateSuiteState_t * sn_v_st, uint32_t sn_v_gate_idx, uint8_t sn_v_passed, uint8_t sn_v_is_hard_fail);
@@ -221,5 +252,9 @@ uint32_t sn_shell_posture_verify(void);
 uint32_t sn_shell_modals_verify(void);
 uint32_t sn_shell_workbench_verify(void);
 uint32_t sn_shell_gates_verify(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SRX_ABI_PN_SHELL_H */

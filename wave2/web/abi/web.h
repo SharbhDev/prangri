@@ -6,14 +6,45 @@
 
 #define SRX_ABI_VERSION 1u
 
+#ifndef SRX_STATIC_ASSERT
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define SRX_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
+#else
+#define SRX_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
+#endif
+#endif
+
+#ifndef SRX_ZERO_INIT
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define SRX_ZERO_INIT {}
+#else
+#define SRX_ZERO_INIT {0}
+#endif
+#endif
+
+#ifndef SRX_SLICE_LIT
+#ifdef __cplusplus
+#define SRX_SLICE_LIT(len_u) srx_slice_t{0u, 0u, (len_u), 0u}
+#else
+#define SRX_SLICE_LIT(len_u) (srx_slice_t){0u, 0u, (len_u), 0u}
+#endif
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#ifndef SRX_SLICE_T_DEFINED
+#define SRX_SLICE_T_DEFINED
 typedef struct srx_slice {
     uint32_t arena_id;
     uint32_t offset;
     uint32_t len;
     uint32_t reserved;
 } srx_slice_t;
-_Static_assert(sizeof(srx_slice_t) == 16u, "srx_slice_t size");
-_Static_assert(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
+SRX_STATIC_ASSERT(sizeof(srx_slice_t) == 16u, "srx_slice_t size");
+SRX_STATIC_ASSERT(offsetof(srx_slice_t, offset) == 4u, "srx_slice_t offset");
+#endif
 
 enum srx_WebErrorCode {
     SRX_WEBERRORCODE_WEBOK = 0u,
@@ -30,11 +61,11 @@ typedef struct srx_BrowserCapsPod {
     uint8_t has_navigator_gpu;
     uint8_t airgap_local;
 } srx_BrowserCapsPod_t;
-_Static_assert(sizeof(srx_BrowserCapsPod_t) == 4u, "srx_BrowserCapsPod_t size");
-_Static_assert(offsetof(srx_BrowserCapsPod_t, cross_origin_isolated) == 0u, "srx_BrowserCapsPod_t.cross_origin_isolated");
-_Static_assert(offsetof(srx_BrowserCapsPod_t, web_crypto) == 1u, "srx_BrowserCapsPod_t.web_crypto");
-_Static_assert(offsetof(srx_BrowserCapsPod_t, has_navigator_gpu) == 2u, "srx_BrowserCapsPod_t.has_navigator_gpu");
-_Static_assert(offsetof(srx_BrowserCapsPod_t, airgap_local) == 3u, "srx_BrowserCapsPod_t.airgap_local");
+SRX_STATIC_ASSERT(sizeof(srx_BrowserCapsPod_t) == 4u, "srx_BrowserCapsPod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_BrowserCapsPod_t, cross_origin_isolated) == 0u, "srx_BrowserCapsPod_t.cross_origin_isolated");
+SRX_STATIC_ASSERT(offsetof(srx_BrowserCapsPod_t, web_crypto) == 1u, "srx_BrowserCapsPod_t.web_crypto");
+SRX_STATIC_ASSERT(offsetof(srx_BrowserCapsPod_t, has_navigator_gpu) == 2u, "srx_BrowserCapsPod_t.has_navigator_gpu");
+SRX_STATIC_ASSERT(offsetof(srx_BrowserCapsPod_t, airgap_local) == 3u, "srx_BrowserCapsPod_t.airgap_local");
 
 typedef struct srx_WebBundleMetricsPod {
     uint32_t gzip_bytes;
@@ -43,12 +74,12 @@ typedef struct srx_WebBundleMetricsPod {
     uint8_t contains_font_binaries;
     uint8_t pad0;
 } srx_WebBundleMetricsPod_t;
-_Static_assert(sizeof(srx_WebBundleMetricsPod_t) == 8u, "srx_WebBundleMetricsPod_t size");
-_Static_assert(offsetof(srx_WebBundleMetricsPod_t, gzip_bytes) == 0u, "srx_WebBundleMetricsPod_t.gzip_bytes");
-_Static_assert(offsetof(srx_WebBundleMetricsPod_t, contains_wgpu) == 4u, "srx_WebBundleMetricsPod_t.contains_wgpu");
-_Static_assert(offsetof(srx_WebBundleMetricsPod_t, contains_naga) == 5u, "srx_WebBundleMetricsPod_t.contains_naga");
-_Static_assert(offsetof(srx_WebBundleMetricsPod_t, contains_font_binaries) == 6u, "srx_WebBundleMetricsPod_t.contains_font_binaries");
-_Static_assert(offsetof(srx_WebBundleMetricsPod_t, pad0) == 7u, "srx_WebBundleMetricsPod_t.pad0");
+SRX_STATIC_ASSERT(sizeof(srx_WebBundleMetricsPod_t) == 8u, "srx_WebBundleMetricsPod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_WebBundleMetricsPod_t, gzip_bytes) == 0u, "srx_WebBundleMetricsPod_t.gzip_bytes");
+SRX_STATIC_ASSERT(offsetof(srx_WebBundleMetricsPod_t, contains_wgpu) == 4u, "srx_WebBundleMetricsPod_t.contains_wgpu");
+SRX_STATIC_ASSERT(offsetof(srx_WebBundleMetricsPod_t, contains_naga) == 5u, "srx_WebBundleMetricsPod_t.contains_naga");
+SRX_STATIC_ASSERT(offsetof(srx_WebBundleMetricsPod_t, contains_font_binaries) == 6u, "srx_WebBundleMetricsPod_t.contains_font_binaries");
+SRX_STATIC_ASSERT(offsetof(srx_WebBundleMetricsPod_t, pad0) == 7u, "srx_WebBundleMetricsPod_t.pad0");
 
 typedef struct srx_CameraGuardState {
     uint32_t active_tracks;
@@ -57,22 +88,22 @@ typedef struct srx_CameraGuardState {
     uint8_t pad0;
     uint16_t pad1;
 } srx_CameraGuardState_t;
-_Static_assert(sizeof(srx_CameraGuardState_t) == 12u, "srx_CameraGuardState_t size");
-_Static_assert(offsetof(srx_CameraGuardState_t, active_tracks) == 0u, "srx_CameraGuardState_t.active_tracks");
-_Static_assert(offsetof(srx_CameraGuardState_t, stopped_tracks) == 4u, "srx_CameraGuardState_t.stopped_tracks");
-_Static_assert(offsetof(srx_CameraGuardState_t, explicit_user_click) == 8u, "srx_CameraGuardState_t.explicit_user_click");
-_Static_assert(offsetof(srx_CameraGuardState_t, pad0) == 9u, "srx_CameraGuardState_t.pad0");
-_Static_assert(offsetof(srx_CameraGuardState_t, pad1) == 10u, "srx_CameraGuardState_t.pad1");
+SRX_STATIC_ASSERT(sizeof(srx_CameraGuardState_t) == 12u, "srx_CameraGuardState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_CameraGuardState_t, active_tracks) == 0u, "srx_CameraGuardState_t.active_tracks");
+SRX_STATIC_ASSERT(offsetof(srx_CameraGuardState_t, stopped_tracks) == 4u, "srx_CameraGuardState_t.stopped_tracks");
+SRX_STATIC_ASSERT(offsetof(srx_CameraGuardState_t, explicit_user_click) == 8u, "srx_CameraGuardState_t.explicit_user_click");
+SRX_STATIC_ASSERT(offsetof(srx_CameraGuardState_t, pad0) == 9u, "srx_CameraGuardState_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_CameraGuardState_t, pad1) == 10u, "srx_CameraGuardState_t.pad1");
 
 typedef struct srx_CameraRequestResult {
     srx_CameraGuardState_t state;
     uint32_t error_code;
     uint32_t pad0;
 } srx_CameraRequestResult_t;
-_Static_assert(sizeof(srx_CameraRequestResult_t) == 20u, "srx_CameraRequestResult_t size");
-_Static_assert(offsetof(srx_CameraRequestResult_t, state) == 0u, "srx_CameraRequestResult_t.state");
-_Static_assert(offsetof(srx_CameraRequestResult_t, error_code) == 12u, "srx_CameraRequestResult_t.error_code");
-_Static_assert(offsetof(srx_CameraRequestResult_t, pad0) == 16u, "srx_CameraRequestResult_t.pad0");
+SRX_STATIC_ASSERT(sizeof(srx_CameraRequestResult_t) == 20u, "srx_CameraRequestResult_t size");
+SRX_STATIC_ASSERT(offsetof(srx_CameraRequestResult_t, state) == 0u, "srx_CameraRequestResult_t.state");
+SRX_STATIC_ASSERT(offsetof(srx_CameraRequestResult_t, error_code) == 12u, "srx_CameraRequestResult_t.error_code");
+SRX_STATIC_ASSERT(offsetof(srx_CameraRequestResult_t, pad0) == 16u, "srx_CameraRequestResult_t.pad0");
 
 typedef struct srx_ImeCaretState {
     int32_t x_px;
@@ -84,23 +115,23 @@ typedef struct srx_ImeCaretState {
     uint8_t preedit_active;
     uint16_t pad0;
 } srx_ImeCaretState_t;
-_Static_assert(sizeof(srx_ImeCaretState_t) == 24u, "srx_ImeCaretState_t size");
-_Static_assert(offsetof(srx_ImeCaretState_t, x_px) == 0u, "srx_ImeCaretState_t.x_px");
-_Static_assert(offsetof(srx_ImeCaretState_t, y_px) == 4u, "srx_ImeCaretState_t.y_px");
-_Static_assert(offsetof(srx_ImeCaretState_t, height_px) == 8u, "srx_ImeCaretState_t.height_px");
-_Static_assert(offsetof(srx_ImeCaretState_t, utf16_start) == 12u, "srx_ImeCaretState_t.utf16_start");
-_Static_assert(offsetof(srx_ImeCaretState_t, utf16_end) == 16u, "srx_ImeCaretState_t.utf16_end");
-_Static_assert(offsetof(srx_ImeCaretState_t, focused) == 20u, "srx_ImeCaretState_t.focused");
-_Static_assert(offsetof(srx_ImeCaretState_t, preedit_active) == 21u, "srx_ImeCaretState_t.preedit_active");
-_Static_assert(offsetof(srx_ImeCaretState_t, pad0) == 22u, "srx_ImeCaretState_t.pad0");
+SRX_STATIC_ASSERT(sizeof(srx_ImeCaretState_t) == 24u, "srx_ImeCaretState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_ImeCaretState_t, x_px) == 0u, "srx_ImeCaretState_t.x_px");
+SRX_STATIC_ASSERT(offsetof(srx_ImeCaretState_t, y_px) == 4u, "srx_ImeCaretState_t.y_px");
+SRX_STATIC_ASSERT(offsetof(srx_ImeCaretState_t, height_px) == 8u, "srx_ImeCaretState_t.height_px");
+SRX_STATIC_ASSERT(offsetof(srx_ImeCaretState_t, utf16_start) == 12u, "srx_ImeCaretState_t.utf16_start");
+SRX_STATIC_ASSERT(offsetof(srx_ImeCaretState_t, utf16_end) == 16u, "srx_ImeCaretState_t.utf16_end");
+SRX_STATIC_ASSERT(offsetof(srx_ImeCaretState_t, focused) == 20u, "srx_ImeCaretState_t.focused");
+SRX_STATIC_ASSERT(offsetof(srx_ImeCaretState_t, preedit_active) == 21u, "srx_ImeCaretState_t.preedit_active");
+SRX_STATIC_ASSERT(offsetof(srx_ImeCaretState_t, pad0) == 22u, "srx_ImeCaretState_t.pad0");
 
 typedef struct srx_AriaLiveState {
     uint64_t seq;
     uint64_t announcements;
 } srx_AriaLiveState_t;
-_Static_assert(sizeof(srx_AriaLiveState_t) == 16u, "srx_AriaLiveState_t size");
-_Static_assert(offsetof(srx_AriaLiveState_t, seq) == 0u, "srx_AriaLiveState_t.seq");
-_Static_assert(offsetof(srx_AriaLiveState_t, announcements) == 8u, "srx_AriaLiveState_t.announcements");
+SRX_STATIC_ASSERT(sizeof(srx_AriaLiveState_t) == 16u, "srx_AriaLiveState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_AriaLiveState_t, seq) == 0u, "srx_AriaLiveState_t.seq");
+SRX_STATIC_ASSERT(offsetof(srx_AriaLiveState_t, announcements) == 8u, "srx_AriaLiveState_t.announcements");
 
 uint32_t sn_web_validate_origin_isolation(srx_BrowserCapsPod_t sn_v_caps);
 uint32_t sn_web_validate_pairing_ticket_meta(uint64_t sn_v_age_secs, uint8_t sn_v_replayed, uint8_t sn_v_rate_limited, uint32_t sn_v_slug_len, uint8_t sn_v_slug_chars_ok);
@@ -116,5 +147,9 @@ srx_ImeCaretState_t sn_web_ime_set_focus(srx_ImeCaretState_t sn_v_state, uint8_t
 srx_ImeCaretState_t sn_web_ime_set_preedit(srx_ImeCaretState_t sn_v_state, uint8_t sn_v_active);
 srx_AriaLiveState_t sn_web_aria_init(void);
 srx_AriaLiveState_t sn_web_aria_announce(srx_AriaLiveState_t sn_v_state);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SRX_ABI_WEB_H */

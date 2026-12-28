@@ -168,10 +168,13 @@ fn abi_golden_sync_and_check_detect_drift() -> Result<(), Box<dyn std::error::Er
     let header = abi_dir.join("demo.h");
     std::fs::write(
         &header,
-        "#define SRX_ABI_VERSION 1u\n_Static_assert(sizeof(int) == 4, \"sz\");\nuint32_t sn_demo_ok(void);\n",
+        "#define SRX_ABI_VERSION 1u\n_Static_assert(sizeof(int) == 4, \"sz\");\nSRX_STATIC_ASSERT(sizeof(long) == 8, \"sz2\");\nuint32_t sn_demo_ok(void);\n",
     )?;
     pn_xtask::abi::sync(&tmp)?;
     pn_xtask::abi::check(&tmp)?;
+    let golden = std::fs::read_to_string(tmp.join(".srx/abi-golden.yaml"))?;
+    assert!(golden.contains("static_asserts: 2"));
+    assert!(golden.contains("exports: 1"));
     std::fs::write(
         &header,
         "#define SRX_ABI_VERSION 1u\nuint32_t sn_demo_changed(void);\n",

@@ -322,7 +322,10 @@ pub fn collect_abi_headers(repo_root: &Path) -> Result<Vec<AbiHeaderEntry>, Stri
                 let bytes = raw.len() as u64;
                 let static_asserts = raw
                     .lines()
-                    .filter(|l| l.trim_start().starts_with("_Static_assert("))
+                    .filter(|l| {
+                        let t = l.trim_start();
+                        t.starts_with("_Static_assert(") || t.starts_with("SRX_STATIC_ASSERT(")
+                    })
                     .count();
                 let exports = raw
                     .lines()
@@ -333,6 +336,7 @@ pub fn collect_abi_headers(repo_root: &Path) -> Result<Vec<AbiHeaderEntry>, Stri
                             && t.ends_with(';')
                             && !t.starts_with("typedef")
                             && !t.starts_with("_Static_assert")
+                            && !t.starts_with("SRX_STATIC_ASSERT")
                             && !t.starts_with('#')
                     })
                     .count();
