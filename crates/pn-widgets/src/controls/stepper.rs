@@ -252,23 +252,25 @@ impl NumericStepper {
 
         let readout = self.format_readout();
         let inner_w = bounds.width.saturating_sub(4);
-        let cols = (inner_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
-        let pad_y = bounds.height.saturating_sub(cell_h) / 2;
-        let _ = ctx.push_glyph_slab_text(
-            Rect::new(
-                bounds.x.saturating_add(2),
-                bounds
-                    .y
-                    .saturating_add(i32::try_from(pad_y).unwrap_or(i32::MAX)),
-                inner_w,
-                cell_h.min(bounds.height),
-            ),
-            cols,
-            1,
-            fg,
-            bg,
-            &readout,
-        )?;
+        if inner_w > 0 {
+            let cols = (inner_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
+            let pad_y = bounds.height.saturating_sub(cell_h) / 2;
+            let _ = ctx.push_glyph_slab_text(
+                Rect::new(
+                    bounds.x.saturating_add(2),
+                    bounds
+                        .y
+                        .saturating_add(i32::try_from(pad_y).unwrap_or(i32::MAX)),
+                    inner_w,
+                    cell_h.min(bounds.height),
+                ),
+                cols,
+                1,
+                fg,
+                bg,
+                &readout,
+            )?;
+        }
 
         let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bounds);
         if let Some(aria) = ctx.aria_mut() {

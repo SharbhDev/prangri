@@ -72,7 +72,12 @@ impl MenuItem {
     /// Attaches a sanitized shortcut hint such as `"Ctrl+P"`.
     #[must_use]
     pub fn with_shortcut(mut self, shortcut: impl Into<String>) -> Self {
-        self.shortcut = Some(sanitize_menu_text(&shortcut.into()));
+        let cleaned = sanitize_menu_text(&shortcut.into());
+        self.shortcut = if cleaned.is_empty() {
+            None
+        } else {
+            Some(cleaned)
+        };
         self
     }
 
@@ -115,7 +120,14 @@ impl ContextMenu {
         items.truncate(MAX_MENU_ITEMS);
         for item in &mut items {
             item.label = sanitize_menu_text(&item.label);
-            item.shortcut = item.shortcut.take().map(|s| sanitize_menu_text(&s));
+            item.shortcut = item.shortcut.take().and_then(|s| {
+                let cleaned = sanitize_menu_text(&s);
+                if cleaned.is_empty() {
+                    None
+                } else {
+                    Some(cleaned)
+                }
+            });
         }
         let mut menu = Self {
             widget_id,
@@ -201,10 +213,10 @@ impl ContextMenu {
         let h = want_h.min(bounds.height);
         let max_x = bounds
             .x
-            .saturating_add(i32::try_from(bounds.width.saturating_sub(w)).unwrap_or(0));
+            .saturating_add(i32::try_from(bounds.width.saturating_sub(w)).unwrap_or(i32::MAX));
         let max_y = bounds
             .y
-            .saturating_add(i32::try_from(bounds.height.saturating_sub(h)).unwrap_or(0));
+            .saturating_add(i32::try_from(bounds.height.saturating_sub(h)).unwrap_or(i32::MAX));
         let x = self.anchor_x.clamp(bounds.x, max_x.max(bounds.x));
         let y = self.anchor_y.clamp(bounds.y, max_y.max(bounds.y));
         Rect::new(x, y, w, h)
@@ -371,15 +383,17 @@ impl ContextMenu {
                     if y >= bottom {
                         break;
                     }
-                    ctx.push_chrome_op(DisplayOp::HairlineRule {
-                        x0: mrect.x.saturating_add(2),
-                        y0: y,
-                        x1: mrect.x.saturating_add(
-                            i32::try_from(mrect.width.saturating_sub(2)).unwrap_or(0),
-                        ),
-                        y1: y,
-                        color_argb: tokens.disabled_fg,
-                    })?;
+                    if mrect.width > 4 {
+                        ctx.push_chrome_op(DisplayOp::HairlineRule {
+                            x0: mrect.x.saturating_add(2),
+                            y0: y,
+                            x1: mrect.x.saturating_add(
+                                i32::try_from(mrect.width.saturating_sub(2)).unwrap_or(i32::MAX),
+                            ),
+                            y1: y,
+                            color_argb: tokens.disabled_fg,
+                        })?;
+                    }
                     cy = cy.saturating_add(5);
                 }
                 MenuItemKind::Action => {
@@ -418,14 +432,16 @@ impl ContextMenu {
                         border_width_px: 0,
                         border_argb: 0,
                     })?;
-                    let _ = ctx.push_glyph_slab_text(
-                        Rect::new(r.x.saturating_add(2), r.y, inner_w, cell_h),
-                        cols,
-                        1,
-                        rfg,
-                        rbg,
-                        &line,
-                    )?;
+                    if inner_w > 0 {
+                        let _ = ctx.push_glyph_slab_text(
+                            Rect::new(r.x.saturating_add(2), r.y, inner_w, cell_h),
+                            cols,
+                            1,
+                            rfg,
+                            rbg,
+                            &line,
+                        )?;
+                    }
                     aria_items.push((item, r, is_active));
                     cy = cy.saturating_add(i32::try_from(cell_h).unwrap_or(16));
                 }

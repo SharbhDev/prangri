@@ -1552,19 +1552,19 @@ impl PrangriWorkbench {
         Ok(false)
     }
 
-    /// Attaches or clears the optional `M3B` Batch 1 chrome bundle and marks chrome dirty.
+    /// Attaches or clears the optional `M3B` chrome bundle and marks chrome dirty.
     pub fn set_m3b_chrome(&mut self, chrome: Option<WorkbenchM3bChrome>) {
         self.m3b_chrome = chrome;
         self.chrome_dirty = true;
     }
 
-    /// Borrows the attached `M3B` Batch 1 chrome bundle, if any.
+    /// Borrows the attached `M3B` chrome bundle, if any.
     #[must_use]
     pub const fn m3b_chrome(&self) -> Option<&WorkbenchM3bChrome> {
         self.m3b_chrome.as_ref()
     }
 
-    /// Mutably borrows the attached `M3B` Batch 1 chrome bundle and marks chrome dirty.
+    /// Mutably borrows the attached `M3B` chrome bundle and marks chrome dirty.
     pub fn m3b_chrome_mut(&mut self) -> Option<&mut WorkbenchM3bChrome> {
         if self.m3b_chrome.is_some() {
             self.chrome_dirty = true;
@@ -1629,7 +1629,7 @@ impl PrangriWorkbench {
         if is_safety {
             let _ = self.pointer_capture.on_safety_modal_mounted(0);
             if let Some(chrome) = &mut self.m3b_chrome {
-                let _ = chrome.backend_select.close();
+                chrome.close_popups();
                 self.chrome_dirty = true;
             }
         }

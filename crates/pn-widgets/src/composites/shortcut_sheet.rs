@@ -256,14 +256,16 @@ impl ShortcutHelpSheet {
         let body_w = sheet.width.saturating_sub(8);
         let inner_w = body_w.saturating_sub(4);
         let cols = (inner_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
-        let _ = ctx.push_glyph_slab_text(
-            Rect::new(sheet.x.saturating_add(2), sheet.y, inner_w, header_h),
-            cols,
-            1,
-            tokens.focus_ring,
-            bg,
-            &self.title,
-        )?;
+        if inner_w > 0 && header_h > 0 {
+            let _ = ctx.push_glyph_slab_text(
+                Rect::new(sheet.x.saturating_add(2), sheet.y, inner_w, header_h),
+                cols,
+                1,
+                tokens.focus_ring,
+                bg,
+                &self.title,
+            )?;
+        }
 
         let body_y = sheet.y.saturating_add(i32::try_from(header_h).unwrap_or(0));
         let body_h = sheet.height.saturating_sub(header_h);
@@ -290,23 +292,25 @@ impl ShortcutHelpSheet {
                 "[{}] {} — {}",
                 entry.category, entry.chord, entry.description
             );
-            let _ = ctx.push_glyph_slab_text(
-                Rect::new(
-                    rrect.x.saturating_add(2),
-                    rrect.y,
-                    inner_w,
-                    cell_h.min(row_h),
-                ),
-                cols,
-                1,
-                tokens.status_info,
-                bg,
-                &line,
-            )?;
+            if inner_w > 0 {
+                let _ = ctx.push_glyph_slab_text(
+                    Rect::new(
+                        rrect.x.saturating_add(2),
+                        rrect.y,
+                        inner_w,
+                        cell_h.min(row_h),
+                    ),
+                    cols,
+                    1,
+                    tokens.status_info,
+                    bg,
+                    &line,
+                )?;
+            }
             aria_rows.push((entry, rrect));
         }
 
-        if filtered.len() > max_rows && body_h > 0 {
+        if filtered.len() > max_rows && sheet.width >= 8 && body_h >= 8 {
             self.viewport.emit_scrollbar_with_context(
                 Rect::new(sheet.x, body_y, sheet.width, body_h),
                 bg,

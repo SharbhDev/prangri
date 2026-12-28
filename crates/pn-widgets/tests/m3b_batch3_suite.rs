@@ -9,9 +9,9 @@ use pn_core::{
 use pn_render::DisplayListCellBackend;
 use pn_sbc::{SbcThemeId, build_theme_palette};
 use pn_widgets::{
-    ChipGroup, ChipItem, ContextMenu, HitMap, LogEntry, LogLevel, LogStreamViewer, MenuItem,
-    NumericStepper, PaintContext, RenderContext, ShortcutEntry, ShortcutHelpSheet, SurfaceMetrics,
-    SurfaceProfile, WIDGET_CATALOG, WidgetAction,
+    ChipGroup, ChipItem, ContextMenu, HitMap, LogEntry, LogLevel, LogStreamViewer, MAX_LOG_ENTRIES,
+    MenuItem, NumericStepper, PaintContext, RenderContext, ShortcutEntry, ShortcutHelpSheet,
+    SurfaceMetrics, SurfaceProfile, WIDGET_CATALOG, WidgetAction,
 };
 
 fn key_ev(key: WidgetKey) -> WidgetEvent {
@@ -471,4 +471,155 @@ fn widget_catalog_contains_all_33_entries_including_m3b_batch3() {
             "missing M3B Batch 3 catalog entry: {required}"
         );
     }
+}
+
+#[test]
+fn batch3_widgets_harden_extreme_bounds_overflow_shortcuts_and_o1_ring()
+-> Result<(), pn_core::DisplayListError> {
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 1);
+
+    // NumericStepper: i64::MIN..=i64::MAX bounds and narrow 3x16 paint emit no zero-width slab.
+    let mut stepper = NumericStepper::new(WidgetId(301), "Span", i64::MAX, i64::MIN, 5, 0);
+    assert_eq!(stepper.bounds_range(), (i64::MIN, i64::MAX));
+    let _ = stepper.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(WidgetId(301)),
+    });
+    assert_eq!(
+        stepper.handle_event(&key_ev(WidgetKey::Up)),
+        WidgetAction::Redraw
+    );
+    assert_eq!(stepper.value(), 5);
+    let mut s_list = SrxDisplayList::new();
+    let mut sg = String::new();
+    let mut ss = Vec::new();
+    let mut sh = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(&mut s_list, &mut sg, &mut ss, &mut sh, None, &render);
+        stepper.paint(&mut ctx, Rect::new(0, 0, 3, 16))?;
+    }
+    assert!(s_list.ops().iter().all(|t| match t.op {
+        DisplayOp::GlyphSlab { rect, .. } => rect.width > 0 && rect.height > 0,
+        _ => true,
+    }));
+
+    // ChipGroup: u32::MAX width advance does not stall and empty sanitized labels omit double space.
+    let chips = ChipGroup::new(
+        WidgetId(302),
+        "Empty",
+        vec![
+            ChipItem::new(1, "\u{202E}\u{200B}"),
+            ChipItem::new(2, "\u{202E}").with_removable(true),
+            ChipItem::new(3, "OK"),
+        ],
+        true,
+    );
+    let mut c_list = SrxDisplayList::new();
+    let mut cg = String::new();
+    let mut cs = Vec::new();
+    let mut ch = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(&mut c_list, &mut cg, &mut cs, &mut ch, None, &render);
+        chips.paint(&mut ctx, Rect::new(0, 0, u32::MAX, 24))?;
+    }
+    assert!(!cg.contains("[  ]"));
+    assert!(!cg.contains("[   x]"));
+    let fill_xs: Vec<i32> = c_list
+        .ops()
+        .iter()
+        .skip(1)
+        .filter_map(|t| match t.op {
+            DisplayOp::FillRect { rect, .. } => Some(rect.x),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        fill_xs.windows(2).all(|w| w[1] > w[0]),
+        "chips overlapped: {fill_xs:?}"
+    );
+
+    // ContextMenu: u32::MAX rect preserves anchor, 3x3 emits no inverted rule/zero slab, empty shortcut dropped.
+    let menu = ContextMenu::new(
+        WidgetId(303),
+        "Menu",
+        vec![
+            MenuItem::action(1, "Run").with_shortcut("\u{202E}\u{200B}"),
+            MenuItem::separator(2),
+            MenuItem::action(3, "Stop"),
+        ],
+        500,
+        400,
+        true,
+    );
+    let huge = menu.menu_rect(
+        Rect::new(0, 0, u32::MAX, u32::MAX),
+        &SurfaceMetrics::for_profile(SurfaceProfile::Desktop, SbcThemeId::PrangriDark),
+    );
+    assert_eq!((huge.x, huge.y), (500, 400));
+    assert!(menu.items()[0].shortcut.is_none());
+
+    let mut m_list = SrxDisplayList::new();
+    let mut mg = String::new();
+    let mut ms = Vec::new();
+    let mut mh = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(&mut m_list, &mut mg, &mut ms, &mut mh, None, &render);
+        menu.paint(&mut ctx, Rect::new(0, 0, 3, 3))?;
+        menu.paint(&mut ctx, Rect::new(0, 0, 200, 100))?;
+    }
+    assert!(!mg.contains("()"));
+    assert!(m_list.ops().iter().all(|t| match t.op {
+        DisplayOp::HairlineRule { x0, x1, .. } => x1 >= x0,
+        DisplayOp::GlyphSlab { rect, .. } => rect.width > 0 && rect.height > 0,
+        _ => true,
+    }));
+
+    // LogStreamViewer: O(1) ring eviction above MAX_LOG_ENTRIES, u32::MAX bounded rows, 4px height clamp.
+    let mut logs = LogStreamViewer::new(WidgetId(304), "Logs", 16, 64);
+    for i in 0..(MAX_LOG_ENTRIES + 50) {
+        logs.push_entry(LogEntry::new(
+            i as u64,
+            i as u64,
+            LogLevel::Info,
+            "src",
+            "msg",
+        ));
+    }
+    assert_eq!(logs.entries().len(), MAX_LOG_ENTRIES);
+    assert_eq!(logs.viewport().line_count(), MAX_LOG_ENTRIES);
+    logs.set_min_level(LogLevel::Error);
+    assert_eq!(logs.viewport().line_count(), 0);
+    logs.set_min_level(LogLevel::Trace);
+    assert_eq!(logs.viewport().line_count(), MAX_LOG_ENTRIES);
+
+    let mut l_list = SrxDisplayList::new();
+    let mut lg = String::new();
+    let mut ls = Vec::new();
+    let mut lh = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(&mut l_list, &mut lg, &mut ls, &mut lh, None, &render);
+        logs.paint(&mut ctx, Rect::new(0, 0, 200, u32::MAX))?;
+    }
+    let glyph_ops = l_list
+        .ops()
+        .iter()
+        .filter(|t| matches!(t.op, DisplayOp::GlyphSlab { .. }))
+        .count();
+    assert!(
+        glyph_ops <= 256,
+        "expected <= 256 capped rows, got {glyph_ops}"
+    );
+
+    let mut l_short = SrxDisplayList::new();
+    let mut lsg = String::new();
+    let mut lss = Vec::new();
+    let mut lsh = HitMap::new();
+    {
+        let mut ctx = PaintContext::new(&mut l_short, &mut lsg, &mut lss, &mut lsh, None, &render);
+        logs.paint(&mut ctx, Rect::new(0, 0, 200, 4))?;
+    }
+    assert!(l_short.ops().iter().all(|t| match t.op {
+        DisplayOp::GlyphSlab { rect, .. } => rect.height <= 4,
+        _ => true,
+    }));
+    Ok(())
 }

@@ -1633,3 +1633,142 @@ fn fuzz_smoke_wire_v1_sdf_aa_and_m3b_batch2_widgets() {
     assert!(!wg.contains('\u{200B}'));
     assert!(!wg.contains("[]"));
 }
+
+#[test]
+fn hostile_m3b_batch3_widgets_enforce_bounds_sanitization_and_seal() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        ChipGroup, ChipItem, ContextMenu, HitMap, LogEntry, LogLevel, LogStreamViewer, MAX_CHIPS,
+        MAX_LOG_ENTRIES, MAX_MENU_ITEMS, MAX_SHORTCUT_ENTRIES, MenuItem, NumericStepper,
+        PaintContext, RenderContext, ShortcutEntry, ShortcutHelpSheet, SurfaceMetrics,
+        SurfaceProfile,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let stepper =
+        NumericStepper::new(WidgetId(301), evil, i64::MAX, i64::MIN, 0, i64::MAX).with_unit(evil);
+    let chips = ChipGroup::new(
+        WidgetId(302),
+        evil,
+        (0..(MAX_CHIPS + 20))
+            .map(|i| {
+                ChipItem::new(
+                    i as u64 + 1,
+                    if i % 3 == 0 { "\u{202E}\u{200B}" } else { evil },
+                )
+                .with_removable(true)
+            })
+            .collect(),
+        true,
+    );
+    assert_eq!(chips.chips().len(), MAX_CHIPS);
+
+    let mut menu_items = Vec::with_capacity(MAX_MENU_ITEMS + 20);
+    for i in 0..(MAX_MENU_ITEMS + 20) {
+        if i % 5 == 0 {
+            menu_items.push(MenuItem::separator(i as u64 + 1));
+        } else {
+            menu_items.push(MenuItem::action(i as u64 + 1, evil).with_shortcut("\u{202E}\u{200B}"));
+        }
+    }
+    let menu = ContextMenu::new(WidgetId(303), evil, menu_items, i32::MAX, i32::MIN, true);
+    assert_eq!(menu.items().len(), MAX_MENU_ITEMS);
+    let metrics = SurfaceMetrics::for_profile(SurfaceProfile::Desktop, SbcThemeId::PrangriDark);
+    let _ = menu.menu_rect(Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX), &metrics);
+    let _ = menu.menu_rect(Rect::new(0, 0, 0, 0), &metrics);
+
+    let mut logs = LogStreamViewer::new(WidgetId(304), evil, 16, 64);
+    for i in 0..(MAX_LOG_ENTRIES + 50) {
+        logs.push_entry(LogEntry::new(
+            i as u64,
+            i as u64,
+            LogLevel::Warn,
+            evil,
+            evil,
+        ));
+    }
+    assert_eq!(logs.entries().len(), MAX_LOG_ENTRIES);
+
+    let sheet = ShortcutHelpSheet::new(
+        WidgetId(305),
+        evil,
+        (0..(MAX_SHORTCUT_ENTRIES + 20))
+            .map(|i| ShortcutEntry::new(i as u64 + 1, evil, evil, evil))
+            .collect(),
+        16,
+        64,
+        true,
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 3, 3),
+        Rect::new(0, 0, 12, 12),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 200, 120),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(stepper.paint(&mut ctx, rect).is_ok());
+        assert!(chips.paint(&mut ctx, rect).is_ok());
+        assert!(menu.paint(&mut ctx, rect).is_ok());
+        assert!(logs.paint(&mut ctx, rect).is_ok());
+        assert!(sheet.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+        "()",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+
+    // Band 2 safety seal suppresses ContextMenu and ShortcutHelpSheet fail-closed.
+    let mut sealed = SrxDisplayList::new();
+    sealed.begin_sealed_safety();
+    let mut sg = String::new();
+    let mut ss = Vec::new();
+    let mut sh = HitMap::new();
+    let mut saria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut sealed,
+            &mut sg,
+            &mut ss,
+            &mut sh,
+            Some(&mut saria),
+            &render,
+        );
+        assert!(menu.paint(&mut ctx, Rect::new(0, 0, 200, 120)).is_ok());
+        assert!(sheet.paint(&mut ctx, Rect::new(0, 0, 200, 120)).is_ok());
+    }
+    assert!(sealed.is_empty());
+    assert!(saria.finish().nodes.is_empty());
+}

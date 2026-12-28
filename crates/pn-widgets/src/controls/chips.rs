@@ -78,7 +78,13 @@ impl ChipItem {
         } else {
             "[ "
         };
-        if self.removable && !self.disabled {
+        if self.label.is_empty() {
+            if self.removable && !self.disabled {
+                format!("{prefix} x]")
+            } else {
+                format!("{prefix}]")
+            }
+        } else if self.removable && !self.disabled {
             format!("{prefix} {} x]", self.label)
         } else {
             format!("{prefix} {}]", self.label)
@@ -341,7 +347,11 @@ impl ChipGroup {
             let desired_w = (text.chars().count() as u32)
                 .saturating_mul(cell_w)
                 .saturating_add(4);
-            let avail_w = right_edge.saturating_sub(cursor_x) as u32;
+            let avail_i32 = right_edge.saturating_sub(cursor_x);
+            if avail_i32 <= 0 {
+                break;
+            }
+            let avail_w = avail_i32 as u32;
             if avail_w < cell_w {
                 break;
             }
@@ -385,25 +395,21 @@ impl ChipGroup {
                     color_argb: tokens.focus_ring,
                 })?;
             }
-            let cols = (chip_w.saturating_sub(2) / cell_w)
-                .max(1)
-                .min(u32::from(u16::MAX)) as u16;
-            let _ = ctx.push_glyph_slab_text(
-                Rect::new(
-                    rect.x.saturating_add(1),
-                    rect.y,
-                    chip_w.saturating_sub(2),
-                    row_h,
-                ),
-                cols,
-                1,
-                cfg,
-                cbg,
-                &text,
-            )?;
+            let slab_w = chip_w.saturating_sub(2);
+            if slab_w > 0 {
+                let cols = (slab_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
+                let _ = ctx.push_glyph_slab_text(
+                    Rect::new(rect.x.saturating_add(1), rect.y, slab_w, row_h),
+                    cols,
+                    1,
+                    cfg,
+                    cbg,
+                    &text,
+                )?;
+            }
             drawn.push((chip, rect, is_active));
-            cursor_x =
-                cursor_x.saturating_add(i32::try_from(chip_w.saturating_add(4)).unwrap_or(0));
+            cursor_x = cursor_x
+                .saturating_add(i32::try_from(chip_w.saturating_add(4)).unwrap_or(i32::MAX));
         }
 
         let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bounds);

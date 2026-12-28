@@ -620,3 +620,58 @@ fn srx_gui_cli_preview_ppm_m3b_chrome_exits_zero() -> Result<(), std::io::Error>
     assert_ne!(b1, b2, "--m3b-chrome output must differ from plain preview");
     Ok(())
 }
+
+#[test]
+fn workbench_m3b_chrome_batch2_batch3_popups_close_on_safety_modal()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(
+        SbcThemeId::PrangriDark,
+        false,
+    )));
+    let first = wb.step_frame(0)?;
+    assert!(first.painted);
+    let idle = wb.step_frame(16_666)?;
+    assert!(!idle.painted);
+    assert_eq!(idle.ops_submitted, 0);
+
+    // Open SelectControl, ContextMenu, and ShortcutHelpSheet together; paint keeps 0 Band 2 ops.
+    if let Some(chrome) = wb.m3b_chrome_mut() {
+        let _ = chrome.backend_select.open();
+        chrome.context_menu.set_open(true);
+        chrome.shortcut_sheet.set_open(true);
+        assert_eq!(chrome.breadcrumb.segments().len(), 3);
+        assert_eq!(chrome.progress.value_bps(), 10_000);
+        assert_eq!(chrome.log_stream.entries().len(), 2);
+    }
+    let popup_frame = wb.step_frame(33_333)?;
+    assert!(popup_frame.painted);
+    assert!(
+        wb.last_display_ops()
+            .iter()
+            .all(|t| t.band != pn_core::RenderBand::Overlay)
+    );
+
+    // Mounting SafetyModal closes all three Band-1 popups atomically and keeps top authority.
+    wb.open_overlay(OverlayEntry {
+        id: 888,
+        layer: OverlayLayer::SafetyModal,
+        title: "Seal Gate".to_owned(),
+        bounds: Rect::new(80, 60, 240, 120),
+        traps_focus: true,
+    })?;
+    assert!(wb.m3b_chrome().is_some_and(|c| {
+        !c.backend_select.is_open() && !c.context_menu.is_open() && !c.shortcut_sheet.is_open()
+    }));
+    let sealed_frame = wb.step_frame(50_000)?;
+    assert!(sealed_frame.painted);
+    assert_eq!(wb.overlays().top().map(|e| e.id), Some(888));
+    Ok(())
+}

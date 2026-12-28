@@ -111,6 +111,7 @@ pub struct LogStreamViewer {
     entries: VecDeque<LogEntry>,
     min_level: LogLevel,
     filter_query: String,
+    filtered_count: usize,
     follow_tail: bool,
     viewport: VirtualViewport,
     line_height_px: u32,
@@ -133,6 +134,7 @@ impl LogStreamViewer {
             entries: VecDeque::new(),
             min_level: LogLevel::Trace,
             filter_query: String::new(),
+            filtered_count: 0,
             follow_tail: true,
             viewport: VirtualViewport::uniform(0, lh, viewport_h_px),
             line_height_px: lh,
@@ -170,12 +172,31 @@ impl LogStreamViewer {
         &self.viewport
     }
 
+    fn matches_entry(&self, entry: &LogEntry) -> bool {
+        if entry.level.rank() < self.min_level.rank() {
+            return false;
+        }
+        if !self.filter_query.is_empty()
+            && !folded_contains(&entry.source, &self.filter_query)
+            && !folded_contains(&entry.message, &self.filter_query)
+        {
+            return false;
+        }
+        true
+    }
+
     /// Appends one sanitized entry, evicting the oldest when at `MAX_LOG_ENTRIES`.
     pub fn push_entry(&mut self, mut entry: LogEntry) {
         entry.source = sanitize_log_text(&entry.source);
         entry.message = sanitize_log_text(&entry.message);
-        if self.entries.len() >= MAX_LOG_ENTRIES {
-            let _ = self.entries.pop_front();
+        if self.entries.len() >= MAX_LOG_ENTRIES
+            && let Some(evicted) = self.entries.pop_front()
+            && self.matches_entry(&evicted)
+        {
+            self.filtered_count = self.filtered_count.saturating_sub(1);
+        }
+        if self.matches_entry(&entry) {
+            self.filtered_count = self.filtered_count.saturating_add(1);
         }
         self.entries.push_back(entry);
         self.sync_viewport();
@@ -184,12 +205,22 @@ impl LogStreamViewer {
     /// Updates minimum severity filter and resyncs viewport.
     pub fn set_min_level(&mut self, min_level: LogLevel) {
         self.min_level = min_level;
+        self.filtered_count = self
+            .entries
+            .iter()
+            .filter(|e| self.matches_entry(e))
+            .count();
         self.sync_viewport();
     }
 
     /// Updates Unicode-folded filter substring and resyncs viewport.
     pub fn set_filter_query(&mut self, query: impl Into<String>) {
         self.filter_query = sanitize_log_text(&query.into());
+        self.filtered_count = self
+            .entries
+            .iter()
+            .filter(|e| self.matches_entry(e))
+            .count();
         self.sync_viewport();
     }
 
@@ -206,13 +237,7 @@ impl LogStreamViewer {
     pub fn filtered_indices(&self) -> Vec<usize> {
         let mut out = Vec::new();
         for (idx, entry) in self.entries.iter().enumerate() {
-            if entry.level.rank() < self.min_level.rank() {
-                continue;
-            }
-            if !self.filter_query.is_empty()
-                && !folded_contains(&entry.source, &self.filter_query)
-                && !folded_contains(&entry.message, &self.filter_query)
-            {
+            if !self.matches_entry(entry) {
                 continue;
             }
             out.push(idx);
@@ -221,7 +246,7 @@ impl LogStreamViewer {
     }
 
     fn sync_viewport(&mut self) {
-        let count = self.filtered_indices().len();
+        let count = self.filtered_count;
         let prev_scroll = self.viewport.scroll_y_px();
         let vp_h = self.viewport.viewport_h_px();
         self.viewport = VirtualViewport::uniform(count, self.line_height_px, vp_h);
@@ -332,7 +357,7 @@ impl LogStreamViewer {
         }
 
         let filtered = self.filtered_indices();
-        let max_rows = (bounds.height / row_h).max(1) as usize;
+        let max_rows = (bounds.height / row_h).clamp(1, 256) as usize;
         let first_vis = (self.viewport.scroll_y_px() / row_h) as usize;
         let end_vis = first_vis.saturating_add(max_rows).min(filtered.len());
         let range = first_vis.min(filtered.len())..end_vis;
@@ -354,17 +379,24 @@ impl LogStreamViewer {
                 entry.source,
                 entry.message
             );
-            let _ = ctx.push_glyph_slab_text(
-                Rect::new(bounds.x.saturating_add(2), ry, inner_w, cell_h.min(row_h)),
-                cols,
-                1,
-                entry.level.color_for(tokens),
-                bg,
-                &line,
-            )?;
+            if inner_w > 0 && bounds.height > 0 {
+                let _ = ctx.push_glyph_slab_text(
+                    Rect::new(
+                        bounds.x.saturating_add(2),
+                        ry,
+                        inner_w,
+                        cell_h.min(bounds.height),
+                    ),
+                    cols,
+                    1,
+                    entry.level.color_for(tokens),
+                    bg,
+                    &line,
+                )?;
+            }
         }
 
-        if filtered.len() > max_rows {
+        if filtered.len() > max_rows && bounds.width >= 8 && bounds.height >= 8 {
             self.viewport
                 .emit_scrollbar_with_context(bounds, bg, tokens.focus_ring, ctx)?;
         }
