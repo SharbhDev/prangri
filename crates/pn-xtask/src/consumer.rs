@@ -6,11 +6,42 @@ use std::process::Command;
 
 use crate::to_posix;
 
+fn toml_escape_path(raw: &str) -> Result<String, String> {
+    if raw.chars().any(char::is_control) {
+        return Err(format!(
+            "crates path '{raw}' contains disallowed control characters"
+        ));
+    }
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            _ => out.push(ch),
+        }
+    }
+    Ok(out)
+}
+
+fn reject_symlink_component(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            Err(format!("path '{}' must not be a symlink", path.display()))
+        }
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("failed inspecting '{}': {e}", path.display())),
+    }
+}
+
 fn write_file(path: &Path, contents: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
+        reject_symlink_component(parent)?;
         fs::create_dir_all(parent)
             .map_err(|e| format!("create_dir_all {}: {e}", parent.display()))?;
+        reject_symlink_component(parent)?;
     }
+    reject_symlink_component(path)?;
     fs::write(path, contents).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
@@ -126,12 +157,15 @@ fn run_cargo(dir: &Path, args: &[&str]) -> Result<(), String> {
 ///
 /// Deletes `target/xtask-consumer-check` before each run and on success; preserves it on failure.
 pub fn check(repo_root: &Path) -> Result<(), String> {
-    let base = repo_root.join("target").join("xtask-consumer-check");
+    let target_dir = repo_root.join("target");
+    reject_symlink_component(&target_dir)?;
+    let base = target_dir.join("xtask-consumer-check");
+    reject_symlink_component(&base)?;
     if base.exists() {
         fs::remove_dir_all(&base)
             .map_err(|e| format!("failed clearing {}: {e}", base.display()))?;
     }
-    let crates_dir = to_posix(&repo_root.join("crates"));
+    let crates_dir = toml_escape_path(&to_posix(&repo_root.join("crates")))?;
 
     let sbc_dir = base.join("sbc");
     write_file(&sbc_dir.join("Cargo.toml"), &sbc_manifest(&crates_dir))?;
@@ -147,7 +181,52 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     run_cargo(&sbc_dir, &["run", "--offline", "--no-default-features"])?;
     run_cargo(&desktop_dir, &["check", "--offline"])?;
 
+    reject_symlink_component(&target_dir)?;
+    reject_symlink_component(&base)?;
     fs::remove_dir_all(&base).map_err(|e| format!("failed cleaning {}: {e}", base.display()))?;
     println!("OK: consumer check passed (SBC 0 B tiles + 10-crate desktop offline).");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn toml_escape_path_escapes_quotes_backslashes_and_rejects_controls() {
+        assert_eq!(
+            toml_escape_path(r#"C:\work\a"b\crates"#),
+            Ok(r#"C:\\work\\a\"b\\crates"#.to_owned())
+        );
+        assert!(toml_escape_path("bad\npath").is_err());
+        assert!(toml_escape_path("bad\rpath").is_err());
+        assert!(toml_escape_path("bad\0path").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_file_rejects_symlink_parent_and_target() {
+        use std::os::unix::fs::symlink;
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "pn-xtask-consumer-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let real_dir = dir.join("real");
+        let link_dir = dir.join("link-dir");
+        assert!(fs::create_dir_all(&real_dir).is_ok());
+        assert!(symlink(&real_dir, &link_dir).is_ok());
+        assert!(write_file(&link_dir.join("Cargo.toml"), "x").is_err());
+
+        let real_file = real_dir.join("orig.toml");
+        let link_file = real_dir.join("link.toml");
+        assert!(fs::write(&real_file, "orig").is_ok());
+        assert!(symlink(&real_file, &link_file).is_ok());
+        assert!(write_file(&link_file, "evil").is_err());
+        assert_eq!(fs::read_to_string(&real_file).ok().as_deref(), Some("orig"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

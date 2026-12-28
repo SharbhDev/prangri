@@ -135,8 +135,27 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in '{}': {e}", path.display()))
 }
 
+fn reject_symlink_parent(path: &Path) -> Result<(), String> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        match fs::symlink_metadata(parent) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(format!(
+                        "parent directory '{}' must be a regular non-symlink directory",
+                        parent.display()
+                    ));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("failed inspecting '{}': {e}", parent.display())),
+        }
+    }
+    Ok(())
+}
+
 fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
     static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    reject_symlink_parent(path)?;
     reject_symlink_or_nonfile(path)?;
     let parent = path
         .parent()
@@ -144,19 +163,46 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .unwrap_or_else(|| Path::new("."));
     let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("plan");
     let pid = std::process::id();
-    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
-
-    let mut opts = OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    let mut opened = None;
+    for _ in 0..64u32 {
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+        }
+        match opts.open(&tmp) {
+            Ok(file) => {
+                opened = Some((tmp, file));
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(format!(
+                    "failed creating temp file '{}': {e}",
+                    tmp.display()
+                ));
+            }
+        }
     }
-    let mut file = opts
-        .open(&tmp)
-        .map_err(|e| format!("failed creating temp file '{}': {e}", tmp.display()))?;
+    let Some((tmp, mut file)) = opened else {
+        return Err("failed allocating unique plan temp file".to_owned());
+    };
+    let is_regular = file
+        .metadata()
+        .map(|m| m.file_type().is_file())
+        .unwrap_or(false);
+    if !is_regular {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!(
+            "temp file '{}' is not a regular file",
+            tmp.display()
+        ));
+    }
     if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
         drop(file);
         let _ = fs::remove_file(&tmp);
@@ -290,42 +336,44 @@ pub fn validate_model(model: &PlanModel) -> Result<(), String> {
 
 pub fn detect_cycles(adj: &BTreeMap<&str, Vec<&str>>) -> Result<(), String> {
     let mut state: BTreeMap<&str, u8> = BTreeMap::new();
-    let mut stack: Vec<&str> = Vec::new();
-    for &node in adj.keys() {
-        if state.get(node).copied().unwrap_or(0) == 0 {
-            dfs_cycle(node, adj, &mut state, &mut stack)?;
+    let mut path: Vec<&str> = Vec::new();
+    let mut frames: Vec<(&str, usize)> = Vec::new();
+    for &root in adj.keys() {
+        if state.get(root).copied().unwrap_or(0) != 0 {
+            continue;
+        }
+        state.insert(root, 1);
+        path.push(root);
+        frames.push((root, 0));
+        while let Some((node, idx)) = frames.last_mut() {
+            let cur = *node;
+            let next_opt = adj
+                .get(cur)
+                .and_then(|neighbors| neighbors.get(*idx).copied());
+            if let Some(next) = next_opt {
+                *idx += 1;
+                let st = state.get(next).copied().unwrap_or(0);
+                if st == 1 {
+                    let start = path.iter().position(|&n| n == next).unwrap_or(0);
+                    let mut cycle: Vec<&str> = path[start..].to_vec();
+                    cycle.push(next);
+                    return Err(format!(
+                        "Dependency cycle detected in plan/: {}",
+                        cycle.join(" -> ")
+                    ));
+                }
+                if st == 0 {
+                    state.insert(next, 1);
+                    path.push(next);
+                    frames.push((next, 0));
+                }
+            } else {
+                frames.pop();
+                path.pop();
+                state.insert(cur, 2);
+            }
         }
     }
-    Ok(())
-}
-
-fn dfs_cycle<'a>(
-    node: &'a str,
-    adj: &BTreeMap<&'a str, Vec<&'a str>>,
-    state: &mut BTreeMap<&'a str, u8>,
-    stack: &mut Vec<&'a str>,
-) -> Result<(), String> {
-    state.insert(node, 1);
-    stack.push(node);
-    if let Some(neighbors) = adj.get(node) {
-        for &next in neighbors {
-            let st = state.get(next).copied().unwrap_or(0);
-            if st == 1 {
-                let start = stack.iter().position(|&n| n == next).unwrap_or(0);
-                let mut cycle: Vec<&str> = stack[start..].to_vec();
-                cycle.push(next);
-                return Err(format!(
-                    "Dependency cycle detected in plan/: {}",
-                    cycle.join(" -> ")
-                ));
-            }
-            if st == 0 {
-                dfs_cycle(next, adj, state, stack)?;
-            }
-        }
-    }
-    stack.pop();
-    state.insert(node, 2);
     Ok(())
 }
 
@@ -671,6 +719,57 @@ priority = \"P0\"
 
         assert!(check(&dir).is_err());
         assert!(sync(&dir).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detect_cycles_handles_deep_chain_iteratively_and_reports_cycle() {
+        let names: Vec<String> = (0..5_000).map(|i| format!("T-{i:04}")).collect();
+        let mut adj: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for i in 0..4_999 {
+            adj.insert(names[i].as_str(), vec![names[i + 1].as_str()]);
+        }
+        adj.insert(names[4_999].as_str(), Vec::new());
+        assert!(detect_cycles(&adj).is_ok());
+
+        let mut cyclic: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        cyclic.insert("a", vec!["b"]);
+        cyclic.insert("b", vec!["c"]);
+        cyclic.insert("c", vec!["a"]);
+        assert_eq!(
+            detect_cycles(&cyclic),
+            Err("Dependency cycle detected in plan/: a -> b -> c -> a".to_owned())
+        );
+    }
+
+    #[test]
+    fn write_atomic_nofollow_retries_past_preexisting_temp_and_rejects_symlinks() {
+        let dir = temp_dir("atomic-retry");
+        let target = dir.join("plan/out.md");
+        let pid = std::process::id();
+        for seq in 0..8u64 {
+            let stale = dir.join(format!("plan/.out.md.tmp.{pid}.{seq}"));
+            assert!(fs::write(&stale, "stale").is_ok());
+        }
+        assert!(write_atomic_nofollow(&target, b"ok").is_ok());
+        assert_eq!(fs::read_to_string(&target).ok().as_deref(), Some("ok"));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let real_dir = dir.join("real-dir");
+            let link_dir = dir.join("link-dir");
+            assert!(fs::create_dir_all(&real_dir).is_ok());
+            assert!(symlink(&real_dir, &link_dir).is_ok());
+            assert!(write_atomic_nofollow(&link_dir.join("out.md"), b"x").is_err());
+
+            let real_file = dir.join("real-file.md");
+            let link_file = dir.join("link-file.md");
+            assert!(fs::write(&real_file, b"orig").is_ok());
+            assert!(symlink(&real_file, &link_file).is_ok());
+            assert!(write_atomic_nofollow(&link_file, b"overwrite").is_err());
+            assert_eq!(fs::read_to_string(&real_file).ok().as_deref(), Some("orig"));
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }
