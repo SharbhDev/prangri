@@ -1,4 +1,4 @@
-//! Live parity test parsing every `_Static_assert` from all nine `wave2/*/abi/*.h` headers.
+//! Live parity test parsing every `_Static_assert`/`SRX_STATIC_ASSERT` from all ten `wave2/*/abi/*.h` headers.
 
 use core::ffi::c_void;
 use core::mem::{offset_of, size_of};
@@ -3136,6 +3136,130 @@ fn all_wave3_c11_headers_match_rust_mirrors() -> Result<(), String> {
     assert!(
         offset_checks >= 270,
         "expected >= 270 Wave 3 offset checks, got {offset_checks}"
+    );
+    Ok(())
+}
+
+#[test]
+fn all_abi_headers_and_cpp23_smokes_enforce_polyglot_guards() -> Result<(), String> {
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .map_err(|e| format!("canonicalize repo root: {e}"))?;
+
+    for module in WAVE2_MODULES {
+        let path = repo_root.join(format!("wave2/{module}/abi/{module}.h"));
+        let src = fs::read_to_string(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
+        assert!(
+            src.contains("#ifdef __cplusplus"),
+            "{}: missing __cplusplus guard",
+            path.display()
+        );
+        assert!(
+            src.contains("extern \"C\""),
+            "{}: missing extern \"C\" guard",
+            path.display()
+        );
+        assert!(
+            src.contains("SRX_STATIC_ASSERT("),
+            "{}: missing SRX_STATIC_ASSERT macro usage",
+            path.display()
+        );
+    }
+
+    let wave3_pkgs = [
+        "pn_seam",
+        "pn_core",
+        "pn_widgets",
+        "pn_layout",
+        "pn_render",
+        "pn_platform",
+        "pn_diff",
+        "pn_web",
+        "pn_sbc",
+        "pn_shell",
+    ];
+    for pkg in wave3_pkgs {
+        let header_path = repo_root.join(format!("wave3/{pkg}/abi/{pkg}.h"));
+        let header = fs::read_to_string(&header_path)
+            .map_err(|e| format!("read {}: {e}", header_path.display()))?;
+        assert!(
+            header.contains("#ifdef __cplusplus"),
+            "{}: missing __cplusplus guard",
+            header_path.display()
+        );
+        assert!(
+            header.contains("extern \"C\""),
+            "{}: missing extern \"C\" guard",
+            header_path.display()
+        );
+        assert!(
+            header.contains("SRX_STATIC_ASSERT("),
+            "{}: missing SRX_STATIC_ASSERT macro usage",
+            header_path.display()
+        );
+
+        let smoke_path = repo_root.join(format!("wave3/{pkg}/{pkg}_cpp23_smoke.cpp"));
+        let smoke = fs::read_to_string(&smoke_path)
+            .map_err(|e| format!("read {}: {e}", smoke_path.display()))?;
+        assert!(
+            smoke.contains(&format!("#include \"{pkg}.h\"")),
+            "{}: missing direct include of {pkg}.h",
+            smoke_path.display()
+        );
+        assert!(
+            !smoke.contains("#define _Static_assert"),
+            "{}: still contains _Static_assert shim",
+            smoke_path.display()
+        );
+        assert!(
+            !smoke.contains("extern \"C\""),
+            "{}: still contains extern \"C\" shim",
+            smoke_path.display()
+        );
+    }
+
+    let host_h_path = repo_root.join("crates/pn-ffi/abi/pn_host.h");
+    let host_h = fs::read_to_string(&host_h_path)
+        .map_err(|e| format!("read {}: {e}", host_h_path.display()))?;
+    assert!(
+        host_h.contains("#ifdef __cplusplus"),
+        "pn_host.h: missing __cplusplus guard"
+    );
+    assert!(
+        host_h.contains("extern \"C\""),
+        "pn_host.h: missing extern \"C\" guard"
+    );
+    assert!(
+        host_h.contains("PN_STATIC_ASSERT("),
+        "pn_host.h: missing PN_STATIC_ASSERT macro"
+    );
+    let raw_asserts = host_h
+        .lines()
+        .filter(|line| {
+            let t = line.trim();
+            t.contains("_Static_assert(") && !t.starts_with("#define PN_STATIC_ASSERT(")
+        })
+        .count();
+    assert_eq!(
+        raw_asserts, 0,
+        "pn_host.h: found {raw_asserts} unguarded _Static_assert lines"
+    );
+
+    let host_cpp_path = repo_root.join("crates/pn-ffi/abi/pn_host_cpp23_check.cpp");
+    let host_cpp = fs::read_to_string(&host_cpp_path)
+        .map_err(|e| format!("read {}: {e}", host_cpp_path.display()))?;
+    assert!(
+        host_cpp.contains("#include \"pn_host.h\""),
+        "pn_host_cpp23_check.cpp: missing direct include of pn_host.h"
+    );
+    assert!(
+        !host_cpp.contains("#define _Static_assert"),
+        "pn_host_cpp23_check.cpp: contains _Static_assert shim"
+    );
+    assert!(
+        !host_cpp.contains("extern \"C\""),
+        "pn_host_cpp23_check.cpp: contains extern \"C\" shim"
     );
     Ok(())
 }

@@ -50,7 +50,7 @@ jobs:
           /tmp/os_leaf_protocol_spike
           rm -f /tmp/os_leaf_protocol_spike
 
-      - name: Check crates/pn-ffi/abi/pn_host.h under strict C11 and C23 UBSan
+      - name: Check crates/pn-ffi/abi/pn_host.h under strict C11, C23, and C++23 UBSan
         shell: bash
         run: |
           set -euo pipefail
@@ -58,7 +58,9 @@ jobs:
           /tmp/pn_host_c11
           clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I crates/pn-ffi/abi crates/pn-ffi/abi/pn_host_check.c -o /tmp/pn_host_c23
           /tmp/pn_host_c23
-          rm -f /tmp/pn_host_c11 /tmp/pn_host_c23
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I crates/pn-ffi/abi crates/pn-ffi/abi/pn_host_cpp23_check.cpp -o /tmp/pn_host_cpp23
+          /tmp/pn_host_cpp23
+          rm -f /tmp/pn_host_c11 /tmp/pn_host_c23 /tmp/pn_host_cpp23
 
       - name: Check probes/os-leaf/macos_spike.m budget and run macOS AppKit/CoreText spike
         if: runner.os == 'macOS'

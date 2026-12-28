@@ -7,6 +7,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifndef PN_STATIC_ASSERT
+#if defined(__cplusplus)
+#define PN_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
+#else
+#define PN_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
+#endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -53,19 +61,19 @@ typedef struct pn_SurfaceDescriptorV1_s {
     uint64_t surface_epoch;
 } pn_SurfaceDescriptorV1_t;
 
-_Static_assert(sizeof(pn_SurfaceDescriptorV1_t) == 32u, "pn_SurfaceDescriptorV1_t size");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, kind) == 0u, "desc.kind");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, flags) == 1u, "desc.flags");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, scale_q8) == 2u, "desc.scale_q8");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, width_px) == 4u, "desc.width_px");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, height_px) == 8u, "desc.height_px");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, refresh_hz_q8) == 12u, "desc.refresh_hz_q8");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, reserved) == 14u, "desc.reserved");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, inset_top_px) == 16u, "desc.inset_top_px");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, inset_right_px) == 18u, "desc.inset_right_px");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, inset_bottom_px) == 20u, "desc.inset_bottom_px");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, inset_left_px) == 22u, "desc.inset_left_px");
-_Static_assert(offsetof(pn_SurfaceDescriptorV1_t, surface_epoch) == 24u, "desc.surface_epoch");
+PN_STATIC_ASSERT(sizeof(pn_SurfaceDescriptorV1_t) == 32u, "pn_SurfaceDescriptorV1_t size");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, kind) == 0u, "desc.kind");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, flags) == 1u, "desc.flags");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, scale_q8) == 2u, "desc.scale_q8");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, width_px) == 4u, "desc.width_px");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, height_px) == 8u, "desc.height_px");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, refresh_hz_q8) == 12u, "desc.refresh_hz_q8");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, reserved) == 14u, "desc.reserved");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, inset_top_px) == 16u, "desc.inset_top_px");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, inset_right_px) == 18u, "desc.inset_right_px");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, inset_bottom_px) == 20u, "desc.inset_bottom_px");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, inset_left_px) == 22u, "desc.inset_left_px");
+PN_STATIC_ASSERT(offsetof(pn_SurfaceDescriptorV1_t, surface_epoch) == 24u, "desc.surface_epoch");
 
 typedef struct pn_FfiFaultEntry_s {
     uint64_t timestamp_ms;
@@ -78,16 +86,16 @@ typedef struct pn_FfiFaultEntry_s {
     uint16_t reserved;
 } pn_FfiFaultEntry_t;
 
-_Static_assert(sizeof(pn_FfiFaultEntry_t) == 32u, "pn_FfiFaultEntry_t size");
-_Static_assert(sizeof(pn_FfiFaultEntry_t) * PN_MAX_FFI_FAULT_SLOTS == 2048u, "fault ring size");
-_Static_assert(offsetof(pn_FfiFaultEntry_t, timestamp_ms) == 0u, "fault.timestamp_ms");
-_Static_assert(offsetof(pn_FfiFaultEntry_t, seq) == 8u, "fault.seq");
-_Static_assert(offsetof(pn_FfiFaultEntry_t, leaf_id) == 16u, "fault.leaf_id");
-_Static_assert(offsetof(pn_FfiFaultEntry_t, status_code) == 20u, "fault.status_code");
-_Static_assert(offsetof(pn_FfiFaultEntry_t, extra) == 24u, "fault.extra");
-_Static_assert(offsetof(pn_FfiFaultEntry_t, kind) == 28u, "fault.kind");
-_Static_assert(offsetof(pn_FfiFaultEntry_t, tripped) == 29u, "fault.tripped");
-_Static_assert(offsetof(pn_FfiFaultEntry_t, reserved) == 30u, "fault.reserved");
+PN_STATIC_ASSERT(sizeof(pn_FfiFaultEntry_t) == 32u, "pn_FfiFaultEntry_t size");
+PN_STATIC_ASSERT(sizeof(pn_FfiFaultEntry_t) * PN_MAX_FFI_FAULT_SLOTS == 2048u, "fault ring size");
+PN_STATIC_ASSERT(offsetof(pn_FfiFaultEntry_t, timestamp_ms) == 0u, "fault.timestamp_ms");
+PN_STATIC_ASSERT(offsetof(pn_FfiFaultEntry_t, seq) == 8u, "fault.seq");
+PN_STATIC_ASSERT(offsetof(pn_FfiFaultEntry_t, leaf_id) == 16u, "fault.leaf_id");
+PN_STATIC_ASSERT(offsetof(pn_FfiFaultEntry_t, status_code) == 20u, "fault.status_code");
+PN_STATIC_ASSERT(offsetof(pn_FfiFaultEntry_t, extra) == 24u, "fault.extra");
+PN_STATIC_ASSERT(offsetof(pn_FfiFaultEntry_t, kind) == 28u, "fault.kind");
+PN_STATIC_ASSERT(offsetof(pn_FfiFaultEntry_t, tripped) == 29u, "fault.tripped");
+PN_STATIC_ASSERT(offsetof(pn_FfiFaultEntry_t, reserved) == 30u, "fault.reserved");
 
 typedef struct pn_OsLeafVtableV1_s {
     uint32_t struct_size;
@@ -114,34 +122,34 @@ typedef struct pn_OsLeafVtableV1_s {
     );
 } pn_OsLeafVtableV1_t;
 
-_Static_assert(
+PN_STATIC_ASSERT(
     sizeof(pn_OsLeafVtableV1_t) == 8u + 7u * sizeof(void*),
     "pn_OsLeafVtableV1_t size"
 );
-_Static_assert(offsetof(pn_OsLeafVtableV1_t, struct_size) == 0u, "vtable.struct_size");
-_Static_assert(offsetof(pn_OsLeafVtableV1_t, abi_version) == 4u, "vtable.abi_version");
-_Static_assert(offsetof(pn_OsLeafVtableV1_t, user_ctx) == 8u, "vtable.user_ctx");
-_Static_assert(
+PN_STATIC_ASSERT(offsetof(pn_OsLeafVtableV1_t, struct_size) == 0u, "vtable.struct_size");
+PN_STATIC_ASSERT(offsetof(pn_OsLeafVtableV1_t, abi_version) == 4u, "vtable.abi_version");
+PN_STATIC_ASSERT(offsetof(pn_OsLeafVtableV1_t, user_ctx) == 8u, "vtable.user_ctx");
+PN_STATIC_ASSERT(
     offsetof(pn_OsLeafVtableV1_t, present_rgba) == 8u + 1u * sizeof(void*),
     "vtable.present_rgba"
 );
-_Static_assert(
+PN_STATIC_ASSERT(
     offsetof(pn_OsLeafVtableV1_t, request_wake) == 8u + 2u * sizeof(void*),
     "vtable.request_wake"
 );
-_Static_assert(
+PN_STATIC_ASSERT(
     offsetof(pn_OsLeafVtableV1_t, query_ime_rect) == 8u + 3u * sizeof(void*),
     "vtable.query_ime_rect"
 );
-_Static_assert(
+PN_STATIC_ASSERT(
     offsetof(pn_OsLeafVtableV1_t, push_a11y_update) == 8u + 4u * sizeof(void*),
     "vtable.push_a11y_update"
 );
-_Static_assert(
+PN_STATIC_ASSERT(
     offsetof(pn_OsLeafVtableV1_t, rasterize_glyph) == 8u + 5u * sizeof(void*),
     "vtable.rasterize_glyph"
 );
-_Static_assert(
+PN_STATIC_ASSERT(
     offsetof(pn_OsLeafVtableV1_t, read_clipboard_sanitized) == 8u + 6u * sizeof(void*),
     "vtable.read_clipboard_sanitized"
 );
