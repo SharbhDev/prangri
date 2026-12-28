@@ -331,6 +331,12 @@ mod native_fonts_contract {
         let native_hash = LAST_PRESENT_HASH.load(Ordering::SeqCst);
         assert_ne!(native_hash, rom_hash);
 
+        // 2b. Second frame hits CachedGlyphProvider atlas with zero additional C11 FFI calls.
+        let ok_out2 = host.present_surface(ok_handle, &list, &[], "ABCD")?;
+        assert!(!ok_out2.fallback_engaged);
+        assert_eq!(OK_GLYPH_CALLS.load(Ordering::SeqCst), 4);
+        assert_eq!(LAST_PRESENT_HASH.load(Ordering::SeqCst), native_hash);
+
         // 3. Native font failures trip LEAF_GLYPH breaker after 3 calls and fall back to ROM parity.
         let mut fail_vt = PnOsLeafVtableV1::empty(core::ptr::null_mut());
         fail_vt.present_rgba = Some(capture_present_rgba);
@@ -358,6 +364,55 @@ mod native_fonts_contract {
                 .next_deadline_us,
             None
         );
+        Ok(())
+    }
+
+    static SBC_GLYPH_CALLS: AtomicU32 = AtomicU32::new(0);
+
+    #[allow(unsafe_code)]
+    unsafe extern "C" fn sbc_native_glyph_ok(
+        _ctx: *mut c_void,
+        _codepoint: u32,
+        _px_size_q4: u16,
+        _scale_q8: u16,
+        out_r8: *mut u8,
+        out_cap: u32,
+        out_wh4: *mut u16,
+    ) -> u32 {
+        SBC_GLYPH_CALLS.fetch_add(1, Ordering::SeqCst);
+        if out_r8.is_null() || out_wh4.is_null() || out_cap < 128 {
+            return 2;
+        }
+        // SAFETY: Checked `out_wh4` non-null and `out_r8` non-null with `out_cap >= 128`.
+        unsafe {
+            *out_wh4 = 8;
+            *out_wh4.add(1) = 16;
+            *out_wh4.add(2) = 0;
+            *out_wh4.add(3) = 14;
+            core::ptr::write_bytes(out_r8, 0xFF, 128);
+        }
+        PN_HOST_OK
+    }
+
+    #[test]
+    fn pn_kit_host_sbc_native_fonts_keeps_zero_byte_atlas_passthrough() -> Result<(), KitError> {
+        SBC_GLYPH_CALLS.store(0, Ordering::SeqCst);
+        let desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Sbc512MiB, 32, 16, 256);
+        let list = glyph_slab_list()?;
+        let mut sbc_vt = PnOsLeafVtableV1::empty(core::ptr::null_mut());
+        sbc_vt.rasterize_glyph = Some(sbc_native_glyph_ok);
+        let Ok((sbc_bridge, _)) = OsLeafBridgeV1::new(sbc_vt, 0) else {
+            return Err(KitError::DriverUnavailable);
+        };
+        let mut sbc_driver = OsLeafKitDriver::new(desc, sbc_bridge)?;
+        sbc_driver.enable_native_fonts(NativeFontBackend::CoreText);
+        let mut host = PnKitHost::new()?;
+        let sbc_handle = host.register_driver(Box::new(sbc_driver))?;
+
+        let _ = host.present_surface(sbc_handle, &list, &[], "ABCD")?;
+        assert_eq!(SBC_GLYPH_CALLS.load(Ordering::SeqCst), 4);
+        let _ = host.present_surface(sbc_handle, &list, &[], "ABCD")?;
+        assert_eq!(SBC_GLYPH_CALLS.load(Ordering::SeqCst), 8);
         Ok(())
     }
 }

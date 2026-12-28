@@ -1,15 +1,14 @@
 //! Single-crate Sharbh example exporting themed widgets across all six Prangri surfaces.
 
 use pn_kit::{
-    ChartBar, DisplayOp, DrawerEdge, DrawerSheet, EmptyStateCard, HitMap, KitError, KpiStatCard,
-    MetricBarChart, NotificationCenter, NotificationEntry, OverlayDispatcher, OverlayEntry,
-    OverlayLayer, PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect, RenderContext,
-    RiskTier, SafetyCapsuleCard, SearchFilterBar, SplitDivider, SrxDisplayList, SurfaceKind,
-    TabPanelContainer, TabPanelPage, TerminalLine, TerminalLineKind, TerminalPane, ThemeTrustTier,
-    ToastSeverity, TooltipPopover, WIDGET_CATALOG, WidgetId, encode_theme_pack_v1,
+    ChartBar, DisplayOp, DrawerEdge, DrawerSheet, EmptyStateCard, FlexDirection, HitMap, KitError,
+    KpiStatCard, MetricBarChart, NotificationCenter, NotificationEntry, OverlayDispatcher,
+    OverlayEntry, OverlayLayer, PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect,
+    RenderContext, RiskTier, SafetyCapsuleCard, SearchFilterBar, SplitDivider, SrxDisplayList,
+    SurfaceKind, TabPanelContainer, TabPanelPage, TerminalLine, TerminalLineKind, TerminalPane,
+    ThemeTrustTier, ToastSeverity, TooltipPopover, WIDGET_CATALOG, WidgetId, encode_theme_pack_v1,
     validate_wire_v1,
 };
-use pn_layout::FlexDirection;
 
 fn build_frame(
     render: &RenderContext,

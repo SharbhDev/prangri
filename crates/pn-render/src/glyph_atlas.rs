@@ -8,7 +8,7 @@
 use core::fmt;
 use std::collections::HashMap;
 
-use pn_core::{GlyphKey, GlyphMetrics};
+use pn_core::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
 
 /// Width and height of each `R8` glyph atlas page in pixels (`256 KiB` / page).
 pub const GLYPH_ATLAS_PAGE_DIM: u16 = 512;
@@ -232,6 +232,44 @@ impl GlyphAtlas {
         Some(entry)
     }
 
+    /// Copies the `R8` alpha coverage rectangle of `entry` into `dst`.
+    ///
+    /// Returns `false` if the page is unallocated, coordinates exceed the page bounds, or `dst`
+    /// is smaller than `entry.width * entry.height`.
+    #[must_use]
+    pub fn read_r8(&self, entry: GlyphAtlasEntry, dst: &mut [u8]) -> bool {
+        let w = usize::from(entry.width);
+        let h = usize::from(entry.height);
+        let needed = w.saturating_mul(h);
+        if dst.len() < needed {
+            return false;
+        }
+        if needed == 0 {
+            return true;
+        }
+        let Some(pixels) = self.page_pixels(usize::from(entry.page)) else {
+            return false;
+        };
+        let dim = usize::from(GLYPH_ATLAS_PAGE_DIM);
+        let ox = usize::from(entry.x);
+        let oy = usize::from(entry.y);
+        if ox.saturating_add(w) > dim || oy.saturating_add(h) > dim {
+            return false;
+        }
+        for row in 0..h {
+            let src_start = (oy + row) * dim + ox;
+            let dst_start = row * w;
+            let (Some(src_row), Some(dst_row)) = (
+                pixels.get(src_start..src_start + w),
+                dst.get_mut(dst_start..dst_start + w),
+            ) else {
+                return false;
+            };
+            dst_row.copy_from_slice(src_row);
+        }
+        true
+    }
+
     /// Inserts a rasterized `R8` glyph into the atlas.
     ///
     /// Printable ASCII (`0x20..=0x7E`) and explicitly pinned glyphs occupy `Page 0` and never
@@ -391,6 +429,105 @@ impl GlyphAtlas {
     }
 }
 
+/// [`GlyphProvider`] decorator backed by a bounded lazy [`GlyphAtlas`] (`<= 1 MiB` desktop, `0 B` SBC).
+#[derive(Debug)]
+pub struct CachedGlyphProvider {
+    inner: Box<dyn GlyphProvider>,
+    atlas: GlyphAtlas,
+    hits: u64,
+    misses: u64,
+}
+
+impl CachedGlyphProvider {
+    /// Wraps `inner` with a lazy [`GlyphAtlas`] capped at `max_pages` (`0` keeps `0 B` SBC pass-through).
+    #[must_use]
+    pub fn new(inner: Box<dyn GlyphProvider>, max_pages: usize) -> Self {
+        Self {
+            inner,
+            atlas: GlyphAtlas::new(max_pages),
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    /// Wraps `inner` with the default bounded desktop budget (`MAX_GLYPH_ATLAS_PAGES = 4`).
+    #[must_use]
+    pub fn with_default_budget(inner: Box<dyn GlyphProvider>) -> Self {
+        Self::new(inner, MAX_GLYPH_ATLAS_PAGES)
+    }
+
+    /// Borrows the backing [`GlyphAtlas`].
+    #[must_use]
+    pub const fn atlas(&self) -> &GlyphAtlas {
+        &self.atlas
+    }
+
+    /// Mutably borrows the backing [`GlyphAtlas`].
+    pub fn atlas_mut(&mut self) -> &mut GlyphAtlas {
+        &mut self.atlas
+    }
+
+    /// Advances the backing atlas frame epoch for whole-page LRU eviction.
+    pub fn advance_epoch(&mut self) {
+        self.atlas.advance_epoch();
+    }
+
+    /// Returns total cache hits served directly from [`GlyphAtlas`].
+    #[must_use]
+    pub const fn hits(&self) -> u64 {
+        self.hits
+    }
+
+    /// Returns total cache misses forwarded to the inner [`GlyphProvider`].
+    #[must_use]
+    pub const fn misses(&self) -> u64 {
+        self.misses
+    }
+}
+
+impl GlyphProvider for CachedGlyphProvider {
+    fn rasterize_into(
+        &mut self,
+        key: GlyphKey,
+        dst_r8: &mut [u8],
+    ) -> Result<GlyphMetrics, GlyphError> {
+        if key.scale_q8 == 0 {
+            return Err(GlyphError::InvalidScale);
+        }
+        if let Some(entry) = self.atlas.get(key) {
+            let needed = usize::from(entry.width).saturating_mul(usize::from(entry.height));
+            if dst_r8.len() < needed {
+                return Err(GlyphError::BufferTooSmall { needed });
+            }
+            if self.atlas.read_r8(entry, dst_r8) {
+                self.hits = self.hits.saturating_add(1);
+                return Ok(entry.metrics);
+            }
+        }
+        let metrics = self.inner.rasterize_into(key, dst_r8)?;
+        self.misses = self.misses.saturating_add(1);
+        let len = usize::from(metrics.width).saturating_mul(usize::from(metrics.height));
+        if let Some(bitmap) = dst_r8.get(..len) {
+            let _ = self.atlas.insert(
+                key,
+                metrics,
+                bitmap,
+                GlyphAtlas::is_safety_pinned(key.codepoint),
+            );
+        }
+        Ok(metrics)
+    }
+
+    fn clone_box(&self) -> Box<dyn GlyphProvider> {
+        Box::new(Self {
+            inner: self.inner.clone_box(),
+            atlas: self.atlas.clone(),
+            hits: self.hits,
+            misses: self.misses,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -512,6 +649,66 @@ mod tests {
             atlas.insert(key(0x20_001), metrics(0, 0), &[], false),
             Err(GlyphAtlasError::AtlasFull)
         );
+        Ok(())
+    }
+
+    #[derive(Clone, Debug)]
+    struct CountingRomProvider {
+        calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl GlyphProvider for CountingRomProvider {
+        fn rasterize_into(
+            &mut self,
+            key: GlyphKey,
+            dst_r8: &mut [u8],
+        ) -> Result<GlyphMetrics, GlyphError> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            crate::Rom8x16Provider.rasterize_into(key, dst_r8)
+        }
+
+        fn clone_box(&self) -> Box<dyn GlyphProvider> {
+            Box::new(self.clone())
+        }
+    }
+
+    #[test]
+    fn cached_glyph_provider_hits_atlas_and_skips_inner_rasterizer() -> Result<(), GlyphError> {
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let inner = CountingRomProvider {
+            calls: std::sync::Arc::clone(&calls),
+        };
+        let mut cached = CachedGlyphProvider::with_default_budget(Box::new(inner));
+        let k = key(u32::from(b'A'));
+        let mut buf1 = [0u8; 128];
+        let mut buf2 = [0u8; 128];
+        let m1 = cached.rasterize_into(k, &mut buf1)?;
+        let m2 = cached.rasterize_into(k, &mut buf2)?;
+        assert_eq!(m1, m2);
+        assert_eq!(buf1, buf2);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(cached.misses(), 1);
+        assert_eq!(cached.hits(), 1);
+        assert_eq!(cached.atlas().allocated_pages(), 1);
+
+        let mut tiny = [0u8; 4];
+        assert_eq!(
+            cached.rasterize_into(k, &mut tiny),
+            Err(GlyphError::BufferTooSmall { needed: 128 })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cached_glyph_provider_zero_pages_keeps_0b_sbc_passthrough() -> Result<(), GlyphError> {
+        let mut cached = CachedGlyphProvider::new(Box::new(crate::Rom8x16Provider), 0);
+        let k = key(u32::from(b'A'));
+        let mut buf = [0u8; 128];
+        let _ = cached.rasterize_into(k, &mut buf)?;
+        let _ = cached.rasterize_into(k, &mut buf)?;
+        assert_eq!(cached.atlas().allocated_bytes(), 0);
+        assert_eq!(cached.hits(), 0);
+        assert_eq!(cached.misses(), 2);
         Ok(())
     }
 }

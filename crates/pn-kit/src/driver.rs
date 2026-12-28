@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use pn_core::theme::{DesignSystem, PRANGRI_DARK, PRANGRI_METRICS, ThemeTrustTier};
-use pn_core::{Rect, RenderBackend, SrxDisplayList};
+use pn_core::{GlyphProvider, Rect, RenderBackend, SrxDisplayList};
 use pn_render::{RgbaSurface, SoftwareCompositor};
 use pn_web::Canvas2dBackend;
 use pn_web::wire::encode_wire_v1;
@@ -181,6 +181,11 @@ impl SoftwareSurfaceDriver {
     #[must_use]
     pub const fn theme(&self) -> &DesignSystem {
         &self.active_theme
+    }
+
+    /// Replaces the compositor glyph rasterizer provider (for example [`pn_render::CachedGlyphProvider`]).
+    pub fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) {
+        self.compositor.set_glyph_provider(provider);
     }
 
     /// Returns the surface kind.

@@ -137,13 +137,21 @@ impl OsLeafKitDriver {
         self.compositor.set_glyph_provider(provider);
     }
 
-    /// Installs a [`crate::fonts::NativeGlyphProvider`] backed by this driver's [`OsLeafBridgeV1`].
+    /// Installs a [`pn_render::CachedGlyphProvider`] wrapping [`crate::fonts::NativeGlyphProvider`].
+    ///
+    /// Uses `0` atlas pages on `Sbc512MiB` (`0 B` pass-through) and `MAX_GLYPH_ATLAS_PAGES` elsewhere.
     #[cfg(feature = "native-fonts")]
     pub fn enable_native_fonts(&mut self, backend: crate::fonts::NativeFontBackend) {
         let mut provider =
             crate::fonts::NativeGlyphProvider::new(backend, Some(self.bridge.clone()));
         provider.set_clock_ms(self.clock_ms);
-        self.compositor.set_glyph_provider(Box::new(provider));
+        let max_pages = if matches!(self.kind, PnSurfaceKind::Sbc512MiB) {
+            0
+        } else {
+            pn_render::MAX_GLYPH_ATLAS_PAGES
+        };
+        let cached = pn_render::CachedGlyphProvider::new(Box::new(provider), max_pages);
+        self.compositor.set_glyph_provider(Box::new(cached));
     }
 
     /// Returns the FNV-1a 64-bit digest of the rendered CPU framebuffer.
@@ -234,13 +242,14 @@ impl MobileKitDriver {
         self.adapter.set_glyph_provider(provider);
     }
 
-    /// Installs a [`crate::fonts::NativeGlyphProvider`] backed by the adapter's optional [`OsLeafBridgeV1`].
+    /// Installs a [`pn_render::CachedGlyphProvider`] wrapping [`crate::fonts::NativeGlyphProvider`].
     #[cfg(feature = "native-fonts")]
     pub fn enable_native_fonts(&mut self, backend: crate::fonts::NativeFontBackend) {
         let mut provider =
             crate::fonts::NativeGlyphProvider::new(backend, self.adapter.bridge().cloned());
         provider.set_clock_ms(self.clock_ms);
-        self.adapter.set_glyph_provider(Box::new(provider));
+        let cached = pn_render::CachedGlyphProvider::with_default_budget(Box::new(provider));
+        self.adapter.set_glyph_provider(Box::new(cached));
     }
 
     /// Returns the active [`DesignSystem`].
@@ -323,13 +332,14 @@ impl TvKitDriver {
         self.adapter.set_glyph_provider(provider);
     }
 
-    /// Installs a [`crate::fonts::NativeGlyphProvider`] backed by the adapter's optional [`OsLeafBridgeV1`].
+    /// Installs a [`pn_render::CachedGlyphProvider`] wrapping [`crate::fonts::NativeGlyphProvider`].
     #[cfg(feature = "native-fonts")]
     pub fn enable_native_fonts(&mut self, backend: crate::fonts::NativeFontBackend) {
         let mut provider =
             crate::fonts::NativeGlyphProvider::new(backend, self.adapter.bridge().cloned());
         provider.set_clock_ms(self.clock_ms);
-        self.adapter.set_glyph_provider(Box::new(provider));
+        let cached = pn_render::CachedGlyphProvider::with_default_budget(Box::new(provider));
+        self.adapter.set_glyph_provider(Box::new(cached));
     }
 
     /// Returns the active [`DesignSystem`].

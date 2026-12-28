@@ -171,10 +171,11 @@ fn pn_kit_manifest(crates_dir: &str) -> String {
 
 const PN_KIT_MAIN_RS: &str = "\
 use pn_kit::{
-    DisplayOp, HitMap, OverlayDispatcher, OverlayEntry, OverlayLayer, PRANGRI_DARK,
-    PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect, RenderContext, RiskTier,
-    SafetyCapsuleCard, SbcThemeId, SrxDisplayList, SurfaceKind, ThemeTrustTier, WIDGET_CATALOG,
-    encode_theme_pack_v1, validate_wire_v1,
+    CachedGlyphProvider, DisplayOp, FlexDirection, GlyphKey, GlyphProvider, HitMap,
+    OverlayDispatcher, OverlayEntry, OverlayLayer, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS,
+    PaintContext, PnKitHost, Rect, RenderContext, RiskTier, Rom8x16Provider, SafetyCapsuleCard,
+    SbcThemeId, SplitDivider, SrxDisplayList, SurfaceKind, ThemeTrustTier, WIDGET_CATALOG,
+    WidgetId, encode_theme_pack_v1, validate_wire_v1,
 };
 
 fn main() {
@@ -235,6 +236,14 @@ fn main() {
         }
     }
     assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
+    let _divider = SplitDivider::new(WidgetId(9001), \"Split\", FlexDirection::Row, 5_000, 6);
+    let mut cached = CachedGlyphProvider::with_default_budget(Box::new(Rom8x16Provider));
+    let key = GlyphKey { codepoint: u32::from(b'A'), font_role: 0, px_size_q4: 256, scale_q8: 256 };
+    let mut r8 = [0u8; 128];
+    let _ = cached.rasterize_into(key, &mut r8).expect(\"first raster\");
+    let _ = cached.rasterize_into(key, &mut r8).expect(\"cached raster\");
+    assert_eq!(cached.hits(), 1);
+    assert_eq!(cached.misses(), 1);
 }
 ";
 

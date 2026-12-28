@@ -31,15 +31,22 @@ pub use pn_core::theme_pack::{
     encode_theme_pack_v1, parse_theme_pack_header_v1, theme_pack_fnv1a64,
 };
 pub use pn_core::{
-    DisplayOp, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect, RenderBand, SrxDisplayList,
-    WidgetId,
+    AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, Direction, DisplayOp, KeyModifiers,
+    OverlayDispatcher, OverlayEntry, OverlayLayer, PointerButton, Rect, RenderBand, SrxDisplayList,
+    TileId, TileSlot, WidgetEvent, WidgetId, WidgetKey,
+};
+pub use pn_layout::{
+    ComputedBox, FlexDirection, Insets, LayoutError, LayoutNodeId, LayoutStyle, LayoutTree,
+    SizeSpec, split_pane_rects, split_pane_rects_pair,
 };
 pub use pn_render::glyph_atlas::{
-    GLYPH_ATLAS_PAGE_DIM, GlyphAtlas, GlyphAtlasEntry, GlyphAtlasError, MAX_GLYPH_ATLAS_BYTES,
-    MAX_GLYPH_ATLAS_PAGES,
+    CachedGlyphProvider, GLYPH_ATLAS_PAGE_DIM, GlyphAtlas, GlyphAtlasEntry, GlyphAtlasError,
+    MAX_GLYPH_ATLAS_BYTES, MAX_GLYPH_ATLAS_ENTRIES, MAX_GLYPH_ATLAS_PAGES,
 };
 pub use pn_render::{RgbaSurface, Rom8x16Provider};
-pub use pn_sbc::{RiskTier, SbcThemeId};
+pub use pn_sbc::{
+    ALL_THEMES, ComponentTokens, RiskTier, SbcThemeId, component_tokens, theme_swatches,
+};
 pub use pn_seam::{IntentQueue, UiIntent};
 pub use pn_web::wire::{
     MAX_STUDIO_CMD_BYTES, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION, WireError, WireHeader,
