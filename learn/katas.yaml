@@ -30,3 +30,5 @@ kata: 14-dirty-tile-cap|developer|beginner|rustc_test|main.rs|caps_dirty_tile_co
 hint: 14-dirty-tile-cap|Use dirty_count.checked_add(added)? and return Some(next) only when next <= max_tiles.
 kata: 15-scroll-velocity-clamp|architect|intermediate|rustc_test|main.rs|rejects_non_finite_and_clamps_scroll_velocity|Clamp Scroll Velocity Bounds|Return 0.0 on non-finite or non-positive max_v and clamp velocity symmetrically.
 hint: 15-scroll-velocity-clamp|Guard !v.is_finite() || !max_v.is_finite() || max_v <= 0.0, then return v.clamp(-max_v, max_v).
+kata: 16-blink-row-clamp|developer|beginner|rustc_test|main.rs|clamps_phase_blink_row_fail_closed|Clamp Phase Blink Row Target|Reject step == 0, row > max_row, or overflow and clamp blink target to max_row.
+hint: 16-blink-row-clamp|Return None if step == 0 || row > max_row, else row.checked_add(step).map(|r| r.min(max_row)).
