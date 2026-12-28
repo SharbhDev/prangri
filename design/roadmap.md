@@ -15,7 +15,7 @@ This roadmap charts Prangri's non-blocking evolution from a ten-crate pure-Rust 
 
 ```mermaid
 flowchart LR
-    V00["v0.0.1: Oracle + 29 Dossiers"] --> W0["v0.1.0: SBC Hardware G14"]
+    V00["v0.0.1: Oracle + 33 Dossiers"] --> W0["v0.1.0: SBC Hardware G14"]
     W0 --> DH["v0.2.0-a: pn-ffi desktop-host"]
     DH --> W3["v0.2.x: Stage 1 .sn Core v2"]
     W3 --> W4["v0.3.0: Web, TV, gpui Beat"]
@@ -41,7 +41,7 @@ Prangri closed `SN-PREREQ-1..3` on fixed `SBC_SLAB` caps (`10` Wave 3 packages, 
 
 | Version / Wave | Scope & Deliverables | Hard Exit Gate | Status |
 | :--- | :--- | :--- | :--- |
-| **`v0.0.1` (Wave 0–3 Scaffold)** | `10` zero-dep `pn-*` crates, `22` live gates, `pn-diff`, `10` Wave 2 + `10` Wave 3 `.sn` packages, `pn-ffi` (`os_leaf` + rollback), `pn-site`, `29` dossiers, `12` `third_party/` reference submodules. | `cargo test --workspace`, `22/22` gates, `pn-site check`, `G16` UBSan ABI parity. | **Complete** |
+| **`v0.0.1` (Wave 0–3 Scaffold)** | `10` zero-dep `pn-*` crates, `22` live gates, `pn-diff`, `10` Wave 2 + `10` Wave 3 `.sn` packages, `pn-ffi` (`os_leaf` + rollback), `pn-site`, `33` dossiers, `12` `third_party/` reference submodules. | `cargo test --workspace`, `22/22` gates, `pn-site check`, `G16` UBSan ABI parity. | **Complete** |
 | **`v0.1.0` (SBC Wedge)** | Physical `512 MiB` ARM SBC (Pi Zero 2 W) deployment of `srx-sbc` KMS/DRM (`C8` + `GAMMA_LUT` or `RGB565`). First external `Apache-2.0` Misery-Floor release. | `G14`: `<= 32 MiB` idle `VmRSS` (`Measured`), `< 0.5%` dormant CPU, `<= 300 LOC` probe, `1,000` tear-free frames (`G13`). | Planned (`e-pn02`) |
 | **`v0.2.0-alpha` (`pn-ffi` `desktop-host`)** | Opt-in `desktop-host` feature inside `crates/pn-ffi` (concrete `DesktopHost` reusing `os_leaf.rs`, `SoftwareCompositor`, `FramePacer`, `GpuRecoveryController`, scoped `deny.desktop-host.toml`, three-OS CI). Modular leaves (`winit`, `softbuffer`, `parley`/`harfrust`/`swash`, `accesskit`). Track A Sharbh stays native `gpui 0.3.x` behind `StranglerSeam`; `export-sharbh` and `DESKTOP_ARENA` v2 follow after `e-pn09` and `srx-sn` v2. | `VER-SURF-36` IME/`1x`-DPI passes on macOS, Linux, and Windows; scoped `deny.toml`, `ldd`/`otool -L`/`dumpbin /dependents` clean. | Planned (`e-pn11`) |
 | **`v0.2.0` (Stage 1 `.sn` Core v2)** | Migrate desktop pure core into `.sn` using `DESKTOP_ARENA` (`SRX_ABI_VERSION = 2u`) behind `DesktopHost` while keeping Rust/C leaves replaceable. Delete each duplicate Rust core immediately after parity soak. | Bit-exact dual-run parity (`N >= 10,000` frames, `0` digest mismatches), zero `W1`–`W4` regression, one-restart rollback verified. | Planned (`e-pn05`) |

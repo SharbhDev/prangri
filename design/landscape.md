@@ -4,19 +4,19 @@
 * **Version:** `0.0.1`
 * **Status:** Active Synthesis
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** 2026-12-26
+* **Date:** 2026-12-28
 * **References:** [Dossiers Index](../dossiers/README.md) | [Sources & Watchlist](../dossiers/sources.md) | [GTM Strategy](./gtm.md) | [Prangri Vision](./prangri.md)
 
-This matrix synthesizes all **29 contemporary GUI toolkit and agentic UI dossiers** and **4 watchlist projects** into one six-surface comparison for **Prangri (`pn`)**.
+This matrix synthesizes all **33 contemporary GUI toolkit and agentic UI dossiers** (zero pending watchlist projects) into one six-surface comparison for **Prangri (`pn`)**.
 
 ## 1. Verdict Breakdown
 
 | Verdict | Count | Cohort |
 | :--- | ---: | :--- |
 | **`Foundation`** | 5 | `gpui`, `gpui-kit`, `xilem-masonry`, `rune`, `libghostty` |
-| **`Supersede`** | 17 | `flutter`, `compose-multiplatform`, `makepad`, `ribir`, `waterui`, `blood-heroui`, `iced`, `floem`, `vizia`, `freya`, `lvgl`, `clay`, `dear-imgui`, `egui`, `dioxus-blitz`, `hashbrown`, `divkit` |
+| **`Supersede`** | 20 | `flutter`, `compose-multiplatform`, `makepad`, `ribir`, `waterui`, `blood-heroui`, `lynx`, `iced`, `floem`, `vizia`, `freya`, `kas`, `lvgl`, `clay`, `dear-imgui`, `egui`, `dioxus-blitz`, `dvui`, `hashbrown`, `divkit` |
 | **`Disqualified`** | 3 | `swiftui`, `slint`, `qt-qml` |
-| **`Interop`** | 4 | `a2ui`, `json-render`, `mcp-apps`, `webmcp` (invoked out-of-process only inside `srx`) |
+| **`Interop`** | 5 | `a2ui`, `json-render`, `mcp-apps`, `webmcp`, `ratatui` (invoked out-of-process only inside `srx`) |
 
 ## 2. Six-Surface Capability Matrix
 
@@ -33,6 +33,7 @@ Cells show where each rival fits or breaks down against Prangri's six-surface ba
 | [Ribir](../dossiers/ribir/README.md) | `Supersede` | `MIT` | Heavy proc-macro | `wasm32` / `wgpu` | Limited | No | Heavy `wgpu` |
 | [WaterUI](../dossiers/waterui/README.md) | `Supersede` | `Apache-2.0 OR MIT` | Early reactive | Early / planned | Planned | No | Unproven |
 | [BloodHeroUI](../dossiers/blood-heroui/README.md) | `Supersede` | `Apache-2.0` (`OFL-1.1` excl.) | Blood `pkg/ui` | None | None | None | None |
+| [Lynx](../dossiers/lynx/README.md) | `Supersede` | `Apache-2.0` (JS VM) | Limited | Shadow DOM | Strong | None | JS VM bloat |
 | [GPUI](../dossiers/gpui/README.md) | `Foundation` | `Apache-2.0` | `176–234 MiB` | `~23 MB` WASM | No | No | No |
 | [GPUI Kit](../dossiers/gpui-kit/README.md) | `Foundation` | `Apache-2.0` | `gpui` layer | `~23 MB` WASM | No | No | No |
 | [Xilem / Masonry](../dossiers/xilem-masonry/README.md) | `Foundation` | `Apache-2.0` | Pre-1.0 | WebGL2 | Planned | Limited | Pre-1.0 |
@@ -41,12 +42,15 @@ Cells show where each rival fits or breaks down against Prangri's six-surface ba
 | [Rune](../dossiers/rune/README.md) | `Foundation` | `MIT` | ADE focus | WASM | No | No | Heavy LTO |
 | [Vizia](../dossiers/vizia/README.md) | `Supersede` | `MIT` | Skia / `femtovg` | Limited | No | No | Heavy deps |
 | [Freya](../dossiers/freya/README.md) | `Supersede` | `MIT` | C++ `skia-safe` | Limited | No | No | Too heavy |
+| [KAS](../dossiers/kas/README.md) | `Supersede` | `Apache-2.0` | `wgpu` widgets | None | No | No | `wgpu` dep |
 | [LVGL 9](../dossiers/lvgl/README.md) | `Supersede` | `MIT` (C) | Rare | Emscripten | Rare | Possible | Strong MCU |
 | [Clay](../dossiers/clay/README.md) | `Supersede` | `Zlib` (C99) | Layout only | Tiny | Layout only | Layout only | Tiny arenas |
 | [Dear ImGui](../dossiers/dear-imgui/README.md) | `Supersede` | `MIT` (C++) | Tooling | Emscripten | Rare | No | Continuous draw |
 | [egui](../dossiers/egui/README.md) | `Supersede` | `MIT OR Apache-2.0` | Tooling | `wgpu` WASM | Rare | No | Fails `0 Hz` |
 | [Dioxus / Blitz](../dossiers/dioxus-blitz/README.md) | `Supersede` | `MIT OR Apache-2.0` | HTML/CSS | Native DOM | Supported | Limited | `Stylo` `MPL-2.0` |
 | [libghostty](../dossiers/libghostty/README.md) | `Foundation` | `MIT` (no icons) | Native VT | Zig WASM core | No | No | VT core only |
+| [DVUI](../dossiers/dvui/README.md) | `Supersede` | `MIT` (Zig) | Hybrid SDL/SW | `wasm32` | Limited | No | No KMS policy |
+| [Ratatui](../dossiers/ratatui/README.md) | `Interop` | `MIT` (Rust) | TTY (`srx-tui`) | External TTY | SSH only | No | TTY / serial |
 | [A2UI](../dossiers/a2ui/README.md) | `Interop` | `Apache-2.0` | External host | React / Lit | External host | No | Parser churn |
 | [json-render](../dossiers/json-render/README.md) | `Interop` | `Apache-2.0` | No native host | React / TS | Web wrapper | No | RFC 6902 DoS |
 | [Hashbrown](../dossiers/hashbrown/README.md) | `Supersede` | `MIT` (QuickJS) | Browser only | QuickJS WASM | Browser only | No | JS VM too heavy |
@@ -67,7 +71,7 @@ flowchart LR
 
 ## 4. Adjacent Watchlist Summary
 
-Four adjacent projects remain under watch without full dossiers (see [dossiers/sources.md](../dossiers/sources.md)): `Lynx` (dual-thread isolation, heavy JS runtime), `DVUI` (Zig immediate/retained hybrid), `KAS` (small contributor base), and `Ratatui` (`MIT`, separate Sharbh `srx-tui` terminal surface).
+All four prior watchlist projects (`Lynx`, `DVUI`, `KAS`, `Ratatui`) graduated to full six-framework dossiers on 2026-12-28 (see [dossiers/sources.md](../dossiers/sources.md)). Zero pending watchlist entries remain.
 
 ## 5. Key Takeaways for Prangri
 

@@ -4,12 +4,12 @@
 * **Version:** `0.0.1`
 * **Status:** Active Ledger
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** 2026-12-22
+* **Date:** 2026-12-28
 * **References:** [Dossiers Index](./README.md) | [Legacy GUI Audit](../design/gui.md)
 
-This ledger tracks upstream URLs, license classifications, and verification dates for Prangri's 29 dossier toolkits and protocols plus watched adjacent projects.
+This ledger tracks upstream URLs, license classifications, and verification dates for Prangri's 33 dossier toolkits and protocols. All prior adjacent watchlist entries graduated into Section 1.
 
-## 1. Core Twenty-Nine Dossier Sources (Verified 2026-12)
+## 1. Core Thirty-Three Dossier Sources (Verified 2026-12)
 
 | Slug | Upstream Repository / Docs | License |
 | :--- | :--- | :--- |
@@ -42,12 +42,11 @@ This ledger tracks upstream URLs, license classifications, and verification date
 | `mcp-apps` | https://github.com/modelcontextprotocol/ext-apps | `Apache-2.0` (new) / `MIT` (legacy) / `CC-BY-4.0` (docs) |
 | `webmcp` | https://github.com/webmachinelearning/webmcp | W3C Software & Document (`MIT` community polyfills) |
 | `blood-heroui` | https://github.com/Porabuild/BloodHeroUI | `Apache-2.0` (`ISC`/`MIT` Lucide; bundled `OFL-1.1` font excluded) |
+| `lynx` | https://github.com/lynx-family/lynx | `Apache-2.0` (Rust core + `PrimJS`/`QuickJS` embedded JS engine) |
+| `dvui` | https://github.com/david-vanderson/dvui | `MIT` (Zig) |
+| `kas` | https://github.com/kas-gui/kas | `Apache-2.0` (Rust) |
+| `ratatui` | https://github.com/ratatui/ratatui | `MIT` (Rust; `srx-tui` TTY/SSH surface) |
 
 ## 2. Adjacent Watchlist (Not Yet Full Dossiers)
 
-| Project | URL | Note |
-| :--- | :--- | :--- |
-| **Lynx (`ByteDance`)** | https://github.com/lynx-family/lynx | `Apache-2.0` dual-thread UI/logic runtime with Rust components; validates thread isolation, JS engine adds bloat. |
-| **DVUI** | https://github.com/david-vanderson/dvui | `MIT` Zig immediate/retained hybrid GUI; useful low-footprint comparison. |
-| **KAS** | https://github.com/kas-gui/kas | `Apache-2.0` Rust widget toolkit; small contributor base. |
-| **Ratatui** | https://github.com/ratatui/ratatui | `MIT` terminal UI used by Sharbh `srx-tui` (separate from Prangri graphical surfaces). |
+Zero pending watchlist projects remain. All four prior watchlist entries (`lynx`, `dvui`, `kas`, `ratatui`) graduated to full six-framework dossiers on 2026-12-28.
