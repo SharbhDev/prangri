@@ -1,13 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#ifndef _Static_assert
-#define _Static_assert static_assert
-#endif
-extern "C" {
 #include "pn_shell.h"
-}
-#undef _Static_assert
 
 static_assert(sizeof(srx_workbench__WorkbenchState_t) == 40u, "WorkbenchState ABI size");
 static_assert(sizeof(srx_workbench__FrameStepOut_t) == 24u, "FrameStepOut ABI size");

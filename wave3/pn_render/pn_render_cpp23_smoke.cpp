@@ -1,13 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#ifndef _Static_assert
-#define _Static_assert static_assert
-#endif
-extern "C" {
 #include "pn_render.h"
-}
-#undef _Static_assert
 
 static_assert(sizeof(srx_cache__TileCache32_t) == 424u, "TileCache32 ABI size");
 static_assert(sizeof(srx_failover__WebGpuFailoverState_t) == 32u, "WebGpuFailoverState ABI size");

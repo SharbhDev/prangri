@@ -1,13 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#ifndef _Static_assert
-#define _Static_assert static_assert
-#endif
-extern "C" {
 #include "pn_diff.h"
-}
-#undef _Static_assert
 
 static_assert(sizeof(srx_fg_iou__FgIouAcc_t) == 40u, "FgIouAcc ABI size");
 static_assert(sizeof(srx_fg_iou__FgIouReportPod_t) == 40u, "FgIouReportPod ABI size");

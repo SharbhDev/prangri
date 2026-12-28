@@ -1,13 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#ifndef _Static_assert
-#define _Static_assert static_assert
-#endif
-extern "C" {
 #include "pn_widgets.h"
-}
-#undef _Static_assert
 
 static_assert(sizeof(srx_action_list__ActionList32_t) == 1128u, "ActionList32 ABI size");
 static_assert(sizeof(srx_action_list__ActionFilterOut32_t) == 132u, "ActionFilterOut32 ABI size");

@@ -1,13 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#ifndef _Static_assert
-#define _Static_assert static_assert
-#endif
-extern "C" {
 #include "pn_seam.h"
-}
-#undef _Static_assert
 
 static_assert(sizeof(srx_intent__IntentRing256_t) == 2096u, "IntentRing256 ABI size");
 

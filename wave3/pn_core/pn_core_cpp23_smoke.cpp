@@ -1,13 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#ifndef _Static_assert
-#define _Static_assert static_assert
-#endif
-extern "C" {
 #include "pn_core.h"
-}
-#undef _Static_assert
 
 static_assert(sizeof(srx_text_fold__TextFoldOut_t) == 16u, "TextFoldOut ABI size");
 static_assert(sizeof(srx_a11y_guard__LocalEditGuardPod_t) == 48u, "LocalEditGuardPod ABI size");

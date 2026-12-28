@@ -1,13 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#ifndef _Static_assert
-#define _Static_assert static_assert
-#endif
-extern "C" {
 #include "pn_layout.h"
-}
-#undef _Static_assert
 
 static_assert(sizeof(srx_text__Utf8Line256_t) == 260u, "Utf8Line256 ABI size");
 static_assert(sizeof(srx_text__WrapSpans32_t) == 260u, "WrapSpans32 ABI size");
