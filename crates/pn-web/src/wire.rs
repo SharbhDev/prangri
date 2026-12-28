@@ -478,6 +478,9 @@ pub fn validate_wire_v1(bytes: &[u8]) -> Result<WireHeader, WireError> {
         }
         match tag {
             TAG_CLIP_PUSH => {
+                if read_u16_le(bytes, cursor + 18) != Some(0) {
+                    return Err(WireError::InvalidPayload { index });
+                }
                 if clip_depth >= MAX_WIRE_CLIP_DEPTH {
                     return Err(WireError::UnbalancedClipStack);
                 }
@@ -488,6 +491,11 @@ pub fn validate_wire_v1(bytes: &[u8]) -> Result<WireHeader, WireError> {
                     return Err(WireError::UnbalancedClipStack);
                 }
                 clip_depth -= 1;
+            }
+            TAG_SHADOW_RECT => {
+                if read_u16_le(bytes, cursor + 22) != Some(0) {
+                    return Err(WireError::InvalidPayload { index });
+                }
             }
             TAG_IME_UNDERLINE => {
                 if bytes[cursor + 16] > 1 || bytes[cursor + 17..cursor + 20] != [0, 0, 0] {
@@ -839,6 +847,28 @@ mod tests {
                 &[]
             )),
             Err(WireError::UnbalancedClipStack)
+        );
+    }
+
+    #[test]
+    fn wire_rejects_nonzero_reserved_padding_on_clip_and_shadow() {
+        let mut bad_clip = vec![TAG_CLIP_PUSH];
+        let mut clip_payload = [0u8; 20];
+        clip_payload[18] = 1;
+        bad_clip.extend_from_slice(&clip_payload);
+        bad_clip.push(TAG_CLIP_POP);
+        assert_eq!(
+            validate_wire_v1(&build_wire(2, &bad_clip, &[])),
+            Err(WireError::InvalidPayload { index: 0 })
+        );
+
+        let mut bad_shadow = vec![TAG_SHADOW_RECT];
+        let mut shadow_payload = [0u8; 28];
+        shadow_payload[23] = 2;
+        bad_shadow.extend_from_slice(&shadow_payload);
+        assert_eq!(
+            validate_wire_v1(&build_wire(1, &bad_shadow, &[])),
+            Err(WireError::InvalidPayload { index: 0 })
         );
     }
 }
