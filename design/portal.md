@@ -58,7 +58,7 @@ Edge and machine outputs include `_headers`, `_redirects`, `sitemap.xml`, `robot
 * **Intrinsic image checks:** Read real PNG `IHDR`, JPEG `SOF`, and SVG `viewBox` dimensions. Fail on missing or mismatched `width` and `height` attributes, invalid PNG headers, or single-color blank frames.
 * **Asset hygiene:** Copy only `brand/assets/` files. Reject any `brand/drafts/` or `brand/social/` path in the output.
 * **Superseded doc policy:** Render `design/gui.md` with a top-of-page banner linking to `/docs/design/renderer/` and `<meta name="robots" content="noindex, follow">`.
-* **Byte budgets:** Limit each HTML page to `153,600 B` gzipped, each proof PNG to `100 KiB`, and total output to `12 MiB`.
+* **Byte budgets:** Limit each HTML page to `153,600 B` gzipped, each proof PNG to `100 KiB`, `gh-pages` output to `16 MiB`, and `prangri.dev` output to `32 MiB`.
 
 ## Non-Goals
 
