@@ -5,7 +5,7 @@ id = "pn-t-06b"
 key = "t-pn06-tv-soak-and-gpui-beat"
 kind = "task"
 title = "Complete 72 h TV soak and W1-W5 gpui graduation benchmarks"
-status = "in_progress"
+status = "todo"
 priority = "p2"
 epic = "e-pn06-web-tv-graduation"
 depends_on = ["t-pn05-migrate-widgets", "t-pn06-web-bundle-failover"]
@@ -18,7 +18,7 @@ milestone = "v0.3.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Todo
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

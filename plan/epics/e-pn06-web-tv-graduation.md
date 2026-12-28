@@ -5,7 +5,7 @@ id = "pn-e-06"
 key = "e-pn06-web-tv-graduation"
 kind = "epic"
 title = "Web Bundle, TV Soak, and Sharbh gpui Beat-Gates"
-status = "in_progress"
+status = "todo"
 priority = "p2"
 
 [ext]
@@ -17,7 +17,7 @@ wave = "3-4"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Todo
 * **Standard:** ASD-STE100 Issue 9
 
 ## Scope

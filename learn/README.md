@@ -14,7 +14,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 
 | Door | Purpose | Action |
 | :--- | :--- | :--- |
-| **1. First Run** | Run the 22-gate pure-Rust suite locally. | Follow [quickstart.md](./quickstart.md) or run `/onboard` ([.agents/doors/onboard.md](../.agents/doors/onboard.md)). |
+| **1. First Run** | Run the 23-gate pure-Rust suite locally. | Follow [quickstart.md](./quickstart.md) or run `/onboard` ([.agents/doors/onboard.md](../.agents/doors/onboard.md)). |
 | **2. Practice** | Run offline `rustc_test` katas in `.srx/learn-scratch/` (not an OS sandbox). | Run `cargo xtask learn list` ([katas.yaml](./katas.yaml)). |
 | **3. Start Work** | Open a detached worktree and check hooks. | Run `/start` ([.agents/doors/start.md](../.agents/doors/start.md)). |
 | **4. Land Work** | Verify changes, add a DCO 1.1 trailer, rebase, and push. | Run `/land` ([.agents/doors/land.md](../.agents/doors/land.md)). |
@@ -33,7 +33,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 | Guide | Audience | Focus |
 | :--- | :--- | :--- |
 | [quickstart.md](./quickstart.md) | First-time contributors | Standalone `srx-gui gates`, probe harnesses, optional `SRX_SN_BIN` checks, and AI rules. |
-| [cookbook-gates.md](./cookbook-gates.md) | First-time contributors | Run 22 live gates, SBC workloads, ABI check, and docs check offline. |
+| [cookbook-gates.md](./cookbook-gates.md) | First-time contributors | Run 23 live gates, SBC workloads, ABI check, and docs check offline. |
 | [cookbook-abi.md](./cookbook-abi.md) | Toolkit and ABI engineers | Verify `.srx/abi-golden.yaml`, run `pn-ffi` tests, and check all ten katas. |
 | [cookbook-morph.md](./cookbook-morph.md) | UI and fidelity engineers | Validate gates, morph probes, docs checks, and all ten katas offline. |
 | [cookbook-sbc.md](./cookbook-sbc.md) | Embedded and web engineers | Verify ABI stability, SPDX SBOM, katas, and static portal outputs. |

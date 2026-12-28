@@ -5,7 +5,7 @@ id = "pn-t-05b"
 key = "t-pn05-migrate-layout-core"
 kind = "task"
 title = "Migrate pn-layout and pn-core IR into .sn with parity"
-status = "in_progress"
+status = "todo"
 priority = "p1"
 epic = "e-pn05-sn-core-migration"
 depends_on = ["t-pn05-migrate-seam"]
@@ -18,7 +18,7 @@ milestone = "v0.2.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Todo
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

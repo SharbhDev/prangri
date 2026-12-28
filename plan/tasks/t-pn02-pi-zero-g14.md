@@ -5,7 +5,7 @@ id = "pn-t-02a"
 key = "t-pn02-pi-zero-g14"
 kind = "task"
 title = "Measure srx-sbc G14 RSS and CPU on Pi Zero 2 W"
-status = "in_progress"
+status = "todo"
 priority = "p0"
 epic = "e-pn02-sbc-hardware"
 depends_on = ["t-pn01-pn-diff-gates"]
@@ -18,7 +18,7 @@ milestone = "v0.1.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Todo
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

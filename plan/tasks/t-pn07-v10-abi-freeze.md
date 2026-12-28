@@ -5,7 +5,7 @@ id = "pn-t-07b"
 key = "t-pn07-v10-abi-freeze"
 kind = "task"
 title = "Freeze PN_ABI_VERSION 1.0 golden tests and release attestations"
-status = "in_progress"
+status = "todo"
 priority = "p2"
 epic = "e-pn07-standalone-ga"
 depends_on = ["t-pn07-standalone-docs-gtm"]
@@ -18,7 +18,7 @@ milestone = "v1.0.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Todo
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

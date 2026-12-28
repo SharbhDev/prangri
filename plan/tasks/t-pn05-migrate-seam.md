@@ -5,10 +5,10 @@ id = "pn-t-05a"
 key = "t-pn05-migrate-seam"
 kind = "task"
 title = "Migrate pn-seam arenas and intent queue into .sn"
-status = "in_progress"
+status = "todo"
 priority = "p1"
 epic = "e-pn05-sn-core-migration"
-depends_on = ["t-pn03-sn-prereq-2", "t-pn04-pn-ffi-leaf"]
+depends_on = ["t-pn03-sn-prereq-2", "t-pn04-pn-ffi-leaf", "t-pn02-kms-g13-soak"]
 
 [ext]
 milestone = "v0.2.0"
@@ -18,7 +18,7 @@ milestone = "v0.2.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Todo
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

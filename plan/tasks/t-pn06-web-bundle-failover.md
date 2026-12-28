@@ -5,10 +5,10 @@ id = "pn-t-06a"
 key = "t-pn06-web-bundle-failover"
 kind = "task"
 title = "Measure browser <= 2.0 MiB Web bundle and GPUDevice.lost failover"
-status = "in_progress"
+status = "todo"
 priority = "p2"
 epic = "e-pn06-web-tv-graduation"
-depends_on = ["t-pn03-sn-prereq-3"]
+depends_on = ["t-pn03-sn-prereq-3", "t-pn05-migrate-widgets"]
 
 [ext]
 milestone = "v0.3.0"
@@ -18,7 +18,7 @@ milestone = "v0.3.0"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** In Progress
+* **Status:** Todo
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

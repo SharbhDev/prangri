@@ -23,7 +23,7 @@ diagnostics:
 * **Date:** 2026-12-26
 * **References:** [Learn Index](./README.md) | [Quickstart](./quickstart.md) | [Troubleshooting](./troubleshooting.md)
 
-Use this cookbook to run the 22 live gates, inspect SBC workloads, and check C11 ABI parity offline.
+Use this cookbook to run the 23 live gates, inspect SBC workloads, and check C11 ABI parity offline.
 Every command uses stable Rust `1.92.0+` with zero external tool downloads.
 
 ## Prerequisites
@@ -39,7 +39,7 @@ rustup --version
 rustup 1.28.0
 ```
 
-## Step 1: Run the 22 Live Verification Gates
+## Step 1: Run the 23 Live Verification Gates
 
 Execute `srx-gui gates --json` to verify `G17-adaptive-fidelity`, `G18-optical-safety`, and all remaining live gates:
 
