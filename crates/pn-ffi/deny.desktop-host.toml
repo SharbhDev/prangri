@@ -8,7 +8,9 @@ all-features = false
 features = ["desktop-host"]
 
 [advisories]
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0724", reason = "Transitive via accesskit_unix 0.24.2 and atspi 0.29 (latest stable pins zbus ^5.19; patch requires zbus >= 6.9.0). Opt-in desktop-host spike is an AT-SPI2 client, not a system D-Bus service; remove once accesskit_unix upgrades to zbus 6." },
+]
 
 [licenses]
 confidence-threshold = 0.8
