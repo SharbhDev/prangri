@@ -30,9 +30,9 @@ pub use security::{
     OPTICAL_FRONTIER_MAX_FRAMES, OPTICAL_FRONTIER_QR_PREFIX, OpticalQrFrameCollector,
     PAIRING_TICKET_MAX_TTL_SECS, STATIC_ARIA_MIRROR_CSS, TV_SOAK_MIN_HOURS, WebBundleMetrics,
     WebErrorCode, check_tv_soak_slope, check_w5_bundle_budget, decode_optical_frontier_qr_frame,
-    document_headers, render_dtn_spool_hud_html, validate_no_inline_style_attr,
-    validate_optical_frontier_qr_frame, validate_origin_isolation, validate_pairing_ticket,
-    validate_relay_dial, worker_csp,
+    document_headers, encode_optical_frontier_qr_frames, render_dtn_spool_hud_html,
+    validate_no_inline_style_attr, validate_optical_frontier_qr_frame, validate_origin_isolation,
+    validate_pairing_ticket, validate_relay_dial, worker_csp,
 };
 pub use wgsl::{
     ASCII_GLYPH_ROM_BYTES, FONT_ATLAS_COLS, FONT_ATLAS_HEIGHT_PX, FONT_ATLAS_ROWS,

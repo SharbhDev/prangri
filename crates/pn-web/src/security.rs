@@ -579,6 +579,45 @@ pub fn validate_optical_frontier_qr_frame(frame: &str) -> Result<(u8, u8), WebEr
     Ok((idx, total))
 }
 
+/// Encodes `payload` into `1..=8` numbered RFC 9285 Base45 optical QR frames fail-closed.
+pub fn encode_optical_frontier_qr_frames(payload: &[u8]) -> Result<Vec<String>, WebErrorCode> {
+    let max_chunk = (OPTICAL_FRONTIER_MAX_BASE45_CHARS / 3) * 2;
+    let max_total = max_chunk * usize::from(OPTICAL_FRONTIER_MAX_FRAMES);
+    if payload.is_empty() || payload.len() > max_total {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    let count = payload.len().div_ceil(max_chunk);
+    let total = u8::try_from(count).map_err(|_| WebErrorCode::CameraAccessAborted)?;
+    let mut frames = Vec::with_capacity(count);
+    for (idx, chunk) in payload.chunks(max_chunk).enumerate() {
+        let mut b45 = String::with_capacity(chunk.len() * 3 / 2 + 2);
+        let mut i = 0usize;
+        while i + 2 <= chunk.len() {
+            let mut val = (u32::from(chunk[i]) << 8) | u32::from(chunk[i + 1]);
+            let c = val % 45;
+            val /= 45;
+            let d = val % 45;
+            let e = val / 45;
+            b45.push(BASE45_ALPHABET[c as usize] as char);
+            b45.push(BASE45_ALPHABET[d as usize] as char);
+            b45.push(BASE45_ALPHABET[e as usize] as char);
+            i += 2;
+        }
+        if i < chunk.len() {
+            let val = u32::from(chunk[i]);
+            let c = val % 45;
+            let d = val / 45;
+            b45.push(BASE45_ALPHABET[c as usize] as char);
+            b45.push(BASE45_ALPHABET[d as usize] as char);
+        }
+        frames.push(format!(
+            "{OPTICAL_FRONTIER_QR_PREFIX}{}/{total}:{b45}",
+            idx + 1
+        ));
+    }
+    Ok(frames)
+}
+
 /// Decodes one optical `SRX-FRONTIER-V1:<idx>/<total>:<base45>` QR frame into binary bytes fail-closed.
 pub fn decode_optical_frontier_qr_frame(frame: &str) -> Result<(u8, u8, Vec<u8>), WebErrorCode> {
     if frame.len() > OPTICAL_FRONTIER_MAX_FRAME_BYTES {
@@ -1082,6 +1121,33 @@ mod optical_qr_tests {
         );
         assert_eq!(guard.active_track_count(), 0);
         assert_eq!(collector.received_count(), 0);
+
+        // Encoder matches RFC 9285 vectors and round-trips multi-frame binary payloads.
+        assert_eq!(
+            encode_optical_frontier_qr_frames(b"AB"),
+            Ok(vec!["SRX-FRONTIER-V1:1/1:BB8".to_owned()])
+        );
+        assert_eq!(
+            encode_optical_frontier_qr_frames(b"Hello!!"),
+            Ok(vec!["SRX-FRONTIER-V1:1/1:%69 VD92EX0".to_owned()])
+        );
+        assert_eq!(
+            encode_optical_frontier_qr_frames(b""),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(
+            encode_optical_frontier_qr_frames(&vec![0x5Au8; 8 * 2_864 + 1]),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        let payload: Vec<u8> = (0..4_000usize).map(|i| (i % 251) as u8).collect();
+        let encoded = encode_optical_frontier_qr_frames(&payload)
+            .unwrap_or_else(|e| panic!("encode failed: {e:?}"));
+        assert_eq!(encoded.len(), 2);
+        for frame in encoded.iter().rev() {
+            assert_eq!(guard.request_track(99, true, true), Ok(()));
+            assert!(collector.ingest_scanned_frame(&mut guard, frame).is_ok());
+        }
+        assert_eq!(collector.take_reassembled_bytes(), Ok(payload));
     }
 
     #[test]

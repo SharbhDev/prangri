@@ -1315,6 +1315,17 @@ impl PrangriWorkbench {
         self.open_optical_frontier_modal(sheet, now_ms)
     }
 
+    /// Validates `SyncFrontierWaterline` TOML bytes before emitting `1..=8` Base45 QR frames.
+    pub fn encode_optical_waterline_qr_frames(
+        toml_bytes: &[u8],
+    ) -> Result<Vec<String>, WorkbenchError> {
+        let _ = OpticalFrontierSheet::from_waterline_toml(toml_bytes, 1, false, true)
+            .map_err(WorkbenchError::InvalidReceipt)?;
+        pn_web::encode_optical_frontier_qr_frames(toml_bytes).map_err(|_| {
+            WorkbenchError::InvalidReceipt("optical QR waterline payload out of bounds")
+        })
+    }
+
     /// Stops all active QR camera tracks and clears buffered optical QR frames.
     pub fn abort_optical_qr_scan(&mut self) {
         let _ = self.optical_qr_camera.stop_all_tracks();
@@ -2893,7 +2904,20 @@ mod tests {
             &[0xFF, 0xFE],
         ] {
             assert!(OpticalFrontierSheet::from_waterline_toml(bad, 1, false, true).is_err());
+            assert!(PrangriWorkbench::encode_optical_waterline_qr_frames(bad).is_err());
         }
+
+        // Encoder emits valid frames that round-trip back into SafetyModal.
+        let encoded = PrangriWorkbench::encode_optical_waterline_qr_frames(toml.as_bytes())
+            .unwrap_or_else(|e| panic!("encode waterline failed: {e}"));
+        assert_eq!(encoded.len(), 1);
+        assert_eq!(wb.begin_optical_qr_camera_scan(4, true, true), Ok(()));
+        assert_eq!(wb.ingest_optical_qr_frame(&encoded[0]), Ok((1, 1, true)));
+        assert_eq!(wb.complete_optical_qr_into_modal(true, 120), Ok(true));
+        assert_eq!(
+            wb.optical_frontier_sheet().map(|s| s.workspace_id.as_str()),
+            Some("ws-airgap-19")
+        );
     }
 
     #[test]
