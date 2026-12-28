@@ -63,7 +63,8 @@ fn with_zero_alloc<F: FnOnce()>(f: F) -> u64 {
 
 #[test]
 fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
-    let mut comp = match SoftwareCompositor::new_with_tile_budget(640, 480, 0xFF05_1925, 0, 0, true) {
+    let mut comp = match SoftwareCompositor::new_with_tile_budget(640, 480, 0xFF05_1925, 0, 0, true)
+    {
         Ok(c) => c,
         Err(err) => panic!("compositor init failed: {err}"),
     };
