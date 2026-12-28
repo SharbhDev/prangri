@@ -20,6 +20,9 @@ pub const MAX_GLYPH_ATLAS_PAGES: usize = 4;
 pub const MAX_GLYPH_ATLAS_BYTES: usize =
     (GLYPH_ATLAS_PAGE_DIM as usize) * (GLYPH_ATLAS_PAGE_DIM as usize) * MAX_GLYPH_ATLAS_PAGES;
 
+/// Maximum cached glyph entry count across all pages (bounds zero-area `0x0` inserts).
+pub const MAX_GLYPH_ATLAS_ENTRIES: usize = 8_192;
+
 const PAGE_PIXELS: usize = (GLYPH_ATLAS_PAGE_DIM as usize) * (GLYPH_ATLAS_PAGE_DIM as usize);
 
 /// Error returned when inserting a glyph into [`GlyphAtlas`].
@@ -267,61 +270,64 @@ impl GlyphAtlas {
             return Err(GlyphAtlasError::AtlasFull);
         }
 
-        for page_idx in 1..self.max_pages {
-            if let Some(Some(page)) = self.pages.get_mut(page_idx)
-                && let Some((x, y)) = page.alloc_rect(width, height)
-            {
-                page.blit_r8(x, y, width, height, bitmap_r8);
-                page.last_used_epoch = self.epoch;
-                let entry = GlyphAtlasEntry {
-                    key,
-                    page: page_idx as u8,
-                    x,
-                    y,
-                    width,
-                    height,
-                    metrics,
-                    pinned: false,
-                };
-                self.entries.insert(key, entry);
-                return Ok(entry);
+        if self.entries.len() < MAX_GLYPH_ATLAS_ENTRIES {
+            for page_idx in 1..self.max_pages {
+                if let Some(Some(page)) = self.pages.get_mut(page_idx)
+                    && let Some((x, y)) = page.alloc_rect(width, height)
+                {
+                    page.blit_r8(x, y, width, height, bitmap_r8);
+                    page.last_used_epoch = self.epoch;
+                    let entry = GlyphAtlasEntry {
+                        key,
+                        page: page_idx as u8,
+                        x,
+                        y,
+                        width,
+                        height,
+                        metrics,
+                        pinned: false,
+                    };
+                    self.entries.insert(key, entry);
+                    return Ok(entry);
+                }
+            }
+
+            for page_idx in 1..self.max_pages {
+                if let Some(slot @ None) = self.pages.get_mut(page_idx) {
+                    let mut page = AtlasPage::new(false, self.epoch);
+                    let (x, y) = page
+                        .alloc_rect(width, height)
+                        .ok_or(GlyphAtlasError::OversizedGlyph { width, height })?;
+                    page.blit_r8(x, y, width, height, bitmap_r8);
+                    *slot = Some(page);
+                    let entry = GlyphAtlasEntry {
+                        key,
+                        page: page_idx as u8,
+                        x,
+                        y,
+                        width,
+                        height,
+                        metrics,
+                        pinned: false,
+                    };
+                    self.entries.insert(key, entry);
+                    return Ok(entry);
+                }
             }
         }
 
-        for page_idx in 1..self.max_pages {
-            if let Some(slot @ None) = self.pages.get_mut(page_idx) {
-                let mut page = AtlasPage::new(false, self.epoch);
-                let (x, y) = page
-                    .alloc_rect(width, height)
-                    .ok_or(GlyphAtlasError::OversizedGlyph { width, height })?;
-                page.blit_r8(x, y, width, height, bitmap_r8);
-                *slot = Some(page);
-                let entry = GlyphAtlasEntry {
-                    key,
-                    page: page_idx as u8,
-                    x,
-                    y,
-                    width,
-                    height,
-                    metrics,
-                    pinned: false,
-                };
-                self.entries.insert(key, entry);
-                return Ok(entry);
-            }
-        }
-
-        let mut victim = 1usize;
-        let mut oldest = u64::MAX;
+        let mut victim_opt: Option<(usize, u64)> = None;
         for page_idx in 1..self.max_pages {
             if let Some(Some(page)) = self.pages.get(page_idx)
                 && !page.pinned
-                && page.last_used_epoch < oldest
+                && victim_opt.is_none_or(|(_, old)| page.last_used_epoch < old)
             {
-                oldest = page.last_used_epoch;
-                victim = page_idx;
+                victim_opt = Some((page_idx, page.last_used_epoch));
             }
         }
+        let Some((victim, _)) = victim_opt else {
+            return Err(GlyphAtlasError::AtlasFull);
+        };
         self.entries
             .retain(|_, e| e.page as usize != victim || e.pinned);
         self.evictions = self.evictions.saturating_add(1);
@@ -329,6 +335,9 @@ impl GlyphAtlas {
             .as_mut()
             .ok_or(GlyphAtlasError::AtlasFull)?;
         page.reset(self.epoch);
+        if self.entries.len() >= MAX_GLYPH_ATLAS_ENTRIES {
+            return Err(GlyphAtlasError::AtlasFull);
+        }
         let (x, y) = page
             .alloc_rect(width, height)
             .ok_or(GlyphAtlasError::OversizedGlyph { width, height })?;
@@ -353,6 +362,9 @@ impl GlyphAtlas {
         metrics: GlyphMetrics,
         bitmap_r8: &[u8],
     ) -> Result<GlyphAtlasEntry, GlyphAtlasError> {
+        if self.entries.len() >= MAX_GLYPH_ATLAS_ENTRIES {
+            return Err(GlyphAtlasError::PinnedPageFull);
+        }
         if self.pages[0].is_none() {
             self.pages[0] = Some(AtlasPage::new(true, self.epoch));
         }
@@ -470,6 +482,36 @@ mod tests {
             assert!(atlas.allocated_bytes() <= MAX_GLYPH_ATLAS_BYTES);
         }
         assert_eq!(atlas.allocated_bytes(), MAX_GLYPH_ATLAS_BYTES);
+        Ok(())
+    }
+
+    #[test]
+    fn zero_area_glyphs_respect_max_entry_cap_and_evict_without_oom() -> Result<(), GlyphAtlasError>
+    {
+        let mut atlas = GlyphAtlas::new(MAX_GLYPH_ATLAS_PAGES);
+        for i in 0..(MAX_GLYPH_ATLAS_ENTRIES as u32 + 64) {
+            let _ = atlas.insert(key(0x5000 + i), metrics(0, 0), &[], false)?;
+            assert!(atlas.entry_count() <= MAX_GLYPH_ATLAS_ENTRIES);
+        }
+        assert!(atlas.evictions() >= 1);
+        Ok(())
+    }
+
+    #[test]
+    fn pinned_page0_enforces_entry_cap_fail_closed() -> Result<(), GlyphAtlasError> {
+        let mut atlas = GlyphAtlas::new(MAX_GLYPH_ATLAS_PAGES);
+        for i in 0..MAX_GLYPH_ATLAS_ENTRIES as u32 {
+            let _ = atlas.insert(key(0x10_000 + i), metrics(0, 0), &[], true)?;
+        }
+        assert_eq!(atlas.entry_count(), MAX_GLYPH_ATLAS_ENTRIES);
+        assert_eq!(
+            atlas.insert(key(0x20_000), metrics(0, 0), &[], true),
+            Err(GlyphAtlasError::PinnedPageFull)
+        );
+        assert_eq!(
+            atlas.insert(key(0x20_001), metrics(0, 0), &[], false),
+            Err(GlyphAtlasError::AtlasFull)
+        );
         Ok(())
     }
 }
