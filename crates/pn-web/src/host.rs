@@ -14,8 +14,8 @@ use crate::canvas2d::Canvas2dBackend;
 use crate::dom::WebDomBridge;
 use crate::security::{
     BrowserCapabilities, CameraGuard, OpticalQrFrameCollector, WebErrorCode,
-    render_dtn_spool_hud_from_wire_html, render_dtn_spool_hud_html,
-    render_optical_frontier_card_html, validate_origin_isolation,
+    encode_optical_frontier_qr_frames, render_dtn_spool_hud_from_wire_html,
+    render_dtn_spool_hud_html, render_optical_frontier_card_html, validate_origin_isolation,
 };
 use crate::wgsl::{encode_instance_bytes, pack_glyph_instances};
 
@@ -296,6 +296,11 @@ impl WebSurfaceHost {
         &self.optical_qr
     }
 
+    /// Encodes optical `SyncFrontier` payload bytes into `1..=8` Base45 QR frames.
+    pub fn encode_optical_frontier_qr_frames(payload: &[u8]) -> Result<Vec<String>, WebErrorCode> {
+        encode_optical_frontier_qr_frames(payload)
+    }
+
     /// Ingests one optical Base45 QR `SyncFrontier` frame (permitted under `AirgapLocal`).
     pub fn ingest_optical_qr_frame(&mut self, frame: &str) -> Result<(u8, u8, bool), WebErrorCode> {
         self.optical_qr
@@ -526,7 +531,7 @@ mod tests {
         host.camera_mut().request_track(11, true, true)?;
         assert_eq!(host.camera().active_track_count(), 1);
         let payload: Vec<u8> = (0..7_000usize).map(|i| (i % 251) as u8).collect();
-        let mut frames = crate::security::encode_optical_frontier_qr_frames(&payload)?;
+        let mut frames = WebSurfaceHost::encode_optical_frontier_qr_frames(&payload)?;
         assert_eq!(frames.len(), 3);
         frames.reverse();
         for (idx, frame) in frames.iter().enumerate() {

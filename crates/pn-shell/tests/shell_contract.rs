@@ -868,6 +868,80 @@ fn workbench_m3b_chrome_batch4_to_6_wiring_aria_and_safety_seal()
 }
 
 #[test]
+fn workbench_optical_frontier_qr_and_binary_dtn_wire_enforce_airgap_and_dormancy()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        true,
+    )?;
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::AirgapLocal,
+        RadioAdvisory::Partial,
+    ));
+
+    let head = "0123456789abcdef0123456789abcdef01234567";
+    let blake = "ab".repeat(32);
+    let sig = "c".repeat(6_810);
+    let g175_toml = format!(
+        "version = 1\nworkspace_id = \"ws-contract-26\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1735689600\nsignature_hex = \"{sig}\"\n"
+    );
+    let mut frames = PrangriWorkbench::encode_optical_waterline_qr_frames(g175_toml.as_bytes())?;
+    assert_eq!(frames.len(), 3);
+    frames.reverse();
+
+    wb.abort_optical_qr_scan();
+    wb.begin_optical_qr_camera_scan(7, true, true)?;
+    for (idx, frame) in frames.iter().enumerate() {
+        let done = idx + 1 == frames.len();
+        assert_eq!(
+            wb.ingest_optical_qr_frame(frame)?,
+            ((idx + 1) as u8, 3, done)
+        );
+    }
+    assert!(wb.complete_optical_qr_into_modal(true, 100)?);
+    assert_eq!(
+        wb.header_badge_text(),
+        "[AIRGAP:LOCAL] [QR:3/3 SIG:VERIFIED AIRGAP] ws-contract-26 @ 0123456789ab"
+    );
+    let card_html = wb
+        .render_optical_frontier_modal_html()
+        .ok_or("expected rendered optical frontier modal HTML")?;
+    assert!(pn_web::validate_no_inline_style_attr(&card_html));
+    assert!(card_html.contains("SIG:VERIFIED"));
+    assert!(card_html.contains("ws-contract-26"));
+
+    // Valid 17-byte L2CAP DTN frame is suppressed under AirgapLocal; truncated frame fails closed.
+    let wire: [u8; pn_web::DTN_TELEMETRY_WIRE_BYTES] =
+        [2, 5, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0];
+    assert_eq!(wb.ingest_dtn_telemetry_wire_html(&wire)?, String::new());
+    assert!(wb.ingest_dtn_telemetry_wire_html(&wire[..16]).is_err());
+
+    // Dormant0Hz purges the optical frontier modal and restores [AIRGAP:LOCAL].
+    wb.set_pacing_mode(pn_render::PacingMode::Dormant0Hz);
+    assert!(wb.render_optical_frontier_modal_html().is_none());
+    assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+
+    // Under LanVpnMesh + active BLE, binary wire renders strict-CSP HUD HTML and updates header badge.
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Partial,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(1_800, None));
+    let hud_html = wb.ingest_dtn_telemetry_wire_html(&wire)?;
+    assert!(pn_web::validate_no_inline_style_attr(&hud_html));
+    assert!(hud_html.contains("[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1"));
+    assert_eq!(
+        wb.header_badge_text(),
+        "[LAN:MESH] [BLE:ACTIVE] [BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1"
+    );
+    Ok(())
+}
+
+#[test]
 fn workbench_m3b_chrome_short_circuits_popup_events_and_clears_collapsed_rail_rects()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut chrome = WorkbenchM3bChrome::demo(SbcThemeId::PrangriDark, false);
