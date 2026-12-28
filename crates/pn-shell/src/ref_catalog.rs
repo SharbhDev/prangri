@@ -163,6 +163,7 @@ pub const CLI_COMMANDS: &[CmdSpec] = &[
         flags: &[
             "--cvd",
             "--height",
+            "--m3b-chrome",
             "--out",
             "--safety-modal",
             "--theme",
