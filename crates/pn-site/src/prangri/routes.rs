@@ -97,7 +97,7 @@ pub fn emit_site(
 
     // Flagship Home
     let home_extra_head = format!(
-        "<link rel=\"preload\" as=\"image\" href=\"{}\" media=\"(min-width: 720px) and (prefers-color-scheme: dark)\">\n{}",
+        "<link rel=\"preload\" as=\"image\" href=\"{}\" media=\"(min-width: 720px)\">\n{}",
         html_escape(&resolver.asset("brand/foundry-hero.jpg")),
         render_home_json_ld(&data.version, &resolver.canonical("/")),
     );
@@ -2324,7 +2324,7 @@ fn page_shell_with_meta(
 </div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
 {mobile_nav}\
 <div id=\"morph-popover\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\n\
-<div class=\"pop-head\"><strong>Morph Fidelity</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"pop-head\"><strong>Effects</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
 <div class=\"morph-auto-row\">\n\
 <label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
 <span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
@@ -2350,7 +2350,7 @@ fn page_shell_with_meta(
 <a class=\"morph-pop-link\" href=\"{}\">Morph Fidelity Showcase &rarr;</a>\n\
 </div>\n\
 <div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\n\
-<div class=\"pop-head\"><strong>Spacing Density</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"pop-head\"><strong>Spacing</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\" title=\"Compact spacing\">Compact</label>\
 <label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\
