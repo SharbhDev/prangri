@@ -3127,8 +3127,9 @@ fn render_home(
 </div>\n\
 </section>\n",
         format_args!(
-            "<img class=\"hero-mark\" src=\"{}\" alt=\"Prangri geometric mark\" width=\"64\" height=\"64\">",
-            html_escape(&resolver.asset("brand/mark.svg"))
+            "<img class=\"hero-mark hero-mark--dark\" src=\"{}\" alt=\"Prangri geometric mark\" width=\"64\" height=\"64\"><img class=\"hero-mark hero-mark--light\" src=\"{}\" alt=\"Prangri geometric mark\" width=\"64\" height=\"64\">",
+            html_escape(&resolver.asset("brand/mark.svg")),
+            html_escape(&resolver.asset("brand/mark-light.svg"))
         ),
         html_escape(&data.version),
         html_escape(&resolver.href("/proofs/")),

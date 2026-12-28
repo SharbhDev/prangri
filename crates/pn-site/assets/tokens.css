@@ -643,6 +643,17 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 :root:has(#theme-light:checked) .hero-mark {
   box-shadow: 0 10px 26px -12px rgba(15, 23, 42, 0.24), 0 0 0 1px color-mix(in srgb, var(--pn-ink) 12%, transparent);
 }
+.hero-mark--light { display: none; }
+@media (prefers-color-scheme: light) {
+  :root:has(#theme-auto:checked) .hero-mark--dark,
+  :root:not(:has(#theme-dark:checked)):not(:has(#theme-light:checked)) .hero-mark--dark { display: none; }
+  :root:has(#theme-auto:checked) .hero-mark--light,
+  :root:not(:has(#theme-dark:checked)):not(:has(#theme-light:checked)) .hero-mark--light { display: block; }
+}
+:root:has(#theme-light:checked) .hero-mark--dark { display: none; }
+:root:has(#theme-light:checked) .hero-mark--light { display: block; }
+:root:has(:is(#pal-nord, #pal-dracula):checked) .hero-mark--dark { display: block; }
+:root:has(:is(#pal-nord, #pal-dracula):checked) .hero-mark--light { display: none; }
 .crest-tile { stroke: var(--pn-border-strong); }
 .crest-wing { stroke: var(--pn-accent); }
 .crest-steel { stroke: var(--pn-ink); }
