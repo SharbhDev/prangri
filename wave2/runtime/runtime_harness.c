@@ -1,6 +1,6 @@
 /*
  * Wave 2 Prangri runtime state-machine parity harness (strict ISO C11).
- * Verifies wave2/runtime/runtime.sn generated C11 under -fsanitize=undefined
+ * Verifies wave2/runtime/runtime.sn generated C23 under -fsanitize=undefined
  * against the Rust bootstrap oracles (pn-core, pn-render, pn-platform).
  */
 
@@ -9,12 +9,12 @@
 #include <stdint.h>
 #include <stdio.h>
 
-_Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
-_Static_assert(sizeof(srx_FramePacerState_t) == 32u, "FramePacerState size");
-_Static_assert(sizeof(srx_FailoverState_t) == 32u, "FailoverState size");
-_Static_assert(sizeof(srx_A11yCoalescerState_t) == 32u, "A11yCoalescerState size");
-_Static_assert(sizeof(srx_OledShiftPod_t) == 8u, "OledShiftPod size");
-_Static_assert(sizeof(srx_GpuRecoveryState_t) == 24u, "GpuRecoveryState size");
+static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
+static_assert(sizeof(srx_FramePacerState_t) == 32u, "FramePacerState size");
+static_assert(sizeof(srx_FailoverState_t) == 32u, "FailoverState size");
+static_assert(sizeof(srx_A11yCoalescerState_t) == 32u, "A11yCoalescerState size");
+static_assert(sizeof(srx_OledShiftPod_t) == 8u, "OledShiftPod size");
+static_assert(sizeof(srx_GpuRecoveryState_t) == 24u, "GpuRecoveryState size");
 
 static int check_pacer(void) {
     if (sn_pacer_min_interval_us(SRX_PACINGMODE_MODEINTERACTIVE120HZ) != 8333ull
@@ -230,6 +230,6 @@ int main(void) {
     if (check_a11y() != 0) { return 1; }
     if (check_oled_shift() != 0) { return 1; }
     if (check_recovery_and_overlay() != 0) { return 1; }
-    printf("OK wave2/runtime C11 UBSan parity passed\n");
+    printf("OK wave2/runtime C23 UBSan parity passed\n");
     return 0;
 }

@@ -1,6 +1,6 @@
 /*
  * Wave 2 Prangri StranglerSeam state-machine parity harness (strict ISO C11).
- * Verifies wave2/seam/seam.sn generated C11 under -fsanitize=undefined
+ * Verifies wave2/seam/seam.sn generated C23 under -fsanitize=undefined
  * against the Rust bootstrap oracle (pn-seam, G11, W4, VER-SURF-26).
  */
 
@@ -9,13 +9,13 @@
 #include <stdint.h>
 #include <stdio.h>
 
-_Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
-_Static_assert(sizeof(srx_IntentQueueState_t) == 48u, "IntentQueueState size");
-_Static_assert(sizeof(srx_IntentOpResult_t) == 56u, "IntentOpResult size");
-_Static_assert(sizeof(srx_FrameArenaState_t) == 40u, "FrameArenaState size");
-_Static_assert(sizeof(srx_FrameAllocResult_t) == 56u, "FrameAllocResult size");
-_Static_assert(sizeof(srx_PaneEpochState_t) == 48u, "PaneEpochState size");
-_Static_assert(sizeof(srx_RenderGuardState_t) == 56u, "RenderGuardState size");
+static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
+static_assert(sizeof(srx_IntentQueueState_t) == 48u, "IntentQueueState size");
+static_assert(sizeof(srx_IntentOpResult_t) == 56u, "IntentOpResult size");
+static_assert(sizeof(srx_FrameArenaState_t) == 40u, "FrameArenaState size");
+static_assert(sizeof(srx_FrameAllocResult_t) == 56u, "FrameAllocResult size");
+static_assert(sizeof(srx_PaneEpochState_t) == 48u, "PaneEpochState size");
+static_assert(sizeof(srx_RenderGuardState_t) == 56u, "RenderGuardState size");
 
 static int check_intent_queue(void) {
     srx_IntentQueueState_t q = sn_intent_queue_init();
@@ -171,6 +171,6 @@ int main(void) {
     if (check_frame_arena() != 0) { return 1; }
     if (check_epoch_arena() != 0) { return 1; }
     if (check_render_guard() != 0) { return 1; }
-    printf("OK wave2/seam C11 UBSan parity passed\n");
+    printf("OK wave2/seam C23 UBSan parity passed\n");
     return 0;
 }

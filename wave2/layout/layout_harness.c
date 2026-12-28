@@ -1,6 +1,6 @@
 /*
  * Wave 2 Prangri layout geometry parity harness (strict ISO C11).
- * Verifies wave2/layout/layout.sn generated C11 under -fsanitize=undefined
+ * Verifies wave2/layout/layout.sn generated C23 under -fsanitize=undefined
  * against the Rust bootstrap oracles (pn-core, pn-layout, pn-widgets).
  */
 
@@ -10,10 +10,10 @@
 #include <stdint.h>
 #include <stdio.h>
 
-_Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
-_Static_assert(sizeof(srx_RectPod_t) == 16u, "RectPod size");
-_Static_assert(sizeof(srx_InsetsPod_t) == 16u, "InsetsPod size");
-_Static_assert(sizeof(srx_SplitPairPod_t) == 32u, "SplitPairPod size");
+static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
+static_assert(sizeof(srx_RectPod_t) == 16u, "RectPod size");
+static_assert(sizeof(srx_InsetsPod_t) == 16u, "InsetsPod size");
+static_assert(sizeof(srx_SplitPairPod_t) == 32u, "SplitPairPod size");
 
 static int check_rect_contains(void) {
     srx_RectPod_t r = sn_rect_make(-120, -45, 200u, 100u);
@@ -184,6 +184,6 @@ int main(void) {
     if (check_split_rect_2() != 0) { return 1; }
     if (check_scroll_clamp_signed() != 0) { return 1; }
     if (check_tv_safe_inset_rect() != 0) { return 1; }
-    printf("OK wave2/layout C11 UBSan parity passed\n");
+    printf("OK wave2/layout C23 UBSan parity passed\n");
     return 0;
 }

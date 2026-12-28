@@ -1,6 +1,6 @@
 /*
  * Wave 2 Prangri text classification, wrapping, and height index harness (strict ISO C11).
- * Verifies wave2/text/text.sn generated C11 under -fsanitize=undefined
+ * Verifies wave2/text/text.sn generated C23 under -fsanitize=undefined
  * against the Rust bootstrap oracle (pn-layout::text).
  */
 
@@ -9,11 +9,11 @@
 #include <stdint.h>
 #include <stdio.h>
 
-_Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
-_Static_assert(sizeof(srx_CellWrapState_t) == 16u, "CellWrapState size");
-_Static_assert(sizeof(srx_CellWrapStepResult_t) == 24u, "CellWrapStepResult size");
-_Static_assert(sizeof(srx_LineYLookupPod_t) == 16u, "LineYLookupPod size");
-_Static_assert(sizeof(srx_VisibleRangePod_t) == 8u, "VisibleRangePod size");
+static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
+static_assert(sizeof(srx_CellWrapState_t) == 16u, "CellWrapState size");
+static_assert(sizeof(srx_CellWrapStepResult_t) == 24u, "CellWrapStepResult size");
+static_assert(sizeof(srx_LineYLookupPod_t) == 16u, "LineYLookupPod size");
+static_assert(sizeof(srx_VisibleRangePod_t) == 8u, "VisibleRangePod size");
 
 static int check_classification_and_width(void) {
     if (sn_text_is_complex_codepoint(0x41u) != 0u
@@ -124,6 +124,6 @@ int main(void) {
     if (check_classification_and_width() != 0) { return 1; }
     if (check_utf_lengths() != 0) { return 1; }
     if (check_wrap_and_height_index() != 0) { return 1; }
-    printf("OK wave2/text C11 UBSan parity passed\n");
+    printf("OK wave2/text C23 UBSan parity passed\n");
     return 0;
 }

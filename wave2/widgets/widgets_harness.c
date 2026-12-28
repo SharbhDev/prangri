@@ -1,6 +1,6 @@
 /*
  * Wave 2 Prangri retained widget geometry and ranking harness (strict ISO C11).
- * Verifies wave2/widgets/widgets.sn generated C11 under -fsanitize=undefined
+ * Verifies wave2/widgets/widgets.sn generated C23 under -fsanitize=undefined
  * against the Rust bootstrap oracle (pn-widgets).
  */
 
@@ -10,13 +10,13 @@
 #include <stdint.h>
 #include <stdio.h>
 
-_Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
-_Static_assert(sizeof(srx_ViewportScrollState_t) == 16u, "ViewportScrollState size");
-_Static_assert(sizeof(srx_ScrollbarThumbPod_t) == 16u, "ScrollbarThumbPod size");
-_Static_assert(sizeof(srx_DiffSummaryPod_t) == 32u, "DiffSummaryPod size");
-_Static_assert(sizeof(srx_PaletteSelectionState_t) == 16u, "PaletteSelectionState size");
-_Static_assert(sizeof(srx_FuzzyScoreState_t) == 16u, "FuzzyScoreState size");
-_Static_assert(sizeof(srx_TileCellPod_t) == 16u, "TileCellPod size");
+static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
+static_assert(sizeof(srx_ViewportScrollState_t) == 16u, "ViewportScrollState size");
+static_assert(sizeof(srx_ScrollbarThumbPod_t) == 16u, "ScrollbarThumbPod size");
+static_assert(sizeof(srx_DiffSummaryPod_t) == 32u, "DiffSummaryPod size");
+static_assert(sizeof(srx_PaletteSelectionState_t) == 16u, "PaletteSelectionState size");
+static_assert(sizeof(srx_FuzzyScoreState_t) == 16u, "FuzzyScoreState size");
+static_assert(sizeof(srx_TileCellPod_t) == 16u, "TileCellPod size");
 
 static int check_viewport(void) {
     srx_ViewportScrollState_t st = sn_viewport_init(160000u, 400u);
@@ -193,6 +193,6 @@ int main(void) {
     if (check_viewport() != 0) { return 1; }
     if (check_diff_and_palette() != 0) { return 1; }
     if (check_safety_and_tv_tiles() != 0) { return 1; }
-    printf("OK wave2/widgets C11 UBSan parity passed\n");
+    printf("OK wave2/widgets C23 UBSan parity passed\n");
     return 0;
 }

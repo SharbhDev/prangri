@@ -1,6 +1,6 @@
 /*
  * Wave 2 Prangri Web CSP, camera guard, IME caret, and ARIA parity harness (strict ISO C11).
- * Verifies wave2/web/web.sn generated C11 under -fsanitize=undefined
+ * Verifies wave2/web/web.sn generated C23 under -fsanitize=undefined
  * against the Rust bootstrap oracle (pn-web).
  */
 
@@ -9,12 +9,12 @@
 #include <stdint.h>
 #include <stdio.h>
 
-_Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
-_Static_assert(sizeof(srx_BrowserCapsPod_t) == 4u, "BrowserCapsPod size");
-_Static_assert(sizeof(srx_WebBundleMetricsPod_t) == 8u, "WebBundleMetricsPod size");
-_Static_assert(sizeof(srx_CameraGuardState_t) == 12u, "CameraGuardState size");
-_Static_assert(sizeof(srx_ImeCaretState_t) == 24u, "ImeCaretState size");
-_Static_assert(sizeof(srx_AriaLiveState_t) == 16u, "AriaLiveState size");
+static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
+static_assert(sizeof(srx_BrowserCapsPod_t) == 4u, "BrowserCapsPod size");
+static_assert(sizeof(srx_WebBundleMetricsPod_t) == 8u, "WebBundleMetricsPod size");
+static_assert(sizeof(srx_CameraGuardState_t) == 12u, "CameraGuardState size");
+static_assert(sizeof(srx_ImeCaretState_t) == 24u, "ImeCaretState size");
+static_assert(sizeof(srx_AriaLiveState_t) == 16u, "AriaLiveState size");
 
 static int check_origin_and_ticket_policies(void) {
     srx_BrowserCapsPod_t ok_caps = { 1u, 1u, 1u, 0u };
@@ -142,6 +142,6 @@ int main(void) {
     if (check_budgets() != 0) { return 1; }
     if (check_camera_guard() != 0) { return 1; }
     if (check_ime_and_aria() != 0) { return 1; }
-    printf("OK wave2/web C11 UBSan parity passed\n");
+    printf("OK wave2/web C23 UBSan parity passed\n");
     return 0;
 }

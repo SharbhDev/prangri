@@ -1,6 +1,6 @@
 /*
  * Wave 2 Prangri platform boundary parity harness (strict ISO C11).
- * Verifies wave2/platform/platform.sn generated C11 under -fsanitize=undefined
+ * Verifies wave2/platform/platform.sn generated C23 under -fsanitize=undefined
  * against the Rust bootstrap oracles (pn-platform, pn-core::telemetry).
  */
 
@@ -9,13 +9,13 @@
 #include <stdint.h>
 #include <stdio.h>
 
-_Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
-_Static_assert(sizeof(srx_PackedViewportHeaderPod_t) == 40u, "PackedViewportHeaderPod size");
-_Static_assert(sizeof(srx_SeqlockReaderState_t) == 32u, "SeqlockReaderState size");
-_Static_assert(sizeof(srx_SeqlockStepResult_t) == 40u, "SeqlockStepResult size");
-_Static_assert(sizeof(srx_KeyChordPod_t) == 8u, "KeyChordPod size");
-_Static_assert(sizeof(srx_TelemetryRateState_t) == 24u, "TelemetryRateState size");
-_Static_assert(sizeof(srx_TelemetryDecision_t) == 32u, "TelemetryDecision size");
+static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
+static_assert(sizeof(srx_PackedViewportHeaderPod_t) == 40u, "PackedViewportHeaderPod size");
+static_assert(sizeof(srx_SeqlockReaderState_t) == 32u, "SeqlockReaderState size");
+static_assert(sizeof(srx_SeqlockStepResult_t) == 40u, "SeqlockStepResult size");
+static_assert(sizeof(srx_KeyChordPod_t) == 8u, "KeyChordPod size");
+static_assert(sizeof(srx_TelemetryRateState_t) == 24u, "TelemetryRateState size");
+static_assert(sizeof(srx_TelemetryDecision_t) == 32u, "TelemetryDecision size");
 
 static uint64_t ref_hdr_fnv1a64(uint16_t cols, uint16_t rows) {
     uint8_t bytes[4];
@@ -238,6 +238,6 @@ int main(void) {
     if (check_shm_seqlock() != 0) { return 1; }
     if (check_clipboard() != 0) { return 1; }
     if (check_keymap_state_and_telemetry() != 0) { return 1; }
-    printf("OK wave2/platform C11 UBSan parity passed\n");
+    printf("OK wave2/platform C23 UBSan parity passed\n");
     return 0;
 }

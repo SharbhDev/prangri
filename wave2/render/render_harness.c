@@ -1,6 +1,6 @@
 /*
  * Wave 2 Prangri display-list and pixel math parity harness (strict ISO C11).
- * Verifies wave2/render/render.sn generated C11 under -fsanitize=undefined
+ * Verifies wave2/render/render.sn generated C23 under -fsanitize=undefined
  * against the Rust bootstrap oracles (pn-core, pn-render, pn-diff).
  */
 
@@ -9,8 +9,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
-_Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
-_Static_assert(sizeof(srx_DisplayListState_t) == 24u, "DisplayListState size");
+static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
+static_assert(sizeof(srx_DisplayListState_t) == 24u, "DisplayListState size");
 
 static int check_display_list(void) {
     srx_DisplayListState_t st = sn_dl_init();
@@ -157,6 +157,6 @@ int main(void) {
     if (check_display_list() != 0) { return 1; }
     if (check_blend_and_hash() != 0) { return 1; }
     if (check_pixel_diff() != 0) { return 1; }
-    printf("OK wave2/render C11 UBSan parity passed\n");
+    printf("OK wave2/render C23 UBSan parity passed\n");
     return 0;
 }
