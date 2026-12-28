@@ -40,3 +40,5 @@ kata: 19-tempo-cadence-curve|developer|beginner|rustc_test|main.rs|scales_march_
 hint: 19-tempo-cadence-curve|Return min_ms if total == 0 || alive == 0, else min_ms + (max_ms - min_ms) * alive.min(total) / total.
 kata: 20-fuse-tick-scheduler|developer|beginner|rustc_test|main.rs|ticks_fuses_saturating_and_checks_quota|Schedule Saturating Bomb Fuse Ticks|Decrement active bomb fuses with saturating_sub, count detonations, and report remaining < active_cap.
 hint: 20-fuse-tick-scheduler|Skip already-zero fuses; decrement nonzero fuses by dt_ms; count those hitting zero vs staying positive.
+kata: 21-inertia-drag-clamp|developer|beginner|rustc_test|main.rs|damps_and_clamps_non_finite_or_fast_velocity|Damp and Clamp Velocity Magnitude|Return (0.0, 0.0) on non-finite input, apply clamped drag, and cap vector speed to max_speed.
+hint: 21-inertia-drag-clamp|Multiply by drag.clamp(0.0, 1.0), compute hypot, and rescale when speed exceeds max_speed.
