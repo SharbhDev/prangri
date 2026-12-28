@@ -26,6 +26,16 @@ fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
     cleaned
 }
 
+const fn clamp_i64(value: i64, lo: i64, hi: i64) -> i64 {
+    if value < lo {
+        lo
+    } else if value > hi {
+        hi
+    } else {
+        value
+    }
+}
+
 /// Non-color threshold zone for [`MeterGauge`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum GaugeZone {
@@ -93,12 +103,22 @@ impl MeterGauge {
         self
     }
 
-    /// Configures `low`, `high`, and `optimum` threshold bands.
+    /// Configures `low`, `high`, and `optimum` threshold bands clamped into `[min, max]`.
     #[must_use]
     pub const fn with_thresholds(mut self, low: i64, high: i64, optimum: i64) -> Self {
-        self.low = Some(if low <= high { low } else { high });
-        self.high = Some(if low <= high { high } else { low });
-        self.optimum = Some(optimum);
+        let clamped_low = clamp_i64(low, self.min, self.max);
+        let clamped_high = clamp_i64(high, self.min, self.max);
+        self.low = Some(if clamped_low <= clamped_high {
+            clamped_low
+        } else {
+            clamped_high
+        });
+        self.high = Some(if clamped_low <= clamped_high {
+            clamped_high
+        } else {
+            clamped_low
+        });
+        self.optimum = Some(clamp_i64(optimum, self.min, self.max));
         self
     }
 
@@ -221,7 +241,8 @@ impl MeterGauge {
                 bg,
                 &text,
             )?;
-            cursor_y = cursor_y.saturating_add(i32::try_from(th.saturating_add(2)).unwrap_or(0));
+            cursor_y =
+                cursor_y.saturating_add(i32::try_from(th.saturating_add(2)).unwrap_or(i32::MAX));
         }
 
         let avail = bottom.saturating_sub(cursor_y).saturating_sub(2);

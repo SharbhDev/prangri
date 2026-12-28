@@ -357,7 +357,7 @@ impl CommandBar {
                 if item.pressed {
                     iflags = iflags.with(A11yStateFlags::PRESSED);
                 }
-                if self.focused && idx == self.active {
+                if self.focused && idx == self.active && item.is_focusable() {
                     iflags = iflags.with(A11yStateFlags::FOCUSED);
                 }
                 let _ = aria.push_node(

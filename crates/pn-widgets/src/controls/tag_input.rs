@@ -201,6 +201,7 @@ impl TagInput {
             border_argb: border,
         })?;
 
+        let safe_draft = sanitize_bounded(self.draft.text(), MAX_TAG_BYTES);
         let inner_w = bounds.width.saturating_sub(8);
         if inner_w > 0 {
             let mut text = String::new();
@@ -213,7 +214,7 @@ impl TagInput {
                 text.push_str(tag);
                 text.push_str("] ");
             }
-            text.push_str(self.draft.text());
+            text.push_str(&safe_draft);
             if self.focused && !self.disabled {
                 text.push('_');
             }
@@ -256,7 +257,7 @@ impl TagInput {
                 A11yLivePoliteness::Off,
                 &self.label,
                 &val,
-                self.draft.text(),
+                &safe_draft,
             );
             for (idx, tag) in self.tags.iter().enumerate() {
                 let _ = aria.push_node(

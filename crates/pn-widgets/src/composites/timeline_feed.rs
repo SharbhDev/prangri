@@ -115,6 +115,7 @@ impl TimelineFeed {
         for ev in events {
             feed.push_event(ev);
         }
+        feed.viewport = VirtualViewport::uniform(feed.events.len(), rh, viewport_h_px);
         feed
     }
 
@@ -125,6 +126,7 @@ impl TimelineFeed {
         event.summary = sanitize_tl_text(&event.summary);
         if self.events.len() >= MAX_TIMELINE_EVENTS {
             let _ = self.events.pop_front();
+            self.active = self.active.saturating_sub(1);
         }
         self.events.push_back(event);
         if !self.events.is_empty() {

@@ -355,3 +355,150 @@ fn widget_catalog_reaches_68_including_m3b_batch10() {
         );
     }
 }
+
+#[test]
+fn m18_batch10_scrubs_draft_clamps_thresholds_shifts_eviction_and_guards_disabled_aria()
+-> Result<(), Box<dyn std::error::Error>> {
+    // 1. TagInput scrubs uncommitted draft secret before glyph and ARIA emission.
+    let tag_id = WidgetId(10_801);
+    let mut tags = TagInput::new(tag_id, "Tags", Vec::new());
+    let _ = tags.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(tag_id),
+    });
+    for ch in "sk-1234567890abcdef".chars() {
+        let _ = tags.handle_event(&key_event(WidgetKey::Char(ch)));
+    }
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 1);
+    let mut list = SrxDisplayList::new();
+    let mut g = String::new();
+    let mut s = Vec::new();
+    let mut h = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx =
+            PaintContext::new(&mut list, &mut g, &mut s, &mut h, Some(&mut aria), &render);
+        tags.paint(&mut ctx, Rect::new(0, 0, 260, 32))?;
+    }
+    assert!(!g.contains("sk-1234567890abcdef"));
+    for node in aria.finish().nodes {
+        assert!(!node.description.contains("sk-1234567890abcdef"));
+    }
+
+    // 2. MeterGauge clamps out-of-range thresholds into [min, max].
+    let g_clamped =
+        MeterGauge::new(WidgetId(10_802), "Load", 0, 100, 50).with_thresholds(-500, 80, -1000);
+    assert_eq!(g_clamped.zone(), GaugeZone::Optimum);
+    let g_high =
+        MeterGauge::new(WidgetId(10_803), "Disk", 0, 100, 100).with_thresholds(10, 50, 999);
+    assert_eq!(g_high.zone(), GaugeZone::Optimum);
+    let g_low = MeterGauge::new(WidgetId(10_804), "Temp", 0, 100, 0).with_thresholds(10, 50, 999);
+    assert_eq!(g_low.zone(), GaugeZone::Critical);
+    let g_sub =
+        MeterGauge::new(WidgetId(10_807), "Edge", 0, 100, 25).with_thresholds(-500, 50, 999);
+    assert_eq!(g_sub.zone(), GaugeZone::Suboptimal);
+
+    // 3. TimelineFeed initializes viewport in new() and shifts active_index on eviction.
+    let feed_id = WidgetId(10_805);
+    let bounds = Rect::new(0, 0, 260, 80);
+    let metrics = SurfaceMetrics::for_profile(SurfaceProfile::Desktop, SbcThemeId::PrangriDark);
+    let initial: Vec<TimelineEvent> = (0..MAX_TIMELINE_EVENTS)
+        .map(|i| {
+            TimelineEvent::new(
+                i as u64,
+                ToastSeverity::Info,
+                "12:00",
+                "bot",
+                format!("e{i}"),
+            )
+        })
+        .collect();
+    let mut feed = TimelineFeed::new(feed_id, "Feed", initial, 16, 62);
+    assert!(!feed.viewport().visible_range().is_empty());
+    let _ = feed.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(feed_id),
+        },
+        bounds,
+        metrics,
+    );
+    let _ = feed.handle_event(&key_event(WidgetKey::Down), bounds, metrics);
+    let _ = feed.handle_event(&key_event(WidgetKey::Down), bounds, metrics);
+    assert_eq!(feed.active_index(), 2);
+    assert_eq!(
+        feed.events().get(feed.active_index()).map(|e| e.id),
+        Some(2)
+    );
+    feed.push_event(TimelineEvent::new(
+        9000,
+        ToastSeverity::Info,
+        "12:01",
+        "bot",
+        "new1",
+    ));
+    assert_eq!(feed.active_index(), 1);
+    assert_eq!(
+        feed.events().get(feed.active_index()).map(|e| e.id),
+        Some(2)
+    );
+    feed.push_event(TimelineEvent::new(
+        9001,
+        ToastSeverity::Info,
+        "12:02",
+        "bot",
+        "new2",
+    ));
+    assert_eq!(feed.active_index(), 0);
+    assert_eq!(
+        feed.events().get(feed.active_index()).map(|e| e.id),
+        Some(2)
+    );
+    feed.push_event(TimelineEvent::new(
+        9002,
+        ToastSeverity::Info,
+        "12:03",
+        "bot",
+        "new3",
+    ));
+    assert_eq!(feed.active_index(), 0);
+    assert_eq!(
+        feed.events().get(feed.active_index()).map(|e| e.id),
+        Some(3)
+    );
+
+    // 4. All-disabled CommandBar emits zero FOCUSED child ARIA nodes.
+    let bar_id = WidgetId(10_806);
+    let mut bar = CommandBar::new(
+        bar_id,
+        "Disabled Bar",
+        vec![
+            CommandBarItem::button(1, "No1").with_disabled(true),
+            CommandBarItem::separator(2),
+            CommandBarItem::button(3, "No2").with_disabled(true),
+        ],
+    );
+    let _ = bar.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(bar_id),
+    });
+    let mut blist = SrxDisplayList::new();
+    let mut bg = String::new();
+    let mut bs = Vec::new();
+    let mut bh = HitMap::new();
+    let mut baria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut blist,
+            &mut bg,
+            &mut bs,
+            &mut bh,
+            Some(&mut baria),
+            &render,
+        );
+        bar.paint(&mut ctx, Rect::new(0, 0, 220, 26))?;
+    }
+    for node in baria.finish().nodes {
+        if node.parent_id == Some(bar_id.0) {
+            assert!(!node.flags.contains(A11yStateFlags::FOCUSED));
+        }
+    }
+    Ok(())
+}
