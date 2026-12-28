@@ -910,9 +910,27 @@ impl PrangriWorkbench {
     /// Updates air-gap posture and enforces fail-closed proximity shutdown on `AirgapLocal`.
     pub fn set_airgap_view(&mut self, view: AirgapViewModel) {
         self.airgap_view = view;
-        if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
+        let is_airgap = self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
+        if let Some(ref mut sheet) = self.optical_frontier {
+            sheet.airgap_enforced = is_airgap;
+        }
+        if is_airgap {
             self.proximity_view = ProximityViewModel::for_airgap_override();
             self.dtn_spool_hud = DtnSpoolHudView::disabled();
+            if self
+                .overlays
+                .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
+                .is_some()
+            {
+                if !self.overlays.has_active_unminimized_safety_modal() {
+                    self.pointer_capture.on_safety_modal_closed();
+                }
+                self.safety_esc_hint_visible = false;
+                self.overlay_dirty = true;
+                self.dirty_panes = [true, true, true, true];
+                self.telemetry
+                    .record_dirty_source(DirtyReason::Overlay, PROXIMITY_PAIRING_MODAL_ID);
+            }
         }
         self.chrome_dirty = true;
     }
@@ -3148,6 +3166,102 @@ mod tests {
             .unwrap_or_else(|e| panic!("step_frame after lane b dismiss failed: {e}"));
         assert!(rep2.painted);
         assert_eq!(rep2.dirty_panes, 4);
+    }
+
+    #[test]
+    fn set_airgap_local_dismisses_proximity_modal_and_syncs_optical_airgap_flag() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Partial,
+        ));
+        wb.set_proximity_view(ProximityViewModel::active(900, None));
+        let pairing = ProximityPairingSheet {
+            peer_short_fingerprint: "ab12cd34".to_owned(),
+            session_ttl_secs: 900,
+            foreground_manual_only: true,
+        };
+        assert_eq!(wb.open_proximity_pairing_modal(pairing), Ok(true));
+        let _ = wb.step_frame(16);
+        assert!(
+            !wb.pointer_capture
+                .allow_modal_confirm(ModalConfirmInput::PointerDown, 20)
+        );
+
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::AirgapLocal,
+            RadioAdvisory::Partial,
+        ));
+        assert!(wb.proximity_view().pairing_sheet.is_none());
+        assert!(!wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+        assert!(
+            wb.pointer_capture
+                .allow_modal_confirm(ModalConfirmInput::PointerDown, 25)
+        );
+        let rep = wb
+            .step_frame(33)
+            .unwrap_or_else(|e| panic!("step_frame after airgap override failed: {e}"));
+        assert!(rep.painted);
+        assert_eq!(rep.dirty_panes, 4);
+
+        // Optical frontier sheet airgap_enforced flag tracks egress posture transitions.
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Partial,
+        ));
+        let head = "0123456789abcdef0123456789abcdef01234567";
+        let blake = "ab".repeat(32);
+        let sheet = OpticalFrontierSheet::from_waterline_toml(
+            format!(
+                "version = 1\nworkspace_id = \"ws-sync-28\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1735689600\n"
+            )
+            .as_bytes(),
+            1,
+            false,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("build sheet failed: {e}"));
+        assert_eq!(wb.open_optical_frontier_modal(sheet, 100), Ok(true));
+        assert_eq!(
+            wb.optical_frontier_badge().as_deref(),
+            Some("[QR:1/1 SIG:UNVERIFIED] ws-sync-28 @ 0123456789ab")
+        );
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::AirgapLocal,
+            RadioAdvisory::Partial,
+        ));
+        assert!(
+            wb.optical_frontier_sheet()
+                .is_some_and(|s| s.airgap_enforced)
+        );
+        assert_eq!(
+            wb.optical_frontier_badge().as_deref(),
+            Some("[QR:1/1 SIG:UNVERIFIED AIRGAP] ws-sync-28 @ 0123456789ab")
+        );
+        assert_eq!(
+            wb.header_badge_text(),
+            "[AIRGAP:LOCAL] [QR:1/1 SIG:UNVERIFIED AIRGAP] ws-sync-28 @ 0123456789ab"
+        );
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Partial,
+        ));
+        assert!(
+            wb.optical_frontier_sheet()
+                .is_some_and(|s| !s.airgap_enforced)
+        );
+        assert_eq!(
+            wb.optical_frontier_badge().as_deref(),
+            Some("[QR:1/1 SIG:UNVERIFIED] ws-sync-28 @ 0123456789ab")
+        );
     }
 
     #[test]
