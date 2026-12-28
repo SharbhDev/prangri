@@ -2255,7 +2255,9 @@ fn page_shell_with_meta(
 <label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\
 </div>\
 </div>\
+{}\
 </nav>\n",
+        crate::prangri::theme::community_theme_mobile_block(),
         icon("sun"),
         icon("sun-moon"),
         icon("moon"),
@@ -2331,6 +2333,7 @@ fn page_shell_with_meta(
 <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{}\">\n\
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
+<link rel=\"stylesheet\" href=\"{}\">\n\
 {extra_head}</head>\n\
 <body>\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
@@ -2341,6 +2344,7 @@ fn page_shell_with_meta(
 {morph_radios}<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-compact\">\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-normal\" checked>\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-comfortable\">\n\
+{}\
 {prefs_script_tag}\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
@@ -2349,6 +2353,7 @@ fn page_shell_with_meta(
 <div class=\"nav-actions\">\n\
 <button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" title=\"Effects (FX)\" aria-label=\"Morph fidelity level\">{}<span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">FX</span></button>\n\
 <button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" title=\"Spacing density\" aria-label=\"Spacing density\">{}<span class=\"sr-only\">Density</span></button>\n\
+<button type=\"button\" class=\"pal-trigger\" popovertarget=\"pal-popover\" title=\"Color theme\" aria-label=\"Color theme\">{}<span class=\"pal-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">Themes</span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"theme-light\" title=\"Light mode\">{}<span class=\"sr-only\">Light</span></label>\
 <label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow system theme\">{}<span class=\"sr-only\">System</span></label>\
@@ -2394,6 +2399,7 @@ fn page_shell_with_meta(
 </div>\n\
 <p class=\"morph-caption\">Adjusts card padding, section rhythm, and table spacing across pages.</p>\n\
 </div>\n\
+{}\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
 </div></main>\n\
@@ -2419,17 +2425,21 @@ fn page_shell_with_meta(
         html_escape(&resolver.asset("favicon-32x32.png")),
         html_escape(&resolver.asset("apple-touch-icon.png")),
         html_escape(&resolver.asset("site.css")),
+        html_escape(&resolver.asset("themes.css")),
+        crate::prangri::theme::community_theme_radios(),
         html_escape(&resolver.href("/")),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&data.version),
         icon("sparkles"),
         icon("sliders"),
+        icon("palette"),
         icon("sun"),
         icon("sun-moon"),
         icon("moon"),
         icon("eye"),
         icon("github"),
         html_escape(&resolver.href("/showcase/")),
+        crate::prangri::theme::community_theme_popover(),
     )
 }
 
