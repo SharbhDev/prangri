@@ -1,6 +1,6 @@
 [package]
 name = "pn-diff"
-description = "Pure-Rust Prangri binary P6 PPM decoder, pixeldiff regression engine, diff heatmap renderer, and 44-state theme swatch sheet generator."
+description = "Pure-Rust Prangri binary P6 PPM decoder, pixeldiff regression engine, diff heatmap renderer, and 48-state theme swatch sheet generator."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

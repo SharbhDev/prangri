@@ -101,7 +101,7 @@ fn pixeldiff_detects_exact_bbox_tolerances_and_renders_heatmap()
 }
 
 #[test]
-fn swatch_sheets_render_all_44_states_with_distinct_cvd_digests() -> Result<(), RenderError> {
+fn swatch_sheets_render_all_48_states_with_distinct_cvd_digests() -> Result<(), RenderError> {
     let (surf, summary) = render_theme_swatch_sheet(SbcThemeId::PrangriDark, false)?;
     assert_eq!(surf.width(), SWATCH_SHEET_WIDTH);
     assert_eq!(surf.height(), SWATCH_SHEET_HEIGHT);
@@ -109,7 +109,9 @@ fn swatch_sheets_render_all_44_states_with_distinct_cvd_digests() -> Result<(), 
     assert_ne!(summary.fnv1a64, 0);
 
     let all = audit_all_swatch_sheets()?;
+    assert_eq!(THEME_COUNT, 24);
     assert_eq!(all.len(), THEME_COUNT * 2);
+    assert_eq!(all.len(), 48);
     for pair in all.as_chunks::<2>().0 {
         let normal = pair[0];
         let cvd = pair[1];

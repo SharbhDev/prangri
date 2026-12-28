@@ -515,7 +515,7 @@ pub struct QuantizedPaletteAuditReport {
     pub passed: bool,
 }
 
-/// Audits all `22` themes x `2` `cvd_safe` modes (`44` states) after `RGB565` quantization.
+/// Audits all `24` themes x `2` `cvd_safe` modes (`48` states) after `RGB565` quantization.
 #[must_use]
 pub fn audit_all_quantized_themes() -> QuantizedPaletteAuditReport {
     let tiers = [
@@ -685,7 +685,7 @@ pub struct QuantizedApcaAuditReport {
     pub passed: bool,
 }
 
-/// Audits all `22` themes x `2` `cvd_safe` modes (`44` states) with APCA-W3 after `RGB565` quantization.
+/// Audits all `24` themes x `2` `cvd_safe` modes (`48` states) with APCA-W3 after `RGB565` quantization.
 #[must_use]
 pub fn audit_all_quantized_themes_apca() -> QuantizedApcaAuditReport {
     let tiers = [

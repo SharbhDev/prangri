@@ -1,4 +1,4 @@
-//! `44`-state APCA-W3 oracle test for `pn_core::THEME_SCRIM_MIN_BPS`.
+//! `48`-state APCA-W3 oracle test for `pn_core::THEME_SCRIM_MIN_BPS` (`24` themes x `2` CVD modes).
 
 use pn_core::{
     SCRIM_OPAQUE_SNAP_THRESHOLD_BPS, THEME_COUNT, THEME_SCRIM_MIN_BPS, theme_scrim_min_bps,
@@ -99,8 +99,10 @@ fn compute_min_bps(id: SbcThemeId) -> u16 {
 }
 
 #[test]
-fn theme_scrim_min_bps_matches_apca_w3_44_state_oracle() {
+fn theme_scrim_min_bps_matches_apca_w3_48_state_oracle() {
     assert_eq!(ALL_THEMES.len(), THEME_COUNT);
+    assert_eq!(THEME_COUNT, 24);
+    assert_eq!(ALL_THEMES.len() * 2, 48);
     let mut expected = [0u16; THEME_COUNT];
     for (idx, &id) in ALL_THEMES.iter().enumerate() {
         let min_bps = compute_min_bps(id);

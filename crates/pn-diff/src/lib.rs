@@ -1,5 +1,5 @@
 //! Pure-Rust Prangri visual-regression comparator, binary `P6` PPM decoder,
-//! heatmap renderer, and `44`-state theme swatch sheet generator (`VER-SURF-66`).
+//! heatmap renderer, and `48`-state theme swatch sheet generator (`VER-SURF-66`).
 
 #![forbid(unsafe_code)]
 

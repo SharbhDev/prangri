@@ -402,14 +402,16 @@ fn paint_context_seals_band2_and_reserves_ops_and_clips() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn tokens_44_state_audit_layout_reuse_and_sbc_cell_backend() -> Result<(), Box<dyn Error>> {
+fn tokens_48_state_audit_layout_reuse_and_sbc_cell_backend() -> Result<(), Box<dyn Error>> {
     let ct_report = audit_all_component_tokens();
     assert_eq!(ct_report.states_checked, ALL_THEMES.len() * 2);
+    assert_eq!(ct_report.states_checked, 48);
     assert!(
         ct_report.passed,
         "component token audit failed: {ct_report:?}"
     );
     let pal_report = audit_all_quantized_themes();
+    assert_eq!(pal_report.states_checked, 48);
     assert!(pal_report.passed, "palette audit failed: {pal_report:?}");
     let ct = component_tokens(SbcThemeId::PrangriDark, false);
     assert_eq!(

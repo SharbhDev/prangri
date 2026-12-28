@@ -1,4 +1,4 @@
-//! Deterministic `44`-state theme swatch sheet generator for `VER-SURF-66`.
+//! Deterministic `48`-state theme swatch sheet generator for `VER-SURF-66`.
 
 use pn_core::{DisplayOp, Rect, RenderBackend, RenderBand, RenderError, SrxDisplayList};
 use pn_render::{RgbaSurface, SoftwareCompositor};
@@ -135,7 +135,7 @@ pub fn render_theme_swatch_sheet(
     Ok((surface, summary))
 }
 
-/// Renders and summarizes all `44` `(theme, cvd_safe)` swatch sheets across `ALL_THEMES`.
+/// Renders and summarizes all `48` `(theme, cvd_safe)` swatch sheets across `ALL_THEMES`.
 pub fn audit_all_swatch_sheets() -> Result<Vec<SwatchSheetSummary>, RenderError> {
     let mut out = Vec::with_capacity(ALL_THEMES.len() * 2);
     for &theme in ALL_THEMES.iter() {

@@ -705,7 +705,7 @@ fn scene_compact_breakpoint_collapses_rail_and_folds_breadcrumb() -> Result<(), 
 }
 
 #[test]
-fn g13_22_theme_44_state_quantized_rgb565_and_c8_audit() {
+fn g13_24_theme_48_state_quantized_rgb565_and_c8_audit() {
     assert_eq!(ALL_THEMES.len(), THEME_COUNT);
     assert_eq!(THEME_COUNT, 24);
 
@@ -752,7 +752,7 @@ fn g13_22_theme_44_state_quantized_rgb565_and_c8_audit() {
 }
 
 #[test]
-fn g13_apca_lc_perceptual_contrast_across_all_44_quantized_states() {
+fn g13_apca_lc_perceptual_contrast_across_all_48_quantized_states() {
     let bow = apca_lc((0, 0, 0), (255, 255, 255));
     assert!((105.9..=106.2).contains(&bow), "unexpected BoW Lc: {bow}");
     let wob = apca_lc((255, 255, 255), (0, 0, 0));

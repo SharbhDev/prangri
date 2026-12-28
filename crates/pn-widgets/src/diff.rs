@@ -484,15 +484,17 @@ mod tests {
     use pn_sbc::{ALL_THEMES, quantized_contrast_ratio};
 
     #[test]
-    fn diff_row_bg_meets_wcag_contrast_across_all_44_states() {
+    fn diff_row_bg_meets_wcag_contrast_across_all_48_states() {
         assert_ne!(
             diff_row_bg(SbcThemeId::SharbhLight, DiffLineKind::Added, false),
             diff_row_bg(SbcThemeId::SharbhDark, DiffLineKind::Added, false)
         );
+        let mut states_checked = 0usize;
         for theme in ALL_THEMES {
             let fg = theme_swatches(theme).fg_primary;
             let min_ratio = if theme.is_high_contrast() { 7.0 } else { 4.5 };
             for cvd_safe in [false, true] {
+                states_checked += 1;
                 for kind in [DiffLineKind::Added, DiffLineKind::Removed] {
                     let bg = diff_row_bg(theme, kind, cvd_safe);
                     let ratio = quantized_contrast_ratio(fg, bg);
@@ -503,6 +505,7 @@ mod tests {
                 }
             }
         }
+        assert_eq!(states_checked, 48);
     }
 
     #[test]

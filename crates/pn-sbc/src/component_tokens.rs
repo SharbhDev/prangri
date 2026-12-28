@@ -1,4 +1,4 @@
-//! Extended `ComponentTokens` (`C8Palette` slots `37..=52`), OKLab `Delta E`, and 44-state audit.
+//! Extended `ComponentTokens` (`C8Palette` slots `37..=52`), OKLab `Delta E`, and 48-state audit.
 
 use crate::theme::{
     ALL_THEMES, SbcThemeId, THEME_COUNT, build_theme_palette, quantize_rgb565_rgb,
@@ -214,7 +214,7 @@ pub fn delta_e_ok(a_argb: u32, b_argb: u32) -> f64 {
     (dl * dl + da * da + db * db).sqrt()
 }
 
-/// Aggregate result of auditing `C8Palette` slots `37..=52` across all `44` theme states.
+/// Aggregate result of auditing `C8Palette` slots `37..=52` across all `48` theme states.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ComponentTokenAuditReport {
     pub states_checked: usize,

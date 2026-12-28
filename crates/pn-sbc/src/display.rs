@@ -172,7 +172,7 @@ pub struct SbcWorkloadsReport {
     pub all_passed: bool,
 }
 
-/// Executes deterministic `W1`–`W4` SBC rendering workloads and the `G13` 44-state palette audit.
+/// Executes deterministic `W1`–`W4` SBC rendering workloads and the `G13` 48-state palette audit.
 pub fn run_sbc_workloads() -> Result<SbcWorkloadsReport, BlitError> {
     let palette = build_theme_palette(SbcThemeId::PrangriDark);
     let fg = PixelColor::Indexed(SLOT_FG_PRIMARY);

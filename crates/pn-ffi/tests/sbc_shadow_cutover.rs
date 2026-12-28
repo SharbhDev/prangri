@@ -118,12 +118,13 @@ fn g14_budget_shadow_cutover_parity_across_pass_and_stop_loss_cases() {
 }
 
 #[test]
-fn theme_palette_and_rgb565_shadow_cutover_parity_all_44_states() {
+fn theme_palette_and_rgb565_shadow_cutover_parity_all_48_states() {
     assert_eq!(sn_sbc::color_verify(), 1);
     let report = audit_all_quantized_themes();
     assert!(report.passed);
     assert!(report.all_under_256_slots);
     assert_eq!(report.states_checked, ALL_THEMES.len() * 2);
+    assert_eq!(report.states_checked, 48);
 
     for theme_id in ALL_THEMES {
         let r_pal = build_theme_palette(theme_id);
