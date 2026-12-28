@@ -193,7 +193,9 @@ impl OpticalFrontierSheet {
                         return Err("duplicate signature_hex field");
                     }
                     let s = Self::parse_quoted_toml_str(val)?;
-                    if s.len() != 128 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    if (s.len() != 128 && s.len() != 6_810)
+                        || !s.bytes().all(|b| b.is_ascii_hexdigit())
+                    {
                         return Err("invalid signature_hex");
                     }
                     signature_hex = Some(s.to_owned());
@@ -779,9 +781,12 @@ impl PrangriWorkbench {
         &mut self.compositor
     }
 
-    /// Updates the frame pacer mode and purges optical scratch buffers on `Dormant0Hz`.
+    /// Updates the frame pacer mode and purges optical scratch buffers and QR state on `Dormant0Hz`.
     pub fn set_pacing_mode(&mut self, mode: PacingMode) -> u64 {
         self.pacer.set_mode(mode);
+        if mode == PacingMode::Dormant0Hz {
+            let _ = self.dismiss_optical_frontier_modal();
+        }
         self.compositor.on_pacing_mode_change(mode)
     }
 
@@ -1313,6 +1318,20 @@ impl PrangriWorkbench {
         )
         .map_err(WorkbenchError::InvalidReceipt)?;
         self.open_optical_frontier_modal(sheet, now_ms)
+    }
+
+    /// Renders the active optical `SyncFrontier` sheet as strict CSP zero-JS HTML.
+    #[must_use]
+    pub fn render_optical_frontier_modal_html(&self) -> Option<String> {
+        let sheet = self.optical_frontier.as_ref()?;
+        pn_web::render_optical_frontier_card_html(
+            &sheet.workspace_id,
+            &sheet.repo_head_short,
+            sheet.frame_count,
+            sheet.signature_verified,
+            sheet.airgap_enforced,
+        )
+        .ok()
     }
 
     /// Validates `SyncFrontierWaterline` TOML bytes before emitting `1..=8` Base45 QR frames.
@@ -2924,6 +2943,40 @@ mod tests {
             wb.optical_frontier_sheet().map(|s| s.workspace_id.as_str()),
             Some("ws-airgap-19")
         );
+
+        // G17.5 composite-signed (6,810 hex chars) waterline spans 3 QR V40-L frames,
+        // round-trips out of order into a CSP-safe modal HTML card, and clears on Dormant0Hz.
+        let g175_toml = format!(
+            "version = 1\nworkspace_id = \"ws-airgap-21\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1735689600\nsignature_hex = \"{}\"\n",
+            "c".repeat(6_810)
+        );
+        let mut g175_frames =
+            PrangriWorkbench::encode_optical_waterline_qr_frames(g175_toml.as_bytes())
+                .unwrap_or_else(|e| panic!("encode G17.5 waterline failed: {e}"));
+        assert_eq!(g175_frames.len(), 3);
+        for frame in &g175_frames {
+            assert!(frame.len() <= pn_web::OPTICAL_FRONTIER_MAX_BASE45_CHARS);
+        }
+        g175_frames.reverse();
+        wb.abort_optical_qr_scan();
+        assert_eq!(wb.begin_optical_qr_camera_scan(5, true, true), Ok(()));
+        for (i, frame) in g175_frames.iter().enumerate() {
+            let expected_done = i + 1 == g175_frames.len();
+            assert_eq!(
+                wb.ingest_optical_qr_frame(frame),
+                Ok(((i + 1) as u8, 3, expected_done))
+            );
+        }
+        assert_eq!(wb.complete_optical_qr_into_modal(true, 150), Ok(true));
+        let Some(card_html) = wb.render_optical_frontier_modal_html() else {
+            panic!("expected rendered optical frontier modal HTML");
+        };
+        assert!(pn_web::validate_no_inline_style_attr(&card_html));
+        assert!(card_html.contains("ws-airgap-21"));
+        assert!(card_html.contains("data-frames=\"3\""));
+        assert!(card_html.contains("SIG:VERIFIED"));
+        wb.set_pacing_mode(PacingMode::Dormant0Hz);
+        assert!(wb.render_optical_frontier_modal_html().is_none());
     }
 
     #[test]

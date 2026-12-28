@@ -511,6 +511,11 @@ pub const OPTICAL_FRONTIER_MAX_FRAMES: u8 = 8;
 pub const OPTICAL_FRONTIER_MAX_BINARY_BYTES: usize = 2_953;
 /// Maximum RFC 9285 Base45 alphanumeric characters per QR frame.
 pub const OPTICAL_FRONTIER_MAX_BASE45_CHARS: usize = 4_296;
+/// Maximum byte length of the `SRX-FRONTIER-V1:<idx>/<total>:` optical frame header.
+pub const OPTICAL_FRONTIER_HEADER_BYTES: usize = 20;
+/// Maximum Base45 payload characters per QR frame after subtracting the optical header.
+pub const OPTICAL_FRONTIER_MAX_PAYLOAD_BASE45_CHARS: usize =
+    OPTICAL_FRONTIER_MAX_BASE45_CHARS - OPTICAL_FRONTIER_HEADER_BYTES;
 /// Maximum total wire bytes allowed for one optical Base45 QR frame (`prefix + "8/8:" + payload`).
 pub const OPTICAL_FRONTIER_MAX_FRAME_BYTES: usize =
     OPTICAL_FRONTIER_QR_PREFIX.len() + 4 + OPTICAL_FRONTIER_MAX_BASE45_CHARS;
@@ -556,7 +561,10 @@ pub fn validate_optical_frontier_qr_frame(frame: &str) -> Result<(u8, u8), WebEr
         return Err(WebErrorCode::CameraAccessAborted);
     }
     let bytes = b45.as_bytes();
-    if bytes.is_empty() || bytes.len() > OPTICAL_FRONTIER_MAX_BASE45_CHARS || bytes.len() % 3 == 1 {
+    if bytes.is_empty()
+        || bytes.len() > OPTICAL_FRONTIER_MAX_PAYLOAD_BASE45_CHARS
+        || bytes.len() % 3 == 1
+    {
         return Err(WebErrorCode::CameraAccessAborted);
     }
     let mut i = 0usize;
@@ -581,7 +589,7 @@ pub fn validate_optical_frontier_qr_frame(frame: &str) -> Result<(u8, u8), WebEr
 
 /// Encodes `payload` into `1..=8` numbered RFC 9285 Base45 optical QR frames fail-closed.
 pub fn encode_optical_frontier_qr_frames(payload: &[u8]) -> Result<Vec<String>, WebErrorCode> {
-    let max_chunk = (OPTICAL_FRONTIER_MAX_BASE45_CHARS / 3) * 2;
+    let max_chunk = (OPTICAL_FRONTIER_MAX_PAYLOAD_BASE45_CHARS / 3) * 2;
     let max_total = max_chunk * usize::from(OPTICAL_FRONTIER_MAX_FRAMES);
     if payload.is_empty() || payload.len() > max_total {
         return Err(WebErrorCode::CameraAccessAborted);
@@ -610,12 +618,47 @@ pub fn encode_optical_frontier_qr_frames(payload: &[u8]) -> Result<Vec<String>, 
             b45.push(BASE45_ALPHABET[c as usize] as char);
             b45.push(BASE45_ALPHABET[d as usize] as char);
         }
-        frames.push(format!(
-            "{OPTICAL_FRONTIER_QR_PREFIX}{}/{total}:{b45}",
-            idx + 1
-        ));
+        let frame = format!("{OPTICAL_FRONTIER_QR_PREFIX}{}/{total}:{b45}", idx + 1);
+        if frame.len() > OPTICAL_FRONTIER_MAX_BASE45_CHARS {
+            return Err(WebErrorCode::CameraAccessAborted);
+        }
+        frames.push(frame);
     }
     Ok(frames)
+}
+
+/// Renders a strict CSP zero-JS HTML summary card for an optical Base45 QR `SyncFrontier` sheet.
+pub fn render_optical_frontier_card_html(
+    workspace_id: &str,
+    repo_head_short: &str,
+    frame_count: u8,
+    signature_verified: bool,
+    airgap_enforced: bool,
+) -> Result<String, WebErrorCode> {
+    let ws = workspace_id.trim();
+    if ws.is_empty()
+        || ws.len() > 64
+        || !ws
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
+    {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    let head = repo_head_short.trim();
+    if !(4..=64).contains(&head.len()) || !head.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    if frame_count == 0 || frame_count > OPTICAL_FRONTIER_MAX_FRAMES {
+        return Err(WebErrorCode::CameraAccessAborted);
+    }
+    let status = if signature_verified {
+        "SIG:VERIFIED"
+    } else {
+        "SIG:UNVERIFIED"
+    };
+    Ok(format!(
+        "<section class=\"pn-optical-frontier\" data-airgap=\"{airgap_enforced}\" data-verified=\"{signature_verified}\" data-frames=\"{frame_count}\"><span class=\"pn-optical-ws\">{ws}</span> <code class=\"pn-optical-head\">{head}</code> <span class=\"pn-optical-status\">{status}</span></section>"
+    ))
 }
 
 /// Decodes one optical `SRX-FRONTIER-V1:<idx>/<total>:<base45>` QR frame into binary bytes fail-closed.
@@ -646,7 +689,10 @@ pub fn decode_optical_frontier_qr_frame(frame: &str) -> Result<(u8, u8, Vec<u8>)
         return Err(WebErrorCode::CameraAccessAborted);
     }
     let bytes = b45.as_bytes();
-    if bytes.is_empty() || bytes.len() > OPTICAL_FRONTIER_MAX_BASE45_CHARS || bytes.len() % 3 == 1 {
+    if bytes.is_empty()
+        || bytes.len() > OPTICAL_FRONTIER_MAX_PAYLOAD_BASE45_CHARS
+        || bytes.len() % 3 == 1
+    {
         return Err(WebErrorCode::CameraAccessAborted);
     }
     let mut out = Vec::with_capacity((bytes.len() / 3) * 2 + usize::from(bytes.len() % 3 == 2));
@@ -1286,5 +1332,49 @@ mod optical_qr_tests {
         assert!(validate_no_inline_style_attr(
             "<svg:rect class=\"pn-sr-only\"></svg:rect>"
         ));
+    }
+
+    #[test]
+    fn optical_frontier_card_html_is_csp_safe_and_enforces_v40l_payload_cap() {
+        let html = render_optical_frontier_card_html("ws-airgap-01", "aaaaaaaaaaaa", 3, true, true);
+        let Ok(rendered) = html else {
+            panic!("expected valid optical frontier card HTML");
+        };
+        assert!(validate_no_inline_style_attr(&rendered));
+        assert!(rendered.contains("data-airgap=\"true\""));
+        assert!(rendered.contains("data-verified=\"true\""));
+        assert!(rendered.contains("data-frames=\"3\""));
+        assert!(rendered.contains("SIG:VERIFIED"));
+        assert!(rendered.contains("ws-airgap-01"));
+
+        let unverified = render_optical_frontier_card_html("ws-01", "deadbeef", 1, false, false);
+        assert!(unverified.is_ok_and(|h| h.contains("SIG:UNVERIFIED")));
+
+        assert_eq!(
+            render_optical_frontier_card_html("bad<script>", "deadbeef", 1, true, true),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(
+            render_optical_frontier_card_html("ws-01", "xyz1", 1, true, true),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(
+            render_optical_frontier_card_html("ws-01", "deadbeef", 0, true, true),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert_eq!(
+            render_optical_frontier_card_html("ws-01", "deadbeef", 9, true, true),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+
+        let over_payload = format!(
+            "{OPTICAL_FRONTIER_QR_PREFIX}1/1:{}",
+            "0".repeat(OPTICAL_FRONTIER_MAX_PAYLOAD_BASE45_CHARS + 3)
+        );
+        assert_eq!(
+            validate_optical_frontier_qr_frame(&over_payload),
+            Err(WebErrorCode::CameraAccessAborted)
+        );
+        assert!(encode_optical_frontier_qr_frames(&vec![1u8; 8 * 2_850 + 1]).is_err());
     }
 }
