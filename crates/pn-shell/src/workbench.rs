@@ -97,6 +97,129 @@ impl OpticalFrontierSheet {
         }
         Ok(())
     }
+
+    fn parse_quoted_toml_str(raw: &str) -> Result<&str, &'static str> {
+        let inner = raw
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .ok_or("expected double-quoted TOML string")?;
+        if inner.contains('"') || inner.contains('\\') {
+            return Err("invalid characters inside quoted TOML string");
+        }
+        Ok(inner)
+    }
+
+    /// Parses strict `SyncFrontierWaterline` TOML bytes into a validated [`OpticalFrontierSheet`].
+    ///
+    /// Never sets `signature_verified` from `signature_hex`; callers pass verified status explicitly.
+    pub fn from_waterline_toml(
+        toml_bytes: &[u8],
+        frame_count: u8,
+        signature_verified: bool,
+        airgap_enforced: bool,
+    ) -> Result<Self, &'static str> {
+        if toml_bytes.is_empty() || toml_bytes.len() > 24 * 1024 {
+            return Err("waterline TOML size out of bounds");
+        }
+        let text = core::str::from_utf8(toml_bytes).map_err(|_| "waterline TOML is not UTF-8")?;
+        let mut version: Option<u8> = None;
+        let mut workspace_id: Option<String> = None;
+        let mut repo_head_oid_hex: Option<String> = None;
+        let mut crdt_frontier_blake3_hex: Option<String> = None;
+        let mut created_unix_secs: Option<u64> = None;
+        let mut signature_hex: Option<String> = None;
+
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let (key_raw, val_raw) = trimmed
+                .split_once('=')
+                .ok_or("malformed SyncFrontier waterline TOML line")?;
+            let key = key_raw.trim();
+            let val = val_raw.trim();
+            match key {
+                "version" => {
+                    if version.is_some() {
+                        return Err("duplicate version field");
+                    }
+                    let v: u8 = val.parse().map_err(|_| "invalid waterline version")?;
+                    if v != 1 {
+                        return Err("unsupported SyncFrontier waterline version");
+                    }
+                    version = Some(v);
+                }
+                "workspace_id" => {
+                    if workspace_id.is_some() {
+                        return Err("duplicate workspace_id field");
+                    }
+                    let s = Self::parse_quoted_toml_str(val)?;
+                    workspace_id = Some(s.to_owned());
+                }
+                "repo_head_oid_hex" => {
+                    if repo_head_oid_hex.is_some() {
+                        return Err("duplicate repo_head_oid_hex field");
+                    }
+                    let s = Self::parse_quoted_toml_str(val)?;
+                    if (s.len() != 40 && s.len() != 64) || !s.bytes().all(|b| b.is_ascii_hexdigit())
+                    {
+                        return Err("invalid repo_head_oid_hex");
+                    }
+                    repo_head_oid_hex = Some(s.to_owned());
+                }
+                "crdt_frontier_blake3_hex" => {
+                    if crdt_frontier_blake3_hex.is_some() {
+                        return Err("duplicate crdt_frontier_blake3_hex field");
+                    }
+                    let s = Self::parse_quoted_toml_str(val)?;
+                    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        return Err("invalid crdt_frontier_blake3_hex");
+                    }
+                    crdt_frontier_blake3_hex = Some(s.to_owned());
+                }
+                "created_unix_secs" => {
+                    if created_unix_secs.is_some() {
+                        return Err("duplicate created_unix_secs field");
+                    }
+                    let ts: u64 = val.parse().map_err(|_| "invalid created_unix_secs")?;
+                    if ts == 0 {
+                        return Err("created_unix_secs must be positive");
+                    }
+                    created_unix_secs = Some(ts);
+                }
+                "signature_hex" => {
+                    if signature_hex.is_some() {
+                        return Err("duplicate signature_hex field");
+                    }
+                    let s = Self::parse_quoted_toml_str(val)?;
+                    if s.len() != 128 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        return Err("invalid signature_hex");
+                    }
+                    signature_hex = Some(s.to_owned());
+                }
+                _ => return Err("unknown SyncFrontier waterline field"),
+            }
+        }
+
+        if version != Some(1) {
+            return Err("missing SyncFrontier waterline version");
+        }
+        let ws = workspace_id.ok_or("missing workspace_id")?;
+        let head = repo_head_oid_hex.ok_or("missing repo_head_oid_hex")?;
+        let _ = crdt_frontier_blake3_hex.ok_or("missing crdt_frontier_blake3_hex")?;
+        let _ = created_unix_secs.ok_or("missing created_unix_secs")?;
+
+        let sheet = Self {
+            workspace_id: ws,
+            repo_head_short: head[..12].to_owned(),
+            frame_count,
+            signature_verified,
+            airgap_enforced,
+        };
+        sheet.validate()?;
+        Ok(sheet)
+    }
 }
 
 /// Operator decision on a quarantined Lane B diff review.
@@ -1164,6 +1287,32 @@ impl PrangriWorkbench {
     pub fn take_completed_optical_qr_bytes(&mut self) -> Result<Vec<u8>, pn_web::WebErrorCode> {
         let _ = self.optical_qr_camera.stop_all_tracks();
         self.optical_qr_collector.take_reassembled_bytes()
+    }
+
+    /// Reassembles collected Base45 QR frames, parses `SyncFrontierWaterline` TOML, and opens `SafetyModal`.
+    pub fn complete_optical_qr_into_modal(
+        &mut self,
+        signature_verified: bool,
+        now_ms: u64,
+    ) -> Result<bool, WorkbenchError> {
+        let _ = self.optical_qr_camera.stop_all_tracks();
+        let Some(frame_count) = self.optical_qr_collector.expected_total() else {
+            return Err(WorkbenchError::InvalidReceipt(
+                "no optical QR scan in progress",
+            ));
+        };
+        let bytes = self
+            .take_completed_optical_qr_bytes()
+            .map_err(|_| WorkbenchError::InvalidReceipt("incomplete or invalid optical QR scan"))?;
+        let airgap_enforced = self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
+        let sheet = OpticalFrontierSheet::from_waterline_toml(
+            &bytes,
+            frame_count,
+            signature_verified,
+            airgap_enforced,
+        )
+        .map_err(WorkbenchError::InvalidReceipt)?;
+        self.open_optical_frontier_modal(sheet, now_ms)
     }
 
     /// Stops all active QR camera tracks and clears buffered optical QR frames.
@@ -2645,6 +2794,106 @@ mod tests {
         );
         assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
         assert_eq!(wb.optical_qr_progress(), (0, None, false));
+    }
+
+    #[test]
+    fn workbench_completes_optical_qr_waterline_toml_into_safety_modal() {
+        fn encode_base45_test(input: &[u8]) -> String {
+            const ALPHABET: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+            let mut out = String::with_capacity(input.len() * 3 / 2 + 2);
+            let mut i = 0usize;
+            while i + 2 <= input.len() {
+                let mut val = (u32::from(input[i]) << 8) | u32::from(input[i + 1]);
+                let c = val % 45;
+                val /= 45;
+                let d = val % 45;
+                let e = val / 45;
+                out.push(ALPHABET[c as usize] as char);
+                out.push(ALPHABET[d as usize] as char);
+                out.push(ALPHABET[e as usize] as char);
+                i += 2;
+            }
+            if i < input.len() {
+                let val = u32::from(input[i]);
+                let c = val % 45;
+                let d = val / 45;
+                out.push(ALPHABET[c as usize] as char);
+                out.push(ALPHABET[d as usize] as char);
+            }
+            out
+        }
+
+        let head = "0123456789abcdef0123456789abcdef01234567";
+        let blake = "ab".repeat(32);
+        let sig = "cd".repeat(64);
+        let toml = format!(
+            "version = 1\nworkspace_id = \"ws-airgap-19\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1700000000\nsignature_hex = \"{sig}\"\n"
+        );
+        let mid = toml.len() / 2;
+        let f1 = format!(
+            "SRX-FRONTIER-V1:1/2:{}",
+            encode_base45_test(&toml.as_bytes()[..mid])
+        );
+        let f2 = format!(
+            "SRX-FRONTIER-V1:2/2:{}",
+            encode_base45_test(&toml.as_bytes()[mid..])
+        );
+
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::High,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("new workbench failed: {e}"));
+
+        // No scan in progress fails closed.
+        assert!(matches!(
+            wb.complete_optical_qr_into_modal(true, 10),
+            Err(WorkbenchError::InvalidReceipt(_))
+        ));
+
+        // Out-of-order frames parse into validated OpticalFrontierSheet inside SafetyModal.
+        assert_eq!(wb.begin_optical_qr_camera_scan(1, true, true), Ok(()));
+        assert_eq!(wb.ingest_optical_qr_frame(&f2), Ok((1, 2, false)));
+        assert!(matches!(
+            wb.complete_optical_qr_into_modal(true, 20),
+            Err(WorkbenchError::InvalidReceipt(_))
+        ));
+        assert_eq!(wb.begin_optical_qr_camera_scan(2, true, true), Ok(()));
+        assert_eq!(wb.ingest_optical_qr_frame(&f1), Ok((2, 2, true)));
+        assert_eq!(wb.begin_optical_qr_camera_scan(3, true, true), Ok(()));
+        assert_eq!(wb.complete_optical_qr_into_modal(true, 100), Ok(true));
+        assert!(wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
+        assert_eq!(wb.optical_qr_progress(), (0, None, false));
+        assert_eq!(
+            wb.optical_frontier_sheet(),
+            Some(&OpticalFrontierSheet {
+                workspace_id: "ws-airgap-19".to_owned(),
+                repo_head_short: "0123456789ab".to_owned(),
+                frame_count: 2,
+                signature_verified: true,
+                airgap_enforced: true,
+            })
+        );
+
+        // Strict TOML parser rejects bad version, duplicate key, bad OID, unknown key, and bad UTF-8.
+        let bad_ver = toml.replacen("version = 1", "version = 2", 1);
+        let dup_ws = format!("{toml}\nworkspace_id = \"ws-dup\"\n");
+        let bad_oid = toml.replacen(head, "deadbeef", 1);
+        let unknown = format!("{toml}\nextra_key = \"nope\"\n");
+        for bad in [
+            bad_ver.as_bytes(),
+            dup_ws.as_bytes(),
+            bad_oid.as_bytes(),
+            unknown.as_bytes(),
+            &[0xFF, 0xFE],
+        ] {
+            assert!(OpticalFrontierSheet::from_waterline_toml(bad, 1, false, true).is_err());
+        }
     }
 
     #[test]
