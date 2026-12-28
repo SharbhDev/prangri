@@ -8,7 +8,20 @@ use pn_render::{RgbaSurface, SoftwareCompositor};
 use pn_web::Canvas2dBackend;
 use pn_web::wire::encode_wire_v1;
 
+use pn_widgets::SurfaceProfile;
+
 use crate::handles::KitError;
+
+/// Canonical degradation mode mapped from a [`SurfaceKind`].
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SurfaceDegradationMode {
+    Full = 0,
+    WebAriaMirror = 1,
+    MobileSheet = 2,
+    TvDpadReadOnly = 3,
+    SbcQuantized = 4,
+}
 
 /// Canonical six-surface target classification matching `design/pn-kit-and-host-abi.md`.
 #[repr(u8)]
@@ -20,6 +33,55 @@ pub enum SurfaceKind {
     Tablet = 3,
     Tv10ft = 4,
     Sbc512MiB = 5,
+}
+
+impl SurfaceKind {
+    /// Returns the canonical degradation mode for this surface.
+    #[must_use]
+    pub const fn degradation_mode(self) -> SurfaceDegradationMode {
+        match self {
+            Self::Desktop => SurfaceDegradationMode::Full,
+            Self::Web => SurfaceDegradationMode::WebAriaMirror,
+            Self::Mobile | Self::Tablet => SurfaceDegradationMode::MobileSheet,
+            Self::Tv10ft => SurfaceDegradationMode::TvDpadReadOnly,
+            Self::Sbc512MiB => SurfaceDegradationMode::SbcQuantized,
+        }
+    }
+
+    /// Maps this surface kind to the corresponding `pn-widgets` [`SurfaceProfile`].
+    #[must_use]
+    pub const fn to_surface_profile(self) -> SurfaceProfile {
+        match self {
+            Self::Desktop => SurfaceProfile::Desktop,
+            Self::Web => SurfaceProfile::WebCanvas,
+            Self::Mobile | Self::Tablet => SurfaceProfile::MobileTablet,
+            Self::Tv10ft => SurfaceProfile::Tv10Foot,
+            Self::Sbc512MiB => SurfaceProfile::Sbc512MiB,
+        }
+    }
+
+    /// Returns default `[top, right, bottom, left]` safe insets (`>= 5%` overscan on `Tv10ft`).
+    #[must_use]
+    pub const fn default_safe_insets_px(self, width: u32, height: u32) -> [u16; 4] {
+        match self {
+            Self::Tv10ft => {
+                let top_bottom = height.saturating_mul(5) / 100;
+                let left_right = width.saturating_mul(5) / 100;
+                let tb = if top_bottom > u16::MAX as u32 {
+                    u16::MAX
+                } else {
+                    top_bottom as u16
+                };
+                let lr = if left_right > u16::MAX as u32 {
+                    u16::MAX
+                } else {
+                    left_right as u16
+                };
+                [tb, lr, tb, lr]
+            }
+            Self::Desktop | Self::Web | Self::Mobile | Self::Tablet | Self::Sbc512MiB => [0; 4],
+        }
+    }
 }
 
 /// Capabilities reported by a [`PnBackendDriver`] implementation.
@@ -93,7 +155,7 @@ impl SoftwareSurfaceDriver {
             supports_sdf_aa: sdf_aa,
             supports_native_fonts: false,
             supports_shadows: !matches!(kind, SurfaceKind::Sbc512MiB),
-            safe_insets_px: [0; 4],
+            safe_insets_px: kind.default_safe_insets_px(width, height),
         };
         Ok(Self {
             kind,
@@ -101,6 +163,12 @@ impl SoftwareSurfaceDriver {
             caps,
             active_theme,
         })
+    }
+
+    /// Returns the FNV-1a 64-bit digest of the rendered `RGBA8` framebuffer.
+    #[must_use]
+    pub fn rgba_fnv1a64(&self) -> u64 {
+        self.compositor.surface().fnv1a64()
     }
 
     /// Borrows the rendered `RGBA8` surface.

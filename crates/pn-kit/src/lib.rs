@@ -4,10 +4,11 @@
 
 pub mod driver;
 pub mod handles;
+pub mod session;
 
 pub use driver::{
-    DriverFrameOutput, PnBackendDriver, SoftwareSurfaceDriver, SurfaceCapabilities, SurfaceKind,
-    WireSurfaceDriver,
+    DriverFrameOutput, PnBackendDriver, SoftwareSurfaceDriver, SurfaceCapabilities,
+    SurfaceDegradationMode, SurfaceKind, WireSurfaceDriver,
 };
 pub use handles::{
     HandleTable, KitError, KitHandle, MAX_KIT_SURFACES, MAX_KIT_THEMES, MAX_KIT_TIMERS,
@@ -29,16 +30,23 @@ pub use pn_core::theme_pack::{
     THEME_PACK_VERSION, ThemePackError, ThemePackHeaderV1, decode_theme_pack_v1,
     encode_theme_pack_v1, parse_theme_pack_header_v1, theme_pack_fnv1a64,
 };
+pub use pn_core::{
+    DisplayOp, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect, RenderBand, SrxDisplayList,
+    WidgetId,
+};
 pub use pn_render::glyph_atlas::{
     GLYPH_ATLAS_PAGE_DIM, GlyphAtlas, GlyphAtlasEntry, GlyphAtlasError, MAX_GLYPH_ATLAS_BYTES,
     MAX_GLYPH_ATLAS_PAGES,
 };
+pub use pn_render::{RgbaSurface, Rom8x16Provider};
+pub use pn_sbc::{RiskTier, SbcThemeId};
 pub use pn_seam::{IntentQueue, UiIntent};
 pub use pn_web::wire::{
     MAX_STUDIO_CMD_BYTES, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION, WireError, WireHeader,
     encode_wire_v1, validate_wire_v1,
 };
 pub use pn_widgets::*;
+pub use session::{KitSurface, KitWidgetSlot, PnKitHost};
 
 #[cfg(test)]
 mod tests {

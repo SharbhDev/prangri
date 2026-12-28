@@ -1,0 +1,385 @@
+//! Safe single-crate `PnKitHost` session managing handles, themes, atlas, and all six surfaces.
+
+#![forbid(unsafe_code)]
+
+use pn_core::theme::{DesignSystem, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS, ThemeTrustTier};
+use pn_core::theme_pack::decode_theme_pack_v1;
+use pn_core::{Rect, SrxDisplayList};
+use pn_render::glyph_atlas::{GlyphAtlas, MAX_GLYPH_ATLAS_PAGES};
+use pn_widgets::{WIDGET_CATALOG, WidgetSpec};
+
+use crate::driver::{
+    DriverFrameOutput, PnBackendDriver, SoftwareSurfaceDriver, SurfaceCapabilities, SurfaceKind,
+    WireSurfaceDriver,
+};
+use crate::handles::{
+    HandleTable, KitError, KitHandle, MAX_KIT_SURFACES, MAX_KIT_THEMES, MAX_KIT_TIMERS,
+    MAX_KIT_WIDGETS,
+};
+
+/// Active surface backend owned by [`PnKitHost`].
+#[derive(Debug)]
+pub enum KitSurface {
+    Software(Box<SoftwareSurfaceDriver>),
+    Wire(Box<WireSurfaceDriver>),
+}
+
+impl KitSurface {
+    /// Returns surface capabilities for this active backend.
+    #[must_use]
+    pub fn capabilities(&self) -> SurfaceCapabilities {
+        match self {
+            Self::Software(driver) => driver.capabilities(),
+            Self::Wire(driver) => driver.capabilities(),
+        }
+    }
+
+    /// Presents `list` over `damage` with `glyph_text`, returning a `0 Hz` idle deadline by default.
+    pub fn present(
+        &mut self,
+        list: &SrxDisplayList,
+        damage: &[Rect],
+        glyph_text: &str,
+    ) -> Result<DriverFrameOutput, KitError> {
+        match self {
+            Self::Software(driver) => driver.present(list, damage, glyph_text),
+            Self::Wire(driver) => driver.present(list, damage, glyph_text),
+        }
+    }
+
+    /// Applies a validated [`DesignSystem`] to this surface backend.
+    pub fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
+        match self {
+            Self::Software(driver) => driver.set_theme(ds),
+            Self::Wire(driver) => driver.set_theme(ds),
+        }
+    }
+
+    /// Returns the active [`DesignSystem`] applied to this surface.
+    #[must_use]
+    pub const fn theme(&self) -> &DesignSystem {
+        match self {
+            Self::Software(driver) => driver.theme(),
+            Self::Wire(driver) => driver.theme(),
+        }
+    }
+
+    /// Returns the last encoded `PNW1` command stream for `Web` wire surfaces.
+    #[must_use]
+    pub fn wire_bytes(&self) -> Option<&[u8]> {
+        match self {
+            Self::Software(_) => None,
+            Self::Wire(driver) => Some(driver.wire_bytes()),
+        }
+    }
+
+    /// Returns the FNV-1a 64-bit digest for CPU software surfaces.
+    #[must_use]
+    pub fn rgba_fnv1a64(&self) -> Option<u64> {
+        match self {
+            Self::Software(driver) => Some(driver.rgba_fnv1a64()),
+            Self::Wire(_) => None,
+        }
+    }
+}
+
+/// Mounted widget handle entry linked to a canonical [`WIDGET_CATALOG`] identifier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KitWidgetSlot {
+    pub catalog_id: &'static str,
+    pub surface: KitHandle<KitSurface>,
+}
+
+/// Single-crate host session exporting Prangri widgets, themes, atlas, and six surfaces to Sharbh.
+#[derive(Debug)]
+pub struct PnKitHost {
+    themes: HandleTable<DesignSystem, MAX_KIT_THEMES>,
+    surfaces: HandleTable<KitSurface, MAX_KIT_SURFACES>,
+    widgets: HandleTable<KitWidgetSlot, MAX_KIT_WIDGETS>,
+    timers: HandleTable<u64, MAX_KIT_TIMERS>,
+    atlas: GlyphAtlas,
+    dark_theme: KitHandle<DesignSystem>,
+    light_theme: KitHandle<DesignSystem>,
+}
+
+impl PnKitHost {
+    /// Creates a new host session preloaded with built-in dark and light Prangri themes.
+    ///
+    /// Initializes [`GlyphAtlas`] lazily with zero allocated pages (`0 B`) until a desktop native
+    /// rasterizer requests glyph storage.
+    pub fn new() -> Result<Self, KitError> {
+        let mut themes = HandleTable::new();
+        let dark =
+            DesignSystem::try_from_tokens(PRANGRI_DARK, PRANGRI_METRICS, ThemeTrustTier::Builtin)
+                .map_err(KitError::ThemeRejected)?;
+        let light =
+            DesignSystem::try_from_tokens(PRANGRI_LIGHT, PRANGRI_METRICS, ThemeTrustTier::Builtin)
+                .map_err(KitError::ThemeRejected)?;
+        let dark_theme = themes.insert(dark)?;
+        let light_theme = themes.insert(light)?;
+        Ok(Self {
+            themes,
+            surfaces: HandleTable::new(),
+            widgets: HandleTable::new(),
+            timers: HandleTable::new(),
+            atlas: GlyphAtlas::new(MAX_GLYPH_ATLAS_PAGES),
+            dark_theme,
+            light_theme,
+        })
+    }
+
+    /// Returns the built-in dark theme handle.
+    #[must_use]
+    pub const fn dark_theme(&self) -> KitHandle<DesignSystem> {
+        self.dark_theme
+    }
+
+    /// Returns the built-in light theme handle.
+    #[must_use]
+    pub const fn light_theme(&self) -> KitHandle<DesignSystem> {
+        self.light_theme
+    }
+
+    /// Decodes an external `ThemePackV1` (`PNT1`) as `ThemeTrustTier::Untrusted` and registers it.
+    pub fn register_theme_pack(
+        &mut self,
+        bytes: &[u8],
+    ) -> Result<KitHandle<DesignSystem>, KitError> {
+        let ds = decode_theme_pack_v1(bytes).map_err(KitError::ThemePackInvalid)?;
+        self.themes.insert(ds)
+    }
+
+    /// Resolves a live theme handle immutably.
+    pub fn theme(&self, handle: KitHandle<DesignSystem>) -> Result<&DesignSystem, KitError> {
+        self.themes.get(handle).ok_or(KitError::StaleHandle)
+    }
+
+    /// Creates a live surface handle for any of the six canonical [`SurfaceKind`] variants.
+    pub fn create_surface(
+        &mut self,
+        kind: SurfaceKind,
+        width: u32,
+        height: u32,
+    ) -> Result<KitHandle<KitSurface>, KitError> {
+        let surface = match kind {
+            SurfaceKind::Web => KitSurface::Wire(Box::new(WireSurfaceDriver::new(width, height)?)),
+            other => {
+                let sdf_aa = !matches!(other, SurfaceKind::Sbc512MiB);
+                KitSurface::Software(Box::new(SoftwareSurfaceDriver::new(
+                    other, width, height, sdf_aa,
+                )?))
+            }
+        };
+        self.surfaces.insert(surface)
+    }
+
+    /// Destroys a live surface handle and bumps its slot generation.
+    pub fn destroy_surface(&mut self, handle: KitHandle<KitSurface>) -> Result<(), KitError> {
+        let _ = self.surfaces.remove(handle)?;
+        Ok(())
+    }
+
+    /// Applies a registered theme handle to a live surface handle.
+    pub fn apply_theme(
+        &mut self,
+        surface: KitHandle<KitSurface>,
+        theme: KitHandle<DesignSystem>,
+    ) -> Result<(), KitError> {
+        let ds = *self.themes.get(theme).ok_or(KitError::StaleHandle)?;
+        let target = self
+            .surfaces
+            .get_mut(surface)
+            .ok_or(KitError::StaleHandle)?;
+        target.set_theme(&ds)
+    }
+
+    /// Presents a display list onto a live surface handle.
+    pub fn present_surface(
+        &mut self,
+        surface: KitHandle<KitSurface>,
+        list: &SrxDisplayList,
+        damage: &[Rect],
+        glyph_text: &str,
+    ) -> Result<DriverFrameOutput, KitError> {
+        let target = self
+            .surfaces
+            .get_mut(surface)
+            .ok_or(KitError::StaleHandle)?;
+        target.present(list, damage, glyph_text)
+    }
+
+    /// Returns capabilities for a live surface handle.
+    pub fn surface_capabilities(
+        &self,
+        surface: KitHandle<KitSurface>,
+    ) -> Result<SurfaceCapabilities, KitError> {
+        let target = self.surfaces.get(surface).ok_or(KitError::StaleHandle)?;
+        Ok(target.capabilities())
+    }
+
+    /// Returns the last `PNW1` wire stream for a live `Web` surface handle.
+    pub fn surface_wire_bytes(
+        &self,
+        surface: KitHandle<KitSurface>,
+    ) -> Result<Option<&[u8]>, KitError> {
+        let target = self.surfaces.get(surface).ok_or(KitError::StaleHandle)?;
+        Ok(target.wire_bytes())
+    }
+
+    /// Returns the last FNV-1a 64-bit framebuffer digest for a live CPU software surface handle.
+    pub fn surface_rgba_fnv1a64(
+        &self,
+        surface: KitHandle<KitSurface>,
+    ) -> Result<Option<u64>, KitError> {
+        let target = self.surfaces.get(surface).ok_or(KitError::StaleHandle)?;
+        Ok(target.rgba_fnv1a64())
+    }
+
+    /// Mounts a canonical [`WIDGET_CATALOG`] entry onto a live surface handle.
+    pub fn mount_catalog_widget(
+        &mut self,
+        surface: KitHandle<KitSurface>,
+        catalog_id: &str,
+    ) -> Result<KitHandle<KitWidgetSlot>, KitError> {
+        if self.surfaces.get(surface).is_none() {
+            return Err(KitError::StaleHandle);
+        }
+        let Some(spec) = WIDGET_CATALOG.iter().find(|s| s.id == catalog_id) else {
+            return Err(KitError::InvalidSurface);
+        };
+        self.widgets.insert(KitWidgetSlot {
+            catalog_id: spec.id,
+            surface,
+        })
+    }
+
+    /// Registers a timer deadline handle (used for bounded wake scheduling).
+    pub fn schedule_timer(&mut self, deadline_us: u64) -> Result<KitHandle<u64>, KitError> {
+        self.timers.insert(deadline_us)
+    }
+
+    /// Cancels a live timer handle.
+    pub fn cancel_timer(&mut self, handle: KitHandle<u64>) -> Result<u64, KitError> {
+        self.timers.remove(handle)
+    }
+
+    /// Returns all canonical [`WIDGET_CATALOG`] entries exported by `pn-kit`.
+    #[must_use]
+    pub const fn catalog_entries(&self) -> &'static [WidgetSpec] {
+        WIDGET_CATALOG
+    }
+
+    /// Borrows the lazy `R8` [`GlyphAtlas`].
+    #[must_use]
+    pub const fn glyph_atlas(&self) -> &GlyphAtlas {
+        &self.atlas
+    }
+
+    /// Mutably borrows the lazy `R8` [`GlyphAtlas`].
+    pub fn glyph_atlas_mut(&mut self) -> &mut GlyphAtlas {
+        &mut self.atlas
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pn_core::theme_pack::encode_theme_pack_v1;
+    use pn_core::{DisplayOp, RenderBand};
+    use pn_web::wire::validate_wire_v1;
+
+    fn sample_list() -> Result<SrxDisplayList, KitError> {
+        let mut list = SrxDisplayList::new();
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: Rect::new(0, 0, 120, 48),
+                color_argb: PRANGRI_DARK.bg_elevated,
+                radius_px: 8,
+                border_width_px: 1,
+                border_argb: PRANGRI_DARK.border_subtle,
+            },
+        )
+        .map_err(|_| KitError::InvalidSurface)?;
+        Ok(list)
+    }
+
+    #[test]
+    fn host_mounts_all_six_surfaces_with_presets_and_dormant_idle() -> Result<(), KitError> {
+        let mut host = PnKitHost::new()?;
+        let list = sample_list()?;
+        let specs = [
+            (SurfaceKind::Desktop, 640, 360),
+            (SurfaceKind::Web, 640, 360),
+            (SurfaceKind::Mobile, 360, 640),
+            (SurfaceKind::Tablet, 768, 512),
+            (SurfaceKind::Tv10ft, 1280, 720),
+            (SurfaceKind::Sbc512MiB, 320, 240),
+        ];
+
+        for (kind, w, h) in specs {
+            let handle = host.create_surface(kind, w, h)?;
+            let caps = host.surface_capabilities(handle)?;
+            assert_eq!(caps.kind, kind);
+            if matches!(kind, SurfaceKind::Tv10ft) {
+                assert_eq!(caps.safe_insets_px, [36, 64, 36, 64]);
+            }
+            let out = host.present_surface(handle, &list, &[], "ok")?;
+            assert_eq!(out.next_deadline_us, None);
+            assert!(!out.fallback_engaged);
+            if matches!(kind, SurfaceKind::Web) {
+                let Some(wire) = host.surface_wire_bytes(handle)? else {
+                    return Err(KitError::DriverUnavailable);
+                };
+                assert!(validate_wire_v1(wire).is_ok());
+            } else {
+                assert!(host.surface_rgba_fnv1a64(handle)?.is_some());
+            }
+        }
+        assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn host_theme_pack_hot_swap_admits_untrusted_and_rejects_stale_handles() -> Result<(), KitError>
+    {
+        let mut host = PnKitHost::new()?;
+        let mut pack = Vec::new();
+        let _header = encode_theme_pack_v1(&PRANGRI_LIGHT, &PRANGRI_METRICS, &mut pack)
+            .map_err(KitError::ThemePackInvalid)?;
+        let theme_handle = host.register_theme_pack(&pack)?;
+        assert_eq!(host.theme(theme_handle)?.trust, ThemeTrustTier::Untrusted);
+
+        let surface = host.create_surface(SurfaceKind::Desktop, 320, 240)?;
+        host.apply_theme(surface, theme_handle)?;
+        host.destroy_surface(surface)?;
+
+        let list = sample_list()?;
+        assert_eq!(
+            host.apply_theme(surface, theme_handle),
+            Err(KitError::StaleHandle)
+        );
+        assert_eq!(
+            host.present_surface(surface, &list, &[], ""),
+            Err(KitError::StaleHandle)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn host_mounts_every_catalog_entry_and_rejects_unknown_id() -> Result<(), KitError> {
+        let mut host = PnKitHost::new()?;
+        let surface = host.create_surface(SurfaceKind::Desktop, 640, 360)?;
+        let mut count = 0usize;
+        for spec in host.catalog_entries() {
+            let _ = host.mount_catalog_widget(surface, spec.id)?;
+            count += 1;
+        }
+        assert_eq!(count, WIDGET_CATALOG.len());
+        assert_eq!(
+            host.mount_catalog_widget(surface, "unknown.widget"),
+            Err(KitError::InvalidSurface)
+        );
+        Ok(())
+    }
+}

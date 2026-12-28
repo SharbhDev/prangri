@@ -135,6 +135,88 @@ fn main() {
 }
 ";
 
+fn pn_kit_manifest(crates_dir: &str) -> String {
+    format!(
+        "[workspace]\n\n\
+         [package]\n\
+         name = \"pn-consumer-kit\"\n\
+         version = \"0.0.1\"\n\
+         edition = \"2024\"\n\
+         publish = false\n\n\
+         [dependencies]\n\
+         pn-kit = {{ path = \"{crates_dir}/pn-kit\" }}\n"
+    )
+}
+
+const PN_KIT_MAIN_RS: &str = "\
+use pn_kit::{
+    DisplayOp, HitMap, OverlayDispatcher, OverlayEntry, OverlayLayer, PRANGRI_DARK,
+    PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect, RenderContext, RiskTier,
+    SafetyCapsuleCard, SbcThemeId, SrxDisplayList, SurfaceKind, ThemeTrustTier, WIDGET_CATALOG,
+    encode_theme_pack_v1, validate_wire_v1,
+};
+
+fn main() {
+    let mut host = PnKitHost::new().expect(\"host\");
+    let mut pack = Vec::new();
+    let _header = encode_theme_pack_v1(&PRANGRI_LIGHT, &PRANGRI_METRICS, &mut pack).expect(\"pack\");
+    let light = host.register_theme_pack(&pack).expect(\"register\");
+    assert_eq!(host.theme(light).expect(\"theme\").trust, ThemeTrustTier::Untrusted);
+    assert_eq!(host.catalog_entries().len(), WIDGET_CATALOG.len());
+    assert_eq!(WIDGET_CATALOG.len(), 43);
+
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceKind::Desktop.to_surface_profile(), true, 0);
+    let mut overlays = OverlayDispatcher::new();
+    overlays
+        .push(OverlayEntry {
+            id: 1,
+            layer: OverlayLayer::SafetyModal,
+            title: \"Gate\".to_owned(),
+            bounds: Rect::new(8, 8, 220, 64),
+            traps_focus: true,
+        })
+        .expect(\"overlay\");
+    let card = SafetyCapsuleCard::new(1, \"Gate\", \"Check\", RiskTier::High, true);
+    let mut ctx = PaintContext::new(&mut list, &mut glyph_buf, &mut shaped_runs, &mut hit_map, None, &render);
+    ctx.push_chrome_op(DisplayOp::FillRect {
+        rect: Rect::new(0, 0, 320, 240),
+        color_argb: PRANGRI_DARK.bg_canvas,
+        radius_px: 0,
+        border_width_px: 0,
+        border_argb: 0,
+    })
+    .expect(\"bg\");
+    let token = ctx.begin_band2_pass(&overlays).expect(\"band2\");
+    let _ = card.paint_with_context(Rect::new(8, 8, 220, 64), &token, &mut ctx).expect(\"card\");
+    ctx.finalize().expect(\"finalize\");
+
+    for (kind, w, h) in [
+        (SurfaceKind::Desktop, 320u32, 240u32),
+        (SurfaceKind::Web, 320, 240),
+        (SurfaceKind::Mobile, 320, 240),
+        (SurfaceKind::Tablet, 320, 240),
+        (SurfaceKind::Tv10ft, 1280, 720),
+        (SurfaceKind::Sbc512MiB, 320, 240),
+    ] {
+        let s = host.create_surface(kind, w, h).expect(\"surface\");
+        let out = host.present_surface(s, &list, &[], &glyph_buf).expect(\"present\");
+        assert_eq!(out.next_deadline_us, None);
+        if matches!(kind, SurfaceKind::Tv10ft) {
+            assert_eq!(host.surface_capabilities(s).expect(\"caps\").safe_insets_px, [36, 64, 36, 64]);
+        }
+        if matches!(kind, SurfaceKind::Web) {
+            let wire = host.surface_wire_bytes(s).expect(\"wire\").expect(\"some\");
+            assert!(validate_wire_v1(wire).is_ok());
+        }
+    }
+    assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
+}
+";
+
 fn run_cargo(dir: &Path, args: &[&str]) -> Result<(), String> {
     let status = Command::new("cargo")
         .current_dir(dir)
@@ -178,13 +260,20 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     )?;
     write_file(&desktop_dir.join("src/main.rs"), DESKTOP_MAIN_RS)?;
 
+    let kit_dir = base.join("kit");
+    write_file(&kit_dir.join("Cargo.toml"), &pn_kit_manifest(&crates_dir))?;
+    write_file(&kit_dir.join("src/main.rs"), PN_KIT_MAIN_RS)?;
+
     run_cargo(&sbc_dir, &["run", "--offline", "--no-default-features"])?;
     run_cargo(&desktop_dir, &["check", "--offline"])?;
+    run_cargo(&kit_dir, &["run", "--offline"])?;
 
     reject_symlink_component(&target_dir)?;
     reject_symlink_component(&base)?;
     fs::remove_dir_all(&base).map_err(|e| format!("failed cleaning {}: {e}", base.display()))?;
-    println!("OK: consumer check passed (SBC 0 B tiles + 10-crate desktop offline).");
+    println!(
+        "OK: consumer check passed (SBC 0 B tiles + 10-crate desktop + single-crate pn-kit offline)."
+    );
     Ok(())
 }
 

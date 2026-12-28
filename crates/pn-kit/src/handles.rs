@@ -6,6 +6,7 @@ use core::fmt;
 use core::marker::PhantomData;
 
 use pn_core::theme::ThemeValidationError;
+use pn_core::theme_pack::ThemePackError;
 
 /// Hard capacity cap on live host surfaces registered in `pn-kit`.
 pub const MAX_KIT_SURFACES: usize = 16;
@@ -69,6 +70,7 @@ pub enum KitError {
     StaleHandle,
     InvalidSurface,
     ThemeRejected(ThemeValidationError),
+    ThemePackInvalid(ThemePackError),
     DriverUnavailable,
 }
 
@@ -79,6 +81,7 @@ impl fmt::Display for KitError {
             Self::StaleHandle => f.write_str("stale or invalid pn-kit handle"),
             Self::InvalidSurface => f.write_str("invalid surface dimensions or configuration"),
             Self::ThemeRejected(err) => write!(f, "theme rejected: {err}"),
+            Self::ThemePackInvalid(err) => write!(f, "theme pack invalid: {err}"),
             Self::DriverUnavailable => f.write_str("backend driver unavailable"),
         }
     }
