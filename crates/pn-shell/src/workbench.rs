@@ -995,6 +995,15 @@ impl PrangriWorkbench {
         )
     }
 
+    /// Decodes a 17-byte binary DTN telemetry frame and renders strict CSP zero-JS HUD HTML.
+    ///
+    /// Fails closed on malformed bytes (resetting the spool HUD) and returns `""` under
+    /// `AirgapLocal` or inactive proximity radio.
+    pub fn ingest_dtn_telemetry_wire_html(&mut self, raw: &[u8]) -> Result<String, WorkbenchError> {
+        let _ = self.ingest_dtn_telemetry_wire(raw)?;
+        Ok(self.render_web_dtn_spool_hud_html())
+    }
+
     /// Returns active posture badge labels without allowing `AIRGAP:LOCAL` and `BLE:ACTIVE` together.
     #[must_use]
     pub fn posture_badges(&self) -> Vec<&str> {
@@ -1351,6 +1360,22 @@ impl PrangriWorkbench {
             sheet.airgap_enforced,
         )
         .ok()
+    }
+
+    /// Formats a sanitized optical `SyncFrontier` summary badge matching `srx-kit`.
+    #[must_use]
+    pub fn optical_frontier_badge(&self) -> Option<String> {
+        let sheet = self.optical_frontier.as_ref()?;
+        let sig = if sheet.signature_verified {
+            "SIG:VERIFIED"
+        } else {
+            "SIG:UNVERIFIED"
+        };
+        let airgap = if sheet.airgap_enforced { " AIRGAP" } else { "" };
+        Some(format!(
+            "[QR:{}/{} {sig}{airgap}] {} @ {}",
+            sheet.frame_count, sheet.frame_count, sheet.workspace_id, sheet.repo_head_short
+        ))
     }
 
     /// Validates `SyncFrontierWaterline` TOML bytes before emitting `1..=8` Base45 QR frames.
@@ -2994,8 +3019,13 @@ mod tests {
         assert!(card_html.contains("ws-airgap-21"));
         assert!(card_html.contains("data-frames=\"3\""));
         assert!(card_html.contains("SIG:VERIFIED"));
+        assert_eq!(
+            wb.optical_frontier_badge().as_deref(),
+            Some("[QR:3/3 SIG:VERIFIED AIRGAP] ws-airgap-21 @ 0123456789ab")
+        );
         wb.set_pacing_mode(PacingMode::Dormant0Hz);
         assert!(wb.render_optical_frontier_modal_html().is_none());
+        assert!(wb.optical_frontier_badge().is_none());
     }
 
     #[test]
@@ -3126,6 +3156,38 @@ mod tests {
         assert_eq!(wb.dtn_spool_hud_summary(), None);
         assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
         assert_eq!(wb.render_web_dtn_spool_hud_html(), "");
+
+        let wire_l2cap: [u8; DTN_TELEMETRY_WIRE_BYTES] =
+            [2, 5, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0];
+        // Under AirgapLocal, binary wire HUD stays empty fail-closed.
+        assert_eq!(
+            wb.ingest_dtn_telemetry_wire_html(&wire_l2cap),
+            Ok(String::new())
+        );
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Clear,
+        ));
+        wb.set_proximity_view(ProximityViewModel::disabled());
+        // With radio inactive, binary wire HUD stays empty fail-closed.
+        assert_eq!(
+            wb.ingest_dtn_telemetry_wire_html(&wire_l2cap),
+            Ok(String::new())
+        );
+        wb.set_proximity_view(ProximityViewModel::active(900, None));
+        let Ok(hud_html) = wb.ingest_dtn_telemetry_wire_html(&wire_l2cap) else {
+            panic!("expected valid L2CAP HUD HTML from wire");
+        };
+        assert!(pn_web::validate_no_inline_style_attr(&hud_html));
+        assert_eq!(
+            hud_html,
+            "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
+        );
+        assert!(
+            wb.ingest_dtn_telemetry_wire_html(&wire_l2cap[..16])
+                .is_err()
+        );
+        assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
 
         // Typed wire parsing and web HUD adapter fail closed under AirgapLocal/disabled radio.
         let active_prox = ProximityViewModel::active(3_600, None);
