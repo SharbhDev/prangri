@@ -265,8 +265,7 @@ pub unsafe fn validate_vtable_ptr(
     Ok(vtable)
 }
 
-/// Runs a host callback inside `catch_unwind` and logs panics or host errors into `ring`.
-pub fn invoke_host_callback<F>(ring: &mut FfiFaultRing, leaf_id: u32, now_ms: u64, f: F) -> u32
+fn invoke_host_callback_raw<F>(ring: &mut FfiFaultRing, leaf_id: u32, now_ms: u64, f: F) -> u32
 where
     F: FnOnce() -> u32 + UnwindSafe,
 {
@@ -274,10 +273,7 @@ where
         return SRX_FFI_PANIC_STATUS;
     }
     match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(PN_HOST_OK) => {
-            ring.record_success(leaf_id);
-            PN_HOST_OK
-        }
+        Ok(PN_HOST_OK) => PN_HOST_OK,
         Ok(status) => {
             ring.record(leaf_id, FfiFaultKind::HostError, status, 0, now_ms);
             status
@@ -293,6 +289,18 @@ where
             SRX_FFI_PANIC_STATUS
         }
     }
+}
+
+/// Runs a host callback inside `catch_unwind` and logs panics or host errors into `ring`.
+pub fn invoke_host_callback<F>(ring: &mut FfiFaultRing, leaf_id: u32, now_ms: u64, f: F) -> u32
+where
+    F: FnOnce() -> u32 + UnwindSafe,
+{
+    let status = invoke_host_callback_raw(ring, leaf_id, now_ms, f);
+    if status == PN_HOST_OK {
+        ring.record_success(leaf_id);
+    }
+    status
 }
 
 /// Validated `OsLeaf` bridge pairing a copied `PnOsLeafVtableV1` with an [`FfiFaultRing`].
@@ -459,7 +467,7 @@ impl OsLeafBridgeV1 {
         let dst_ptr = dst_r8.as_mut_ptr();
         let mut wh4 = [0u16; 4];
         let wh_ptr = wh4.as_mut_ptr();
-        let status = invoke_host_callback(&mut self.ring, LEAF_GLYPH, now_ms, || {
+        let status = invoke_host_callback_raw(&mut self.ring, LEAF_GLYPH, now_ms, || {
             // SAFETY: `dst_ptr` is writable for `cap_u32` bytes and `wh_ptr` for 4 `u16` values.
             unsafe { cb(ctx, codepoint, px_q4, scale_q8, dst_ptr, cap_u32, wh_ptr) }
         });
@@ -475,6 +483,7 @@ impl OsLeafBridgeV1 {
             );
             return Err(FfiFaultKind::BufferTooSmall);
         }
+        self.ring.record_success(LEAF_GLYPH);
         Ok(wh4)
     }
 
@@ -502,7 +511,7 @@ impl OsLeafBridgeV1 {
         let dst_ptr = dst_utf8.as_mut_ptr();
         let mut out_len = 0u32;
         let out_ptr = &mut out_len as *mut u32;
-        let status = invoke_host_callback(&mut self.ring, LEAF_CLIPBOARD, now_ms, || {
+        let status = invoke_host_callback_raw(&mut self.ring, LEAF_CLIPBOARD, now_ms, || {
             // SAFETY: `dst_ptr` is writable for `cap_u32` bytes and `out_ptr` points to one `u32`.
             unsafe { cb(ctx, dst_ptr, cap_u32, out_ptr) }
         });
@@ -518,7 +527,7 @@ impl OsLeafBridgeV1 {
             );
             return Err(FfiFaultKind::BufferTooSmall);
         }
-        if core::str::from_utf8(&dst_utf8[..len]).is_err() {
+        if dst_utf8[..len].contains(&0) || core::str::from_utf8(&dst_utf8[..len]).is_err() {
             self.ring.record(
                 LEAF_CLIPBOARD,
                 FfiFaultKind::InvalidUtf8,
@@ -528,6 +537,7 @@ impl OsLeafBridgeV1 {
             );
             return Err(FfiFaultKind::InvalidUtf8);
         }
+        self.ring.record_success(LEAF_CLIPBOARD);
         Ok(len)
     }
 }
@@ -666,5 +676,81 @@ mod tests {
         };
         assert_eq!(first.kind, FfiFaultKind::AbiMismatch as u8);
         assert_eq!(first.extra, align_of::<PnOsLeafVtableV1>() as u32);
+    }
+
+    #[allow(unsafe_code)]
+    unsafe extern "C" fn ok_but_oversized_glyph(
+        _ctx: *mut c_void,
+        _cp: u32,
+        _px_q4: u16,
+        _scale_q8: u16,
+        _dst_r8: *mut u8,
+        _dst_cap: u32,
+        out_wh4: *mut u16,
+    ) -> u32 {
+        if !out_wh4.is_null() {
+            // SAFETY: `out_wh4` points to a 4-element `u16` buffer per `OsLeafBridgeV1`.
+            unsafe {
+                *out_wh4 = 64;
+                *out_wh4.add(1) = 64;
+            }
+        }
+        PN_HOST_OK
+    }
+
+    #[allow(unsafe_code)]
+    unsafe extern "C" fn ok_but_nul_clipboard(
+        _ctx: *mut c_void,
+        dst_utf8: *mut u8,
+        dst_cap: u32,
+        out_len: *mut u32,
+    ) -> u32 {
+        if dst_utf8.is_null() || out_len.is_null() || dst_cap < 4 {
+            return 1;
+        }
+        // SAFETY: `dst_utf8` holds >= 4 bytes and `out_len` holds one `u32`.
+        unsafe {
+            *dst_utf8 = b'a';
+            *dst_utf8.add(1) = 0;
+            *dst_utf8.add(2) = b'b';
+            *out_len = 3;
+        }
+        PN_HOST_OK
+    }
+
+    #[test]
+    fn repeated_post_call_glyph_and_clipboard_faults_trip_circuit_breakers() {
+        let mut vt = PnOsLeafVtableV1::empty(ptr::null_mut());
+        vt.rasterize_glyph = Some(ok_but_oversized_glyph);
+        vt.read_clipboard_sanitized = Some(ok_but_nul_clipboard);
+        let Ok((mut bridge, _)) = OsLeafBridgeV1::new(vt, 0) else {
+            panic!("valid vtable must initialize bridge");
+        };
+
+        let mut glyph_buf = [0u8; 16];
+        for t in [10u64, 20, 30] {
+            assert_eq!(
+                bridge.rasterize_glyph(u32::from(b'A'), 256, 256, &mut glyph_buf, t),
+                Err(FfiFaultKind::BufferTooSmall)
+            );
+        }
+        assert!(bridge.fault_ring().is_breaker_open(LEAF_GLYPH));
+        assert_eq!(
+            bridge.rasterize_glyph(u32::from(b'A'), 256, 256, &mut glyph_buf, 40),
+            Err(FfiFaultKind::HostError)
+        );
+
+        let mut clip_buf = [0u8; 16];
+        for t in [10u64, 20, 30] {
+            assert_eq!(
+                bridge.read_clipboard_sanitized(&mut clip_buf, t),
+                Err(FfiFaultKind::InvalidUtf8)
+            );
+        }
+        assert!(bridge.fault_ring().is_breaker_open(LEAF_CLIPBOARD));
+        assert_eq!(
+            bridge.read_clipboard_sanitized(&mut clip_buf, 40),
+            Err(FfiFaultKind::HostError)
+        );
     }
 }

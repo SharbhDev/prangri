@@ -2312,3 +2312,137 @@ fn hostile_m3b_batch6_widgets_enforce_bounds_and_sanitization() {
         }
     }
 }
+
+#[test]
+fn fuzz_smoke_theme_pack_glyph_atlas_host_abi_and_optical_toml() {
+    use core::ptr;
+    use pn_core::theme::{PRANGRI_DARK, PRANGRI_METRICS};
+    use pn_core::theme_pack::{
+        THEME_PACK_HEADER_BYTES, ThemePackError, decode_theme_pack_v1, encode_theme_pack_v1,
+        parse_theme_pack_header_v1,
+    };
+    use pn_core::{GlyphKey, GlyphMetrics};
+    use pn_ffi::fault_ring::{FfiFaultKind, FfiFaultRing, LEAF_GLYPH};
+    use pn_ffi::host_abi::{OsLeafBridgeV1, PnOsLeafVtableV1, validate_vtable};
+    use pn_render::glyph_atlas::{
+        GlyphAtlas, GlyphAtlasError, MAX_GLYPH_ATLAS_ENTRIES, MAX_GLYPH_ATLAS_PAGES,
+    };
+    use pn_shell::workbench::OpticalFrontierSheet;
+    use pn_web::security::{OpticalQrFrameCollector, decode_optical_frontier_qr_frame};
+
+    // 1. ThemePackV1 round-trip, header rejections, and deterministic byte corruptions.
+    let mut pack = Vec::new();
+    let Ok(_hdr) = encode_theme_pack_v1(&PRANGRI_DARK, &PRANGRI_METRICS, &mut pack) else {
+        panic!("encode_theme_pack_v1 failed");
+    };
+    assert!(parse_theme_pack_header_v1(&pack).is_ok());
+    assert!(decode_theme_pack_v1(&pack).is_ok());
+
+    let mut bad_flags = pack.clone();
+    bad_flags[6..8].copy_from_slice(&1u16.to_le_bytes());
+    assert_eq!(
+        parse_theme_pack_header_v1(&bad_flags),
+        Err(ThemePackError::UnsupportedFlags(1))
+    );
+    let mut bad_ck = pack.clone();
+    bad_ck[THEME_PACK_HEADER_BYTES] ^= 0x55;
+    assert_eq!(
+        decode_theme_pack_v1(&bad_ck),
+        Err(ThemePackError::ChecksumMismatch)
+    );
+    let mut state = 0xD00D_CAFE_u64;
+    for _ in 0..ITERS_PER_BOUNDARY {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        let idx = (state as usize) % pack.len();
+        let mut mutated = pack.clone();
+        mutated[idx] ^= ((state >> 32) as u8).max(1);
+        let _ = decode_theme_pack_v1(&mutated);
+    }
+
+    // 2. GlyphAtlas entry cap under zero-area flood and safety sigil pinning.
+    let mut atlas = GlyphAtlas::new(MAX_GLYPH_ATLAS_PAGES);
+    let key = |cp: u32| GlyphKey {
+        codepoint: cp,
+        font_role: 0,
+        px_size_q4: 14 * 16,
+        scale_q8: 256,
+    };
+    let gm = |w: u16, h: u16| GlyphMetrics {
+        width: w,
+        height: h,
+        bearing_x: 0,
+        bearing_y: 0,
+        advance_q8: w.saturating_mul(256),
+    };
+    let small = vec![0xFFu8; 8 * 8];
+    for ch in "[LOWHIGHBLKD]".chars() {
+        assert!(
+            atlas
+                .insert(key(ch as u32), gm(8, 8), &small, false)
+                .is_ok()
+        );
+    }
+    assert_eq!(
+        atlas.insert(key(0x9000), gm(1_024, 16), &[], false),
+        Err(GlyphAtlasError::OversizedGlyph {
+            width: 1_024,
+            height: 16
+        })
+    );
+    assert_eq!(
+        atlas.insert(key(0x9001), gm(4, 4), &[0u8; 3], false),
+        Err(GlyphAtlasError::BitmapLenMismatch {
+            expected: 16,
+            actual: 3
+        })
+    );
+    for i in 0..(MAX_GLYPH_ATLAS_ENTRIES as u32 + 32) {
+        let _ = atlas.insert(key(0x40_000 + i), gm(0, 0), &[], false);
+        assert!(atlas.entry_count() <= MAX_GLYPH_ATLAS_ENTRIES);
+    }
+    for ch in "[LOWHIGHBLKD]".chars() {
+        assert!(atlas.get(key(ch as u32)).is_some());
+    }
+
+    // 3. Safe host ABI validation and FfiFaultRing breaker tripping (zero unsafe).
+    let mut ring = FfiFaultRing::new();
+    let mut bad_vt = PnOsLeafVtableV1::empty(ptr::null_mut());
+    bad_vt.abi_version = 42;
+    assert_eq!(
+        validate_vtable(&bad_vt, &mut ring, 1),
+        Err(FfiFaultKind::AbiMismatch)
+    );
+    for t in [10u64, 20, 30] {
+        let _ = ring.record(LEAF_GLYPH, FfiFaultKind::BufferTooSmall, 64, 16, t);
+    }
+    assert!(ring.is_breaker_open(LEAF_GLYPH));
+    let good_vt = PnOsLeafVtableV1::empty(ptr::null_mut());
+    assert!(OsLeafBridgeV1::new(good_vt, 50).is_ok());
+
+    // 4. Base45 optical QR decoder + strict SyncFrontier waterline TOML parser.
+    for bad_qr in [
+        "SRX-FRONTIER-V1:1/1:ZZZ",
+        "SRX-FRONTIER-V1:1/1:A",
+        "SRX-FRONTIER-V1:0/1:BB8",
+        "SRX-FRONTIER-V1:2/1:BB8",
+        "SRX-FRONTIER-V1:1/9:BB8",
+    ] {
+        assert!(decode_optical_frontier_qr_frame(bad_qr).is_err());
+    }
+    let mut collector = OpticalQrFrameCollector::new();
+    assert!(collector.take_reassembled_bytes().is_err());
+
+    let head = "0123456789abcdef0123456789abcdef01234567";
+    let blake = "ab".repeat(32);
+    let base = format!(
+        "version = 1\nworkspace_id = \"ws-fuzz\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1700000000\n"
+    );
+    assert!(OpticalFrontierSheet::from_waterline_toml(base.as_bytes(), 1, true, true).is_err());
+    let plus = base.replacen("version = 1", "version = +1", 1);
+    let bidi = format!("{base}# \u{202E}x\n");
+    for bad in [plus.as_bytes(), bidi.as_bytes(), b"\x00", b"\xff\xfe"] {
+        assert!(OpticalFrontierSheet::from_waterline_toml(bad, 1, false, true).is_err());
+    }
+}
