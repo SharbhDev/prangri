@@ -1,6 +1,7 @@
 //! Layer 2 generic reusable UI controls (`ADR-0010`, Milestones `M2`, `M3B`).
 
 pub mod action_list;
+pub mod avatar_badge;
 pub mod breadcrumb;
 pub mod calendar;
 pub mod chips;
@@ -8,11 +9,13 @@ pub mod color_swatch;
 pub mod combobox;
 pub mod hotkey_recorder;
 pub mod pagination;
+pub mod pin_code;
 pub mod progress;
 pub mod radio_group;
 pub mod rating;
 pub mod segmented;
 pub mod select;
+pub mod skeleton;
 pub mod slider;
 pub mod split_divider;
 pub mod stepper;
@@ -25,6 +28,7 @@ pub use action_list::{
     ActionItem, ActionList, ActionListOrientation, ButtonBar, MAX_ACTION_LABEL_BYTES,
     MAX_ACTION_LIST_ITEMS,
 };
+pub use avatar_badge::{AvatarBadge, MAX_AVATAR_NAME_BYTES, MAX_AVATAR_ROLE_BYTES, PresenceStatus};
 pub use breadcrumb::{
     BreadcrumbSegment, BreadcrumbTrail, MAX_BREADCRUMB_LABEL_BYTES, MAX_BREADCRUMB_SEGMENTS,
 };
@@ -39,6 +43,7 @@ pub use color_swatch::{
 pub use combobox::{Combobox, MAX_COMBOBOX_OPTIONS, MAX_COMBOBOX_QUERY_BYTES};
 pub use hotkey_recorder::{HotkeyRecorder, KeyBinding, MAX_HOTKEY_LABEL_BYTES};
 pub use pagination::{MAX_PAGINATION_LABEL_BYTES, MAX_PAGINATION_PAGES, PaginationBar};
+pub use pin_code::{MAX_PIN_CELLS, MAX_PIN_LABEL_BYTES, MIN_PIN_CELLS, PinCodeInput};
 pub use progress::{
     MAX_PROGRESS_BPS, MAX_PROGRESS_LABEL_BYTES, MAX_SPARKLINE_SAMPLES, ProgressMeter,
 };
@@ -48,6 +53,9 @@ pub use radio_group::{
 pub use rating::{MAX_RATING_LABEL_BYTES, MAX_RATING_STARS, RatingControl};
 pub use segmented::{MAX_SEGMENT_LABEL_BYTES, MAX_SEGMENTS, SegmentItem, SegmentedControl};
 pub use select::{MAX_SELECT_LABEL_BYTES, MAX_SELECT_OPTIONS, SelectControl};
+pub use skeleton::{
+    MAX_SKELETON_LABEL_BYTES, MAX_SKELETON_ROWS, SkeletonPlaceholder, SkeletonVariant,
+};
 pub use slider::{MAX_SLIDER_LABEL_BYTES, MAX_SLIDER_UNIT_BYTES, RangeSlider, SliderThumb};
 pub use split_divider::{
     DEFAULT_SPLITTER_STEP_BP, MAX_SPLITTER_LABEL_BYTES, MAX_SPLITTER_STEP_BP, MIN_SPLITTER_STEP_BP,

@@ -286,6 +286,36 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 * **Bounds:** `MAX_CHART_BARS = 32`, `MAX_CHART_LABEL_BYTES = 64`. Zero `max_value` fails closed to `1`.
 * **Input & ARIA:** Arrows and `Home`/`End` move active bar; `Enter`/`Space` activates. Emits `A11yRole::Region` and `A11yRole::Option`.
 
+### 41. `PinCodeInput` (`controls::pin_code`)
+
+* **Sharbh / SBC use case:** Fixed-length OTP/PIN verification entry with masking for secrets.
+* **Bounds:** `MIN_PIN_CELLS = 4`, `MAX_PIN_CELLS = 8`, `MAX_PIN_LABEL_BYTES = 128`.
+* **Input & ARIA:** Digits (or alphanumeric uppercased) fill and advance cursor; `Backspace` clears; `Enter` submits when complete. Emits `A11yRole::TextInput` (`INVALID`, `DISABLED`).
+
+### 42. `AvatarBadge` (`controls::avatar_badge`)
+
+* **Sharbh / SBC use case:** Compact initials avatar with non-color presence status tags.
+* **Bounds:** `MAX_AVATAR_NAME_BYTES = 96`, `MAX_AVATAR_ROLE_BYTES = 64`. Tags use `[ON]`, `[BY]`, `[AW]`, and `[OF]`.
+* **Input & ARIA:** Interactive badges activate on `Enter`/`Space`. Emits `A11yRole::Button` when interactive, else `A11yRole::Status`.
+
+### 43. `SkeletonPlaceholder` (`controls::skeleton`)
+
+* **Sharbh / SBC use case:** Deterministic non-animated loading skeleton (`0` timers, `0 Hz`).
+* **Bounds:** `MAX_SKELETON_ROWS = 12`, `MAX_SKELETON_LABEL_BYTES = 128`. Variants: `Lines`, `Card`, `TableRows`, `MediaRow`.
+* **Rendering & ARIA:** Emits zero ops and zero ARIA when inactive; emits `[LOADING]` and `A11yRole::Status` (`Polite`) when active.
+
+### 44. `MarkdownViewer` (`composites::markdown_viewer`)
+
+* **Sharbh / SBC use case:** Virtualized pure-Rust document viewer for release notes and READMEs.
+* **Bounds:** `MAX_MARKDOWN_LINES = 1_024`, `MAX_MARKDOWN_LINE_BYTES = 256`. Reuses `VirtualViewport`.
+* **Input & ARIA:** Arrows, `PageUp`/`PageDown`, `Home`/`End`, and `Wheel` scroll lines. Emits `A11yRole::Region` (`READ_ONLY`).
+
+### 45. `FileDropZone` (`composites::file_drop_zone`)
+
+* **Sharbh / SBC use case:** Safe attachment queue rejecting path traversal, control chars, and disallowed extensions.
+* **Bounds:** `MAX_DROP_FILES = 32`, `MAX_DROP_EXTENSIONS = 16`, `MAX_DROP_NAME_BYTES = 128`.
+* **Input & ARIA:** Arrows navigate, `Backspace` removes active entry, `Enter`/`Space` activates. Emits `A11yRole::Region` and `A11yRole::Option` via `synthetic_aria_child_id`.
+
 ## Six-Surface `DEG-*` Matrix
 
 | Component | `Desktop` | `Web-Canvas` | `Web-ARIA` | `Mobile / Tablet` | `TV 10-foot` | `512 MiB SBC` |
@@ -330,10 +360,15 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 | `controls.hotkey_recorder` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 | `composites.notification_center` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 | `composites.metric_bar_chart` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `controls.pin_code_input` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `controls.avatar_badge` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `controls.skeleton_placeholder` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.markdown_viewer` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.file_drop_zone` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 
 ## Verification Criteria
 
-* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), `m3b_batch7_suite.rs` (Batch 7), and `m3b_batch8_suite.rs` (Batch 8) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
-* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), `53` (Batch 7), and `58` (Batch 8) unique entries.
-* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, `desktop-m3b-batch7`, and `desktop-m3b-batch8` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `58/58` entries.
+* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), `m3b_batch7_suite.rs` (Batch 7), `m3b_batch8_suite.rs` (Batch 8), and `m3b_batch9_suite.rs` (Batch 9) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
+* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), `53` (Batch 7), `58` (Batch 8), and `63` (Batch 9) unique entries.
+* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, `desktop-m3b-batch7`, `desktop-m3b-batch8`, and `desktop-m3b-batch9` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `63/63` entries.
 * Pass `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p pn-widgets --no-default-features`, `pn-kit`, `pn-ffi` `steady_state_zero_alloc`, and all `cargo xtask` checks including `site check`.

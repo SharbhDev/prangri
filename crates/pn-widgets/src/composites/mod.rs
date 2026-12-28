@@ -8,8 +8,10 @@ pub mod data_table;
 pub mod dialog_sheet;
 pub mod drawer_sheet;
 pub mod empty_state;
+pub mod file_drop_zone;
 pub mod kanban;
 pub mod log_stream;
+pub mod markdown_viewer;
 pub mod notification_center;
 pub mod property_inspector;
 pub mod search_bar;
@@ -45,11 +47,19 @@ pub use data_table::{
 pub use dialog_sheet::{DialogSheet, MAX_DIALOG_TEXT_BYTES};
 pub use drawer_sheet::{DrawerEdge, DrawerSheet, MAX_DRAWER_LINES, MAX_DRAWER_TEXT_BYTES};
 pub use empty_state::{EmptyStateCard, MAX_EMPTY_STATE_TEXT_BYTES};
+pub use file_drop_zone::{
+    DropRejectReason, DroppedFile, FileDropZone, MAX_DROP_EXTENSIONS, MAX_DROP_FILES,
+    MAX_DROP_NAME_BYTES, format_size_bytes,
+};
 pub use kanban::{
     KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, MAX_KANBAN_CARDS, MAX_KANBAN_COLUMNS,
     MAX_KANBAN_TEXT_BYTES,
 };
 pub use log_stream::{LogEntry, LogLevel, LogStreamViewer, MAX_LOG_ENTRIES, MAX_LOG_MESSAGE_BYTES};
+pub use markdown_viewer::{
+    MAX_MARKDOWN_LINE_BYTES, MAX_MARKDOWN_LINES, MarkdownBlockKind, MarkdownLine, MarkdownViewer,
+    parse_markdown_lines,
+};
 pub use notification_center::{
     MAX_NOTIFICATION_TEXT_BYTES, MAX_NOTIFICATIONS, NotificationCenter, NotificationEntry,
 };

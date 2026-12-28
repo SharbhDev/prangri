@@ -20,23 +20,23 @@ use pn_sbc::{
 };
 use pn_widgets::{
     AccordionGroup, AccordionSection, ActionItem, ActionList, ActionListOrientation, AlertBanner,
-    AmbientUsageBadge, BreadcrumbSegment, BreadcrumbTrail, ButtonBar, CalendarDate, CalendarGrid,
-    ChartBar, ChipGroup, ChipItem, CodeEditorWidget, ColorSwatch, ColorSwatchPicker, Combobox,
-    CommandPaletteWidget, ContextMenu, DataTable, DensityProfile, DialogSheet, DiffLine,
-    DiffLineKind, DrawerEdge, DrawerSheet, EmptyStateCard, FidelityControlWidget, HitMap,
-    HotkeyRecorder, KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KeyBinding, KpiStatCard,
-    LogEntry, LogLevel, LogStreamViewer, MenuItem, MetricBarChart, NotificationCenter,
-    NotificationEntry, NumericStepper, PaginationBar, PaintContext, PaletteItem,
-    PlanChecklistWidget, PlanStepItem, PlanStepKind, ProgressMeter, PropertyEntry,
-    PropertyInspector, RadioGroup, RadioOption, RadioOrientation, RangeSlider, RatingControl,
-    RenderContext, SafetyCapsuleCard, SearchFilterBar, SegmentItem, SegmentedControl,
-    SelectControl, ShortcutEntry, ShortcutHelpSheet, SortOrder, SplitDivider, SplitTabStrip,
-    StatusSegment, StatusToastBar, StepperWizard, SurfaceProfile, TabItem, TabPanelContainer,
-    TabPanelPage, TableColumn, TableRow, TerminalLine, TerminalLineKind, TerminalPane, TextArea,
-    TextField, ThemeCvdPicker, ThreadCard, ThreadCardKind, ThreadTimelineWidget,
-    TileWallboardWidget, TimeInput, TimeValue, ToastItem, ToastSeverity, ToggleControl,
-    TooltipPopover, TreeNode, TreeView, UnifiedDiffWidget, UsageSnapshot, WIDGET_CATALOG,
-    WizardOrientation, WizardStep, WizardStepStatus,
+    AmbientUsageBadge, AvatarBadge, BreadcrumbSegment, BreadcrumbTrail, ButtonBar, CalendarDate,
+    CalendarGrid, ChartBar, ChipGroup, ChipItem, CodeEditorWidget, ColorSwatch, ColorSwatchPicker,
+    Combobox, CommandPaletteWidget, ContextMenu, DataTable, DensityProfile, DialogSheet, DiffLine,
+    DiffLineKind, DrawerEdge, DrawerSheet, EmptyStateCard, FidelityControlWidget, FileDropZone,
+    HitMap, HotkeyRecorder, KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KeyBinding,
+    KpiStatCard, LogEntry, LogLevel, LogStreamViewer, MarkdownViewer, MenuItem, MetricBarChart,
+    NotificationCenter, NotificationEntry, NumericStepper, PaginationBar, PaintContext,
+    PaletteItem, PinCodeInput, PlanChecklistWidget, PlanStepItem, PlanStepKind, PresenceStatus,
+    ProgressMeter, PropertyEntry, PropertyInspector, RadioGroup, RadioOption, RadioOrientation,
+    RangeSlider, RatingControl, RenderContext, SafetyCapsuleCard, SearchFilterBar, SegmentItem,
+    SegmentedControl, SelectControl, ShortcutEntry, ShortcutHelpSheet, SkeletonPlaceholder,
+    SkeletonVariant, SortOrder, SplitDivider, SplitTabStrip, StatusSegment, StatusToastBar,
+    StepperWizard, SurfaceProfile, TabItem, TabPanelContainer, TabPanelPage, TableColumn, TableRow,
+    TerminalLine, TerminalLineKind, TerminalPane, TextArea, TextField, ThemeCvdPicker, ThreadCard,
+    ThreadCardKind, ThreadTimelineWidget, TileWallboardWidget, TimeInput, TimeValue, ToastItem,
+    ToastSeverity, ToggleControl, TooltipPopover, TreeNode, TreeView, UnifiedDiffWidget,
+    UsageSnapshot, WIDGET_CATALOG, WizardOrientation, WizardStep, WizardStepStatus,
 };
 
 use crate::gates::write_json_escaped;
@@ -62,6 +62,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-m3b-batch6", 0x3292_a1e5_b900_9e05),
     ("desktop-m3b-batch7", 0x3805_1849_e295_e013),
     ("desktop-m3b-batch8", 0x82df_a30e_1cc1_9f13),
+    ("desktop-m3b-batch9", 0x9202_69e7_d921_f1cb),
 ];
 
 /// Phase-S1 deterministic design-system showcase surface presets.
@@ -1993,6 +1994,81 @@ fn scene_desktop_m3b_batch8(
     )
 }
 
+fn scene_desktop_m3b_batch9(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    let pin = PinCodeInput::new(WidgetId(14001), "PIN", 4);
+    let avatar = AvatarBadge::new(WidgetId(14002), "Sarvex", PresenceStatus::Online)
+        .with_subtitle("Lead")
+        .with_interactive(true);
+    let skel = SkeletonPlaceholder::new(WidgetId(14003), "Load", SkeletonVariant::Lines, 3);
+    let mut md = MarkdownViewer::new(
+        WidgetId(14004),
+        "Docs",
+        "# Prangri\n- 63/63 widgets\n> 0 Hz idle",
+        16,
+        56,
+    );
+    let mut drop_zone = FileDropZone::new(WidgetId(14005), "Files");
+    let _ = drop_zone.try_add_file(1, "tokens.toml", 2_048);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        pin.paint(&mut ctx, Rect::new(4, 4, 154, 24))
+            .map_err(|e| e.to_string())?;
+        avatar
+            .paint(&mut ctx, Rect::new(162, 4, 154, 24))
+            .map_err(|e| e.to_string())?;
+        skel.paint(&mut ctx, Rect::new(4, 32, 312, 54))
+            .map_err(|e| e.to_string())?;
+        md.paint(&mut ctx, Rect::new(4, 90, 154, 86))
+            .map_err(|e| e.to_string())?;
+        drop_zone
+            .paint(&mut ctx, Rect::new(162, 90, 154, 86))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-batch9",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.pin_code_input",
+                "controls.avatar_badge",
+                "controls.skeleton_placeholder",
+                "composites.markdown_viewer",
+                "composites.file_drop_zone",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -2013,6 +2089,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_m3b_batch6(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch7(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch8(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_batch9(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

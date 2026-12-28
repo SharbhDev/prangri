@@ -83,12 +83,12 @@ mod tests {
     }
 
     #[test]
-    fn kit_exports_all_58_catalog_entries() {
-        assert_eq!(WIDGET_CATALOG.len(), 58);
+    fn kit_exports_all_63_catalog_entries() {
+        assert_eq!(WIDGET_CATALOG.len(), 63);
         let mut seen = std::collections::BTreeSet::new();
         for spec in WIDGET_CATALOG {
             assert!(seen.insert(spec.id), "duplicate catalog id {}", spec.id);
         }
-        assert_eq!(seen.len(), 58);
+        assert_eq!(seen.len(), 63);
     }
 }

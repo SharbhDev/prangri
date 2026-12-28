@@ -2915,3 +2915,117 @@ fn hostile_m3b_batch8_widgets_enforce_bounds_and_sanitization() {
         }
     }
 }
+
+#[test]
+fn hostile_m3b_batch9_widgets_enforce_bounds_sanitization_and_unique_aria() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        AvatarBadge, DropRejectReason, FileDropZone, HitMap, MAX_DROP_FILES, MAX_MARKDOWN_LINES,
+        MAX_PIN_CELLS, MAX_SKELETON_ROWS, MarkdownViewer, PaintContext, PinCodeInput,
+        PresenceStatus, RenderContext, SkeletonPlaceholder, SkeletonVariant, SurfaceProfile,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let pin = PinCodeInput::new(WidgetId(901), evil, usize::MAX);
+    assert_eq!(pin.length(), MAX_PIN_CELLS);
+
+    let badge = AvatarBadge::new(WidgetId(902), evil, PresenceStatus::Busy).with_subtitle(evil);
+    let skel = SkeletonPlaceholder::new(WidgetId(903), evil, SkeletonVariant::Card, usize::MAX);
+    assert_eq!(skel.rows(), MAX_SKELETON_ROWS);
+
+    let mut big_md = String::new();
+    for _ in 0..(MAX_MARKDOWN_LINES + 25) {
+        big_md.push_str(evil);
+        big_md.push('\n');
+    }
+    let mut md = MarkdownViewer::new(WidgetId(904), evil, &big_md, 0, 48);
+    assert_eq!(md.lines().len(), MAX_MARKDOWN_LINES);
+
+    let mut dz = FileDropZone::new(WidgetId(u64::MAX), evil).with_allowed_extensions(["toml"]);
+    assert_eq!(
+        dz.try_add_file(1, "../escape.toml", u64::MAX),
+        Err(DropRejectReason::UnsafeName)
+    );
+    assert_eq!(
+        dz.try_add_file(2, evil, u64::MAX),
+        Err(DropRejectReason::UnsafeName)
+    );
+    for i in 0..MAX_DROP_FILES {
+        assert!(dz.try_add_file(i as u64 + 1, "safe.toml", u64::MAX).is_ok());
+    }
+    assert_eq!(
+        dz.try_add_file(999, "extra.toml", 1),
+        Err(DropRejectReason::CapacityFull)
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Sbc512MiB, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 1, 1),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 260, 120),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(pin.paint(&mut ctx, rect).is_ok());
+        assert!(badge.paint(&mut ctx, rect).is_ok());
+        assert!(skel.paint(&mut ctx, rect).is_ok());
+        assert!(md.paint(&mut ctx, rect).is_ok());
+        assert!(dz.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+
+    // Verify FileDropZone with WidgetId(u64::MAX) emits distinct non-zero ARIA IDs.
+    let mut dlist = SrxDisplayList::new();
+    let mut dg = String::new();
+    let mut ds = Vec::new();
+    let mut dh = HitMap::new();
+    let mut daria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut dlist,
+            &mut dg,
+            &mut ds,
+            &mut dh,
+            Some(&mut daria),
+            &render,
+        );
+        assert!(dz.paint(&mut ctx, Rect::new(0, 0, 260, 120)).is_ok());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for node in daria.finish().nodes {
+        assert_ne!(node.id, 0);
+        assert!(seen.insert(node.id), "duplicate ARIA id {}", node.id);
+    }
+}
