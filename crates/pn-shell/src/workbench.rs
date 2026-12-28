@@ -13,7 +13,7 @@ use pn_core::{
     SafetyDecision, SafetyModalMeta, SrxDisplayList, TierRange, UiTelemetryEvent, UiTelemetrySink,
     WidgetId, scrub_k_inv_12,
 };
-use pn_layout::{FlexDirection, split_pane_rects};
+use pn_layout::{FlexDirection, split_pane_rects_pair};
 use pn_platform::{
     ClipboardPayload, GpuRecoveryController, KeyAction, KeyChord, KeyContext, KeybindingResolver,
     PackedViewportReader, QuarantineError, SanitizedClipboard, quarantine_clipboard,
@@ -256,6 +256,13 @@ pub struct PrangriWorkbench {
     pointer_capture: PointerCapture,
     focus_scope: FocusScope,
     last_aria_snapshot: AriaMirrorSnapshot,
+    display_list: SrxDisplayList,
+    glyph_buf: String,
+    shaped_runs: Vec<(u64, String)>,
+    damage_buf: Vec<Rect>,
+    aria_builder: AriaMirrorBuilder,
+    header_badge_buf: String,
+    overlay_order_indices: Vec<usize>,
 }
 
 fn theme_index(theme: SbcThemeId) -> u8 {
@@ -358,6 +365,13 @@ impl PrangriWorkbench {
             pointer_capture: PointerCapture::new(),
             focus_scope: FocusScope::new(),
             last_aria_snapshot: AriaMirrorSnapshot::default(),
+            display_list: SrxDisplayList::new(),
+            glyph_buf: String::new(),
+            shaped_runs: Vec::new(),
+            damage_buf: Vec::new(),
+            aria_builder: AriaMirrorBuilder::new(),
+            header_badge_buf: String::new(),
+            overlay_order_indices: Vec::new(),
         };
         wb.sync_focus_scope();
         Ok(wb)
@@ -917,21 +931,35 @@ impl PrangriWorkbench {
         ]
     }
 
+    /// Writes active posture badges into `out` without allocating when `out` has capacity.
+    fn write_header_badge_text_into(&self, out: &mut String) {
+        out.clear();
+        if !self.airgap_view.badge_label.is_empty() {
+            out.push('[');
+            out.push_str(&self.airgap_view.badge_label);
+            out.push(']');
+        }
+        if self.proximity_view.radio_active && !self.proximity_view.badge_label.is_empty() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push('[');
+            out.push_str(&self.proximity_view.badge_label);
+            out.push(']');
+        }
+        if let Some(hud) = self.dtn_spool_hud_summary() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(&hud);
+        }
+    }
+
     /// Formats active posture badges as bracketed header labels separated by a single space.
     #[must_use]
     pub fn header_badge_text(&self) -> String {
-        let mut text = self
-            .posture_badges()
-            .into_iter()
-            .map(|label| format!("[{label}]"))
-            .collect::<Vec<_>>()
-            .join(" ");
-        if let Some(hud) = self.dtn_spool_hud_summary() {
-            if !text.is_empty() {
-                text.push(' ');
-            }
-            text.push_str(&hud);
-        }
+        let mut text = String::new();
+        self.write_header_badge_text_into(&mut text);
         text
     }
 
@@ -1234,15 +1262,13 @@ impl PrangriWorkbench {
         match self.workspace {
             WorkspaceKind::IdeFull => {
                 let (rail, main) = if self.left_rail_open {
-                    let cols = split_pane_rects(body, FlexDirection::Row, &[0.2, 0.8], 0);
-                    (cols.first().copied(), cols.get(1).copied()?)
+                    let [r, m] = split_pane_rects_pair(body, FlexDirection::Row, 0.2, 0.8, 0);
+                    (Some(r), m)
                 } else {
                     (None, body)
                 };
-                let rows = split_pane_rects(main, FlexDirection::Column, &[0.67, 0.33], 0);
-                let (top, term) = (rows.first().copied()?, rows.get(1).copied()?);
-                let top_cols = split_pane_rects(top, FlexDirection::Row, &[0.5, 0.5], 0);
-                let (editor, diff) = (top_cols.first().copied()?, top_cols.get(1).copied()?);
+                let [top, term] = split_pane_rects_pair(main, FlexDirection::Column, 0.67, 0.33, 0);
+                let [editor, diff] = split_pane_rects_pair(top, FlexDirection::Row, 0.5, 0.5, 0);
                 match pane {
                     PaneId::Rail => rail,
                     PaneId::Editor => Some(editor),
@@ -1251,8 +1277,8 @@ impl PrangriWorkbench {
                 }
             }
             WorkspaceKind::ThreadFirst => {
-                let rows = split_pane_rects(body, FlexDirection::Column, &[0.67, 0.33], 0);
-                let (editor, term) = (rows.first().copied()?, rows.get(1).copied()?);
+                let [editor, term] =
+                    split_pane_rects_pair(body, FlexDirection::Column, 0.67, 0.33, 0);
                 match pane {
                     PaneId::Rail | PaneId::Diff => None,
                     PaneId::Editor => Some(editor),
@@ -1260,6 +1286,15 @@ impl PrangriWorkbench {
                 }
             }
         }
+    }
+
+    /// Replaces the text in `pane` in place (reusing buffer capacity) and marks only that pane dirty.
+    pub fn set_pane_text_str(&mut self, pane: PaneId, text: &str) {
+        let bounded = truncate_utf8_prefix(text, MAX_WORKBENCH_PANE_TEXT_BYTES);
+        let slot = &mut self.pane_text[pane as usize];
+        slot.clear();
+        slot.push_str(bounded);
+        self.dirty_panes[pane as usize] = true;
     }
 
     /// Replaces the text in `pane` (bounded to [`MAX_WORKBENCH_PANE_TEXT_BYTES`]) and marks only that pane dirty.
@@ -1619,36 +1654,79 @@ impl PrangriWorkbench {
         let palette = build_theme_palette(self.theme);
         let badge = sbc_safety_badge(self.risk_tier as u32, self.cvd_safe);
 
-        self.hit_map.clear();
-        let mut list = SrxDisplayList::new();
-        let mut glyph_buf = String::new();
-        let mut shaped_runs = Vec::new();
-        let mut aria = AriaMirrorBuilder::new();
-        aria.set_safety_modal_active(self.overlays.has_active_unminimized_safety_modal());
-        let render = RenderContext::new(
-            self.theme,
-            SurfaceProfile::Desktop,
-            self.cvd_safe,
-            now_us / 1_000,
-        );
-        let mut damage: Vec<Rect> = Vec::new();
+        if self.chrome_dirty {
+            let mut badge_buf = core::mem::take(&mut self.header_badge_buf);
+            self.write_header_badge_text_into(&mut badge_buf);
+            self.header_badge_buf = badge_buf;
+        }
+        let pane_rects = [
+            self.pane_rect(PaneId::Rail),
+            self.pane_rect(PaneId::Editor),
+            self.pane_rect(PaneId::Diff),
+            self.pane_rect(PaneId::Terminal),
+        ];
+
+        let Self {
+            compositor,
+            pacer,
+            overlays,
+            pane_epochs,
+            render_guard,
+            width,
+            height,
+            theme,
+            cvd_safe,
+            risk_tier,
+            workspace,
+            proximity_view,
+            pane_text,
+            dirty_panes,
+            chrome_dirty,
+            overlay_dirty,
+            safety_esc_hint_visible,
+            last_display_ops,
+            usage_badge,
+            fidelity_kernel,
+            hit_map,
+            last_aria_snapshot,
+            display_list,
+            glyph_buf,
+            shaped_runs,
+            damage_buf,
+            aria_builder,
+            header_badge_buf,
+            overlay_order_indices,
+            ..
+        } = self;
+
+        hit_map.clear();
+        display_list.clear();
+        glyph_buf.clear();
+        shaped_runs.clear();
+        aria_builder.clear();
+        aria_builder.set_safety_modal_active(overlays.has_active_unminimized_safety_modal());
+        let render = RenderContext::new(*theme, SurfaceProfile::Desktop, *cvd_safe, now_us / 1_000);
+        damage_buf.clear();
         let mut visible_count = 0u32;
         let mut repainted_panes = 0u32;
 
-        let header_badges = self.header_badge_text();
-        let hdr_h = HEADER_HEIGHT_PX.min(self.height);
-        let badge_chars = header_badges.chars().count() as u32;
+        let hdr_h = HEADER_HEIGHT_PX.min(*height);
+        let badge_chars = if *chrome_dirty {
+            header_badge_buf.chars().count() as u32
+        } else {
+            0
+        };
         let badge_text_w = badge_chars.saturating_mul(GLYPH_WIDTH as u32);
         let pill_w = badge_text_w.saturating_add(4);
         let pill_h = (GLYPH_HEIGHT as u32).saturating_add(2);
-        let badge_pill = if self.chrome_dirty
-            && !header_badges.is_empty()
-            && pill_w.saturating_add(4) <= self.width
+        let badge_pill = if *chrome_dirty
+            && !header_badge_buf.is_empty()
+            && pill_w.saturating_add(4) <= *width
             && hdr_h >= pill_h
         {
-            let pill_x = self.width.saturating_sub(pill_w.saturating_add(2)) as i32;
+            let pill_x = width.saturating_sub(pill_w.saturating_add(2)) as i32;
             let pill_y = hdr_h.saturating_sub(pill_h) / 2;
-            let pill_bg = if self.proximity_view.radio_active {
+            let pill_bg = if proximity_view.radio_active {
                 swatches.accent
             } else {
                 palette.get(badge.border_lut_idx).unwrap_or(swatches.border)
@@ -1667,24 +1745,18 @@ impl PrangriWorkbench {
             None
         };
 
-        let webview_occluded = self.overlays.is_webview_occluded();
-        let pane_rects = [
-            self.pane_rect(PaneId::Rail),
-            self.pane_rect(PaneId::Editor),
-            self.pane_rect(PaneId::Diff),
-            self.pane_rect(PaneId::Terminal),
-        ];
+        let webview_occluded = overlays.is_webview_occluded();
         {
             let mut ctx = PaintContext::new(
-                &mut list,
-                &mut glyph_buf,
-                &mut shaped_runs,
-                &mut self.hit_map,
-                Some(&mut aria),
+                display_list,
+                glyph_buf,
+                shaped_runs,
+                hit_map,
+                Some(aria_builder),
                 &render,
             );
-            if self.chrome_dirty {
-                let full = Rect::new(0, 0, self.width, self.height);
+            if *chrome_dirty {
+                let full = Rect::new(0, 0, *width, *height);
                 ctx.push_chrome_op(DisplayOp::FillRect {
                     rect: full,
                     color_argb: swatches.bg_canvas,
@@ -1696,7 +1768,7 @@ impl PrangriWorkbench {
                     .get(badge.bg_lut_idx)
                     .unwrap_or(swatches.bg_recessed);
                 let hdr_border = palette.get(badge.border_lut_idx).unwrap_or(swatches.border);
-                let hdr_rect = Rect::new(0, 0, self.width, hdr_h);
+                let hdr_rect = Rect::new(0, 0, *width, hdr_h);
                 ctx.push_chrome_op(DisplayOp::FillRect {
                     rect: hdr_rect,
                     color_argb: hdr_bg,
@@ -1707,7 +1779,7 @@ impl PrangriWorkbench {
                 ctx.push_chrome_op(DisplayOp::HairlineRule {
                     x0: 0,
                     y0: hdr_rect.height.saturating_sub(1) as i32,
-                    x1: self.width.saturating_sub(1) as i32,
+                    x1: width.saturating_sub(1) as i32,
                     y1: hdr_rect.height.saturating_sub(1) as i32,
                     color_argb: hdr_border,
                 })?;
@@ -1720,11 +1792,11 @@ impl PrangriWorkbench {
                         border_argb: 0,
                     })?;
                 }
-                damage.push(full);
+                damage_buf.push(full);
             }
 
             if let Some((_pill_rect, text_rect, pill_bg)) = badge_pill
-                && let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(&header_badges)
+                && let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(header_badge_buf)
             {
                 ctx.push_glyph_op(DisplayOp::GlyphSlab {
                     rect: text_rect,
@@ -1738,13 +1810,11 @@ impl PrangriWorkbench {
                     glyph_len,
                 })?;
             }
-            if self.chrome_dirty
-                && let Some(usage) = &self.usage_badge
-            {
+            if *chrome_dirty && let Some(usage) = usage_badge {
                 let char_len = usage.label().chars().count().min(u32::MAX as usize) as u32;
                 let right_edge = badge_pill
                     .map(|(pill_rect, _, _)| (pill_rect.x as u32).saturating_sub(4))
-                    .unwrap_or(self.width);
+                    .unwrap_or(*width);
                 let badge_w = char_len
                     .saturating_mul(GLYPH_WIDTH as u32)
                     .saturating_add(8)
@@ -1761,10 +1831,10 @@ impl PrangriWorkbench {
                 };
                 visible_count = visible_count.saturating_add(1);
                 let _ = ctx.register_hit(WidgetId(pane as u64 + 1), RenderBand::GlyphGrid, rect);
-                if !self.dirty_panes[pane as usize] {
+                if !dirty_panes[pane as usize] {
                     continue;
                 }
-                let text = &self.pane_text[pane as usize];
+                let text = &pane_text[pane as usize];
                 if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(text) {
                     let cols = (rect.width / (GLYPH_WIDTH as u32)).max(1) as u16;
                     let rows = (rect.height / (GLYPH_HEIGHT as u32)).max(1) as u16;
@@ -1785,12 +1855,12 @@ impl PrangriWorkbench {
                         glyph_len,
                     })?;
                 }
-                damage.push(rect);
+                damage_buf.push(rect);
                 repainted_panes = repainted_panes.saturating_add(1);
-                self.render_guard.record_pane_repaint(pane);
+                render_guard.record_pane_repaint(pane);
             }
 
-            if self.render_guard.ime_preedit_active()
+            if render_guard.ime_preedit_active()
                 && let Some(editor_rect) = pane_rects[PaneId::Editor as usize]
             {
                 let u_rect = Rect::new(editor_rect.x + 2, editor_rect.y + 18, 24, 2);
@@ -1801,13 +1871,16 @@ impl PrangriWorkbench {
                     color_argb: swatches.accent,
                     dashed: true,
                 })?;
-                damage.push(u_rect);
+                damage_buf.push(u_rect);
             }
 
-            if self.overlay_dirty || !self.overlays.is_empty() {
-                let order = self.overlays.render_order();
-                let token = ctx.begin_band2_pass(&self.overlays)?;
-                for entry in &order {
+            if *overlay_dirty || !overlays.is_empty() {
+                overlays.write_render_order_indices(overlay_order_indices);
+                let token = ctx.begin_band2_pass(overlays)?;
+                for &idx in overlay_order_indices.iter() {
+                    let Some(entry) = overlays.entry_at(idx) else {
+                        continue;
+                    };
                     if entry.layer == OverlayLayer::SafetyModal {
                         continue;
                     }
@@ -1820,11 +1893,11 @@ impl PrangriWorkbench {
                         let widget = FidelityControlWidget::new(
                             FIDELITY_POPOVER_OVERLAY_ID,
                             "Visual Fidelity",
-                            self.fidelity_kernel.state(),
-                            DensityProfile::for_workspace(self.workspace),
+                            fidelity_kernel.state(),
+                            DensityProfile::for_workspace(*workspace),
                         );
                         widget.paint_with_context(entry.bounds, &token, &mut ctx)?;
-                        damage.push(entry.bounds);
+                        damage_buf.push(entry.bounds);
                         continue;
                     }
                     let fill = match entry.layer {
@@ -1832,7 +1905,7 @@ impl PrangriWorkbench {
                         OverlayLayer::EmbeddedWebView => 0xFF18_2028,
                         _ => swatches.border,
                     };
-                    if self.theme.allows_elevation_shadow() && !ctx.is_safety_sealed() {
+                    if theme.allows_elevation_shadow() && !ctx.is_safety_sealed() {
                         ctx.push_band2_op(
                             &token,
                             DisplayOp::ShadowRect {
@@ -1855,56 +1928,60 @@ impl PrangriWorkbench {
                         },
                     )?;
                     let _ = ctx.register_hit(WidgetId(entry.id), RenderBand::Overlay, entry.bounds);
-                    damage.push(entry.bounds);
+                    damage_buf.push(entry.bounds);
                 }
-                for entry in &order {
+                for &idx in overlay_order_indices.iter() {
+                    let Some(entry) = overlays.entry_at(idx) else {
+                        continue;
+                    };
                     if entry.layer != OverlayLayer::SafetyModal {
                         continue;
                     }
-                    let (summary, tier, cvd_safe) = match self.overlays.safety_meta(entry.id) {
+                    let (summary, tier, meta_cvd_safe) = match overlays.safety_meta(entry.id) {
                         Some(meta) => (
                             meta.summary.as_str(),
                             Self::risk_tier_from_code(meta.risk_tier_code),
                             meta.cvd_safe,
                         ),
-                        None => ("", self.risk_tier, self.cvd_safe),
+                        None => ("", *risk_tier, *cvd_safe),
                     };
                     let mut card = SafetyCapsuleCard::new(
                         entry.id,
                         sanitize_lane_b_text(&entry.title),
                         sanitize_lane_b_text(summary),
                         tier,
-                        cvd_safe,
+                        meta_cvd_safe,
                     );
-                    if self.safety_esc_hint_visible {
+                    if *safety_esc_hint_visible {
                         let _ = card.handle_escape_blocked();
                     }
                     let _ = card.paint_with_context(entry.bounds, &token, &mut ctx)?;
-                    damage.push(entry.bounds);
+                    damage_buf.push(entry.bounds);
                 }
             }
             ctx.finalize()?;
         }
-        self.last_aria_snapshot = aria.finish();
-        self.compositor.set_glyph_buffer(glyph_buf);
-        let ops_submitted = list.len();
-        self.compositor.submit_frame(&list, &damage)?;
-        self.last_display_ops = list.ops().to_vec();
-        self.pacer.record_present(now_us);
-        self.render_guard.record_frame(repainted_panes);
-        self.chrome_dirty = false;
-        self.overlay_dirty = false;
-        self.dirty_panes = [false, false, false, false];
+        aria_builder.take_into(last_aria_snapshot);
+        compositor.set_glyph_buffer_str(glyph_buf);
+        let ops_submitted = display_list.len();
+        compositor.submit_frame(display_list, damage_buf)?;
+        last_display_ops.clear();
+        last_display_ops.extend_from_slice(display_list.ops());
+        pacer.record_present(now_us);
+        render_guard.record_frame(repainted_panes);
+        *chrome_dirty = false;
+        *overlay_dirty = false;
+        *dirty_panes = [false, false, false, false];
 
         Ok(WorkbenchFrameReport {
             painted: true,
             ops_submitted,
             dirty_panes: repainted_panes,
             untouched_panes: visible_count.saturating_sub(repainted_panes),
-            buffer_rev: self.render_guard.buffer_rev(),
-            active_observers: self.pane_epochs.active_observer_count(),
+            buffer_rev: render_guard.buffer_rev(),
+            active_observers: pane_epochs.active_observer_count(),
             frame_arena_used_after_reset: 0,
-            idle_timers: self.pacer.idle_timers(),
+            idle_timers: pacer.idle_timers(),
             webview_occluded,
         })
     }

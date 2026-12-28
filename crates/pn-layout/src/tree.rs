@@ -445,6 +445,53 @@ fn saturating_add_u32(coord: i32, delta: u32) -> i32 {
     i32::try_from(sum).unwrap_or(if sum < 0 { i32::MIN } else { i32::MAX })
 }
 
+/// Partitions `container` into two non-overlapping rects with zero heap allocation.
+///
+/// Uses the exact same clamping (`0.05..=0.95`, non-finite -> `0.5`) and floor rounding
+/// as [`split_pane_rects`] for a two-element ratio slice.
+#[must_use]
+pub fn split_pane_rects_pair(
+    container: Rect,
+    direction: FlexDirection,
+    first_ratio: f32,
+    second_ratio: f32,
+    gap_px: u32,
+) -> [Rect; 2] {
+    let is_row = direction == FlexDirection::Row;
+    let main_avail = if is_row {
+        container.width
+    } else {
+        container.height
+    }
+    .saturating_sub(gap_px);
+    let w0 = if first_ratio.is_finite() {
+        f64::from(first_ratio.clamp(0.05, 0.95))
+    } else {
+        0.5
+    };
+    let w1 = if second_ratio.is_finite() {
+        f64::from(second_ratio.clamp(0.05, 0.95))
+    } else {
+        0.5
+    };
+    let sum = w0 + w1;
+    let span0 = (((f64::from(main_avail) * w0) / sum).floor().max(0.0) as u32).min(main_avail);
+    let span1 = main_avail.saturating_sub(span0);
+    let cursor0 = if is_row { container.x } else { container.y };
+    let cursor1 = saturating_add_u32(cursor0, span0.saturating_add(gap_px));
+    if is_row {
+        [
+            Rect::new(cursor0, container.y, span0, container.height),
+            Rect::new(cursor1, container.y, span1, container.height),
+        ]
+    } else {
+        [
+            Rect::new(container.x, cursor0, container.width, span0),
+            Rect::new(container.x, cursor1, container.width, span1),
+        ]
+    }
+}
+
 /// Partitions `container` into non-overlapping rects matching clamped ratios (`0.05..=0.95`).
 #[must_use]
 pub fn split_pane_rects(
@@ -648,5 +695,23 @@ mod tree_hardening_tests {
         assert_eq!(inf_splits[0].width, 500);
         assert_eq!(inf_splits[1].width, 500);
         Ok(())
+    }
+
+    #[test]
+    fn split_pane_rects_pair_matches_slice_variant() {
+        let cases = [
+            (FlexDirection::Row, 0.2f32, 0.8f32, 0u32),
+            (FlexDirection::Column, 0.67, 0.33, 0),
+            (FlexDirection::Row, 0.5, 0.5, 4),
+            (FlexDirection::Row, 0.0, 2.0, 8),
+            (FlexDirection::Column, f32::NAN, 0.95, 2),
+            (FlexDirection::Row, f32::INFINITY, f32::NEG_INFINITY, 0),
+        ];
+        let container = Rect::new(10, 20, 640, 344);
+        for (dir, r0, r1, gap) in cases {
+            let expected = split_pane_rects(container, dir, &[r0, r1], gap);
+            let actual = split_pane_rects_pair(container, dir, r0, r1, gap);
+            assert_eq!(actual.as_slice(), expected.as_slice());
+        }
     }
 }

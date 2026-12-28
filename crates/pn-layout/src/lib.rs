@@ -18,5 +18,5 @@ pub use text::{
 };
 pub use tree::{
     ComputedBox, FlexDirection, Insets, LayoutError, LayoutNodeId, LayoutStyle, LayoutTree,
-    MAX_LAYOUT_NODES, SizeSpec, split_pane_rects,
+    MAX_LAYOUT_NODES, SizeSpec, split_pane_rects, split_pane_rects_pair,
 };

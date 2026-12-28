@@ -1,6 +1,7 @@
 //! Steady-state zero-allocation verification inside `ADR-0004`'s sole `#![deny(unsafe_code)]` crate.
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use pn_core::{
@@ -16,6 +17,14 @@ struct CountingAlloc;
 
 static COUNTING: AtomicBool = AtomicBool::new(false);
 static ALLOC_COUNT: AtomicU64 = AtomicU64::new(0);
+static TEST_MUTEX: Mutex<()> = Mutex::new(());
+
+fn lock_test() -> std::sync::MutexGuard<'static, ()> {
+    match TEST_MUTEX.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
 
 #[allow(unsafe_code)]
 // SAFETY: Delegates every allocation call verbatim to `std::alloc::System` while updating atomics.
@@ -63,6 +72,7 @@ fn with_zero_alloc<F: FnOnce()>(f: F) -> u64 {
 
 #[test]
 fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
+    let _guard = lock_test();
     let mut comp = match SoftwareCompositor::new_with_tile_budget(640, 480, 0xFF05_1925, 0, 0, true)
     {
         Ok(c) => c,
@@ -214,4 +224,58 @@ fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
         }
     });
     assert_eq!(widget_allocs, 0, "warm widget/overlay hot path allocated");
+}
+
+#[test]
+fn steady_state_workbench_step_frame_allocates_zero() {
+    let _guard = lock_test();
+    use pn_sbc::{PaneId, RiskTier, SbcThemeId, WorkspaceKind};
+    use pn_shell::PrangriWorkbench;
+
+    let mut wb = match PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    ) {
+        Ok(w) => w,
+        Err(err) => panic!("workbench init failed: {err}"),
+    };
+    assert!(wb.step_frame(0).is_ok());
+    wb.set_pane_text_str(PaneId::Editor, "steady-state frame 1");
+    assert!(wb.step_frame(16_667).is_ok());
+
+    let mut now_us = 33_334u64;
+    let mut dirty_ok = true;
+    let mut idle_ok = true;
+    let wb_allocs = with_zero_alloc(|| {
+        for _ in 0..30 {
+            wb.set_pane_text_str(PaneId::Editor, "steady-state frame X");
+            match wb.step_frame(now_us) {
+                Ok(report) => {
+                    if !report.painted || report.dirty_panes != 1 || report.untouched_panes != 3 {
+                        dirty_ok = false;
+                    }
+                }
+                Err(_) => dirty_ok = false,
+            }
+            now_us = now_us.saturating_add(16_667);
+        }
+        for _ in 0..10 {
+            match wb.step_frame(now_us) {
+                Ok(report) => {
+                    if report.painted {
+                        idle_ok = false;
+                    }
+                }
+                Err(_) => idle_ok = false,
+            }
+            now_us = now_us.saturating_add(16_667);
+        }
+    });
+    assert!(dirty_ok, "dirty repaint frame report mismatch");
+    assert!(idle_ok, "dormant idle tick unexpectedly repainted");
+    assert_eq!(wb_allocs, 0, "warm PrangriWorkbench::step_frame allocated");
 }

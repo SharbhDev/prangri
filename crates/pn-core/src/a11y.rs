@@ -302,6 +302,15 @@ impl AriaMirrorBuilder {
             dropped_nodes: self.dropped_nodes,
         }
     }
+
+    /// Moves recorded nodes into `out` and swaps backing storage so both retain capacity.
+    pub fn take_into(&mut self, out: &mut AriaMirrorSnapshot) {
+        out.focus_node_id = self.focus_node_id;
+        out.safety_modal_active = self.safety_modal_active;
+        out.dropped_nodes = self.dropped_nodes;
+        core::mem::swap(&mut self.nodes, &mut out.nodes);
+        self.clear();
+    }
 }
 
 /// Accessibility tree commit emitted by [`A11yCoalescer`].
