@@ -1,14 +1,17 @@
 //! Single-crate Sharbh example exporting themed widgets across all six Prangri surfaces.
 
 use pn_kit::{
-    AvatarBadge, ChartBar, CommandBar, CommandBarItem, DisplayOp, DrawerEdge, DrawerSheet,
-    EmptyStateCard, FileDropZone, FlexDirection, HitMap, KitError, KpiStatCard, MarkdownViewer,
-    MeterGauge, MetricBarChart, NotificationCenter, NotificationEntry, OverlayDispatcher,
-    OverlayEntry, OverlayLayer, PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost,
-    PresenceStatus, Rect, RenderContext, RiskTier, SafetyCapsuleCard, SearchFilterBar,
-    SplitDivider, SrxDisplayList, SurfaceKind, TabPanelContainer, TabPanelPage, TerminalLine,
-    TerminalLineKind, TerminalPane, ThemeTrustTier, TimelineEvent, TimelineFeed, ToastSeverity,
-    TooltipPopover, WIDGET_CATALOG, WidgetId, encode_theme_pack_v1, validate_wire_v1,
+    ASSURANCE_CARD_EXT_TAG, AssuranceBannerModel, AssuranceTone, AvatarBadge, BentoCard, BentoGrid,
+    ChartBar, CommandBar, CommandBarItem, CopyableCodeChip, DisplayOp, DrawerEdge, DrawerSheet,
+    EmptyStateCard, FileDropZone, FlexDirection, GaugeMetric, GaugeTone, HitMap, KitError,
+    KpiStatCard, MarkdownViewer, MeterGauge, MetricBarChart, NX_COMPONENTS_CSS, NotificationCenter,
+    NotificationEntry, NxBentoCard, NxTone, OverlayDispatcher, OverlayEntry, OverlayLayer,
+    PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, PresenceStatus, RadialGaugeStrip,
+    Rect, RenderContext, SearchFilterBar, SplitDivider, SrxDisplayList, SurfaceKind,
+    TabPanelContainer, TabPanelPage, TerminalLine, TerminalLineKind, TerminalPane, ThemeTrustTier,
+    TimelineEvent, TimelineFeed, ToastSeverity, TooltipPopover, TrustLayer, TrustedModalKind,
+    WIDGET_CATALOG, WidgetId, clip_untrusted_rect_against_trusted, encode_theme_pack_v1,
+    render_bento, validate_wire_v1,
 };
 
 fn build_frame(
@@ -23,13 +26,14 @@ fn build_frame(
     let mut glyph_buf = String::new();
     let mut shaped_runs = Vec::new();
     let mut hit_map = HitMap::new();
+    let safety_rect = Rect::new(16, 16, width.saturating_sub(32), 72);
     let mut overlays = OverlayDispatcher::new();
     overlays
         .push(OverlayEntry {
             id: 1,
             layer: OverlayLayer::SafetyModal,
             title: "Safety Gate".to_owned(),
-            bounds: Rect::new(16, 16, width.saturating_sub(32), 72),
+            bounds: safety_rect,
             traps_focus: true,
         })
         .map_err(|_| KitError::InvalidSurface)?;
@@ -123,7 +127,13 @@ fn build_frame(
         .with_thresholds(50, 80, 20);
     let avatar = AvatarBadge::new(WidgetId(7013), "Sarvex Jatasra", PresenceStatus::Online)
         .with_subtitle("Lead");
-    let mut md = MarkdownViewer::new(WidgetId(7014), "Notes", "# Prangri\n- 68/68 ok", 16, 48);
+    let mut md = MarkdownViewer::new(
+        WidgetId(7014),
+        "Notes",
+        &format!("# Prangri\n- {catalog_total}/{catalog_total} ok"),
+        16,
+        48,
+    );
     let mut drop_zone = FileDropZone::new(WidgetId(7015), "Files");
     let _ = drop_zone.try_add_file(1, "tokens.toml", 2_048);
     let mut feed = TimelineFeed::new(
@@ -134,18 +144,49 @@ fn build_frame(
             ToastSeverity::Pass,
             "12:00",
             "ci",
-            "68/68",
+            format!("{catalog_total}/{catalog_total}"),
         )],
         16,
         48,
     );
-    let card = SafetyCapsuleCard::new(
-        1,
+    let chip = CopyableCodeChip::new(WidgetId(7017), "Token", "pn-demo-token").with_masked(true);
+    let gauges = RadialGaugeStrip::new(
+        WidgetId(7018),
+        "Budgets",
+        vec![GaugeMetric::new(
+            1,
+            "0 Hz",
+            "Idle",
+            "Pass",
+            100,
+            GaugeTone::Ok,
+        )],
+    );
+    let bento = BentoGrid::new(
+        WidgetId(7019),
+        "Pillars",
+        vec![BentoCard::new(
+            1,
+            6,
+            "Kit",
+            "Single Crate",
+            "Six Surfaces",
+            GaugeTone::Accent,
+        )],
+    );
+    let banner = AssuranceBannerModel::new(
+        AssuranceTone::ReviewNeeded,
         "Safety Capsule",
         "Confirm write to local workspace",
-        RiskTier::High,
+        Some("mcp:tool/fs"),
         true,
-    );
+        true,
+    )
+    .map_err(|_| KitError::InvalidSurface)?;
+    let Some(card) = banner.to_safety_capsule(1) else {
+        return Err(KitError::InvalidSurface);
+    };
+    assert_eq!(card.taint_origin_label(), Some("mcp:tool/fs"));
 
     let mut ctx = PaintContext::new(
         &mut list,
@@ -166,6 +207,14 @@ fn build_frame(
     let body_w = width.saturating_sub(24);
     let body_h = height.saturating_sub(112);
     let body_rect = Rect::new(12, 100, body_w, body_h);
+    assert_eq!(
+        clip_untrusted_rect_against_trusted(Rect::new(20, 20, 80, 32), &[safety_rect]),
+        None
+    );
+    assert_eq!(
+        clip_untrusted_rect_against_trusted(body_rect, &[safety_rect]),
+        Some(body_rect)
+    );
     ctx.push_chrome_op(DisplayOp::FillRect {
         rect: body_rect,
         color_argb: bg_elevated,
@@ -239,6 +288,24 @@ fn build_frame(
                     feed.paint(&mut ctx, Rect::new(third_x, sub_y, third_w, sub_h))
                         .map_err(|_| KitError::InvalidSurface)?;
                 }
+                if rem_bot_h >= 84 {
+                    let row3_y = sub_y + i32::try_from(sub_h.min(24)).unwrap_or(0) + 2;
+                    let row3_h = body_h
+                        .saturating_sub(u32::try_from(row3_y.saturating_sub(100)).unwrap_or(0))
+                        .min(28);
+                    if row3_h >= 16 {
+                        chip.paint(&mut ctx, Rect::new(16, row3_y, third_w, row3_h))
+                            .map_err(|_| KitError::InvalidSurface)?;
+                        gauges
+                            .paint(&mut ctx, Rect::new(right_x, row3_y, third_w, row3_h))
+                            .map_err(|_| KitError::InvalidSurface)?;
+                        bento
+                            .paint(&mut ctx, Rect::new(third_x, row3_y, third_w, row3_h))
+                            .map_err(|_| KitError::InvalidSurface)?;
+                    }
+                } else {
+                    let _ = (&chip, &gauges, &bento);
+                }
             } else {
                 term.paint(&mut ctx, Rect::new(16, strip_y, third_w, rem_bot_h))
                     .map_err(|_| KitError::InvalidSurface)?;
@@ -250,7 +317,9 @@ fn build_frame(
                     .map_err(|_| KitError::InvalidSurface)?;
             }
             if rem_bot_h < 40 {
-                let _ = (&md, &drop_zone, &feed, &meter, &avatar);
+                let _ = (
+                    &md, &drop_zone, &feed, &meter, &avatar, &chip, &gauges, &bento,
+                );
             } else {
                 let _ = (&inbox, &chart);
             }
@@ -266,11 +335,7 @@ fn build_frame(
         .paint(&mut ctx, body_rect)
         .map_err(|_| KitError::InvalidSurface)?;
     let _ = card
-        .paint_with_context(
-            Rect::new(16, 16, width.saturating_sub(32), 72),
-            &token,
-            &mut ctx,
-        )
+        .paint_with_context(safety_rect, &token, &mut ctx)
         .map_err(|_| KitError::InvalidSurface)?;
     ctx.finalize().map_err(|_| KitError::InvalidSurface)?;
     Ok((list, glyph_buf))
@@ -294,6 +359,24 @@ fn run() -> Result<(), KitError> {
         (SurfaceKind::Sbc512MiB, 320, 240),
     ];
 
+    assert_eq!(ASSURANCE_CARD_EXT_TAG, 0x0008);
+    assert_ne!(TrustLayer::TrustedChrome, TrustLayer::UntrustedSlot);
+    assert_ne!(
+        TrustedModalKind::ApprovalCard,
+        TrustedModalKind::AirgapReceipt
+    );
+    let web_bento = render_bento(&[NxBentoCard {
+        span: 6,
+        eyebrow: "Kit",
+        title: "Prangri",
+        body: "Zero JS",
+        foot: Some("78 widgets"),
+        href: Some("https://prangri.dev"),
+        tone: Some(NxTone::Ok),
+    }]);
+    assert!(web_bento.contains("nx-bento"));
+    assert!(!NX_COMPONENTS_CSS.is_empty());
+
     let featured_ids = [
         "controls.split_divider",
         "composites.tab_panel",
@@ -306,14 +389,20 @@ fn run() -> Result<(), KitError> {
         "composites.drawer_sheet",
         "controls.avatar_badge",
         "controls.meter_gauge",
+        "controls.copyable_code_chip",
+        "controls.radial_gauge_strip",
         "composites.command_bar",
         "composites.markdown_viewer",
         "composites.file_drop_zone",
         "composites.timeline_feed",
+        "composites.bento_grid",
+        "composites.island_cta_card",
         "composites.safety_capsule_card",
     ];
+    let mut surface_handles = Vec::with_capacity(surfaces.len());
     for (kind, w, h) in surfaces {
         let handle = host.create_surface(kind, w, h)?;
+        surface_handles.push(handle);
         host.apply_theme(handle, external_light)?;
         for widget_id in featured_ids {
             assert!(host.catalog_spec(widget_id).is_some());
@@ -365,13 +454,21 @@ fn run() -> Result<(), KitError> {
     assert_eq!(host.next_timer_deadline_us(), Some(16_667));
     assert_eq!(host.poll_due_timers(16_667), vec![wake]);
     assert_eq!(host.next_timer_deadline_us(), None);
+    let surface_count = host.live_surface_count();
+    let _ = host.unregister_theme(external_light)?;
+    assert_eq!(host.live_theme_count(), 2);
+    for handle in surface_handles {
+        host.destroy_surface(handle)?;
+    }
+    assert_eq!(host.live_surface_count(), 0);
+    assert_eq!(host.live_widget_count(), 0);
     assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
     println!(
-        "OK: exported {} catalog widgets across {} surfaces (atlas={} B, idle_deadline={:?}).",
+        "OK: exported {} catalog widgets across {surface_count} surfaces (atlas={} B, idle_deadline={:?}, nx_css={} B).",
         WIDGET_CATALOG.len(),
-        host.live_surface_count(),
         host.glyph_atlas().allocated_bytes(),
-        host.next_timer_deadline_us()
+        host.next_timer_deadline_us(),
+        NX_COMPONENTS_CSS.len()
     );
     Ok(())
 }
