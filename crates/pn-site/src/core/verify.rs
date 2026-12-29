@@ -22,6 +22,210 @@ fn is_real_file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
 }
 
+fn is_extended_invisible(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn is_safe_local_asset_url(url: &str, expected_rel: &str) -> bool {
+    if url.is_empty()
+        || url.contains("://")
+        || url.starts_with("//")
+        || url.contains('\\')
+        || url.contains('#')
+        || url.contains("..")
+        || url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || is_extended_invisible(c))
+    {
+        return false;
+    }
+    let (path_part, query_ok) = match url.split_once('?') {
+        Some((p, q)) => (
+            p,
+            q.strip_prefix("v=").is_some_and(|v| {
+                !v.is_empty() && v.len() <= 16 && v.bytes().all(|b| b.is_ascii_hexdigit())
+            }),
+        ),
+        None => (url, true),
+    };
+    let expected_slash = format!("/{expected_rel}");
+    query_ok
+        && (path_part == expected_rel
+            || path_part == expected_slash
+            || path_part.ends_with(&expected_slash))
+}
+
+fn find_html_tag_end(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let mut i = 0usize;
+    let mut quote: Option<u8> = None;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match quote {
+            Some(q) => {
+                if b == q {
+                    quote = None;
+                }
+            }
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'>' => return Some(i),
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    None
+}
+
+fn extract_tag_attr(tag: &str, attr: &str) -> Option<String> {
+    let bytes = tag.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'>' | b'/') {
+        i += 1;
+    }
+    let mut found: Option<String> = None;
+    let mut after_quoted = false;
+    while i < bytes.len() {
+        let saw_sep = bytes[i].is_ascii_whitespace() || bytes[i] == b'/';
+        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] == b'>' {
+            break;
+        }
+        if !saw_sep && !after_quoted {
+            return None;
+        }
+        let name_start = i;
+        while i < bytes.len()
+            && !bytes[i].is_ascii_whitespace()
+            && !matches!(bytes[i], b'=' | b'>' | b'/')
+        {
+            i += 1;
+        }
+        let name = &tag[name_start..i];
+        after_quoted = false;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' {
+            if name.eq_ignore_ascii_case(attr) {
+                return None;
+            }
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let val = if i < bytes.len() && matches!(bytes[i], b'"' | b'\'') {
+            let quote = bytes[i];
+            i += 1;
+            let val_start = i;
+            while i < bytes.len() && bytes[i] != quote {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                return None;
+            }
+            let v = &tag[val_start..i];
+            i += 1;
+            after_quoted = true;
+            v
+        } else {
+            let val_start = i;
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                i += 1;
+            }
+            &tag[val_start..i]
+        };
+        if name.eq_ignore_ascii_case(attr) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(val.to_owned());
+        }
+    }
+    found
+}
+
+fn tag_has_event_handler_attr(tag: &str) -> bool {
+    let bytes = tag.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'>' | b'/') {
+        i += 1;
+    }
+    while i < bytes.len() {
+        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] == b'>' {
+            break;
+        }
+        let name_start = i;
+        while i < bytes.len()
+            && !bytes[i].is_ascii_whitespace()
+            && !matches!(bytes[i], b'=' | b'>' | b'/')
+        {
+            i += 1;
+        }
+        let name = &tag[name_start..i];
+        if name.len() >= 2 && name[..2].eq_ignore_ascii_case("on") {
+            return true;
+        }
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i < bytes.len() && matches!(bytes[i], b'"' | b'\'') {
+            let quote = bytes[i];
+            i += 1;
+            while i < bytes.len() && bytes[i] != quote {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                return true;
+            }
+            i += 1;
+        } else {
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                i += 1;
+            }
+        }
+    }
+    false
+}
+
 fn read_verify_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteError> {
     let bytes = read_regular_file_capped(path, max_bytes)?;
     String::from_utf8(bytes).map_err(|e| {
@@ -1371,8 +1575,7 @@ fn verify_flagship_script_tag(
         )));
     }
     let start = lower.find("<script").unwrap_or(0);
-    let end_open = html[start..]
-        .find('>')
+    let end_open = find_html_tag_end(&html[start..])
         .ok_or_else(|| SiteError::SecurityViolation("Unclosed <script> tag.".to_owned()))?;
     let tag = &html[start..start + end_open + 1];
     let after_open = &html[start + end_open + 1..];
@@ -1386,50 +1589,60 @@ fn verify_flagship_script_tag(
             "Flagship <script> tag must have an empty body.".to_owned(),
         ));
     }
-    for req in [
-        "type=\"module\"",
-        "crossorigin=\"anonymous\"",
-        "data-wasm=\"",
-        "data-wasm-sri=\"sha256-",
-        "integrity=\"sha256-",
-    ] {
-        if !tag.contains(req) {
-            return Err(SiteError::SecurityViolation(format!(
-                "Flagship <script> tag missing '{req}'."
-            )));
-        }
+    if extract_tag_attr(tag, "type").as_deref() != Some("module") {
+        return Err(SiteError::SecurityViolation(
+            "Flagship <script> tag missing 'type=\"module\"'.".to_owned(),
+        ));
     }
-    let gid_attr = format!("data-game-id=\"{expected_gid}\"");
-    if !tag.contains(&gid_attr) {
+    if extract_tag_attr(tag, "crossorigin").as_deref() != Some("anonymous") {
+        return Err(SiteError::SecurityViolation(
+            "Flagship <script> tag missing 'crossorigin=\"anonymous\"'.".to_owned(),
+        ));
+    }
+    if extract_tag_attr(tag, "data-game-id").as_deref() != Some(expected_gid) {
         return Err(SiteError::SecurityViolation(format!(
-            "{rel_out}: flagship <script> tag missing '{gid_attr}'."
+            "{rel_out}: flagship <script> tag missing 'data-game-id=\"{expected_gid}\"'."
         )));
     }
-    let grid_attr = format!("data-grid=\"{expected_grid}\"");
-    if !tag.contains(&grid_attr) {
+    if extract_tag_attr(tag, "data-grid").as_deref() != Some(expected_grid) {
         return Err(SiteError::SecurityViolation(format!(
-            "{rel_out}: flagship <script> tag missing '{grid_attr}'."
+            "{rel_out}: flagship <script> tag missing 'data-grid=\"{expected_grid}\"'."
         )));
     }
-    let src = parse_str_attr(tag, "src=\"")
+    if tag_has_event_handler_attr(tag) {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: flagship <script> tag must not contain event handler attributes."
+        )));
+    }
+    let src = extract_tag_attr(tag, "src")
         .ok_or_else(|| SiteError::SecurityViolation("Missing flagship script src.".to_owned()))?;
-    let wasm_url = parse_str_attr(tag, "data-wasm=\"")
+    let wasm_url = extract_tag_attr(tag, "data-wasm")
         .ok_or_else(|| SiteError::SecurityViolation("Missing flagship wasm URL.".to_owned()))?;
-    if !src.contains(js_rel) {
+    if !is_safe_local_asset_url(&src, js_rel) {
         return Err(SiteError::SecurityViolation(format!(
-            "Flagship script src '{src}' does not reference '{js_rel}'."
+            "Flagship script src '{src}' is unsafe or does not reference '{js_rel}'."
         )));
     }
-    if !wasm_url.contains(wasm_rel) {
+    if !is_safe_local_asset_url(&wasm_url, wasm_rel) {
         return Err(SiteError::SecurityViolation(format!(
-            "Flagship wasm URL '{wasm_url}' does not reference '{wasm_rel}'."
+            "Flagship wasm URL '{wasm_url}' is unsafe or does not reference '{wasm_rel}'."
         )));
     }
-    let boot_sri = parse_str_attr(tag, "integrity=\"")
+    let boot_sri = extract_tag_attr(tag, "integrity")
         .ok_or_else(|| SiteError::SecurityViolation("Missing flagship JS integrity.".to_owned()))?;
-    let wasm_sri = parse_str_attr(tag, "data-wasm-sri=\"").ok_or_else(|| {
+    let wasm_sri = extract_tag_attr(tag, "data-wasm-sri").ok_or_else(|| {
         SiteError::SecurityViolation("Missing flagship WASM integrity.".to_owned())
     })?;
+    if !boot_sri.starts_with("sha256-") {
+        return Err(SiteError::SecurityViolation(
+            "Flagship <script> tag missing 'integrity=\"sha256-'.".to_owned(),
+        ));
+    }
+    if !wasm_sri.starts_with("sha256-") {
+        return Err(SiteError::SecurityViolation(
+            "Flagship <script> tag missing 'data-wasm-sri=\"sha256-'.".to_owned(),
+        ));
+    }
     let expected_boot = crate::core::edge::sha256_sri(&read_regular_file_capped(
         &out_dir.join(js_rel),
         MAX_VERIFY_TEXT_BYTES,
@@ -1468,8 +1681,7 @@ fn verify_island_script_tag(
         )));
     }
     let start = lower.find("<script").unwrap_or(0);
-    let end_open = html[start..]
-        .find('>')
+    let end_open = find_html_tag_end(&html[start..])
         .ok_or_else(|| SiteError::SecurityViolation("Unclosed <script> tag.".to_owned()))?;
     let tag = &html[start..start + end_open + 1];
     let after_open = &html[start + end_open + 1..];
@@ -1483,38 +1695,54 @@ fn verify_island_script_tag(
             "Studio <script> tag must have an empty body.".to_owned(),
         ));
     }
-    for req in [
-        "type=\"module\"",
-        "data-island=\"studio\"",
-        "crossorigin=\"anonymous\"",
-        "data-wasm-url=\"",
-        "data-wasm-integrity=\"sha256-",
-        "integrity=\"sha256-",
-    ] {
-        if !tag.contains(req) {
-            return Err(SiteError::SecurityViolation(format!(
-                "Studio <script> tag missing '{req}'."
-            )));
-        }
+    if extract_tag_attr(tag, "type").as_deref() != Some("module") {
+        return Err(SiteError::SecurityViolation(
+            "Studio <script> tag missing 'type=\"module\"'.".to_owned(),
+        ));
     }
-    let src = parse_str_attr(tag, "src=\"")
+    if extract_tag_attr(tag, "data-island").as_deref() != Some("studio") {
+        return Err(SiteError::SecurityViolation(
+            "Studio <script> tag missing 'data-island=\"studio\"'.".to_owned(),
+        ));
+    }
+    if extract_tag_attr(tag, "crossorigin").as_deref() != Some("anonymous") {
+        return Err(SiteError::SecurityViolation(
+            "Studio <script> tag missing 'crossorigin=\"anonymous\"'.".to_owned(),
+        ));
+    }
+    if tag_has_event_handler_attr(tag) {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: studio <script> tag must not contain event handler attributes."
+        )));
+    }
+    let src = extract_tag_attr(tag, "src")
         .ok_or_else(|| SiteError::SecurityViolation("Missing studio script src.".to_owned()))?;
-    let wasm_url = parse_str_attr(tag, "data-wasm-url=\"")
+    let wasm_url = extract_tag_attr(tag, "data-wasm-url")
         .ok_or_else(|| SiteError::SecurityViolation("Missing studio wasm URL.".to_owned()))?;
-    if !src.contains(js_rel) {
+    if !is_safe_local_asset_url(&src, js_rel) {
         return Err(SiteError::SecurityViolation(format!(
-            "Studio script src '{src}' does not reference '{js_rel}'."
+            "Studio script src '{src}' is unsafe or does not reference '{js_rel}'."
         )));
     }
-    if !wasm_url.contains(wasm_rel) {
+    if !is_safe_local_asset_url(&wasm_url, wasm_rel) {
         return Err(SiteError::SecurityViolation(format!(
-            "Studio wasm URL '{wasm_url}' does not reference '{wasm_rel}'."
+            "Studio wasm URL '{wasm_url}' is unsafe or does not reference '{wasm_rel}'."
         )));
     }
-    let boot_sri = parse_str_attr(tag, "integrity=\"")
+    let boot_sri = extract_tag_attr(tag, "integrity")
         .ok_or_else(|| SiteError::SecurityViolation("Missing studio JS integrity.".to_owned()))?;
-    let wasm_sri = parse_str_attr(tag, "data-wasm-integrity=\"")
+    let wasm_sri = extract_tag_attr(tag, "data-wasm-integrity")
         .ok_or_else(|| SiteError::SecurityViolation("Missing studio WASM integrity.".to_owned()))?;
+    if !boot_sri.starts_with("sha256-") {
+        return Err(SiteError::SecurityViolation(
+            "Studio <script> tag missing 'integrity=\"sha256-'.".to_owned(),
+        ));
+    }
+    if !wasm_sri.starts_with("sha256-") {
+        return Err(SiteError::SecurityViolation(
+            "Studio <script> tag missing 'data-wasm-integrity=\"sha256-'.".to_owned(),
+        ));
+    }
     let expected_boot = crate::core::edge::sha256_sri(&read_regular_file_capped(
         &out_dir.join(js_rel),
         MAX_VERIFY_TEXT_BYTES,
@@ -1552,8 +1780,7 @@ fn verify_arcade_script_tag(
         )));
     }
     let start = lower.find("<script").unwrap_or(0);
-    let end_open = html[start..]
-        .find('>')
+    let end_open = find_html_tag_end(&html[start..])
         .ok_or_else(|| SiteError::SecurityViolation("Unclosed <script> tag.".to_owned()))?;
     let tag = &html[start..start + end_open + 1];
     let after_open = &html[start + end_open + 1..];
@@ -1567,24 +1794,55 @@ fn verify_arcade_script_tag(
             "Arcade <script> tag must have an empty body.".to_owned(),
         ));
     }
-    for req in [
-        "type=\"module\"",
-        "crossorigin=\"anonymous\"",
-        "data-wasm-url=\"",
-        "data-wasm-integrity=\"sha256-",
-        "integrity=\"sha256-",
-    ] {
-        if !tag.contains(req) {
-            return Err(SiteError::SecurityViolation(format!(
-                "Arcade <script> tag missing '{req}'."
-            )));
-        }
+    if extract_tag_attr(tag, "type").as_deref() != Some("module") {
+        return Err(SiteError::SecurityViolation(
+            "Arcade <script> tag missing 'type=\"module\"'.".to_owned(),
+        ));
     }
-    let boot_sri = parse_str_attr(tag, "integrity=\"")
+    if extract_tag_attr(tag, "crossorigin").as_deref() != Some("anonymous") {
+        return Err(SiteError::SecurityViolation(
+            "Arcade <script> tag missing 'crossorigin=\"anonymous\"'.".to_owned(),
+        ));
+    }
+    if extract_tag_attr(tag, "data-game-id").as_deref() != Some(expected_gid) {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: missing expected 'data-game-id=\"{expected_gid}\"'."
+        )));
+    }
+    if tag_has_event_handler_attr(tag) {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: arcade <script> tag must not contain event handler attributes."
+        )));
+    }
+    let src = extract_tag_attr(tag, "src")
+        .ok_or_else(|| SiteError::SecurityViolation("Missing arcade script src.".to_owned()))?;
+    let wasm_url = extract_tag_attr(tag, "data-wasm-url")
+        .ok_or_else(|| SiteError::SecurityViolation("Missing arcade wasm URL.".to_owned()))?;
+    if !is_safe_local_asset_url(&src, ARCADE_BOOT_REL) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Arcade script src '{src}' is unsafe or does not reference '{ARCADE_BOOT_REL}'."
+        )));
+    }
+    if !is_safe_local_asset_url(&wasm_url, ARCADE_WASM_REL) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Arcade wasm URL '{wasm_url}' is unsafe or does not reference '{ARCADE_WASM_REL}'."
+        )));
+    }
+    let boot_sri = extract_tag_attr(tag, "integrity")
         .ok_or_else(|| SiteError::SecurityViolation("Missing boot.js integrity.".to_owned()))?;
-    let wasm_sri = parse_str_attr(tag, "data-wasm-integrity=\"").ok_or_else(|| {
+    let wasm_sri = extract_tag_attr(tag, "data-wasm-integrity").ok_or_else(|| {
         SiteError::SecurityViolation("Missing pn_arcade.wasm integrity.".to_owned())
     })?;
+    if !boot_sri.starts_with("sha256-") {
+        return Err(SiteError::SecurityViolation(
+            "Arcade <script> tag missing 'integrity=\"sha256-'.".to_owned(),
+        ));
+    }
+    if !wasm_sri.starts_with("sha256-") {
+        return Err(SiteError::SecurityViolation(
+            "Arcade <script> tag missing 'data-wasm-integrity=\"sha256-'.".to_owned(),
+        ));
+    }
     let expected_boot = crate::core::edge::sha256_sri(&read_regular_file_capped(
         &out_dir.join(ARCADE_BOOT_REL),
         MAX_VERIFY_TEXT_BYTES,
@@ -1596,12 +1854,6 @@ fn verify_arcade_script_tag(
     if boot_sri != expected_boot {
         return Err(SiteError::SecurityViolation(format!(
             "boot.js SRI mismatch: HTML has '{boot_sri}', disk is '{expected_boot}'."
-        )));
-    }
-    let expected_gid_attr = format!("data-game-id=\"{expected_gid}\"");
-    if !tag.contains(&expected_gid_attr) {
-        return Err(SiteError::SecurityViolation(format!(
-            "{rel_out}: missing expected '{expected_gid_attr}'."
         )));
     }
     if wasm_sri != expected_wasm {
@@ -1788,6 +2040,34 @@ fn find_inline_event_handler(lower_html: &str) -> Option<String> {
     None
 }
 
+fn resolve_contained_real_file(out_dir: &Path, rel: &str) -> Option<PathBuf> {
+    if rel.is_empty() || rel.contains('\\') || rel.starts_with('/') {
+        return None;
+    }
+    let mut cur = out_dir.to_path_buf();
+    let mut comps = Path::new(rel).components().peekable();
+    let mut saw_normal = false;
+    while let Some(comp) = comps.next() {
+        let seg = match comp {
+            std::path::Component::Normal(s) => s,
+            std::path::Component::CurDir => continue,
+            std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => return None,
+        };
+        saw_normal = true;
+        cur.push(seg);
+        if comps.peek().is_some() {
+            if !is_real_dir(&cur) {
+                return None;
+            }
+        } else if !is_real_file(&cur) {
+            return None;
+        }
+    }
+    saw_normal.then_some(cur)
+}
+
 fn check_external_assets(rel_out: &str, html: &str) -> Result<(), SiteError> {
     for attr in ["src=\"", "srcset=\""] {
         let mut rest = html;
@@ -1795,11 +2075,29 @@ fn check_external_assets(rel_out: &str, html: &str) -> Result<(), SiteError> {
             let after = &rest[pos + attr.len()..];
             let Some(end) = after.find('"') else { break };
             let val = &after[..end];
-            let lower = val.to_ascii_lowercase();
-            if lower.starts_with("http://") || lower.starts_with("https://") {
-                return Err(SiteError::SecurityViolation(format!(
-                    "{rel_out}: external asset reference '{val}'."
-                )));
+            if attr == "srcset=\"" {
+                for cand in val.split(',') {
+                    let url = cand.split_whitespace().next().unwrap_or("");
+                    let lower = url.to_ascii_lowercase();
+                    if lower.starts_with("http://")
+                        || lower.starts_with("https://")
+                        || lower.starts_with("//")
+                    {
+                        return Err(SiteError::SecurityViolation(format!(
+                            "{rel_out}: external asset reference '{val}'."
+                        )));
+                    }
+                }
+            } else {
+                let lower = val.trim().to_ascii_lowercase();
+                if lower.starts_with("http://")
+                    || lower.starts_with("https://")
+                    || lower.starts_with("//")
+                {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "{rel_out}: external asset reference '{val}'."
+                    )));
+                }
             }
             rest = &after[end + 1..];
         }
@@ -1878,27 +2176,30 @@ fn check_img_dimensions(
     let mut rest = html;
     while let Some(pos) = rest.find("<img ") {
         let after = &rest[pos + 5..];
-        let Some(gt) = after.find('>') else { break };
+        let Some(gt) = find_html_tag_end(after) else {
+            break;
+        };
         let attrs = &after[..gt];
-        let Some(w) = parse_integer_attr(attrs, "width=\"") else {
+        let tag = &rest[pos..pos + 5 + gt + 1];
+        let Some(w) = parse_integer_attr(tag, "width") else {
             return Err(SiteError::InvalidInput(format!(
                 "{rel_out}: <img> missing integer width: <img {attrs}>"
             )));
         };
-        let Some(h) = parse_integer_attr(attrs, "height=\"") else {
+        let Some(h) = parse_integer_attr(tag, "height") else {
             return Err(SiteError::InvalidInput(format!(
                 "{rel_out}: <img> missing integer height: <img {attrs}>"
             )));
         };
-        if let Some(src) = parse_str_attr(attrs, "src=\"") {
-            let path_part = src.split(['#', '?']).next().unwrap_or(src);
+        if let Some(src) = extract_tag_attr(tag, "src") {
+            let path_part = src.split(['#', '?']).next().unwrap_or(src.as_str());
             let stripped = if !bp.is_empty() {
                 path_part.strip_prefix(bp).unwrap_or(path_part)
             } else {
                 path_part
             };
-            let target = out_dir.join(stripped.trim_start_matches('/'));
-            if target.is_file()
+            if let Some(target) =
+                resolve_contained_real_file(out_dir, stripped.trim_start_matches('/'))
                 && let Some((iw, ih)) = probe_image_dimensions(&target)
             {
                 let expected_ratio = iw as f64 / ih as f64;
@@ -1943,6 +2244,11 @@ fn check_internal_links(
             if !checked.insert(path_part.to_owned()) {
                 continue;
             }
+            if path_part.starts_with("//") || path_part.contains('\\') || path_part.contains("..") {
+                eprintln!("BROKEN LINK in {rel_out}: '{raw}'");
+                *broken += 1;
+                continue;
+            }
             let stripped = if !bp.is_empty() {
                 path_part.strip_prefix(bp).unwrap_or(path_part)
             } else {
@@ -1950,14 +2256,15 @@ fn check_internal_links(
             };
             let rel = stripped.trim_start_matches('/');
             let exists = if rel.is_empty() {
-                out_dir.join("index.html").is_file()
+                is_real_file(&out_dir.join("index.html"))
             } else if rel == "build-manifest.json" {
                 // Emitted immediately after verify_site completes.
                 true
             } else if rel.ends_with('/') {
-                out_dir.join(rel).join("index.html").is_file()
+                resolve_contained_real_file(out_dir, &format!("{rel}index.html")).is_some()
             } else {
-                out_dir.join(rel).is_file() || out_dir.join(rel).join("index.html").is_file()
+                resolve_contained_real_file(out_dir, rel).is_some()
+                    || resolve_contained_real_file(out_dir, &format!("{rel}/index.html")).is_some()
             };
             if !exists {
                 eprintln!("BROKEN LINK in {rel_out}: '{raw}'");
@@ -2186,15 +2493,8 @@ fn check_duplicate_keyframes_into(
     Ok(())
 }
 
-fn parse_str_attr<'a>(attrs: &'a str, needle: &str) -> Option<&'a str> {
-    let pos = attrs.find(needle)?;
-    let rest = &attrs[pos + needle.len()..];
-    let end = rest.find('"')?;
-    Some(&rest[..end])
-}
-
-fn parse_integer_attr(attrs: &str, needle: &str) -> Option<u32> {
-    let val = parse_str_attr(attrs, needle)?;
+fn parse_integer_attr(tag: &str, attr: &str) -> Option<u32> {
+    let val = extract_tag_attr(tag, attr)?;
     if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit()) {
         val.parse::<u32>().ok().filter(|&n| n > 0)
     } else {
@@ -3252,6 +3552,213 @@ mod hardening_tests {
         let c_hex = sha256_hex(c);
         fs::write(assets.join(format!("extra.{}.css", &c_hex[..12])), c)?;
         assert!(verify_top_level_css_assets(&base, false).is_err());
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn script_tag_verifiers_reject_event_handlers_external_urls_and_spoofing()
+    -> Result<(), SiteError> {
+        let base = std::env::temp_dir().join(format!("pn-site-script-tags-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let arcade_dir = base.join("assets/arcade");
+        let island_dir = base.join("assets/islands");
+        let flag_dir = base.join("assets/flagship");
+        fs::create_dir_all(&arcade_dir)?;
+        fs::create_dir_all(&island_dir)?;
+        fs::create_dir_all(&flag_dir)?;
+
+        let js_bytes = b"export {};";
+        let wasm_bytes = b"\0asm\x01\0\0\0";
+        let js_sri = crate::core::edge::sha256_sri(js_bytes);
+        let wasm_sri = crate::core::edge::sha256_sri(wasm_bytes);
+        fs::write(arcade_dir.join("boot.js"), js_bytes)?;
+        fs::write(arcade_dir.join("pn_arcade.wasm"), wasm_bytes)?;
+        let isl_js = "assets/islands/0123456789ab-pn_island.js";
+        let isl_wasm = "assets/islands/0123456789ab-pn_island.wasm";
+        fs::write(base.join(isl_js), js_bytes)?;
+        fs::write(base.join(isl_wasm), wasm_bytes)?;
+        let flg_js = "assets/flagship/0123456789ab-pn_flagship.js";
+        let flg_wasm = "assets/flagship/0123456789ab-pn_flagship.wasm";
+        fs::write(base.join(flg_js), js_bytes)?;
+        fs::write(base.join(flg_wasm), wasm_bytes)?;
+
+        let ok_arcade = format!(
+            r#"<script type="module" data-note="a > b" src="/assets/arcade/boot.js?v=0123456789ab" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-wasm-url="/assets/arcade/pn_arcade.wasm" data-wasm-integrity="{wasm_sri}"></script>"#
+        );
+        assert!(verify_arcade_script_tag(&base, "play/demo/index.html", &ok_arcade, "1").is_ok());
+
+        for bad in [
+            // Swapped integrity attributes (catches parse_str_attr("integrity=\"") collision).
+            format!(
+                r#"<script type="module" src="/assets/arcade/boot.js" data-wasm-integrity="{js_sri}" integrity="{wasm_sri}" crossorigin="anonymous" data-game-id="1" data-wasm-url="/assets/arcade/pn_arcade.wasm"></script>"#
+            ),
+            // External, protocol-relative, and Cf invisible-format script/WASM URLs.
+            format!(
+                r#"<script type="module" src="https://evil.example/assets/arcade/boot.js" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-wasm-url="/assets/arcade/pn_arcade.wasm" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+            format!(
+                r#"<script type="module" src="/assets/arcade/boot.js" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-wasm-url="//evil.example/assets/arcade/pn_arcade.wasm" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+            format!(
+                "<script type=\"module\" src=\"/assets/arcade/boot.js\u{1BCA0}\" integrity=\"{js_sri}\" crossorigin=\"anonymous\" data-game-id=\"1\" data-wasm-url=\"/assets/arcade/pn_arcade.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>"
+            ),
+            // Event handlers (standard, HTML5 `/` tag-name delimiter, mid-tag `/`, and after quoted `>`).
+            format!(
+                r#"<script type="module" onload="x" src="/assets/arcade/boot.js" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-wasm-url="/assets/arcade/pn_arcade.wasm" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+            format!(
+                r#"<script/onload="x" type="module" src="/assets/arcade/boot.js" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-wasm-url="/assets/arcade/pn_arcade.wasm" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+            format!(
+                r#"<script type="module" src="/assets/arcade/boot.js" /onload="x" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-wasm-url="/assets/arcade/pn_arcade.wasm" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+            format!(
+                r#"<script type="module" data-note=">" onload="x" src="/assets/arcade/boot.js" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-wasm-url="/assets/arcade/pn_arcade.wasm" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+            // Duplicate `src` smuggled via `/` tag-name delimiter.
+            format!(
+                r#"<script/src="https://evil.example/x.js" type="module" src="/assets/arcade/boot.js" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-wasm-url="/assets/arcade/pn_arcade.wasm" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+            // Attribute-value substring spoofing.
+            format!(
+                r#"<script data-spoof='type="module" crossorigin="anonymous" data-game-id="1"' src="/assets/arcade/boot.js" integrity="{js_sri}" data-wasm-url="/assets/arcade/pn_arcade.wasm" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+        ] {
+            assert!(
+                verify_arcade_script_tag(&base, "play/demo/index.html", &bad, "1").is_err(),
+                "arcade must reject: {bad}"
+            );
+        }
+
+        for bad_isl in [
+            format!(
+                r#"<script type="module" data-island="studio" src="https://evil.example/{isl_js}" integrity="{js_sri}" crossorigin="anonymous" data-wasm-url="/{isl_wasm}" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+            format!(
+                r#"<script data-spoof='type="module" data-island="studio" crossorigin="anonymous"' src="/{isl_js}" integrity="{js_sri}" data-wasm-url="/{isl_wasm}" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+            format!(
+                r#"<script/onload="x" type="module" data-island="studio" src="/{isl_js}" integrity="{js_sri}" crossorigin="anonymous" data-wasm-url="/{isl_wasm}" data-wasm-integrity="{wasm_sri}"></script>"#
+            ),
+        ] {
+            assert!(
+                verify_island_script_tag(
+                    &base,
+                    "learn/studio/index.html",
+                    &bad_isl,
+                    isl_js,
+                    isl_wasm
+                )
+                .is_err(),
+                "island must reject: {bad_isl}"
+            );
+        }
+
+        for bad_flg in [
+            format!(
+                r#"<script type="module" ontoggle="x" src="/{flg_js}" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-grid="8" data-wasm="/{flg_wasm}" data-wasm-sri="{wasm_sri}"></script>"#
+            ),
+            format!(
+                r#"<script type="module" src="/{flg_js}" integrity="{js_sri}" crossorigin="anonymous" data-game-id="1" data-grid="8" data-wasm="//evil.example/{flg_wasm}" data-wasm-sri="{wasm_sri}"></script>"#
+            ),
+            format!(
+                r#"<script data-spoof='type="module" crossorigin="anonymous" data-game-id="1" data-grid="8"' src="/{flg_js}" integrity="{js_sri}" data-wasm="/{flg_wasm}" data-wasm-sri="{wasm_sri}"></script>"#
+            ),
+        ] {
+            assert!(
+                verify_flagship_script_tag(
+                    &base,
+                    "play/skyrail/index.html",
+                    &bad_flg,
+                    flg_js,
+                    flg_wasm,
+                    "1",
+                    "8"
+                )
+                .is_err(),
+                "flagship must reject: {bad_flg}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn external_assets_internal_links_and_img_dims_enforce_protocol_rel_srcset_traversal_and_symlinks()
+    -> Result<(), SiteError> {
+        // Protocol-relative, leading-whitespace, and multi-candidate srcset external URLs fail.
+        for bad in [
+            r#"<script src="//evil.example/x.js"></script>"#,
+            r#"<img src=" https://evil.example/x.png">"#,
+            r#"<img srcset="/local.png 1x, https://evil.example/x.png 2x">"#,
+            r#"<img srcset="/local.png 1x, //evil.example/x.png 2x">"#,
+        ] {
+            assert!(
+                check_external_assets("index.html", bad).is_err(),
+                "must reject external asset: {bad}"
+            );
+        }
+        assert!(
+            check_external_assets("index.html", r#"<img srcset="/a.png 1x, /b.png 2x">"#).is_ok()
+        );
+
+        let base =
+            std::env::temp_dir().join(format!("pn-site-links-hardening-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base)?;
+        fs::write(base.join("index.html"), b"ok")?;
+
+        // Quote-embedded '>' inside alt attribute must not break img dimension check, while
+        // spoofed data-width/data-height must not satisfy width/height.
+        assert!(
+            check_img_dimensions(
+                "index.html",
+                &base,
+                r#"<img alt="a > b" width="640" height="360" src="/assets/missing.png">"#,
+                ""
+            )
+            .is_ok()
+        );
+        assert!(
+            check_img_dimensions(
+                "index.html",
+                &base,
+                r#"<img data-width="640" data-height="360" src="/assets/missing.png">"#,
+                ""
+            )
+            .is_err()
+        );
+
+        // Traversal and protocol-relative internal links must be counted as broken.
+        let mut broken = 0usize;
+        check_internal_links(
+            &base,
+            "index.html",
+            r#"<a href="/../../etc/passwd">t</a><a href="//evil.example/x">p</a>"#,
+            "",
+            &mut broken,
+        )?;
+        assert_eq!(broken, 2);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let outside = base.join("outside.html");
+            fs::write(&outside, b"secret")?;
+            symlink(&outside, base.join("sym.html"))?;
+            let mut sym_broken = 0usize;
+            check_internal_links(
+                &base,
+                "index.html",
+                r#"<a href="/sym.html">sym</a>"#,
+                "",
+                &mut sym_broken,
+            )?;
+            assert_eq!(sym_broken, 1);
+        }
 
         let _ = fs::remove_dir_all(&base);
         Ok(())
