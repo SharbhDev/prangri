@@ -376,6 +376,36 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 * **Bounds:** `MAX_JSON_NODES = 512`, `MAX_JSON_DEPTH = 16`, `MAX_JSON_TEXT_BYTES = 160`.
 * **Input & ARIA:** Arrows/`Home`/`End` and `Wheel` navigate; `Left`/`Right`/`Enter` expand or collapse. Emits `A11yRole::ListBox` (`READ_ONLY`) and `A11yRole::Option`.
 
+### 56. `RadialGaugeStrip` (`controls::radial_gauge`)
+
+* **Sharbh / SBC use case:** Horizontal strip of percentage-bar metric gauges for ecosystem and runtime dashboards.
+* **Bounds:** `MAX_GAUGE_METRICS = 8`, `MAX_GAUGE_TEXT_BYTES = 64`. Clamps percentages to `0..=100`.
+* **Input & ARIA:** Static display with `0 Hz` idle. Emits `A11yRole::Region` and `A11yRole::Status`.
+
+### 57. `ComparisonMatrix` (`composites::comparison_matrix`)
+
+* **Sharbh / SBC use case:** Three-mode side-by-side comparison matrix (`Split` / `Baseline` / `Native`) with optional evidence toggle.
+* **Bounds:** `MAX_COMPARE_ROWS = 16`, `MAX_COMPARE_TEXT_BYTES = 96`.
+* **Input & ARIA:** `Left`/`Right` or `1`/`2`/`3` switch mode; `Enter`/`Space` toggle evidence. Emits `A11yRole::Region` and child nodes.
+
+### 58. `BentoGrid` (`composites::bento_grid`)
+
+* **Sharbh / SBC use case:** Twelve-column spotlight card grid with normalized spans and safe href checks.
+* **Bounds:** `MAX_BENTO_CARDS = 12`, `MAX_BENTO_TEXT_BYTES = 160`. Validates `href` with `validate_safe_href`.
+* **Input & ARIA:** Arrows/`Home`/`End` move focus; `Enter`/`Space` activate. Emits `A11yRole::Region` and `A11yRole::Button`.
+
+### 59. `PipelineFlowDiagram` (`composites::pipeline_flow`)
+
+* **Sharbh / SBC use case:** Horizontal multi-stage pipeline diagram with connector hairlines.
+* **Bounds:** `MAX_PIPELINE_STAGES = 6`, `MAX_STAGE_TEXT_BYTES = 64`.
+* **Input & ARIA:** `Left`/`Right`/`Home`/`End` navigate stages; `Enter`/`Space` activate. Emits `A11yRole::Region` and `A11yRole::Option`.
+
+### 60. `IslandCtaCard` (`composites::island_cta`)
+
+* **Sharbh / SBC use case:** Framed launch call-to-action card with pill badges and scheme-validated targets.
+* **Bounds:** `MAX_CTA_BADGES = 6`, `MAX_CTA_TEXT_BYTES = 200`. Invalid schemes stay disabled.
+* **Input & ARIA:** `Tab`/`Left`/`Right` switch actions; `Enter`/`Space` activate valid targets. Emits `A11yRole::Region` and `A11yRole::Button`.
+
 ## Six-Surface `DEG-*` Matrix
 
 | Component | `Desktop` | `Web-Canvas` | `Web-ARIA` | `Mobile / Tablet` | `TV 10-foot` | `512 MiB SBC` |
@@ -435,10 +465,15 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 | `controls.link_button` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 | `composites.transfer_list` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 | `composites.json_tree_inspector` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `controls.radial_gauge_strip` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.comparison_matrix` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.bento_grid` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.pipeline_flow_diagram` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.island_cta_card` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 
 ## Verification Criteria
 
-* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), `m3b_batch7_suite.rs` (Batch 7), `m3b_batch8_suite.rs` (Batch 8), `m3b_batch9_suite.rs` (Batch 9), `m3b_batch10_suite.rs` (Batch 10), and `m3b_batch11_suite.rs` (Batch 11) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
-* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), `53` (Batch 7), `58` (Batch 8), `63` (Batch 9), `68` (Batch 10), and `73` (Batch 11) unique entries.
-* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, `desktop-m3b-batch7`, `desktop-m3b-batch8`, `desktop-m3b-batch9`, `desktop-m3b-batch10`, and `desktop-m3b-batch11` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `73/73` entries.
+* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), `m3b_batch7_suite.rs` (Batch 7), `m3b_batch8_suite.rs` (Batch 8), `m3b_batch9_suite.rs` (Batch 9), `m3b_batch10_suite.rs` (Batch 10), `m3b_batch11_suite.rs` (Batch 11), and `m3b_batch12_suite.rs` (Batch 12) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
+* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), `53` (Batch 7), `58` (Batch 8), `63` (Batch 9), `68` (Batch 10), `73` (Batch 11), and `78` (Batch 12) unique entries.
+* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, `desktop-m3b-batch7`, `desktop-m3b-batch8`, `desktop-m3b-batch9`, `desktop-m3b-batch10`, `desktop-m3b-batch11`, and `desktop-m3b-batch12` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `78/78` entries.
 * Pass `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p pn-widgets --no-default-features`, `pn-kit`, `pn-ffi` `steady_state_zero_alloc`, and all `cargo xtask` checks including `site check`.

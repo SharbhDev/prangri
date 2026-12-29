@@ -4189,3 +4189,185 @@ fn m20_fault_ring_telemetry_and_batch2_4_5_hardening_fuzz_smoke() {
         }
     }
 }
+
+#[test]
+fn hostile_m3b_batch12_widgets_enforce_bounds_sanitization_and_unique_aria() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        BentoCard, BentoGrid, ComparisonMatrix, ComparisonRow, CtaBadge, GaugeMetric, GaugeTone,
+        HitMap, IslandCtaCard, MAX_BENTO_CARDS, MAX_COMPARE_ROWS, MAX_CTA_BADGES,
+        MAX_GAUGE_METRICS, MAX_PIPELINE_STAGES, PaintContext, PipelineFlowDiagram, PipelineStage,
+        RadialGaugeStrip, RenderContext, SurfaceProfile,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let gauges = RadialGaugeStrip::new(
+        WidgetId(u64::MAX),
+        evil,
+        (0..(MAX_GAUGE_METRICS + 6))
+            .map(|i| GaugeMetric::new(i as u64, evil, evil, evil, u8::MAX, GaugeTone::Danger))
+            .collect(),
+    );
+    assert_eq!(gauges.metrics().len(), MAX_GAUGE_METRICS);
+    assert!(gauges.metrics().iter().all(|m| m.pct == 100));
+
+    let matrix = ComparisonMatrix::new(
+        WidgetId(u64::MAX),
+        evil,
+        evil,
+        evil,
+        (0..(MAX_COMPARE_ROWS + 6))
+            .map(|i| {
+                ComparisonRow::new(
+                    i as u64,
+                    evil,
+                    evil,
+                    u8::MAX,
+                    evil,
+                    u8::MAX,
+                    evil,
+                    GaugeTone::Ok,
+                )
+            })
+            .collect(),
+    )
+    .with_evidence(evil, evil);
+    assert_eq!(matrix.rows().len(), MAX_COMPARE_ROWS);
+    assert!(
+        matrix
+            .rows()
+            .iter()
+            .all(|r| r.baseline_pct == 100 && r.native_pct == 100)
+    );
+
+    let bento = BentoGrid::new(
+        WidgetId(u64::MAX),
+        evil,
+        (0..(MAX_BENTO_CARDS + 6))
+            .map(|i| {
+                BentoCard::new(i as u64, 99, evil, evil, evil, GaugeTone::Accent)
+                    .with_foot(evil)
+                    .with_href("javascript:alert(1)")
+            })
+            .collect(),
+    );
+    assert_eq!(bento.cards().len(), MAX_BENTO_CARDS);
+    assert!(
+        bento
+            .cards()
+            .iter()
+            .all(|c| c.href.is_none() && c.span == 6)
+    );
+
+    let flow = PipelineFlowDiagram::new(
+        WidgetId(u64::MAX),
+        evil,
+        (0..(MAX_PIPELINE_STAGES + 6))
+            .map(|i| PipelineStage::new(i as u64, evil, evil, evil, GaugeTone::Info))
+            .collect(),
+    );
+    assert_eq!(flow.stages().len(), MAX_PIPELINE_STAGES);
+
+    let cta = IslandCtaCard::new(
+        WidgetId(u64::MAX),
+        evil,
+        evil,
+        evil,
+        evil,
+        "javascript:alert(1)",
+    )
+    .with_secondary(evil, "data:text/html,boom")
+    .with_badges(
+        (0..(MAX_CTA_BADGES + 4))
+            .map(|_| CtaBadge::new(evil, GaugeTone::Warn))
+            .collect(),
+    );
+    assert_eq!(cta.primary_href(), None);
+    assert_eq!(cta.secondary_href(), None);
+    assert_eq!(cta.badges().len(), MAX_CTA_BADGES);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Sbc512MiB, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 1, 1),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 260, 120),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(gauges.paint(&mut ctx, rect).is_ok());
+        assert!(matrix.paint(&mut ctx, rect).is_ok());
+        assert!(bento.paint(&mut ctx, rect).is_ok());
+        assert!(flow.paint(&mut ctx, rect).is_ok());
+        assert!(cta.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+
+    for (name, case) in [
+        ("RadialGaugeStrip", 0u8),
+        ("ComparisonMatrix", 1),
+        ("BentoGrid", 2),
+        ("PipelineFlowDiagram", 3),
+        ("IslandCtaCard", 4),
+    ] {
+        let mut blist = SrxDisplayList::new();
+        let mut bg = String::new();
+        let mut bs = Vec::new();
+        let mut bh = HitMap::new();
+        let mut baria = AriaMirrorBuilder::new();
+        {
+            let mut ctx = PaintContext::new(
+                &mut blist,
+                &mut bg,
+                &mut bs,
+                &mut bh,
+                Some(&mut baria),
+                &render,
+            );
+            let rect = Rect::new(0, 0, 260, 120);
+            match case {
+                0 => assert!(gauges.paint(&mut ctx, rect).is_ok()),
+                1 => assert!(matrix.paint(&mut ctx, rect).is_ok()),
+                2 => assert!(bento.paint(&mut ctx, rect).is_ok()),
+                3 => assert!(flow.paint(&mut ctx, rect).is_ok()),
+                _ => assert!(cta.paint(&mut ctx, rect).is_ok()),
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for node in baria.finish().nodes {
+            assert_ne!(node.id, 0, "{name} emitted zero ARIA id");
+            assert!(seen.insert(node.id), "{name} duplicate ARIA id {}", node.id);
+        }
+    }
+}

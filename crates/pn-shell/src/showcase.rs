@@ -65,6 +65,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-m3b-batch9", 0x9202_69e7_d921_f1cb),
     ("desktop-m3b-batch10", 0xe9bf_77e0_e86b_9151),
     ("desktop-m3b-batch11", 0xd3a5_f352_d437_59f9),
+    ("desktop-m3b-batch12", 0x6edb_ba7a_c186_5f59),
 ];
 
 /// Phase-S1 deterministic design-system showcase surface presets.
@@ -2261,6 +2262,126 @@ fn scene_desktop_m3b_batch11(
     )
 }
 
+fn scene_desktop_m3b_batch12(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    use pn_widgets::{
+        BentoCard, BentoGrid, ComparisonMatrix, ComparisonRow, CtaBadge, GaugeMetric, GaugeTone,
+        IslandCtaCard, PipelineFlowDiagram, PipelineStage, RadialGaugeStrip,
+    };
+
+    let gauges = RadialGaugeStrip::new(
+        WidgetId(17001),
+        "Budgets",
+        vec![
+            GaugeMetric::new(1, "0 Hz", "Idle", "Dormant", 100, GaugeTone::Ok),
+            GaugeMetric::new(2, "0 B", "JS", "Pure", 100, GaugeTone::Accent),
+        ],
+    );
+    let matrix = ComparisonMatrix::new(
+        WidgetId(17002),
+        "Compare",
+        "Legacy",
+        "Prangri",
+        vec![ComparisonRow::new(
+            1,
+            "Memory",
+            "180 MiB",
+            22,
+            "32 MiB",
+            94,
+            "-82%",
+            GaugeTone::Ok,
+        )],
+    )
+    .with_evidence("Source", "78/78 verified");
+    let bento = BentoGrid::new(
+        WidgetId(17003),
+        "Pillars",
+        vec![
+            BentoCard::new(1, 6, "UI", "Zero Deps", "10 crates", GaugeTone::Info)
+                .with_href("/docs"),
+            BentoCard::new(2, 6, "Web", "Zero JS", "pn-web", GaugeTone::Ok).with_foot("Apache-2.0"),
+        ],
+    );
+    let flow = PipelineFlowDiagram::new(
+        WidgetId(17004),
+        "Pipeline",
+        vec![
+            PipelineStage::new(1, "01", "Spec", "ADR-0010", GaugeTone::Info),
+            PipelineStage::new(2, "02", "Build", "pn-web", GaugeTone::Accent),
+            PipelineStage::new(3, "03", "Ship", "78/78", GaugeTone::Ok),
+        ],
+    );
+    let cta = IslandCtaCard::new(
+        WidgetId(17005),
+        "Launch",
+        "Prangri UI",
+        "Canonical widgets",
+        "Docs",
+        "https://prangri.dev/docs",
+    )
+    .with_secondary("Repo", "/repo")
+    .with_badges(vec![CtaBadge::new("Apache-2.0", GaugeTone::Ok)]);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        gauges
+            .paint(&mut ctx, Rect::new(4, 4, 312, 34))
+            .map_err(|e| e.to_string())?;
+        matrix
+            .paint(&mut ctx, Rect::new(4, 42, 154, 54))
+            .map_err(|e| e.to_string())?;
+        bento
+            .paint(&mut ctx, Rect::new(162, 42, 154, 54))
+            .map_err(|e| e.to_string())?;
+        flow.paint(&mut ctx, Rect::new(4, 100, 312, 34))
+            .map_err(|e| e.to_string())?;
+        cta.paint(&mut ctx, Rect::new(4, 138, 312, 38))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-batch12",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.radial_gauge_strip",
+                "composites.comparison_matrix",
+                "composites.bento_grid",
+                "composites.pipeline_flow_diagram",
+                "composites.island_cta_card",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -2284,6 +2405,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_m3b_batch9(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch10(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch11(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_batch12(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

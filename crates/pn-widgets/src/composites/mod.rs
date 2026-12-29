@@ -4,18 +4,22 @@ pub mod accordion;
 pub mod alert_banner;
 pub mod assurance;
 pub mod bar_chart;
+pub mod bento_grid;
 pub mod command_bar;
+pub mod comparison_matrix;
 pub mod context_menu;
 pub mod data_table;
 pub mod dialog_sheet;
 pub mod drawer_sheet;
 pub mod empty_state;
 pub mod file_drop_zone;
+pub mod island_cta;
 pub mod json_inspector;
 pub mod kanban;
 pub mod log_stream;
 pub mod markdown_viewer;
 pub mod notification_center;
+pub mod pipeline_flow;
 pub mod property_inspector;
 pub mod search_bar;
 pub mod shortcut_sheet;
@@ -50,8 +54,12 @@ pub use assurance::{
     MIN_ASSURANCE_BANNER_APCA_LC_Q16, MIN_ASSURANCE_BODY_APCA_LC_Q16, format_assurance_banner,
 };
 pub use bar_chart::{ChartBar, MAX_CHART_BARS, MAX_CHART_LABEL_BYTES, MetricBarChart};
+pub use bento_grid::{BentoCard, BentoGrid, MAX_BENTO_CARDS, MAX_BENTO_TEXT_BYTES};
 pub use command_bar::{
     CommandBar, CommandBarItem, CommandBarItemKind, MAX_COMMAND_BAR_ITEMS, MAX_COMMAND_LABEL_BYTES,
+};
+pub use comparison_matrix::{
+    ComparisonMatrix, ComparisonMode, ComparisonRow, MAX_COMPARE_ROWS, MAX_COMPARE_TEXT_BYTES,
 };
 pub use context_menu::{ContextMenu, MAX_MENU_ITEMS, MAX_MENU_TEXT_BYTES, MenuItem, MenuItemKind};
 pub use data_table::{
@@ -65,6 +73,7 @@ pub use file_drop_zone::{
     DropRejectReason, DroppedFile, FileDropZone, MAX_DROP_EXTENSIONS, MAX_DROP_FILES,
     MAX_DROP_NAME_BYTES, format_size_bytes,
 };
+pub use island_cta::{CtaBadge, IslandCtaCard, MAX_CTA_BADGES, MAX_CTA_TEXT_BYTES};
 pub use json_inspector::{
     JsonTreeInspector, JsonTreeNode, JsonValueKind, MAX_JSON_DEPTH, MAX_JSON_NODES,
     MAX_JSON_TEXT_BYTES,
@@ -80,6 +89,9 @@ pub use markdown_viewer::{
 };
 pub use notification_center::{
     MAX_NOTIFICATION_TEXT_BYTES, MAX_NOTIFICATIONS, NotificationCenter, NotificationEntry,
+};
+pub use pipeline_flow::{
+    MAX_PIPELINE_STAGES, MAX_STAGE_TEXT_BYTES, PipelineFlowDiagram, PipelineStage,
 };
 pub use property_inspector::{
     MAX_INSPECTOR_ROWS, MAX_INSPECTOR_TEXT_BYTES, PropertyEntry, PropertyInspector,

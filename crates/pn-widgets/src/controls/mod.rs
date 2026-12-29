@@ -16,6 +16,7 @@ pub mod meter_gauge;
 pub mod pagination;
 pub mod pin_code;
 pub mod progress;
+pub mod radial_gauge;
 pub mod radio_group;
 pub mod rating;
 pub mod segmented;
@@ -61,6 +62,9 @@ pub use pagination::{MAX_PAGINATION_LABEL_BYTES, MAX_PAGINATION_PAGES, Paginatio
 pub use pin_code::{MAX_PIN_CELLS, MAX_PIN_LABEL_BYTES, MIN_PIN_CELLS, PinCodeInput};
 pub use progress::{
     MAX_PROGRESS_BPS, MAX_PROGRESS_LABEL_BYTES, MAX_SPARKLINE_SAMPLES, ProgressMeter,
+};
+pub use radial_gauge::{
+    GaugeMetric, GaugeTone, MAX_GAUGE_METRICS, MAX_GAUGE_TEXT_BYTES, RadialGaugeStrip,
 };
 pub use radio_group::{
     MAX_RADIO_LABEL_BYTES, MAX_RADIO_OPTIONS, RadioGroup, RadioOption, RadioOrientation,
