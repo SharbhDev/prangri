@@ -49,3 +49,58 @@ fn parse_theme_accepts_known_slugs_and_fails_closed() -> Result<(), String> {
     assert!(parse_theme("unknown").is_err());
     Ok(())
 }
+
+#[test]
+fn starter_cli_help_and_out_work_and_scrub_hostile_flags() {
+    use std::fs;
+    use std::process::Command;
+
+    const BIN: &str = env!("CARGO_BIN_EXE_pn-example-rust");
+
+    for flag in ["--help", "-h"] {
+        let out = Command::new(BIN).arg(flag).output();
+        assert!(out.is_ok());
+        if let Ok(res) = out {
+            assert!(res.status.success(), "flag {flag} failed");
+            let stdout = String::from_utf8_lossy(&res.stdout);
+            assert!(stdout.contains("Usage: pn-example-rust"));
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("pn-example-rust-cli-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    assert!(fs::create_dir_all(&dir).is_ok());
+    let ppm_path = dir.join("frame.ppm");
+    let run = Command::new(BIN)
+        .args(["--theme", "dark", "--out"])
+        .arg(&ppm_path)
+        .output();
+    assert!(run.is_ok());
+    if let Ok(res) = run {
+        assert!(res.status.success());
+        let stdout = String::from_utf8_lossy(&res.stdout);
+        assert!(stdout.contains("\"passed\":true"));
+        let bytes = fs::read(&ppm_path).unwrap_or_default();
+        assert!(bytes.starts_with(b"P6\n"));
+    }
+    let _ = fs::remove_dir_all(&dir);
+
+    let hostile = "--bad=Bearer sk_live_supersecret1234567890\x1b[31m\u{202E}";
+    let bad = Command::new(BIN).arg(hostile).output();
+    assert!(bad.is_ok());
+    if let Ok(res) = bad {
+        assert!(!res.status.success());
+        let stderr = String::from_utf8_lossy(&res.stderr);
+        assert!(!stderr.contains("sk_live_supersecret1234567890"));
+        assert!(!stderr.contains('\x1b'));
+        assert!(!stderr.contains('\u{202E}'));
+    }
+
+    for args in [["--out", ""], ["--out", "--flag"]] {
+        let bad_out = Command::new(BIN).args(args).output();
+        assert!(bad_out.is_ok());
+        if let Ok(res) = bad_out {
+            assert!(!res.status.success(), "expected failure for {args:?}");
+        }
+    }
+}

@@ -82,3 +82,36 @@ fn graduation_harnesses_fail_closed_and_escape_json_controls() {
     assert!(!json.chars().any(|c| (c as u32) < 0x20));
     assert!(json.contains(r#"a\u0000b\bc\fd\ne\u001bf\"\\"#));
 }
+
+#[test]
+fn graduation_clis_support_help_and_scrub_hostile_stderr() {
+    use std::process::Command;
+
+    const TV_BIN: &str = env!("CARGO_BIN_EXE_pn-tv-soak");
+    const BENCH_BIN: &str = env!("CARGO_BIN_EXE_pn-w1-w5-bench");
+    const HOSTILE: &str = "--bad=Bearer sk_live_supersecret1234567890\x1b[31m\u{202E}";
+
+    for (bin, usage) in [
+        (TV_BIN, "Usage: pn-tv-soak"),
+        (BENCH_BIN, "Usage: pn-w1-w5-bench"),
+    ] {
+        for flag in ["--help", "-h"] {
+            let out = Command::new(bin).arg(flag).output();
+            assert!(out.is_ok());
+            if let Ok(res) = out {
+                assert!(res.status.success(), "{bin} {flag} failed");
+                let stdout = String::from_utf8_lossy(&res.stdout);
+                assert!(stdout.contains(usage), "stdout={stdout:?}");
+            }
+        }
+        let bad = Command::new(bin).arg(HOSTILE).output();
+        assert!(bad.is_ok());
+        if let Ok(res) = bad {
+            assert!(!res.status.success(), "{bin} accepted hostile flag");
+            let stderr = String::from_utf8_lossy(&res.stderr);
+            assert!(!stderr.contains("sk_live_supersecret1234567890"));
+            assert!(!stderr.contains('\x1b'));
+            assert!(!stderr.contains('\u{202E}'));
+        }
+    }
+}
