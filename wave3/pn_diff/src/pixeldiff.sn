@@ -161,6 +161,98 @@ fn rem_or_zero_u64(a: U64, b: U64) -> U64 ! {} requires b > 0 else 0 {
 }
 
 @no_trap
+fn sat_add_u64(a: U64, b: U64) -> U64 {
+    let rem: U64 = 18446744073709551615 - a
+    if b > rem {
+        18446744073709551615
+    } else {
+        a + b
+    }
+}
+
+@no_trap
+fn mul_u64_u32_ge_u64_u32(a: U64, m: U32, b: U64, k: U32) -> Bool {
+    let m64: U64 = m
+    let a_lo: U64 = a & 4294967295
+    let a_hi: U64 = a >> 32
+    let ap_lo: U64 = a_lo * m64
+    let ap_hi: U64 = a_hi * m64 + (ap_lo >> 32)
+    let ar_lo: U64 = ap_lo & 4294967295
+    let k64: U64 = k
+    let b_lo: U64 = b & 4294967295
+    let b_hi: U64 = b >> 32
+    let bp_lo: U64 = b_lo * k64
+    let bp_hi: U64 = b_hi * k64 + (bp_lo >> 32)
+    let br_lo: U64 = bp_lo & 4294967295
+    ap_hi > bp_hi || ap_hi == bp_hi && ar_lo >= br_lo
+}
+
+@no_trap
+fn ceil_ppm_u64(diff_pixels: U64, total_pixels: U64) -> U32 {
+    if diff_pixels <= 18446744073709 {
+        let num: U64 = diff_pixels * 1000000
+        let q: U64 = div_or_zero_u64(num, total_pixels)
+        let r: U64 = rem_or_zero_u64(num, total_pixels)
+        let ceil_q: U64 = if r > 0 {
+            q + 1
+        } else {
+            q
+        }
+        return if ceil_q > 1000000 {
+            1000000
+        } else {
+            ceil_q & 4294967295
+        }
+    }
+    let lo: U32 = 1
+    let hi: U32 = 1000000
+    while lo < hi {
+        let mid: U32 = lo + (hi - lo) / 2
+        if mul_u64_u32_ge_u64_u32(total_pixels, mid, diff_pixels, 1000000) {
+            hi = mid
+        } else {
+            lo = mid + 1
+        }
+    }
+    lo
+}
+
+@no_trap
+fn floor_x100_u64(sum_delta: U64, total_pixels: U64) -> U32 {
+    if sum_delta <= 184467440737095516 {
+        let num: U64 = sum_delta * 100
+        let q: U64 = div_or_zero_u64(num, total_pixels)
+        return if q > 4294967295 {
+            4294967295
+        } else {
+            q & 4294967295
+        }
+    }
+    let q_whole: U64 = div_or_zero_u64(sum_delta, total_pixels)
+    if q_whole > 42949672 {
+        return 4294967295
+    }
+    let rem: U64 = rem_or_zero_u64(sum_delta, total_pixels)
+    let lo: U32 = 0
+    let hi: U32 = 99
+    while lo < hi {
+        let mid: U32 = lo + (hi - lo + 1) / 2
+        if mul_u64_u32_ge_u64_u32(rem, 100, total_pixels, mid) {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
+    }
+    let d64: U64 = lo
+    let total64: U64 = q_whole * 100 + d64
+    if total64 > 4294967295 {
+        4294967295
+    } else {
+        total64 & 4294967295
+    }
+}
+
+@no_trap
 pub fn pixeldiff_step(acc: &mut PixelDiffAcc, lr: U8, lg: U8, lb: U8, la: U8, rr: U8, rg: U8, rb: U8, ra: U8) -> U8 ! {} {
     let lh: U64 = acc.left_fnv1a64
     lh = fnv1a_byte(lh, lr)
@@ -177,9 +269,9 @@ pub fn pixeldiff_step(acc: &mut PixelDiffAcc, lr: U8, lg: U8, lb: U8, la: U8, rr
         acc.max_delta_obs = delta
     }
     let delta_u64: U64 = delta
-    acc.sum_delta = acc.sum_delta + delta_u64
+    acc.sum_delta = sat_add_u64(acc.sum_delta, delta_u64)
     if delta > acc.max_channel_delta {
-        acc.diff_pixels = acc.diff_pixels + 1
+        acc.diff_pixels = sat_add_u64(acc.diff_pixels, 1)
         if acc.width > 0 {
             let x: U32 = rem_or_zero_u32(acc.idx, acc.width)
             let y: U32 = div_or_zero_u32(acc.idx, acc.width)
@@ -197,7 +289,9 @@ pub fn pixeldiff_step(acc: &mut PixelDiffAcc, lr: U8, lg: U8, lb: U8, la: U8, rr
             }
         }
     }
-    acc.idx = acc.idx + 1
+    if acc.idx < U32_MAX_SENTINEL {
+        acc.idx = acc.idx + 1
+    }
     delta
 }
 
@@ -212,45 +306,50 @@ pub fn pixeldiff_finish(acc: &PixelDiffAcc) -> PixelDiffReportPod ! {} {
         if acc.diff_pixels >= total_pixels {
             1000000
         } else {
-            let num: U64 = acc.diff_pixels * 1000000
-            let q: U64 = div_or_zero_u64(num, total_pixels)
-            let r: U64 = rem_or_zero_u64(num, total_pixels)
-            let ceil_q: U64 = if r > 0 {
-                q + 1
-            } else {
-                q
-            }
-            if ceil_q > 1000000 {
-                1000000
-            } else {
-                ceil_q & 4294967295
-            }
+            ceil_ppm_u64(acc.diff_pixels, total_pixels)
         }
     }
     let mean_abs_delta_x100: U32 = if total_pixels > 0 {
-        let num2: U64 = acc.sum_delta * 100
-        div_or_zero_u64(num2, total_pixels) & 4294967295
+        floor_x100_u64(acc.sum_delta, total_pixels)
     } else {
         0
     }
     let has_bbox = acc.diff_pixels > 0 && acc.min_x <= acc.max_x && acc.min_y <= acc.max_y
     let bbox_x: I32 = if has_bbox {
-        acc.min_x & 2147483647
+        if acc.min_x > 2147483647 {
+            2147483647
+        } else {
+            acc.min_x & 2147483647
+        }
     } else {
         0
     }
     let bbox_y: I32 = if has_bbox {
-        acc.min_y & 2147483647
+        if acc.min_y > 2147483647 {
+            2147483647
+        } else {
+            acc.min_y & 2147483647
+        }
     } else {
         0
     }
     let bbox_w: U32 = if has_bbox {
-        acc.max_x - acc.min_x + 1
+        let dw: U32 = acc.max_x - acc.min_x
+        if dw == U32_MAX_SENTINEL {
+            U32_MAX_SENTINEL
+        } else {
+            dw + 1
+        }
     } else {
         0
     }
     let bbox_h: U32 = if has_bbox {
-        acc.max_y - acc.min_y + 1
+        let dh: U32 = acc.max_y - acc.min_y
+        if dh == U32_MAX_SENTINEL {
+            U32_MAX_SENTINEL
+        } else {
+            dh + 1
+        }
     } else {
         0
     }

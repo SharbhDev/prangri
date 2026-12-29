@@ -2496,6 +2496,71 @@ fn pn_diff_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
         5
     );
 
+    // Strict PPM magic delimiter, comment control bytes, unterminated comment, and token delimiter.
+    let no_delim = b"P61 1 255\n\x00\x00\x00";
+    assert_eq!(decode_ppm(no_delim), Err(PpmError::InvalidMagic));
+    assert_eq!(
+        sn_diff::ppm_parse_header_and_hash(&load_ppm(no_delim), no_delim.len() as u32).status,
+        1
+    );
+    for bad_hdr in [
+        &b"P6\n# bad\x00c\n1 1\n255\n\x00\x00\x00"[..],
+        &b"P6\n# bad\x7fc\n1 1\n255\n\x00\x00\x00"[..],
+        &b"P6\n# unterminated"[..],
+        &b"P6\n1x 1\n255\n\x00\x00\x00"[..],
+    ] {
+        assert_eq!(decode_ppm(bad_hdr), Err(PpmError::InvalidHeader));
+        assert_eq!(
+            sn_diff::ppm_parse_header_and_hash(&load_ppm(bad_hdr), bad_hdr.len() as u32).status,
+            2
+        );
+    }
+
+    // Overflow-free huge PixelDiffAcc arithmetic, bbox saturation, and step saturation.
+    let huge_pd = pn_ffi::wave3::SrxPixelDiffAcc {
+        diff_pixels: 8_000_000_000_000_000_001,
+        sum_delta: 16_000_000_000_000_000_000,
+        left_fnv1a64: 0,
+        right_fnv1a64: 0,
+        width: 4_000_000_000,
+        height: 4_000_000_000,
+        max_diff_ratio_ppm: 500_000,
+        idx: 0,
+        min_x: (i32::MAX as u32) + 1,
+        min_y: 0,
+        max_x: u32::MAX,
+        max_y: u32::MAX,
+        max_channel_delta: 0,
+        max_delta_obs: 0,
+    };
+    let huge_rep = sn_diff::pixeldiff_finish(&huge_pd);
+    assert_eq!(huge_rep.diff_ratio_ppm, 500_001);
+    assert_eq!(huge_rep.mean_abs_delta_x100, 100);
+    assert_eq!(huge_rep.bbox_x, i32::MAX);
+    assert_eq!(huge_rep.bbox_h, u32::MAX);
+    assert_eq!(huge_rep.passed, 0);
+
+    let mut sat_pd = pn_ffi::wave3::SrxPixelDiffAcc {
+        diff_pixels: u64::MAX,
+        sum_delta: u64::MAX,
+        left_fnv1a64: 0,
+        right_fnv1a64: 0,
+        width: 4,
+        height: 4,
+        max_diff_ratio_ppm: 0,
+        idx: u32::MAX,
+        min_x: 0,
+        min_y: 0,
+        max_x: 0,
+        max_y: 0,
+        max_channel_delta: 0,
+        max_delta_obs: 0,
+    };
+    let _ = sn_diff::pixeldiff_step(&mut sat_pd, 0, 0, 0, 255, 255, 0, 0, 255);
+    assert_eq!(sat_pd.diff_pixels, u64::MAX);
+    assert_eq!(sat_pd.sum_delta, u64::MAX);
+    assert_eq!(sat_pd.idx, u32::MAX);
+
     // Bit-exact swatch sheet parity across all 48 (theme, cvd_safe) states.
     for &theme in ALL_THEMES.iter() {
         let sw = theme_swatches(theme);

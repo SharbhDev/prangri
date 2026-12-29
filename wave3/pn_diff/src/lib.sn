@@ -78,6 +78,11 @@ pub fn diff_pixeldiff_verify() -> U32 ! {} {
     if pixeldiff_heatmap_argb(10, 20, 30, 255, 90, 20, 30, 255, 0) != HEATMAP_HIGH_ARGB {
         return 0
     }
+    let huge = PixelDiffAcc { diff_pixels: 8000000000000000001, sum_delta: 16000000000000000000, left_fnv1a64: 0, right_fnv1a64: 0, width: 4000000000, height: 4000000000, max_diff_ratio_ppm: 500000, idx: 0, min_x: 2147483648, min_y: 0, max_x: 4294967295, max_y: 4294967295, max_channel_delta: 0, max_delta_obs: 0 }
+    let hr = pixeldiff_finish(&huge)
+    if hr.diff_ratio_ppm != 500001 || hr.mean_abs_delta_x100 != 100 || hr.bbox_x != 2147483647 || hr.bbox_h != 4294967295 || hr.passed {
+        return 0
+    }
     1
 }
 
@@ -115,6 +120,37 @@ pub fn diff_ppm_verify() -> U32 ! {} {
     let _ = ppm_buf_push(&mut bad, 80)
     let _ = ppm_buf_push(&mut bad, 51)
     if ppm_parse_header_and_hash(&bad, 2).status != PPM_ERR_INVALID_MAGIC {
+        return 0
+    }
+    let no_delim = ppm_buf_new()
+    let _ = ppm_buf_push(&mut no_delim, 80)
+    let _ = ppm_buf_push(&mut no_delim, 54)
+    let _ = ppm_buf_push(&mut no_delim, 49)
+    let _ = ppm_buf_push(&mut no_delim, 32)
+    let _ = ppm_buf_push(&mut no_delim, 49)
+    if ppm_parse_header_and_hash(&no_delim, 5).status != PPM_ERR_INVALID_MAGIC {
+        return 0
+    }
+    let bad_cmt = ppm_buf_new()
+    let _ = ppm_buf_push(&mut bad_cmt, 80)
+    let _ = ppm_buf_push(&mut bad_cmt, 54)
+    let _ = ppm_buf_push(&mut bad_cmt, 10)
+    let _ = ppm_buf_push(&mut bad_cmt, 35)
+    let _ = ppm_buf_push(&mut bad_cmt, 0)
+    let _ = ppm_buf_push(&mut bad_cmt, 10)
+    let _ = ppm_buf_push(&mut bad_cmt, 49)
+    if ppm_parse_header_and_hash(&bad_cmt, 7).status != PPM_ERR_INVALID_HEADER {
+        return 0
+    }
+    let bad_tok = ppm_buf_new()
+    let _ = ppm_buf_push(&mut bad_tok, 80)
+    let _ = ppm_buf_push(&mut bad_tok, 54)
+    let _ = ppm_buf_push(&mut bad_tok, 10)
+    let _ = ppm_buf_push(&mut bad_tok, 49)
+    let _ = ppm_buf_push(&mut bad_tok, 120)
+    let _ = ppm_buf_push(&mut bad_tok, 32)
+    let _ = ppm_buf_push(&mut bad_tok, 49)
+    if ppm_parse_header_and_hash(&bad_tok, 7).status != PPM_ERR_INVALID_HEADER {
         return 0
     }
     1

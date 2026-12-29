@@ -110,14 +110,22 @@ fn skip_ws_and_comments(buf: &PpmBuf256, limit: U32, start_pos: U32) -> U32 {
             if b == 35 {
                 pos = pos + 1
                 while pos < lim && buf.bytes[pos & 255] != 10 {
+                    let c = buf.bytes[pos & 255]
+                    if c < 32 && c != 9 && c != 13 || c == 127 {
+                        return 257
+                    }
                     pos = pos + 1
                 }
+                if pos >= lim {
+                    return 257
+                }
+                pos = pos + 1
             } else {
                 return pos
             }
         }
     }
-    pos
+    257
 }
 
 @no_trap
@@ -128,6 +136,9 @@ fn parse_u32_token(buf: &PpmBuf256, limit: U32, start_pos: U32) -> TokenParseOut
         limit
     }
     let pos: U32 = skip_ws_and_comments(buf, lim, start_pos)
+    if pos >= lim {
+        return TokenParseOut { next_pos: pos, value: 0, ok: false }
+    }
     let first: U32 = pos
     let acc: U32 = 0
     while pos < lim {
@@ -142,7 +153,7 @@ fn parse_u32_token(buf: &PpmBuf256, limit: U32, start_pos: U32) -> TokenParseOut
         acc = acc * 10 + digit
         pos = pos + 1
     }
-    if pos == first {
+    if pos == first || pos >= lim || !is_ascii_ws(buf.bytes[pos & 255]) && buf.bytes[pos & 255] != 35 {
         return TokenParseOut { next_pos: pos, value: 0, ok: false }
     }
     TokenParseOut { next_pos: pos, value: acc, ok: true }
@@ -175,7 +186,7 @@ pub fn ppm_parse_header_and_hash(buf: &PpmBuf256, total_bytes: U32) -> PpmHeader
     } else {
         buf.len
     }
-    if limit < 2 || buf.bytes[0] != 80 || buf.bytes[1] != 54 {
+    if limit < 3 || buf.bytes[0] != 80 || buf.bytes[1] != 54 || !is_ascii_ws(buf.bytes[2]) && buf.bytes[2] != 35 {
         return err_out(PPM_ERR_INVALID_MAGIC, 0, 0, 0, 0, 0, 0)
     }
     let tw = parse_u32_token(buf, limit, 2)

@@ -149,6 +149,51 @@ int main(void) {
         return 1;
     }
 
+    /* PPM strict magic delimiter, comment control bytes, unterminated comment, and token delimiter. */
+    srx_ppm__PpmBuf256_t pm1 = sn_ppm__ppm_buf_new();
+    const uint8_t p61[] = {'P', '6', '1', ' ', '1', ' ', '2', '5', '5', '\n', 0u, 0u, 0u};
+    for (uint32_t i = 0u; i < 13u; ++i) { (void)sn_ppm__ppm_buf_push(&pm1, p61[i]); }
+    if (sn_ppm__ppm_parse_header_and_hash(&pm1, 13u).status != 1u) {
+        fprintf(stderr, "ppm missing magic delimiter check failed\n");
+        return 1;
+    }
+    const uint8_t c_bad[][16] = {
+        {'P', '6', '\n', '#', 0x00u, '\n', '1', ' ', '1', '\n', '2', '5', '5', '\n', 0u, 0u},
+        {'P', '6', '\n', '#', 0x7Fu, '\n', '1', ' ', '1', '\n', '2', '5', '5', '\n', 0u, 0u},
+        {'P', '6', '\n', '#', 'u', 'n', 't', 'e', 'r', 'm', 0u, 0u, 0u, 0u, 0u, 0u},
+        {'P', '6', '\n', '1', 'x', ' ', '1', '\n', '2', '5', '5', '\n', 0u, 0u, 0u, 0u}
+    };
+    const uint32_t c_len[] = {16u, 16u, 10u, 15u};
+    for (uint32_t k = 0u; k < 4u; ++k) {
+        srx_ppm__PpmBuf256_t pb = sn_ppm__ppm_buf_new();
+        for (uint32_t i = 0u; i < c_len[k]; ++i) { (void)sn_ppm__ppm_buf_push(&pb, c_bad[k][i]); }
+        if (sn_ppm__ppm_parse_header_and_hash(&pb, c_len[k]).status != 2u) {
+            fprintf(stderr, "ppm malformed header case %u failed\n", k);
+            return 1;
+        }
+    }
+
+    /* Overflow-free huge PixelDiffAcc arithmetic and bbox saturation. */
+    srx_pixeldiff__PixelDiffAcc_t ph = {
+        8000000000000000001ULL, 16000000000000000000ULL, 0ULL, 0ULL,
+        4000000000u, 4000000000u, 500000u, 0u,
+        2147483648u, 0u, UINT32_MAX, UINT32_MAX, 0u, 0u
+    };
+    srx_pixeldiff__PixelDiffReportPod_t pr = sn_pixeldiff__pixeldiff_finish(&ph);
+    if (pr.diff_ratio_ppm != 500001u || pr.mean_abs_delta_x100 != 100u ||
+        pr.bbox_x != 2147483647 || pr.bbox_h != UINT32_MAX || pr.passed != 0u) {
+        fprintf(stderr, "huge pixeldiff overflow/bbox guard mismatch\n");
+        return 1;
+    }
+    srx_pixeldiff__PixelDiffAcc_t ps = {
+        UINT64_MAX, UINT64_MAX, 0ULL, 0ULL, 4u, 4u, 0u, UINT32_MAX, 0u, 0u, 0u, 0u, 0u, 0u
+    };
+    (void)sn_pixeldiff__pixeldiff_step(&ps, 0u, 0u, 0u, 255u, 255u, 0u, 0u, 255u);
+    if (ps.diff_pixels != UINT64_MAX || ps.sum_delta != UINT64_MAX || ps.idx != UINT32_MAX) {
+        fprintf(stderr, "pixeldiff_step saturation failed\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_diff C23 UBSan parity passed\n");
     return 0;
 }
