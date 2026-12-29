@@ -58,3 +58,5 @@ kata: 28-flap-velocity-clamp|developer|beginner|rustc_test|main.rs|clamps_flap_a
 hint: 28-flap-velocity-clamp|Use saturating_add(260) or saturating_sub(gravity_cms) before clamping to -max_down_cms..=max_up_cms.
 kata: 29-ladder-align-window|developer|beginner|rustc_test|main.rs|checks_ladder_entry_alignment|Check Ladder Entry Alignment|Return true only when finite, half_snap > 0, top_y > bottom_y, abs(dx) <= half_snap, and player_y in [bottom_y, top_y].
 hint: 29-ladder-align-window|Check is_finite() on all six f32 args before comparing abs delta and vertical range.
+kata: 30-bolt-spread-angle|developer|beginner|rustc_test|main.rs|computes_spread_fan_offsets_mrad|Compute Symmetric Bolt Spread Angles|Return None if count is 0, count > 5, or step_mrad < 0, else return count centered milliradian offsets.
+hint: 30-bolt-spread-angle|Compute span = step_mrad * (count - 1) in i64, then emit (2 * i * step_mrad - span) / 2.

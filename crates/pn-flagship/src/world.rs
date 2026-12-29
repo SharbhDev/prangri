@@ -1,11 +1,11 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
 use crate::core::sim::{
-    BomberMutator, BowlMutator, BreakerMutator, ClimbMutator, CrossMutator, CycleMutator,
-    DefendMutator, DigMutator, DriftMutator, GolfMutator, HockeyMutator, HopMutator, InvadeMutator,
-    JoustMutator, LanderMutator, Match3Mutator, MazeMutator, MeteorMutator, MissileMutator,
-    PinballMutator, PoolMutator, RollMutator, RunnerMutator, StackMutator, StarMutator,
-    TankMutator, TowerMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
+    BlitzMutator, BomberMutator, BowlMutator, BreakerMutator, ClimbMutator, CrossMutator,
+    CycleMutator, DefendMutator, DigMutator, DriftMutator, GolfMutator, HockeyMutator, HopMutator,
+    InvadeMutator, JoustMutator, LanderMutator, Match3Mutator, MazeMutator, MeteorMutator,
+    MissileMutator, PinballMutator, PoolMutator, RollMutator, RunnerMutator, StackMutator,
+    StarMutator, TankMutator, TowerMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -129,6 +129,10 @@ impl WorldPack for PrangriWorld {
         "PRISM CLIMB"
     }
 
+    fn blitz_title(self) -> &'static str {
+        "PRISM BLITZ"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -243,6 +247,10 @@ impl WorldPack for PrangriWorld {
 
     fn climb_mutator(self) -> ClimbMutator {
         ClimbMutator::PrismLift
+    }
+
+    fn blitz_mutator(self) -> BlitzMutator {
+        BlitzMutator::PrismOrbit
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -429,6 +437,10 @@ impl WorldPack for PrangriWorld {
 
     fn climb_caption_start(self) -> &'static str {
         "A/D run girders, W/S climb ladders, Space jumps barrels, B activates Prism Lift."
+    }
+
+    fn blitz_caption_start(self) -> &'static str {
+        "WASD/Arrows move and aim, Space/click fires plasma, B activates Prism Orbit."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {
