@@ -1,8 +1,8 @@
 //! Generic [`ActionList`] control and [`ButtonBar`] type alias (`ADR-0010`, Milestone `M2`).
 
 use pn_core::{
-    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, strip_unsafe_ui_chars,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp,
+    PointerButton, Rect, RenderBand, WidgetEvent, WidgetId, WidgetKey, strip_unsafe_ui_chars,
 };
 
 use crate::primitives::{PaintContext, RovingFocus, SelectionModel, SurfaceMetrics, WidgetAction};
@@ -236,7 +236,26 @@ impl ActionList {
             .map(|(idx, _)| idx)
     }
 
-    /// Handles normalized keyboard and focus events, skipping disabled items.
+    /// Hit-tests `(x, y)` and activates the enabled item under a primary pointer press.
+    pub fn handle_pointer_down_in(
+        &mut self,
+        x: i32,
+        y: i32,
+        button: PointerButton,
+        bounds: Rect,
+        metrics: &SurfaceMetrics,
+    ) -> WidgetAction {
+        if button != PointerButton::Primary {
+            return WidgetAction::None;
+        }
+        let Some(idx) = self.item_at(x, y, bounds, metrics) else {
+            return WidgetAction::None;
+        };
+        self.focused = true;
+        self.activate_index(idx)
+    }
+
+    /// Handles normalized keyboard, primary pointer, and focus events, skipping disabled items.
     pub fn handle_event(&mut self, event: &WidgetEvent) -> WidgetAction {
         if let WidgetEvent::FocusChanged { focused } = event {
             let now_focused = *focused == Some(self.widget_id);
@@ -252,7 +271,15 @@ impl ActionList {
             return WidgetAction::None;
         }
         let WidgetEvent::Key { key, modifiers, .. } = event else {
-            return WidgetAction::None;
+            return match event {
+                WidgetEvent::PointerDown {
+                    button: PointerButton::Primary,
+                    ..
+                } => self
+                    .active_index()
+                    .map_or(WidgetAction::None, |idx| self.activate_index(idx)),
+                _ => WidgetAction::None,
+            };
         };
         if modifiers.ctrl || modifiers.alt || modifiers.meta {
             return WidgetAction::None;
@@ -545,5 +572,113 @@ mod tests {
         assert_eq!(hits, vec![2]);
         list.matching_indices("nomatch", &mut hits);
         assert!(hits.is_empty());
+    }
+
+    #[test]
+    fn button_bar_pointer_down_requires_focus_and_primary_button_and_skips_disabled() {
+        let id = WidgetId(30);
+        let mut bar = ButtonBar::new(
+            id,
+            "Hello",
+            vec![
+                ActionItem::new(1, "Disabled").with_disabled(true),
+                ActionItem::new(2, "Run"),
+            ],
+            ActionListOrientation::Horizontal,
+        );
+        let primary = WidgetEvent::PointerDown {
+            x: 12,
+            y: 12,
+            button: PointerButton::Primary,
+            now_ms: 10,
+        };
+        assert_eq!(bar.handle_event(&primary), WidgetAction::None);
+
+        assert_eq!(
+            bar.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) }),
+            WidgetAction::Redraw
+        );
+        assert_eq!(
+            bar.handle_event(&WidgetEvent::PointerDown {
+                x: 12,
+                y: 12,
+                button: PointerButton::Secondary,
+                now_ms: 11,
+            }),
+            WidgetAction::None
+        );
+        assert_eq!(
+            bar.handle_event(&WidgetEvent::PointerDown {
+                x: 12,
+                y: 12,
+                button: PointerButton::Middle,
+                now_ms: 12,
+            }),
+            WidgetAction::None
+        );
+        assert_eq!(
+            bar.handle_event(&primary),
+            WidgetAction::Activated {
+                widget_id: id,
+                item_index: 1,
+            }
+        );
+        assert!(bar.selection().contains(1));
+
+        let mut disabled_bar = ButtonBar::new(
+            WidgetId(31),
+            "Locked",
+            vec![ActionItem::new(1, "Off").with_disabled(true)],
+            ActionListOrientation::Horizontal,
+        );
+        assert_eq!(
+            disabled_bar.handle_event(&WidgetEvent::FocusChanged {
+                focused: Some(WidgetId(31)),
+            }),
+            WidgetAction::Redraw
+        );
+        assert_eq!(disabled_bar.handle_event(&primary), WidgetAction::None);
+    }
+
+    #[test]
+    fn button_bar_handle_pointer_down_in_hits_and_activates_enabled_item() {
+        let id = WidgetId(32);
+        let mut bar = ButtonBar::new(
+            id,
+            "Actions",
+            vec![
+                ActionItem::new(1, "One"),
+                ActionItem::new(2, "Two"),
+                ActionItem::new(3, "Three").with_disabled(true),
+            ],
+            ActionListOrientation::Horizontal,
+        );
+        let bounds = Rect::new(10, 20, 300, 40);
+        let metrics =
+            SurfaceMetrics::for_profile(SurfaceProfile::Desktop, pn_sbc::SbcThemeId::PrangriDark);
+        assert!(!bar.is_focused());
+        assert_eq!(
+            bar.handle_pointer_down_in(160, 30, PointerButton::Secondary, bounds, &metrics),
+            WidgetAction::None
+        );
+        assert_eq!(
+            bar.handle_pointer_down_in(0, 0, PointerButton::Primary, bounds, &metrics),
+            WidgetAction::None
+        );
+        assert_eq!(
+            bar.handle_pointer_down_in(260, 30, PointerButton::Primary, bounds, &metrics),
+            WidgetAction::None
+        );
+        assert!(!bar.is_focused());
+
+        assert_eq!(
+            bar.handle_pointer_down_in(160, 30, PointerButton::Primary, bounds, &metrics),
+            WidgetAction::Activated {
+                widget_id: id,
+                item_index: 1,
+            }
+        );
+        assert!(bar.is_focused());
+        assert_eq!(bar.active_index(), Some(1));
     }
 }

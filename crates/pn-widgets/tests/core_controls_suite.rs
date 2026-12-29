@@ -4,8 +4,8 @@ use core::error::Error;
 
 use pn_core::{
     A11yNodeSpec, A11yRole, A11yStateFlags, AriaMirrorBuilder, DisplayOp, ImeClauseRange,
-    KeyModifiers, OverlayDispatcher, Rect, RenderBackend, RenderBand, SrxDisplayList, WidgetEvent,
-    WidgetId, WidgetKey,
+    KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBackend, RenderBand,
+    SrxDisplayList, WidgetEvent, WidgetId, WidgetKey,
 };
 use pn_layout::FlexDirection;
 use pn_render::DisplayListCellBackend;
@@ -658,4 +658,55 @@ fn text_field_action_item_and_tab_labels_strip_deprecated_format_controls() {
         strip.tabs().first().map(|tab| tab.label.as_str()),
         Some("ABC")
     );
+}
+
+#[test]
+fn button_bar_focus_then_pointer_down_and_text_field_ascii_input_floor() {
+    let bar_id = WidgetId(201);
+    let mut bar = ButtonBar::new(
+        bar_id,
+        "Hello",
+        vec![ActionItem::new(1, "Hello")],
+        ActionListOrientation::Horizontal,
+    );
+    assert_eq!(
+        bar.handle_event(&WidgetEvent::FocusChanged {
+            focused: Some(bar_id),
+        }),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        bar.handle_event(&WidgetEvent::PointerDown {
+            x: 16,
+            y: 16,
+            button: PointerButton::Primary,
+            now_ms: 100,
+        }),
+        WidgetAction::Activated {
+            widget_id: bar_id,
+            item_index: 0,
+        }
+    );
+
+    let field_id = WidgetId(202);
+    let mut field = TextField::new(field_id, "Name", "Type name", 64);
+    assert_eq!(
+        field.handle_event(&WidgetEvent::FocusChanged {
+            focused: Some(field_id),
+        }),
+        WidgetAction::Redraw
+    );
+    for (idx, ch) in "Hi!".chars().enumerate() {
+        assert_eq!(
+            field.handle_event(&WidgetEvent::Key {
+                key: WidgetKey::Char(ch),
+                modifiers: KeyModifiers::none(),
+                now_ms: 110 + idx as u64,
+            }),
+            WidgetAction::TextChanged {
+                widget_id: field_id,
+            }
+        );
+    }
+    assert_eq!(field.text(), "Hi!");
 }
