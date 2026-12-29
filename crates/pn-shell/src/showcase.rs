@@ -64,6 +64,7 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-m3b-batch8", 0x82df_a30e_1cc1_9f13),
     ("desktop-m3b-batch9", 0x9202_69e7_d921_f1cb),
     ("desktop-m3b-batch10", 0xe9bf_77e0_e86b_9151),
+    ("desktop-m3b-batch11", 0xd3a5_f352_d437_59f9),
 ];
 
 /// Phase-S1 deterministic design-system showcase surface presets.
@@ -2168,6 +2169,98 @@ fn scene_desktop_m3b_batch10(
     )
 }
 
+fn scene_desktop_m3b_batch11(
+    capture_ppm: bool,
+    seen: &mut BTreeSet<&'static str>,
+) -> Result<ShowcaseSceneResult, String> {
+    use pn_widgets::{
+        CopyableCodeChip, DualRangeSlider, JsonTreeInspector, JsonTreeNode, JsonValueKind,
+        LinkButton, LinkTargetKind, TransferItem, TransferList,
+    };
+
+    let slider =
+        DualRangeSlider::new(WidgetId(16001), "Latency", 0, 100, 15, 65, 5).with_unit("ms");
+    let chip =
+        CopyableCodeChip::new(WidgetId(16002), "Token", "sk-1234567890abcdef").with_masked(true);
+    let link = LinkButton::new(
+        WidgetId(16003),
+        "Docs",
+        "https://prangri.dev/docs",
+        LinkTargetKind::Docs,
+    );
+    let tl = TransferList::new(
+        WidgetId(16004),
+        "Flags",
+        vec![TransferItem::new(1, "SBC"), TransferItem::new(2, "Web")],
+        vec![TransferItem::new(3, "TV")],
+    );
+    let mut json = JsonTreeInspector::new(
+        WidgetId(16005),
+        "Config",
+        vec![
+            JsonTreeNode::container(1, None, 0, "prangri", JsonValueKind::Object, true),
+            JsonTreeNode::leaf(2, Some(0), 1, "catalog", JsonValueKind::Number, "73"),
+            JsonTreeNode::leaf(3, Some(0), 1, "idle", JsonValueKind::String, "0Hz"),
+        ],
+        16,
+        56,
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 100);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        slider
+            .paint(&mut ctx, Rect::new(4, 4, 312, 34))
+            .map_err(|e| e.to_string())?;
+        chip.paint(&mut ctx, Rect::new(4, 42, 180, 24))
+            .map_err(|e| e.to_string())?;
+        link.paint(&mut ctx, Rect::new(188, 42, 128, 24))
+            .map_err(|e| e.to_string())?;
+        tl.paint(&mut ctx, Rect::new(4, 70, 154, 106))
+            .map_err(|e| e.to_string())?;
+        json.paint(&mut ctx, Rect::new(162, 70, 154, 106))
+            .map_err(|e| e.to_string())?;
+        ctx.finalize().map_err(|e| e.to_string())?;
+    }
+
+    finish_scene(
+        SceneSpec {
+            id: "desktop-m3b-batch11",
+            expect_zero_band2: true,
+            expect_sealed: false,
+            expect_zero_shadows: false,
+            capture_ppm,
+            covered: &[
+                "controls.dual_range_slider",
+                "controls.copyable_code_chip",
+                "controls.link_button",
+                "composites.transfer_list",
+                "composites.json_tree_inspector",
+            ],
+        },
+        SceneFrame {
+            render: &render,
+            list: &list,
+            glyph_buf,
+            hit_map: &hit_map,
+            aria,
+        },
+        seen,
+    )
+}
+
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
 pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
     let audit = audit_all_component_tokens();
@@ -2190,6 +2283,7 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_m3b_batch8(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch9(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch10(capture_ppm, &mut seen)?,
+        scene_desktop_m3b_batch11(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

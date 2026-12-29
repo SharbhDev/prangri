@@ -8,7 +8,10 @@ pub mod chips;
 pub mod collapsible;
 pub mod color_swatch;
 pub mod combobox;
+pub mod copyable_chip;
+pub mod dual_range_slider;
 pub mod hotkey_recorder;
+pub mod link_button;
 pub mod meter_gauge;
 pub mod pagination;
 pub mod pin_code;
@@ -45,7 +48,14 @@ pub use color_swatch::{
     ColorSwatch, ColorSwatchPicker, MAX_COLOR_SWATCHES, MAX_SWATCH_COLUMNS, MAX_SWATCH_LABEL_BYTES,
 };
 pub use combobox::{Combobox, MAX_COMBOBOX_OPTIONS, MAX_COMBOBOX_QUERY_BYTES};
+pub use copyable_chip::{CopyableCodeChip, MAX_COPY_LABEL_BYTES, MAX_COPY_VALUE_BYTES};
+pub use dual_range_slider::{
+    DualRangeSlider, MAX_DUAL_SLIDER_LABEL_BYTES, MAX_DUAL_SLIDER_UNIT_BYTES, RangeThumb,
+};
 pub use hotkey_recorder::{HotkeyRecorder, KeyBinding, MAX_HOTKEY_LABEL_BYTES};
+pub use link_button::{
+    LinkButton, LinkTargetKind, MAX_LINK_HREF_BYTES, MAX_LINK_LABEL_BYTES, validate_safe_href,
+};
 pub use meter_gauge::{GaugeZone, MAX_METER_LABEL_BYTES, MAX_METER_UNIT_BYTES, MeterGauge};
 pub use pagination::{MAX_PAGINATION_LABEL_BYTES, MAX_PAGINATION_PAGES, PaginationBar};
 pub use pin_code::{MAX_PIN_CELLS, MAX_PIN_LABEL_BYTES, MIN_PIN_CELLS, PinCodeInput};

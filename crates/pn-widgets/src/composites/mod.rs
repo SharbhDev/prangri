@@ -11,6 +11,7 @@ pub mod dialog_sheet;
 pub mod drawer_sheet;
 pub mod empty_state;
 pub mod file_drop_zone;
+pub mod json_inspector;
 pub mod kanban;
 pub mod log_stream;
 pub mod markdown_viewer;
@@ -26,6 +27,7 @@ pub mod terminal_pane;
 pub mod theme_picker;
 pub mod timeline_feed;
 pub mod tooltip;
+pub mod transfer_list;
 pub mod tree_view;
 pub mod wizard;
 
@@ -62,6 +64,10 @@ pub use empty_state::{EmptyStateCard, MAX_EMPTY_STATE_TEXT_BYTES};
 pub use file_drop_zone::{
     DropRejectReason, DroppedFile, FileDropZone, MAX_DROP_EXTENSIONS, MAX_DROP_FILES,
     MAX_DROP_NAME_BYTES, format_size_bytes,
+};
+pub use json_inspector::{
+    JsonTreeInspector, JsonTreeNode, JsonValueKind, MAX_JSON_DEPTH, MAX_JSON_NODES,
+    MAX_JSON_TEXT_BYTES,
 };
 pub use kanban::{
     KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, MAX_KANBAN_CARDS, MAX_KANBAN_COLUMNS,
@@ -101,6 +107,9 @@ pub use timeline_feed::{
     MAX_TIMELINE_EVENTS, MAX_TIMELINE_TEXT_BYTES, TimelineEvent, TimelineFeed,
 };
 pub use tooltip::{MAX_TOOLTIP_BYTES, TooltipPopover};
+pub use transfer_list::{
+    MAX_TRANSFER_ITEMS, MAX_TRANSFER_LABEL_BYTES, TransferItem, TransferList, TransferSide,
+};
 pub use tree_view::{MAX_TREE_DEPTH, MAX_TREE_LABEL_BYTES, MAX_TREE_NODES, TreeNode, TreeView};
 pub use wizard::{
     MAX_WIZARD_STEPS, MAX_WIZARD_TEXT_BYTES, StepperWizard, WizardOrientation, WizardStep,

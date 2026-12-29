@@ -3821,3 +3821,153 @@ fn m19_assure03_vs_search_bar_notif_wizard_swatch_fuzz_smoke() {
         }
     }
 }
+
+#[test]
+fn hostile_m3b_batch11_widgets_enforce_bounds_sanitization_and_unique_aria() {
+    use pn_core::{AriaMirrorBuilder, WidgetId};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        CopyableCodeChip, DualRangeSlider, HitMap, JsonTreeInspector, JsonTreeNode, JsonValueKind,
+        LinkButton, LinkTargetKind, MAX_JSON_DEPTH, MAX_JSON_NODES, MAX_TRANSFER_ITEMS,
+        PaintContext, RenderContext, SurfaceProfile, TransferItem, TransferList,
+    };
+
+    let evil = "tok=sk-1234567890abcdef\x1b[31m\u{202E}\u{200B}\u{206A}\u{E0041}";
+    let slider = DualRangeSlider::new(
+        WidgetId(u64::MAX),
+        evil,
+        i64::MAX,
+        i64::MIN,
+        i64::MAX,
+        i64::MIN,
+        0,
+    )
+    .with_unit(evil);
+    assert_eq!(slider.min(), i64::MIN);
+    assert_eq!(slider.max(), i64::MAX);
+    assert_eq!(slider.low(), i64::MIN);
+    assert_eq!(slider.high(), i64::MAX);
+
+    let chip = CopyableCodeChip::new(WidgetId(11_101), evil, evil).with_masked(true);
+    let link = LinkButton::new(
+        WidgetId(11_102),
+        evil,
+        "javascript:alert(1)",
+        LinkTargetKind::External,
+    );
+    assert!(!link.is_valid());
+    assert!(link.is_disabled());
+
+    let avail: Vec<TransferItem> = (0..(MAX_TRANSFER_ITEMS + 8))
+        .map(|i| TransferItem::new(i as u64, evil))
+        .collect();
+    let tl = TransferList::new(
+        WidgetId(u64::MAX),
+        evil,
+        avail,
+        vec![TransferItem::new(999, evil)],
+    );
+    assert_eq!(
+        tl.available().len() + tl.selected().len(),
+        MAX_TRANSFER_ITEMS
+    );
+
+    let mut nodes: Vec<JsonTreeNode> = (0..(MAX_JSON_NODES + 8))
+        .map(|i| {
+            let parent = if i == 0 {
+                Some(1)
+            } else if i == 1 {
+                Some(0)
+            } else {
+                Some(i)
+            };
+            JsonTreeNode::leaf(i as u64, parent, 99, evil, JsonValueKind::String, evil)
+        })
+        .collect();
+    nodes[2] = JsonTreeNode::container(2, None, 0, evil, JsonValueKind::Object, true);
+    let mut json = JsonTreeInspector::new(WidgetId(u64::MAX), evil, nodes, 0, 64);
+    assert_eq!(json.nodes().len(), MAX_JSON_NODES);
+    assert!(json.nodes().iter().all(|n| n.depth <= MAX_JSON_DEPTH));
+    assert_eq!(json.visible_indices(), vec![2]);
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Sbc512MiB, false, 0);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 1, 1),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, u32::MAX, 24),
+        Rect::new(0, 0, 260, 120),
+    ];
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(slider.paint(&mut ctx, rect).is_ok());
+        assert!(chip.paint(&mut ctx, rect).is_ok());
+        assert!(link.paint(&mut ctx, rect).is_ok());
+        assert!(tl.paint(&mut ctx, rect).is_ok());
+        assert!(json.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = aria.finish();
+    for forbidden in [
+        "sk-1234567890abcdef",
+        "\x1b",
+        "\u{202E}",
+        "\u{200B}",
+        "\u{206A}",
+    ] {
+        assert!(!wg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.label.contains(forbidden)
+                    && !node.value_text.contains(forbidden)
+                    && !node.description.contains(forbidden),
+                "ARIA node leaked {forbidden:?}"
+            );
+        }
+    }
+
+    // Verify WidgetId(u64::MAX) emits unique non-zero ARIA IDs per widget.
+    for (name, case) in [
+        ("DualRangeSlider", 0u8),
+        ("TransferList", 1),
+        ("JsonTreeInspector", 2),
+    ] {
+        let mut blist = SrxDisplayList::new();
+        let mut bg = String::new();
+        let mut bs = Vec::new();
+        let mut bh = HitMap::new();
+        let mut baria = AriaMirrorBuilder::new();
+        {
+            let mut ctx = PaintContext::new(
+                &mut blist,
+                &mut bg,
+                &mut bs,
+                &mut bh,
+                Some(&mut baria),
+                &render,
+            );
+            let rect = Rect::new(0, 0, 260, 120);
+            match case {
+                0 => assert!(slider.paint(&mut ctx, rect).is_ok()),
+                1 => assert!(tl.paint(&mut ctx, rect).is_ok()),
+                _ => assert!(json.paint(&mut ctx, rect).is_ok()),
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for node in baria.finish().nodes {
+            assert_ne!(node.id, 0, "{name} emitted zero ARIA id");
+            assert!(seen.insert(node.id), "{name} duplicate ARIA id {}", node.id);
+        }
+    }
+}

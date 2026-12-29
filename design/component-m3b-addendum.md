@@ -346,6 +346,36 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 * **Bounds:** `MAX_TIMELINE_EVENTS = 256`, `MAX_TIMELINE_TEXT_BYTES = 160`.
 * **Input & ARIA:** `Up`/`Down`/`Home`/`End` and `Wheel` navigate rows. Emits `A11yRole::ListBox` and `A11yRole::Option`.
 
+### 51. `DualRangeSlider` (`controls::dual_range_slider`)
+
+* **Sharbh / SBC use case:** Two-thumb signed integer interval selector for latency, budget, and thermal bounds.
+* **Bounds:** `MAX_DUAL_SLIDER_LABEL_BYTES = 96`, `MAX_DUAL_SLIDER_UNIT_BYTES = 16`. Uses `i64::abs_diff` and `u128` scaling.
+* **Input & ARIA:** `Tab`/`Up`/`Down` switch thumbs; `Left`/`Right`/`PageUp`/`PageDown`/`Home`/`End` adjust. Emits `A11yRole::Slider` root and two children.
+
+### 52. `CopyableCodeChip` (`controls::copyable_chip`)
+
+* **Sharbh / SBC use case:** Monospace copyable command/token chip with optional secret masking.
+* **Bounds:** `MAX_COPY_LABEL_BYTES = 64`, `MAX_COPY_VALUE_BYTES = 256`.
+* **Input & ARIA:** `Enter`/`Space` copy; `R` toggles visual reveal when masked. Emits `A11yRole::Button` (`PRESSED`) with masked/scrubbed ARIA text.
+
+### 53. `LinkButton` (`controls::link_button`)
+
+* **Sharbh / SBC use case:** Underlined navigation link with fail-closed URL scheme validation.
+* **Bounds:** `MAX_LINK_LABEL_BYTES = 96`, `MAX_LINK_HREF_BYTES = 256`. Allows only `https://`, `http://`, `/`, and `#`.
+* **Input & ARIA:** Invalid URLs render `[BLOCKED]` and stay disabled. Emits `A11yRole::Button` (`DISABLED` when invalid).
+
+### 54. `TransferList` (`composites::transfer_list`)
+
+* **Sharbh / SBC use case:** Two-column shuttle selector for feature flags, permissions, and plugin sets.
+* **Bounds:** `MAX_TRANSFER_ITEMS = 64`, `MAX_TRANSFER_LABEL_BYTES = 64`. Deduplicates items by ID.
+* **Input & ARIA:** `Left`/`Right` switch columns; `Enter`/`Space` or `Ctrl+Left`/`Ctrl+Right` transfer. Emits `A11yRole::ListBox` and `A11yRole::Option`.
+
+### 55. `JsonTreeInspector` (`composites::json_inspector`)
+
+* **Sharbh / SBC use case:** Read-only virtualized viewer for JSON/TOML payloads with cycle-safe expansion.
+* **Bounds:** `MAX_JSON_NODES = 512`, `MAX_JSON_DEPTH = 16`, `MAX_JSON_TEXT_BYTES = 160`.
+* **Input & ARIA:** Arrows/`Home`/`End` and `Wheel` navigate; `Left`/`Right`/`Enter` expand or collapse. Emits `A11yRole::ListBox` (`READ_ONLY`) and `A11yRole::Option`.
+
 ## Six-Surface `DEG-*` Matrix
 
 | Component | `Desktop` | `Web-Canvas` | `Web-ARIA` | `Mobile / Tablet` | `TV 10-foot` | `512 MiB SBC` |
@@ -400,10 +430,15 @@ All twenty-five widgets enforce `#![forbid(unsafe_code)]`, zero third-party depe
 | `controls.collapsible_section` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 | `composites.command_bar` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
 | `composites.timeline_feed` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `controls.dual_range_slider` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `controls.copyable_code_chip` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `controls.link_button` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `DEG-TV-DPAD` | `DEG-SBC-QUANT` |
+| `composites.transfer_list` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
+| `composites.json_tree_inspector` | `Full` | `Full` | `DEG-WEB-ARIA` | `DEG-MOB-SHEET` | `ReadOnly` | `DEG-SBC-QUANT` |
 
 ## Verification Criteria
 
-* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), `m3b_batch7_suite.rs` (Batch 7), `m3b_batch8_suite.rs` (Batch 8), `m3b_batch9_suite.rs` (Batch 9), and `m3b_batch10_suite.rs` (Batch 10) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
-* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), `53` (Batch 7), `58` (Batch 8), `63` (Batch 9), and `68` (Batch 10) unique entries.
-* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, `desktop-m3b-batch7`, `desktop-m3b-batch8`, `desktop-m3b-batch9`, and `desktop-m3b-batch10` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `68/68` entries.
+* Add `m3b_controls_suite.rs` (Batch 1), `m3b_batch2_suite.rs` (Batch 2), `m3b_batch3_suite.rs` (Batch 3), `m3b_batch4_suite.rs` (Batch 4), `m3b_batch5_suite.rs` (Batch 5), `m3b_batch6_suite.rs` (Batch 6), `m3b_batch7_suite.rs` (Batch 7), `m3b_batch8_suite.rs` (Batch 8), `m3b_batch9_suite.rs` (Batch 9), `m3b_batch10_suite.rs` (Batch 10), and `m3b_batch11_suite.rs` (Batch 11) under `crates/pn-widgets/tests/`. Cover keyboard navigation, disabled states, Band 2 seal suppression, `DEG-SHADOW-FLAT`, `0 Hz` idle rules, `VirtualViewport` virtualization, `0 B` SBC cell projection, and `scrub_k_inv_12` ARIA scrubbing.
+* Expand `WIDGET_CATALOG` from `18` to `23` (Batch 1), `28` (Batch 2), `33` (Batch 3), `38` (Batch 4), `43` (Batch 5), `48` (Batch 6), `53` (Batch 7), `58` (Batch 8), `63` (Batch 9), `68` (Batch 10), and `73` (Batch 11) unique entries.
+* Add showcase scenes `desktop-m3b-controls`, `desktop-m3b-batch2`, `desktop-m3b-batch3`, `desktop-m3b-batch4`, `desktop-m3b-batch5`, `desktop-m3b-batch6`, `desktop-m3b-batch7`, `desktop-m3b-batch8`, `desktop-m3b-batch9`, `desktop-m3b-batch10`, and `desktop-m3b-batch11` in `crates/pn-shell/src/showcase.rs` with locked `const` FNV-1a hashes so `VER-SURF-68-component-catalog-showcase` verifies `73/73` entries.
 * Pass `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p pn-widgets --no-default-features`, `pn-kit`, `pn-ffi` `steady_state_zero_alloc`, and all `cargo xtask` checks including `site check`.
