@@ -354,6 +354,19 @@ fn first_hour_receipt_sanitizes_unsafe_unicode_scrubs_secrets_and_hardens_atomic
     assert!(!json.contains("sk-secret123456"));
     assert_eq!(json.matches("[REDACTED:secret]").count(), 2);
 
+    // Empty or all-unsafe tokens fail closed to canonical placeholders.
+    let blank = FirstHourReceipt::fail(
+        "\u{202E}\u{200B}\x1b ",
+        FirstHourArtifact::PnKit,
+        FirstHourInput::None,
+        None,
+        FirstHourErrorClass::WindowInit,
+        "\u{202E}\u{E0041}\t",
+    );
+    let blank_json = blank.to_json();
+    assert!(blank_json.contains("\"version\": \"unknown\""));
+    assert!(blank_json.contains("\"error_code\": \"PN-FH-UNKNOWN\""));
+
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -418,4 +431,53 @@ fn window_title_sanitizer_bounds_strips_unsafe_unicode_and_scrubs_secrets() {
 
     assert_eq!(sanitize_window_title(""), "Prangri");
     assert_eq!(sanitize_window_title("  \u{202E}\u{200B}\x1b  "), "Prangri");
+}
+
+#[test]
+fn dormancy_clock_skew_does_not_rewind_sleep_baseline_or_double_count() {
+    let Ok(mut host) = DesktopHost::new(32, 32, 0xFF10_2030, "dormancy-skew") else {
+        panic!("host init failed");
+    };
+    assert_eq!(host.clear_argb(), 0xFF10_2030);
+
+    assert_eq!(host.next_wait_deadline_us(1_000, false), None);
+    assert_eq!(host.dormancy().sleep_enter_us, 1_000);
+    assert_eq!(host.dormancy().dormant_duration_us, 0);
+
+    // Non-monotonic timestamp during sleep must not rewind sleep_enter_us.
+    assert_eq!(host.next_wait_deadline_us(400, false), None);
+    assert_eq!(host.dormancy().noop_wakes, 1);
+    assert_eq!(host.dormancy().sleep_enter_us, 1_000);
+    assert_eq!(host.dormancy().dormant_duration_us, 0);
+
+    // Waking at t = 2_000 must attribute exactly 1_000 us, not 1_600 us.
+    assert!(host.next_wait_deadline_us(2_000, true).is_some());
+    assert_eq!(host.dormancy().event_loop_wakes, 1);
+    assert_eq!(host.dormancy().dormant_duration_us, 1_000);
+}
+
+#[test]
+fn shaper_quantized_font_size_measurement_is_order_independent() {
+    let Ok(mut host_a) = DesktopHost::new(64, 64, 0xFF00_0000, "shaper-det-a") else {
+        panic!("host init failed");
+    };
+    let Ok(mut host_b) = DesktopHost::new(64, 64, 0xFF00_0000, "shaper-det-b") else {
+        panic!("host init failed");
+    };
+    let sample = "Deterministic shaping run 0123456789";
+
+    let a_first = host_a.shape_text_run(sample, 14.04);
+    let a_second = host_a.shape_text_run(sample, 13.96);
+    let b_first = host_b.shape_text_run(sample, 13.96);
+    let b_second = host_b.shape_text_run(sample, 14.04);
+    let b_nan = host_b.shape_text_run(sample, f32::NAN);
+
+    assert_eq!(a_first, a_second);
+    assert_eq!(a_first, b_first);
+    assert_eq!(b_first, b_second);
+    assert_eq!(b_first, b_nan);
+    assert_eq!(host_a.shaper().misses(), 1);
+    assert_eq!(host_a.shaper().hits(), 1);
+    assert_eq!(host_b.shaper().misses(), 1);
+    assert_eq!(host_b.shaper().hits(), 2);
 }

@@ -13,6 +13,9 @@ use crate::DesktopHostError;
 /// Canonical first-hour receipt schema identifier.
 pub const FIRST_HOUR_SCHEMA: &str = "pn.first-hour.v1";
 
+/// Maximum UTF-8 byte length retained for receipt string tokens (`version`, `error_code`).
+pub const MAX_RECEIPT_TOKEN_BYTES: usize = 128;
+
 const MAX_RAW_TOKEN_BYTES: usize = 1_024;
 static RECEIPT_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -245,10 +248,16 @@ pub struct FirstHourReceipt {
     error_code: Option<String>,
 }
 
-fn sanitize_token(raw: &str) -> String {
+fn sanitize_token(raw: &str, fallback: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_RAW_TOKEN_BYTES);
     let cleaned: String = bounded.chars().filter(|&c| !is_unsafe_ui_char(c)).collect();
-    scrub_k_inv_12(&cleaned).chars().take(128).collect()
+    let scrubbed = scrub_k_inv_12(&cleaned);
+    let trimmed = truncate_utf8(scrubbed.trim(), MAX_RECEIPT_TOKEN_BYTES);
+    if trimmed.is_empty() {
+        fallback.to_owned()
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 fn json_escape(raw: &str) -> String {
@@ -262,7 +271,7 @@ fn json_escape(raw: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 || c == '\u{7F}' => {
+            c if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') => {
                 let _ = write!(out, "\\u{:04x}", c as u32);
             }
             c => out.push(c),
@@ -281,7 +290,7 @@ impl FirstHourReceipt {
         frame_digest: u64,
     ) -> Self {
         Self {
-            version: sanitize_token(&version.into()),
+            version: sanitize_token(&version.into(), "unknown"),
             artifact,
             input,
             live_window: true,
@@ -302,13 +311,13 @@ impl FirstHourReceipt {
         error_code: impl Into<String>,
     ) -> Self {
         Self {
-            version: sanitize_token(&version.into()),
+            version: sanitize_token(&version.into(), "unknown"),
             artifact,
             input,
             live_window: false,
             frame_digest,
             error_class: Some(error_class),
-            error_code: Some(sanitize_token(&error_code.into())),
+            error_code: Some(sanitize_token(&error_code.into(), "PN-FH-UNKNOWN")),
         }
     }
 
@@ -452,5 +461,18 @@ impl FirstHourReceipt {
             return Err(DesktopHostError::Surface(err.to_string()));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::json_escape;
+
+    #[test]
+    fn json_escape_encodes_controls_and_line_separators() {
+        assert_eq!(
+            json_escape("a\u{0085}\u{2028}\u{2029}b"),
+            "a\\u0085\\u2028\\u2029b"
+        );
     }
 }

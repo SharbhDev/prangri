@@ -25,11 +25,15 @@ pub use a11y_bridge::{
 pub use pn_widgets::HitMap;
 pub use receipt::{
     FIRST_HOUR_SCHEMA, FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourReceipt,
+    MAX_RECEIPT_TOKEN_BYTES,
 };
 pub use shaper::{
     MAX_SHAPED_CACHE_ENTRIES, MAX_SHAPED_RUN_BYTES, ShapedRunCache, ShapedRunMetrics,
 };
-pub use window::{LiveWindow, run_window_loop, translate_winit_button, translate_winit_key};
+pub use window::{
+    LiveWindow, MAX_WINDOW_EVENTS, MAX_WINDOW_TITLE_BYTES, run_window_loop, sanitize_window_title,
+    translate_winit_button, translate_winit_key,
+};
 
 /// Outer-loop `0 Hz` dormancy counters recorded without heap allocations.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -128,6 +132,12 @@ impl DesktopHost {
         )
     }
 
+    /// Returns the configured background clear color (`0xAARRGGBB`).
+    #[must_use]
+    pub const fn clear_argb(&self) -> u32 {
+        self.clear_argb
+    }
+
     /// Atomically resizes the backing [`SoftwareCompositor`] to `width x height`.
     ///
     /// Returns `Ok(())` without allocating if dimensions are unchanged. Leaves
@@ -150,7 +160,11 @@ impl DesktopHost {
         target_xrgb: &mut [u32],
     ) -> Result<CompositorStats, DesktopHostError> {
         let expected = (self.compositor.surface().width() as usize)
-            .saturating_mul(self.compositor.surface().height() as usize);
+            .checked_mul(self.compositor.surface().height() as usize)
+            .ok_or(DesktopHostError::BufferTooSmall {
+                expected: usize::MAX,
+                actual: target_xrgb.len(),
+            })?;
         if target_xrgb.len() < expected {
             return Err(DesktopHostError::BufferTooSmall {
                 expected,
@@ -228,9 +242,11 @@ impl DesktopHost {
                         .dormancy
                         .dormant_duration_us
                         .saturating_add(now_us.saturating_sub(self.dormancy.sleep_enter_us));
+                    self.dormancy.sleep_enter_us = self.dormancy.sleep_enter_us.max(now_us);
+                } else {
+                    self.dormancy.sleep_enter_us = now_us;
+                    self.in_dormant_sleep = true;
                 }
-                self.dormancy.sleep_enter_us = now_us;
-                self.in_dormant_sleep = true;
             }
             Some(_) => {
                 if self.in_dormant_sleep {

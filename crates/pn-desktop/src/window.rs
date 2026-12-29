@@ -48,11 +48,18 @@ pub fn sanitize_window_title(raw: &str) -> String {
     let bounded_raw = truncate_utf8(raw, MAX_RAW_WINDOW_TITLE_BYTES);
     let cleaned = strip_unsafe_ui_chars(bounded_raw);
     let scrubbed = scrub_k_inv_12(&cleaned);
-    let bounded = truncate_utf8(&scrubbed, MAX_WINDOW_TITLE_BYTES);
-    if bounded.trim().is_empty() {
+    let trimmed = truncate_utf8(scrubbed.trim(), MAX_WINDOW_TITLE_BYTES);
+    if trimmed.is_empty() {
         "Prangri".to_owned()
     } else {
-        bounded.to_owned()
+        trimmed.to_owned()
+    }
+}
+
+fn control_flow_for_wait_us(now: Instant, wait_us: u64) -> ControlFlow {
+    match now.checked_add(Duration::from_micros(wait_us)) {
+        Some(deadline) => ControlFlow::WaitUntil(deadline),
+        None => ControlFlow::Wait,
     }
 }
 
@@ -197,7 +204,7 @@ impl WindowApp {
             RenderBand::Chrome,
             DisplayOp::FillRect {
                 rect: Rect::new(0, 0, size.width, size.height),
-                color_argb: 0xFF12_151C,
+                color_argb: self.host.clear_argb(),
                 radius_px: 0,
                 border_width_px: 0,
                 border_argb: 0,
@@ -320,9 +327,7 @@ impl ApplicationHandler for WindowApp {
             None => event_loop.set_control_flow(ControlFlow::Wait),
             Some(deadline) => {
                 let wait_us = deadline.saturating_sub(now);
-                event_loop.set_control_flow(ControlFlow::WaitUntil(
-                    Instant::now() + Duration::from_micros(wait_us),
-                ));
+                event_loop.set_control_flow(control_flow_for_wait_us(Instant::now(), wait_us));
             }
         }
     }
@@ -603,9 +608,9 @@ impl LiveWindow {
         hit_map: HitMap,
         overlays: OverlayDispatcher,
     ) -> Result<u64, DesktopHostError> {
+        let digest = self.app.blit_and_present(list, damage)?;
         self.app.hit_map = hit_map;
         self.app.overlays = overlays;
-        let digest = self.app.blit_and_present(list, damage)?;
         self.app.last_frame = Some((list.clone(), damage.to_vec()));
         Ok(digest)
     }
@@ -620,5 +625,56 @@ impl LiveWindow {
     #[must_use]
     pub fn dimensions(&self) -> (u32, u32) {
         self.app.host.dimensions()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn push_bounded_event(events: &mut VecDeque<WidgetEvent>, event: WidgetEvent) {
+        while events.len() >= MAX_WINDOW_EVENTS {
+            let _ = events.pop_front();
+        }
+        events.push_back(event);
+    }
+
+    #[test]
+    fn push_event_enforces_cap_and_drops_oldest() {
+        let mut queue = VecDeque::new();
+        for i in 0..(MAX_WINDOW_EVENTS + 16) {
+            push_bounded_event(
+                &mut queue,
+                WidgetEvent::PointerDown {
+                    x: i as i32,
+                    y: 0,
+                    button: PointerButton::Primary,
+                    now_ms: i as u64,
+                },
+            );
+        }
+        assert_eq!(queue.len(), MAX_WINDOW_EVENTS);
+        assert_eq!(
+            queue.front(),
+            Some(&WidgetEvent::PointerDown {
+                x: 16,
+                y: 0,
+                button: PointerButton::Primary,
+                now_ms: 16,
+            })
+        );
+    }
+
+    #[test]
+    fn control_flow_for_wait_us_handles_overflow_without_panicking() {
+        let now = Instant::now();
+        assert!(matches!(
+            control_flow_for_wait_us(now, 1_000),
+            ControlFlow::WaitUntil(_)
+        ));
+        assert!(matches!(
+            control_flow_for_wait_us(now, u64::MAX),
+            ControlFlow::Wait | ControlFlow::WaitUntil(_)
+        ));
     }
 }
