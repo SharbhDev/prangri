@@ -201,7 +201,7 @@ fn strip_wgsl_comments(src: &str) -> Option<String> {
             if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'/') {
                 out.push(' ');
                 i += 2;
-                while i < bytes.len() && bytes[i] != b'\n' {
+                while i < bytes.len() && !matches!(bytes[i], b'\n' | b'\r') {
                     i += 1;
                 }
             } else if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
@@ -225,26 +225,83 @@ fn strip_wgsl_comments(src: &str) -> Option<String> {
     (block_depth == 0).then_some(out)
 }
 
+fn is_wgsl_ident_or_num(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'.'
+}
+
+fn is_wgsl_zero_token(token: &[u8]) -> bool {
+    if token.is_empty() {
+        return false;
+    }
+    let core = match token.last() {
+        Some(b'f' | b'h' | b'i' | b'u') if token.len() > 1 => &token[..token.len() - 1],
+        _ => token,
+    };
+    let mantissa = match core.iter().position(|&b| b == b'e' || b == b'E') {
+        Some(pos) => {
+            let exp = &core[pos + 1..];
+            let exp_digits = exp
+                .strip_prefix(b"+")
+                .or_else(|| exp.strip_prefix(b"-"))
+                .unwrap_or(exp);
+            if exp_digits.is_empty() || !exp_digits.iter().all(u8::is_ascii_digit) {
+                return false;
+            }
+            &core[..pos]
+        }
+        None => core,
+    };
+    let mut saw_zero = false;
+    let mut dot_count = 0usize;
+    for &b in mantissa {
+        match b {
+            b'0' => saw_zero = true,
+            b'.' => dot_count += 1,
+            _ => return false,
+        }
+    }
+    saw_zero && dot_count <= 1
+}
+
 fn contains_zero_multiply_stub(code: &str) -> bool {
     let compact: Vec<u8> = code.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
     for i in 0..compact.len() {
-        if compact[i..].starts_with(b"*0.0") {
-            let after = compact.get(i + 4).copied();
-            if after.is_none_or(|b| !b.is_ascii_digit() && b != b'.') {
-                return true;
+        if compact[i] != b'*' {
+            continue;
+        }
+        let rhs_start = i + 1;
+        let mut rhs_end = rhs_start;
+        while rhs_end < compact.len() && is_wgsl_ident_or_num(compact[rhs_end]) {
+            rhs_end += 1;
+        }
+        if rhs_end < compact.len()
+            && matches!(compact[rhs_end], b'+' | b'-')
+            && rhs_end > rhs_start
+            && matches!(compact[rhs_end - 1], b'e' | b'E')
+        {
+            rhs_end += 1;
+            while rhs_end < compact.len() && is_wgsl_ident_or_num(compact[rhs_end]) {
+                rhs_end += 1;
             }
         }
-        if compact[i..].starts_with(b"0.0") {
-            let before = i.checked_sub(1).and_then(|idx| compact.get(idx).copied());
-            let mut j = i + 3;
-            if matches!(compact.get(j), Some(b'f' | b'h')) {
-                j += 1;
+        if is_wgsl_zero_token(&compact[rhs_start..rhs_end]) {
+            return true;
+        }
+        let mut lhs_start = i;
+        while lhs_start > 0 && is_wgsl_ident_or_num(compact[lhs_start - 1]) {
+            lhs_start -= 1;
+        }
+        if lhs_start > 1
+            && matches!(compact[lhs_start - 1], b'+' | b'-')
+            && matches!(compact[lhs_start - 2], b'e' | b'E')
+        {
+            lhs_start -= 2;
+            while lhs_start > 0 && is_wgsl_ident_or_num(compact[lhs_start - 1]) {
+                lhs_start -= 1;
             }
-            if before.is_none_or(|b| !b.is_ascii_digit() && b != b'.')
-                && compact.get(j) == Some(&b'*')
-            {
-                return true;
-            }
+        }
+        if is_wgsl_zero_token(&compact[lhs_start..i]) {
+            return true;
         }
     }
     false
@@ -472,5 +529,46 @@ mod hardening_tests {
                 .is_ok()
         );
         assert!(pack_glyph_instances(&zero_cell_list, 16, 16).is_empty());
+    }
+
+    #[test]
+    fn wgsl_contract_rejects_cr_comment_smuggling_and_equivalent_zero_literals() {
+        let cr_compute = format!("{GLYPH_GRID_WGSL}\n// comment\r@/*x*/compute fn evil() {{}}");
+        assert!(!validate_wgsl_static_contract(&cr_compute));
+
+        for zero_expr in [
+            "alpha * 0.00",
+            "alpha * .0",
+            "alpha * 0.",
+            "alpha * 0f",
+            "alpha * 0h",
+            "alpha * 0.0e-1",
+            "0.00 * alpha",
+            ".0 * alpha",
+            "0. * alpha",
+            "0f * alpha",
+            "0e+2 * alpha",
+        ] {
+            let stub = GLYPH_GRID_WGSL.replace(
+                "return mix(bg, fg, alpha);",
+                &format!("return mix(bg, fg, {zero_expr});"),
+            );
+            assert!(
+                !validate_wgsl_static_contract(&stub),
+                "expected zero-multiply stub rejected: {zero_expr}"
+            );
+        }
+
+        // Non-zero multipliers and identifiers ending in 0 remain accepted.
+        let valid_scaled = GLYPH_GRID_WGSL.replace(
+            "return mix(bg, fg, alpha);",
+            "return mix(bg, fg, alpha * 0.05);",
+        );
+        assert!(validate_wgsl_static_contract(&valid_scaled));
+        let valid_ident = GLYPH_GRID_WGSL.replace(
+            "return mix(bg, fg, alpha);",
+            "return mix(bg, fg, v0 * 1.0);",
+        );
+        assert!(validate_wgsl_static_contract(&valid_ident));
     }
 }
