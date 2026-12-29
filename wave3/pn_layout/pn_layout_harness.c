@@ -149,6 +149,24 @@ int main(void) {
         return 1;
     }
 
+    /* Saturated HeightIndex128 visible_range must include trailing lines when viewport covers total. */
+    srx_heights__HeightIndex128_t sat = sn_heights__height_index_new();
+    if (sn_heights__height_index_push(&sat, 2147483647u) == 0u ||
+        sn_heights__height_index_push(&sat, 2147483647u) == 0u ||
+        sn_heights__height_index_push(&sat, 1u) == 0u ||
+        sn_heights__height_index_push(&sat, 100u) == 0u) {
+        fprintf(stderr, "height_index_push failed\n");
+        return 1;
+    }
+    srx_heights__LineRange_t r0 = sn_heights__height_index_visible_range(&sat, 0u, UINT32_MAX);
+    srx_heights__LineRange_t r1 = sn_heights__height_index_visible_range(&sat, 10u, UINT32_MAX);
+    srx_heights__LineRange_t r2 = sn_heights__height_index_visible_range(&sat, UINT32_MAX, 10u);
+    if (r0.start != 0u || r0.end != 4u || r1.start != 0u || r1.end != 4u ||
+        r2.start != 0u || r2.end != 0u) {
+        fprintf(stderr, "saturated height_index_visible_range failed\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_layout C23 UBSan parity passed\n");
     return 0;
 }

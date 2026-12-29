@@ -60,7 +60,9 @@ pub fn dom_sync_selection(d: &mut DomBridge256, x_px: I32, y_px: I32, height_px:
 
 @no_trap
 pub fn dom_announce_live(d: &mut DomBridge256, msg_len: U32) -> U64 ! {} {
-    d.aria_seq = d.aria_seq + 1
+    if d.aria_seq < 18446744073709551615 {
+        d.aria_seq = d.aria_seq + 1
+    }
     d.last_aria_len = msg_len
     d.aria_seq
 }

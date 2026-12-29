@@ -38,7 +38,12 @@ pub fn camera_stop_all(g: &mut CameraGuard32) -> U32 ! {} {
     }
     let count64: U64 = count
     g.active_count = 0
-    g.stopped_tracks = g.stopped_tracks + count64
+    let rem: U64 = 18446744073709551615 - g.stopped_tracks
+    if count64 > rem {
+        g.stopped_tracks = 18446744073709551615
+    } else {
+        g.stopped_tracks = g.stopped_tracks + count64
+    }
     count
 }
 

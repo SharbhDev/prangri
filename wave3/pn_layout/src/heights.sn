@@ -112,25 +112,25 @@ pub fn height_index_visible_range(idx: &HeightIndex128, scroll_y_px: U32, viewpo
     } else {
         n
     }
+    let total_u64: U64 = total
     let s_u64: U64 = scroll_y_px
     let v_u64: U64 = viewport_h_px
     let sum_u64: U64 = s_u64 + v_u64
-    let end_y_u64: U64 = if sum_u64 > 4294967295 {
-        4294967294
-    } else {
-        sum_u64 - 1
-    }
-    let end_y: U32 = end_y_u64 & 4294967295
-    let er = height_index_line_at_y(idx, end_y)
-    let end: U32 = if er.found {
-        let cand: U32 = er.line_idx + 1
-        if cand > n {
-            n
-        } else {
-            cand
-        }
-    } else {
+    let end: U32 = if sum_u64 >= total_u64 {
         n
+    } else {
+        let end_y: U32 = sum_u64 - 1 & 4294967295
+        let er = height_index_line_at_y(idx, end_y)
+        if er.found {
+            let cand: U32 = er.line_idx + 1
+            if cand > n {
+                n
+            } else {
+                cand
+            }
+        } else {
+            n
+        }
     }
     LineRange { start: start, end: end }
 }

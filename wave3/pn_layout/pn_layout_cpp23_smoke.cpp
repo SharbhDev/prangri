@@ -14,6 +14,19 @@ int main() {
         std::fprintf(stderr, "C++23 pn_layout verify entry failed\n");
         return 1;
     }
+    srx_heights__HeightIndex128_t sat = sn_heights__height_index_new();
+    if (sn_heights__height_index_push(&sat, 2147483647u) == 0u ||
+        sn_heights__height_index_push(&sat, 2147483647u) == 0u ||
+        sn_heights__height_index_push(&sat, 1u) == 0u ||
+        sn_heights__height_index_push(&sat, 100u) == 0u) {
+        std::fprintf(stderr, "C++23 saturated height_index_push failed\n");
+        return 1;
+    }
+    srx_heights__LineRange_t vr = sn_heights__height_index_visible_range(&sat, 0u, UINT32_MAX);
+    if (vr.start != 0u || vr.end != 4u) {
+        std::fprintf(stderr, "C++23 saturated height_index_visible_range failed\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_layout C++23 UBSan interop passed\n");
     return 0;
 }

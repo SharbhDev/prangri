@@ -59,6 +59,16 @@ pub fn web_camera_verify() -> U32 ! {} {
     if camera_active_count(&g) != 0 || camera_stopped_total(&g) != 2 {
         return 0
     }
+    g.stopped_tracks = 18446744073709551614
+    if camera_request_track(&mut g, 40, true, true) != WEB_OK {
+        return 0
+    }
+    if camera_request_track(&mut g, 50, true, true) != WEB_OK {
+        return 0
+    }
+    if camera_stop_all(&mut g) != 2 || camera_stopped_total(&g) != 18446744073709551615 {
+        return 0
+    }
     1
 }
 
@@ -72,6 +82,10 @@ pub fn web_dom_verify() -> U32 ! {} {
         return 0
     }
     if dom_announce_live(&mut d, 8) != 1 || dom_announce_live(&mut d, 8) != 2 {
+        return 0
+    }
+    d.aria_seq = 18446744073709551615
+    if dom_announce_live(&mut d, 4) != 18446744073709551615 {
         return 0
     }
     dom_buf_clear(&mut d)
@@ -115,6 +129,12 @@ pub fn web_security_verify() -> U32 ! {} {
         return 0
     }
     slug[1] = 47
+    if security_validate_pairing(10, false, false, slug, 3) != SEC_ERR_PAIRING_TICKET {
+        return 0
+    }
+    slug[0] = 45
+    slug[1] = 97
+    slug[2] = 57
     if security_validate_pairing(10, false, false, slug, 3) != SEC_ERR_PAIRING_TICKET {
         return 0
     }

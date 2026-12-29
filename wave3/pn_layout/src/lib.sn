@@ -103,6 +103,23 @@ pub fn layout_ver_surf_36_heights_verify() -> U32 ! {} {
     if past.start != 0 || past.end != 0 {
         return 0
     }
+    let sat = height_index_new()
+    let _s0 = height_index_push(&mut sat, 2147483647)
+    let _s1 = height_index_push(&mut sat, 2147483647)
+    let _s2 = height_index_push(&mut sat, 1)
+    let _s3 = height_index_push(&mut sat, 100)
+    let sv0 = height_index_visible_range(&sat, 0, 4294967295)
+    if sv0.start != 0 || sv0.end != 4 {
+        return 0
+    }
+    let sv1 = height_index_visible_range(&sat, 10, 4294967295)
+    if sv1.start != 0 || sv1.end != 4 {
+        return 0
+    }
+    let sv2 = height_index_visible_range(&sat, 4294967295, 10)
+    if sv2.start != 0 || sv2.end != 0 {
+        return 0
+    }
     1
 }
 

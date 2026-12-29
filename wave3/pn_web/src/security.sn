@@ -39,7 +39,7 @@ pub fn security_validate_pairing(age_secs: U64, replayed: Bool, rate_limited: Bo
     if age_secs > MAX_PAIRING_TTL_SECS || replayed || rate_limited {
         return SEC_ERR_PAIRING_TICKET
     }
-    if slug_len == 0 || slug_len > MAX_SLUG_LEN {
+    if slug_len == 0 || slug_len > MAX_SLUG_LEN || slug[0] == 45 {
         return SEC_ERR_PAIRING_TICKET
     }
     let i: U32 = 0

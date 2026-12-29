@@ -34,12 +34,34 @@ int main(void) {
         fprintf(stderr, "camera direct check failed\n");
         return 1;
     }
+    g.stopped_tracks = UINT64_MAX - 1u;
+    if (sn_camera__camera_request_track(&g, 8u, 1u, 1u) != 0u ||
+        sn_camera__camera_request_track(&g, 9u, 1u, 1u) != 0u ||
+        sn_camera__camera_stop_all(&g) != 2u ||
+        sn_camera__camera_stopped_total(&g) != UINT64_MAX) {
+        fprintf(stderr, "camera saturation check failed\n");
+        return 1;
+    }
 
     srx_dom__DomBridge256_t d = sn_dom__dom_new();
     if (sn_dom__dom_sync_selection(&d, 4, 8, 16u, 9u, 3u) != 6u ||
         d.sel_u16_start != 3u || d.sel_u16_end != 9u ||
         sn_dom__dom_announce_live(&d, 4u) != 1u) {
         fprintf(stderr, "dom direct check failed\n");
+        return 1;
+    }
+    d.aria_seq = UINT64_MAX;
+    if (sn_dom__dom_announce_live(&d, 4u) != UINT64_MAX) {
+        fprintf(stderr, "dom aria_seq saturation check failed\n");
+        return 1;
+    }
+
+    /* Pairing slug validator must reject leading dash while accepting interior dash. */
+    srx_arr_u8_64_t bad_slug = {{'-', 's', 'l', 'u', 'g', 0u}};
+    srx_arr_u8_64_t ok_slug = {{'a', '-', 's', 'l', 'u', 'g', 0u}};
+    if (sn_security__security_validate_pairing(10u, 0u, 0u, bad_slug, 5u) != 2u ||
+        sn_security__security_validate_pairing(10u, 0u, 0u, ok_slug, 6u) != 0u) {
+        fprintf(stderr, "security_validate_pairing leading-dash check failed\n");
         return 1;
     }
 

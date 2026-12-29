@@ -43,6 +43,26 @@ int main() {
         std::fprintf(stderr, "C++23 security_validate_no_inline_style mismatch\n");
         return 1;
     }
+    srx_arr_u8_64_t bad_slug = {{'-', 's', 'l', 'u', 'g', 0u}};
+    if (sn_security__security_validate_pairing(10u, 0u, 0u, bad_slug, 5u) != 2u) {
+        std::fprintf(stderr, "C++23 security_validate_pairing accepted leading dash\n");
+        return 1;
+    }
+    srx_camera__CameraGuard32_t g = sn_camera__camera_new();
+    g.stopped_tracks = UINT64_MAX - 1u;
+    if (sn_camera__camera_request_track(&g, 1u, 1u, 1u) != 0u ||
+        sn_camera__camera_request_track(&g, 2u, 1u, 1u) != 0u ||
+        sn_camera__camera_stop_all(&g) != 2u ||
+        sn_camera__camera_stopped_total(&g) != UINT64_MAX) {
+        std::fprintf(stderr, "C++23 camera_stop_all saturation failed\n");
+        return 1;
+    }
+    srx_dom__DomBridge256_t d = sn_dom__dom_new();
+    d.aria_seq = UINT64_MAX;
+    if (sn_dom__dom_announce_live(&d, 4u) != UINT64_MAX) {
+        std::fprintf(stderr, "C++23 dom_announce_live saturation failed\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_web C++23 UBSan interop passed\n");
     return 0;
 }

@@ -12,13 +12,13 @@ imports = []
 [[module]]
 name = "heights"
 path = "src/heights.sn"
-sha256 = "84d1ed68d072aade13ab009ce1f8003d240e2d909aafc492fcb251362ea59c57"
+sha256 = "2f3cad796ecb9c6f65d6e7904419655c541d26da79d4602be9287bbc44d2a6df"
 imports = []
 
 [[module]]
 name = "pn_layout"
 path = "src/lib.sn"
-sha256 = "1d4a084c1f5b42176edf35df857a74c465a77d490d796fe2845159c1d5b07e86"
+sha256 = "c2814eaf41783b6050dc087785f5e6940c1d85e0da5d095934db06e5c53d0402"
 imports = ["flex", "heights", "text"]
 
 [[module]]

@@ -756,6 +756,33 @@ fn pn_layout_dual_run_matches_rust_oracle() {
         );
     }
 
+    // Saturated HeightIndex parity across u32::MAX viewport and scroll bounds
+    let sat_heights = [u32::MAX / 2, u32::MAX / 2, 1, 100];
+    let r_sat = HeightIndex::from_line_heights(&sat_heights);
+    let mut s_sat = sn_layout::height_index_new();
+    for &h in &sat_heights {
+        assert!(sn_layout::height_index_push(&mut s_sat, h));
+    }
+    assert_eq!(
+        sn_layout::height_index_total(&s_sat),
+        r_sat.total_height_px()
+    );
+    for (scroll, vh) in [
+        (0u32, u32::MAX),
+        (10, u32::MAX),
+        (u32::MAX / 2, u32::MAX),
+        (u32::MAX - 1, 1),
+        (u32::MAX - 1, 2),
+        (u32::MAX, 10),
+    ] {
+        let r_vr = r_sat.visible_range(scroll, vh);
+        let s_vr = sn_layout::height_index_visible_range(&s_sat, scroll, vh);
+        assert_eq!(
+            (s_vr.start as usize, s_vr.end as usize),
+            (r_vr.start, r_vr.end)
+        );
+    }
+
     // 2-, 3-, and 4-pane integer split parity
     struct SplitCase<'a> {
         iw: &'a [u32],
@@ -2530,6 +2557,11 @@ fn pn_web_dual_run_matches_rust_oracle() {
         sn_web::camera_stop_all(&mut s_cam) as usize,
         r_cam.stop_all_tracks()
     );
+    s_cam.stopped_tracks = u64::MAX - 1;
+    assert_eq!(sn_web::camera_request_track(&mut s_cam, 40, true, true), 0);
+    assert_eq!(sn_web::camera_request_track(&mut s_cam, 50, true, true), 0);
+    assert_eq!(sn_web::camera_stop_all(&mut s_cam), 2);
+    assert_eq!(sn_web::camera_stopped_total(&s_cam), u64::MAX);
 
     // DomBridge256 vs pn_web::WebDomBridge + virtualized_find
     let mut r_dom = WebDomBridge::new();
@@ -2564,6 +2596,8 @@ fn pn_web_dual_run_matches_rust_oracle() {
             ann.seq
         );
     }
+    s_dom.aria_seq = u64::MAX;
+    assert_eq!(sn_web::dom_announce_live(&mut s_dom, 4), u64::MAX);
     sn_web::dom_buf_clear(&mut s_dom);
     for &b in line.as_bytes() {
         assert!(sn_web::dom_buf_push(&mut s_dom, b));
@@ -2600,6 +2634,9 @@ fn pn_web_dual_run_matches_rust_oracle() {
         (10, true, false, "room-42_ok"),
         (10, false, true, "room-42_ok"),
         (10, false, false, "bad/slug"),
+        (10, false, false, "-slug"),
+        (10, false, false, "-"),
+        (10, false, false, "_ok-1"),
         (10, false, false, ""),
     ] {
         let mut buf = [0u8; 64];
