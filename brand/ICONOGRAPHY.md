@@ -7,7 +7,7 @@
 * **Date:** 2026-12-22
 * **References:** [Verbal Identity Kit](./VOICE.md) | [Visual Design System](./DESIGN.md) | [Tokens Manifest](./tokens.toml) | [Sharbh Iconography](https://github.com/Tantrh/sharbh/blob/main/brand/ICONOGRAPHY.md)
 
-This specification defines Prangri's vector marks, UI icon rules, Safety Capsule sigils, and classical Trika artwork rules. Brand mythology stays confined to Section 4 so technical docs stay clear for first-time engineers.
+This specification defines the Prangri vector marks, UI icon rules, Safety Capsule sigils, and classical Trika artwork rules. Brand mythology stays confined to Section 4 so technical docs stay clear for first-time engineers.
 
 ---
 
@@ -15,14 +15,14 @@ This specification defines Prangri's vector marks, UI icon rules, Safety Capsule
 
 | Asset | File | Usage |
 | :--- | :--- | :--- |
-| Primary geometric mark | `brand/assets/mark.svg` | README header, `prangri.dev` favicon, and scalable vector mark (`Indranila` sapphire wing blades + upright crescent moon). |
-| App and navbar icon | `brand/assets/icon.jpg` | `512×512` Hybrid Wave 5 + Cobra icon for app icons and `prangri.dev` navbar chrome. |
-| Monochrome mark | `brand/assets/mono.svg` | High-contrast documentation, CLI banners, single-color print, and dark/light mask templates. |
+| Primary geometric mark | `brand/assets/mark.svg` (`256×256`) | README header, `prangri.dev` favicon, and scalable vector mark (`Indranila` sapphire wing blades + upright crescent moon). |
+| App and navbar icon | `brand/assets/icon.jpg` (`512×512`) | `512×512` Hybrid Wave 5 + Cobra icon for app icons and `prangri.dev` navbar chrome. |
+| Monochrome mark | `brand/assets/mono.svg` (`256×256`) | High-contrast documentation, CLI banners, single-color print, and dark/light mask templates. |
 | Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg`, `foundry-hero.jpg` | `social-preview.png` (`1280×640`) serves as GitHub social preview and default `prangri.dev` `og:image` / `twitter:image`. `foundry-hero.jpg` holds the Hybrid Wave 5 + Cobra 3D foundry render (obsidian titanium, cobalt glass wings, Trishula on top, crescent moon, crystal cobra, zero base). |
-| Wordmark lockups | `brand/assets/lockup-dark.svg`, `lockup-light.svg` | Horizontal geometric crest plus `PRANGRI` wordmark (`520×128`) for dark and light surfaces. |
+| Wordmark lockups | `brand/assets/lockup-dark.svg` (`520×128`), `lockup-light.svg` (`520×128`) | Horizontal geometric crest plus `PRANGRI` wordmark for dark and light surfaces. |
 | Print & sticker vector pack | [Print Vector Pack](./print/README.md) (`mark-dark.svg`, `mark-light.svg`, `sticker-diecut.svg`) | Print-flattened Register A masters for personal laptop stickers and free meetup giveaways. |
 
-Keep crisp vector proportions at `16 px`, `24 px`, `32 px`, and `76 px` render sizes. Never distort aspect ratios or apply drop shadows inside SVG files.
+[Asset Manifest](./manifest.yaml) locks all `11` Foundry assets: master (`1344×756`), icon (`512×512`), social preview (`1280×640`), avatar (`512×512`), banners (`1500×500`, `1584×396`, `2560×1440`, `1200×630`), and wallpapers (`2560×1440`, `3440×1440`, `1290×2796`). Keep crisp vector proportions at `16 px`, `24 px`, `32 px`, and `76 px` render sizes. Never distort aspect ratios or apply drop shadows inside SVG files.
 
 ---
 
@@ -31,7 +31,7 @@ Keep crisp vector proportions at `16 px`, `24 px`, `32 px`, and `76 px` render s
 * **Permissive source:** Use clean-room `Apache-2.0` geometric SVGs aligned with `srx-icons` on a `24 x 24` viewBox with `2 px` rounded strokes.
 * **No emoji chrome:** Never substitute platform emoji for security warnings, status pills, or navigation icons.
 * **Accessible labels:** Pair decorative icons with `aria-hidden="true"`. Give standalone icon buttons an explicit accessible label (`aria-label` or `AccessKit` name).
-* **Terminal and SBC fallback:** Render crisp ASCII or clean-room `8x16` box-drawing glyphs when `TERM=dumb`, `NO_COLOR=1`, or KMS/DRM monochrome mode is active.
+* **Terminal and SBC fallback:** Render crisp ASCII or clean-room `8x16` box-draw glyphs when `TERM=dumb`, `NO_COLOR=1`, or KMS/DRM monochrome mode is active.
 
 ---
 
@@ -57,7 +57,7 @@ In classical Indian iconography, **Pratyangira** (*Maha-Pratyangira*) forms the 
 
 | Rule | Specification |
 | :--- | :--- |
-| Core silhouette | Coming-Down diagonal swoop. Eight-armed luminous fair cosmic sapphire-blue winged figure with hooked raptor wings over a burning coastal obsidian fortress. |
+| Core silhouette | Coming-Down diagonal swoop. Eight-armed luminous fair cosmic sapphire-blue winged figure with hooked raptor wings over a coastal obsidian fortress under fire. |
 | Crown and moon | War helmet-crown (`Kirita-Mukuta`) with an upright silver-white crescent moon on the viewer-right side. |
 | Boundary symbol | Hooded dark cobra coiled around a bare neck. Short fine-bead-sized `Mundamala` (*narmund*) garland. |
 | Waist and dress | Gold `Kamarbandh` with side chains and crimson-and-gold narrow front centerpiece. Bare outer hips and visible thigh fold. |

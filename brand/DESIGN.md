@@ -11,7 +11,7 @@ This document defines the visual grammar, semantic colors, hardware quantization
 
 Brand ownership splits cleanly with the Sharbh Trika:
 * **Prangri owns** `brand/tokens.toml` (Prangri wing manifest, Safety Capsule hardware banks, `RGB565`/`C8` quantization contract), `brand/themes/prangri.toml` (`prangri-dark` and `prangri-light` palettes), `brand/DESIGN.md`, and `brand/ICONOGRAPHY.md`.
-* **Sharbh owns** the other nine Trika theme families in `Tantrh/sharbh/brand/tokens.toml`. Prangri does not fork all 22 theme definitions here.
+* **Sharbh owns** the other ten Trika theme families in `Tantrh/sharbh/brand/tokens.toml`. Prangri does not fork all 24 theme definitions here.
 
 ---
 
@@ -27,7 +27,7 @@ Prangri organizes design tokens into three layers:
 
 ## 2. Canonical Palette Parity (`prangri-dark` and `prangri-light`)
 
-`pn-site check` validates that primary hex anchors in [tokens.toml](./tokens.toml) match [themes/prangri.toml](./themes/prangri.toml) exactly. `pn-sbc` verifies all 44 theme/`CVD` states across `Sharbh` families after hardware quantization (`G13`).
+`pn-site check` validates that primary hex anchors in [tokens.toml](./tokens.toml) match [themes/prangri.toml](./themes/prangri.toml) exactly. `pn-sbc` verifies all 48 theme/`CVD` states across `Sharbh` families after hardware quantization (`G13`).
 
 | Semantic Role | `prangri-dark` | `prangri-light` | Purpose |
 | :--- | :--- | :--- | :--- |
@@ -35,9 +35,9 @@ Prangri organizes design tokens into three layers:
 | `fg_primary` | `#EBF3F9` | `#0D171E` | Primary readable body and code ink. |
 | `accent_primary` | `#ED9C0A` | `#7F5600` | Flame-gold wing accent (`L <= 0.76`). |
 | `focus_ring` | `#FDE68A` | `#075985` | Keyboard and D-pad focus indicator. |
-| `status_pass` | `#4ADE80` | `#14532D` | Passing gate and healthy state. |
+| `status_pass` | `#4ADE80` | `#14532D` | Pass gate and healthy state. |
 | `status_warn` | `#ED9C0A` | `#7F5600` | Warning, caution, or target budget note. |
-| `status_fail` | `#ED537C` | `#980447` | Failing gate, blocked input, or risk alert. |
+| `status_fail` | `#ED537C` | `#980447` | Fail gate, blocked input, or risk alert. |
 | `status_info` | `#38BDF8` | `#075985` | Informational signal and `Foundation` badge. |
 
 ---
@@ -57,10 +57,11 @@ Low-memory displays cannot assume 32-bit `RGBA8` framebuffers. Prangri verifies 
 
 * **Self-hosted monospace webfont:** `prangri.dev` sets `--pn-font-mono` to `Sharbh Mono Nerd Font` and `Sharbh Symbols Nerd Font` (`Apache-2.0`). CI builds self-hosted WOFF 1.0 subsets from `Tantrh/sharbh` with `0 B` of font binaries in Git. The live specimen is at `https://sharbh.dev/fonts/`.
 * **Native OS UI default:** Ship `0 B` of bundled `OFL-1.1` font binaries. Desktop, Web, Mobile, and Tablet UI prose defaults to `system-ui` with tabular numerals. Optional desktop sidecars use `Sharbh Nerd Font` (`Apache-2.0`).
-* **SBC bitmap ROM:** `pn-sbc/src/font.rs` supplies a clean-room `Apache-2.0` `8x16` monochrome font ROM (`95` printable ASCII glyphs plus edge-connecting box-drawing glyphs).
+* **SBC bitmap ROM:** `pn-sbc/src/font.rs` supplies a clean-room `Apache-2.0` `8x16` monochrome font ROM (`95` printable ASCII glyphs plus edge-join box-draw glyphs).
 * **Spacing grid:** Align padding, icon boxes, and pane gutters to a `4 px` base unit.
 * **Touch and TV targets:** Enforce `>= 44 pt` on compact/mobile/tablet layouts, `>= 28 pt` on expanded desktop, and `>= 64 pt` on `10-foot` TV kiosks.
-* **Motion caps:** Keep fast state transitions at `120 ms` and standard transitions at `200 ms`. Cap flashing at `<= 3 Hz`. Drop all animation duration to `0 ms` when reduced motion is active.
+* **Motion caps:** Keep fast state transitions at `120 ms` and standard transitions at `200 ms`. Cap flash rates at `<= 3 Hz`. Drop all animation duration to `0 ms` when reduced motion is active.
+* **Manifest lock:** [Asset Manifest](./manifest.yaml) locks `11` Foundry assets derived from `brand/assets/foundry-hero.jpg` (`1344×756`) via `srx-brand`.
 
 ---
 
