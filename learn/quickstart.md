@@ -99,4 +99,5 @@ Run `grok inspect` to list discovered rules, skills, and hooks.
 * Check [troubleshooting.md](./troubleshooting.md) for ABI, `REUSE.toml`, DCO, and `SRX_SN_BIN` fixes.
 * Label every performance claim `Target` or `Measured (<hardware>, <command>)` (`P-04`).
 * Read [design/usability.md](../design/usability.md) for the `v0.1.0-alpha.N` desktop preview contract.
+* Follow [first-hour.md](./first-hour.md) to open the desktop preview window and write the first-hour receipt.
 * Run the source-build hello-world in [cookbook-pn-kit.md](./cookbook-pn-kit.md) while `VERSION` stays `0.0.1`.

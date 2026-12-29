@@ -452,6 +452,20 @@ pub fn emit_site(
             ),
         );
     }
+    if let Some(fh_doc) = data.learn_docs.iter().find(|d| d.slug == "first-hour") {
+        let fh_body = render_learn_doc_page(&ctx, &route_map, fh_doc, "First Hour");
+        pages.insert(
+            "/learn/first-hour/".to_owned(),
+            page_shell(
+                &ctx,
+                "/learn/first-hour/",
+                "First-Hour Desktop Preview Quickstart",
+                "Open a live Prangri window on macOS, Linux, or Windows, write the pn.first-hour.v1 receipt, and read the alpha limits.",
+                false,
+                &fh_body,
+            ),
+        );
+    }
     if let Some(cb_doc) = data.learn_docs.iter().find(|d| d.slug == "cookbook-pn-kit") {
         let cb_body = render_learn_doc_page(&ctx, &route_map, cb_doc, "Cookbook: pn-kit");
         pages.insert(
@@ -4424,6 +4438,7 @@ fn emit_doc_section(
             ("/docs/learn", "cookbook-sbc") => Some("/learn/cookbook-sbc/"),
             ("/docs/learn", "cookbook-pr") => Some("/learn/cookbook-pr/"),
             ("/docs/learn", "cookbook-pn-kit") => Some("/learn/cookbook-pn-kit/"),
+            ("/docs/learn", "first-hour") => Some("/learn/first-hour/"),
             _ => None,
         };
         pages.insert(
@@ -4479,6 +4494,7 @@ fn render_learn_katas(data: &SiteData, resolver: &UrlResolver) -> String {
 
 fn render_learn_hub(resolver: &UrlResolver) -> String {
     let qs = html_escape(&resolver.href("/learn/quickstart/"));
+    let first_hour = html_escape(&resolver.href("/learn/first-hour/"));
     let katas = html_escape(&resolver.href("/learn/katas/"));
     let cb = html_escape(&resolver.href("/learn/cookbook-gates/"));
     let cb_abi = html_escape(&resolver.href("/learn/cookbook-abi/"));
@@ -4502,6 +4518,7 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
 <h2>Three Entry Doors</h2>\n\
 <div class=\"card-grid\">\n\
 <a class=\"card-link\" href=\"{qs}\"><div><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run the 23-gate pure-Rust suite, SBC workloads, and probe harnesses with zero external tools.</p></div><span class=\"card-foot\">/learn/quickstart/</span></a>\n\
+<a class=\"card-link\" href=\"{first_hour}\"><div><div class=\"eyebrow\">ALPHA &middot; FIRST HOUR</div><h3>Desktop Preview First Hour</h3><p class=\"muted\">Open a live window on macOS, Linux, or Windows, write ./pn-first-hour.json, and read the alpha limits.</p></div><span class=\"card-foot\">/learn/first-hour/</span></a>\n\
 <a class=\"card-link\" href=\"{start_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 2 &middot; START WORK</div><h3>/start Front-Door</h3><p class=\"muted\">Open a detached worktree, install local hooks, and verify baseline checks.</p></div><span class=\"card-foot\">.agents/doors/start.md</span></a>\n\
 <a class=\"card-link\" href=\"{land_door}\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">DOOR 3 &middot; LAND WORK</div><h3>/land Front-Door</h3><p class=\"muted\">Run path-scoped checks, add a DCO 1.1 trailer, rebase onto origin/main, and push cleanly.</p></div><span class=\"card-foot\">.agents/doors/land.md</span></a>\n\
 <a class=\"card-link\" href=\"{katas}\"><div><div class=\"eyebrow\">KATAS</div><h3>Local Practice Katas</h3><p class=\"muted\">Twelve offline rustc_test exercises run in .srx/learn-scratch/ (not an OS sandbox).</p></div><span class=\"card-foot\">/learn/katas/</span></a>\n\
@@ -5204,6 +5221,10 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         (
             "/learn/cookbook-pn-kit/",
             "Cookbook: Export Prangri Widgets Across Six Surfaces with pn-kit",
+        ),
+        (
+            "/learn/first-hour/",
+            "First-Hour Desktop Preview Quickstart",
         ),
         ("/learn/troubleshooting/", "Troubleshooting Guide"),
         ("/docs/learn/", "Role-Based Learning Guides"),

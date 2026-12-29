@@ -32,6 +32,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 
 | Guide | Audience | Focus |
 | :--- | :--- | :--- |
+| [first-hour.md](./first-hour.md) | Rust toolkit authors | Open the `v0.1.0-alpha.N` desktop preview window, write `./pn-first-hour.json`, and read the known limits. |
 | [quickstart.md](./quickstart.md) | First-time contributors | Standalone `srx-gui gates`, probe harnesses, optional `SRX_SN_BIN` checks, and AI rules. |
 | [cookbook-gates.md](./cookbook-gates.md) | First-time contributors | Run 23 live gates, SBC workloads, ABI check, and docs check offline. |
 | [cookbook-abi.md](./cookbook-abi.md) | Toolkit and ABI engineers | Verify `.srx/abi-golden.yaml`, run `pn-ffi` tests, and check all ten katas. |
@@ -42,7 +43,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 | [troubleshooting.md](./troubleshooting.md) | All contributors | Four-part cards for ABI drift, `REUSE.toml`, DCO hooks, and `SRX_SN_BIN`. |
 | [intern.md](./intern.md) | New contributors | Detached worktree setup, `cargo xtask install-hooks`, first checks, and DCO commits. |
 | [developer.md](./developer.md) | Toolkit and ABI engineers | Ten pure-Rust oracle crates, `StranglerSeam`, Wave 2/3 `.sn` parity, and `pn-site`. |
-| [architect.md](./architect.md) | Systems architects | `ADR-0001`–`ADR-0011`, `P-01`–`P-10` precedence, `SRX_ABI_VERSION`, and `pn-ffi`. |
+| [architect.md](./architect.md) | Systems architects | `ADR-0001`–`ADR-0016`, `P-01`–`P-10` precedence, `SRX_ABI_VERSION`, and `pn-ffi`. |
 | [manager.md](./manager.md) | Engineering and product leads | `plan/` DAG governance, `DEFERRED.md`, `Target` vs. `Measured` rules, and licensing. |
 
 ## Vyuha Learning Portals
