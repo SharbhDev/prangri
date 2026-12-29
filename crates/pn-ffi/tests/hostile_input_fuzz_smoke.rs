@@ -5232,3 +5232,129 @@ fn m26_pn_assure_03_alignment_and_replay_error_scrubbing() {
         );
     }
 }
+
+#[test]
+fn m28_inert_aria_focus_snapshot_scrubbing_and_clipboard_ffi_cap() {
+    use pn_core::{
+        A11yLivePoliteness, A11yRole, A11yStateFlags, AriaMirrorNode, AriaMirrorSnapshot,
+    };
+    use pn_ffi::host_abi::MAX_HOST_CLIPBOARD_BYTES;
+    use pn_platform::MAX_CLIPBOARD_TEXT_BYTES;
+    use pn_sbc::PaneId;
+    use pn_web::{AriaShadowPatch, MAX_ARIA_ANNOUNCEMENT_CHARS, WebDomBridge};
+
+    assert_eq!(MAX_HOST_CLIPBOARD_BYTES, MAX_CLIPBOARD_TEXT_BYTES);
+
+    let make_node = |id: u64, role: A11yRole, flags: A11yStateFlags| AriaMirrorNode {
+        id,
+        parent_id: None,
+        role,
+        bounds: Rect::new(0, 0, 40, 20),
+        flags,
+        live: A11yLivePoliteness::Off,
+        label: "Item".to_owned(),
+        value_text: String::new(),
+        description: String::new(),
+        mount_generation: 0,
+    };
+
+    let mut dom = WebDomBridge::new();
+    let mut overlays = OverlayDispatcher::new();
+    let inert_snap = AriaMirrorSnapshot {
+        focus_node_id: Some(7),
+        safety_modal_active: false,
+        nodes: vec![make_node(
+            7,
+            A11yRole::Button,
+            A11yStateFlags::default().with(A11yStateFlags::INERT),
+        )],
+        dropped_nodes: 0,
+    };
+    let p_inert = dom.sync_aria_mirror(&inert_snap, &overlays);
+    assert_eq!(dom.mirror_focus_id(), None);
+    assert!(
+        !p_inert
+            .iter()
+            .any(|p| matches!(p, AriaShadowPatch::SetFocus { id: Some(7) }))
+    );
+
+    assert!(
+        overlays
+            .push_safety_modal(
+                OverlayEntry {
+                    id: 92,
+                    layer: OverlayLayer::SafetyModal,
+                    title: "Approve".to_owned(),
+                    bounds: Rect::new(0, 0, 120, 80),
+                    traps_focus: true,
+                },
+                SafetyModalMeta {
+                    summary: "Review".to_owned(),
+                    risk_tier_code: 2,
+                    cvd_safe: false,
+                },
+            )
+            .is_ok()
+    );
+    let occluded = AriaMirrorSnapshot {
+        focus_node_id: Some(2),
+        safety_modal_active: true,
+        nodes: vec![make_node(2, A11yRole::TextInput, A11yStateFlags::default())],
+        dropped_nodes: 0,
+    };
+    let p_occ = dom.sync_aria_mirror(&occluded, &overlays);
+    assert_eq!(dom.mirror_focus_id(), None);
+    assert!(
+        !p_occ
+            .iter()
+            .any(|p| matches!(p, AriaShadowPatch::SetFocus { id: Some(2) }))
+    );
+
+    let flooded = format!("{}ok", "\u{200B}".repeat(22_000));
+    assert_eq!(dom.announce_live(flooded).text, "");
+    let mixed = format!(
+        "hi\u{202E}\u{0600} token=sk-supersecret123456 {}",
+        "a".repeat(1_000)
+    );
+    let cleaned = dom.announce_live(mixed).text;
+    assert!(cleaned.chars().count() <= MAX_ARIA_ANNOUNCEMENT_CHARS);
+    assert!(!cleaned.contains('\u{202E}'));
+    assert!(!cleaned.contains('\u{0600}'));
+    assert!(!cleaned.contains("sk-supersecret123456"));
+    assert!(cleaned.contains("[REDACTED:secret]"));
+
+    let Ok(mut wb) = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::High,
+        true,
+    ) else {
+        panic!("workbench init must succeed");
+    };
+    wb.set_pane_text(
+        PaneId::Editor,
+        "café\u{202E}\u{0600}\u{E0041} token=sk-supersecret123456",
+    );
+    let _ = wb.apply_external_pressure(
+        pn_core::FidelityPressureEvent {
+            host_ceiling: None,
+            software_fallback: false,
+            memory_pressure: false,
+            thermal_level: None,
+            power_source: None,
+            pressure_active: false,
+        },
+        "note\u{202E}\u{0600}\u{E0041} Bearer sec999",
+        1,
+    );
+    assert!(wb.step_frame(0).is_ok());
+    let snap = dump_workbench_state_json(&wb, SnapshotCaps::default());
+    assert!(snap.len() <= 65_536);
+    assert!(!snap.contains('\u{202E}'));
+    assert!(!snap.contains('\u{0600}'));
+    assert!(!snap.contains('\u{E0041}'));
+    assert!(!snap.contains("sk-supersecret123456"));
+    assert!(!snap.contains("sec999"));
+}
