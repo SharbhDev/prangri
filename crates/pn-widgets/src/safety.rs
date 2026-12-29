@@ -40,6 +40,7 @@ pub struct SafetyCapsuleCard {
     cvd_safe: bool,
     minimized: bool,
     esc_hint_visible: bool,
+    taint_origin_label: Option<String>,
 }
 
 impl SafetyCapsuleCard {
@@ -62,7 +63,21 @@ impl SafetyCapsuleCard {
             cvd_safe,
             minimized: false,
             esc_hint_visible: false,
+            taint_origin_label: None,
         }
+    }
+
+    /// Attaches a validated printable-ASCII taint-origin label (`PN-ASSURE-03`).
+    pub fn with_taint_origin_label(mut self, label: &str) -> Result<Self, &'static str> {
+        let validated = pn_core::validate_taint_origin_label(label)?;
+        self.taint_origin_label = Some(validated.to_owned());
+        Ok(self)
+    }
+
+    /// Returns the validated taint-origin label, if attached.
+    #[must_use]
+    pub fn taint_origin_label(&self) -> Option<&str> {
+        self.taint_origin_label.as_deref()
     }
 
     /// Reports whether the card is minimized to the non-stealing titlebar beacon (`Alt+A`).
@@ -776,5 +791,36 @@ mod tests {
         assert_eq!(rects.len(), 2);
         assert!(rects[1].1.x >= rects[0].1.x);
         assert!(rects[1].1.y >= rects[0].1.y);
+    }
+
+    #[test]
+    fn pn_assure_03_safety_capsule_validates_taint_origin_label_and_strips_vs() {
+        let card = SafetyCapsuleCard::new(
+            7,
+            "Approve\u{FE00}Write\u{E0100}",
+            "Target\u{FE0F}file\u{FFF9}x",
+            RiskTier::High,
+            true,
+        );
+        assert_eq!(card.a11y_label(), "ApproveWrite");
+        assert_eq!(card.summary(), "Targetfilex");
+        assert_eq!(card.taint_origin_label(), None);
+
+        let labeled = card.clone().with_taint_origin_label("mcp:github/pr-42");
+        assert!(labeled.is_ok());
+        assert_eq!(
+            labeled
+                .ok()
+                .and_then(|c| c.taint_origin_label().map(str::to_owned)),
+            Some("mcp:github/pr-42".to_owned())
+        );
+
+        assert!(card.clone().with_taint_origin_label("").is_err());
+        assert!(
+            card.clone()
+                .with_taint_origin_label("bad\u{202E}src")
+                .is_err()
+        );
+        assert!(card.with_taint_origin_label(&"x".repeat(129)).is_err());
     }
 }

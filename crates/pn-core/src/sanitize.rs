@@ -1,6 +1,19 @@
 //! Shared `INV-GUI-02` UI text sanitization predicates.
 
-/// Reports whether `c` is a disallowed control, BiDi override, invisible format, or Unicode Tag char.
+/// Maximum byte length of a validated taint-origin label (`PN-ASSURE-03`).
+pub const MAX_TAINT_ORIGIN_LABEL_BYTES: usize = 128;
+
+/// Text context for Prangri Unicode screening (`PN-ASSURE-03`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnicodeTextMode {
+    /// Window chrome, safety banners, labels, and control captions: rejects VS and ZWJ.
+    TrustedChrome,
+    /// User/document content buffers: permits `ZWJ` (`U+200D`) and `VS16` (`U+FE0F`).
+    ContentBuffer,
+}
+
+/// Reports whether `c` is a disallowed control, BiDi override, invisible format,
+/// interlinear annotation, Variation Selector, or Unicode Tag char.
 ///
 /// The invisible format range `U+2060..=U+206F` includes the deprecated controls `U+206A..=U+206F`.
 #[must_use]
@@ -19,10 +32,51 @@ pub const fn is_unsafe_ui_char(c: char) -> bool {
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{206F}'
             | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
             | '\u{FEFF}'
             | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
             | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
     )
+}
+
+/// Reports whether `c` is disallowed under `mode`.
+#[must_use]
+pub const fn is_unsafe_ui_char_for_mode(c: char, mode: UnicodeTextMode) -> bool {
+    if matches!(mode, UnicodeTextMode::ContentBuffer) && matches!(c, '\u{200D}' | '\u{FE0F}') {
+        return false;
+    }
+    is_unsafe_ui_char(c)
+}
+
+/// Removes characters disallowed under `mode` and returns `(cleaned, dropped_count)`.
+#[must_use]
+pub fn sanitize_ui_text_for_mode(input: &str, mode: UnicodeTextMode) -> (String, usize) {
+    let mut out = String::with_capacity(input.len());
+    let mut stripped = 0usize;
+    for ch in input.chars() {
+        if is_unsafe_ui_char_for_mode(ch, mode) {
+            stripped = stripped.saturating_add(1);
+        } else {
+            out.push(ch);
+        }
+    }
+    (out, stripped)
+}
+
+/// Validates a taint-origin label as non-empty printable ASCII (`0x20..=0x7E`, `1..=128` bytes).
+pub fn validate_taint_origin_label(label: &str) -> Result<&str, &'static str> {
+    if label.is_empty() {
+        return Err("taint origin label must not be empty");
+    }
+    if label.len() > MAX_TAINT_ORIGIN_LABEL_BYTES {
+        return Err("taint origin label exceeds 128 bytes");
+    }
+    if !label.bytes().all(|b| (0x20..=0x7E).contains(&b)) {
+        return Err("taint origin label must contain printable ASCII only");
+    }
+    Ok(label)
 }
 
 /// Removes every character matched by [`is_unsafe_ui_char`] from `input`.
@@ -123,5 +177,48 @@ mod tests {
         let (cleaned, dropped) = strip_unsafe_ui_chars_with_count(raw);
         assert_eq!(cleaned, "ABC");
         assert_eq!(dropped, 6);
+    }
+
+    #[test]
+    fn pn_assure_03_variation_selectors_content_mode_and_taint_label() {
+        for bad in [
+            '\u{FE00}',
+            '\u{FE0F}',
+            '\u{FFF9}',
+            '\u{FFFB}',
+            '\u{E0100}',
+            '\u{E01EF}',
+        ] {
+            assert!(
+                is_unsafe_ui_char(bad),
+                "expected unsafe: U+{:04X}",
+                bad as u32
+            );
+            assert!(is_unsafe_ui_char_for_mode(
+                bad,
+                UnicodeTextMode::TrustedChrome
+            ));
+        }
+        let sample = "ok\u{200D}\u{FE0F}\u{FE00}\u{202E}\u{E0100}";
+        let (chrome, chrome_dropped) =
+            sanitize_ui_text_for_mode(sample, UnicodeTextMode::TrustedChrome);
+        assert_eq!(chrome, "ok");
+        assert_eq!(chrome_dropped, 5);
+
+        let (content, content_dropped) =
+            sanitize_ui_text_for_mode(sample, UnicodeTextMode::ContentBuffer);
+        assert_eq!(content, "ok\u{200D}\u{FE0F}");
+        assert_eq!(content_dropped, 3);
+
+        assert_eq!(
+            validate_taint_origin_label("untrusted:mcp/github"),
+            Ok("untrusted:mcp/github")
+        );
+        assert!(validate_taint_origin_label("").is_err());
+        assert!(
+            validate_taint_origin_label(&"a".repeat(MAX_TAINT_ORIGIN_LABEL_BYTES + 1)).is_err()
+        );
+        assert!(validate_taint_origin_label("bad\nlabel").is_err());
+        assert!(validate_taint_origin_label("bad\u{202E}").is_err());
     }
 }
