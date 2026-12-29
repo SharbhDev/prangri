@@ -1125,3 +1125,95 @@ fn srx_sbc_cli_subcommands_exit_zero_and_emit_valid_ppm() -> Result<(), std::io:
     assert_eq!(bytes.len(), expected_header.len() + 320 * 160 * 3);
     Ok(())
 }
+
+#[test]
+fn srx_sbc_cli_rejects_duplicates_trailing_help_hostile_tokens_and_symlink_ancestors()
+-> std::io::Result<()> {
+    use std::fs;
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let bin = env!("CARGO_BIN_EXE_srx-sbc");
+    for argv in [
+        vec!["--help", "--extra"],
+        vec!["--version", "--extra"],
+        vec!["audit-themes", "--json", "--json"],
+        vec!["workloads", "--json", "--json"],
+        vec!["render-ppm", "--out", ""],
+        vec!["render-ppm", "--out", "a.ppm", "--out", "b.ppm"],
+    ] {
+        let out = Command::new(bin).args(&argv).output()?;
+        assert!(
+            !out.status.success(),
+            "expected non-zero exit for args {argv:?}"
+        );
+    }
+
+    let hostile = format!("bad\x1b[31m\u{202E}\u{0600}\u{E0041}{}", "x".repeat(8_192));
+    for argv in [
+        vec![hostile.clone()],
+        vec![
+            "render-ppm".to_owned(),
+            "--out".to_owned(),
+            "out.ppm".to_owned(),
+            "--theme".to_owned(),
+            hostile,
+        ],
+    ] {
+        let out = Command::new(bin).args(&argv).output()?;
+        assert!(
+            !out.status.success(),
+            "expected non-zero exit for hostile argv"
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.len() < 256,
+            "unbounded stderr ({} bytes): {stderr}",
+            stderr.len()
+        );
+        for forbidden in ['\x1b', '\u{202E}', '\u{0600}', '\u{E0041}'] {
+            assert!(
+                !stderr.contains(forbidden),
+                "forbidden U+{:04X} leaked into stderr: {stderr:?}",
+                forbidden as u32
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("pn-sbc-m27-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        let real_dir = dir.join("real_dir");
+        fs::create_dir_all(&real_dir)?;
+        let evil_link = dir.join("evil_link");
+        std::os::unix::fs::symlink(&real_dir, &evil_link)?;
+        let through_link = evil_link.join("nested").join("frame.ppm");
+        let out = Command::new(bin)
+            .args([
+                "render-ppm",
+                "--out",
+                &through_link.to_string_lossy(),
+                "--width",
+                "64",
+                "--height",
+                "64",
+            ])
+            .output()?;
+        assert!(
+            !out.status.success(),
+            "expected symlink-ancestor write rejected"
+        );
+        assert!(
+            !real_dir.join("nested").exists(),
+            "symlink target must not gain nested directory"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    Ok(())
+}
