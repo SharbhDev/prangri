@@ -2,6 +2,7 @@
 
 pub mod accordion;
 pub mod alert_banner;
+pub mod assurance;
 pub mod bar_chart;
 pub mod command_bar;
 pub mod context_menu;
@@ -40,6 +41,12 @@ pub use accordion::{
     AccordionGroup, AccordionSection, MAX_ACCORDION_SECTIONS, MAX_ACCORDION_TEXT_BYTES,
 };
 pub use alert_banner::{AlertBanner, MAX_ALERT_TEXT_BYTES};
+pub use assurance::{
+    ASSURANCE_CARD_SCHEMA_VER, ASSURANCE_V1_CAP_BIT, AssuranceBannerColors, AssuranceBannerTone,
+    AssuranceBannerViewModel, AssuranceCardError, AssuranceCardExtV1, AssuranceTrustRank,
+    EXT_TAG_ASSURANCE_CARD, MAX_ASSURANCE_CARD_EXT_BYTES, MAX_TAINT_ORIGIN_LABEL_BYTES,
+    MIN_ASSURANCE_BANNER_APCA_LC_Q16, MIN_ASSURANCE_BODY_APCA_LC_Q16, format_assurance_banner,
+};
 pub use bar_chart::{ChartBar, MAX_CHART_BARS, MAX_CHART_LABEL_BYTES, MetricBarChart};
 pub use command_bar::{
     CommandBar, CommandBarItem, CommandBarItemKind, MAX_COMMAND_BAR_ITEMS, MAX_COMMAND_LABEL_BYTES,
