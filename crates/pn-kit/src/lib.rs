@@ -56,6 +56,12 @@ pub use pn_sbc::{
     ALL_THEMES, ComponentTokens, RiskTier, SbcThemeId, component_tokens, theme_swatches,
 };
 pub use pn_seam::{IntentQueue, UiIntent};
+pub use pn_web::components::{
+    NX_COMPONENTS_CSS, NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxFlow,
+    NxFlowNode, NxGauge, NxIslandCta, NxPopover, NxStep, NxStepper, NxTone, render_accordion,
+    render_bento, render_compare, render_flow, render_gauges, render_island_cta, render_popover,
+    render_stepper,
+};
 pub use pn_web::wire::{
     MAX_STUDIO_CMD_BYTES, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION, WireError, WireHeader,
     encode_wire_v1, validate_wire_v1,
