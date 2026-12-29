@@ -17,6 +17,178 @@ use crate::fault_ring::{
 /// Canonical six-surface host ABI version matching `crates/pn-ffi/abi/pn_host.h`.
 pub const PN_HOST_ABI_VERSION: u32 = 1;
 
+/// Maximum display-list operations accepted across the FFI boundary (`PN-ASSURE-04`).
+pub const MAX_FFI_DISPLAY_OPS: usize = 65_536;
+
+/// Maximum linear surface dimension in pixels accepted across the FFI boundary (`PN-ASSURE-04`).
+pub const MAX_FFI_SURFACE_DIM_PX: u32 = 16_384;
+
+/// Maximum shelf-packed `R8` glyph atlas upload size in bytes (`16 MiB`, `PN-ASSURE-04`).
+pub const MAX_FFI_GLYPH_ATLAS_BYTES: usize = 16 * 1024 * 1024;
+
+/// Fail-closed errors emitted by `PN-ASSURE-04` boundary cap validators.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FfiBoundaryError {
+    DisplayListTooLarge { ops: usize, max: usize },
+    SurfaceDimInvalid { width_px: u32, height_px: u32 },
+    SurfaceBytesOverflow,
+    GlyphAtlasTooLarge { bytes: usize, max: usize },
+    GlyphAtlasLenMismatch { expected: usize, actual: usize },
+}
+
+impl core::fmt::Display for FfiBoundaryError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::DisplayListTooLarge { ops, max } => {
+                write!(
+                    f,
+                    "display list ops {ops} exceed MAX_FFI_DISPLAY_OPS ({max})"
+                )
+            }
+            Self::SurfaceDimInvalid {
+                width_px,
+                height_px,
+            } => write!(f, "surface dimensions {width_px}x{height_px} out of range"),
+            Self::SurfaceBytesOverflow => f.write_str("surface byte size overflow"),
+            Self::GlyphAtlasTooLarge { bytes, max } => {
+                write!(
+                    f,
+                    "glyph atlas size {bytes} exceeds MAX_FFI_GLYPH_ATLAS_BYTES ({max})"
+                )
+            }
+            Self::GlyphAtlasLenMismatch { expected, actual } => {
+                write!(
+                    f,
+                    "glyph atlas length mismatch: expected {expected}, got {actual}"
+                )
+            }
+        }
+    }
+}
+
+/// Validates display-list op count and logs violations into `FfiFaultRing` (`PN-ASSURE-04`).
+pub fn validate_display_list_cap(
+    op_count: usize,
+    ring: &mut FfiFaultRing,
+    now_ms: u64,
+) -> Result<(), FfiBoundaryError> {
+    if op_count > MAX_FFI_DISPLAY_OPS {
+        ring.record(
+            LEAF_PRESENT,
+            FfiFaultKind::BufferTooSmall,
+            1,
+            u32::try_from(op_count).unwrap_or(u32::MAX),
+            now_ms,
+        );
+        return Err(FfiBoundaryError::DisplayListTooLarge {
+            ops: op_count,
+            max: MAX_FFI_DISPLAY_OPS,
+        });
+    }
+    Ok(())
+}
+
+/// Validates RGBA linear surface dimensions and returns checked byte size (`PN-ASSURE-04`).
+pub fn validate_surface_dims_rgba(
+    width_px: u32,
+    height_px: u32,
+    ring: &mut FfiFaultRing,
+    now_ms: u64,
+) -> Result<usize, FfiBoundaryError> {
+    if width_px == 0
+        || height_px == 0
+        || width_px > MAX_FFI_SURFACE_DIM_PX
+        || height_px > MAX_FFI_SURFACE_DIM_PX
+    {
+        ring.record(
+            LEAF_PRESENT,
+            FfiFaultKind::BufferTooSmall,
+            2,
+            width_px.max(height_px),
+            now_ms,
+        );
+        return Err(FfiBoundaryError::SurfaceDimInvalid {
+            width_px,
+            height_px,
+        });
+    }
+    let bytes = usize::try_from(width_px)
+        .ok()
+        .and_then(|w| {
+            usize::try_from(height_px)
+                .ok()
+                .and_then(|h| w.checked_mul(h))
+        })
+        .and_then(|px| px.checked_mul(4));
+    let Some(total_bytes) = bytes else {
+        ring.record(LEAF_PRESENT, FfiFaultKind::BufferTooSmall, 3, 0, now_ms);
+        return Err(FfiBoundaryError::SurfaceBytesOverflow);
+    };
+    Ok(total_bytes)
+}
+
+/// Validates shelf-packed `R8` glyph atlas upload bounds into `FfiFaultRing` (`PN-ASSURE-04`).
+pub fn validate_glyph_atlas_upload_r8(
+    width_px: u32,
+    height_px: u32,
+    data_len: usize,
+    ring: &mut FfiFaultRing,
+    now_ms: u64,
+) -> Result<usize, FfiBoundaryError> {
+    if width_px == 0
+        || height_px == 0
+        || width_px > MAX_FFI_SURFACE_DIM_PX
+        || height_px > MAX_FFI_SURFACE_DIM_PX
+    {
+        ring.record(
+            LEAF_GLYPH,
+            FfiFaultKind::BufferTooSmall,
+            4,
+            width_px.max(height_px),
+            now_ms,
+        );
+        return Err(FfiBoundaryError::SurfaceDimInvalid {
+            width_px,
+            height_px,
+        });
+    }
+    let Some(expected) = usize::try_from(width_px).ok().and_then(|w| {
+        usize::try_from(height_px)
+            .ok()
+            .and_then(|h| w.checked_mul(h))
+    }) else {
+        ring.record(LEAF_GLYPH, FfiFaultKind::BufferTooSmall, 5, 0, now_ms);
+        return Err(FfiBoundaryError::SurfaceBytesOverflow);
+    };
+    if expected > MAX_FFI_GLYPH_ATLAS_BYTES {
+        ring.record(
+            LEAF_GLYPH,
+            FfiFaultKind::BufferTooSmall,
+            6,
+            u32::try_from(expected).unwrap_or(u32::MAX),
+            now_ms,
+        );
+        return Err(FfiBoundaryError::GlyphAtlasTooLarge {
+            bytes: expected,
+            max: MAX_FFI_GLYPH_ATLAS_BYTES,
+        });
+    }
+    if data_len != expected {
+        ring.record(
+            LEAF_GLYPH,
+            FfiFaultKind::BufferTooSmall,
+            7,
+            u32::try_from(data_len).unwrap_or(u32::MAX),
+            now_ms,
+        );
+        return Err(FfiBoundaryError::GlyphAtlasLenMismatch {
+            expected,
+            actual: data_len,
+        });
+    }
+    Ok(expected)
+}
+
 /// Status code returned by host vtable functions on success.
 pub const PN_HOST_OK: u32 = 0;
 
@@ -925,5 +1097,60 @@ mod tests {
             bridge.read_clipboard_sanitized(&mut clip_buf, 40),
             Err(FfiFaultKind::HostError)
         );
+    }
+
+    #[test]
+    fn pn_assure_04_ffi_boundary_caps_reject_oversized_ops_dims_and_r8_atlas_into_fault_ring() {
+        let mut ring = FfiFaultRing::new();
+        assert_eq!(
+            validate_display_list_cap(MAX_FFI_DISPLAY_OPS, &mut ring, 1),
+            Ok(())
+        );
+        assert_eq!(
+            validate_display_list_cap(MAX_FFI_DISPLAY_OPS + 1, &mut ring, 2),
+            Err(FfiBoundaryError::DisplayListTooLarge {
+                ops: MAX_FFI_DISPLAY_OPS + 1,
+                max: MAX_FFI_DISPLAY_OPS,
+            })
+        );
+        assert_eq!(
+            validate_surface_dims_rgba(1920, 1080, &mut ring, 3),
+            Ok(1920 * 1080 * 4)
+        );
+        assert_eq!(
+            validate_surface_dims_rgba(0, 1080, &mut ring, 4),
+            Err(FfiBoundaryError::SurfaceDimInvalid {
+                width_px: 0,
+                height_px: 1080,
+            })
+        );
+        assert_eq!(
+            validate_surface_dims_rgba(MAX_FFI_SURFACE_DIM_PX + 1, 10, &mut ring, 5),
+            Err(FfiBoundaryError::SurfaceDimInvalid {
+                width_px: MAX_FFI_SURFACE_DIM_PX + 1,
+                height_px: 10,
+            })
+        );
+        assert!(ring.is_breaker_open(LEAF_PRESENT));
+
+        assert_eq!(
+            validate_glyph_atlas_upload_r8(256, 256, 65_536, &mut ring, 6),
+            Ok(65_536)
+        );
+        assert_eq!(
+            validate_glyph_atlas_upload_r8(8192, 4096, 0, &mut ring, 7),
+            Err(FfiBoundaryError::GlyphAtlasTooLarge {
+                bytes: 33_554_432,
+                max: MAX_FFI_GLYPH_ATLAS_BYTES,
+            })
+        );
+        assert_eq!(
+            validate_glyph_atlas_upload_r8(64, 64, 128, &mut ring, 8),
+            Err(FfiBoundaryError::GlyphAtlasLenMismatch {
+                expected: 4096,
+                actual: 128,
+            })
+        );
+        assert_eq!(ring.format_telemetry_tail(16).len(), 5);
     }
 }
