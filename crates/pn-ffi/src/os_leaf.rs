@@ -16,32 +16,58 @@ pub const MIN_STREAM_INTERVAL_MS: u64 = 67;
 /// Maximum UTF-8 byte length retained for an [`EditableA11yThrottle`] label.
 pub const MAX_A11Y_LABEL_BYTES: usize = 256;
 
+const MAX_RAW_A11Y_LABEL_BYTES: usize = 4_096;
+
 /// Wayland `zwp_text_input_v3::content_hint` valid bitmask (`0x1..=0x200`).
 const MAX_WAYLAND_CONTENT_HINT_MASK: u32 = 0x03FF;
 
 /// Wayland `zwp_text_input_v3::content_purpose` max enum value (`terminal = 13`).
 const MAX_WAYLAND_CONTENT_PURPOSE: u32 = 13;
 
+fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
 fn is_invisible_or_bidi_char(ch: char) -> bool {
     matches!(
         ch,
         '\u{00AD}'
+            | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
             | '\u{061C}'
+            | '\u{06DD}'
             | '\u{070F}'
-            | '\u{180E}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
-            | '\u{FE00}'..='\u{FE0E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
             | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
             | '\u{E0000}'..='\u{E007F}'
             | '\u{E0100}'..='\u{E01EF}'
     )
 }
 
 fn sanitize_throttle_label(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len().min(MAX_A11Y_LABEL_BYTES));
-    for ch in raw.chars() {
+    let bounded = truncate_utf8(raw, MAX_RAW_A11Y_LABEL_BYTES);
+    let mut out = String::with_capacity(bounded.len().min(MAX_A11Y_LABEL_BYTES));
+    for ch in bounded.chars() {
         let mapped = match ch {
             '\t' | '\r' | '\n' => Some(' '),
             c if c.is_control() || is_invisible_or_bidi_char(c) => None,
@@ -1799,5 +1825,38 @@ mod hardening_tests {
         // Non-finite scale factors fail closed
         assert!(!Dpi1xGridHint::should_smooth_fonts(f32::INFINITY));
         assert!(!Dpi1xGridHint::should_smooth_fonts(f32::NAN));
+    }
+
+    #[test]
+    fn pn_assure_03_invisibles_rejected_in_wayland_path_and_stripped_in_a11y_label() {
+        let bad_chars = [
+            '\u{034F}', '\u{115F}', '\u{17B4}', '\u{206A}', '\u{3164}', '\u{FE0F}', '\u{FFA0}',
+            '\u{FFF9}',
+        ];
+        for ch in bad_chars {
+            let disp = format!("wayland{ch}0");
+            assert_eq!(
+                resolve_wayland_socket_path(Some("/run/user/1000"), Some(&disp)),
+                Err(OsLeafError::InvalidSocketPath),
+                "expected U+{:04X} rejected in wayland_display",
+                ch as u32
+            );
+            let dir = format!("/run/user/1000{ch}");
+            assert_eq!(
+                resolve_wayland_socket_path(Some(&dir), Some("wayland-0")),
+                Err(OsLeafError::InvalidSocketPath),
+                "expected U+{:04X} rejected in xdg_runtime_dir",
+                ch as u32
+            );
+        }
+        let mixed = "o\u{034F}\u{115F}\u{17B4}\u{206A}\u{3164}\u{FE0F}\u{FFA0}\u{FFF9}k";
+        let mut mixed_throttle = EditableA11yThrottle::new(1, mixed);
+        let mixed_snap = mixed_throttle.build_snapshot(1_000, true, "hi", 1, false);
+        assert_eq!(mixed_snap.as_ref().map(|s| s.label.as_str()), Some("ok"));
+
+        let oversized = format!("{}ok", "\u{206A}".repeat(3_000));
+        let mut throttle = EditableA11yThrottle::new(2, oversized);
+        let snap = throttle.build_snapshot(1_000, true, "hi", 1, false);
+        assert!(snap.is_none());
     }
 }

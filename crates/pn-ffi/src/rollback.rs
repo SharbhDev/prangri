@@ -21,6 +21,19 @@ pub const MAX_SOAK_ITERATIONS: u32 = 100_000;
 /// Maximum sanitized characters retained in [`BackendConfigError::UnknownBackend`].
 const MAX_ERROR_VALUE_CHARS: usize = 64;
 
+const MAX_RAW_ERROR_VALUE_BYTES: usize = 4_096;
+
+fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
 /// Matches `pn_core::sanitize::is_unsafe_ui_char` without adding a mandatory `pn-core` dep.
 const fn is_unsafe_display_char(ch: char) -> bool {
     matches!(
@@ -29,24 +42,35 @@ const fn is_unsafe_display_char(ch: char) -> bool {
             | '\u{007F}'..='\u{009F}'
             | '\u{00AD}'
             | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
             | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
             | '\u{115F}'..='\u{1160}'
             | '\u{17B4}'..='\u{17B5}'
-            | '\u{180E}'
+            | '\u{180B}'..='\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
+            | '\u{2060}'..='\u{206F}'
             | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
             | '\u{FEFF}'
             | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
             | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
     )
 }
 
 fn sanitize_backend_value(raw: &str) -> String {
+    let bounded = truncate_utf8(raw, MAX_RAW_ERROR_VALUE_BYTES);
     let mut out = String::new();
     let mut count = 0usize;
-    for ch in raw.chars() {
+    for ch in bounded.chars() {
         if is_unsafe_display_char(ch) {
             continue;
         }
@@ -304,6 +328,30 @@ mod tests {
                 );
             }
             assert!(rendered.contains("'ab'"), "expected 'ab' in {rendered:?}");
+        }
+
+        let extended = format!(
+            "{}a\u{206A}\u{FE00}\u{FE0F}\u{FFF9}\u{E0100}b",
+            "\u{206A}".repeat(3_000)
+        );
+        for rendered in [
+            RuntimeBackend::parse(&extended)
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default(),
+            GuiBackend::parse(&extended)
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default(),
+        ] {
+            for bad in ['\u{206A}', '\u{FE00}', '\u{FE0F}', '\u{FFF9}', '\u{E0100}'] {
+                assert!(
+                    !rendered.contains(bad),
+                    "expected U+{:04X} stripped from {rendered:?}",
+                    bad as u32
+                );
+            }
+            assert!(rendered.len() < 160);
         }
     }
 }
