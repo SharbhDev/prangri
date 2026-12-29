@@ -146,6 +146,20 @@ pub fn widgets_viewport_verify() -> U32 ! {} {
     if !thumb.visible || thumb.bar_x != 394 || thumb.thumb_h < MIN_THUMB_H_PX {
         return 0
     }
+    let sat = viewport_new(4294967295)
+    let _s0 = viewport_push_line(&mut sat, 2147483647)
+    let _s1 = viewport_push_line(&mut sat, 2147483647)
+    let _s2 = viewport_push_line(&mut sat, 1)
+    let _s3 = viewport_push_line(&mut sat, 100)
+    let sv = viewport_visible_range(&sat)
+    if sv.start_line != 0 || sv.end_line != 4 {
+        return 0
+    }
+    sat.line_count = 999
+    let sf = viewport_visible_range(&sat)
+    if sf.end_line > MAX_VIEWPORT_LINES {
+        return 0
+    }
     1
 }
 
@@ -169,6 +183,13 @@ pub fn widgets_diff_verify() -> U32 ! {} {
         return 0
     }
     if d.sigils[0] != 64 || d.sigils[1] != 45 || d.sigils[2] != 43 || d.sigils[3] != 32 {
+        return 0
+    }
+    d.summary.additions = 4294967295
+    if !diff_push_line(&mut d, DIFF_ADDED) {
+        return 0
+    }
+    if diff_summary(&d).additions != 4294967295 {
         return 0
     }
     1
@@ -315,6 +336,14 @@ pub fn widgets_editor_verify() -> U32 ! {} {
     }
     let _im2 = editor_set_ime_preedit(&mut e, false)
     if editor_record_edit(&mut e) != 1 {
+        return 0
+    }
+    e.buffer_rev = 18446744073709551615
+    if editor_record_edit(&mut e) != 18446744073709551615 {
+        return 0
+    }
+    e.line_count = 999
+    if editor_set_selection(&mut e, true, 128, 0) {
         return 0
     }
     1

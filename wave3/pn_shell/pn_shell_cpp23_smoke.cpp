@@ -37,6 +37,13 @@ int main() {
         std::fprintf(stderr, "C++23 DTN overflow/tag fail-closed mismatch\n");
         return 1;
     }
+    const srx_gates__GateSuiteState_t forged = {0x7FFFFFFFu, 0x7FFFFFFFu, (1u << 31), 99u};
+    const srx_gates__GateSuiteVerdict_t fv = sn_gates__gate_suite_verdict(&forged);
+    if (fv.total_gates != 31u || fv.passed_count != 31u || fv.failed_count != 0u ||
+        fv.hard_fail_breached != 0u || fv.all_passed == 0u) {
+        std::fprintf(stderr, "C++23 forged gate suite verdict mismatch\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_shell C++23 UBSan interop passed\n");
     return 0;
 }

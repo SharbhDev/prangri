@@ -51,19 +51,27 @@ pub fn gate_suite_record(st: &mut GateSuiteState, gate_idx: U32, passed: Bool, i
 
 @no_trap
 pub fn gate_suite_verdict(st: &GateSuiteState) -> GateSuiteVerdict ! {} {
+    let n: U32 = if st.total_gates > 31 {
+        31
+    } else {
+        st.total_gates
+    }
     let passed_count: U32 = 0
     let failed_count: U32 = 0
+    let hard_fail_breached = false
     let i: U32 = 0
-    while i < st.total_gates && i < 31 {
+    while i < n {
         let bit: U32 = 1 << (i & 31)
         if st.passed_mask & bit != 0 {
             passed_count = passed_count + 1
         } else {
             failed_count = failed_count + 1
         }
+        if st.hard_fail_mask & bit != 0 {
+            hard_fail_breached = true
+        }
         i = i + 1
     }
-    let hard_fail_breached = st.hard_fail_mask != 0
-    let all_passed = passed_count == st.total_gates && !hard_fail_breached
-    GateSuiteVerdict { total_gates: st.total_gates, passed_count: passed_count, failed_count: failed_count, tier0_pass: all_passed, hard_fail_breached: hard_fail_breached, all_passed: all_passed }
+    let all_passed = passed_count == n && !hard_fail_breached
+    GateSuiteVerdict { total_gates: n, passed_count: passed_count, failed_count: failed_count, tier0_pass: all_passed, hard_fail_breached: hard_fail_breached, all_passed: all_passed }
 }

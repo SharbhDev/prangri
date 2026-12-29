@@ -163,7 +163,12 @@ pub fn editor_set_selection(e: &mut CodeEditor128, has_sel: Bool, line: U32, col
         e.sel_col = 0
         return true
     }
-    if line >= e.line_count || col > e.line_lens[line & 127] {
+    let limit: U32 = if e.line_count > MAX_EDITOR_LINES {
+        MAX_EDITOR_LINES
+    } else {
+        e.line_count
+    }
+    if line >= limit || col > e.line_lens[line & 127] {
         return false
     }
     e.has_selection = true
@@ -180,8 +185,8 @@ pub fn editor_set_ime_preedit(e: &mut CodeEditor128, active: Bool) -> Bool ! {} 
 
 @no_trap
 pub fn editor_record_edit(e: &mut CodeEditor128) -> U64 ! {} {
-    if !e.ime_preedit_active {
-        e.buffer_rev += 1
+    if !e.ime_preedit_active && e.buffer_rev < 18446744073709551615 {
+        e.buffer_rev = e.buffer_rev + 1
     }
     e.buffer_rev
 }

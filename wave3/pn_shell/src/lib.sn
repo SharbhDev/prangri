@@ -190,5 +190,10 @@ pub fn shell_gates_verify() -> U32 ! {} {
     if bad.all_passed || !bad.hard_fail_breached || bad.failed_count != 1 {
         return 0
     }
+    let forged = GateSuiteState { recorded_mask: 2147483647, passed_mask: 2147483647, hard_fail_mask: 2147483648, total_gates: 99 }
+    let fv = gate_suite_verdict(&forged)
+    if fv.total_gates != 31 || fv.passed_count != 31 || fv.failed_count != 0 || fv.hard_fail_breached || !fv.all_passed {
+        return 0
+    }
     1
 }

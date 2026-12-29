@@ -449,6 +449,36 @@ fn pn_widgets_dual_run_matches_rust_oracle() {
     assert_eq!(s_sum.hunks as usize, r_sum.hunks);
     assert_eq!(s_sum.context_lines, 1);
 
+    // Saturated VirtualViewport parity and forged line_count clamp
+    let sat_heights = [u32::MAX / 2, u32::MAX / 2, 1, 100];
+    let r_sat_vp = VirtualViewport::from_line_heights(&sat_heights, u32::MAX);
+    let mut s_sat_vp = sn_widgets::viewport_new(u32::MAX);
+    for &h in &sat_heights {
+        assert!(sn_widgets::viewport_push_line(&mut s_sat_vp, h));
+    }
+    let r_sat_vr = r_sat_vp.visible_range();
+    let s_sat_vr = sn_widgets::viewport_visible_range(&s_sat_vp);
+    assert_eq!(
+        (s_sat_vr.start_line as usize, s_sat_vr.end_line as usize),
+        (r_sat_vr.start, r_sat_vr.end)
+    );
+    s_sat_vp.line_count = 999;
+    assert!(sn_widgets::viewport_visible_range(&s_sat_vp).end_line <= 128);
+
+    // Forged UnifiedDiff64 summary counter saturation
+    s_diff.summary.additions = u32::MAX;
+    s_diff.summary.deletions = u32::MAX;
+    s_diff.summary.hunks = u32::MAX;
+    s_diff.summary.context_lines = u32::MAX;
+    for kind in [1u8, 2, 3, 0] {
+        assert!(sn_widgets::diff_push_line(&mut s_diff, kind));
+    }
+    let s_sat_sum = sn_widgets::diff_summary(&s_diff);
+    assert_eq!(s_sat_sum.additions, u32::MAX);
+    assert_eq!(s_sat_sum.deletions, u32::MAX);
+    assert_eq!(s_sat_sum.hunks, u32::MAX);
+    assert_eq!(s_sat_sum.context_lines, u32::MAX);
+
     // Palette32 vs pn_widgets::CommandPaletteWidget ("git_open" scores 47 vs "go_top" 43)
     let labels = ["git_open", "go_top", "save_file", "git_diff"];
     let r_items: Vec<PaletteItem> = labels
@@ -1036,6 +1066,18 @@ fn pn_widgets_safety_wallboard_and_editor_match_rust_oracle()
     r_ed.set_ime_preedit(true);
     assert!(sn_widgets::editor_set_ime_preedit(&mut s_ed, true));
     assert_eq!(sn_widgets::editor_record_edit(&mut s_ed), 1);
+
+    // Editor buffer_rev saturation and forged line_count clamp
+    let prev_rev = s_ed.buffer_rev;
+    let prev_lc = s_ed.line_count;
+    assert!(!sn_widgets::editor_set_ime_preedit(&mut s_ed, false));
+    s_ed.buffer_rev = u64::MAX;
+    assert_eq!(sn_widgets::editor_record_edit(&mut s_ed), u64::MAX);
+    s_ed.line_count = 999;
+    assert!(!sn_widgets::editor_set_selection(&mut s_ed, true, 128, 0));
+    s_ed.buffer_rev = prev_rev;
+    s_ed.line_count = prev_lc;
+    assert!(sn_widgets::editor_set_ime_preedit(&mut s_ed, true));
 
     let mut list = SrxDisplayList::new();
     let r_stats = r_ed.paint(
@@ -3450,6 +3492,18 @@ fn pn_shell_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Err
     let v_hard = sn_shell::gate_suite_verdict(&gs);
     assert_eq!(v_hard.all_passed, 0);
     assert_eq!(v_hard.hard_fail_breached, 1);
+    let forged_gs = pn_ffi::wave3::SrxGateSuiteState {
+        recorded_mask: 0x7FFF_FFFF,
+        passed_mask: 0x7FFF_FFFF,
+        hard_fail_mask: 1u32 << 31,
+        total_gates: 99,
+    };
+    let v_forged = sn_shell::gate_suite_verdict(&forged_gs);
+    assert_eq!(v_forged.total_gates, 31);
+    assert_eq!(v_forged.passed_count, 31);
+    assert_eq!(v_forged.failed_count, 0);
+    assert_eq!(v_forged.hard_fail_breached, 0);
+    assert_eq!(v_forged.all_passed, 1);
     Ok(())
 }
 

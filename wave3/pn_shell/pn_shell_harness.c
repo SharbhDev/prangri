@@ -77,6 +77,13 @@ int main(void) {
         fprintf(stderr, "gate suite non-hard-fail mismatch\n");
         return 1;
     }
+    srx_gates__GateSuiteState_t forged = {0x7FFFFFFFu, 0x7FFFFFFFu, (1u << 31), 99u};
+    srx_gates__GateSuiteVerdict_t fv = sn_gates__gate_suite_verdict(&forged);
+    if (fv.total_gates != 31u || fv.passed_count != 31u || fv.failed_count != 0u ||
+        fv.hard_fail_breached != 0u || fv.all_passed == 0u) {
+        fprintf(stderr, "forged gate suite verdict mismatch\n");
+        return 1;
+    }
 
     /* Regression: large viewport dimensions must saturate pane x/y to INT32_MAX instead of wrapping */
     srx_workbench__PaneRectPod_t diff_big = sn_workbench__workbench_pane_rect(4000000000u, 3500000000u, 1u, 2u);

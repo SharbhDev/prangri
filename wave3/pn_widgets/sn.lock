@@ -12,13 +12,13 @@ imports = []
 [[module]]
 name = "diff"
 path = "src/diff.sn"
-sha256 = "d983258d02325e0e223119be016997b967c515409b02a90ec0b061fc15e5c346"
+sha256 = "4b7411bd76e6d31445a0a1ee85f1397c4b8957ace62bfd7e50444c3a236ef296"
 imports = []
 
 [[module]]
 name = "editor"
 path = "src/editor.sn"
-sha256 = "8d3b45e2f65068d08f3beeca723789fd2b6acbc157725b9d66c4d9737a6149d4"
+sha256 = "739ae80df4e00dae83b6432cdcadd2e0c02161a52812a4d1cfdecbf5c3653e10"
 imports = []
 
 [[module]]
@@ -42,7 +42,7 @@ imports = []
 [[module]]
 name = "pn_widgets"
 path = "src/lib.sn"
-sha256 = "5a328e1c7e8b0df8ca4aa20ea7531cbbe2b72c3a8a6b8daa9948fd8fd6adf7ed"
+sha256 = "78e33567d184784362665688123edbf2276df3857ae894a3450ca39838c67a1f"
 imports = ["action_list", "diff", "editor", "focus", "input", "palette", "safety", "split_ratio", "viewport"]
 
 [[module]]
@@ -60,5 +60,5 @@ imports = []
 [[module]]
 name = "viewport"
 path = "src/viewport.sn"
-sha256 = "1851b7baf423b858f0efeb4586321634b6c24457ed981d5e04cb58b19d97ec6e"
+sha256 = "986dc578f6995f68f40779959be2b9cceff83590ec37edeb1ac7428a58e4513f"
 imports = []

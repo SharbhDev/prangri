@@ -75,6 +75,31 @@ int main() {
         std::fprintf(stderr, "C++23 direct input/split_ratio mismatch\n");
         return 1;
     }
+    srx_viewport__VirtualViewport128_t vp = sn_viewport__viewport_new(UINT32_MAX);
+    (void)sn_viewport__viewport_push_line(&vp, 2147483647u);
+    (void)sn_viewport__viewport_push_line(&vp, 2147483647u);
+    (void)sn_viewport__viewport_push_line(&vp, 1u);
+    (void)sn_viewport__viewport_push_line(&vp, 100u);
+    const srx_viewport__VisibleRange_t vr = sn_viewport__viewport_visible_range(&vp);
+    if (vr.start_line != 0u || vr.end_line != 4u) {
+        std::fprintf(stderr, "C++23 saturated viewport_visible_range mismatch\n");
+        return 1;
+    }
+    srx_editor__CodeEditor128_t ed = sn_editor__editor_new(32u, 16u);
+    ed.buffer_rev = UINT64_MAX;
+    ed.line_count = 999u;
+    if (sn_editor__editor_record_edit(&ed) != UINT64_MAX ||
+        sn_editor__editor_set_selection(&ed, 1u, 128u, 0u) != 0u) {
+        std::fprintf(stderr, "C++23 editor saturation/clamp failed\n");
+        return 1;
+    }
+    srx_diff__UnifiedDiff64_t df = sn_diff__diff_new();
+    df.summary.additions = UINT32_MAX;
+    (void)sn_diff__diff_push_line(&df, 1u);
+    if (sn_diff__diff_summary(&df).additions != UINT32_MAX) {
+        std::fprintf(stderr, "C++23 diff summary saturation failed\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_widgets C++23 UBSan interop passed\n");
     return 0;
 }

@@ -6,7 +6,7 @@ manifest_sha256 = "6d415336c3e4e15c1fe3820690517cf5282ca53a9b1dde02f5fb1919103b3
 [[module]]
 name = "gates"
 path = "src/gates.sn"
-sha256 = "3dfee412af08f5539265601fbc388dac05e3bd0d8c701a636e7158c81377e5f1"
+sha256 = "3e34eb41cfb535874c496ef940ffc5831e36c4f9b29960263bdc6d05d10231a1"
 imports = []
 
 [[module]]
@@ -18,7 +18,7 @@ imports = []
 [[module]]
 name = "pn_shell"
 path = "src/lib.sn"
-sha256 = "081d1c1bdf822eb7e7e3019ef6ea4d40bfcd39ab179d4fb183d3d83483b2cea0"
+sha256 = "734e22e614a04024490866892e04d387e785658d18e0238ea3746ab7b3537f59"
 imports = ["gates", "modals", "posture", "workbench"]
 
 [[module]]

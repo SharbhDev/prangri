@@ -157,24 +157,30 @@ pub fn viewport_ensure_line_visible(v: &mut VirtualViewport128, line_idx: U32) -
 
 @no_trap
 pub fn viewport_visible_range(v: &VirtualViewport128) -> VisibleRange ! {} {
+    let n: U32 = if v.line_count > MAX_VIEWPORT_LINES {
+        MAX_VIEWPORT_LINES
+    } else {
+        v.line_count
+    }
     let total = viewport_total_height(v)
-    if v.line_count == 0 || v.viewport_h_px == 0 || v.scroll_y_px >= total {
+    if n == 0 || v.viewport_h_px == 0 || v.scroll_y_px >= total {
         return VisibleRange { start_line: 0, end_line: 0 }
     }
     let start = line_at_y(v, v.scroll_y_px)
+    let total_u64: U64 = total
     let bot_u64: U64 = v.scroll_y_px
     let vh_u64: U64 = v.viewport_h_px
-    let end_y_u64: U64 = bot_u64 + vh_u64 - 1
-    let end_y: U32 = if end_y_u64 > 4294967295 {
-        4294967295
+    let sum_u64: U64 = bot_u64 + vh_u64
+    let end: U32 = if sum_u64 >= total_u64 {
+        n
     } else {
-        end_y_u64 & 4294967295
-    }
-    let end_idx = line_at_y(v, end_y)
-    let end = if end_idx < v.line_count {
-        end_idx + 1
-    } else {
-        v.line_count
+        let end_y: U32 = sum_u64 - 1 & 4294967295
+        let end_idx = line_at_y(v, end_y)
+        if end_idx < n {
+            end_idx + 1
+        } else {
+            n
+        }
     }
     VisibleRange { start_line: start, end_line: end }
 }

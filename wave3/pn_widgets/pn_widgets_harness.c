@@ -354,6 +354,51 @@ int main(void) {
         return 1;
     }
 
+    srx_viewport__VirtualViewport128_t vp_sat = sn_viewport__viewport_new(UINT32_MAX);
+    (void)sn_viewport__viewport_push_line(&vp_sat, 2147483647u);
+    (void)sn_viewport__viewport_push_line(&vp_sat, 2147483647u);
+    (void)sn_viewport__viewport_push_line(&vp_sat, 1u);
+    (void)sn_viewport__viewport_push_line(&vp_sat, 100u);
+    srx_viewport__VisibleRange_t vr_sat = sn_viewport__viewport_visible_range(&vp_sat);
+    if (vr_sat.start_line != 0u || vr_sat.end_line != 4u) {
+        fprintf(stderr, "saturated viewport_visible_range mismatch\n");
+        return 1;
+    }
+    vp_sat.line_count = 999u;
+    if (sn_viewport__viewport_visible_range(&vp_sat).end_line > 128u) {
+        fprintf(stderr, "forged viewport line_count not clamped\n");
+        return 1;
+    }
+
+    srx_editor__CodeEditor128_t ed_sat = sn_editor__editor_new(32u, 16u);
+    (void)sn_editor__editor_push_line(&ed_sat, 8u, 0u);
+    ed_sat.buffer_rev = UINT64_MAX;
+    if (sn_editor__editor_record_edit(&ed_sat) != UINT64_MAX) {
+        fprintf(stderr, "editor buffer_rev saturation failed\n");
+        return 1;
+    }
+    ed_sat.line_count = 999u;
+    if (sn_editor__editor_set_selection(&ed_sat, 1u, 128u, 0u) != 0u) {
+        fprintf(stderr, "forged editor line_count accepted line 128\n");
+        return 1;
+    }
+
+    srx_diff__UnifiedDiff64_t df = sn_diff__diff_new();
+    df.summary.additions = UINT32_MAX;
+    df.summary.deletions = UINT32_MAX;
+    df.summary.hunks = UINT32_MAX;
+    df.summary.context_lines = UINT32_MAX;
+    (void)sn_diff__diff_push_line(&df, 1u);
+    (void)sn_diff__diff_push_line(&df, 2u);
+    (void)sn_diff__diff_push_line(&df, 3u);
+    (void)sn_diff__diff_push_line(&df, 0u);
+    srx_diff__DiffSummary_t ds = sn_diff__diff_summary(&df);
+    if (ds.additions != UINT32_MAX || ds.deletions != UINT32_MAX ||
+        ds.hunks != UINT32_MAX || ds.context_lines != UINT32_MAX) {
+        fprintf(stderr, "diff summary saturation failed\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_widgets C23 UBSan parity passed\n");
     return 0;
 }

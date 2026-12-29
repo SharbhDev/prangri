@@ -52,15 +52,23 @@ pub fn diff_push_line(d: &mut UnifiedDiff64, kind: U8) -> Bool ! {} {
     d.sigils[idx & 63] = diff_sigil(kind)
     d.count = idx + 1
     if kind == DIFF_ADDED {
-        d.summary.additions += 1
+        if d.summary.additions < 4294967295 {
+            d.summary.additions = d.summary.additions + 1
+        }
     } else {
         if kind == DIFF_REMOVED {
-            d.summary.deletions += 1
+            if d.summary.deletions < 4294967295 {
+                d.summary.deletions = d.summary.deletions + 1
+            }
         } else {
             if kind == DIFF_HUNK {
-                d.summary.hunks += 1
+                if d.summary.hunks < 4294967295 {
+                    d.summary.hunks = d.summary.hunks + 1
+                }
             } else {
-                d.summary.context_lines += 1
+                if d.summary.context_lines < 4294967295 {
+                    d.summary.context_lines = d.summary.context_lines + 1
+                }
             }
         }
     }
