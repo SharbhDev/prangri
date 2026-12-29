@@ -1707,7 +1707,9 @@ mod tests {
                 .is_none()
         );
         assert_eq!(ASSURANCE_CARD_EXT_TAG, 0x0008);
-        assert!(banner.safety_banner_apca_lc(SbcThemeId::PrangriDark) >= APCA_SAFETY_BANNER_FLOOR_LC);
+        assert!(
+            banner.safety_banner_apca_lc(SbcThemeId::PrangriDark) >= APCA_SAFETY_BANNER_FLOOR_LC
+        );
 
         let mut host = PnKitHost::new()?;
         let specs = [
@@ -2140,7 +2142,10 @@ mod tests {
             assert!(!html.is_empty(), "empty output for {marker}");
             assert!(html.contains(marker), "missing marker {marker}");
             assert!(!lower.contains("<script"), "unescaped <script> in {marker}");
-            assert!(!lower.contains("javascript:"), "unblocked javascript: in {marker}");
+            assert!(
+                !lower.contains("javascript:"),
+                "unblocked javascript: in {marker}"
+            );
         }
     }
 }
