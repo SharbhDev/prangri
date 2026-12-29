@@ -52,3 +52,5 @@ kata: 25-zapper-charge-gate|developer|beginner|rustc_test|main.rs|gates_zapper_o
 hint: 25-zapper-charge-gate|Branch on charges > 0 && active_enemies > 0 and return (charges - 1, active_enemies), else (charges, 0).
 kata: 26-boulder-crush-bonus|developer|beginner|rustc_test|main.rs|computes_escalating_boulder_crush_bonus|Compute Escalating Boulder Crush Bonus|Return 0, 1000, 2500, 4000, or 6000 points for 0, 1, 2, 3, or 4+ monsters crushed by one boulder.
 hint: 26-boulder-crush-bonus|Match crushed on 0, 1, 2, 3, and _ => 6_000.
+kata: 27-lander-abduct-state|developer|beginner|rustc_test|main.rs|guards_lander_abduction_state_envelope|Guard Lander Abduction State|Return true only when colonist_free is true, carrying is false, and lander_alt_m is in 0..=15.
+hint: 27-lander-abduct-state|Check colonist_free && !carrying && (0..=15).contains(&lander_alt_m).

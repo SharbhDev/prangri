@@ -912,6 +912,13 @@ pub fn emit_site(
             "PRISM DIG",
             "Tier-2 3D subterranean tunneler with strata carving, harpoon inflation, falling boulders, and Prism Pulse.",
         ),
+        (
+            "prismdefend",
+            27u32,
+            8u32,
+            "PRISM DEFEND",
+            "Tier-2 3D wrap-around planet defender with colonist rescue, Landers, Mutants, minimap radar, and Prism Warp.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -1145,7 +1152,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA LUNAR LANDER QUARTET &middot; LUNAR LANDER (3D)</div><h3>PRISM LANDER</h3><p class=\"muted\">3D lunar descent with crosswind, finite fuel, 3 landing pads, and Prism Glide.</p></div><span class=\"card-foot\">Launch PRISM LANDER</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA FUNGAL VIPER QUARTET &middot; FUNGAL VIPER (3D)</div><h3>PRISM VIPER</h3><p class=\"muted\">3D centipede shooter with splitting viper chains, fungal crystals, spider bonus, and Prism Twin.</p></div><span class=\"card-foot\">Launch PRISM VIPER</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA WEB VORTEX QUARTET &middot; WEB VORTEX (3D)</div><h3>PRISM VORTEX</h3><p class=\"muted\">3D geometric tube shooter with 12-lane web tunnels, Flippers, Tankers, Pulsars, and Prism Echo.</p></div><span class=\"card-foot\">Launch PRISM VORTEX</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SUBTERRANEAN DIG QUARTET &middot; SUBTERRANEAN DIG (3D)</div><h3>PRISM DIG</h3><p class=\"muted\">3D subterranean tunneler with mineral strata, inflation harpoon, falling boulders, and Prism Pulse.</p></div><span class=\"card-foot\">Launch PRISM DIG</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SUBTERRANEAN DIG QUARTET &middot; SUBTERRANEAN DIG (3D)</div><h3>PRISM DIG</h3><p class=\"muted\">3D subterranean tunneler with mineral strata, inflation harpoon, falling boulders, and Prism Pulse.</p></div><span class=\"card-foot\">Launch PRISM DIG</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA HORIZON DEFENDER QUARTET &middot; HORIZON DEFENDER (3D)</div><h3>PRISM DEFEND</h3><p class=\"muted\">3D wrap-around planet defender with colonist rescue, Landers, Mutants, minimap radar, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM DEFEND</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1173,6 +1181,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/prismviper/")),
         html_escape(&resolver.href("/play/prismvortex/")),
         html_escape(&resolver.href("/play/prismdig/")),
+        html_escape(&resolver.href("/play/prismdefend/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -1206,6 +1215,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let prismviper_href = html_escape(&resolver.href("/play/prismviper/"));
     let prismvortex_href = html_escape(&resolver.href("/play/prismvortex/"));
     let prismdig_href = html_escape(&resolver.href("/play/prismdig/"));
+    let prismdefend_href = html_escape(&resolver.href("/play/prismdefend/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -1275,7 +1285,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">VYUHA 3D WEB VORTEX QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vortex/\" rel=\"noopener noreferrer\">Cyber Vortex (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagvortex/\" rel=\"noopener noreferrer\">Forge Vortex (Shulni)</a> &middot; <a href=\"{prismvortex_href}\">Prism Vortex (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/vortex/\" rel=\"noopener noreferrer\">Summit Vortex (Mandrh)</a></p>\
 <div class=\"eyebrow\">VYUHA 3D SUBTERRANEAN DIG QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/dig/\" rel=\"noopener noreferrer\">Cyber Dig (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdig/\" rel=\"noopener noreferrer\">Forge Dig (Shulni)</a> &middot; <a href=\"{prismdig_href}\">Prism Dig (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/dig/\" rel=\"noopener noreferrer\">Summit Dig (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/dig/\" rel=\"noopener noreferrer\">Cyber Dig (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdig/\" rel=\"noopener noreferrer\">Forge Dig (Shulni)</a> &middot; <a href=\"{prismdig_href}\">Prism Dig (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/dig/\" rel=\"noopener noreferrer\">Summit Dig (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D HORIZON DEFENDER QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/defend/\" rel=\"noopener noreferrer\">Cyber Defend (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdefend/\" rel=\"noopener noreferrer\">Forge Defend (Shulni)</a> &middot; <a href=\"{prismdefend_href}\">Prism Defend (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/defend/\" rel=\"noopener noreferrer\">Summit Defend (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1859,6 +1871,29 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismvortex", "PRISM VORTEX"),
             ],
         ),
+        "prismdefend" => (
+            "PRISM DEFEND",
+            "3D wrap-around horizon planet defender with colonist rescue, Landers, Mutants, minimap radar, and Prism Warp.",
+            "Neon Horizon Defender (3D)",
+            "Start Defend",
+            "A/D thrust, W/S altitude, Space/click fires plasma, B activates Prism Warp.",
+            "Hulls",
+            "Colonists",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
+                ("prismcue", "PRISM CUE"),
+                ("prismbowl", "PRISM BOWL"),
+                ("prismrink", "PRISM RINK"),
+                ("prismdig", "PRISM DIG"),
+            ],
+        ),
         _ => (
             "GLASS SKYRAIL",
             "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
@@ -1940,6 +1975,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "26-boulder-crush-bonus",
             "Compute Escalating Boulder Crush Bonus",
         ),
+        "prismdefend" => ("27-lander-abduct-state", "Guard Lander Abduction State"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(
