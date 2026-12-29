@@ -10,6 +10,104 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+const MAX_CLI_TOKEN_RAW_BYTES: usize = 4_096;
+const MAX_CLI_TOKEN_CHARS: usize = 64;
+
+fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
+const fn is_unsafe_cli_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{0000}'..='\u{001F}'
+            | '\u{007F}'..='\u{009F}'
+            | '\u{00AD}'
+            | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
+    )
+}
+
+fn sanitize_cli_token(raw: &str) -> String {
+    let bounded = truncate_utf8(raw, MAX_CLI_TOKEN_RAW_BYTES);
+    let mut out = String::new();
+    let mut count = 0usize;
+    for ch in bounded.chars() {
+        if is_unsafe_cli_char(ch) {
+            continue;
+        }
+        if count >= MAX_CLI_TOKEN_CHARS {
+            out.push_str("...");
+            break;
+        }
+        out.push(ch);
+        count += 1;
+    }
+    out
+}
+
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn check_safe_ancestors_nofollow(dir: &Path) -> io::Result<()> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        match fs::symlink_metadata(ancestor) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!(
+                            "refusing symlink or non-directory ancestor {}",
+                            sanitize_cli_token(&ancestor.display().to_string())
+                        ),
+                    ));
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
+}
 
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
 const UNIX_O_NOFOLLOW: i32 = 0o100000;
@@ -86,9 +184,16 @@ fn check_regular_target_or_missing(path: &Path) -> io::Result<()> {
 }
 
 fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if path.as_os_str().is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "output path must not be empty",
+        ));
+    }
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
+        check_safe_ancestors_nofollow(parent)?;
         fs::create_dir_all(parent)?;
         let meta = fs::symlink_metadata(parent)?;
         if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
@@ -96,7 +201,7 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
                 io::ErrorKind::InvalidInput,
                 format!(
                     "refusing to write under symlink parent {}",
-                    parent.display()
+                    sanitize_cli_token(&parent.display().to_string())
                 ),
             ));
         }
@@ -180,10 +285,26 @@ fn main() -> ExitCode {
     let first = args[0].as_str();
     match first {
         "--help" | "-h" | "help" => {
+            if args.len() > 1 {
+                eprintln!(
+                    "ERR unexpected argument after {}: {}",
+                    sanitize_cli_token(first),
+                    sanitize_cli_token(&args[1])
+                );
+                return ExitCode::FAILURE;
+            }
             print_help();
             ExitCode::SUCCESS
         }
         "--version" | "-V" => {
+            if args.len() > 1 {
+                eprintln!(
+                    "ERR unexpected argument after {}: {}",
+                    sanitize_cli_token(first),
+                    sanitize_cli_token(&args[1])
+                );
+                return ExitCode::FAILURE;
+            }
             println!("srx-sbc {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
@@ -192,7 +313,7 @@ fn main() -> ExitCode {
         "g14-check" => cmd_g14_check(&args[1..]),
         "render-ppm" => cmd_render_ppm(&args[1..]),
         other => {
-            eprintln!("ERR unknown command: {other}");
+            eprintln!("ERR unknown command: {}", sanitize_cli_token(other));
             print_help();
             ExitCode::FAILURE
         }
@@ -216,9 +337,18 @@ fn cmd_audit_themes(args: &[String]) -> ExitCode {
     let mut json = false;
     for arg in args {
         match arg.as_str() {
-            "--json" => json = true,
+            "--json" => {
+                if json {
+                    eprintln!("ERR duplicate flag --json for audit-themes");
+                    return ExitCode::FAILURE;
+                }
+                json = true;
+            }
             other => {
-                eprintln!("ERR unknown flag for audit-themes: {other}");
+                eprintln!(
+                    "ERR unknown flag for audit-themes: {}",
+                    sanitize_cli_token(other)
+                );
                 return ExitCode::FAILURE;
             }
         }
@@ -269,9 +399,18 @@ fn cmd_workloads(args: &[String]) -> ExitCode {
     let mut json = false;
     for arg in args {
         match arg.as_str() {
-            "--json" => json = true,
+            "--json" => {
+                if json {
+                    eprintln!("ERR duplicate flag --json for workloads");
+                    return ExitCode::FAILURE;
+                }
+                json = true;
+            }
             other => {
-                eprintln!("ERR unknown flag for workloads: {other}");
+                eprintln!(
+                    "ERR unknown flag for workloads: {}",
+                    sanitize_cli_token(other)
+                );
                 return ExitCode::FAILURE;
             }
         }
@@ -338,40 +477,85 @@ fn cmd_g14_check(args: &[String]) -> ExitCode {
     let mut height: Option<u32> = None;
     let mut rss_bytes: Option<u64> = None;
     let mut cpu_millipct: Option<u32> = None;
-    let mut idle_timers: u32 = 0;
-    let mut busy_rejects: u32 = 0;
+    let mut idle_timers: Option<u32> = None;
+    let mut busy_rejects: Option<u32> = None;
     let mut json = false;
 
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
-            "--width" => match parse_next_u32(args, &mut i, "--width") {
-                Ok(v) => width = Some(v),
-                Err(code) => return code,
-            },
-            "--height" => match parse_next_u32(args, &mut i, "--height") {
-                Ok(v) => height = Some(v),
-                Err(code) => return code,
-            },
-            "--rss-bytes" => match parse_next_u64(args, &mut i, "--rss-bytes") {
-                Ok(v) => rss_bytes = Some(v),
-                Err(code) => return code,
-            },
-            "--cpu-millipct" => match parse_next_u32(args, &mut i, "--cpu-millipct") {
-                Ok(v) => cpu_millipct = Some(v),
-                Err(code) => return code,
-            },
-            "--idle-timers" => match parse_next_u32(args, &mut i, "--idle-timers") {
-                Ok(v) => idle_timers = v,
-                Err(code) => return code,
-            },
-            "--busy-rejects" => match parse_next_u32(args, &mut i, "--busy-rejects") {
-                Ok(v) => busy_rejects = v,
-                Err(code) => return code,
-            },
-            "--json" => json = true,
+            "--width" => {
+                if width.is_some() {
+                    eprintln!("ERR duplicate flag --width for g14-check");
+                    return ExitCode::FAILURE;
+                }
+                match parse_next_u32(args, &mut i, "--width") {
+                    Ok(v) => width = Some(v),
+                    Err(code) => return code,
+                }
+            }
+            "--height" => {
+                if height.is_some() {
+                    eprintln!("ERR duplicate flag --height for g14-check");
+                    return ExitCode::FAILURE;
+                }
+                match parse_next_u32(args, &mut i, "--height") {
+                    Ok(v) => height = Some(v),
+                    Err(code) => return code,
+                }
+            }
+            "--rss-bytes" => {
+                if rss_bytes.is_some() {
+                    eprintln!("ERR duplicate flag --rss-bytes for g14-check");
+                    return ExitCode::FAILURE;
+                }
+                match parse_next_u64(args, &mut i, "--rss-bytes") {
+                    Ok(v) => rss_bytes = Some(v),
+                    Err(code) => return code,
+                }
+            }
+            "--cpu-millipct" => {
+                if cpu_millipct.is_some() {
+                    eprintln!("ERR duplicate flag --cpu-millipct for g14-check");
+                    return ExitCode::FAILURE;
+                }
+                match parse_next_u32(args, &mut i, "--cpu-millipct") {
+                    Ok(v) => cpu_millipct = Some(v),
+                    Err(code) => return code,
+                }
+            }
+            "--idle-timers" => {
+                if idle_timers.is_some() {
+                    eprintln!("ERR duplicate flag --idle-timers for g14-check");
+                    return ExitCode::FAILURE;
+                }
+                match parse_next_u32(args, &mut i, "--idle-timers") {
+                    Ok(v) => idle_timers = Some(v),
+                    Err(code) => return code,
+                }
+            }
+            "--busy-rejects" => {
+                if busy_rejects.is_some() {
+                    eprintln!("ERR duplicate flag --busy-rejects for g14-check");
+                    return ExitCode::FAILURE;
+                }
+                match parse_next_u32(args, &mut i, "--busy-rejects") {
+                    Ok(v) => busy_rejects = Some(v),
+                    Err(code) => return code,
+                }
+            }
+            "--json" => {
+                if json {
+                    eprintln!("ERR duplicate flag --json for g14-check");
+                    return ExitCode::FAILURE;
+                }
+                json = true;
+            }
             other => {
-                eprintln!("ERR unknown flag for g14-check: {other}");
+                eprintln!(
+                    "ERR unknown flag for g14-check: {}",
+                    sanitize_cli_token(other)
+                );
                 return ExitCode::FAILURE;
             }
         }
@@ -388,8 +572,8 @@ fn cmd_g14_check(args: &[String]) -> ExitCode {
         height: h,
         idle_rss_bytes: rss,
         dormant_cpu_millipct: cpu,
-        idle_timers,
-        busy_write_rejects: busy_rejects,
+        idle_timers: idle_timers.unwrap_or(0),
+        busy_write_rejects: busy_rejects.unwrap_or(0),
     };
     let verdict = evaluate_g14_budget(&sample);
 
@@ -429,9 +613,9 @@ fn cmd_g14_check(args: &[String]) -> ExitCode {
 
 fn cmd_render_ppm(args: &[String]) -> ExitCode {
     let mut out_path: Option<String> = None;
-    let mut width: u32 = 1280;
-    let mut height: u32 = 720;
-    let mut theme = SbcThemeId::PrangriDark;
+    let mut width: Option<u32> = None;
+    let mut height: Option<u32> = None;
+    let mut theme: Option<SbcThemeId> = None;
     let mut cvd_safe = false;
     let mut rgb565 = false;
 
@@ -439,37 +623,76 @@ fn cmd_render_ppm(args: &[String]) -> ExitCode {
     while i < args.len() {
         match args[i].as_str() {
             "--out" => {
+                if out_path.is_some() {
+                    eprintln!("ERR duplicate flag --out for render-ppm");
+                    return ExitCode::FAILURE;
+                }
                 i += 1;
                 let Some(val) = args.get(i) else {
                     eprintln!("ERR missing value for --out");
                     return ExitCode::FAILURE;
                 };
+                if val.is_empty() {
+                    eprintln!("ERR empty value for --out");
+                    return ExitCode::FAILURE;
+                }
                 out_path = Some(val.clone());
             }
-            "--width" => match parse_next_u32(args, &mut i, "--width") {
-                Ok(v) => width = v,
-                Err(code) => return code,
-            },
-            "--height" => match parse_next_u32(args, &mut i, "--height") {
-                Ok(v) => height = v,
-                Err(code) => return code,
-            },
+            "--width" => {
+                if width.is_some() {
+                    eprintln!("ERR duplicate flag --width for render-ppm");
+                    return ExitCode::FAILURE;
+                }
+                match parse_next_u32(args, &mut i, "--width") {
+                    Ok(v) => width = Some(v),
+                    Err(code) => return code,
+                }
+            }
+            "--height" => {
+                if height.is_some() {
+                    eprintln!("ERR duplicate flag --height for render-ppm");
+                    return ExitCode::FAILURE;
+                }
+                match parse_next_u32(args, &mut i, "--height") {
+                    Ok(v) => height = Some(v),
+                    Err(code) => return code,
+                }
+            }
             "--theme" => {
+                if theme.is_some() {
+                    eprintln!("ERR duplicate flag --theme for render-ppm");
+                    return ExitCode::FAILURE;
+                }
                 i += 1;
                 let Some(slug) = args.get(i) else {
                     eprintln!("ERR missing value for --theme");
                     return ExitCode::FAILURE;
                 };
                 let Some(parsed) = SbcThemeId::from_slug(slug) else {
-                    eprintln!("ERR unknown theme slug: {slug}");
+                    eprintln!("ERR unknown theme slug: {}", sanitize_cli_token(slug));
                     return ExitCode::FAILURE;
                 };
-                theme = parsed;
+                theme = Some(parsed);
             }
-            "--cvd" => cvd_safe = true,
-            "--rgb565" => rgb565 = true,
+            "--cvd" => {
+                if cvd_safe {
+                    eprintln!("ERR duplicate flag --cvd for render-ppm");
+                    return ExitCode::FAILURE;
+                }
+                cvd_safe = true;
+            }
+            "--rgb565" => {
+                if rgb565 {
+                    eprintln!("ERR duplicate flag --rgb565 for render-ppm");
+                    return ExitCode::FAILURE;
+                }
+                rgb565 = true;
+            }
             other => {
-                eprintln!("ERR unknown flag for render-ppm: {other}");
+                eprintln!(
+                    "ERR unknown flag for render-ppm: {}",
+                    sanitize_cli_token(other)
+                );
                 return ExitCode::FAILURE;
             }
         }
@@ -480,6 +703,9 @@ fn cmd_render_ppm(args: &[String]) -> ExitCode {
         eprintln!("ERR render-ppm requires --out PATH");
         return ExitCode::FAILURE;
     };
+    let width = width.unwrap_or(1280);
+    let height = height.unwrap_or(720);
+    let theme = theme.unwrap_or(SbcThemeId::PrangriDark);
 
     let caps = if rgb565 {
         PlaneCaps::new(false, false)
@@ -515,13 +741,14 @@ fn cmd_render_ppm(args: &[String]) -> ExitCode {
     let ppm = host.encode_front_ppm();
     let digest = host.front_fnv1a64();
     if let Err(err) = write_atomic_nofollow(Path::new(&path), &ppm) {
-        eprintln!("ERR write failed for {path}: {err}");
+        eprintln!("ERR write failed for {}: {err}", sanitize_cli_token(&path));
         return ExitCode::FAILURE;
     }
 
     let fmt_label = if rgb565 { "rgb565" } else { "c8" };
     println!(
-        "OK ppm={path} width={width} height={height} format={fmt_label} theme={} fnv1a64=0x{digest:016x}",
+        "OK ppm={} width={width} height={height} format={fmt_label} theme={} fnv1a64=0x{digest:016x}",
+        sanitize_cli_token(&path),
         theme.slug()
     );
     ExitCode::SUCCESS
@@ -534,7 +761,7 @@ fn parse_next_u32(args: &[String], index: &mut usize, flag: &str) -> Result<u32,
         return Err(ExitCode::FAILURE);
     };
     raw.parse::<u32>().map_err(|_| {
-        eprintln!("ERR invalid u32 for {flag}: {raw}");
+        eprintln!("ERR invalid u32 for {flag}: {}", sanitize_cli_token(raw));
         ExitCode::FAILURE
     })
 }
@@ -546,7 +773,7 @@ fn parse_next_u64(args: &[String], index: &mut usize, flag: &str) -> Result<u64,
         return Err(ExitCode::FAILURE);
     };
     raw.parse::<u64>().map_err(|_| {
-        eprintln!("ERR invalid u64 for {flag}: {raw}");
+        eprintln!("ERR invalid u64 for {flag}: {}", sanitize_cli_token(raw));
         ExitCode::FAILURE
     })
 }
@@ -576,9 +803,30 @@ mod tests {
             std::os::unix::fs::symlink(&victim, &link)?;
             assert!(write_atomic_nofollow(&link, b"bad").is_err());
             assert_eq!(fs::read_to_string(&victim)?, "keep");
+
+            let real_dir = dir.join("real_dir");
+            fs::create_dir_all(&real_dir)?;
+            let evil_link = dir.join("evil_link");
+            std::os::unix::fs::symlink(&real_dir, &evil_link)?;
+            let through_link = evil_link.join("nested").join("frame.ppm");
+            assert!(write_atomic_nofollow(&through_link, b"bad").is_err());
+            assert!(!real_dir.join("nested").exists());
         }
+
+        assert!(write_atomic_nofollow(Path::new(""), b"bad").is_err());
 
         let _ = fs::remove_dir_all(&dir);
         Ok(())
+    }
+
+    #[test]
+    fn sanitize_cli_token_strips_controls_bidi_invisibles_and_bounds_length() {
+        let dirty = "ok\x1b\x7f\u{009B}\u{202E}\u{0600}\u{1BCA0}\u{E0041}end";
+        assert_eq!(sanitize_cli_token(dirty), "okend");
+
+        let huge = "x".repeat(8_192);
+        let bounded = sanitize_cli_token(&huge);
+        assert!(bounded.len() <= MAX_CLI_TOKEN_CHARS + 3);
+        assert!(bounded.ends_with("..."));
     }
 }
