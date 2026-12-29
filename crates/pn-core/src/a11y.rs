@@ -54,6 +54,12 @@ impl A11yStateFlags {
         Self(self.0 | bit)
     }
 
+    /// Returns a flag set with `bit` cleared.
+    #[must_use]
+    pub const fn without(self, bit: u16) -> Self {
+        Self(self.0 & !bit)
+    }
+
     /// Reports whether every bit in `mask` is enabled.
     #[must_use]
     pub const fn contains(self, mask: u16) -> bool {
@@ -191,9 +197,9 @@ impl AriaMirrorBuilder {
         self.dropped_nodes = 0;
     }
 
-    /// Sets the currently focused node ID.
+    /// Sets the currently focused node ID (`0` is rejected as invalid).
     pub fn set_focus(&mut self, focus_node_id: Option<u64>) {
-        self.focus_node_id = focus_node_id;
+        self.focus_node_id = focus_node_id.filter(|&id| id != 0);
     }
 
     /// Marks whether an unminimized `SafetyModal` currently gates non-safety subtrees `inert`.
@@ -249,11 +255,16 @@ impl AriaMirrorBuilder {
             return false;
         }
         let is_safety = matches!(role, A11yRole::SafetyBanner | A11yRole::ModalDialog);
-        let effective_flags = if self.safety_modal_active && !is_safety {
+        let mut effective_flags = if self.safety_modal_active && !is_safety {
             flags.with(A11yStateFlags::INERT)
         } else {
             flags
         };
+        if effective_flags.contains(A11yStateFlags::DISABLED)
+            || effective_flags.contains(A11yStateFlags::INERT)
+        {
+            effective_flags = effective_flags.without(A11yStateFlags::FOCUSED);
+        }
         self.nodes.push(AriaMirrorNode {
             id,
             parent_id,
@@ -586,5 +597,81 @@ mod tests {
             utf8_bytes: MAX_LOCAL_A11Y_EDIT_BYTES + 1,
             ..valid
         }));
+    }
+
+    #[test]
+    fn m22_aria_mirror_strips_focused_on_disabled_and_inert_and_rejects_zero_focus_id() {
+        let mut builder = AriaMirrorBuilder::new();
+        builder.set_focus(Some(0));
+        assert_eq!(builder.snapshot().focus_node_id, None);
+        builder.set_focus(Some(7));
+        assert_eq!(builder.snapshot().focus_node_id, Some(7));
+
+        let dis_flags = A11yStateFlags::default()
+            .with(A11yStateFlags::DISABLED)
+            .with(A11yStateFlags::FOCUSED);
+        assert!(builder.push_node(
+            1,
+            None,
+            A11yRole::Button,
+            Rect::new(0, 0, 40, 20),
+            dis_flags,
+            A11yLivePoliteness::Off,
+            "Locked",
+            "",
+            "",
+        ));
+        let inert_flags = A11yStateFlags::default()
+            .with(A11yStateFlags::INERT)
+            .with(A11yStateFlags::FOCUSED);
+        assert!(builder.push_node(
+            2,
+            None,
+            A11yRole::Button,
+            Rect::new(0, 0, 40, 20),
+            inert_flags,
+            A11yLivePoliteness::Off,
+            "Inert",
+            "",
+            "",
+        ));
+
+        builder.set_safety_modal_active(true);
+        assert!(builder.push_node(
+            3,
+            None,
+            A11yRole::TextInput,
+            Rect::new(0, 0, 40, 20),
+            A11yStateFlags::default().with(A11yStateFlags::FOCUSED),
+            A11yLivePoliteness::Off,
+            "Background",
+            "",
+            "",
+        ));
+        assert!(
+            builder.push_node(
+                4,
+                None,
+                A11yRole::ModalDialog,
+                Rect::new(0, 0, 100, 80),
+                A11yStateFlags::default()
+                    .with(A11yStateFlags::MODAL)
+                    .with(A11yStateFlags::FOCUSED),
+                A11yLivePoliteness::Assertive,
+                "Approval",
+                "",
+                "",
+            )
+        );
+
+        let snap = builder.finish();
+        assert!(snap.nodes[0].flags.contains(A11yStateFlags::DISABLED));
+        assert!(!snap.nodes[0].flags.contains(A11yStateFlags::FOCUSED));
+        assert!(snap.nodes[1].flags.contains(A11yStateFlags::INERT));
+        assert!(!snap.nodes[1].flags.contains(A11yStateFlags::FOCUSED));
+        assert!(snap.nodes[2].flags.contains(A11yStateFlags::INERT));
+        assert!(!snap.nodes[2].flags.contains(A11yStateFlags::FOCUSED));
+        assert!(!snap.nodes[3].flags.contains(A11yStateFlags::INERT));
+        assert!(snap.nodes[3].flags.contains(A11yStateFlags::FOCUSED));
     }
 }

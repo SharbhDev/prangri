@@ -283,6 +283,11 @@ impl WebDomBridge {
             let is_safety = matches!(n.role, A11yRole::SafetyBanner | A11yRole::ModalDialog);
             let inert =
                 (!is_safety && safety_modal_active) || n.flags.contains(A11yStateFlags::INERT);
+            let flags = if inert || n.flags.contains(A11yStateFlags::DISABLED) {
+                n.flags.without(A11yStateFlags::FOCUSED)
+            } else {
+                n.flags
+            };
             let node = AriaShadowNode {
                 id: n.id,
                 parent_id: n.parent_id,
@@ -291,7 +296,7 @@ impl WebDomBridge {
                 label: sanitize_aria_text(&n.label),
                 value_text: sanitize_aria_text(&n.value_text),
                 description: sanitize_aria_text(&n.description),
-                flags: n.flags,
+                flags,
                 live: n.live,
                 inert,
             };
@@ -304,9 +309,11 @@ impl WebDomBridge {
             }
         }
 
-        let next_focus_id = snapshot
-            .focus_node_id
-            .filter(|id| desired_index.contains_key(id));
+        let next_focus_id = snapshot.focus_node_id.filter(|id| {
+            desired_index
+                .get(id)
+                .is_some_and(|&slot| !desired_nodes[slot].flags.contains(A11yStateFlags::DISABLED))
+        });
         let prev_by_id: HashMap<u64, usize> = self
             .mirror_nodes
             .iter()
@@ -416,7 +423,10 @@ impl WebDomBridge {
                 A11yLivePoliteness::Polite => out.push_str(" aria-live=\"polite\""),
                 A11yLivePoliteness::Assertive => out.push_str(" aria-live=\"assertive\""),
             }
-            if self.mirror_focus_id == Some(node.id) || node.flags.contains(A11yStateFlags::FOCUSED)
+            if !node.inert
+                && !node.flags.contains(A11yStateFlags::DISABLED)
+                && (self.mirror_focus_id == Some(node.id)
+                    || node.flags.contains(A11yStateFlags::FOCUSED))
             {
                 out.push_str(" data-focused=\"true\"");
             }
@@ -585,5 +595,104 @@ mod tests {
         assert!(!p2.is_empty());
         assert_eq!(dom.mirror_nodes().len(), MAX_ARIA_NODES);
         assert!(dom.sync_aria_mirror(&big_snap, &overlays).is_empty());
+    }
+
+    #[test]
+    fn m22_sync_aria_mirror_strips_focused_on_inert_and_disabled_nodes_and_omits_data_focused() {
+        use pn_core::{AriaMirrorNode, OverlayEntry, OverlayLayer, Rect, SafetyModalMeta};
+
+        let make_node = |id: u64, role: A11yRole, flags: A11yStateFlags| AriaMirrorNode {
+            id,
+            parent_id: None,
+            role,
+            bounds: Rect::new(0, 0, 40, 20),
+            flags,
+            live: A11yLivePoliteness::Off,
+            label: "Item".to_owned(),
+            value_text: String::new(),
+            description: String::new(),
+            mount_generation: 0,
+        };
+
+        let mut dom = WebDomBridge::new();
+        let mut overlays = OverlayDispatcher::new();
+        let dis_snap = AriaMirrorSnapshot {
+            focus_node_id: Some(1),
+            safety_modal_active: false,
+            nodes: vec![make_node(
+                1,
+                A11yRole::Button,
+                A11yStateFlags::default()
+                    .with(A11yStateFlags::DISABLED)
+                    .with(A11yStateFlags::FOCUSED),
+            )],
+            dropped_nodes: 0,
+        };
+        let _ = dom.sync_aria_mirror(&dis_snap, &overlays);
+        assert_eq!(dom.mirror_focus_id(), None);
+        assert!(
+            !dom.mirror_nodes()[0]
+                .flags
+                .contains(A11yStateFlags::FOCUSED)
+        );
+        let dis_html = dom.render_aria_mirror_html();
+        assert!(dis_html.contains("aria-disabled=\"true\""));
+        assert!(!dis_html.contains("data-focused=\"true\""));
+
+        assert!(
+            overlays
+                .push_safety_modal(
+                    OverlayEntry {
+                        id: 90,
+                        layer: OverlayLayer::SafetyModal,
+                        title: "Approve".to_owned(),
+                        bounds: Rect::new(0, 0, 120, 80),
+                        traps_focus: true,
+                    },
+                    SafetyModalMeta {
+                        summary: "Confirm".to_owned(),
+                        risk_tier_code: 2,
+                        cvd_safe: false,
+                    },
+                )
+                .is_ok()
+        );
+        let modal_snap = AriaMirrorSnapshot {
+            focus_node_id: Some(3),
+            safety_modal_active: true,
+            nodes: vec![
+                make_node(
+                    2,
+                    A11yRole::TextInput,
+                    A11yStateFlags::default().with(A11yStateFlags::FOCUSED),
+                ),
+                make_node(
+                    3,
+                    A11yRole::ModalDialog,
+                    A11yStateFlags::default()
+                        .with(A11yStateFlags::MODAL)
+                        .with(A11yStateFlags::FOCUSED),
+                ),
+            ],
+            dropped_nodes: 0,
+        };
+        let _ = dom.sync_aria_mirror(&modal_snap, &overlays);
+        assert!(dom.mirror_nodes()[0].inert);
+        assert!(
+            !dom.mirror_nodes()[0]
+                .flags
+                .contains(A11yStateFlags::FOCUSED)
+        );
+        assert!(!dom.mirror_nodes()[1].inert);
+        assert!(
+            dom.mirror_nodes()[1]
+                .flags
+                .contains(A11yStateFlags::FOCUSED)
+        );
+        let modal_html = dom.render_aria_mirror_html();
+        assert!(
+            modal_html.contains("id=\"pn-a11y-2\" role=\"textbox\" aria-label=\"Item\" inert>")
+        );
+        assert!(modal_html.contains("id=\"pn-a11y-3\" role=\"alertdialog\" aria-label=\"Item\" aria-modal=\"true\" data-focused=\"true\""));
     }
 }
