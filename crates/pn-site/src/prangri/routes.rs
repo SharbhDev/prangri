@@ -1125,7 +1125,7 @@ const ARCADE_TITLES: &[(&str, u32, &str, &str)] = &[
 
 fn trinity_arcades_section() -> &'static str {
     "<section class=\"trinity-arcades\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH VYUHA ARCADES</div><h2>Play Across All Four Repositories</h2></div></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">TANTRH ARCADES</div><h2>Play Across All Four Repositories</h2></div></div>\n\
 <div class=\"grid grid-2\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/learn/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>6 Sharbh ADE Games</h3><p class=\"muted\">Play CEDAR: BREACH, UNDO: REWIND, TOKENS: CRUSH, LATTICE: TRISHULA, SWARM: REFINERY, and VOICE: GUARD.</p></div><span class=\"card-foot\">sharbh.dev/learn/play/</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>6 Shulni Compiler Games</h3><p class=\"muted\">Play EFFECT: BREAKER, ARENA: FLOOR, SECRET: OPAQUE, CAS: LEASE, C11: STRICT, and PQC: XWING.</p></div><span class=\"card-foot\">shulni.dev/learn/</span></a>\n\
@@ -1156,28 +1156,28 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH DRIFT TRIAD &middot; DRIFT RACER (3D)</div><h3>PRISM APEX</h3><p class=\"muted\">3D isometric drift racer with Chromatic GhostSplit pace craft and apex nitro gates.</p></div><span class=\"card-foot\">Launch PRISM APEX</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH STAR TRIAD &middot; RAIL-SHOOTER (3D)</div><h3>PRISM PULSAR</h3><p class=\"muted\">3D space rail-shooter with RefractSpread triple lasers and Dreadnought cores.</p></div><span class=\"card-foot\">Launch PRISM PULSAR</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH GOLF TRIAD &middot; MINI-GOLF (3D)</div><h3>PRISM PUTT</h3><p class=\"muted\">3D isometric mini-golf with PortalPair warp pads and 3 multi-stage holes.</p></div><span class=\"card-foot\">Launch PRISM PUTT</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA CUE QUARTET &middot; BILLIARDS (3D)</div><h3>PRISM CUE</h3><p class=\"muted\">3D isometric billiards with RefractBank pocket magnetism and 3 multi-stage racks.</p></div><span class=\"card-foot\">Launch PRISM CUE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA BOWL QUARTET &middot; BOWLING (3D)</div><h3>PRISM BOWL</h3><p class=\"muted\">3D ten-pin bowling with Refract Split pin magnet physics and domino pin scatter.</p></div><span class=\"card-foot\">Launch PRISM BOWL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA HOCKEY QUARTET &middot; AIR HOCKEY (3D)</div><h3>PRISM RINK</h3><p class=\"muted\">3D air hockey with Refract Split prism bumpers and first-to-7 arena matches.</p></div><span class=\"card-foot\">Launch PRISM RINK</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA STACKER QUARTET &middot; STACKER (3D)</div><h3>PRISM STACK</h3><p class=\"muted\">3D tetromino stacker with Chromatic Cascade bonuses and refractive crest.</p></div><span class=\"card-foot\">Launch PRISM STACK</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA MAZE QUARTET &middot; NEON MAZE (3D)</div><h3>PRISM MAZE</h3><p class=\"muted\">3D neon corridor maze with Power Cores, 4 AI Sentinels, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM MAZE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA CYCLE QUARTET &middot; LIGHT-CYCLES (3D)</div><h3>PRISM CYCLE</h3><p class=\"muted\">3D neon light-cycle arena with 3 AI rivals, solid glowing ribbons, and Prism Phase.</p></div><span class=\"card-foot\">Launch PRISM CYCLE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SKY-RUN QUARTET &middot; MARBLE SKY-RUN (3D)</div><h3>PRISM ROLL</h3><p class=\"muted\">3D neon marble sky-run with moving bridges, bumpers, data-gems, and Prism Hop.</p></div><span class=\"card-foot\">Launch PRISM ROLL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA LANE-HOPPER QUARTET &middot; LANE-HOPPER (3D)</div><h3>PRISM CROSS</h3><p class=\"muted\">3D neon lane-hopper with hover-traffic, plasma river rafts, and Prism Blink.</p></div><span class=\"card-foot\">Launch PRISM CROSS</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA TANK QUARTET &middot; TANK ARENA (3D)</div><h3>PRISM TANK</h3><p class=\"muted\">3D neon tank arena with ricochet shells, cover monoliths, and Prism Ricochet.</p></div><span class=\"card-foot\">Launch PRISM TANK</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA ISO-PYRAMID QUARTET &middot; ISO-PYRAMID (3D)</div><h3>PRISM HOP</h3><p class=\"muted\">3D neon iso-pyramid with Warp Discs, chasing orbs, and Prism Apex.</p></div><span class=\"card-foot\">Launch PRISM HOP</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA INVADERS QUARTET &middot; FORMATION INVADERS (3D)</div><h3>PRISM INVADE</h3><p class=\"muted\">3D neon formation invaders with diving raiders, bunkers, and Prism Split.</p></div><span class=\"card-foot\">Launch PRISM INVADE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA BOMBER QUARTET &middot; GRID BOMBER (3D)</div><h3>PRISM BOMBER</h3><p class=\"muted\">3D neon grid bomber with chain blasts, hover-drones, and Prism Cross.</p></div><span class=\"card-foot\">Launch PRISM BOMBER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA METEOR QUARTET &middot; VECTOR METEOR FIELD (3D)</div><h3>PRISM METEOR</h3><p class=\"muted\">3D toroidal meteor field with 3-tier splits, saucers, and Prism Spread.</p></div><span class=\"card-foot\">Launch PRISM METEOR</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SKY SHIELD QUARTET &middot; SKY SHIELD (3D)</div><h3>PRISM MISSILE</h3><p class=\"muted\">3D missile defense with 6 geodesic cities, MIRV splitters, and Prism Lens.</p></div><span class=\"card-foot\">Launch PRISM MISSILE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA LUNAR LANDER QUARTET &middot; LUNAR LANDER (3D)</div><h3>PRISM LANDER</h3><p class=\"muted\">3D lunar descent with crosswind, finite fuel, 3 landing pads, and Prism Glide.</p></div><span class=\"card-foot\">Launch PRISM LANDER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA FUNGAL VIPER QUARTET &middot; FUNGAL VIPER (3D)</div><h3>PRISM VIPER</h3><p class=\"muted\">3D centipede shooter with splitting viper chains, fungal crystals, spider bonus, and Prism Twin.</p></div><span class=\"card-foot\">Launch PRISM VIPER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA WEB VORTEX QUARTET &middot; WEB VORTEX (3D)</div><h3>PRISM VORTEX</h3><p class=\"muted\">3D geometric tube shooter with 12-lane web tunnels, Flippers, Tankers, Pulsars, and Prism Echo.</p></div><span class=\"card-foot\">Launch PRISM VORTEX</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SUBTERRANEAN DIG QUARTET &middot; SUBTERRANEAN DIG (3D)</div><h3>PRISM DIG</h3><p class=\"muted\">3D subterranean tunneler with mineral strata, inflation harpoon, falling boulders, and Prism Pulse.</p></div><span class=\"card-foot\">Launch PRISM DIG</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA HORIZON DEFENDER QUARTET &middot; HORIZON DEFENDER (3D)</div><h3>PRISM DEFEND</h3><p class=\"muted\">3D wrap-around planet defender with colonist rescue, Landers, Mutants, minimap radar, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM DEFEND</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SKY JOUST QUARTET &middot; SKY JOUST (3D)</div><h3>PRISM JOUST</h3><p class=\"muted\">3D aerial lance dueler with suspended neon platforms, hatching eggs, rival knights, and Prism Dive.</p></div><span class=\"card-foot\">Launch PRISM JOUST</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA GIRDER CLIMB QUARTET &middot; GIRDER CLIMB (3D)</div><h3>PRISM CLIMB</h3><p class=\"muted\">3D neon girder climber with sloped decks, plasma ladders, rolling energy barrels, Neon Hammer, and Prism Lift.</p></div><span class=\"card-foot\">Launch PRISM CLIMB</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA ARENA BLITZ QUARTET &middot; ARENA BLITZ (3D)</div><h3>PRISM BLITZ</h3><p class=\"muted\">3D neon arena survivor with Grunt drones, knockback Hulks, Electrode pylons, ally rescue chains, and Prism Orbit.</p></div><span class=\"card-foot\">Launch PRISM BLITZ</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CUE QUARTET &middot; BILLIARDS (3D)</div><h3>PRISM CUE</h3><p class=\"muted\">3D isometric billiards with RefractBank pocket magnetism and 3 multi-stage racks.</p></div><span class=\"card-foot\">Launch PRISM CUE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH BOWL QUARTET &middot; BOWLING (3D)</div><h3>PRISM BOWL</h3><p class=\"muted\">3D ten-pin bowling with Refract Split pin magnet physics and domino pin scatter.</p></div><span class=\"card-foot\">Launch PRISM BOWL</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH HOCKEY QUARTET &middot; AIR HOCKEY (3D)</div><h3>PRISM RINK</h3><p class=\"muted\">3D air hockey with Refract Split prism bumpers and first-to-7 arena matches.</p></div><span class=\"card-foot\">Launch PRISM RINK</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH STACKER QUARTET &middot; STACKER (3D)</div><h3>PRISM STACK</h3><p class=\"muted\">3D tetromino stacker with Chromatic Cascade bonuses and refractive crest.</p></div><span class=\"card-foot\">Launch PRISM STACK</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH MAZE QUARTET &middot; NEON MAZE (3D)</div><h3>PRISM MAZE</h3><p class=\"muted\">3D neon corridor maze with Power Cores, 4 AI Sentinels, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM MAZE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CYCLE QUARTET &middot; LIGHT-CYCLES (3D)</div><h3>PRISM CYCLE</h3><p class=\"muted\">3D neon light-cycle arena with 3 AI rivals, solid glowing ribbons, and Prism Phase.</p></div><span class=\"card-foot\">Launch PRISM CYCLE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH SKY-RUN QUARTET &middot; MARBLE SKY-RUN (3D)</div><h3>PRISM ROLL</h3><p class=\"muted\">3D neon marble sky-run with moving bridges, bumpers, data-gems, and Prism Hop.</p></div><span class=\"card-foot\">Launch PRISM ROLL</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LANE-HOPPER QUARTET &middot; LANE-HOPPER (3D)</div><h3>PRISM CROSS</h3><p class=\"muted\">3D neon lane-hopper with hover-traffic, plasma river rafts, and Prism Blink.</p></div><span class=\"card-foot\">Launch PRISM CROSS</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH TANK QUARTET &middot; TANK ARENA (3D)</div><h3>PRISM TANK</h3><p class=\"muted\">3D neon tank arena with ricochet shells, cover monoliths, and Prism Ricochet.</p></div><span class=\"card-foot\">Launch PRISM TANK</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ISO-PYRAMID QUARTET &middot; ISO-PYRAMID (3D)</div><h3>PRISM HOP</h3><p class=\"muted\">3D neon iso-pyramid with Warp Discs, chasing orbs, and Prism Apex.</p></div><span class=\"card-foot\">Launch PRISM HOP</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH INVADERS QUARTET &middot; FORMATION INVADERS (3D)</div><h3>PRISM INVADE</h3><p class=\"muted\">3D neon formation invaders with diving raiders, bunkers, and Prism Split.</p></div><span class=\"card-foot\">Launch PRISM INVADE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH BOMBER QUARTET &middot; GRID BOMBER (3D)</div><h3>PRISM BOMBER</h3><p class=\"muted\">3D neon grid bomber with chain blasts, hover-drones, and Prism Cross.</p></div><span class=\"card-foot\">Launch PRISM BOMBER</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH METEOR QUARTET &middot; VECTOR METEOR FIELD (3D)</div><h3>PRISM METEOR</h3><p class=\"muted\">3D toroidal meteor field with 3-tier splits, saucers, and Prism Spread.</p></div><span class=\"card-foot\">Launch PRISM METEOR</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH SKY SHIELD QUARTET &middot; SKY SHIELD (3D)</div><h3>PRISM MISSILE</h3><p class=\"muted\">3D missile defense with 6 geodesic cities, MIRV splitters, and Prism Lens.</p></div><span class=\"card-foot\">Launch PRISM MISSILE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LUNAR LANDER QUARTET &middot; LUNAR LANDER (3D)</div><h3>PRISM LANDER</h3><p class=\"muted\">3D lunar descent with crosswind, finite fuel, 3 landing pads, and Prism Glide.</p></div><span class=\"card-foot\">Launch PRISM LANDER</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH FUNGAL VIPER QUARTET &middot; FUNGAL VIPER (3D)</div><h3>PRISM VIPER</h3><p class=\"muted\">3D centipede shooter with splitting viper chains, fungal crystals, spider bonus, and Prism Twin.</p></div><span class=\"card-foot\">Launch PRISM VIPER</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH WEB VORTEX QUARTET &middot; WEB VORTEX (3D)</div><h3>PRISM VORTEX</h3><p class=\"muted\">3D geometric tube shooter with 12-lane web tunnels, Flippers, Tankers, Pulsars, and Prism Echo.</p></div><span class=\"card-foot\">Launch PRISM VORTEX</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH SUBTERRANEAN DIG QUARTET &middot; SUBTERRANEAN DIG (3D)</div><h3>PRISM DIG</h3><p class=\"muted\">3D subterranean tunneler with mineral strata, inflation harpoon, falling boulders, and Prism Pulse.</p></div><span class=\"card-foot\">Launch PRISM DIG</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH HORIZON DEFENDER QUARTET &middot; HORIZON DEFENDER (3D)</div><h3>PRISM DEFEND</h3><p class=\"muted\">3D wrap-around planet defender with colonist rescue, Landers, Mutants, minimap radar, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM DEFEND</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH SKY JOUST QUARTET &middot; SKY JOUST (3D)</div><h3>PRISM JOUST</h3><p class=\"muted\">3D aerial lance dueler with suspended neon platforms, hatching eggs, rival knights, and Prism Dive.</p></div><span class=\"card-foot\">Launch PRISM JOUST</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH GIRDER CLIMB QUARTET &middot; GIRDER CLIMB (3D)</div><h3>PRISM CLIMB</h3><p class=\"muted\">3D neon girder climber with sloped decks, plasma ladders, rolling energy barrels, Neon Hammer, and Prism Lift.</p></div><span class=\"card-foot\">Launch PRISM CLIMB</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ARENA BLITZ QUARTET &middot; ARENA BLITZ (3D)</div><h3>PRISM BLITZ</h3><p class=\"muted\">3D neon arena survivor with Grunt drones, knockback Hulks, Electrode pylons, ally rescue chains, and Prism Orbit.</p></div><span class=\"card-foot\">Launch PRISM BLITZ</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1264,65 +1264,65 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 </div>\n\
 </section>\n\
 {}\
-<div class=\"card\"><div class=\"eyebrow\">VYUHA 3D RUNNER QUARTET</div>\
+<div class=\"card\"><div class=\"eyebrow\">TANTRH 3D RUNNER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/metro/\" rel=\"noopener noreferrer\">Metro Rail (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/forge/\" rel=\"noopener noreferrer\">Forge Runner (Shulni)</a> &middot; <a href=\"{skyrail_href}\">Skyrail (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/ridge/\" rel=\"noopener noreferrer\">Summit Ridge (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D MATCH-3 QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D MATCH-3 QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vault/\" rel=\"noopener noreferrer\">Obsidian Vault (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/crucible/\" rel=\"noopener noreferrer\">Crucible Match (Shulni)</a> &middot; <a href=\"{prism_href}\">Prism Match (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/vault/\" rel=\"noopener noreferrer\">Summit Vault (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D BRICK-BREAKER QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D BRICK-BREAKER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/breaker/\" rel=\"noopener noreferrer\">Vault Breaker (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/anvil/\" rel=\"noopener noreferrer\">Anvil Breaker (Shulni)</a> &middot; <a href=\"{shatter_href}\">Prism Shatter (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/breaker/\" rel=\"noopener noreferrer\">Summit Breaker (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D TOWER DEFENSE QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D TOWER DEFENSE QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"{beacon_href}\">Prism Beacon (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/summit/\" rel=\"noopener noreferrer\">Summit Bastion (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D TACTICAL PINBALL QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D TACTICAL PINBALL QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"{ricochet_href}\">Prism Ricochet (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/latch/\" rel=\"noopener noreferrer\">Summit Latch (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D DRIFT RACER QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D DRIFT RACER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"{apex_href}\">Prism Apex (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/vector/\" rel=\"noopener noreferrer\">Summit Vector (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D SPACE RAIL-SHOOTER QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D SPACE RAIL-SHOOTER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"{pulsar_href}\">Prism Pulsar (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/sentinel/\" rel=\"noopener noreferrer\">Summit Sentinel (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D MINI-GOLF QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D MINI-GOLF QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/green/\" rel=\"noopener noreferrer\">Cyber Green (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagputt/\" rel=\"noopener noreferrer\">Forge Putt (Shulni)</a> &middot; <a href=\"{prismputt_href}\">Prism Putt (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/green/\" rel=\"noopener noreferrer\">Summit Green (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D BILLIARDS QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D BILLIARDS QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/billiards/\" rel=\"noopener noreferrer\">Cyber Cue (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagcue/\" rel=\"noopener noreferrer\">Forge Cue (Shulni)</a> &middot; <a href=\"{prismcue_href}\">Prism Cue (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/cue/\" rel=\"noopener noreferrer\">Summit Cue (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D BOWLING QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D BOWLING QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bowling/\" rel=\"noopener noreferrer\">Cyber Bowl (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagbowl/\" rel=\"noopener noreferrer\">Forge Bowl (Shulni)</a> &middot; <a href=\"{prismbowl_href}\">Prism Bowl (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/bowl/\" rel=\"noopener noreferrer\">Summit Bowl (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D AIR HOCKEY QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D AIR HOCKEY QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/hockey/\" rel=\"noopener noreferrer\">Cyber Rink (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaghockey/\" rel=\"noopener noreferrer\">Forge Rink (Shulni)</a> &middot; <a href=\"{prismrink_href}\">Prism Rink (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/rink/\" rel=\"noopener noreferrer\">Summit Rink (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D BLOCK-STACKER QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D BLOCK-STACKER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/stack/\" rel=\"noopener noreferrer\">Cyber Stack (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagstack/\" rel=\"noopener noreferrer\">Forge Stack (Shulni)</a> &middot; <a href=\"{prismstack_href}\">Prism Stack (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/stack/\" rel=\"noopener noreferrer\">Summit Stack (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D NEON MAZE QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D NEON MAZE QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/maze/\" rel=\"noopener noreferrer\">Cyber Maze (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmaze/\" rel=\"noopener noreferrer\">Forge Maze (Shulni)</a> &middot; <a href=\"{prismmaze_href}\">Prism Maze (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/maze/\" rel=\"noopener noreferrer\">Summit Maze (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D LIGHT-CYCLES QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D LIGHT-CYCLES QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/cycle/\" rel=\"noopener noreferrer\">Cyber Cycle (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagcycle/\" rel=\"noopener noreferrer\">Forge Cycle (Shulni)</a> &middot; <a href=\"{prismcycle_href}\">Prism Cycle (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/cycle/\" rel=\"noopener noreferrer\">Summit Cycle (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D MARBLE SKY-RUN QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D MARBLE SKY-RUN QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/roll/\" rel=\"noopener noreferrer\">Cyber Roll (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagroll/\" rel=\"noopener noreferrer\">Forge Roll (Shulni)</a> &middot; <a href=\"{prismroll_href}\">Prism Roll (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/roll/\" rel=\"noopener noreferrer\">Summit Roll (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D NEON LANE-HOPPER QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D NEON LANE-HOPPER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/cross/\" rel=\"noopener noreferrer\">Cyber Cross (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagcross/\" rel=\"noopener noreferrer\">Forge Cross (Shulni)</a> &middot; <a href=\"{prismcross_href}\">Prism Cross (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/cross/\" rel=\"noopener noreferrer\">Summit Cross (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D NEON TANK ARENA QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D NEON TANK ARENA QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/tank/\" rel=\"noopener noreferrer\">Cyber Tank (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagtank/\" rel=\"noopener noreferrer\">Forge Tank (Shulni)</a> &middot; <a href=\"{prismtank_href}\">Prism Tank (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/tank/\" rel=\"noopener noreferrer\">Summit Tank (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D NEON ISO-PYRAMID QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D NEON ISO-PYRAMID QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/hop/\" rel=\"noopener noreferrer\">Cyber Hop (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaghop/\" rel=\"noopener noreferrer\">Forge Hop (Shulni)</a> &middot; <a href=\"{prismhop_href}\">Prism Hop (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/hop/\" rel=\"noopener noreferrer\">Summit Hop (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D FORMATION INVADERS QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D FORMATION INVADERS QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/invade/\" rel=\"noopener noreferrer\">Cyber Invade (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaginvade/\" rel=\"noopener noreferrer\">Forge Invade (Shulni)</a> &middot; <a href=\"{prisminvade_href}\">Prism Invade (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/invade/\" rel=\"noopener noreferrer\">Summit Invade (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D GRID BOMBER QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D GRID BOMBER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bomber/\" rel=\"noopener noreferrer\">Cyber Bomber (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagbomber/\" rel=\"noopener noreferrer\">Forge Bomber (Shulni)</a> &middot; <a href=\"{prismbomber_href}\">Prism Bomber (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/bomber/\" rel=\"noopener noreferrer\">Summit Bomber (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D METEOR FIELD QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D METEOR FIELD QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/meteor/\" rel=\"noopener noreferrer\">Cyber Meteor (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmeteor/\" rel=\"noopener noreferrer\">Forge Meteor (Shulni)</a> &middot; <a href=\"{prismmeteor_href}\">Prism Meteor (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/meteor/\" rel=\"noopener noreferrer\">Summit Meteor (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D SKY SHIELD QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D SKY SHIELD QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/missile/\" rel=\"noopener noreferrer\">Cyber Missile (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmissile/\" rel=\"noopener noreferrer\">Forge Missile (Shulni)</a> &middot; <a href=\"{prismmissile_href}\">Prism Missile (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/missile/\" rel=\"noopener noreferrer\">Summit Missile (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D LUNAR LANDER QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D LUNAR LANDER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/lander/\" rel=\"noopener noreferrer\">Cyber Lander (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaglander/\" rel=\"noopener noreferrer\">Forge Lander (Shulni)</a> &middot; <a href=\"{prismlander_href}\">Prism Lander (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/lander/\" rel=\"noopener noreferrer\">Summit Lander (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D FUNGAL VIPER QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D FUNGAL VIPER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/viper/\" rel=\"noopener noreferrer\">Cyber Viper (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagviper/\" rel=\"noopener noreferrer\">Forge Viper (Shulni)</a> &middot; <a href=\"{prismviper_href}\">Prism Viper (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/viper/\" rel=\"noopener noreferrer\">Summit Viper (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D WEB VORTEX QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D WEB VORTEX QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vortex/\" rel=\"noopener noreferrer\">Cyber Vortex (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagvortex/\" rel=\"noopener noreferrer\">Forge Vortex (Shulni)</a> &middot; <a href=\"{prismvortex_href}\">Prism Vortex (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/vortex/\" rel=\"noopener noreferrer\">Summit Vortex (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D SUBTERRANEAN DIG QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D SUBTERRANEAN DIG QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/dig/\" rel=\"noopener noreferrer\">Cyber Dig (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdig/\" rel=\"noopener noreferrer\">Forge Dig (Shulni)</a> &middot; <a href=\"{prismdig_href}\">Prism Dig (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/dig/\" rel=\"noopener noreferrer\">Summit Dig (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D HORIZON DEFENDER QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D HORIZON DEFENDER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/defend/\" rel=\"noopener noreferrer\">Cyber Defend (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdefend/\" rel=\"noopener noreferrer\">Forge Defend (Shulni)</a> &middot; <a href=\"{prismdefend_href}\">Prism Defend (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/defend/\" rel=\"noopener noreferrer\">Summit Defend (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D SKY JOUST QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D SKY JOUST QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/joust/\" rel=\"noopener noreferrer\">Cyber Joust (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagjoust/\" rel=\"noopener noreferrer\">Forge Joust (Shulni)</a> &middot; <a href=\"{prismjoust_href}\">Prism Joust (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/joust/\" rel=\"noopener noreferrer\">Summit Joust (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D GIRDER CLIMB QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D GIRDER CLIMB QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/climb/\" rel=\"noopener noreferrer\">Cyber Climb (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagclimb/\" rel=\"noopener noreferrer\">Forge Climb (Shulni)</a> &middot; <a href=\"{prismclimb_href}\">Prism Climb (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/climb/\" rel=\"noopener noreferrer\">Summit Climb (Mandrh)</a></p>\
-<div class=\"eyebrow\">VYUHA 3D ARENA BLITZ QUARTET</div>\
+<div class=\"eyebrow\">TANTRH 3D ARENA BLITZ QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/blitz/\" rel=\"noopener noreferrer\">Cyber Blitz (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagblitz/\" rel=\"noopener noreferrer\">Forge Blitz (Shulni)</a> &middot; <a href=\"{prismblitz_href}\">Prism Blitz (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/blitz/\" rel=\"noopener noreferrer\">Summit Blitz (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
@@ -2204,7 +2204,7 @@ fn render_studio_page(
 </div>\n\
 <div class=\"nx-island-controls\">\n\
 <label class=\"studio-field\" for=\"st-surf\">Surface<select id=\"st-surf\" class=\"studio-select\"><option value=\"0\" selected>SBC (640x360 Pixel)</option><option value=\"1\">Desktop (1280x720 DPR)</option><option value=\"2\">Web (1280x720 DPR)</option></select></label>\n\
-<label class=\"studio-field\" for=\"st-theme\">Theme (24 Vyuha Palettes)<select id=\"st-theme\" class=\"studio-select\">{theme_opts}</select></label>\n\
+<label class=\"studio-field\" for=\"st-theme\">Theme (24 Tantrh Palettes)<select id=\"st-theme\" class=\"studio-select\">{theme_opts}</select></label>\n\
 <label class=\"studio-check\" for=\"st-cvd\"><input type=\"checkbox\" id=\"st-cvd\"><span>CVD-Safe Bank (16..32)</span></label>\n\
 <label class=\"studio-field\" for=\"st-fmt\">Pixel Format<select id=\"st-fmt\" class=\"studio-select\"><option value=\"0\" selected>C8 Indexed PLTE</option><option value=\"1\">RGB565 (5-6-5)</option></select></label>\n\
 <label class=\"studio-field\" for=\"st-risk\">Safety Capsule Risk Tier<select id=\"st-risk\" class=\"studio-select\"><option value=\"0\">Low</option><option value=\"1\">Medium</option><option value=\"2\" selected>High</option><option value=\"3\">Blocked</option></select></label>\n\
@@ -4184,7 +4184,7 @@ fn render_search_directory(data: &SiteData, resolver: &UrlResolver) -> String {
 
 fn render_tantrh_cross_links() -> &'static str {
     "<section id=\"tantrh-portals\">\n\
-<h2>Vyuha Reference and Search Portals</h2>\n\
+<h2>Tantrh Reference and Search Portals</h2>\n\
 <ul>\n\
 <li><a href=\"https://sharbh.dev/reference/\" rel=\"noopener noreferrer\">Sharbh Reference</a> &middot; <a href=\"https://sharbh.dev/docs/search/\" rel=\"noopener noreferrer\">Sharbh Search</a></li>\n\
 <li><a href=\"https://shulni.dev/reference/\" rel=\"noopener noreferrer\">Shulni Reference</a> &middot; <a href=\"https://shulni.dev/docs/search/\" rel=\"noopener noreferrer\">Shulni Search</a></li>\n\
@@ -4519,7 +4519,7 @@ fn render_learn_hub(resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{arch}\"><div><div class=\"eyebrow\">ARCHITECT</div><h3>Systems Architects</h3><p class=\"muted\">ADR-0001 to ADR-0011, P-01 to P-10 precedence, SRX_ABI_VERSION, and pn-ffi.</p></div><span class=\"card-foot\">/docs/learn/architect/</span></a>\n\
 <a class=\"card-link\" href=\"{mgr}\"><div><div class=\"eyebrow\">MANAGER</div><h3>Engineering &amp; Product Leads</h3><p class=\"muted\">Plan DAG governance, DEFERRED.md, Target vs. Measured honesty, and Apache-2.0 licensing.</p></div><span class=\"card-foot\">/docs/learn/manager/</span></a>\n\
 </div>\n\
-<h2>Sharbh Vyuha Learning Portals</h2>\n\
+<h2>Tantrh Learning Portals</h2>\n\
 <div class=\"card-grid\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>Sharbh Learn Hub</h3><p class=\"muted\">Pure-Rust ADE onboarding, quickstart, and architecture guides.</p></div><span class=\"card-foot\">sharbh.dev/learn/</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI LANGUAGE &middot; sn / .sn</div><h3>Shulni Learn Hub</h3><p class=\"muted\">Compiler quickstart, drills, and systems language guides.</p></div><span class=\"card-foot\">shulni.dev/learn/</span></a>\n\
