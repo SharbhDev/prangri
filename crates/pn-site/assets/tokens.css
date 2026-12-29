@@ -725,7 +725,8 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 
 /* Proof Images & Specimens */
 .proof-frame { background: #070A0F; border: 1px solid var(--pn-border); border-radius: var(--pn-r-md); overflow: hidden; margin: 0.6rem 0; }
-.ade-pane-1 { background: #070A0F; }
+.ade-pane-1 { background: #070A0F; border-radius: var(--pn-r-sm); overflow: hidden; }
+.ade-pane-1 .term-controls { margin-top: 0; padding: 0.55rem 0.85rem; background: var(--pn-panel); border-top: 1px solid var(--pn-border); }
 .proof-img { display: block; width: auto; max-width: 100%; height: auto; margin-inline: auto; image-rendering: pixelated; }
 .proof-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; font-size: 0.82rem; color: var(--pn-prose); margin: 0.5rem 0 0.25rem; }
 .micro-pg { background: var(--pn-panel); border: 1px solid var(--pn-border); border-radius: var(--pn-r-lg); padding: 0.6rem; box-shadow: var(--pn-shadow-lg); }
@@ -775,7 +776,7 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 .stack-sticky { display: grid; gap: 2rem; align-items: center; }
 @media (min-width: 960px) { .stack-sticky { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .game-meta { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-.stack-scene { perspective: 1300px; display: flex; align-items: center; justify-content: center; min-height: 500px; padding: 8.5rem 1.25rem 2.25rem; }
+.stack-scene { perspective: 1300px; display: flex; align-items: center; justify-content: center; min-height: 540px; padding: 10rem 1.25rem 2.25rem; }
 .stack-iso { position: relative; width: min(410px, 92vw); height: 152px; transform-style: preserve-3d; transform: scale(0.98) rotateX(42deg) rotateZ(-14deg); }
 .stack-layer {
   position: absolute; inset: 0; border-radius: var(--pn-r-md);
@@ -790,7 +791,7 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
     0 14px 28px -10px rgba(0, 0, 0, 0.34),
     0 4px 0 0 color-mix(in srgb, var(--stack-edge) 45%, var(--pn-border-strong)),
     inset 0 1px 0 var(--pn-specular);
-  display: flex; flex-direction: column; justify-content: flex-end; gap: 0.16rem; padding: 0.85rem 1.15rem;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 0.16rem; padding: 0.65rem 1.15rem;
   transform: translate3d(var(--stack-shift), 0, var(--stack-z));
   opacity: 1;
 }
@@ -799,9 +800,9 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
   background: color-mix(in srgb, var(--stack-edge) 35%, transparent); pointer-events: none;
 }
 .stack-l1 { --stack-z: 0px; --stack-edge: var(--pn-ok); }
-.stack-l2 { --stack-z: 82px; --stack-edge: var(--pn-warn); }
-.stack-l3 { --stack-z: 164px; --stack-edge: var(--pn-info); }
-.stack-l4 { --stack-z: 246px; --stack-edge: var(--pn-accent); }
+.stack-l2 { --stack-z: 94px; --stack-edge: var(--pn-warn); }
+.stack-l3 { --stack-z: 188px; --stack-edge: var(--pn-info); }
+.stack-l4 { --stack-z: 282px; --stack-edge: var(--pn-accent); }
 .stack-tag { font-family: var(--pn-font-mono); font-size: 0.69rem; font-weight: 700; color: var(--pn-accent-hi); }
 .stack-title { font-weight: 700; font-size: 0.94rem; color: var(--pn-ink); }
 @media (max-width: 959px) {
@@ -1545,16 +1546,16 @@ th, td { padding: var(--pn-cell-pad); }
   to { transform: scale(0.99) rotateX(40deg) rotateZ(-12deg); }
 }
 @keyframes pn-l2-lift {
-  from { transform: translate3d(var(--stack-shift, 0px), 0, 56px); }
-  to { transform: translate3d(var(--stack-shift, 0px), 0, 74px); }
+  from { transform: translate3d(var(--stack-shift, 0px), 0, 84px); }
+  to { transform: translate3d(var(--stack-shift, 0px), 0, 102px); }
 }
 @keyframes pn-l3-lift {
-  from { transform: translate3d(var(--stack-shift, 0px), 0, 112px); }
-  to { transform: translate3d(var(--stack-shift, 0px), 0, 148px); }
+  from { transform: translate3d(var(--stack-shift, 0px), 0, 168px); }
+  to { transform: translate3d(var(--stack-shift, 0px), 0, 204px); }
 }
 @keyframes pn-l4-lift {
-  from { transform: translate3d(var(--stack-shift, 0px), 0, 168px); }
-  to { transform: translate3d(var(--stack-shift, 0px), 0, 222px); }
+  from { transform: translate3d(var(--stack-shift, 0px), 0, 252px); }
+  to { transform: translate3d(var(--stack-shift, 0px), 0, 306px); }
 }
 .pn-plane-radio { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .stack-stage label.status-pill, .stack-layer { cursor: pointer; transition: transform 220ms var(--pn-ease), box-shadow 220ms ease, border-color 180ms ease; }
