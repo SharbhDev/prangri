@@ -542,6 +542,9 @@ pub fn pre_commit(repo_root: &Path) -> Result<(), String> {
     if plan.docs {
         crate::docs::check(repo_root)?;
     }
+    if plan.docs || plan.fmt {
+        crate::version::check(repo_root)?;
+    }
     if plan.plan {
         crate::plan::check(repo_root)?;
     }

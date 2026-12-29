@@ -107,6 +107,22 @@ pub const CLI_COMMANDS: &[CmdSpec] = &[
         summary: "Build and verify website and gh-pages static outputs.",
     },
     CmdSpec {
+        binary: "cargo",
+        name: "xtask version check",
+        anchor: "cargo-xtask-version-check",
+        maturity: "shipped",
+        flags: &[],
+        summary: "Fail on drift between VERSION, crate versions, lockfiles, and doc headers.",
+    },
+    CmdSpec {
+        binary: "cargo",
+        name: "xtask version set",
+        anchor: "cargo-xtask-version-set",
+        maturity: "shipped",
+        flags: &["--dry-run"],
+        summary: "Set VERSION, crate versions, lockfiles, and doc headers in one pass.",
+    },
+    CmdSpec {
         binary: "srx-gui",
         name: "diff-ppm",
         anchor: "srx-gui-diff-ppm",

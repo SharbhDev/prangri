@@ -4,7 +4,7 @@
 
 use pn_xtask::{
     abi, agents, changelog, consumer, detect_repo_root, docs, flow, gates, hook, learn, morph,
-    plan, site, theme,
+    plan, site, theme, version,
 };
 use std::env;
 use std::process::ExitCode;
@@ -29,6 +29,8 @@ fn usage() {
            site check       Run crates/pn-site check --repo .\n  \
            site sync [--check] Sync docs and plan, then build and verify website and gh-pages.\n  \
            theme <subcmd>   Compile, verify, or check parity of binary ThemePackV1 (PNT1) packs.\n  \
+           version check    Fail on drift between VERSION, crate versions, and doc headers.\n  \
+           version set <v> [--dry-run] Set VERSION, crates, lockfiles, and doc headers in one pass.\n  \
            abi sync         Regenerate .srx/abi-golden.yaml from Wave 2/3 C11 headers.\n  \
            abi check        Verify .srx/abi-golden.yaml matches tracked C11 headers.\n  \
            sbom [flags]     Verify licenses and emit deterministic SPDX 2.3 JSON SBOM.\n  \
@@ -59,6 +61,7 @@ enum XtaskCommand<'a> {
     SiteCheck,
     SiteSync(&'a [String]),
     Theme(&'a [String]),
+    Version(&'a [String]),
     AbiSync,
     AbiCheck,
     Sbom(&'a [String]),
@@ -171,6 +174,7 @@ fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
         ["site", "check"] => Ok(XtaskCommand::SiteCheck),
         ["site", "sync", ..] => Ok(XtaskCommand::SiteSync(&args[2..])),
         ["theme", ..] => Ok(XtaskCommand::Theme(&args[1..])),
+        ["version", ..] => Ok(XtaskCommand::Version(&args[1..])),
         ["abi", "sync"] => Ok(XtaskCommand::AbiSync),
         ["abi", "check"] => Ok(XtaskCommand::AbiCheck),
         ["sbom", ..] => Ok(XtaskCommand::Sbom(&args[1..])),
@@ -212,6 +216,7 @@ fn run() -> Result<(), String> {
         XtaskCommand::SiteCheck => site::check(&root),
         XtaskCommand::SiteSync(rest) => site::sync(&root, rest),
         XtaskCommand::Theme(rest) => theme::run(&root, rest),
+        XtaskCommand::Version(rest) => version::run(&root, rest),
         XtaskCommand::AbiSync => abi::sync(&root),
         XtaskCommand::AbiCheck => abi::check(&root),
         XtaskCommand::Sbom(rest) => abi::sbom(&root, rest),

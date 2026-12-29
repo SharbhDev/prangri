@@ -32,3 +32,12 @@ flowchart LR
 | `srx-gui` binary | `v0.1.0` | Unified 20-gate Prangri proof harness CLI. |
 | `wave2/*/abi/*.h` headers | `v0.1.0` | Versioned handle-indexed flat-slab C11 ABI headers. |
 | `SHA256SUMS` and `SHA256SUMS.sig` | `v0.1.0` | SHA-256 inventory and SSH signature verified against `.srx/allowed_signers`. |
+
+## Version Bump Procedure
+
+1. Run `cargo xtask version set <semver> --dry-run` and read the file list.
+2. Run `cargo xtask version set <semver>` to write all version sites in one pass.
+3. Run `cargo xtask version check`, `cargo xtask docs check`, and `cargo xtask abi check`.
+4. Commit the result as one signed commit.
+
+`version set` accepts `MAJOR.MINOR.PATCH` with an optional `-alpha.N`, `-beta.N`, or `-rc.N` suffix. It updates `VERSION`, every `Cargo.toml` package and path dependency version, local `pn-*` entries in every `Cargo.lock`, authored Markdown `Version:` headers, and `.srx` metadata keys.
