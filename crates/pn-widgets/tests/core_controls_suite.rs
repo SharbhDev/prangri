@@ -710,3 +710,84 @@ fn button_bar_focus_then_pointer_down_and_text_field_ascii_input_floor() {
     }
     assert_eq!(field.text(), "Hi!");
 }
+
+#[test]
+fn m22_text_field_scrubs_live_typed_and_preedit_secrets_and_guards_disabled_focus_aria()
+-> Result<(), Box<dyn Error>> {
+    let secret = "sk-1234567890abcdef";
+    let id = WidgetId(22_001);
+    let mut field = TextField::new(id, "Token", "Type token", 128);
+    let _ = field.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) });
+    for ch in secret.chars() {
+        let _ = field.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Char(ch),
+            modifiers: KeyModifiers::none(),
+            now_ms: 10,
+        });
+    }
+    let _ = field.handle_event(&WidgetEvent::ImePreedit {
+        text: format!(" {secret}"),
+        clauses: vec![ImeClauseRange {
+            start: 0,
+            end: secret.len() + 1,
+            selected: true,
+        }],
+        cursor_byte: secret.len() + 1,
+    });
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 10);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped_runs = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        field.paint(&mut ctx, Rect::new(0, 0, 260, 40))?;
+    }
+    assert!(!glyph_buf.contains(secret));
+    let snap = aria.finish();
+    for node in &snap.nodes {
+        assert!(!node.value_text.contains(secret));
+    }
+
+    // Focused + disabled emits DISABLED and NOT FOCUSED via pn-core invariant.
+    let dis_id = WidgetId(22_002);
+    let mut disabled = TextField::new(dis_id, "Locked", "Type", 64);
+    disabled.set_disabled(true);
+    let _ = disabled.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(dis_id),
+    });
+    let mut dlist = SrxDisplayList::new();
+    let mut dg = String::new();
+    let mut ds = Vec::new();
+    let mut dh = HitMap::new();
+    let mut daria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut dlist,
+            &mut dg,
+            &mut ds,
+            &mut dh,
+            Some(&mut daria),
+            &render,
+        );
+        disabled.paint(&mut ctx, Rect::new(0, 0, 260, 40))?;
+    }
+    let dsnap = daria.finish();
+    let node = dsnap
+        .nodes
+        .iter()
+        .find(|n| n.id == dis_id.0)
+        .ok_or("missing disabled TextField node")?;
+    assert!(node.flags.contains(A11yStateFlags::DISABLED));
+    assert!(!node.flags.contains(A11yStateFlags::FOCUSED));
+    Ok(())
+}

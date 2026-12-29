@@ -7,8 +7,8 @@ use pn_core::theme::{
 };
 use pn_core::theme_pack::decode_theme_pack_v1;
 use pn_core::{GlyphProvider, Rect, SrxDisplayList};
-use pn_render::RgbaSurface;
 use pn_render::glyph_atlas::{GlyphAtlas, MAX_GLYPH_ATLAS_PAGES};
+use pn_render::{MAX_SURFACE_HEIGHT, MAX_SURFACE_WIDTH, RgbaSurface};
 use pn_sbc::SbcThemeId;
 use pn_widgets::{RenderContext, WIDGET_CATALOG, WidgetSpec};
 
@@ -224,7 +224,13 @@ impl PnKitHost {
         mut driver: Box<dyn PnBackendDriver>,
     ) -> Result<KitHandle<KitSurface>, KitError> {
         let caps = driver.capabilities();
-        if caps.max_width_px == 0 || caps.max_height_px == 0 {
+        if caps.max_width_px == 0
+            || caps.max_height_px == 0
+            || caps.max_width_px > MAX_SURFACE_WIDTH
+            || caps.max_height_px > MAX_SURFACE_HEIGHT
+            || caps.scale_q8 == 0
+            || caps.refresh_hz_q8 == 0
+        {
             return Err(KitError::InvalidSurface);
         }
         let active_theme = *self
@@ -2147,5 +2153,39 @@ mod tests {
                 "unblocked javascript: in {marker}"
             );
         }
+    }
+
+    #[test]
+    fn m22_register_driver_rejects_oversized_dimensions_and_zero_scale_or_refresh()
+    -> Result<(), KitError> {
+        let mut host = PnKitHost::new()?;
+        for (w, h, scale, refresh) in [
+            (MAX_SURFACE_WIDTH + 1, 240, 256, 60 * 256),
+            (320, MAX_SURFACE_HEIGHT + 1, 256, 60 * 256),
+            (320, 240, 0, 60 * 256),
+            (320, 240, 256, 0),
+        ] {
+            let driver = MockCustomDriver {
+                caps: SurfaceCapabilities {
+                    kind: SurfaceKind::Desktop,
+                    max_width_px: w,
+                    max_height_px: h,
+                    scale_q8: scale,
+                    refresh_hz_q8: refresh,
+                    supports_sdf_aa: true,
+                    supports_native_fonts: false,
+                    supports_shadows: true,
+                    safe_insets_px: [0; 4],
+                },
+                last_ops: 0,
+                last_polarity: None,
+            };
+            assert_eq!(
+                host.register_driver(Box::new(driver)),
+                Err(KitError::InvalidSurface),
+                "expected InvalidSurface for w={w} h={h} scale={scale} refresh={refresh}"
+            );
+        }
+        Ok(())
     }
 }

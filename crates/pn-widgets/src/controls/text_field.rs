@@ -296,17 +296,22 @@ impl TextField {
             "  "
         };
 
-        let body = if let Some(pre) = self.editor.preedit() {
-            format!("{prefix}{}{}", self.editor.text(), pre.text)
-        } else if self.editor.text().is_empty() {
+        let safe_text =
+            pn_core::scrub_k_inv_12(&pn_core::strip_unsafe_ui_chars(self.editor.text()));
+        let safe_pre = self
+            .editor
+            .preedit()
+            .map(|pre| pn_core::scrub_k_inv_12(&pn_core::strip_unsafe_ui_chars(&pre.text)));
+
+        let body = if let Some(ref pre_text) = safe_pre {
+            format!("{prefix}{safe_text}{pre_text}")
+        } else if safe_text.is_empty() {
             format!("{prefix}{}", self.placeholder)
         } else {
-            format!("{prefix}{}", self.editor.text())
+            format!("{prefix}{safe_text}")
         };
 
-        let fg = if self.disabled
-            || (self.editor.text().is_empty() && self.editor.preedit().is_none())
-        {
+        let fg = if self.disabled || (safe_text.is_empty() && safe_pre.is_none()) {
             tokens.disabled_fg
         } else {
             tokens.selection_fg
@@ -332,16 +337,16 @@ impl TextField {
         );
         let _ = ctx.push_glyph_slab_text(text_rect, cols, 1, fg_safe, bg, &body)?;
 
-        if let Some(pre) = self.editor.preedit() {
-            let lead_chars = prefix.chars().count() + self.editor.text().chars().count();
+        if let (Some(pre), Some(pre_text)) = (self.editor.preedit(), safe_pre.as_deref()) {
+            let lead_chars = prefix.chars().count() + safe_text.chars().count();
             let base_x = text_rect.x.saturating_add(
                 i32::try_from(lead_chars.saturating_mul(cell_w as usize)).unwrap_or(i32::MAX),
             );
             let base_y = text_rect
                 .y
                 .saturating_add(i32::try_from(text_rect.height).unwrap_or(i32::MAX));
-            if pre.clauses.is_empty() {
-                let w = u32::try_from(pre.text.chars().count().saturating_mul(cell_w as usize))
+            if pre.clauses.is_empty() || pre_text != pre.text {
+                let w = u32::try_from(pre_text.chars().count().saturating_mul(cell_w as usize))
                     .unwrap_or(u32::MAX)
                     .min(inner_w);
                 ctx.push_glyph_op(DisplayOp::ImeUnderline {
@@ -354,8 +359,8 @@ impl TextField {
             } else {
                 for clause in &pre.clauses {
                     let (Some(head), Some(span)) = (
-                        pre.text.get(..clause.start),
-                        pre.text.get(clause.start..clause.end),
+                        pre_text.get(..clause.start),
+                        pre_text.get(clause.start..clause.end),
                     ) else {
                         continue;
                     };
@@ -403,10 +408,10 @@ impl TextField {
             } else {
                 A11yLivePoliteness::Polite
             };
-            let value = if let Some(pre) = self.editor.preedit() {
-                format!("{}{}", self.editor.text(), pre.text)
+            let value = if let Some(ref pre_text) = safe_pre {
+                format!("{safe_text}{pre_text}")
             } else {
-                self.editor.text().to_owned()
+                safe_text
             };
             let _ = aria.push_node(
                 self.widget_id.0,
