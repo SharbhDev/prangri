@@ -1132,7 +1132,7 @@ fn parse_wallpaper_entry(filename: String) -> WallpaperEntry {
         stem.to_owned()
     };
     let label = match middle.as_str() {
-        "trinity" => "Converging Trika".to_owned(),
+        "trinity" => "Tantrh Ecosystem".to_owned(),
         "sharbh" => "Harmonized Sharbh Hero".to_owned(),
         "shulni" => "Shulni Rising Hero".to_owned(),
         "prangri" => "Prangri Descending Hero".to_owned(),

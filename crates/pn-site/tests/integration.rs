@@ -352,8 +352,12 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         );
     }
     let llms_txt = fs::read_to_string(out.join("llms.txt"))?;
-    assert!(index_html.contains("Sharbh Trika"));
+    assert!(index_html.contains("Tantrh"));
     assert!(!index_html.contains("Sharbh Trinity"));
+    assert!(
+        !index_html.to_ascii_lowercase().contains("trika"),
+        "index.html still contains Trika"
+    );
     for needle in [
         "home-brand-showcase",
         "foundry-hero.jpg",
@@ -363,8 +367,12 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         assert!(index_html.contains(needle), "index.html missing {needle}");
     }
     let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
-    assert!(brand_html.contains("Sharbh Trika"));
+    assert!(brand_html.contains("Tantrh"));
     assert!(!brand_html.contains("Sharbh Trinity"));
+    assert!(
+        !brand_html.to_ascii_lowercase().contains("trika"),
+        "brand/index.html still contains Trika"
+    );
     for needle in [
         "Typography &amp; Sharbh Nerd Font Suite",
         "Sharbh Nerd Font",
@@ -380,10 +388,25 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         );
     }
     let glossary_html = fs::read_to_string(out.join("glossary/index.html"))?;
-    assert!(glossary_html.contains("Sharbh Trika"));
+    assert!(glossary_html.contains("Tantrh"));
     assert!(!glossary_html.contains("Sharbh Trinity"));
-    assert!(llms_txt.contains("## Sharbh Trika"));
+    assert!(
+        !glossary_html.to_ascii_lowercase().contains("trika"),
+        "glossary/index.html still contains Trika"
+    );
+    assert!(llms_txt.contains("## Tantrh"));
+    assert!(!llms_txt.contains("Sharbh Trika"));
     assert!(!llms_txt.contains("Sharbh Trinity"));
+    let llms_trika_lines: Vec<&str> = llms_txt
+        .lines()
+        .filter(|line| line.to_ascii_lowercase().contains("trika"))
+        .collect();
+    assert!(
+        llms_trika_lines
+            .iter()
+            .all(|line| line.contains("/docs/adr/")),
+        "llms.txt contains non-ADR Trika lines: {llms_trika_lines:?}"
+    );
     for url in ["https://sharbh.dev/", "https://shulni.dev/"] {
         assert!(index_html.contains(url), "index.html missing {url}");
         assert!(llms_txt.contains(url), "llms.txt missing {url}");

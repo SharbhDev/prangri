@@ -349,7 +349,7 @@ pub fn emit_site(
             &ctx,
             "/learn/",
             "Learn Prangri",
-            "Start with Prangri in five minutes: three entry doors, role guides, and Trika portals.",
+            "Start with Prangri in five minutes: three entry doors, role guides, and Tantrh portals.",
             false,
             &render_learn_hub(resolver),
         ),
@@ -642,7 +642,7 @@ pub fn emit_site(
             &ctx,
             "/glossary/",
             "Glossary & Gate Index",
-            "Plain-English definitions for Prangri gates, invariants, tracks, and Sharbh Trika prefixes.",
+            "Plain-English definitions for Prangri gates, invariants, tracks, and Tantrh prefixes.",
             &render_glossary_page(resolver),
             ShellMeta {
                 canonical_route: Some("/reference/"),
@@ -1144,11 +1144,11 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA PINBALL TRIAD &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA DRIFT TRIAD &middot; DRIFT RACER (3D)</div><h3>PRISM APEX</h3><p class=\"muted\">3D isometric drift racer with Chromatic GhostSplit pace craft and apex nitro gates.</p></div><span class=\"card-foot\">Launch PRISM APEX</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA STAR TRIAD &middot; RAIL-SHOOTER (3D)</div><h3>PRISM PULSAR</h3><p class=\"muted\">3D space rail-shooter with RefractSpread triple lasers and Dreadnought cores.</p></div><span class=\"card-foot\">Launch PRISM PULSAR</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TRIKA GOLF TRIAD &middot; MINI-GOLF (3D)</div><h3>PRISM PUTT</h3><p class=\"muted\">3D isometric mini-golf with PortalPair warp pads and 3 multi-stage holes.</p></div><span class=\"card-foot\">Launch PRISM PUTT</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH PINBALL TRIAD &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH DRIFT TRIAD &middot; DRIFT RACER (3D)</div><h3>PRISM APEX</h3><p class=\"muted\">3D isometric drift racer with Chromatic GhostSplit pace craft and apex nitro gates.</p></div><span class=\"card-foot\">Launch PRISM APEX</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH STAR TRIAD &middot; RAIL-SHOOTER (3D)</div><h3>PRISM PULSAR</h3><p class=\"muted\">3D space rail-shooter with RefractSpread triple lasers and Dreadnought cores.</p></div><span class=\"card-foot\">Launch PRISM PULSAR</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH GOLF TRIAD &middot; MINI-GOLF (3D)</div><h3>PRISM PUTT</h3><p class=\"muted\">3D isometric mini-golf with PortalPair warp pads and 3 multi-stage holes.</p></div><span class=\"card-foot\">Launch PRISM PUTT</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA CUE QUARTET &middot; BILLIARDS (3D)</div><h3>PRISM CUE</h3><p class=\"muted\">3D isometric billiards with RefractBank pocket magnetism and 3 multi-stage racks.</p></div><span class=\"card-foot\">Launch PRISM CUE</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA BOWL QUARTET &middot; BOWLING (3D)</div><h3>PRISM BOWL</h3><p class=\"muted\">3D ten-pin bowling with Refract Split pin magnet physics and domino pin scatter.</p></div><span class=\"card-foot\">Launch PRISM BOWL</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA HOCKEY QUARTET &middot; AIR HOCKEY (3D)</div><h3>PRISM RINK</h3><p class=\"muted\">3D air hockey with Refract Split prism bumpers and first-to-7 arena matches.</p></div><span class=\"card-foot\">Launch PRISM RINK</span></a>\n\
@@ -2096,8 +2096,8 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
         )
     };
     let tier_label = match slug {
-        "beacon" => "TRIKA TD TRIAD",
-        "ricochet" => "TRIKA PINBALL TRIAD",
+        "beacon" => "TANTRH TD TRIAD",
+        "ricochet" => "TANTRH PINBALL TRIAD",
         _ => "3D LAB",
     };
     format!(
@@ -2616,7 +2616,7 @@ fn page_shell_with_meta(
 <li><a href=\"{}\">Normative Specs</a></li>\
 <li><a href=\"{}\">Accepted ADRs</a></li>\
 </ul></div>\
-<div class=\"footer-col\"><h4>Sharbh Trika</h4><ul>\
+<div class=\"footer-col\"><h4>Tantrh</h4><ul>\
 <li><a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Built by Tantrh</a></li>\
 <li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a></li>\
 <li><a href=\"https://sharbh.dev/learn/studio/\" rel=\"noopener noreferrer\">Sharbh Proof Studio</a></li>\
@@ -3167,7 +3167,7 @@ fn render_prangri_nx_sections(
 
     format!(
         "<div class=\"reveal-card nx-section\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">STANDARDIZED RENDER PIPELINE</div><h2>Trace One Frame From .sn Layout to StranglerSeam</h2><p class=\"muted\">Shared Trika zero-JavaScript render stepper across sharbh.dev, prangri.dev, and shulni.dev.</p></div></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">STANDARDIZED RENDER PIPELINE</div><h2>Trace One Frame From .sn Layout to StranglerSeam</h2><p class=\"muted\">Shared Tantrh zero-JavaScript render stepper across sharbh.dev, prangri.dev, shulni.dev, and mandrh.dev.</p></div></div>\n\
 {stepper}\n</div>\n\
 <div class=\"reveal-card nx-section\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">HEAD-TO-HEAD COMPARISON</div><h2>Heavy WebView / Qt vs. Prangri Native</h2><p class=\"muted\">Toggle Split, Electron / Qt, or Prangri Target to inspect footprint, license, and defense trade-offs.</p></div></div>\n\
@@ -3432,7 +3432,7 @@ fn render_home(
 </section>\n\
 <section class=\"home-band\" data-band=\"4\">\n\
 <div class=\"reveal-card\">\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRIKA</div><h2>Four Repositories, Clear Boundaries (Sharbh Vyuha)</h2></div><div class=\"btn-row\"><a class=\"btn\" href=\"{}\">Wordmark Lockups</a><a class=\"btn\" href=\"{}\">Glossary {}</a></div></div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">TANTRH</div><h2>Four Repositories, Clear Boundaries</h2></div><div class=\"btn-row\"><a class=\"btn\" href=\"{}\">Wordmark Lockups</a><a class=\"btn\" href=\"{}\">Glossary {}</a></div></div>\n\
 <div class=\"home-brand-showcase\">\
 <figure class=\"media-frame\"><a href=\"{brand_href}\"><img src=\"{foundry_url}\" alt=\"Prangri Hybrid Wave 5 sapphire cobra foundry sculpture\" width=\"1344\" height=\"756\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Indranila Foundry &middot; Hybrid Wave 5 + Cobra</span><a href=\"{brand_href}\">Brand Studio &rarr;</a></figcaption></figure>\
 <figure class=\"media-frame media-frame--lockup\"><a href=\"{lockups_href}\"><img class=\"svg-dark\" src=\"{lockup_dark_url}\" alt=\"Prangri horizontal wordmark lockup\" width=\"520\" height=\"128\" loading=\"lazy\"><img class=\"svg-light\" src=\"{lockup_light_url}\" alt=\"Prangri horizontal wordmark lockup\" width=\"520\" height=\"128\" loading=\"lazy\"></a><figcaption class=\"media-caption\"><span>Wordmark Lockup &middot; Light / Dark</span><a href=\"{lockups_href}\">Download SVG &rarr;</a></figcaption></figure>\
@@ -4139,12 +4139,12 @@ fn render_search_directory(data: &SiteData, resolver: &UrlResolver) -> String {
         }
         s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
     }
-    s.push_str(render_trika_cross_links());
+    s.push_str(render_tantrh_cross_links());
     s
 }
 
-fn render_trika_cross_links() -> &'static str {
-    "<section id=\"trika-portals\">\n\
+fn render_tantrh_cross_links() -> &'static str {
+    "<section id=\"tantrh-portals\">\n\
 <h2>Vyuha Reference and Search Portals</h2>\n\
 <ul>\n\
 <li><a href=\"https://sharbh.dev/reference/\" rel=\"noopener noreferrer\">Sharbh Reference</a> &middot; <a href=\"https://sharbh.dev/docs/search/\" rel=\"noopener noreferrer\">Sharbh Search</a></li>\n\
@@ -4222,7 +4222,7 @@ fn render_reference_page(data: &SiteData, resolver: &UrlResolver) -> String {
         ));
     }
     s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
-    s.push_str(render_trika_cross_links());
+    s.push_str(render_tantrh_cross_links());
     s
 }
 
@@ -4649,7 +4649,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
     let wide_files: &[(&str, &str, &str, bool, bool)] = &[
         (
             "trinity-banner.jpg",
-            "Sharbh Trika Banner",
+            "Tantrh Banner",
             "gallery-img--wide",
             true,
             false,
@@ -4881,7 +4881,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 <div class=\"eyebrow\">{} BRAND &amp; THEME STUDIO</div>\n\
 <h1>Prangri Indranila Tokens &amp; Identity</h1>\n\
 <p class=\"lead\">Canonical dark and light palettes parsed directly from <code>brand/themes/prangri.toml</code> and reconciled with <code>pn-sbc/src/theme.rs</code>. Use the header mode and CVD toggles to preview tokens live.</p>\n\
-<p class=\"muted\">Looking for the full 11-family Trika theme studio? Visit <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a> &middot; <a href=\"https://mandrh.dev/brand/\" rel=\"noopener noreferrer\">mandrh.dev/brand/</a>.</p>\n\
+<p class=\"muted\">Looking for the full 11-family Tantrh theme studio? Visit <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a> &middot; <a href=\"https://mandrh.dev/brand/\" rel=\"noopener noreferrer\">mandrh.dev/brand/</a>.</p>\n\
 <h2>Chrome Token Swatches &amp; Computed Contrast</h2>\n\
 <div class=\"grid grid-3\">\n{swatches}</div>\n\
 <h2>Typography &amp; Sharbh Nerd Font Suite</h2>\n\
@@ -4960,7 +4960,7 @@ fn render_brand_page(data: &SiteData, resolver: &UrlResolver, target: SiteTarget
 </div>\n\
 <h2 id=\"origin\">Why the Name Prangri?</h2>\n\
 <div class=\"card prose\">\
-<p>In the Sharbh Trika, <strong>Prangri</strong> (<code>PRAHN-gree</code>) represents disciplined interface containment: isolating untrusted external inputs and keeping every rendered surface deterministic and bounded.</p>\
+<p>In Tantrh, <strong>Prangri</strong> (<code>PRAHN-gree</code>) represents disciplined interface containment: isolating untrusted external inputs and keeping every rendered surface deterministic and bounded.</p>\
 <p class=\"muted\">Brand kits: <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a> &middot; <a href=\"https://mandrh.dev/brand/\" rel=\"noopener noreferrer\">mandrh.dev/brand/</a>. Exploration drafts and social media packs are excluded from public site builds.</p>\
 </div>\n",
         html_escape(&resolver.href("/")),
@@ -5051,7 +5051,7 @@ fn render_glossary_page(resolver: &UrlResolver) -> String {
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Glossary</p>\n\
 <div class=\"eyebrow\">{} ZERO-JS TERMINOLOGY INDEX</div>\n\
 <h1>Glossary &amp; Gate Index</h1>\n\
-<p class=\"lead\">Plain-English definitions for internal gate IDs, invariants, hardware targets, and Sharbh Trika naming prefixes.</p>\n\
+<p class=\"lead\">Plain-English definitions for internal gate IDs, invariants, hardware targets, and Tantrh naming prefixes.</p>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Term / Code</th><th>Category</th><th>Meaning</th></tr></thead><tbody>\n{rows}</tbody></table></div>\n",
         html_escape(&resolver.href("/")),
         icon("book-open"),
@@ -5176,7 +5176,7 @@ fn build_llms_txt(data: &SiteData, proofs: &ProofBundle, resolver: &UrlResolver)
         out.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
     }
     out.push_str(&format!(
-        "\n## Sharbh Trika\n\
+        "\n## Tantrh\n\
 - [Tantrh (company hub)](https://tantrh.com/llms.txt): Parent company and repository index.\n\
 - [Sharbh](https://sharbh.dev/): {}\n\
 - [Sharbh Hub (hub.sharbh.dev)](https://hub.sharbh.dev/)\n\
