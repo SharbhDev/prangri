@@ -9,15 +9,16 @@ use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_seam::ProximityPairingSheet;
 use pn_shell::{
     AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, M3B_ALERT_BANNER_ID,
-    M3B_AVATAR_BADGE_ID, M3B_COMMAND_BAR_ID, M3B_CONTEXT_MENU_ID, M3B_DRAWER_SHEET_ID,
-    M3B_FILE_DROP_ZONE_ID, M3B_HOTKEY_RECORDER_ID, M3B_KANBAN_BOARD_ID, M3B_KPI_CARD_ID,
-    M3B_MARKDOWN_VIEWER_ID, M3B_METER_GAUGE_ID, M3B_METRIC_CHART_ID, M3B_NOTIFICATIONS_ID,
-    M3B_SEARCH_BAR_ID, M3B_SELECT_ID, M3B_SHORTCUT_SHEET_ID, M3B_SPLIT_DIVIDER_ID,
-    M3B_TAB_PANEL_ID, M3B_TERMINAL_PANE_ID, M3B_THEME_PICKER_ID, M3B_TIMELINE_FEED_ID,
-    M3B_TOGGLE_ID, M3B_TOOLTIP_ID, PrangriWorkbench, ProximityViewModel, RadioAdvisory,
-    WorkbenchError, WorkbenchM3bChrome, run_all_gates,
+    M3B_AVATAR_BADGE_ID, M3B_COMMAND_BAR_ID, M3B_COMPARE_MATRIX_ID, M3B_CONTEXT_MENU_ID,
+    M3B_COPY_CHIP_ID, M3B_DRAWER_SHEET_ID, M3B_FILE_DROP_ZONE_ID, M3B_GAUGE_STRIP_ID,
+    M3B_HOTKEY_RECORDER_ID, M3B_JSON_INSPECTOR_ID, M3B_KANBAN_BOARD_ID, M3B_KPI_CARD_ID,
+    M3B_LINK_BUTTON_ID, M3B_MARKDOWN_VIEWER_ID, M3B_METER_GAUGE_ID, M3B_METRIC_CHART_ID,
+    M3B_NOTIFICATIONS_ID, M3B_PIPELINE_FLOW_ID, M3B_SEARCH_BAR_ID, M3B_SELECT_ID,
+    M3B_SHORTCUT_SHEET_ID, M3B_SPLIT_DIVIDER_ID, M3B_TAB_PANEL_ID, M3B_TERMINAL_PANE_ID,
+    M3B_THEME_PICKER_ID, M3B_TIMELINE_FEED_ID, M3B_TOGGLE_ID, M3B_TOOLTIP_ID, PrangriWorkbench,
+    ProximityViewModel, RadioAdvisory, WorkbenchError, WorkbenchM3bChrome, run_all_gates,
 };
-use pn_widgets::{UsageSnapshot, WidgetAction};
+use pn_widgets::{ComparisonMode, LinkTargetKind, UsageSnapshot, WidgetAction};
 
 fn snap_pane_rgba(wb: &PrangriWorkbench, pane: PaneId) -> Vec<u8> {
     let Some(rect) = wb.pane_rect(pane) else {
@@ -1588,6 +1589,184 @@ fn workbench_m3b_chrome_batch9_to_10_wiring_aria_and_safety_seal()
         assert!(
             !sealed_aria.nodes.iter().any(|n| n.id == id),
             "Batch 9-10 widget {id} leaked ARIA while Band 2 sealed"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn workbench_m3b_chrome_batch11_to_12_wiring_aria_and_safety_seal()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::collections::BTreeSet;
+
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    wb.set_pane_text(PaneId::Editor, "fn main() {}");
+    wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(
+        SbcThemeId::PrangriDark,
+        false,
+    )));
+
+    let first = wb.step_frame(0)?;
+    assert!(first.painted);
+    assert_eq!(first.idle_timers, 0);
+    let aria = wb.last_aria_snapshot();
+    let mut seen = BTreeSet::new();
+    for node in &aria.nodes {
+        assert_ne!(node.id, 0);
+        assert!(seen.insert(node.id), "duplicate ARIA node id {}", node.id);
+    }
+    let batch11_12_ids = [
+        M3B_COPY_CHIP_ID.0,
+        M3B_LINK_BUTTON_ID.0,
+        M3B_JSON_INSPECTOR_ID.0,
+        M3B_GAUGE_STRIP_ID.0,
+        M3B_COMPARE_MATRIX_ID.0,
+        M3B_PIPELINE_FLOW_ID.0,
+    ];
+    for id in batch11_12_ids {
+        assert!(
+            aria.nodes.iter().any(|n| n.id == id),
+            "missing ARIA node for Batch 11-12 widget {id}"
+        );
+    }
+
+    let key = |k: WidgetKey, ms: u64| WidgetEvent::Key {
+        key: k,
+        modifiers: KeyModifiers::default(),
+        now_ms: ms,
+    };
+
+    // CopyableCodeChip activates on Enter and toggles visual reveal on 'r' without leaking ARIA secret.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_COPY_CHIP_ID),
+        },
+        10,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(&key(WidgetKey::Enter, 11), 11),
+        WidgetAction::Activated {
+            widget_id: M3B_COPY_CHIP_ID,
+            item_index: 1,
+        }
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(&key(WidgetKey::Char('r'), 12), 12),
+        WidgetAction::Redraw
+    );
+    let revealed = wb.step_frame(16_667)?;
+    assert!(revealed.painted);
+    assert!(
+        !wb.last_aria_snapshot()
+            .nodes
+            .iter()
+            .any(|n| n.value_text.contains("sk-demo-1234567890")
+                || n.label.contains("sk-demo-1234567890"))
+    );
+
+    // LinkButton activates on Enter.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_LINK_BUTTON_ID),
+        },
+        20,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(&key(WidgetKey::Enter, 21), 21),
+        WidgetAction::Activated {
+            widget_id: M3B_LINK_BUTTON_ID,
+            item_index: LinkTargetKind::Docs as usize,
+        }
+    );
+
+    // JsonTreeInspector navigates Down and resets Home.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_JSON_INSPECTOR_ID),
+        },
+        30,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(&key(WidgetKey::Down, 31), 31),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(&key(WidgetKey::Home, 32), 32),
+        WidgetAction::Redraw
+    );
+
+    // ComparisonMatrix cycles Split -> Baseline on Right and toggles evidence on Enter.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_COMPARE_MATRIX_ID),
+        },
+        40,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(&key(WidgetKey::Right, 41), 41),
+        WidgetAction::Redraw
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.compare_matrix.mode() == ComparisonMode::Baseline)
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(&key(WidgetKey::Enter, 42), 42),
+        WidgetAction::Activated {
+            widget_id: M3B_COMPARE_MATRIX_ID,
+            item_index: ComparisonMode::Baseline as usize,
+        }
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.compare_matrix.is_evidence_open())
+    );
+
+    // PipelineFlowDiagram jumps to End (index 2) and activates stage 5383.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_PIPELINE_FLOW_ID),
+        },
+        50,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(&key(WidgetKey::End, 51), 51),
+        WidgetAction::Redraw
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.pipeline_flow.active_index() == 2)
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(&key(WidgetKey::Enter, 52), 52),
+        WidgetAction::Activated {
+            widget_id: M3B_PIPELINE_FLOW_ID,
+            item_index: 5383,
+        }
+    );
+
+    // SafetyModal suppresses all six Batch 11-12 widget ARIA nodes.
+    wb.open_overlay(OverlayEntry {
+        id: 1003,
+        layer: OverlayLayer::SafetyModal,
+        title: "Seal Batch 11-12".to_owned(),
+        bounds: Rect::new(80, 60, 240, 120),
+        traps_focus: true,
+    })?;
+    let sealed_frame = wb.step_frame(50_000)?;
+    assert!(sealed_frame.painted);
+    let sealed_aria = wb.last_aria_snapshot();
+    for id in batch11_12_ids {
+        assert!(
+            !sealed_aria.nodes.iter().any(|n| n.id == id),
+            "Batch 11-12 widget {id} leaked ARIA while Band 2 sealed"
         );
     }
     Ok(())

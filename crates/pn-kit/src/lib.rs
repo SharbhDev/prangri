@@ -112,4 +112,140 @@ mod tests {
         }
         assert_eq!(seen.len(), 78);
     }
+
+    #[test]
+    fn kit_reexports_canonical_zero_js_website_components_without_inline_styles() {
+        assert!(!NX_COMPONENTS_CSS.is_empty());
+        assert!(!NX_COMPONENTS_CSS.contains("<script"));
+
+        let badges = [NxBadge {
+            label: "Apache-2.0",
+            tone: NxTone::Ok,
+        }];
+        let steps = [
+            NxStep {
+                label: "Spec",
+                eyebrow: "01",
+                title: "Design",
+                body: "Zero JS",
+                code: Some("cargo xtask site check"),
+                badges: &badges,
+            },
+            NxStep {
+                label: "Ship",
+                eyebrow: "02",
+                title: "Deploy",
+                body: "Static HTML5",
+                code: None,
+                badges: &badges,
+            },
+        ];
+        let stepper = render_stepper(&NxStepper {
+            id: "s1",
+            aria_label: "Steps",
+            steps: &steps,
+        });
+        let rows = [NxCompareRow {
+            metric: "RAM",
+            baseline_label: "180 MiB",
+            baseline_pct: 25,
+            native_label: "32 MiB",
+            native_pct: 95,
+            delta: "-82%",
+            tone: NxTone::Ok,
+        }];
+        let compare = render_compare(&NxCompare {
+            id: "c1",
+            baseline_name: "Legacy",
+            native_name: "Prangri",
+            rows: &rows,
+            evidence_summary: Some("Proof"),
+            evidence_body: Some("78/78 verified"),
+        });
+        let bento = render_bento(&[
+            NxBentoCard {
+                span: 6,
+                eyebrow: "UI",
+                title: "Safe",
+                body: "Valid link",
+                foot: Some("Docs"),
+                href: Some("https://prangri.dev/docs"),
+                tone: Some(NxTone::Info),
+            },
+            NxBentoCard {
+                span: 6,
+                eyebrow: "XSS",
+                title: "Blocked",
+                body: "Unsafe link dropped",
+                foot: None,
+                href: Some("javascript:alert(1)"),
+                tone: Some(NxTone::Danger),
+            },
+        ]);
+        let gauges = render_gauges(&[NxGauge {
+            value: "0 Hz",
+            label: "Idle",
+            status: "Dormant",
+            pct: 100,
+            tone: NxTone::Ok,
+            aria_label: "Idle 0 Hz",
+        }]);
+        let accordion = render_accordion(
+            "faq",
+            &[NxAccordionItem {
+                question: "Zero JS?",
+                answer: "Yes.",
+                open: true,
+            }],
+        );
+        let popover = render_popover(&NxPopover {
+            id: "p1",
+            trigger_label: "Inspect",
+            title: "Proof",
+            body: "Verified",
+            code: Some("srx-gui gates"),
+            link_href: Some("javascript:alert(1)"),
+            link_label: Some("Bad"),
+        });
+        let flow = render_flow(&NxFlow {
+            id: "f1",
+            aria_label: "Pipeline",
+            nodes: &[NxFlowNode {
+                id: "n1",
+                eyebrow: "01",
+                title: "Build",
+                sub: "pn-web",
+                tone: NxTone::Accent,
+            }],
+        });
+        let cta = render_island_cta(&NxIslandCta {
+            eyebrow: "Launch",
+            title: "Prangri UI",
+            body: "Canonical website kit",
+            primary_href: "javascript:alert(1)",
+            primary_label: "Blocked",
+            secondary_href: Some("/docs"),
+            secondary_label: Some("Docs"),
+            badges: &badges,
+        });
+
+        for (name, html) in [
+            ("stepper", stepper),
+            ("compare", compare),
+            ("bento", bento),
+            ("gauges", gauges),
+            ("accordion", accordion),
+            ("popover", popover),
+            ("flow", flow),
+            ("cta", cta),
+        ] {
+            assert!(!html.is_empty(), "{name} rendered empty HTML");
+            assert!(!html.contains("<script"), "{name} emitted <script");
+            assert!(!html.contains("style=\""), "{name} emitted inline style=");
+            assert!(
+                !html.contains("javascript:"),
+                "{name} leaked javascript: href"
+            );
+        }
+    }
 }

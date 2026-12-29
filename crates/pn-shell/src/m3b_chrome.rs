@@ -1,14 +1,16 @@
-//! Optional Milestone `M3B` chrome bundle (Batches 1–10) for [`PrangriWorkbench`](crate::PrangriWorkbench).
+//! Optional Milestone `M3B` chrome bundle (Batches 1–12) for [`PrangriWorkbench`](crate::PrangriWorkbench).
 
 use pn_core::{DisplayListError, Rect, WidgetEvent, WidgetId};
 use pn_layout::FlexDirection;
 use pn_sbc::{GLYPH_HEIGHT, SbcThemeId};
 use pn_widgets::{
     ActionItem, AlertBanner, AvatarBadge, BreadcrumbSegment, BreadcrumbTrail, ChartBar, CommandBar,
-    CommandBarItem, ContextMenu, DrawerEdge, DrawerSheet, FileDropZone, HotkeyRecorder,
-    KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KeyBinding, KpiStatCard, LogEntry,
-    LogLevel, LogStreamViewer, MarkdownViewer, MenuItem, MeterGauge, MetricBarChart,
-    NotificationCenter, NotificationEntry, PaintContext, PresenceStatus, ProgressMeter,
+    CommandBarItem, ComparisonMatrix, ComparisonRow, ContextMenu, CopyableCodeChip, DrawerEdge,
+    DrawerSheet, FileDropZone, GaugeMetric, GaugeTone, HotkeyRecorder, JsonTreeInspector,
+    JsonTreeNode, JsonValueKind, KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KeyBinding,
+    KpiStatCard, LinkButton, LinkTargetKind, LogEntry, LogLevel, LogStreamViewer, MarkdownViewer,
+    MenuItem, MeterGauge, MetricBarChart, NotificationCenter, NotificationEntry, PaintContext,
+    PipelineFlowDiagram, PipelineStage, PresenceStatus, ProgressMeter, RadialGaugeStrip,
     SearchFilterBar, SelectControl, ShortcutEntry, ShortcutHelpSheet, SplitDivider, StatusSegment,
     StatusToastBar, SurfaceMetrics, SurfaceProfile, TabPanelContainer, TabPanelPage, TerminalLine,
     TerminalLineKind, TerminalPane, ThemeCvdPicker, TimelineEvent, TimelineFeed, ToastItem,
@@ -71,8 +73,20 @@ pub const M3B_MARKDOWN_VIEWER_ID: WidgetId = WidgetId(7400);
 pub const M3B_FILE_DROP_ZONE_ID: WidgetId = WidgetId(7500);
 /// Stable widget ID for the workbench `M3B` [`TimelineFeed`].
 pub const M3B_TIMELINE_FEED_ID: WidgetId = WidgetId(7600);
+/// Stable widget ID for the workbench `M3B` [`CopyableCodeChip`].
+pub const M3B_COPY_CHIP_ID: WidgetId = WidgetId(7700);
+/// Stable widget ID for the workbench `M3B` [`LinkButton`].
+pub const M3B_LINK_BUTTON_ID: WidgetId = WidgetId(7800);
+/// Stable widget ID for the workbench `M3B` [`JsonTreeInspector`].
+pub const M3B_JSON_INSPECTOR_ID: WidgetId = WidgetId(7900);
+/// Stable widget ID for the workbench `M3B` [`RadialGaugeStrip`].
+pub const M3B_GAUGE_STRIP_ID: WidgetId = WidgetId(8000);
+/// Stable widget ID for the workbench `M3B` [`ComparisonMatrix`].
+pub const M3B_COMPARE_MATRIX_ID: WidgetId = WidgetId(8100);
+/// Stable widget ID for the workbench `M3B` [`PipelineFlowDiagram`].
+pub const M3B_PIPELINE_FLOW_ID: WidgetId = WidgetId(8200);
 
-/// Retained bundle of `M3B` Batches 1–10 controls rendered inside `Rail`, bottom strip, and viewport.
+/// Retained bundle of `M3B` Batches 1–12 controls rendered inside `Rail`, bottom strip, and viewport.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkbenchM3bChrome {
     pub tree: TreeView,
@@ -103,6 +117,12 @@ pub struct WorkbenchM3bChrome {
     pub markdown_viewer: MarkdownViewer,
     pub file_drop_zone: FileDropZone,
     pub timeline_feed: TimelineFeed,
+    pub copy_chip: CopyableCodeChip,
+    pub link_button: LinkButton,
+    pub json_inspector: JsonTreeInspector,
+    pub gauge_strip: RadialGaugeStrip,
+    pub compare_matrix: ComparisonMatrix,
+    pub pipeline_flow: PipelineFlowDiagram,
     last_search_rect: Rect,
     last_container_rect: Rect,
     last_tab_panel_rect: Rect,
@@ -111,6 +131,7 @@ pub struct WorkbenchM3bChrome {
     last_notifications_rect: Rect,
     last_markdown_rect: Rect,
     last_timeline_rect: Rect,
+    last_json_rect: Rect,
 }
 
 impl WorkbenchM3bChrome {
@@ -207,13 +228,13 @@ impl WorkbenchM3bChrome {
             M3B_ALERT_BANNER_ID,
             ToastSeverity::Info,
             "Catalog",
-            "Catalog 68/68 ready",
+            "Catalog 78/78 ready",
         )
         .with_dismissible(true);
         let search_bar = SearchFilterBar::new(M3B_SEARCH_BAR_ID, "Filter", "Filter crates...")
             .with_matches(1, 4);
-        let mut kpi_card = KpiStatCard::new(M3B_KPI_CARD_ID, "Catalog", "68", ToastSeverity::Pass)
-            .with_unit("/68")
+        let mut kpi_card = KpiStatCard::new(M3B_KPI_CARD_ID, "Catalog", "78", ToastSeverity::Pass)
+            .with_unit("/78")
             .with_delta_bps(0);
         for sample in [3_300u16, 4_800, 7_500, 10_000] {
             kpi_card.push_sample(sample);
@@ -239,7 +260,7 @@ impl WorkbenchM3bChrome {
                 TabPanelPage::new(
                     5272,
                     "Surface",
-                    vec!["6 surfaces".to_owned(), "68/68 catalog".to_owned()],
+                    vec!["6 surfaces".to_owned(), "78/78 catalog".to_owned()],
                 ),
             ],
         );
@@ -247,7 +268,7 @@ impl WorkbenchM3bChrome {
             M3B_DRAWER_SHEET_ID,
             DrawerEdge::Right,
             "Details",
-            vec!["68/68 catalog".to_owned(), "0 Hz idle".to_owned()],
+            vec!["78/78 catalog".to_owned(), "0 Hz idle".to_owned()],
             180,
             false,
         )
@@ -270,7 +291,7 @@ impl WorkbenchM3bChrome {
             5291,
             ToastSeverity::Pass,
             "Catalog",
-            "68/68 verified",
+            "78/78 verified",
             0,
         ));
         notifications.push(
@@ -328,7 +349,7 @@ impl WorkbenchM3bChrome {
             .with_thresholds(50, 80, 20);
         let md_source = concat!(
             "# Prangri\n",
-            "- 68/68 catalog\n",
+            "- 78/78 catalog\n",
             "- 0 Hz idle\n",
             "> Band 2 sealed\n",
             "- 6 surfaces\n",
@@ -355,12 +376,65 @@ impl WorkbenchM3bChrome {
             M3B_TIMELINE_FEED_ID,
             "Activity",
             vec![
-                TimelineEvent::new(5341, ToastSeverity::Pass, "12:00", "ci", "68/68 verified"),
+                TimelineEvent::new(5341, ToastSeverity::Pass, "12:00", "ci", "78/78 verified"),
                 TimelineEvent::new(5342, ToastSeverity::Info, "12:01", "pn", "0 Hz idle"),
                 TimelineEvent::new(5343, ToastSeverity::Warn, "12:02", "gate", "audit ready"),
             ],
             GLYPH_HEIGHT as u32,
             64,
+        );
+        let copy_chip = CopyableCodeChip::new(M3B_COPY_CHIP_ID, "API Key", "sk-demo-1234567890")
+            .with_masked(true);
+        let link_button = LinkButton::new(
+            M3B_LINK_BUTTON_ID,
+            "Docs",
+            "https://prangri.dev/docs",
+            LinkTargetKind::Docs,
+        );
+        let json_inspector = JsonTreeInspector::new(
+            M3B_JSON_INSPECTOR_ID,
+            "Config",
+            vec![
+                JsonTreeNode::container(5351, None, 0, "prangri", JsonValueKind::Object, true),
+                JsonTreeNode::leaf(5352, Some(0), 1, "catalog", JsonValueKind::Number, "78"),
+                JsonTreeNode::leaf(5353, Some(0), 1, "idle", JsonValueKind::String, "0Hz"),
+            ],
+            GLYPH_HEIGHT as u32,
+            48,
+        );
+        let gauge_strip = RadialGaugeStrip::new(
+            M3B_GAUGE_STRIP_ID,
+            "Budgets",
+            vec![
+                GaugeMetric::new(5361, "0 Hz", "Idle", "Dormant", 100, GaugeTone::Ok),
+                GaugeMetric::new(5362, "0 B", "JS", "Pure", 100, GaugeTone::Accent),
+            ],
+        );
+        let compare_matrix = ComparisonMatrix::new(
+            M3B_COMPARE_MATRIX_ID,
+            "Compare",
+            "Legacy",
+            "Prangri",
+            vec![ComparisonRow::new(
+                5371,
+                "RAM",
+                "180 MiB",
+                22,
+                "32 MiB",
+                94,
+                "-82%",
+                GaugeTone::Ok,
+            )],
+        )
+        .with_evidence("Source", "78/78 verified");
+        let pipeline_flow = PipelineFlowDiagram::new(
+            M3B_PIPELINE_FLOW_ID,
+            "Flow",
+            vec![
+                PipelineStage::new(5381, "01", "Spec", "ADR-0010", GaugeTone::Info),
+                PipelineStage::new(5382, "02", "Build", "pn-web", GaugeTone::Accent),
+                PipelineStage::new(5383, "03", "Ship", "78/78", GaugeTone::Ok),
+            ],
         );
         Self {
             tree,
@@ -391,6 +465,12 @@ impl WorkbenchM3bChrome {
             markdown_viewer,
             file_drop_zone,
             timeline_feed,
+            copy_chip,
+            link_button,
+            json_inspector,
+            gauge_strip,
+            compare_matrix,
+            pipeline_flow,
             last_search_rect: Rect::new(0, 0, 180, 20),
             last_container_rect: Rect::new(0, 0, 640, 360),
             last_tab_panel_rect: Rect::new(0, 0, 180, 48),
@@ -399,6 +479,7 @@ impl WorkbenchM3bChrome {
             last_notifications_rect: Rect::new(0, 0, 120, 80),
             last_markdown_rect: Rect::new(0, 0, 140, 64),
             last_timeline_rect: Rect::new(0, 0, 140, 64),
+            last_json_rect: Rect::new(0, 0, 140, 54),
         }
     }
 
@@ -413,7 +494,7 @@ impl WorkbenchM3bChrome {
         self.split_divider.revert_drag();
     }
 
-    /// Dispatches a normalized [`WidgetEvent`] across the twenty-eight `M3B` controls.
+    /// Dispatches a normalized [`WidgetEvent`] across the thirty-four `M3B` controls.
     ///
     /// Use [`Self::handle_event_guarded`] when an active `TrustedChrome` safety modal owns focus.
     pub fn handle_event(&mut self, event: &WidgetEvent) -> WidgetAction {
@@ -436,6 +517,12 @@ impl WorkbenchM3bChrome {
                 self.file_drop_zone.handle_event(event),
                 self.timeline_feed
                     .handle_event(event, self.last_timeline_rect, metrics),
+                self.copy_chip.handle_event(event),
+                self.link_button.handle_event(event),
+                self.json_inspector
+                    .handle_event(event, self.last_json_rect, metrics),
+                self.compare_matrix.handle_event(event),
+                self.pipeline_flow.handle_event(event),
                 self.search_bar.handle_event(event, self.last_search_rect),
                 self.split_divider
                     .handle_event(event, self.last_container_rect),
@@ -488,6 +575,12 @@ impl WorkbenchM3bChrome {
             self.file_drop_zone.handle_event(event),
             self.timeline_feed
                 .handle_event(event, self.last_timeline_rect, metrics),
+            self.copy_chip.handle_event(event),
+            self.link_button.handle_event(event),
+            self.json_inspector
+                .handle_event(event, self.last_json_rect, metrics),
+            self.compare_matrix.handle_event(event),
+            self.pipeline_flow.handle_event(event),
             self.search_bar.handle_event(event, self.last_search_rect),
             self.split_divider
                 .handle_event(event, self.last_container_rect),
@@ -555,6 +648,7 @@ impl WorkbenchM3bChrome {
         self.last_notifications_rect = Rect::new(0, 0, 0, 0);
         self.last_markdown_rect = Rect::new(0, 0, 0, 0);
         self.last_timeline_rect = Rect::new(0, 0, 0, 0);
+        self.last_json_rect = Rect::new(0, 0, 0, 0);
         let mut divider_right_x = 0i32;
 
         if let Some(rail) = rail_rect {
@@ -702,6 +796,34 @@ impl WorkbenchM3bChrome {
             let body_h = rem_after_banner.saturating_sub(cmd_h);
             if banner_w >= 160 && body_h >= cell_h.saturating_mul(3).saturating_add(8) {
                 let dock_h = (body_h * 3 / 5).min(156);
+                let top_band_h = body_h.saturating_sub(dock_h);
+                if top_band_h >= cell_h.saturating_mul(2).saturating_add(6) {
+                    let c0 = banner_w / 3;
+                    let c1 = banner_w / 3;
+                    let c2 = banner_w.saturating_sub(c0.saturating_mul(2));
+                    let x0 = divider_right_x;
+                    let x1 = x0.saturating_add(i32::try_from(c0).unwrap_or(i32::MAX));
+                    let x2 = x1.saturating_add(i32::try_from(c1).unwrap_or(i32::MAX));
+                    let row_a_h = cell_h.saturating_add(4).min(top_band_h);
+                    self.copy_chip
+                        .paint(ctx, Rect::new(x0, body_y, c0, row_a_h))?;
+                    self.link_button
+                        .paint(ctx, Rect::new(x1, body_y, c1, row_a_h))?;
+                    self.gauge_strip
+                        .paint(ctx, Rect::new(x2, body_y, c2, row_a_h))?;
+                    let row_b_y = body_y
+                        .saturating_add(i32::try_from(row_a_h.saturating_add(2)).unwrap_or(0));
+                    let row_b_h = top_band_h.saturating_sub(row_a_h.saturating_add(2));
+                    if row_b_h >= cell_h {
+                        let json_rect = Rect::new(x0, row_b_y, c0, row_b_h);
+                        self.last_json_rect = json_rect;
+                        self.json_inspector.paint(ctx, json_rect)?;
+                        self.compare_matrix
+                            .paint(ctx, Rect::new(x1, row_b_y, c1, row_b_h))?;
+                        self.pipeline_flow
+                            .paint(ctx, Rect::new(x2, row_b_y, c2, row_b_h))?;
+                    }
+                }
                 let dock_y = body_y
                     .saturating_add(i32::try_from(body_h.saturating_sub(dock_h)).unwrap_or(0));
                 let top_h = cell_h.saturating_add(8).min(dock_h);
