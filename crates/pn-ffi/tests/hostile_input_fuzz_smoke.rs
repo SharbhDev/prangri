@@ -3971,3 +3971,221 @@ fn hostile_m3b_batch11_widgets_enforce_bounds_sanitization_and_unique_aria() {
         }
     }
 }
+
+#[test]
+fn m20_fault_ring_telemetry_and_batch2_4_5_hardening_fuzz_smoke() {
+    use pn_core::{
+        A11yStateFlags, AriaMirrorBuilder, KeyModifiers, WidgetEvent, WidgetId, WidgetKey,
+    };
+    use pn_ffi::fault_ring::{FfiFaultKind, FfiFaultRing, LEAF_GLYPH, MAX_TELEMETRY_TAIL_BYTES};
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        AccordionGroup, AccordionSection, ActionItem, Combobox, HitMap, PaintContext,
+        PropertyEntry, PropertyInspector, RenderContext, SurfaceProfile, TextArea,
+    };
+
+    // 1. FfiFaultRing 4 KiB telemetry tail retention & strict JSON validation.
+    let mut ring = FfiFaultRing::new();
+    for i in 0..64u64 {
+        ring.record(
+            LEAF_GLYPH,
+            FfiFaultKind::HostError,
+            u32::MAX,
+            u32::MAX,
+            u64::MAX - 64 + i,
+        );
+    }
+    let tail = ring.format_telemetry_tail(64);
+    assert!(!tail.is_empty());
+    assert!(tail.len() < 64);
+    let total_bytes: usize = tail.iter().map(String::len).sum();
+    assert!(total_bytes <= MAX_TELEMETRY_TAIL_BYTES);
+    let newest = tail.last().map(String::as_str).unwrap_or("");
+    assert!(newest.contains("seq=64"), "expected seq=64 in {newest}");
+    let expected_ts = format!("ts={}", u64::MAX - 1);
+    assert!(
+        newest.contains(&expected_ts),
+        "expected {expected_ts} in {newest}"
+    );
+    let seqs: Vec<u64> = tail
+        .iter()
+        .filter_map(|line| {
+            line.strip_prefix("seq=")
+                .and_then(|rest| rest.split(' ').next())
+                .and_then(|s| s.parse::<u64>().ok())
+        })
+        .collect();
+    assert_eq!(seqs.len(), tail.len());
+    assert!(seqs.windows(2).all(|w| w[0] < w[1]));
+
+    assert!(
+        ring.encode_client_telemetry_push_json("peer-1.local", 0, 0, 0)
+            .is_ok()
+    );
+    for (bad_peer, bad_ns) in [
+        ("peer-1", -1),
+        ("peer-1", i64::MIN),
+        ("../escape", 0),
+        ("peer..1", 0),
+    ] {
+        assert!(
+            ring.encode_client_telemetry_push_json(bad_peer, 0, 0, bad_ns)
+                .is_err(),
+            "expected error for peer={bad_peer:?} ns={bad_ns}"
+        );
+    }
+
+    let key_ev = |key: WidgetKey| WidgetEvent::Key {
+        key,
+        modifiers: KeyModifiers::default(),
+        now_ms: 10,
+    };
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 1);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, 260, 80),
+    ];
+
+    // 2. Live char-by-char typed secret in TextArea and Combobox never leaks across rects.
+    let secret = "sk-1234567890abcdef";
+    let ta_id = WidgetId(20_101);
+    let mut ta = TextArea::new(ta_id, "Notes", "Type...", 16, 64);
+    let _ = ta.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(ta_id),
+    });
+    for ch in secret.chars() {
+        let _ = ta.handle_event(&key_ev(WidgetKey::Char(ch)));
+    }
+    let cb_live_id = WidgetId(20_102);
+    let mut cb_live = Combobox::new(
+        cb_live_id,
+        "Model",
+        "Pick...",
+        vec![ActionItem::new(1, "Option A")],
+    );
+    let _ = cb_live.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(cb_live_id),
+    });
+    cb_live.open();
+    for ch in secret.chars() {
+        let _ = cb_live.handle_event(&key_ev(WidgetKey::Char(ch)));
+    }
+
+    let mut tlist = SrxDisplayList::new();
+    let mut tg = String::new();
+    let mut ts = Vec::new();
+    let mut th = HitMap::new();
+    let mut taria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut tlist,
+            &mut tg,
+            &mut ts,
+            &mut th,
+            Some(&mut taria),
+            &render,
+        );
+        assert!(ta.paint(&mut ctx, rect).is_ok());
+        assert!(cb_live.paint(&mut ctx, rect).is_ok());
+    }
+    let snap = taria.finish();
+    for forbidden in [secret, "\x1b", "\u{202E}", "\u{200B}"] {
+        assert!(!tg.contains(forbidden), "glyph buf leaked {forbidden:?}");
+        for node in &snap.nodes {
+            assert!(
+                !node.value_text.contains(forbidden),
+                "ARIA value_text leaked {forbidden:?}"
+            );
+        }
+    }
+
+    // 3. Focused all-disabled AccordionGroup & open all-disabled Combobox emit zero child FOCUSED,
+    //    unfocused PropertyInspector emits zero FOCUSED/SELECTED, and all IDs are unique & non-zero.
+    let acc_id = WidgetId(20_103);
+    let mut acc = AccordionGroup::new(
+        acc_id,
+        "Disabled Acc",
+        vec![
+            AccordionSection::new(1, "S1", "b1", false).with_disabled(true),
+            AccordionSection::new(2, "S2", "b2", false).with_disabled(true),
+        ],
+        false,
+    );
+    let _ = acc.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(acc_id),
+    });
+
+    let cb_dis_id = WidgetId(20_104);
+    let mut cb_dis = Combobox::new(
+        cb_dis_id,
+        "Locked Model",
+        "Pick...",
+        vec![
+            ActionItem::new(1, "Locked A").with_disabled(true),
+            ActionItem::new(2, "Locked B").with_disabled(true),
+        ],
+    );
+    let _ = cb_dis.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(cb_dis_id),
+    });
+    cb_dis.open();
+
+    let insp_id = WidgetId(20_105);
+    let insp = PropertyInspector::new(
+        insp_id,
+        "Props",
+        vec![
+            PropertyEntry::new(1, "core", "mode", "fast"),
+            PropertyEntry::new(2, "core", "theme", "dark"),
+        ],
+        16,
+        64,
+    );
+
+    let paint_rect = Rect::new(0, 0, 260, 80);
+    for (name, widget_id, case) in [
+        ("AccordionGroup", acc_id, 0u8),
+        ("Combobox", cb_dis_id, 1u8),
+        ("PropertyInspector", insp_id, 2u8),
+    ] {
+        let mut list = SrxDisplayList::new();
+        let mut g = String::new();
+        let mut s = Vec::new();
+        let mut h = HitMap::new();
+        let mut aria = AriaMirrorBuilder::new();
+        {
+            let mut ctx =
+                PaintContext::new(&mut list, &mut g, &mut s, &mut h, Some(&mut aria), &render);
+            match case {
+                0 => assert!(acc.paint(&mut ctx, paint_rect).is_ok()),
+                1 => assert!(cb_dis.paint(&mut ctx, paint_rect).is_ok()),
+                _ => assert!(insp.paint(&mut ctx, paint_rect).is_ok()),
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        let mut child_count = 0usize;
+        for node in aria.finish().nodes {
+            assert_ne!(node.id, 0, "{name} emitted zero ARIA id");
+            assert!(seen.insert(node.id), "{name} duplicate ARIA id {}", node.id);
+            if node.parent_id == Some(widget_id.0) {
+                child_count += 1;
+                assert!(
+                    !node.flags.contains(A11yStateFlags::FOCUSED),
+                    "{name} child {} unexpectedly FOCUSED",
+                    node.id
+                );
+                if case == 2 {
+                    assert!(
+                        !node.flags.contains(A11yStateFlags::SELECTED),
+                        "{name} unfocused row {} unexpectedly SELECTED",
+                        node.id
+                    );
+                }
+            }
+        }
+        if case == 0 || case == 1 {
+            assert_eq!(child_count, 2, "{name} expected 2 children");
+        }
+    }
+}
