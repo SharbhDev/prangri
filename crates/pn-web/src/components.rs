@@ -13,6 +13,9 @@ use pn_core::{UnicodeTextMode, is_unsafe_ui_char, is_unsafe_ui_char_for_mode};
 /// Maximum UTF-8 byte length accepted by `safe_href`.
 const MAX_SAFE_HREF_BYTES: usize = 2_048;
 
+/// Maximum ASCII byte length retained by `safe_id`.
+const MAX_SAFE_ID_BYTES: usize = 128;
+
 /// Canonical zero-JS CSS stylesheet matching every renderer in this module.
 pub const NX_COMPONENTS_CSS: &str = include_str!("components.css");
 
@@ -198,6 +201,7 @@ fn safe_id(raw: &str) -> String {
     let filtered: String = raw
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(MAX_SAFE_ID_BYTES)
         .collect();
     if filtered.is_empty() {
         "nx-id".to_owned()
@@ -206,10 +210,53 @@ fn safe_id(raw: &str) -> String {
     }
 }
 
+fn is_valid_http_port(port: &str) -> bool {
+    !port.is_empty()
+        && !port.starts_with('0')
+        && port.len() <= 5
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && port.parse::<u16>().is_ok_and(|p| p >= 1)
+}
+
+fn has_valid_http_authority(rest: &str) -> bool {
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') || authority.contains('\\') {
+        return false;
+    }
+    let (host, port_opt) = if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ipv6, tail)) = after_open.split_once(']') else {
+            return false;
+        };
+        if ipv6.parse::<core::net::Ipv6Addr>().is_err() {
+            return false;
+        }
+        let port_opt = if tail.is_empty() {
+            None
+        } else if let Some(port) = tail.strip_prefix(':') {
+            Some(port)
+        } else {
+            return false;
+        };
+        (ipv6, port_opt)
+    } else if let Some((host, port)) = authority.split_once(':') {
+        if port.contains(':') {
+            return false;
+        }
+        (host, Some(port))
+    } else {
+        (authority, None)
+    };
+    if host.is_empty() {
+        return false;
+    }
+    port_opt.is_none_or(is_valid_http_port)
+}
+
 fn safe_href(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || trimmed.len() > MAX_SAFE_HREF_BYTES
+        || trimmed.contains('\\')
         || trimmed
             .chars()
             .any(|c| c.is_control() || c.is_whitespace() || is_unsafe_ui_char(c))
@@ -217,22 +264,11 @@ fn safe_href(raw: &str) -> String {
         return "#".to_owned();
     }
     let lower = trimmed.to_ascii_lowercase();
-    let is_safe_relative =
-        trimmed.starts_with('/') && !trimmed.starts_with("//") && !trimmed.starts_with("/\\");
+    let is_safe_relative = trimmed.starts_with('/') && !trimmed.starts_with("//");
     let has_safe_http_host = if lower.starts_with("https://") {
-        let rest = &trimmed[8..];
-        !rest.is_empty()
-            && !rest.starts_with('/')
-            && !rest.starts_with('\\')
-            && !rest.starts_with('?')
-            && !rest.starts_with('#')
+        has_valid_http_authority(&trimmed[8..])
     } else if lower.starts_with("http://") {
-        let rest = &trimmed[7..];
-        !rest.is_empty()
-            && !rest.starts_with('/')
-            && !rest.starts_with('\\')
-            && !rest.starts_with('?')
-            && !rest.starts_with('#')
+        has_valid_http_authority(&trimmed[7..])
     } else {
         false
     };
@@ -914,5 +950,33 @@ mod tests {
             safe_href("http://localhost:8080/play"),
             "http://localhost:8080/play"
         );
+    }
+
+    #[test]
+    fn safe_href_rejects_userinfo_backslashes_and_invalid_ports_and_safe_id_caps_length() {
+        for bad in [
+            "https://prangri.dev@evil.example/login",
+            "http://user:pass@evil.example/",
+            "https://evil.example\\@prangri.dev",
+            "https://prangri.dev/docs\\evil",
+            "/docs\\evil",
+            "https://:443/x",
+            "https://prangri.dev:/x",
+            "https://prangri.dev:0/x",
+            "https://prangri.dev:0443/x",
+            "https://prangri.dev:99999/x",
+            "https://prangri.dev:abc/x",
+            "https://[::1/x",
+            "https://[not-ipv6]:443/x",
+        ] {
+            assert_eq!(safe_href(bad), "#", "expected '#' for {bad:?}");
+        }
+        assert_eq!(
+            safe_href("https://[::1]:8443/docs"),
+            "https://[::1]:8443/docs"
+        );
+
+        let huge_id = "a".repeat(MAX_SAFE_ID_BYTES + 64);
+        assert_eq!(safe_id(&huge_id).len(), MAX_SAFE_ID_BYTES);
     }
 }
