@@ -646,6 +646,35 @@ pub fn encode_optical_frontier_qr_frames(payload: &[u8]) -> Result<Vec<String>, 
     Ok(frames)
 }
 
+fn is_windows_reserved_stem(id: &str) -> bool {
+    let stem = id.split('.').next().unwrap_or(id).to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
 /// Renders a strict CSP zero-JS HTML summary card for an optical Base45 QR `SyncFrontier` sheet.
 pub fn render_optical_frontier_card_html(
     workspace_id: &str,
@@ -659,7 +688,10 @@ pub fn render_optical_frontier_card_html(
         || workspace_id == "."
         || workspace_id == ".."
         || workspace_id.starts_with('-')
+        || workspace_id.starts_with('.')
+        || workspace_id.ends_with('.')
         || workspace_id.contains("..")
+        || is_windows_reserved_stem(workspace_id)
         || !workspace_id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
@@ -668,6 +700,7 @@ pub fn render_optical_frontier_card_html(
     }
     if !(4..=64).contains(&repo_head_short.len())
         || !repo_head_short.bytes().all(|b| b.is_ascii_hexdigit())
+        || !repo_head_short.bytes().any(|b| b != b'0')
     {
         return Err(WebErrorCode::CameraAccessAborted);
     }
@@ -1601,13 +1634,20 @@ mod optical_qr_tests {
             ("..", "deadbeef"),
             ("a..b", "deadbeef"),
             ("-ws", "deadbeef"),
+            (".ws", "deadbeef"),
+            ("ws.", "deadbeef"),
+            ("CON", "deadbeef"),
+            ("NUL.ws", "deadbeef"),
+            ("lpt9", "deadbeef"),
+            ("ws-01", "00000000"),
         ] {
             assert_eq!(
                 render_optical_frontier_card_html(ws, head, 1, true, true),
                 Err(WebErrorCode::CameraAccessAborted),
-                "expected untrimmed optical card field rejected: ws={ws:?} head={head:?}"
+                "expected invalid optical card field rejected: ws={ws:?} head={head:?}"
             );
         }
+        assert!(render_optical_frontier_card_html("org.ws-01", "deadbeef", 1, true, true).is_ok());
     }
 
     #[test]

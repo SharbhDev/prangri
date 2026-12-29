@@ -3,6 +3,9 @@
 /// Semantic badge label displayed while `AirgapLocal` egress posture is active.
 pub const AIRGAP_BADGE_LOCAL: &str = "AIRGAP:LOCAL";
 
+/// Maximum allowed proximity session TTL (`24 h`, matching `srx-collab`, `srx-kit`, and `srx`).
+pub const PROXIMITY_MAX_TTL_SECS: u64 = 86_400;
+
 /// Semantic badge label displayed while the out-of-process proximity worker is active.
 pub const PROXIMITY_BADGE_ACTIVE: &str = "BLE:ACTIVE";
 
@@ -43,6 +46,35 @@ pub struct AirgapReceiptPrompt {
     pub expires_in_secs: u64,
 }
 
+fn is_windows_reserved_stem(id: &str) -> bool {
+    let stem = id.split('.').next().unwrap_or(id).to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
 impl AirgapReceiptPrompt {
     /// Maximum allowed receipt TTL (`7 days`).
     pub const MAX_EXPIRES_IN_SECS: u64 = 7 * 86_400;
@@ -58,7 +90,10 @@ impl AirgapReceiptPrompt {
             || self.receipt_id == "."
             || self.receipt_id == ".."
             || self.receipt_id.starts_with('-')
+            || self.receipt_id.starts_with('.')
+            || self.receipt_id.ends_with('.')
             || self.receipt_id.contains("..")
+            || is_windows_reserved_stem(&self.receipt_id)
         {
             return Err("receipt_id must be 1..=64 safe ASCII bytes");
         }
@@ -70,7 +105,10 @@ impl AirgapReceiptPrompt {
             || self.issuer_key_id == "."
             || self.issuer_key_id == ".."
             || self.issuer_key_id.starts_with('-')
+            || self.issuer_key_id.starts_with('.')
+            || self.issuer_key_id.ends_with('.')
             || self.issuer_key_id.contains("..")
+            || is_windows_reserved_stem(&self.issuer_key_id)
         {
             return Err("issuer_key_id must be 1..=128 safe ASCII bytes");
         }
@@ -202,6 +240,7 @@ impl ProximityViewModel {
         self.radio_active
             && matches!(self.posture, ProximityPostureView::PairedTeamDtn)
             && self.ttl_remaining_secs > 0
+            && self.ttl_remaining_secs <= PROXIMITY_MAX_TTL_SECS
     }
 
     /// Validates proximity posture, TTL, and pairing sheet invariants fail-closed.
@@ -223,9 +262,9 @@ impl ProximityViewModel {
 
     /// Returns an active `PairedTeamDtn` proximity view model with mandatory disclosures.
     ///
-    /// Fails closed to [`Self::disabled`] when `ttl_remaining_secs == 0`.
+    /// Fails closed to [`Self::disabled`] when `ttl_remaining_secs == 0 || ttl_remaining_secs > PROXIMITY_MAX_TTL_SECS`.
     pub fn active(ttl_remaining_secs: u64, pairing_sheet: Option<ProximityPairingSheet>) -> Self {
-        if ttl_remaining_secs == 0 {
+        if ttl_remaining_secs == 0 || ttl_remaining_secs > PROXIMITY_MAX_TTL_SECS {
             return Self::disabled();
         }
         Self {
@@ -707,6 +746,54 @@ mod tests {
             foreground_manual_only: true,
         });
         assert!(inactive_with_sheet.validate().is_err());
+    }
+
+    #[test]
+    fn proximity_active_and_validate_enforce_max_ttl_ceiling() {
+        let max_ok = ProximityViewModel::active(PROXIMITY_MAX_TTL_SECS, None);
+        assert!(max_ok.is_active_valid());
+        assert_eq!(max_ok.validate(), Ok(()));
+
+        assert_eq!(
+            ProximityViewModel::active(PROXIMITY_MAX_TTL_SECS + 1, None),
+            ProximityViewModel::disabled()
+        );
+
+        let mut mutated = max_ok;
+        mutated.ttl_remaining_secs = PROXIMITY_MAX_TTL_SECS + 1;
+        assert!(!mutated.is_active_valid());
+        assert!(mutated.validate().is_err());
+    }
+
+    #[test]
+    fn receipt_prompt_rejects_dot_edges_and_windows_reserved_stems() {
+        let valid = AirgapReceiptPrompt {
+            receipt_id: "rcpt-01".to_owned(),
+            issuer_key_id: "org-key:2026".to_owned(),
+            org_mdm_authorized: true,
+            expires_in_secs: 300,
+        };
+        assert_eq!(valid.validate(), Ok(()));
+        for bad in [".hidden", "rcpt.", "CON", "NUL.txt", "com1"] {
+            assert!(
+                AirgapReceiptPrompt {
+                    receipt_id: bad.to_owned(),
+                    ..valid.clone()
+                }
+                .validate()
+                .is_err(),
+                "expected receipt_id rejection for {bad:?}"
+            );
+            assert!(
+                AirgapReceiptPrompt {
+                    issuer_key_id: bad.to_owned(),
+                    ..valid.clone()
+                }
+                .validate()
+                .is_err(),
+                "expected issuer_key_id rejection for {bad:?}"
+            );
+        }
     }
 
     #[test]
