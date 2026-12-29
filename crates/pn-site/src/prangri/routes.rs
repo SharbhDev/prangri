@@ -97,7 +97,7 @@ pub fn emit_site(
 
     // Flagship Home
     let home_extra_head = format!(
-        "<link rel=\"preload\" as=\"image\" href=\"{}\">\n{}",
+        "<link rel=\"preload\" as=\"image\" href=\"{}\" media=\"(prefers-color-scheme: dark)\">\n{}",
         html_escape(&resolver.asset("brand/foundry-hero.jpg")),
         render_home_json_ld(&data.version, &resolver.canonical("/")),
     );
@@ -2439,6 +2439,21 @@ fn page_shell(
     )
 }
 
+fn is_dense_subpage(route: &str) -> bool {
+    const DENSE_PREFIXES: &[&str] = &[
+        "/docs/",
+        "/tools/",
+        "/crates/",
+        "/waves/",
+        "/gates/",
+        "/reference/",
+        "/matrix/",
+    ];
+    DENSE_PREFIXES
+        .iter()
+        .any(|prefix| route == prefix.trim_end_matches('/') || route.starts_with(prefix))
+}
+
 fn page_shell_with_meta(
     ctx: &ShellCtx<'_>,
     route: &str,
@@ -2626,14 +2641,14 @@ fn page_shell_with_meta(
 <div class=\"morph-auto-row\">\
 <label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\
 </div>\
-<div class=\"morph-slider\" role=\"group\" aria-label=\"Mobile morph fidelity level\">\
+<div class=\"morph-slider\" role=\"group\" aria-label=\"Mobile visual effects level\">\
 <span class=\"morph-thumb\" aria-hidden=\"true\"></span>\
-<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Plain\">F0</label>\
-<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Solid\">F1</label>\
-<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\
-<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\
-<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Layered\">F4</label>\
-<label class=\"morph-opt\" for=\"morph-f5\" title=\"F5 Optical\">F5</label>\
+<label class=\"morph-opt\" for=\"morph-f0\" title=\"Plain\">Plain</label>\
+<label class=\"morph-opt\" for=\"morph-f1\" title=\"Solid\">Solid</label>\
+<label class=\"morph-opt\" for=\"morph-f2\" title=\"Flat\">Flat</label>\
+<label class=\"morph-opt\" for=\"morph-f3\" title=\"Balanced\">Balanced</label>\
+<label class=\"morph-opt\" for=\"morph-f4\" title=\"Layered\">Layered</label>\
+<label class=\"morph-opt\" for=\"morph-f5\" title=\"Optical\">Optical</label>\
 </div>\
 </div>\
 <div class=\"mobile-ctrl-section\">\
@@ -2685,6 +2700,18 @@ fn page_shell_with_meta(
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f5\">\n";
 
+    let dense = is_dense_subpage(route);
+    let body_open = if dense {
+        "<body class=\"page-dense\">"
+    } else {
+        "<body>"
+    };
+    let backdrop_html = if dense {
+        ""
+    } else {
+        "<div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n"
+    };
+
     format!(
         "<!doctype html>\n\
 <html lang=\"en\">\n\
@@ -2719,7 +2746,7 @@ fn page_shell_with_meta(
 <link rel=\"stylesheet\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
 {extra_head}</head>\n\
-<body>\n\
+{body_open}\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
 <input class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-light\">\
 <input class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked>\
@@ -2729,61 +2756,63 @@ fn page_shell_with_meta(
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-normal\" checked>\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-comfortable\">\n\
 {}\
-<div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
+{backdrop_html}\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand-link\" href=\"{}\"><img class=\"brand-mark\" src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\n\
-<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" title=\"Effects (FX)\" aria-label=\"Morph fidelity level\">{}<span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">FX</span></button>\n\
-<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" title=\"Spacing density\" aria-label=\"Spacing density\">{}<span class=\"sr-only\">Density</span></button>\n\
-<button type=\"button\" class=\"pal-trigger\" popovertarget=\"pal-popover\" title=\"Color theme\" aria-label=\"Color theme\">{}<span class=\"pal-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">Themes</span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"theme-light\" title=\"Light mode\">{}<span class=\"sr-only\">Light</span></label>\
 <label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow system theme\">{}<span class=\"sr-only\">System</span></label>\
 <label class=\"mode-opt\" for=\"theme-dark\" title=\"Dark mode\">{}<span class=\"sr-only\">Dark</span></label>\
 </div>\n\
-<label class=\"cvd-toggle nav-cvd-toggle\" for=\"cvd-safe\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{}<span class=\"sr-only\">Vision</span></label>\n\
+<button type=\"button\" class=\"appearance-trigger\" popovertarget=\"appearance-popover\" title=\"Appearance\" aria-label=\"Appearance\">{}<span class=\"appearance-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">Appearance</span></button>\n\
 <a class=\"nav-icon-btn\" href=\"{REPO_URL}\" rel=\"noopener noreferrer\" title=\"GitHub Repository\" aria-label=\"GitHub Repository\">{}</a>\n\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" title=\"Menu\" aria-label=\"Open menu\"><svg class=\"icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg><span class=\"sr-only\">Menu</span></button>\n\
 </div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
 {mobile_nav}\
-<div id=\"morph-popover\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\n\
-<div class=\"pop-head\"><strong>Effects</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div id=\"appearance-popover\" class=\"appearance-popover\" popover=\"auto\" aria-label=\"Appearance\">\n\
+<div class=\"pop-head\"><strong>Appearance</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"appearance-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"appearance-section\">\n\
+<div class=\"appearance-head\"><strong>Effects</strong><span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span></div>\n\
 <div class=\"morph-auto-row\">\n\
-<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
-<span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
+<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Automatic visual fidelity\">Auto</label>\n\
 </div>\n\
-<div class=\"morph-slider\" role=\"group\" aria-label=\"Morph fidelity level\">\n\
+<div class=\"morph-slider\" role=\"group\" aria-label=\"Visual effects level\">\n\
 <span class=\"morph-thumb\" aria-hidden=\"true\"></span>\n\
-<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Plain\">F0</label>\n\
-<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Solid\">F1</label>\n\
-<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\n\
-<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\n\
-<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Layered\">F4</label>\n\
-<label class=\"morph-opt\" for=\"morph-f5\" title=\"F5 Optical\">F5</label>\n\
+<label class=\"morph-opt\" for=\"morph-f0\" title=\"Plain\">Plain</label>\n\
+<label class=\"morph-opt\" for=\"morph-f1\" title=\"Solid\">Solid</label>\n\
+<label class=\"morph-opt\" for=\"morph-f2\" title=\"Flat\">Flat</label>\n\
+<label class=\"morph-opt\" for=\"morph-f3\" title=\"Balanced\">Balanced</label>\n\
+<label class=\"morph-opt\" for=\"morph-f4\" title=\"Layered\">Layered</label>\n\
+<label class=\"morph-opt\" for=\"morph-f5\" title=\"Optical\">Optical</label>\n\
 </div>\n\
 <p class=\"morph-caption\">\n\
-<span class=\"morph-cap morph-cap--auto\">Auto (default) adapts to system motion, contrast, color gamut, and display capabilities.</span>\n\
-<span class=\"morph-cap morph-cap--f0\">F0 Plain uses monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\n\
-<span class=\"morph-cap morph-cap--f1\">F1 Solid uses static flat recessed panels with zero backdrop blur.</span>\n\
-<span class=\"morph-cap morph-cap--f2\">F2 Flat uses crisp solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\n\
-<span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\n\
-<span class=\"morph-cap morph-cap--f4\">F4 Layered unlocks frosted glass cards, Display-P3 accents, and a finite 280 ms settle pass.</span>\n\
-<span class=\"morph-cap morph-cap--f5\">F5 Optical unlocks specular glass, HDR/P3 highlights, radiant auras, and full visual fidelity.</span>\n\
-This page only.\n\
+<span class=\"morph-cap morph-cap--auto\">Auto adapts to system motion, contrast, color gamut, and display capabilities.</span>\n\
+<span class=\"morph-cap morph-cap--f0\">Plain uses monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\n\
+<span class=\"morph-cap morph-cap--f1\">Solid uses static flat recessed panels with zero backdrop blur.</span>\n\
+<span class=\"morph-cap morph-cap--f2\">Flat uses crisp solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\n\
+<span class=\"morph-cap morph-cap--f3\">Balanced keeps subtle depth with static borders.</span>\n\
+<span class=\"morph-cap morph-cap--f4\">Layered unlocks frosted glass cards, Display-P3 accents, and a finite 280 ms settle pass.</span>\n\
+<span class=\"morph-cap morph-cap--f5\">Optical unlocks specular glass, HDR/P3 highlights, radiant auras, and full visual fidelity.</span>\n\
 </p>\n\
-<a class=\"morph-pop-link\" href=\"{}\">Morph Fidelity Showcase &rarr;</a>\n\
+<a class=\"morph-pop-link\" href=\"{}\">Visual Effects Showcase &rarr;</a>\n\
 </div>\n\
-<div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\n\
-<div class=\"pop-head\"><strong>Spacing</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"appearance-section\">\n\
+<div class=\"appearance-head\"><strong>Spacing</strong></div>\n\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\" title=\"Compact spacing\">Compact</label>\
 <label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\
 <label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\
 </div>\n\
-<p class=\"morph-caption\">Adjusts card padding, section rhythm, and table spacing. This page only.</p>\n\
+</div>\n\
+<div class=\"appearance-section\">\n\
+<div class=\"appearance-head\"><strong>Vision</strong></div>\n\
+<label class=\"cvd-toggle appearance-cvd-toggle\" for=\"cvd-safe\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{}<span>Color vision palette</span></label>\n\
 </div>\n\
 {}\
+<p class=\"morph-caption appearance-scope\">Adjusts visual style, spacing, vision palette, and color theme. This page only.</p>\n\
+</div>\n\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
 </div></main>\n\
@@ -2814,16 +2843,14 @@ This page only.\n\
         html_escape(&resolver.href("/")),
         html_escape(&resolver.asset("brand/icon.jpg")),
         html_escape(&data.version),
-        icon("sparkles"),
-        icon("sliders"),
-        icon("palette"),
         icon("sun"),
         icon("sun-moon"),
         icon("moon"),
-        icon("eye"),
+        icon("sliders"),
         icon("github"),
         html_escape(&resolver.href("/showcase/")),
-        crate::prangri::theme::community_theme_popover(),
+        icon("eye"),
+        crate::prangri::theme::community_theme_section(),
     )
 }
 
@@ -3237,30 +3264,27 @@ fn render_home(
 {}\
 <div class=\"hero-badge\">PRANGRI &middot; SHULNI UI TOOLKIT &middot; <span class=\"hero-ver\">v{}</span> &middot; 6 SCREENS</div>\n\
 <h1 class=\"clip-title\"><span class=\"gradient-text\">Render Shulni UI on desktop, web, mobile, tablet, TV, and SBC.</span></h1>\n\
-<p class=\"lead\">Build fast, accessible, hostile-input-hardened interfaces in Shulni for desktop, web (&le; 2.0 MiB gzip), mobile, tablet, TV, and 512 MiB SBCs &mdash; under Apache-2.0 with zero Electron bloat and zero embedded royalties.</p>\n\
+<p class=\"lead\">Build fast, hostile-input-hardened Shulni interfaces for desktop, web, mobile, tablet, TV, and 512 MiB SBCs under Apache-2.0.</p>\n\
 <div class=\"btn-row\">\
 <a class=\"btn btn-primary\" href=\"{}\">{} Inspect Live Proofs {}</a>\
 <a class=\"btn\" href=\"{}\">{} {hero_second_label}</a>\
-<a class=\"btn\" href=\"{}\">Read Docs ({active_docs})</a>\
 </div>\n\
-<p class=\"muted hero-sublink\"><a href=\"{}\">Explore Shulni &amp; Crates &rarr;</a></p>\n\
-<div class=\"cli-strip\" aria-label=\"Quick verification command\"><span class=\"cli-strip-label\">Select command</span><pre><code>cargo xtask gates check</code></pre><span class=\"cli-strip-note\">Source build: requires Rust toolchain in a cloned repo.</span></div>\n\
-<div class=\"apple-hero-stage forge-beam\"><div class=\"ade-stage\">\
+<div class=\"apple-hero-stage forge-beam\"><div class=\"stage-shell\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-1\" checked>\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-4\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-2\">\
 <input class=\"state-input\" type=\"radio\" name=\"wb\" id=\"wb-3\">\
-<div class=\"ade-topbar\">\
-<div class=\"ade-meta\"><div class=\"ade-dots\"><span class=\"ade-dot ade-dot--r\"></span><span class=\"ade-dot ade-dot--y\"></span><span class=\"ade-dot ade-dot--g\"></span></div><span class=\"status-pill status-pill--ok ade-badge\">Build-Verified &middot; v{ver} Pre-GA</span></div>\
-<div class=\"ade-tabs\">\
-<label class=\"ade-tab\" for=\"wb-1\">Live Proof Frame</label>\
-<label class=\"ade-tab\" for=\"wb-4\">48-State CVD Lab</label>\
-<label class=\"ade-tab\" for=\"wb-2\">StranglerSeam</label>\
-<label class=\"ade-tab\" for=\"wb-3\">{gates_total}-Gate Verify</label>\
+<div class=\"stage-topbar\">\
+<div class=\"stage-meta\"><div class=\"stage-dots\" aria-hidden=\"true\"><span class=\"stage-dot stage-dot--r\"></span><span class=\"stage-dot stage-dot--y\"></span><span class=\"stage-dot stage-dot--g\"></span></div><div class=\"cli-strip\" aria-label=\"Quick verification command\"><span class=\"cli-strip-label\">CLI</span><code class=\"cli-cmd\">cargo xtask gates check</code></div></div>\
+<div class=\"stage-tabs\">\
+<label class=\"stage-tab\" for=\"wb-1\">Live Proof Frame</label>\
+<label class=\"stage-tab\" for=\"wb-4\">48-State CVD Lab</label>\
+<label class=\"stage-tab\" for=\"wb-2\">StranglerSeam</label>\
+<label class=\"stage-tab\" for=\"wb-3\">{gates_total}-Gate Verify</label>\
 </div></div>\
-<div class=\"ade-panes\">\
-<div class=\"ade-pane ade-pane-1\">{stage_proof_img}</div>\
-<div class=\"ade-pane ade-pane-4\"><div class=\"cvd-lab\">\
+<div class=\"stage-panes\">\
+<div class=\"stage-pane stage-pane-1\">{stage_proof_img}</div>\
+<div class=\"stage-pane stage-pane-4\"><div class=\"cvd-lab\">\
 <input class=\"cvd-radio\" type=\"radio\" name=\"cvd-sim\" id=\"cvd-mode-norm\" checked>\
 <input class=\"cvd-radio\" type=\"radio\" name=\"cvd-sim\" id=\"cvd-mode-protan\">\
 <input class=\"cvd-radio\" type=\"radio\" name=\"cvd-sim\" id=\"cvd-mode-deutan\">\
@@ -3282,8 +3306,8 @@ fn render_home(
 <div class=\"pop-head\"><strong>How 48-State Contrast Proof Works</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"pop-g13-proof\" popovertargetaction=\"hide\">Esc</button></div>\
 <p>Every theme is checked across light, dark, high-contrast, and color-blindness simulations at build time. Status states pair distinct border patterns and short text labels with hue so no cue relies on color alone.</p>\
 </div></div></div>\
-<div class=\"ade-pane ade-pane-2\">{}</div>\
-<div class=\"ade-pane ade-pane-3\"><div class=\"term-cinema\">\
+<div class=\"stage-pane stage-pane-2\">{}</div>\
+<div class=\"stage-pane stage-pane-3\"><div class=\"term-cinema\">\
 <span class=\"tc-line\"><span class=\"syn-fn\">$ cargo</span> run --bin srx-gui -- gates --json</span>\
 <span class=\"tc-line tc-ok\">[PASS] all_passed=true &middot; {gates_passed}/{gates_total} gates verified during this site build</span>\
 <span class=\"tc-line tc-info\">[G13] states_checked={} &middot; min_fg={:.2}:1 &middot; min_capsule={:.2}:1</span>\
@@ -3292,6 +3316,13 @@ fn render_home(
 </div><div class=\"term-controls\"><span>Build-time output from pn-shell::run_all_gates()</span><a href=\"{}\">Gate Ledger</a></div></div>\
 </div></div></div>\n\
 </div>\n\
+<div class=\"hero-lanes\" aria-label=\"Target lanes and docs\">\
+<a class=\"hero-lane-chip\" href=\"{}\">Read Docs ({active_docs})</a>\
+<span class=\"hero-lane-chip\">Build-Verified &middot; v{ver} Pre-GA</span>\
+<span class=\"hero-lane-chip\">0 B JS &middot; 0 B telemetry &middot; 0 B third-party JS</span>\
+<span class=\"hero-lane-chip\">Source build: requires Rust toolchain</span>\
+</div>\n\
+<p class=\"muted hero-sublink\"><a href=\"{}\">Explore Shulni &amp; Crates &rarr;</a></p>\n\
 </div>\n\
 <div class=\"telemetry-rail\"><div class=\"rail-grid\">\
 <div class=\"rail-cell\"><span class=\"rail-num\">6</span><span class=\"rail-lbl\">Target Screens</span></div>\
@@ -3428,8 +3459,6 @@ fn render_home(
         icon("arrow-right"),
         html_escape(&hero_second_href),
         icon("zap"),
-        html_escape(&resolver.href("/docs/")),
-        html_escape(&resolver.href("/crates/")),
         proofs.g13_audit.states_checked,
         proofs.g13_audit.min_fg_canvas_ratio,
         proofs.g13_audit.min_capsule_ratio,
@@ -3440,6 +3469,8 @@ fn render_home(
         data.probe_c_loc,
         html_escape(&data.abi_version),
         html_escape(&resolver.href("/proofs/")),
+        html_escape(&resolver.href("/docs/")),
+        html_escape(&resolver.href("/crates/")),
         proofs.g13_audit.states_checked,
         html_escape(&resolver.href("/docs/design/gtm/")),
         icon("arrow-right"),

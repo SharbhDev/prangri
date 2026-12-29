@@ -920,24 +920,47 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     );
     assert!(index.contains("name=\"pn-morph\""));
     assert!(index.contains("id=\"morph-auto\" checked"));
-    assert!(index.contains("id=\"morph-popover\""));
-    assert!(index.contains("popovertarget=\"morph-popover\""));
-    assert!(index.contains("id=\"density-popover\""));
-    assert!(index.contains("popovertarget=\"density-popover\""));
-    assert!(index.contains("density-trigger"));
+    assert!(index.contains("id=\"appearance-popover\""));
+    assert!(index.contains("popovertarget=\"appearance-popover\""));
+    assert!(index.contains("class=\"appearance-trigger\""));
     assert!(index.contains("class=\"density-slider\""));
+    assert!(index.contains("class=\"stage-shell\""));
+    assert!(index.contains("class=\"stage-topbar\""));
+    assert!(index.contains("class=\"stage-tabs\""));
+    assert!(index.contains("class=\"stage-panes\""));
+    assert!(index.contains("class=\"hero-lanes\""));
+    let nav_start = index
+        .find("class=\"nav-actions\"")
+        .ok_or("missing .nav-actions")?;
+    let nav_end = index[nav_start..]
+        .find("</div></div>")
+        .ok_or("missing end of .nav-actions")?;
+    let nav_slice = &index[nav_start..nav_start + nav_end];
+    assert!(nav_slice.contains("class=\"mode-switch\""));
+    assert!(nav_slice.contains("popovertarget=\"appearance-popover\""));
+    assert!(nav_slice.contains("class=\"nav-icon-btn\""));
+    assert!(!nav_slice.contains("morph-trigger"));
+    assert!(!nav_slice.contains("density-trigger"));
+    assert!(!nav_slice.contains("pal-trigger"));
     let pop_start = index
-        .find("id=\"density-popover\"")
-        .ok_or("missing #density-popover")?;
+        .find("id=\"appearance-popover\"")
+        .ok_or("missing #appearance-popover")?;
     let pop_end = index[pop_start..]
         .find("</div>\n<main")
-        .ok_or("missing end of #density-popover")?;
+        .ok_or("missing end of #appearance-popover")?;
     let pop_slice = &index[pop_start..pop_start + pop_end];
     assert!(pop_slice.contains("for=\"density-compact\""));
     assert!(pop_slice.contains("for=\"density-normal\""));
     assert!(pop_slice.contains("for=\"density-comfortable\""));
+    assert!(pop_slice.contains("for=\"cvd-safe\""));
+    assert!(pop_slice.contains("for=\"pal-default\""));
+    assert!(!pop_slice.contains("SEAM-04"));
+    assert!(!pop_slice.contains(">F4<"));
     assert!(index.contains("aria-label=\"Color vision palette\""));
     assert!(index.contains("class=\"hero-bg\""));
+    let docs_html = fs::read_to_string(out.join("docs/index.html"))?;
+    assert!(docs_html.contains("class=\"page-dense\""));
+    assert!(!docs_html.contains("class=\"page-backdrop\""));
     assert!(index.contains("https://tantrh.com/#org"));
     assert!(index.contains("property=\"og:locale\" content=\"en_US\""));
     assert!(index.contains("name=\"twitter:title\""));
@@ -1548,11 +1571,9 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         let index = fs::read_to_string(out.join("index.html"))?;
         assert!(index.contains("name=\"pn-morph\""));
         assert!(index.contains("id=\"morph-auto\" checked"));
-        assert!(index.contains("id=\"morph-popover\""));
-        assert!(index.contains("popovertarget=\"morph-popover\""));
-        assert!(index.contains("id=\"density-popover\""));
-        assert!(index.contains("popovertarget=\"density-popover\""));
-        assert!(index.contains("density-trigger"));
+        assert!(index.contains("id=\"appearance-popover\""));
+        assert!(index.contains("popovertarget=\"appearance-popover\""));
+        assert!(index.contains("class=\"appearance-trigger\""));
         assert!(index.contains("class=\"density-slider\""));
         assert!(index.contains("name=\"pn-density\""));
         assert!(index.contains("id=\"density-compact\""));

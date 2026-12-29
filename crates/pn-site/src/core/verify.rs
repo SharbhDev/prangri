@@ -658,6 +658,7 @@ pub fn verify_site_all(
         check_img_dimensions(&rel_out, out_dir, &html, base_path)?;
         check_internal_links(out_dir, &rel_out, &html, base_path, &mut broken)?;
         check_unguarded_emails(&rel_out, &html)?;
+        check_m4_selectors_and_hero(&rel_out, &html)?;
 
         let visible = strip_style_and_svg(&html).to_ascii_lowercase();
         if rel_out == "index.html" {
@@ -1306,6 +1307,24 @@ fn verify_top_level_css_assets(
         }
         check_duplicate_keyframes_into(&path, &css, &mut seen_keyframes)?;
         verify_webfonts_and_css_urls(out_dir, &css)?;
+        if stem == "site" {
+            for legacy in [
+                ".ade-stage",
+                ".ade-topbar",
+                ".ade-tab",
+                ".ade-pane",
+                ".stage-frame",
+                ".btn--primary",
+                ".cli-strip-lbl",
+                ".cli-label",
+            ] {
+                if css.contains(legacy) {
+                    return Err(SiteError::InvalidInput(format!(
+                        "assets/{name} contains legacy selector '{legacy}'."
+                    )));
+                }
+            }
+        }
         css_assets.push(CssAssetEntry {
             path: format!("assets/{name}"),
             raw_bytes: css.len() as u64,
@@ -1937,6 +1956,124 @@ fn check_internal_links(
             if !exists {
                 eprintln!("BROKEN LINK in {rel_out}: '{raw}'");
                 *broken += 1;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_m4_selectors_and_hero(rel_out: &str, html: &str) -> Result<(), SiteError> {
+    for legacy in [
+        "class=\"ade-stage",
+        "class=\"ade-topbar",
+        "class=\"ade-tab",
+        "class=\"ade-pane",
+        "class=\"stage-frame",
+        "btn--primary",
+        "cli-strip-lbl",
+        "cli-label",
+        "id=\"main\"",
+        "href=\"#main\"",
+    ] {
+        if html.contains(legacy) {
+            return Err(SiteError::InvalidInput(format!(
+                "{rel_out}: dangling legacy selector token '{legacy}' detected."
+            )));
+        }
+    }
+    let is_dense = [
+        "docs/",
+        "tools/",
+        "crates/",
+        "waves/",
+        "gates/",
+        "reference/",
+        "matrix/",
+    ]
+    .iter()
+    .any(|p| rel_out.starts_with(p));
+    if is_dense && html.contains("class=\"page-backdrop\"") {
+        return Err(SiteError::InvalidInput(format!(
+            "{rel_out}: dense subpage must omit .page-backdrop."
+        )));
+    }
+    if rel_out == "index.html" {
+        for req in [
+            "class=\"stage-shell\"",
+            "class=\"stage-topbar\"",
+            "class=\"stage-tabs\"",
+            "class=\"stage-panes\"",
+            "class=\"hero-lanes\"",
+            "id=\"appearance-popover\"",
+            "popovertarget=\"appearance-popover\"",
+            "This page only.",
+        ] {
+            if !html.contains(req) {
+                return Err(SiteError::InvalidInput(format!(
+                    "index.html: missing required M4 token '{req}'."
+                )));
+            }
+        }
+        if let Some(hero_start) = html.find("<div class=\"apple-hero\">") {
+            let hero_tail = &html[hero_start..];
+            if let Some(btn_start) = hero_tail.find("<div class=\"btn-row\">")
+                && let Some(btn_end) = hero_tail[btn_start..].find("</div>")
+            {
+                let btn_slice = &hero_tail[btn_start..btn_start + btn_end];
+                let cta_count = btn_slice.matches("<a ").count();
+                if cta_count > 2 {
+                    return Err(SiteError::InvalidInput(format!(
+                        "index.html: hero .btn-row has {cta_count} CTAs (max 2)."
+                    )));
+                }
+                let primary_label = btn_slice
+                    .find("btn-primary")
+                    .and_then(|i| btn_slice[i..].find('>').map(|j| &btn_slice[i + j + 1..]))
+                    .and_then(|s| s.find("</a>").map(|e| strip_tags(&s[..e])))
+                    .map(|s| s.trim().to_owned())
+                    .unwrap_or_default();
+                let first_tab_label = hero_tail
+                    .find("class=\"stage-tab\"")
+                    .and_then(|i| hero_tail[i..].find('>').map(|j| &hero_tail[i + j + 1..]))
+                    .and_then(|s| s.find("</label>").map(|e| strip_tags(&s[..e])))
+                    .map(|s| s.trim().to_owned())
+                    .unwrap_or_default();
+                if !primary_label.is_empty() && primary_label == first_tab_label {
+                    return Err(SiteError::InvalidInput(format!(
+                        "index.html: primary CTA '{primary_label}' must differ from first .stage-tab."
+                    )));
+                }
+            }
+            if let Some(lead_start) = hero_tail.find("<p class=\"lead\">")
+                && let Some(lead_end) = hero_tail[lead_start..].find("</p>")
+            {
+                let lead_text = strip_tags(&hero_tail[lead_start..lead_start + lead_end]);
+                let words = lead_text.split_whitespace().count();
+                if words > 22 {
+                    return Err(SiteError::InvalidInput(format!(
+                        "index.html: hero lead has {words} words (max 22)."
+                    )));
+                }
+            }
+            if let Some(lanes_pos) = html.find("class=\"hero-lanes\"")
+                && let Some(stage_pos) = html.find("class=\"stage-shell\"")
+                && lanes_pos < stage_pos
+            {
+                return Err(SiteError::InvalidInput(
+                    "index.html: .hero-lanes must appear after .stage-shell.".to_owned(),
+                ));
+            }
+        }
+        if let Some(pop_start) = html.find("id=\"appearance-popover\"")
+            && let Some(pop_end) = html[pop_start..].find("<main ")
+        {
+            let pop_slice = &html[pop_start..pop_start + pop_end];
+            for banned_id in ["SEAM-04", ">F0<", ">F1<", ">F2<", ">F3<", ">F4<", ">F5<"] {
+                if pop_slice.contains(banned_id) {
+                    return Err(SiteError::InvalidInput(format!(
+                        "index.html: #appearance-popover contains internal ID '{banned_id}'."
+                    )));
+                }
             }
         }
     }

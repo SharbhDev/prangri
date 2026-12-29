@@ -462,12 +462,12 @@ fn community_theme_options_html() -> String {
     out
 }
 
-pub fn community_theme_popover() -> String {
+pub fn community_theme_section() -> String {
     let opts = community_theme_options_html();
     format!(
-        "<div id=\"pal-popover\" class=\"pal-popover\" popover=\"auto\" aria-label=\"Color theme\">\n\
-<div class=\"pop-head\"><strong>Themes</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"pal-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
-<div class=\"pal-default-row\"><label class=\"pal-default-pill\" for=\"pal-default\">Default</label><span class=\"pal-meta\">Active: <strong class=\"pal-val\"></strong></span></div>\n\
+        "<div class=\"appearance-section\">\n\
+<div class=\"appearance-head\"><strong>Themes</strong><span class=\"pal-meta\">Active: <strong class=\"pal-val\"></strong></span></div>\n\
+<div class=\"pal-default-row\"><label class=\"pal-default-pill\" for=\"pal-default\">Default</label></div>\n\
 <div class=\"pal-grid\" role=\"group\" aria-label=\"Community themes\">{opts}</div>\n\
 </div>\n"
     )
@@ -489,20 +489,7 @@ pub fn emit_community_themes_css() -> String {
         ".pal-radio{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;}\n\
 .mobile-nav{max-height:calc(100dvh - 88px);overflow-y:auto;}\n\
 .mobile-nav :is(.pal-opt,.pal-default-pill){min-height:44px;}\n\
-.pal-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border-radius:var(--pn-r-ctrl);border:1px solid var(--pn-border);background:var(--pn-panel);color:var(--pn-ink);cursor:pointer;flex-shrink:0;transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease;}\n\
-.pal-trigger:hover{color:var(--pn-ink);border-color:var(--pn-border-strong);background:var(--pn-elevated);transform:none;}\n\
-.pal-trigger svg{width:16px;height:16px;display:block;}\n\
-.pal-trigger-dot{position:absolute;top:5px;right:5px;width:5px;height:5px;border-radius:50%;background:var(--pn-accent);pointer-events:none;}\n\
-@media (max-width:640px){.nav-actions .pal-trigger{display:none;}}\n\
-@media (pointer:coarse) and (max-width:760px){.nav-actions .pal-trigger{display:none;}}\n\
-@media (pointer:coarse){.pal-trigger{min-width:44px;min-height:44px;width:44px;height:44px;}.pal-opt,.pal-default-pill{min-height:44px;}}\n\
-:root:has(#morph-f2:checked) .pal-trigger{border-radius:var(--pn-r-sm);transform:none;}\n\
-:root:has(:is(#morph-f4,#morph-f5):checked) .pal-trigger{border-color:var(--pn-border-strong);color:var(--pn-ink);}\n\
-:root:has(#morph-f0:checked) .pal-trigger-dot{border-radius:0;background:var(--pn-muted);}\n\
-:root:has(#morph-f5:checked) .pal-trigger-dot{box-shadow:0 0 8px var(--pn-accent);}\n\
-.pal-popover{position:fixed;inset:0;margin:auto;width:min(360px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 32px);overflow-y:auto;border-radius:var(--pn-r-md);border:1px solid var(--pn-border-strong);background:var(--pn-panel);color:var(--pn-ink);box-shadow:var(--pn-shadow-lg);}\n\
-.pal-popover::backdrop{background:rgba(7,10,15,0.45);}\n\
-:root:has(:is(#morph-f4,#morph-f5):checked) .pal-popover{background:var(--pn-elevated);}\n\
+@media (pointer:coarse){.pal-opt,.pal-default-pill{min-height:44px;}}\n\
 .pal-default-row{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.55rem;}\n\
 .pal-default-pill{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 0.75rem;border-radius:var(--pn-r-pill);border:1px solid var(--pn-border);background:var(--pn-band);font-family:var(--pn-font-mono);font-size:0.72rem;font-weight:700;color:var(--pn-muted);cursor:pointer;}\n\
 .pal-default-pill:hover{color:var(--pn-ink);border-color:var(--pn-border-strong);}\n\
