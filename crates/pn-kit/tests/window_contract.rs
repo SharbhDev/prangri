@@ -108,3 +108,81 @@ fn pn_window_routes_pointer_click_ascii_keys_and_receipt_safely() -> Result<(), 
     let _ = fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn pn_window_bounds_scrubs_title_caps_events_and_hardens_atomic_receipt_writes()
+-> Result<(), KitError> {
+    use pn_kit::window::{MAX_WINDOW_EVENTS, MAX_WINDOW_TITLE_BYTES};
+
+    let scrubbed = PnWindow::open(
+        "Prangri\u{202E}\u{061C}\u{200B}\x1b sk-secret123456",
+        160,
+        120,
+    )?;
+    assert!(!scrubbed.title().contains("sk-secret123456"));
+    assert!(scrubbed.title().contains("[REDACTED:secret]"));
+    for forbidden in ['\u{202E}', '\u{061C}', '\u{200B}', '\x1b'] {
+        assert!(!scrubbed.title().contains(forbidden));
+    }
+
+    let huge = "🦀".repeat(100);
+    let capped = PnWindow::open(&huge, 160, 120)?;
+    assert_eq!(capped.title().len(), MAX_WINDOW_TITLE_BYTES);
+
+    let fallback = PnWindow::open("  \u{202E}\u{200B}\x1b  ", 160, 120)?;
+    assert_eq!(fallback.title(), "Prangri");
+
+    let mut win = PnWindow::open("Cap Test", 160, 120)?;
+    for idx in 0..300u64 {
+        let ch = if idx < 44 { b'a' } else { b'z' } as char;
+        assert!(win.push_ascii_key(ch, KeyModifiers::none(), idx));
+    }
+    let mut polled = 0usize;
+    while let Some(ev) = win.poll() {
+        assert_eq!(
+            ev,
+            WidgetEvent::Key {
+                key: WidgetKey::Char('z'),
+                modifiers: KeyModifiers::none(),
+                now_ms: 44 + (polled as u64),
+            }
+        );
+        polled += 1;
+    }
+    assert_eq!(polled, MAX_WINDOW_EVENTS);
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let dir = std::env::temp_dir().join(format!("pn-kit-win-hard-{}-{nanos}", std::process::id()));
+    fs::create_dir_all(&dir).map_err(|_| KitError::WindowFailed)?;
+    let receipt_path = dir.join("receipt.json");
+    win.write_receipt(&receipt_path)?;
+
+    let sub_dir = dir.join("subdir");
+    fs::create_dir_all(&sub_dir).map_err(|_| KitError::WindowFailed)?;
+    assert_eq!(win.write_receipt(&sub_dir), Err(KitError::WindowFailed));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let mode = fs::metadata(&receipt_path)
+            .ok()
+            .map(|m| m.permissions().mode() & 0o777);
+        assert_eq!(mode, Some(0o600));
+
+        let sym_target = dir.join("sym.json");
+        symlink(&receipt_path, &sym_target).map_err(|_| KitError::WindowFailed)?;
+        assert_eq!(win.write_receipt(&sym_target), Err(KitError::WindowFailed));
+
+        let sym_dir = dir.join("symdir");
+        symlink(&sub_dir, &sym_dir).map_err(|_| KitError::WindowFailed)?;
+        assert_eq!(
+            win.write_receipt(&sym_dir.join("r.json")),
+            Err(KitError::WindowFailed)
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}

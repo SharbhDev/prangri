@@ -4,14 +4,14 @@
 
 use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use pn_core::theme::PRANGRI_DARK;
 use pn_core::{
     KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBand, SrxDisplayList, WidgetEvent,
-    WidgetId, WidgetKey, is_unsafe_ui_char, strip_unsafe_ui_chars,
+    WidgetId, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12, strip_unsafe_ui_chars,
 };
 use pn_desktop::{DesktopHost, HitMap};
 
@@ -22,6 +22,11 @@ pub const FIRST_HOUR_RECEIPT_SCHEMA: &str = "pn.first-hour.v1";
 
 /// Maximum queued events retained inside [`PnWindow`].
 pub const MAX_WINDOW_EVENTS: usize = 256;
+
+/// Maximum UTF-8 byte length retained for one sanitized [`PnWindow`] title.
+pub const MAX_WINDOW_TITLE_BYTES: usize = 256;
+
+const MAX_RAW_WINDOW_TITLE_BYTES: usize = 4_096;
 
 const FNV1A_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV1A_PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -40,13 +45,26 @@ const fn unix_o_nofollow() -> i32 {
     {
         0x0100
     }
-    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        )
+    ))]
     {
         0o100000
     }
     #[cfg(all(
         target_os = "linux",
-        not(any(target_arch = "aarch64", target_arch = "arm"))
+        not(any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        ))
     ))]
     {
         0x2_0000
@@ -64,6 +82,93 @@ const fn unix_o_nofollow() -> i32 {
     }
 }
 
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(
+            target_arch = "mips",
+            target_arch = "mips64",
+            target_arch = "sparc",
+            target_arch = "sparc64"
+        ))
+    ))]
+    {
+        0x0800
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "mips", target_arch = "mips64")))]
+    {
+        0x0080
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "sparc", target_arch = "sparc64")
+    ))]
+    {
+        0x4000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn reject_symlink_or_nonfile(path: &Path) -> Result<(), KitError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(KitError::WindowFailed);
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(KitError::WindowFailed),
+    }
+}
+
+fn reject_symlink_parent(path: &Path) -> Result<(), KitError> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        match fs::symlink_metadata(parent) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(KitError::WindowFailed);
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return Err(KitError::WindowFailed),
+        }
+    }
+    Ok(())
+}
+
 fn fnv1a_xrgb(pixels: &[u32]) -> u64 {
     let mut hash = FNV1A_OFFSET_BASIS;
     for px in pixels {
@@ -76,42 +181,59 @@ fn fnv1a_xrgb(pixels: &[u32]) -> u64 {
 }
 
 fn write_regular_atomic(path: &Path, contents: &[u8]) -> Result<(), KitError> {
-    if let Ok(meta) = fs::symlink_metadata(path)
-        && (meta.file_type().is_symlink() || meta.file_type().is_dir())
-    {
-        return Err(KitError::WindowFailed);
-    }
+    reject_symlink_parent(path)?;
+    reject_symlink_or_nonfile(path)?;
     let parent = match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     };
-    if let Ok(meta) = fs::symlink_metadata(parent)
-        && meta.file_type().is_symlink()
-    {
-        return Err(KitError::WindowFailed);
-    }
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or(KitError::WindowFailed)?;
-    let seq = RECEIPT_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = parent.join(format!(".{file_name}.{}.{seq}.tmp", std::process::id()));
-    let mut opts = OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow());
+    let pid = std::process::id();
+    let mut opened = None;
+    for _ in 0..64u32 {
+        let seq = RECEIPT_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp_path = parent.join(format!(".{file_name}.{pid}.{seq}.tmp"));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600)
+                .custom_flags(unix_o_nofollow() | unix_o_nonblock());
+        }
+        match opts.open(&tmp_path) {
+            Ok(file) => {
+                opened = Some((tmp_path, file));
+                break;
+            }
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return Err(KitError::WindowFailed),
+        }
     }
-    let mut file = opts.open(&tmp_path).map_err(|_| KitError::WindowFailed)?;
-    let write_res = file
-        .write_all(contents)
-        .and_then(|()| file.sync_all())
-        .map_err(|_| KitError::WindowFailed);
+    let Some((tmp_path, mut file)) = opened else {
+        return Err(KitError::WindowFailed);
+    };
+    let write_res = (|| -> io::Result<()> {
+        if !file.metadata()?.file_type().is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "receipt temp file is not regular",
+            ));
+        }
+        file.write_all(contents)?;
+        file.sync_all()
+    })();
     drop(file);
     if write_res.is_err() {
         let _ = fs::remove_file(&tmp_path);
-        return write_res;
+        return Err(KitError::WindowFailed);
+    }
+    if reject_symlink_or_nonfile(path).is_err() {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(KitError::WindowFailed);
     }
     if fs::rename(&tmp_path, path).is_err() {
         let _ = fs::remove_file(&tmp_path);
@@ -137,11 +259,14 @@ pub struct PnWindow {
 impl PnWindow {
     /// Opens a CPU-backed desktop window state with sanitized title and bounded dimensions.
     pub fn open(title: &str, width: u32, height: u32) -> Result<Self, KitError> {
-        let cleaned = strip_unsafe_ui_chars(title);
-        let final_title = if cleaned.trim().is_empty() {
+        let bounded_raw = truncate_utf8(title, MAX_RAW_WINDOW_TITLE_BYTES);
+        let cleaned = strip_unsafe_ui_chars(bounded_raw);
+        let scrubbed = scrub_k_inv_12(&cleaned);
+        let bounded = truncate_utf8(&scrubbed, MAX_WINDOW_TITLE_BYTES);
+        let final_title = if bounded.trim().is_empty() {
             "Prangri".to_owned()
         } else {
-            cleaned
+            bounded.to_owned()
         };
         let host = DesktopHost::new(width, height, PRANGRI_DARK.bg_canvas, "pn-kit-window")
             .map_err(|_| KitError::InvalidSurface)?;
