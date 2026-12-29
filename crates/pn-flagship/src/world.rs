@@ -246,7 +246,7 @@ impl WorldPack for PrangriWorld {
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
-        [0.08, 0.11, 0.19]
+        [0.016, 0.024, 0.048]
     }
 
     fn runner_light(self) -> [f32; 3] {
@@ -254,15 +254,15 @@ impl WorldPack for PrangriWorld {
     }
 
     fn runner_rail_color(self) -> [f32; 3] {
-        [0.64, 0.88, 0.98]
+        [0.18, 0.26, 0.36]
     }
 
     fn runner_train_color(self) -> [f32; 3] {
-        [0.78, 0.84, 0.94]
+        [0.042, 0.055, 0.082]
     }
 
     fn runner_courier_armor(self) -> [f32; 3] {
-        [0.92, 0.95, 1.00]
+        [0.055, 0.068, 0.095]
     }
 
     fn runner_courier_visor(self) -> [f32; 3] {
