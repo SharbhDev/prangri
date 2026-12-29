@@ -26,7 +26,7 @@ This matrix maps Prangri capabilities across all six screens, owning crates, Shu
 | Zero-`wgpu` static WGSL + CSP airlock | N/A | Live | N/A | Live | N/A | `pn-web` | `SN-PREREQ-3` | `VER-SURF-67` |
 | `48`-state `WCAG`/`CVD` quantized audit | Live | Live | Live | Live | Live | `pn-sbc`, `pn-diff` | Wave 2 | `G13`, `VER-SURF-66` |
 | Pixel-diff regression & heatmap (`P6` PPM) | CI | CI | CI | CI | CI | `pn-diff` | Rust Oracle | `VER-SURF-66` |
-| Real OS windowing, CJK IME, `1x`-DPI glyphs | Planned | DOM IME | Native | D-pad | KMS/DRM | `pn-ffi` (planned) | OS Leaf | `e-pn04` Spike |
+| Real OS windowing, CJK IME, `1x`-DPI glyphs | Spike done (`PN-F-032`); live CJK IME planned | DOM IME | Native | D-pad | KMS/DRM | `pn-ffi` (`os_leaf`, `desktop-host`) | OS Leaf | `e-pn04` Spike, `ADR-0006`, `ADR-0016` |
 | 3-layer widget catalog & `sr-only` ARIA mirror | Planned | `sr-only` ARIA | Sheet | D-pad | `DirtyGrid` (`0 B` tiles) | `pn-widgets`, `pn-render`, `pn-web` | Host (`M1`–`M4`) | `G13`, `VER-SURF-67`, `VER-SURF-68` |
 
 *Note:* Metrics tied to hardware execution (idle `VmRSS`, `120 Hz` `p99`, `<= 2.0 MiB` gzip in real browsers) carry `Target` status until device runners attach under `e-pn02`, `e-pn04`, and `e-pn06`.

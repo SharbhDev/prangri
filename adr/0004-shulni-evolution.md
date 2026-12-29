@@ -17,6 +17,8 @@ The long-term goal is to author Prangri's pure toolkit logic in **Shulni (`.sn`)
 2. **FFI safety boundary:** Calling `.sn`-emitted ISO C11 objects from Rust requires `extern "C"` (`unsafe`), which fails workspace-wide `unsafe_code = "forbid"`.
 3. **Track A continuity:** Sharbh Track A (`v0.1.0`–`v0.4.0`) ships on patched `gpui 0.3.x`. Halting Track A to rewrite a GUI engine risks two to four person-years of OS integration work.
 
+> **Amendment (2026-12-30):** Constraint 1 records the compiler state on 2026-12-22. It is historical. `srx-sn` now lowers mutable arrays, struct field writes, string byte emission, and multi-module imports. `SN-PREREQ-1`, `SN-PREREQ-2`, and `SN-PREREQ-3` are closed for `SBC_SLAB` v1 ([ABI Spec](../specs/abi.md), [Roadmap](../design/roadmap.md), `plan/epics/e-pn03-shulni-prereqs.md`). The ten Wave 3 `.sn` packages under `wave3/` use these features. Desktop `.sn` scale-up waits for the `DESKTOP_ARENA` v2 ABI ([ADR-0013](./0013-desktop-host-and-staged-shulni.md)). The Decision section stays in force.
+
 ## Decision
 
 1. **Layered `.sn` core with thin host leaves:** Migrate pure logic (scene IR, layout, reactive signals, widgets, Safety Capsules, software/SBC blitter) into Shulni (`.sn`). Keep OS windowing, CJK IME, `AccessKit`, Metal/Vulkan/DX12 drivers, and Web DOM/WebGPU bridges in thin Rust or C host leaves.

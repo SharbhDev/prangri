@@ -9,6 +9,8 @@
 
 This file tracks every enforcement gap between Prangri's live `v0.0.1` pure-Rust oracle gates and full physical hardware, OS leaf, Shulni migration, and graduation gates. Entries move out strictly by deletion once automated evidence passes.
 
+*Note:* Gaps in the ID sequence are intentional. `PN-DEF-003` and `PN-DEF-005` closed and left this register by deletion. Never reuse a `PN-DEF-*` ID.
+
 | ID | Surface / Gate | Current `v0.0.1` State | Target Enforcement | Linked Plan Task |
 | :--- | :--- | :--- | :--- | :--- |
 | `PN-DEF-001` | Physical SBC `G14` | Headless `probes/sbc/` `pn-sbc-g14-bench` harness (`0` idle timers, `0` untouched pane repaints, `p99=28 us`) passes in CI. Later SBC tag. Not the first public preview gate. | Measure `<= 32 MiB` idle `VmRSS`, `<= 5%` CPU at `30 Hz`, and `0` idle timers on Raspberry Pi Zero 2 W. | [t-pn02-pi-zero-g14](./plan/tasks/t-pn02-pi-zero-g14.md) |

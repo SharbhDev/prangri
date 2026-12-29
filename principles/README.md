@@ -16,7 +16,7 @@ This directory is the normative constitution of **Prangri (`pn`)**. Each princip
 | Directory or File | Normative Role | What Belongs There |
 | :--- | :--- | :--- |
 | `principles/` | Constitution | Durable invariants, conflict precedence, and gate bindings. |
-| `adr/` | Technical choices | ABI decisions, language boundaries, namespace rules, and exit triggers (`ADR-0001`–`0005`). |
+| `adr/` | Technical choices | ABI decisions, language boundaries, namespace rules, and exit triggers (`ADR-0001`–`ADR-0016`, listed in the [ADR Index](../adr/README.md)). |
 | `specs/` | Crate contracts | Scene IR, swapchain ABI, compositor rules, and verification thresholds. |
 | `features/` | Surface behavior | Six-surface capability matrix, sensible defaults, freeze ledger, and anti-features. |
 | `design/` | Strategy & plans | Vision, architecture, roadmap, GTM, workflows, journeys, and portal design. |

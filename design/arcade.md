@@ -3,7 +3,7 @@
 * **Author:** Sarvex ☠ Jatasra
 * **Date:** 2026-12-23
 * **Version:** `0.0.1`
-* **Status:** Implemented
+* **Status:** Implemented (`pn-arcade` six titles); hub scope amended 2026-12-30
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Renderer Design](./renderer.md) | [Website Portal](./portal.md) | [SBC Design](./sbc.md) | [Workspace Rules](../AGENTS.md) | [Sharbh Arcade](https://github.com/Tantrh/sharbh/blob/main/design/arcade.md)
 
@@ -11,7 +11,21 @@
 
 ## Overview
 
-`pn-arcade` adds a zero-JS arcade hub at `prangri.dev/play/` and six procedural 3D WebGL2 games (`capsule`, `tile`, `contrast`, `seam`, `text`, `input`). A declarative `TitleSpec` table drives each title through one `boot.js` (`data-game-id="1|2|3|4|5|6"`). Each run lasts 2 to 4 minutes inside pure-Rust WebAssembly crates (`crates/pn-arcade` and `crates/pn-arcade-sys`). Both crates stay outside the 9-crate runtime workspace alongside `crates/pn-site` and hold zero cross-repository dependencies on `sharbh`.
+### Current Hub Scope
+
+This document specifies the six `pn-arcade` titles. The `/play/` hub now holds more than these six titles. `crates/pn-site/src/prangri/routes.rs` renders these hub cards:
+
+| Engine | Cards | Routes | Scoped Assets |
+| :--- | :---: | :--- | :--- |
+| `pn-island` live SBC studio | `1` | `/play/studio/` | `--island-dir` |
+| `pn-flagship` Tier-2 WebGL2 PBR titles | `29` | `/play/skyrail/`, `/play/prism/`, `/play/shatter/`, and `26` `/play/prism*/` routes | `--flagship-dir` |
+| `pn-arcade` procedural safety titles | `6` | `/play/{capsule,tile,contrast,seam,text,input}/` | `--arcade-dir` |
+
+Thus the hub shows `35` games and `1` studio. The "six games" count in this document applies to `pn-arcade` only.
+
+### `pn-arcade` Titles
+
+`pn-arcade` adds the zero-JS arcade hub at `prangri.dev/play/` and six procedural 3D WebGL2 games (`capsule`, `tile`, `contrast`, `seam`, `text`, `input`). A declarative `TitleSpec` table drives each title through one `boot.js` (`data-game-id="1|2|3|4|5|6"`). Each run lasts 2 to 4 minutes inside pure-Rust WebAssembly crates (`crates/pn-arcade` and `crates/pn-arcade-sys`). Both crates stay outside the ten-crate runtime workspace alongside `crates/pn-site` and hold zero cross-repository dependencies on `sharbh`.
 
 The arcade targets two outcomes:
 
@@ -47,7 +61,7 @@ M3 to M14 add these visual and gameplay upgrades:
 ## The Problem
 
 1. **Static framebuffer PNGs hide hostile-UI pressure:** `/proofs/` shows crisp snapshots, yet visitors cannot feel active clickjack occlusion or clipboard spoof triage.
-2. **Low discovery for the 9-crate architecture:** Engineers rarely explore `pn-platform`, `pn-layout`, `pn-render`, or `pn-widgets` without interactive telemetry.
+2. **Low discovery for the ten-crate architecture:** Engineers rarely explore `pn-platform`, `pn-layout`, `pn-render`, or `pn-widgets` without interactive telemetry.
 3. **Heavy browser GPU stacks break `pn-site` budgets:** Full `wgpu` WASM stacks emit roughly `23 MB` compressed and violate `pn-site`'s `12 MiB` total site budget and zero-tracked-JS gate.
 
 `pn-arcade` solves these gaps with one pure-Rust WebGL2 engine, zero external crates, zero tracked `.js` files, and route-scoped SHA-256 Subresource Integrity (SRI).
@@ -58,7 +72,7 @@ M3 to M14 add these visual and gameplay upgrades:
 
 | Metric | Target | Hard CI Gate |
 | :--- | :--- | :--- |
-| Runtime workspace isolation | 9 runtime crates unchanged | `crates/pn-arcade` and `crates/pn-arcade-sys` sit in root `[workspace].exclude` |
+| Runtime workspace isolation | Ten runtime crates unchanged | `crates/pn-arcade` and `crates/pn-arcade-sys` sit in root `[workspace].exclude` |
 | Cross-repo coupling | Zero `../../` Cargo deps | `cargo deny` passes root `deny.toml` with zero external crates |
 | Memory safety boundary | Safe engine (`0` `unsafe` blocks) | `pn-arcade` uses `unsafe_code = "forbid"`; `pn-arcade-sys` caps at `<= 200` SLOC under `unsafe_code = "deny"` |
 | Tracked JavaScript files | `0` `.js` files in Git | `git ls-files '*.js'` stays empty in CI |
