@@ -50,7 +50,8 @@ enum srx_overlay__OverlayErr {
     SRX_OVERLAY__OVERLAYERR_OVERLAY__STACKFULL = 0u,
     SRX_OVERLAY__OVERLAYERR_OVERLAY__DUPLICATEID = 1u,
     SRX_OVERLAY__OVERLAYERR_OVERLAY__NOTFOUND = 2u,
-    SRX_OVERLAY__OVERLAYERR_OVERLAY__GENERATIONOVERFLOW = 3u
+    SRX_OVERLAY__OVERLAYERR_OVERLAY__GENERATIONOVERFLOW = 3u,
+    SRX_OVERLAY__OVERLAYERR_OVERLAY__INVALIDBOUNDS = 4u
 };
 
 enum srx_signals__SignalErr {
@@ -303,6 +304,16 @@ typedef struct srx_arr_u8_32 {
 } srx_arr_u8_32_t;
 SRX_STATIC_ASSERT(sizeof(srx_arr_u8_32_t) == 32u, "srx_arr_u8_32_t size");
 
+typedef struct srx_arr_i32_32 {
+    int32_t data[32u];
+} srx_arr_i32_32_t;
+SRX_STATIC_ASSERT(sizeof(srx_arr_i32_32_t) == 128u, "srx_arr_i32_32_t size");
+
+typedef struct srx_arr_u32_32 {
+    uint32_t data[32u];
+} srx_arr_u32_32_t;
+SRX_STATIC_ASSERT(sizeof(srx_arr_u32_32_t) == 128u, "srx_arr_u32_32_t size");
+
 typedef struct srx_overlay__OverlayStack32 {
     srx_arr_u64_32_t ids;
     srx_arr_u64_32_t orders;
@@ -310,14 +321,22 @@ typedef struct srx_overlay__OverlayStack32 {
     srx_arr_u8_32_t traps_focus;
     uint32_t len;
     uint64_t next_order;
+    srx_arr_i32_32_t xs;
+    srx_arr_i32_32_t ys;
+    srx_arr_u32_32_t ws;
+    srx_arr_u32_32_t hs;
 } srx_overlay__OverlayStack32_t;
-SRX_STATIC_ASSERT(sizeof(srx_overlay__OverlayStack32_t) == 592u, "srx_overlay__OverlayStack32_t size");
+SRX_STATIC_ASSERT(sizeof(srx_overlay__OverlayStack32_t) == 1104u, "srx_overlay__OverlayStack32_t size");
 SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, ids) == 0u, "srx_overlay__OverlayStack32_t.ids");
 SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, orders) == 256u, "srx_overlay__OverlayStack32_t.orders");
 SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, layers) == 512u, "srx_overlay__OverlayStack32_t.layers");
 SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, traps_focus) == 544u, "srx_overlay__OverlayStack32_t.traps_focus");
 SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, len) == 576u, "srx_overlay__OverlayStack32_t.len");
 SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, next_order) == 584u, "srx_overlay__OverlayStack32_t.next_order");
+SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, xs) == 592u, "srx_overlay__OverlayStack32_t.xs");
+SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, ys) == 720u, "srx_overlay__OverlayStack32_t.ys");
+SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, ws) == 848u, "srx_overlay__OverlayStack32_t.ws");
+SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, hs) == 976u, "srx_overlay__OverlayStack32_t.hs");
 
 typedef struct srx_arr_u32_64 {
     uint32_t data[64u];
@@ -427,6 +446,7 @@ typedef struct srx_res_u32_overlay__OverlayErr {
 SRX_STATIC_ASSERT(sizeof(srx_res_u32_overlay__OverlayErr_t) == 16u, "srx_res_u32_overlay__OverlayErr_t size");
 
 srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_push(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id, uint8_t sn_v_layer, uint8_t sn_v_traps_focus);
+srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_push_rect(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id, uint8_t sn_v_layer, uint8_t sn_v_traps_focus, int32_t sn_v_x, int32_t sn_v_y, uint32_t sn_v_w, uint32_t sn_v_h);
 uint64_t sn_overlay__overlay_mount_generation(const srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id);
 srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_dismiss(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id);
 srx_res_u32_overlay__OverlayErr_t sn_overlay__overlay_resolve_safety_modal(srx_overlay__OverlayStack32_t * sn_v_s, uint64_t sn_v_id);

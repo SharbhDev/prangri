@@ -6,8 +6,8 @@
 
 use pn_core::{
     DisplayOp, GpuBackend, NormalizedTileGrid, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
-    RenderBackend, RenderBand, SrxDisplayList, TileSlot, UiTelemetryEvent, UiTelemetrySink,
-    WebGpuFallbackReason, WebRenderBackend, oled_shift_px,
+    RenderBackend, RenderBand, SafetyDecision, SrxDisplayList, TileSlot, UiTelemetryEvent,
+    UiTelemetrySink, WebGpuFallbackReason, WebRenderBackend, oled_shift_px,
 };
 use pn_diff::{
     DiffError, PixelDiffConfig, PpmError, SWATCH_SHEET_HEIGHT, SWATCH_SHEET_WIDTH, decode_ppm,
@@ -15,10 +15,10 @@ use pn_diff::{
 };
 use pn_ffi::wave3::{
     SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU8_128, SrxArrU8_256, SrxArrU32_8,
-    SrxDtnSpoolHudPod, SrxG14SamplePod, SrxHostCapsPod, SrxKeyChordPod, SrxSafetyCardColorsPod,
-    SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core, diff as sn_diff,
-    layout as sn_layout, platform as sn_platform, render as sn_render, sbc as sn_sbc,
-    seam as sn_seam, shell as sn_shell, web as sn_web, widgets as sn_widgets,
+    SrxDtnSpoolHudPod, SrxG14SamplePod, SrxHostCapsPod, SrxKeyChordPod, SrxOverlayStack32,
+    SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod, core as sn_core,
+    diff as sn_diff, layout as sn_layout, platform as sn_platform, render as sn_render,
+    sbc as sn_sbc, seam as sn_seam, shell as sn_shell, web as sn_web, widgets as sn_widgets,
 };
 use pn_layout::{
     ByteOffset, CharOffset, FlexDirection, HeightIndex, LineRenderPath, OwnerId, SignalGraph,
@@ -326,6 +326,114 @@ fn pn_core_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
     );
     assert_eq!(s_ov_max.len, 0);
     assert_eq!(s_ov_max.next_order, u64::MAX);
+
+    // INV-GUI-08 geometry (#321): rect intersection plus layer order; SafetyModal always occludes.
+    {
+        let mut r_g = OverlayDispatcher::new();
+        let mut s_g = sn_core::overlay_stack_new();
+        let step = |r_g: &mut OverlayDispatcher,
+                    s_g: &mut SrxOverlayStack32,
+                    id: u64,
+                    layer: OverlayLayer,
+                    rect: Rect|
+         -> Result<(), String> {
+            let traps = layer >= OverlayLayer::CommandPalette;
+            let r_ok = r_g
+                .push(OverlayEntry {
+                    id,
+                    layer,
+                    title: format!("g{id}"),
+                    bounds: rect,
+                    traps_focus: traps,
+                })
+                .is_ok();
+            let s_ok = sn_core::overlay_push_rect(
+                s_g,
+                id,
+                layer as u8,
+                traps,
+                (rect.x, rect.y, rect.width, rect.height),
+            )
+            .is_ok();
+            if r_ok != s_ok {
+                return Err(format!("push parity mismatch id={id}"));
+            }
+            if r_g.is_webview_occluded() != sn_core::overlay_is_webview_occluded(s_g) {
+                return Err(format!("occlusion parity mismatch after id={id}"));
+            }
+            Ok(())
+        };
+        let web = Rect::new(-50, -50, 400, 300);
+        step(&mut r_g, &mut s_g, 1, OverlayLayer::EmbeddedWebView, web)?;
+        assert!(!r_g.is_webview_occluded());
+        // Edge-adjacent tooltip: no overlap.
+        step(
+            &mut r_g,
+            &mut s_g,
+            2,
+            OverlayLayer::Tooltip,
+            Rect::new(350, -50, 80, 20),
+        )?;
+        assert!(!r_g.is_webview_occluded());
+        // Zero-area bounds rejected by both.
+        step(
+            &mut r_g,
+            &mut s_g,
+            3,
+            OverlayLayer::Tooltip,
+            Rect::new(0, 0, 0, 10),
+        )?;
+        // Overlapping menu at the i32 extremes uses overflow-safe math.
+        step(
+            &mut r_g,
+            &mut s_g,
+            4,
+            OverlayLayer::ContextMenu,
+            Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        )?;
+        assert!(r_g.is_webview_occluded());
+        assert!(r_g.dismiss(4).is_some());
+        assert!(sn_core::overlay_dismiss(&mut s_g, 4).is_ok());
+        assert_eq!(
+            r_g.is_webview_occluded(),
+            sn_core::overlay_is_webview_occluded(&s_g)
+        );
+        // Far-away overlay at the positive extreme: no overlap.
+        step(
+            &mut r_g,
+            &mut s_g,
+            5,
+            OverlayLayer::CommandPalette,
+            Rect::new(i32::MAX - 1, i32::MAX - 1, u32::MAX, u32::MAX),
+        )?;
+        assert!(!r_g.is_webview_occluded());
+        // Non-overlapping SafetyModal occludes fail-closed, also while minimized.
+        step(
+            &mut r_g,
+            &mut s_g,
+            6,
+            OverlayLayer::SafetyModal,
+            Rect::new(9_000, 9_000, 10, 10),
+        )?;
+        assert!(r_g.is_webview_occluded());
+        assert!(r_g.set_minimized(6, true));
+        assert!(sn_core::overlay_set_minimized(&mut s_g, 6, true));
+        assert_eq!(
+            r_g.is_webview_occluded(),
+            sn_core::overlay_is_webview_occluded(&s_g)
+        );
+        assert!(r_g.resolve_safety_modal(6, SafetyDecision::Deny).is_some());
+        assert!(sn_core::overlay_resolve_safety_modal(&mut s_g, 6).is_ok());
+        assert_eq!(
+            r_g.is_webview_occluded(),
+            sn_core::overlay_is_webview_occluded(&s_g)
+        );
+        assert!(!r_g.is_webview_occluded());
+        assert_eq!(
+            sn_core::overlay_push_rect(&mut s_g, 77, 1, false, (0, 0, 10, 0)),
+            Err(4)
+        );
+    }
 
     // VER-SURF-50 NormalizedTileGrid SCC and offline stale focus retention.
     let tiles = vec![

@@ -5,6 +5,10 @@ pub struct OverlayStack32 {
     traps_focus: [U8; 32],
     len: U32,
     next_order: U64,
+    xs: [I32; 32],
+    ys: [I32; 32],
+    ws: [U32; 32],
+    hs: [U32; 32],
 }
 
 pub enum OverlayErr {
@@ -12,6 +16,7 @@ pub enum OverlayErr {
     DuplicateId,
     NotFound,
     GenerationOverflow,
+    InvalidBounds,
 }
 
 pub const MAX_OVERLAYS_32: U32 = 32
@@ -32,11 +37,24 @@ pub const FLAG_MINIMIZED: U8 = 2
 
 @no_trap
 pub fn overlay_stack_new() -> OverlayStack32 ! {} {
-    OverlayStack32 { ids: [0; 32], orders: [0; 32], layers: [0; 32], traps_focus: [0; 32], len: 0, next_order: 0 }
+    OverlayStack32 { ids: [0; 32], orders: [0; 32], layers: [0; 32], traps_focus: [0; 32], len: 0, next_order: 0, xs: [0; 32], ys: [0; 32], ws: [0; 32], hs: [0; 32] }
 }
 
 @no_trap
 pub fn overlay_push(s: &mut OverlayStack32, id: U64, layer: U8, traps_focus: Bool) -> Result<U32, OverlayErr> ! {} {
+    push_entry(s, id, layer, traps_focus, 0, 0, 0, 0)
+}
+
+@no_trap
+pub fn overlay_push_rect(s: &mut OverlayStack32, id: U64, layer: U8, traps_focus: Bool, x: I32, y: I32, w: U32, h: U32) -> Result<U32, OverlayErr> ! {} {
+    if w == 0 || h == 0 {
+        return Err(OverlayErr::InvalidBounds)
+    }
+    push_entry(s, id, layer, traps_focus, x, y, w, h)
+}
+
+@no_trap
+fn push_entry(s: &mut OverlayStack32, id: U64, layer: U8, traps_focus: Bool, x: I32, y: I32, w: U32, h: U32) -> Result<U32, OverlayErr> {
     if s.len >= MAX_OVERLAYS_32 {
         return Err(OverlayErr::StackFull)
     }
@@ -59,8 +77,67 @@ pub fn overlay_push(s: &mut OverlayStack32, id: U64, layer: U8, traps_focus: Boo
     } else {
         0
     }
+    s.xs[idx & 31] = x
+    s.ys[idx & 31] = y
+    s.ws[idx & 31] = w
+    s.hs[idx & 31] = h
     s.len += 1
     Ok(s.len)
+}
+
+@no_trap
+fn remove_at(s: &mut OverlayStack32, pos: U32, n: U32) -> Unit {
+    if n == 0 || pos >= n {
+        return
+    }
+    let last: U32 = n - 1
+    for i in pos..last {
+        let next: U32 = i + 1
+        s.ids[i & 31] = s.ids[next & 31]
+        s.orders[i & 31] = s.orders[next & 31]
+        s.layers[i & 31] = s.layers[next & 31]
+        s.traps_focus[i & 31] = s.traps_focus[next & 31]
+        s.xs[i & 31] = s.xs[next & 31]
+        s.ys[i & 31] = s.ys[next & 31]
+        s.ws[i & 31] = s.ws[next & 31]
+        s.hs[i & 31] = s.hs[next & 31]
+    }
+    s.ids[last & 31] = 0
+    s.orders[last & 31] = 0
+    s.layers[last & 31] = 0
+    s.traps_focus[last & 31] = 0
+    s.xs[last & 31] = 0
+    s.ys[last & 31] = 0
+    s.ws[last & 31] = 0
+    s.hs[last & 31] = 0
+    s.len = last
+}
+
+@no_trap
+fn entries_intersect(s: &OverlayStack32, a: U32, b: U32) -> Bool {
+    let aw = s.ws[a & 31]
+    let ah = s.hs[a & 31]
+    let bw = s.ws[b & 31]
+    let bh = s.hs[b & 31]
+    if aw == 0 || bw == 0 {
+        return true
+    }
+    if ah == 0 || bh == 0 {
+        return true
+    }
+    let a_l: I64 = s.xs[a & 31]
+    let a_t: I64 = s.ys[a & 31]
+    let b_l: I64 = s.xs[b & 31]
+    let b_t: I64 = s.ys[b & 31]
+    let aw64: I64 = aw
+    let ah64: I64 = ah
+    let bw64: I64 = bw
+    let bh64: I64 = bh
+    let a_r: I64 = a_l + aw64
+    let a_b: I64 = a_t + ah64
+    let b_r: I64 = b_l + bw64
+    let b_b: I64 = b_t + bh64
+    a_l < b_r && a_r > b_l && a_t < b_b && a_b > b_t
 }
 
 @no_trap
@@ -99,19 +176,7 @@ pub fn overlay_dismiss(s: &mut OverlayStack32, id: U64) -> Result<U32, OverlayEr
     if s.layers[pos & 31] == LAYER_SAFETY_MODAL {
         return Err(OverlayErr::NotFound)
     }
-    let last: U32 = n - 1
-    for i in pos..last {
-        let next: U32 = i + 1
-        s.ids[i & 31] = s.ids[next & 31]
-        s.orders[i & 31] = s.orders[next & 31]
-        s.layers[i & 31] = s.layers[next & 31]
-        s.traps_focus[i & 31] = s.traps_focus[next & 31]
-    }
-    s.ids[last & 31] = 0
-    s.orders[last & 31] = 0
-    s.layers[last & 31] = 0
-    s.traps_focus[last & 31] = 0
-    s.len = last
+    remove_at(s, pos, n)
     Ok(s.len)
 }
 
@@ -136,19 +201,7 @@ pub fn overlay_resolve_safety_modal(s: &mut OverlayStack32, id: U64) -> Result<U
     if s.layers[pos & 31] != LAYER_SAFETY_MODAL {
         return Err(OverlayErr::NotFound)
     }
-    let last: U32 = n - 1
-    for i in pos..last {
-        let next: U32 = i + 1
-        s.ids[i & 31] = s.ids[next & 31]
-        s.orders[i & 31] = s.orders[next & 31]
-        s.layers[i & 31] = s.layers[next & 31]
-        s.traps_focus[i & 31] = s.traps_focus[next & 31]
-    }
-    s.ids[last & 31] = 0
-    s.orders[last & 31] = 0
-    s.layers[last & 31] = 0
-    s.traps_focus[last & 31] = 0
-    s.len = last
+    remove_at(s, pos, n)
     Ok(s.len)
 }
 
@@ -247,19 +300,7 @@ pub fn overlay_pop_protected(s: &mut OverlayStack32) -> Result<U64, OverlayErr> 
         return Err(OverlayErr::NotFound)
     }
     let popped_id = s.ids[best_pos & 31]
-    let last: U32 = n - 1
-    for i in best_pos..last {
-        let next: U32 = i + 1
-        s.ids[i & 31] = s.ids[next & 31]
-        s.orders[i & 31] = s.orders[next & 31]
-        s.layers[i & 31] = s.layers[next & 31]
-        s.traps_focus[i & 31] = s.traps_focus[next & 31]
-    }
-    s.ids[last & 31] = 0
-    s.orders[last & 31] = 0
-    s.layers[last & 31] = 0
-    s.traps_focus[last & 31] = 0
-    s.len = last
+    remove_at(s, best_pos, n)
     Ok(popped_id)
 }
 
@@ -271,8 +312,17 @@ pub fn overlay_is_webview_occluded(s: &OverlayStack32) -> Bool ! {} {
         s.len
     }
     for i in 0..n {
-        if s.layers[i & 31] > LAYER_WEBVIEW {
+        if s.layers[i & 31] == LAYER_SAFETY_MODAL {
             return true
+        }
+    }
+    for w in 0..n {
+        if s.layers[w & 31] == LAYER_WEBVIEW {
+            for o in 0..n {
+                if s.layers[o & 31] > LAYER_WEBVIEW && entries_intersect(s, w, o) {
+                    return true
+                }
+            }
         }
     }
     false

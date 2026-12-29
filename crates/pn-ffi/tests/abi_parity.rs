@@ -1606,6 +1606,10 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
                 ("traps_focus", offset_of!(SrxOverlayStack32, traps_focus)),
                 ("len", offset_of!(SrxOverlayStack32, len)),
                 ("next_order", offset_of!(SrxOverlayStack32, next_order)),
+                ("xs", offset_of!(SrxOverlayStack32, xs)),
+                ("ys", offset_of!(SrxOverlayStack32, ys)),
+                ("ws", offset_of!(SrxOverlayStack32, ws)),
+                ("hs", offset_of!(SrxOverlayStack32, hs)),
             ],
         },
     );

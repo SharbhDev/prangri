@@ -43,7 +43,7 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 
 * `src/display_list.rs`: closed ten-primitive `SrxDisplayList` (`MAX_DISPLAY_OPS = 65_536`, `MAX_CLIP_DEPTH = 32`), one-way `begin_sealed_safety()` cursor, and `RenderBackend` trait.
 * `src/morph.rs`: unified zero-dependency `F0`–`F5` `MorphPolicyEngine` and `FidelityPolicyKernel`, `64 B` `TumblingHistogram`, inline `10`-entry transition ring, and `24`-theme APCA scrim table.
-* `src/overlay.rs`: layered `OverlayDispatcher` (`INV-GUI-08` WebView occlusion under `SafetyModal` and strict focus ownership).
+* `src/overlay.rs`: layered `OverlayDispatcher` (`INV-GUI-08` WebView occlusion and strict focus ownership). A higher-layer overlay occludes a WebView only when their rectangles intersect. A `SafetyModal` always occludes (fail-closed).
 * `src/tv.rs`: `NormalizedTileGrid` with Tarjan SCC reachability (`VER-SURF-50`), `(row, col)` spanning tie-break, `60 s` stale retention (`VER-SURF-49`), and clamped OLED pixel shift.
 * `src/a11y.rs`: `A11yNodeSpec` checks and `A11yCoalescer` (`0 ms` input flush, `<= 15 Hz` stream cap, and `BufferRev` CAS guard, `VER-SURF-06`).
 * `src/telemetry.rs`: `UiTelemetrySink` and `RingTelemetrySink` with `K-INV-12` secret scrubbing, pinned startup records, and `1/s` device-lost throttling.

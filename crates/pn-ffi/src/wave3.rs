@@ -241,6 +241,10 @@ pub struct SrxOverlayStack32 {
     pub traps_focus: SrxArrU8_32,
     pub len: u32,
     pub next_order: u64,
+    pub xs: SrxArrI32_32,
+    pub ys: SrxArrI32_32,
+    pub ws: SrxArrU32_32,
+    pub hs: SrxArrU32_32,
 }
 
 #[repr(C)]
@@ -843,8 +847,12 @@ const _: () = {
     assert!(size_of::<SrxResIntentItemIntentErr>() == 16);
 
     // wave3/pn_core
-    assert!(size_of::<SrxOverlayStack32>() == 592);
+    assert!(size_of::<SrxOverlayStack32>() == 1104);
     assert!(offset_of!(SrxOverlayStack32, next_order) == 584);
+    assert!(offset_of!(SrxOverlayStack32, xs) == 592);
+    assert!(offset_of!(SrxOverlayStack32, ys) == 720);
+    assert!(offset_of!(SrxOverlayStack32, ws) == 848);
+    assert!(offset_of!(SrxOverlayStack32, hs) == 976);
     assert!(size_of::<SrxSignalGraph64>() == 1864);
     assert!(offset_of!(SrxSignalGraph64, live_count) == 1856);
     assert!(size_of::<SrxTvGrid16>() == 224);
@@ -1520,6 +1528,17 @@ unsafe extern "C" {
         id: u64,
         layer: u8,
         traps_focus: u8,
+    ) -> SrxResU32OverlayErr;
+    #[allow(clippy::too_many_arguments)]
+    fn sn_overlay__overlay_push_rect(
+        s: *mut SrxOverlayStack32,
+        id: u64,
+        layer: u8,
+        traps_focus: u8,
+        x: i32,
+        y: i32,
+        w: u32,
+        h: u32,
     ) -> SrxResU32OverlayErr;
     fn sn_overlay__overlay_mount_generation(s: *const SrxOverlayStack32, id: u64) -> u64;
     fn sn_overlay__overlay_dismiss(s: *mut SrxOverlayStack32, id: u64) -> SrxResU32OverlayErr;
@@ -2352,6 +2371,23 @@ pub mod core {
         // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
         #[allow(unsafe_code)]
         unsafe { sn_overlay__overlay_push(stack, id, layer, u8::from(traps_focus)) }.into_result()
+    }
+
+    /// Pushes an overlay with bounds; zero width or height returns `Err(4)` (`InvalidBounds`).
+    pub fn overlay_push_rect(
+        stack: &mut SrxOverlayStack32,
+        id: u64,
+        layer: u8,
+        traps_focus: bool,
+        bounds: (i32, i32, u32, u32),
+    ) -> Result<u32, u64> {
+        let (x, y, w, h) = bounds;
+        // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+        #[allow(unsafe_code)]
+        unsafe {
+            sn_overlay__overlay_push_rect(stack, id, layer, u8::from(traps_focus), x, y, w, h)
+        }
+        .into_result()
     }
 
     pub fn overlay_mount_generation(stack: &SrxOverlayStack32, id: u64) -> u64 {

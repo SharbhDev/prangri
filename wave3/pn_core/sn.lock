@@ -18,13 +18,13 @@ imports = []
 [[module]]
 name = "overlay"
 path = "src/overlay.sn"
-sha256 = "e5a2964b02b3df578a296bdae12f28f97549f035c8d806eb0ac77e37103948e3"
+sha256 = "24d263d4e724382338916fcf037d355b30daea65f8c437870f0874f3a353577c"
 imports = []
 
 [[module]]
 name = "pn_core"
 path = "src/lib.sn"
-sha256 = "8d070be5de847d68eba63ad0d1a24dbcaeb849aeb4eb48d167fa2a142313d64a"
+sha256 = "bb2f191b1028b2e08a594e6a44a8ac14454ecbee913a3e1083c89373cde91738"
 imports = ["a11y_guard", "fidelity", "overlay", "signals", "text_fold", "tv"]
 
 [[module]]

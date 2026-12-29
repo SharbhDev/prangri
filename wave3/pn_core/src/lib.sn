@@ -32,6 +32,7 @@ pub use overlay::overlay_is_webview_occluded
 pub use overlay::overlay_mount_generation
 pub use overlay::overlay_pop_protected
 pub use overlay::overlay_push
+pub use overlay::overlay_push_rect
 pub use overlay::overlay_resolve_safety_modal
 pub use overlay::overlay_restore_minimized_safety_modal
 pub use overlay::overlay_set_minimized
@@ -213,6 +214,31 @@ pub fn core_inv_gui_08_overlay_verify() -> U32 ! {} {
     let ov_max = overlay_stack_new()
     ov_max.next_order = 18446744073709551615
     if !u32_is_err(overlay_push(&mut ov_max, 99, LAYER_TOOLTIP, false)) || ov_max.len != 0 || ov_max.next_order != 18446744073709551615 {
+        return 0
+    }
+    let g = overlay_stack_new()
+    if !u32_eq(overlay_push_rect(&mut g, 1, LAYER_WEBVIEW, false, 0, 0, 400, 300), 1) || overlay_is_webview_occluded(&g) {
+        return 0
+    }
+    if !u32_is_err(overlay_push_rect(&mut g, 7, LAYER_TOOLTIP, false, 0, 0, 0, 10)) || g.len != 1 {
+        return 0
+    }
+    if !u32_eq(overlay_push_rect(&mut g, 2, LAYER_TOOLTIP, false, 400, 0, 80, 20), 2) || overlay_is_webview_occluded(&g) {
+        return 0
+    }
+    if !u32_eq(overlay_push_rect(&mut g, 3, LAYER_MENU, false, 390, 290, 40, 40), 3) || !overlay_is_webview_occluded(&g) {
+        return 0
+    }
+    if !u32_eq(overlay_dismiss(&mut g, 3), 2) || overlay_is_webview_occluded(&g) {
+        return 0
+    }
+    if !u32_eq(overlay_push_rect(&mut g, 5, LAYER_SAFETY_MODAL, true, 1000, 1000, 50, 50), 3) || !overlay_is_webview_occluded(&g) {
+        return 0
+    }
+    if !overlay_set_minimized(&mut g, 5, true) || !overlay_is_webview_occluded(&g) {
+        return 0
+    }
+    if !u32_eq(overlay_resolve_safety_modal(&mut g, 5), 2) || overlay_is_webview_occluded(&g) {
         return 0
     }
     1

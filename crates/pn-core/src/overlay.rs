@@ -568,12 +568,27 @@ impl OverlayDispatcher {
 
     /// Reports whether an out-of-process `EmbeddedWebView` must be occluded (`INV-GUI-08`).
     ///
-    /// Remains `true` while a `SafetyModal` is minimized so approvals cannot be bypassed.
+    /// Any `SafetyModal` (active or minimized) occludes unconditionally (fail-closed), so
+    /// approvals cannot be bypassed. Other overlays occlude only a webview whose bounds they
+    /// intersect from a higher layer.
     #[must_use]
     pub fn is_webview_occluded(&self) -> bool {
+        if self.contains_layer(OverlayLayer::SafetyModal) {
+            return true;
+        }
         self.entries
             .iter()
-            .any(|s| s.entry.layer > OverlayLayer::EmbeddedWebView)
+            .filter(|s| s.entry.layer == OverlayLayer::EmbeddedWebView)
+            .any(|web| self.webview_entry_occluded(web))
+    }
+
+    /// Reports whether the webview entry `web` must be occluded (`INV-GUI-08`).
+    fn webview_entry_occluded(&self, web: &StoredOverlay) -> bool {
+        self.entries.iter().any(|s| {
+            s.entry.layer == OverlayLayer::SafetyModal
+                || (s.entry.layer > web.entry.layer
+                    && rects_intersect(s.entry.bounds, web.entry.bounds))
+        })
     }
 
     /// Returns active overlays sorted ascending by `(layer, insertion_order)` so top layers paint last.
@@ -621,13 +636,13 @@ impl OverlayDispatcher {
     /// [`OverlayHitTarget::Scrim`].
     #[must_use]
     pub fn hit_test(&self, x: i32, y: i32) -> OverlayHitTarget {
-        let webview_occluded = self.is_webview_occluded();
         let mut refs: Vec<&StoredOverlay> = self
             .entries
             .iter()
             .filter(|s| {
                 s.state == OverlayState::Active
-                    && !(s.entry.layer == OverlayLayer::EmbeddedWebView && webview_occluded)
+                    && !(s.entry.layer == OverlayLayer::EmbeddedWebView
+                        && self.webview_entry_occluded(s))
             })
             .collect();
         refs.sort_by_key(|s| core::cmp::Reverse((s.entry.layer, s.order)));
@@ -681,6 +696,100 @@ mod tests {
             bounds: Rect::new(0, 0, 120, 40),
             traps_focus: layer >= OverlayLayer::CommandPalette,
         }
+    }
+
+    fn boxed(id: u64, layer: OverlayLayer, bounds: Rect) -> OverlayEntry {
+        OverlayEntry {
+            id,
+            layer,
+            title: format!("overlay-{id}"),
+            bounds,
+            traps_focus: layer >= OverlayLayer::CommandPalette,
+        }
+    }
+
+    #[test]
+    fn inv_gui_08_occlusion_uses_rect_intersection_and_layer_order() {
+        let web = Rect::new(0, 0, 400, 300);
+        let mut stack = OverlayDispatcher::new();
+        assert!(
+            stack
+                .push(boxed(1, OverlayLayer::EmbeddedWebView, web))
+                .is_ok()
+        );
+        assert!(!stack.is_webview_occluded());
+
+        // Tooltip outside the webview (edge-adjacent) does not occlude it.
+        assert!(
+            stack
+                .push(boxed(2, OverlayLayer::Tooltip, Rect::new(400, 0, 80, 20)))
+                .is_ok()
+        );
+        assert!(!stack.is_webview_occluded());
+        assert_eq!(
+            stack.hit_test(10, 10),
+            OverlayHitTarget::Card {
+                id: 1,
+                layer: OverlayLayer::EmbeddedWebView,
+            }
+        );
+
+        // Overlapping context menu occludes it.
+        assert!(
+            stack
+                .push(boxed(
+                    3,
+                    OverlayLayer::ContextMenu,
+                    Rect::new(390, 290, 40, 40)
+                ))
+                .is_ok()
+        );
+        assert!(stack.is_webview_occluded());
+        assert_eq!(stack.hit_test(10, 10), OverlayHitTarget::PassThrough);
+        assert!(stack.dismiss(3).is_some());
+        assert!(!stack.is_webview_occluded());
+
+        // A second webview never occludes the first (same layer, not above).
+        assert!(
+            stack
+                .push(boxed(
+                    4,
+                    OverlayLayer::EmbeddedWebView,
+                    Rect::new(10, 10, 50, 50)
+                ))
+                .is_ok()
+        );
+        assert!(!stack.is_webview_occluded());
+
+        // SafetyModal occludes unconditionally, even with no overlap and while minimized.
+        assert!(
+            stack
+                .push(boxed(
+                    5,
+                    OverlayLayer::SafetyModal,
+                    Rect::new(1000, 1000, 50, 50)
+                ))
+                .is_ok()
+        );
+        assert!(stack.is_webview_occluded());
+        assert!(stack.set_minimized(5, true));
+        assert!(stack.is_webview_occluded());
+        assert!(
+            stack
+                .resolve_safety_modal(5, SafetyDecision::Deny)
+                .is_some()
+        );
+        assert!(!stack.is_webview_occluded());
+
+        // SafetyModal occludes fail-closed even before any webview mounts.
+        let mut lone = OverlayDispatcher::new();
+        assert!(
+            lone.push(boxed(9, OverlayLayer::CommandPalette, web))
+                .is_ok()
+        );
+        assert!(!lone.is_webview_occluded());
+        assert!(lone.push(boxed(10, OverlayLayer::SafetyModal, web)).is_ok());
+        assert!(lone.is_webview_occluded());
     }
 
     #[test]
