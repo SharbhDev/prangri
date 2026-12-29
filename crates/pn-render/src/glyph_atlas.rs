@@ -234,6 +234,10 @@ impl GlyphAtlas {
         Some(entry)
     }
 
+    fn peek(&self, key: GlyphKey) -> Option<GlyphAtlasEntry> {
+        self.entries.get(&key).copied()
+    }
+
     /// Copies the `R8` alpha coverage rectangle of `entry` into `dst`.
     ///
     /// Returns `false` if the page is unallocated, coordinates exceed the page bounds, or `dst`
@@ -298,13 +302,19 @@ impl GlyphAtlas {
                 actual: bitmap_r8.len(),
             });
         }
-        if let Some(existing) = self.get(key) {
-            return Ok(existing);
+        let is_pinned = pin || Self::is_safety_pinned(key.codepoint);
+        if let Some(existing) = self.entries.get(&key).copied() {
+            if !is_pinned || existing.pinned {
+                if let Some(Some(page)) = self.pages.get_mut(existing.page as usize) {
+                    page.last_used_epoch = self.epoch;
+                }
+                return Ok(existing);
+            }
+            return self.insert_into_page0(key, metrics, bitmap_r8, true);
         }
 
-        let is_pinned = pin || Self::is_safety_pinned(key.codepoint);
         if is_pinned {
-            return self.insert_into_page0(key, metrics, bitmap_r8);
+            return self.insert_into_page0(key, metrics, bitmap_r8, false);
         }
         if self.max_pages == 1 {
             return Err(GlyphAtlasError::AtlasFull);
@@ -356,10 +366,16 @@ impl GlyphAtlas {
             }
         }
 
+        let need_entry_slot = self.entries.len() >= MAX_GLYPH_ATLAS_ENTRIES;
         let mut victim_opt: Option<(usize, u64)> = None;
         for page_idx in 1..self.max_pages {
             if let Some(Some(page)) = self.pages.get(page_idx)
                 && !page.pinned
+                && (!need_entry_slot
+                    || self
+                        .entries
+                        .values()
+                        .any(|e| e.page as usize == page_idx && !e.pinned))
                 && victim_opt.is_none_or(|(_, old)| page.last_used_epoch < old)
             {
                 victim_opt = Some((page_idx, page.last_used_epoch));
@@ -370,14 +386,14 @@ impl GlyphAtlas {
         };
         self.entries
             .retain(|_, e| e.page as usize != victim || e.pinned);
-        self.evictions = self.evictions.saturating_add(1);
+        if self.entries.len() >= MAX_GLYPH_ATLAS_ENTRIES {
+            return Err(GlyphAtlasError::AtlasFull);
+        }
         let page = self.pages[victim]
             .as_mut()
             .ok_or(GlyphAtlasError::AtlasFull)?;
         page.reset(self.epoch);
-        if self.entries.len() >= MAX_GLYPH_ATLAS_ENTRIES {
-            return Err(GlyphAtlasError::AtlasFull);
-        }
+        self.evictions = self.evictions.saturating_add(1);
         let (x, y) = page
             .alloc_rect(width, height)
             .ok_or(GlyphAtlasError::OversizedGlyph { width, height })?;
@@ -401,8 +417,9 @@ impl GlyphAtlas {
         key: GlyphKey,
         metrics: GlyphMetrics,
         bitmap_r8: &[u8],
+        replacing_existing: bool,
     ) -> Result<GlyphAtlasEntry, GlyphAtlasError> {
-        if self.entries.len() >= MAX_GLYPH_ATLAS_ENTRIES {
+        if !replacing_existing && self.entries.len() >= MAX_GLYPH_ATLAS_ENTRIES {
             return Err(GlyphAtlasError::PinnedPageFull);
         }
         if self.pages[0].is_none() {
@@ -500,19 +517,26 @@ impl GlyphProvider for CachedGlyphProvider {
         if is_unsafe_ui_char_for_mode(ch, UnicodeTextMode::ContentBuffer) {
             return Err(GlyphError::UnsupportedCodepoint);
         }
-        self.atlas.advance_epoch();
-        if let Some(entry) = self.atlas.get(key) {
+        if self.atlas.max_pages() == 0 {
+            let metrics = self.inner.rasterize_into(key, dst_r8)?;
+            self.misses = self.misses.saturating_add(1);
+            return Ok(metrics);
+        }
+        if let Some(entry) = self.atlas.peek(key) {
             let needed = usize::from(entry.width).saturating_mul(usize::from(entry.height));
             if dst_r8.len() < needed {
                 return Err(GlyphError::BufferTooSmall { needed });
             }
             if self.atlas.read_r8(entry, dst_r8) {
+                self.atlas.advance_epoch();
+                let _ = self.atlas.get(key);
                 self.hits = self.hits.saturating_add(1);
                 return Ok(entry.metrics);
             }
         }
         let metrics = self.inner.rasterize_into(key, dst_r8)?;
         self.misses = self.misses.saturating_add(1);
+        self.atlas.advance_epoch();
         let len = usize::from(metrics.width).saturating_mul(usize::from(metrics.height));
         if let Some(bitmap) = dst_r8.get(..len) {
             let _ = self.atlas.insert(
@@ -803,5 +827,77 @@ mod tests {
         }
         assert_eq!(cached.misses(), 0);
         assert_eq!(cached.atlas().entry_count(), 0);
+    }
+
+    #[test]
+    fn pin_upgrade_promotes_unpinned_entry_and_all_pinned_atlas_avoids_phantom_eviction()
+    -> Result<(), GlyphAtlasError> {
+        let mut atlas = GlyphAtlas::new(MAX_GLYPH_ATLAS_PAGES);
+        let small = vec![0xCCu8; 8 * 16];
+        let target = key(0x4E50);
+        let initial = atlas.insert(target, metrics(8, 16), &small, false)?;
+        assert_eq!(initial.page, 1);
+        assert!(!initial.pinned);
+
+        // Explicit pin=true promotes the existing entry to pinned Page 0.
+        let promoted = atlas.insert(target, metrics(8, 16), &small, true)?;
+        assert_eq!(promoted.page, 0);
+        assert!(promoted.pinned);
+
+        // Page 1 is now allocated with zero unpinned entries; fill Page 0 to MAX_GLYPH_ATLAS_ENTRIES.
+        for i in 0..(MAX_GLYPH_ATLAS_ENTRIES as u32 - 1) {
+            let _ = atlas.insert(key(0x30_000 + i), metrics(0, 0), &[], true)?;
+        }
+        assert_eq!(atlas.entry_count(), MAX_GLYPH_ATLAS_ENTRIES);
+        assert_eq!(atlas.evictions(), 0);
+        assert_eq!(
+            atlas.insert(key(0x40_000), metrics(0, 0), &[], false),
+            Err(GlyphAtlasError::AtlasFull)
+        );
+        // Failed AtlasFull insert must not increment evictions on an empty unpinned page.
+        assert_eq!(atlas.evictions(), 0);
+        assert_eq!(
+            atlas.get(target).map(|e| (e.page, e.pinned)),
+            Some((0, true))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cached_provider_buffer_too_small_preserves_lru_order() -> Result<(), GlyphError> {
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let inner = FullPageMockProvider {
+            calls: std::sync::Arc::clone(&calls),
+        };
+        let mut cached = CachedGlyphProvider::with_default_budget(Box::new(inner));
+        let mut buf = vec![0u8; PAGE_PIXELS];
+        let k1 = key(0x4E11);
+        let k2 = key(0x4E12);
+        let k3 = key(0x4E13);
+        let k4 = key(0x4E14);
+
+        let _ = cached.rasterize_into(k1, &mut buf)?;
+        let _ = cached.rasterize_into(k2, &mut buf)?;
+        let _ = cached.rasterize_into(k3, &mut buf)?;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+
+        // A failed BufferTooSmall lookup on k1 must NOT refresh k1's LRU timestamp.
+        let mut tiny = [0u8; 4];
+        assert_eq!(
+            cached.rasterize_into(k1, &mut tiny),
+            Err(GlyphError::BufferTooSmall {
+                needed: PAGE_PIXELS,
+            })
+        );
+
+        // Inserting k4 must still evict k1 (oldest), keeping k2 and k3 cached.
+        let _ = cached.rasterize_into(k4, &mut buf)?;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 4);
+        let _ = cached.rasterize_into(k2, &mut buf)?;
+        let _ = cached.rasterize_into(k3, &mut buf)?;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 4);
+        let _ = cached.rasterize_into(k1, &mut buf)?;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 5);
+        Ok(())
     }
 }
