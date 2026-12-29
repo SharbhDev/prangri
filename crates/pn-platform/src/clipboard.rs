@@ -272,22 +272,85 @@ fn strip_html_to_text(html: &str) -> String {
     out
 }
 
+fn is_nestable_active_tag(tag: &str) -> bool {
+    let local = tag.rsplit_once(':').map_or(tag, |(_, l)| l);
+    matches!(local, "svg" | "math" | "template" | "noscript" | "object")
+}
+
+fn is_self_closable_foreign_tag(tag: &str) -> bool {
+    let local = tag.rsplit_once(':').map_or(tag, |(_, l)| l);
+    matches!(local, "svg" | "math")
+}
+
+fn is_tag_name_delim(b: Option<u8>) -> bool {
+    matches!(
+        b,
+        None | Some(b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')
+    )
+}
+
 fn skip_block_element(lower: &str, start: usize, tag: &str) -> usize {
-    let needle = format!("</{tag}");
+    let close_needle = format!("</{tag}");
+    let open_needle = format!("<{tag}");
     let bytes = lower.as_bytes();
     let Some(open_end) = find_tag_end(bytes, start + 1) else {
         return lower.len();
     };
-    let mut search = open_end + 1;
-    while let Some(rel) = lower[search..].find(&needle) {
-        let mut cursor = search + rel + needle.len();
-        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
-            cursor += 1;
+    if is_self_closable_foreign_tag(tag) && open_end > start && bytes[open_end - 1] == b'/' {
+        return open_end + 1;
+    }
+    if !is_nestable_active_tag(tag) {
+        let mut search = open_end + 1;
+        while let Some(rel) = lower[search..].find(&close_needle) {
+            let mut cursor = search + rel + close_needle.len();
+            while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+                cursor += 1;
+            }
+            if cursor < bytes.len() && bytes[cursor] == b'>' {
+                return cursor + 1;
+            }
+            search = cursor;
         }
-        if cursor < bytes.len() && bytes[cursor] == b'>' {
-            return cursor + 1;
+        return lower.len();
+    }
+
+    let mut depth = 1usize;
+    let mut pos = open_end + 1;
+    while pos < bytes.len() {
+        let Some(rel_lt) = lower[pos..].find('<') else {
+            return lower.len();
+        };
+        let lt = pos + rel_lt;
+        let rest = &lower[lt..];
+        if rest.starts_with(&close_needle) {
+            let mut cursor = lt + close_needle.len();
+            while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+                cursor += 1;
+            }
+            if cursor < bytes.len() && bytes[cursor] == b'>' {
+                depth = depth.saturating_sub(1);
+                pos = cursor + 1;
+                if depth == 0 {
+                    return pos;
+                }
+                continue;
+            }
+        } else if rest.starts_with(&open_needle)
+            && is_tag_name_delim(bytes.get(lt + open_needle.len()).copied())
+        {
+            let Some(nested_end) = find_tag_end(bytes, lt + 1) else {
+                return lower.len();
+            };
+            let self_closing = is_self_closable_foreign_tag(tag)
+                && nested_end > lt
+                && bytes[nested_end - 1] == b'/';
+            if !self_closing {
+                depth = depth.saturating_add(1);
+            }
+            pos = nested_end + 1;
+            continue;
         }
-        search = cursor;
+        pos = lt + 1;
     }
     lower.len()
 }
@@ -484,5 +547,30 @@ mod tests {
             )),
             Ok(SanitizedClipboard::Text("a\u{FE0F}b".to_owned()))
         );
+    }
+
+    #[test]
+    fn quarantine_blocks_nested_active_html_blocks_and_handles_self_closing_foreign_tags() {
+        for (html, expected) in [
+            (
+                "<p>ok</p><svg><svg><text>in</text></svg>LEAK</svg><p>end</p>",
+                "okend",
+            ),
+            (
+                "<template><template>a</template>LEAK</template>safe",
+                "safe",
+            ),
+            ("<math><math><mi>x</mi></math>LEAK</math>ok", "ok"),
+            ("<noscript><noscript>a</noscript>LEAK</noscript>ok", "ok"),
+            ("<object><object>a</object>LEAK</object>ok", "ok"),
+            ("<svg/>visible<math/>done", "visibledone"),
+            ("<svg><svg/>LEAK</svg>after", "after"),
+        ] {
+            assert_eq!(
+                quarantine_clipboard(ClipboardPayload::Html(html.as_bytes().to_vec())),
+                Ok(SanitizedClipboard::Text(expected.to_owned())),
+                "failed nested active HTML case: {html}"
+            );
+        }
     }
 }
