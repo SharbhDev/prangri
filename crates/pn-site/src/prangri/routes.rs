@@ -926,6 +926,13 @@ pub fn emit_site(
             "PRISM JOUST",
             "Tier-2 3D aerial lance dueler with suspended neon platforms, hatching eggs, rival knights, and Prism Dive.",
         ),
+        (
+            "prismclimb",
+            29u32,
+            8u32,
+            "PRISM CLIMB",
+            "Tier-2 3D neon girder climber with sloped decks, plasma ladders, rolling energy barrels, Neon Hammer, and Prism Lift.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -1161,7 +1168,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA WEB VORTEX QUARTET &middot; WEB VORTEX (3D)</div><h3>PRISM VORTEX</h3><p class=\"muted\">3D geometric tube shooter with 12-lane web tunnels, Flippers, Tankers, Pulsars, and Prism Echo.</p></div><span class=\"card-foot\">Launch PRISM VORTEX</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SUBTERRANEAN DIG QUARTET &middot; SUBTERRANEAN DIG (3D)</div><h3>PRISM DIG</h3><p class=\"muted\">3D subterranean tunneler with mineral strata, inflation harpoon, falling boulders, and Prism Pulse.</p></div><span class=\"card-foot\">Launch PRISM DIG</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA HORIZON DEFENDER QUARTET &middot; HORIZON DEFENDER (3D)</div><h3>PRISM DEFEND</h3><p class=\"muted\">3D wrap-around planet defender with colonist rescue, Landers, Mutants, minimap radar, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM DEFEND</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SKY JOUST QUARTET &middot; SKY JOUST (3D)</div><h3>PRISM JOUST</h3><p class=\"muted\">3D aerial lance dueler with suspended neon platforms, hatching eggs, rival knights, and Prism Dive.</p></div><span class=\"card-foot\">Launch PRISM JOUST</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SKY JOUST QUARTET &middot; SKY JOUST (3D)</div><h3>PRISM JOUST</h3><p class=\"muted\">3D aerial lance dueler with suspended neon platforms, hatching eggs, rival knights, and Prism Dive.</p></div><span class=\"card-foot\">Launch PRISM JOUST</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA GIRDER CLIMB QUARTET &middot; GIRDER CLIMB (3D)</div><h3>PRISM CLIMB</h3><p class=\"muted\">3D neon girder climber with sloped decks, plasma ladders, rolling energy barrels, Neon Hammer, and Prism Lift.</p></div><span class=\"card-foot\">Launch PRISM CLIMB</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1191,6 +1199,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/prismdig/")),
         html_escape(&resolver.href("/play/prismdefend/")),
         html_escape(&resolver.href("/play/prismjoust/")),
+        html_escape(&resolver.href("/play/prismclimb/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -1226,6 +1235,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let prismdig_href = html_escape(&resolver.href("/play/prismdig/"));
     let prismdefend_href = html_escape(&resolver.href("/play/prismdefend/"));
     let prismjoust_href = html_escape(&resolver.href("/play/prismjoust/"));
+    let prismclimb_href = html_escape(&resolver.href("/play/prismclimb/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -1299,7 +1309,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">VYUHA 3D HORIZON DEFENDER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/defend/\" rel=\"noopener noreferrer\">Cyber Defend (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdefend/\" rel=\"noopener noreferrer\">Forge Defend (Shulni)</a> &middot; <a href=\"{prismdefend_href}\">Prism Defend (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/defend/\" rel=\"noopener noreferrer\">Summit Defend (Mandrh)</a></p>\
 <div class=\"eyebrow\">VYUHA 3D SKY JOUST QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/joust/\" rel=\"noopener noreferrer\">Cyber Joust (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagjoust/\" rel=\"noopener noreferrer\">Forge Joust (Shulni)</a> &middot; <a href=\"{prismjoust_href}\">Prism Joust (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/joust/\" rel=\"noopener noreferrer\">Summit Joust (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/joust/\" rel=\"noopener noreferrer\">Cyber Joust (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagjoust/\" rel=\"noopener noreferrer\">Forge Joust (Shulni)</a> &middot; <a href=\"{prismjoust_href}\">Prism Joust (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/joust/\" rel=\"noopener noreferrer\">Summit Joust (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D GIRDER CLIMB QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/climb/\" rel=\"noopener noreferrer\">Cyber Climb (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagclimb/\" rel=\"noopener noreferrer\">Forge Climb (Shulni)</a> &middot; <a href=\"{prismclimb_href}\">Prism Climb (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/climb/\" rel=\"noopener noreferrer\">Summit Climb (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1929,6 +1941,29 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismdefend", "PRISM DEFEND"),
             ],
         ),
+        "prismclimb" => (
+            "PRISM CLIMB",
+            "3D industrial neon girder climber with sloped decks, plasma ladders, rolling energy barrels, Neon Hammer, and Prism Lift.",
+            "Neon Girder Climb (3D)",
+            "Start Climb",
+            "A/D run girders, W/S climb ladders, Space jumps barrels, B activates Prism Lift.",
+            "Lives",
+            "Barrels",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
+                ("prismcue", "PRISM CUE"),
+                ("prismbowl", "PRISM BOWL"),
+                ("prismrink", "PRISM RINK"),
+                ("prismjoust", "PRISM JOUST"),
+            ],
+        ),
         _ => (
             "GLASS SKYRAIL",
             "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
@@ -2012,6 +2047,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
         ),
         "prismdefend" => ("27-lander-abduct-state", "Guard Lander Abduction State"),
         "prismjoust" => ("28-flap-velocity-clamp", "Clamp Flap And Gravity Velocity"),
+        "prismclimb" => ("29-ladder-align-window", "Check Ladder Entry Alignment"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

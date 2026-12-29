@@ -1,11 +1,11 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
 use crate::core::sim::{
-    BomberMutator, BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DefendMutator,
-    DigMutator, DriftMutator, GolfMutator, HockeyMutator, HopMutator, InvadeMutator, JoustMutator,
-    LanderMutator, Match3Mutator, MazeMutator, MeteorMutator, MissileMutator, PinballMutator,
-    PoolMutator, RollMutator, RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator,
-    ViperMutator, VortexMutator, WorldOptics, WorldPack,
+    BomberMutator, BowlMutator, BreakerMutator, ClimbMutator, CrossMutator, CycleMutator,
+    DefendMutator, DigMutator, DriftMutator, GolfMutator, HockeyMutator, HopMutator, InvadeMutator,
+    JoustMutator, LanderMutator, Match3Mutator, MazeMutator, MeteorMutator, MissileMutator,
+    PinballMutator, PoolMutator, RollMutator, RunnerMutator, StackMutator, StarMutator,
+    TankMutator, TowerMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -125,6 +125,10 @@ impl WorldPack for PrangriWorld {
         "PRISM JOUST"
     }
 
+    fn climb_title(self) -> &'static str {
+        "PRISM CLIMB"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -235,6 +239,10 @@ impl WorldPack for PrangriWorld {
 
     fn joust_mutator(self) -> JoustMutator {
         JoustMutator::PrismDive
+    }
+
+    fn climb_mutator(self) -> ClimbMutator {
+        ClimbMutator::PrismLift
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -417,6 +425,10 @@ impl WorldPack for PrangriWorld {
 
     fn joust_caption_start(self) -> &'static str {
         "A/D steer, Space/W flaps wings, S dives, B activates Prism Dive."
+    }
+
+    fn climb_caption_start(self) -> &'static str {
+        "A/D run girders, W/S climb ladders, Space jumps barrels, B activates Prism Lift."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

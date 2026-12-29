@@ -56,3 +56,5 @@ kata: 27-lander-abduct-state|developer|beginner|rustc_test|main.rs|guards_lander
 hint: 27-lander-abduct-state|Check colonist_free && !carrying && (0..=15).contains(&lander_alt_m).
 kata: 28-flap-velocity-clamp|developer|beginner|rustc_test|main.rs|clamps_flap_and_gravity_velocity_safely|Clamp Flap And Gravity Velocity|Return None if gravity_cms < 0 or max_up_cms/max_down_cms <= 0, else add 260 on flap or subtract gravity and clamp.
 hint: 28-flap-velocity-clamp|Use saturating_add(260) or saturating_sub(gravity_cms) before clamping to -max_down_cms..=max_up_cms.
+kata: 29-ladder-align-window|developer|beginner|rustc_test|main.rs|checks_ladder_entry_alignment|Check Ladder Entry Alignment|Return true only when finite, half_snap > 0, top_y > bottom_y, abs(dx) <= half_snap, and player_y in [bottom_y, top_y].
+hint: 29-ladder-align-window|Check is_finite() on all six f32 args before comparing abs delta and vertical range.
