@@ -131,6 +131,7 @@ impl ShapedRunCache {
         };
         let cleaned = sanitize_shaped_text(text);
         let quantized_tenths = f32_to_clamped_u32((clamped_px * 10.0).round());
+        let quantized_px = (quantized_tenths as f32) / 10.0;
         let run_id = compute_run_id(&cleaned, quantized_tenths);
         if let Some(bucket) = self.cache.get(&run_id)
             && let Some(&(_, _, cached)) = bucket
@@ -141,7 +142,7 @@ impl ShapedRunCache {
             return cached;
         }
         self.misses = self.misses.saturating_add(1);
-        let metrics = self.measure_with_parley(run_id, &cleaned, clamped_px);
+        let metrics = self.measure_with_parley(run_id, &cleaned, quantized_px);
         if self.entry_count >= MAX_SHAPED_CACHE_ENTRIES {
             self.cache.clear();
             self.entry_count = 0;

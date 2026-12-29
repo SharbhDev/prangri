@@ -442,3 +442,29 @@ fn dormancy_clock_skew_does_not_rewind_sleep_baseline_or_double_count() {
     assert_eq!(host.dormancy().event_loop_wakes, 1);
     assert_eq!(host.dormancy().dormant_duration_us, 1_000);
 }
+
+#[test]
+fn shaper_quantized_font_size_measurement_is_order_independent() {
+    let Ok(mut host_a) = DesktopHost::new(64, 64, 0xFF00_0000, "shaper-det-a") else {
+        panic!("host init failed");
+    };
+    let Ok(mut host_b) = DesktopHost::new(64, 64, 0xFF00_0000, "shaper-det-b") else {
+        panic!("host init failed");
+    };
+    let sample = "Deterministic shaping run 0123456789";
+
+    let a_first = host_a.shape_text_run(sample, 14.04);
+    let a_second = host_a.shape_text_run(sample, 13.96);
+    let b_first = host_b.shape_text_run(sample, 13.96);
+    let b_second = host_b.shape_text_run(sample, 14.04);
+    let b_nan = host_b.shape_text_run(sample, f32::NAN);
+
+    assert_eq!(a_first, a_second);
+    assert_eq!(a_first, b_first);
+    assert_eq!(b_first, b_second);
+    assert_eq!(b_first, b_nan);
+    assert_eq!(host_a.shaper().misses(), 1);
+    assert_eq!(host_a.shaper().hits(), 1);
+    assert_eq!(host_b.shaper().misses(), 1);
+    assert_eq!(host_b.shaper().hits(), 2);
+}
