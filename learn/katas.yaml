@@ -48,3 +48,5 @@ kata: 23-pad-score-multiplier|developer|beginner|rustc_test|main.rs|computes_che
 hint: 23-pad-score-multiplier|Return None if !(1..=4).contains(&pad_mult), else base.checked_mul(pad_mult)?.checked_add(fuel_left.checked_mul(5)?).
 kata: 24-zone-bounds-clamp|developer|beginner|rustc_test|main.rs|clamps_turret_position_into_valid_zone_fail_closed|Clamp Turret Zone Bounds|Return (0.0, z_min) on non-finite or invalid bounds, else clamp x to [-half_w, half_w] and z to [z_min, z_max].
 hint: 24-zone-bounds-clamp|Check all 5 floats with is_finite(), plus half_w <= 0.0 || z_min > z_max, before calling clamp.
+kata: 25-zapper-charge-gate|developer|beginner|rustc_test|main.rs|gates_zapper_on_charge_and_active_targets|Gate Zapper On Charge And Targets|Consume one charge and clear all active enemies only when both charges and active_enemies are nonzero.
+hint: 25-zapper-charge-gate|Branch on charges > 0 && active_enemies > 0 and return (charges - 1, active_enemies), else (charges, 0).

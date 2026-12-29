@@ -898,6 +898,13 @@ pub fn emit_site(
             "PRISM VIPER",
             "Tier-2 3D centipede shooter with splitting chains, fungal crystals, spider bonus, and Prism Twin.",
         ),
+        (
+            "prismvortex",
+            25u32,
+            8u32,
+            "PRISM VORTEX",
+            "Tier-2 3D tube shooter with 12-lane web tunnels, Flippers, Tankers, Pulsars, and Prism Echo.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -1129,7 +1136,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA METEOR QUARTET &middot; VECTOR METEOR FIELD (3D)</div><h3>PRISM METEOR</h3><p class=\"muted\">3D toroidal meteor field with 3-tier splits, saucers, and Prism Spread.</p></div><span class=\"card-foot\">Launch PRISM METEOR</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA SKY SHIELD QUARTET &middot; SKY SHIELD (3D)</div><h3>PRISM MISSILE</h3><p class=\"muted\">3D missile defense with 6 geodesic cities, MIRV splitters, and Prism Lens.</p></div><span class=\"card-foot\">Launch PRISM MISSILE</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA LUNAR LANDER QUARTET &middot; LUNAR LANDER (3D)</div><h3>PRISM LANDER</h3><p class=\"muted\">3D lunar descent with crosswind, finite fuel, 3 landing pads, and Prism Glide.</p></div><span class=\"card-foot\">Launch PRISM LANDER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA FUNGAL VIPER QUARTET &middot; FUNGAL VIPER (3D)</div><h3>PRISM VIPER</h3><p class=\"muted\">3D centipede shooter with splitting viper chains, fungal crystals, spider bonus, and Prism Twin.</p></div><span class=\"card-foot\">Launch PRISM VIPER</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA FUNGAL VIPER QUARTET &middot; FUNGAL VIPER (3D)</div><h3>PRISM VIPER</h3><p class=\"muted\">3D centipede shooter with splitting viper chains, fungal crystals, spider bonus, and Prism Twin.</p></div><span class=\"card-foot\">Launch PRISM VIPER</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">VYUHA WEB VORTEX QUARTET &middot; WEB VORTEX (3D)</div><h3>PRISM VORTEX</h3><p class=\"muted\">3D geometric tube shooter with 12-lane web tunnels, Flippers, Tankers, Pulsars, and Prism Echo.</p></div><span class=\"card-foot\">Launch PRISM VORTEX</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1155,6 +1163,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/prismmissile/")),
         html_escape(&resolver.href("/play/prismlander/")),
         html_escape(&resolver.href("/play/prismviper/")),
+        html_escape(&resolver.href("/play/prismvortex/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -1186,6 +1195,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let prismmissile_href = html_escape(&resolver.href("/play/prismmissile/"));
     let prismlander_href = html_escape(&resolver.href("/play/prismlander/"));
     let prismviper_href = html_escape(&resolver.href("/play/prismviper/"));
+    let prismvortex_href = html_escape(&resolver.href("/play/prismvortex/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -1251,7 +1261,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">VYUHA 3D LUNAR LANDER QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/lander/\" rel=\"noopener noreferrer\">Cyber Lander (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaglander/\" rel=\"noopener noreferrer\">Forge Lander (Shulni)</a> &middot; <a href=\"{prismlander_href}\">Prism Lander (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/lander/\" rel=\"noopener noreferrer\">Summit Lander (Mandrh)</a></p>\
 <div class=\"eyebrow\">VYUHA 3D FUNGAL VIPER QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/viper/\" rel=\"noopener noreferrer\">Cyber Viper (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagviper/\" rel=\"noopener noreferrer\">Forge Viper (Shulni)</a> &middot; <a href=\"{prismviper_href}\">Prism Viper (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/viper/\" rel=\"noopener noreferrer\">Summit Viper (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/viper/\" rel=\"noopener noreferrer\">Cyber Viper (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagviper/\" rel=\"noopener noreferrer\">Forge Viper (Shulni)</a> &middot; <a href=\"{prismviper_href}\">Prism Viper (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/viper/\" rel=\"noopener noreferrer\">Summit Viper (Mandrh)</a></p>\
+<div class=\"eyebrow\">VYUHA 3D WEB VORTEX QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vortex/\" rel=\"noopener noreferrer\">Cyber Vortex (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagvortex/\" rel=\"noopener noreferrer\">Forge Vortex (Shulni)</a> &middot; <a href=\"{prismvortex_href}\">Prism Vortex (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/vortex/\" rel=\"noopener noreferrer\">Summit Vortex (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -1789,6 +1801,29 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismlander", "PRISM LANDER"),
             ],
         ),
+        "prismvortex" => (
+            "PRISM VORTEX",
+            "3D geometric tube shooter with 12-lane web tunnels, Flippers, Tankers, Pulsars, and Prism Echo.",
+            "Neon Web Vortex (3D)",
+            "Enter Vortex",
+            "A/D or mouse orbits rim, Space/click fires, B triggers Prism Echo.",
+            "Sector",
+            "Left",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
+                ("prismcue", "PRISM CUE"),
+                ("prismbowl", "PRISM BOWL"),
+                ("prismrink", "PRISM RINK"),
+                ("prismviper", "PRISM VIPER"),
+            ],
+        ),
         _ => (
             "GLASS SKYRAIL",
             "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
@@ -1865,6 +1900,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "Compute Checked Pad Score Multiplier",
         ),
         "prismviper" => ("24-zone-bounds-clamp", "Clamp Turret Zone Bounds"),
+        "prismvortex" => ("25-zapper-charge-gate", "Gate Zapper On Charge And Targets"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

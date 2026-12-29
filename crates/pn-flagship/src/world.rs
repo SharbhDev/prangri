@@ -4,7 +4,8 @@ use crate::core::sim::{
     BomberMutator, BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DriftMutator,
     GolfMutator, HockeyMutator, HopMutator, InvadeMutator, LanderMutator, Match3Mutator,
     MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RollMutator,
-    RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator, ViperMutator, WorldPack,
+    RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator, ViperMutator,
+    VortexMutator, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -108,6 +109,10 @@ impl WorldPack for PrangriWorld {
         "PRISM VIPER"
     }
 
+    fn vortex_title(self) -> &'static str {
+        "PRISM VORTEX"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -202,6 +207,10 @@ impl WorldPack for PrangriWorld {
 
     fn viper_mutator(self) -> ViperMutator {
         ViperMutator::PrismTwin
+    }
+
+    fn vortex_mutator(self) -> VortexMutator {
+        VortexMutator::PrismEcho
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -368,6 +377,10 @@ impl WorldPack for PrangriWorld {
 
     fn viper_caption_start(self) -> &'static str {
         "Mouse or WASD/Arrows move turret, Space/click fires, B activates Prism Twin."
+    }
+
+    fn vortex_caption_start(self) -> &'static str {
+        "A/D or mouse orbits rim, Space/click fires, B triggers Prism Echo."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {
