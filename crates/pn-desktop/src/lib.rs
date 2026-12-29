@@ -29,7 +29,10 @@ pub use receipt::{
 pub use shaper::{
     MAX_SHAPED_CACHE_ENTRIES, MAX_SHAPED_RUN_BYTES, ShapedRunCache, ShapedRunMetrics,
 };
-pub use window::{LiveWindow, run_window_loop, translate_winit_button, translate_winit_key};
+pub use window::{
+    LiveWindow, MAX_WINDOW_EVENTS, MAX_WINDOW_TITLE_BYTES, run_window_loop, sanitize_window_title,
+    translate_winit_button, translate_winit_key,
+};
 
 /// Outer-loop `0 Hz` dormancy counters recorded without heap allocations.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
