@@ -108,6 +108,28 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: PN-ASSURE-03 non-VS16 Variation Selectors, U+206A, U+FFF9 stripped; VS16 kept */
+    const uint8_t vs_seq[] =
+        "a"
+        "\xEF\xB8\x80"
+        "\xEF\xB8\x8F"
+        "\xF3\xA0\x84\x80"
+        "\xE2\x81\xAA"
+        "\xEF\xBF\xB9"
+        "b";
+    srx_input__AnsiBuf64_t vb = sn_input__ansi_buf_new();
+    for (uint32_t i = 0u; i + 1u < (uint32_t)sizeof(vs_seq); ++i) {
+        (void)sn_input__ansi_buf_push(&vb, vs_seq[i]);
+    }
+    srx_input__AnsiKeyList32_t vk = sn_input__ansi_decode_keys(&vb);
+    if (vk.len != 3u ||
+        vk.kinds.data[0] != 1u || vk.codes.data[0] != (uint32_t)'a' ||
+        vk.kinds.data[1] != 1u || vk.codes.data[1] != 0xFE0Fu ||
+        vk.kinds.data[2] != 1u || vk.codes.data[2] != (uint32_t)'b') {
+        fprintf(stderr, "ansi_decode_keys PN-ASSURE-03 VS16 regression failed (len=%u)\n", vk.len);
+        return 1;
+    }
+
     printf("OK wave3/pn_sbc C23 UBSan parity passed\n");
     return 0;
 }

@@ -190,6 +190,29 @@ pub fn sbc_input_verify() -> U32 ! {} {
     if bidi_keys.len != 2 || bidi_keys.codes[0] != 97 || bidi_keys.codes[1] != 98 {
         return 0
     }
+    let vs = ansi_buf_new()
+    let _ = ansi_buf_push(&mut vs, 97)
+    let _ = ansi_buf_push(&mut vs, 239)
+    let _ = ansi_buf_push(&mut vs, 184)
+    let _ = ansi_buf_push(&mut vs, 128)
+    let _ = ansi_buf_push(&mut vs, 239)
+    let _ = ansi_buf_push(&mut vs, 184)
+    let _ = ansi_buf_push(&mut vs, 143)
+    let _ = ansi_buf_push(&mut vs, 243)
+    let _ = ansi_buf_push(&mut vs, 160)
+    let _ = ansi_buf_push(&mut vs, 132)
+    let _ = ansi_buf_push(&mut vs, 128)
+    let _ = ansi_buf_push(&mut vs, 226)
+    let _ = ansi_buf_push(&mut vs, 129)
+    let _ = ansi_buf_push(&mut vs, 170)
+    let _ = ansi_buf_push(&mut vs, 239)
+    let _ = ansi_buf_push(&mut vs, 191)
+    let _ = ansi_buf_push(&mut vs, 185)
+    let _ = ansi_buf_push(&mut vs, 98)
+    let vs_keys = ansi_decode_keys(&vs)
+    if vs_keys.len != 3 || vs_keys.codes[0] != 97 || vs_keys.codes[1] != 65039 || vs_keys.codes[2] != 98 {
+        return 0
+    }
     1
 }
 

@@ -230,6 +230,46 @@ pub fn platform_clipboard_verify() -> U32 ! {} {
     if clip_quarantine_text(&bad_tag).status != CLIP_ERR_CONTROL {
         return 0
     }
+    let bad_vs0 = clip_buf_new()
+    let _bv0 = clip_buf_push(&mut bad_vs0, 239)
+    let _bv1 = clip_buf_push(&mut bad_vs0, 184)
+    let _bv2 = clip_buf_push(&mut bad_vs0, 128)
+    if clip_quarantine_text(&bad_vs0).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_vs14 = clip_buf_new()
+    let _be0 = clip_buf_push(&mut bad_vs14, 239)
+    let _be1 = clip_buf_push(&mut bad_vs14, 184)
+    let _be2 = clip_buf_push(&mut bad_vs14, 142)
+    if clip_quarantine_text(&bad_vs14).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_vss0 = clip_buf_new()
+    let _bs0 = clip_buf_push(&mut bad_vss0, 243)
+    let _bs1 = clip_buf_push(&mut bad_vss0, 160)
+    let _bs2 = clip_buf_push(&mut bad_vss0, 132)
+    let _bs3 = clip_buf_push(&mut bad_vss0, 128)
+    if clip_quarantine_text(&bad_vss0).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_vss_end = clip_buf_new()
+    let _bx0 = clip_buf_push(&mut bad_vss_end, 243)
+    let _bx1 = clip_buf_push(&mut bad_vss_end, 160)
+    let _bx2 = clip_buf_push(&mut bad_vss_end, 135)
+    let _bx3 = clip_buf_push(&mut bad_vss_end, 175)
+    if clip_quarantine_text(&bad_vss_end).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let ok_vs16 = clip_buf_new()
+    let _ov0 = clip_buf_push(&mut ok_vs16, 97)
+    let _ov1 = clip_buf_push(&mut ok_vs16, 239)
+    let _ov2 = clip_buf_push(&mut ok_vs16, 184)
+    let _ov3 = clip_buf_push(&mut ok_vs16, 143)
+    let _ov4 = clip_buf_push(&mut ok_vs16, 98)
+    let ok_res = clip_quarantine_text(&ok_vs16)
+    if ok_res.status != CLIP_OK || ok_res.out.len != 5 {
+        return 0
+    }
     let png: [U8; 16] = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 0]
     if clip_quarantine_image_magic(MIME_PNG, png, 16) != CLIP_OK {
         return 0

@@ -101,6 +101,9 @@ fn is_disallowed_scalar(cp: U32) -> Bool {
     if cp >= 65529 && cp <= 65531 || cp >= 917504 && cp <= 917631 {
         return true
     }
+    if cp >= 65024 && cp <= 65038 || cp >= 917760 && cp <= 917999 {
+        return true
+    }
     false
 }
 

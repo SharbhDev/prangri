@@ -2024,6 +2024,30 @@ fn pn_platform_dual_run_matches_rust_oracle() {
         }
     }
 
+    // PN-ASSURE-03 non-VS16 Variation Selectors rejected; emoji VS16 preserved.
+    for (hostile, exp_status) in [
+        ("a\u{FE00}b", 4u8),
+        ("a\u{FE0E}b", 4u8),
+        ("a\u{E0100}b", 4u8),
+        ("a\u{E01EF}b", 4u8),
+        ("a\u{FE0F}b", 0u8),
+    ] {
+        let r_vs = quarantine_clipboard(ClipboardPayload::PlainText(hostile.as_bytes().to_vec()));
+        let mut s_vs_buf = sn_platform::clip_buf_new();
+        for &b in hostile.as_bytes() {
+            assert!(sn_platform::clip_buf_push(&mut s_vs_buf, b));
+        }
+        let s_vs = sn_platform::clip_quarantine_text(&s_vs_buf);
+        assert_eq!(s_vs.status, exp_status);
+        match (r_vs, exp_status) {
+            (Ok(SanitizedClipboard::Text(t)), 0) => {
+                assert_eq!(&s_vs.out.bytes.data[..s_vs.out.len as usize], t.as_bytes());
+            }
+            (Err(QuarantineError::ControlInjection), 4) => {}
+            (other, code) => panic!("clipboard VS16 parity mismatch: {other:?} vs {code}"),
+        }
+    }
+
     let png_hdr = [
         0x89u8, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n', 0, 0, 0, 0, 0, 0, 0, 0,
     ];
@@ -2828,6 +2852,7 @@ fn pn_sbc_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Error
         b"\x1b^pm\x1b\\\x1b_apc\x1b\\e".as_slice(),
         "\u{009B}A\u{009B}17~\u{008F}P\u{009D}0;hi\u{0007}\u{0090}dcs\u{009C}z".as_bytes(),
         "a\u{00AD}\u{200B}\u{202E}\u{FEFF}\u{E0041}b".as_bytes(),
+        "a\u{FE00}\u{FE0E}\u{FE0F}\u{E0100}\u{E01EF}\u{206A}\u{206F}\u{FFF9}\u{FFFB}b".as_bytes(),
         b"\x1b[17~".as_slice(),
     ] {
         let r_adv = decode_ansi_keys(stream);

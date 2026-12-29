@@ -30,6 +30,33 @@ int main() {
         std::fprintf(stderr, "C++23 recovery wal_flushes saturation failed\n");
         return 1;
     }
+    const uint8_t bad_seqs[4][4] = {
+        {0xEFu, 0xB8u, 0x80u, 0u},
+        {0xEFu, 0xB8u, 0x8Eu, 0u},
+        {0xF3u, 0xA0u, 0x84u, 0x80u},
+        {0xF3u, 0xA0u, 0x87u, 0xAFu}
+    };
+    const uint32_t bad_lens[4] = {3u, 3u, 4u, 4u};
+    for (uint32_t s = 0u; s < 4u; ++s) {
+        srx_clipboard__ClipBuf256_t sb = sn_clipboard__clip_buf_new();
+        for (uint32_t i = 0u; i < bad_lens[s]; ++i) {
+            (void)sn_clipboard__clip_buf_push(&sb, bad_seqs[s][i]);
+        }
+        if (sn_clipboard__clip_quarantine_text(&sb).status != 4u) {
+            std::fprintf(stderr, "C++23 clipboard non-VS16 variation selector %u not rejected\n", s);
+            return 1;
+        }
+    }
+    const uint8_t vs16_ok[5] = {'a', 0xEFu, 0xB8u, 0x8Fu, 'b'};
+    srx_clipboard__ClipBuf256_t ok_b = sn_clipboard__clip_buf_new();
+    for (uint32_t i = 0u; i < 5u; ++i) {
+        (void)sn_clipboard__clip_buf_push(&ok_b, vs16_ok[i]);
+    }
+    const srx_clipboard__ClipTextResult_t ok_r = sn_clipboard__clip_quarantine_text(&ok_b);
+    if (ok_r.status != 0u || ok_r.out.len != 5u) {
+        std::fprintf(stderr, "C++23 clipboard VS16 should be allowed\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_platform C++23 UBSan interop passed\n");
     return 0;
 }

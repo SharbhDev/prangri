@@ -253,10 +253,13 @@ fn is_disallowed_invisible_or_bidi(cp: U32) -> Bool {
     if cp == 173 || cp == 847 || cp == 1564 || cp == 4447 || cp == 4448 || cp == 6068 || cp == 6069 || cp == 6158 {
         return true
     }
-    if cp >= 8203 && cp <= 8207 || cp >= 8232 && cp <= 8238 || cp >= 8288 && cp <= 8297 {
+    if cp >= 8203 && cp <= 8207 || cp >= 8232 && cp <= 8238 || cp >= 8288 && cp <= 8303 {
         return true
     }
     if cp == 12644 || cp == 65279 || cp == 65440 || cp >= 917504 && cp <= 917631 {
+        return true
+    }
+    if cp >= 65024 && cp <= 65038 || cp >= 65529 && cp <= 65531 || cp >= 917760 && cp <= 917999 {
         return true
     }
     false

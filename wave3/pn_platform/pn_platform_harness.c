@@ -140,10 +140,14 @@ int main(void) {
     const uint8_t bad_seqs[][4] = {
         {0xE2u, 0x81u, 0xAAu, 0u}, /* U+206A */
         {0xEFu, 0xBFu, 0xB9u, 0u}, /* U+FFF9 */
-        {0xF3u, 0xA0u, 0x80u, 0x81u} /* U+E0001 */
+        {0xF3u, 0xA0u, 0x80u, 0x81u}, /* U+E0001 */
+        {0xEFu, 0xB8u, 0x80u, 0u}, /* U+FE00 */
+        {0xEFu, 0xB8u, 0x8Eu, 0u}, /* U+FE0E */
+        {0xF3u, 0xA0u, 0x84u, 0x80u}, /* U+E0100 */
+        {0xF3u, 0xA0u, 0x87u, 0xAFu} /* U+E01EF */
     };
-    const uint32_t bad_lens[3] = {3u, 3u, 4u};
-    for (uint32_t s = 0u; s < 3u; ++s) {
+    const uint32_t bad_lens[7] = {3u, 3u, 4u, 3u, 3u, 4u, 4u};
+    for (uint32_t s = 0u; s < 7u; ++s) {
         srx_clipboard__ClipBuf256_t sb = sn_clipboard__clip_buf_new();
         for (uint32_t i = 0u; i < bad_lens[s]; ++i) {
             (void)sn_clipboard__clip_buf_push(&sb, bad_seqs[s][i]);
@@ -152,6 +156,16 @@ int main(void) {
             fprintf(stderr, "clipboard disallowed scalar seq %u not rejected\n", s);
             return 1;
         }
+    }
+    const uint8_t vs16_ok[5] = {'a', 0xEFu, 0xB8u, 0x8Fu, 'b'};
+    srx_clipboard__ClipBuf256_t ok_b = sn_clipboard__clip_buf_new();
+    for (uint32_t i = 0u; i < 5u; ++i) {
+        (void)sn_clipboard__clip_buf_push(&ok_b, vs16_ok[i]);
+    }
+    srx_clipboard__ClipTextResult_t ok_r = sn_clipboard__clip_quarantine_text(&ok_b);
+    if (ok_r.status != 0u || ok_r.out.len != 5u) {
+        fprintf(stderr, "clipboard VS16 should be allowed\n");
+        return 1;
     }
 
     printf("OK wave3/pn_platform C23 UBSan parity passed\n");
