@@ -24,8 +24,10 @@ fuzz_target!(|data: &[u8]| {
     }
 
     let units: Vec<u16> = data
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
         .collect();
     let caret = data.first().map_or(0, |b| usize::from(*b));
     let mut tsf = WindowsTsfComposition::new(true);

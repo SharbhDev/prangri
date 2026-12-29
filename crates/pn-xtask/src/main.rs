@@ -38,6 +38,7 @@ fn usage() {
            install-hooks    Set git config core.hooksPath .githooks.\n  \
            hook pre-commit  Run docs, plan, agents, gates, and rustfmt checks.\n  \
            hook commit-msg  Verify DCO 1.1 Signed-off-by trailer.\n  \
+           hook pre-push    Run Clippy and tests for the workspace and every standalone manifest.\n  \
            hook pre-tool    No-op pre-tool hygiene hook for agent runtimes."
     );
 }
@@ -69,6 +70,7 @@ enum XtaskCommand<'a> {
     InstallHooks,
     HookPreCommit,
     HookCommitMsg(&'a [String]),
+    HookPrePush(&'a [String]),
     HookPreTool,
 }
 
@@ -182,6 +184,7 @@ fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
         ["install-hooks"] => Ok(XtaskCommand::InstallHooks),
         ["hook", "pre-commit"] => Ok(XtaskCommand::HookPreCommit),
         ["hook", "commit-msg", ..] => Ok(XtaskCommand::HookCommitMsg(&args[2..])),
+        ["hook", "pre-push", ..] => Ok(XtaskCommand::HookPrePush(&args[2..])),
         ["hook", "pre-tool"] => Ok(XtaskCommand::HookPreTool),
         _ => Err(format!(
             "Unknown xtask subcommand '{}'. Run `cargo xtask help`.",
@@ -224,6 +227,7 @@ fn run() -> Result<(), String> {
         XtaskCommand::InstallHooks => hook::install_hooks(&root),
         XtaskCommand::HookPreCommit => hook::pre_commit(&root),
         XtaskCommand::HookCommitMsg(rest) => hook::commit_msg(&root, rest),
+        XtaskCommand::HookPrePush(rest) => hook::pre_push(&root, rest),
         XtaskCommand::HookPreTool => hook::pre_tool(),
     }
 }
@@ -297,6 +301,17 @@ mod tests {
         assert_eq!(
             parse_command(&release_args),
             Ok(XtaskCommand::Release(&release_args[1..]))
+        );
+
+        let push_args = args(&[
+            "hook",
+            "pre-push",
+            "origin",
+            "git@github.com:Tantrh/prangri.git",
+        ]);
+        assert_eq!(
+            parse_command(&push_args),
+            Ok(XtaskCommand::HookPrePush(&push_args[2..]))
         );
 
         let hook_args = args(&["hook", "commit-msg", ".git/COMMIT_EDITMSG"]);

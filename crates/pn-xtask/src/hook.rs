@@ -124,10 +124,14 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
 
 pub const HOOK_NAMES: &[&str] = &["pre-commit", "commit-msg", "pre-push"];
 
-pub const STANDALONE_FMT_MANIFESTS: &[&str] = &[
+/// Manifests outside the root workspace. `pre-commit` runs `cargo fmt` and
+/// `pre-push` runs Clippy and tests on each one.
+pub const STANDALONE_MANIFESTS: &[&str] = &[
     "crates/pn-xtask/Cargo.toml",
     "crates/pn-ffi/Cargo.toml",
     "crates/pn-site/Cargo.toml",
+    "crates/pn-desktop/Cargo.toml",
+    "crates/pn-kit/Cargo.toml",
     "crates/pn-arcade/Cargo.toml",
     "crates/pn-arcade-sys/Cargo.toml",
     "crates/pn-flagship/Cargo.toml",
@@ -140,6 +144,136 @@ pub const STANDALONE_FMT_MANIFESTS: &[&str] = &[
     "examples/rust/Cargo.toml",
     "fuzz/Cargo.toml",
 ];
+
+/// Standalone manifests that `pre-push` lints but does not test.
+///
+/// `fuzz` targets are `libFuzzer` binaries without a test harness.
+const PRE_PUSH_LINT_ONLY: &[&str] = &["fuzz/Cargo.toml"];
+
+/// Standalone manifests whose tests run with `--release`.
+///
+/// Probe soaks and benches assert frame budgets that debug builds miss.
+pub const PRE_PUSH_RELEASE_TESTS: &[&str] = &[
+    "probes/web/Cargo.toml",
+    "probes/graduation/Cargo.toml",
+    "probes/sbc/Cargo.toml",
+];
+
+/// Standalone manifests with a known test failure tracked in an open issue.
+///
+/// `pre-push` still runs Clippy on them, skips their tests, and prints the issue.
+/// Remove an entry when its issue closes.
+pub const PRE_PUSH_TEST_SKIP: &[(&str, &str)] = &[(
+    "probes/graduation/Cargo.toml",
+    "https://github.com/Tantrh/prangri/issues/325",
+)];
+
+/// Shared target directory for `pre-push` when `CARGO_TARGET_DIR` is unset.
+///
+/// One directory for all standalone manifests avoids one full build tree per crate.
+pub const PRE_PUSH_TARGET_DIR: &str = "target/pre-push";
+
+/// One `cargo` invocation in the `pre-push` plan.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrePushStep {
+    pub args: Vec<String>,
+}
+
+impl PrePushStep {
+    fn new(args: &[&str]) -> Self {
+        Self {
+            args: args.iter().map(|a| (*a).to_owned()).collect(),
+        }
+    }
+}
+
+/// Build the `pre-push` plan: workspace Clippy and tests, Clippy and tests for
+/// each standalone manifest on disk, then `pn-site check`.
+pub fn pre_push_steps(repo_root: &Path) -> Vec<PrePushStep> {
+    let mut steps = vec![
+        PrePushStep::new(&[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ]),
+        PrePushStep::new(&["test", "--workspace"]),
+    ];
+    for rel in STANDALONE_MANIFESTS {
+        if !repo_root.join(rel).is_file() {
+            continue;
+        }
+        steps.push(PrePushStep::new(&[
+            "clippy",
+            "--manifest-path",
+            rel,
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ]));
+        if PRE_PUSH_LINT_ONLY.contains(rel) || PRE_PUSH_TEST_SKIP.iter().any(|(m, _)| m == rel) {
+            continue;
+        }
+        if PRE_PUSH_RELEASE_TESTS.contains(rel) {
+            steps.push(PrePushStep::new(&[
+                "test",
+                "--release",
+                "--manifest-path",
+                rel,
+            ]));
+        } else {
+            steps.push(PrePushStep::new(&["test", "--manifest-path", rel]));
+        }
+    }
+    steps.push(PrePushStep::new(&[
+        "run",
+        "--release",
+        "--manifest-path",
+        "crates/pn-site/Cargo.toml",
+        "--",
+        "check",
+        "--repo",
+        ".",
+    ]));
+    steps
+}
+
+/// Run the `pre-push` plan. Git passes the remote name and URL as arguments;
+/// the plan does not depend on them.
+pub fn pre_push(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    if args.len() > 2 || args.iter().any(|a| a.chars().any(is_bidi_or_control)) {
+        return Err(
+            "pre-push hook accepts at most <remote> <url> without control characters.".to_owned(),
+        );
+    }
+    for (manifest, issue) in PRE_PUSH_TEST_SKIP {
+        println!("pre-push: WARNING: skip tests for {manifest} (known failure, {issue}).");
+    }
+    let shared_target = std::env::var_os("CARGO_TARGET_DIR").is_none();
+    let steps = pre_push_steps(repo_root);
+    let total = steps.len();
+    for (idx, step) in steps.iter().enumerate() {
+        let shown = format!("cargo {}", step.args.join(" "));
+        println!("pre-push [{}/{total}]: {shown}", idx + 1);
+        let mut cmd = Command::new("cargo");
+        cmd.current_dir(repo_root).args(&step.args);
+        let standalone = step.args.iter().any(|a| a == "--manifest-path");
+        if shared_target && standalone {
+            cmd.env("CARGO_TARGET_DIR", repo_root.join(PRE_PUSH_TARGET_DIR));
+        }
+        let status = cmd
+            .status()
+            .map_err(|e| format!("Failed running {shown}: {e}"))?;
+        if !status.success() {
+            return Err(format!("pre-push step failed: {shown} ({status})."));
+        }
+    }
+    println!("OK: pre-push checks passed ({total} steps).");
+    Ok(())
+}
 
 pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
     let status = Command::new("git")
@@ -572,7 +706,7 @@ pub fn pre_commit(repo_root: &Path) -> Result<(), String> {
         if !status.success() {
             return Err("cargo fmt --all -- --check failed.".to_owned());
         }
-        for rel in STANDALONE_FMT_MANIFESTS {
+        for rel in STANDALONE_MANIFESTS {
             let manifest = repo_root.join(rel);
             if !manifest.is_file() {
                 continue;
@@ -600,7 +734,7 @@ pub fn pre_tool() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        PreCommitPlan, STANDALONE_FMT_MANIFESTS, check_reuse_coverage, parse_reuse_patterns,
+        PreCommitPlan, STANDALONE_MANIFESTS, check_reuse_coverage, parse_reuse_patterns,
         reuse_pattern_matches, select_pre_commit_checks, validate_dco_message,
     };
     use std::path::PathBuf;
@@ -647,7 +781,7 @@ mod tests {
             .join("../..")
             .canonicalize()
             .unwrap_or_default();
-        for rel in STANDALONE_FMT_MANIFESTS {
+        for rel in STANDALONE_MANIFESTS {
             assert!(
                 root.join(rel).is_file(),
                 "missing standalone manifest {rel}"

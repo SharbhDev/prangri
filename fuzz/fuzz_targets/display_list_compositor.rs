@@ -122,9 +122,7 @@ fuzz_target!(|data: &[u8]| {
                 }
             }
             4 => {
-                if clip_depth > 0 {
-                    clip_depth -= 1;
-                }
+                clip_depth = clip_depth.saturating_sub(1);
                 DisplayOp::ClipPop
             }
             5 => DisplayOp::GlyphSlab {

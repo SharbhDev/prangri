@@ -68,6 +68,8 @@ git config core.hooksPath .githooks
 
 Hooks run fast checks locally (`fmt`, `pn-site check`, or full test sweep on push) and never mutate staged files automatically.
 
+`.githooks/pre-push` calls `cargo xtask hook pre-push`. This command runs Clippy and tests for the workspace and for each standalone manifest in `STANDALONE_MANIFESTS`, then runs `pn-site check`. Probe tests run with `--release`. Standalone builds share `target/pre-push` when `CARGO_TARGET_DIR` is not set. `PRE_PUSH_TEST_SKIP` lists manifests with a known test failure and the issue that tracks it.
+
 ---
 
 ## 5. Canonical `srx-flow` Delegation and `/fix` Pipeline

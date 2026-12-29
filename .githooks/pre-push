@@ -1,6 +1,5 @@
 #!/bin/sh
 set -eu
-
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo run --release --manifest-path crates/pn-site/Cargo.toml -- check --repo .
+PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH
+exec cargo xtask hook pre-push "$@"
