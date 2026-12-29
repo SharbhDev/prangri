@@ -5110,3 +5110,125 @@ fn m25_os_leaf_and_rollback_pn_assure_03_hardening() {
         assert!(!gui_big_msg.contains(ch), "leaked U+{:04X}", ch as u32);
     }
 }
+
+#[test]
+fn m26_pn_assure_03_alignment_and_replay_error_scrubbing() {
+    use pn_layout::{LineRenderPath, display_cell_width};
+    use pn_platform::QuarantineError;
+    use pn_sbc::{InputError, KeyEvent};
+
+    let m26_chars = [
+        '\u{0600}',
+        '\u{06DD}',
+        '\u{070F}',
+        '\u{0890}',
+        '\u{08E2}',
+        '\u{180B}',
+        '\u{1BCA0}',
+        '\u{1D173}',
+    ];
+
+    // pn-sbc: reject in paste, drop in ANSI decoder, keep VS16.
+    for ch in m26_chars {
+        let payload = format!("ok{ch}end");
+        assert_eq!(
+            sanitize_paste_bytes(payload.as_bytes()),
+            Err(InputError::ControlInjection),
+            "pn-sbc paste failed to reject U+{:04X}",
+            ch as u32
+        );
+        let stream = format!("a{ch}b");
+        assert_eq!(
+            decode_ansi_keys(stream.as_bytes()),
+            vec![KeyEvent::Char('a'), KeyEvent::Char('b')],
+            "pn-sbc decoder failed to drop U+{:04X}",
+            ch as u32
+        );
+    }
+    assert_eq!(
+        sanitize_paste_bytes("ok\u{FE0F}".as_bytes()),
+        Ok("ok\u{FE0F}".to_owned())
+    );
+
+    // pn-platform: reject in PlainText and Image MIME, keep VS16 in PlainText.
+    for ch in m26_chars {
+        let text = format!("a{ch}b");
+        assert_eq!(
+            quarantine_clipboard(ClipboardPayload::PlainText(text.as_bytes().to_vec())),
+            Err(QuarantineError::ControlInjection),
+            "pn-platform PlainText failed to reject U+{:04X}",
+            ch as u32
+        );
+        let mime = format!("image/png{ch}");
+        assert_eq!(
+            quarantine_clipboard(ClipboardPayload::Image {
+                mime,
+                bytes: b"\x89PNG\r\n\x1a\n1234".to_vec(),
+            }),
+            Err(QuarantineError::BlockedMime),
+            "pn-platform Image MIME failed to reject U+{:04X}",
+            ch as u32
+        );
+    }
+    assert_eq!(
+        quarantine_clipboard(ClipboardPayload::PlainText(
+            "a\u{FE0F}b".as_bytes().to_vec()
+        )),
+        Ok(SanitizedClipboard::Text("a\u{FE0F}b".to_owned()))
+    );
+
+    // pn-layout: zero width and complex-shaping promotion (including U+FFF9).
+    for ch in [
+        '\u{0600}',
+        '\u{06DD}',
+        '\u{070F}',
+        '\u{0890}',
+        '\u{08E2}',
+        '\u{180B}',
+        '\u{FFF9}',
+        '\u{1BCA0}',
+        '\u{1D173}',
+    ] {
+        assert_eq!(display_cell_width(ch), 0, "width for U+{:04X}", ch as u32);
+        let s = format!("a{ch}b");
+        assert_eq!(
+            classify_line(&s),
+            LineRenderPath::ShapedComplex,
+            "classify_line for U+{:04X}",
+            ch as u32
+        );
+    }
+
+    // pn-shell: scrub ANSI/BiDi/invisible chars and bound replay schema errors.
+    let oversized = "x".repeat(8_192);
+    let replay_cases = [
+        r#"{"schema_version":1,"bad\u001b[31m\u202e\u061c\u200b\ufe00\ufff9\udb40\udc41key":1,"events":[]}"#
+            .to_owned(),
+        r#"{"schema_version":1,"theme":"dark\u001b[31m\u202e\u200b\ufe00\ufff9","events":[]}"#
+            .to_owned(),
+        r#"{"schema_version":1,"events":[{"kind":"set_pane_text","pane":"ed\u001b\u202e\u206a","text":"ok"}]}"#
+            .to_owned(),
+        r#"{"schema_version":1,"events":[{"kind":"ev\u001b[32m\u202e\u034f\u180b"}]}"#.to_owned(),
+        format!(r#"{{"schema_version":1,"{oversized}":1,"events":[]}}"#),
+        format!(r#"{{"schema_version":1,"theme":"{oversized}","events":[]}}"#),
+        format!(
+            r#"{{"schema_version":1,"events":[{{"kind":"set_pane_text","pane":"{oversized}","text":"ok"}}]}}"#
+        ),
+        format!(r#"{{"schema_version":1,"events":[{{"kind":"{oversized}"}}]}}"#),
+    ];
+    for raw in &replay_cases {
+        let Err(ReplayError::Schema(msg)) = parse_replay_fixture(raw) else {
+            panic!("expected ReplayError::Schema for hostile replay fixture");
+        };
+        assert!(
+            msg.len() < 160,
+            "unbounded schema error ({} bytes)",
+            msg.len()
+        );
+        assert!(
+            !msg.chars()
+                .any(|c| c.is_control() || pn_core::is_unsafe_ui_char(c)),
+            "unsafe char leaked into schema error: {msg:?}"
+        );
+    }
+}
