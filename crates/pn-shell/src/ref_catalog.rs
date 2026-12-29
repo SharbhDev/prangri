@@ -108,6 +108,22 @@ pub const CLI_COMMANDS: &[CmdSpec] = &[
     },
     CmdSpec {
         binary: "cargo",
+        name: "xtask toolchain check",
+        anchor: "cargo-xtask-toolchain-check",
+        maturity: "shipped",
+        flags: &[],
+        summary: "Verify the exact Rust pin, workflow toolchain pins, and C11 pin markers.",
+    },
+    CmdSpec {
+        binary: "cargo",
+        name: "xtask toolchain record",
+        anchor: "cargo-xtask-toolchain-record",
+        maturity: "shipped",
+        flags: &["--out"],
+        summary: "Record actual rustc, cargo, and C11 compiler versions as YAML.",
+    },
+    CmdSpec {
+        binary: "cargo",
         name: "xtask version check",
         anchor: "cargo-xtask-version-check",
         maturity: "shipped",

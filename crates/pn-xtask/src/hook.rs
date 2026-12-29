@@ -696,6 +696,7 @@ pub fn pre_commit(repo_root: &Path) -> Result<(), String> {
         crate::abi::sbom(repo_root, &["--check".to_owned()])?;
     }
     check_reuse_coverage(repo_root)?;
+    crate::toolchain::check(repo_root)?;
 
     if plan.fmt {
         let status = Command::new("cargo")

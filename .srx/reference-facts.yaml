@@ -9,6 +9,8 @@ cmd: cargo|xtask install-hooks|cargo-xtask-install-hooks|shipped||Configure Git 
 cmd: cargo|xtask learn|cargo-xtask-learn|shipped|--all,--json|Run local onboarding katas in gitignored .srx/learn-scratch/.
 cmd: cargo|xtask sbom|cargo-xtask-sbom|shipped|--check,--out|Generate or verify the SPDX 2.3 software bill of materials.
 cmd: cargo|xtask site check|cargo-xtask-site-check|shipped||Build and verify website and gh-pages static outputs.
+cmd: cargo|xtask toolchain check|cargo-xtask-toolchain-check|shipped||Verify the exact Rust pin, workflow toolchain pins, and C11 pin markers.
+cmd: cargo|xtask toolchain record|cargo-xtask-toolchain-record|shipped|--out|Record actual rustc, cargo, and C11 compiler versions as YAML.
 cmd: cargo|xtask version check|cargo-xtask-version-check|shipped||Fail on drift between VERSION, crate versions, lockfiles, and doc headers.
 cmd: cargo|xtask version set|cargo-xtask-version-set|shipped|--dry-run|Set VERSION, crate versions, lockfiles, and doc headers in one pass.
 cmd: srx-gui|diff-ppm|srx-gui-diff-ppm|shipped|--heatmap,--left,--max-ppm,--right,--tolerance|Compare two PPM images with pixel tolerances and optional heatmap.

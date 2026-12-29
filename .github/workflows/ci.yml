@@ -25,8 +25,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.101.0
 
       - name: Check probes/sbc/main.c budget and run standalone C11 smoke test
         shell: bash
@@ -385,9 +387,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: 1.101.0
           components: rustfmt, clippy
 
       - name: Cache Rust build artifacts
@@ -418,9 +421,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: 1.101.0
           components: rustfmt, clippy
 
       - name: Cache Rust build artifacts
@@ -432,6 +436,16 @@ jobs:
         run: |
           cargo fmt --manifest-path crates/pn-xtask/Cargo.toml -- --check
           cargo clippy --manifest-path crates/pn-xtask/Cargo.toml --all-targets -- -D warnings
+
+      - name: Check toolchain pins and record actual toolchain versions
+        run: |
+          cargo xtask toolchain check
+          cargo xtask toolchain record --out "${RUNNER_TEMP}/toolchain-record.yaml"
+          cat "${RUNNER_TEMP}/toolchain-record.yaml"
+          if ! grep -q '^rust_matches_pin: true$' "${RUNNER_TEMP}/toolchain-record.yaml"; then
+            echo "ERROR: active rustc does not match rust-toolchain.toml"
+            exit 1
+          fi
 
       - name: Install canonical srx-flow binary
         run: |
@@ -548,9 +562,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: 1.101.0
           components: rustfmt, clippy
 
       - name: Cache Rust build artifacts
@@ -690,9 +705,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: 1.101.0
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
 
@@ -782,9 +798,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: 1.101.0
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
 
@@ -806,9 +823,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: 1.101.0
           components: rustfmt, clippy
 
       - name: Run TV 72h soak and W1-W5 graduation benchmarks
@@ -826,9 +844,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: 1.101.0
           components: rustfmt, clippy
 
       - name: Run G14 and G13 headless SBC probe harnesses
@@ -856,9 +875,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: 1.101.0
           components: rustfmt, clippy
 
       - name: Verify standalone Rust starter template
@@ -920,8 +940,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.101.0
 
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2

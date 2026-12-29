@@ -41,3 +41,19 @@ flowchart LR
 4. Commit the result as one signed commit.
 
 `version set` accepts `MAJOR.MINOR.PATCH` with an optional `-alpha.N`, `-beta.N`, or `-rc.N` suffix. It updates `VERSION`, every `Cargo.toml` package and path dependency version, local `pn-*` entries in every `Cargo.lock`, authored Markdown `Version:` headers, and `.srx` metadata keys.
+
+## Rust Toolchain Bump Procedure
+
+`rust-toolchain.toml` pins one exact Rust release. Every `dtolnay/rust-toolchain` step in `.github/workflows/` passes the same version in `with: toolchain:`.
+
+1. Read the new stable version from `https://static.rust-lang.org/dist/channel-rust-stable.toml`.
+2. Set `channel` in `rust-toolchain.toml` to that exact `MAJOR.MINOR.PATCH` version.
+3. Set every `toolchain:` value for `dtolnay/rust-toolchain` steps to the same version. Keep `nightly` for Miri only.
+4. Run `cargo xtask toolchain check`, `cargo fmt`, and the Clippy and test gates. Fix new lints in the same commit.
+5. Commit the bump as one signed commit.
+
+`cargo xtask toolchain check` fails when the pin is not exact, when a workflow step drifts, or when the pin is older than the workspace `rust-version`. Pre-commit runs this check.
+
+## C11 Toolchain Pin Policy
+
+Each `.srx/c11-toolchains.yaml` target carries `pin: "host-dev"` or a 64-hex `sha256` compiler digest. All targets use `pin: "host-dev"` now: CI uses the runner image compiler. `cargo xtask toolchain record` writes the actual `rustc`, `cargo`, and C11 compiler versions. CI logs this record, and `cargo xtask release dist` writes it into each bundle as `TOOLCHAIN.txt`. `cargo xtask release smoke` requires this file.

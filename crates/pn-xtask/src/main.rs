@@ -4,7 +4,7 @@
 
 use pn_xtask::{
     abi, agents, changelog, consumer, detect_repo_root, docs, flow, gates, hook, learn, morph,
-    plan, site, theme, version,
+    plan, site, theme, toolchain, version,
 };
 use std::env;
 use std::process::ExitCode;
@@ -29,6 +29,8 @@ fn usage() {
            site check       Run crates/pn-site check --repo .\n  \
            site sync [--check] Sync docs and plan, then build and verify website and gh-pages.\n  \
            theme <subcmd>   Compile, verify, or check parity of binary ThemePackV1 (PNT1) packs.\n  \
+           toolchain check  Verify exact Rust pin, workflow pins, and C11 pin markers.\n  \
+           toolchain record [--out <p>] Record actual rustc, cargo, and C11 compiler versions.\n  \
            version check    Fail on drift between VERSION, crate versions, and doc headers.\n  \
            version set <v> [--dry-run] Set VERSION, crates, lockfiles, and doc headers in one pass.\n  \
            abi sync         Regenerate .srx/abi-golden.yaml from Wave 2/3 C11 headers.\n  \
@@ -62,6 +64,7 @@ enum XtaskCommand<'a> {
     SiteCheck,
     SiteSync(&'a [String]),
     Theme(&'a [String]),
+    Toolchain(&'a [String]),
     Version(&'a [String]),
     AbiSync,
     AbiCheck,
@@ -176,6 +179,7 @@ fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
         ["site", "check"] => Ok(XtaskCommand::SiteCheck),
         ["site", "sync", ..] => Ok(XtaskCommand::SiteSync(&args[2..])),
         ["theme", ..] => Ok(XtaskCommand::Theme(&args[1..])),
+        ["toolchain", ..] => Ok(XtaskCommand::Toolchain(&args[1..])),
         ["version", ..] => Ok(XtaskCommand::Version(&args[1..])),
         ["abi", "sync"] => Ok(XtaskCommand::AbiSync),
         ["abi", "check"] => Ok(XtaskCommand::AbiCheck),
@@ -219,6 +223,7 @@ fn run() -> Result<(), String> {
         XtaskCommand::SiteCheck => site::check(&root),
         XtaskCommand::SiteSync(rest) => site::sync(&root, rest),
         XtaskCommand::Theme(rest) => theme::run(&root, rest),
+        XtaskCommand::Toolchain(rest) => toolchain::run(&root, rest),
         XtaskCommand::Version(rest) => version::run(&root, rest),
         XtaskCommand::AbiSync => abi::sync(&root),
         XtaskCommand::AbiCheck => abi::check(&root),

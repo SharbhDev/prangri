@@ -1,5 +1,9 @@
-# Pinned Wave 2 ISO C11 toolchain manifest for Prangri ABI harnesses (specs/abi.md).
-# Replace "unpinned-host-dev" with CI-pinned SHA-256 binary digests when locking runners.
+# Wave 2 ISO C11 toolchain manifest for Prangri ABI harnesses (specs/abi.md).
+# Pin policy: every target uses `pin: "host-dev"`. CI uses the runner image compiler,
+# and `cargo xtask toolchain record` logs the actual compiler versions in CI and in
+# each release bundle (`TOOLCHAIN.txt`). To lock a runner, replace `pin: "host-dev"`
+# with `sha256: "<64-hex compiler binary digest>"`. `cargo xtask toolchain check`
+# rejects entries without one of the two markers.
 
 schema_version: 1
 
@@ -10,7 +14,7 @@ targets:
     flags: ["-std=c11", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off"]
     sanitizers: ["undefined", "address"]
     objdump: "llvm-objdump"
-    sha256: "unpinned-host-dev"
+    pin: "host-dev"
 
   - target: "x86_64-unknown-linux-gnu"
     cc: "clang"
@@ -18,7 +22,7 @@ targets:
     flags: ["-std=c11", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off"]
     sanitizers: ["undefined", "address"]
     objdump: "objdump"
-    sha256: "unpinned-host-dev"
+    pin: "host-dev"
 
   - target: "aarch64-unknown-linux-gnu"
     note: "Raspberry Pi Zero 2 W target for physical G14 and G13 validation."
@@ -27,7 +31,7 @@ targets:
     flags: ["-std=c11", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off"]
     sanitizers: ["undefined", "address"]
     objdump: "objdump"
-    sha256: "unpinned-host-dev"
+    pin: "host-dev"
 
   - target: "x86_64-pc-windows-msvc"
     cc: "cl"
@@ -35,7 +39,7 @@ targets:
     flags: ["/std:c11", "/W4", "/WX", "/permissive-", "/fp:strict"]
     sanitizers: []
     objdump: "dumpbin"
-    sha256: "unpinned-host-dev"
+    pin: "host-dev"
 
   - target: "wasm32-unknown-unknown"
     note: "Browser W5 bundle target gated by SN-PREREQ-3 (<= 2.0 MiB gzip)."
@@ -44,4 +48,4 @@ targets:
     flags: ["-std=c11", "-pedantic-errors", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off", "--target=wasm32"]
     sanitizers: []
     objdump: "llvm-objdump"
-    sha256: "unpinned-host-dev"
+    pin: "host-dev"

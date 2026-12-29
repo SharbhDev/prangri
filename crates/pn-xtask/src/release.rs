@@ -463,6 +463,41 @@ pub fn check_shipped_headers(bundle_root: &Path) -> Result<(), String> {
     }
 }
 
+/// File name of the toolchain record inside each release bundle.
+pub const TOOLCHAIN_RECORD_FILE: &str = "TOOLCHAIN.txt";
+
+/// Toolchain record for one bundle: `cargo xtask toolchain record` plus the target triple.
+pub fn bundle_toolchain_record(repo_root: &Path, triple: &str) -> Result<String, String> {
+    validate_triple(triple)?;
+    let mut text = crate::toolchain::record(repo_root)?;
+    text.push_str(&format!("target_triple: \"{triple}\"\n"));
+    Ok(text)
+}
+
+/// Verify that a bundle carries a toolchain record with the required keys.
+pub fn check_bundle_toolchain_record(bundle_root: &Path) -> Result<(), String> {
+    let path = bundle_root.join(TOOLCHAIN_RECORD_FILE);
+    let text = read_regular_utf8_capped(&path, MAX_RELEASE_META_BYTES)
+        .map_err(|e| format!("missing or unreadable {TOOLCHAIN_RECORD_FILE}: {e}"))?;
+    let missing: Vec<&str> = [
+        "rust_pinned: \"",
+        "rustc: \"",
+        "cargo: \"",
+        "target_triple: \"",
+    ]
+    .into_iter()
+    .filter(|key| !text.lines().any(|l| l.starts_with(key)))
+    .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{TOOLCHAIN_RECORD_FILE} lacks key(s): {}.",
+            missing.join(", ")
+        ))
+    }
+}
+
 fn create_tar_gz(stage: &Path, out_file: &Path) -> Result<(), String> {
     let abs_out = resolve_abs(out_file)?;
     let abs_stage = resolve_abs(stage)?;
@@ -654,6 +689,11 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 fs::copy(&p, stage.join(doc)).map_err(|e| format!("Cannot copy {doc}: {e}"))?;
             }
         }
+        fs::write(
+            stage.join(TOOLCHAIN_RECORD_FILE),
+            bundle_toolchain_record(repo_root, triple)?,
+        )
+        .map_err(|e| format!("Cannot write {TOOLCHAIN_RECORD_FILE}: {e}"))?;
 
         let archive_path = if is_win {
             let path = out_dir.join(format!("prangri-v{version}-{triple}.zip"));
@@ -976,6 +1016,7 @@ fn cmd_smoke(args: &[String]) -> Result<(), String> {
             }
         }
         check_shipped_headers(&extract).map_err(|e| format!("Smoke archive: {e}"))?;
+        check_bundle_toolchain_record(&extract).map_err(|e| format!("Smoke archive: {e}"))?;
 
         run_cmd(
             {
@@ -1942,6 +1983,13 @@ mod tests {
             let name = header_file_name(rel);
             assert!(fs::write(stage.join("include/prangri").join(name), b"/* h */\n").is_ok());
         }
+        assert!(
+            fs::write(
+                stage.join(TOOLCHAIN_RECORD_FILE),
+                "rust_pinned: \"1.101.0\"\nrustc: \"rustc 1.101.0\"\ncargo: \"cargo 1.101.0\"\ntarget_triple: \"x86_64-unknown-linux-musl\"\n",
+            )
+            .is_ok()
+        );
 
         let write_stub = |path: &Path, body: &str| {
             assert!(fs::write(path, body).is_ok());

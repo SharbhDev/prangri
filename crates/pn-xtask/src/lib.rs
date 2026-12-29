@@ -19,6 +19,7 @@ pub mod release;
 pub mod sha256;
 pub mod site;
 pub mod theme;
+pub mod toolchain;
 pub mod version;
 
 use std::fs::{self, OpenOptions};
