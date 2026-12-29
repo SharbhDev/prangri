@@ -4,7 +4,7 @@ use crate::sha256::sha256_file;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs::{self, DirEntry, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -597,6 +597,23 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_archive_entry_path(entry: &str) -> Result<(), String> {
+    if entry.is_empty() || entry.chars().any(|c| c.is_control() || is_bidi_control(c)) {
+        return Err(format!("Unsafe archive entry path: '{entry}'"));
+    }
+    if entry.starts_with('/') || entry.starts_with('\\') {
+        return Err(format!("Unsafe absolute archive path: '{entry}'"));
+    }
+    let bytes = entry.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return Err(format!("Unsafe drive-prefixed archive path: '{entry}'"));
+    }
+    if entry.split(['/', '\\']).any(|seg| seg == "..") {
+        return Err(format!("Unsafe parent traversal in archive: '{entry}'"));
+    }
+    Ok(())
+}
+
 fn validate_tar_entries(archive: &Path) -> Result<(), String> {
     let out = Command::new("tar")
         .arg("-tzf")
@@ -607,19 +624,196 @@ fn validate_tar_entries(archive: &Path) -> Result<(), String> {
         return Err(format!("tar -tzf failed for {}", archive.display()));
     }
     let listing = String::from_utf8_lossy(&out.stdout);
+    let mut entry_count = 0usize;
     for raw in listing.lines() {
         let entry = raw.trim();
         if entry.is_empty() {
             continue;
         }
-        if entry.starts_with('/') || entry.starts_with('\\') {
-            return Err(format!("Unsafe absolute archive path: '{entry}'"));
+        entry_count += 1;
+        if entry_count > MAX_DIR_ENTRIES {
+            return Err(format!(
+                "Archive {} exceeds {MAX_DIR_ENTRIES} entry limit",
+                archive.display()
+            ));
         }
-        if entry.split(['/', '\\']).any(|seg| seg == "..") {
-            return Err(format!("Unsafe parent traversal in archive: '{entry}'"));
+        validate_archive_entry_path(entry)?;
+    }
+
+    let verbose = Command::new("tar")
+        .arg("-tvzf")
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("Failed to inspect tar archive entries: {e}"))?;
+    if !verbose.status.success() {
+        return Err(format!("tar -tvzf failed for {}", archive.display()));
+    }
+    let details = String::from_utf8_lossy(&verbose.stdout);
+    for raw in details.lines() {
+        if raw.trim().is_empty() {
+            continue;
+        }
+        match raw.as_bytes().first() {
+            Some(b'-' | b'd') => {}
+            _ => {
+                return Err(format!(
+                    "Unsafe non-regular entry in tar archive '{}': '{raw}'",
+                    archive.display()
+                ));
+            }
         }
     }
     Ok(())
+}
+
+fn read_le_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+    let end = offset.checked_add(2)?;
+    let slice = bytes.get(offset..end)?;
+    Some(u16::from_le_bytes([slice[0], slice[1]]))
+}
+
+fn read_le_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+    let end = offset.checked_add(4)?;
+    let slice = bytes.get(offset..end)?;
+    Some(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+fn validate_zip_central_directory(cd: &[u8], expected_entries: usize) -> Result<(), String> {
+    if expected_entries > MAX_DIR_ENTRIES {
+        return Err(format!("ZIP archive exceeds {MAX_DIR_ENTRIES} entry limit"));
+    }
+    let mut cursor = 0usize;
+    for idx in 0..expected_entries {
+        let header_end = cursor
+            .checked_add(46)
+            .ok_or_else(|| "ZIP central directory offset overflow.".to_owned())?;
+        let sig = cd
+            .get(cursor..cursor.saturating_add(4))
+            .ok_or_else(|| format!("Truncated ZIP central directory entry {}.", idx + 1))?;
+        if sig != [0x50, 0x4b, 0x01, 0x02] || header_end > cd.len() {
+            return Err(format!(
+                "Invalid ZIP central directory signature at entry {}.",
+                idx + 1
+            ));
+        }
+        let version_made_by =
+            read_le_u16(cd, cursor + 4).ok_or_else(|| "Truncated ZIP entry header.".to_owned())?;
+        let name_len = usize::from(
+            read_le_u16(cd, cursor + 28).ok_or_else(|| "Truncated ZIP entry header.".to_owned())?,
+        );
+        let extra_len = usize::from(
+            read_le_u16(cd, cursor + 30).ok_or_else(|| "Truncated ZIP entry header.".to_owned())?,
+        );
+        let comment_len = usize::from(
+            read_le_u16(cd, cursor + 32).ok_or_else(|| "Truncated ZIP entry header.".to_owned())?,
+        );
+        let ext_attrs =
+            read_le_u32(cd, cursor + 38).ok_or_else(|| "Truncated ZIP entry header.".to_owned())?;
+
+        let name_end = header_end
+            .checked_add(name_len)
+            .ok_or_else(|| "ZIP entry name length overflow.".to_owned())?;
+        let next = name_end
+            .checked_add(extra_len)
+            .and_then(|v| v.checked_add(comment_len))
+            .ok_or_else(|| "ZIP entry size overflow.".to_owned())?;
+        let name_bytes = cd
+            .get(header_end..name_end)
+            .ok_or_else(|| format!("Truncated ZIP entry name at entry {}.", idx + 1))?;
+        if next > cd.len() {
+            return Err(format!("Truncated ZIP entry payload at entry {}.", idx + 1));
+        }
+        let name = std::str::from_utf8(name_bytes)
+            .map_err(|e| format!("Invalid UTF-8 in ZIP entry name: {e}"))?;
+        validate_archive_entry_path(name)?;
+
+        let made_by_os = (version_made_by >> 8) as u8;
+        if made_by_os == 3 {
+            let file_type = (ext_attrs >> 16) & 0o170000;
+            if file_type != 0 && file_type != 0o100000 && file_type != 0o040000 {
+                return Err(format!(
+                    "Unsafe non-regular Unix entry in ZIP archive: '{name}'"
+                ));
+            }
+        }
+        cursor = next;
+    }
+    Ok(())
+}
+
+fn validate_zip_entries(archive: &Path) -> Result<(), String> {
+    let mut file = open_regular_nofollow(archive)
+        .map_err(|e| format!("Cannot open ZIP archive {}: {e}", archive.display()))?;
+    let file_len = file
+        .metadata()
+        .map_err(|e| format!("Cannot stat ZIP archive {}: {e}", archive.display()))?
+        .len();
+    if file_len < 22 {
+        return Err(format!("ZIP archive {} is too short.", archive.display()));
+    }
+    let tail_u64 = file_len.min(65_557);
+    let tail_len =
+        usize::try_from(tail_u64).map_err(|_| "ZIP tail buffer size overflow.".to_owned())?;
+    file.seek(SeekFrom::Start(file_len - tail_u64))
+        .map_err(|e| format!("Cannot seek ZIP archive {}: {e}", archive.display()))?;
+    let mut tail = vec![0u8; tail_len];
+    file.read_exact(&mut tail)
+        .map_err(|e| format!("Cannot read ZIP tail {}: {e}", archive.display()))?;
+
+    let mut eocd_pos: Option<usize> = None;
+    let mut pos = tail.len().saturating_sub(22);
+    loop {
+        if tail.get(pos..pos.saturating_add(4)) == Some(&[0x50, 0x4b, 0x05, 0x06])
+            && let Some(comment_len) = read_le_u16(&tail, pos + 20)
+            && pos
+                .checked_add(22)
+                .and_then(|v| v.checked_add(usize::from(comment_len)))
+                == Some(tail.len())
+        {
+            eocd_pos = Some(pos);
+            break;
+        }
+        if pos == 0 {
+            break;
+        }
+        pos -= 1;
+    }
+    let eocd = eocd_pos.ok_or_else(|| {
+        format!(
+            "ZIP archive {} missing end-of-central-directory record.",
+            archive.display()
+        )
+    })?;
+    let total_entries =
+        read_le_u16(&tail, eocd + 10).ok_or_else(|| "Truncated ZIP EOCD record.".to_owned())?;
+    let cd_size =
+        read_le_u32(&tail, eocd + 12).ok_or_else(|| "Truncated ZIP EOCD record.".to_owned())?;
+    let cd_offset =
+        read_le_u32(&tail, eocd + 16).ok_or_else(|| "Truncated ZIP EOCD record.".to_owned())?;
+    if total_entries == u16::MAX || cd_size == u32::MAX || cd_offset == u32::MAX {
+        return Err("ZIP64 archives are not supported by release smoke validation.".to_owned());
+    }
+    let cd_size_u64 = u64::from(cd_size);
+    let cd_offset_u64 = u64::from(cd_offset);
+    if cd_size_u64 > MAX_RELEASE_META_BYTES {
+        return Err(format!(
+            "ZIP central directory exceeds {MAX_RELEASE_META_BYTES} byte limit."
+        ));
+    }
+    let cd_end = cd_offset_u64
+        .checked_add(cd_size_u64)
+        .ok_or_else(|| "ZIP central directory range overflow.".to_owned())?;
+    if cd_end > file_len {
+        return Err("ZIP central directory extends past end of file.".to_owned());
+    }
+    let cd_len = usize::try_from(cd_size_u64)
+        .map_err(|_| "ZIP central directory size overflow.".to_owned())?;
+    file.seek(SeekFrom::Start(cd_offset_u64))
+        .map_err(|e| format!("Cannot seek ZIP central directory: {e}"))?;
+    let mut cd = vec![0u8; cd_len];
+    file.read_exact(&mut cd)
+        .map_err(|e| format!("Cannot read ZIP central directory: {e}"))?;
+    validate_zip_central_directory(&cd, usize::from(total_entries))
 }
 
 fn cmd_smoke(args: &[String]) -> Result<(), String> {
@@ -662,6 +856,7 @@ fn cmd_smoke(args: &[String]) -> Result<(), String> {
             .and_then(|s| s.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
         if is_zip {
+            validate_zip_entries(&archive_path)?;
             if cfg!(windows) {
                 let mut cmd = Command::new("pwsh");
                 cmd.env("SRX_ZIP_SRC", &archive_path)
@@ -697,18 +892,18 @@ fn cmd_smoke(args: &[String]) -> Result<(), String> {
             .is_some_and(|n| n.contains("-linux-musl"));
         for bin in RELEASE_BINS {
             let p = bin_path(bin);
-            if !p.is_file() {
+            if !is_real_file(&p) {
                 return Err(format!("Smoke archive missing binary '{}'.", p.display()));
             }
         }
         if !is_musl {
             let p = bin_path(DESKTOP_RELEASE_BIN);
-            if !p.is_file() {
+            if !is_real_file(&p) {
                 return Err(format!("Smoke archive missing binary '{}'.", p.display()));
             }
         }
         for hdr in ["include/prangri/sbc.h", "include/prangri/layout.h"] {
-            if !extract.join(hdr).is_file() {
+            if !is_real_file(&extract.join(hdr)) {
                 return Err(format!("Smoke archive missing header '{hdr}'."));
             }
         }
@@ -749,7 +944,7 @@ fn cmd_smoke(args: &[String]) -> Result<(), String> {
                 },
                 "pn-gui --headless-smoke",
             )?;
-            if !receipt_path.is_file() {
+            if !is_real_file(&receipt_path) {
                 return Err(format!(
                     "pn-gui --headless-smoke did not write receipt '{}'.",
                     receipt_path.display()
@@ -1324,5 +1519,200 @@ mod tests {
             assert!(verify_dir(&dir, None).is_err());
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn synthetic_zip_bytes(entries: &[(&str, u16, u32)]) -> Vec<u8> {
+        let mut cd = Vec::new();
+        for (name, version_made_by, ext_attrs) in entries {
+            let name_bytes = name.as_bytes();
+            let name_len = u16::try_from(name_bytes.len()).unwrap_or(0);
+            cd.extend_from_slice(&[0x50, 0x4b, 0x01, 0x02]);
+            cd.extend_from_slice(&version_made_by.to_le_bytes());
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&name_len.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&ext_attrs.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(name_bytes);
+        }
+        let cd_size = u32::try_from(cd.len()).unwrap_or(0);
+        let entry_count = u16::try_from(entries.len()).unwrap_or(0);
+        let mut out = cd;
+        out.extend_from_slice(&[0x50, 0x4b, 0x05, 0x06]);
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&entry_count.to_le_bytes());
+        out.extend_from_slice(&entry_count.to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn archive_entry_validator_rejects_traversal_drives_and_controls() {
+        for clean in ["bin/pn-gui", "srx-sbc.exe", "include/prangri/sbc.h"] {
+            assert!(
+                validate_archive_entry_path(clean).is_ok(),
+                "expected clean path accepted: {clean}"
+            );
+        }
+        for bad in [
+            "",
+            "../a",
+            "a/../b",
+            "/abs",
+            "\\abs",
+            "C:\\evil",
+            "a\0b",
+            "bad\u{202E}name",
+        ] {
+            assert!(
+                validate_archive_entry_path(bad).is_err(),
+                "expected unsafe path rejected: {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn zip_validator_accepts_clean_and_rejects_traversal_and_unix_symlinks() {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = env::temp_dir().join(format!(
+            "pn-xtask-zip-val-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(&dir).is_ok());
+
+        let clean = dir.join("clean.zip");
+        let clean_bytes = synthetic_zip_bytes(&[
+            ("srx-sbc.exe", 0, 0),
+            ("pn-gui.exe", 0, 0),
+            ("include/prangri/sbc.h", 3u16 << 8, 0o100644u32 << 16),
+        ]);
+        assert!(fs::write(&clean, clean_bytes).is_ok());
+        assert!(validate_zip_entries(&clean).is_ok());
+
+        let traversal = dir.join("traversal.zip");
+        let traversal_bytes = synthetic_zip_bytes(&[("../escape.exe", 0, 0)]);
+        assert!(fs::write(&traversal, traversal_bytes).is_ok());
+        assert!(validate_zip_entries(&traversal).is_err());
+
+        let drive = dir.join("drive.zip");
+        let drive_bytes = synthetic_zip_bytes(&[("C:\\evil.exe", 0, 0)]);
+        assert!(fs::write(&drive, drive_bytes).is_ok());
+        assert!(validate_zip_entries(&drive).is_err());
+
+        let symlink_zip = dir.join("symlink.zip");
+        let symlink_bytes = synthetic_zip_bytes(&[("bin/pn-gui", 3u16 << 8, 0o120777u32 << 16)]);
+        assert!(fs::write(&symlink_zip, symlink_bytes).is_ok());
+        assert!(validate_zip_entries(&symlink_zip).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tar_and_smoke_enforce_symlink_rejection_and_musl_pn_gui_boundary() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = env::temp_dir().join(format!(
+            "pn-xtask-smoke-bnd-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+
+        let sym_stage = dir.join("sym-stage");
+        assert!(fs::create_dir_all(&sym_stage).is_ok());
+        assert!(fs::write(sym_stage.join("target.txt"), b"ok").is_ok());
+        assert!(symlink("target.txt", sym_stage.join("link.txt")).is_ok());
+        let sym_tar = dir.join("sym.tar.gz");
+        assert!(create_tar_gz(&sym_stage, &sym_tar).is_ok());
+        assert!(validate_tar_entries(&sym_tar).is_err());
+
+        let stage = dir.join("stage");
+        assert!(fs::create_dir_all(stage.join("bin")).is_ok());
+        assert!(fs::create_dir_all(stage.join("include/prangri")).is_ok());
+        assert!(fs::write(stage.join("include/prangri/sbc.h"), b"/* sbc */\n").is_ok());
+        assert!(fs::write(stage.join("include/prangri/layout.h"), b"/* layout */\n").is_ok());
+
+        let write_stub = |path: &Path, body: &str| {
+            assert!(fs::write(path, body).is_ok());
+            let mut perms = fs::metadata(path).map(|m| m.permissions()).ok();
+            if let Some(p) = perms.as_mut() {
+                p.set_mode(0o755);
+                assert!(fs::set_permissions(path, p.clone()).is_ok());
+            }
+        };
+        write_stub(&stage.join("bin/srx-sbc"), "#!/bin/sh\nexit 0\n");
+        write_stub(&stage.join("bin/srx-gui"), "#!/bin/sh\nexit 0\n");
+
+        let musl_tar = dir.join("prangri-v0.0.1-x86_64-unknown-linux-musl.tar.gz");
+        assert!(create_tar_gz(&stage, &musl_tar).is_ok());
+        let musl_args = vec![
+            "--archive".to_owned(),
+            musl_tar.to_string_lossy().into_owned(),
+        ];
+        assert!(cmd_smoke(&musl_args).is_ok());
+
+        let gnu_tar = dir.join("prangri-v0.0.1-x86_64-unknown-linux-gnu.tar.gz");
+        assert!(create_tar_gz(&stage, &gnu_tar).is_ok());
+        let gnu_args = vec![
+            "--archive".to_owned(),
+            gnu_tar.to_string_lossy().into_owned(),
+        ];
+        let missing_err = cmd_smoke(&gnu_args).err().unwrap_or_default();
+        assert!(missing_err.contains("Smoke archive missing binary"));
+
+        write_stub(
+            &stage.join("bin/pn-gui"),
+            "#!/bin/sh\nif [ \"$1\" = \"--headless-smoke\" ] && [ \"$2\" = \"--receipt\" ]; then\n  printf '{}' > \"$3\"\nfi\nexit 0\n",
+        );
+        assert!(create_tar_gz(&stage, &gnu_tar).is_ok());
+        assert!(cmd_smoke(&gnu_args).is_ok());
+
+        let link_archive = dir.join("link-archive.tar.gz");
+        assert!(symlink(&gnu_tar, &link_archive).is_ok());
+        let link_args = vec![
+            "--archive".to_owned(),
+            link_archive.to_string_lossy().into_owned(),
+        ];
+        assert!(cmd_smoke(&link_args).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn alpha_prerelease_tags_resolve_and_route_channel() {
+        assert_eq!(channel_for_version("0.1.0-alpha.1"), "alpha");
+        assert_eq!(resolve_release_tag("0.1.0-alpha.1", None), "v0.1.0-alpha.1");
+        assert_eq!(
+            resolve_release_tag("0.1.0-alpha.1", Some("v0.1.0-alpha.1-r2")),
+            "v0.1.0-alpha.1-r2"
+        );
+        assert_eq!(
+            resolve_release_tag("0.1.0-alpha.1", Some("bad tag")),
+            "v0.1.0-alpha.1"
+        );
+        assert_eq!(
+            channel_for_release("0.1.0-alpha.1", "v0.1.0-alpha.1"),
+            "alpha"
+        );
+        assert_eq!(
+            channel_for_release("0.1.0-alpha.1", "v0.1.0-alpha.1-r2"),
+            "alpha"
+        );
     }
 }
