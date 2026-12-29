@@ -859,6 +859,8 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
     assert!(
         crates_html.contains("<link rel=\"canonical\" href=\"https://prangri.dev/reference/\">")
     );
+    assert!(crates_html.contains("crates/pn-kit"));
+    assert!(crates_html.contains("crates/pn-desktop"));
     let glossary_html = fs::read_to_string(out.join("glossary/index.html"))?;
     assert!(
         glossary_html.contains("<link rel=\"canonical\" href=\"https://prangri.dev/reference/\">")

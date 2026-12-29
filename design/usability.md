@@ -3,7 +3,7 @@
 * **Author:** Sarvex ☠ Jatasra
 * **Date:** 2026-12-29
 * **Version:** `0.0.1`
-* **Status:** Accepted
+* **Status:** Implemented
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Roadmap](./roadmap.md) | [GTM](./gtm.md) | [Journeys](./journeys.md) | [Plan](../plan/README.md) | [ADR-0016](../adr/0016-desktop-preview.md) | [ADR-0003](../adr/0003-shulni-exclusive.md)
 
@@ -15,7 +15,7 @@ The current working hypothesis is:
 
 Prangri `v0.1.0-alpha.N` is a public unstable Rust desktop toolkit. The primary user is a Rust toolkit author. That author installs public `pn-kit` with the `window` feature, runs one documented hello-world, and sees a live window. Default `cargo add pn-kit` stays headless. Packaged `pn-gui` is the labeled follow-up. The public API is the closed `0.x` `pn-kit` list. Shulni `.sn` stays experimental. Sharbh stays on `gpui`. Physical Pi Zero 2 W `G14`/`G13` moves to a later SBC tag. Native mobile, native tablet, TV GA, standalone GA, `1.0` ABI freeze, and ecosystem launch stay on later tags.
 
-`VERSION` stays `0.0.1` until the public crate, window hello-world, and this canon wave exist. The tree still cannot install the public crate or open the named window.
+`VERSION` stays `0.0.1` until the repository enables crates.io publishing for the alpha release.
 
 ## Analysis
 
@@ -232,11 +232,16 @@ Closed by the author:
 23. Window type name: `PnWindow`.
 24. Hello-world title: `Prangri Hello`. Widget label: `Hello`.
 
-Still open after this governance wave:
+Implemented on `main`:
 
-1. Implement `pn-desktop`, the `pn-kit` `window` feature, `pn-gui`, the hello-world, and the receipt.
-2. Do not bump `VERSION` until those artifacts exist.
-3. Do not publish crates while `VERSION` is `0.0.1`.
-4. Amend the release workflow before any `v0.1.0-alpha.N` tag.
+* `pn-desktop` window leaf, `LiveWindow`, and `FirstHourReceipt` (`ff81b08d`, `4db3c441`, `10b04e51`).
+* `pn-kit --features window` and the closed `0.x` author API (`c4fdc9b2`).
+* `hello_world`, packaged `pn-gui`, and `pn.first-hour.v1` receipts (`c037c1c9`).
+* `ADR-0016` desktop preview boundary gate (`3a77d6e4`).
+* `pn-gui` release packaging in desktop archives, Homebrew, and Scoop (`c7266e28`).
 
-The named contract is closed. It is not yet a shippable `v0.1.0-alpha.N`. The tree still cannot install the public crate or open the named window.
+Still open before tagging `v0.1.0-alpha.1`:
+
+1. Bump `VERSION` from `0.0.1` to `0.1.0-alpha.1` and synchronize crate manifests.
+2. Enable `publish = true` and publish the ten crates in the documented order.
+3. Tag `v0.1.0-alpha.1` and verify the GitHub Release workflow output.
