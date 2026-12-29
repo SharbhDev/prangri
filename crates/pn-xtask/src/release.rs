@@ -376,33 +376,91 @@ fn copy_exec(src: &Path, dst: &Path, is_win: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn copy_wave2_headers(repo_root: &Path, include_dst: &Path) -> Result<usize, String> {
-    let wave2 = repo_root.join("wave2");
-    if !wave2.exists() {
-        return Ok(0);
+/// Every tracked C11 ABI header that release bundles ship, in
+/// `.srx/abi-golden.yaml` order. Bundles install each one flat under
+/// `include/prangri/<file name>`.
+pub const SHIPPED_ABI_HEADERS: &[&str] = &[
+    "wave2/layout/abi/layout.h",
+    "wave2/platform/abi/platform.h",
+    "wave2/render/abi/render.h",
+    "wave2/runtime/abi/runtime.h",
+    "wave2/sbc/abi/sbc.h",
+    "wave2/seam/abi/seam.h",
+    "wave2/slab/abi/slab.h",
+    "wave2/text/abi/text.h",
+    "wave2/web/abi/web.h",
+    "wave2/widgets/abi/widgets.h",
+    "wave3/pn_core/abi/pn_core.h",
+    "wave3/pn_diff/abi/pn_diff.h",
+    "wave3/pn_layout/abi/pn_layout.h",
+    "wave3/pn_platform/abi/pn_platform.h",
+    "wave3/pn_render/abi/pn_render.h",
+    "wave3/pn_sbc/abi/pn_sbc.h",
+    "wave3/pn_seam/abi/pn_seam.h",
+    "wave3/pn_shell/abi/pn_shell.h",
+    "wave3/pn_web/abi/pn_web.h",
+    "wave3/pn_widgets/abi/pn_widgets.h",
+];
+
+fn header_file_name(rel: &str) -> &str {
+    rel.rsplit('/').next().unwrap_or(rel)
+}
+
+/// Copy every entry of [`SHIPPED_ABI_HEADERS`] into `include_dst`.
+/// Fail closed when a header is missing or is not a regular file.
+pub fn copy_abi_headers(repo_root: &Path, include_dst: &Path) -> Result<usize, String> {
+    let missing: Vec<&str> = SHIPPED_ABI_HEADERS
+        .iter()
+        .copied()
+        .filter(|rel| !is_real_file(&repo_root.join(rel)))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "Missing shipped ABI header(s): {}.",
+            missing.join(", ")
+        ));
     }
     fs::create_dir_all(include_dst)
         .map_err(|e| format!("Cannot create {}: {e}", include_dst.display()))?;
-    let dirs = read_dir_bounded(&wave2, MAX_DIR_ENTRIES)?;
-    let mut copied = 0usize;
-    for dir in dirs {
-        let abi = dir.path().join("abi");
-        if !abi.exists() {
-            continue;
+    for rel in SHIPPED_ABI_HEADERS {
+        let src = repo_root.join(rel);
+        let dst = include_dst.join(header_file_name(rel));
+        fs::copy(&src, &dst)
+            .map_err(|e| format!("Cannot copy {} -> {}: {e}", src.display(), dst.display()))?;
+    }
+    Ok(SHIPPED_ABI_HEADERS.len())
+}
+
+/// Verify that `<bundle_root>/include/prangri/` holds exactly the
+/// [`SHIPPED_ABI_HEADERS`] file names.
+pub fn check_shipped_headers(bundle_root: &Path) -> Result<(), String> {
+    let inc = bundle_root.join("include/prangri");
+    let mut errors = Vec::new();
+    for rel in SHIPPED_ABI_HEADERS {
+        let name = header_file_name(rel);
+        if !is_real_file(&inc.join(name)) {
+            errors.push(format!("missing header 'include/prangri/{name}'"));
         }
-        let files = read_dir_bounded(&abi, MAX_DIR_ENTRIES)?;
-        for f in files {
-            let p = f.path();
-            if is_real_file(&p) && p.extension().and_then(|e| e.to_str()) == Some("h") {
-                let dst = include_dst.join(f.file_name());
-                fs::copy(&p, &dst).map_err(|e| {
-                    format!("Cannot copy {} -> {}: {e}", p.display(), dst.display())
-                })?;
-                copied += 1;
+    }
+    if is_real_dir(&inc) {
+        for entry in read_dir_bounded(&inc, MAX_DIR_ENTRIES)? {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !SHIPPED_ABI_HEADERS
+                .iter()
+                .any(|rel| header_file_name(rel) == name)
+            {
+                errors.push(format!("unexpected entry 'include/prangri/{name}'"));
             }
         }
     }
-    Ok(copied)
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Bundle header set mismatch: {}.",
+            errors.join("; ")
+        ))
+    }
 }
 
 fn create_tar_gz(stage: &Path, out_file: &Path) -> Result<(), String> {
@@ -589,7 +647,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
             copy_exec(&desktop_bin_dir.join(&name), &dst, is_win)?;
         }
 
-        let _ = copy_wave2_headers(repo_root, &stage.join("include/prangri"))?;
+        let _ = copy_abi_headers(repo_root, &stage.join("include/prangri"))?;
         for doc in ["LICENSE", "NOTICE", "README.md"] {
             let p = repo_root.join(doc);
             if p.is_file() {
@@ -917,11 +975,7 @@ fn cmd_smoke(args: &[String]) -> Result<(), String> {
                 return Err(format!("Smoke archive missing binary '{}'.", p.display()));
             }
         }
-        for hdr in ["include/prangri/sbc.h", "include/prangri/layout.h"] {
-            if !is_real_file(&extract.join(hdr)) {
-                return Err(format!("Smoke archive missing header '{hdr}'."));
-            }
-        }
+        check_shipped_headers(&extract).map_err(|e| format!("Smoke archive: {e}"))?;
 
         run_cmd(
             {
@@ -1116,6 +1170,9 @@ pub fn render_homebrew_formula(
     system bin/"srx-sbc", "--version"
     system bin/"srx-gui", "--version"
     system bin/"pn-gui", "--version"
+    assert_equal {header_count}, Dir[include/"prangri/*.h"].length
+    assert_predicate include/"prangri/sbc.h", :exist?
+    assert_predicate include/"prangri/pn_shell.h", :exist?
   end
 end
 "#,
@@ -1127,6 +1184,7 @@ end
         sha_lin_arm = hash_or_pending(artifacts, &lin_arm),
         url_lin_x64 = dl_url(version, &lin_x64),
         sha_lin_x64 = hash_or_pending(artifacts, &lin_x64),
+        header_count = SHIPPED_ABI_HEADERS.len(),
     )
 }
 
@@ -1880,8 +1938,10 @@ mod tests {
         let stage = dir.join("stage");
         assert!(fs::create_dir_all(stage.join("bin")).is_ok());
         assert!(fs::create_dir_all(stage.join("include/prangri")).is_ok());
-        assert!(fs::write(stage.join("include/prangri/sbc.h"), b"/* sbc */\n").is_ok());
-        assert!(fs::write(stage.join("include/prangri/layout.h"), b"/* layout */\n").is_ok());
+        for rel in SHIPPED_ABI_HEADERS {
+            let name = header_file_name(rel);
+            assert!(fs::write(stage.join("include/prangri").join(name), b"/* h */\n").is_ok());
+        }
 
         let write_stub = |path: &Path, body: &str| {
             assert!(fs::write(path, body).is_ok());

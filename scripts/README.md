@@ -30,7 +30,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | `srx-sbc` binary | `v0.1.0` | SBC workload runner and budget model CLI. |
 | `srx-gui` binary | `v0.1.0` | Unified 20-gate Prangri proof harness CLI. |
-| `wave2/*/abi/*.h` headers | `v0.1.0` | Versioned handle-indexed flat-slab C11 ABI headers. |
+| `wave2/*/abi/*.h` and `wave3/*/abi/*.h` headers | `v0.1.0` | All 20 versioned handle-indexed flat-slab C11 ABI headers from `.srx/abi-golden.yaml`, installed flat under `include/prangri/`. |
 | `SHA256SUMS` and `SHA256SUMS.sig` | `v0.1.0` | SHA-256 inventory and SSH signature verified against `.srx/allowed_signers`. |
 
 ## Version Bump Procedure
