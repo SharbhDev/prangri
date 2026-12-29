@@ -432,6 +432,12 @@ impl Default for OpticalQrFrameCollector {
     }
 }
 
+impl Drop for OpticalQrFrameCollector {
+    fn drop(&mut self) {
+        self.reset();
+    }
+}
+
 impl OpticalQrFrameCollector {
     /// Creates an empty collector awaiting frames `1..=8`.
     #[must_use]
@@ -1338,6 +1344,14 @@ mod optical_qr_tests {
             Err(WebErrorCode::CameraAccessAborted)
         );
         assert_eq!(guard.active_track_count(), 0);
+
+        let mut partial = OpticalQrFrameCollector::new();
+        assert_eq!(guard.request_track(15, true, true), Ok(()));
+        assert_eq!(
+            partial.ingest_scanned_frame(&mut guard, f2),
+            Ok((1, 2, false))
+        );
+        drop(partial);
 
         // Second valid frame completes out-of-order set and drains in canonical order.
         assert_eq!(guard.request_track(14, true, true), Ok(()));

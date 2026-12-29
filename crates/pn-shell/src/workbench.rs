@@ -1315,10 +1315,14 @@ impl PrangriWorkbench {
         let raw_bytes_stripped = sanitized != raw_diff;
         let bundle_id_raw = bundle_id.into();
         let cleaned_id_full = sanitize_lane_b_text(&bundle_id_raw);
-        if raw_bytes_stripped || cleaned_id_full != bundle_id_raw {
+        let cleaned_single_line: String = cleaned_id_full
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect();
+        if raw_bytes_stripped || cleaned_single_line != bundle_id_raw {
             self.telemetry.record_sanitized_payload();
         }
-        let cleaned_id: String = cleaned_id_full.trim().chars().take(64).collect();
+        let cleaned_id: String = cleaned_single_line.trim().chars().take(64).collect();
         let bundle_id = if cleaned_id.is_empty() {
             "unknown-bundle".to_owned()
         } else {
@@ -2863,6 +2867,37 @@ mod tests {
             wb.handle_clipboard(ClipboardPayload::PlainText(b"allowed".to_vec()), 30),
             Ok(true)
         );
+    }
+
+    #[test]
+    fn lane_b_quarantine_diff_strips_newlines_and_tabs_from_bundle_id() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            480,
+            SbcThemeId::ShunyaDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+        assert_eq!(
+            wb.open_lane_b_quarantine_diff("bnd-1\nFAKE ALERT\t2\r", "+ok", 10),
+            Ok(false)
+        );
+        let view = wb
+            .lane_b_quarantine_view()
+            .unwrap_or_else(|| panic!("expected active Lane B quarantine view"));
+        assert_eq!(view.bundle_id, "bnd-1FAKE ALERT2");
+        assert!(!view.bundle_id.contains(['\n', '\r', '\t']));
+        let modal_summary = wb
+            .overlays
+            .safety_meta(LANE_B_QUARANTINE_MODAL_ID)
+            .map(|m| m.summary.as_str())
+            .unwrap_or("");
+        assert!(!modal_summary.contains(['\n', '\r', '\t']));
+        if let Some(a11y) = wb.last_a11y_commit.as_ref() {
+            assert!(!a11y.text.contains(['\n', '\r', '\t']));
+        }
 
         // Reject replaces Diff text with explicit marker.
         assert_eq!(
