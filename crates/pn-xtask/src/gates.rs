@@ -177,12 +177,129 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     check_zero_entitlement_boundary(repo_root)?;
     check_assurance_ffi_boundary(repo_root)?;
     check_assurance_liveness_wiring(repo_root)?;
+    check_desktop_preview_boundary(repo_root)?;
 
     println!(
-        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-04 FFI boundary, PN-ASSURE-05 liveness wiring).",
+        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-04 FFI boundary, PN-ASSURE-05 liveness wiring, ADR-0016 desktop preview boundary).",
         report.live_ids.len(),
         report.roadmap_ids.len()
     );
+    Ok(())
+}
+
+const DESKTOP_PREVIEW_CRATES: &[&str] = &["pn-desktop", "pn-kit"];
+
+/// Verifies `ADR-0016` desktop preview invariants for `pn-desktop` and `pn-kit`.
+pub fn check_desktop_preview_boundary(repo_root: &Path) -> Result<(), String> {
+    let mut errors = Vec::new();
+
+    for name in DESKTOP_PREVIEW_CRATES {
+        let lib_rs = repo_root.join("crates").join(name).join("src/lib.rs");
+        match read_regular_utf8_capped(&lib_rs, MAX_GATE_FILE_BYTES) {
+            Ok(text) => {
+                if !text.contains("#![forbid(unsafe_code)]") {
+                    errors.push(format!(
+                        "ADR-0016: crates/{name}/src/lib.rs must declare #![forbid(unsafe_code)]."
+                    ));
+                }
+            }
+            Err(e) => errors.push(format!(
+                "ADR-0016: failed reading crates/{name}/src/lib.rs: {e}"
+            )),
+        }
+        let src_dir = repo_root.join("crates").join(name).join("src");
+        if is_real_dir(&src_dir) {
+            let mut visited = 0usize;
+            walk_allow_unsafe_rs(repo_root, &src_dir, 0, &mut visited, &mut errors);
+        }
+    }
+
+    let kit_manifest = repo_root.join("crates/pn-kit/Cargo.toml");
+    match read_regular_utf8_capped(&kit_manifest, MAX_GATE_FILE_BYTES) {
+        Ok(text) => {
+            let mut section = "";
+            let mut has_empty_default = false;
+            for raw_line in text.lines() {
+                let line = raw_line.trim();
+                if line.starts_with('[') {
+                    section = line;
+                    continue;
+                }
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if section == "[features]" && line == "default = []" {
+                    has_empty_default = true;
+                } else if section == "[dependencies]"
+                    && line
+                        .strip_prefix("pn-desktop")
+                        .is_some_and(|rest| rest.starts_with('=') || rest.starts_with(' '))
+                    && !line.contains("optional = true")
+                {
+                    errors.push(
+                        "ADR-0016: pn-desktop dependency in crates/pn-kit/Cargo.toml must be optional = true."
+                            .to_owned(),
+                    );
+                }
+            }
+            if !has_empty_default {
+                errors.push(
+                    "ADR-0016: crates/pn-kit/Cargo.toml must keep default = [] under [features]."
+                        .to_owned(),
+                );
+            }
+        }
+        Err(e) => errors.push(format!(
+            "ADR-0016: failed reading crates/pn-kit/Cargo.toml: {e}"
+        )),
+    }
+
+    let version_path = repo_root.join("VERSION");
+    match read_regular_utf8_capped(&version_path, 128) {
+        Ok(version) if version.trim() == "0.0.1" => {
+            for name in DESKTOP_PREVIEW_CRATES {
+                let manifest = repo_root.join("crates").join(name).join("Cargo.toml");
+                match read_regular_utf8_capped(&manifest, MAX_GATE_FILE_BYTES) {
+                    Ok(text) => {
+                        if !text.lines().any(|l| l.trim() == "publish = false") {
+                            errors.push(format!(
+                                "ADR-0016: crates/{name}/Cargo.toml must keep publish = false while VERSION is 0.0.1."
+                            ));
+                        }
+                    }
+                    Err(e) => errors.push(format!(
+                        "ADR-0016: failed reading crates/{name}/Cargo.toml: {e}"
+                    )),
+                }
+            }
+        }
+        Ok(_) => {}
+        Err(e) => errors.push(format!("ADR-0016: failed reading VERSION: {e}")),
+    }
+
+    let kit_lib = repo_root.join("crates/pn-kit/src/lib.rs");
+    match read_regular_utf8_capped(&kit_lib, MAX_GATE_FILE_BYTES) {
+        Ok(text) => {
+            for line in text.lines() {
+                if line.contains("pub mod internal") {
+                    break;
+                }
+                if line.trim() == "pub use pn_widgets::*;" {
+                    errors.push(
+                        "ADR-0016: crates/pn-kit/src/lib.rs must not glob-export pn_widgets::* at crate root."
+                            .to_owned(),
+                    );
+                }
+            }
+        }
+        Err(e) => errors.push(format!(
+            "ADR-0016: failed reading crates/pn-kit/src/lib.rs: {e}"
+        )),
+    }
+
+    if !errors.is_empty() {
+        return Err(errors.join("\n"));
+    }
     Ok(())
 }
 
@@ -702,6 +819,63 @@ mod zero_entitlement_tests {
             err.contains("non-optional default dependency"),
             "unexpected:\n{err}"
         );
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn desktop_preview_boundary_passes_repo_and_flags_violations()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .ok_or("missing repo root")?;
+        assert!(super::check_desktop_preview_boundary(repo_root).is_ok());
+
+        let dir = std::env::temp_dir().join(format!(
+            "pn-adr16-preview-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        let desktop_src = dir.join("crates/pn-desktop/src");
+        let kit_src = dir.join("crates/pn-kit/src");
+        fs::create_dir_all(&desktop_src)?;
+        fs::create_dir_all(&kit_src)?;
+        fs::write(dir.join("VERSION"), "0.0.1\n")?;
+        fs::write(
+            dir.join("crates/pn-desktop/Cargo.toml"),
+            "[package]\nname = \"pn-desktop\"\n",
+        )?;
+        fs::write(desktop_src.join("lib.rs"), "pub fn missing_forbid() {}\n")?;
+        fs::write(
+            dir.join("crates/pn-kit/Cargo.toml"),
+            "[package]\nname = \"pn-kit\"\npublish = false\n\n\
+             [features]\ndefault = [\"window\"]\n\n\
+             [dependencies]\npn-desktop = { path = \"../pn-desktop\" }\n",
+        )?;
+        fs::write(
+            kit_src.join("lib.rs"),
+            "#![forbid(unsafe_code)]\npub use pn_widgets::*;\npub mod internal {}\n",
+        )?;
+        fs::write(kit_src.join("extra.rs"), "#[allow(unsafe_code)]\n")?;
+
+        let err = match super::check_desktop_preview_boundary(&dir) {
+            Ok(()) => return Err("expected ADR-0016 boundary check to fail".into()),
+            Err(e) => e,
+        };
+        for expected in [
+            "crates/pn-desktop/src/lib.rs must declare #![forbid(unsafe_code)]",
+            "allow(unsafe_code)",
+            "must not glob-export pn_widgets::*",
+            "default = []",
+            "must be optional = true",
+            "must keep publish = false",
+        ] {
+            assert!(
+                err.contains(expected),
+                "missing '{expected}' in error:\n{err}"
+            );
+        }
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
