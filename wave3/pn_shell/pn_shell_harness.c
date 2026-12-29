@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include "pn_shell.h"
 
@@ -26,6 +27,32 @@ int main(void) {
     srx_posture__DtnSpoolHudPod_t res = sn_posture__posture_set_dtn(&ps, dtn);
     if (res.transport != 0u || res.queued_bundles != 0u) {
         fprintf(stderr, "airgap DTN fail-closed check failed\n");
+        return 1;
+    }
+
+    /* Regression: DTN u32 overflow and invalid transport/egress tags fail closed */
+    (void)sn_posture__posture_set_egress(&ps, 1u);
+    (void)sn_posture__posture_set_radio(&ps, 1u);
+    srx_posture__DtnSpoolHudPod_t dtn_ovf = {UINT32_MAX, UINT32_MAX, 1u, 3u, 1u};
+    srx_posture__DtnSpoolHudPod_t ovf_res = sn_posture__posture_set_dtn(&ps, dtn_ovf);
+    if (ovf_res.transport != 0u || ovf_res.queued_bundles != 0u ||
+        ovf_res.control_bundles != 0u || ovf_res.bulk_bundles != 0u || ovf_res.tombstones != 0u) {
+        fprintf(stderr, "DTN overflow did not fail closed\n");
+        return 1;
+    }
+    srx_posture__DtnSpoolHudPod_t dtn_bad_tx = {5u, 2u, 3u, 0u, 99u};
+    if (sn_posture__posture_set_dtn(&ps, dtn_bad_tx).transport != 0u) {
+        fprintf(stderr, "DTN invalid transport did not fail closed\n");
+        return 1;
+    }
+    srx_posture__DtnSpoolHudPod_t dtn_max = {1u, UINT32_MAX - 5u, 5u, 0u, 2u};
+    srx_posture__DtnSpoolHudPod_t max_res = sn_posture__posture_set_dtn(&ps, dtn_max);
+    if (max_res.transport != 2u || max_res.queued_bundles != UINT32_MAX) {
+        fprintf(stderr, "DTN exact UINT32_MAX boundary mismatch\n");
+        return 1;
+    }
+    if (sn_posture__posture_set_egress(&ps, 99u) != 0u || ps.radio_active != 0u || ps.dtn.transport != 0u) {
+        fprintf(stderr, "invalid egress tag did not clamp to airgap\n");
         return 1;
     }
 

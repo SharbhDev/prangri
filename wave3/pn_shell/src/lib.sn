@@ -82,6 +82,24 @@ pub fn shell_posture_verify() -> U32 ! {} {
     if st.radio_active || st.dtn.transport != DTN_DISABLED {
         return 0
     }
+    let _ = posture_set_egress(&mut st, EGRESS_LAN_VPN_MESH)
+    let _ = posture_set_radio(&mut st, true)
+    let overflow = posture_set_dtn(&mut st, DtnSpoolHudPod { queued_bundles: 4294967295, control_bundles: 4294967295, bulk_bundles: 1, tombstones: 2, transport: DTN_GATT })
+    if overflow.transport != DTN_DISABLED || overflow.queued_bundles != 0 || overflow.control_bundles != 0 || overflow.bulk_bundles != 0 || overflow.tombstones != 0 {
+        return 0
+    }
+    let max_ok = posture_set_dtn(&mut st, DtnSpoolHudPod { queued_bundles: 10, control_bundles: 4294967295, bulk_bundles: 0, tombstones: 0, transport: DTN_L2CAP_COC })
+    if max_ok.transport != DTN_L2CAP_COC || max_ok.queued_bundles != 4294967295 {
+        return 0
+    }
+    let bad_tx = posture_set_dtn(&mut st, DtnSpoolHudPod { queued_bundles: 5, control_bundles: 2, bulk_bundles: 3, tombstones: 0, transport: 99 })
+    if bad_tx.transport != DTN_DISABLED || bad_tx.queued_bundles != 0 {
+        return 0
+    }
+    let clamped = posture_set_egress(&mut st, 99)
+    if clamped != EGRESS_AIRGAP_LOCAL || st.egress_state != EGRESS_AIRGAP_LOCAL || st.radio_active || st.dtn.transport != DTN_DISABLED {
+        return 0
+    }
     1
 }
 

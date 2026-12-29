@@ -18,13 +18,13 @@ imports = []
 [[module]]
 name = "pn_shell"
 path = "src/lib.sn"
-sha256 = "b98f2708570b7c1360ce51c397ec2b160c53fb259bcf62d63cf45ad50547c5c5"
+sha256 = "081d1c1bdf822eb7e7e3019ef6ea4d40bfcd39ab179d4fb183d3d83483b2cea0"
 imports = ["gates", "modals", "posture", "workbench"]
 
 [[module]]
 name = "posture"
 path = "src/posture.sn"
-sha256 = "a7f74e24a743b43efad7e07a330d96ff2b0cbb87cd3a3c95d35fb8d9b7ca0f5c"
+sha256 = "3aff9adb87941f6efb9419567a948a63ad0e2514e95668f7b5d1852a9660e4e3"
 imports = []
 
 [[module]]

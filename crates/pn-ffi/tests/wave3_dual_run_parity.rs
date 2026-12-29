@@ -2993,6 +2993,70 @@ fn pn_shell_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Err
         r_wb.dtn_spool_hud_summary().is_some()
     );
 
+    // DTN u32 overflow, exact u32::MAX boundary, and invalid wire tags fail closed.
+    r_wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::Gatt,
+        queued_bundles: u32::MAX,
+        control_bundles: u32::MAX,
+        bulk_bundles: 1,
+        tombstones: 0,
+    });
+    let s_ovf = sn_shell::posture_set_dtn(
+        &mut s_posture,
+        SrxDtnSpoolHudPod {
+            queued_bundles: u32::MAX,
+            control_bundles: u32::MAX,
+            bulk_bundles: 1,
+            tombstones: 0,
+            transport: 1,
+        },
+    );
+    assert_eq!(r_wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+    assert_eq!(s_ovf.transport, 0);
+    assert_eq!(s_ovf.queued_bundles, 0);
+    assert_eq!(s_ovf.control_bundles, 0);
+    assert_eq!(s_ovf.bulk_bundles, 0);
+    assert_eq!(s_ovf.tombstones, 0);
+    assert_eq!(sn_shell::posture_badges(&s_posture, true).show_dtn_hud, 0);
+
+    r_wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 1,
+        control_bundles: u32::MAX - 5,
+        bulk_bundles: 5,
+        tombstones: 2,
+    });
+    let s_max = sn_shell::posture_set_dtn(
+        &mut s_posture,
+        SrxDtnSpoolHudPod {
+            queued_bundles: 1,
+            control_bundles: u32::MAX - 5,
+            bulk_bundles: 5,
+            tombstones: 2,
+            transport: 2,
+        },
+    );
+    assert_eq!(s_max.transport, 2);
+    assert_eq!(s_max.queued_bundles, u32::MAX);
+    assert_eq!(r_wb.dtn_spool_hud().queued_bundles, u32::MAX);
+    assert_eq!(r_wb.dtn_spool_hud().transport, DtnTransportMode::L2capCoc);
+
+    let s_bad_tx = sn_shell::posture_set_dtn(
+        &mut s_posture,
+        SrxDtnSpoolHudPod {
+            queued_bundles: 5,
+            control_bundles: 2,
+            bulk_bundles: 3,
+            tombstones: 0,
+            transport: 99,
+        },
+    );
+    assert_eq!(s_bad_tx.transport, 0);
+    assert_eq!(s_bad_tx.queued_bundles, 0);
+    assert_eq!(sn_shell::posture_set_egress(&mut s_posture, 99), 0);
+    assert_eq!(s_posture.radio_active, 0);
+    assert_eq!(s_posture.dtn.transport, 0);
+
     r_wb.set_airgap_view(AirgapViewModel::from_posture(
         AirgapBadgeState::AirgapLocal,
         RadioAdvisory::Partial,

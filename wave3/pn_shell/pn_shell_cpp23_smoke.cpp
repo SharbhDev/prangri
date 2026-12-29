@@ -26,6 +26,17 @@ int main() {
         std::fprintf(stderr, "C++23 workbench_settle mismatch\n");
         return 1;
     }
+    srx_posture__PostureState_t ps = sn_posture__posture_new();
+    (void)sn_posture__posture_set_egress(&ps, 1u);
+    (void)sn_posture__posture_set_radio(&ps, 1u);
+    const srx_posture__DtnSpoolHudPod_t dtn_ovf = {UINT32_MAX, UINT32_MAX, 1u, 0u, 1u};
+    const srx_posture__DtnSpoolHudPod_t ovf_res = sn_posture__posture_set_dtn(&ps, dtn_ovf);
+    const srx_posture__DtnSpoolHudPod_t dtn_bad = {5u, 2u, 3u, 0u, 99u};
+    const srx_posture__DtnSpoolHudPod_t bad_res = sn_posture__posture_set_dtn(&ps, dtn_bad);
+    if (ovf_res.transport != 0u || ovf_res.queued_bundles != 0u || bad_res.transport != 0u) {
+        std::fprintf(stderr, "C++23 DTN overflow/tag fail-closed mismatch\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_shell C++23 UBSan interop passed\n");
     return 0;
 }

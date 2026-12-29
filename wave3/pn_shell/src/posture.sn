@@ -37,15 +37,13 @@ fn dtn_disabled_pod() -> DtnSpoolHudPod {
 }
 
 @no_trap
-fn sat_add_u32(a: U32, b: U32) -> U32 {
-    let sum64: U64 = a
-    let b64: U64 = b
-    let s: U64 = sum64 + b64
-    if s > 4294967295 {
-        4294967295
-    } else {
-        s & 4294967295
-    }
+fn is_non_airgap_egress(egress_state: U8) -> Bool {
+    egress_state == EGRESS_LAN_VPN_MESH || egress_state == EGRESS_INTERNET_RELAY
+}
+
+@no_trap
+fn is_active_dtn_transport(transport: U8) -> Bool {
+    transport == DTN_GATT || transport == DTN_L2CAP_COC
 }
 
 @no_trap
@@ -55,8 +53,10 @@ pub fn posture_new() -> PostureState ! {} {
 
 @no_trap
 pub fn posture_set_egress(st: &mut PostureState, egress_state: U8) -> U8 ! {} {
-    st.egress_state = egress_state
-    if st.egress_state == EGRESS_AIRGAP_LOCAL {
+    if is_non_airgap_egress(egress_state) {
+        st.egress_state = egress_state
+    } else {
+        st.egress_state = EGRESS_AIRGAP_LOCAL
         st.radio_active = false
         st.dtn = dtn_disabled_pod()
     }
@@ -65,7 +65,7 @@ pub fn posture_set_egress(st: &mut PostureState, egress_state: U8) -> U8 ! {} {
 
 @no_trap
 pub fn posture_set_radio(st: &mut PostureState, radio_active: Bool) -> Bool ! {} {
-    if st.egress_state == EGRESS_AIRGAP_LOCAL {
+    if !is_non_airgap_egress(st.egress_state) {
         st.radio_active = false
     } else {
         st.radio_active = radio_active
@@ -78,11 +78,18 @@ pub fn posture_set_radio(st: &mut PostureState, radio_active: Bool) -> Bool ! {}
 
 @no_trap
 pub fn posture_set_dtn(st: &mut PostureState, hud: DtnSpoolHudPod) -> DtnSpoolHudPod ! {} {
-    if st.egress_state == EGRESS_AIRGAP_LOCAL || !st.radio_active || hud.transport == DTN_DISABLED {
+    if !is_non_airgap_egress(st.egress_state) || !st.radio_active || !is_active_dtn_transport(hud.transport) {
         st.dtn = dtn_disabled_pod()
         return st.dtn
     }
-    let min_queued = sat_add_u32(hud.control_bundles, hud.bulk_bundles)
+    let ctrl64: U64 = hud.control_bundles
+    let bulk64: U64 = hud.bulk_bundles
+    let sum64: U64 = ctrl64 + bulk64
+    if sum64 > 4294967295 {
+        st.dtn = dtn_disabled_pod()
+        return st.dtn
+    }
+    let min_queued: U32 = sum64 & 4294967295
     let queued = if hud.queued_bundles > min_queued {
         hud.queued_bundles
     } else {
@@ -94,9 +101,9 @@ pub fn posture_set_dtn(st: &mut PostureState, hud: DtnSpoolHudPod) -> DtnSpoolHu
 
 @no_trap
 pub fn posture_badges(st: &PostureState, foreground_manual_only: Bool) -> PostureBadgeFlags ! {} {
-    let not_airgap = st.egress_state != EGRESS_AIRGAP_LOCAL
+    let not_airgap = is_non_airgap_egress(st.egress_state)
     let show_proximity = not_airgap && st.radio_active
-    let show_dtn_hud = show_proximity && st.dtn.transport != DTN_DISABLED
+    let show_dtn_hud = show_proximity && is_active_dtn_transport(st.dtn.transport)
     let pairing_allowed = not_airgap && foreground_manual_only
     PostureBadgeFlags { show_airgap: true, show_proximity: show_proximity, show_dtn_hud: show_dtn_hud, pairing_allowed: pairing_allowed }
 }
