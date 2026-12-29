@@ -15,7 +15,7 @@ The current working hypothesis is:
 
 Prangri `v0.1.0-alpha.N` is a public unstable Rust desktop toolkit. The primary user is a Rust toolkit author. That author installs public `pn-kit` with the `window` feature, runs one documented hello-world, and sees a live window. Default `cargo add pn-kit` stays headless. Packaged `pn-gui` is the labeled follow-up. The public API is the closed `0.x` `pn-kit` list. Shulni `.sn` stays experimental. Sharbh stays on `gpui`. Physical Pi Zero 2 W `G14`/`G13` moves to a later SBC tag. Native mobile, native tablet, TV GA, standalone GA, `1.0` ABI freeze, and ecosystem launch stay on later tags.
 
-`VERSION` stays `0.0.1` until the repository enables crates.io publishing for the alpha release.
+`VERSION` stays `0.0.1` until the repository enables crates.io publishing for the alpha release. The source tree opens the named window. Authors cannot yet install `pn-kit` from crates.io.
 
 ## Analysis
 
@@ -31,11 +31,11 @@ Adopted toolkits won the first hour. They did not win on gate count.
 | LVGL / Slint | Embedded boards | Board example and a framebuffer |
 | Prangri today | Contributor oracle | Clone, gate JSON, PPM dump |
 
-The narrowed cut matches the Rust desktop first hour. The tree does not yet deliver it.
+The narrowed cut matches the Rust desktop first hour. Source-build hello-world now opens a live window. Public crate install is not live.
 
 ### First review pass: all-in `v0.1.0`
 
-Seven lenses rejected the all-in tag. That tag made four users, six native surfaces, dual APIs, `gpui` replacement, GA, and `1.0` freeze into one ship gate. The tree cannot install a public crate, open a default window, or host native mobile apps from `VERSION 0.0.1`.
+Seven lenses rejected the all-in tag. That tag made four users, six native surfaces, dual APIs, `gpui` replacement, GA, and `1.0` freeze into one ship gate. The tree cannot install a public crate or host native mobile apps from `VERSION 0.0.1`.
 
 ### Second review pass: narrowed desktop preview
 
@@ -63,16 +63,16 @@ The closed contract is a feasible later preview. It is not yet legal, publishabl
 4. Name `PnWindow` as the desktop window type.
 5. Name the hello-world program, publish order, and receipt file.
 
-Canon still forbids the tag until this governance wave lands. The tree still does not implement the contract.
+Canon still forbids the public tag until `VERSION` matches `v0.1.0-alpha.N`. Source-build hello-world implements the named window.
 
 ### Disk facts that bound any later plan
 
-* Next ready task after this wave is the first `e-pn14` implementation task.
-* `pn-kit` and `pn-ffi` set `publish = false`. The ten workspace crates omit that flag.
+* Next ready task is `t-pn02-pi-zero-g14`. That task needs a physical Pi Zero 2 W.
+* `pn-kit`, `pn-desktop`, and `pn-ffi` set `publish = false` while `VERSION` is `0.0.1`.
 * Default `srx-gui` does not open a window.
-* `e-pn11` is marked done. ADR-0013 stays Proposed after this wave amends the publish rule.
+* `e-pn11` and `e-pn14` are marked done. ADR-0013 stays Proposed.
 * `SUPPORT.md` still says the repository is private during `0.0.1`.
-* `origin/main` adds `pn-ffi --features kit-driver`, which depends on `pn-kit`.
+* `pn-ffi --features kit-driver` depends on `pn-kit`. `pn-kit` `window` depends on `pn-desktop`.
 
 ## Goals vs. Non-Goals
 
@@ -245,3 +245,5 @@ Still open before tagging `v0.1.0-alpha.1`:
 1. Bump `VERSION` from `0.0.1` to `0.1.0-alpha.1` and synchronize crate manifests.
 2. Enable `publish = true` and publish the ten crates in the documented order.
 3. Tag `v0.1.0-alpha.1` and verify the GitHub Release workflow output.
+
+The named contract is closed. Source-build hello-world opens a live window. The public crate and `v0.1.0-alpha.N` tag are not live.

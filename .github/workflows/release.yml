@@ -52,14 +52,21 @@ jobs:
           TAG="v${VERSION}"
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             REF_TAG="${GITHUB_REF#refs/tags/}"
-            if [[ "${REF_TAG}" == "${TAG}" || "${REF_TAG}" =~ ^v${VERSION//./\\.}-r[0-9]+$ ]]; then
+            if [[ "${REF_TAG}" =~ ^v0\.1\.0-alpha\.[0-9]+$ ]]; then
+              if [[ "${VERSION}" != "${REF_TAG#v}" ]]; then
+                echo "ERROR: alpha tag '${REF_TAG}' requires VERSION '${REF_TAG#v}'."
+                echo "Keep VERSION at 0.0.1 until that bump lands. Do not publish crates before the bump."
+                exit 1
+              fi
+              TAG="${REF_TAG}"
+            elif [[ "${REF_TAG}" == "${TAG}" || "${REF_TAG}" =~ ^v${VERSION//./\\.}-r[0-9]+$ ]]; then
               TAG="${REF_TAG}"
             else
               echo "ERROR: Git tag '${REF_TAG}' does not match VERSION '${VERSION}'."
               exit 1
             fi
           fi
-          if [[ "${VERSION}" == *"-alpha."* || "${TAG}" == *"-r"* ]]; then
+          if [[ "${VERSION}" == *"-alpha."* || "${TAG}" == *"-alpha."* || "${TAG}" == *"-r"* ]]; then
             PRERELEASE="true"
             CHANNEL="alpha"
           elif [[ "${VERSION}" == *"-beta."* ]]; then

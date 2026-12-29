@@ -104,7 +104,7 @@ Call `PnKitHost::render_context` after `apply_theme` to derive polarity-matched 
 
 ## Desktop Preview Hello-World and `pn-gui`
 
-The canonical first-hour install command for the planned `v0.1.0-alpha.N` preview is:
+The canonical first-hour install command for the `v0.1.0-alpha.N` preview is:
 
 ```sh verify=external
 cargo add pn-kit --features window --vers <alpha>

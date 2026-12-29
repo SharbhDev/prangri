@@ -45,7 +45,7 @@
 | :--- | :--- | :--- |
 | **`Docs & Specs Today`** | Architecture specs, `10` principles, `12` ADRs (`0001`–`0011`), `33` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
 | **`Source-Build Experimental (0.0.1)`** | `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi`, and `10` zero-dependency Rust differential oracle crates (`Pure-CPU Oracle Verified; Hardware G14 Planned`). | Minutes from local clone (Rust `1.92.0+`): `cargo run --bin srx-sbc -- workloads --json` |
-| **`Target v0.1.0-alpha.N`** | Public unstable Rust desktop preview: `pn-kit` with feature `window`, packaged `pn-gui`, and one live hello-world. Not live at `0.0.1`. Physical `G14` moves to a later SBC tag. | Tracked in [design/roadmap.md](./design/roadmap.md) and [ADR-0016](./adr/0016-desktop-preview.md). |
+| **`Target v0.1.0-alpha.N`** | Source-build desktop preview opens `pn-kit` with feature `window` and packaged `pn-gui`. The public crate is not live at `0.0.1`. Physical `G14` moves to a later SBC tag. | Tracked in [design/roadmap.md](./design/roadmap.md) and [ADR-0016](./adr/0016-desktop-preview.md). |
 | **`License & Privacy`** | Clean-room `Apache-2.0`, zero CLA (DCO `Signed-off-by:`), zero cookies, zero third-party telemetry, `0 B JS / 0 B WASM` primary pages. | [LICENSE](./LICENSE) · [SECURITY.md](./SECURITY.md) |
 
 ## Start Here (5 Minutes)

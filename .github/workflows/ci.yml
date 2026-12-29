@@ -585,17 +585,23 @@ jobs:
           set -euo pipefail
           GUI_RECEIPT="${RUNNER_TEMP}/pn-first-hour-gui.json"
           KIT_RECEIPT="${RUNNER_TEMP}/pn-first-hour-kit.json"
-          trap 'rm -f "${GUI_RECEIPT}" "${KIT_RECEIPT}"' EXIT
+          GUI_LIVE="${RUNNER_TEMP}/pn-first-hour-gui-live.json"
+          KIT_LIVE="${RUNNER_TEMP}/pn-first-hour-kit-live.json"
+          trap 'rm -f "${GUI_RECEIPT}" "${KIT_RECEIPT}" "${GUI_LIVE}" "${KIT_LIVE}"' EXIT
           cargo fmt --manifest-path crates/pn-desktop/Cargo.toml -- --check
           cargo clippy --manifest-path crates/pn-desktop/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/pn-desktop/Cargo.toml
           cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui -- --headless-smoke --receipt "${GUI_RECEIPT}"
           grep -q '"status": "fail"' "${GUI_RECEIPT}"
+          cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui -- --auto-close-ms 1500 --receipt "${GUI_LIVE}"
+          grep -q '"status": "ok"' "${GUI_LIVE}"
           cargo fmt --manifest-path crates/pn-kit/Cargo.toml -- --check
           cargo clippy --manifest-path crates/pn-kit/Cargo.toml --features window --all-targets -- -D warnings
           cargo test --manifest-path crates/pn-kit/Cargo.toml --features window
           cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example hello_world -- --headless-smoke --receipt "${KIT_RECEIPT}"
           grep -q '"status": "fail"' "${KIT_RECEIPT}"
+          cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example hello_world -- --auto-close-ms 1500 --receipt "${KIT_LIVE}"
+          grep -q '"status": "ok"' "${KIT_LIVE}"
 
       - name: Check pn-desktop formatting, Clippy, and tests (Linux)
         if: runner.os == 'Linux'
