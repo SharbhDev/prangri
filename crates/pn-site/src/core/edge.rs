@@ -212,6 +212,22 @@ pub const CLOUDFLARE_HEADERS: &str = "\
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
+/assets/site.*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/themes.*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/nx.*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/flagship.*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
 /build-manifest.json
   Cache-Control: no-cache, must-revalidate
 ";
@@ -1033,5 +1049,23 @@ mod feed_tests {
         let end = xml[start..].find("</description>").unwrap_or(0);
         assert_eq!(xml[start..start + end].chars().count(), 1200);
         assert!(xml[start..start + end].ends_with("..."));
+    }
+
+    #[test]
+    fn cloudflare_headers_mark_hashed_css_stems_immutable() {
+        for stem in [
+            "/assets/site.*",
+            "/assets/themes.*",
+            "/assets/nx.*",
+            "/assets/flagship.*",
+        ] {
+            let block = format!(
+                "{stem}\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable"
+            );
+            assert!(
+                CLOUDFLARE_HEADERS.contains(&block),
+                "missing immutable header rule for {stem}"
+            );
+        }
     }
 }
