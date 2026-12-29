@@ -81,14 +81,14 @@ impl OpticalFrontierSheet {
 
     /// Validates fail-closed identifiers, short hex head, and frame count bounds.
     pub fn validate(&self) -> Result<(), &'static str> {
-        let ws = self.workspace_id.trim();
+        let ws = self.workspace_id.as_str();
         if ws.is_empty() || ws.len() > 64 {
             return Err("workspace_id must be 1..=64 safe ASCII bytes");
         }
         if !ws.bytes().all(Self::is_safe_workspace_byte) {
             return Err("workspace_id contains invalid characters");
         }
-        let head = self.repo_head_short.trim();
+        let head = self.repo_head_short.as_str();
         if !(4..=64).contains(&head.len()) || !head.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err("repo_head_short must be 4..=64 ASCII hex characters");
         }
@@ -1429,6 +1429,7 @@ impl PrangriWorkbench {
     #[must_use]
     pub fn optical_frontier_badge(&self) -> Option<String> {
         let sheet = self.optical_frontier.as_ref()?;
+        sheet.validate().ok()?;
         let sig = if sheet.signature_verified {
             "SIG:VERIFIED"
         } else {
@@ -4385,5 +4386,70 @@ mod tests {
         raw[9..13].copy_from_slice(&1u32.to_le_bytes());
         assert!(wb.ingest_dtn_telemetry_wire(&raw).is_err());
         assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+    }
+
+    #[test]
+    fn optical_frontier_badge_validates_and_rejects_untrimmed_or_invalid_sheet() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        let valid = OpticalFrontierSheet {
+            workspace_id: "sharbh-main".to_owned(),
+            repo_head_short: "e2bd4ded".to_owned(),
+            frame_count: 3,
+            signature_verified: true,
+            airgap_enforced: true,
+        };
+        for bad in [
+            OpticalFrontierSheet {
+                workspace_id: " sharbh-main".to_owned(),
+                ..valid.clone()
+            },
+            OpticalFrontierSheet {
+                workspace_id: "sharbh-main\n".to_owned(),
+                ..valid.clone()
+            },
+            OpticalFrontierSheet {
+                repo_head_short: " e2bd4ded".to_owned(),
+                ..valid.clone()
+            },
+        ] {
+            assert_eq!(wb.open_optical_frontier_modal(bad, 1), Ok(false));
+        }
+
+        assert_eq!(wb.open_optical_frontier_modal(valid.clone(), 2), Ok(true));
+        assert_eq!(
+            wb.optical_frontier_badge().as_deref(),
+            Some("[QR:3/3 SIG:VERIFIED AIRGAP] sharbh-main @ e2bd4ded")
+        );
+
+        for bad in [
+            OpticalFrontierSheet {
+                frame_count: 0,
+                ..valid.clone()
+            },
+            OpticalFrontierSheet {
+                frame_count: 9,
+                ..valid.clone()
+            },
+            OpticalFrontierSheet {
+                repo_head_short: "xyz1".to_owned(),
+                ..valid.clone()
+            },
+            OpticalFrontierSheet {
+                workspace_id: " sharbh-main".to_owned(),
+                ..valid
+            },
+        ] {
+            wb.optical_frontier = Some(bad);
+            assert_eq!(wb.optical_frontier_badge(), None);
+        }
     }
 }
