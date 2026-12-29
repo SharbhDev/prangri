@@ -24,10 +24,15 @@ pub const fn is_unsafe_ui_char(c: char) -> bool {
             | '\u{007F}'..='\u{009F}'
             | '\u{00AD}'
             | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
             | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
             | '\u{115F}'..='\u{1160}'
             | '\u{17B4}'..='\u{17B5}'
-            | '\u{180E}'
+            | '\u{180B}'..='\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{206F}'
@@ -36,6 +41,8 @@ pub const fn is_unsafe_ui_char(c: char) -> bool {
             | '\u{FEFF}'
             | '\u{FFA0}'
             | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
             | '\u{E0000}'..='\u{E007F}'
             | '\u{E0100}'..='\u{E01EF}'
     )
@@ -220,5 +227,35 @@ mod tests {
         );
         assert!(validate_taint_origin_label("bad\nlabel").is_err());
         assert!(validate_taint_origin_label("bad\u{202E}").is_err());
+    }
+
+    #[test]
+    fn rejects_all_eight_cf_invisible_format_ranges() {
+        for bad in [
+            '\u{0600}',
+            '\u{0605}',
+            '\u{06DD}',
+            '\u{070F}',
+            '\u{0890}',
+            '\u{0891}',
+            '\u{08E2}',
+            '\u{180B}',
+            '\u{180D}',
+            '\u{180E}',
+            '\u{1BCA0}',
+            '\u{1BCA3}',
+            '\u{1D173}',
+            '\u{1D17A}',
+        ] {
+            assert!(
+                is_unsafe_ui_char(bad),
+                "expected unsafe: U+{:04X}",
+                bad as u32
+            );
+        }
+        let raw = "a\u{0600}b\u{0605}c\u{06DD}d\u{070F}e\u{0890}f\u{08E2}g\u{180B}h\u{1BCA0}i\u{1D173}j\u{00E9}";
+        let (cleaned, dropped) = strip_unsafe_ui_chars_with_count(raw);
+        assert_eq!(cleaned, "abcdefghij\u{00E9}");
+        assert_eq!(dropped, 9);
     }
 }

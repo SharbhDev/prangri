@@ -4640,4 +4640,20 @@ mod tests {
         wb.set_proximity_view(bad_posture);
         assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
     }
+
+    #[test]
+    fn optical_frontier_waterline_rejects_cf_invisible_format_chars() {
+        let head = "a".repeat(40);
+        let crdt = "b".repeat(64);
+        for bad in ['\u{0600}', '\u{06DD}', '\u{180B}', '\u{1BCA0}', '\u{1D173}'] {
+            let toml = format!(
+                "version = 1\nworkspace_id = \"ws{bad}1\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{crdt}\"\ncreated_unix_secs = 1700000000\n"
+            );
+            assert!(
+                OpticalFrontierSheet::from_waterline_toml(toml.as_bytes(), 1, false, true).is_err(),
+                "expected rejection for U+{:04X}",
+                bad as u32
+            );
+        }
+    }
 }
