@@ -141,7 +141,7 @@ Keep `prangri.dev` self-enforced through `pn-site check --repo .`.
 
 | Phase | Scope | Exit Criterion |
 | :--- | :--- | :--- |
-| `P1` | `PN-ASSURE-03`, `PN-ASSURE-06` | Glyph and label scanner blocks BiDi/Tags/VS; `pn-site check` stays `0 B` JS/WASM. |
+| `P1` | `PN-ASSURE-03`, `PN-ASSURE-06` | Implemented: glyph and label scanner blocks BiDi/Tags/VS; `pn-site check` stays `0 B` WASM and `js=1`. |
 | `P2` | `PN-ASSURE-01`, `PN-ASSURE-02` | `TrustedChrome` clips `UntrustedSlot`; `0x0008` banners pass APCA floors on six surfaces. |
 | `P3` | `PN-ASSURE-04`, `PN-ASSURE-05` | `FfiFaultRing` caps verified; `pn-xtask` occlusion and spoof liveness fixtures pass. |
 

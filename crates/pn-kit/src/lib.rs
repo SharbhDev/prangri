@@ -16,6 +16,11 @@ pub use handles::{
 };
 pub use pn_core::glyph::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
 pub use pn_core::morph::FidelityProfile;
+pub use pn_core::sanitize::{
+    MAX_TAINT_ORIGIN_LABEL_BYTES, UnicodeTextMode, is_unsafe_ui_char, is_unsafe_ui_char_for_mode,
+    sanitize_ui_text_for_mode, strip_unsafe_ui_chars, strip_unsafe_ui_chars_with_count,
+    validate_taint_origin_label,
+};
 pub use pn_core::theme::{
     DesignMetrics, DesignSystem, ElevationSpec, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS,
     ThemeContrastDiagnostic, ThemePolarity, ThemeTokens, ThemeTrustTier, ThemeValidationError,

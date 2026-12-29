@@ -8,7 +8,9 @@
 use core::fmt;
 use std::collections::HashMap;
 
-use pn_core::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
+use pn_core::{
+    GlyphError, GlyphKey, GlyphMetrics, GlyphProvider, UnicodeTextMode, is_unsafe_ui_char_for_mode,
+};
 
 /// Width and height of each `R8` glyph atlas page in pixels (`256 KiB` / page).
 pub const GLYPH_ATLAS_PAGE_DIM: u16 = 512;
@@ -494,6 +496,10 @@ impl GlyphProvider for CachedGlyphProvider {
         if key.scale_q8 == 0 {
             return Err(GlyphError::InvalidScale);
         }
+        let ch = char::from_u32(key.codepoint).ok_or(GlyphError::UnsupportedCodepoint)?;
+        if is_unsafe_ui_char_for_mode(ch, UnicodeTextMode::ContentBuffer) {
+            return Err(GlyphError::UnsupportedCodepoint);
+        }
         self.atlas.advance_epoch();
         if let Some(entry) = self.atlas.get(key) {
             let needed = usize::from(entry.width).saturating_mul(usize::from(entry.height));
@@ -774,5 +780,28 @@ mod tests {
         let _ = cached.rasterize_into(k2, &mut buf)?;
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 5);
         Ok(())
+    }
+
+    #[test]
+    fn glyph_providers_reject_pn_assure_03_spoof_codepoints() {
+        let mut rom = crate::Rom8x16Provider;
+        let mut cached = CachedGlyphProvider::with_default_budget(Box::new(crate::Rom8x16Provider));
+        let mut buf = vec![0u8; 64 * 64];
+
+        for bad in [0xD800u32, 0x202E, 0xE0041, 0x200B, 0xFE00, 0xFFF9, 0xE0100] {
+            let k = key(bad);
+            assert_eq!(
+                rom.rasterize_into(k, &mut buf),
+                Err(GlyphError::UnsupportedCodepoint),
+                "Rom8x16Provider allowed U+{bad:04X}"
+            );
+            assert_eq!(
+                cached.rasterize_into(k, &mut buf),
+                Err(GlyphError::UnsupportedCodepoint),
+                "CachedGlyphProvider allowed U+{bad:04X}"
+            );
+        }
+        assert_eq!(cached.misses(), 0);
+        assert_eq!(cached.atlas().entry_count(), 0);
     }
 }
