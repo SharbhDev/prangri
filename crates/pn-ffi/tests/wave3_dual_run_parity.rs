@@ -2146,13 +2146,30 @@ fn pn_platform_dual_run_matches_rust_oracle() {
         }
     }
 
-    // PN-ASSURE-03 non-VS16 Variation Selectors rejected; emoji VS16 preserved.
+    // PN-ASSURE-03 non-VS16 Variation Selectors & Cf invisible formats rejected; VS16 and neighbors preserved.
     for (hostile, exp_status) in [
         ("a\u{FE00}b", 4u8),
         ("a\u{FE0E}b", 4u8),
         ("a\u{E0100}b", 4u8),
         ("a\u{E01EF}b", 4u8),
         ("a\u{FE0F}b", 0u8),
+        ("a\u{0600}b", 4u8),
+        ("a\u{0605}b", 4u8),
+        ("a\u{06DD}b", 4u8),
+        ("a\u{070F}b", 4u8),
+        ("a\u{0890}b", 4u8),
+        ("a\u{0891}b", 4u8),
+        ("a\u{08E2}b", 4u8),
+        ("a\u{180B}b", 4u8),
+        ("a\u{180D}b", 4u8),
+        ("a\u{180E}b", 4u8),
+        ("a\u{1BCA0}b", 4u8),
+        ("a\u{1BCA3}b", 4u8),
+        ("a\u{1D173}b", 4u8),
+        ("a\u{1D17A}b", 4u8),
+        ("a\u{05FF}b", 0u8),
+        ("a\u{0710}b", 0u8),
+        ("a\u{180A}b", 0u8),
     ] {
         let r_vs = quarantine_clipboard(ClipboardPayload::PlainText(hostile.as_bytes().to_vec()));
         let mut s_vs_buf = sn_platform::clip_buf_new();
@@ -3070,6 +3087,8 @@ fn pn_sbc_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Error
         "\u{009B}A\u{009B}17~\u{008F}P\u{009D}0;hi\u{0007}\u{0090}dcs\u{009C}z".as_bytes(),
         "a\u{00AD}\u{200B}\u{202E}\u{FEFF}\u{E0041}b".as_bytes(),
         "a\u{FE00}\u{FE0E}\u{FE0F}\u{E0100}\u{E01EF}\u{206A}\u{206F}\u{FFF9}\u{FFFB}b".as_bytes(),
+        "a\u{0600}\u{0605}\u{06DD}\u{070F}\u{0890}\u{0891}\u{08E2}b".as_bytes(),
+        "a\u{180B}\u{180D}\u{180E}\u{1BCA0}\u{1BCA3}\u{1D173}\u{1D17A}b".as_bytes(),
         b"\x1b[17~".as_slice(),
     ] {
         let r_adv = decode_ansi_keys(stream);
@@ -4066,6 +4085,15 @@ fn pn_layout_text_exhaustive_unicode_and_wrap_dual_run_parity() {
         "a\u{F0000}b",
         "a\u{3164}b",
         "a\u{FFA0}b",
+        "a\u{0600}b",
+        "a\u{06DD}b",
+        "a\u{070F}b",
+        "a\u{0890}b",
+        "a\u{08E2}b",
+        "a\u{180B}b",
+        "a\u{FFF9}b",
+        "a\u{1BCA0}b",
+        "a\u{1D173}b",
     ];
     for sample in samples {
         let mut s_line = sn_layout::line_new();

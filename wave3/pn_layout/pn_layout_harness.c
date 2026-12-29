@@ -167,6 +167,25 @@ int main(void) {
         return 1;
     }
 
+    const uint32_t cf_cps[9] = {
+        0x0600u, 0x06DDu, 0x070Fu, 0x0890u, 0x08E2u, 0x180Bu, 0xFFF9u, 0x1BCA0u, 0x1D173u
+    };
+    for (uint32_t i = 0u; i < 9u; ++i) {
+        if (sn_text__display_cell_width(cf_cps[i]) != 0u) {
+            fprintf(stderr, "PN-ASSURE-03 Cf codepoint 0x%X not zero width\n", cf_cps[i]);
+            return 1;
+        }
+    }
+    srx_text__Utf8Line256_t cf_line = sn_text__line_new();
+    const uint8_t cf_utf8[6] = {'a', 0xF0u, 0x9Bu, 0xB2u, 0xA0u, 'b'};
+    for (uint32_t i = 0u; i < 6u; ++i) {
+        (void)sn_text__line_push_byte(&cf_line, cf_utf8[i]);
+    }
+    if (sn_text__classify_line(&cf_line) != 1u) {
+        fprintf(stderr, "PN-ASSURE-03 Cf line not classified as ShapedComplex\n");
+        return 1;
+    }
+
     printf("OK wave3/pn_layout C23 UBSan parity passed\n");
     return 0;
 }

@@ -74,6 +74,25 @@ pub fn layout_ver_surf_36_text_verify() -> U32 ! {} {
     if spans.count != 2 || spans.starts[0] != 0 || spans.ends[0] != 5 || spans.starts[1] != 5 || spans.ends[1] != 8 {
         return 0
     }
+    if display_cell_width(1536) != 0 || display_cell_width(1757) != 0 || display_cell_width(1807) != 0 {
+        return 0
+    }
+    if display_cell_width(2192) != 0 || display_cell_width(2274) != 0 || display_cell_width(6155) != 0 {
+        return 0
+    }
+    if display_cell_width(65529) != 0 || display_cell_width(113824) != 0 || display_cell_width(119155) != 0 {
+        return 0
+    }
+    let cf = line_new()
+    let _c0 = line_push_byte(&mut cf, 97)
+    let _c1 = line_push_byte(&mut cf, 240)
+    let _c2 = line_push_byte(&mut cf, 155)
+    let _c3 = line_push_byte(&mut cf, 178)
+    let _c4 = line_push_byte(&mut cf, 160)
+    let _c5 = line_push_byte(&mut cf, 98)
+    if classify_line(&cf) != PATH_SHAPED_COMPLEX {
+        return 0
+    }
     1
 }
 

@@ -270,6 +270,41 @@ pub fn platform_clipboard_verify() -> U32 ! {} {
     if ok_res.status != CLIP_OK || ok_res.out.len != 5 {
         return 0
     }
+    let bad_cf_0600 = clip_buf_new()
+    let _c0 = clip_buf_push(&mut bad_cf_0600, 216)
+    let _c1 = clip_buf_push(&mut bad_cf_0600, 128)
+    if clip_quarantine_text(&bad_cf_0600).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_cf_070f = clip_buf_new()
+    let _c2 = clip_buf_push(&mut bad_cf_070f, 220)
+    let _c3 = clip_buf_push(&mut bad_cf_070f, 143)
+    if clip_quarantine_text(&bad_cf_070f).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_cf_180b = clip_buf_new()
+    let _c4 = clip_buf_push(&mut bad_cf_180b, 225)
+    let _c5 = clip_buf_push(&mut bad_cf_180b, 160)
+    let _c6 = clip_buf_push(&mut bad_cf_180b, 139)
+    if clip_quarantine_text(&bad_cf_180b).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_cf_1bca0 = clip_buf_new()
+    let _c7 = clip_buf_push(&mut bad_cf_1bca0, 240)
+    let _c8 = clip_buf_push(&mut bad_cf_1bca0, 155)
+    let _c9 = clip_buf_push(&mut bad_cf_1bca0, 178)
+    let _c10 = clip_buf_push(&mut bad_cf_1bca0, 160)
+    if clip_quarantine_text(&bad_cf_1bca0).status != CLIP_ERR_CONTROL {
+        return 0
+    }
+    let bad_cf_1d173 = clip_buf_new()
+    let _c11 = clip_buf_push(&mut bad_cf_1d173, 240)
+    let _c12 = clip_buf_push(&mut bad_cf_1d173, 157)
+    let _c13 = clip_buf_push(&mut bad_cf_1d173, 133)
+    let _c14 = clip_buf_push(&mut bad_cf_1d173, 179)
+    if clip_quarantine_text(&bad_cf_1d173).status != CLIP_ERR_CONTROL {
+        return 0
+    }
     let png: [U8; 16] = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 0]
     if clip_quarantine_image_magic(MIME_PNG, png, 16) != CLIP_OK {
         return 0

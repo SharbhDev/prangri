@@ -130,6 +130,32 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: PN-ASSURE-03 all eight Cf invisible-format ranges stripped; VS16 kept */
+    const uint8_t cf_seq[] =
+        "a"
+        "\xD8\x80"
+        "\xDB\x9D"
+        "\xDC\x8F"
+        "\xE0\xA2\x90"
+        "\xE0\xA3\xA2"
+        "\xE1\xA0\x8B"
+        "\xEF\xB8\x8F"
+        "\xF0\x9B\xB2\xA0"
+        "\xF0\x9D\x85\xB3"
+        "b";
+    srx_input__AnsiBuf64_t cb = sn_input__ansi_buf_new();
+    for (uint32_t i = 0u; i + 1u < (uint32_t)sizeof(cf_seq); ++i) {
+        (void)sn_input__ansi_buf_push(&cb, cf_seq[i]);
+    }
+    srx_input__AnsiKeyList32_t ck = sn_input__ansi_decode_keys(&cb);
+    if (ck.len != 3u ||
+        ck.kinds.data[0] != 1u || ck.codes.data[0] != (uint32_t)'a' ||
+        ck.kinds.data[1] != 1u || ck.codes.data[1] != 0xFE0Fu ||
+        ck.kinds.data[2] != 1u || ck.codes.data[2] != (uint32_t)'b') {
+        fprintf(stderr, "ansi_decode_keys PN-ASSURE-03 Cf regression failed (len=%u)\n", ck.len);
+        return 1;
+    }
+
     printf("OK wave3/pn_sbc C23 UBSan parity passed\n");
     return 0;
 }

@@ -167,6 +167,27 @@ int main(void) {
         fprintf(stderr, "clipboard VS16 should be allowed\n");
         return 1;
     }
+    const uint8_t cf_seqs[8][4] = {
+        {0xD8u, 0x80u, 0u, 0u},       /* U+0600 */
+        {0xDBu, 0x9Du, 0u, 0u},       /* U+06DD */
+        {0xDCu, 0x8Fu, 0u, 0u},       /* U+070F */
+        {0xE0u, 0xA2u, 0x90u, 0u},    /* U+0890 */
+        {0xE0u, 0xA3u, 0xA2u, 0u},    /* U+08E2 */
+        {0xE1u, 0xA0u, 0x8Bu, 0u},    /* U+180B */
+        {0xF0u, 0x9Bu, 0xB2u, 0xA0u}, /* U+1BCA0 */
+        {0xF0u, 0x9Du, 0x85u, 0xB3u}  /* U+1D173 */
+    };
+    const uint32_t cf_lens[8] = {2u, 2u, 2u, 3u, 3u, 3u, 4u, 4u};
+    for (uint32_t s = 0u; s < 8u; ++s) {
+        srx_clipboard__ClipBuf256_t sb = sn_clipboard__clip_buf_new();
+        for (uint32_t i = 0u; i < cf_lens[s]; ++i) {
+            (void)sn_clipboard__clip_buf_push(&sb, cf_seqs[s][i]);
+        }
+        if (sn_clipboard__clip_quarantine_text(&sb).status != 4u) {
+            fprintf(stderr, "clipboard Cf invisible-format seq %u not rejected\n", s);
+            return 1;
+        }
+    }
 
     printf("OK wave3/pn_platform C23 UBSan parity passed\n");
     return 0;

@@ -18,11 +18,11 @@ imports = []
 [[module]]
 name = "pn_layout"
 path = "src/lib.sn"
-sha256 = "c2814eaf41783b6050dc087785f5e6940c1d85e0da5d095934db06e5c53d0402"
+sha256 = "490f663064bb9941439e4158d821f9fac5f60db11eb0d9407bf35a8d5946d725"
 imports = ["flex", "heights", "text"]
 
 [[module]]
 name = "text"
 path = "src/text.sn"
-sha256 = "44f2fdea0a09ec783618138226984712b350f164fe2b12869d1982c0b326d531"
+sha256 = "ae3d3627d73b9fc8bd403b9abeaf86012f9c1bf93720990ae0d89de3389350dc"
 imports = []

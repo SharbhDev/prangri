@@ -250,7 +250,10 @@ fn is_cont(b: U8) -> Bool {
 
 @no_trap
 fn is_disallowed_invisible_or_bidi(cp: U32) -> Bool {
-    if cp == 173 || cp == 847 || cp == 1564 || cp == 4447 || cp == 4448 || cp == 6068 || cp == 6069 || cp == 6158 {
+    if cp == 173 || cp == 847 || cp == 1564 || cp == 1757 || cp == 1807 || cp == 2274 || cp == 4447 || cp == 4448 || cp == 6068 || cp == 6069 {
+        return true
+    }
+    if cp >= 1536 && cp <= 1541 || cp >= 2192 && cp <= 2193 || cp >= 6155 && cp <= 6158 {
         return true
     }
     if cp >= 8203 && cp <= 8207 || cp >= 8232 && cp <= 8238 || cp >= 8288 && cp <= 8303 {
@@ -260,6 +263,9 @@ fn is_disallowed_invisible_or_bidi(cp: U32) -> Bool {
         return true
     }
     if cp >= 65024 && cp <= 65038 || cp >= 65529 && cp <= 65531 || cp >= 917760 && cp <= 917999 {
+        return true
+    }
+    if cp >= 113824 && cp <= 113827 || cp >= 119155 && cp <= 119162 {
         return true
     }
     false

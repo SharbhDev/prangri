@@ -55,6 +55,30 @@ int main() {
         std::fprintf(stderr, "C++23 ansi_decode_keys PN-ASSURE-03 VS16 mismatch\n");
         return 1;
     }
+    const char *cf_seq =
+        "a"
+        "\xD8\x80"
+        "\xDB\x9D"
+        "\xDC\x8F"
+        "\xE0\xA2\x90"
+        "\xE0\xA3\xA2"
+        "\xE1\xA0\x8B"
+        "\xEF\xB8\x8F"
+        "\xF0\x9B\xB2\xA0"
+        "\xF0\x9D\x85\xB3"
+        "b";
+    srx_input__AnsiBuf64_t cb = sn_input__ansi_buf_new();
+    for (uint32_t i = 0u; cf_seq[i] != '\0'; ++i) {
+        (void)sn_input__ansi_buf_push(&cb, static_cast<uint8_t>(cf_seq[i]));
+    }
+    const srx_input__AnsiKeyList32_t ck = sn_input__ansi_decode_keys(&cb);
+    if (ck.len != 3u ||
+        ck.kinds.data[0] != 1u || ck.codes.data[0] != static_cast<uint32_t>('a') ||
+        ck.kinds.data[1] != 1u || ck.codes.data[1] != 0xFE0Fu ||
+        ck.kinds.data[2] != 1u || ck.codes.data[2] != static_cast<uint32_t>('b')) {
+        std::fprintf(stderr, "C++23 ansi_decode_keys PN-ASSURE-03 Cf mismatch\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_sbc C++23 UBSan interop passed\n");
     return 0;
 }
