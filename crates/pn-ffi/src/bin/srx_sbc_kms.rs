@@ -27,6 +27,67 @@ struct CliArgs {
     probe_only: bool,
 }
 
+const MAX_CLI_TOKEN_RAW_BYTES: usize = 4_096;
+const MAX_CLI_TOKEN_CHARS: usize = 64;
+
+fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
+const fn is_invisible_or_bidi(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
+    )
+}
+
+fn sanitize_cli_token(raw: &str) -> String {
+    let bounded = truncate_utf8(raw, MAX_CLI_TOKEN_RAW_BYTES);
+    let mut out = String::new();
+    let mut count = 0usize;
+    for ch in bounded.chars() {
+        if ch.is_control() || is_invisible_or_bidi(ch) {
+            continue;
+        }
+        if count >= MAX_CLI_TOKEN_CHARS {
+            out.push_str("...");
+            break;
+        }
+        out.push(ch);
+        count += 1;
+    }
+    out
+}
+
 fn json_escape(raw: &str) -> String {
     use core::fmt::Write;
     let mut out = String::with_capacity(raw.len());
@@ -37,9 +98,10 @@ fn json_escape(raw: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) <= 0x1F => {
+            c if c.is_control() => {
                 let _ = write!(out, "\\u{:04x}", c as u32);
             }
+            c if is_invisible_or_bidi(c) => {}
             c => out.push(c),
         }
     }
@@ -51,62 +113,80 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
+    let raw_args: Vec<String> = iter.into_iter().map(|s| s.as_ref().to_owned()).collect();
     let mut args = CliArgs {
         width: 1280,
         height: 720,
         frames: 1,
         probe_only: false,
     };
+    let mut seen_probe = false;
     let mut seen_frames = false;
     let mut seen_width = false;
     let mut seen_height = false;
-    let mut raw = iter.into_iter();
-    while let Some(arg) = raw.next() {
-        match arg.as_ref() {
-            "--help" | "-h" => return Ok(ParsedCli::Help),
-            "--probe" => args.probe_only = true,
+    let mut idx = 0usize;
+    while let Some(arg) = raw_args.get(idx) {
+        idx += 1;
+        match arg.as_str() {
+            "--help" | "-h" => {
+                if raw_args.len() > 1 {
+                    return Err("unexpected argument with --help (expected only --help)".to_owned());
+                }
+                return Ok(ParsedCli::Help);
+            }
+            "--probe" => {
+                if seen_probe {
+                    return Err("duplicate flag --probe".to_owned());
+                }
+                seen_probe = true;
+                args.probe_only = true;
+            }
             "--frames" => {
                 if seen_frames {
                     return Err("duplicate flag --frames".to_owned());
                 }
                 seen_frames = true;
-                let value = raw
-                    .next()
+                let value = raw_args
+                    .get(idx)
                     .ok_or_else(|| "missing integer value for --frames".to_owned())?;
-                let text = value.as_ref();
+                idx += 1;
+                let text = value.as_str();
                 args.frames = text
                     .parse::<u32>()
-                    .map_err(|e| format!("invalid --frames '{text}': {e}"))?;
+                    .map_err(|e| format!("invalid --frames '{}': {e}", sanitize_cli_token(text)))?;
             }
             "--width" => {
                 if seen_width {
                     return Err("duplicate flag --width".to_owned());
                 }
                 seen_width = true;
-                let value = raw
-                    .next()
+                let value = raw_args
+                    .get(idx)
                     .ok_or_else(|| "missing integer value for --width".to_owned())?;
-                let text = value.as_ref();
+                idx += 1;
+                let text = value.as_str();
                 args.width = text
                     .parse::<u32>()
-                    .map_err(|e| format!("invalid --width '{text}': {e}"))?;
+                    .map_err(|e| format!("invalid --width '{}': {e}", sanitize_cli_token(text)))?;
             }
             "--height" => {
                 if seen_height {
                     return Err("duplicate flag --height".to_owned());
                 }
                 seen_height = true;
-                let value = raw
-                    .next()
+                let value = raw_args
+                    .get(idx)
                     .ok_or_else(|| "missing integer value for --height".to_owned())?;
-                let text = value.as_ref();
+                idx += 1;
+                let text = value.as_str();
                 args.height = text
                     .parse::<u32>()
-                    .map_err(|e| format!("invalid --height '{text}': {e}"))?;
+                    .map_err(|e| format!("invalid --height '{}': {e}", sanitize_cli_token(text)))?;
             }
             other => {
                 return Err(format!(
-                    "unknown argument '{other}' (expected --probe --frames N --width W --height H)"
+                    "unknown argument '{}' (expected --probe --frames N --width W --height H)",
+                    sanitize_cli_token(other)
                 ));
             }
         }
@@ -263,8 +343,10 @@ mod tests {
     #[test]
     fn json_escape_escapes_quotes_backslashes_and_controls() {
         assert_eq!(
-            json_escape("/dev/dri/\"card0\"\\\n\r\t\0"),
-            "/dev/dri/\\\"card0\\\"\\\\\\n\\r\\t\\u0000"
+            json_escape(
+                "/dev/dri/\"card0\"\\\n\r\t\0\x7f\u{0085}\u{009B}\u{202E}\u{200B}\u{0600}\u{1BCA0}\u{E0041}"
+            ),
+            "/dev/dri/\\\"card0\\\"\\\\\\n\\r\\t\\u0000\\u007f\\u0085\\u009b"
         );
         assert_eq!(json_escape("/dev/dri/card0"), "/dev/dri/card0");
     }
@@ -273,6 +355,8 @@ mod tests {
     fn parse_args_from_handles_valid_and_rejects_duplicates_and_bad_flags() {
         assert!(matches!(parse_args_from(["--help"]), Ok(ParsedCli::Help)));
         assert!(matches!(parse_args_from(["-h"]), Ok(ParsedCli::Help)));
+        assert!(parse_args_from(["--help", "--bogus"]).is_err());
+        assert!(parse_args_from(["--probe", "--probe"]).is_err());
         let parsed = parse_args_from(["--width", "640", "--height", "480", "--frames", "5"]);
         assert!(matches!(
             parsed,
@@ -288,5 +372,30 @@ mod tests {
         assert!(parse_args_from(["--height", "480", "--height", "600"]).is_err());
         assert!(parse_args_from(["--frames"]).is_err());
         assert!(parse_args_from(["--bogus"]).is_err());
+
+        let hostile = format!(
+            "bad\x1b[31m\x7f\u{009B}\u{202E}\u{200B}\u{0600}\u{1BCA0}\u{E0041}{}",
+            "x".repeat(8_192)
+        );
+        for argv in [
+            vec!["--frames".to_owned(), hostile.clone()],
+            vec!["--width".to_owned(), hostile.clone()],
+            vec!["--height".to_owned(), hostile.clone()],
+            vec![hostile],
+        ] {
+            let Err(msg) = parse_args_from(argv) else {
+                panic!("expected parse_args_from to reject hostile token");
+            };
+            assert!(
+                msg.len() < 180,
+                "error too long ({} bytes): {msg}",
+                msg.len()
+            );
+            assert!(
+                !msg.chars()
+                    .any(|ch| ch.is_control() || is_invisible_or_bidi(ch)),
+                "unsafe char leaked into error: {msg:?}"
+            );
+        }
     }
 }

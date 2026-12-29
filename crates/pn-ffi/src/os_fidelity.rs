@@ -195,6 +195,35 @@ pub struct OsFidelityProbeReport {
     pub vram_pressure_level: u8,
 }
 
+const fn is_invisible_or_bidi(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
+    )
+}
+
 fn push_json_escaped(out: &mut String, raw: &str) {
     for ch in raw.chars() {
         match ch {
@@ -207,6 +236,7 @@ fn push_json_escaped(out: &mut String, raw: &str) {
                 let code = c as u32;
                 let _ = core::fmt::Write::write_fmt(out, format_args!("\\u{code:04x}"));
             }
+            c if is_invisible_or_bidi(c) => {}
             c => out.push(c),
         }
     }
@@ -634,10 +664,13 @@ fn read_regular_capped(path: &std::path::Path, cap: usize) -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
+const MAX_SYSFS_DIR_ENTRIES: usize = 256;
+
+#[cfg(target_os = "linux")]
 fn probe_linux_drm_refresh_hz() -> Option<u32> {
     let entries = std::fs::read_dir("/sys/class/drm").ok()?;
     let mut best: Option<u32> = None;
-    for entry in entries.flatten() {
+    for entry in entries.flatten().take(MAX_SYSFS_DIR_ENTRIES) {
         let modes_path = entry.path().join("modes");
         if let Some(contents) = read_regular_capped(&modes_path, MAX_PROBE_READ_BYTES)
             && let Some(hz) = parse_linux_drm_mode_hz(&contents)
@@ -730,7 +763,7 @@ pub fn parse_macos_ioreg_vram(
 fn probe_linux_drm_vram() -> Option<(u64, u64)> {
     let entries = std::fs::read_dir("/sys/class/drm").ok()?;
     let mut best: Option<(u64, u64)> = None;
-    for entry in entries.flatten() {
+    for entry in entries.flatten().take(MAX_SYSFS_DIR_ENTRIES) {
         let name = entry.file_name();
         let Some(name_str) = name.to_str() else {
             continue;
@@ -1073,5 +1106,15 @@ mod tests {
         assert_eq!(missing.vram_pressure_level, 0);
         assert_eq!(missing.vram.has_budget, 0);
         assert_eq!(missing.vram.has_usage, 0);
+    }
+
+    #[test]
+    fn push_json_escaped_escapes_controls_and_strips_bidi_invisibles() {
+        let mut out = String::new();
+        push_json_escaped(
+            &mut out,
+            "ok\0\x1b\x7f\u{009b}\u{202E}\u{200B}\u{0600}\u{1BCA0}\u{E0041}end",
+        );
+        assert_eq!(out, "ok\\u0000\\u001b\\u007f\\u009bend");
     }
 }
