@@ -2796,6 +2796,18 @@ fn pn_web_dual_run_matches_rust_oracle() {
         (10, false, false, "-"),
         (10, false, false, "_ok-1"),
         (10, false, false, ""),
+        (10, false, false, "CON"),
+        (10, false, false, "PRN"),
+        (10, false, false, "AUX"),
+        (10, false, false, "nul"),
+        (10, false, false, "Com1"),
+        (10, false, false, "COM9"),
+        (10, false, false, "lpt1"),
+        (10, false, false, "LPT9"),
+        (10, false, false, "COM0"),
+        (10, false, false, "LPT0"),
+        (10, false, false, "con1"),
+        (10, false, false, "pair_01-ok"),
     ] {
         let mut buf = [0u8; 64];
         buf[..slug.len()].copy_from_slice(slug.as_bytes());

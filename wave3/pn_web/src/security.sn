@@ -35,11 +35,49 @@ fn is_slug_byte(b: U8) -> Bool {
 }
 
 @no_trap
+fn is_windows_reserved_slug(slug: [U8; 64], slug_len: U32) -> Bool {
+    if slug_len == 3 {
+        let c0 = ascii_lower_u8(slug[0])
+        let c1 = ascii_lower_u8(slug[1])
+        let c2 = ascii_lower_u8(slug[2])
+        if c0 == 99 && c1 == 111 && c2 == 110 {
+            return true
+        }
+        if c0 == 112 && c1 == 114 && c2 == 110 {
+            return true
+        }
+        if c0 == 97 && c1 == 117 && c2 == 120 {
+            return true
+        }
+        if c0 == 110 && c1 == 117 && c2 == 108 {
+            return true
+        }
+        return false
+    }
+    if slug_len == 4 {
+        let c0 = ascii_lower_u8(slug[0])
+        let c1 = ascii_lower_u8(slug[1])
+        let c2 = ascii_lower_u8(slug[2])
+        let c3 = ascii_lower_u8(slug[3])
+        if c0 == 99 && c1 == 111 && c2 == 109 && c3 >= 49 && c3 <= 57 {
+            return true
+        }
+        if c0 == 108 && c1 == 112 && c2 == 116 && c3 >= 49 && c3 <= 57 {
+            return true
+        }
+    }
+    false
+}
+
+@no_trap
 pub fn security_validate_pairing(age_secs: U64, replayed: Bool, rate_limited: Bool, slug: [U8; 64], slug_len: U32) -> U32 ! {} {
     if age_secs > MAX_PAIRING_TTL_SECS || replayed || rate_limited {
         return SEC_ERR_PAIRING_TICKET
     }
     if slug_len == 0 || slug_len > MAX_SLUG_LEN || slug[0] == 45 {
+        return SEC_ERR_PAIRING_TICKET
+    }
+    if is_windows_reserved_slug(slug, slug_len) {
         return SEC_ERR_PAIRING_TICKET
     }
     let i: U32 = 0

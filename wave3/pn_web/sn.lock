@@ -18,11 +18,11 @@ imports = []
 [[module]]
 name = "pn_web"
 path = "src/lib.sn"
-sha256 = "e312baad7e11354ae9cbe3b0216a9b1379d49039f9d2b927c6e273d9ba432bb5"
+sha256 = "dd114b7d9a344633111a774a4a72e37330901d1ccfa6ceb1fe079f87e55ea10f"
 imports = ["camera", "dom", "security"]
 
 [[module]]
 name = "security"
 path = "src/security.sn"
-sha256 = "861c3f2ddbee3468c6e2674cedc2bc241b8c38a77aef9cf39ba59c78f3889210"
+sha256 = "0d8edfa86b031825b81cd13d61b7f975b2cb3c74275501a942cd07febf2ce5a0"
 imports = []

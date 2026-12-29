@@ -64,6 +64,32 @@ int main(void) {
         fprintf(stderr, "security_validate_pairing leading-dash check failed\n");
         return 1;
     }
+    const char *reserved_slugs[] = {"CON", "PRN", "AUX", "nul", "COM1", "com9", "LPT1", "lpt9"};
+    for (uint32_t i = 0u; i < 8u; ++i) {
+        srx_arr_u8_64_t rs = {{0}};
+        uint32_t n = 0u;
+        while (reserved_slugs[i][n] != '\0') {
+            rs.data[n] = (uint8_t)reserved_slugs[i][n];
+            n++;
+        }
+        if (sn_security__security_validate_pairing(10u, 0u, 0u, rs, n) != 2u) {
+            fprintf(stderr, "security_validate_pairing accepted reserved slug: %s\n", reserved_slugs[i]);
+            return 1;
+        }
+    }
+    const char *safe_slugs[] = {"COM0", "LPT0", "con1", "pair_01-ok"};
+    for (uint32_t i = 0u; i < 4u; ++i) {
+        srx_arr_u8_64_t ss = {{0}};
+        uint32_t n = 0u;
+        while (safe_slugs[i][n] != '\0') {
+            ss.data[n] = (uint8_t)safe_slugs[i][n];
+            n++;
+        }
+        if (sn_security__security_validate_pairing(10u, 0u, 0u, ss, n) != 0u) {
+            fprintf(stderr, "security_validate_pairing rejected safe slug: %s\n", safe_slugs[i]);
+            return 1;
+        }
+    }
 
     /* Relay URL validator must reject CSP delimiters, quotes, angle brackets, fragment/userinfo, and non-ASCII bytes. */
     const uint8_t bad_bytes[] = {',', '"', '\'', '<', '>', '\\', '#', '@', 0x80u, 0xE2u};

@@ -138,6 +138,46 @@ pub fn web_security_verify() -> U32 ! {} {
     if security_validate_pairing(10, false, false, slug, 3) != SEC_ERR_PAIRING_TICKET {
         return 0
     }
+    slug[0] = 67
+    slug[1] = 79
+    slug[2] = 78
+    if security_validate_pairing(10, false, false, slug, 3) != SEC_ERR_PAIRING_TICKET {
+        return 0
+    }
+    slug[0] = 110
+    slug[1] = 117
+    slug[2] = 108
+    if security_validate_pairing(10, false, false, slug, 3) != SEC_ERR_PAIRING_TICKET {
+        return 0
+    }
+    slug[0] = 67
+    slug[1] = 79
+    slug[2] = 77
+    slug[3] = 49
+    if security_validate_pairing(10, false, false, slug, 4) != SEC_ERR_PAIRING_TICKET {
+        return 0
+    }
+    slug[0] = 108
+    slug[1] = 112
+    slug[2] = 116
+    slug[3] = 57
+    if security_validate_pairing(10, false, false, slug, 4) != SEC_ERR_PAIRING_TICKET {
+        return 0
+    }
+    slug[0] = 67
+    slug[1] = 79
+    slug[2] = 77
+    slug[3] = 48
+    if security_validate_pairing(10, false, false, slug, 4) != SEC_WEB_OK {
+        return 0
+    }
+    slug[0] = 99
+    slug[1] = 111
+    slug[2] = 110
+    slug[3] = 49
+    if security_validate_pairing(10, false, false, slug, 4) != SEC_WEB_OK {
+        return 0
+    }
     let url: [U8; 128] = [0; 128]
     url[0] = 104
     url[1] = 116

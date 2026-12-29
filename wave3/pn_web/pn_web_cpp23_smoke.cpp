@@ -97,6 +97,32 @@ int main() {
         std::fprintf(stderr, "C++23 security_validate_pairing accepted leading dash\n");
         return 1;
     }
+    const char *reserved_slugs[] = {"CON", "PRN", "AUX", "nul", "COM1", "com9", "LPT1", "lpt9"};
+    for (const char *s : reserved_slugs) {
+        srx_arr_u8_64_t rs = {{0}};
+        uint32_t n = 0u;
+        while (s[n] != '\0') {
+            rs.data[n] = static_cast<uint8_t>(s[n]);
+            n++;
+        }
+        if (sn_security__security_validate_pairing(10u, 0u, 0u, rs, n) != 2u) {
+            std::fprintf(stderr, "C++23 security_validate_pairing accepted reserved slug: %s\n", s);
+            return 1;
+        }
+    }
+    const char *safe_slugs[] = {"COM0", "LPT0", "con1", "pair_01-ok"};
+    for (const char *s : safe_slugs) {
+        srx_arr_u8_64_t ss = {{0}};
+        uint32_t n = 0u;
+        while (s[n] != '\0') {
+            ss.data[n] = static_cast<uint8_t>(s[n]);
+            n++;
+        }
+        if (sn_security__security_validate_pairing(10u, 0u, 0u, ss, n) != 0u) {
+            std::fprintf(stderr, "C++23 security_validate_pairing rejected safe slug: %s\n", s);
+            return 1;
+        }
+    }
     srx_camera__CameraGuard32_t g = sn_camera__camera_new();
     g.stopped_tracks = UINT64_MAX - 1u;
     if (sn_camera__camera_request_track(&g, 1u, 1u, 1u) != 0u ||
