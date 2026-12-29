@@ -15,7 +15,7 @@ This specification defines the normative contracts for Prangri's zero-`wgpu` Web
 | :--- | :--- | :--- |
 | Bundle budget (`Target`) | `<= 2.0 MiB` gzip total; zero `wgpu`, zero `naga`, zero bundled font binaries. | `VER-SURF-67-web-csp-isolation` |
 | Static WGSL shader | `GLYPH_GRID_WGSL` contains vertex/fragment stages only; zero `@compute` passes. | `W5-webgpu-failover` |
-| Device-loss failover | After `2` `GPUDevice.lost` events, latch `Canvas2dFallback` within `<= 1.5 s` (`Target`) with session intact. | `W5-webgpu-failover` |
+| Device-loss failover | After `2` `GPUDevice.lost` events, latch `Canvas2dFallback` within `<= 1.5 s` (`Target`) with session intact. Flag a slower failover as over budget and record it in telemetry. | `W5-webgpu-failover` |
 | Document headers | `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `X-Frame-Options: DENY`, `connect-src 'self'`. | `VER-SURF-67-web-csp-isolation` |
 | Worker CSP & errors | Restrict relay dials to `https://` allowlist; enforce `SRX-WEB-E01`..`E05` and stop camera tracks on error. | `VER-SURF-67-web-csp-isolation` |
 | DOM bridge & IME | Sync caret selection using typed UTF-16 offsets (reject split surrogates), ARIA live sequence counter, and virtualized find. | `W5-web-dom-bridge` |

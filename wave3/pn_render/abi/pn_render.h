@@ -86,6 +86,7 @@ typedef struct srx_failover__WebGpuFailoverState {
     uint8_t has_failover_ms;
     uint64_t last_failover_ms;
     uint8_t session_intact;
+    uint8_t over_budget;
 } srx_failover__WebGpuFailoverState_t;
 SRX_STATIC_ASSERT(sizeof(srx_failover__WebGpuFailoverState_t) == 32u, "srx_failover__WebGpuFailoverState_t size");
 SRX_STATIC_ASSERT(offsetof(srx_failover__WebGpuFailoverState_t, backend) == 0u, "srx_failover__WebGpuFailoverState_t.backend");
@@ -95,6 +96,7 @@ SRX_STATIC_ASSERT(offsetof(srx_failover__WebGpuFailoverState_t, fallback_reason)
 SRX_STATIC_ASSERT(offsetof(srx_failover__WebGpuFailoverState_t, has_failover_ms) == 13u, "srx_failover__WebGpuFailoverState_t.has_failover_ms");
 SRX_STATIC_ASSERT(offsetof(srx_failover__WebGpuFailoverState_t, last_failover_ms) == 16u, "srx_failover__WebGpuFailoverState_t.last_failover_ms");
 SRX_STATIC_ASSERT(offsetof(srx_failover__WebGpuFailoverState_t, session_intact) == 24u, "srx_failover__WebGpuFailoverState_t.session_intact");
+SRX_STATIC_ASSERT(offsetof(srx_failover__WebGpuFailoverState_t, over_budget) == 25u, "srx_failover__WebGpuFailoverState_t.over_budget");
 
 typedef struct srx_pacer__DeadlineResult {
     uint8_t has_deadline;

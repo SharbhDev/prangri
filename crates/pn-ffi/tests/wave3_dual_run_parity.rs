@@ -32,8 +32,8 @@ use pn_platform::{
     SanitizedClipboard, ShmError, quarantine_clipboard, viewport_fnv1a64,
 };
 use pn_render::{
-    CachedTile, FramePacer, PacingMode, RgbaSurface, SoftwareCompositor, VectorTileCache,
-    WebGpuFailoverMachine,
+    CachedTile, FramePacer, MAX_FAILOVER_MS, MAX_REINIT_MS, PacingMode, RgbaSurface,
+    SoftwareCompositor, VectorTileCache, WebGpuFailoverMachine,
 };
 use pn_sbc::{
     ALL_THEMES, C8Palette, Cell, DirtyGrid, FocusRing, G14BudgetSample, GLYPH_HEIGHT, GLYPH_WIDTH,
@@ -1733,6 +1733,40 @@ fn pn_render_dual_run_matches_rust_oracle() {
     r_f4.force_canvas2d(1_000, &mut sink);
     assert_eq!(sn_render::failover_force_canvas2d(&mut s_f4), 1);
     assert_eq!(s_f4.fallback_reason, map_reason(r_f4.fallback_reason()));
+
+    // MAX_FAILOVER_MS budget flag parity (#322): in-budget, over-budget, and post-latch.
+    for failover_ms in [
+        MAX_FAILOVER_MS - 1,
+        MAX_FAILOVER_MS,
+        MAX_FAILOVER_MS + 1,
+        u64::MAX,
+    ] {
+        let mut r_b = WebGpuFailoverMachine::new();
+        let mut s_b = sn_render::failover_new();
+        assert_eq!(
+            sn_render::failover_on_device_lost(&mut s_b, MAX_REINIT_MS),
+            map_backend(r_b.on_device_lost(1_000, MAX_REINIT_MS, &mut sink))
+        );
+        assert_eq!(
+            sn_render::failover_on_device_lost(&mut s_b, failover_ms),
+            map_backend(r_b.on_device_lost(2_000, failover_ms, &mut sink))
+        );
+        assert_eq!(s_b.over_budget != 0, r_b.failover_over_budget());
+        assert_eq!(s_b.last_failover_ms, r_b.last_failover_ms().unwrap_or(0));
+        r_b.force_canvas2d(3_000, &mut sink);
+        assert_eq!(sn_render::failover_force_canvas2d(&mut s_b), 1);
+        assert_eq!(s_b.over_budget != 0, r_b.failover_over_budget());
+        assert_eq!(s_b.fallback_reason, map_reason(r_b.fallback_reason()));
+        assert_eq!(s_b.last_failover_ms, r_b.last_failover_ms().unwrap_or(0));
+    }
+    let mut r_b1 = WebGpuFailoverMachine::new();
+    let mut s_b1 = sn_render::failover_new();
+    assert_eq!(
+        sn_render::failover_on_device_lost(&mut s_b1, MAX_FAILOVER_MS + 7),
+        map_backend(r_b1.on_device_lost(1_000, MAX_FAILOVER_MS + 7, &mut sink))
+    );
+    assert_eq!(s_b1.over_budget != 0, r_b1.failover_over_budget());
+    assert!(r_b1.failover_over_budget());
 
     // VectorTileCache LRU eviction, MRU hit promotion, duplicate update, and byte-cap parity.
     let mut r_c = VectorTileCache::new(3, 128);

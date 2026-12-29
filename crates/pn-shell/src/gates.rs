@@ -373,9 +373,24 @@ fn gate_w5_webgpu_failover() -> GateResult {
     let mut machine = WebGpuFailoverMachine::new();
     let _ = machine.on_device_lost(100, MAX_REINIT_MS, &mut sink);
     let _ = machine.on_device_lost(200, MAX_FAILOVER_MS, &mut sink);
-    let machine_ok = machine.session_intact()
+    let in_budget_ok = machine.session_intact()
         && machine.last_failover_ms() == Some(MAX_FAILOVER_MS)
+        && !machine.failover_over_budget()
         && machine.fallback_reason() == Some(WebGpuFallbackReason::DeviceLostTwice);
+
+    // Over-budget path: failover still latches fail-closed but flags the breach in telemetry.
+    let mut over_sink = RingTelemetrySink::new(16 * 1024);
+    let mut over = WebGpuFailoverMachine::new();
+    let _ = over.on_device_lost(100, MAX_REINIT_MS, &mut over_sink);
+    let over_backend = over.on_device_lost(200, MAX_FAILOVER_MS + 1, &mut over_sink);
+    let over_budget_ok = over_backend == WebRenderBackend::Canvas2dFallback
+        && over.session_intact()
+        && over.failover_over_budget()
+        && over_sink
+            .events()
+            .back()
+            .is_some_and(|e| e.is_software_fallback && e.note.contains("over budget"));
+    let machine_ok = in_budget_ok && over_budget_ok;
 
     let wgsl_ok = validate_wgsl_static_contract(GLYPH_GRID_WGSL);
     let session = WebSessionState {
@@ -422,7 +437,9 @@ fn gate_w5_webgpu_failover() -> GateResult {
     GateResult {
         id: "W5-webgpu-failover",
         passed: machine_ok && wgsl_ok && host_ok,
-        detail: "WGSL static contract and 2x device lost Canvas2D latch verified".to_owned(),
+        detail: format!(
+            "WGSL static contract and 2x device lost Canvas2D latch verified; in_budget={in_budget_ok} over_budget_flagged={over_budget_ok} max_failover_ms={MAX_FAILOVER_MS}"
+        ),
     }
 }
 

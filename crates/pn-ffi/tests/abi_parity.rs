@@ -2244,6 +2244,10 @@ fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
                     "session_intact",
                     offset_of!(SrxWebGpuFailoverState, session_intact),
                 ),
+                (
+                    "over_budget",
+                    offset_of!(SrxWebGpuFailoverState, over_budget),
+                ),
             ],
         },
     );

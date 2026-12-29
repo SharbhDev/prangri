@@ -31,7 +31,7 @@ live_gates:
   - id: "W5-webgpu-failover"
     wave: "1"
     status: "pass"
-    threshold: "Static WGSL contract passes and 2x GPUDevice.lost latches Canvas2D fallback intact."
+    threshold: "Static WGSL contract passes, 2x GPUDevice.lost latches Canvas2D intact, and failover over 1.5 s is flagged in telemetry."
     evidence: "crates/pn-shell/src/gates.rs"
   - id: "W5-web-dom-bridge"
     wave: "1"

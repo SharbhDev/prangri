@@ -6,6 +6,7 @@ pub struct WebGpuFailoverState {
     has_failover_ms: Bool,
     last_failover_ms: U64,
     session_intact: Bool,
+    over_budget: Bool,
 }
 
 pub const BACKEND_WEBGPU: U8 = 0
@@ -28,16 +29,20 @@ pub const MAX_FAILOVER_MS: U64 = 1500
 
 @no_trap
 pub fn failover_new() -> WebGpuFailoverState ! {} {
-    WebGpuFailoverState { backend: BACKEND_WEBGPU, losses: 0, atlas_rebuilds: 0, fallback_reason: REASON_NONE, has_failover_ms: false, last_failover_ms: 0, session_intact: true }
+    WebGpuFailoverState { backend: BACKEND_WEBGPU, losses: 0, atlas_rebuilds: 0, fallback_reason: REASON_NONE, has_failover_ms: false, last_failover_ms: 0, session_intact: true, over_budget: false }
 }
 
 @no_trap
 fn latch_fallback(st: &mut WebGpuFailoverState, reason: U8, failover_ms: U64) -> U8 {
+    if st.backend == BACKEND_CANVAS2D {
+        return st.backend
+    }
     st.backend = BACKEND_CANVAS2D
     st.fallback_reason = reason
     st.has_failover_ms = true
     st.last_failover_ms = failover_ms
     st.session_intact = true
+    st.over_budget = failover_ms > MAX_FAILOVER_MS
     st.backend
 }
 

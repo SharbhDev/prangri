@@ -20,6 +20,7 @@ pub struct WebGpuFailoverMachine {
     fallback_reason: Option<WebGpuFallbackReason>,
     last_failover_ms: Option<u64>,
     session_intact: bool,
+    failover_over_budget: bool,
 }
 
 impl Default for WebGpuFailoverMachine {
@@ -39,7 +40,17 @@ impl WebGpuFailoverMachine {
             fallback_reason: None,
             last_failover_ms: None,
             session_intact: true,
+            failover_over_budget: false,
         }
+    }
+
+    /// Reports whether the latched failover took longer than [`MAX_FAILOVER_MS`].
+    ///
+    /// The machine still latches `Canvas2dFallback` (fail-closed). The flag and a telemetry
+    /// note record the budget breach.
+    #[must_use]
+    pub const fn failover_over_budget(&self) -> bool {
+        self.failover_over_budget
     }
 
     /// Returns the active web rendering backend.
@@ -159,6 +170,12 @@ impl WebGpuFailoverMachine {
         self.fallback_reason = Some(reason);
         self.last_failover_ms = Some(failover_ms);
         self.session_intact = true;
+        self.failover_over_budget = failover_ms > MAX_FAILOVER_MS;
+        let note = if self.failover_over_budget {
+            "latched Canvas2D failover over budget (> MAX_FAILOVER_MS) with session intact"
+        } else {
+            "latched Canvas2D failover with session intact"
+        };
         sink.record(UiTelemetryEvent {
             backend: GpuBackend::Cpu,
             adapter_name: "canvas2d-fallback".to_owned(),
@@ -169,7 +186,7 @@ impl WebGpuFailoverMachine {
             untouched_pane_repaints: 0,
             timestamp_ms: now_ms,
             is_startup: false,
-            note: "latched Canvas2D failover with session intact".to_owned(),
+            note: note.to_owned(),
         });
     }
 }
@@ -178,6 +195,42 @@ impl WebGpuFailoverMachine {
 mod tests {
     use super::*;
     use pn_core::RingTelemetrySink;
+
+    #[test]
+    fn failover_within_budget_is_not_flagged() {
+        let mut sink = RingTelemetrySink::new(16 * 1024);
+        let mut machine = WebGpuFailoverMachine::new();
+        let _ = machine.on_device_lost(100, MAX_REINIT_MS, &mut sink);
+        let _ = machine.on_device_lost(200, MAX_FAILOVER_MS, &mut sink);
+        assert_eq!(machine.backend(), WebRenderBackend::Canvas2dFallback);
+        assert!(!machine.failover_over_budget());
+        assert_eq!(sink.events().len(), 2);
+        assert!(!sink.events()[1].note.contains("over budget"));
+    }
+
+    #[test]
+    fn failover_over_budget_still_latches_and_flags_with_telemetry() {
+        let mut sink = RingTelemetrySink::new(16 * 1024);
+        let mut machine = WebGpuFailoverMachine::new();
+        let _ = machine.on_device_lost(100, MAX_REINIT_MS, &mut sink);
+        assert_eq!(
+            machine.on_device_lost(200, MAX_FAILOVER_MS + 1, &mut sink),
+            WebRenderBackend::Canvas2dFallback
+        );
+        assert!(machine.failover_over_budget());
+        assert!(machine.session_intact());
+        assert_eq!(machine.last_failover_ms(), Some(MAX_FAILOVER_MS + 1));
+        let last = &sink.events()[sink.events().len() - 1];
+        assert!(last.is_software_fallback);
+        assert!(last.note.contains("over budget"));
+
+        // First-loss adapter failure over budget also flags.
+        let mut sink2 = RingTelemetrySink::new(16 * 1024);
+        let mut m2 = WebGpuFailoverMachine::new();
+        let _ = m2.on_device_lost(100, u64::MAX, &mut sink2);
+        assert!(m2.failover_over_budget());
+        assert!(!WebGpuFailoverMachine::new().failover_over_budget());
+    }
 
     #[test]
     fn latched_fallback_preserves_original_reason_latency_and_telemetry_count() {

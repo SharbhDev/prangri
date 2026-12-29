@@ -112,11 +112,28 @@ pub fn render_failover_verify() -> U32 ! {} {
     if failover_on_device_lost(&mut s, 200) != BACKEND_WEBGPU || s.atlas_rebuilds != 1 {
         return 0
     }
-    if failover_on_device_lost(&mut s, 800) != BACKEND_CANVAS2D || s.fallback_reason != REASON_DEVICE_LOST_TWICE {
+    if failover_on_device_lost(&mut s, 800) != BACKEND_CANVAS2D || s.fallback_reason != REASON_DEVICE_LOST_TWICE || s.over_budget {
         return 0
     }
     let s2 = failover_new()
-    if failover_on_device_lost(&mut s2, 600) != BACKEND_CANVAS2D || s2.fallback_reason != REASON_ADAPTER_INIT_FAILED {
+    if failover_on_device_lost(&mut s2, 600) != BACKEND_CANVAS2D || s2.fallback_reason != REASON_ADAPTER_INIT_FAILED || s2.over_budget {
+        return 0
+    }
+    let s3 = failover_new()
+    if failover_on_device_lost(&mut s3, MAX_REINIT_MS) != BACKEND_WEBGPU {
+        return 0
+    }
+    if failover_on_device_lost(&mut s3, MAX_FAILOVER_MS) != BACKEND_CANVAS2D || s3.over_budget {
+        return 0
+    }
+    let s4 = failover_new()
+    if failover_on_device_lost(&mut s4, MAX_REINIT_MS) != BACKEND_WEBGPU {
+        return 0
+    }
+    if failover_on_device_lost(&mut s4, MAX_FAILOVER_MS + 1) != BACKEND_CANVAS2D || !s4.over_budget || !s4.session_intact {
+        return 0
+    }
+    if failover_force_canvas2d(&mut s4) != BACKEND_CANVAS2D || !s4.over_budget || s4.fallback_reason != REASON_DEVICE_LOST_TWICE {
         return 0
     }
     1

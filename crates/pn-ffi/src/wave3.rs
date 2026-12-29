@@ -750,6 +750,7 @@ pub struct SrxWebGpuFailoverState {
     pub has_failover_ms: u8,
     pub last_failover_ms: u64,
     pub session_intact: u8,
+    pub over_budget: u8,
 }
 
 #[repr(C)]
@@ -912,6 +913,7 @@ const _: () = {
     assert!(size_of::<SrxWebGpuFailoverState>() == 32);
     assert!(offset_of!(SrxWebGpuFailoverState, last_failover_ms) == 16);
     assert!(offset_of!(SrxWebGpuFailoverState, session_intact) == 24);
+    assert!(offset_of!(SrxWebGpuFailoverState, over_budget) == 25);
     assert!(size_of::<SrxTileCache32>() == 424);
     assert!(offset_of!(SrxTileCache32, hashes) == 40);
     assert!(offset_of!(SrxTileCache32, sizes) == 296);
