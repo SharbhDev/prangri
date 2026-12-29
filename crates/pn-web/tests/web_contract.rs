@@ -240,6 +240,10 @@ fn csp_split_error_codes_camera_teardown_and_w5_budgets() {
         validate_pairing_ticket(30, false, false, "bad/slug"),
         Err(WebErrorCode::PairingTicketRejected)
     );
+    assert_eq!(
+        validate_pairing_ticket(30, false, false, "-slug"),
+        Err(WebErrorCode::PairingTicketRejected)
+    );
     assert!(validate_pairing_ticket(30, false, false, "pair_01-ok").is_ok());
 
     let allow = ["https://relay.sharbh.dev", "wss://127.0.0.1:4433"];

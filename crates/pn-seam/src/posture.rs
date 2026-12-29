@@ -53,13 +53,25 @@ impl AirgapReceiptPrompt {
 
     /// Validates fail-closed receipt fields before presenting a `SafetyModal`.
     pub fn validate(&self) -> Result<(), &'static str> {
-        if self.receipt_id.is_empty() || self.receipt_id.len() > 64 {
+        if self.receipt_id.is_empty()
+            || self.receipt_id.len() > 64
+            || self.receipt_id == "."
+            || self.receipt_id == ".."
+            || self.receipt_id.starts_with('-')
+            || self.receipt_id.contains("..")
+        {
             return Err("receipt_id must be 1..=64 safe ASCII bytes");
         }
         if !self.receipt_id.bytes().all(Self::is_safe_id_byte) {
             return Err("receipt_id contains invalid characters");
         }
-        if self.issuer_key_id.is_empty() || self.issuer_key_id.len() > 128 {
+        if self.issuer_key_id.is_empty()
+            || self.issuer_key_id.len() > 128
+            || self.issuer_key_id == "."
+            || self.issuer_key_id == ".."
+            || self.issuer_key_id.starts_with('-')
+            || self.issuer_key_id.contains("..")
+        {
             return Err("issuer_key_id must be 1..=128 safe ASCII bytes");
         }
         if !self.issuer_key_id.bytes().all(Self::is_safe_id_byte) {
@@ -719,6 +731,24 @@ mod tests {
             .validate()
             .is_err()
         );
+        for bad_id in [".", "..", "a..b", "-rcpt"] {
+            assert!(
+                AirgapReceiptPrompt {
+                    receipt_id: bad_id.to_owned(),
+                    ..valid.clone()
+                }
+                .validate()
+                .is_err()
+            );
+            assert!(
+                AirgapReceiptPrompt {
+                    issuer_key_id: bad_id.to_owned(),
+                    ..valid.clone()
+                }
+                .validate()
+                .is_err()
+            );
+        }
         assert!(
             AirgapReceiptPrompt {
                 issuer_key_id: "key\x1b[31m".to_owned(),

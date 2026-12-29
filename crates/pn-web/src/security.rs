@@ -283,6 +283,7 @@ pub fn validate_pairing_ticket(
     }
     if slug.is_empty()
         || slug.len() > 64
+        || slug.starts_with('-')
         || !slug
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
