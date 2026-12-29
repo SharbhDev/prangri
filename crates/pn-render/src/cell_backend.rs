@@ -294,7 +294,7 @@ impl DisplayListCellBackend {
         if (bg_argb >> 24) != 0 {
             self.fill_cells(rect, bg_argb, clip, damage);
         }
-        if cols == 0 || rows == 0 {
+        if rect.width == 0 || rect.height == 0 || cols == 0 || rows == 0 || (fg_argb >> 24) == 0 {
             return;
         }
         let start = (glyph_offset as usize).min(self.glyph_text.len());
@@ -357,7 +357,7 @@ impl DisplayListCellBackend {
         clip: Rect,
         damage: &[Rect],
     ) {
-        if rect.width == 0 || rect.height == 0 {
+        if rect.width == 0 || rect.height == 0 || (fg_argb >> 24) == 0 {
             return;
         }
         let Some(text) = self.shaped_runs.get(&run_id) else {
@@ -870,6 +870,65 @@ mod tests {
         assert_eq!(cell_char(&vertical, 1, 0), Some(' '));
         assert_eq!(cell_char(&vertical, 1, 1), Some(' '));
         assert_eq!(vertical.stats().cells_written, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn transparent_fg_and_zero_area_glyph_slab_skip_glyph_writes() -> Result<(), RenderError> {
+        let palette = build_theme_palette(SbcThemeId::SharbhDark);
+        let red = nearest_c8_color(&palette, 0xFFFF_0000);
+        let mut backend = DisplayListCellBackend::new(8, 2, palette)
+            .map_err(|_| RenderError::BackendUnavailable)?;
+        backend.set_glyph_buffer("ABCD");
+        backend.register_shaped_run(1, "WXYZ");
+
+        let mut list = SrxDisplayList::new();
+        // Zero-area GlyphSlab writes neither background nor foreground cells.
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(0, 0, 0, 16),
+                cols: 4,
+                rows: 1,
+                cell_w: 8,
+                cell_h: 16,
+                fg_argb: 0xFFFF_FFFF,
+                bg_argb: 0xFFFF_0000,
+                glyph_offset: 0,
+                glyph_len: 4,
+            },
+        )?;
+        // Transparent foreground still paints opaque bg_argb, but leaves cell characters blank.
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(0, 0, 16, 16),
+                cols: 2,
+                rows: 1,
+                cell_w: 8,
+                cell_h: 16,
+                fg_argb: 0x00FF_FFFF,
+                bg_argb: 0xFFFF_0000,
+                glyph_offset: 0,
+                glyph_len: 2,
+            },
+        )?;
+        // Transparent ShapedRun writes nothing.
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::ShapedRun {
+                rect: Rect::new(0, 16, 32, 16),
+                fg_argb: 0x00FF_FFFF,
+                run_id: 1,
+            },
+        )?;
+        backend.submit_frame(&list, &[])?;
+        assert_eq!(cell_char(&backend, 0, 0), Some(' '));
+        assert_eq!(cell_char(&backend, 1, 0), Some(' '));
+        assert_eq!(backend.grid().cell(0, 0).map(|c| c.bg), Some(red));
+        assert_eq!(backend.grid().cell(1, 0).map(|c| c.bg), Some(red));
+        assert_eq!(cell_char(&backend, 0, 1), Some(' '));
+        assert_eq!(backend.stats().cells_written, 2);
         Ok(())
     }
 }
