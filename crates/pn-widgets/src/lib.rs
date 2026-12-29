@@ -94,8 +94,9 @@ pub use primitives::{
     WidgetAction, focus_ring_visible, synthetic_aria_child_id, widget_key_from_sbc,
 };
 pub use safety::{
-    APPROVAL_ESC_MICRO_HINT, SafetyCapsuleCard, TV_OVERSCAN_PERCENT, TileWallboardWidget,
-    risk_tier_tag,
+    APCA_BODY_FLOOR_LC, APCA_SAFETY_BANNER_FLOOR_LC, APPROVAL_ESC_MICRO_HINT,
+    ASSURANCE_CARD_EXT_TAG, AssuranceBannerModel, AssuranceTone, SafetyCapsuleCard,
+    TV_OVERSCAN_PERCENT, TileWallboardWidget, risk_tier_tag,
 };
 pub use thread::{
     CANONICAL_WIDGET_DEFAULTS, ChangeProvenance, DensityProfile, PillPaddingMetrics,

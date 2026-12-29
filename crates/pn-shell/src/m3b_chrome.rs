@@ -414,6 +414,8 @@ impl WorkbenchM3bChrome {
     }
 
     /// Dispatches a normalized [`WidgetEvent`] across the twenty-eight `M3B` controls.
+    ///
+    /// Use [`Self::handle_event_guarded`] when an active `TrustedChrome` safety modal owns focus.
     pub fn handle_event(&mut self, event: &WidgetEvent) -> WidgetAction {
         let metrics = SurfaceMetrics::for_profile(
             SurfaceProfile::Desktop,
@@ -780,5 +782,49 @@ impl WorkbenchM3bChrome {
             self.shortcut_sheet.paint(ctx, vp)?;
         }
         Ok(())
+    }
+
+    /// Clips an untrusted slot rectangle against active `TrustedChrome` modal bounds (`PN-ASSURE-01`).
+    #[must_use]
+    pub fn clip_untrusted_slot(slot: Rect, trusted_bounds: &[Rect]) -> Option<Rect> {
+        pn_core::clip_untrusted_rect_against_trusted(slot, trusted_bounds)
+    }
+
+    /// Drops untrusted chrome events while a `TrustedChrome` safety modal is active (`PN-ASSURE-01`).
+    pub fn handle_event_guarded(
+        &mut self,
+        event: &WidgetEvent,
+        safety_modal_active: bool,
+    ) -> WidgetAction {
+        if safety_modal_active {
+            return WidgetAction::None;
+        }
+        self.handle_event(event)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pn_assure_01_m3b_chrome_blocks_untrusted_events_when_safety_modal_active() {
+        let mut chrome = WorkbenchM3bChrome::demo(SbcThemeId::SharbhDark, true);
+        let focus_ev = WidgetEvent::FocusChanged {
+            focused: Some(WidgetId(1)),
+        };
+        assert_eq!(
+            chrome.handle_event_guarded(&focus_ev, true),
+            WidgetAction::None
+        );
+        let modal = Rect::new(10, 10, 200, 100);
+        assert_eq!(
+            WorkbenchM3bChrome::clip_untrusted_slot(Rect::new(20, 20, 50, 50), &[modal]),
+            None
+        );
+        assert_eq!(
+            WorkbenchM3bChrome::clip_untrusted_slot(Rect::new(250, 10, 50, 50), &[modal]),
+            Some(Rect::new(250, 10, 50, 50))
+        );
     }
 }

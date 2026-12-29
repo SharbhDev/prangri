@@ -15,6 +15,180 @@ use crate::primitives::{HitMap, PaintContext, RenderContext, SurfaceProfile};
 /// Mandatory overscan safe margin along all four TV edges (`5%`).
 pub const TV_OVERSCAN_PERCENT: u32 = 5;
 
+/// Sharbh wire extension tag for provenance assurance cards (`PN-ASSURE-02`).
+pub const ASSURANCE_CARD_EXT_TAG: u16 = 0x0008;
+
+/// APCA-W3 `|Lc|` floor for body text (`PN-ASSURE-02`).
+pub const APCA_BODY_FLOOR_LC: f64 = 60.0;
+
+/// APCA-W3 `|Lc|` floor for sealed safety banners (`PN-ASSURE-02`).
+pub const APCA_SAFETY_BANNER_FLOOR_LC: f64 = 75.0;
+
+/// CVD-safe tone for `EXT_TAG_ASSURANCE_CARD` (`0x0008`) banners.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AssuranceTone {
+    Passed,
+    ReviewNeeded,
+    Blocked,
+}
+
+impl AssuranceTone {
+    /// Returns the non-color textual prefix for this tone.
+    #[must_use]
+    pub const fn tag(self) -> &'static str {
+        match self {
+            Self::Passed => "[PASS]",
+            Self::ReviewNeeded => "[REVIEW]",
+            Self::Blocked => "[BLOCKED]",
+        }
+    }
+
+    /// Maps this tone to its sealed `pn-sbc` [`RiskTier`].
+    #[must_use]
+    pub const fn risk_tier(self) -> RiskTier {
+        match self {
+            Self::Passed => RiskTier::Low,
+            Self::ReviewNeeded => RiskTier::Medium,
+            Self::Blocked => RiskTier::Blocked,
+        }
+    }
+
+    /// Maps this tone to inline [`crate::composites::ToastSeverity`].
+    #[must_use]
+    pub const fn toast_severity(self) -> crate::composites::ToastSeverity {
+        match self {
+            Self::Passed => crate::composites::ToastSeverity::Pass,
+            Self::ReviewNeeded => crate::composites::ToastSeverity::Warn,
+            Self::Blocked => crate::composites::ToastSeverity::Fail,
+        }
+    }
+}
+
+/// Six-surface provenance banner model mapped from Sharbh `0x0008` (`PN-ASSURE-02`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AssuranceBannerModel {
+    pub tone: AssuranceTone,
+    pub title: String,
+    pub summary: String,
+    pub taint_origin_label: Option<String>,
+    pub cvd_safe: bool,
+    pub peer_supports_assurance_v1: bool,
+}
+
+impl AssuranceBannerModel {
+    /// Builds a sanitized assurance banner model, validating any taint-origin label.
+    pub fn new(
+        tone: AssuranceTone,
+        title: impl Into<String>,
+        summary: impl Into<String>,
+        taint_origin_label: Option<&str>,
+        cvd_safe: bool,
+        peer_supports_assurance_v1: bool,
+    ) -> Result<Self, &'static str> {
+        let origin = match taint_origin_label {
+            Some(raw) => Some(pn_core::validate_taint_origin_label(raw)?.to_owned()),
+            None => None,
+        };
+        Ok(Self {
+            tone,
+            title: sanitize_a11y_label(&title.into()),
+            summary: sanitize_a11y_label(&summary.into()),
+            taint_origin_label: origin,
+            cvd_safe,
+            peer_supports_assurance_v1,
+        })
+    }
+
+    /// Reports whether the banner should render (omitted only for `N-1`/`N-4` peers).
+    #[must_use]
+    pub const fn should_render(&self) -> bool {
+        self.peer_supports_assurance_v1
+    }
+
+    /// Converts this model into a sealed [`SafetyCapsuleCard`] when negotiated.
+    #[must_use]
+    pub fn to_safety_capsule(&self, a11y_id: u64) -> Option<SafetyCapsuleCard> {
+        if !self.should_render() {
+            return None;
+        }
+        let mut card = SafetyCapsuleCard::new(
+            a11y_id,
+            format!("{} {}", self.tone.tag(), self.title),
+            self.summary.clone(),
+            self.tone.risk_tier(),
+            self.cvd_safe,
+        );
+        if let Some(ref origin) = self.taint_origin_label {
+            card.taint_origin_label = Some(origin.clone());
+        }
+        Some(card)
+    }
+
+    /// Converts this model into an inline [`crate::composites::AlertBanner`] when negotiated.
+    #[must_use]
+    pub fn to_alert_banner(&self, widget_id: WidgetId) -> Option<crate::composites::AlertBanner> {
+        if !self.should_render() {
+            return None;
+        }
+        let msg = match &self.taint_origin_label {
+            Some(origin) => format!("{} [origin: {origin}]", self.summary),
+            None => self.summary.clone(),
+        };
+        Some(crate::composites::AlertBanner::new(
+            widget_id,
+            self.tone.toast_severity(),
+            format!("{} {}", self.tone.tag(), self.title),
+            msg,
+        ))
+    }
+
+    /// Formats a surface-adapted text representation across all six `SurfaceProfile` targets.
+    #[must_use]
+    pub fn format_for_surface(&self, surface: SurfaceProfile) -> Option<String> {
+        if !self.should_render() {
+            return None;
+        }
+        let origin = self
+            .taint_origin_label
+            .as_deref()
+            .map(|o| format!(" ({o})"))
+            .unwrap_or_default();
+        let out = match surface {
+            SurfaceProfile::Desktop | SurfaceProfile::WebCanvas => {
+                format!(
+                    "{} {} — {}{origin}",
+                    self.tone.tag(),
+                    self.title,
+                    self.summary
+                )
+            }
+            SurfaceProfile::WebAria => {
+                format!(
+                    "Assurance {} {}: {}{origin}",
+                    self.tone.tag(),
+                    self.title,
+                    self.summary
+                )
+            }
+            SurfaceProfile::MobileTablet | SurfaceProfile::Sbc512MiB => {
+                format!("{} {}{origin}", self.tone.tag(), self.title)
+            }
+            SurfaceProfile::Tv10Foot => format!("{} {}", self.tone.tag(), self.title),
+        };
+        Some(out)
+    }
+
+    /// Measures APCA-W3 `|Lc|` for the sealed `pn-sbc` badge colors on `theme`.
+    #[must_use]
+    pub fn safety_banner_apca_lc(&self, theme: SbcThemeId) -> f64 {
+        let palette = build_theme_palette(theme);
+        let badge = sbc_safety_badge(self.tone.risk_tier() as u32, self.cvd_safe);
+        let bg = palette.get(badge.bg_lut_idx).unwrap_or(0xFF3A_1010);
+        let fg = palette.get(badge.fg_lut_idx).unwrap_or(0xFFFF_FFFF);
+        f64::from(pn_core::apca_lc_abs_q16(fg, bg)) / 65_536.0
+    }
+}
+
 /// Micro-hint shown when `Esc` is blocked inside an open sealed approval card (`VER-SURF-27`).
 pub const APPROVAL_ESC_MICRO_HINT: &str =
     "Approval pending. Press Alt+A to minimize, or choose Allow or Deny.";
@@ -822,5 +996,69 @@ mod tests {
                 .is_err()
         );
         assert!(card.with_taint_origin_label(&"x".repeat(129)).is_err());
+    }
+
+    #[test]
+    fn pn_assure_02_assurance_banner_tones_apca_and_six_surface_degradation() {
+        let omitted = AssuranceBannerModel::new(
+            AssuranceTone::Passed,
+            "Verified",
+            "All checks passed",
+            None,
+            true,
+            false,
+        )
+        .ok();
+        assert!(omitted.is_some());
+        if let Some(m) = omitted {
+            assert!(!m.should_render());
+            assert!(m.to_safety_capsule(1).is_none());
+            assert!(m.to_alert_banner(WidgetId(1)).is_none());
+            assert!(m.format_for_surface(SurfaceProfile::Desktop).is_none());
+        }
+
+        let surfaces = [
+            SurfaceProfile::Desktop,
+            SurfaceProfile::WebCanvas,
+            SurfaceProfile::WebAria,
+            SurfaceProfile::MobileTablet,
+            SurfaceProfile::Tv10Foot,
+            SurfaceProfile::Sbc512MiB,
+        ];
+        for tone in [
+            AssuranceTone::Passed,
+            AssuranceTone::ReviewNeeded,
+            AssuranceTone::Blocked,
+        ] {
+            let Ok(model) = AssuranceBannerModel::new(
+                tone,
+                "Gate",
+                "Checked policy",
+                Some("mcp:github/pr-7"),
+                true,
+                true,
+            ) else {
+                panic!("valid model must succeed");
+            };
+            assert!(model.to_safety_capsule(9).is_some());
+            assert!(model.to_alert_banner(WidgetId(9)).is_some());
+            for surface in surfaces {
+                let text = model.format_for_surface(surface).unwrap_or_default();
+                assert!(text.contains(tone.tag()), "missing tag on {surface:?}");
+            }
+            for theme in [SbcThemeId::SharbhDark, SbcThemeId::SharbhLight] {
+                let lc = model.safety_banner_apca_lc(theme);
+                assert!(
+                    lc >= APCA_BODY_FLOOR_LC,
+                    "tone {tone:?} theme {theme:?} APCA {lc:.1} < {APCA_BODY_FLOOR_LC}"
+                );
+                if tone == AssuranceTone::Blocked {
+                    assert!(
+                        lc >= APCA_SAFETY_BANNER_FLOOR_LC,
+                        "blocked banner theme {theme:?} APCA {lc:.1} < {APCA_SAFETY_BANNER_FLOOR_LC}"
+                    );
+                }
+            }
+        }
     }
 }

@@ -60,7 +60,8 @@ pub use morph::uncapped_interval_us;
 pub use overlay::{
     MAX_OVERLAYS, MAX_SAFETY_SUMMARY_BYTES, OverlayClickOutcome, OverlayDispatcher, OverlayEntry,
     OverlayError, OverlayHitTarget, OverlayLayer, OverlayPaintToken, OverlayState, SafetyDecision,
-    SafetyModalMeta,
+    SafetyModalMeta, TrustLayer, TrustedModalKind, clip_untrusted_rect_against_trusted,
+    rects_intersect,
 };
 pub use sanitize::{
     MAX_TAINT_ORIGIN_LABEL_BYTES, UnicodeTextMode, is_unsafe_ui_char, is_unsafe_ui_char_for_mode,

@@ -14,6 +14,51 @@ pub const MAX_OVERLAY_TITLE_BYTES: usize = 256;
 /// Maximum UTF-8 byte length permitted for a [`SafetyModalMeta`] summary.
 pub const MAX_SAFETY_SUMMARY_BYTES: usize = 512;
 
+/// Strict rendering trust tier separating host safety chrome from untrusted slots (`PN-ASSURE-01`).
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TrustLayer {
+    UntrustedSlot = 0,
+    TrustedChrome = 1,
+}
+
+/// Sealed modal kinds owned exclusively by [`TrustLayer::TrustedChrome`] (`PN-ASSURE-01`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TrustedModalKind {
+    ApprovalCard,
+    AirgapReceipt,
+    ProximityPairing,
+}
+
+/// Reports whether two non-empty rectangles intersect using overflow-safe `i64` math.
+#[must_use]
+pub const fn rects_intersect(a: Rect, b: Rect) -> bool {
+    if a.width == 0 || a.height == 0 || b.width == 0 || b.height == 0 {
+        return false;
+    }
+    let a_l = a.x as i64;
+    let a_r = a_l + a.width as i64;
+    let a_t = a.y as i64;
+    let a_b = a_t + a.height as i64;
+    let b_l = b.x as i64;
+    let b_r = b_l + b.width as i64;
+    let b_t = b.y as i64;
+    let b_b = b_t + b.height as i64;
+    a_l < b_r && a_r > b_l && a_t < b_b && a_b > b_t
+}
+
+/// Clips an untrusted slot rectangle out whenever it overlaps any `TrustedChrome` bound.
+#[must_use]
+pub fn clip_untrusted_rect_against_trusted(slot: Rect, trusted_bounds: &[Rect]) -> Option<Rect> {
+    if slot.width == 0 || slot.height == 0 {
+        return None;
+    }
+    if trusted_bounds.iter().any(|&t| rects_intersect(slot, t)) {
+        return None;
+    }
+    Some(slot)
+}
+
 /// Strict stacking order where `SafetyModal` always supersedes lower surfaces.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -203,6 +248,51 @@ impl OverlayDispatcher {
         fallback_landmark_id: Option<u64>,
     ) -> Result<(), OverlayError> {
         self.push_internal(entry, Some(meta), trigger_node_id, fallback_landmark_id)
+    }
+
+    /// Inserts a `TrustedChrome` sealed modal (`ApprovalCard`, `AirgapReceipt`, `ProximityPairing`).
+    pub fn push_trusted_modal(
+        &mut self,
+        _kind: TrustedModalKind,
+        entry: OverlayEntry,
+        meta: SafetyModalMeta,
+    ) -> Result<(), OverlayError> {
+        if entry.layer != OverlayLayer::SafetyModal || !entry.traps_focus {
+            return Err(OverlayError::InvalidSafetyModal);
+        }
+        self.push_safety_modal(entry, meta)
+    }
+
+    /// Reports whether any active `TrustedChrome` safety modal currently holds focus.
+    #[must_use]
+    pub fn has_active_trusted_modal(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|s| s.entry.layer == OverlayLayer::SafetyModal && s.state == OverlayState::Active)
+    }
+
+    /// Returns bounds of every active `TrustedChrome` safety modal for `UntrustedSlot` clipping.
+    #[must_use]
+    pub fn active_trusted_bounds(&self) -> Vec<Rect> {
+        self.entries
+            .iter()
+            .filter(|s| {
+                s.entry.layer == OverlayLayer::SafetyModal && s.state == OverlayState::Active
+            })
+            .map(|s| s.entry.bounds)
+            .collect()
+    }
+
+    /// Reports whether untrusted slots may change keyboard focus right now.
+    #[must_use]
+    pub fn allows_untrusted_focus_change(&self) -> bool {
+        !self.has_active_trusted_modal()
+    }
+
+    /// Reports whether untrusted slots may receive pointer events right now.
+    #[must_use]
+    pub fn allows_untrusted_pointer_event(&self) -> bool {
+        !self.has_active_trusted_modal()
     }
 
     fn push_internal(
@@ -873,6 +963,42 @@ mod tests {
                 id: 30,
                 layer: OverlayLayer::Tooltip,
             }
+        );
+    }
+
+    #[test]
+    fn pn_assure_01_trusted_chrome_clips_untrusted_slot_and_blocks_hijack() {
+        let mut stack = OverlayDispatcher::new();
+        assert!(stack.allows_untrusted_focus_change());
+        assert!(stack.allows_untrusted_pointer_event());
+        let modal_rect = Rect::new(100, 100, 200, 120);
+        let res = stack.push_trusted_modal(
+            TrustedModalKind::ApprovalCard,
+            OverlayEntry {
+                id: 1,
+                layer: OverlayLayer::SafetyModal,
+                title: "Approve write".to_owned(),
+                bounds: modal_rect,
+                traps_focus: true,
+            },
+            SafetyModalMeta {
+                summary: "Confirm action".to_owned(),
+                risk_tier_code: 2,
+                cvd_safe: true,
+            },
+        );
+        assert!(res.is_ok());
+        assert!(!stack.allows_untrusted_focus_change());
+        assert!(!stack.allows_untrusted_pointer_event());
+        let trusted = stack.active_trusted_bounds();
+        assert_eq!(trusted, vec![modal_rect]);
+        assert_eq!(
+            clip_untrusted_rect_against_trusted(Rect::new(150, 150, 80, 40), &trusted),
+            None
+        );
+        assert_eq!(
+            clip_untrusted_rect_against_trusted(Rect::new(320, 100, 80, 40), &trusted),
+            Some(Rect::new(320, 100, 80, 40))
         );
     }
 }
