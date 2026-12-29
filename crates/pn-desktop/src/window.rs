@@ -6,14 +6,86 @@ use std::time::{Duration, Instant};
 
 use accesskit::{ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, TreeUpdate};
 use accesskit_winit::Adapter;
-use pn_core::{A11yRole, DisplayOp, Rect, RenderBand, SrxDisplayList};
+use pn_core::{
+    A11yRole, DisplayOp, KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBand,
+    SrxDisplayList, WidgetEvent, WidgetKey,
+};
+use pn_widgets::HitMap;
 use softbuffer::{Context, Surface};
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
+use winit::event::{ElementState, KeyEvent, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 
 use super::{DesktopHost, DesktopHostError};
+
+/// Maps a `winit` mouse button onto a Prangri [`PointerButton`].
+#[must_use]
+pub const fn translate_winit_button(button: MouseButton) -> Option<PointerButton> {
+    match button {
+        MouseButton::Left => Some(PointerButton::Primary),
+        MouseButton::Right => Some(PointerButton::Secondary),
+        MouseButton::Middle => Some(PointerButton::Middle),
+        _ => None,
+    }
+}
+
+/// Maps a pressed `winit` key event onto a Prangri [`WidgetEvent::Key`].
+#[must_use]
+pub fn translate_winit_key(
+    event: &KeyEvent,
+    modifiers: KeyModifiers,
+    now_ms: u64,
+) -> Option<WidgetEvent> {
+    if event.state != ElementState::Pressed {
+        return None;
+    }
+    let key = match &event.logical_key {
+        Key::Named(NamedKey::Enter) => WidgetKey::Enter,
+        Key::Named(NamedKey::Backspace) => WidgetKey::Backspace,
+        Key::Named(NamedKey::Tab) if modifiers.shift => WidgetKey::BackTab,
+        Key::Named(NamedKey::Tab) => WidgetKey::Tab,
+        Key::Named(NamedKey::Escape) => WidgetKey::Escape,
+        Key::Named(NamedKey::ArrowUp) => WidgetKey::Up,
+        Key::Named(NamedKey::ArrowDown) => WidgetKey::Down,
+        Key::Named(NamedKey::ArrowLeft) => WidgetKey::Left,
+        Key::Named(NamedKey::ArrowRight) => WidgetKey::Right,
+        Key::Named(NamedKey::Home) => WidgetKey::Home,
+        Key::Named(NamedKey::End) => WidgetKey::End,
+        Key::Named(NamedKey::PageUp) => WidgetKey::PageUp,
+        Key::Named(NamedKey::PageDown) => WidgetKey::PageDown,
+        Key::Named(NamedKey::Space) => WidgetKey::Char(' '),
+        Key::Character(text) => {
+            let mut chars = text.chars();
+            let ch = chars.next()?;
+            if chars.next().is_some() || !ch.is_ascii() || ch.is_ascii_control() {
+                return None;
+            }
+            WidgetKey::Char(ch)
+        }
+        _ => return None,
+    };
+    Some(WidgetEvent::Key {
+        key,
+        modifiers,
+        now_ms,
+    })
+}
+
+fn clamp_f64_to_i32(value: f64) -> i32 {
+    if !value.is_finite() {
+        return 0;
+    }
+    let rounded = value.round();
+    if rounded <= f64::from(i32::MIN) {
+        i32::MIN
+    } else if rounded >= f64::from(i32::MAX) {
+        i32::MAX
+    } else {
+        rounded as i32
+    }
+}
 
 struct HostActivationHandler {
     title: String,
@@ -49,6 +121,9 @@ struct WindowApp {
     context: Option<Context<Arc<Window>>>,
     surface: Option<Surface<Arc<Window>, Arc<Window>>>,
     a11y_adapter: Option<Adapter>,
+    cursor_pos: (i32, i32),
+    hit_map: HitMap,
+    overlays: OverlayDispatcher,
     dirty: bool,
     init_err: Option<DesktopHostError>,
 }
@@ -56,6 +131,10 @@ struct WindowApp {
 impl WindowApp {
     fn now_us(&self) -> u64 {
         u64::try_from(self.start.elapsed().as_micros()).unwrap_or(u64::MAX)
+    }
+
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
     fn present_frame(&mut self) {
@@ -166,6 +245,27 @@ impl ApplicationHandler for WindowApp {
         }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor_pos = (clamp_f64_to_i32(position.x), clamp_f64_to_i32(position.y));
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button,
+                ..
+            } => {
+                if let Some(btn) = translate_winit_button(button) {
+                    let (x, y) = self.cursor_pos;
+                    let _ = self.host.route_pointer_click(
+                        x,
+                        y,
+                        btn,
+                        self.now_ms(),
+                        &self.hit_map,
+                        &self.overlays,
+                    );
+                    self.dirty = true;
+                }
+            }
             WindowEvent::Resized(_) | WindowEvent::RedrawRequested => {
                 self.dirty = true;
                 self.present_frame();
@@ -203,6 +303,9 @@ pub fn run_window_loop(host: DesktopHost, title: &str) -> Result<(), DesktopHost
         context: None,
         surface: None,
         a11y_adapter: None,
+        cursor_pos: (0, 0),
+        hit_map: HitMap::new(),
+        overlays: OverlayDispatcher::new(),
         dirty: true,
         init_err: None,
     };

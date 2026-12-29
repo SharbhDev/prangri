@@ -5,7 +5,7 @@ id = "pn-t-14b"
 key = "t-pn14-pn-desktop-leaf"
 kind = "task"
 title = "Split published pn-desktop leaf from pn-ffi"
-status = "todo"
+status = "done"
 priority = "p0"
 epic = "e-pn14-desktop-preview"
 depends_on = ["t-pn14-governance-canon", "t-pn11-three-os-ci"]
@@ -18,7 +18,7 @@ milestone = "v0.1.0-alpha"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Todo
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

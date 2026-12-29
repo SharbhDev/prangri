@@ -1658,6 +1658,22 @@ name = "pn-core"
 version = "0.0.1"
 
 [[package]]
+name = "pn-desktop"
+version = "0.0.1"
+dependencies = [
+ "accesskit",
+ "accesskit_winit",
+ "parley",
+ "pn-core",
+ "pn-platform",
+ "pn-render",
+ "pn-widgets",
+ "softbuffer",
+ "swash",
+ "winit",
+]
+
+[[package]]
 name = "pn-diff"
 version = "0.0.1"
 dependencies = [
@@ -1671,9 +1687,8 @@ name = "pn-ffi"
 version = "0.0.1"
 dependencies = [
  "accesskit",
- "accesskit_winit",
- "parley",
  "pn-core",
+ "pn-desktop",
  "pn-diff",
  "pn-kit",
  "pn-layout",
@@ -1684,9 +1699,6 @@ dependencies = [
  "pn-shell",
  "pn-web",
  "pn-widgets",
- "softbuffer",
- "swash",
- "winit",
 ]
 
 [[package]]

@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "pn-desktop"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "Apache-2.0"
+repository = "https://github.com/Tantrh/prangri"
+publish = false
+description = "Zero-unsafe desktop window leaf for Prangri (winit, softbuffer, parley, swash, AccessKit)."
+
+[dependencies]
+pn-core = { path = "../pn-core", version = "0.0.1" }
+pn-platform = { path = "../pn-platform", version = "0.0.1" }
+pn-render = { path = "../pn-render", version = "0.0.1" }
+pn-widgets = { path = "../pn-widgets", version = "0.0.1" }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle"] }
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+parley = "0.13.0"
+swash = "0.2.11"
+accesskit = "0.25.2"
+accesskit_winit = { version = "0.34.3", default-features = false, features = ["rwh_06", "accesskit_unix", "async-io"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"

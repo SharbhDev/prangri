@@ -1,4 +1,4 @@
-//! Local `parley` + `swash` text shaping cache for `pn-ffi --features desktop-host`.
+//! Local `parley` + `swash` text shaping cache for `pn-desktop`.
 
 use std::collections::HashMap;
 

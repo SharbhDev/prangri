@@ -5,7 +5,7 @@ id = "pn-e-14"
 key = "e-pn14-desktop-preview"
 kind = "epic"
 title = "Public Unstable Desktop Preview"
-status = "todo"
+status = "in_progress"
 priority = "p0"
 
 [ext]
@@ -17,7 +17,7 @@ wave = "Preview"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Todo
+* **Status:** In Progress
 * **Standard:** ASD-STE100 Issue 9
 
 ## Scope
