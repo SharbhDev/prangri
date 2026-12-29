@@ -390,9 +390,31 @@ fn probe_svg_dims(svg: &str) -> Option<(u32, u32)> {
     if w > 0 && h > 0 { Some((w, h)) } else { None }
 }
 
+fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start;
+    let mut quote: Option<u8> = None;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match quote {
+            Some(q) => {
+                if b == q {
+                    quote = None;
+                }
+            }
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'>' => return Some(i),
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    None
+}
+
 fn extract_svg_attr<'a>(svg: &'a str, attr: &str) -> Option<&'a str> {
     let start = svg.find("<svg")?;
-    let tag_end = svg[start..].find('>')?;
+    let tag_end = find_tag_end(&svg.as_bytes()[start..], 4)?;
     let open_tag = &svg[start..start + tag_end];
     let bytes = open_tag.as_bytes();
     let mut i = 4usize;
@@ -470,6 +492,14 @@ mod tests {
         assert_eq!(
             probe_svg_dims(r#"<svg viewBox="0 0 460 120"></svg>"#),
             Some((460, 120))
+        );
+        assert_eq!(
+            probe_svg_dims(r#"<svg data-note="a > b" viewBox="0 0 320 180"></svg>"#),
+            Some((320, 180))
+        );
+        assert_eq!(
+            probe_svg_dims(r#"<svg data-note="unclosed width="120" height="60"></svg>"#),
+            None
         );
     }
 }

@@ -497,9 +497,8 @@ fn is_bidi_override(c: char) -> bool {
     )
 }
 
-fn is_url_ignorable(c: char) -> bool {
+fn is_control_or_invisible(c: char) -> bool {
     c.is_control()
-        || c.is_whitespace()
         || is_bidi_override(c)
         || matches!(
             c,
@@ -514,8 +513,13 @@ fn is_url_ignorable(c: char) -> bool {
                 | '\u{3164}'
                 | '\u{FEFF}'
                 | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
                 | '\u{E0000}'..='\u{E007F}'
         )
+}
+
+fn is_url_ignorable(c: char) -> bool {
+    c.is_whitespace() || is_control_or_invisible(c)
 }
 
 fn has_non_empty_http_host(url_lower: &str) -> bool {
@@ -671,6 +675,28 @@ fn sanitize_raw_html(raw: &str, ctx: &MarkdownContext<'_>) -> String {
     sanitize_raw_html_line(raw, ctx)
 }
 
+fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start;
+    let mut quote: Option<u8> = None;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match quote {
+            Some(q) => {
+                if b == q {
+                    quote = None;
+                }
+            }
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'>' => return Some(i),
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    None
+}
+
 fn sanitize_raw_html_line(raw: &str, ctx: &MarkdownContext<'_>) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -680,8 +706,26 @@ fn sanitize_raw_html_line(raw: &str, ctx: &MarkdownContext<'_>) -> String {
         return String::new();
     }
     let lower = trimmed.to_ascii_lowercase();
+    let is_single_tag =
+        trimmed.starts_with('<') && find_tag_end(trimmed.as_bytes(), 1) == Some(trimmed.len() - 1);
     if lower == "<p align=\"center\">" || lower == "<p align=\"left\">" {
         return "<div class=\"md-figure\">".to_owned();
+    }
+    for prefix in ["<p align=\"center\">", "<p align=\"left\">"] {
+        if lower.starts_with(prefix)
+            && lower.ends_with("</p>")
+            && trimmed.len() >= prefix.len() + "</p>".len()
+        {
+            let inner = trimmed[prefix.len()..trimmed.len() - "</p>".len()].trim();
+            if inner.contains('<') {
+                if let Some(safe) = sanitize_inline_hero_line(inner, ctx) {
+                    return protect_emails(&format!("<div class=\"md-figure\">{safe}</div>"));
+                }
+            } else {
+                let escaped = escape_hero_text(inner);
+                return protect_emails(&format!("<div class=\"md-figure\">{escaped}</div>"));
+            }
+        }
     }
     if lower == "</p>" {
         return "</div>".to_owned();
@@ -698,18 +742,19 @@ fn sanitize_raw_html_line(raw: &str, ctx: &MarkdownContext<'_>) -> String {
         "<br>" | "<br/>" | "<br />" => return "<br>".to_owned(),
         _ => {}
     }
-    if lower.starts_with("<source ") && lower.ends_with('>') {
+    if is_single_tag && lower.starts_with("<source ") {
         if let Some(srcset) = extract_attr(trimmed, "srcset")
             && let Some((_, local)) = rewrite_brand_asset(&srcset, ctx)
         {
             let media = extract_attr(trimmed, "media")
+                .filter(|m| !m.chars().any(is_control_or_invisible))
                 .map(|m| format!(" media=\"{}\"", html_escape(&m)))
                 .unwrap_or_default();
             return format!("<source{media} srcset=\"{}\">", html_escape(&local));
         }
         return String::new();
     }
-    if lower.starts_with("<img ") && lower.ends_with('>') {
+    if is_single_tag && lower.starts_with("<img ") {
         if let Some(src) = extract_attr(trimmed, "src") {
             let alt = extract_attr(trimmed, "alt").unwrap_or_default();
             return render_image(&src, &alt, ctx);
@@ -765,7 +810,7 @@ fn sanitize_inline_hero_line(trimmed: &str, ctx: &MarkdownContext<'_>) -> Option
             out.push_str(&escape_hero_text(before));
         }
         let after_lt = &rest[lt..];
-        let gt = after_lt.find('>')?;
+        let gt = find_tag_end(after_lt.as_bytes(), 1)?;
         let tag = &after_lt[..=gt];
         let tag_lower = tag.to_ascii_lowercase();
         match tag_lower.as_str() {
@@ -870,7 +915,10 @@ fn extract_attr(tag: &str, attr: &str) -> Option<String> {
 
 #[cfg(test)]
 mod href_hardening_tests {
-    use super::{MarkdownContext, extract_attr, sanitize_href, sanitize_inline_hero_line};
+    use super::{
+        MarkdownContext, extract_attr, sanitize_href, sanitize_inline_hero_line,
+        sanitize_raw_html_line,
+    };
     use std::collections::BTreeMap;
     use std::path::Path;
 
@@ -961,5 +1009,63 @@ mod href_hardening_tests {
                 .contains("<a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Site</a>")
         );
         assert!(!rendered.contains("javascript:"));
+    }
+
+    #[test]
+    fn sanitize_raw_html_enforces_single_tag_bounds_quote_aware_gt_and_media_hygiene() {
+        let routes = BTreeMap::new();
+        let versions = BTreeMap::new();
+        let icon_fn = |_: &str| "";
+        let ctx = MarkdownContext {
+            repo_root: Path::new("."),
+            repo_blob_base: "https://github.com/Tantrh/prangri/blob/main",
+            repo_tree_base: "https://github.com/Tantrh/prangri/tree/main",
+            source_dir: None,
+            base_path: "",
+            route_map: &routes,
+            asset_versions: &versions,
+            brand_assets_dir: Path::new("."),
+            icon_fn: &icon_fn,
+        };
+
+        for smuggled in [
+            r#"<p align="center"><script>alert(1)</script></p>"#,
+            r#"<source srcset="brand/assets/mark.svg"><script>alert(1)</script>"#,
+            r#"<img src="brand/assets/mark.svg" alt="ok"><script>alert(1)</script>"#,
+        ] {
+            let out = sanitize_raw_html_line(smuggled, &ctx);
+            assert!(
+                !out.contains("<script>"),
+                "unquoted script leaked for {smuggled:?}: {out:?}"
+            );
+            assert!(
+                out.contains("&lt;script&gt;"),
+                "expected escaped script for {smuggled:?}: {out:?}"
+            );
+        }
+
+        let single_p = sanitize_raw_html_line(
+            r#"<p align="center"><sub>Verified: <strong><code>23/23</code></strong> · <a href="https://prangri.dev/">docs</a></sub></p>"#,
+            &ctx,
+        );
+        assert_eq!(
+            single_p,
+            "<div class=\"md-figure\"><sub>Verified: <strong><code>23/23</code></strong> · <a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">docs</a></sub></div>"
+        );
+
+        let bad_media = sanitize_raw_html_line(
+            "<source srcset=\"brand/assets/mark.svg\" media=\"(prefers-color-scheme: dark)\u{202E}\">",
+            &ctx,
+        );
+        assert_eq!(bad_media, r#"<source srcset="/assets/brand/mark.svg">"#);
+
+        let quoted = sanitize_inline_hero_line(
+            r#"<a title="1 > 2" href="https://prangri.dev/">ok</a>"#,
+            &ctx,
+        );
+        assert_eq!(
+            quoted.as_deref(),
+            Some(r#"<a href="https://prangri.dev/" rel="noopener noreferrer">ok</a>"#)
+        );
     }
 }
