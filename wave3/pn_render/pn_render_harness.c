@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include "pn_render.h"
 
@@ -81,6 +82,26 @@ int main(void) {
     }
     if (c_over.count != 32u || c_over.evictions != 8u) {
         fprintf(stderr, "tile_cache_insert clamped capacity mismatch\n");
+        return 1;
+    }
+
+    /* Regression: forged used_bytes resets on empty cache; hits/misses/evictions saturate */
+    srx_cache__TileCache32_t c_sat = sn_cache__tile_cache_new(2u, 100u);
+    c_sat.used_bytes = UINT32_MAX;
+    if (sn_cache__tile_cache_insert(&c_sat, 1u, 40u) == 0u ||
+        c_sat.used_bytes != 40u || c_sat.count != 1u) {
+        fprintf(stderr, "tile_cache_insert forged used_bytes reset failed\n");
+        return 1;
+    }
+    c_sat.hits = UINT64_MAX;
+    c_sat.misses = UINT64_MAX;
+    c_sat.evictions = UINT64_MAX;
+    if (sn_cache__tile_cache_get(&c_sat, 1u) == 0u || c_sat.hits != UINT64_MAX ||
+        sn_cache__tile_cache_get(&c_sat, 999u) != 0u || c_sat.misses != UINT64_MAX ||
+        sn_cache__tile_cache_insert(&c_sat, 2u, 40u) == 0u ||
+        sn_cache__tile_cache_insert(&c_sat, 3u, 40u) == 0u ||
+        c_sat.evictions != UINT64_MAX) {
+        fprintf(stderr, "tile_cache counter saturation failed\n");
         return 1;
     }
 

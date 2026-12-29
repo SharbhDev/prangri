@@ -13,6 +13,15 @@ pub struct TileCache32 {
 pub const MAX_TILE_CACHE_SLOTS: U32 = 32
 
 @no_trap
+fn sat_inc_u64(v: U64) -> U64 {
+    if v < 18446744073709551615 {
+        v + 1
+    } else {
+        18446744073709551615
+    }
+}
+
+@no_trap
 pub fn tile_cache_new(max_tiles: U32, max_bytes: U32) -> TileCache32 ! {} {
     let cap: U32 = if max_tiles > MAX_TILE_CACHE_SLOTS {
         MAX_TILE_CACHE_SLOTS
@@ -73,10 +82,13 @@ pub fn tile_cache_insert(c: &mut TileCache32, tile_hash: U64, byte_size: U32) ->
         let used64: U64 = c.used_bytes
         if c.count >= eff_max_tiles || used64 + new_sz64 > max_b64 {
             cache_remove_at(c, 0)
-            c.evictions = c.evictions + 1
+            c.evictions = sat_inc_u64(c.evictions)
         } else {
             break
         }
+    }
+    if c.count == 0 {
+        c.used_bytes = 0
     }
     let slot = c.count
     if slot >= MAX_TILE_CACHE_SLOTS {
@@ -85,7 +97,14 @@ pub fn tile_cache_insert(c: &mut TileCache32, tile_hash: U64, byte_size: U32) ->
     c.hashes[slot & 31] = tile_hash
     c.sizes[slot & 31] = byte_size
     c.count = slot + 1
-    c.used_bytes = c.used_bytes + byte_size
+    let next_used64: U64 = c.used_bytes
+    let add64: U64 = byte_size
+    let sum_used64: U64 = next_used64 + add64
+    c.used_bytes = if sum_used64 > 4294967295 {
+        4294967295
+    } else {
+        sum_used64 & 4294967295
+    }
     true
 }
 
@@ -110,11 +129,11 @@ pub fn tile_cache_get(c: &mut TileCache32, tile_hash: U64) -> Bool ! {} {
             }
             c.hashes[last & 31] = h
             c.sizes[last & 31] = sz
-            c.hits = c.hits + 1
+            c.hits = sat_inc_u64(c.hits)
             return true
         }
         i = i + 1
     }
-    c.misses = c.misses + 1
+    c.misses = sat_inc_u64(c.misses)
     false
 }

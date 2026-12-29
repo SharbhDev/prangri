@@ -143,5 +143,22 @@ pub fn render_tile_cache_verify() -> U32 ! {} {
     if !tile_cache_get(&mut c, 10) || !tile_cache_get(&mut c, 30) {
         return 0
     }
+    let c_bad = tile_cache_new(2, 100)
+    c_bad.used_bytes = 4294967295
+    if !tile_cache_insert(&mut c_bad, 1, 40) || c_bad.used_bytes != 40 || c_bad.count != 1 {
+        return 0
+    }
+    c_bad.hits = 18446744073709551615
+    c_bad.misses = 18446744073709551615
+    c_bad.evictions = 18446744073709551615
+    if !tile_cache_get(&mut c_bad, 1) || c_bad.hits != 18446744073709551615 {
+        return 0
+    }
+    if tile_cache_get(&mut c_bad, 999) || c_bad.misses != 18446744073709551615 {
+        return 0
+    }
+    if !tile_cache_insert(&mut c_bad, 2, 40) || !tile_cache_insert(&mut c_bad, 3, 40) || c_bad.evictions != 18446744073709551615 {
+        return 0
+    }
     1
 }

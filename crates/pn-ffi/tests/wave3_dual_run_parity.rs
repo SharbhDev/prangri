@@ -133,6 +133,42 @@ fn pn_seam_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
     }
     assert_eq!(r_epoch.active_observer_count(), s_epoch.live_count as usize);
     assert_eq!(r_epoch.total_reclaimed(), s_epoch.total_reclaimed);
+
+    // Saturation and forged live_count underflow guards.
+    let mut s_slab_sat = sn_seam::frame_slab_new(11);
+    s_slab_sat.oom_rejects = u32::MAX;
+    s_slab_sat.resets = u32::MAX;
+    assert!(sn_seam::frame_slab_alloc_zeroed(&mut s_slab_sat, 5000).is_err());
+    sn_seam::frame_slab_reset(&mut s_slab_sat);
+    assert_eq!(s_slab_sat.oom_rejects, u32::MAX);
+    assert_eq!(s_slab_sat.resets, u32::MAX);
+
+    let mut s_ep_sat = sn_seam::observer_table_new(0);
+    assert!(sn_seam::observer_register(&mut s_ep_sat, 1).is_ok());
+    assert!(sn_seam::observer_register(&mut s_ep_sat, 2).is_ok());
+    s_ep_sat.live_count = 0;
+    s_ep_sat.total_reclaimed = u64::MAX;
+    assert_eq!(sn_seam::observer_invalidate_pane(&mut s_ep_sat, 1), 1);
+    assert_eq!(sn_seam::observer_morph_workspace(&mut s_ep_sat, 1), 1);
+    assert_eq!(s_ep_sat.live_count, 0);
+    assert_eq!(s_ep_sat.total_reclaimed, u64::MAX);
+
+    let mut s_q_sat = sn_seam::intent_ring_new();
+    s_q_sat.total_pushed = u64::MAX;
+    s_q_sat.total_drained = u64::MAX;
+    s_q_sat.rejected_full = u64::MAX;
+    s_q_sat.rejected_reentrant = u64::MAX;
+    assert!(sn_seam::intent_ring_push(&mut s_q_sat, 1, 2).is_ok());
+    assert!(sn_seam::intent_ring_begin_drain(&mut s_q_sat).is_ok());
+    assert!(sn_seam::intent_ring_begin_drain(&mut s_q_sat).is_err());
+    assert!(sn_seam::intent_ring_pop(&mut s_q_sat).is_ok());
+    let _ = sn_seam::intent_ring_finish_drain(&mut s_q_sat);
+    s_q_sat.len = MAX_INTENT_QUEUE as u32;
+    assert!(sn_seam::intent_ring_push(&mut s_q_sat, 3, 4).is_err());
+    assert_eq!(s_q_sat.total_pushed, u64::MAX);
+    assert_eq!(s_q_sat.total_drained, u64::MAX);
+    assert_eq!(s_q_sat.rejected_full, u64::MAX);
+    assert_eq!(s_q_sat.rejected_reentrant, u64::MAX);
     Ok(())
 }
 
@@ -1672,6 +1708,23 @@ fn pn_render_dual_run_matches_rust_oracle() {
     assert_eq!(s_c.hits, r_c.hits());
     assert_eq!(s_c.misses, r_c.misses());
     assert_eq!(s_c.evictions, r_c.evictions());
+
+    // Forged used_bytes resets on empty-cache insert; hits/misses/evictions saturate at u64::MAX.
+    let mut s_sat = sn_render::tile_cache_new(2, 100);
+    s_sat.used_bytes = u32::MAX;
+    assert!(sn_render::tile_cache_insert(&mut s_sat, 1, 40));
+    assert_eq!(s_sat.used_bytes, 40);
+    assert_eq!(s_sat.count, 1);
+    s_sat.hits = u64::MAX;
+    s_sat.misses = u64::MAX;
+    s_sat.evictions = u64::MAX;
+    assert!(sn_render::tile_cache_get(&mut s_sat, 1));
+    assert_eq!(s_sat.hits, u64::MAX);
+    assert!(!sn_render::tile_cache_get(&mut s_sat, 999));
+    assert_eq!(s_sat.misses, u64::MAX);
+    assert!(sn_render::tile_cache_insert(&mut s_sat, 2, 40));
+    assert!(sn_render::tile_cache_insert(&mut s_sat, 3, 40));
+    assert_eq!(s_sat.evictions, u64::MAX);
 }
 
 #[test]

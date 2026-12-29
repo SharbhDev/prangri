@@ -26,6 +26,15 @@ pub enum IntentErr {
 pub const MAX_INTENT_RING: U32 = 256
 
 @no_trap
+fn sat_inc_u64(v: U64) -> U64 {
+    if v < 18446744073709551615 {
+        v + 1
+    } else {
+        18446744073709551615
+    }
+}
+
+@no_trap
 pub fn intent_ring_new() -> IntentRing256 ! {} {
     IntentRing256 { ops: [0; 256], payloads: [0; 256], head: 0, tail: 0, len: 0, draining: false, total_pushed: 0, total_drained: 0, rejected_full: 0, rejected_reentrant: 0 }
 }
@@ -38,7 +47,7 @@ pub fn intent_ring_len(q: &IntentRing256) -> U32 ! {} {
 @no_trap
 pub fn intent_ring_push(q: &mut IntentRing256, op_tag: U32, payload: U32) -> Result<U32, IntentErr> ! {} {
     if q.len >= MAX_INTENT_RING {
-        q.rejected_full += 1
+        q.rejected_full = sat_inc_u64(q.rejected_full)
         return Err(IntentErr::QueueFull)
     }
     let idx = q.tail & 255
@@ -46,14 +55,14 @@ pub fn intent_ring_push(q: &mut IntentRing256, op_tag: U32, payload: U32) -> Res
     q.payloads[idx] = payload
     q.tail = idx + 1 & 255
     q.len += 1
-    q.total_pushed += 1
+    q.total_pushed = sat_inc_u64(q.total_pushed)
     Ok(q.len)
 }
 
 @no_trap
 pub fn intent_ring_begin_drain(q: &mut IntentRing256) -> Result<U32, IntentErr> ! {} {
     if q.draining {
-        q.rejected_reentrant += 1
+        q.rejected_reentrant = sat_inc_u64(q.rejected_reentrant)
         return Err(IntentErr::ReentrantDrain)
     }
     q.draining = true
@@ -72,7 +81,7 @@ pub fn intent_ring_pop(q: &mut IntentRing256) -> Result<IntentItem, IntentErr> !
     let item = IntentItem { op_tag: q.ops[idx], payload: q.payloads[idx] }
     q.head = idx + 1 & 255
     q.len -= 1
-    q.total_drained += 1
+    q.total_drained = sat_inc_u64(q.total_drained)
     Ok(item)
 }
 

@@ -6,7 +6,7 @@ manifest_sha256 = "d0d0ca16bf31dbd6acf6c71e545c1b8b7fed2d46aaaa41a6700cb43499ac7
 [[module]]
 name = "cache"
 path = "src/cache.sn"
-sha256 = "9d8347eb61fcba7ad67096cb8899dcf06d467fff7933681dea081b84707feb01"
+sha256 = "4654753e820441b5c8f107d404b88ed0cf5bd160f8f328e6b5ba8e19dc95dee7"
 imports = []
 
 [[module]]
@@ -24,5 +24,5 @@ imports = []
 [[module]]
 name = "pn_render"
 path = "src/lib.sn"
-sha256 = "3e91bb422a271cef1a9f715a3ee5f4fa215cb93cee1981ea3ac33444ec217b42"
+sha256 = "b79f23e1340466adcd862cb00bfecfceca02676a64274c66fc9c5c8bdf4dacdf"
 imports = ["cache", "failover", "pacer"]

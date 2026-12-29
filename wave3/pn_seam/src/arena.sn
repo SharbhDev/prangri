@@ -55,7 +55,9 @@ fn validate_slice(a: &FrameSlab4096, s: FrameSlice) -> Result<U32, ArenaErr> {
 @no_trap
 pub fn frame_slab_alloc_zeroed(a: &mut FrameSlab4096, len: U32) -> Result<FrameSlice, ArenaErr> ! {} {
     if len > FRAME_SLAB_CAP || a.cursor > FRAME_SLAB_CAP - len {
-        a.oom_rejects += 1
+        if a.oom_rejects < 4294967295 {
+            a.oom_rejects += 1
+        }
         return Err(ArenaErr::OutOfMemory)
     }
     let start = a.cursor
@@ -100,5 +102,7 @@ pub fn frame_slab_read_u8(a: &FrameSlab4096, s: FrameSlice, idx: U32) -> Result<
 @no_trap
 pub fn frame_slab_reset(a: &mut FrameSlab4096) -> Unit ! {} {
     a.cursor = 0
-    a.resets += 1
+    if a.resets < 4294967295 {
+        a.resets += 1
+    }
 }

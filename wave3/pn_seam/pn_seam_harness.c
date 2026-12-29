@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include "pn_seam.h"
 
@@ -92,6 +93,47 @@ int main(void) {
     srx_arena__FrameSlice_t oob_slice = {9u, 4096u, 4u, 0u};
     if (sn_arena__frame_slab_read_u8(&forged_slab, oob_slice, 0u).is_ok != 0u) {
         fprintf(stderr, "frame_slab_read_u8 allowed OOB access past FRAME_SLAB_CAP\n");
+        return 1;
+    }
+
+    /* Regression: saturation across FrameSlab4096, ObserverTable64, and IntentRing256 */
+    srx_arena__FrameSlab4096_t s_sat = sn_arena__frame_slab_new(11u);
+    s_sat.oom_rejects = UINT32_MAX;
+    s_sat.resets = UINT32_MAX;
+    (void)sn_arena__frame_slab_alloc_zeroed(&s_sat, 5000u);
+    sn_arena__frame_slab_reset(&s_sat);
+    if (s_sat.oom_rejects != UINT32_MAX || s_sat.resets != UINT32_MAX) {
+        fprintf(stderr, "frame_slab counter saturation failed\n");
+        return 1;
+    }
+
+    srx_epoch__ObserverTable64_t t_sat = sn_epoch__observer_table_new(0u);
+    (void)sn_epoch__observer_register(&t_sat, 1u);
+    (void)sn_epoch__observer_register(&t_sat, 2u);
+    t_sat.live_count = 0u;
+    t_sat.total_reclaimed = UINT64_MAX;
+    if (sn_epoch__observer_invalidate_pane(&t_sat, 1u) != 1u ||
+        sn_epoch__observer_morph_workspace(&t_sat, 1u) != 1u ||
+        t_sat.live_count != 0u || t_sat.total_reclaimed != UINT64_MAX) {
+        fprintf(stderr, "observer_table forged live_count/reclaimed guard failed\n");
+        return 1;
+    }
+
+    srx_intent__IntentRing256_t q_sat = sn_intent__intent_ring_new();
+    q_sat.total_pushed = UINT64_MAX;
+    q_sat.total_drained = UINT64_MAX;
+    q_sat.rejected_full = UINT64_MAX;
+    q_sat.rejected_reentrant = UINT64_MAX;
+    (void)sn_intent__intent_ring_push(&q_sat, 1u, 2u);
+    (void)sn_intent__intent_ring_begin_drain(&q_sat);
+    (void)sn_intent__intent_ring_begin_drain(&q_sat);
+    (void)sn_intent__intent_ring_pop(&q_sat);
+    (void)sn_intent__intent_ring_finish_drain(&q_sat);
+    q_sat.len = 256u;
+    (void)sn_intent__intent_ring_push(&q_sat, 3u, 4u);
+    if (q_sat.total_pushed != UINT64_MAX || q_sat.total_drained != UINT64_MAX ||
+        q_sat.rejected_full != UINT64_MAX || q_sat.rejected_reentrant != UINT64_MAX) {
+        fprintf(stderr, "intent_ring counter saturation failed\n");
         return 1;
     }
 
