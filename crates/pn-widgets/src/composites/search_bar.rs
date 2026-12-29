@@ -392,15 +392,16 @@ impl SearchFilterBar {
         } else {
             0
         };
+        let safe_query = sanitize_bounded(self.edit.text(), MAX_SEARCH_QUERY_BYTES);
         let input_w = query_w.saturating_sub(counter_w);
         if input_w > 0 && th > 0 {
             let cols = (input_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
-            let (display_text, fg) = if self.edit.text().is_empty() {
+            let (display_text, fg) = if safe_query.is_empty() {
                 (self.placeholder.as_str(), tokens.disabled_fg)
             } else if self.disabled {
-                (self.edit.text(), tokens.disabled_fg)
+                (safe_query.as_str(), tokens.disabled_fg)
             } else {
-                (self.edit.text(), swatches.fg_primary)
+                (safe_query.as_str(), swatches.fg_primary)
             };
             let _ = ctx.push_glyph_slab_text(
                 Rect::new(query_x, ty, input_w, th),
@@ -502,7 +503,7 @@ impl SearchFilterBar {
                 flags,
                 A11yLivePoliteness::Off,
                 &self.placeholder,
-                self.edit.text(),
+                safe_query.as_str(),
                 "",
             );
             let status_text = format!("{} of {} matches", self.match_index, self.match_count);

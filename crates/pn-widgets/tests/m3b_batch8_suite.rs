@@ -443,3 +443,100 @@ fn m17_batch8_normalizes_time_value_and_hardens_hotkey_recorder() {
         assert!(rec.is_recording());
     }
 }
+
+#[test]
+fn m19_batch8_shifts_notification_center_active_index_on_eviction() {
+    let bounds = Rect::new(0, 0, 260, 80);
+    let metrics = SurfaceMetrics::for_profile(SurfaceProfile::Desktop, SbcThemeId::PrangriDark);
+
+    // 1. Unfiltered eviction keeps focus anchored to id=2 across two evictions, then clamps to 0.
+    let id_a = WidgetId(8903);
+    let mut nc = NotificationCenter::new(id_a, "Inbox", 16, 48);
+    for i in 0..MAX_NOTIFICATIONS {
+        nc.push(NotificationEntry::new(
+            i as u64,
+            ToastSeverity::Info,
+            format!("N{i}"),
+            "body",
+            i as u64,
+        ));
+    }
+    let _ = nc.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(id_a),
+        },
+        bounds,
+        metrics,
+    );
+    let _ = nc.handle_event(&key_event(WidgetKey::Down), bounds, metrics);
+    let _ = nc.handle_event(&key_event(WidgetKey::Down), bounds, metrics);
+    nc.push(NotificationEntry::new(
+        9000,
+        ToastSeverity::Info,
+        "new1",
+        "b",
+        9000,
+    ));
+    nc.push(NotificationEntry::new(
+        9001,
+        ToastSeverity::Info,
+        "new2",
+        "b",
+        9001,
+    ));
+    assert_eq!(
+        nc.handle_event(&key_event(WidgetKey::Enter), bounds, metrics),
+        WidgetAction::Activated {
+            widget_id: id_a,
+            item_index: 2,
+        }
+    );
+
+    // 2. Under unread_only, evicting a read front entry does NOT shift active; evicting unread DOES.
+    let id_b = WidgetId(8904);
+    let mut nc_u = NotificationCenter::new(id_b, "Unread", 16, 48);
+    for i in 0..MAX_NOTIFICATIONS {
+        let entry = NotificationEntry::new(
+            i as u64,
+            ToastSeverity::Info,
+            format!("U{i}"),
+            "b",
+            i as u64,
+        )
+        .with_read(i == 0);
+        nc_u.push(entry);
+    }
+    nc_u.set_unread_only(true);
+    let _ = nc_u.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(id_b),
+        },
+        bounds,
+        metrics,
+    );
+    // Visible unread sequence starts at id=1 (index 0), id=2 (index 1), id=3 (index 2).
+    let _ = nc_u.handle_event(&key_event(WidgetKey::Down), bounds, metrics);
+    // Evicts read entry id=0 -> active index stays anchored on id=2.
+    nc_u.push(NotificationEntry::new(
+        9100,
+        ToastSeverity::Warn,
+        "u1",
+        "b",
+        9100,
+    ));
+    // Evicts unread entry id=1 -> active shifts down 1, STILL anchored on id=2.
+    nc_u.push(NotificationEntry::new(
+        9101,
+        ToastSeverity::Warn,
+        "u2",
+        "b",
+        9101,
+    ));
+    assert_eq!(
+        nc_u.handle_event(&key_event(WidgetKey::Enter), bounds, metrics),
+        WidgetAction::Activated {
+            widget_id: id_b,
+            item_index: 2,
+        }
+    );
+}

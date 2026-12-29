@@ -480,3 +480,77 @@ fn widget_catalog_reaches_48_and_closes_splitter_and_tabpanel_roles() {
         "A11yRole::TabPanel must be covered in WIDGET_CATALOG"
     );
 }
+
+#[test]
+fn m19_batch6_scrubs_live_search_query_and_guards_disabled_wizard_aria()
+-> Result<(), Box<dyn std::error::Error>> {
+    // 1. Live SearchFilterBar query scrubs secret before glyph and ARIA emission.
+    let bar_id = WidgetId(6901);
+    let bar_bounds = Rect::new(0, 0, 320, 30);
+    let mut bar = SearchFilterBar::new(bar_id, "Search", "Filter...");
+    let _ = bar.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(bar_id),
+        },
+        bar_bounds,
+    );
+    for ch in "sk-1234567890abcdef".chars() {
+        let _ = bar.handle_event(&key_event(WidgetKey::Char(ch)), bar_bounds);
+    }
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 1);
+    let mut list = SrxDisplayList::new();
+    let mut g = String::new();
+    let mut s = Vec::new();
+    let mut h = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx =
+            PaintContext::new(&mut list, &mut g, &mut s, &mut h, Some(&mut aria), &render);
+        bar.paint(&mut ctx, bar_bounds)?;
+    }
+    assert!(!g.contains("sk-1234567890abcdef"));
+    for node in aria.finish().nodes {
+        assert!(!node.value_text.contains("sk-1234567890abcdef"));
+    }
+
+    // 2. All-disabled focused StepperWizard emits zero child FOCUSED or SELECTED ARIA flags.
+    let wiz_id = WidgetId(6902);
+    let wiz_bounds = Rect::new(0, 0, 260, 80);
+    let mut wiz = StepperWizard::new(
+        wiz_id,
+        "Wizard",
+        vec![
+            WizardStep::new(1, "Step 1", "d1").with_disabled(true),
+            WizardStep::new(2, "Step 2", "d2").with_disabled(true),
+        ],
+    );
+    let _ = wiz.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(wiz_id),
+        },
+        wiz_bounds,
+    );
+    let mut wlist = SrxDisplayList::new();
+    let mut wg = String::new();
+    let mut ws = Vec::new();
+    let mut wh = HitMap::new();
+    let mut waria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut wlist,
+            &mut wg,
+            &mut ws,
+            &mut wh,
+            Some(&mut waria),
+            &render,
+        );
+        wiz.paint(&mut ctx, wiz_bounds)?;
+    }
+    for node in waria.finish().nodes {
+        if node.parent_id == Some(wiz_id.0) {
+            assert!(!node.flags.contains(A11yStateFlags::FOCUSED));
+            assert!(!node.flags.contains(A11yStateFlags::SELECTED));
+        }
+    }
+    Ok(())
+}

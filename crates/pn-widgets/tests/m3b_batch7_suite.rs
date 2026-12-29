@@ -438,3 +438,36 @@ fn m17_batch7_normalizes_dates_checks_kanban_delta_and_shifts_terminal_selection
     ));
     assert_eq!(term.selected_line(), None);
 }
+
+#[test]
+fn m19_batch7_guards_all_disabled_color_swatch_focus_aria() -> Result<(), Box<dyn std::error::Error>>
+{
+    let id = WidgetId(7904);
+    let mut picker = ColorSwatchPicker::new(
+        id,
+        "Palette",
+        vec![
+            ColorSwatch::new(1, "Red", 0xFFFF_0000).with_disabled(true),
+            ColorSwatch::new(2, "Blue", 0xFF00_00FF).with_disabled(true),
+        ],
+        2,
+    );
+    let _ = picker.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) });
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 1);
+    let mut list = SrxDisplayList::new();
+    let mut g = String::new();
+    let mut s = Vec::new();
+    let mut h = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx =
+            PaintContext::new(&mut list, &mut g, &mut s, &mut h, Some(&mut aria), &render);
+        picker.paint(&mut ctx, Rect::new(0, 0, 220, 60))?;
+    }
+    for node in aria.finish().nodes {
+        if node.parent_id == Some(id.0) {
+            assert!(!node.flags.contains(A11yStateFlags::FOCUSED));
+        }
+    }
+    Ok(())
+}

@@ -132,9 +132,13 @@ impl NotificationCenter {
         entry.body = sanitize_notif_text(&entry.body);
         if self.entries.len() >= MAX_NOTIFICATIONS
             && let Some(evicted) = self.entries.pop_front()
-            && !evicted.read
         {
-            self.unread_count = self.unread_count.saturating_sub(1);
+            if !evicted.read {
+                self.unread_count = self.unread_count.saturating_sub(1);
+            }
+            if !self.unread_only || !evicted.read {
+                self.active = self.active.saturating_sub(1);
+            }
         }
         if !entry.read {
             self.unread_count = self.unread_count.saturating_add(1);

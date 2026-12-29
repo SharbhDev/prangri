@@ -334,7 +334,7 @@ impl ColorSwatchPicker {
             let w = tile_w.min(avail_x as u32);
             let h = tile_h.min(avail_y as u32);
             let is_sel = self.selected == Some(idx);
-            let is_act = self.active == idx && self.focused;
+            let is_act = !sw.disabled && self.active == idx && self.focused;
             let cell_border = if is_act {
                 tokens.focus_ring
             } else if is_sel {
@@ -410,7 +410,7 @@ impl ColorSwatchPicker {
                 if self.selected == Some(idx) {
                     sflags = sflags.with(A11yStateFlags::SELECTED);
                 }
-                if self.active == idx && self.focused {
+                if !sw.disabled && self.active == idx && self.focused {
                     sflags = sflags.with(A11yStateFlags::FOCUSED);
                 }
                 let _ = aria.push_node(

@@ -592,7 +592,7 @@ impl StepperWizard {
                 if step.status == WizardStepStatus::Error {
                     sflags = sflags.with(A11yStateFlags::INVALID);
                 }
-                if idx == self.active {
+                if !step.disabled && idx == self.active {
                     sflags = sflags.with(A11yStateFlags::SELECTED);
                     if self.focused {
                         sflags = sflags.with(A11yStateFlags::FOCUSED);
