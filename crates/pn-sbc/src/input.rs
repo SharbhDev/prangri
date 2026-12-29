@@ -68,10 +68,15 @@ pub(crate) const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
         ch,
         '\u{00AD}'
             | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
             | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
             | '\u{115F}'..='\u{1160}'
             | '\u{17B4}'..='\u{17B5}'
-            | '\u{180E}'
+            | '\u{180B}'..='\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{206F}'
@@ -80,6 +85,8 @@ pub(crate) const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
             | '\u{FEFF}'
             | '\u{FFA0}'
             | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
             | '\u{E0000}'..='\u{E007F}'
             | '\u{E0100}'..='\u{E01EF}'
     )
@@ -495,6 +502,40 @@ mod tests {
                 KeyEvent::Char('\u{FE0F}'),
                 KeyEvent::Char('b')
             ]
+        );
+    }
+
+    #[test]
+    fn rejects_m26_pn_assure_03_invisible_format_ranges_and_keeps_vs16() {
+        let hostile_chars = [
+            '\u{0600}',
+            '\u{06DD}',
+            '\u{070F}',
+            '\u{0890}',
+            '\u{08E2}',
+            '\u{180B}',
+            '\u{1BCA0}',
+            '\u{1D173}',
+        ];
+        for ch in hostile_chars {
+            let payload = format!("ok{ch}end");
+            assert_eq!(
+                sanitize_paste_bytes(payload.as_bytes()),
+                Err(InputError::ControlInjection),
+                "expected U+{:04X} rejected in sanitize_paste_bytes",
+                ch as u32
+            );
+            let stream = format!("a{ch}b");
+            assert_eq!(
+                decode_ansi_keys(stream.as_bytes()),
+                vec![KeyEvent::Char('a'), KeyEvent::Char('b')],
+                "expected U+{:04X} dropped in decode_ansi_keys",
+                ch as u32
+            );
+        }
+        assert_eq!(
+            sanitize_paste_bytes("ok\u{FE0F}".as_bytes()),
+            Ok("ok\u{FE0F}".to_owned())
         );
     }
 }

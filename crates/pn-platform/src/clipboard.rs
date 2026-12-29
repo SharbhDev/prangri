@@ -117,10 +117,15 @@ const fn is_disallowed_format_or_bidi(c: char) -> bool {
         c,
         '\u{00AD}'
             | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
             | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
             | '\u{115F}'..='\u{1160}'
             | '\u{17B4}'..='\u{17B5}'
-            | '\u{180E}'
+            | '\u{180B}'..='\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{206F}'
@@ -129,6 +134,8 @@ const fn is_disallowed_format_or_bidi(c: char) -> bool {
             | '\u{FEFF}'
             | '\u{FFA0}'
             | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
             | '\u{E0000}'..='\u{E007F}'
             | '\u{E0100}'..='\u{E01EF}'
     )
@@ -430,6 +437,45 @@ mod tests {
             assert_eq!(
                 quarantine_clipboard(ClipboardPayload::PlainText(hostile.as_bytes().to_vec())),
                 Err(QuarantineError::ControlInjection)
+            );
+        }
+        assert_eq!(
+            quarantine_clipboard(ClipboardPayload::PlainText(
+                "a\u{FE0F}b".as_bytes().to_vec()
+            )),
+            Ok(SanitizedClipboard::Text("a\u{FE0F}b".to_owned()))
+        );
+    }
+
+    #[test]
+    fn quarantine_clipboard_rejects_m26_pn_assure_03_ranges_and_keeps_vs16() {
+        let hostile_chars = [
+            '\u{0600}',
+            '\u{06DD}',
+            '\u{070F}',
+            '\u{0890}',
+            '\u{08E2}',
+            '\u{180B}',
+            '\u{1BCA0}',
+            '\u{1D173}',
+        ];
+        for ch in hostile_chars {
+            let text = format!("a{ch}b");
+            assert_eq!(
+                quarantine_clipboard(ClipboardPayload::PlainText(text.as_bytes().to_vec())),
+                Err(QuarantineError::ControlInjection),
+                "expected U+{:04X} rejected in PlainText",
+                ch as u32
+            );
+            let mime = format!("image/png{ch}");
+            assert_eq!(
+                quarantine_clipboard(ClipboardPayload::Image {
+                    mime,
+                    bytes: b"\x89PNG\r\n\x1a\n1234".to_vec(),
+                }),
+                Err(QuarantineError::BlockedMime),
+                "expected U+{:04X} rejected in Image MIME",
+                ch as u32
             );
         }
         assert_eq!(

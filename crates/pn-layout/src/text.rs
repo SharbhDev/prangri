@@ -87,10 +87,15 @@ const fn is_zero_width_format(code: u32) -> bool {
         code,
         0x00AD // Soft hyphen
         | 0x0300..=0x036F // Combining diacritical marks
+        | 0x0600..=0x0605 // Arabic number/format marks
         | 0x061C // Arabic letter mark
+        | 0x06DD // Arabic end of ayah
+        | 0x070F // Syriac abbreviation mark
+        | 0x0890..=0x0891 // Arabic pound/piastre format marks
+        | 0x08E2 // Arabic disputed end of ayah
         | 0x115F..=0x1160 // Hangul fillers
         | 0x17B4..=0x17B5 // Khmer vowel inherent aq/aa
-        | 0x180E // Mongolian vowel separator
+        | 0x180B..=0x180E // Mongolian free variation selectors & vowel separator
         | 0x1AB0..=0x1AFF // Combining diacritical marks extended
         | 0x1DC0..=0x1DFF // Combining diacritical marks supplement
         | 0x200B..=0x200F // ZWSP, ZWNJ, ZWJ, LRM, RLM
@@ -102,6 +107,9 @@ const fn is_zero_width_format(code: u32) -> bool {
         | 0xFE20..=0xFE2F // Combining half marks
         | 0xFEFF // Zero-width no-break space / BOM
         | 0xFFA0 // Halfwidth Hangul filler
+        | 0xFFF9..=0xFFFB // Interlinear annotation anchors
+        | 0x1BCA0..=0x1BCA3 // Shorthand format controls
+        | 0x1D173..=0x1D17A // Musical symbol scoping controls
         | 0xE0000..=0xE01EF // Unicode tags & variation selectors supplement
     )
 }
@@ -340,5 +348,29 @@ mod tests {
         let idx = HeightIndex::from_line_heights(&oversized);
         assert_eq!(idx.line_count(), MAX_HEIGHT_INDEX_LINES);
         assert_eq!(idx.total_height_px(), (MAX_HEIGHT_INDEX_LINES as u32) * 16);
+    }
+
+    #[test]
+    fn m26_pn_assure_03_invisible_formats_are_zero_width_and_complex() {
+        for ch in [
+            '\u{0600}',
+            '\u{06DD}',
+            '\u{070F}',
+            '\u{0890}',
+            '\u{08E2}',
+            '\u{180B}',
+            '\u{FFF9}',
+            '\u{1BCA0}',
+            '\u{1D173}',
+        ] {
+            assert_eq!(display_cell_width(ch), 0, "char U+{:04X}", ch as u32);
+            let s = format!("a{ch}b");
+            assert_eq!(
+                classify_line(&s),
+                LineRenderPath::ShapedComplex,
+                "char U+{:04X}",
+                ch as u32
+            );
+        }
     }
 }
