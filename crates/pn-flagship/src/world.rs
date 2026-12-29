@@ -2,10 +2,10 @@
 
 use crate::core::sim::{
     BomberMutator, BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DefendMutator,
-    DigMutator, DriftMutator, GolfMutator, HockeyMutator, HopMutator, InvadeMutator, LanderMutator,
-    Match3Mutator, MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator,
-    RollMutator, RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator, ViperMutator,
-    VortexMutator, WorldPack,
+    DigMutator, DriftMutator, GolfMutator, HockeyMutator, HopMutator, InvadeMutator, JoustMutator,
+    LanderMutator, Match3Mutator, MazeMutator, MeteorMutator, MissileMutator, PinballMutator,
+    PoolMutator, RollMutator, RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator,
+    ViperMutator, VortexMutator, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -121,6 +121,10 @@ impl WorldPack for PrangriWorld {
         "PRISM DEFEND"
     }
 
+    fn joust_title(self) -> &'static str {
+        "PRISM JOUST"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -227,6 +231,10 @@ impl WorldPack for PrangriWorld {
 
     fn defend_mutator(self) -> DefendMutator {
         DefendMutator::PrismWarp
+    }
+
+    fn joust_mutator(self) -> JoustMutator {
+        JoustMutator::PrismDive
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -405,6 +413,10 @@ impl WorldPack for PrangriWorld {
 
     fn defend_caption_start(self) -> &'static str {
         "A/D thrust, W/S altitude, Space/click fires plasma, B activates Prism Warp."
+    }
+
+    fn joust_caption_start(self) -> &'static str {
+        "A/D steer, Space/W flaps wings, S dives, B activates Prism Dive."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

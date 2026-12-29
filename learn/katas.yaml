@@ -54,3 +54,5 @@ kata: 26-boulder-crush-bonus|developer|beginner|rustc_test|main.rs|computes_esca
 hint: 26-boulder-crush-bonus|Match crushed on 0, 1, 2, 3, and _ => 6_000.
 kata: 27-lander-abduct-state|developer|beginner|rustc_test|main.rs|guards_lander_abduction_state_envelope|Guard Lander Abduction State|Return true only when colonist_free is true, carrying is false, and lander_alt_m is in 0..=15.
 hint: 27-lander-abduct-state|Check colonist_free && !carrying && (0..=15).contains(&lander_alt_m).
+kata: 28-flap-velocity-clamp|developer|beginner|rustc_test|main.rs|clamps_flap_and_gravity_velocity_safely|Clamp Flap And Gravity Velocity|Return None if gravity_cms < 0 or max_up_cms/max_down_cms <= 0, else add 260 on flap or subtract gravity and clamp.
+hint: 28-flap-velocity-clamp|Use saturating_add(260) or saturating_sub(gravity_cms) before clamping to -max_down_cms..=max_up_cms.
