@@ -101,7 +101,7 @@ live_gates:
   - id: "VER-SURF-67-web-csp-isolation"
     wave: "1"
     status: "pass"
-    threshold: "Document/Worker CSP split, SRX-WEB-E01..E05, camera stop, and W5 budget guard pass."
+    threshold: "Document/Worker CSP split, SRX-WEB-E01, E02, E03, and E05, camera stop, and W5 budget guard pass. E04 has no toolkit producer."
     evidence: "crates/pn-shell/src/gates.rs"
   - id: "G17-adaptive-fidelity"
     wave: "1"
