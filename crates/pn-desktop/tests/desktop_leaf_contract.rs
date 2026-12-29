@@ -328,3 +328,94 @@ fn shaper_strips_unsafe_unicode_before_cache_key_and_preserves_zwj_vs16() {
     let plain_no_zwj = host.shape_text_run("\u{2764}\u{1F525}", 14.0);
     assert_ne!(zwj_vs16.run_id, plain_no_zwj.run_id);
 }
+
+#[test]
+fn first_hour_receipt_sanitizes_unsafe_unicode_scrubs_secrets_and_hardens_atomic_write() {
+    let dirty = "0.1\u{202E}\u{061C}\u{200B}\u{FE00}\u{FFF9}\u{E0041}-sk-secret123456";
+    let receipt = FirstHourReceipt::fail(
+        dirty,
+        FirstHourArtifact::PnKit,
+        FirstHourInput::None,
+        None,
+        FirstHourErrorClass::WindowInit,
+        dirty,
+    );
+    let json = receipt.to_json();
+    for forbidden in [
+        '\u{202E}',
+        '\u{061C}',
+        '\u{200B}',
+        '\u{FE00}',
+        '\u{FFF9}',
+        '\u{E0041}',
+    ] {
+        assert!(!json.contains(forbidden), "receipt leaked {forbidden:?}");
+    }
+    assert!(!json.contains("sk-secret123456"));
+    assert_eq!(json.matches("[REDACTED:secret]").count(), 2);
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let dir = std::env::temp_dir().join(format!(
+        "pn-desktop-receipt-hardening-{}-{nanos}",
+        std::process::id()
+    ));
+    assert!(std::fs::create_dir_all(&dir).is_ok());
+
+    let out_path = dir.join("receipt.json");
+    assert!(receipt.write_to_path(&out_path).is_ok());
+    let Ok(written) = std::fs::read_to_string(&out_path) else {
+        panic!("failed reading receipt");
+    };
+    assert_eq!(written, json);
+
+    // Reject directory target.
+    let sub_dir = dir.join("subdir");
+    assert!(std::fs::create_dir_all(&sub_dir).is_ok());
+    assert!(receipt.write_to_path(&sub_dir).is_err());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let mode = std::fs::metadata(&out_path)
+            .ok()
+            .map(|m| m.permissions().mode() & 0o777);
+        assert_eq!(mode, Some(0o600));
+
+        let sym_target = dir.join("sym.json");
+        assert!(symlink(&out_path, &sym_target).is_ok());
+        assert!(receipt.write_to_path(&sym_target).is_err());
+
+        let sym_dir = dir.join("symdir");
+        assert!(symlink(&sub_dir, &sym_dir).is_ok());
+        assert!(receipt.write_to_path(&sym_dir.join("r.json")).is_err());
+    }
+
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            assert!(!name.contains(".tmp."), "leftover temp file {name}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn window_title_sanitizer_bounds_strips_unsafe_unicode_and_scrubs_secrets() {
+    use pn_desktop::window::{MAX_WINDOW_TITLE_BYTES, sanitize_window_title};
+
+    let cleaned = sanitize_window_title("Prangri\u{202E}\u{061C}\u{200B}\x1b sk-secret123456");
+    assert!(!cleaned.contains("sk-secret123456"));
+    assert!(cleaned.contains("[REDACTED:secret]"));
+    for forbidden in ['\u{202E}', '\u{061C}', '\u{200B}', '\x1b'] {
+        assert!(!cleaned.contains(forbidden));
+    }
+
+    let huge = "🦀".repeat(100);
+    let capped = sanitize_window_title(&huge);
+    assert_eq!(capped.len(), MAX_WINDOW_TITLE_BYTES);
+
+    assert_eq!(sanitize_window_title(""), "Prangri");
+    assert_eq!(sanitize_window_title("  \u{202E}\u{200B}\x1b  "), "Prangri");
+}

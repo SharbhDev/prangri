@@ -1,13 +1,160 @@
 //! Pure-Rust local `pn.first-hour.v1` receipt writer (`ADR-0016`, `design/usability.md`).
 
 use core::fmt::Write as _;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use pn_core::{is_unsafe_ui_char, scrub_k_inv_12};
 
 use crate::DesktopHostError;
 
 /// Canonical first-hour receipt schema identifier.
 pub const FIRST_HOUR_SCHEMA: &str = "pn.first-hour.v1";
+
+const MAX_RAW_TOKEN_BYTES: usize = 1_024;
+static RECEIPT_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        )
+    ))]
+    {
+        0o100000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        ))
+    ))]
+    {
+        0x2_0000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(
+            target_arch = "mips",
+            target_arch = "mips64",
+            target_arch = "sparc",
+            target_arch = "sparc64"
+        ))
+    ))]
+    {
+        0x0800
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "mips", target_arch = "mips64")))]
+    {
+        0x0080
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "sparc", target_arch = "sparc64")
+    ))]
+    {
+        0x4000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn reject_symlink_parent(path: &Path) -> Result<(), DesktopHostError> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        match fs::symlink_metadata(parent) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(DesktopHostError::Surface(
+                        "receipt parent must be a real non-symlink directory".to_owned(),
+                    ));
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(DesktopHostError::Surface(err.to_string())),
+        }
+    }
+    Ok(())
+}
+
+fn reject_symlink_or_nonfile(path: &Path) -> Result<(), DesktopHostError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(DesktopHostError::Surface(
+                    "refusing to write receipt to symlink or non-regular file".to_owned(),
+                ));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(DesktopHostError::Surface(err.to_string())),
+    }
+}
 
 /// Artifact that produced a [`FirstHourReceipt`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -84,7 +231,9 @@ pub struct FirstHourReceipt {
 }
 
 fn sanitize_token(raw: &str) -> String {
-    raw.chars().filter(|c| !c.is_control()).take(128).collect()
+    let bounded = truncate_utf8(raw, MAX_RAW_TOKEN_BYTES);
+    let cleaned: String = bounded.chars().filter(|&c| !is_unsafe_ui_char(c)).collect();
+    scrub_k_inv_12(&cleaned).chars().take(128).collect()
 }
 
 fn json_escape(raw: &str) -> String {
@@ -224,15 +373,69 @@ impl FirstHourReceipt {
         )
     }
 
-    /// Writes the JSON receipt to `path`, rejecting symlink targets.
+    /// Writes the JSON receipt atomically to `path`, rejecting symlinks and non-regular targets.
     pub fn write_to_path(&self, path: &Path) -> Result<(), DesktopHostError> {
-        if let Ok(meta) = fs::symlink_metadata(path)
-            && meta.file_type().is_symlink()
-        {
-            return Err(DesktopHostError::Surface(
-                "refusing to write receipt to symlink".to_owned(),
-            ));
+        reject_symlink_parent(path)?;
+        reject_symlink_or_nonfile(path)?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let fname = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| DesktopHostError::Surface("invalid receipt file name".to_owned()))?;
+        let pid = std::process::id();
+        let payload = self.to_json();
+        let mut opened = None;
+        for _ in 0..64u32 {
+            let seq = RECEIPT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600)
+                    .custom_flags(unix_o_nofollow() | unix_o_nonblock());
+            }
+            match opts.open(&tmp) {
+                Ok(file) => {
+                    opened = Some((tmp, file));
+                    break;
+                }
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(DesktopHostError::Surface(err.to_string())),
+            }
         }
-        fs::write(path, self.to_json()).map_err(|err| DesktopHostError::Surface(err.to_string()))
+        let Some((tmp, mut file)) = opened else {
+            return Err(DesktopHostError::Surface(
+                "failed allocating unique receipt temp file".to_owned(),
+            ));
+        };
+        let write_res = (|| -> io::Result<()> {
+            if !file.metadata()?.file_type().is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "receipt temp file is not regular",
+                ));
+            }
+            file.write_all(payload.as_bytes())?;
+            file.sync_all()
+        })();
+        drop(file);
+        if let Err(err) = write_res {
+            let _ = fs::remove_file(&tmp);
+            return Err(DesktopHostError::Surface(err.to_string()));
+        }
+        if let Err(err) = reject_symlink_or_nonfile(path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        if let Err(err) = fs::rename(&tmp, path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(DesktopHostError::Surface(err.to_string()));
+        }
+        Ok(())
     }
 }

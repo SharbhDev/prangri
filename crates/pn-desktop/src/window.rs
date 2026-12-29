@@ -9,7 +9,7 @@ use accesskit::{ActionHandler, ActionRequest, ActivationHandler, DeactivationHan
 use accesskit_winit::Adapter;
 use pn_core::{
     A11yRole, DisplayOp, KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBand,
-    SrxDisplayList, WidgetEvent, WidgetKey,
+    SrxDisplayList, WidgetEvent, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
 };
 use pn_widgets::HitMap;
 use softbuffer::{Context, Surface};
@@ -22,6 +22,39 @@ use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::{Window, WindowAttributes, WindowId};
 
 use super::{DesktopHost, DesktopHostError};
+
+/// Maximum queued normalized events retained inside [`LiveWindow`].
+pub const MAX_WINDOW_EVENTS: usize = 256;
+
+/// Maximum UTF-8 byte length retained for one sanitized window title.
+pub const MAX_WINDOW_TITLE_BYTES: usize = 256;
+
+const MAX_RAW_WINDOW_TITLE_BYTES: usize = 4_096;
+
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// Bounds, strips unsafe Unicode, and `K-INV-12` scrubs a desktop window title.
+#[must_use]
+pub fn sanitize_window_title(raw: &str) -> String {
+    let bounded_raw = truncate_utf8(raw, MAX_RAW_WINDOW_TITLE_BYTES);
+    let cleaned = strip_unsafe_ui_chars(bounded_raw);
+    let scrubbed = scrub_k_inv_12(&cleaned);
+    let bounded = truncate_utf8(&scrubbed, MAX_WINDOW_TITLE_BYTES);
+    if bounded.trim().is_empty() {
+        "Prangri".to_owned()
+    } else {
+        bounded.to_owned()
+    }
+}
 
 /// Maps a `winit` mouse button onto a Prangri [`PointerButton`].
 #[must_use]
@@ -300,7 +333,7 @@ pub fn run_window_loop(host: DesktopHost, title: &str) -> Result<(), DesktopHost
     let event_loop = EventLoop::new().map_err(|err| DesktopHostError::Window(err.to_string()))?;
     let mut app = WindowApp {
         host,
-        title: title.to_owned(),
+        title: sanitize_window_title(title),
         start: Instant::now(),
         window: None,
         context: None,
@@ -347,6 +380,13 @@ impl PumpWindowApp {
 
     fn now_ms(&self) -> u64 {
         u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn push_event(&mut self, event: WidgetEvent) {
+        if self.events.len() >= MAX_WINDOW_EVENTS {
+            let _ = self.events.pop_front();
+        }
+        self.events.push_back(event);
     }
 
     fn blit_and_present(
@@ -478,14 +518,14 @@ impl ApplicationHandler for PumpWindowApp {
                         &self.overlays,
                     );
                     if let Some(focus_ev) = dispatch.focus_event {
-                        self.events.push_back(focus_ev);
+                        self.push_event(focus_ev);
                     }
-                    self.events.push_back(dispatch.pointer_down);
+                    self.push_event(dispatch.pointer_down);
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let Some(ev) = translate_winit_key(&event, self.modifiers, self.now_ms()) {
-                    self.events.push_back(ev);
+                    self.push_event(ev);
                 }
             }
             WindowEvent::RedrawRequested => {
@@ -514,7 +554,7 @@ impl LiveWindow {
             EventLoop::new().map_err(|err| DesktopHostError::Window(err.to_string()))?;
         let mut app = PumpWindowApp {
             host,
-            title: title.to_owned(),
+            title: sanitize_window_title(title),
             initial_size: (width, height),
             start: Instant::now(),
             window: None,
