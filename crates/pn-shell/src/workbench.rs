@@ -156,7 +156,10 @@ impl OpticalFrontierSheet {
                     if version.is_some() {
                         return Err("duplicate version field");
                     }
-                    if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                    if val.is_empty()
+                        || (val.len() > 1 && val.starts_with('0'))
+                        || !val.bytes().all(|b| b.is_ascii_digit())
+                    {
                         return Err("invalid waterline version");
                     }
                     let v: u8 = val.parse().map_err(|_| "invalid waterline version")?;
@@ -207,7 +210,10 @@ impl OpticalFrontierSheet {
                     if created_unix_secs.is_some() {
                         return Err("duplicate created_unix_secs field");
                     }
-                    if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                    if val.is_empty()
+                        || (val.len() > 1 && val.starts_with('0'))
+                        || !val.bytes().all(|b| b.is_ascii_digit())
+                    {
                         return Err("invalid created_unix_secs");
                     }
                     let ts: u64 = val.parse().map_err(|_| "invalid created_unix_secs")?;
@@ -3335,9 +3341,15 @@ mod tests {
         );
 
         let plus_ver = signed_toml.replacen("version = 1", "version = +1", 1);
+        let leading_zero_ver = signed_toml.replacen("version = 1", "version = 01", 1);
         let plus_ts = signed_toml.replacen(
             "created_unix_secs = 1700000000",
             "created_unix_secs = +1700000000",
+            1,
+        );
+        let leading_zero_ts = signed_toml.replacen(
+            "created_unix_secs = 1700000000",
+            "created_unix_secs = 01700000000",
             1,
         );
         let padded_ws =
@@ -3345,13 +3357,19 @@ mod tests {
         let bidi_ws = format!("{signed_toml}# \u{202E}spoof\n");
         let nul_line = format!("{signed_toml}# \0nul\n");
         let zwsp_line = format!("{signed_toml}# \u{200B}zwsp\n");
+        let vs16_line = format!("{signed_toml}# \u{FE0F}vs16\n");
+        let filler_line = format!("{signed_toml}# \u{3164}filler\n");
         for bad in [
             plus_ver.as_bytes(),
+            leading_zero_ver.as_bytes(),
             plus_ts.as_bytes(),
+            leading_zero_ts.as_bytes(),
             padded_ws.as_bytes(),
             bidi_ws.as_bytes(),
             nul_line.as_bytes(),
             zwsp_line.as_bytes(),
+            vs16_line.as_bytes(),
+            filler_line.as_bytes(),
         ] {
             assert!(
                 OpticalFrontierSheet::from_waterline_toml(bad, 1, true, true).is_err(),
