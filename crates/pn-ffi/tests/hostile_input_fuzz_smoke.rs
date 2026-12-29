@@ -3603,3 +3603,221 @@ fn m18_batch10_and_tv_overscan_hostile_fuzz_smoke() {
         }
     }
 }
+
+#[test]
+fn m19_assure03_vs_search_bar_notif_wizard_swatch_fuzz_smoke() {
+    use pn_core::{
+        A11yStateFlags, AriaMirrorBuilder, KeyModifiers, UnicodeTextMode, WidgetEvent, WidgetId,
+        WidgetKey, is_unsafe_ui_char, is_unsafe_ui_char_for_mode, sanitize_ui_text_for_mode,
+        strip_unsafe_ui_chars,
+    };
+    use pn_platform::QuarantineError;
+    use pn_sbc::{InputError, KeyEvent, SbcThemeId};
+    use pn_widgets::{
+        ColorSwatch, ColorSwatchPicker, HitMap, MAX_NOTIFICATIONS, NotificationCenter,
+        NotificationEntry, PaintContext, RenderContext, SearchFilterBar, StepperWizard,
+        SurfaceMetrics, SurfaceProfile, ToastSeverity, WidgetAction, WizardStep,
+    };
+
+    let key_ev = |key| WidgetEvent::Key {
+        key,
+        modifiers: KeyModifiers::default(),
+        now_ms: 1,
+    };
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Sbc512MiB, false, 0);
+
+    // 1. PN-ASSURE-03 non-VS16 Variation Selectors, interlinear annotations & deprecated format controls across all 3 crates.
+    for ch in ('\u{FE00}'..='\u{FE0E}')
+        .chain('\u{E0100}'..='\u{E01EF}')
+        .chain('\u{206A}'..='\u{206F}')
+        .chain('\u{FFF9}'..='\u{FFFB}')
+    {
+        assert!(is_unsafe_ui_char(ch), "expected unsafe U+{:04X}", ch as u32);
+        let s = format!("a{ch}b");
+        assert_eq!(strip_unsafe_ui_chars(&s), "ab");
+        assert_eq!(
+            sanitize_paste_bytes(s.as_bytes()),
+            Err(InputError::ControlInjection)
+        );
+        assert_eq!(
+            quarantine_clipboard(ClipboardPayload::PlainText(s.as_bytes().to_vec())),
+            Err(QuarantineError::ControlInjection)
+        );
+        assert_eq!(
+            decode_ansi_keys(s.as_bytes()),
+            vec![KeyEvent::Char('a'), KeyEvent::Char('b')]
+        );
+    }
+    assert!(is_unsafe_ui_char('\u{FE0F}'));
+    assert!(!is_unsafe_ui_char_for_mode(
+        '\u{FE0F}',
+        UnicodeTextMode::ContentBuffer
+    ));
+    assert_eq!(
+        sanitize_ui_text_for_mode(
+            "a\u{FE0F}\u{FE00}\u{E0100}b",
+            UnicodeTextMode::ContentBuffer
+        ),
+        ("a\u{FE0F}b".to_owned(), 2)
+    );
+    assert_eq!(
+        sanitize_paste_bytes("a\u{FE0F}b".as_bytes()),
+        Ok("a\u{FE0F}b".to_owned())
+    );
+    assert_eq!(
+        quarantine_clipboard(ClipboardPayload::PlainText(
+            "a\u{FE0F}b".as_bytes().to_vec()
+        )),
+        Ok(SanitizedClipboard::Text("a\u{FE0F}b".to_owned()))
+    );
+    assert_eq!(
+        decode_ansi_keys("a\u{FE0F}b".as_bytes()),
+        vec![
+            KeyEvent::Char('a'),
+            KeyEvent::Char('\u{FE0F}'),
+            KeyEvent::Char('b')
+        ]
+    );
+
+    // 2. SearchFilterBar scrubs live uncommitted secret + non-VS16 variation selector.
+    let sbar_id = WidgetId(19_001);
+    let sbar_bounds = Rect::new(0, 0, 320, 30);
+    let mut sbar = SearchFilterBar::new(sbar_id, "Search", "Filter...");
+    let _ = sbar.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(sbar_id),
+        },
+        sbar_bounds,
+    );
+    for ch in "sk-1234567890abcdef\u{FE00}\u{E0100}".chars() {
+        let _ = sbar.handle_event(&key_ev(WidgetKey::Char(ch)), sbar_bounds);
+    }
+    let mut slist = SrxDisplayList::new();
+    let mut sg = String::new();
+    let mut ss = Vec::new();
+    let mut sh = HitMap::new();
+    let mut saria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut slist,
+            &mut sg,
+            &mut ss,
+            &mut sh,
+            Some(&mut saria),
+            &render,
+        );
+        assert!(sbar.paint(&mut ctx, sbar_bounds).is_ok());
+    }
+    let ssnap = saria.finish();
+    for forbidden in ["sk-1234567890abcdef", "\u{FE00}", "\u{E0100}"] {
+        assert!(!sg.contains(forbidden));
+        for node in &ssnap.nodes {
+            assert!(!node.value_text.contains(forbidden));
+        }
+    }
+
+    // 3. NotificationCenter ring eviction across MAX_NOTIFICATIONS + 16 pushes (unfiltered & unread_only).
+    let nbounds = Rect::new(0, 0, 260, 80);
+    let metrics = SurfaceMetrics::for_profile(SurfaceProfile::Desktop, SbcThemeId::PrangriDark);
+    for unread_only in [false, true] {
+        let nid = WidgetId(if unread_only { 19_003 } else { 19_002 });
+        let mut nc = NotificationCenter::new(nid, "Inbox", 16, 48);
+        for i in 0..MAX_NOTIFICATIONS {
+            nc.push(
+                NotificationEntry::new(
+                    i as u64,
+                    ToastSeverity::Info,
+                    format!("N{i}"),
+                    "b",
+                    i as u64,
+                )
+                .with_read(unread_only && i == 0),
+            );
+        }
+        nc.set_unread_only(unread_only);
+        let _ = nc.handle_event(
+            &WidgetEvent::FocusChanged { focused: Some(nid) },
+            nbounds,
+            metrics,
+        );
+        let _ = nc.handle_event(&key_ev(WidgetKey::Down), nbounds, metrics);
+        for extra in 0..16usize {
+            nc.push(NotificationEntry::new(
+                (MAX_NOTIFICATIONS + extra) as u64,
+                ToastSeverity::Warn,
+                format!("X{extra}"),
+                "b",
+                (MAX_NOTIFICATIONS + extra) as u64,
+            ));
+            assert_eq!(nc.entries().len(), MAX_NOTIFICATIONS);
+        }
+        assert_eq!(
+            nc.handle_event(&key_ev(WidgetKey::Enter), nbounds, metrics),
+            WidgetAction::Activated {
+                widget_id: nid,
+                item_index: 16,
+            }
+        );
+    }
+
+    // 4. All-disabled focused StepperWizard and ColorSwatchPicker emit zero child FOCUSED ARIA & unique IDs.
+    let wiz_id = WidgetId(19_004);
+    let wiz_bounds = Rect::new(0, 0, 260, 80);
+    let mut wiz = StepperWizard::new(
+        wiz_id,
+        "Wizard",
+        vec![
+            WizardStep::new(1, "S1", "d1").with_disabled(true),
+            WizardStep::new(2, "S2", "d2").with_disabled(true),
+        ],
+    );
+    let _ = wiz.handle_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(wiz_id),
+        },
+        wiz_bounds,
+    );
+    let sw_id = WidgetId(19_005);
+    let sw_bounds = Rect::new(0, 0, 220, 60);
+    let mut picker = ColorSwatchPicker::new(
+        sw_id,
+        "Swatches",
+        vec![
+            ColorSwatch::new(1, "R", 0xFFFF_0000).with_disabled(true),
+            ColorSwatch::new(2, "B", 0xFF00_00FF).with_disabled(true),
+        ],
+        2,
+    );
+    let _ = picker.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(sw_id),
+    });
+
+    for is_wizard in [true, false] {
+        let parent_id = if is_wizard { wiz_id.0 } else { sw_id.0 };
+        let mut list = SrxDisplayList::new();
+        let mut g = String::new();
+        let mut s = Vec::new();
+        let mut h = HitMap::new();
+        let mut aria = AriaMirrorBuilder::new();
+        {
+            let mut ctx =
+                PaintContext::new(&mut list, &mut g, &mut s, &mut h, Some(&mut aria), &render);
+            if is_wizard {
+                assert!(wiz.paint(&mut ctx, wiz_bounds).is_ok());
+            } else {
+                assert!(picker.paint(&mut ctx, sw_bounds).is_ok());
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for node in aria.finish().nodes {
+            assert_ne!(node.id, 0);
+            assert!(seen.insert(node.id), "duplicate ARIA id {}", node.id);
+            if node.parent_id == Some(parent_id) {
+                assert!(!node.flags.contains(A11yStateFlags::FOCUSED));
+                if is_wizard {
+                    assert!(!node.flags.contains(A11yStateFlags::SELECTED));
+                }
+            }
+        }
+    }
+}
