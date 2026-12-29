@@ -6,6 +6,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/pn-seam"
+readme = "README.md"
+keywords = ["prangri", "gui", "arena", "intent", "glyph"]
+categories = ["gui", "rendering"]
+publish = false
 
 [dependencies]
 pn-sbc = { path = "../pn-sbc", version = "0.0.1" }

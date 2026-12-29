@@ -6,6 +6,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/pn-core"
+readme = "README.md"
+keywords = ["prangri", "gui", "display-list", "accessibility", "theme"]
+categories = ["gui", "rendering"]
+publish = false
 
 [dependencies]
 

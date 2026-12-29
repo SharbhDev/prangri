@@ -6,6 +6,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/pn-render"
+readme = "README.md"
+keywords = ["prangri", "gui", "renderer", "compositor", "sdf"]
+categories = ["gui", "rendering"]
+publish = false
 
 [features]
 default = ["desktop-vector-tiles"]

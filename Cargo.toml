@@ -32,6 +32,7 @@ edition = "2024"
 rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/Tantrh/prangri"
+homepage = "https://prangri.dev"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

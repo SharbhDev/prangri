@@ -8,6 +8,11 @@ edition = "2024"
 rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/Tantrh/prangri"
+homepage = "https://prangri.dev"
+documentation = "https://docs.rs/pn-desktop"
+readme = "README.md"
+keywords = ["prangri", "gui", "desktop", "window", "accesskit"]
+categories = ["gui", "rendering"]
 publish = false
 description = "Zero-unsafe desktop window leaf for Prangri (winit, softbuffer, parley, swash, AccessKit)."
 
