@@ -406,9 +406,12 @@ impl DtnSpoolHudView {
         let Some(transport) = mode.and_then(DtnTransportMode::from_wire) else {
             return Self::disabled();
         };
+        let Some(min_q) = control.checked_add(bulk) else {
+            return Self::disabled();
+        };
         Self {
             transport,
-            queued_bundles: queued.max(control.saturating_add(bulk)),
+            queued_bundles: queued.max(min_q),
             control_bundles: control,
             bulk_bundles: bulk,
             tombstones,
@@ -423,7 +426,11 @@ impl DtnSpoolHudView {
         {
             return Err("disabled DTN telemetry must have zero counters");
         }
-        if self.queued_bundles < self.control_bundles.saturating_add(self.bulk_bundles) {
+        let sum = self
+            .control_bundles
+            .checked_add(self.bulk_bundles)
+            .ok_or("DTN telemetry counter overflow")?;
+        if self.queued_bundles < sum {
             return Err("queued_bundles must be >= control + bulk");
         }
         let mut out = [0u8; DTN_TELEMETRY_WIRE_BYTES];
@@ -451,7 +458,10 @@ impl DtnSpoolHudView {
         {
             return Err("disabled DTN telemetry must have zero counters");
         }
-        if queued_bundles < control_bundles.saturating_add(bulk_bundles) {
+        let sum = control_bundles
+            .checked_add(bulk_bundles)
+            .ok_or("DTN telemetry counter overflow")?;
+        if queued_bundles < sum {
             return Err("queued_bundles must be >= control + bulk");
         }
         Ok(Self {
@@ -467,9 +477,11 @@ impl DtnSpoolHudView {
     #[must_use]
     pub fn summary_badge(&self) -> Option<String> {
         let label = self.transport.badge_label()?;
+        let sum = self.control_bundles.checked_add(self.bulk_bundles)?;
+        let effective_queued = self.queued_bundles.max(sum);
         Some(format!(
-            "[BLE:{label}] q={} ctrl={} bulk={} tomb={}",
-            self.queued_bundles, self.control_bundles, self.bulk_bundles, self.tombstones
+            "[BLE:{label}] q={effective_queued} ctrl={} bulk={} tomb={}",
+            self.control_bundles, self.bulk_bundles, self.tombstones
         ))
     }
 }
@@ -494,6 +506,30 @@ mod tests {
         let relay =
             AirgapViewModel::from_posture(AirgapBadgeState::InternetRelay, RadioAdvisory::Active);
         assert_eq!(relay.badge_label, "EGRESS:RELAY");
+    }
+
+    #[test]
+    fn dtn_spool_hud_view_fails_closed_on_u32_counter_overflow() {
+        assert_eq!(
+            DtnSpoolHudView::from_wire(Some("gatt"), u32::MAX, u32::MAX, 1, 0),
+            DtnSpoolHudView::disabled()
+        );
+        let overflow = DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: u32::MAX,
+            control_bundles: u32::MAX,
+            bulk_bundles: 1,
+            tombstones: 0,
+        };
+        assert!(overflow.to_binary_wire().is_err());
+        assert_eq!(overflow.summary_badge(), None);
+
+        let mut raw = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        raw[0] = 2;
+        raw[1..5].copy_from_slice(&u32::MAX.to_le_bytes());
+        raw[5..9].copy_from_slice(&u32::MAX.to_le_bytes());
+        raw[9..13].copy_from_slice(&1u32.to_le_bytes());
+        assert!(DtnSpoolHudView::from_binary_wire(&raw).is_err());
     }
 
     #[test]

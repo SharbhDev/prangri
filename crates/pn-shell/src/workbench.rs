@@ -966,10 +966,11 @@ impl PrangriWorkbench {
             || hud.transport == DtnTransportMode::Disabled
         {
             self.dtn_spool_hud = DtnSpoolHudView::disabled();
-        } else {
-            let min_queued = hud.control_bundles.saturating_add(hud.bulk_bundles);
+        } else if let Some(min_queued) = hud.control_bundles.checked_add(hud.bulk_bundles) {
             hud.queued_bundles = hud.queued_bundles.max(min_queued);
             self.dtn_spool_hud = hud;
+        } else {
+            self.dtn_spool_hud = DtnSpoolHudView::disabled();
         }
         self.chrome_dirty = true;
     }
@@ -4338,5 +4339,51 @@ mod tests {
         assert!(wb.overlay_dirty);
         assert!(wb.chrome_dirty);
         assert_eq!(wb.dirty_panes, [true, true, true, true]);
+    }
+
+    #[test]
+    fn set_dtn_spool_hud_and_wire_reject_u32_counter_overflow() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+        wb.set_airgap_view(AirgapViewModel::from_posture(
+            AirgapBadgeState::LanVpnMesh,
+            RadioAdvisory::Active,
+        ));
+        wb.set_proximity_view(ProximityViewModel::active(900, None));
+        wb.set_dtn_spool_hud(DtnSpoolHudView {
+            transport: DtnTransportMode::Gatt,
+            queued_bundles: 5,
+            control_bundles: 2,
+            bulk_bundles: 3,
+            tombstones: 1,
+        });
+        assert_eq!(
+            wb.dtn_spool_hud_summary().as_deref(),
+            Some("[BLE:GATT] q=5 ctrl=2 bulk=3 tomb=1")
+        );
+
+        wb.set_dtn_spool_hud(DtnSpoolHudView {
+            transport: DtnTransportMode::Gatt,
+            queued_bundles: u32::MAX,
+            control_bundles: u32::MAX,
+            bulk_bundles: 1,
+            tombstones: 0,
+        });
+        assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+
+        let mut raw = [0u8; DTN_TELEMETRY_WIRE_BYTES];
+        raw[0] = 2;
+        raw[1..5].copy_from_slice(&u32::MAX.to_le_bytes());
+        raw[5..9].copy_from_slice(&u32::MAX.to_le_bytes());
+        raw[9..13].copy_from_slice(&1u32.to_le_bytes());
+        assert!(wb.ingest_dtn_telemetry_wire(&raw).is_err());
+        assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
     }
 }

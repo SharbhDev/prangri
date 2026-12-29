@@ -828,7 +828,10 @@ pub fn render_dtn_spool_hud_html(
     if !matches!(label, "GATT" | "L2CAP") {
         return String::new();
     }
-    let effective_queued = queued.max(control.saturating_add(bulk));
+    let Some(sum) = control.checked_add(bulk) else {
+        return String::new();
+    };
+    let effective_queued = queued.max(sum);
     format!(
         "<span class=\"pn-dtn-hud\" data-transport=\"{label}\">[BLE:{label}] q={effective_queued} ctrl={control} bulk={bulk} tomb={tombstones}</span>"
     )
@@ -985,6 +988,10 @@ mod dtn_hud_tests {
         assert_eq!(
             render_dtn_spool_hud_html(false, true, Some("L2CAP"), 5, 2, 3, 1),
             "<span class=\"pn-dtn-hud\" data-transport=\"L2CAP\">[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1</span>"
+        );
+        assert_eq!(
+            render_dtn_spool_hud_html(false, true, Some("GATT"), u32::MAX, u32::MAX, 1, 0),
+            ""
         );
     }
 
