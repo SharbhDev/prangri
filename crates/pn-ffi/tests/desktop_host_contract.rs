@@ -351,3 +351,63 @@ fn shaper_bounds_oversized_runs_and_handles_non_finite_sizes() {
     }
     assert!(host.shaper().len() <= MAX_SHAPED_CACHE_ENTRIES);
 }
+
+#[test]
+fn m24_first_hour_receipt_and_window_title_hardening_via_desktop_host() {
+    use pn_desktop::{FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourReceipt};
+    use pn_ffi::desktop_host::window;
+
+    let dirty = "0.1\u{202E}\u{061C}\u{200B}\u{FE00}\u{FFF9}\u{E0041}-ghp_secret12345678";
+    let receipt = FirstHourReceipt::fail(
+        dirty,
+        FirstHourArtifact::PnKit,
+        FirstHourInput::None,
+        None,
+        FirstHourErrorClass::WindowInit,
+        dirty,
+    );
+    let json = receipt.to_json();
+    assert!(!json.contains("ghp_secret12345678"));
+    assert_eq!(json.matches("[REDACTED:secret]").count(), 2);
+    for forbidden in [
+        '\u{202E}',
+        '\u{061C}',
+        '\u{200B}',
+        '\u{FE00}',
+        '\u{FFF9}',
+        '\u{E0041}',
+    ] {
+        assert!(!json.contains(forbidden));
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let dir = std::env::temp_dir().join(format!("pn-ffi-m24-{}-{nanos}", std::process::id()));
+    assert!(fs::create_dir_all(&dir).is_ok());
+    let out_path = dir.join("receipt.json");
+    assert!(receipt.write_to_path(&out_path).is_ok());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let sym_target = dir.join("sym.json");
+        assert!(symlink(&out_path, &sym_target).is_ok());
+        assert!(receipt.write_to_path(&sym_target).is_err());
+
+        let sub_dir = dir.join("sub");
+        assert!(fs::create_dir_all(&sub_dir).is_ok());
+        let sym_dir = dir.join("symdir");
+        assert!(symlink(&sub_dir, &sym_dir).is_ok());
+        assert!(receipt.write_to_path(&sym_dir.join("r.json")).is_err());
+    }
+    let _ = fs::remove_dir_all(&dir);
+
+    let title = window::sanitize_window_title(&format!(
+        "Prangri\u{202E}\u{200B}\x1b ghp_secret12345678 {}",
+        "🦀".repeat(80)
+    ));
+    assert!(!title.contains("ghp_secret12345678"));
+    assert!(title.contains("[REDACTED:secret]"));
+    assert!(title.len() <= window::MAX_WINDOW_TITLE_BYTES);
+}
