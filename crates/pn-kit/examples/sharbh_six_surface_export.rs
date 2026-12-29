@@ -243,6 +243,7 @@ fn run() -> Result<(), KitError> {
         let handle = host.create_surface(kind, w, h)?;
         host.apply_theme(handle, external_light)?;
         for widget_id in featured_ids {
+            assert!(host.catalog_spec(widget_id).is_some());
             let _ = host.mount_catalog_widget(handle, widget_id)?;
         }
         let render = host.render_context(handle, true, 0)?;
@@ -274,6 +275,10 @@ fn run() -> Result<(), KitError> {
                 caps.safe_insets_px
             );
         } else {
+            let Some(pixels) = host.surface_rgba_pixels(handle)? else {
+                return Err(KitError::DriverUnavailable);
+            };
+            assert_eq!(pixels.len(), (w as usize) * (h as usize) * 4);
             let digest = host.surface_rgba_fnv1a64(handle)?.unwrap_or(0);
             println!(
                 "surface={kind:?} mode={:?} ops={} fnv1a64=0x{digest:016x} insets={:?} idle_hz=0",

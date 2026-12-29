@@ -233,8 +233,16 @@ fn main() {
         if matches!(kind, SurfaceKind::Web) {
             let wire = host.surface_wire_bytes(s).expect(\"wire\").expect(\"some\");
             assert!(validate_wire_v1(wire).is_ok());
+        } else {
+            let pixels = host.surface_rgba_pixels(s).expect(\"rgba\").expect(\"pixels\");
+            assert_eq!(pixels.len(), (w as usize) * (h as usize) * 4);
         }
     }
+    assert!(host.catalog_spec(\"composites.safety_capsule_card\").is_some());
+    let t = host.schedule_timer(16_667).expect(\"timer\");
+    assert_eq!(host.next_timer_deadline_us(), Some(16_667));
+    assert_eq!(host.poll_due_timers(16_667), vec![t]);
+    assert_eq!(host.next_timer_deadline_us(), None);
     assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
     let _divider = SplitDivider::new(WidgetId(9001), \"Split\", FlexDirection::Row, 5_000, 6);
     let mut cached = CachedGlyphProvider::with_default_budget(Box::new(Rom8x16Provider));
