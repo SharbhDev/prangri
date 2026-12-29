@@ -7,7 +7,7 @@
 * **Date:** 2026-12-22
 * **References:** [Core Principles](../principles/README.md) | [Prangri Vision](../design/prangri.md) | [Roadmap](../design/roadmap.md) | [Specs Index](../specs/README.md) | [Feature Backlog](../plan/README.md)
 
-This directory tracks every capability of **Prangri (`pn`)** across all six screens (Desktop, Web, Mobile, Tablet, TV, and `512 MiB` SBC), sensible defaults, the pre-`v0.1.0` feature freeze, and refused anti-features.
+This directory tracks every capability of **Prangri (`pn`)** across all six screens (Desktop, Web, Mobile, Tablet, TV, and `512 MiB` SBC), sensible defaults, the pre-preview feature freeze, and refused anti-features.
 
 ---
 
@@ -17,7 +17,7 @@ This directory tracks every capability of **Prangri (`pn`)** across all six scre
 | :--- | :--- |
 | [matrix.md](./matrix.md) | Six-surface capability matrix mapped to `pn-*` crates, `.sn` waves, and gate IDs. |
 | [defaults.md](./defaults.md) | Zero-config sensible defaults, fail-closed precedence, and environment respect rules. |
-| [freeze.md](./freeze.md) | Feature freeze ledger (`PN-F-001`–`PN-F-033`) and refused anti-features (`PN-AF-001`–`PN-AF-010`). |
+| [freeze.md](./freeze.md) | Feature freeze ledger (`PN-F-001`–`PN-F-040`) and refused anti-features (`PN-AF-001`–`PN-AF-010`). |
 | [ledger.yaml](./ledger.yaml) | Machine-readable YAML mirror of the feature freeze and anti-feature ledger. |
 
 ---

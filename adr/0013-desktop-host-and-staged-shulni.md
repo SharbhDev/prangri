@@ -28,12 +28,16 @@ To verify native desktop windows, CJK IME, `1x`-DPI legibility, and `AccessKit` 
    * Defer `DESKTOP_ARENA` v2 (`SRX_ABI_VERSION = 2u`) until `srx-sn` emits `v2` headers.
    * Keep Stage 2 native `.sn` OS, GPU, IME, and Web leaves behind a future RFC requiring `SN-INTEROP-1..4` and measured per-leaf wins.
 4. **Private preview until beat-gates pass:**
-   * Set `publish = false` on `crates/pn-ffi/Cargo.toml` and keep all crates unpublished until `G14`, desktop `W1`–`W4`, and `VER-SURF-36` pass.
+   * Set `publish = false` on `crates/pn-ffi/Cargo.toml`.
+   * Keep `pn-ffi` unpublished.
+   * [ADR-0016](./0016-desktop-preview.md) lifts publication only for the named `v0.1.0-alpha.N` desktop artifacts: implementation crates, `pn-desktop`, and `pn-kit`.
+   * Keep later beat-gates on their own tags.
 
 ## Consequences
 
 * Root `deny.toml` stays unchanged for core, SBC, Web, and default `pn-ffi` builds (`crates/pn-ffi/deny.default.toml`).
-* Desktop leaf dependencies stay isolated inside `crates/pn-ffi --features desktop-host`, preserving `#![forbid(unsafe_code)]` on all ten core crates.
+* Desktop leaf dependencies stay isolated from default `pn-ffi`, preserving `#![forbid(unsafe_code)]` on all ten core crates.
+* [ADR-0016](./0016-desktop-preview.md) moves the public desktop window leaf to published `pn-desktop`. `pn-kit` `window` depends on `pn-desktop`. This split avoids a cycle with `pn-ffi --features kit-driver`.
 * Follow-on GPU backend benchmarks (`blade-graphics` versus `wgpu` + `vello_hybrid`) stay in a separate manifest outside `crates/pn-ffi/Cargo.lock`.
 
 ## Cross-References

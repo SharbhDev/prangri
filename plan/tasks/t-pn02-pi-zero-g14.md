@@ -6,12 +6,12 @@ key = "t-pn02-pi-zero-g14"
 kind = "task"
 title = "Measure srx-sbc G14 RSS and CPU on Pi Zero 2 W"
 status = "todo"
-priority = "p0"
+priority = "p1"
 epic = "e-pn02-sbc-hardware"
 depends_on = ["t-pn01-pn-diff-gates"]
 
 [ext]
-milestone = "v0.1.0"
+milestone = "v0.2.0"
 ```
 
 # Task: Measure srx-sbc G14 RSS and CPU on Pi Zero 2 W

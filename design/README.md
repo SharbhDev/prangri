@@ -33,3 +33,4 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [brainstorm.md](./brainstorm.md) | Superseded by [prangri.md](./prangri.md) | Initial 2026-12-22 brainstorm synthesis, 7-lens critique resolution, TRIZ contradictions, IFR, and weighed alternatives. |
 | [gui.md](./gui.md) | Superseded by [renderer.md](./renderer.md) | Legacy audit of 29 Rust GUI libraries and benchmark criteria. |
 | [assurance.md](./assurance.md) | Draft | Preventive GUI and trusted-chrome assurance (`PN-ASSURE-01..06`): occlusion isolation, `0x0008` taint banners, glyph guards, `pn-ffi` bounds, and `pn-xtask` liveness gates. |
+| [usability.md](./usability.md) | Accepted | Usability review, narrowed desktop preview contract, closed `0.x` allowlist, hello-world, and first-hour receipt (`ADR-0016`). |

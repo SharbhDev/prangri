@@ -98,4 +98,5 @@ Run `grok inspect` to list discovered rules, skills, and hooks.
 * Follow [cookbook-pr.md](./cookbook-pr.md) to land your first signed DCO change on `origin/main` in 15 minutes.
 * Check [troubleshooting.md](./troubleshooting.md) for ABI, `REUSE.toml`, DCO, and `SRX_SN_BIN` fixes.
 * Label every performance claim `Target` or `Measured (<hardware>, <command>)` (`P-04`).
-External package publication awaits Shulni `G8` self-hosting and `v0.4.0`–`v1.0.0`.
+* Read [design/usability.md](../design/usability.md) for the planned `v0.1.0-alpha.N` desktop preview.
+* Treat clone-and-verify as the current first hour while `VERSION` stays `0.0.1`.

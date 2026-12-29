@@ -1,4 +1,4 @@
-# Prangri Pre-v0.1.0 Feature Freeze and Anti-Features
+# Prangri Pre-Preview Feature Freeze and Anti-Features
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
@@ -7,9 +7,9 @@
 * **Date:** 2026-12-22
 * **References:** [Features Index](./README.md) | [YAML Ledger](./ledger.yaml) | [Plan Backlog](../plan/README.md)
 
-This ledger freezes the `39` committed Prangri features (`PN-F-001`–`PN-F-039`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
+This ledger freezes the `40` committed Prangri features (`PN-F-001`–`PN-F-040`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
 
-## 1. Frozen Features (`PN-F-001`–`PN-F-039`)
+## 1. Frozen Features (`PN-F-001`–`PN-F-040`)
 
 | ID | Feature | Owner | Wave | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -43,7 +43,7 @@ This ledger freezes the `39` committed Prangri features (`PN-F-001`–`PN-F-039`
 | `PN-F-028` | `CommandPaletteWidget`, `SafetyCapsuleCard`, `TileWallboardWidget` | `pn-widgets` | `0.0.1` | `done` |
 | `PN-F-029` | Binary `P6` PPM decoder, `pixeldiff`, heatmap, swatch sheets | `pn-diff` | `0.0.1` | `done` |
 | `PN-F-030` | `PrangriWorkbench` & `20`-gate `srx-gui` CLI | `pn-shell` | `0.0.1` | `done` |
-| `PN-F-031` | Physical `512 MiB` Pi Zero 2 W `G14` validation | `pn-sbc` | `0.1.0` | `planned` |
+| `PN-F-031` | Physical `512 MiB` Pi Zero 2 W `G14` validation | `pn-sbc` | `0.2.0` | `planned` |
 | `PN-F-032` | `< 200 LOC` OS CJK IME/`1x`-DPI spike + `pn-ffi` leaf | `pn-ffi` | `0.2.0` | `done` |
 | `PN-F-033` | Lean offline `dump-state` and `replay` CLI (`ADR-0008`) | `pn-shell` | `0.1.0` | `done` |
 | `PN-F-034` | Layer 1 widget primitives, sealed `PaintContext`, `C8` `37..=52`, `DisplayListCellBackend` | `pn-widgets` | `0.2.0` | `done` |
@@ -52,6 +52,7 @@ This ledger freezes the `39` committed Prangri features (`PN-F-001`–`PN-F-039`
 | `PN-F-037` | Allocation-free adaptive fidelity unification, `SealedSafety`, APCA scrim LUT, and Wave 3 `.sn` parity (`ADR-0011`) | `pn-core` | `0.0.1` | `done` |
 | `PN-F-038` | Scoped `deny.desktop-host.toml`, `publish = false`, and opt-in `desktop-host` manifest (`ADR-0013`) | `pn-ffi` | `0.2.0` | `done` |
 | `PN-F-039` | CPU-first concrete `DesktopHost` spike, `SRX_GUI_BACKEND=prangri`, and three-OS CI (`ADR-0013`) | `pn-ffi` | `0.2.0` | `done` |
+| `PN-F-040` | Public unstable desktop preview: `pn-kit` `window`, `pn-desktop`, `pn-gui`, hello-world, and first-hour receipt (`ADR-0016`) | `pn-kit` | `0.1.0-alpha` | `planned` |
 
 ## 2. Refused Anti-Features (`PN-AF-001`–`PN-AF-010`)
 

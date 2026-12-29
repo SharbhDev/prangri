@@ -7,7 +7,7 @@
 * **Date:** 2026-12-26
 * **References:** [Prangri Vision](./prangri.md) | [Architecture](./architecture.md) | [Rust Host & Shulni Exit](./rust-host-shulni-exit.md) | [Component Architecture](./component-architecture.md) | [GTM Strategy](./gtm.md) | [Feature Backlog](../plan/README.md) | [ADR-0003](../adr/0003-shulni-exclusive.md) | [ADR-0004](../adr/0004-shulni-evolution.md)
 
-This roadmap charts Prangri's non-blocking evolution from a ten-crate pure-Rust oracle (`v0.0.1`) to a Shulni-native multi-surface GUI toolkit (`v1.0.0`). Every `.sn` migration and Sharbh `gpui` graduation step requires passing explicit deterministic gates. All crates remain `publish = false` until `G14` SBC and desktop `W1`–`W4` plus `VER-SURF-36` beat-gates pass.
+This roadmap charts Prangri evolution from a ten-crate pure-Rust oracle (`v0.0.1`) to a Shulni-native multi-surface GUI toolkit (`v1.0.0`). Every `.sn` migration and Sharbh `gpui` graduation step requires passing explicit deterministic gates. [ADR-0016](../adr/0016-desktop-preview.md) names `v0.1.0-alpha.N` as the first public unstable desktop preview. Keep `VERSION` at `0.0.1` until that preview crate and window exist. Later beat-gates still block GA and `1.0` freeze.
 
 ---
 
@@ -15,8 +15,8 @@ This roadmap charts Prangri's non-blocking evolution from a ten-crate pure-Rust 
 
 ```mermaid
 flowchart LR
-    V00["v0.0.1: Oracle + 33 Dossiers"] --> W0["v0.1.0: SBC Hardware G14"]
-    W0 --> DH["v0.2.0-a: pn-ffi desktop-host"]
+    V00["v0.0.1: Oracle + 33 Dossiers"] --> W0["v0.1.0-a: Desktop preview"]
+    W0 --> DH["v0.2.0: SBC G14 and desktop"]
     DH --> W3["v0.2.x: Stage 1 .sn Core v2"]
     W3 --> W4["v0.3.0: Web, TV, gpui Beat"]
     W4 --> GA["v0.4-1.0: Standalone GA"]
@@ -42,11 +42,11 @@ Prangri closed `SN-PREREQ-1..3` on fixed `SBC_SLAB` caps (`10` Wave 3 packages, 
 | Version / Wave | Scope & Deliverables | Hard Exit Gate | Status |
 | :--- | :--- | :--- | :--- |
 | **`v0.0.1` (Wave 0–3 Scaffold)** | `10` zero-dep `pn-*` crates, `22` live gates, `pn-diff`, `10` Wave 2 + `10` Wave 3 `.sn` packages, `pn-ffi` (`os_leaf` + rollback), `pn-site`, `33` dossiers, `12` `third_party/` reference submodules. | `cargo test --workspace`, `22/22` gates, `pn-site check`, `G16` UBSan ABI parity. | **Complete** |
-| **`v0.1.0` (SBC Wedge)** | Physical `512 MiB` ARM SBC (Pi Zero 2 W) deployment of `srx-sbc` KMS/DRM (`C8` + `GAMMA_LUT` or `RGB565`). First external `Apache-2.0` Misery-Floor release. | `G14`: `<= 32 MiB` idle `VmRSS` (`Measured`), `< 0.5%` dormant CPU, `<= 300 LOC` probe, `1,000` tear-free frames (`G13`). | Planned (`e-pn02`) |
-| **`v0.2.0-alpha` (`pn-ffi` `desktop-host`)** | Opt-in `desktop-host` feature inside `crates/pn-ffi` (concrete `DesktopHost` reusing `os_leaf.rs`, `SoftwareCompositor`, `FramePacer`, `GpuRecoveryController`, scoped `deny.desktop-host.toml`, three-OS CI). Modular leaves (`winit`, `softbuffer`, `parley`/`harfrust`/`swash`, `accesskit`). Track A Sharbh stays native `gpui 0.3.x` behind `StranglerSeam`; `export-sharbh` and `DESKTOP_ARENA` v2 follow after `e-pn09` and `srx-sn` v2. | `VER-SURF-36` IME/`1x`-DPI passes on macOS, Linux, and Windows; scoped `deny.toml`, `ldd`/`otool -L`/`dumpbin /dependents` clean. | Planned (`e-pn11`) |
+| **`v0.1.0-alpha.N` (Desktop Preview)** | Public unstable Rust desktop toolkit. Author installs `pn-kit` with feature `window`, runs one hello-world, and sees a live window on macOS, Linux, and Windows. Packaged `pn-gui` is the labeled follow-up. Closed `0.x` API. Local first-hour receipt. | Live window, visible widget, pointer click, ASCII keys, and `pn.first-hour.v1` receipt. CJK IME and full AccessKit stay later. | Planned (`e-pn14`) |
+| **`v0.2.0` (SBC Hardware and desktop host)** | Physical `512 MiB` ARM SBC (Pi Zero 2 W) `G14`/`G13` plus the existing `desktop-host` spike path. Track A Sharbh stays native `gpui 0.3.x`. | `G14`: `<= 32 MiB` idle `VmRSS` (`Measured`), `< 0.5%` dormant CPU, `1,000` tear-free frames (`G13`). Desktop `VER-SURF-36` stays on this later tag. | Planned (`e-pn02`, `e-pn11`) |
 | **`v0.2.0` (Stage 1 `.sn` Core v2)** | Migrate desktop pure core into `.sn` using `DESKTOP_ARENA` (`SRX_ABI_VERSION = 2u`) behind `DesktopHost` while keeping Rust/C leaves replaceable. Delete each duplicate Rust core immediately after parity soak. | Bit-exact dual-run parity (`N >= 10,000` frames, `0` digest mismatches), zero `W1`–`W4` regression, one-restart rollback verified. | Planned (`e-pn05`) |
 | **`v0.3.0` (Web, TV, Sharbh Graduation)** | Separate Desktop Graduation (`W1`–`W4`, `VER-SURF-06`, `VER-SURF-30`, `VER-SURF-36` across `3` OSes, `N >= 5` runs) from Web `W5` (`<= 2.0 MiB` gzip, `<= 1.5 s` failover, `Target`) and `72 h` TV soak (`VER-SURF-49`/`50`). | Beats or ties `gpui 0.3.x` on desktop gates; passes `W5` independently; opens Sharbh `P-12` amendment ADR. | Planned (`e-pn06`) |
-| **`v0.4.0`–`v1.0.0` (Standalone GA)** | Self-hosted Shulni (`G8`), public crate release gate lifted (`publish = false` removed only after `G14` + `W1`–`W4` + `VER-SURF-36`), external docs, and frozen `SRX_ABI_VERSION` / `PN_ABI_VERSION` `1.0` contract. | Zero open Blocker issues, cross-OS release attestations, frozen ABI golden tests. | Planned (`e-pn07`) |
+| **`v0.4.0`–`v1.0.0` (Standalone GA)** | Self-hosted Shulni (`G8`), remaining unpublished crates, external docs, and frozen `SRX_ABI_VERSION` / `PN_ABI_VERSION` `1.0` contract. The `0.x` `pn-kit` facade stays the author import path. | Zero open Blocker issues, cross-OS release attestations, frozen ABI golden tests. | Planned (`e-pn07`) |
 | **Post-`v1.0` (Stage 2 RFC)** | Optional replacement of individual `pn_host_spi` Rust leaves with native `.sn` bindings (`SRX_LEAF_<NAME>=rust|sn`). `ADR-0004` stays normative until measured wins justify an amendment. | `SN-INTEROP-1..4` closed plus per-leaf measured win over Rust leaf oracle. | Gated Future RFC |
 
 ---

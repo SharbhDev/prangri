@@ -6,12 +6,12 @@ key = "t-pn02-kms-g13-soak"
 kind = "task"
 title = "Verify physical C8/RGB565 KMS/DRM G13 1,000-frame soak"
 status = "todo"
-priority = "p0"
+priority = "p1"
 epic = "e-pn02-sbc-hardware"
 depends_on = ["t-pn02-pi-zero-g14"]
 
 [ext]
-milestone = "v0.1.0"
+milestone = "v0.2.0"
 ```
 
 # Task: Verify Physical KMS/DRM G13 1,000-Frame Soak
@@ -24,7 +24,7 @@ milestone = "v0.1.0"
 ## Acceptance Criteria
 
 * Verify `drmModeGetPlane` `C8` + `GAMMA_LUT` probe and automatic `RGB565` fallback on physical hardware over `1,000` tear-free frames with `0` busy-slot writes.
-* Tag all Phase 1 GTM claims `Measured` with exact hardware and command.
+* Tag all later SBC GTM claims `Measured` with exact hardware and command.
 
 ## Progress
 

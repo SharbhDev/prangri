@@ -45,7 +45,7 @@
 | :--- | :--- | :--- |
 | **`Docs & Specs Today`** | Architecture specs, `10` principles, `12` ADRs (`0001`–`0011`), `33` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
 | **`Source-Build Experimental (0.0.1)`** | `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi`, and `10` zero-dependency Rust differential oracle crates (`Pure-CPU Oracle Verified; Hardware G14 Planned`). | Minutes from local clone (Rust `1.92.0+`): `cargo run --bin srx-sbc -- workloads --json` |
-| **`Target v0.1.0+`** | Physical `512 MiB` Raspberry Pi Zero 2 W hardware gate (`G14`), packaged binaries, and `app.*`/`hub.*`/`market.*` origins (not live at `0.0.1`). | Tracked in [design/roadmap.md](./design/roadmap.md). |
+| **`Target v0.1.0-alpha.N`** | Public unstable Rust desktop preview: `pn-kit` with feature `window`, packaged `pn-gui`, and one live hello-world. Not live at `0.0.1`. Physical `G14` moves to a later SBC tag. | Tracked in [design/roadmap.md](./design/roadmap.md) and [ADR-0016](./adr/0016-desktop-preview.md). |
 | **`License & Privacy`** | Clean-room `Apache-2.0`, zero CLA (DCO `Signed-off-by:`), zero cookies, zero third-party telemetry, `0 B JS / 0 B WASM` primary pages. | [LICENSE](./LICENSE) · [SECURITY.md](./SECURITY.md) |
 
 ## Start Here (5 Minutes)
@@ -69,7 +69,7 @@
 > **Release status (`VERSION 0.0.1`):** Per [ADR-0003](./adr/0003-shulni-exclusive.md) and [ADR-0004](./adr/0004-shulni-evolution.md), pure **Prangri (`pn`)** UI logic compiles from **Shulni (`.sn`)** behind flat-slab C11 ABI seams (`pn-ffi`), while thin OS, GPU, IME, and ARIA leaves remain native. Today this repository ships `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`, `pn_layout`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`), `pn-ffi`, `10` zero-dependency Rust differential verification oracle crates (`23/23` gates), and the dedicated website ([prangri.dev](https://prangri.dev/)). The Shulni compiler (`srx-sn`) lives in [Tantrh/shulni](https://github.com/Tantrh/shulni). The host ADE lives in [Tantrh/sharbh](https://github.com/Tantrh/sharbh).
 
 <!-- srx:sync:start:readme_inventory -->
-**Verified repository inventory (`cargo xtask docs sync`):** `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_core`, `pn_diff`, `pn_layout`, `pn_platform`, `pn_render`, `pn_sbc`, `pn_seam`, `pn_shell`, `pn_web`, `pn_widgets`), `20` total Shulni UI modules/packages, `10` zero-dependency Rust differential oracle crates, `23/23` live verification gates (`.srx/gates.yaml`), and `15` ADRs (`0001`–`0015`).
+**Verified repository inventory (`cargo xtask docs sync`):** `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_core`, `pn_diff`, `pn_layout`, `pn_platform`, `pn_render`, `pn_sbc`, `pn_seam`, `pn_shell`, `pn_web`, `pn_widgets`), `20` total Shulni UI modules/packages, `10` zero-dependency Rust differential oracle crates, `23/23` live verification gates (`.srx/gates.yaml`), and `16` ADRs (`0001`–`0016`).
 <!-- srx:sync:end:readme_inventory -->
 
 ---

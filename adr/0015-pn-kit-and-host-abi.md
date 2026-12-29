@@ -5,7 +5,7 @@
 * **Status:** Accepted
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-28
-* **References:** [pn-kit & Host ABI RFC](../design/pn-kit-and-host-abi.md) | [Design System Spec](../design/design-system-and-pn-kit.md) | [ADR-0004](./0004-shulni-evolution.md) | [ADR-0013](./0013-desktop-host-and-staged-shulni.md) | [ADR-0014](./0014-design-system-and-display-op-v2.md)
+* **References:** [pn-kit & Host ABI RFC](../design/pn-kit-and-host-abi.md) | [Design System Spec](../design/design-system-and-pn-kit.md) | [ADR-0004](./0004-shulni-evolution.md) | [ADR-0013](./0013-desktop-host-and-staged-shulni.md) | [ADR-0014](./0014-design-system-and-display-op-v2.md) | [ADR-0016](./0016-desktop-preview.md)
 
 ## Context
 
@@ -22,7 +22,11 @@ Phase-0 and Phase-S1 (`e-pn12`) delivered `pn_core::theme`, `pn_core::glyph`, `D
 
 ## Consequences
 
-* Root `[workspace.members]` stays at ten zero-dependency crates while `crates/pn-kit` exports all 33 `WIDGET_CATALOG` entries and `PnBackendDriver`.
+* Root `[workspace.members]` stays at ten zero-dependency crates.
+* [ADR-0016](./0016-desktop-preview.md) closes the public `0.x` `pn-kit` list to the hello-world set in [design/usability.md](../design/usability.md).
+* Stop glob-exporting `pn_widgets` before any crates.io publish.
+* Keep `WIDGET_CATALOG`, `PnBackendDriver`, and `PN_HOST_ABI_VERSION` off the public author list.
+* Optional feature `window` adds `PnWindow` and depends on published `pn-desktop`.
 * External theme packs require zero runtime TOML parser and fail closed on checksum or anti-spoofing violations.
 * Safety Capsule ASCII sigils remain permanently pinned on `Page 0` of `GlyphAtlas`.
 * `pn_core::theme_lut` removes runtime `f64::powf`/`cbrt` dependencies ahead of `wave3/pn_core/src/theme.sn`.

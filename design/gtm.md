@@ -16,8 +16,8 @@ Prangri does **not** market a pre-`0.1.0` toolkit against mature desktop framewo
 | Phase | Target Version | Wedge & Primary Audience | Proof Artifact Required Before Launch |
 | :--- | :--- | :--- | :--- |
 | **Phase 0: Proof Wedge** | `v0.0.x` | Transparent engineering showcase for Rust and Shulni UI engineers on `prangri.dev`. | Live `0 B JS` docs/proofs + scoped WebGL2 Arcade (6 games), `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi`, `22/22` automated gate JSON output (Pure-CPU Oracle Verified; Hardware G14 Planned), and build-time `pn-diff` 48-state swatch/heatmap PNGs. Every claim tagged `Target` vs. `Measured`. |
-| **Phase 1: Embedded / SBC Wedge** | `v0.1.0` | **Embedded Linux, ARM SBC, and industrial HMI teams** blocked by `Slint` embedded commercial licensing and `Qt` LGPL/GPL compliance. | Measured `G14` run on physical `512 MiB` Raspberry Pi Zero 2 W (`<= 32 MiB` `VmRSS`, `< 0.5%` dormant CPU, `1,000` tear-free KMS/DRM frames) under permissive `Apache-2.0`. |
-| **Phase 2: Sharbh Graduation Wedge** | `v0.2.0`–`v0.3.0` | **Agentic ADE and developer-tool builders** wanting zero-Electron, hostile-input-hardened multi-surface UIs. | Reproducible head-to-head `W1`–`W5` benchmark report vs. `gpui 0.3.x` and Electron, verified `< 200 LOC` CJK IME/`1x`-DPI spike, and live `srx-web` `<= 2.0 MiB` gzip demo. |
+| **Phase 1: Desktop Preview Wedge** | `v0.1.0-alpha.N` | **Rust toolkit authors** who need one public crate and one live desktop window. | Documented hello-world on macOS, Linux, and Windows. Live window, visible widget, pointer click, ASCII keys, and local receipt. SBC `G14` stays `Target` until a later tag. |
+| **Phase 2: SBC and Sharbh Graduation Wedge** | `v0.2.0`–`v0.3.0` | **Embedded HMI teams** and **ADE builders** who need measured SBC proof and `gpui` beat-gates. | Measured `G14` on physical Pi Zero 2 W, head-to-head `W1`–`W5` vs. `gpui 0.3.x`, and live `srx-web` `<= 2.0 MiB` gzip demo. |
 | **Phase 3: Standalone Ecosystem** | `v0.4.0`–`v1.0.0` | **External Shulni (`.sn`) and Rust application teams** building dashboards, terminals, kiosks, and secure tools. | Self-hosted Shulni (`G8`), `SN-PREREQ-1..3` complete, frozen `1.0` ABI golden tests, starter templates, and package registry releases. |
 
 ---
@@ -50,4 +50,4 @@ Prangri does **not** market a pre-`0.1.0` toolkit against mature desktop framewo
 
 * **Primary channel (Phases 0–2):** `prangri.dev` (`0 B JS` docs/proofs + scoped WebGL2 Arcade), `Tantrh/prangri` GitHub releases, and cross-linking from `sharbh.dev` and `shulni.dev`.
 * **Evidence-driven engineering content:** Publish falsifiable benchmark posts only when backed by runnable commands and named hardware (`G14` Pi Zero 2 W power/RSS log; `pn-diff` `RGB565`/`CVD` quantization post; `W1`–`W5` vs. `gpui`).
-* **Anti-hype rule:** Never publish roadmaps as shipped features, never run paid ad campaigns before `v0.1.0` `Measured` hardware proofs exist, and never hide known gaps (`IME`, `1x`-DPI, `SN-PREREQ-1..3`).
+* **Anti-hype rule:** Never publish roadmaps as shipped features. Never run paid ad campaigns before the named preview proofs exist. Never hide known gaps (`IME`, `1x`-DPI, `SN-PREREQ-1..3`).

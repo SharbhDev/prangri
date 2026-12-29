@@ -12,8 +12,8 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 14 | **Tasks:** 35 (`26` done, `0` in progress, `0` in review, `0` blocked, `9` todo, `0` backlog, `0` cancelled)
-* **Next Ready Task:** `t-pn02-pi-zero-g14` (Measure srx-sbc G14 RSS and CPU on Pi Zero 2 W)
+* **Epics:** 15 | **Tasks:** 39 (`27` done, `0` in progress, `0` in review, `0` blocked, `12` todo, `0` backlog, `0` cancelled)
+* **Next Ready Task:** `t-pn14-pn-desktop-leaf` (Split published pn-desktop leaf from pn-ffi)
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -23,7 +23,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | [`e-pn00-canon`](./epics/e-pn00-canon.md) | `done` | `p0` | `v0.0.1` | `2/2` | Canon, Principles, Brand, Dossiers, GTM, and Site Verifier |
 | [`e-pn01-rust-oracle`](./epics/e-pn01-rust-oracle.md) | `done` | `p0` | `v0.0.1` | `2/2` | Ten-Crate Pure-Rust Oracle and 20-Gate Proof Harness |
-| [`e-pn02-sbc-hardware`](./epics/e-pn02-sbc-hardware.md) | `todo` | `p0` | `v0.1.0` | `0/2` | Physical 512 MiB ARM SBC Hardware G14 and G13 Validation |
+| [`e-pn02-sbc-hardware`](./epics/e-pn02-sbc-hardware.md) | `todo` | `p1` | `v0.2.0` | `0/2` | Physical 512 MiB ARM SBC Hardware G14 and G13 Validation |
 | [`e-pn03-shulni-prereqs`](./epics/e-pn03-shulni-prereqs.md) | `done` | `p1` | `v0.1.0` | `3/3` | Upstream Shulni Prerequisites and Flat-Slab C11 ABI |
 | [`e-pn04-os-leaf-spike`](./epics/e-pn04-os-leaf-spike.md) | `done` | `p1` | `v0.2.0` | `2/2` | OS CJK IME, 1x-DPI, and AccessKit Spike |
 | [`e-pn05-sn-core-migration`](./epics/e-pn05-sn-core-migration.md) | `todo` | `p1` | `v0.2.0` | `0/3` | Wave 3 Crate-by-Crate Shulni Core Migration |
@@ -35,6 +35,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | [`e-pn11-desktop-host`](./epics/e-pn11-desktop-host.md) | `done` | `p1` | `v0.2.0` | `3/3` | Opt-In pn-ffi desktop-host Spike and Three-OS CI |
 | [`e-pn12-design-system-substrate`](./epics/e-pn12-design-system-substrate.md) | `done` | `p1` | `v0.2.0` | `2/2` | Default Design System, DisplayOp v2 SDF AA, and Multi-Surface Studio |
 | [`e-pn13-pn-kit-host-abi`](./epics/e-pn13-pn-kit-host-abi.md) | `done` | `p1` | `v0.3.0` | `2/2` | pn-kit Export Facade, GlyphAtlas, ThemePackV1, and Six-Surface Host ABI |
+| [`e-pn14-desktop-preview`](./epics/e-pn14-desktop-preview.md) | `todo` | `p0` | `v0.1.0-alpha` | `1/4` | Public Unstable Desktop Preview |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
@@ -46,6 +47,10 @@ flowchart TD
     n_t_pn00_pn_site_verifier["[DONE] t-pn00-pn-site-verifier"]
     n_t_pn01_oracle_crates["[DONE] t-pn01-oracle-crates"]
     n_t_pn01_pn_diff_gates["[DONE] t-pn01-pn-diff-gates"]
+    n_t_pn14_governance_canon["[DONE] t-pn14-governance-canon"]
+    n_t_pn14_hello_world_receipt["[TODO] t-pn14-hello-world-receipt"]
+    n_t_pn14_pn_desktop_leaf["[TODO] t-pn14-pn-desktop-leaf"]
+    n_t_pn14_pn_kit_window["[TODO] t-pn14-pn-kit-window"]
     n_t_pn02_kms_g13_soak["[TODO] t-pn02-kms-g13-soak"]
     n_t_pn02_pi_zero_g14["[TODO] t-pn02-pi-zero-g14"]
     n_t_pn03_sn_prereq_1["[DONE] t-pn03-sn-prereq-1"]
@@ -80,6 +85,11 @@ flowchart TD
     n_t_pn01_oracle_crates --> n_t_pn00_canon_suite
     n_t_pn01_pn_diff_gates --> n_t_pn00_pn_site_verifier
     n_t_pn01_oracle_crates --> n_t_pn01_pn_diff_gates
+    n_t_pn13_stage_a_pn_kit_atlas_pack --> n_t_pn14_governance_canon
+    n_t_pn14_pn_kit_window --> n_t_pn14_hello_world_receipt
+    n_t_pn14_governance_canon --> n_t_pn14_pn_desktop_leaf
+    n_t_pn11_three_os_ci --> n_t_pn14_pn_desktop_leaf
+    n_t_pn14_pn_desktop_leaf --> n_t_pn14_pn_kit_window
     n_t_pn02_pi_zero_g14 --> n_t_pn02_kms_g13_soak
     n_t_pn01_pn_diff_gates --> n_t_pn02_pi_zero_g14
     n_t_pn01_oracle_crates --> n_t_pn03_sn_prereq_1
@@ -128,8 +138,12 @@ flowchart TD
 | [`t-pn00-pn-site-verifier`](./tasks/t-pn00-pn-site-verifier.md) | `done` | `p0` | `e-pn00-canon` | `v0.0.1` | - | t-pn01-pn-diff-gates | Extend pn-site ingestion, DAG/header/token checks, and pin CI |
 | [`t-pn01-oracle-crates`](./tasks/t-pn01-oracle-crates.md) | `done` | `p0` | `e-pn01-rust-oracle` | `v0.0.1` | - | - | Ship nine zero-dependency pure-Rust oracle crates |
 | [`t-pn01-pn-diff-gates`](./tasks/t-pn01-pn-diff-gates.md) | `done` | `p0` | `e-pn01-rust-oracle` | `v0.0.1` | - | t-pn01-oracle-crates | Add pn-diff pixeldiff engine, swatches, and 20-gate suite |
-| [`t-pn02-kms-g13-soak`](./tasks/t-pn02-kms-g13-soak.md) | `todo` | `p0` | `e-pn02-sbc-hardware` | `v0.1.0` | - | t-pn02-pi-zero-g14 | Verify physical C8/RGB565 KMS/DRM G13 1,000-frame soak |
-| [`t-pn02-pi-zero-g14`](./tasks/t-pn02-pi-zero-g14.md) | `todo` | `p0` | `e-pn02-sbc-hardware` | `v0.1.0` | - | t-pn01-pn-diff-gates | Measure srx-sbc G14 RSS and CPU on Pi Zero 2 W |
+| [`t-pn14-governance-canon`](./tasks/t-pn14-governance-canon.md) | `done` | `p0` | `e-pn14-desktop-preview` | `v0.1.0-alpha` | - | t-pn13-stage-a-pn-kit-atlas-pack | Land ADR-0016 and retitle the first public tag |
+| [`t-pn14-hello-world-receipt`](./tasks/t-pn14-hello-world-receipt.md) | `todo` | `p0` | `e-pn14-desktop-preview` | `v0.1.0-alpha` | - | t-pn14-pn-kit-window | Ship hello-world, pn-gui, and first-hour receipt |
+| [`t-pn14-pn-desktop-leaf`](./tasks/t-pn14-pn-desktop-leaf.md) | `todo` | `p0` | `e-pn14-desktop-preview` | `v0.1.0-alpha` | - | t-pn14-governance-canon, t-pn11-three-os-ci | Split published pn-desktop leaf from pn-ffi |
+| [`t-pn14-pn-kit-window`](./tasks/t-pn14-pn-kit-window.md) | `todo` | `p0` | `e-pn14-desktop-preview` | `v0.1.0-alpha` | - | t-pn14-pn-desktop-leaf | Add pn-kit window feature and closed 0.x exports |
+| [`t-pn02-kms-g13-soak`](./tasks/t-pn02-kms-g13-soak.md) | `todo` | `p1` | `e-pn02-sbc-hardware` | `v0.2.0` | - | t-pn02-pi-zero-g14 | Verify physical C8/RGB565 KMS/DRM G13 1,000-frame soak |
+| [`t-pn02-pi-zero-g14`](./tasks/t-pn02-pi-zero-g14.md) | `todo` | `p1` | `e-pn02-sbc-hardware` | `v0.2.0` | - | t-pn01-pn-diff-gates | Measure srx-sbc G14 RSS and CPU on Pi Zero 2 W |
 | [`t-pn03-sn-prereq-1`](./tasks/t-pn03-sn-prereq-1.md) | `done` | `p1` | `e-pn03-shulni-prereqs` | `v0.1.0` | - | t-pn01-oracle-crates | Track upstream SN-PREREQ-1 arrays, writes, strings, modules |
 | [`t-pn03-sn-prereq-2`](./tasks/t-pn03-sn-prereq-2.md) | `done` | `p1` | `e-pn03-shulni-prereqs` | `v0.2.0` | - | t-pn03-sn-prereq-1 | Freeze handle-indexed flat-slab C11 ABI (SN-PREREQ-2) |
 | [`t-pn03-sn-prereq-3`](./tasks/t-pn03-sn-prereq-3.md) | `done` | `p1` | `e-pn03-shulni-prereqs` | `v0.3.0` | - | t-pn03-sn-prereq-1 | Gate native wasm32 sn-host emitter under 2.0 MiB |
