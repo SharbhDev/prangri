@@ -79,9 +79,10 @@ Both `pn-render` (RGBA software/GPU) and `pn-sbc` (KMS/DRM quantized) share one 
 
 ---
 
-## 5. Reference Submodules (`third_party/`)
+## 5. Clean-Room External References
 
-Twelve upstream GUI framework repositories are forked under `Tantrh` and pinned as read-only submodules in `third_party/` (`gpui`, `rune`, `xilem`, `iced`, `floem`, `makepad`, `vizia`, `ribir`, `freya`, `dioxus`, `blitz`, `waterui`) for clean-room design study. They sit outside Cargo workspace compilation, outside `pn-xtask sbom` scans, and outside `pn-site` JS scanning, with explicit upstream SPDX entries in `REUSE.toml`.
+External GUI toolkit audits live in `dossiers/` rather than `third_party/` Git submodules.
+This keeps `Tantrh/prangri` submodule-free so Cargo `git` consumers of `pn-web` and `pn-kit` fetch cleanly.
 
 ---
 
