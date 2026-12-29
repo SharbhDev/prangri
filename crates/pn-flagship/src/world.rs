@@ -5,7 +5,7 @@ use crate::core::sim::{
     DigMutator, DriftMutator, GolfMutator, HockeyMutator, HopMutator, InvadeMutator, JoustMutator,
     LanderMutator, Match3Mutator, MazeMutator, MeteorMutator, MissileMutator, PinballMutator,
     PoolMutator, RollMutator, RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator,
-    ViperMutator, VortexMutator, WorldPack,
+    ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -421,5 +421,25 @@ impl WorldPack for PrangriWorld {
 
     fn runner_easter_egg_label(self) -> &'static str {
         "PN-09"
+    }
+
+    fn optics(self, cvd_safe: bool) -> WorldOptics {
+        if cvd_safe {
+            WorldOptics {
+                primary: [0.34, 0.71, 0.91],
+                secondary: [0.90, 0.62, 0.00],
+                hazard: [0.80, 0.47, 0.65],
+                iso: [0.00, 0.62, 0.45],
+                rain: [0.72, 0.84, 0.96],
+            }
+        } else {
+            WorldOptics {
+                primary: [0.84, 0.95, 1.0],
+                secondary: [0.28, 0.86, 1.0],
+                hazard: [1.0, 0.16, 0.30],
+                iso: [0.68, 0.90, 1.0],
+                rain: [0.74, 0.88, 1.0],
+            }
+        }
     }
 }
