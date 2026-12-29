@@ -302,6 +302,7 @@ pub fn validate_pairing_ticket(
     if slug.is_empty()
         || slug.len() > 64
         || slug.starts_with('-')
+        || is_windows_reserved_stem(slug)
         || !slug
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -351,6 +352,12 @@ pub struct CameraGuard {
     active_tracks: Vec<u64>,
     stopped_tracks: u64,
     explicit_user_click: bool,
+}
+
+impl Drop for CameraGuard {
+    fn drop(&mut self) {
+        let _ = self.stop_all_tracks();
+    }
 }
 
 impl CameraGuard {
@@ -1745,5 +1752,23 @@ mod optical_qr_tests {
             validate_relay_dial("https://relay.sharbh.dev/r/ok?name=a%20b", &allow, false),
             Ok(())
         );
+    }
+
+    #[test]
+    fn validate_pairing_ticket_rejects_windows_reserved_stems() {
+        for reserved in ["CON", "nul", "COM1", "LPT9"] {
+            assert_eq!(
+                validate_pairing_ticket(30, false, false, reserved),
+                Err(WebErrorCode::PairingTicketRejected),
+                "expected reserved slug rejected: {reserved}"
+            );
+        }
+        assert_eq!(
+            validate_pairing_ticket(30, false, false, "pair_01-ok"),
+            Ok(())
+        );
+        let mut guard = CameraGuard::new();
+        assert_eq!(guard.request_track(1, true, true), Ok(()));
+        drop(guard);
     }
 }
