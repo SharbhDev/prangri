@@ -74,6 +74,17 @@ fn pn_kit_host_registers_os_leaf_driver_and_trips_breaker_into_cpu_fallback() ->
     assert!(out4.fallback_engaged);
     assert_eq!(out4.next_deadline_us, None);
     assert_eq!(FAIL_PRESENT_CALLS.load(Ordering::SeqCst), 3);
+
+    let Some(rgba) = host.surface_rgba(handle)? else {
+        return Err(KitError::DriverUnavailable);
+    };
+    assert_eq!((rgba.width(), rgba.height()), (64, 32));
+    let Some(pixels) = host.surface_rgba_pixels(handle)? else {
+        return Err(KitError::DriverUnavailable);
+    };
+    assert_eq!(pixels.len(), 64 * 32 * 4);
+    assert_ne!(host.surface_rgba_fnv1a64(handle)?, None);
+    assert_ne!(host.surface_rgba_fnv1a64(handle)?, Some(0));
     Ok(())
 }
 
@@ -199,6 +210,20 @@ fn pn_kit_host_registers_mobile_and_tv_drivers_across_theme_hot_swap() -> Result
             .next_deadline_us,
         None
     );
+
+    let Some(mobile_pixels) = host.surface_rgba_pixels(mobile_handle)? else {
+        return Err(KitError::DriverUnavailable);
+    };
+    assert_eq!(mobile_pixels.len(), 390 * 844 * 4);
+    assert_ne!(host.surface_rgba_fnv1a64(mobile_handle)?, None);
+    assert_ne!(host.surface_rgba_fnv1a64(mobile_handle)?, Some(0));
+
+    let Some(tv_pixels) = host.surface_rgba_pixels(tv_handle)? else {
+        return Err(KitError::DriverUnavailable);
+    };
+    assert_eq!(tv_pixels.len(), 1280 * 720 * 4);
+    assert_ne!(host.surface_rgba_fnv1a64(tv_handle)?, None);
+    assert_ne!(host.surface_rgba_fnv1a64(tv_handle)?, Some(0));
     Ok(())
 }
 

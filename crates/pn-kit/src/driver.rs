@@ -120,6 +120,14 @@ pub trait PnBackendDriver: core::fmt::Debug {
     fn set_glyph_provider(&mut self, _provider: Box<dyn GlyphProvider>) -> Result<(), KitError> {
         Err(KitError::DriverUnavailable)
     }
+    /// Borrows the rendered CPU `RGBA8` framebuffer when backed by a software compositor.
+    fn rgba_surface(&self) -> Option<&RgbaSurface> {
+        None
+    }
+    /// Borrows the last encoded `PNW1` wire command stream when backed by a web wire driver.
+    fn wire_bytes(&self) -> Option<&[u8]> {
+        None
+    }
 }
 
 /// Built-in zero-dependency CPU software driver wrapping `SoftwareCompositor`.
@@ -236,6 +244,10 @@ impl PnBackendDriver for SoftwareSurfaceDriver {
         self.compositor.set_glyph_provider(provider);
         Ok(())
     }
+
+    fn rgba_surface(&self) -> Option<&RgbaSurface> {
+        Some(self.surface())
+    }
 }
 
 /// Built-in Web wire driver encoding `DisplayListWireV1` (`PNW1`) frames.
@@ -317,6 +329,10 @@ impl PnBackendDriver for WireSurfaceDriver {
             .try_apply_tokens(ds.tokens, ds.metrics, ds.trust)
             .map_err(KitError::ThemeRejected)?;
         Ok(())
+    }
+
+    fn wire_bytes(&self) -> Option<&[u8]> {
+        Some(Self::wire_bytes(self))
     }
 }
 

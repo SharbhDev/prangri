@@ -89,8 +89,9 @@ impl KitSurface {
     #[must_use]
     pub fn wire_bytes(&self) -> Option<&[u8]> {
         match self {
-            Self::Software(_) | Self::Custom { .. } => None,
+            Self::Software(_) => None,
             Self::Wire(driver) => Some(driver.wire_bytes()),
+            Self::Custom { driver, .. } => driver.wire_bytes(),
         }
     }
 
@@ -99,16 +100,18 @@ impl KitSurface {
     pub fn rgba_fnv1a64(&self) -> Option<u64> {
         match self {
             Self::Software(driver) => Some(driver.rgba_fnv1a64()),
-            Self::Wire(_) | Self::Custom { .. } => None,
+            Self::Wire(_) => None,
+            Self::Custom { driver, .. } => driver.rgba_surface().map(RgbaSurface::fnv1a64),
         }
     }
 
-    /// Borrows the rendered CPU `RGBA8` framebuffer for built-in software surfaces.
+    /// Borrows the rendered CPU `RGBA8` framebuffer for built-in software or custom CPU surfaces.
     #[must_use]
     pub fn rgba_surface(&self) -> Option<&RgbaSurface> {
         match self {
             Self::Software(driver) => Some(driver.surface()),
-            Self::Wire(_) | Self::Custom { .. } => None,
+            Self::Wire(_) => None,
+            Self::Custom { driver, .. } => driver.rgba_surface(),
         }
     }
 
@@ -536,6 +539,10 @@ mod tests {
                 assert!(validate_wire_v1(wire).is_ok());
             } else {
                 assert!(host.surface_rgba_fnv1a64(handle)?.is_some());
+                let Some(pixels) = host.surface_rgba_pixels(handle)? else {
+                    return Err(KitError::DriverUnavailable);
+                };
+                assert_eq!(pixels.len(), (w as usize) * (h as usize) * 4);
             }
         }
         assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
@@ -619,8 +626,10 @@ mod tests {
         for (kind, w, h) in specs {
             let handle = host.create_surface(kind, w, h)?;
             for id in catalog_ids {
+                assert!(host.catalog_spec(id).is_some(), "missing catalog id {id}");
                 let _ = host.mount_catalog_widget(handle, id)?;
             }
+            assert_eq!(host.widgets_on_surface(handle)?.len(), catalog_ids.len());
             let render =
                 RenderContext::new(SbcThemeId::PrangriDark, kind.to_surface_profile(), true, 0);
             let mut list = SrxDisplayList::new();
@@ -693,6 +702,10 @@ mod tests {
                 assert!(validate_wire_v1(wire).is_ok());
             } else {
                 assert!(host.surface_rgba_fnv1a64(handle)?.is_some());
+                let Some(pixels) = host.surface_rgba_pixels(handle)? else {
+                    return Err(KitError::DriverUnavailable);
+                };
+                assert_eq!(pixels.len(), (w as usize) * (h as usize) * 4);
             }
         }
         assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
@@ -875,8 +888,10 @@ mod tests {
         for (kind, w, h) in specs {
             let handle = host.create_surface(kind, w, h)?;
             for id in catalog_ids {
+                assert!(host.catalog_spec(id).is_some(), "missing catalog id {id}");
                 let _ = host.mount_catalog_widget(handle, id)?;
             }
+            assert_eq!(host.widgets_on_surface(handle)?.len(), catalog_ids.len());
             let render =
                 RenderContext::new(SbcThemeId::PrangriDark, kind.to_surface_profile(), true, 0);
             let mut list = SrxDisplayList::new();
@@ -997,6 +1012,10 @@ mod tests {
                 assert!(validate_wire_v1(wire).is_ok());
             } else {
                 assert!(host.surface_rgba_fnv1a64(handle)?.is_some());
+                let Some(pixels) = host.surface_rgba_pixels(handle)? else {
+                    return Err(KitError::DriverUnavailable);
+                };
+                assert_eq!(pixels.len(), (w as usize) * (h as usize) * 4);
             }
             host.destroy_surface(handle)?;
         }
@@ -1044,8 +1063,10 @@ mod tests {
         for (kind, w, h) in specs {
             let handle = host.create_surface(kind, w, h)?;
             for id in catalog_ids {
+                assert!(host.catalog_spec(id).is_some(), "missing catalog id {id}");
                 let _ = host.mount_catalog_widget(handle, id)?;
             }
+            assert_eq!(host.widgets_on_surface(handle)?.len(), catalog_ids.len());
             let render =
                 RenderContext::new(SbcThemeId::PrangriDark, kind.to_surface_profile(), true, 0);
             let mut list = SrxDisplayList::new();
@@ -1177,6 +1198,10 @@ mod tests {
                 assert!(validate_wire_v1(wire).is_ok());
             } else {
                 assert!(host.surface_rgba_fnv1a64(handle)?.is_some());
+                let Some(pixels) = host.surface_rgba_pixels(handle)? else {
+                    return Err(KitError::DriverUnavailable);
+                };
+                assert_eq!(pixels.len(), (w as usize) * (h as usize) * 4);
             }
             host.destroy_surface(handle)?;
         }
@@ -1379,173 +1404,88 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn host_mounts_and_renders_m3b_batch9_to_10_catalog_across_six_surfaces() -> Result<(), KitError>
-    {
-        use pn_core::{AriaMirrorBuilder, OverlayDispatcher, OverlayEntry, OverlayLayer, WidgetId};
-        use pn_sbc::{RiskTier, SbcThemeId};
-        use pn_widgets::{
-            AvatarBadge, CollapsibleSection, CommandBar, CommandBarItem, FileDropZone, HitMap,
-            MarkdownViewer, MeterGauge, PaintContext, PinCodeInput, PresenceStatus, RenderContext,
-            SafetyCapsuleCard, SkeletonPlaceholder, SkeletonVariant, TagInput, TimelineEvent,
-            TimelineFeed, ToastSeverity,
-        };
+    #[derive(Debug)]
+    struct CustomCpuDriver(SoftwareSurfaceDriver);
 
-        let mut host = PnKitHost::new()?;
-        let specs = [
-            (SurfaceKind::Desktop, 640u32, 360u32),
-            (SurfaceKind::Web, 640, 360),
-            (SurfaceKind::Mobile, 360, 640),
-            (SurfaceKind::Tablet, 768, 512),
-            (SurfaceKind::Tv10ft, 1280, 720),
-            (SurfaceKind::Sbc512MiB, 320, 240),
-        ];
-        let catalog_ids = [
-            "controls.pin_code_input",
-            "controls.avatar_badge",
-            "controls.skeleton_placeholder",
-            "composites.markdown_viewer",
-            "composites.file_drop_zone",
-            "controls.meter_gauge",
-            "controls.tag_input",
-            "controls.collapsible_section",
-            "composites.command_bar",
-            "composites.timeline_feed",
-        ];
-
-        for (kind, w, h) in specs {
-            let handle = host.create_surface(kind, w, h)?;
-            for id in catalog_ids {
-                assert!(host.catalog_spec(id).is_some(), "missing catalog id {id}");
-                let _ = host.mount_catalog_widget(handle, id)?;
-            }
-            assert_eq!(host.widgets_on_surface(handle)?.len(), catalog_ids.len());
-
-            let render =
-                RenderContext::new(SbcThemeId::PrangriDark, kind.to_surface_profile(), true, 0);
-            let mut list = SrxDisplayList::new();
-            let mut glyph_buf = String::new();
-            let mut shaped = Vec::new();
-            let mut hit_map = HitMap::new();
-            let mut aria = AriaMirrorBuilder::new();
-            let mut overlays = OverlayDispatcher::new();
-            overlays
-                .push(OverlayEntry {
-                    id: 1,
-                    layer: OverlayLayer::SafetyModal,
-                    title: "Seal Batch 9-10".to_owned(),
-                    bounds: Rect::new(8, 8, w.saturating_sub(16), 48),
-                    traps_focus: true,
-                })
-                .map_err(|_| KitError::InvalidSurface)?;
-
-            let pin = PinCodeInput::new(WidgetId(14001), "PIN", 4);
-            let avatar = AvatarBadge::new(WidgetId(14002), "Sarvex", PresenceStatus::Online)
-                .with_subtitle("Lead")
-                .with_interactive(true);
-            let skel = SkeletonPlaceholder::new(WidgetId(14003), "Load", SkeletonVariant::Lines, 3);
-            let mut md = MarkdownViewer::new(
-                WidgetId(14004),
-                "Docs",
-                "# Prangri\n- 68/68 widgets\n> 0 Hz idle",
-                16,
-                56,
-            );
-            let mut drop_zone = FileDropZone::new(WidgetId(14005), "Files");
-            let _ = drop_zone.try_add_file(1, "tokens.toml", 2_048);
-            let meter = MeterGauge::new(WidgetId(15001), "CPU", 0, 100, 62)
-                .with_unit("%")
-                .with_thresholds(50, 85, 20);
-            let tags = TagInput::new(
-                WidgetId(15002),
-                "Tags",
-                vec!["pn".to_owned(), "sbc".to_owned()],
-            );
-            let sec = CollapsibleSection::new(
-                WidgetId(15003),
-                "Info",
-                vec!["68/68 ok".to_owned(), "0 Hz idle".to_owned()],
-                true,
-            );
-            let bar = CommandBar::new(
-                WidgetId(15004),
-                "Bar",
-                vec![
-                    CommandBarItem::button(1, "Run").with_shortcut("F5"),
-                    CommandBarItem::separator(2),
-                    CommandBarItem::toggle(3, "Pin", true),
-                ],
-            );
-            let mut feed = TimelineFeed::new(
-                WidgetId(15005),
-                "Feed",
-                vec![
-                    TimelineEvent::new(1, ToastSeverity::Pass, "12:00", "ci", "68/68 ok"),
-                    TimelineEvent::new(2, ToastSeverity::Info, "12:01", "pn", "0 Hz"),
-                ],
-                16,
-                56,
-            );
-            let card = SafetyCapsuleCard::new(1, "Safety", "Confirm", RiskTier::High, true);
-
-            {
-                let mut ctx = PaintContext::new(
-                    &mut list,
-                    &mut glyph_buf,
-                    &mut shaped,
-                    &mut hit_map,
-                    Some(&mut aria),
-                    &render,
-                );
-                let inner_w = w.saturating_sub(16);
-                let half = (inner_w / 2).max(1);
-                let right_x = 8 + i32::try_from(half).unwrap_or(0);
-                bar.paint(&mut ctx, Rect::new(8, 60, half, 22))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                pin.paint(&mut ctx, Rect::new(right_x, 60, half, 22))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                avatar
-                    .paint(&mut ctx, Rect::new(8, 84, half, 22))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                skel.paint(&mut ctx, Rect::new(right_x, 84, half, 22))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                meter
-                    .paint(&mut ctx, Rect::new(8, 108, half, 30))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                tags.paint(&mut ctx, Rect::new(right_x, 108, half, 30))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                md.paint(&mut ctx, Rect::new(8, 140, half, 42))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                drop_zone
-                    .paint(&mut ctx, Rect::new(right_x, 140, half, 42))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                sec.paint(&mut ctx, Rect::new(8, 184, half, 48))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                feed.paint(&mut ctx, Rect::new(right_x, 184, half, 48))
-                    .map_err(|_| KitError::InvalidSurface)?;
-                let token = ctx
-                    .begin_band2_pass(&overlays)
-                    .map_err(|_| KitError::InvalidSurface)?;
-                let _ = card
-                    .paint_with_context(Rect::new(8, 8, inner_w, 48), &token, &mut ctx)
-                    .map_err(|_| KitError::InvalidSurface)?;
-                ctx.finalize().map_err(|_| KitError::InvalidSurface)?;
-            }
-
-            let out = host.present_surface(handle, &list, &[], &glyph_buf)?;
-            assert_eq!(out.next_deadline_us, None);
-            if matches!(kind, SurfaceKind::Web) {
-                let Some(wire) = host.surface_wire_bytes(handle)? else {
-                    return Err(KitError::DriverUnavailable);
-                };
-                assert!(validate_wire_v1(wire).is_ok());
-            } else {
-                let Some(pixels) = host.surface_rgba_pixels(handle)? else {
-                    return Err(KitError::DriverUnavailable);
-                };
-                assert_eq!(pixels.len(), (w as usize) * (h as usize) * 4);
-            }
+    impl PnBackendDriver for CustomCpuDriver {
+        fn capabilities(&self) -> SurfaceCapabilities {
+            self.0.capabilities()
         }
+
+        fn present(
+            &mut self,
+            list: &SrxDisplayList,
+            damage: &[Rect],
+            glyph_text: &str,
+        ) -> Result<DriverFrameOutput, KitError> {
+            self.0.present(list, damage, glyph_text)
+        }
+
+        fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
+            self.0.set_theme(ds)
+        }
+
+        fn rgba_surface(&self) -> Option<&RgbaSurface> {
+            Some(self.0.surface())
+        }
+    }
+
+    #[derive(Debug)]
+    struct CustomWireDriver(WireSurfaceDriver);
+
+    impl PnBackendDriver for CustomWireDriver {
+        fn capabilities(&self) -> SurfaceCapabilities {
+            self.0.capabilities()
+        }
+
+        fn present(
+            &mut self,
+            list: &SrxDisplayList,
+            damage: &[Rect],
+            glyph_text: &str,
+        ) -> Result<DriverFrameOutput, KitError> {
+            self.0.present(list, damage, glyph_text)
+        }
+
+        fn set_theme(&mut self, ds: &DesignSystem) -> Result<(), KitError> {
+            self.0.set_theme(ds)
+        }
+
+        fn wire_bytes(&self) -> Option<&[u8]> {
+            Some(self.0.wire_bytes())
+        }
+    }
+
+    #[test]
+    fn host_custom_driver_exposes_rgba_and_wire_readback_uniformly() -> Result<(), KitError> {
+        let mut host = PnKitHost::new()?;
+        let cpu = SoftwareSurfaceDriver::new(SurfaceKind::Desktop, 64, 32, true)?;
+        let cpu_handle = host.register_driver(Box::new(CustomCpuDriver(cpu)))?;
+        let wire = WireSurfaceDriver::new(64, 32)?;
+        let wire_handle = host.register_driver(Box::new(CustomWireDriver(wire)))?;
+
+        let list = sample_list()?;
+        let _ = host.present_surface(cpu_handle, &list, &[], "ok")?;
+        let _ = host.present_surface(wire_handle, &list, &[], "ok")?;
+
+        let Some(rgba) = host.surface_rgba(cpu_handle)? else {
+            return Err(KitError::DriverUnavailable);
+        };
+        assert_eq!((rgba.width(), rgba.height()), (64, 32));
+        let Some(pixels) = host.surface_rgba_pixels(cpu_handle)? else {
+            return Err(KitError::DriverUnavailable);
+        };
+        assert_eq!(pixels.len(), 64 * 32 * 4);
+        assert_eq!(host.surface_rgba_fnv1a64(cpu_handle)?, Some(rgba.fnv1a64()));
+        assert!(host.surface_wire_bytes(cpu_handle)?.is_none());
+
+        let Some(bytes) = host.surface_wire_bytes(wire_handle)? else {
+            return Err(KitError::DriverUnavailable);
+        };
+        assert!(validate_wire_v1(bytes).is_ok());
+        assert!(host.surface_rgba(wire_handle)?.is_none());
+        assert!(host.surface_rgba_pixels(wire_handle)?.is_none());
+        assert!(host.surface_rgba_fnv1a64(wire_handle)?.is_none());
         Ok(())
     }
 }

@@ -4,7 +4,7 @@
 #![deny(unsafe_code)]
 
 use pn_core::{GlyphProvider, Rect, RenderBackend, SrxDisplayList};
-use pn_render::{FramePacer, PacingMode, SoftwareCompositor};
+use pn_render::{FramePacer, PacingMode, RgbaSurface, SoftwareCompositor};
 
 use crate::fault_ring::LEAF_PRESENT;
 use crate::host_abi::{OsLeafBridgeV1, PnSurfaceDescriptorV1, PnSurfaceKind};
@@ -148,6 +148,12 @@ impl MobileSurfaceAdapter {
     pub fn set_clear_argb(&mut self, clear_argb: u32) {
         self.compositor.set_clear_argb(clear_argb);
         self.compositor.clear_surface();
+    }
+
+    /// Borrows the rendered `RGBA8` software framebuffer.
+    #[must_use]
+    pub const fn surface(&self) -> &RgbaSurface {
+        self.compositor.surface()
     }
 
     /// Returns the FNV-1a 64-bit digest of the rendered `RGBA8` framebuffer.

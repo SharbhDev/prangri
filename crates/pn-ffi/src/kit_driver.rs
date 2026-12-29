@@ -8,7 +8,7 @@ use pn_core::{
     SrxDisplayList, ThemeTrustTier,
 };
 use pn_kit::{DriverFrameOutput, KitError, PnBackendDriver, SurfaceCapabilities, SurfaceKind};
-use pn_render::SoftwareCompositor;
+use pn_render::{RgbaSurface, SoftwareCompositor};
 
 use crate::fault_ring::LEAF_PRESENT;
 use crate::host_abi::{OsLeafBridgeV1, PnSurfaceDescriptorV1, PnSurfaceKind};
@@ -154,6 +154,12 @@ impl OsLeafKitDriver {
         self.compositor.set_glyph_provider(Box::new(cached));
     }
 
+    /// Borrows the rendered CPU `RGBA8` framebuffer.
+    #[must_use]
+    pub const fn surface(&self) -> &RgbaSurface {
+        self.compositor.surface()
+    }
+
     /// Returns the FNV-1a 64-bit digest of the rendered CPU framebuffer.
     #[must_use]
     pub fn rgba_fnv1a64(&self) -> u64 {
@@ -218,6 +224,10 @@ impl PnBackendDriver for OsLeafKitDriver {
     fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) -> Result<(), KitError> {
         self.compositor.set_glyph_provider(provider);
         Ok(())
+    }
+
+    fn rgba_surface(&self) -> Option<&RgbaSurface> {
+        Some(self.compositor.surface())
     }
 }
 
@@ -318,6 +328,10 @@ impl PnBackendDriver for MobileKitDriver {
         self.adapter.set_glyph_provider(provider);
         Ok(())
     }
+
+    fn rgba_surface(&self) -> Option<&RgbaSurface> {
+        Some(self.adapter.surface())
+    }
 }
 
 /// `PnBackendDriver` wrapping [`TvSurfaceAdapter`] (`tvOS`, `Android TV`, `5%` overscan).
@@ -415,5 +429,9 @@ impl PnBackendDriver for TvKitDriver {
     fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) -> Result<(), KitError> {
         self.adapter.set_glyph_provider(provider);
         Ok(())
+    }
+
+    fn rgba_surface(&self) -> Option<&RgbaSurface> {
+        Some(self.adapter.surface())
     }
 }
