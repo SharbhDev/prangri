@@ -632,7 +632,7 @@ impl SoftwareCompositor {
         damage: &[Rect],
     ) {
         let base_a = (argb >> 24) & 0xFF;
-        if base_a == 0 {
+        if base_a == 0 || rect.width == 0 || rect.height == 0 {
             return;
         }
         let grow = i32::from(spread_px).saturating_add(i32::from(blur_px));
@@ -697,6 +697,9 @@ impl SoftwareCompositor {
         rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
+        if (argb >> 24) == 0 {
+            return;
+        }
         let x0 = i64::from(x0);
         let y0 = i64::from(y0);
         let tx = i64::from(x1);
@@ -766,7 +769,14 @@ impl SoftwareCompositor {
             rounded_clips,
             damage,
         );
-        if cols == 0 || rows == 0 || cell_w == 0 || cell_h == 0 {
+        if rect.width == 0
+            || rect.height == 0
+            || cols == 0
+            || rows == 0
+            || cell_w == 0
+            || cell_h == 0
+            || (fg_argb >> 24) == 0
+        {
             return;
         }
         let buf_len = self.glyph_text.len();
@@ -840,7 +850,12 @@ impl SoftwareCompositor {
         rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
-        if rect.width == 0 || rect.height == 0 || clip.width == 0 || clip.height == 0 {
+        if rect.width == 0
+            || rect.height == 0
+            || clip.width == 0
+            || clip.height == 0
+            || (fg_argb >> 24) == 0
+        {
             return;
         }
         let Some(&idx) = self.shaped_run_index.get(&run_id) else {
@@ -900,7 +915,7 @@ impl SoftwareCompositor {
         rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
-        if width == 0 || clip.width == 0 || clip.height == 0 {
+        if width == 0 || clip.width == 0 || clip.height == 0 || (argb >> 24) == 0 {
             return;
         }
         let y_i64 = i64::from(y);
@@ -942,7 +957,8 @@ impl SoftwareCompositor {
         rounded_clips: &[(Rect, u16)],
         damage: &[Rect],
     ) {
-        if dst.width == 0 || dst.height == 0 || src.width == 0 || src.height == 0 {
+        let ta = (tint_argb >> 24) & 0xFF;
+        if ta == 0 || dst.width == 0 || dst.height == 0 || src.width == 0 || src.height == 0 {
             return;
         }
         let clipped = intersect_rect(dst, clip);
@@ -952,7 +968,6 @@ impl SoftwareCompositor {
         let Some(atlas_idx) = self.atlases.iter().position(|a| a.id() == atlas_id) else {
             return;
         };
-        let ta = (tint_argb >> 24) & 0xFF;
         let tr = (tint_argb >> 16) & 0xFF;
         let tg = (tint_argb >> 8) & 0xFF;
         let tb = tint_argb & 0xFF;
@@ -1153,6 +1168,10 @@ fn blit_provider_glyph(
     sdf_aa: bool,
     damage: &[Rect],
 ) {
+    let fg_a = (fg_argb >> 24) & 0xFF;
+    if fg_a == 0 {
+        return;
+    }
     let key = GlyphKey {
         codepoint: u32::from(ch),
         font_role: 0,
@@ -1164,11 +1183,7 @@ fn blit_provider_glyph(
     };
     let w = usize::from(metrics.width);
     let h = usize::from(metrics.height);
-    let fg_a = (fg_argb >> 24) & 0xFF;
     let rgb = fg_argb & 0x00FF_FFFF;
-    if fg_a == 0 {
-        return;
-    }
     for ry in 0..h {
         let Some(y) = oy.checked_add(ry as i32) else {
             continue;
@@ -1986,5 +2001,92 @@ mod tests {
         comp.register_shaped_run(0, "updated");
         assert_eq!(comp.shaped_runs()[0].1, "updated");
         assert_eq!(comp.shaped_runs().len(), MAX_SHAPED_RUNS);
+    }
+
+    #[derive(Clone, Debug)]
+    struct CountingProvider {
+        calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl GlyphProvider for CountingProvider {
+        fn rasterize_into(
+            &mut self,
+            key: GlyphKey,
+            dst_r8: &mut [u8],
+        ) -> Result<pn_core::GlyphMetrics, pn_core::GlyphError> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Rom8x16Provider.rasterize_into(key, dst_r8)
+        }
+
+        fn clone_box(&self) -> Box<dyn GlyphProvider> {
+            Box::new(self.clone())
+        }
+    }
+
+    #[test]
+    fn zero_area_shadow_and_transparent_glyph_ops_skip_provider() -> Result<(), RenderError> {
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut comp = SoftwareCompositor::new(32, 32, 0xFF00_0000)?;
+        comp.set_glyph_provider(Box::new(CountingProvider {
+            calls: std::sync::Arc::clone(&calls),
+        }));
+        comp.set_glyph_buffer("ABCD");
+        comp.register_shaped_run(1, "EFGH");
+
+        let mut list = SrxDisplayList::new();
+        // Zero-area shadow with non-zero spread/blur must paint nothing.
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::ShadowRect {
+                rect: Rect::new(8, 8, 0, 12),
+                spread_px: 4,
+                blur_px: 4,
+                radius_px: 2,
+                color_argb: 0xFFFF_0000,
+            },
+        )?;
+        // Zero-area GlyphSlab must paint nothing and skip glyph rasterization.
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(0, 0, 0, 16),
+                cols: 4,
+                rows: 1,
+                cell_w: 8,
+                cell_h: 16,
+                fg_argb: 0xFFFF_FFFF,
+                bg_argb: 0xFF10_2030,
+                glyph_offset: 0,
+                glyph_len: 4,
+            },
+        )?;
+        // Transparent foreground GlyphSlab and ShapedRun must skip glyph provider calls.
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::GlyphSlab {
+                rect: Rect::new(0, 0, 32, 16),
+                cols: 4,
+                rows: 1,
+                cell_w: 8,
+                cell_h: 16,
+                fg_argb: 0x00FF_FFFF,
+                bg_argb: 0x0000_0000,
+                glyph_offset: 0,
+                glyph_len: 4,
+            },
+        )?;
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::ShapedRun {
+                rect: Rect::new(0, 16, 32, 16),
+                fg_argb: 0x00FF_FFFF,
+                run_id: 1,
+            },
+        )?;
+        comp.submit_frame(&list, &[])?;
+        assert_eq!(comp.stats().pixels_written, 0);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(comp.surface().get_pixel(8, 8), Some([0, 0, 0, 255]));
+        Ok(())
     }
 }
