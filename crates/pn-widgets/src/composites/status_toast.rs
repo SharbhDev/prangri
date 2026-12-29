@@ -268,26 +268,29 @@ impl StatusToastBar {
             .saturating_add(i32::try_from(bounds.height.saturating_sub(bar_h)).unwrap_or(i32::MAX));
         let bar_rect = Rect::new(bounds.x, bar_y, bounds.width, bar_h);
 
-        ctx.push_chrome_op(DisplayOp::FillRect {
-            rect: bar_rect,
-            color_argb: bg,
-            radius_px: 0,
-            border_width_px: 0,
-            border_argb: 0,
-        })?;
-        ctx.push_chrome_op(DisplayOp::HairlineRule {
-            x0: bar_rect.x,
-            y0: bar_rect.y,
-            x1: bar_rect
-                .x
-                .saturating_add(i32::try_from(bar_rect.width).unwrap_or(i32::MAX)),
-            y1: bar_rect.y,
-            color_argb: if self.focused {
-                tokens.focus_ring
-            } else {
-                tokens.status_info
-            },
-        })?;
+        let sealed = ctx.is_safety_sealed();
+        if !sealed {
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: bar_rect,
+                color_argb: bg,
+                radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
+            })?;
+            ctx.push_chrome_op(DisplayOp::HairlineRule {
+                x0: bar_rect.x,
+                y0: bar_rect.y,
+                x1: bar_rect
+                    .x
+                    .saturating_add(i32::try_from(bar_rect.width).unwrap_or(i32::MAX)),
+                y1: bar_rect.y,
+                color_argb: if self.focused {
+                    tokens.focus_ring
+                } else {
+                    tokens.status_info
+                },
+            })?;
+        }
 
         let mut summary = String::new();
         let mut worst = ToastSeverity::Info;
@@ -307,23 +310,25 @@ impl StatusToastBar {
         }
         let inner_w = bar_rect.width.saturating_sub(4);
         let cols = (inner_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
-        let _ = ctx.push_glyph_slab_text(
-            Rect::new(
-                bar_rect.x.saturating_add(2),
-                bar_rect.y,
-                inner_w,
-                bar_rect.height,
-            ),
-            cols,
-            1,
-            worst.color_for(tokens),
-            bg,
-            &summary,
-        )?;
-        let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bar_rect);
+        if !sealed {
+            let _ = ctx.push_glyph_slab_text(
+                Rect::new(
+                    bar_rect.x.saturating_add(2),
+                    bar_rect.y,
+                    inner_w,
+                    bar_rect.height,
+                ),
+                cols,
+                1,
+                worst.color_for(tokens),
+                bg,
+                &summary,
+            )?;
+            let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bar_rect);
+        }
 
         let mut drawn_toasts = Vec::new();
-        if !ctx.is_safety_sealed() {
+        if !sealed {
             let mut cursor_y = bar_rect.y;
             let top_limit = bounds.y;
             for toast in self.toasts.iter().rev() {

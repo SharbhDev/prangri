@@ -58,8 +58,8 @@ pub use morph::{
 #[allow(deprecated)]
 pub use morph::uncapped_interval_us;
 pub use overlay::{
-    MAX_OVERLAYS, OverlayClickOutcome, OverlayDispatcher, OverlayEntry, OverlayError,
-    OverlayHitTarget, OverlayLayer, OverlayPaintToken, OverlayState, SafetyDecision,
+    MAX_OVERLAYS, MAX_SAFETY_SUMMARY_BYTES, OverlayClickOutcome, OverlayDispatcher, OverlayEntry,
+    OverlayError, OverlayHitTarget, OverlayLayer, OverlayPaintToken, OverlayState, SafetyDecision,
     SafetyModalMeta,
 };
 pub use sanitize::{

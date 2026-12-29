@@ -263,7 +263,9 @@ impl SrxDisplayList {
                 max: MAX_DISPLAY_OPS,
             });
         }
-        if self.safety_seal_start.is_some() && !is_sealed_safety_op_allowed(op) {
+        if self.safety_seal_start.is_some()
+            && (band != RenderBand::Overlay || !is_sealed_safety_op_allowed(op))
+        {
             return Err(DisplayListError::SealedSafetyViolation);
         }
         let band_idx = band as usize;
@@ -293,6 +295,20 @@ impl SrxDisplayList {
 
     /// Auto-closes all lingering clip pushes in `Chrome` and `GlyphGrid` before Band 2 writes.
     pub fn close_non_overlay_clips(&mut self) -> Result<u16, DisplayListError> {
+        let needed = usize::from(self.band_clip_depth[RenderBand::Chrome as usize]).saturating_add(
+            usize::from(self.band_clip_depth[RenderBand::GlyphGrid as usize]),
+        );
+        if needed == 0 {
+            return Ok(0);
+        }
+        if self.ops.len().saturating_add(needed) > MAX_DISPLAY_OPS {
+            return Err(DisplayListError::CapacityExceeded {
+                max: MAX_DISPLAY_OPS,
+            });
+        }
+        if self.safety_seal_start.is_some() {
+            return Err(DisplayListError::SealedSafetyViolation);
+        }
         let mut closed = 0u16;
         for band in [RenderBand::Chrome, RenderBand::GlyphGrid] {
             while self.band_clip_depth[band as usize] > 0 {
@@ -506,9 +522,72 @@ mod tests {
             ),
             Err(DisplayListError::SealedSafetyViolation)
         );
+        // Post-seal writes to Chrome/GlyphGrid are also rejected fail-closed.
+        assert_eq!(
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::FillRect {
+                    rect,
+                    color_argb: 0xFF10_2030,
+                    radius_px: 0,
+                    border_width_px: 0,
+                    border_argb: 0,
+                },
+            ),
+            Err(DisplayListError::SealedSafetyViolation)
+        );
+        assert_eq!(
+            list.push(
+                RenderBand::GlyphGrid,
+                DisplayOp::HairlineRule {
+                    x0: 0,
+                    y0: 0,
+                    x1: 10,
+                    y1: 0,
+                    color_argb: 0xFFFF_FFFF,
+                },
+            ),
+            Err(DisplayListError::SealedSafetyViolation)
+        );
         list.clear();
         assert!(!list.is_safety_sealed());
         assert_eq!(list.safety_seal_start(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn close_non_overlay_clips_is_atomic_on_capacity_overflow() -> Result<(), DisplayListError> {
+        let mut list = SrxDisplayList::new();
+        let rect = Rect::new(0, 0, 10, 10);
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::ClipPush { rect, radius_px: 0 },
+        )?;
+        list.push(
+            RenderBand::GlyphGrid,
+            DisplayOp::ClipPush { rect, radius_px: 0 },
+        )?;
+        while list.len() < MAX_DISPLAY_OPS - 1 {
+            list.push(
+                RenderBand::Chrome,
+                DisplayOp::HairlineRule {
+                    x0: 0,
+                    y0: 0,
+                    x1: 1,
+                    y1: 0,
+                    color_argb: 0xFFFF_FFFF,
+                },
+            )?;
+        }
+        assert_eq!(list.clip_depth(), 2);
+        assert_eq!(
+            list.close_non_overlay_clips(),
+            Err(DisplayListError::CapacityExceeded {
+                max: MAX_DISPLAY_OPS
+            })
+        );
+        assert_eq!(list.clip_depth(), 2);
+        assert_eq!(list.len(), MAX_DISPLAY_OPS - 1);
         Ok(())
     }
 

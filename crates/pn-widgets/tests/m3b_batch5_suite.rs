@@ -183,6 +183,7 @@ fn combobox_filters_folded_skips_disabled_flattens_shadows_and_seals()
             PaintContext::new(&mut sealed, &mut g2, &mut s2, &mut h2, Some(&mut a2), &desk);
         combo.paint(&mut ctx, Rect::new(0, 0, 220, 80))?;
     }
+    assert!(sealed.is_empty());
     assert!(!a2.finish().nodes.iter().any(|n| n.role == A11yRole::Option));
     Ok(())
 }

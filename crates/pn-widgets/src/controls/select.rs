@@ -349,56 +349,59 @@ impl SelectControl {
         let cell_w = u32::from(render.metrics.cell_w.max(1));
         let cell_h = u32::from(render.metrics.cell_h.max(1));
         let trigger = self.trigger_rect(bounds, &render.metrics);
-        let show_popup = self.open && !self.disabled && !ctx.is_safety_sealed();
-
-        ctx.push_chrome_op(DisplayOp::FillRect {
-            rect: trigger,
-            color_argb: bg,
-            radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
-            border_width_px: 0,
-            border_argb: 0,
-        })?;
-        if self.focused && !self.disabled {
-            let y1 = trigger
-                .y
-                .saturating_add(i32::try_from(trigger.height).unwrap_or(i32::MAX));
-            let x1 = trigger
-                .x
-                .saturating_add(i32::try_from(trigger.width).unwrap_or(i32::MAX));
-            ctx.push_chrome_op(DisplayOp::HairlineRule {
-                x0: trigger.x,
-                y0: y1,
-                x1,
-                y1,
-                color_argb: tokens.focus_ring,
-            })?;
-        }
-
-        let arrow = if show_popup { "[^]" } else { "[v]" };
+        let sealed = ctx.is_safety_sealed();
+        let show_popup = self.open && !self.disabled && !sealed;
         let value_text = self
             .selected_item()
             .map_or(self.placeholder.as_str(), |i| i.label.as_str());
-        let trigger_text = format!("{arrow} {value_text}");
-        let trigger_fg = if self.disabled {
-            tokens.disabled_fg
-        } else if self.focused {
-            tokens.focus_ring
-        } else {
-            tokens.status_info
-        };
         let inner_w = trigger.width.saturating_sub(4);
         let cols = (inner_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
-        let pad_y = trigger.height.saturating_sub(cell_h) / 2;
-        let text_rect = Rect::new(
-            trigger.x.saturating_add(2),
-            trigger
-                .y
-                .saturating_add(i32::try_from(pad_y).unwrap_or(i32::MAX)),
-            inner_w,
-            cell_h.min(trigger.height),
-        );
-        let _ = ctx.push_glyph_slab_text(text_rect, cols, 1, trigger_fg, bg, &trigger_text)?;
-        let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, trigger);
+
+        if !sealed {
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: trigger,
+                color_argb: bg,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
+            })?;
+            if self.focused && !self.disabled {
+                let y1 = trigger
+                    .y
+                    .saturating_add(i32::try_from(trigger.height).unwrap_or(i32::MAX));
+                let x1 = trigger
+                    .x
+                    .saturating_add(i32::try_from(trigger.width).unwrap_or(i32::MAX));
+                ctx.push_chrome_op(DisplayOp::HairlineRule {
+                    x0: trigger.x,
+                    y0: y1,
+                    x1,
+                    y1,
+                    color_argb: tokens.focus_ring,
+                })?;
+            }
+
+            let arrow = if show_popup { "[^]" } else { "[v]" };
+            let trigger_text = format!("{arrow} {value_text}");
+            let trigger_fg = if self.disabled {
+                tokens.disabled_fg
+            } else if self.focused {
+                tokens.focus_ring
+            } else {
+                tokens.status_info
+            };
+            let pad_y = trigger.height.saturating_sub(cell_h) / 2;
+            let text_rect = Rect::new(
+                trigger.x.saturating_add(2),
+                trigger
+                    .y
+                    .saturating_add(i32::try_from(pad_y).unwrap_or(i32::MAX)),
+                inner_w,
+                cell_h.min(trigger.height),
+            );
+            let _ = ctx.push_glyph_slab_text(text_rect, cols, 1, trigger_fg, bg, &trigger_text)?;
+            let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, trigger);
+        }
 
         let popup = if show_popup {
             let p = self.popup_rect(bounds, &render.metrics);

@@ -311,58 +311,61 @@ impl Combobox {
         let trig_h = cell_h.saturating_add(4).min(bounds.height);
         let inner_w = bounds.width.saturating_sub(4);
         let cols = (inner_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
-        let popup_visible = self.open && !ctx.is_safety_sealed();
+        let sealed = ctx.is_safety_sealed();
+        let popup_visible = self.open && !sealed;
 
-        ctx.push_chrome_op(DisplayOp::FillRect {
-            rect: Rect::new(bounds.x, bounds.y, bounds.width, trig_h),
-            color_argb: bg,
-            radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
-            border_width_px: 0,
-            border_argb: 0,
-        })?;
-        if self.focused {
-            let y1 = bounds
-                .y
-                .saturating_add(i32::try_from(trig_h).unwrap_or(i32::MAX));
-            let x1 = bounds
-                .x
-                .saturating_add(i32::try_from(bounds.width).unwrap_or(i32::MAX));
-            ctx.push_chrome_op(DisplayOp::HairlineRule {
-                x0: bounds.x,
-                y0: y1,
-                x1,
-                y1,
-                color_argb: tokens.focus_ring,
+        if !sealed {
+            ctx.push_chrome_op(DisplayOp::FillRect {
+                rect: Rect::new(bounds.x, bounds.y, bounds.width, trig_h),
+                color_argb: bg,
+                radius_px: crate::CANONICAL_WIDGET_DEFAULTS.inner_radius_px,
+                border_width_px: 0,
+                border_argb: 0,
             })?;
-        }
+            if self.focused {
+                let y1 = bounds
+                    .y
+                    .saturating_add(i32::try_from(trig_h).unwrap_or(i32::MAX));
+                let x1 = bounds
+                    .x
+                    .saturating_add(i32::try_from(bounds.width).unwrap_or(i32::MAX));
+                ctx.push_chrome_op(DisplayOp::HairlineRule {
+                    x0: bounds.x,
+                    y0: y1,
+                    x1,
+                    y1,
+                    color_argb: tokens.focus_ring,
+                })?;
+            }
 
-        if inner_w > 0 && trig_h > 0 {
-            let shown = if !self.query.is_empty() {
-                self.query.as_str()
-            } else if let Some(sel) = self.selected_raw.and_then(|i| self.options.get(i)) {
-                sel.label.as_str()
-            } else {
-                self.placeholder.as_str()
-            };
-            let arrow = if popup_visible { "^" } else { "v" };
-            let trig_text = format!("[{}] {} [{arrow}]", self.label, shown);
-            let _ = ctx.push_glyph_slab_text(
-                Rect::new(
-                    bounds.x.saturating_add(2),
-                    bounds.y,
-                    inner_w,
-                    cell_h.min(trig_h),
-                ),
-                cols,
-                1,
-                if self.focused {
-                    tokens.focus_ring
+            if inner_w > 0 && trig_h > 0 {
+                let shown = if !self.query.is_empty() {
+                    self.query.as_str()
+                } else if let Some(sel) = self.selected_raw.and_then(|i| self.options.get(i)) {
+                    sel.label.as_str()
                 } else {
-                    tokens.status_info
-                },
-                bg,
-                &trig_text,
-            )?;
+                    self.placeholder.as_str()
+                };
+                let arrow = if popup_visible { "^" } else { "v" };
+                let trig_text = format!("[{}] {} [{arrow}]", self.label, shown);
+                let _ = ctx.push_glyph_slab_text(
+                    Rect::new(
+                        bounds.x.saturating_add(2),
+                        bounds.y,
+                        inner_w,
+                        cell_h.min(trig_h),
+                    ),
+                    cols,
+                    1,
+                    if self.focused {
+                        tokens.focus_ring
+                    } else {
+                        tokens.status_info
+                    },
+                    bg,
+                    &trig_text,
+                )?;
+            }
         }
 
         let mut aria_opts = Vec::new();
@@ -443,7 +446,9 @@ impl Combobox {
             }
         }
 
-        let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bounds);
+        if !sealed {
+            let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bounds);
+        }
         if let Some(aria) = ctx.aria_mut() {
             let mut flags = A11yStateFlags::default();
             if self.focused {

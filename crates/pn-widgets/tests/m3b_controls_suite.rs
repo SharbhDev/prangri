@@ -195,6 +195,7 @@ fn select_control_keyboard_seal_suppression_and_shadow_flat()
         );
         sel.paint(&mut ctx, bounds)?;
     }
+    assert!(list_sealed.is_empty());
     assert_eq!(count_band2_ops(&list_sealed), 0);
     let snap_sealed = a2.finish();
     assert!(
@@ -340,6 +341,7 @@ fn status_toast_bar_expiry_eviction_clock_regression_and_seal()
         let mut ctx = PaintContext::new(&mut sealed, &mut g, &mut s, &mut h, Some(&mut a), &render);
         bar.paint(&mut ctx, Rect::new(0, 0, 320, 80))?;
     }
+    assert!(sealed.is_empty());
     assert_eq!(count_band2_ops(&sealed), 0);
     let snap = a.finish();
     assert_eq!(snap.nodes.len(), 1); // status bar only; toasts suppressed

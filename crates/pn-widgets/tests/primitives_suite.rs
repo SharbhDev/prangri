@@ -343,6 +343,14 @@ fn paint_context_seals_band2_and_reserves_ops_and_clips() -> Result<(), Box<dyn 
             })
         );
 
+        ctx.push_glyph_slab_text(
+            Rect::new(0, 0, 64, 16),
+            8,
+            1,
+            0xFFFF_FFFF,
+            0xFF00_0000,
+            "OK\u{65e5}",
+        )?;
         let token = ctx.begin_band2_pass(&overlays)?;
         assert_eq!(
             ctx.push_band2_op(
@@ -367,14 +375,17 @@ fn paint_context_seals_band2_and_reserves_ops_and_clips() -> Result<(), Box<dyn 
                 border_argb: 0,
             },
         )?;
-        ctx.push_glyph_slab_text(
-            Rect::new(0, 0, 64, 16),
-            8,
-            1,
-            0xFFFF_FFFF,
-            0xFF00_0000,
-            "OK\u{65e5}",
-        )?;
+        assert_eq!(
+            ctx.push_glyph_slab_text(
+                Rect::new(0, 0, 64, 16),
+                8,
+                1,
+                0xFFFF_FFFF,
+                0xFF00_0000,
+                "blocked",
+            ),
+            Err(DisplayListError::SealedSafetyViolation)
+        );
         let Some(aria_builder) = ctx.aria_mut() else {
             panic!("aria builder must be attached");
         };

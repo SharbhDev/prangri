@@ -11,6 +11,9 @@ pub const MAX_OVERLAYS: usize = 32;
 /// Maximum UTF-8 byte length permitted for an overlay title.
 pub const MAX_OVERLAY_TITLE_BYTES: usize = 256;
 
+/// Maximum UTF-8 byte length permitted for a [`SafetyModalMeta`] summary.
+pub const MAX_SAFETY_SUMMARY_BYTES: usize = 512;
+
 /// Strict stacking order where `SafetyModal` always supersedes lower surfaces.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -91,6 +94,8 @@ pub enum OverlayError {
     InvalidBounds,
     /// Monotonic overlay mount generation exhausted `u64::MAX`.
     GenerationOverflow,
+    /// Safety modal entry violated required layer, focus-trap, or summary constraints.
+    InvalidSafetyModal,
 }
 
 impl fmt::Display for OverlayError {
@@ -101,6 +106,9 @@ impl fmt::Display for OverlayError {
             Self::InvalidTitle => f.write_str("overlay title is empty, oversized, or unsafe"),
             Self::InvalidBounds => f.write_str("overlay bounds must have non-zero area"),
             Self::GenerationOverflow => f.write_str("overlay mount generation exhausted u64::MAX"),
+            Self::InvalidSafetyModal => f.write_str(
+                "safety modal requires SafetyModal layer, traps_focus, and safe summary",
+            ),
         }
     }
 }
@@ -118,6 +126,17 @@ fn validate_overlay_title(title: &str) -> Result<(), OverlayError> {
         || title.chars().any(is_unsafe_ui_char)
     {
         return Err(OverlayError::InvalidTitle);
+    }
+    Ok(())
+}
+
+fn validate_safety_summary(summary: &str) -> Result<(), OverlayError> {
+    if summary.is_empty()
+        || summary.len() > MAX_SAFETY_SUMMARY_BYTES
+        || summary.trim() != summary
+        || summary.chars().any(is_unsafe_ui_char)
+    {
+        return Err(OverlayError::InvalidSafetyModal);
     }
     Ok(())
 }
@@ -196,6 +215,15 @@ impl OverlayDispatcher {
         validate_overlay_title(&entry.title)?;
         if entry.bounds.width == 0 || entry.bounds.height == 0 {
             return Err(OverlayError::InvalidBounds);
+        }
+        if let Some(ref meta) = safety_meta {
+            if entry.layer != OverlayLayer::SafetyModal {
+                return Err(OverlayError::InvalidSafetyModal);
+            }
+            validate_safety_summary(&meta.summary)?;
+        }
+        if entry.layer == OverlayLayer::SafetyModal && !entry.traps_focus {
+            return Err(OverlayError::InvalidSafetyModal);
         }
         if self.entries.len() >= MAX_OVERLAYS {
             return Err(OverlayError::StackFull { max: MAX_OVERLAYS });
@@ -643,6 +671,49 @@ mod tests {
         zero_h.bounds = Rect::new(0, 0, 120, 0);
         assert_eq!(stack.push(zero_h), Err(OverlayError::InvalidBounds));
         assert!(stack.is_empty());
+    }
+
+    #[test]
+    fn safety_modal_enforces_layer_focus_trap_and_safe_summary() {
+        let mut stack = OverlayDispatcher::new();
+        let mut no_trap = entry(20, OverlayLayer::SafetyModal);
+        no_trap.traps_focus = false;
+        assert_eq!(stack.push(no_trap), Err(OverlayError::InvalidSafetyModal));
+
+        let valid_meta = SafetyModalMeta {
+            summary: "Approve workspace export".to_owned(),
+            risk_tier_code: 2,
+            cvd_safe: false,
+        };
+        assert_eq!(
+            stack.push_safety_modal(entry(21, OverlayLayer::Tooltip), valid_meta.clone()),
+            Err(OverlayError::InvalidSafetyModal)
+        );
+
+        for bad_summary in [
+            String::new(),
+            " leading".to_owned(),
+            "bidi\u{202E}spoof".to_owned(),
+            "ctrl\nline".to_owned(),
+            "x".repeat(MAX_SAFETY_SUMMARY_BYTES + 1),
+        ] {
+            let meta = SafetyModalMeta {
+                summary: bad_summary,
+                risk_tier_code: 2,
+                cvd_safe: false,
+            };
+            assert_eq!(
+                stack.push_safety_modal(entry(22, OverlayLayer::SafetyModal), meta),
+                Err(OverlayError::InvalidSafetyModal)
+            );
+        }
+
+        assert!(
+            stack
+                .push_safety_modal(entry(23, OverlayLayer::SafetyModal), valid_meta)
+                .is_ok()
+        );
+        assert_eq!(stack.len(), 1);
     }
 
     #[test]

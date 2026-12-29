@@ -327,6 +327,9 @@ impl<'a> PaintContext<'a> {
         bg_argb: u32,
         text: &str,
     ) -> Result<bool, DisplayListError> {
+        if self.list.is_safety_sealed() {
+            return Err(DisplayListError::SealedSafetyViolation);
+        }
         let Some((glyph_offset, glyph_len)) = self.push_glyph_text(text) else {
             return Ok(false);
         };
