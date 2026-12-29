@@ -5035,3 +5035,78 @@ fn m23_ui_state_encode_bounds_and_roundtrip_safety() {
         Err(StateDecodeError::InvalidValue("repo_root_hash"))
     );
 }
+
+#[test]
+fn m25_os_leaf_and_rollback_pn_assure_03_hardening() {
+    use pn_ffi::rollback::{GuiBackend, RuntimeBackend};
+
+    let bad_chars = [
+        '\u{034F}', '\u{115F}', '\u{17B4}', '\u{206A}', '\u{3164}', '\u{FE0F}', '\u{FFA0}',
+        '\u{FFF9}',
+    ];
+    for ch in bad_chars {
+        let disp = format!("wayland{ch}0");
+        assert_eq!(
+            resolve_wayland_socket_path(Some("/run/user/1000"), Some(&disp)),
+            Err(OsLeafError::InvalidSocketPath)
+        );
+        let dir = format!("/run/user/1000{ch}");
+        assert_eq!(
+            resolve_wayland_socket_path(Some(&dir), Some("wayland-0")),
+            Err(OsLeafError::InvalidSocketPath)
+        );
+    }
+
+    let mixed_label = "o\u{034F}\u{115F}\u{17B4}\u{206A}\u{3164}\u{FE0F}\u{FFA0}\u{FFF9}k";
+    let mut mixed_throttle = EditableA11yThrottle::new(1, mixed_label);
+    let mixed_snap = mixed_throttle.build_snapshot(1_000, true, "hi", 1, false);
+    assert_eq!(mixed_snap.as_ref().map(|s| s.label.as_str()), Some("ok"));
+
+    let oversized_label = format!("{}ok", "\u{206A}".repeat(3_000));
+    let mut oversized_throttle = EditableA11yThrottle::new(2, oversized_label);
+    assert!(
+        oversized_throttle
+            .build_snapshot(1_000, true, "hi", 1, false)
+            .is_none()
+    );
+
+    let rollback_forbidden = ['\u{206A}', '\u{FE00}', '\u{FE0F}', '\u{FFF9}', '\u{E0100}'];
+    let mixed_backend = "a\u{206A}\u{FE00}\u{FE0F}\u{FFF9}\u{E0100}b";
+    let oversized_backend = format!("{}ok", "\u{206A}".repeat(3_000));
+
+    let Err(rt_mixed_err) = RuntimeBackend::parse(mixed_backend) else {
+        panic!("expected RuntimeBackend::parse to reject mixed hostile string");
+    };
+    let rt_mixed_msg = rt_mixed_err.to_string();
+    assert!(rt_mixed_msg.contains("ab"), "got {rt_mixed_msg:?}");
+    for ch in rollback_forbidden {
+        assert!(!rt_mixed_msg.contains(ch), "leaked U+{:04X}", ch as u32);
+    }
+
+    let Err(gui_mixed_err) = GuiBackend::parse(mixed_backend) else {
+        panic!("expected GuiBackend::parse to reject mixed hostile string");
+    };
+    let gui_mixed_msg = gui_mixed_err.to_string();
+    assert!(gui_mixed_msg.contains("ab"), "got {gui_mixed_msg:?}");
+    for ch in rollback_forbidden {
+        assert!(!gui_mixed_msg.contains(ch), "leaked U+{:04X}", ch as u32);
+    }
+
+    let Err(rt_big_err) = RuntimeBackend::parse(&oversized_backend) else {
+        panic!("expected RuntimeBackend::parse to reject oversized hostile string");
+    };
+    let rt_big_msg = rt_big_err.to_string();
+    assert!(rt_big_msg.len() < 160, "got {} bytes", rt_big_msg.len());
+    for ch in rollback_forbidden {
+        assert!(!rt_big_msg.contains(ch), "leaked U+{:04X}", ch as u32);
+    }
+
+    let Err(gui_big_err) = GuiBackend::parse(&oversized_backend) else {
+        panic!("expected GuiBackend::parse to reject oversized hostile string");
+    };
+    let gui_big_msg = gui_big_err.to_string();
+    assert!(gui_big_msg.len() < 160, "got {} bytes", gui_big_msg.len());
+    for ch in rollback_forbidden {
+        assert!(!gui_big_msg.contains(ch), "leaked U+{:04X}", ch as u32);
+    }
+}
