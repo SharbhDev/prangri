@@ -258,12 +258,12 @@ fn pn_assure_04_display_glyph_and_a11y_validators_fail_closed() -> Result<(), Ff
 }
 
 #[test]
-fn pn_assure_04_os_leaf_throttle_strips_non_vs16_variation_selectors() {
+fn pn_assure_04_os_leaf_throttle_strips_variation_selectors() {
     let label = "OK\u{00AD}\u{070F}\u{180E}\u{FE0E}\u{E0100}!\u{FE0F}";
     let mut throttle = EditableA11yThrottle::new(1, label);
     let update = throttle.build_snapshot(100, true, "ok", 0, false);
     assert!(update.is_some());
     if let Some(ev) = update {
-        assert_eq!(ev.label, "OK!\u{FE0F}");
+        assert_eq!(ev.label, "OK!");
     }
 }

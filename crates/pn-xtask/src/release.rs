@@ -1284,6 +1284,7 @@ mod tests {
             "prangri-alpha.rb",
             "prangri-alpha.json",
             "libxkbcommon-dev",
+            "libxkbcommon-x11-dev",
             "libwayland-dev",
             "3d3c42e5aac5ba805825da76410c181273ba90b1",
         ] {
