@@ -4976,3 +4976,62 @@ fn m22_aria_inert_disabled_invariant_and_text_field_live_scrub_fuzz_smoke() {
         }
     }
 }
+
+#[test]
+fn m23_ui_state_encode_bounds_and_roundtrip_safety() {
+    use pn_platform::{
+        StateDecodeError, UI_STATE_SCHEMA_VERSION, UiStateRecord, encode_ui_state_json,
+    };
+
+    let mut ratios = Vec::with_capacity(128);
+    for i in 0..128usize {
+        let val = match i % 8 {
+            0 => f32::NAN,
+            1 => f32::INFINITY,
+            2 => f32::NEG_INFINITY,
+            3 => -1.0,
+            4 => 0.0,
+            5 => 0.5,
+            6 => 1.0,
+            _ => 99.0,
+        };
+        ratios.push(val);
+    }
+    let adversarial = UiStateRecord {
+        schema_ver: UI_STATE_SCHEMA_VERSION,
+        repo_root_hash: "🦀".repeat(100),
+        mode: WorkspaceKind::IdeFull,
+        left_rail_open: true,
+        split_ratios: ratios,
+    };
+    let encoded = encode_ui_state_json(&adversarial);
+    let Ok(decoded) = decode_ui_state_json(&encoded) else {
+        panic!("bounded encode_ui_state_json output failed decode_ui_state_json");
+    };
+    assert_eq!(decoded.split_ratios.len(), 64);
+    assert!(
+        decoded
+            .split_ratios
+            .iter()
+            .all(|r| r.is_finite() && (0.05..=0.95).contains(r))
+    );
+    assert_eq!(decoded.repo_root_hash.len(), 256);
+
+    let raw_too_many_ratios = format!(
+        r#"{{"schema_ver":1,"repo_root_hash":"ok","mode":"ide_full","left_rail_open":true,"split_ratios":[{}]}}"#,
+        vec!["0.5"; 65].join(",")
+    );
+    assert_eq!(
+        decode_ui_state_json(&raw_too_many_ratios),
+        Err(StateDecodeError::InvalidValue("split_ratios"))
+    );
+
+    let raw_oversized_hash = format!(
+        r#"{{"schema_ver":1,"repo_root_hash":"{}","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5]}}"#,
+        "x".repeat(257)
+    );
+    assert_eq!(
+        decode_ui_state_json(&raw_oversized_hash),
+        Err(StateDecodeError::InvalidValue("repo_root_hash"))
+    );
+}
