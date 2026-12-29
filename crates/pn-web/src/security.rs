@@ -851,6 +851,49 @@ pub const IME_GRID_CSS_ROWS: usize = 16;
 /// Static CSS rules for the pull-only `sr-only` ARIA mirror and quantized IME grid (`VER-SURF-67`).
 pub const STATIC_ARIA_MIRROR_CSS: &str = ".pn-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}\n.pn-aria-mirror[data-safety-inert=\"true\"] .pn-aria-node:not([role=\"alert\"]):not([role=\"alertdialog\"]){pointer-events:none}\n.pn-ime-grid{position:fixed;opacity:0;width:1px;height:16px}\n.pn-ime-c0{left:0%}.pn-ime-c1{left:6.25%}.pn-ime-c2{left:12.5%}.pn-ime-c3{left:18.75%}.pn-ime-c4{left:25%}.pn-ime-c5{left:31.25%}.pn-ime-c6{left:37.5%}.pn-ime-c7{left:43.75%}.pn-ime-c8{left:50%}.pn-ime-c9{left:56.25%}.pn-ime-c10{left:62.5%}.pn-ime-c11{left:68.75%}.pn-ime-c12{left:75%}.pn-ime-c13{left:81.25%}.pn-ime-c14{left:87.5%}.pn-ime-c15{left:93.75%}\n.pn-ime-r0{top:0%}.pn-ime-r1{top:6.25%}.pn-ime-r2{top:12.5%}.pn-ime-r3{top:18.75%}.pn-ime-r4{top:25%}.pn-ime-r5{top:31.25%}.pn-ime-r6{top:37.5%}.pn-ime-r7{top:43.75%}.pn-ime-r8{top:50%}.pn-ime-r9{top:56.25%}.pn-ime-r10{top:62.5%}.pn-ime-r11{top:68.75%}.pn-ime-r12{top:75%}.pn-ime-r13{top:81.25%}.pn-ime-r14{top:87.5%}.pn-ime-r15{top:93.75%}";
 
+fn consume_html_comment(bytes: &[u8], start: usize) -> Option<usize> {
+    if bytes.get(start + 4) == Some(&b'>') {
+        return Some(start + 5);
+    }
+    if bytes.get(start + 4..start + 6) == Some(b"->") {
+        return Some(start + 6);
+    }
+    let mut c = start + 4;
+    while c < bytes.len() {
+        if bytes.get(c..c + 3) == Some(b"-->") {
+            return Some(c + 3);
+        }
+        if bytes.get(c..c + 4) == Some(b"--!>") {
+            return Some(c + 4);
+        }
+        c += 1;
+    }
+    None
+}
+
+fn consume_html_declaration_or_pi(bytes: &[u8], start: usize) -> Option<usize> {
+    if bytes.len() >= start + 16
+        && bytes[start + 1..start + 16].eq_ignore_ascii_case(b"?xml-stylesheet")
+        && (start + 16 == bytes.len()
+            || bytes[start + 16].is_ascii_whitespace()
+            || bytes[start + 16].is_ascii_control()
+            || matches!(bytes[start + 16], b'?' | b'>'))
+    {
+        return None;
+    }
+    let mut c = start + 2;
+    while c < bytes.len() {
+        if bytes[c] == b'<' {
+            return None;
+        }
+        if bytes[c] == b'>' {
+            return Some(c + 1);
+        }
+        c += 1;
+    }
+    None
+}
+
 /// Verifies HTML contains zero inline `style=` attributes and zero `<style>` tags (`VER-SURF-67`).
 #[must_use]
 pub fn validate_no_inline_style_attr(html: &str) -> bool {
@@ -859,112 +902,120 @@ pub fn validate_no_inline_style_attr(html: &str) -> bool {
         return false;
     }
     let mut i = 0usize;
-    let mut in_tag = false;
-    let mut quote: Option<u8> = None;
     while i < bytes.len() {
-        let b = bytes[i];
-        if !in_tag {
-            if b == b'<' {
-                if i + 4 <= bytes.len() && &bytes[i..i + 4] == b"<!--" {
-                    let mut c = i + 4;
-                    let mut closed = false;
-                    while c + 3 <= bytes.len() {
-                        if &bytes[c..c + 3] == b"-->" {
-                            i = c + 3;
-                            closed = true;
-                            break;
-                        }
-                        c += 1;
-                    }
-                    if !closed {
-                        return false;
-                    }
-                    continue;
-                }
-                if i + 16 <= bytes.len()
-                    && bytes[i + 1..i + 16].eq_ignore_ascii_case(b"?xml-stylesheet")
-                    && (i + 16 == bytes.len()
-                        || bytes[i + 16].is_ascii_whitespace()
-                        || bytes[i + 16].is_ascii_control()
-                        || matches!(bytes[i + 16], b'?' | b'>'))
-                {
-                    return false;
-                }
-                in_tag = true;
-                i += 1;
-                let is_closing = i < bytes.len() && bytes[i] == b'/';
-                if is_closing {
-                    i += 1;
-                }
-                let tag_start = i;
-                while i < bytes.len()
-                    && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'-' | b'_' | b':'))
-                {
-                    i += 1;
-                }
-                let tag_name = &bytes[tag_start..i];
-                let is_style_tag = tag_name.eq_ignore_ascii_case(b"style")
-                    || (tag_name.len() >= 6
-                        && tag_name[tag_name.len() - 6..].eq_ignore_ascii_case(b":style"));
-                if !is_closing
-                    && is_style_tag
-                    && (i == bytes.len()
-                        || bytes[i].is_ascii_whitespace()
-                        || bytes[i].is_ascii_control()
-                        || matches!(bytes[i], b'>' | b'/'))
-                {
-                    return false;
-                }
-                continue;
-            }
+        if bytes[i] != b'<' {
             i += 1;
             continue;
         }
-        if let Some(q) = quote {
-            if b == q {
-                quote = None;
-            }
-            i += 1;
+        if bytes.get(i..i + 4) == Some(b"<!--") {
+            let Some(next) = consume_html_comment(bytes, i) else {
+                return false;
+            };
+            i = next;
             continue;
         }
-        if b == b'>' {
-            in_tag = false;
-            i += 1;
+        if matches!(bytes.get(i + 1), Some(b'!' | b'?')) {
+            let Some(next) = consume_html_declaration_or_pi(bytes, i) else {
+                return false;
+            };
+            i = next;
             continue;
         }
-        if b == b'"' || b == b'\'' {
-            quote = Some(b);
+
+        i += 1;
+        let is_closing = i < bytes.len() && bytes[i] == b'/';
+        if is_closing {
             i += 1;
-            continue;
         }
-        if b.is_ascii_alphabetic()
-            && i > 0
-            && (bytes[i - 1].is_ascii_whitespace()
-                || bytes[i - 1].is_ascii_control()
-                || matches!(bytes[i - 1], b'/' | b'"' | b'\''))
+        let tag_start = i;
+        while i < bytes.len()
+            && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'-' | b'_' | b':'))
         {
-            let name_start = i;
+            i += 1;
+        }
+        let tag_name = &bytes[tag_start..i];
+        let is_style_tag = tag_name.eq_ignore_ascii_case(b"style")
+            || (tag_name.len() >= 6
+                && tag_name[tag_name.len() - 6..].eq_ignore_ascii_case(b":style"));
+        if !is_closing
+            && is_style_tag
+            && (i == bytes.len()
+                || bytes[i].is_ascii_whitespace()
+                || bytes[i].is_ascii_control()
+                || matches!(bytes[i], b'>' | b'/'))
+        {
+            return false;
+        }
+
+        let mut tag_closed = false;
+        while i < bytes.len() {
             while i < bytes.len()
-                && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'-' | b'_' | b':'))
+                && (bytes[i].is_ascii_whitespace()
+                    || bytes[i].is_ascii_control()
+                    || bytes[i] == b'/')
             {
                 i += 1;
             }
-            if bytes[name_start..i].eq_ignore_ascii_case(b"style") {
-                let mut j = i;
-                while j < bytes.len()
-                    && (bytes[j].is_ascii_whitespace() || bytes[j].is_ascii_control())
-                {
-                    j += 1;
-                }
-                if j < bytes.len() && bytes[j] == b'=' {
+            if i >= bytes.len() {
+                return false;
+            }
+            if bytes[i] == b'>' {
+                i += 1;
+                tag_closed = true;
+                break;
+            }
+            let attr_start = i;
+            while i < bytes.len()
+                && !bytes[i].is_ascii_whitespace()
+                && !bytes[i].is_ascii_control()
+                && !matches!(bytes[i], b'/' | b'>' | b'=')
+            {
+                i += 1;
+            }
+            let attr_name = &bytes[attr_start..i];
+            while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i].is_ascii_control())
+            {
+                i += 1;
+            }
+            if i < bytes.len() && bytes[i] == b'=' {
+                if attr_name.eq_ignore_ascii_case(b"style") {
                     return false;
                 }
+                i += 1;
+                while i < bytes.len()
+                    && (bytes[i].is_ascii_whitespace() || bytes[i].is_ascii_control())
+                {
+                    i += 1;
+                }
+                if i >= bytes.len() {
+                    return false;
+                }
+                if matches!(bytes[i], b'"' | b'\'') {
+                    let q = bytes[i];
+                    i += 1;
+                    while i < bytes.len() && bytes[i] != q {
+                        i += 1;
+                    }
+                    if i >= bytes.len() {
+                        return false;
+                    }
+                    i += 1;
+                } else {
+                    while i < bytes.len()
+                        && !bytes[i].is_ascii_whitespace()
+                        && !bytes[i].is_ascii_control()
+                        && bytes[i] != b'>'
+                    {
+                        i += 1;
+                    }
+                }
             }
-            continue;
         }
-        i += 1;
+        if !tag_closed {
+            return false;
+        }
     }
-    !in_tag && quote.is_none()
+    true
 }
 
 #[cfg(test)]
@@ -1551,6 +1602,37 @@ mod optical_qr_tests {
         assert!(!validate_no_inline_style_attr("<div class=\"ok\""));
         assert!(validate_no_inline_style_attr(
             "<!-- don't --><div class=\"pn-sr-only\">ok</div>"
+        ));
+    }
+
+    #[test]
+    fn inline_style_guard_blocks_html5_comment_ends_bogus_comments_and_unquoted_quote_desync() {
+        for bypass in [
+            "<!--><style>body{display:none}</style>-->",
+            "<!---><div style=\"color:red\">x</div>-->",
+            "<!-- ok --!><style>body{display:none}</style>-->",
+            "<!a '><style>body{display:none}</style><a '>",
+            "<![CDATA[<style>body{display:none}</style>]]>",
+            "<div title=foo\" style=\"color:red\" data-x=y\">x</div>",
+            "<div title=foo' style='color:red' data-x=y'>x</div>",
+            "<div title=\"a>b\" style=\"color:red\">x</div>",
+        ] {
+            assert!(
+                !validate_no_inline_style_attr(bypass),
+                "expected CSP bypass rejected: {bypass}"
+            );
+        }
+        assert!(validate_no_inline_style_attr(
+            "<!DOCTYPE html><div class=\"pn-sr-only\" title=\"a>b\">ok</div>"
+        ));
+        assert!(validate_no_inline_style_attr(
+            "<!--><div class=\"pn-sr-only\">ok</div>"
+        ));
+        assert!(validate_no_inline_style_attr(
+            "<!---><div class=\"pn-sr-only\">ok</div>"
+        ));
+        assert!(validate_no_inline_style_attr(
+            "<!-- ok --!><div class=\"pn-sr-only\">ok</div>"
         ));
     }
 }
