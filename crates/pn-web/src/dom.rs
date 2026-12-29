@@ -22,8 +22,22 @@ pub const MAX_ARIA_PATCH_OPS: usize = 2_048;
 /// Maximum deduplicated nodes retained inside [`WebDomBridge`]'s shadow ARIA mirror.
 pub const MAX_ARIA_MIRROR_NODES: usize = pn_core::MAX_ARIA_NODES;
 
+const MAX_ARIA_RAW_SCAN_BYTES: usize = 16_384;
+
+fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
 fn sanitize_aria_text(raw: &str) -> String {
-    let cleaned: String = raw.chars().filter(|&c| !is_unsafe_ui_char(c)).collect();
+    let bounded = truncate_utf8(raw, MAX_ARIA_RAW_SCAN_BYTES);
+    let cleaned: String = bounded.chars().filter(|&c| !is_unsafe_ui_char(c)).collect();
     scrub_k_inv_12(&cleaned)
         .chars()
         .take(MAX_ARIA_ANNOUNCEMENT_CHARS)
@@ -310,9 +324,10 @@ impl WebDomBridge {
         }
 
         let next_focus_id = snapshot.focus_node_id.filter(|id| {
-            desired_index
-                .get(id)
-                .is_some_and(|&slot| !desired_nodes[slot].flags.contains(A11yStateFlags::DISABLED))
+            desired_index.get(id).is_some_and(|&slot| {
+                !desired_nodes[slot].inert
+                    && !desired_nodes[slot].flags.contains(A11yStateFlags::DISABLED)
+            })
         });
         let prev_by_id: HashMap<u64, usize> = self
             .mirror_nodes
@@ -694,5 +709,109 @@ mod tests {
             modal_html.contains("id=\"pn-a11y-2\" role=\"textbox\" aria-label=\"Item\" inert>")
         );
         assert!(modal_html.contains("id=\"pn-a11y-3\" role=\"alertdialog\" aria-label=\"Item\" aria-modal=\"true\" data-focused=\"true\""));
+    }
+
+    #[test]
+    fn m28_sync_aria_mirror_blocks_inert_focus_and_bounds_raw_scan() {
+        use pn_core::{AriaMirrorNode, OverlayEntry, OverlayLayer, Rect, SafetyModalMeta};
+
+        let make_node = |id: u64, role: A11yRole, flags: A11yStateFlags| AriaMirrorNode {
+            id,
+            parent_id: None,
+            role,
+            bounds: Rect::new(0, 0, 40, 20),
+            flags,
+            live: A11yLivePoliteness::Off,
+            label: "Item".to_owned(),
+            value_text: String::new(),
+            description: String::new(),
+            mount_generation: 0,
+        };
+
+        let mut dom = WebDomBridge::new();
+        let mut overlays = OverlayDispatcher::new();
+
+        // Explicit INERT flag must block focus target even without SafetyModal.
+        let inert_snap = AriaMirrorSnapshot {
+            focus_node_id: Some(7),
+            safety_modal_active: false,
+            nodes: vec![make_node(
+                7,
+                A11yRole::Button,
+                A11yStateFlags::default()
+                    .with(A11yStateFlags::INERT)
+                    .with(A11yStateFlags::FOCUSED),
+            )],
+            dropped_nodes: 0,
+        };
+        let patches = dom.sync_aria_mirror(&inert_snap, &overlays);
+        assert_eq!(dom.mirror_focus_id(), None);
+        assert!(
+            !patches
+                .iter()
+                .any(|p| matches!(p, AriaShadowPatch::SetFocus { id: Some(7) }))
+        );
+
+        // Under active unminimized SafetyModal, non-safety focus is blocked while ModalDialog works.
+        assert!(
+            overlays
+                .push_safety_modal(
+                    OverlayEntry {
+                        id: 91,
+                        layer: OverlayLayer::SafetyModal,
+                        title: "Confirm".to_owned(),
+                        bounds: Rect::new(0, 0, 120, 80),
+                        traps_focus: true,
+                    },
+                    SafetyModalMeta {
+                        summary: "Review".to_owned(),
+                        risk_tier_code: 2,
+                        cvd_safe: false,
+                    },
+                )
+                .is_ok()
+        );
+        let non_safety_focus = AriaMirrorSnapshot {
+            focus_node_id: Some(2),
+            safety_modal_active: true,
+            nodes: vec![
+                make_node(2, A11yRole::TextInput, A11yStateFlags::default()),
+                make_node(
+                    3,
+                    A11yRole::ModalDialog,
+                    A11yStateFlags::default().with(A11yStateFlags::MODAL),
+                ),
+            ],
+            dropped_nodes: 0,
+        };
+        let modal_patches = dom.sync_aria_mirror(&non_safety_focus, &overlays);
+        assert_eq!(dom.mirror_focus_id(), None);
+        assert!(
+            !modal_patches
+                .iter()
+                .any(|p| matches!(p, AriaShadowPatch::SetFocus { id: Some(2) }))
+        );
+
+        let safety_focus = AriaMirrorSnapshot {
+            focus_node_id: Some(3),
+            ..non_safety_focus
+        };
+        let _ = dom.sync_aria_mirror(&safety_focus, &overlays);
+        assert_eq!(dom.mirror_focus_id(), Some(3));
+
+        // 128 KiB invisible-prefix payload truncates at MAX_ARIA_RAW_SCAN_BYTES -> "".
+        let flooded = format!("{}ok", "\u{200B}".repeat(45_000));
+        assert_eq!(dom.announce_live(flooded).text, "");
+
+        let mixed = format!(
+            "hi\u{202E}\u{0600} token=sk-supersecret123456 {}",
+            "a".repeat(1_000)
+        );
+        let cleaned = dom.announce_live(mixed).text;
+        assert!(cleaned.chars().count() <= MAX_ARIA_ANNOUNCEMENT_CHARS);
+        assert!(!cleaned.contains('\u{202E}'));
+        assert!(!cleaned.contains('\u{0600}'));
+        assert!(!cleaned.contains("sk-supersecret123456"));
+        assert!(cleaned.contains("[REDACTED:secret]"));
     }
 }

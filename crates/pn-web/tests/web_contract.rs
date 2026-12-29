@@ -550,7 +550,11 @@ fn inline_style_scanner_and_aria_mirror_dedup_cap_and_priority()
         snap.nodes.push(pn_core::AriaMirrorNode {
             id,
             parent_id: None,
-            role: A11yRole::Button,
+            role: if id == 1 {
+                A11yRole::ModalDialog
+            } else {
+                A11yRole::Button
+            },
             bounds: Rect::new(0, 0, 10, 10),
             flags: A11yStateFlags::default(),
             live: A11yLivePoliteness::Off,
