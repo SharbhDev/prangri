@@ -128,6 +128,12 @@ impl DesktopHost {
         )
     }
 
+    /// Returns the configured background clear color (`0xAARRGGBB`).
+    #[must_use]
+    pub const fn clear_argb(&self) -> u32 {
+        self.clear_argb
+    }
+
     /// Atomically resizes the backing [`SoftwareCompositor`] to `width x height`.
     ///
     /// Returns `Ok(())` without allocating if dimensions are unchanged. Leaves
@@ -150,7 +156,11 @@ impl DesktopHost {
         target_xrgb: &mut [u32],
     ) -> Result<CompositorStats, DesktopHostError> {
         let expected = (self.compositor.surface().width() as usize)
-            .saturating_mul(self.compositor.surface().height() as usize);
+            .checked_mul(self.compositor.surface().height() as usize)
+            .ok_or(DesktopHostError::BufferTooSmall {
+                expected: usize::MAX,
+                actual: target_xrgb.len(),
+            })?;
         if target_xrgb.len() < expected {
             return Err(DesktopHostError::BufferTooSmall {
                 expected,
@@ -228,9 +238,11 @@ impl DesktopHost {
                         .dormancy
                         .dormant_duration_us
                         .saturating_add(now_us.saturating_sub(self.dormancy.sleep_enter_us));
+                    self.dormancy.sleep_enter_us = self.dormancy.sleep_enter_us.max(now_us);
+                } else {
+                    self.dormancy.sleep_enter_us = now_us;
+                    self.in_dormant_sleep = true;
                 }
-                self.dormancy.sleep_enter_us = now_us;
-                self.in_dormant_sleep = true;
             }
             Some(_) => {
                 if self.in_dormant_sleep {
