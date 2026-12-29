@@ -242,6 +242,12 @@ pub fn check_assurance_ffi_boundary(repo_root: &Path) -> Result<(), String> {
                 "MAX_HOST_SURFACE_WIDTH_PX",
                 "MAX_HOST_DISPLAY_OPS",
                 "MAX_HOST_GLYPH_ATLAS_BYTES",
+                "MAX_FFI_DISPLAY_OPS",
+                "MAX_FFI_SURFACE_DIM_PX",
+                "MAX_FFI_GLYPH_ATLAS_BYTES",
+                "validate_display_list_cap",
+                "validate_surface_dims_rgba",
+                "validate_glyph_atlas_upload_r8",
             ] {
                 if !text.contains(needle) {
                     errors.push(format!(
@@ -674,7 +680,13 @@ mod zero_entitlement_tests {
             ffi_src.join("host_abi.rs"),
             "pub const MAX_HOST_SURFACE_WIDTH_PX: u32 = 3840;\n\
              pub const MAX_HOST_DISPLAY_OPS: usize = 65536;\n\
-             pub const MAX_HOST_GLYPH_ATLAS_BYTES: usize = 1048576;\n",
+             pub const MAX_HOST_GLYPH_ATLAS_BYTES: usize = 1048576;\n\
+             pub const MAX_FFI_DISPLAY_OPS: usize = 65536;\n\
+             pub const MAX_FFI_SURFACE_DIM_PX: u32 = 16384;\n\
+             pub const MAX_FFI_GLYPH_ATLAS_BYTES: usize = 16777216;\n\
+             pub fn validate_display_list_cap() {}\n\
+             pub fn validate_surface_dims_rgba() {}\n\
+             pub fn validate_glyph_atlas_upload_r8() {}\n",
         )?;
         fs::write(
             dir.join("crates/pn-ffi/Cargo.toml"),

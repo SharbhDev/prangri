@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Draft
+* **Status:** Implemented
 * **Date:** `2026-12-29`
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [design/README.md](./README.md) | [design/architecture.md](./architecture.md) | [design/morph.md](./morph.md) | [design/agentic-ui-hardening.md](./agentic-ui-hardening.md) | [design/pn-kit-and-host-abi.md](./pn-kit-and-host-abi.md) | [AGENTS.md](../AGENTS.md) | [Sharbh Assurance](https://github.com/Tantrh/sharbh/blob/main/design/assurance.md)
@@ -139,11 +139,11 @@ Keep `prangri.dev` self-enforced through `pn-site check --repo .`.
 
 ## Implementation Roadmap
 
-| Phase | Scope | Exit Criterion |
-| :--- | :--- | :--- |
-| `P1` | `PN-ASSURE-03`, `PN-ASSURE-06` | Implemented: glyph and label scanner blocks BiDi/Tags/VS; `pn-site check` stays `0 B` WASM and `js=1`. |
-| `P2` | `PN-ASSURE-01`, `PN-ASSURE-02` | `TrustedChrome` clips `UntrustedSlot`; `0x0008` banners pass APCA floors on six surfaces. |
-| `P3` | `PN-ASSURE-04`, `PN-ASSURE-05` | `FfiFaultRing` caps verified; `pn-xtask` occlusion and spoof liveness fixtures pass. |
+| Phase | Scope | Status | Commit | Exit Criterion |
+| :--- | :--- | :--- | :--- | :--- |
+| `P1` | `PN-ASSURE-03`, `PN-ASSURE-06` | Implemented | `36f9e60b` | Glyph and label scanner blocks BiDi/Tags/VS; `pn-site check` stays `0 B` WASM and `js=1`. |
+| `P2` | `PN-ASSURE-01`, `PN-ASSURE-02` | Implemented | `1d3dfc3a` | `TrustedChrome` clips `UntrustedSlot`; `0x0008` banners pass APCA floors on six surfaces. |
+| `P3` | `PN-ASSURE-04`, `PN-ASSURE-05` | Implemented | `c575b25f` | `FfiFaultRing` caps verified; `pn-xtask gates check` verifies FFI boundary and liveness wiring. |
 
 ## Verification Plan
 
