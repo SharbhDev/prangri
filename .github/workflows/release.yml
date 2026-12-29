@@ -97,6 +97,7 @@ jobs:
           cargo xtask agents check
           cargo xtask gates check
           cargo xtask changelog check
+          cargo xtask release publish-check
 
   build-macos:
     needs: plan

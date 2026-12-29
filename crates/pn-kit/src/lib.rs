@@ -38,6 +38,12 @@ pub mod internal {
         HandleTable, MAX_KIT_SURFACES, MAX_KIT_THEMES, MAX_KIT_TIMERS, MAX_KIT_WIDGETS,
     };
     pub use crate::session::KitWidgetSlot;
+    pub use pn_core::chrome::{
+        CHROME_DISMISS_GRACE_MS, CHROME_REVEAL_DWELL_MS, CHROME_ZONE0_DWELL_MS, ChromePolicyInput,
+        ChromePolicyOverride, ChromePolicySurface, ChromePosture, ChromeRevealTrigger,
+        EphemeralSurfaceMask, ResolvedChromePolicy, Zone0PinReason,
+        canonical_minimal_chrome_vectors_yaml, resolve_chrome_policy,
+    };
     pub use pn_core::glyph::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
     pub use pn_core::morph::FidelityProfile;
     pub use pn_core::sanitize::{
@@ -320,5 +326,15 @@ mod tests {
                 "{name} leaked javascript: href"
             );
         }
+    }
+
+    #[test]
+    fn kit_reexports_minimal_chrome_policy_and_vectors() {
+        let resolved = resolve_chrome_policy(ChromePolicyInput {
+            surface: ChromePolicySurface::Desktop,
+            ..ChromePolicyInput::default()
+        });
+        assert_eq!(resolved.effective_posture, ChromePosture::Canvas);
+        assert!(!canonical_minimal_chrome_vectors_yaml().is_empty());
     }
 }
