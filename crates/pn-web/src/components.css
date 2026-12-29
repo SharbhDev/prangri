@@ -1,7 +1,7 @@
-/* Prangri UI canonical zero-JS website component kit (pn-web::components)
+/* Tantrh Unified Next-Gen Component & Widget Kit (nx.css)
    0 B JS · 0 Hz idle · Zero inline styles · Strict CSP style-src 'self'
-   Byte-identical across sharbh.dev, prangri.dev, and shulni.dev.
-   Maps dynamically from --nx-* aliases bridged from --srx-* / --pn-* / --sn-*. */
+   Byte-identical across sharbh.dev, prangri.dev, shulni.dev, mandrh.dev, and tantrh.com.
+   Maps dynamically from --nx-* aliases bridged from --srx-* / --pn-* / --sn-* / --mn-* / --tn-*. */
 
 :root {
   --nx-spring: linear(0, 0.015, 0.06, 0.24, 0.56, 0.88, 1.04, 1.07, 1.04, 1.01, 0.996, 1);
@@ -700,4 +700,167 @@ p, li { text-wrap: pretty; }
   .nx-flow-title, .nx-flow-sub, .nx-flow-eye { fill: #0b1017 !important; }
   .nx-flow-edge { stroke: #334155 !important; }
   .nx-studio-banner { background: #f8fafc !important; color: #0b1017 !important; border-color: #334155 !important; }
+}
+
+/* 12. Canonical Shared Widget Primitives, Density Tokens & Coarse-Pointer Hit Zones */
+:root {
+  --nx-pad-card: 0.38rem 0.58rem;
+  --nx-pad-pop: 0.60rem 0.72rem;
+  --nx-pad-pop-close: 0.20rem 0.50rem;
+  --nx-pad-rail: 0.36rem 0.50rem;
+  --nx-pad-code: 0.45rem 0.60rem;
+  --nx-pad-receipt-sum: 0.38rem 0.60rem;
+  --nx-pad-receipt-body: 0.42rem 0.60rem;
+  --nx-pad-alert: 0.45rem 0.65rem;
+  --nx-pad-stage: 0.35rem 0.45rem;
+  --nx-btn-pad: 0.26rem 0.62rem;
+  --nx-hero-btn-pad: 0.32rem 0.76rem;
+  --nx-btn-sm-pad: 0.18rem 0.48rem;
+  --nx-btn-gap: 0.42rem;
+  --nx-badge-pad: 0.18rem 0.55rem;
+  --nx-chip-pad: 0.18rem 0.55rem;
+  --nx-stage-tab-pad: 0.24rem 0.66rem;
+}
+
+:root:has(#density-compact:checked) {
+  --nx-pad-card: 0.24rem 0.40rem;
+  --nx-pad-pop: 0.42rem 0.52rem;
+  --nx-pad-pop-close: 0.14rem 0.42rem;
+  --nx-pad-rail: 0.24rem 0.36rem;
+  --nx-pad-code: 0.32rem 0.44rem;
+  --nx-pad-receipt-sum: 0.26rem 0.44rem;
+  --nx-pad-receipt-body: 0.28rem 0.44rem;
+  --nx-pad-alert: 0.32rem 0.48rem;
+  --nx-pad-stage: 0.24rem 0.32rem;
+  --nx-btn-pad: 0.18rem 0.48rem;
+  --nx-hero-btn-pad: 0.24rem 0.60rem;
+  --nx-btn-sm-pad: 0.14rem 0.38rem;
+  --nx-btn-gap: 0.32rem;
+  --nx-badge-pad: 0.14rem 0.42rem;
+  --nx-chip-pad: 0.14rem 0.42rem;
+  --nx-stage-tab-pad: 0.18rem 0.52rem;
+}
+
+:root:has(#density-comfortable:checked) {
+  --nx-pad-card: 0.62rem 0.90rem;
+  --nx-pad-pop: 0.80rem 0.96rem;
+  --nx-pad-pop-close: 0.26rem 0.58rem;
+  --nx-pad-rail: 0.54rem 0.72rem;
+  --nx-pad-code: 0.64rem 0.82rem;
+  --nx-pad-receipt-sum: 0.52rem 0.76rem;
+  --nx-pad-receipt-body: 0.58rem 0.76rem;
+  --nx-pad-alert: 0.64rem 0.86rem;
+  --nx-pad-stage: 0.52rem 0.66rem;
+  --nx-btn-pad: 0.36rem 0.78rem;
+  --nx-hero-btn-pad: 0.42rem 0.92rem;
+  --nx-btn-sm-pad: 0.24rem 0.60rem;
+  --nx-btn-gap: 0.56rem;
+  --nx-badge-pad: 0.24rem 0.68rem;
+  --nx-chip-pad: 0.24rem 0.68rem;
+  --nx-stage-tab-pad: 0.32rem 0.80rem;
+}
+
+.card, .card-link, .nx-bento-card {
+  padding: var(--nx-pad-card);
+  border-radius: var(--nx-r-md, 12px);
+  transition: border-color 140ms var(--nx-ease), transform 140ms var(--nx-ease), box-shadow 140ms var(--nx-ease);
+}
+.card:hover, .card-link:hover, .nx-bento-card:hover {
+  border-color: var(--nx-border-strong);
+  transform: translateY(-2px);
+}
+
+[popover] {
+  padding: var(--nx-pad-pop);
+  border-radius: var(--nx-r-lg, 14px);
+}
+.pop-head {
+  padding-bottom: 0.35rem;
+  margin-bottom: 0.40rem;
+}
+.pop-close {
+  padding: var(--nx-pad-pop-close);
+  border-radius: var(--nx-r-pill, 999px);
+}
+
+.rail-cell { padding: var(--nx-pad-rail); }
+.code-frame pre, .term-cinema { padding: var(--nx-pad-code); }
+.proof-receipt > summary { padding: var(--nx-pad-receipt-sum); }
+.proof-receipt-body { padding: var(--nx-pad-receipt-body); }
+.alert, .stack-slab {
+  padding: var(--nx-pad-alert);
+  border-radius: var(--nx-r-md, 12px);
+  border: 1px solid var(--nx-border);
+}
+
+.stage-shell, .ade-stage, .stage-frame {
+  padding: var(--nx-pad-stage);
+  border-radius: var(--nx-r-lg, 14px);
+}
+.stage-topbar, .ade-topbar {
+  padding-bottom: 0.32rem;
+  margin-bottom: 0.35rem;
+}
+.stage-panes, .ade-panes { padding: 0; }
+.stage-tab, .ade-tab {
+  padding: var(--nx-stage-tab-pad);
+  border-radius: var(--nx-r-pill, 999px);
+}
+
+.btn {
+  padding: var(--nx-btn-pad);
+  border-radius: var(--nx-r-pill, 999px);
+  transition: color 140ms var(--nx-ease), border-color 140ms var(--nx-ease), background-color 140ms var(--nx-ease), transform 140ms var(--nx-ease), box-shadow 140ms var(--nx-ease);
+}
+.btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--nx-shadow-md);
+}
+.btn-primary, .btn--primary {
+  background: var(--nx-accent);
+  color: var(--nx-accent-ink);
+  border-color: var(--nx-accent);
+}
+.apple-hero .btn, .hero-actions .btn {
+  padding: var(--nx-hero-btn-pad);
+  border-radius: var(--nx-r-pill, 999px);
+}
+.btn-sm {
+  padding: var(--nx-btn-sm-pad);
+  border-radius: var(--nx-r-pill, 999px);
+}
+.btn-row { gap: var(--nx-btn-gap); }
+
+.status-pill, .badge-pill, .filter-pill {
+  padding: var(--nx-badge-pad);
+  border-radius: var(--nx-r-pill, 999px);
+}
+
+.container .nx-step-pane, .container .nx-cmp-row { padding-top: var(--nx-sp-2, 0.28rem); }
+.container .nx-acc-sum { padding: 0.40rem var(--nx-sp-3, 0.50rem); }
+.container .nx-acc-body { padding: 0 var(--nx-sp-3, 0.50rem) 0.42rem; }
+.container .nx-island-stage { padding: 0.45rem var(--nx-sp-3, 0.50rem); }
+.container .nx-bento-card { padding: var(--nx-pad-card); }
+
+@media (pointer: coarse) {
+  .doc-nav-list a, .doc-toc a, .footer-col a, .btn, .filter-pill, .stage-tab, .ade-tab, .pop-close, .pause-btn, .ms-check-btn, .nx-studio-btn {
+    min-height: 44px;
+  }
+  .az-link, .carousel-btn, .carousel-dot, .h-anchor {
+    position: relative;
+  }
+  .az-link::after, .carousel-btn::after, .carousel-dot::after, .h-anchor::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .card-link, .nx-bento-card, .btn {
+    transition: none;
+  }
+  .card:hover, .card-link:hover, .nx-bento-card:hover, .btn:hover {
+    transform: none;
+  }
 }

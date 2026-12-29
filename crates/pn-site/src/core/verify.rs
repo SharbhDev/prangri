@@ -32,6 +32,9 @@ fn read_verify_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteEr
 pub const PAGE_GZIP_SOFT_WARN: usize = 61_440;
 pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
+pub const NX_CSS_GZIP_HARD_CAP: usize = 12_288;
+pub const EXPECTED_NX_CSS_SHA256: &str =
+    "1104b91ba98b2af55f69ebdbb8181480f865d9683bcb1638866111870ca37b1f";
 pub const PREFS_JS_GZIP_HARD_CAP: usize = 1_024;
 pub const PROOF_PNG_HARD_CAP: u64 = 102_400;
 pub const SITE_TOTAL_HARD_CAP: u64 = 16 * 1024 * 1024;
@@ -1244,6 +1247,7 @@ fn verify_top_level_css_assets(
     let mut css_assets = Vec::new();
     let mut seen_keyframes = BTreeSet::new();
     let mut found_flagship = false;
+    let mut nx_count = 0usize;
     for entry in entries {
         let path = entry.path();
         let meta = fs::symlink_metadata(&path)?;
@@ -1278,6 +1282,19 @@ fn verify_top_level_css_assets(
                 "assets/{name} gzip size {gz_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
             )));
         }
+        if stem == "nx" {
+            nx_count += 1;
+            if digest != EXPECTED_NX_CSS_SHA256 {
+                return Err(SiteError::SecurityViolation(format!(
+                    "assets/{name} SHA-256 mismatch: expected '{EXPECTED_NX_CSS_SHA256}', got '{digest}'."
+                )));
+            }
+            if gz_len > NX_CSS_GZIP_HARD_CAP {
+                return Err(SiteError::BudgetExceeded(format!(
+                    "assets/{name} gzip size {gz_len} B exceeds {NX_CSS_GZIP_HARD_CAP} B cap."
+                )));
+            }
+        }
         if stem == "flagship" {
             found_flagship = true;
             if gz_len > FLAGSHIP_CSS_GZIP_HARD_CAP {
@@ -1294,6 +1311,11 @@ fn verify_top_level_css_assets(
             gzip_bytes: gz_len as u64,
             sha256: digest,
         });
+    }
+    if nx_count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "Expected exactly 1 hashed assets/nx.<sha12>.css, found {nx_count}."
+        )));
     }
     if require_flagship && !found_flagship {
         return Err(SiteError::SecurityViolation(
@@ -3141,26 +3163,51 @@ mod hardening_tests {
         let assets = base.join("assets");
         fs::create_dir_all(&assets)?;
 
-        // Reject unhashed top-level CSS.
+        // Reject unhashed top-level CSS (including unhashed nx.css).
         fs::write(assets.join("site.css"), b"body{color:red;}\n")?;
         assert!(verify_top_level_css_assets(&base, false).is_err());
         fs::remove_file(assets.join("site.css"))?;
 
-        // Accept valid hashed CSS and return sorted metadata.
         let a = b"@keyframes shared-spin { from { opacity: 0; } to { opacity: 1; } }\n";
         let a_hex = sha256_hex(a);
         let b = b"body { color: #fff; }\n";
         let b_hex = sha256_hex(b);
         fs::write(assets.join(format!("themes.{}.css", &b_hex[..12])), b)?;
         fs::write(assets.join(format!("site.{}.css", &a_hex[..12])), a)?;
+
+        // Reject missing assets/nx.<sha12>.css.
+        assert!(verify_top_level_css_assets(&base, false).is_err());
+
+        // Reject unhashed assets/nx.css.
+        let nx = pn_web::NX_COMPONENTS_CSS.as_bytes();
+        let nx_hex = sha256_hex(nx);
+        assert_eq!(nx_hex, EXPECTED_NX_CSS_SHA256);
+        fs::write(assets.join("nx.css"), nx)?;
+        assert!(verify_top_level_css_assets(&base, false).is_err());
+        fs::remove_file(assets.join("nx.css"))?;
+
+        // Reject wrong-digest assets/nx.<sha12>.css.
+        let bad_nx = b".nx-badge { color: red; }\n";
+        let bad_nx_hex = sha256_hex(bad_nx);
+        let bad_nx_path = assets.join(format!("nx.{}.css", &bad_nx_hex[..12]));
+        fs::write(&bad_nx_path, bad_nx)?;
+        assert!(verify_top_level_css_assets(&base, false).is_err());
+        fs::remove_file(&bad_nx_path)?;
+
+        // Accept valid hashed CSS including locked nx.<sha12>.css and return sorted metadata.
+        fs::write(assets.join(format!("nx.{}.css", &nx_hex[..12])), nx)?;
         let entries = verify_top_level_css_assets(&base, false)?;
-        assert_eq!(entries.len(), 2);
-        assert_eq!(entries[0].path, format!("assets/site.{}.css", &a_hex[..12]));
-        assert_eq!(entries[0].sha256, a_hex);
-        assert_eq!(entries[0].raw_bytes, a.len() as u64);
-        assert_eq!(entries[0].gzip_bytes, deterministic_gzip_len(a)? as u64);
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].path, format!("assets/nx.{}.css", &nx_hex[..12]));
+        assert_eq!(entries[0].sha256, nx_hex);
+        assert_eq!(entries[0].raw_bytes, nx.len() as u64);
+        assert_eq!(entries[0].gzip_bytes, deterministic_gzip_len(nx)? as u64);
+        assert_eq!(entries[1].path, format!("assets/site.{}.css", &a_hex[..12]));
+        assert_eq!(entries[1].sha256, a_hex);
+        assert_eq!(entries[1].raw_bytes, a.len() as u64);
+        assert_eq!(entries[1].gzip_bytes, deterministic_gzip_len(a)? as u64);
         assert_eq!(
-            entries[1].path,
+            entries[2].path,
             format!("assets/themes.{}.css", &b_hex[..12])
         );
         assert!(verify_top_level_css_assets(&base, true).is_err());

@@ -85,8 +85,10 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert!(manifest.route_count >= 16);
     assert!(!out.join("assets/site.css").exists());
     assert!(!out.join("assets/themes.css").exists());
+    assert!(!out.join("assets/nx.css").exists());
     let site_css_path = find_hashed_css(&out, "site")?;
     let themes_css_path = find_hashed_css(&out, "themes")?;
+    let nx_css_path = find_hashed_css(&out, "nx")?;
     let site_css_name = site_css_path
         .file_name()
         .and_then(|s| s.to_str())
@@ -95,7 +97,20 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or("missing themes css filename")?;
+    let nx_css_name = nx_css_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("missing nx css filename")?;
+    assert_eq!(
+        fs::read(&nx_css_path)?,
+        pn_site::prangri::theme::NX_CSS.as_bytes(),
+        "assets/nx.<sha12>.css must be emitted verbatim without comment stripping"
+    );
     let site_css = fs::read_to_string(&site_css_path)?;
+    assert!(
+        !site_css.contains("nx-step-enter"),
+        "assets/site.<sha12>.css must not inline nx.css rules"
+    );
     assert!(
         site_css.contains(".brand-link .nav-pill-hide"),
         "assets/site.<sha12>.css missing high-specificity .brand-link .nav-pill-hide rule"
@@ -174,18 +189,45 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         home_html.contains(&format!("href=\"/assets/{themes_css_name}\"")),
         "index.html missing immutable {themes_css_name} link"
     );
+    assert!(
+        home_html.contains(&format!("href=\"/assets/{nx_css_name}\"")),
+        "index.html missing immutable {nx_css_name} link"
+    );
+    let themes_link_pos = home_html
+        .find(&format!(
+            "<link rel=\"stylesheet\" href=\"/assets/{themes_css_name}\">"
+        ))
+        .ok_or("missing themes stylesheet link")?;
+    let nx_link_pos = home_html
+        .find(&format!(
+            "<link rel=\"stylesheet\" href=\"/assets/{nx_css_name}\">"
+        ))
+        .ok_or("missing nx stylesheet link")?;
+    assert!(
+        themes_link_pos < nx_link_pos,
+        "nx.<sha12>.css must be linked immediately after themes.<sha12>.css"
+    );
     assert!(!home_html.contains(".css?v="));
     let manifest_text = fs::read_to_string(out.join("build-manifest.json"))?;
     assert!(manifest_text.contains("\"schema_version\": 2"));
     let expected_nx_sha =
         pn_site::core::edge::sha256_hex(pn_site::prangri::theme::NX_CSS.as_bytes());
+    assert_eq!(
+        expected_nx_sha,
+        pn_site::core::verify::EXPECTED_NX_CSS_SHA256
+    );
+    assert_eq!(nx_css_name, format!("nx.{}.css", &expected_nx_sha[..12]));
     assert!(manifest_text.contains(&format!("\"nx_css_sha256\": \"{expected_nx_sha}\"")));
     assert!(manifest_text.contains(&format!(
         "\"tier1_js_bytes\": {}",
         pn_site::prangri::theme::PREFS_JS.len()
     )));
+    assert!(manifest_text.contains(&format!("\"path\": \"assets/{nx_css_name}\"")));
     assert!(manifest_text.contains(&format!("\"path\": \"assets/{site_css_name}\"")));
     assert!(manifest_text.contains(&format!("\"path\": \"assets/{themes_css_name}\"")));
+    let nx_pos = manifest_text
+        .find(&format!("\"path\": \"assets/{nx_css_name}\""))
+        .ok_or("missing nx css in manifest")?;
     let site_pos = manifest_text
         .find(&format!("\"path\": \"assets/{site_css_name}\""))
         .ok_or("missing site css in manifest")?;
@@ -193,7 +235,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         .find(&format!("\"path\": \"assets/{themes_css_name}\""))
         .ok_or("missing themes css in manifest")?;
     assert!(
-        site_pos < themes_pos,
+        nx_pos < site_pos && site_pos < themes_pos,
         "css_assets must be sorted lexicographically by path"
     );
     assert!(
@@ -977,7 +1019,29 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
         target: SiteTarget::Website,
     })?;
     let index = fs::read_to_string(out.join("index.html"))?;
-    let css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
+    let site_css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
+    let themes_name = find_hashed_css(&out, "themes")?
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("missing themes filename")?
+        .to_owned();
+    let nx_path = find_hashed_css(&out, "nx")?;
+    let nx_name = nx_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("missing nx filename")?
+        .to_owned();
+    let nx_css = fs::read_to_string(&nx_path)?;
+    assert_eq!(
+        pn_site::core::edge::sha256_hex(nx_css.as_bytes()),
+        pn_site::core::verify::EXPECTED_NX_CSS_SHA256
+    );
+    let themes_tag = format!("<link rel=\"stylesheet\" href=\"/assets/{themes_name}\">");
+    let nx_tag = format!("<link rel=\"stylesheet\" href=\"/assets/{nx_name}\">");
+    assert!(
+        index.contains(&format!("{themes_tag}\n{nx_tag}")),
+        "index.html must link nx.<sha12>.css immediately after themes.<sha12>.css"
+    );
     for cls in [
         "nx-stepper",
         "nx-compare",
@@ -987,8 +1051,10 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
     ] {
         assert!(index.contains(cls), "prangri index missing {cls}");
     }
-    assert!(css.contains("--nx-accent"));
-    assert!(css.contains("nx-step-enter"));
+    assert!(site_css.contains("--nx-accent"));
+    assert!(!site_css.contains("nx-step-enter"));
+    assert!(nx_css.contains("--nx-accent"));
+    assert!(nx_css.contains("nx-step-enter"));
     assert!(
         pn_site::core::verify::verify_tier1_no_executable_scripts(
             std::path::Path::new("index.html"),

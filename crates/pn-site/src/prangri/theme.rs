@@ -685,8 +685,6 @@ pub fn write_theme_and_assets(
     }
     css.push_str(SITE_CSS);
     css.push('\n');
-    css.push_str(NX_CSS);
-    css.push('\n');
     css.push_str(ARCADE_CSS);
     css.push('\n');
     css.push_str(&emit_prangri_token_css(themes));
@@ -694,6 +692,7 @@ pub fn write_theme_and_assets(
     write_hashed_css_asset(&assets_dir, "site", minified_site_css.as_bytes())?;
     let themes_css = emit_community_themes_css();
     write_hashed_css_asset(&assets_dir, "themes", themes_css.as_bytes())?;
+    write_hashed_css_asset(&assets_dir, "nx", NX_CSS.as_bytes())?;
     write_regular_atomic(&assets_dir.join("prefs.js"), PREFS_JS.as_bytes())?;
 
     // Strict allowlist: copy ONLY brand/assets/ (NEVER brand/drafts/ or brand/social/).
@@ -1094,8 +1093,10 @@ mod tests {
         assert!(write_theme_and_assets(&repo, &out, &themes, SiteTarget::Website, None).is_ok());
         assert!(!out.join("assets/site.css").exists());
         assert!(!out.join("assets/themes.css").exists());
+        assert!(!out.join("assets/nx.css").exists());
         let mut site_files = Vec::new();
         let mut themes_files = Vec::new();
+        let mut nx_files = Vec::new();
         if let Ok(entries) = fs::read_dir(out.join("assets")) {
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
@@ -1103,11 +1104,18 @@ mod tests {
                     site_files.push(entry.path());
                 } else if name.starts_with("themes.") && name.ends_with(".css") {
                     themes_files.push(entry.path());
+                } else if name.starts_with("nx.") && name.ends_with(".css") {
+                    nx_files.push(entry.path());
                 }
             }
         }
         assert_eq!(site_files.len(), 1);
         assert_eq!(themes_files.len(), 1);
+        assert_eq!(nx_files.len(), 1);
+        assert_eq!(
+            fs::read(&nx_files[0]).ok().as_deref(),
+            Some(NX_CSS.as_bytes())
+        );
         let css_path = &site_files[0];
         assert!(css_path.is_file());
         assert!(read_regular_capped(css_path, 4).is_err());
@@ -1129,8 +1137,6 @@ mod tests {
         let _ = fs::write(&outside, b"keep");
         let mut css = String::new();
         css.push_str(SITE_CSS);
-        css.push('\n');
-        css.push_str(NX_CSS);
         css.push('\n');
         css.push_str(ARCADE_CSS);
         css.push('\n');
