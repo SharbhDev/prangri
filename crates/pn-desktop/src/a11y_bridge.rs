@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use accesskit::{Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
-use pn_core::{A11yRole, scrub_k_inv_12};
+use pn_core::{A11yRole, is_unsafe_ui_char, scrub_k_inv_12};
 
 /// Fixed root node identifier for the desktop host `AccessKit` tree.
 pub const ROOT_NODE_ID: u64 = 1;
@@ -27,26 +27,13 @@ fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
     &text[..end]
 }
 
-fn is_stripped_a11y_char(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{0000}'..='\u{001F}'
-            | '\u{007F}'..='\u{009F}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
-}
-
 fn sanitize_a11y_label(raw: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_A11Y_RAW_LABEL_BYTES);
     let mut cleaned = String::with_capacity(bounded.len());
     for ch in bounded.chars() {
         match ch {
             '\t' | '\r' | '\n' => cleaned.push(' '),
-            c if is_stripped_a11y_char(c) => {}
+            c if is_unsafe_ui_char(c) => {}
             c => cleaned.push(c),
         }
     }

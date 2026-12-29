@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use parley::{FontContext, Layout, LayoutContext, PositionedLayoutItem, StyleProperty};
+use pn_core::{UnicodeTextMode, is_unsafe_ui_char_for_mode};
 use swash::scale::ScaleContext;
 
 /// Maximum cached shaped runs retained in [`ShapedRunCache`].
@@ -23,6 +24,20 @@ fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
         end -= 1;
     }
     &text[..end]
+}
+
+fn sanitize_shaped_text(raw: &str) -> String {
+    let bounded = truncate_utf8(raw, MAX_SHAPED_RUN_BYTES);
+    let mut out = String::with_capacity(bounded.len());
+    for ch in bounded.chars() {
+        if ch == '\n'
+            || ch == '\t'
+            || !is_unsafe_ui_char_for_mode(ch, UnicodeTextMode::ContentBuffer)
+        {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 fn f32_to_clamped_u32(value: f32) -> u32 {
@@ -114,19 +129,19 @@ impl ShapedRunCache {
         } else {
             14.0
         };
-        let bounded = truncate_utf8(text, MAX_SHAPED_RUN_BYTES);
+        let cleaned = sanitize_shaped_text(text);
         let quantized_tenths = f32_to_clamped_u32((clamped_px * 10.0).round());
-        let run_id = compute_run_id(bounded, quantized_tenths);
+        let run_id = compute_run_id(&cleaned, quantized_tenths);
         if let Some(bucket) = self.cache.get(&run_id)
             && let Some(&(_, _, cached)) = bucket
                 .iter()
-                .find(|(q, s, _)| *q == quantized_tenths && s == bounded)
+                .find(|(q, s, _)| *q == quantized_tenths && *s == cleaned)
         {
             self.hits = self.hits.saturating_add(1);
             return cached;
         }
         self.misses = self.misses.saturating_add(1);
-        let metrics = self.measure_with_parley(run_id, bounded, clamped_px);
+        let metrics = self.measure_with_parley(run_id, &cleaned, clamped_px);
         if self.entry_count >= MAX_SHAPED_CACHE_ENTRIES {
             self.cache.clear();
             self.entry_count = 0;
@@ -134,7 +149,7 @@ impl ShapedRunCache {
         self.cache
             .entry(run_id)
             .or_default()
-            .push((quantized_tenths, bounded.to_owned(), metrics));
+            .push((quantized_tenths, cleaned, metrics));
         self.entry_count = self.entry_count.saturating_add(1);
         metrics
     }

@@ -269,3 +269,62 @@ fn first_hour_receipt_live_ok_and_headless_never_ok() {
     assert_eq!(written, ok_json);
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn a11y_bridge_strips_extended_pn_assure_03_invisible_bidi_and_annotation_chars() {
+    let Ok(host) = DesktopHost::new(64, 64, 0xFF00_0000, "a11y-san-test") else {
+        panic!("host init failed");
+    };
+    let dirty_root =
+        "Pran\u{00AD}\u{034F}\u{061C}\u{206A}\u{FE00}\u{FFF9}\u{E0041}\u{E0100}\x1b\ngri\tApp";
+    let dirty_child = "Pay\u{00AD}\u{034F}\u{061C}\u{206A}\u{FE00}\u{FFF9}\u{E0041}\u{E0100}\x1b\tsk-secret123456\n";
+    let tree =
+        host.build_accesskit_tree(dirty_root, false, &[(2, A11yRole::TextInput, dirty_child)]);
+    assert_eq!(tree.nodes.len(), 2);
+    let root_label = tree.nodes[0].1.label();
+    assert_eq!(root_label, Some("Pran gri App"));
+    let child_label = tree.nodes[1].1.label();
+    assert!(
+        child_label.is_some_and(|l| l.starts_with("Pay ") && l.contains("[REDACTED:secret]")),
+        "unexpected child label: {child_label:?}"
+    );
+    if let Some(label) = child_label {
+        for forbidden in [
+            '\u{00AD}',
+            '\u{034F}',
+            '\u{061C}',
+            '\u{206A}',
+            '\u{FE00}',
+            '\u{FFF9}',
+            '\u{E0041}',
+            '\u{E0100}',
+            '\x1b',
+            '\n',
+            '\t',
+        ] {
+            assert!(
+                !label.contains(forbidden),
+                "a11y child label leaked forbidden char {forbidden:?}: {label:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn shaper_strips_unsafe_unicode_before_cache_key_and_preserves_zwj_vs16() {
+    let Ok(mut host) = DesktopHost::new(64, 64, 0xFF00_0000, "shaper-san-test") else {
+        panic!("host init failed");
+    };
+    let clean = host.shape_text_run("Prangri Hello", 14.0);
+    let polluted = host.shape_text_run(
+        "Prangri\u{202E}\u{061C}\u{200B}\x1b\u{206A}\u{FE00}\u{FFF9}\u{E0041} Hello",
+        14.0,
+    );
+    assert_eq!(polluted, clean);
+    assert_eq!(host.shaper().misses(), 1);
+    assert_eq!(host.shaper().hits(), 1);
+
+    let zwj_vs16 = host.shape_text_run("\u{2764}\u{FE0F}\u{200D}\u{1F525}", 14.0);
+    let plain_no_zwj = host.shape_text_run("\u{2764}\u{1F525}", 14.0);
+    assert_ne!(zwj_vs16.run_id, plain_no_zwj.run_id);
+}
