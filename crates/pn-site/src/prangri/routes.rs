@@ -97,7 +97,7 @@ pub fn emit_site(
 
     // Flagship Home
     let home_extra_head = format!(
-        "<link rel=\"preload\" as=\"image\" href=\"{}\" media=\"(min-width: 720px)\">\n{}",
+        "<link rel=\"preload\" as=\"image\" href=\"{}\">\n{}",
         html_escape(&resolver.asset("brand/foundry-hero.jpg")),
         render_home_json_ld(&data.version, &resolver.canonical("/")),
     );
@@ -2607,7 +2607,6 @@ fn page_shell_with_meta(
 <meta name=\"twitter:image\" content=\"{}\">\n\
 <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Prangri Changelog\" href=\"{}\">\n\
 <link rel=\"icon\" href=\"{}\" sizes=\"32x32\">\n\
-<link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
 <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{}\">\n\
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
@@ -2626,7 +2625,7 @@ fn page_shell_with_meta(
 {prefs_script_tag}\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
-<a class=\"brand-link\" href=\"{}\"><img class=\"brand-mark--dark\" src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><img class=\"brand-mark--light\" src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
+<a class=\"brand-link\" href=\"{}\"><img class=\"brand-mark\" src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\n\
 <button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" title=\"Effects (FX)\" aria-label=\"Morph fidelity level\">{}<span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">FX</span></button>\n\
@@ -2699,15 +2698,13 @@ fn page_shell_with_meta(
         html_escape(&og_image),
         html_escape(&resolver.href("/rss.xml")),
         html_escape(&resolver.href("/favicon.ico")),
-        html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("favicon-32x32.png")),
         html_escape(&resolver.asset("apple-touch-icon.png")),
         html_escape(&resolver.asset("site.css")),
         html_escape(&resolver.asset("themes.css")),
         crate::prangri::theme::community_theme_radios(),
         html_escape(&resolver.href("/")),
-        html_escape(&resolver.asset("brand/mark.svg")),
-        html_escape(&resolver.asset("brand/mark-light.svg")),
+        html_escape(&resolver.asset("brand/icon.jpg")),
         html_escape(&data.version),
         icon("sparkles"),
         icon("sliders"),
@@ -3314,9 +3311,8 @@ fn render_home(
 </div>\n\
 </section>\n",
         format_args!(
-            "<img class=\"hero-mark hero-mark--dark\" src=\"{}\" alt=\"Prangri geometric mark\" width=\"64\" height=\"64\"><img class=\"hero-mark hero-mark--light\" src=\"{}\" alt=\"Prangri geometric mark\" width=\"64\" height=\"64\">",
-            html_escape(&resolver.asset("brand/mark.svg")),
-            html_escape(&resolver.asset("brand/mark-light.svg"))
+            "<img class=\"hero-mark\" src=\"{}\" alt=\"Prangri 3D Foundry emblem\" width=\"72\" height=\"72\">",
+            html_escape(&resolver.asset("brand/icon.jpg")),
         ),
         html_escape(&data.version),
         html_escape(&resolver.href("/proofs/")),

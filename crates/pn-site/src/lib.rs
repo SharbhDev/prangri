@@ -413,7 +413,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     )?;
     let proofs = generate_proofs(&opts.out)?;
     crate::core::og::write_route_og_cards(&opts.out)?;
-    crate::core::og::write_favicons(&opts.out)?;
+    crate::core::og::write_favicons_from_repo(&opts.repo, &opts.out)?;
     let arcade = match opts.arcade_dir.as_deref() {
         Some(dir) => Some(stage_arcade_assets(dir, &opts.out)?),
         None => None,
