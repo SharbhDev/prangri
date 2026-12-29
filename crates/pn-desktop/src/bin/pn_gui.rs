@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use pn_core::sanitize::{is_unsafe_ui_char, strip_unsafe_ui_chars};
+use pn_core::telemetry::scrub_k_inv_12;
 use pn_core::theme::PRANGRI_DARK;
 use pn_core::{
     DisplayOp, OverlayDispatcher, PointerButton, Rect, RenderBand, SrxDisplayList, WidgetEvent,
@@ -21,16 +23,60 @@ use pn_widgets::{
     WidgetAction,
 };
 
+const MAX_AUTO_CLOSE_MS: u64 = 600_000;
+const MAX_CLI_TOKEN_BYTES: usize = 96;
+const MAX_CLI_OUTPUT_BYTES: usize = 256;
+
 struct CliArgs {
     headless_smoke: bool,
     show_version: bool,
+    show_help: bool,
     auto_close_ms: Option<u64>,
     receipt_path: PathBuf,
+}
+
+fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
+fn sanitize_cli_output(raw: &str) -> String {
+    let scrubbed = scrub_k_inv_12(truncate_utf8(raw, MAX_CLI_OUTPUT_BYTES));
+    strip_unsafe_ui_chars(&scrubbed)
+}
+
+fn sanitize_cli_token(raw: &str) -> String {
+    let scrubbed = scrub_k_inv_12(truncate_utf8(raw, MAX_CLI_TOKEN_BYTES));
+    strip_unsafe_ui_chars(&scrubbed)
+}
+
+fn validate_receipt_arg(raw: &str) -> Result<PathBuf, String> {
+    if raw.is_empty() || raw.starts_with('-') || raw.chars().any(is_unsafe_ui_char) {
+        return Err("invalid --receipt path".to_owned());
+    }
+    Ok(PathBuf::from(raw))
+}
+
+fn print_help() {
+    println!("Usage: pn-gui [OPTIONS]");
+    println!("Options:");
+    println!("  --help, -h             Show this help text and exit.");
+    println!("  --version              Print version information and exit.");
+    println!("  --headless-smoke       Run headless smoke check and write a receipt.");
+    println!("  --auto-close-ms <ms>   Close live window after 0..=600000 ms.");
+    println!("  --receipt <path>       Write first-hour receipt JSON to <path>.");
 }
 
 fn parse_args() -> Result<CliArgs, String> {
     let mut headless_smoke = false;
     let mut show_version = false;
+    let mut show_help = false;
     let mut auto_close_ms = None;
     let mut receipt_path = PathBuf::from("./pn-first-hour.json");
     let mut iter = std::env::args().skip(1);
@@ -38,27 +84,35 @@ fn parse_args() -> Result<CliArgs, String> {
         match arg.as_str() {
             "--headless-smoke" => headless_smoke = true,
             "--version" => show_version = true,
+            "--help" | "-h" => show_help = true,
             "--auto-close-ms" => {
                 let raw = iter
                     .next()
                     .ok_or_else(|| "missing value after --auto-close-ms".to_owned())?;
-                let ms = raw
-                    .parse::<u64>()
-                    .map_err(|_| format!("invalid --auto-close-ms value: {raw}"))?;
+                let ms = raw.parse::<u64>().map_err(|_| {
+                    format!(
+                        "invalid --auto-close-ms value '{}'",
+                        sanitize_cli_token(&raw)
+                    )
+                })?;
+                if ms > MAX_AUTO_CLOSE_MS {
+                    return Err("invalid --auto-close-ms value (expected 0..=600000)".to_owned());
+                }
                 auto_close_ms = Some(ms);
             }
             "--receipt" => {
                 let raw = iter
                     .next()
                     .ok_or_else(|| "missing value after --receipt".to_owned())?;
-                receipt_path = PathBuf::from(raw);
+                receipt_path = validate_receipt_arg(&raw)?;
             }
-            other => return Err(format!("unknown flag: {other}")),
+            other => return Err(format!("unknown flag: {}", sanitize_cli_token(other))),
         }
     }
     Ok(CliArgs {
         headless_smoke,
         show_version,
+        show_help,
         auto_close_ms,
         receipt_path,
     })
@@ -140,7 +194,7 @@ fn run_headless_smoke(receipt_path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     println!(
         "pn-gui headless smoke passed (digest=0x{digest:016x}, receipt={}, status=fail).",
-        receipt_path.display()
+        sanitize_cli_output(&receipt_path.display().to_string())
     );
     Ok(())
 }
@@ -222,7 +276,7 @@ fn run_live(auto_close_ms: Option<u64>, receipt_path: &Path) -> Result<(), Strin
         .map_err(|e| e.to_string())?;
     println!(
         "pn-gui live window exited cleanly (digest=0x{first_digest:016x}, receipt={}, status=ok).",
-        receipt_path.display()
+        sanitize_cli_output(&receipt_path.display().to_string())
     );
     Ok(())
 }
@@ -231,10 +285,14 @@ fn main() {
     let args = match parse_args() {
         Ok(a) => a,
         Err(err) => {
-            eprintln!("ERROR: {err}");
+            eprintln!("ERROR: {}", sanitize_cli_output(&err));
             std::process::exit(1);
         }
     };
+    if args.show_help {
+        print_help();
+        return;
+    }
     if args.show_version {
         println!("pn-gui {}", env!("CARGO_PKG_VERSION"));
         return;
@@ -245,7 +303,7 @@ fn main() {
         run_live(args.auto_close_ms, &args.receipt_path)
     };
     if let Err(err) = result {
-        eprintln!("ERROR: {err}");
+        eprintln!("ERROR: {}", sanitize_cli_output(&err));
         std::process::exit(1);
     }
 }
