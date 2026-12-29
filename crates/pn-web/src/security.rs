@@ -637,6 +637,10 @@ pub fn render_optical_frontier_card_html(
 ) -> Result<String, WebErrorCode> {
     if workspace_id.is_empty()
         || workspace_id.len() > 64
+        || workspace_id == "."
+        || workspace_id == ".."
+        || workspace_id.starts_with('-')
+        || workspace_id.contains("..")
         || !workspace_id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
@@ -1523,6 +1527,10 @@ mod optical_qr_tests {
             ("ws-01\n", "deadbeef"),
             ("ws-01", " deadbeef"),
             ("ws-01", "deadbeef\t"),
+            (".", "deadbeef"),
+            ("..", "deadbeef"),
+            ("a..b", "deadbeef"),
+            ("-ws", "deadbeef"),
         ] {
             assert_eq!(
                 render_optical_frontier_card_html(ws, head, 1, true, true),

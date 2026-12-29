@@ -82,7 +82,13 @@ impl OpticalFrontierSheet {
     /// Validates fail-closed identifiers, short hex head, and frame count bounds.
     pub fn validate(&self) -> Result<(), &'static str> {
         let ws = self.workspace_id.as_str();
-        if ws.is_empty() || ws.len() > 64 {
+        if ws.is_empty()
+            || ws.len() > 64
+            || ws == "."
+            || ws == ".."
+            || ws.starts_with('-')
+            || ws.contains("..")
+        {
             return Err("workspace_id must be 1..=64 safe ASCII bytes");
         }
         if !ws.bytes().all(Self::is_safe_workspace_byte) {
@@ -164,7 +170,13 @@ impl OpticalFrontierSheet {
                         return Err("duplicate workspace_id field");
                     }
                     let s = Self::parse_quoted_toml_str(val)?;
-                    if s.is_empty() || s.len() > 64 || !s.bytes().all(Self::is_safe_workspace_byte)
+                    if s.is_empty()
+                        || s.len() > 64
+                        || s == "."
+                        || s == ".."
+                        || s.starts_with('-')
+                        || s.contains("..")
+                        || !s.bytes().all(Self::is_safe_workspace_byte)
                     {
                         return Err("invalid workspace_id");
                     }
@@ -4445,6 +4457,22 @@ mod tests {
             },
             OpticalFrontierSheet {
                 workspace_id: " sharbh-main".to_owned(),
+                ..valid.clone()
+            },
+            OpticalFrontierSheet {
+                workspace_id: ".".to_owned(),
+                ..valid.clone()
+            },
+            OpticalFrontierSheet {
+                workspace_id: "..".to_owned(),
+                ..valid.clone()
+            },
+            OpticalFrontierSheet {
+                workspace_id: "a..b".to_owned(),
+                ..valid.clone()
+            },
+            OpticalFrontierSheet {
+                workspace_id: "-ws".to_owned(),
                 ..valid
             },
         ] {

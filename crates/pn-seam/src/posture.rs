@@ -136,8 +136,14 @@ impl ProximityPairingSheet {
         {
             return Err("peer_short_fingerprint contains control or invisible characters");
         }
-        if self.peer_short_fingerprint.len() > 64 || self.peer_short_fingerprint.trim().is_empty() {
-            return Err("peer_short_fingerprint must be 1..=64 printable ASCII bytes");
+        if self.peer_short_fingerprint.is_empty()
+            || self.peer_short_fingerprint.len() > 64
+            || self.peer_short_fingerprint != self.peer_short_fingerprint.trim()
+            || self.peer_short_fingerprint.starts_with('-')
+        {
+            return Err(
+                "peer_short_fingerprint must be 1..=64 trimmed printable ASCII bytes without leading dash",
+            );
         }
         if !self
             .peer_short_fingerprint
@@ -670,11 +676,22 @@ mod tests {
         assert!(
             ProximityPairingSheet {
                 peer_short_fingerprint: "ab\x1b[31m".to_owned(),
-                ..valid
+                ..valid.clone()
             }
             .validate()
             .is_err()
         );
+        for bad_fp in [" ab12cd34", "ab12cd34 ", "-ab12cd34"] {
+            assert!(
+                ProximityPairingSheet {
+                    peer_short_fingerprint: bad_fp.to_owned(),
+                    ..valid.clone()
+                }
+                .validate()
+                .is_err(),
+                "expected rejection for fingerprint {bad_fp:?}"
+            );
+        }
     }
 
     #[test]
