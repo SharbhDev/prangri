@@ -13,6 +13,9 @@ use pn_sbc::{argb_to_rgb, sbc_select_format};
 
 /// Default DRM device node used when `SRX_DRM_DEVICE` is unset.
 pub const DEFAULT_DRM_DEVICE: &str = "/dev/dri/card0";
+/// Maximum accepted raw UTF-8 byte length for a DRM device path.
+pub const MAX_DRM_DEVICE_PATH_BYTES: usize = 4_096;
+const MAX_ERROR_DRM_PATH_BYTES: usize = 256;
 
 /// `DRM_FORMAT_C8` fourcc (`C8  `).
 pub const DRM_FORMAT_C8: u32 = 0x2020_3843;
@@ -88,7 +91,61 @@ pub const fn kms_host_supported() -> bool {
     cfg!(target_os = "linux")
 }
 
-/// Validates that a DRM device path is non-empty, absolute, traversal-free, and control-free.
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+fn is_unsafe_drm_path_char(ch: char) -> bool {
+    if ch.is_control() || ch.is_whitespace() {
+        return true;
+    }
+    matches!(
+        ch as u32,
+        0x00AD
+            | 0x034F
+            | 0x0600..=0x0605
+            | 0x061C
+            | 0x06DD
+            | 0x070F
+            | 0x0890..=0x0891
+            | 0x08E2
+            | 0x115F..=0x1160
+            | 0x17B4..=0x17B5
+            | 0x180B..=0x180E
+            | 0x200B..=0x200F
+            | 0x2028..=0x202E
+            | 0x2060..=0x206F
+            | 0x3164
+            | 0xFE00..=0xFE0F
+            | 0xFEFF
+            | 0xFFA0
+            | 0xFFF9..=0xFFFB
+            | 0x1BCA0..=0x1BCA3
+            | 0x1D173..=0x1D17A
+            | 0xE0000..=0xE007F
+            | 0xE0100..=0xE01EF
+    )
+}
+
+fn sanitize_drm_path_for_error(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    let bounded_raw = truncate_utf8(raw.as_ref(), MAX_DRM_DEVICE_PATH_BYTES);
+    let cleaned: String = bounded_raw
+        .chars()
+        .filter(|&ch| !is_unsafe_drm_path_char(ch))
+        .collect();
+    truncate_utf8(&cleaned, MAX_ERROR_DRM_PATH_BYTES).to_owned()
+}
+
+/// Validates that a DRM device path is non-empty, bounded, absolute, traversal-free,
+/// and free of control, whitespace, and invisible/BiDi characters.
 pub fn validate_drm_device_path(path: &Path) -> Result<(), KmsError> {
     if path.as_os_str().is_empty() {
         return Err(KmsError::DeviceUnavailable {
@@ -96,9 +153,16 @@ pub fn validate_drm_device_path(path: &Path) -> Result<(), KmsError> {
             detail: "DRM device path must not be empty".to_owned(),
         });
     }
+    let raw = path.to_string_lossy();
+    if raw.len() > MAX_DRM_DEVICE_PATH_BYTES {
+        return Err(KmsError::DeviceUnavailable {
+            path: sanitize_drm_path_for_error(path),
+            detail: format!("DRM device path exceeds {MAX_DRM_DEVICE_PATH_BYTES} bytes"),
+        });
+    }
     if !path.is_absolute() {
         return Err(KmsError::DeviceUnavailable {
-            path: path.display().to_string(),
+            path: sanitize_drm_path_for_error(path),
             detail: "DRM device path must be absolute".to_owned(),
         });
     }
@@ -107,14 +171,16 @@ pub fn validate_drm_device_path(path: &Path) -> Result<(), KmsError> {
         .any(|c| matches!(c, std::path::Component::ParentDir))
     {
         return Err(KmsError::DeviceUnavailable {
-            path: path.display().to_string(),
+            path: sanitize_drm_path_for_error(path),
             detail: "DRM device path must not contain '..' traversal".to_owned(),
         });
     }
-    if path.to_string_lossy().chars().any(char::is_control) {
+    if raw.chars().any(is_unsafe_drm_path_char) {
         return Err(KmsError::DeviceUnavailable {
-            path: path.display().to_string(),
-            detail: "DRM device path must not contain control characters".to_owned(),
+            path: sanitize_drm_path_for_error(path),
+            detail:
+                "DRM device path must not contain control, whitespace, or invisible/BiDi characters"
+                    .to_owned(),
         });
     }
     Ok(())
@@ -597,12 +663,12 @@ mod linux {
     fn open_drm(path: &Path) -> Result<std::fs::File, KmsError> {
         validate_drm_device_path(path)?;
         let meta = std::fs::symlink_metadata(path).map_err(|e| KmsError::DeviceUnavailable {
-            path: path.display().to_string(),
+            path: super::sanitize_drm_path_for_error(path),
             detail: e.to_string(),
         })?;
         if meta.file_type().is_symlink() {
             return Err(KmsError::DeviceUnavailable {
-                path: path.display().to_string(),
+                path: super::sanitize_drm_path_for_error(path),
                 detail: "DRM device path must not be a symlink".to_owned(),
             });
         }
@@ -612,7 +678,7 @@ mod linux {
             .custom_flags(O_CLOEXEC)
             .open(path)
             .map_err(|e| KmsError::DeviceUnavailable {
-                path: path.display().to_string(),
+                path: super::sanitize_drm_path_for_error(path),
                 detail: e.to_string(),
             })
     }

@@ -98,10 +98,19 @@ impl MobileSurfaceAdapter {
         self.descriptor.inset_left_px = clamped[3];
     }
 
-    /// Syncs UTF-16 IME cursor offset clamped to `utf8_text`'s UTF-16 length (`VER-SURF-36`).
+    /// Syncs UTF-16 IME cursor offset clamped to `utf8_text`'s UTF-16 length without splitting
+    /// surrogate pairs (`VER-SURF-36`).
     pub fn sync_ime_utf16_cursor(&mut self, utf8_text: &str, requested_utf16: u32) -> u32 {
-        let max_u16 = utf8_text.encode_utf16().count();
-        let clamped = usize::min(requested_utf16 as usize, max_u16) as u32;
+        let target = requested_utf16 as usize;
+        let mut pos = 0usize;
+        for ch in utf8_text.chars() {
+            let next = pos.saturating_add(ch.len_utf16());
+            if next > target {
+                break;
+            }
+            pos = next;
+        }
+        let clamped = u32::try_from(pos).unwrap_or(u32::MAX);
         self.utf16_cursor = clamped;
         clamped
     }
@@ -268,9 +277,11 @@ mod tests {
         assert!(u32::from(top) + u32::from(bottom) < 844);
         assert!(u32::from(left) + u32::from(right) < 390);
 
-        // Surrogate-pair emoji counts as 2 UTF-16 code units.
-        assert_eq!(adapter.sync_ime_utf16_cursor("a😀b", 99), 4);
-        assert_eq!(adapter.utf16_cursor(), 4);
+        // Surrogate-pair emoji counts as 2 UTF-16 code units; mid-pair offsets snap back.
+        for (req, expected) in [(0u32, 0u32), (1, 1), (2, 1), (3, 3), (4, 4), (99, 4)] {
+            assert_eq!(adapter.sync_ime_utf16_cursor("a😀b", req), expected);
+            assert_eq!(adapter.utf16_cursor(), expected);
+        }
 
         let empty = SrxDisplayList::new();
         let Ok(idle) = adapter.present_frame(&empty, &[], 1_000) else {
