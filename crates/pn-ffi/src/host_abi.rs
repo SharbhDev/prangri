@@ -279,6 +279,7 @@ where
             status
         }
         Err(_) => {
+            crate::trampoline::record_ffi_panic();
             ring.record(
                 leaf_id,
                 FfiFaultKind::CallbackPanic,

@@ -27,6 +27,15 @@ pub const LEAF_CLIPBOARD: u32 = 5;
 pub const LEAF_MOBILE_SURFACE: u32 = 6;
 pub const LEAF_TV_SURFACE: u32 = 7;
 
+/// Maximum client telemetry tail entries (`ADR-0040`, matches `srxd`).
+pub const MAX_TELEMETRY_TAIL_ENTRIES: usize = 64;
+
+/// Maximum aggregate UTF-8 byte length of formatted telemetry tail entries (`4 KiB`).
+pub const MAX_TELEMETRY_TAIL_BYTES: usize = 4 * 1024;
+
+/// Wire opcode mirroring `Tantrh/sharbh` `CMD_CLIENT_TELEMETRY_PUSH` (`0x0DD8`).
+pub const CMD_CLIENT_TELEMETRY_PUSH: u16 = 0x0DD8;
+
 /// Numeric fault categories stored in [`FfiFaultEntry`] (`K-INV-12`: zero raw strings).
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -255,6 +264,74 @@ impl FfiFaultRing {
         *self = Self::new();
     }
 
+    /// Formats up to `max_entries` (capped at `64`) recent fault slots as scrubbed ASCII lines
+    /// bounded to `4 KiB` total (`ADR-0040`, zero raw strings or panic messages).
+    #[must_use]
+    pub fn format_telemetry_tail(&self, max_entries: usize) -> Vec<String> {
+        use core::fmt::Write as _;
+
+        let limit = max_entries.min(MAX_TELEMETRY_TAIL_ENTRIES).min(self.filled);
+        let start = self.filled.saturating_sub(limit);
+        let mut out = Vec::with_capacity(limit);
+        let mut total_bytes = 0usize;
+        for idx in start..self.filled {
+            let Some(entry) = self.entry_at(idx) else {
+                continue;
+            };
+            let mut line = String::new();
+            let _ = write!(
+                line,
+                "seq={} leaf={} kind={} status={} tripped={} ts={}",
+                entry.seq,
+                entry.leaf_id,
+                entry.kind,
+                entry.status_code,
+                entry.tripped,
+                entry.timestamp_ms
+            );
+            total_bytes = total_bytes.saturating_add(line.len());
+            if total_bytes > MAX_TELEMETRY_TAIL_BYTES {
+                break;
+            }
+            out.push(line);
+        }
+        out
+    }
+
+    /// Encodes a `ClientTelemetryPush` (`0x0DD8`) JSON payload with zero external crate deps.
+    pub fn encode_client_telemetry_push_json(
+        &self,
+        peer_id: &str,
+        ffi_panic_total: u64,
+        gpu_reset_total: u64,
+        recorded_ns: i64,
+    ) -> Result<String, &'static str> {
+        use core::fmt::Write as _;
+
+        if peer_id.is_empty()
+            || peer_id.len() > 128
+            || !peer_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':' | b'/'))
+        {
+            return Err("peer_id must be 1..=128 safe ASCII identifier bytes");
+        }
+        let tail = self.format_telemetry_tail(MAX_TELEMETRY_TAIL_ENTRIES);
+        let mut json = String::new();
+        let _ = write!(
+            json,
+            "{{\"peer_id\":\"{peer_id}\",\"ffi_panic_total\":{ffi_panic_total},\"gpu_reset_total\":{gpu_reset_total},\"fault_ring_tail\":["
+        );
+        for (idx, line) in tail.iter().enumerate() {
+            if idx > 0 {
+                json.push(',');
+            }
+            let _ = write!(json, "\"{line}\"");
+        }
+        let _ = write!(json, "],\"recorded_ns\":{recorded_ns}}}");
+        Ok(json)
+    }
+
     fn update_breaker(&mut self, leaf_id: u32, now_ms: u64) -> bool {
         let Some(idx) = usize::try_from(leaf_id).ok() else {
             return true;
@@ -359,5 +436,39 @@ mod tests {
 
         assert!(ring.is_breaker_open(MAX_FFI_LEAVES as u32));
         assert!(ring.record(MAX_FFI_LEAVES as u32, FfiFaultKind::HostError, 9, 0, 2_000));
+    }
+
+    #[test]
+    fn telemetry_tail_and_json_bridge_enforce_bounds_and_schema() -> Result<(), &'static str> {
+        assert_eq!(CMD_CLIENT_TELEMETRY_PUSH, 0x0DD8);
+        let mut ring = FfiFaultRing::new();
+        for i in 0..80u64 {
+            ring.record(
+                LEAF_GLYPH,
+                FfiFaultKind::CallbackPanic,
+                0xFFFF,
+                i as u32,
+                1_000 + i,
+            );
+        }
+        let tail = ring.format_telemetry_tail(128);
+        assert!(tail.len() <= MAX_TELEMETRY_TAIL_ENTRIES);
+        let total_bytes: usize = tail.iter().map(String::len).sum();
+        assert!(total_bytes <= MAX_TELEMETRY_TAIL_BYTES);
+        assert!(tail.iter().all(|s| s.is_ascii() && s.contains("kind=4")));
+
+        let json = ring.encode_client_telemetry_push_json("prangri-peer-1", 3, 2, 1_700_000)?;
+        assert!(json.contains("\"peer_id\":\"prangri-peer-1\""));
+        assert!(json.contains("\"ffi_panic_total\":3"));
+        assert!(json.contains("\"gpu_reset_total\":2"));
+        assert!(json.contains("\"fault_ring_tail\":["));
+        assert!(json.contains("\"recorded_ns\":1700000"));
+
+        assert!(
+            ring.encode_client_telemetry_push_json("bad\"peer", 0, 0, 0)
+                .is_err()
+        );
+        assert!(ring.encode_client_telemetry_push_json("", 0, 0, 0).is_err());
+        Ok(())
     }
 }

@@ -722,9 +722,54 @@ pub unsafe fn invoke_c_callback_guarded(
 
 /// Single audited `unsafe` trampoline isolating `extern "C"` calls with `catch_unwind`.
 pub mod trampoline {
-    use super::{AssertUnwindSafe, SRX_FFI_PANIC_STATUS, c_void, catch_unwind};
+    use super::{
+        AssertUnwindSafe, SRX_FFI_PANIC_STATUS, SrxGpuRecoveryState, c_void, catch_unwind,
+    };
+    use crate::fault_ring::{FfiFaultKind, FfiFaultRing};
+    use core::sync::atomic::{AtomicU64, Ordering};
 
-    /// Invokes `cb(ctx)` when present, trapping Rust panics into [`SRX_FFI_PANIC_STATUS`].
+    static PN_FFI_PANIC_TOTAL: AtomicU64 = AtomicU64::new(0);
+    static PN_GPU_RESET_TOTAL: AtomicU64 = AtomicU64::new(0);
+
+    /// Increments and returns the monotonic scrubbed count of trapped FFI panics.
+    pub fn record_ffi_panic() -> u64 {
+        PN_FFI_PANIC_TOTAL
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1)
+    }
+
+    /// Returns the monotonic scrubbed count of Rust panics trapped across the FFI boundary.
+    #[must_use]
+    pub fn pn_ffi_panic_total() -> u64 {
+        PN_FFI_PANIC_TOTAL.load(Ordering::Relaxed)
+    }
+
+    /// Returns the monotonic scrubbed count of GPU reset events observed by `pn-ffi`.
+    #[must_use]
+    pub fn gpu_reset_total() -> u64 {
+        PN_GPU_RESET_TOTAL.load(Ordering::Relaxed)
+    }
+
+    /// Records one scrubbed GPU reset event and returns the updated monotonic total.
+    pub fn record_gpu_reset() -> u64 {
+        PN_GPU_RESET_TOTAL
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1)
+    }
+
+    /// Updates the monotonic GPU reset counter from a [`SrxGpuRecoveryState`] snapshot.
+    pub fn record_gpu_reset_from_state(state: &SrxGpuRecoveryState) -> u64 {
+        let resets = u64::from(state.resets_in_window);
+        if resets == 0 {
+            return gpu_reset_total();
+        }
+        PN_GPU_RESET_TOTAL
+            .fetch_max(resets, Ordering::Relaxed)
+            .max(resets)
+    }
+
+    /// Invokes `cb(ctx)` when present, trapping Rust panics into [`SRX_FFI_PANIC_STATUS`]
+    /// and incrementing [`pn_ffi_panic_total`] without leaking panic text.
     ///
     /// # Safety
     /// When `cb` is `Some(f)`, `f` must be valid to call with `ctx` under the C ABI.
@@ -736,7 +781,135 @@ pub mod trampoline {
         let Some(f) = cb else {
             return SRX_FFI_PANIC_STATUS;
         };
-        catch_unwind(AssertUnwindSafe(|| f(ctx))).unwrap_or(SRX_FFI_PANIC_STATUS)
+        match catch_unwind(AssertUnwindSafe(|| f(ctx))) {
+            Ok(code) => code,
+            Err(_) => {
+                PN_FFI_PANIC_TOTAL.fetch_add(1, Ordering::Relaxed);
+                SRX_FFI_PANIC_STATUS
+            }
+        }
+    }
+
+    /// Invokes `cb(ctx)` with `catch_unwind`, incrementing [`pn_ffi_panic_total`] and recording
+    /// numeric fault entries (`NullPointer` or `CallbackPanic`) into `ring`.
+    ///
+    /// # Safety
+    /// When `cb` is `Some(f)`, `f` must be valid to call with `ctx` under the C ABI.
+    #[allow(unsafe_code)]
+    pub unsafe fn srx_ffi_invoke_guarded_with_ring(
+        cb: Option<extern "C" fn(*mut c_void) -> u32>,
+        ctx: *mut c_void,
+        ring: &mut FfiFaultRing,
+        leaf_id: u32,
+        now_ms: u64,
+    ) -> u32 {
+        let Some(f) = cb else {
+            ring.record(
+                leaf_id,
+                FfiFaultKind::NullPointer,
+                SRX_FFI_PANIC_STATUS,
+                0,
+                now_ms,
+            );
+            return SRX_FFI_PANIC_STATUS;
+        };
+        match catch_unwind(AssertUnwindSafe(|| f(ctx))) {
+            Ok(code) => {
+                ring.record_success(leaf_id);
+                code
+            }
+            Err(_) => {
+                PN_FFI_PANIC_TOTAL.fetch_add(1, Ordering::Relaxed);
+                ring.record(
+                    leaf_id,
+                    FfiFaultKind::CallbackPanic,
+                    SRX_FFI_PANIC_STATUS,
+                    0,
+                    now_ms,
+                );
+                SRX_FFI_PANIC_STATUS
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod telemetry_bridge_tests {
+    use super::fault_ring::{FfiFaultKind, FfiFaultRing, LEAF_PRESENT};
+    use super::host_abi::invoke_host_callback;
+    use super::trampoline::{
+        gpu_reset_total, pn_ffi_panic_total, record_gpu_reset, record_gpu_reset_from_state,
+        srx_ffi_invoke_guarded, srx_ffi_invoke_guarded_with_ring,
+    };
+    use super::{SRX_FFI_PANIC_STATUS, SrxGpuRecoveryState, c_void};
+
+    extern "C" fn ok_cb(_ctx: *mut c_void) -> u32 {
+        7
+    }
+
+    #[test]
+    fn trampoline_counts_panics_and_gpu_resets_without_leaking_text() -> Result<(), &'static str> {
+        let before_panics = pn_ffi_panic_total();
+        let before_resets = gpu_reset_total();
+        let mut ring = FfiFaultRing::new();
+
+        // Catch a Rust closure panic through `host_abi::invoke_host_callback`.
+        let p_status = invoke_host_callback(&mut ring, LEAF_PRESENT, 900, || {
+            panic!("secret-must-not-leak-in-telemetry");
+        });
+        assert_eq!(p_status, SRX_FFI_PANIC_STATUS);
+        assert!(pn_ffi_panic_total() > before_panics);
+
+        let status = {
+            #[allow(unsafe_code)]
+            // SAFETY: `ok_cb` ignores `ctx` and follows the C ABI.
+            unsafe {
+                let s1 = srx_ffi_invoke_guarded(None, core::ptr::null_mut());
+                let s2 = srx_ffi_invoke_guarded_with_ring(
+                    None,
+                    core::ptr::null_mut(),
+                    &mut ring,
+                    LEAF_PRESENT,
+                    1_000,
+                );
+                let s3 = srx_ffi_invoke_guarded_with_ring(
+                    Some(ok_cb),
+                    core::ptr::null_mut(),
+                    &mut ring,
+                    LEAF_PRESENT,
+                    1_010,
+                );
+                (s1, s2, s3)
+            }
+        };
+        assert_eq!(status, (SRX_FFI_PANIC_STATUS, SRX_FFI_PANIC_STATUS, 7));
+        assert_eq!(
+            ring.entry_at(1).map(|e| e.kind),
+            Some(FfiFaultKind::NullPointer as u8)
+        );
+
+        let after_reset = record_gpu_reset();
+        assert!(after_reset > before_resets);
+        let state = SrxGpuRecoveryState {
+            window_start_ms: 0,
+            resets_in_window: 5,
+            wal_flushes: 0,
+            software_fallback: 0,
+            pad0: 0,
+            pad1: 0,
+            pad2: 0,
+        };
+        assert!(record_gpu_reset_from_state(&state) >= 5);
+
+        let payload = ring.encode_client_telemetry_push_json(
+            "pn-peer-test",
+            pn_ffi_panic_total(),
+            gpu_reset_total(),
+            42,
+        )?;
+        assert!(!payload.contains("secret-must-not-leak"));
+        assert!(payload.contains("\"peer_id\":\"pn-peer-test\""));
+        Ok(())
     }
 }
 
