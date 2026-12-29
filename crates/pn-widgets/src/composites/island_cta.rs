@@ -92,6 +92,9 @@ impl IslandCtaCard {
     pub fn with_secondary(mut self, label: impl Into<String>, href: impl AsRef<str>) -> Self {
         self.secondary_label = Some(sanitize_bounded(&label.into()));
         self.secondary_href = validate_safe_href(href.as_ref());
+        if self.primary_href.is_none() && self.secondary_href.is_some() {
+            self.active_action = 1;
+        }
         self
     }
 
@@ -152,15 +155,18 @@ impl IslandCtaCard {
             WidgetEvent::Key { key, modifiers, .. }
                 if self.focused && !modifiers.ctrl && !modifiers.alt && !modifiers.meta =>
             {
+                let has_primary = self.primary_href.is_some();
                 let has_secondary = self.secondary_label.is_some() && self.secondary_href.is_some();
                 match key {
-                    WidgetKey::Left | WidgetKey::Right | WidgetKey::Tab if has_secondary => {
+                    WidgetKey::Left | WidgetKey::Right | WidgetKey::Tab
+                        if has_primary && has_secondary =>
+                    {
                         self.active_action = usize::from(self.active_action == 0);
                         WidgetAction::Redraw
                     }
                     WidgetKey::Enter | WidgetKey::Char(' ') => {
                         let valid = if self.active_action == 0 {
-                            self.primary_href.is_some()
+                            has_primary
                         } else {
                             has_secondary
                         };

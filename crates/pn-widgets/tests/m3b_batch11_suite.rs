@@ -366,3 +366,95 @@ fn widget_catalog_reaches_73_including_m3b_batch11() {
         );
     }
 }
+
+#[test]
+fn m21_batch11_blocks_backslash_and_empty_host_hrefs_and_guards_disabled_focus_aria()
+-> Result<(), Box<dyn std::error::Error>> {
+    for bad in [
+        "/\\evil.example/x",
+        "https://",
+        "http://",
+        "https:///evil",
+        "http://\\evil",
+        "https://?q=1",
+    ] {
+        assert_eq!(validate_safe_href(bad), None, "expected None for {bad:?}");
+    }
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 1);
+    let bounds = Rect::new(0, 0, 260, 40);
+
+    let link_dis_id = WidgetId(21_001);
+    let mut link_dis = LinkButton::new(
+        link_dis_id,
+        "Disabled",
+        "https://prangri.dev/",
+        LinkTargetKind::Docs,
+    )
+    .with_disabled(true);
+    let _ = link_dis.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(link_dis_id),
+    });
+
+    let link_bad_id = WidgetId(21_002);
+    let mut link_bad = LinkButton::new(
+        link_bad_id,
+        "Blocked",
+        "/\\evil.example/x",
+        LinkTargetKind::External,
+    );
+    let _ = link_bad.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(link_bad_id),
+    });
+
+    let chip_id = WidgetId(21_003);
+    let mut chip = CopyableCodeChip::new(chip_id, "Token", "abc").with_disabled(true);
+    let _ = chip.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(chip_id),
+    });
+
+    let slider_id = WidgetId(21_004);
+    let mut slider =
+        DualRangeSlider::new(slider_id, "Bounds", 0, 100, 10, 90, 5).with_disabled(true);
+    let _ = slider.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(slider_id),
+    });
+
+    for (name, case) in [
+        ("LinkButton(disabled)", 0u8),
+        ("LinkButton(blocked)", 1u8),
+        ("CopyableCodeChip(disabled)", 2u8),
+        ("DualRangeSlider(disabled)", 3u8),
+    ] {
+        let mut list = SrxDisplayList::new();
+        let mut g = String::new();
+        let mut s = Vec::new();
+        let mut h = HitMap::new();
+        let mut aria = AriaMirrorBuilder::new();
+        {
+            let mut ctx =
+                PaintContext::new(&mut list, &mut g, &mut s, &mut h, Some(&mut aria), &render);
+            match case {
+                0 => link_dis.paint(&mut ctx, bounds)?,
+                1 => link_bad.paint(&mut ctx, bounds)?,
+                2 => chip.paint(&mut ctx, bounds)?,
+                _ => slider.paint(&mut ctx, bounds)?,
+            }
+        }
+        let snap = aria.finish();
+        assert!(!snap.nodes.is_empty(), "{name} emitted no ARIA nodes");
+        for node in snap.nodes {
+            assert!(
+                node.flags.contains(A11yStateFlags::DISABLED),
+                "{name} node {} missing DISABLED",
+                node.id
+            );
+            assert!(
+                !node.flags.contains(A11yStateFlags::FOCUSED),
+                "{name} node {} unexpectedly FOCUSED",
+                node.id
+            );
+        }
+    }
+    Ok(())
+}

@@ -39,14 +39,28 @@ pub fn validate_safe_href(raw: &str) -> Option<String> {
     {
         return None;
     }
-    if raw.starts_with("//") {
+    if raw.starts_with("//") || raw.starts_with("/\\") {
         return None;
     }
     let lower = raw.to_ascii_lowercase();
-    let allowed = lower.starts_with("https://")
-        || lower.starts_with("http://")
-        || raw.starts_with('/')
-        || raw.starts_with('#');
+    let has_safe_http_host = if lower.starts_with("https://") {
+        let rest = &raw[8..];
+        !rest.is_empty()
+            && !rest.starts_with('/')
+            && !rest.starts_with('\\')
+            && !rest.starts_with('?')
+            && !rest.starts_with('#')
+    } else if lower.starts_with("http://") {
+        let rest = &raw[7..];
+        !rest.is_empty()
+            && !rest.starts_with('/')
+            && !rest.starts_with('\\')
+            && !rest.starts_with('?')
+            && !rest.starts_with('#')
+    } else {
+        false
+    };
+    let allowed = has_safe_http_host || raw.starts_with('/') || raw.starts_with('#');
     if allowed { Some(raw.to_owned()) } else { None }
 }
 
@@ -255,7 +269,7 @@ impl LinkButton {
         let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bounds);
         if let Some(aria) = ctx.aria_mut() {
             let mut flags = A11yStateFlags::default();
-            if self.focused {
+            if self.focused && !disabled {
                 flags = flags.with(A11yStateFlags::FOCUSED);
             }
             if disabled {

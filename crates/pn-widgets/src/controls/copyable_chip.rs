@@ -232,7 +232,7 @@ impl CopyableCodeChip {
         let _ = ctx.register_hit(self.widget_id, RenderBand::GlyphGrid, bounds);
         if let Some(aria) = ctx.aria_mut() {
             let mut flags = A11yStateFlags::default();
-            if self.focused {
+            if self.focused && !self.disabled {
                 flags = flags.with(A11yStateFlags::FOCUSED);
             }
             if self.disabled {

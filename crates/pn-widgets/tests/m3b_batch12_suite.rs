@@ -311,3 +311,59 @@ fn widget_catalog_reaches_78_including_m3b_batch12() {
         );
     }
 }
+
+#[test]
+fn m21_batch12_island_cta_focuses_valid_secondary_when_primary_blocked_and_rejects_backslash_hrefs()
+{
+    let card =
+        pn_widgets::BentoCard::new(1, 6, "E", "T", "B", GaugeTone::Ok).with_href("/\\evil.example");
+    assert_eq!(card.href, None);
+
+    let id = WidgetId(21_010);
+    let mut cta = IslandCtaCard::new(id, "CTA", "Title", "Body", "Bad", "/\\evil.example")
+        .with_secondary("Docs", "/docs");
+    assert_eq!(cta.primary_href(), None);
+    assert_eq!(cta.secondary_href(), Some("/docs"));
+    assert_eq!(cta.active_action(), 1);
+    assert_eq!(cta.handle_event(&focus(id)), WidgetAction::Redraw);
+    assert_eq!(cta.handle_event(&key(WidgetKey::Tab)), WidgetAction::None);
+    assert_eq!(cta.handle_event(&key(WidgetKey::Left)), WidgetAction::None);
+    assert_eq!(cta.handle_event(&key(WidgetKey::Right)), WidgetAction::None);
+    assert_eq!(cta.active_action(), 1);
+    assert_eq!(
+        cta.handle_event(&key(WidgetKey::Enter)),
+        WidgetAction::Activated {
+            widget_id: id,
+            item_index: 1,
+        }
+    );
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 0);
+    let mut list = SrxDisplayList::new();
+    let mut glyph_buf = String::new();
+    let mut shaped = Vec::new();
+    let mut hit_map = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped,
+            &mut hit_map,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(cta.paint(&mut ctx, Rect::new(0, 0, 320, 96)).is_ok());
+    }
+    let snap = aria.finish();
+    let buttons: Vec<_> = snap
+        .nodes
+        .into_iter()
+        .filter(|n| n.role == A11yRole::Button)
+        .collect();
+    assert_eq!(buttons.len(), 2);
+    assert!(buttons[0].flags.contains(pn_core::A11yStateFlags::DISABLED));
+    assert!(!buttons[0].flags.contains(pn_core::A11yStateFlags::FOCUSED));
+    assert!(buttons[1].flags.contains(pn_core::A11yStateFlags::FOCUSED));
+    assert!(!buttons[1].flags.contains(pn_core::A11yStateFlags::DISABLED));
+}
