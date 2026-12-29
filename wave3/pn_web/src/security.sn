@@ -53,6 +53,18 @@ pub fn security_validate_pairing(age_secs: U64, replayed: Bool, rate_limited: Bo
 }
 
 @no_trap
+fn is_ascii_hexdigit(b: U8) -> Bool {
+    b >= 48 && b <= 57 || b >= 65 && b <= 70 || b >= 97 && b <= 102
+}
+
+@no_trap
+fn is_unsafe_pct_escape(b1: U8, b2: U8) -> Bool {
+    let l1 = ascii_lower_u8(b1)
+    let l2 = ascii_lower_u8(b2)
+    l1 == 48 && (l2 == 48 || l2 == 97 || l2 == 100) || l1 == 50 && l2 == 102 || l1 == 53 && l2 == 99
+}
+
+@no_trap
 pub fn security_validate_relay(url: [U8; 128], url_len: U32, airgap_local: Bool, origin_allowed: Bool) -> U32 ! {} {
     if airgap_local || !origin_allowed || url_len == 0 || url_len > 128 {
         return SEC_ERR_RELAY_BLOCKED
@@ -62,6 +74,18 @@ pub fn security_validate_relay(url: [U8; 128], url_len: U32, airgap_local: Bool,
         let b = url[i & 127]
         if b <= 32 || b >= 127 || b == 34 || b == 35 || b == 39 || b == 42 || b == 44 || b == 59 || b == 60 || b == 62 || b == 64 || b == 92 {
             return SEC_ERR_RELAY_BLOCKED
+        }
+        if b == 37 {
+            if i + 2 >= url_len {
+                return SEC_ERR_RELAY_BLOCKED
+            }
+            let h1 = url[i + 1 & 127]
+            let h2 = url[i + 2 & 127]
+            if !is_ascii_hexdigit(h1) || !is_ascii_hexdigit(h2) || is_unsafe_pct_escape(h1, h2) {
+                return SEC_ERR_RELAY_BLOCKED
+            }
+            i = i + 3
+            continue
         }
         i = i + 1
     }
@@ -103,6 +127,48 @@ fn eq_xml_stylesheet_15(html: [U8; 256], start: U32) -> Bool {
 }
 
 @no_trap
+fn consume_html_comment(html: [U8; 256], html_len: U32, start: U32) -> U32 {
+    if start + 5 <= html_len && html[start + 4 & 255] == 62 {
+        return start + 5
+    }
+    if start + 6 <= html_len && html[start + 4 & 255] == 45 && html[start + 5 & 255] == 62 {
+        return start + 6
+    }
+    let c: U32 = start + 4
+    while c < html_len {
+        if c + 3 <= html_len && html[c & 255] == 45 && html[c + 1 & 255] == 45 && html[c + 2 & 255] == 62 {
+            return c + 3
+        }
+        if c + 4 <= html_len && html[c & 255] == 45 && html[c + 1 & 255] == 45 && html[c + 2 & 255] == 33 && html[c + 3 & 255] == 62 {
+            return c + 4
+        }
+        c = c + 1
+    }
+    257
+}
+
+@no_trap
+fn consume_html_decl_or_pi(html: [U8; 256], html_len: U32, start: U32) -> U32 {
+    if start + 16 <= html_len && eq_xml_stylesheet_15(html, start + 1) {
+        if start + 16 == html_len || is_ws_or_ctrl(html[start + 16 & 255]) || html[start + 16 & 255] == 63 || html[start + 16 & 255] == 62 {
+            return 257
+        }
+    }
+    let c: U32 = start + 2
+    while c < html_len {
+        let ch = html[c & 255]
+        if ch == 60 {
+            return 257
+        }
+        if ch == 62 {
+            return c + 1
+        }
+        c = c + 1
+    }
+    257
+}
+
+@no_trap
 pub fn security_validate_no_inline_style(html: [U8; 256], html_len: U32) -> Bool ! {} {
     if html_len > 256 {
         return false
@@ -115,92 +181,95 @@ pub fn security_validate_no_inline_style(html: [U8; 256], html_len: U32) -> Bool
         z = z + 1
     }
     let i: U32 = 0
-    let in_tag = false
-    let quote: U8 = 0
     while i < html_len {
-        let b = html[i & 255]
-        if !in_tag {
-            if b == 60 {
-                if i + 4 <= html_len && html[i & 255] == 60 && html[i + 1 & 255] == 33 && html[i + 2 & 255] == 45 && html[i + 3 & 255] == 45 {
-                    let c: U32 = i + 4
-                    let closed = false
-                    while c + 3 <= html_len {
-                        if html[c & 255] == 45 && html[c + 1 & 255] == 45 && html[c + 2 & 255] == 62 {
-                            i = c + 3
-                            closed = true
-                            break
-                        }
-                        c = c + 1
-                    }
-                    if !closed {
-                        return false
-                    }
-                    continue
-                }
-                if i + 16 <= html_len && eq_xml_stylesheet_15(html, i + 1) {
-                    if i + 16 == html_len || is_ws_or_ctrl(html[i + 16 & 255]) || html[i + 16 & 255] == 63 || html[i + 16 & 255] == 62 {
-                        return false
-                    }
-                }
-                in_tag = true
-                i = i + 1
-                let is_closing = i < html_len && html[i & 255] == 47
-                if is_closing {
-                    i = i + 1
-                }
-                let tag_start: U32 = i
-                while i < html_len && is_name_byte(html[i & 255]) {
-                    i = i + 1
-                }
-                let tag_len: U32 = i - tag_start
-                let is_style_tag = tag_len == 5 && eq_style_5(html, tag_start) || tag_len >= 6 && i >= 6 && html[i - 6 & 255] == 58 && eq_style_5(html, i - 5)
-                if !is_closing && is_style_tag && (i == html_len || is_ws_or_ctrl(html[i & 255]) || html[i & 255] == 62 || html[i & 255] == 47) {
-                    return false
-                }
-                continue
+        if html[i & 255] != 60 {
+            i = i + 1
+            continue
+        }
+        if i + 4 <= html_len && html[i + 1 & 255] == 33 && html[i + 2 & 255] == 45 && html[i + 3 & 255] == 45 {
+            let next = consume_html_comment(html, html_len, i)
+            if next > 256 {
+                return false
             }
-            i = i + 1
+            i = next
             continue
         }
-        if quote != 0 {
-            if b == quote {
-                quote = 0
+        if i + 1 < html_len && (html[i + 1 & 255] == 33 || html[i + 1 & 255] == 63) {
+            let next = consume_html_decl_or_pi(html, html_len, i)
+            if next > 256 {
+                return false
             }
-            i = i + 1
+            i = next
             continue
-        }
-        if b == 62 {
-            in_tag = false
-            i = i + 1
-            continue
-        }
-        if b == 34 || b == 39 {
-            quote = b
-            i = i + 1
-            continue
-        }
-        if is_ascii_alpha(b) && i > 0 {
-            let prev = html[i - 1 & 255]
-            if is_ws_or_ctrl(prev) || prev == 47 || prev == 34 || prev == 39 {
-                let name_start: U32 = i
-                while i < html_len && is_name_byte(html[i & 255]) {
-                    i = i + 1
-                }
-                if i - name_start == 5 && eq_style_5(html, name_start) {
-                    let j: U32 = i
-                    while j < html_len && is_ws_or_ctrl(html[j & 255]) {
-                        j = j + 1
-                    }
-                    if j < html_len && html[j & 255] == 61 {
-                        return false
-                    }
-                }
-                continue
-            }
         }
         i = i + 1
+        let is_closing = i < html_len && html[i & 255] == 47
+        if is_closing {
+            i = i + 1
+        }
+        let tag_start: U32 = i
+        while i < html_len && is_name_byte(html[i & 255]) {
+            i = i + 1
+        }
+        let tag_len: U32 = i - tag_start
+        let is_style_tag = tag_len == 5 && eq_style_5(html, tag_start) || tag_len >= 6 && i >= 6 && html[i - 6 & 255] == 58 && eq_style_5(html, i - 5)
+        if !is_closing && is_style_tag && (i == html_len || is_ws_or_ctrl(html[i & 255]) || html[i & 255] == 62 || html[i & 255] == 47) {
+            return false
+        }
+        let tag_closed = false
+        while i < html_len {
+            while i < html_len && (is_ws_or_ctrl(html[i & 255]) || html[i & 255] == 47) {
+                i = i + 1
+            }
+            if i >= html_len {
+                return false
+            }
+            if html[i & 255] == 62 {
+                i = i + 1
+                tag_closed = true
+                break
+            }
+            let attr_start: U32 = i
+            while i < html_len && !is_ws_or_ctrl(html[i & 255]) && html[i & 255] != 47 && html[i & 255] != 62 && html[i & 255] != 61 {
+                i = i + 1
+            }
+            let attr_len: U32 = i - attr_start
+            while i < html_len && is_ws_or_ctrl(html[i & 255]) {
+                i = i + 1
+            }
+            if i < html_len && html[i & 255] == 61 {
+                if attr_len == 5 && eq_style_5(html, attr_start) {
+                    return false
+                }
+                i = i + 1
+                while i < html_len && is_ws_or_ctrl(html[i & 255]) {
+                    i = i + 1
+                }
+                if i >= html_len {
+                    return false
+                }
+                let v = html[i & 255]
+                if v == 34 || v == 39 {
+                    i = i + 1
+                    while i < html_len && html[i & 255] != v {
+                        i = i + 1
+                    }
+                    if i >= html_len {
+                        return false
+                    }
+                    i = i + 1
+                } else {
+                    while i < html_len && !is_ws_or_ctrl(html[i & 255]) && html[i & 255] != 62 {
+                        i = i + 1
+                    }
+                }
+            }
+        }
+        if !tag_closed {
+            return false
+        }
     }
-    !in_tag && quote == 0
+    true
 }
 
 @no_trap

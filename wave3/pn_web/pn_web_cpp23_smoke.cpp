@@ -43,6 +43,55 @@ int main() {
         std::fprintf(stderr, "C++23 security_validate_no_inline_style mismatch\n");
         return 1;
     }
+    const char *bad_pct[] = {"h%0a", "h%0d", "h%2f", "h%5c", "h%", "h%2", "h%ZZ"};
+    for (const char *s : bad_pct) {
+        srx_arr_u8_128_t u = {{0}};
+        uint32_t n = 0u;
+        while (s[n] != '\0') {
+            u.data[n] = static_cast<uint8_t>(s[n]);
+            n++;
+        }
+        if (sn_security__security_validate_relay(u, n, 0u, 1u) != 3u) {
+            std::fprintf(stderr, "C++23 security_validate_relay accepted %s\n", s);
+            return 1;
+        }
+    }
+    srx_arr_u8_128_t ok_pct = {{'h', '%', '2', '0', 0u}};
+    if (sn_security__security_validate_relay(ok_pct, 4u, 0u, 1u) != 0u) {
+        std::fprintf(stderr, "C++23 security_validate_relay rejected %%20\n");
+        return 1;
+    }
+    const char *html5_bad[] = {
+        "<!--><style>body{display:none}</style>-->",
+        "<!---><div style=\"color:red\">x</div>-->",
+        "<!-- ok --!><style>body{display:none}</style>-->",
+        "<!a '><style>body{display:none}</style><a '>",
+        "<![CDATA[<style>body{display:none}</style>]]>",
+        "<div title=foo\" style=\"color:red\" data-x=y\">x</div>"
+    };
+    for (const char *s : html5_bad) {
+        srx_arr_u8_256_t h = {{0}};
+        uint32_t n = 0u;
+        while (s[n] != '\0') {
+            h.data[n] = static_cast<uint8_t>(s[n]);
+            n++;
+        }
+        if (sn_security__security_validate_no_inline_style(h, n) != 0u) {
+            std::fprintf(stderr, "C++23 security_validate_no_inline_style accepted %s\n", s);
+            return 1;
+        }
+    }
+    const char *doctype_ok = "<!DOCTYPE html><div class=\"pn-sr-only\" title=\"a>b\">ok</div>";
+    srx_arr_u8_256_t hd = {{0}};
+    uint32_t nd = 0u;
+    while (doctype_ok[nd] != '\0') {
+        hd.data[nd] = static_cast<uint8_t>(doctype_ok[nd]);
+        nd++;
+    }
+    if (sn_security__security_validate_no_inline_style(hd, nd) == 0u) {
+        std::fprintf(stderr, "C++23 security_validate_no_inline_style rejected doctype\n");
+        return 1;
+    }
     srx_arr_u8_64_t bad_slug = {{'-', 's', 'l', 'u', 'g', 0u}};
     if (sn_security__security_validate_pairing(10u, 0u, 0u, bad_slug, 5u) != 2u) {
         std::fprintf(stderr, "C++23 security_validate_pairing accepted leading dash\n");

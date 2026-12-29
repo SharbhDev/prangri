@@ -2660,6 +2660,14 @@ fn pn_web_dual_run_matches_rust_oracle() {
         ("https://relay.prangri.dev/*", false),
         ("https://relay.prangri.dev#frag", false),
         ("https://relay.prangri.dev@evil.example", false),
+        ("https://relay.prangri.dev/r/ok?name=a%20b", false),
+        ("https://relay.prangri.dev/r/ok%0d%0aX", false),
+        ("https://relay.prangri.dev/r/ok%0A", false),
+        ("https://relay.prangri.dev/r/ok%2f", false),
+        ("https://relay.prangri.dev/r/ok%5c", false),
+        ("https://relay.prangri.dev/r/ok%", false),
+        ("https://relay.prangri.dev/r/ok%2", false),
+        ("https://relay.prangri.dev/r/ok%ZZ", false),
     ] {
         let mut buf = [0u8; 128];
         buf[..url.len()].copy_from_slice(url.as_bytes());
@@ -2725,6 +2733,18 @@ fn pn_web_dual_run_matches_rust_oracle() {
         "<svg:style>x</svg:style>",
         "<?xml-stylesheet href=\"a.css\"?>",
         "<div\0>x</div>",
+        "<!--><style>body{display:none}</style>-->",
+        "<!---><div style=\"color:red\">x</div>-->",
+        "<!-- ok --!><style>body{display:none}</style>-->",
+        "<!a '><style>body{display:none}</style><a '>",
+        "<![CDATA[<style>body{display:none}</style>]]>",
+        "<div title=foo\" style=\"color:red\" data-x=y\">x</div>",
+        "<div title=foo' style='color:red' data-x=y'>x</div>",
+        "<div title=\"a>b\" style=\"color:red\">x</div>",
+        "<!DOCTYPE html><div class=\"pn-sr-only\" title=\"a>b\">ok</div>",
+        "<!--><div class=\"pn-sr-only\">ok</div>",
+        "<!---><div class=\"pn-sr-only\">ok</div>",
+        "<!-- ok --!><div class=\"pn-sr-only\">ok</div>",
     ] {
         let mut hbuf = [0u8; 256];
         let hb = html.as_bytes();

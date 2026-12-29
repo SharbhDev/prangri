@@ -159,6 +159,20 @@ pub fn web_security_verify() -> U32 ! {} {
     if security_validate_relay(url, 2, false, true) != SEC_ERR_RELAY_BLOCKED {
         return 0
     }
+    url[1] = 37
+    url[2] = 48
+    url[3] = 97
+    if security_validate_relay(url, 4, false, true) != SEC_ERR_RELAY_BLOCKED {
+        return 0
+    }
+    if security_validate_relay(url, 2, false, true) != SEC_ERR_RELAY_BLOCKED {
+        return 0
+    }
+    url[2] = 50
+    url[3] = 48
+    if security_validate_relay(url, 4, false, true) != SEC_WEB_OK {
+        return 0
+    }
     let ok_html: [U8; 256] = [0; 256]
     ok_html[0] = 60
     ok_html[1] = 100
@@ -168,6 +182,38 @@ pub fn web_security_verify() -> U32 ! {} {
     ok_html[5] = 111
     ok_html[6] = 107
     if !security_validate_no_inline_style(ok_html, 7) {
+        return 0
+    }
+    let abrupt_ok: [U8; 256] = [0; 256]
+    abrupt_ok[0] = 60
+    abrupt_ok[1] = 33
+    abrupt_ok[2] = 45
+    abrupt_ok[3] = 45
+    abrupt_ok[4] = 62
+    abrupt_ok[5] = 60
+    abrupt_ok[6] = 100
+    abrupt_ok[7] = 105
+    abrupt_ok[8] = 118
+    abrupt_ok[9] = 62
+    abrupt_ok[10] = 111
+    abrupt_ok[11] = 107
+    if !security_validate_no_inline_style(abrupt_ok, 12) {
+        return 0
+    }
+    let abrupt_bad: [U8; 256] = [0; 256]
+    abrupt_bad[0] = 60
+    abrupt_bad[1] = 33
+    abrupt_bad[2] = 45
+    abrupt_bad[3] = 45
+    abrupt_bad[4] = 62
+    abrupt_bad[5] = 60
+    abrupt_bad[6] = 115
+    abrupt_bad[7] = 116
+    abrupt_bad[8] = 121
+    abrupt_bad[9] = 108
+    abrupt_bad[10] = 101
+    abrupt_bad[11] = 62
+    if security_validate_no_inline_style(abrupt_bad, 12) {
         return 0
     }
     let bad_html: [U8; 256] = [0; 256]

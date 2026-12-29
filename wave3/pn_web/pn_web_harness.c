@@ -76,15 +76,37 @@ int main(void) {
             return 1;
         }
     }
+    const char *bad_pct[] = {"h%0a", "h%0D", "h%00", "h%2f", "h%5c", "h%", "h%2", "h%ZZ"};
+    for (uint32_t i = 0u; i < 8u; ++i) {
+        srx_arr_u8_128_t u = {{0}};
+        uint32_t n = 0u;
+        while (bad_pct[i][n] != '\0') {
+            u.data[n] = (uint8_t)bad_pct[i][n];
+            n++;
+        }
+        if (sn_security__security_validate_relay(u, n, 0u, 1u) != 3u) {
+            fprintf(stderr, "security_validate_relay accepted unsafe pct: %s\n", bad_pct[i]);
+            return 1;
+        }
+    }
+    srx_arr_u8_128_t ok_pct = {{'h', '%', '2', '0', 0u}};
+    if (sn_security__security_validate_relay(ok_pct, 4u, 0u, 1u) != 0u) {
+        fprintf(stderr, "security_validate_relay rejected safe %%20\n");
+        return 1;
+    }
 
     /* Strict CSP inline-style and HTML comment-quote bypass guard. */
     uint32_t hlen = 0u;
     const char *safe_html[] = {
         "<!-- don't --><div class=\"pn-sr-only\">ok</div>",
         "<div title=\"style=1\">ok</div>",
-        "<div data-style=\"x\">ok</div>"
+        "<div data-style=\"x\">ok</div>",
+        "<!DOCTYPE html><div class=\"pn-sr-only\" title=\"a>b\">ok</div>",
+        "<!--><div class=\"pn-sr-only\">ok</div>",
+        "<!---><div class=\"pn-sr-only\">ok</div>",
+        "<!-- ok --!><div class=\"pn-sr-only\">ok</div>"
     };
-    for (uint32_t i = 0u; i < 3u; ++i) {
+    for (uint32_t i = 0u; i < 7u; ++i) {
         srx_arr_u8_256_t h = make_html_256(safe_html[i], &hlen);
         if (sn_security__security_validate_no_inline_style(h, hlen) == 0u) {
             fprintf(stderr, "security_validate_no_inline_style rejected safe html: %s\n", safe_html[i]);
@@ -98,9 +120,17 @@ int main(void) {
         "<div class=\"ok\"",
         "<svg:style>x</svg:style>",
         "<?xml-stylesheet href=\"a.css\"?>",
-        "<div/style = \"x\">"
+        "<div/style = \"x\">",
+        "<!--><style>body{display:none}</style>-->",
+        "<!---><div style=\"color:red\">x</div>-->",
+        "<!-- ok --!><style>body{display:none}</style>-->",
+        "<!a '><style>body{display:none}</style><a '>",
+        "<![CDATA[<style>body{display:none}</style>]]>",
+        "<div title=foo\" style=\"color:red\" data-x=y\">x</div>",
+        "<div title=foo' style='color:red' data-x=y'>x</div>",
+        "<div title=\"a>b\" style=\"color:red\">x</div>"
     };
-    for (uint32_t i = 0u; i < 7u; ++i) {
+    for (uint32_t i = 0u; i < 15u; ++i) {
         srx_arr_u8_256_t h = make_html_256(unsafe_html[i], &hlen);
         if (sn_security__security_validate_no_inline_style(h, hlen) != 0u) {
             fprintf(stderr, "security_validate_no_inline_style accepted unsafe html: %s\n", unsafe_html[i]);
