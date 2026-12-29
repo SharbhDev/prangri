@@ -19,6 +19,7 @@ Treat every operating-system event, clipboard byte, font table, terminal escape 
 
 ## 2. Mechanism and Crate Bindings
 
+* **`PROT_READ` mapping location:** `pn-ffi` maps the viewport segment in `crates/pn-ffi/src/shm_reader.rs` (`--features shm-reader`, Linux and macOS). It feeds the unsafe-free `pn-platform` seqlock reader. See [Renderer Spec](../specs/renderer.md) Section 7.
 * **Owned crates (`>= 2`):** `pn-platform` (clipboard quarantine, `PROT_READ` seqlock reader with `MAX_SEQLOCK_RETRIES = 4`), `pn-sbc` (`64 KiB` hostile input sanitizer, bracketed-paste escape rejection), `pn-web` (`SRX-WEB-E01`..`E05` CSP guards), and `pn-core` (`K-INV-12` secret scrubbing in `RingTelemetrySink`).
 
 ## 3. Enforcement Gates
@@ -28,6 +29,7 @@ Treat every operating-system event, clipboard byte, font table, terminal escape 
 | `INV-GUI-02` clipboard quarantine | Live | `srx-gui gates --json` (`pn-shell/src/gates.rs`) |
 | `VER-SURF-67` Web CSP isolation | Live | `srx-gui gates --json` (`pn-web/src/security.rs`) |
 | `K-INV-12` telemetry secret scrub | Live | `pn-core` unit and contract tests |
+| `PROT_READ` SHM torn-write rejection | Live | `cargo test --manifest-path crates/pn-ffi/Cargo.toml --features shm-reader --test shm_reader_contract` |
 | `#![forbid(unsafe_code)]` audit | Live | Workspace `Cargo.toml` lints and `pn-site` ingest check |
 
 ## 4. Refused Anti-Patterns

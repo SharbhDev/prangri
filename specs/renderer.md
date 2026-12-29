@@ -58,7 +58,12 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 ## 7. Platform Boundary and Recovery (`crates/pn-platform`)
 
 * `src/clipboard.rs`: clipboard quarantine (`INV-GUI-02`) stripping HTML tags/scripts/comments, blocking `SVG`, and validating raster image magic bytes.
-* `src/shm.rs`: `PackedViewportFrameV1` seqlock reader (`MAX_SEQLOCK_RETRIES = 4`) retaining the last verified frame on contention.
+* `src/shm.rs`: `PackedViewportFrameV1` seqlock reader (`MAX_SEQLOCK_RETRIES = 4`) retaining the last verified frame on contention. This module stays `#![forbid(unsafe_code)]` and maps no memory.
+* `crates/pn-ffi/src/shm_reader.rs` (`--features shm-reader`, Linux and macOS): the only `PROT_READ` mapping. `ShmViewportReader::open` calls `shm_open(O_RDONLY)` and `mmap(PROT_READ, MAP_SHARED)`, then feeds `PackedViewportReader`.
+  * The segment holds one `SrxPackedViewportHeaderPod` (`40` bytes) and the payload. The header `generation` word is the seqlock counter.
+  * The leaf rejects names outside `/[A-Za-z0-9._-]{1,30}` and segments outside `41` to `MAX_SHM_SEGMENT_BYTES` bytes (`4 MiB` payload cap plus header, rounded up to `64 KiB`).
+  * A stable header that declares a payload above the mapped capacity returns `SizeMismatch`. The leaf reads shared bytes only through atomics and unmaps on drop.
+  * `crates/pn-ffi/tests/shm_reader_contract.rs` drives torn writes from a writer thread and a writer child process.
 * `src/state.rs`: zero-dependency `UiStateStore` (`ui-state.v1.json`) with atomic writes, strict schema validation, and `.bak` rotation (`VER-SURF-29`).
 * `src/recovery.rs`: CUJ 2 `GpuRecoveryController` (`3`-in-`60 s` resets, WAL flushes, `VulkanLavapipe`/`WARP`, `srx-tui`, non-zero exit, and dialog outcomes).
 * `src/keymap.rs`: context-scoped `KeybindingResolver` isolating `SafetyModal` from global shortcuts, plus `GlyphRasterizer` (`Builtin8x16Rasterizer`).

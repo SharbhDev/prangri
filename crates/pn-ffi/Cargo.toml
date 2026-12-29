@@ -6,7 +6,7 @@ rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/Tantrh/prangri"
 publish = false
-description = "Isolated deny(unsafe_code) C11 ABI mirror, catch_unwind trampoline, opt-in Wave 2/3 Shulni link leaf, opt-in SBC KMS/DRM leaf, and opt-in desktop-host leaf for Prangri."
+description = "Isolated deny(unsafe_code) C11 ABI mirror, catch_unwind trampoline, opt-in Wave 2/3 Shulni link leaf, opt-in SBC KMS/DRM leaf, opt-in PROT_READ SHM viewport leaf, and opt-in desktop-host leaf for Prangri."
 
 [features]
 default = []
@@ -18,6 +18,9 @@ sbc-kms = [
 native-fonts = [
     "dep:pn-core",
     "dep:pn-render",
+]
+shm-reader = [
+    "dep:pn-platform",
 ]
 surface-leaves = [
     "dep:pn-core",
@@ -78,6 +81,10 @@ required-features = ["sbc-kms"]
 [[test]]
 name = "kit_driver_contract"
 required-features = ["kit-driver"]
+
+[[test]]
+name = "shm_reader_contract"
+required-features = ["shm-reader"]
 
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1", optional = true }

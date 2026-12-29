@@ -28,6 +28,9 @@ pub mod rollback;
 #[cfg(feature = "sbc-kms")]
 #[allow(unsafe_code)]
 pub mod sbc_kms;
+#[cfg(all(feature = "shm-reader", any(target_os = "linux", target_os = "macos")))]
+#[allow(unsafe_code)]
+pub mod shm_reader;
 #[cfg(feature = "surface-leaves")]
 pub mod surfaces;
 #[cfg(feature = "link-wave2")]
