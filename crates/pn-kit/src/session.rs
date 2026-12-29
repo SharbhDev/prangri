@@ -1380,7 +1380,7 @@ mod tests {
     }
 
     #[test]
-    fn host_renders_m3b_batch9_to_10_widgets_across_six_surfaces_with_seal() -> Result<(), KitError>
+    fn host_mounts_and_renders_m3b_batch9_to_10_catalog_across_six_surfaces() -> Result<(), KitError>
     {
         use pn_core::{AriaMirrorBuilder, OverlayDispatcher, OverlayEntry, OverlayLayer, WidgetId};
         use pn_sbc::{RiskTier, SbcThemeId};
