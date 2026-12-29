@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod a11y;
+pub mod chrome;
 pub mod display_list;
 pub mod event;
 pub mod glyph;
@@ -22,6 +23,12 @@ pub use a11y::{
     AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, LocalEditGuard, MAX_A11Y_LABEL_BYTES,
     MAX_A11Y_TEXT_BYTES, MAX_ARIA_NODES, MAX_LOCAL_A11Y_EDIT_BYTES, MIN_STREAM_INTERVAL_MS,
     validate_node_spec,
+};
+pub use chrome::{
+    CHROME_DISMISS_GRACE_MS, CHROME_REVEAL_DWELL_MS, CHROME_ZONE0_DWELL_MS, ChromePolicyInput,
+    ChromePolicyOverride, ChromePolicySurface, ChromePosture, ChromeRevealTrigger,
+    EphemeralSurfaceMask, ResolvedChromePolicy, Zone0PinReason,
+    canonical_minimal_chrome_vectors_yaml, resolve_chrome_policy,
 };
 pub use display_list::{
     DisplayListError, DisplayOp, MAX_CLIP_DEPTH, MAX_DISPLAY_OPS, Rect, RenderBackend, RenderBand,

@@ -7,8 +7,8 @@ use pn_core::{
     HostPolicyCeiling, NormalizedTileGrid, OverlayDispatcher, OverlayEntry, OverlayLayer, Rect,
     RefreshRate, RenderBackend, RenderBand, RingTelemetrySink, SCRIM_OPAQUE_SNAP_THRESHOLD_BPS,
     SrxDisplayList, THEME_COUNT, THEME_SCRIM_MIN_BPS, TierRange, TileSlot, WebGpuFallbackReason,
-    WebRenderBackend, canonical_golden_vectors_yaml, oled_shift_px, theme_scrim_min_bps,
-    validate_node_spec,
+    WebRenderBackend, canonical_golden_vectors_yaml, canonical_minimal_chrome_vectors_yaml,
+    oled_shift_px, theme_scrim_min_bps, validate_node_spec,
 };
 use pn_diff::{
     PixelDiffConfig, audit_all_swatch_sheets, decode_ppm, diff_surfaces, render_diff_heatmap,
@@ -981,7 +981,9 @@ pub fn morph_probe_json() -> String {
 
 fn gate_g17_adaptive_fidelity() -> GateResult {
     let yaml_ok = canonical_golden_vectors_yaml()
-        == include_str!("../../pn-core/tests/fixtures/morph_golden_vectors.yaml");
+        == include_str!("../../pn-core/tests/fixtures/morph_golden_vectors.yaml")
+        && canonical_minimal_chrome_vectors_yaml()
+            == include_str!("../../pn-core/tests/fixtures/minimal_chrome_vectors.yaml");
     let rate_ok = RefreshRate::from_millihertz(0).millihertz() == 60_000
         && RefreshRate::from_hz(480).interval_ns() == 2_083_333
         && RefreshRate::from_hz(1_000).interval_ns() == 1_000_000;
