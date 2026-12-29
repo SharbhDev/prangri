@@ -573,6 +573,94 @@ pub fn emit_community_themes_css() -> String {
     out
 }
 
+/// Strip CSS `/* ... */` block comments and blank lines while preserving quoted strings.
+pub fn strip_css_comments_and_blank_lines(css: &str) -> String {
+    let bytes = css.as_bytes();
+    let mut cleaned = String::with_capacity(css.len());
+    let mut i = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == q {
+                quote = None;
+            }
+            if let Some(ch) = css[i..].chars().next() {
+                cleaned.push(ch);
+                i += ch.len_utf8();
+            } else {
+                break;
+            }
+            continue;
+        }
+        if b == b'"' || b == b'\'' {
+            quote = Some(b);
+            cleaned.push(b as char);
+            i += 1;
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            let mut saw_newline = false;
+            while i < bytes.len() {
+                if bytes[i] == b'\n' {
+                    saw_newline = true;
+                }
+                if bytes[i] == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                    i += 2;
+                    break;
+                }
+                i += 1;
+            }
+            if saw_newline {
+                if !cleaned.ends_with('\n') {
+                    cleaned.push('\n');
+                }
+            } else {
+                let prev_ws = cleaned.chars().last().is_none_or(char::is_whitespace);
+                let next_ws = css[i..].chars().next().is_none_or(char::is_whitespace);
+                if !prev_ws && !next_ws {
+                    cleaned.push(' ');
+                }
+            }
+            continue;
+        }
+        if let Some(ch) = css[i..].chars().next() {
+            cleaned.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    let mut out = String::with_capacity(cleaned.len());
+    for line in cleaned.lines() {
+        if !line.trim().is_empty() {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Emit a top-level immutable CSS asset directly as `<stem>.<sha12>.css` (no unhashed copy).
+pub(crate) fn write_hashed_css_asset(
+    assets_dir: &Path,
+    stem: &str,
+    css_bytes: &[u8],
+) -> Result<String, SiteError> {
+    let hash12 = crate::core::edge::sha256_hex12(css_bytes);
+    let filename = format!("{stem}.{hash12}.css");
+    write_regular_atomic(&assets_dir.join(&filename), css_bytes)?;
+    Ok(filename)
+}
+
 /// Returns the deterministic SHA-256 SRI hash for `assets/prefs.js`.
 pub fn prefs_js_sri() -> String {
     crate::core::edge::sha256_sri(PREFS_JS.as_bytes())
@@ -602,11 +690,10 @@ pub fn write_theme_and_assets(
     css.push_str(ARCADE_CSS);
     css.push('\n');
     css.push_str(&emit_prangri_token_css(themes));
-    write_regular_atomic(&assets_dir.join("site.css"), css.as_bytes())?;
-    write_regular_atomic(
-        &assets_dir.join("themes.css"),
-        emit_community_themes_css().as_bytes(),
-    )?;
+    let minified_site_css = strip_css_comments_and_blank_lines(&css);
+    write_hashed_css_asset(&assets_dir, "site", minified_site_css.as_bytes())?;
+    let themes_css = emit_community_themes_css();
+    write_hashed_css_asset(&assets_dir, "themes", themes_css.as_bytes())?;
     write_regular_atomic(&assets_dir.join("prefs.js"), PREFS_JS.as_bytes())?;
 
     // Strict allowlist: copy ONLY brand/assets/ (NEVER brand/drafts/ or brand/social/).
@@ -971,6 +1058,32 @@ mod tests {
     }
 
     #[test]
+    fn strip_css_comments_preserves_quoted_strings_and_drops_blank_lines() {
+        let input = "\
+/* top comment */\n\
+\n\
+.a { /* inline */ content: \"/* keep */\"; }\n\
+.b { content: 'escaped \\' /* keep */'; }\n\
+.c { content: \"escaped \\\" /* keep */\"; }\n\
+/* multi\nline\ncomment */\n\
+   \n\
+.d { color: red; }\n\
+";
+        let out = strip_css_comments_and_blank_lines(input);
+        assert!(!out.contains("top comment"));
+        assert!(!out.contains("inline"));
+        assert!(!out.contains("multi"));
+        assert!(out.contains("content: \"/* keep */\";"));
+        assert!(out.contains("content: 'escaped \\' /* keep */';"));
+        assert!(out.contains("content: \"escaped \\\" /* keep */\";"));
+        assert!(out.contains(".d { color: red; }"));
+        assert!(out.lines().all(|l| !l.trim().is_empty()));
+
+        let adjacent = "a/*x*/b";
+        assert_eq!(strip_css_comments_and_blank_lines(adjacent), "a b\n");
+    }
+
+    #[test]
     fn write_theme_and_assets_writes_css_and_rejects_oversize_read() {
         let root = unique_temp_dir("ok");
         let repo = root.join("repo");
@@ -979,9 +1092,25 @@ mod tests {
         let _ = fs::create_dir_all(&out);
         let themes = BTreeMap::new();
         assert!(write_theme_and_assets(&repo, &out, &themes, SiteTarget::Website, None).is_ok());
-        let css_path = out.join("assets/site.css");
+        assert!(!out.join("assets/site.css").exists());
+        assert!(!out.join("assets/themes.css").exists());
+        let mut site_files = Vec::new();
+        let mut themes_files = Vec::new();
+        if let Ok(entries) = fs::read_dir(out.join("assets")) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with("site.") && name.ends_with(".css") {
+                    site_files.push(entry.path());
+                } else if name.starts_with("themes.") && name.ends_with(".css") {
+                    themes_files.push(entry.path());
+                }
+            }
+        }
+        assert_eq!(site_files.len(), 1);
+        assert_eq!(themes_files.len(), 1);
+        let css_path = &site_files[0];
         assert!(css_path.is_file());
-        assert!(read_regular_capped(&css_path, 4).is_err());
+        assert!(read_regular_capped(css_path, 4).is_err());
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -998,7 +1127,17 @@ mod tests {
         let _ = fs::create_dir_all(&assets);
         let outside = root.join("outside.txt");
         let _ = fs::write(&outside, b"keep");
-        let _ = symlink(&outside, assets.join("site.css"));
+        let mut css = String::new();
+        css.push_str(SITE_CSS);
+        css.push('\n');
+        css.push_str(NX_CSS);
+        css.push('\n');
+        css.push_str(ARCADE_CSS);
+        css.push('\n');
+        css.push_str(&emit_prangri_token_css(&BTreeMap::new()));
+        let expected_hash =
+            crate::core::edge::sha256_hex12(strip_css_comments_and_blank_lines(&css).as_bytes());
+        let _ = symlink(&outside, assets.join(format!("site.{expected_hash}.css")));
 
         let themes = BTreeMap::new();
         assert!(write_theme_and_assets(&repo, &out, &themes, SiteTarget::Website, None).is_err());

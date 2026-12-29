@@ -636,6 +636,14 @@ pub enum ManifestVal {
     RawJson(String),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CssAssetEntry {
+    pub path: String,
+    pub raw_bytes: u64,
+    pub gzip_bytes: u64,
+    pub sha256: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct BuildManifest {
     pub git_sha: String,
@@ -648,6 +656,9 @@ pub struct BuildManifest {
     pub max_page_gzip_bytes: usize,
     pub total_bytes: u64,
     pub broken_link_count: usize,
+    pub nx_css_sha256: String,
+    pub tier1_js_bytes: u64,
+    pub css_assets: Vec<CssAssetEntry>,
     pub extras: BTreeMap<String, ManifestVal>,
 }
 
@@ -664,7 +675,7 @@ impl BuildManifest {
             }
             buf.push('\n');
         };
-        push_kv(&mut out, "schema_version", "1", true);
+        push_kv(&mut out, "schema_version", "2", true);
         push_kv(
             &mut out,
             "git_sha",
@@ -713,8 +724,37 @@ impl BuildManifest {
             &mut out,
             "broken_link_count",
             &self.broken_link_count.to_string(),
-            !self.extras.is_empty(),
+            true,
         );
+        push_kv(
+            &mut out,
+            "nx_css_sha256",
+            &format!("\"{}\"", json_escape(&self.nx_css_sha256)),
+            true,
+        );
+        push_kv(
+            &mut out,
+            "tier1_js_bytes",
+            &self.tier1_js_bytes.to_string(),
+            true,
+        );
+        let mut sorted_css = self.css_assets.clone();
+        sorted_css.sort_by(|a, b| a.path.cmp(&b.path));
+        let mut css_json = String::from("[");
+        for (idx, entry) in sorted_css.iter().enumerate() {
+            if idx > 0 {
+                css_json.push_str(", ");
+            }
+            css_json.push_str(&format!(
+                "{{\"path\": \"{}\", \"raw_bytes\": {}, \"gzip_bytes\": {}, \"sha256\": \"{}\"}}",
+                json_escape(&entry.path),
+                entry.raw_bytes,
+                entry.gzip_bytes,
+                json_escape(&entry.sha256)
+            ));
+        }
+        css_json.push(']');
+        push_kv(&mut out, "css_assets", &css_json, !self.extras.is_empty());
         for (idx, (k, v)) in self.extras.iter().enumerate() {
             let formatted = match v {
                 ManifestVal::Str(s) => format!("\"{}\"", json_escape(s)),
@@ -937,6 +977,17 @@ pub fn base64_encode(bytes: &[u8]) -> String {
 /// Compute `sha256-<base64>` SRI digest for an asset byte slice.
 pub fn sha256_sri(bytes: &[u8]) -> String {
     format!("sha256-{}", base64_encode(&sha256_bytes(bytes)))
+}
+
+/// Compute lowercase 64-hex-char SHA-256 digest.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = sha256_bytes(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in &digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
 }
 
 /// Compute lowercase 12-hex-char SHA-256 content-address prefix.

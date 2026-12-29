@@ -22,6 +22,26 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+fn find_hashed_css(out: &Path, stem: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let prefix = format!("{stem}.");
+    let mut matches = Vec::new();
+    for entry in fs::read_dir(out.join("assets"))? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(&prefix) && name.ends_with(".css") {
+            matches.push(entry.path());
+        }
+    }
+    if matches.len() != 1 {
+        return Err(format!(
+            "expected exactly 1 hashed assets/{stem}.<sha12>.css, found {}",
+            matches.len()
+        )
+        .into());
+    }
+    Ok(matches.remove(0))
+}
+
 fn collect_all_files(
     root: &Path,
     dir: &Path,
@@ -63,14 +83,26 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert_eq!(manifest.wasm_file_count, 0);
     assert_eq!(manifest.broken_link_count, 0);
     assert!(manifest.route_count >= 16);
-    let site_css = fs::read_to_string(out.join("assets/site.css"))?;
+    assert!(!out.join("assets/site.css").exists());
+    assert!(!out.join("assets/themes.css").exists());
+    let site_css_path = find_hashed_css(&out, "site")?;
+    let themes_css_path = find_hashed_css(&out, "themes")?;
+    let site_css_name = site_css_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("missing site css filename")?;
+    let themes_css_name = themes_css_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("missing themes css filename")?;
+    let site_css = fs::read_to_string(&site_css_path)?;
     assert!(
         site_css.contains(".brand-link .nav-pill-hide"),
-        "assets/site.css missing high-specificity .brand-link .nav-pill-hide rule"
+        "assets/site.<sha12>.css missing high-specificity .brand-link .nav-pill-hide rule"
     );
     assert!(
         site_css.contains("grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)"),
-        "assets/site.css missing 3-track desktop header grid tracks"
+        "assets/site.<sha12>.css missing 3-track desktop header grid tracks"
     );
 
     for rel in [
@@ -134,6 +166,36 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert!(redirects.contains("/investors https://tantrh.com/investors/ 301"));
     assert!(redirects.contains("/investors/* https://tantrh.com/investors/ 301"));
     let home_html = fs::read_to_string(out.join("index.html"))?;
+    assert!(
+        home_html.contains(&format!("href=\"/assets/{site_css_name}\"")),
+        "index.html missing immutable {site_css_name} link"
+    );
+    assert!(
+        home_html.contains(&format!("href=\"/assets/{themes_css_name}\"")),
+        "index.html missing immutable {themes_css_name} link"
+    );
+    assert!(!home_html.contains(".css?v="));
+    let manifest_text = fs::read_to_string(out.join("build-manifest.json"))?;
+    assert!(manifest_text.contains("\"schema_version\": 2"));
+    let expected_nx_sha =
+        pn_site::core::edge::sha256_hex(pn_site::prangri::theme::NX_CSS.as_bytes());
+    assert!(manifest_text.contains(&format!("\"nx_css_sha256\": \"{expected_nx_sha}\"")));
+    assert!(manifest_text.contains(&format!(
+        "\"tier1_js_bytes\": {}",
+        pn_site::prangri::theme::PREFS_JS.len()
+    )));
+    assert!(manifest_text.contains(&format!("\"path\": \"assets/{site_css_name}\"")));
+    assert!(manifest_text.contains(&format!("\"path\": \"assets/{themes_css_name}\"")));
+    let site_pos = manifest_text
+        .find(&format!("\"path\": \"assets/{site_css_name}\""))
+        .ok_or("missing site css in manifest")?;
+    let themes_pos = manifest_text
+        .find(&format!("\"path\": \"assets/{themes_css_name}\""))
+        .ok_or("missing themes css in manifest")?;
+    assert!(
+        site_pos < themes_pos,
+        "css_assets must be sorted lexicographically by path"
+    );
     assert!(
         home_html.contains(
             "<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#051925\">"
@@ -297,7 +359,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
     assert!(brand_html.contains("gallery-card--full"));
     assert!(brand_html.contains("Emblems &amp; Marks"));
-    let site_css = fs::read_to_string(out.join("assets/site.css"))?;
+    let site_css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
     assert!(site_css.contains(".proof-card"));
     assert!(site_css.contains("td:first-child code"));
 
@@ -656,7 +718,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
     assert!(web_brand.contains("carousel-group--clone"));
     assert!(web_brand.contains("wp-stage"));
     assert!(web_brand.contains("id=\"origin\""));
-    let web_css = fs::read_to_string(web_out.join("assets/site.css"))?;
+    let web_css = fs::read_to_string(find_hashed_css(&web_out, "site")?)?;
     assert!(web_css.contains("@keyframes brand-marquee"));
     assert!(web_brand.contains("/assets/wallpapers/desktop-prangri-2560x1440.jpg"));
     assert!(web_brand.contains("/assets/wallpapers/desktop-prangri-storm-surge-2560x1440.jpg"));
@@ -856,7 +918,7 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     let manifest_json = fs::read_to_string(out.join("build-manifest.json"))?;
     assert!(manifest_json.contains("\"pillar\": \"prangri\""));
     assert!(manifest_json.contains("\"json_ld_enabled\": true"));
-    let css = fs::read_to_string(out.join("assets/site.css"))?;
+    let css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
     assert!(css.contains("border: 1px dashed var(--pn-border-strong)"));
     assert!(css.contains("--pn-r-sm: 2px"));
     assert!(css.contains("color-mix(in srgb, var(--pn-panel) 84%, transparent)"));
@@ -915,7 +977,7 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
         target: SiteTarget::Website,
     })?;
     let index = fs::read_to_string(out.join("index.html"))?;
-    let css = fs::read_to_string(out.join("assets/site.css"))?;
+    let css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
     for cls in [
         "nx-stepper",
         "nx-compare",
@@ -1267,7 +1329,8 @@ fn webfonts_woff1_csp_and_mono_promotion_verify_cleanly() -> Result<(), String> 
         })
         .map_err(|e| e.to_string())?;
 
-        let css = fs::read_to_string(out.join("assets/site.css")).map_err(|e| e.to_string())?;
+        let css = fs::read_to_string(find_hashed_css(&out, "site").map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
         assert!(css.contains("@font-face"));
         assert!(css.contains("--pn-font-mono: \"Sharbh Mono Nerd Font\""));
         let woffs: Vec<_> = fs::read_dir(out.join("assets/fonts"))
@@ -1329,7 +1392,13 @@ fn flagship_airlock_pins_sri_and_blocks_tampering() -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     assert_eq!(m.js_file_count, 2);
     assert_eq!(m.wasm_file_count, 1);
-    assert!(out.join("assets/flagship.css").is_file());
+    assert!(!out.join("assets/flagship.css").exists());
+    let flagship_css_path = find_hashed_css(&out, "flagship").map_err(|e| e.to_string())?;
+    assert!(flagship_css_path.is_file());
+    let flagship_css_name = flagship_css_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("missing flagship css filename")?;
 
     let hub = fs::read_to_string(out.join("play/index.html")).map_err(|e| e.to_string())?;
     assert!(
@@ -1344,6 +1413,8 @@ fn flagship_airlock_pins_sri_and_blocks_tampering() -> Result<(), String> {
 
     let skyrail =
         fs::read_to_string(out.join("play/skyrail/index.html")).map_err(|e| e.to_string())?;
+    assert!(skyrail.contains(&format!("href=\"/assets/{flagship_css_name}\"")));
+    assert!(!skyrail.contains(".css?v="));
     let prism = fs::read_to_string(out.join("play/prism/index.html")).map_err(|e| e.to_string())?;
     let wasm_sri = pn_site::core::edge::sha256_sri(wasm);
     let boot_sri = pn_site::core::edge::sha256_sri(boot);
@@ -1437,7 +1508,7 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
             .is_ok()
         );
         assert!(index.contains("type=\"application/ld+json\""));
-        let css = fs::read_to_string(out.join("assets/site.css"))?;
+        let css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
         assert!(!css.contains(":root:not(:has(.theme-radio))"));
         assert!(css.contains(":root:has(#density-compact:checked)"));
         assert!(css.contains(":root:has(#density-comfortable:checked)"));

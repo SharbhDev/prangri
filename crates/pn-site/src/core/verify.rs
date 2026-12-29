@@ -1,4 +1,4 @@
-use crate::core::edge::SiteTarget;
+use crate::core::edge::{CssAssetEntry, SiteTarget, sha256_hex};
 use crate::core::error::SiteError;
 use crate::core::png::{
     PNG_SIGNATURE, probe_image_dimensions, probe_png_dims, read_regular_file_capped,
@@ -154,6 +154,8 @@ pub struct VerifyStats {
     pub max_page_gzip_bytes: usize,
     pub total_bytes: u64,
     pub broken_link_count: usize,
+    pub tier1_js_bytes: u64,
+    pub css_assets: Vec<CssAssetEntry>,
 }
 
 pub fn deterministic_gzip_len(bytes: &[u8]) -> Result<usize, SiteError> {
@@ -353,7 +355,7 @@ pub fn verify_site_all(
             "Expected exactly 1 assets/prefs.js file, found {prefs_js_count}."
         )));
     }
-    verify_prefs_js_asset(out_dir)?;
+    let tier1_js_bytes = verify_prefs_js_asset(out_dir)?;
     for rel in &acc.wasm_files {
         if arcade_active && rel == ARCADE_WASM_REL {
             continue;
@@ -395,18 +397,6 @@ pub fn verify_site_all(
             FLAGSHIP_WASM_SUFFIX,
             FLAGSHIP_WASM_GZIP_HARD_CAP,
         )?;
-        let fcss = out_dir.join("assets/flagship.css");
-        if !is_real_file(&fcss) {
-            return Err(SiteError::SecurityViolation(
-                "Flagship mode enabled but assets/flagship.css is missing.".to_owned(),
-            ));
-        }
-        let gz = deterministic_gzip_len(&read_regular_file_capped(&fcss, MAX_VERIFY_TEXT_BYTES)?)?;
-        if gz > FLAGSHIP_CSS_GZIP_HARD_CAP {
-            return Err(SiteError::BudgetExceeded(format!(
-                "assets/flagship.css gzip {gz} B exceeds {FLAGSHIP_CSS_GZIP_HARD_CAP} B cap."
-            )));
-        }
         Some((js_rel, wasm_rel))
     } else {
         None
@@ -560,18 +550,7 @@ pub fn verify_site_all(
         }
     }
 
-    let css_path = out_dir.join("assets/site.css");
-    if is_real_file(&css_path) {
-        let css = read_verify_utf8_capped(&css_path, MAX_VERIFY_TEXT_BYTES)?;
-        check_duplicate_keyframes(&css_path, &css)?;
-        let gz_len = deterministic_gzip_len(css.as_bytes())?;
-        if gz_len > SITE_CSS_GZIP_HARD_CAP {
-            return Err(SiteError::BudgetExceeded(format!(
-                "assets/site.css gzip size {gz_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
-            )));
-        }
-        verify_webfonts_and_css_urls(out_dir, &css)?;
-    }
+    let css_assets = verify_top_level_css_assets(out_dir, allow_flagship)?;
 
     let mut broken = 0usize;
     let mut max_gzip = 0usize;
@@ -760,6 +739,8 @@ pub fn verify_site_all(
         max_page_gzip_bytes: max_gzip,
         total_bytes,
         broken_link_count: broken,
+        tier1_js_bytes,
+        css_assets,
     })
 }
 
@@ -1229,7 +1210,95 @@ fn verify_content_addressed_asset(
     Ok(())
 }
 
-fn verify_prefs_js_asset(out_dir: &Path) -> Result<(), SiteError> {
+fn verify_top_level_css_assets(
+    out_dir: &Path,
+    require_flagship: bool,
+) -> Result<Vec<CssAssetEntry>, SiteError> {
+    let assets_dir = out_dir.join("assets");
+    if !is_real_dir(&assets_dir) {
+        if require_flagship {
+            return Err(SiteError::SecurityViolation(
+                "Flagship mode enabled but assets/ directory is missing.".to_owned(),
+            ));
+        }
+        return Ok(Vec::new());
+    }
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(&assets_dir)? {
+        if entries.len() >= MAX_VERIFY_SCAN_ENTRIES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "assets/ directory '{}' exceeded {MAX_VERIFY_SCAN_ENTRIES} entries.",
+                assets_dir.display()
+            )));
+        }
+        entries.push(entry?);
+    }
+    entries.sort_by_key(|e| e.file_name());
+
+    let mut css_assets = Vec::new();
+    let mut seen_keyframes = BTreeSet::new();
+    let mut found_flagship = false;
+    for entry in entries {
+        let path = entry.path();
+        let meta = fs::symlink_metadata(&path)?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !name.ends_with(".css") {
+            continue;
+        }
+        let Some((stem, file_hash)) = crate::core::url::split_hashed_css_filename(name) else {
+            return Err(SiteError::SecurityViolation(format!(
+                "Top-level CSS asset 'assets/{name}' must use immutable <stem>.<sha12>.css naming."
+            )));
+        };
+        let bytes = read_regular_file_capped(&path, MAX_VERIFY_TEXT_BYTES)?;
+        let css = String::from_utf8(bytes).map_err(|e| {
+            SiteError::InvalidInput(format!("file '{}' is not valid UTF-8: {e}", path.display()))
+        })?;
+        let digest = sha256_hex(css.as_bytes());
+        if &digest[..12] != file_hash {
+            return Err(SiteError::SecurityViolation(format!(
+                "CSS asset 'assets/{name}' content-address mismatch: filename has '{file_hash}', SHA-256 is '{}'.",
+                &digest[..12]
+            )));
+        }
+        let gz_len = deterministic_gzip_len(css.as_bytes())?;
+        if stem == "site" && gz_len > SITE_CSS_GZIP_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "assets/{name} gzip size {gz_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
+            )));
+        }
+        if stem == "flagship" {
+            found_flagship = true;
+            if gz_len > FLAGSHIP_CSS_GZIP_HARD_CAP {
+                return Err(SiteError::BudgetExceeded(format!(
+                    "assets/{name} gzip size {gz_len} B exceeds {FLAGSHIP_CSS_GZIP_HARD_CAP} B cap."
+                )));
+            }
+        }
+        check_duplicate_keyframes_into(&path, &css, &mut seen_keyframes)?;
+        verify_webfonts_and_css_urls(out_dir, &css)?;
+        css_assets.push(CssAssetEntry {
+            path: format!("assets/{name}"),
+            raw_bytes: css.len() as u64,
+            gzip_bytes: gz_len as u64,
+            sha256: digest,
+        });
+    }
+    if require_flagship && !found_flagship {
+        return Err(SiteError::SecurityViolation(
+            "Flagship mode enabled but hashed assets/flagship.<sha12>.css is missing.".to_owned(),
+        ));
+    }
+    css_assets.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(css_assets)
+}
+
+fn verify_prefs_js_asset(out_dir: &Path) -> Result<u64, SiteError> {
     let prefs_path = out_dir.join(crate::prangri::theme::PREFS_JS_REL);
     if !is_real_file(&prefs_path) {
         return Err(SiteError::SecurityViolation(
@@ -1270,7 +1339,7 @@ fn verify_prefs_js_asset(out_dir: &Path) -> Result<(), SiteError> {
             )));
         }
     }
-    Ok(())
+    Ok(prefs_bytes.len() as u64)
 }
 
 fn strip_exact_prefs_script_tag(html: &str) -> String {
@@ -2028,8 +2097,11 @@ fn strip_style_and_svg(html: &str) -> String {
     out
 }
 
-fn check_duplicate_keyframes(path: &Path, css: &str) -> Result<(), SiteError> {
-    let mut seen: BTreeSet<String> = BTreeSet::new();
+fn check_duplicate_keyframes_into(
+    path: &Path,
+    css: &str,
+    seen: &mut BTreeSet<String>,
+) -> Result<(), SiteError> {
     let mut rest = css;
     while let Some(pos) = rest.find("@keyframes ") {
         let after = &rest[pos + 11..];
@@ -3053,6 +3125,47 @@ mod hardening_tests {
         }
         assert!(verify_brand_token_parity(&repo, &cvd_drift).is_err());
 
+        Ok(())
+    }
+
+    #[test]
+    fn verify_top_level_css_assets_enforces_hash_and_combined_keyframes() -> Result<(), SiteError> {
+        let base = std::env::temp_dir().join(format!("pn-site-verify-css-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let assets = base.join("assets");
+        fs::create_dir_all(&assets)?;
+
+        // Reject unhashed top-level CSS.
+        fs::write(assets.join("site.css"), b"body{color:red;}\n")?;
+        assert!(verify_top_level_css_assets(&base, false).is_err());
+        fs::remove_file(assets.join("site.css"))?;
+
+        // Accept valid hashed CSS and return sorted metadata.
+        let a = b"@keyframes shared-spin { from { opacity: 0; } to { opacity: 1; } }\n";
+        let a_hex = sha256_hex(a);
+        let b = b"body { color: #fff; }\n";
+        let b_hex = sha256_hex(b);
+        fs::write(assets.join(format!("themes.{}.css", &b_hex[..12])), b)?;
+        fs::write(assets.join(format!("site.{}.css", &a_hex[..12])), a)?;
+        let entries = verify_top_level_css_assets(&base, false)?;
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].path, format!("assets/site.{}.css", &a_hex[..12]));
+        assert_eq!(entries[0].sha256, a_hex);
+        assert_eq!(entries[0].raw_bytes, a.len() as u64);
+        assert_eq!(entries[0].gzip_bytes, deterministic_gzip_len(a)? as u64);
+        assert_eq!(
+            entries[1].path,
+            format!("assets/themes.{}.css", &b_hex[..12])
+        );
+        assert!(verify_top_level_css_assets(&base, true).is_err());
+
+        // Reject duplicate @keyframes across separate top-level CSS files.
+        let c = b"@keyframes shared-spin { to { opacity: 0.5; } }\n";
+        let c_hex = sha256_hex(c);
+        fs::write(assets.join(format!("extra.{}.css", &c_hex[..12])), c)?;
+        assert!(verify_top_level_css_assets(&base, false).is_err());
+
+        let _ = fs::remove_dir_all(&base);
         Ok(())
     }
 }

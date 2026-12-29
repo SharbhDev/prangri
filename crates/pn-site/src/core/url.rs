@@ -1,3 +1,4 @@
+use crate::core::edge::sha256_hex12;
 use crate::core::error::SiteError;
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -164,6 +165,13 @@ impl UrlResolver {
 
     pub fn asset(&self, rel: &str) -> String {
         let clean = rel.trim_start_matches('/');
+        if !clean.contains('/')
+            && let Some(stem) = clean.strip_suffix(".css")
+            && !stem.is_empty()
+            && let Some(ver) = self.asset_versions.get(clean)
+        {
+            return self.href(&format!("/assets/{stem}.{ver}.css"));
+        }
         let base = self.href(&format!("/assets/{clean}"));
         match self.asset_versions.get(clean) {
             Some(ver) => format!("{base}?v={ver}"),
@@ -172,13 +180,22 @@ impl UrlResolver {
     }
 }
 
-pub fn fnv1a64(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
+/// Parse a top-level hashed CSS filename `<stem>.<12-lower-hex>.css` into `(stem, hash12)`.
+pub fn split_hashed_css_filename(name: &str) -> Option<(&str, &str)> {
+    let without_ext = name.strip_suffix(".css")?;
+    let (stem, hash) = without_ext.rsplit_once('.')?;
+    if !stem.is_empty()
+        && !stem.contains('/')
+        && !stem.contains('\\')
+        && hash.len() == 12
+        && hash
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        Some((stem, hash))
+    } else {
+        None
     }
-    hash
 }
 
 pub fn compute_asset_versions(assets_dir: &Path) -> Result<BTreeMap<String, String>, SiteError> {
@@ -243,9 +260,19 @@ fn collect_asset_hashes(
         {
             let key = rel.to_string_lossy().replace('\\', "/");
             let bytes = read_regular_capped(&path, MAX_ASSET_FILE_BYTES)?;
-            let hash = fnv1a64(&bytes);
-            let full = format!("{hash:016x}");
-            out.insert(key, full.chars().take(12).collect());
+            let digest12 = sha256_hex12(&bytes);
+            if !key.contains('/')
+                && let Some((stem, file_hash)) = split_hashed_css_filename(&key)
+            {
+                if file_hash != digest12 {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "hashed CSS asset '{key}' digest mismatch: filename has '{file_hash}', SHA-256 is '{digest12}'"
+                    )));
+                }
+                out.insert(format!("{stem}.css"), digest12);
+            } else {
+                out.insert(key, digest12);
+            }
         }
     }
     Ok(())
@@ -275,14 +302,63 @@ mod tests {
     fn compute_asset_versions_hashes_regular_files_and_rejects_oversize() {
         let dir = unique_temp_dir("ok");
         let _ = fs::create_dir_all(dir.join("sub"));
-        let _ = fs::write(dir.join("sub/app.js"), b"console.log(1);");
+        let js_bytes = b"console.log(1);";
+        let _ = fs::write(dir.join("sub/app.js"), js_bytes);
         let versions = compute_asset_versions(&dir);
         assert!(versions.is_ok());
         let map = versions.unwrap_or_default();
         assert_eq!(map.len(), 1);
-        assert!(map.contains_key("sub/app.js"));
+        assert_eq!(
+            map.get("sub/app.js").map(String::as_str),
+            Some(sha256_hex12(js_bytes).as_str())
+        );
 
         assert!(read_regular_capped(&dir.join("sub/app.js"), 4).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn asset_resolver_maps_top_level_css_to_immutable_hashed_path() {
+        let dir = unique_temp_dir("css");
+        let _ = fs::create_dir_all(&dir);
+        let css = b"body{color:red;}\n";
+        let hash12 = sha256_hex12(css);
+        let _ = fs::write(dir.join(format!("site.{hash12}.css")), css);
+        let js = b"void 0;";
+        let js_hash12 = sha256_hex12(js);
+        let _ = fs::write(dir.join("prefs.js"), js);
+
+        let versions = compute_asset_versions(&dir).unwrap_or_default();
+        assert_eq!(
+            versions.get("site.css").map(String::as_str),
+            Some(hash12.as_str())
+        );
+        let resolver = UrlResolver::new("https://prangri.dev", "/").with_asset_versions(versions);
+        assert_eq!(
+            resolver.asset("site.css"),
+            format!("/assets/site.{hash12}.css")
+        );
+        assert!(!resolver.asset("site.css").contains("?v="));
+        assert_eq!(
+            resolver.asset("prefs.js"),
+            format!("/assets/prefs.js?v={js_hash12}")
+        );
+
+        let sub = UrlResolver::new("https://tantrh.github.io", "/prangri")
+            .with_asset_versions(resolver.asset_versions.clone());
+        assert_eq!(
+            sub.asset("site.css"),
+            format!("/prangri/assets/site.{hash12}.css")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn compute_asset_versions_rejects_mismatched_hashed_css() {
+        let dir = unique_temp_dir("css-bad");
+        let _ = fs::create_dir_all(&dir);
+        let _ = fs::write(dir.join("site.000000000000.css"), b"body{color:blue;}\n");
+        assert!(compute_asset_versions(&dir).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

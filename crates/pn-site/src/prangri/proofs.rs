@@ -3,8 +3,16 @@ use crate::core::png::{
     encode_indexed_c8, encode_rgb8, encode_rgba8, has_multiple_colors_c8, has_multiple_colors_rgb,
     has_multiple_colors_rgba,
 };
-use crate::core::url::fnv1a64;
 use crate::core::verify::PROOF_PNG_HARD_CAP;
+
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
 use pn_core::{FidelityMode, FidelityProfile, OverlayEntry, OverlayLayer, Rect};
 use pn_diff::{render_diff_heatmap, render_theme_swatch_sheet};
 use pn_sbc::{

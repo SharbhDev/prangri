@@ -16,8 +16,8 @@ pub(crate) mod trinity_vectors;
 pub(crate) mod ui_icons;
 
 use crate::core::edge::{
-    BuildManifest, ManifestVal, SiteTarget, resolve_git_sha, resolve_lastmod_date, sha256_hex12,
-    sha256_sri,
+    BuildManifest, ManifestVal, SiteTarget, resolve_git_sha, resolve_lastmod_date, sha256_hex,
+    sha256_hex12, sha256_sri,
 };
 use crate::core::error::SiteError;
 pub use crate::core::pages_deploy::{DeployOptions, DeployReport, deploy_pages};
@@ -353,8 +353,9 @@ fn stage_flagship_assets(flagship_dir: &Path, out_dir: &Path) -> Result<Flagship
     ensure_safe_dir_nofollow(&dst_dir)?;
     write_atomic_nofollow(&dst_dir.join(&wasm_name), &wasm_bytes)?;
     write_atomic_nofollow(&dst_dir.join(&boot_name), &boot_bytes)?;
-    write_atomic_nofollow(
-        &out_dir.join("assets/flagship.css"),
+    crate::prangri::theme::write_hashed_css_asset(
+        &out_dir.join("assets"),
+        "flagship",
         FLAGSHIP_CSS.as_bytes(),
     )?;
     Ok(FlagshipAssets {
@@ -569,6 +570,9 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         max_page_gzip_bytes: stats.max_page_gzip_bytes,
         total_bytes: stats.total_bytes,
         broken_link_count: stats.broken_link_count,
+        nx_css_sha256: sha256_hex(crate::prangri::theme::NX_CSS.as_bytes()),
+        tier1_js_bytes: stats.tier1_js_bytes,
+        css_assets: stats.css_assets,
         extras,
     };
     manifest.write_to(&opts.out)?;
