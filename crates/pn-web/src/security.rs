@@ -122,12 +122,20 @@ fn is_valid_hostname(host: &str) -> bool {
 }
 
 fn is_allowed_relay_ipv6(addr: core::net::Ipv6Addr) -> bool {
-    let seg0 = addr.segments()[0];
-    let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+    let segs = addr.segments();
+    let is_link_local = (segs[0] & 0xffc0) == 0xfe80;
+    let is_ipv4_compat = !addr.is_loopback() && segs[..6] == [0; 6];
+    let is_nat64_disallowed = segs[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] && {
+        let [a, b] = segs[6].to_be_bytes();
+        let [c, d] = segs[7].to_be_bytes();
+        !is_allowed_relay_ipv4(core::net::Ipv4Addr::new(a, b, c, d))
+    };
     !addr.is_unspecified()
         && !is_link_local
         && !addr.is_multicast()
         && addr.to_ipv4_mapped().is_none()
+        && !is_ipv4_compat
+        && !is_nat64_disallowed
 }
 
 fn is_allowed_relay_ipv4(addr: core::net::Ipv4Addr) -> bool {
@@ -151,15 +159,25 @@ fn has_unsafe_relay_suffix(rest: &str) -> bool {
     }
     let bytes = rest.as_bytes();
     let mut i = 0usize;
-    while i + 2 < bytes.len() {
+    while i < bytes.len() {
         if bytes[i] == b'%' {
+            if i + 2 >= bytes.len()
+                || !bytes[i + 1].is_ascii_hexdigit()
+                || !bytes[i + 2].is_ascii_hexdigit()
+            {
+                return true;
+            }
             let code = &bytes[i + 1..i + 3];
             if code.eq_ignore_ascii_case(b"00")
+                || code.eq_ignore_ascii_case(b"0a")
+                || code.eq_ignore_ascii_case(b"0d")
                 || code.eq_ignore_ascii_case(b"2f")
                 || code.eq_ignore_ascii_case(b"5c")
             {
                 return true;
             }
+            i += 3;
+            continue;
         }
         i += 1;
     }
@@ -1634,5 +1652,44 @@ mod optical_qr_tests {
         assert!(validate_no_inline_style_attr(
             "<!-- ok --!><div class=\"pn-sr-only\">ok</div>"
         ));
+    }
+
+    #[test]
+    fn relay_guards_reject_ipv4_compat_nat64_metadata_crlf_and_malformed_percent_escapes() {
+        for bad_origin in [
+            "https://[::169.254.169.254]:443",
+            "wss://[::127.0.0.1]:443",
+            "https://[64:ff9b::169.254.169.254]:443",
+            "wss://[64:ff9b::0.0.0.0]:443",
+            "https://[64:ff9b::224.0.0.1]:443",
+            "https://[64:ff9b::255.255.255.255]:443",
+        ] {
+            assert_eq!(
+                worker_csp(&[bad_origin]),
+                Err(WebErrorCode::RelayConnectBlocked),
+                "expected IPv6 origin rejected: {bad_origin}"
+            );
+        }
+        assert!(worker_csp(&["https://[64:ff9b::198.51.100.1]:443"]).is_ok());
+
+        let allow = ["https://relay.sharbh.dev"];
+        for bad_dial in [
+            "https://relay.sharbh.dev/r/ok%0d%0aX-Injected:1",
+            "https://relay.sharbh.dev/r/ok%0A",
+            "https://relay.sharbh.dev/r/ok%0D",
+            "https://relay.sharbh.dev/r/ok%",
+            "https://relay.sharbh.dev/r/ok%2",
+            "https://relay.sharbh.dev/r/ok%ZZ",
+        ] {
+            assert_eq!(
+                validate_relay_dial(bad_dial, &allow, false),
+                Err(WebErrorCode::RelayConnectBlocked),
+                "expected relay dial rejected: {bad_dial}"
+            );
+        }
+        assert_eq!(
+            validate_relay_dial("https://relay.sharbh.dev/r/ok?name=a%20b", &allow, false),
+            Ok(())
+        );
     }
 }
