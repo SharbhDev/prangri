@@ -1,10 +1,10 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
 use crate::core::sim::{
-    BomberMutator, BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DriftMutator,
-    GolfMutator, HockeyMutator, HopMutator, InvadeMutator, LanderMutator, Match3Mutator,
-    MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RollMutator,
-    RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator, ViperMutator,
+    BomberMutator, BowlMutator, BreakerMutator, CrossMutator, CycleMutator, DigMutator,
+    DriftMutator, GolfMutator, HockeyMutator, HopMutator, InvadeMutator, LanderMutator,
+    Match3Mutator, MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator,
+    RollMutator, RunnerMutator, StackMutator, StarMutator, TankMutator, TowerMutator, ViperMutator,
     VortexMutator, WorldPack,
 };
 
@@ -113,6 +113,10 @@ impl WorldPack for PrangriWorld {
         "PRISM VORTEX"
     }
 
+    fn dig_title(self) -> &'static str {
+        "PRISM DIG"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -211,6 +215,10 @@ impl WorldPack for PrangriWorld {
 
     fn vortex_mutator(self) -> VortexMutator {
         VortexMutator::PrismEcho
+    }
+
+    fn dig_mutator(self) -> DigMutator {
+        DigMutator::PrismPulse
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -381,6 +389,10 @@ impl WorldPack for PrangriWorld {
 
     fn vortex_caption_start(self) -> &'static str {
         "A/D or mouse orbits rim, Space/click fires, B triggers Prism Echo."
+    }
+
+    fn dig_caption_start(self) -> &'static str {
+        "WASD/Arrows tunnel, Space/click pumps harpoon, B triggers Prism Pulse."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

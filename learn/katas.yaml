@@ -50,3 +50,5 @@ kata: 24-zone-bounds-clamp|developer|beginner|rustc_test|main.rs|clamps_turret_p
 hint: 24-zone-bounds-clamp|Check all 5 floats with is_finite(), plus half_w <= 0.0 || z_min > z_max, before calling clamp.
 kata: 25-zapper-charge-gate|developer|beginner|rustc_test|main.rs|gates_zapper_on_charge_and_active_targets|Gate Zapper On Charge And Targets|Consume one charge and clear all active enemies only when both charges and active_enemies are nonzero.
 hint: 25-zapper-charge-gate|Branch on charges > 0 && active_enemies > 0 and return (charges - 1, active_enemies), else (charges, 0).
+kata: 26-boulder-crush-bonus|developer|beginner|rustc_test|main.rs|computes_escalating_boulder_crush_bonus|Compute Escalating Boulder Crush Bonus|Return 0, 1000, 2500, 4000, or 6000 points for 0, 1, 2, 3, or 4+ monsters crushed by one boulder.
+hint: 26-boulder-crush-bonus|Match crushed on 0, 1, 2, 3, and _ => 6_000.
