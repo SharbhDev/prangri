@@ -108,14 +108,14 @@ gh attestation verify oci://ghcr.io/tantrh/prangri:0.0.1 --owner Tantrh
 > **Release status (`VERSION 0.0.1`):** Per [ADR-0003](./adr/0003-shulni-exclusive.md) and [ADR-0004](./adr/0004-shulni-evolution.md), pure **Prangri (`pn`)** UI logic compiles from **Shulni (`.sn`)** behind flat-slab C11 ABI seams (`pn-ffi`), while thin OS, GPU, IME, and ARIA leaves remain native. Today this repository ships `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_seam`, `pn_core`, `pn_widgets`, `pn_layout`, `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, `pn_shell`), `pn-ffi`, `10` zero-dependency Rust differential verification oracle crates (`23/23` gates), and the dedicated website ([prangri.dev](https://prangri.dev/)). The Shulni compiler (`srx-sn`) lives in [Tantrh/shulni](https://github.com/Tantrh/shulni). The host ADE lives in [Tantrh/sharbh](https://github.com/Tantrh/sharbh).
 
 <!-- srx:sync:start:readme_inventory -->
-**Verified repository inventory (`cargo xtask docs sync`):** `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_core`, `pn_diff`, `pn_layout`, `pn_platform`, `pn_render`, `pn_sbc`, `pn_seam`, `pn_shell`, `pn_web`, `pn_widgets`), `20` total Shulni UI modules/packages, `10` zero-dependency Rust differential oracle crates, `23/23` live verification gates (`.srx/gates.yaml`), and `16` ADRs (`0001`–`0016`).
+**Verified repository inventory (`cargo xtask docs sync`):** `10` Wave 2 `.sn` modules, `10` Wave 3 multi-module `.sn` packages (`pn_core`, `pn_diff`, `pn_layout`, `pn_platform`, `pn_render`, `pn_sbc`, `pn_seam`, `pn_shell`, `pn_web`, `pn_widgets`), `20` total Shulni UI modules/packages, `10` zero-dependency Rust differential oracle crates, `23/23` live verification gates (`.srx/gates.yaml`), and `17` ADRs (`0001`–`0017`).
 <!-- srx:sync:end:readme_inventory -->
 
 ---
 
 ## Architecture
 
-Prangri separates a pure Shulni (`.sn`) core (`wave2/` + `wave3/`) behind versioned flat-slab C11 ABI seams (`pn-ffi`) from thin native OS, GPU, IME, `AccessKit`, and Web DOM/WebGPU leaves. Ten zero-dependency Rust oracle crates verify every gate until `.sn` parity completes, and Prangri graduates behind `StranglerSeam` without blocking Sharbh Track A:
+Ten zero-dependency Rust workspace crates hold the runtime today. Shulni (`.sn`) mirrors in `wave2/` and `wave3/` run dual-run parity through C11 ABI seams in `pn-ffi`. Native window, font, and `AccessKit` leaves stay in `pn-desktop`. Prangri graduates behind `StranglerSeam` without blocking Sharbh Track A:
 
 <p align="center">
   <picture>
@@ -127,32 +127,34 @@ Prangri separates a pure Shulni (`.sn`) core (`wave2/` + `wave3/`) behind versio
 
 ```mermaid
 flowchart TD
-    Host["srxd Daemon and srx-kit (ViewModel / UiIntent)"] --> Seam["pn-seam (StranglerSeam, Retained Arenas, AtlasSlab)"]
-    Seam --> Core["pn-core (SrxDisplayList, Overlays, TV Grid, AccessKit)"]
-    Seam --> Layout["pn-layout (Integer Flex/Split, SignalGraph, HeightIndex)"]
-    Seam --> Platform["pn-platform (Clipboard Quarantine, SHM Seqlock, GPU Recovery)"]
-    Core --> Render["pn-render (3-Band Compositor, LRU Tiles, WebGPU Failover)"]
-    Layout --> Render
-    Platform --> Render
-    Core --> Sbc["pn-sbc (KMS/DRM Blitter, 8x16 Font ROM, RGB565/C8 LUTs)"]
-    Layout --> Sbc
-    Platform --> Sbc
-    Core --> Web["pn-web (Zero-wgpu GlyphGrid WGSL, Canvas2D, DOM Bridge)"]
-    Render --> Web
-    Core --> Widgets["pn-widgets (Editor, Diff, Palette, SafetyCapsule, TV Grid)"]
-    Layout --> Widgets
-    Sbc --> Widgets
-    Core --> Diff["pn-diff (P6 PPM Decoder, Pixeldiff, 48-State Swatch Sheets)"]
-    Render --> Diff
-    Sbc --> Diff
-    Sn["wave2/sbc/sbc.sn (Shulni C11 ModuleSeam)"] --> Abi["wave2/sbc/abi/sbc.h (SRX_ABI_VERSION = 1)"]
-    Abi --> Sbc
-    Render --> Shell["pn-shell (PrangriWorkbench, 23-Gate Suite, srx-gui CLI)"]
-    Diff --> Shell
-    Sbc --> Shell
-    Web --> Shell
-    Widgets --> Shell
+    OsIn["OS window input"] --> Ev["pn-core WidgetEvent"]
+    Ev --> Win["pn-kit PnWindow (pn-desktop)"]
+    Chord["pn-platform KeyChord, clicks"] --> Wb["pn-shell PrangriWorkbench"]
+    Wb --> Split["pn-layout split_pane_rects_pair"]
+    Wb --> Widgets["pn-widgets (M3B catalog)"]
+    Win --> DL["pn-core SrxDisplayList"]
+    Widgets --> DL
+    DL --> Comp["pn-render SoftwareCompositor"]
+    DL --> Web["pn-web (Canvas2D, WGSL, DOM)"]
+    Comp --> Px["Desktop and TV pixels"]
+    Intent["UiIntent (8-byte C11 IntentItem)"] --> Seam["pn-seam SeamHost (reference)"]
+    SbcIn["SbcIntent and SbcViewModel"] --> Sbc["pn-sbc SbcHost (srx-sbc)"]
+    Seam --> Scene["pn-sbc SbcScene cells"]
+    Sbc --> Scene
+    Scene --> Fb["SBC framebuffer, PPM, FNV-1a"]
+    Wb --> Gates["pn-shell 23-gate suite, srx-gui"]
 ```
+
+The code has four frame hosts. Each host has one input type. [ADR-0017](./adr/0017-host-contracts.md) (`Proposed`) records the boundaries and the open decision.
+
+| Host | Input | Output | Status |
+| :--- | :--- | :--- | :--- |
+| `pn-kit::PnWindow` over `pn-desktop::DesktopHost` | `WidgetEvent` | `SrxDisplayList` to `softbuffer` | Public desktop preview (`ADR-0016`) |
+| `pn-shell::PrangriWorkbench` | `KeyChord`, pointer clicks, clipboard | `SrxDisplayList` to `SoftwareCompositor` | `srx-gui` and gate suite host |
+| `pn-sbc::SbcHost` | `SbcIntent`, `SbcViewModel` | `SbcScene` cells, PPM | `srx-sbc`, `pn-island`, site proofs |
+| `pn-seam::SeamHost` | `UiIntent` | `SbcScene` cells | Reference host, test consumers only |
+
+`UiIntent` is the coarse `StranglerSeam` command type. Its C11 wire form is 8 bytes. `PrangriWorkbench` pushes `UiIntent` values but drains them without effect today. The workbench uses fixed `split_pane_rects_pair` layout, which `wave3/pn_shell` mirrors. `LayoutTree` serves `pn-kit` authors only.
 
 ---
 
