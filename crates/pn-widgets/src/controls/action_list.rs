@@ -681,4 +681,50 @@ mod tests {
         assert!(bar.is_focused());
         assert_eq!(bar.active_index(), Some(1));
     }
+
+    #[test]
+    fn button_bar_focus_then_pointer_down_emits_activated() {
+        let id = WidgetId(77);
+        let mut bar = ButtonBar::new(
+            id,
+            "Hello",
+            vec![ActionItem::new(1, "Hello")],
+            ActionListOrientation::Horizontal,
+        );
+        assert_eq!(
+            bar.handle_event(&WidgetEvent::PointerDown {
+                x: 16,
+                y: 16,
+                button: PointerButton::Primary,
+                now_ms: 5,
+            }),
+            WidgetAction::None
+        );
+        assert_eq!(
+            bar.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) }),
+            WidgetAction::Redraw
+        );
+        assert!(bar.is_focused());
+        assert_eq!(
+            bar.handle_event(&WidgetEvent::PointerDown {
+                x: 16,
+                y: 16,
+                button: PointerButton::Primary,
+                now_ms: 10,
+            }),
+            WidgetAction::Activated {
+                widget_id: id,
+                item_index: 0,
+            }
+        );
+        assert_eq!(
+            bar.handle_event(&WidgetEvent::PointerDown {
+                x: 16,
+                y: 16,
+                button: PointerButton::Secondary,
+                now_ms: 12,
+            }),
+            WidgetAction::None
+        );
+    }
 }

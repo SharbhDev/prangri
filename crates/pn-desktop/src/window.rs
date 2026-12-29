@@ -1,5 +1,6 @@
 //! Safe `winit` + `softbuffer` + `accesskit_winit` event loop (`0 Hz` tickless idle).
 
+use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -13,9 +14,11 @@ use pn_core::{
 use pn_widgets::HitMap;
 use softbuffer::{Context, Surface};
 use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
+use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::window::{Window, WindowAttributes, WindowId};
 
 use super::{DesktopHost, DesktopHostError};
@@ -316,4 +319,266 @@ pub fn run_window_loop(host: DesktopHost, title: &str) -> Result<(), DesktopHost
         return Err(err);
     }
     Ok(())
+}
+
+struct PumpWindowApp {
+    host: DesktopHost,
+    title: String,
+    initial_size: (u32, u32),
+    start: Instant,
+    window: Option<Arc<Window>>,
+    context: Option<Context<Arc<Window>>>,
+    surface: Option<Surface<Arc<Window>, Arc<Window>>>,
+    a11y_adapter: Option<Adapter>,
+    cursor_pos: (i32, i32),
+    modifiers: KeyModifiers,
+    hit_map: HitMap,
+    overlays: OverlayDispatcher,
+    events: VecDeque<WidgetEvent>,
+    close_requested: bool,
+    init_err: Option<DesktopHostError>,
+    last_frame: Option<(SrxDisplayList, Vec<Rect>)>,
+}
+
+impl PumpWindowApp {
+    fn now_us(&self) -> u64 {
+        u64::try_from(self.start.elapsed().as_micros()).unwrap_or(u64::MAX)
+    }
+
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn blit_and_present(
+        &mut self,
+        list: &SrxDisplayList,
+        damage: &[Rect],
+    ) -> Result<u64, DesktopHostError> {
+        let Some(window) = self.window.clone() else {
+            return Err(DesktopHostError::Window(
+                "window not initialized".to_owned(),
+            ));
+        };
+        let Some(surface) = self.surface.as_mut() else {
+            return Err(DesktopHostError::Surface(
+                "surface not initialized".to_owned(),
+            ));
+        };
+        let size = window.inner_size();
+        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
+            return Err(DesktopHostError::Surface(
+                "window inner size is zero".to_owned(),
+            ));
+        };
+        self.host.resize(size.width, size.height)?;
+        surface
+            .resize(w, h)
+            .map_err(|err| DesktopHostError::Surface(err.to_string()))?;
+        let mut buffer = surface
+            .buffer_mut()
+            .map_err(|err| DesktopHostError::Surface(err.to_string()))?;
+        let _ = self.host.submit_and_blit(list, damage, &mut buffer)?;
+        let digest = self.host.frame_fnv1a64();
+        buffer
+            .present()
+            .map_err(|err| DesktopHostError::Surface(err.to_string()))?;
+        self.host.record_present(self.now_us());
+        Ok(digest)
+    }
+}
+
+impl ApplicationHandler for PumpWindowApp {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        let attrs = WindowAttributes::default()
+            .with_title(self.title.clone())
+            .with_inner_size(LogicalSize::new(
+                f64::from(self.initial_size.0),
+                f64::from(self.initial_size.1),
+            ))
+            .with_visible(false);
+        let window = match event_loop.create_window(attrs) {
+            Ok(win) => Arc::new(win),
+            Err(err) => {
+                self.init_err = Some(DesktopHostError::Window(err.to_string()));
+                event_loop.exit();
+                return;
+            }
+        };
+        let adapter = Adapter::with_direct_handlers(
+            event_loop,
+            &window,
+            HostActivationHandler {
+                title: self.title.clone(),
+            },
+            NoopActionHandler,
+            NoopDeactivationHandler,
+        );
+        let context = match Context::new(window.clone()) {
+            Ok(ctx) => ctx,
+            Err(err) => {
+                self.init_err = Some(DesktopHostError::Surface(err.to_string()));
+                event_loop.exit();
+                return;
+            }
+        };
+        let surface = match Surface::new(&context, window.clone()) {
+            Ok(surf) => surf,
+            Err(err) => {
+                self.init_err = Some(DesktopHostError::Surface(err.to_string()));
+                event_loop.exit();
+                return;
+            }
+        };
+        window.set_visible(true);
+        self.window = Some(window);
+        self.context = Some(context);
+        self.surface = Some(surface);
+        self.a11y_adapter = Some(adapter);
+    }
+
+    fn window_event(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        if let (Some(window), Some(adapter)) = (self.window.as_ref(), self.a11y_adapter.as_mut()) {
+            adapter.process_event(window, &event);
+        }
+        match event {
+            WindowEvent::CloseRequested => self.close_requested = true,
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor_pos = (clamp_f64_to_i32(position.x), clamp_f64_to_i32(position.y));
+            }
+            WindowEvent::ModifiersChanged(mods) => {
+                let state = mods.state();
+                self.modifiers = KeyModifiers {
+                    shift: state.shift_key(),
+                    ctrl: state.control_key(),
+                    alt: state.alt_key(),
+                    meta: state.super_key(),
+                };
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button,
+                ..
+            } => {
+                if let Some(btn) = translate_winit_button(button) {
+                    let (x, y) = self.cursor_pos;
+                    let dispatch = self.host.route_pointer_click(
+                        x,
+                        y,
+                        btn,
+                        self.now_ms(),
+                        &self.hit_map,
+                        &self.overlays,
+                    );
+                    if let Some(focus_ev) = dispatch.focus_event {
+                        self.events.push_back(focus_ev);
+                    }
+                    self.events.push_back(dispatch.pointer_down);
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let Some(ev) = translate_winit_key(&event, self.modifiers, self.now_ms()) {
+                    self.events.push_back(ev);
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                if let Some((list, damage)) = self.last_frame.clone()
+                    && let Err(err) = self.blit_and_present(&list, &damage)
+                {
+                    self.init_err = Some(err);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Imperative live desktop window driven by `winit::platform::pump_events` (`ADR-0016`).
+pub struct LiveWindow {
+    event_loop: EventLoop<()>,
+    app: PumpWindowApp,
+}
+
+impl LiveWindow {
+    /// Opens a live window sized to `width x height` and waits for initial surface creation.
+    pub fn open(title: &str, width: u32, height: u32) -> Result<Self, DesktopHostError> {
+        let host = DesktopHost::new(width, height, 0xFF12_151C, "pn-window")?;
+        let mut event_loop =
+            EventLoop::new().map_err(|err| DesktopHostError::Window(err.to_string()))?;
+        let mut app = PumpWindowApp {
+            host,
+            title: title.to_owned(),
+            initial_size: (width, height),
+            start: Instant::now(),
+            window: None,
+            context: None,
+            surface: None,
+            a11y_adapter: None,
+            cursor_pos: (0, 0),
+            modifiers: KeyModifiers::none(),
+            hit_map: HitMap::new(),
+            overlays: OverlayDispatcher::new(),
+            events: VecDeque::new(),
+            close_requested: false,
+            init_err: None,
+            last_frame: None,
+        };
+        let _ = event_loop.pump_app_events(Some(Duration::ZERO), &mut app);
+        if let Some(err) = app.init_err.take() {
+            return Err(err);
+        }
+        if app.window.is_none() {
+            return Err(DesktopHostError::Window(
+                "window did not initialize".to_owned(),
+            ));
+        }
+        Ok(Self { event_loop, app })
+    }
+
+    /// Pumps pending OS events without blocking and returns the next normalized [`WidgetEvent`].
+    pub fn poll(&mut self) -> Option<WidgetEvent> {
+        if self.app.events.is_empty() && !self.app.close_requested {
+            let status = self
+                .event_loop
+                .pump_app_events(Some(Duration::ZERO), &mut self.app);
+            if matches!(status, PumpStatus::Exit(_)) {
+                self.app.close_requested = true;
+            }
+        }
+        self.app.events.pop_front()
+    }
+
+    /// Presents `list` into the live window and returns the frame's FNV-1a 64-bit digest.
+    pub fn present(
+        &mut self,
+        list: &SrxDisplayList,
+        damage: &[Rect],
+        hit_map: HitMap,
+        overlays: OverlayDispatcher,
+    ) -> Result<u64, DesktopHostError> {
+        self.app.hit_map = hit_map;
+        self.app.overlays = overlays;
+        let digest = self.app.blit_and_present(list, damage)?;
+        self.app.last_frame = Some((list.clone(), damage.to_vec()));
+        Ok(digest)
+    }
+
+    /// Reports whether the user requested window close.
+    #[must_use]
+    pub const fn close_requested(&self) -> bool {
+        self.app.close_requested
+    }
+
+    /// Returns the current compositor dimensions `(width, height)` in pixels.
+    #[must_use]
+    pub fn dimensions(&self) -> (u32, u32) {
+        self.app.host.dimensions()
+    }
 }

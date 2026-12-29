@@ -8,7 +8,10 @@ use pn_core::{
     A11yRole, DisplayOp, OverlayDispatcher, OverlayEntry, OverlayLayer, PointerButton, Rect,
     RenderBand, SrxDisplayList, WidgetEvent, WidgetId,
 };
-use pn_desktop::{DesktopHost, translate_winit_button};
+use pn_desktop::{
+    DesktopHost, FIRST_HOUR_SCHEMA, FirstHourArtifact, FirstHourErrorClass, FirstHourInput,
+    FirstHourReceipt, translate_winit_button,
+};
 use pn_platform::{ClipboardPayload, QuarantineError};
 use pn_widgets::HitMap;
 use winit::event::MouseButton;
@@ -177,4 +180,92 @@ fn winit_button_translation_maps_primary_secondary_middle() {
         Some(PointerButton::Middle)
     );
     assert_eq!(translate_winit_button(MouseButton::Back), None);
+}
+
+#[test]
+fn desktop_host_frame_fnv1a64_changes_after_submit_and_blit() {
+    let Ok(mut host) = DesktopHost::new(32, 32, 0xFF00_0000, "digest-test") else {
+        panic!("host init failed");
+    };
+    let initial = host.frame_fnv1a64();
+    let mut list = SrxDisplayList::new();
+    assert!(
+        list.push(
+            RenderBand::Chrome,
+            DisplayOp::FillRect {
+                rect: Rect::new(0, 0, 32, 32),
+                color_argb: 0xFF33_6699,
+                radius_px: 0,
+                border_width_px: 0,
+                border_argb: 0,
+            },
+        )
+        .is_ok()
+    );
+    let mut target = vec![0u32; 32 * 32];
+    let damage = [Rect::new(0, 0, 32, 32)];
+    assert!(host.submit_and_blit(&list, &damage, &mut target).is_ok());
+    assert_ne!(host.frame_fnv1a64(), initial);
+}
+
+#[test]
+fn first_hour_receipt_live_ok_and_headless_never_ok() {
+    let ok = FirstHourReceipt::live_ok(
+        "0.1.0-alpha.1",
+        FirstHourArtifact::PnKit,
+        FirstHourInput::Pointer,
+        0x0123_4567_89ab_cdef,
+    );
+    assert!(ok.is_ok());
+    let ok_json = ok.to_json();
+    assert!(ok_json.contains(&format!("\"schema\": \"{FIRST_HOUR_SCHEMA}\"")));
+    assert!(ok_json.contains("\"status\": \"ok\""));
+    assert!(ok_json.contains("\"artifact\": \"pn-kit\""));
+    assert!(ok_json.contains("\"surface\": \"desktop\""));
+    assert!(ok_json.contains("\"backend\": \"pn-desktop\""));
+    assert!(ok_json.contains("\"input\": \"pointer\""));
+    assert!(ok_json.contains("\"frame_digest\": \"0x0123456789abcdef\""));
+    assert!(ok_json.contains("\"error_class\": null"));
+    assert!(ok_json.contains("\"error_code\": null"));
+
+    let headless =
+        FirstHourReceipt::headless_smoke("0.1.0-alpha.1", FirstHourArtifact::PnGui, Some(0x1234));
+    assert!(!headless.is_ok());
+    let headless_json = headless.to_json();
+    assert!(headless_json.contains("\"status\": \"fail\""));
+    assert!(headless_json.contains("\"error_class\": \"missing_display\""));
+    assert!(headless_json.contains("\"artifact\": \"pn-gui\""));
+
+    for (cls, expected) in [
+        (FirstHourErrorClass::MissingToolchain, "missing_toolchain"),
+        (FirstHourErrorClass::CrateResolve, "crate_resolve"),
+        (FirstHourErrorClass::MissingDisplay, "missing_display"),
+        (FirstHourErrorClass::WindowInit, "window_init"),
+        (FirstHourErrorClass::InputUnhandled, "input_unhandled"),
+    ] {
+        let failed = FirstHourReceipt::fail(
+            "0.1.0-alpha.1",
+            FirstHourArtifact::PnKit,
+            FirstHourInput::None,
+            None,
+            cls,
+            "E\"1\\test",
+        );
+        assert!(!failed.is_ok());
+        let json = failed.to_json();
+        assert!(json.contains(&format!("\"error_class\": \"{expected}\"")));
+        assert!(json.contains("\"error_code\": \"E\\\"1\\\\test\""));
+    }
+
+    let path = std::env::temp_dir().join(format!(
+        "pn-first-hour-contract-{}.json",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&path);
+    assert!(ok.write_to_path(&path).is_ok());
+    let Ok(written) = std::fs::read_to_string(&path) else {
+        panic!("failed reading written receipt");
+    };
+    assert_eq!(written, ok_json);
+    let _ = std::fs::remove_file(&path);
 }

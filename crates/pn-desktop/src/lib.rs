@@ -15,6 +15,7 @@ use pn_platform::{
 use pn_render::{CompositorStats, FramePacer, PacingMode, SoftwareCompositor};
 
 pub mod a11y_bridge;
+pub mod receipt;
 pub mod shaper;
 pub mod window;
 
@@ -22,10 +23,13 @@ pub use a11y_bridge::{
     MAX_A11Y_LABEL_BYTES, MAX_A11Y_NODES, ROOT_NODE_ID, build_accesskit_tree, map_a11y_role,
 };
 pub use pn_widgets::HitMap;
+pub use receipt::{
+    FIRST_HOUR_SCHEMA, FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourReceipt,
+};
 pub use shaper::{
     MAX_SHAPED_CACHE_ENTRIES, MAX_SHAPED_RUN_BYTES, ShapedRunCache, ShapedRunMetrics,
 };
-pub use window::{run_window_loop, translate_winit_button, translate_winit_key};
+pub use window::{LiveWindow, run_window_loop, translate_winit_button, translate_winit_key};
 
 /// Outer-loop `0 Hz` dormancy counters recorded without heap allocations.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -164,6 +168,12 @@ impl DesktopHost {
             *dst = (r << 16) | (g << 8) | b;
         }
         Ok(self.compositor.stats())
+    }
+
+    /// Returns the FNV-1a 64-bit digest of the latest composited frame buffer.
+    #[must_use]
+    pub fn frame_fnv1a64(&self) -> u64 {
+        self.compositor.surface().fnv1a64()
     }
 
     /// Returns the currently focused widget identifier, if any.
