@@ -2648,11 +2648,6 @@ fn page_shell_with_meta(
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\
 <input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f5\">\n";
-    let prefs_script_tag = format!(
-        "<script src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\"></script>\n",
-        html_escape(&resolver.asset("prefs.js")),
-        html_escape(&crate::prangri::theme::prefs_js_sri()),
-    );
 
     format!(
         "<!doctype html>\n\
@@ -2698,7 +2693,6 @@ fn page_shell_with_meta(
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-normal\" checked>\
 <input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-comfortable\">\n\
 {}\
-{prefs_script_tag}\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand-link\" href=\"{}\"><img class=\"brand-mark\" src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
@@ -2740,6 +2734,7 @@ fn page_shell_with_meta(
 <span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\n\
 <span class=\"morph-cap morph-cap--f4\">F4 Layered unlocks frosted glass cards, Display-P3 accents, and a finite 280 ms settle pass.</span>\n\
 <span class=\"morph-cap morph-cap--f5\">F5 Optical unlocks specular glass, HDR/P3 highlights, radiant auras, and full visual fidelity.</span>\n\
+This page only.\n\
 </p>\n\
 <a class=\"morph-pop-link\" href=\"{}\">Morph Fidelity Showcase &rarr;</a>\n\
 </div>\n\
@@ -2750,7 +2745,7 @@ fn page_shell_with_meta(
 <label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\
 <label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\
 </div>\n\
-<p class=\"morph-caption\">Adjusts card padding, section rhythm, and table spacing across pages.</p>\n\
+<p class=\"morph-caption\">Adjusts card padding, section rhythm, and table spacing. This page only.</p>\n\
 </div>\n\
 {}\
 <main id=\"content\"><div class=\"container\">\n\

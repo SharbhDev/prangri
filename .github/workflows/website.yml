@@ -292,7 +292,7 @@ jobs:
           done
           test "$flagship_css_checked" -ge 1
           headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
-          echo "$headers" | grep -iq "content-security-policy:.*script-src 'self';"
+          echo "$headers" | grep -iq "content-security-policy:.*script-src 'none';"
           echo "$headers" | grep -iq "img-src 'self'"
           echo "$headers" | grep -iq "media-src 'none'"
           echo "$headers" | grep -iq "font-src 'self'"
@@ -344,7 +344,7 @@ jobs:
             echo "$csp_hdrs" | grep -i "^content-security-policy:" || true
             return 1
           }
-          check_csp_header "/showcase/" "content-security-policy:.*script-src 'self';"
+          check_csp_header "/showcase/" "content-security-policy:.*script-src 'none';"
           for apath in "/play/studio/" "/play/capsule/" "/play/tile/" "/play/contrast/" "/play/seam/" "/play/text/" "/play/input/" "/play/skyrail/" "/play/prism/" "/play/shatter/" "/play/beacon/" "/play/ricochet/" "/play/apex/" "/play/pulsar/" "/play/prismputt/" "/play/prismcue/" "/play/prismbowl/" "/play/prismrink/" "/play/prismstack/" "/play/prismmaze/" "/play/prismcycle/" "/play/prismroll/" "/play/prismcross/" "/play/prismtank/" "/play/prismhop/" "/play/prisminvade/" "/play/prismbomber/" "/play/prismmeteor/" "/play/prismmissile/" "/play/prismlander/" "/play/prismviper/" "/play/prismvortex/" "/play/prismdig/" "/play/prismdefend/"; do
             check_csp_header "$apath" "wasm-unsafe-eval"
           done

@@ -79,8 +79,9 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         target: SiteTarget::Website,
     };
     let manifest = build_site(&opts)?;
-    assert_eq!(manifest.js_file_count, 1);
+    assert_eq!(manifest.js_file_count, 0);
     assert_eq!(manifest.wasm_file_count, 0);
+    assert!(!out.join("assets/prefs.js").exists());
     assert_eq!(manifest.broken_link_count, 0);
     assert!(manifest.route_count >= 16);
     assert!(!out.join("assets/site.css").exists());
@@ -218,10 +219,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     );
     assert_eq!(nx_css_name, format!("nx.{}.css", &expected_nx_sha[..12]));
     assert!(manifest_text.contains(&format!("\"nx_css_sha256\": \"{expected_nx_sha}\"")));
-    assert!(manifest_text.contains(&format!(
-        "\"tier1_js_bytes\": {}",
-        pn_site::prangri::theme::PREFS_JS.len()
-    )));
+    assert!(manifest_text.contains("\"tier1_js_bytes\": 0"));
     assert!(manifest_text.contains(&format!("\"path\": \"assets/{nx_css_name}\"")));
     assert!(manifest_text.contains(&format!("\"path\": \"assets/{site_css_name}\"")));
     assert!(manifest_text.contains(&format!("\"path\": \"assets/{themes_css_name}\"")));
@@ -524,7 +522,7 @@ fn arcade_airlock_pins_sri_and_blocks_tampering() -> Result<(), Box<dyn Error>> 
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
-    assert_eq!(manifest.js_file_count, 2);
+    assert_eq!(manifest.js_file_count, 1);
     assert_eq!(manifest.wasm_file_count, 1);
     assert!(manifest.extras.contains_key("arcade_wasm_gzip_bytes"));
     assert!(manifest.extras.contains_key("arcade_boot_js_gzip_bytes"));
@@ -626,7 +624,7 @@ fn gh_pages_target_rewrites_base_path_and_sets_meta_csp() -> Result<(), Box<dyn 
         fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
-    assert_eq!(manifest.js_file_count, 1);
+    assert_eq!(manifest.js_file_count, 0);
     assert_eq!(manifest.wasm_file_count, 0);
     assert_eq!(manifest.broken_link_count, 0);
 
@@ -948,7 +946,8 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         "name=\"robots\" content=\"index,follow,max-image-preview:large,max-snippet:-1\""
     ));
     assert!(index.contains("morph-pop-link"));
-    assert!(index.contains("assets/prefs.js"));
+    assert!(!index.contains("assets/prefs.js"));
+    assert!(index.contains("This page only."));
     assert!(
         pn_site::core::verify::verify_tier1_no_executable_scripts(
             std::path::Path::new("index.html"),
@@ -981,7 +980,7 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         assert!(showcase.contains(radio), "missing morph radio {radio}");
     }
     for needle in [
-        "assets/prefs.js",
+        "this page only",
         "Three-Zone Optical Graph",
         "540 Hz",
         "zone-0-demo",
@@ -1088,7 +1087,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
-    assert_eq!(def_m.js_file_count, 1);
+    assert_eq!(def_m.js_file_count, 0);
     assert_eq!(def_m.wasm_file_count, 0);
     let def_studio = fs::read_to_string(def_out.join("play/studio/index.html"))?;
     assert!(def_studio.contains("nx-island-stage"));
@@ -1127,7 +1126,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering()
         fonts_dir: None,
         target: SiteTarget::Website,
     })?;
-    assert_eq!(m.js_file_count, 2);
+    assert_eq!(m.js_file_count, 1);
     assert_eq!(m.wasm_file_count, 1);
     assert!(out.join("assets/islands").join(&wasm_name).is_file());
     assert!(out.join("assets/islands").join(&boot_name).is_file());
@@ -1224,7 +1223,7 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
         fonts_dir: None,
         target: SiteTarget::GhPages,
     })?;
-    assert_eq!(gh_m.js_file_count, 1);
+    assert_eq!(gh_m.js_file_count, 0);
     assert_eq!(gh_m.wasm_file_count, 0);
     let gh_home = fs::read_to_string(gh_out.join("index.html"))?;
     let gh_crates = fs::read_to_string(gh_out.join("crates/index.html"))?;
@@ -1456,7 +1455,7 @@ fn flagship_airlock_pins_sri_and_blocks_tampering() -> Result<(), String> {
         target: SiteTarget::Website,
     })
     .map_err(|e| e.to_string())?;
-    assert_eq!(m.js_file_count, 2);
+    assert_eq!(m.js_file_count, 1);
     assert_eq!(m.wasm_file_count, 1);
     assert!(!out.join("assets/flagship.css").exists());
     let flagship_css_path = find_hashed_css(&out, "flagship").map_err(|e| e.to_string())?;
@@ -1545,7 +1544,7 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         let report = pn_site::core::verify::verify_site_all(
             &repo, &out, base_path, false, false, false, target,
         )?;
-        assert_eq!(report.js_file_count, 1);
+        assert_eq!(report.js_file_count, 0);
         let index = fs::read_to_string(out.join("index.html"))?;
         assert!(index.contains("name=\"pn-morph\""));
         assert!(index.contains("id=\"morph-auto\" checked"));

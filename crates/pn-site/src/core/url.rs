@@ -324,9 +324,9 @@ mod tests {
         let css = b"body{color:red;}\n";
         let hash12 = sha256_hex12(css);
         let _ = fs::write(dir.join(format!("site.{hash12}.css")), css);
-        let js = b"void 0;";
-        let js_hash12 = sha256_hex12(js);
-        let _ = fs::write(dir.join("prefs.js"), js);
+        let svg = b"<svg/>";
+        let svg_hash12 = sha256_hex12(svg);
+        let _ = fs::write(dir.join("diagram.svg"), svg);
 
         let versions = compute_asset_versions(&dir).unwrap_or_default();
         assert_eq!(
@@ -340,8 +340,8 @@ mod tests {
         );
         assert!(!resolver.asset("site.css").contains("?v="));
         assert_eq!(
-            resolver.asset("prefs.js"),
-            format!("/assets/prefs.js?v={js_hash12}")
+            resolver.asset("diagram.svg"),
+            format!("/assets/diagram.svg?v={svg_hash12}")
         );
 
         let sub = UrlResolver::new("https://tantrh.github.io", "/prangri")

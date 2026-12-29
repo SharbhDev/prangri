@@ -39,10 +39,10 @@ pub fn render_showcase_page(docs_href: &str, proofs_href: &str) -> String {
     let proofs = sanitize_href(proofs_href, "/proofs/");
     format!(
         "<section class=\"section\">\n\
-<span class=\"status-pill status-pill--accent\">Auto Default &middot; 6 Tiers &middot; SRI Prefs</span>\n\
+<span class=\"status-pill status-pill--accent\">Auto Default &middot; 6 Tiers &middot; 0 B JS</span>\n\
 <h1>Morph Fidelity Showcase</h1>\n\
 <p class=\"lead\">Select a tier below to transform this page live from <code>F0</code> Plain wireframe terminals to <code>F5</code> Optical specular glass with radiant glow. Defaults to <code>Auto</code>.</p>\n\
-<p class=\"muted\">Selection persists across pages via a tiny SRI-pinned localStorage helper (<code>assets/prefs.js</code>, &lt;= 1 KiB gzip, zero network).</p>\n\
+<p class=\"muted\">Selection applies to this page only via pure CSS <code>:has()</code> (0 B JS, zero localStorage, zero network).</p>\n\
 <div class=\"morph-auto-row showcase-auto-row\">\n\
 <label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
 <span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\

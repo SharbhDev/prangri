@@ -280,8 +280,6 @@ fn read_dir_bounded(dir: &Path) -> Result<Vec<fs::DirEntry>, SiteError> {
 pub const SITE_CSS: &str = include_str!("../../assets/tokens.css");
 pub const NX_CSS: &str = pn_web::NX_COMPONENTS_CSS;
 pub const ARCADE_CSS: &str = include_str!("../../assets/arcade.css");
-pub const PREFS_JS_REL: &str = "assets/prefs.js";
-pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"pn-morph\",\"pn_morph\"],[\"pn-theme\",\"pn_theme_v3\"],[\"pn-density\",\"pn_density\"],[\"pn-pal\",\"pn_pal\"]];g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});const c=document.getElementById(\"cvd-safe\");if(c&&s.getItem(\"pn_vision\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}if(t.id===\"cvd-safe\")s.setItem(\"pn_vision\",t.checked?\"1\":\"0\");});}catch(_){}})();";
 
 /// Verified MIT-licensed community theme palette entry (dark + light paired).
 pub struct CommunityTheme {
@@ -661,11 +659,6 @@ pub(crate) fn write_hashed_css_asset(
     Ok(filename)
 }
 
-/// Returns the deterministic SHA-256 SRI hash for `assets/prefs.js`.
-pub fn prefs_js_sri() -> String {
-    crate::core::edge::sha256_sri(PREFS_JS.as_bytes())
-}
-
 pub fn write_theme_and_assets(
     repo_root: &Path,
     out_dir: &Path,
@@ -693,7 +686,6 @@ pub fn write_theme_and_assets(
     let themes_css = emit_community_themes_css();
     write_hashed_css_asset(&assets_dir, "themes", themes_css.as_bytes())?;
     write_hashed_css_asset(&assets_dir, "nx", NX_CSS.as_bytes())?;
-    write_regular_atomic(&assets_dir.join("prefs.js"), PREFS_JS.as_bytes())?;
 
     // Strict allowlist: copy ONLY brand/assets/ (NEVER brand/drafts/ or brand/social/).
     let brand_src = repo_root.join("brand/assets");
