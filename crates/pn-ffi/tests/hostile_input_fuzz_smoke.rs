@@ -4729,3 +4729,250 @@ fn m21_web_components_and_batch11_12_href_disabled_aria_fuzz_smoke() {
     assert!(cta_buttons[1].flags.contains(A11yStateFlags::FOCUSED));
     assert!(!cta_buttons[1].flags.contains(A11yStateFlags::DISABLED));
 }
+
+#[test]
+fn m22_aria_inert_disabled_invariant_and_text_field_live_scrub_fuzz_smoke() {
+    use pn_core::{
+        A11yLivePoliteness, A11yRole, A11yStateFlags, AriaMirrorBuilder, AriaMirrorNode,
+        AriaMirrorSnapshot, ImeClauseRange, KeyModifiers, WidgetEvent, WidgetId, WidgetKey,
+    };
+    use pn_sbc::SbcThemeId;
+    use pn_web::{WebDomBridge, validate_no_inline_style_attr};
+    use pn_widgets::{
+        CalendarDate, CalendarGrid, HitMap, PaintContext, RenderContext, SurfaceProfile, TagInput,
+        TextField, ToggleControl, ToggleKind,
+    };
+
+    // 1. Structural AriaMirrorBuilder invariant: zero focus rejected, DISABLED/INERT strip FOCUSED.
+    let mut builder = AriaMirrorBuilder::new();
+    builder.set_focus(Some(0));
+    assert_eq!(builder.snapshot().focus_node_id, None);
+    builder.set_focus(Some(9));
+    assert_eq!(builder.snapshot().focus_node_id, Some(9));
+    assert!(
+        builder.push_node(
+            1,
+            None,
+            A11yRole::Button,
+            Rect::new(0, 0, 40, 20),
+            A11yStateFlags::default()
+                .with(A11yStateFlags::DISABLED)
+                .with(A11yStateFlags::FOCUSED),
+            A11yLivePoliteness::Off,
+            "Locked",
+            "",
+            "",
+        )
+    );
+    builder.set_safety_modal_active(true);
+    assert!(builder.push_node(
+        2,
+        None,
+        A11yRole::TextInput,
+        Rect::new(0, 0, 40, 20),
+        A11yStateFlags::default().with(A11yStateFlags::FOCUSED),
+        A11yLivePoliteness::Off,
+        "Bg",
+        "",
+        "",
+    ));
+    assert!(
+        builder.push_node(
+            3,
+            None,
+            A11yRole::ModalDialog,
+            Rect::new(0, 0, 100, 80),
+            A11yStateFlags::default()
+                .with(A11yStateFlags::MODAL)
+                .with(A11yStateFlags::FOCUSED),
+            A11yLivePoliteness::Assertive,
+            "Modal",
+            "",
+            "",
+        )
+    );
+    let bsnap = builder.finish();
+    assert!(!bsnap.nodes[0].flags.contains(A11yStateFlags::FOCUSED));
+    assert!(bsnap.nodes[1].flags.contains(A11yStateFlags::INERT));
+    assert!(!bsnap.nodes[1].flags.contains(A11yStateFlags::FOCUSED));
+    assert!(!bsnap.nodes[2].flags.contains(A11yStateFlags::INERT));
+    assert!(bsnap.nodes[2].flags.contains(A11yStateFlags::FOCUSED));
+
+    // 2. WebDomBridge sync_aria_mirror + render_aria_mirror_html enforce no-FOCUSED on DISABLED/INERT.
+    let mut dom = WebDomBridge::new();
+    let mut overlays = OverlayDispatcher::new();
+    let raw_dis = AriaMirrorSnapshot {
+        focus_node_id: Some(1),
+        safety_modal_active: false,
+        nodes: vec![AriaMirrorNode {
+            id: 1,
+            parent_id: None,
+            role: A11yRole::Button,
+            bounds: Rect::new(0, 0, 40, 20),
+            flags: A11yStateFlags::default()
+                .with(A11yStateFlags::DISABLED)
+                .with(A11yStateFlags::FOCUSED),
+            live: A11yLivePoliteness::Off,
+            label: "Locked".to_owned(),
+            value_text: String::new(),
+            description: String::new(),
+            mount_generation: 0,
+        }],
+        dropped_nodes: 0,
+    };
+    let _ = dom.sync_aria_mirror(&raw_dis, &overlays);
+    assert_eq!(dom.mirror_focus_id(), None);
+    let dis_html = dom.render_aria_mirror_html();
+    assert!(validate_no_inline_style_attr(&dis_html));
+    assert!(!dis_html.contains("data-focused=\"true\""));
+
+    assert!(
+        overlays
+            .push_safety_modal(
+                OverlayEntry {
+                    id: 220,
+                    layer: OverlayLayer::SafetyModal,
+                    title: "Approve".to_owned(),
+                    bounds: Rect::new(0, 0, 120, 80),
+                    traps_focus: true,
+                },
+                SafetyModalMeta {
+                    summary: "Confirm".to_owned(),
+                    risk_tier_code: 2,
+                    cvd_safe: false,
+                },
+            )
+            .is_ok()
+    );
+    let _ = dom.sync_aria_mirror(&bsnap, &overlays);
+    let modal_html = dom.render_aria_mirror_html();
+    assert!(validate_no_inline_style_attr(&modal_html));
+    assert!(
+        !modal_html.contains("id=\"pn-a11y-2\" role=\"textbox\" aria-label=\"Bg\" data-focused")
+    );
+    assert!(modal_html.contains("id=\"pn-a11y-3\" role=\"alertdialog\""));
+    assert!(modal_html.contains("data-focused=\"true\""));
+
+    // 3. Live typed + IME preedit secret in TextField never leaks across hostile rects.
+    let secret = "sk-1234567890abcdef";
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 10);
+    let rects = [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX),
+        Rect::new(0, 0, 260, 40),
+    ];
+    let tf_id = WidgetId(22_101);
+    let mut tf = TextField::new(tf_id, "Token", "Type...", 128);
+    let _ = tf.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(tf_id),
+    });
+    for ch in secret.chars() {
+        let _ = tf.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Char(ch),
+            modifiers: KeyModifiers::none(),
+            now_ms: 10,
+        });
+    }
+    let _ = tf.handle_event(&WidgetEvent::ImePreedit {
+        text: format!(" {secret}"),
+        clauses: vec![ImeClauseRange {
+            start: 0,
+            end: secret.len() + 1,
+            selected: true,
+        }],
+        cursor_byte: secret.len() + 1,
+    });
+    let mut tlist = SrxDisplayList::new();
+    let mut tg = String::new();
+    let mut ts = Vec::new();
+    let mut th = HitMap::new();
+    let mut taria = AriaMirrorBuilder::new();
+    for rect in rects {
+        let mut ctx = PaintContext::new(
+            &mut tlist,
+            &mut tg,
+            &mut ts,
+            &mut th,
+            Some(&mut taria),
+            &render,
+        );
+        assert!(tf.paint(&mut ctx, rect).is_ok());
+    }
+    let tsnap = taria.finish();
+    for forbidden in [secret, "\x1b", "\u{202E}", "\u{200B}"] {
+        assert!(
+            !tg.contains(forbidden),
+            "TextField glyph leaked {forbidden:?}"
+        );
+        for node in &tsnap.nodes {
+            assert!(
+                !node.value_text.contains(forbidden),
+                "TextField ARIA leaked {forbidden:?}"
+            );
+        }
+    }
+
+    // 4. Focused + disabled TextField, CalendarGrid, ToggleControl, and TagInput emit zero FOCUSED.
+    let dis_tf_id = WidgetId(22_102);
+    let mut dis_tf = TextField::new(dis_tf_id, "Locked", "Type", 64);
+    dis_tf.set_disabled(true);
+    let _ = dis_tf.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(dis_tf_id),
+    });
+
+    let dis_cal_id = WidgetId(22_103);
+    let mut dis_cal =
+        CalendarGrid::new(dis_cal_id, "Date", CalendarDate::new(2026, 12, 29)).with_disabled(true);
+    let _ = dis_cal.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(dis_cal_id),
+    });
+
+    let dis_tog_id = WidgetId(22_104);
+    let mut dis_tog =
+        ToggleControl::new(dis_tog_id, ToggleKind::default(), "Opt", true).with_disabled(true);
+    let _ = dis_tog.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(dis_tog_id),
+    });
+
+    let dis_tag_id = WidgetId(22_105);
+    let mut dis_tag = TagInput::new(dis_tag_id, "Tags", vec!["a".to_owned()]).with_disabled(true);
+    let _ = dis_tag.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(dis_tag_id),
+    });
+
+    let paint_rect = Rect::new(0, 0, 260, 80);
+    for (name, case) in [
+        ("TextField", 0u8),
+        ("CalendarGrid", 1u8),
+        ("ToggleControl", 2u8),
+        ("TagInput", 3u8),
+    ] {
+        let mut list = SrxDisplayList::new();
+        let mut g = String::new();
+        let mut s = Vec::new();
+        let mut h = HitMap::new();
+        let mut aria = AriaMirrorBuilder::new();
+        {
+            let mut ctx =
+                PaintContext::new(&mut list, &mut g, &mut s, &mut h, Some(&mut aria), &render);
+            match case {
+                0 => assert!(dis_tf.paint(&mut ctx, paint_rect).is_ok()),
+                1 => assert!(dis_cal.paint(&mut ctx, paint_rect).is_ok()),
+                2 => assert!(dis_tog.paint(&mut ctx, paint_rect).is_ok()),
+                _ => assert!(dis_tag.paint(&mut ctx, paint_rect).is_ok()),
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        let snap = aria.finish();
+        assert!(!snap.nodes.is_empty(), "{name} emitted no ARIA nodes");
+        for node in snap.nodes {
+            assert_ne!(node.id, 0, "{name} emitted zero ARIA id");
+            assert!(seen.insert(node.id), "{name} duplicate ARIA id {}", node.id);
+            assert!(
+                !node.flags.contains(A11yStateFlags::FOCUSED),
+                "{name} node {} unexpectedly FOCUSED while disabled",
+                node.id
+            );
+        }
+    }
+}
