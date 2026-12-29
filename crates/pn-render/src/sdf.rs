@@ -101,6 +101,9 @@ pub fn evaluate_shadow_coverage(
     blur_px: u16,
     sdf_aa: bool,
 ) -> u8 {
+    if rect.width == 0 || rect.height == 0 {
+        return 0;
+    }
     let spread = i32::from(spread_px);
     let pad = u32::from(spread_px).saturating_mul(2);
     let expanded = Rect::new(
@@ -305,6 +308,18 @@ mod tests {
         let mid = evaluate_shadow_coverage(2, 20, rect, 6, 4, 8, true);
         assert!(mid > 0 && mid < 255);
         assert_eq!(evaluate_shadow_coverage(0, 0, rect, 6, 4, 8, true), 0);
+    }
+
+    #[test]
+    fn zero_area_shadow_returns_zero_coverage_even_with_spread() {
+        for empty in [
+            Rect::new(10, 10, 0, 20),
+            Rect::new(10, 10, 20, 0),
+            Rect::new(10, 10, 0, 0),
+        ] {
+            assert_eq!(evaluate_shadow_coverage(10, 10, empty, 4, 6, 8, true), 0);
+            assert_eq!(evaluate_shadow_coverage(10, 10, empty, 0, 6, 0, false), 0);
+        }
     }
 
     #[test]
