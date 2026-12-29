@@ -342,3 +342,106 @@ fn widget_catalog_contains_all_43_entries_including_m3b_batch5() {
         );
     }
 }
+
+#[test]
+fn m20_batch5_scrubs_live_textarea_and_combobox_and_guards_disabled_combo_aria()
+-> Result<(), Box<dyn std::error::Error>> {
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 1);
+    let bounds = Rect::new(0, 0, 260, 80);
+
+    // 1. Live char-by-char typed secret in TextArea does not leak into glyphs or ARIA.
+    let ta_id = WidgetId(20_003);
+    let mut ta = TextArea::new(ta_id, "Notes", "Type...", 16, 64);
+    let _ = ta.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(ta_id),
+    });
+    for ch in "sk-1234567890abcdef".chars() {
+        let _ = ta.handle_event(&key_ev(WidgetKey::Char(ch)));
+    }
+    let mut tlist = SrxDisplayList::new();
+    let mut tg = String::new();
+    let mut ts = Vec::new();
+    let mut th = HitMap::new();
+    let mut taria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut tlist,
+            &mut tg,
+            &mut ts,
+            &mut th,
+            Some(&mut taria),
+            &render,
+        );
+        ta.paint(&mut ctx, bounds)?;
+    }
+    assert!(!tg.contains("sk-1234567890abcdef"));
+    for node in taria.finish().nodes {
+        assert!(!node.value_text.contains("sk-1234567890abcdef"));
+    }
+
+    // 2. Open all-disabled Combobox emits zero child FOCUSED flags while options are visible.
+    let cb_id = WidgetId(20_004);
+    let mut cb = Combobox::new(
+        cb_id,
+        "Model",
+        "Pick...",
+        vec![
+            ActionItem::new(1, "Locked A").with_disabled(true),
+            ActionItem::new(2, "Locked B").with_disabled(true),
+        ],
+    );
+    let _ = cb.handle_event(&WidgetEvent::FocusChanged {
+        focused: Some(cb_id),
+    });
+    cb.open();
+    let mut olist = SrxDisplayList::new();
+    let mut og = String::new();
+    let mut os = Vec::new();
+    let mut oh = HitMap::new();
+    let mut oaria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut olist,
+            &mut og,
+            &mut os,
+            &mut oh,
+            Some(&mut oaria),
+            &render,
+        );
+        cb.paint(&mut ctx, bounds)?;
+    }
+    let mut child_count = 0usize;
+    for node in oaria.finish().nodes {
+        if node.parent_id == Some(cb_id.0) {
+            child_count += 1;
+            assert!(!node.flags.contains(A11yStateFlags::FOCUSED));
+        }
+    }
+    assert_eq!(child_count, 2);
+
+    // 3. Live char-by-char typed secret in Combobox does not leak into glyphs or ARIA.
+    for ch in "sk-1234567890abcdef".chars() {
+        let _ = cb.handle_event(&key_ev(WidgetKey::Char(ch)));
+    }
+    let mut clist = SrxDisplayList::new();
+    let mut cg = String::new();
+    let mut cs = Vec::new();
+    let mut ch_map = HitMap::new();
+    let mut caria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut clist,
+            &mut cg,
+            &mut cs,
+            &mut ch_map,
+            Some(&mut caria),
+            &render,
+        );
+        cb.paint(&mut ctx, bounds)?;
+    }
+    assert!(!cg.contains("sk-1234567890abcdef"));
+    for node in caria.finish().nodes {
+        assert!(!node.value_text.contains("sk-1234567890abcdef"));
+    }
+    Ok(())
+}

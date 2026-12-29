@@ -389,7 +389,7 @@ impl AccordionGroup {
                 if sec.disabled {
                     flags = flags.with(A11yStateFlags::DISABLED);
                 }
-                if self.focused && is_active {
+                if self.focused && is_active && !sec.disabled {
                     flags = flags.with(A11yStateFlags::FOCUSED);
                 }
                 let _ = aria.push_node(

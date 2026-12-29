@@ -380,3 +380,75 @@ fn widget_catalog_contains_all_38_entries_including_m3b_batch4() {
         );
     }
 }
+
+#[test]
+fn m20_batch4_guards_unfocused_property_inspector_row_aria()
+-> Result<(), Box<dyn std::error::Error>> {
+    let id = WidgetId(20_002);
+    let mut insp = PropertyInspector::new(
+        id,
+        "Props",
+        vec![
+            PropertyEntry::new(1, "core", "mode", "fast"),
+            PropertyEntry::new(2, "core", "theme", "dark"),
+        ],
+        16,
+        64,
+    );
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 1);
+    let bounds = Rect::new(0, 0, 260, 64);
+
+    // Unfocused: row emits neither SELECTED nor FOCUSED.
+    let mut list1 = SrxDisplayList::new();
+    let mut g1 = String::new();
+    let mut s1 = Vec::new();
+    let mut h1 = HitMap::new();
+    let mut aria1 = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list1,
+            &mut g1,
+            &mut s1,
+            &mut h1,
+            Some(&mut aria1),
+            &render,
+        );
+        insp.paint(&mut ctx, bounds)?;
+    }
+    let row1 = aria1
+        .finish()
+        .nodes
+        .into_iter()
+        .find(|n| n.id == 1)
+        .ok_or("missing row 1")?;
+    assert!(!row1.flags.contains(A11yStateFlags::SELECTED));
+    assert!(!row1.flags.contains(A11yStateFlags::FOCUSED));
+
+    // Focused: active row emits both SELECTED and FOCUSED.
+    let _ = insp.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) });
+    let mut list2 = SrxDisplayList::new();
+    let mut g2 = String::new();
+    let mut s2 = Vec::new();
+    let mut h2 = HitMap::new();
+    let mut aria2 = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list2,
+            &mut g2,
+            &mut s2,
+            &mut h2,
+            Some(&mut aria2),
+            &render,
+        );
+        insp.paint(&mut ctx, bounds)?;
+    }
+    let row1_f = aria2
+        .finish()
+        .nodes
+        .into_iter()
+        .find(|n| n.id == 1)
+        .ok_or("missing row 1 focused")?;
+    assert!(row1_f.flags.contains(A11yStateFlags::SELECTED));
+    assert!(row1_f.flags.contains(A11yStateFlags::FOCUSED));
+    Ok(())
+}

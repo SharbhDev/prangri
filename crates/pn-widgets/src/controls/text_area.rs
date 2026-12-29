@@ -474,10 +474,17 @@ impl TextArea {
                 border_argb: 0,
             })?;
             if inner_w > 0 && bounds.height > 0 {
+                let owned_line = if is_empty && line_idx == 0 {
+                    None
+                } else {
+                    self.lines
+                        .get(line_idx)
+                        .map(|raw| sanitize_line(raw, MAX_TEXT_AREA_LINE_BYTES))
+                };
                 let text = if is_empty && line_idx == 0 {
                     self.placeholder.as_str()
                 } else {
-                    self.lines.get(line_idx).map_or("", String::as_str)
+                    owned_line.as_deref().unwrap_or("")
                 };
                 let rfg = if self.disabled || is_empty {
                     tokens.disabled_fg
@@ -521,7 +528,11 @@ impl TextArea {
             if self.read_only {
                 flags = flags.with(A11yStateFlags::READ_ONLY);
             }
-            let first = self.lines.first().map_or("", String::as_str);
+            let first = self
+                .lines
+                .first()
+                .map(|raw| sanitize_line(raw, MAX_TEXT_AREA_LINE_BYTES))
+                .unwrap_or_default();
             let _ = aria.push_node(
                 self.widget_id.0,
                 None,
@@ -530,7 +541,7 @@ impl TextArea {
                 flags,
                 A11yLivePoliteness::Off,
                 &self.label,
-                first,
+                &first,
                 "",
             );
         }

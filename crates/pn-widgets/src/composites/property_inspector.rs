@@ -371,9 +371,10 @@ impl PropertyInspector {
                 }
                 let mut flags = A11yStateFlags::default();
                 if is_active {
-                    flags = flags
-                        .with(A11yStateFlags::SELECTED)
-                        .with(A11yStateFlags::FOCUSED);
+                    flags = flags.with(A11yStateFlags::SELECTED);
+                    if self.focused {
+                        flags = flags.with(A11yStateFlags::FOCUSED);
+                    }
                 }
                 if entry.read_only {
                     flags = flags.with(A11yStateFlags::READ_ONLY);

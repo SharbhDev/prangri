@@ -313,6 +313,7 @@ impl Combobox {
         let cols = (inner_w / cell_w).max(1).min(u32::from(u16::MAX)) as u16;
         let sealed = ctx.is_safety_sealed();
         let popup_visible = self.open && !sealed;
+        let safe_query = sanitize_combo_text(&self.query);
 
         if !sealed {
             ctx.push_chrome_op(DisplayOp::FillRect {
@@ -339,8 +340,8 @@ impl Combobox {
             }
 
             if inner_w > 0 && trig_h > 0 {
-                let shown = if !self.query.is_empty() {
-                    self.query.as_str()
+                let shown = if !safe_query.is_empty() {
+                    safe_query.as_str()
                 } else if let Some(sel) = self.selected_raw.and_then(|i| self.options.get(i)) {
                     sel.label.as_str()
                 } else {
@@ -465,7 +466,7 @@ impl Combobox {
                 flags,
                 A11yLivePoliteness::Off,
                 &self.label,
-                &self.query,
+                safe_query.as_str(),
                 "",
             );
             for (opt, rrect, is_selected, is_active) in aria_opts {
@@ -479,7 +480,7 @@ impl Combobox {
                 if opt.disabled {
                     oflags = oflags.with(A11yStateFlags::DISABLED);
                 }
-                if self.focused && is_active {
+                if self.focused && is_active && !opt.disabled {
                     oflags = oflags.with(A11yStateFlags::FOCUSED);
                 }
                 let _ = aria.push_node(

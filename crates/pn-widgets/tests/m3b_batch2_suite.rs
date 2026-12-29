@@ -491,3 +491,38 @@ fn data_table_precomputed_folded_sort_preserves_tie_breakers() {
     table.sort_by_column(0, SortOrder::Descending);
     assert_eq!(table.display_order(), &[0, 2, 1, 3]);
 }
+
+#[test]
+fn m20_batch2_guards_all_disabled_accordion_focus_aria() -> Result<(), Box<dyn std::error::Error>> {
+    let id = WidgetId(20_001);
+    let mut acc = AccordionGroup::new(
+        id,
+        "Disabled Acc",
+        vec![
+            AccordionSection::new(1, "S1", "b1", false).with_disabled(true),
+            AccordionSection::new(2, "S2", "b2", false).with_disabled(true),
+        ],
+        false,
+    );
+    let _ = acc.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) });
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 1);
+    let mut list = SrxDisplayList::new();
+    let mut g = String::new();
+    let mut s = Vec::new();
+    let mut h = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx =
+            PaintContext::new(&mut list, &mut g, &mut s, &mut h, Some(&mut aria), &render);
+        acc.paint(&mut ctx, Rect::new(0, 0, 240, 80))?;
+    }
+    let mut child_count = 0usize;
+    for node in aria.finish().nodes {
+        if node.parent_id == Some(id.0) {
+            child_count += 1;
+            assert!(!node.flags.contains(A11yStateFlags::FOCUSED));
+        }
+    }
+    assert_eq!(child_count, 2);
+    Ok(())
+}
