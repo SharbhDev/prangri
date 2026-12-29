@@ -13,8 +13,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const REPO_URL: &str = "https://github.com/Tantrh/prangri";
 const PENDING: &str = "<SHA256_PENDING>";
 const RELEASE_BINS: &[&str] = &["srx-sbc", "srx-gui"];
+const DESKTOP_RELEASE_BIN: &str = "pn-gui";
 const MAX_RELEASE_META_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DIR_ENTRIES: usize = 4096;
+
+fn cargo_target_dir(default: PathBuf) -> PathBuf {
+    env::var_os("CARGO_TARGET_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or(default)
+}
 
 #[cfg(unix)]
 const fn unix_o_nofollow() -> i32 {
@@ -500,7 +508,34 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
             },
         )?;
 
-        let bin_dir = repo_root.join("target").join(triple).join(&profile);
+        if !is_musl {
+            let mut desktop_cmd = Command::new("cargo");
+            desktop_cmd.current_dir(repo_root);
+            if use_zig {
+                desktop_cmd.arg("zigbuild");
+            } else {
+                desktop_cmd.arg("build");
+            }
+            desktop_cmd.args(["--manifest-path", "crates/pn-desktop/Cargo.toml"]);
+            if profile == "release" {
+                desktop_cmd.arg("--release");
+            } else {
+                desktop_cmd.args(["--profile", &profile]);
+            }
+            desktop_cmd.args(["--target", triple, "--bin", DESKTOP_RELEASE_BIN]);
+            run_cmd(
+                desktop_cmd,
+                if use_zig {
+                    "cargo zigbuild pn-gui"
+                } else {
+                    "cargo build pn-gui"
+                },
+            )?;
+        }
+
+        let bin_dir = cargo_target_dir(repo_root.join("target"))
+            .join(triple)
+            .join(&profile);
         let stage = out_dir.join(format!("stage-{triple}"));
         if stage.exists() {
             let _ = fs::remove_dir_all(&stage);
@@ -520,6 +555,23 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 stage.join("bin").join(&name)
             };
             copy_exec(&bin_dir.join(&name), &dst, is_win)?;
+        }
+
+        if !is_musl {
+            let desktop_bin_dir = cargo_target_dir(repo_root.join("crates/pn-desktop/target"))
+                .join(triple)
+                .join(&profile);
+            let name = if is_win {
+                format!("{DESKTOP_RELEASE_BIN}.exe")
+            } else {
+                DESKTOP_RELEASE_BIN.to_owned()
+            };
+            let dst = if is_win {
+                stage.join(&name)
+            } else {
+                stage.join("bin").join(&name)
+            };
+            copy_exec(&desktop_bin_dir.join(&name), &dst, is_win)?;
         }
 
         let _ = copy_wave2_headers(repo_root, &stage.join("include/prangri"))?;
@@ -639,8 +691,18 @@ fn cmd_smoke(args: &[String]) -> Result<(), String> {
                 extract.join("bin").join(name)
             }
         };
+        let is_musl = archive_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(|n| n.contains("-linux-musl"));
         for bin in RELEASE_BINS {
             let p = bin_path(bin);
+            if !p.is_file() {
+                return Err(format!("Smoke archive missing binary '{}'.", p.display()));
+            }
+        }
+        if !is_musl {
+            let p = bin_path(DESKTOP_RELEASE_BIN);
             if !p.is_file() {
                 return Err(format!("Smoke archive missing binary '{}'.", p.display()));
             }
@@ -667,6 +729,33 @@ fn cmd_smoke(args: &[String]) -> Result<(), String> {
             },
             "srx-gui --version",
         )?;
+        if !is_musl {
+            let receipt_path = tmp.join("pn-gui-smoke.json");
+            run_cmd(
+                {
+                    let mut c = Command::new(bin_path(DESKTOP_RELEASE_BIN));
+                    c.arg("--version");
+                    c
+                },
+                "pn-gui --version",
+            )?;
+            run_cmd(
+                {
+                    let mut c = Command::new(bin_path(DESKTOP_RELEASE_BIN));
+                    c.arg("--headless-smoke")
+                        .arg("--receipt")
+                        .arg(&receipt_path);
+                    c
+                },
+                "pn-gui --headless-smoke",
+            )?;
+            if !receipt_path.is_file() {
+                return Err(format!(
+                    "pn-gui --headless-smoke did not write receipt '{}'.",
+                    receipt_path.display()
+                ));
+            }
+        }
         run_cmd(
             {
                 let mut c = Command::new(bin_path("srx-sbc"));
@@ -808,7 +897,7 @@ pub fn render_homebrew_formula(
   end
 
   def install
-    bin.install "bin/srx-sbc", "bin/srx-gui"
+    bin.install "bin/srx-sbc", "bin/srx-gui", "bin/pn-gui"
     (include/"prangri").install Dir["include/prangri/*.h"]
     doc.install "LICENSE", "NOTICE", "README.md"
   end
@@ -816,6 +905,7 @@ pub fn render_homebrew_formula(
   test do
     system bin/"srx-sbc", "--version"
     system bin/"srx-gui", "--version"
+    system bin/"pn-gui", "--version"
   end
 end
 "#,
@@ -851,7 +941,8 @@ pub fn render_scoop_manifest(version: &str, artifacts: &BTreeMap<String, Artifac
   }},
   "bin": [
     "srx-sbc.exe",
-    "srx-gui.exe"
+    "srx-gui.exe",
+    "pn-gui.exe"
   ],
   "autoupdate": {{
     "architecture": {{
@@ -1154,12 +1245,15 @@ mod tests {
             fs::read_to_string(dir.join("manifests/homebrew/prangri.rb")).unwrap_or_default();
         assert!(!brew.contains(PENDING));
         assert!(brew.contains("class Prangri < Formula"));
+        assert!(brew.contains("\"bin/pn-gui\""));
+        assert!(brew.contains("system bin/\"pn-gui\", \"--version\""));
         let brew_alpha =
             fs::read_to_string(dir.join("manifests/homebrew/prangri-alpha.rb")).unwrap_or_default();
         assert!(brew_alpha.contains("class PrangriAlpha < Formula"));
         let scoop =
             fs::read_to_string(dir.join("manifests/scoop/prangri.json")).unwrap_or_default();
         assert!(!scoop.contains(PENDING));
+        assert!(scoop.contains("\"pn-gui.exe\""));
         assert!(dir.join("manifests/scoop/prangri-alpha.json").is_file());
         assert!(dir.join("channel-alpha.json").is_file());
         assert_eq!(verify_dir(&dir, None), Ok(8));
@@ -1189,6 +1283,8 @@ mod tests {
             "subject-checksums: dist/v${{ needs.plan.outputs.version }}/SHA256SUMS",
             "prangri-alpha.rb",
             "prangri-alpha.json",
+            "libxkbcommon-dev",
+            "libwayland-dev",
             "3d3c42e5aac5ba805825da76410c181273ba90b1",
         ] {
             assert!(wf.contains(needle), "release.yml missing '{needle}'");
