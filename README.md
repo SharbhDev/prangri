@@ -56,6 +56,29 @@
 | **2. Learn Hub** | Role guides, key terms, and Vyuha links (Sharbh, Shulni, Prangri, Mandrh). | [learn/README.md](./learn/README.md) · [prangri.dev/learn/](https://prangri.dev/learn/) |
 | **3. Contribute** | Fork branch or portable worktree, hooks, DCO 1.1, and signing rules. | [CONTRIBUTING.md](./CONTRIBUTING.md) · [.agents/doors/start.md](./.agents/doors/start.md) |
 
+## Install (`0.0.1`)
+
+Pre-GA `0.0.1` binaries, manifests, and multi-arch OCI images ship on every supported channel.
+
+| Channel | Command |
+| :--- | :--- |
+| **Homebrew** | `brew tap Tantrh/tap && brew install Tantrh/tap/prangri` |
+| **Scoop (Windows)** | `scoop bucket add sharbh https://github.com/Tantrh/scoop-bucket && scoop install sharbh/prangri` |
+| **Verified POSIX Installer** | `curl -fsSL https://sharbh.dev/install.sh \| sh -s -- --tool prangri` |
+| **Verified PowerShell Installer** | `iwr -useb https://sharbh.dev/install.ps1 \| iex` (pass `-Tool prangri`) |
+| **Nix Flake** | `nix run github:Tantrh/prangri -- --version` (or `github:Tantrh/packages#prangri`) |
+| **WinGet, AUR, Chocolatey** | Manifests live at [Tantrh/packages](https://github.com/Tantrh/packages) |
+| **`cargo-binstall`** | `[package.metadata.binstall]` in `crates/{pn-sbc,pn-shell}/Cargo.toml` |
+| **OCI Container (`linux/amd64`, `arm64`)** | `docker run --rm ghcr.io/tantrh/prangri:0.0.1 --version` |
+
+Verify `SHA256SUMS.sig` with OpenSSH and `.srx/allowed_signers` (principal `sarvex@prangri`), or verify SLSA v1 provenance:
+
+```sh
+ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@prangri -n file -s SHA256SUMS.sig < SHA256SUMS
+gh attestation verify <archive-file> --repo Tantrh/prangri
+gh attestation verify oci://ghcr.io/tantrh/prangri:0.0.1 --owner Tantrh
+```
+
 > **In one line:** Security-hardened `Apache-2.0` UI toolkit in **Shulni (`.sn`)** for every screen — across desktop, web (`<= 2.0 MiB` gzip), mobile, tablet, TV, and `512 MiB` SBCs — with zero Electron bloat, zero embedded royalties, and unspoofable Safety Capsules.
 
 **Prangri (`pn`, pronounced `PRAHN-gree`)** is the gated Act-2 UI toolkit in the **Sharbh Trika**, paired with [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`), [**Shulni**](https://shulni.dev/) (`sn` / `.sn`), and [**Mandrh**](https://mandrh.dev/) (`mn`, capability-isolated Agentic OS substrate) in the **Sharbh Vyuha**.
