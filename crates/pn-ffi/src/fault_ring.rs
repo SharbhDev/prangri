@@ -274,7 +274,7 @@ impl FfiFaultRing {
         let start = self.filled.saturating_sub(limit);
         let mut out = Vec::with_capacity(limit);
         let mut total_bytes = 0usize;
-        for idx in start..self.filled {
+        for idx in (start..self.filled).rev() {
             let Some(entry) = self.entry_at(idx) else {
                 continue;
             };
@@ -289,12 +289,14 @@ impl FfiFaultRing {
                 entry.tripped,
                 entry.timestamp_ms
             );
-            total_bytes = total_bytes.saturating_add(line.len());
-            if total_bytes > MAX_TELEMETRY_TAIL_BYTES {
+            let next_total = total_bytes.saturating_add(line.len());
+            if next_total > MAX_TELEMETRY_TAIL_BYTES {
                 break;
             }
+            total_bytes = next_total;
             out.push(line);
         }
+        out.reverse();
         out
     }
 
@@ -315,6 +317,12 @@ impl FfiFaultRing {
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':' | b'/'))
         {
             return Err("peer_id must be 1..=128 safe ASCII identifier bytes");
+        }
+        if peer_id.contains("..") {
+            return Err("peer_id must not contain '..'");
+        }
+        if recorded_ns < 0 {
+            return Err("recorded_ns must be non-negative");
         }
         let tail = self.format_telemetry_tail(MAX_TELEMETRY_TAIL_ENTRIES);
         let mut json = String::new();
@@ -469,6 +477,67 @@ mod tests {
                 .is_err()
         );
         assert!(ring.encode_client_telemetry_push_json("", 0, 0, 0).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn telemetry_tail_retains_newest_within_4kib_and_rejects_negative_ns_and_dotdot_peer_id()
+    -> Result<(), &'static str> {
+        let mut ring = FfiFaultRing::new();
+        for i in 0..64u64 {
+            ring.record(
+                LEAF_GLYPH,
+                FfiFaultKind::HostError,
+                u32::MAX,
+                u32::MAX,
+                u64::MAX - 64 + i,
+            );
+        }
+        let tail = ring.format_telemetry_tail(64);
+        assert!(!tail.is_empty());
+        assert!(
+            tail.len() < 64,
+            "expected 4 KiB cap to truncate older entries"
+        );
+        let total_bytes: usize = tail.iter().map(String::len).sum();
+        assert!(total_bytes <= MAX_TELEMETRY_TAIL_BYTES);
+        let newest = tail.last().ok_or("tail must contain newest entry")?;
+        assert!(newest.contains("seq=64"), "expected seq=64 in {newest}");
+        assert!(
+            newest.contains(&format!("ts={}", u64::MAX - 1)),
+            "expected newest timestamp in {newest}"
+        );
+        let seqs: Vec<u64> = tail
+            .iter()
+            .filter_map(|line| {
+                line.strip_prefix("seq=")
+                    .and_then(|rest| rest.split(' ').next())
+                    .and_then(|s| s.parse::<u64>().ok())
+            })
+            .collect();
+        assert_eq!(seqs.len(), tail.len());
+        assert!(seqs.windows(2).all(|w| w[0] < w[1]));
+
+        assert!(
+            ring.encode_client_telemetry_push_json("peer-1.local", 0, 0, 0)
+                .is_ok()
+        );
+        assert!(
+            ring.encode_client_telemetry_push_json("peer-1", 0, 0, -1)
+                .is_err()
+        );
+        assert!(
+            ring.encode_client_telemetry_push_json("peer-1", 0, 0, i64::MIN)
+                .is_err()
+        );
+        assert!(
+            ring.encode_client_telemetry_push_json("../escape", 0, 0, 0)
+                .is_err()
+        );
+        assert!(
+            ring.encode_client_telemetry_push_json("peer..1", 0, 0, 0)
+                .is_err()
+        );
         Ok(())
     }
 }
