@@ -943,7 +943,15 @@ impl PrangriWorkbench {
     }
 
     /// Updates air-gap posture and enforces fail-closed proximity shutdown on `AirgapLocal`.
-    pub fn set_airgap_view(&mut self, view: AirgapViewModel) {
+    pub fn set_airgap_view(&mut self, mut view: AirgapViewModel) {
+        view.badge_label = sanitize_lane_b_text(&view.badge_label);
+        if view
+            .pending_receipt
+            .as_ref()
+            .is_some_and(|r| r.validate().is_err())
+        {
+            view.pending_receipt = None;
+        }
         self.airgap_view = view;
         let is_airgap = self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
         if let Some(ref mut sheet) = self.optical_frontier {
@@ -958,10 +966,19 @@ impl PrangriWorkbench {
     }
 
     /// Updates proximity posture, refusing activation while `AirgapLocal` is active.
-    pub fn set_proximity_view(&mut self, view: ProximityViewModel) {
+    pub fn set_proximity_view(&mut self, mut view: ProximityViewModel) {
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
             self.proximity_view = ProximityViewModel::for_airgap_override();
         } else {
+            view.badge_label = sanitize_lane_b_text(&view.badge_label);
+            if !view.radio_active
+                || view
+                    .pairing_sheet
+                    .as_ref()
+                    .is_some_and(|s| s.validate().is_err())
+            {
+                view.pairing_sheet = None;
+            }
             self.proximity_view = view;
         }
         if !self.proximity_view.radio_active {
@@ -4501,5 +4518,63 @@ mod tests {
             wb.optical_frontier = Some(bad);
             assert_eq!(wb.optical_frontier_badge(), None);
         }
+    }
+
+    #[test]
+    fn set_airgap_and_proximity_views_drop_invalid_sheets_and_sanitize_badges() {
+        let mut wb = PrangriWorkbench::new(
+            128,
+            40,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        let mut airgap =
+            AirgapViewModel::from_posture(AirgapBadgeState::LanVpnMesh, RadioAdvisory::Partial);
+        airgap.badge_label = "\x1b[31mLAN:MESH\u{202E}".to_owned();
+        airgap.pending_receipt = Some(AirgapReceiptPrompt {
+            receipt_id: "-bad".to_owned(),
+            issuer_key_id: "org-key:1".to_owned(),
+            org_mdm_authorized: true,
+            expires_in_secs: 60,
+        });
+        wb.set_airgap_view(airgap);
+        assert_eq!(wb.airgap_view().badge_label, "LAN:MESH");
+        assert!(wb.airgap_view().pending_receipt.is_none());
+
+        let mut bad_manual = ProximityViewModel::active(
+            60,
+            Some(ProximityPairingSheet {
+                peer_short_fingerprint: "ABCD-1234".to_owned(),
+                session_ttl_secs: 60,
+                foreground_manual_only: false,
+            }),
+        );
+        bad_manual.badge_label = "\x1b[32mBLE:ACTIVE\u{200B}".to_owned();
+        wb.set_proximity_view(bad_manual);
+        assert_eq!(wb.proximity_view().badge_label, "BLE:ACTIVE");
+        assert!(wb.proximity_view().pairing_sheet.is_none());
+
+        wb.set_proximity_view(ProximityViewModel::active(
+            60,
+            Some(ProximityPairingSheet {
+                peer_short_fingerprint: "-leading-dash".to_owned(),
+                session_ttl_secs: 60,
+                foreground_manual_only: true,
+            }),
+        ));
+        assert!(wb.proximity_view().pairing_sheet.is_none());
+
+        let mut inactive = ProximityViewModel::disabled();
+        inactive.pairing_sheet = Some(ProximityPairingSheet {
+            peer_short_fingerprint: "ABCD-1234".to_owned(),
+            session_ttl_secs: 60,
+            foreground_manual_only: true,
+        });
+        wb.set_proximity_view(inactive);
+        assert!(wb.proximity_view().pairing_sheet.is_none());
     }
 }
