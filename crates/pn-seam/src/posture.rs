@@ -196,8 +196,38 @@ impl ProximityViewModel {
         }
     }
 
+    /// Returns `true` when proximity radio is active with valid `PairedTeamDtn` posture and TTL.
+    #[must_use]
+    pub const fn is_active_valid(&self) -> bool {
+        self.radio_active
+            && matches!(self.posture, ProximityPostureView::PairedTeamDtn)
+            && self.ttl_remaining_secs > 0
+    }
+
+    /// Validates proximity posture, TTL, and pairing sheet invariants fail-closed.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !self.radio_active {
+            if self.pairing_sheet.is_some() {
+                return Err("inactive proximity view must not carry pairing sheet");
+            }
+            return Ok(());
+        }
+        if !self.is_active_valid() {
+            return Err("active proximity view requires PairedTeamDtn posture and non-zero TTL");
+        }
+        if let Some(ref sheet) = self.pairing_sheet {
+            sheet.validate()?;
+        }
+        Ok(())
+    }
+
     /// Returns an active `PairedTeamDtn` proximity view model with mandatory disclosures.
+    ///
+    /// Fails closed to [`Self::disabled`] when `ttl_remaining_secs == 0`.
     pub fn active(ttl_remaining_secs: u64, pairing_sheet: Option<ProximityPairingSheet>) -> Self {
+        if ttl_remaining_secs == 0 {
+            return Self::disabled();
+        }
         Self {
             posture: ProximityPostureView::PairedTeamDtn,
             radio_active: true,
@@ -206,7 +236,7 @@ impl ProximityViewModel {
             hostname_exposure_warning: PROXIMITY_HOSTNAME_EXPOSURE_WARNING.to_owned(),
             controller_power_disclosure: PROXIMITY_CONTROLLER_POWER_DISCLOSURE.to_owned(),
             oversize_fallback_hint: PROXIMITY_OVERSIZE_FALLBACK_HINT.to_owned(),
-            pairing_sheet,
+            pairing_sheet: pairing_sheet.filter(|s| s.validate().is_ok()),
         }
     }
 
@@ -637,6 +667,46 @@ mod tests {
         assert_eq!(overridden.ttl_remaining_secs, 0);
         assert!(overridden.badge_label.is_empty());
         assert!(overridden.pairing_sheet.is_none());
+    }
+
+    #[test]
+    fn proximity_view_model_active_zero_ttl_and_validate_fail_closed() {
+        assert_eq!(
+            ProximityViewModel::active(0, None),
+            ProximityViewModel::disabled()
+        );
+        let bad_sheet = ProximityPairingSheet {
+            peer_short_fingerprint: "-bad".to_owned(),
+            session_ttl_secs: 60,
+            foreground_manual_only: true,
+        };
+        let sanitized = ProximityViewModel::active(60, Some(bad_sheet.clone()));
+        assert!(sanitized.is_active_valid());
+        assert!(sanitized.pairing_sheet.is_none());
+        assert_eq!(sanitized.validate(), Ok(()));
+        assert_eq!(ProximityViewModel::disabled().validate(), Ok(()));
+
+        let mut zero_ttl = ProximityViewModel::active(60, None);
+        zero_ttl.ttl_remaining_secs = 0;
+        assert!(!zero_ttl.is_active_valid());
+        assert!(zero_ttl.validate().is_err());
+
+        let mut bad_posture = ProximityViewModel::active(60, None);
+        bad_posture.posture = ProximityPostureView::Disabled;
+        assert!(!bad_posture.is_active_valid());
+        assert!(bad_posture.validate().is_err());
+
+        let mut bad_active_sheet = ProximityViewModel::active(60, None);
+        bad_active_sheet.pairing_sheet = Some(bad_sheet);
+        assert!(bad_active_sheet.validate().is_err());
+
+        let mut inactive_with_sheet = ProximityViewModel::disabled();
+        inactive_with_sheet.pairing_sheet = Some(ProximityPairingSheet {
+            peer_short_fingerprint: "ab12cd34".to_owned(),
+            session_ttl_secs: 60,
+            foreground_manual_only: true,
+        });
+        assert!(inactive_with_sheet.validate().is_err());
     }
 
     #[test]

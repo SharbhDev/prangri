@@ -942,9 +942,16 @@ impl PrangriWorkbench {
         }
     }
 
+    fn sanitize_single_line_badge(raw: &str) -> String {
+        sanitize_lane_b_text(raw)
+            .chars()
+            .filter(|c| !matches!(c, '\n' | '\r' | '\t'))
+            .collect()
+    }
+
     /// Updates air-gap posture and enforces fail-closed proximity shutdown on `AirgapLocal`.
     pub fn set_airgap_view(&mut self, mut view: AirgapViewModel) {
-        view.badge_label = sanitize_lane_b_text(&view.badge_label);
+        view.badge_label = Self::sanitize_single_line_badge(&view.badge_label);
         if view
             .pending_receipt
             .as_ref()
@@ -969,8 +976,10 @@ impl PrangriWorkbench {
     pub fn set_proximity_view(&mut self, mut view: ProximityViewModel) {
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
             self.proximity_view = ProximityViewModel::for_airgap_override();
+        } else if view.radio_active && !view.is_active_valid() {
+            self.proximity_view = ProximityViewModel::disabled();
         } else {
-            view.badge_label = sanitize_lane_b_text(&view.badge_label);
+            view.badge_label = Self::sanitize_single_line_badge(&view.badge_label);
             if !view.radio_active
                 || view
                     .pairing_sheet
@@ -981,7 +990,7 @@ impl PrangriWorkbench {
             }
             self.proximity_view = view;
         }
-        if !self.proximity_view.radio_active {
+        if !self.proximity_view.is_active_valid() {
             self.dtn_spool_hud = DtnSpoolHudView::disabled();
             self.dismiss_proximity_pairing_modal_fail_closed();
         }
@@ -997,7 +1006,7 @@ impl PrangriWorkbench {
     /// Updates the DTN carrier spool HUD, failing closed under `AirgapLocal` or inactive radio.
     pub fn set_dtn_spool_hud(&mut self, mut hud: DtnSpoolHudView) {
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
-            || !self.proximity_view.radio_active
+            || !self.proximity_view.is_active_valid()
             || hud.transport == DtnTransportMode::Disabled
         {
             self.dtn_spool_hud = DtnSpoolHudView::disabled();
@@ -1037,7 +1046,7 @@ impl PrangriWorkbench {
     #[must_use]
     pub fn dtn_spool_hud_summary(&self) -> Option<String> {
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
-            || !self.proximity_view.radio_active
+            || !self.proximity_view.is_active_valid()
         {
             return None;
         }
@@ -1071,7 +1080,7 @@ impl PrangriWorkbench {
             badges.push(self.airgap_view.badge_label.as_str());
         }
         if self.airgap_view.egress_state != AirgapBadgeState::AirgapLocal
-            && self.proximity_view.radio_active
+            && self.proximity_view.is_active_valid()
             && !self.proximity_view.badge_label.is_empty()
         {
             badges.push(self.proximity_view.badge_label.as_str());
@@ -1171,7 +1180,7 @@ impl PrangriWorkbench {
     #[must_use]
     pub fn proximity_disclosure_lines(&self) -> Vec<String> {
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
-            || !self.proximity_view.radio_active
+            || !self.proximity_view.is_active_valid()
         {
             return Vec::new();
         }
@@ -1202,7 +1211,7 @@ impl PrangriWorkbench {
             out.push(']');
         }
         if self.airgap_view.egress_state != AirgapBadgeState::AirgapLocal
-            && self.proximity_view.radio_active
+            && self.proximity_view.is_active_valid()
             && !self.proximity_view.badge_label.is_empty()
         {
             if !out.is_empty() {
@@ -2544,7 +2553,7 @@ pub fn render_dtn_spool_hud_from_view(
 ) -> String {
     pn_web::render_dtn_spool_hud_html(
         egress == AirgapBadgeState::AirgapLocal,
-        proximity.radio_active,
+        proximity.is_active_valid(),
         hud.transport.badge_label(),
         hud.queued_bundles,
         hud.control_bundles,
@@ -4576,5 +4585,59 @@ mod tests {
         });
         wb.set_proximity_view(inactive);
         assert!(wb.proximity_view().pairing_sheet.is_none());
+    }
+
+    #[test]
+    fn workbench_fails_closed_on_invalid_active_proximity_and_strips_badge_whitespace() {
+        let mut wb = PrangriWorkbench::new(
+            128,
+            40,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            true,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        let mut airgap =
+            AirgapViewModel::from_posture(AirgapBadgeState::LanVpnMesh, RadioAdvisory::Partial);
+        airgap.badge_label = "\x1b[31mLAN\n:\rMESH\t!\u{202E}".to_owned();
+        wb.set_airgap_view(airgap);
+        assert_eq!(wb.airgap_view().badge_label, "LAN:MESH!");
+
+        let mut active = ProximityViewModel::active(60, None);
+        active.badge_label = "BLE\n:\rACTIVE\t!".to_owned();
+        wb.set_proximity_view(active);
+        assert_eq!(wb.proximity_view().badge_label, "BLE:ACTIVE!");
+        let hud = DtnSpoolHudView {
+            transport: DtnTransportMode::L2capCoc,
+            queued_bundles: 2,
+            control_bundles: 1,
+            bulk_bundles: 1,
+            tombstones: 0,
+        };
+        wb.set_dtn_spool_hud(hud);
+        assert!(wb.dtn_spool_hud_summary().is_some());
+
+        let mut zero_ttl = ProximityViewModel::active(60, None);
+        zero_ttl.ttl_remaining_secs = 0;
+        assert_eq!(
+            render_dtn_spool_hud_from_view(AirgapBadgeState::LanVpnMesh, &zero_ttl, &hud),
+            ""
+        );
+        wb.set_proximity_view(zero_ttl);
+        assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
+        assert_eq!(wb.dtn_spool_hud_summary(), None);
+        assert!(wb.proximity_disclosure_lines().is_empty());
+        assert_eq!(wb.posture_badges(), vec!["LAN:MESH!"]);
+
+        let mut bad_posture = ProximityViewModel::active(60, None);
+        bad_posture.posture = pn_seam::ProximityPostureView::Disabled;
+        assert_eq!(
+            render_dtn_spool_hud_from_view(AirgapBadgeState::LanVpnMesh, &bad_posture, &hud),
+            ""
+        );
+        wb.set_proximity_view(bad_posture);
+        assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
     }
 }
