@@ -323,7 +323,7 @@ fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
         }
     }
     while let Some(&c) = chars.peek() {
-        if ('!'..='/').contains(&c) {
+        if (' '..='/').contains(&c) {
             let _ = chars.next();
         } else {
             break;
@@ -1099,6 +1099,7 @@ mod tests {
         assert_eq!(sanitize_lane_b_text("\x1b(B\x1b#8\x1b%Gclean"), "clean");
         assert_eq!(sanitize_lane_b_text("\x1b Bearer tok999"), " Bearer tok999");
         assert_eq!(sanitize_lane_b_text("\x1bBearer tok999"), "Bearer tok999");
+        assert_eq!(sanitize_lane_b_text("\x1b[2 qok\u{009B}0 q!"), "ok!");
         assert_eq!(
             sanitize_lane_b_text("a\u{FE0F}b\u{E0100}c\u{FFF9}d\u{206A}e"),
             "abcde"

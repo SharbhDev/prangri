@@ -71,6 +71,35 @@ pub struct OpticalFrontierSheet {
     pub airgap_enforced: bool,
 }
 
+fn is_windows_reserved_stem(id: &str) -> bool {
+    let stem = id.split('.').next().unwrap_or(id).to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
 impl OpticalFrontierSheet {
     /// Maximum number of Base45 QR frames accepted for one `SyncFrontier` sheet.
     pub const MAX_FRAME_COUNT: u8 = 8;
@@ -87,7 +116,10 @@ impl OpticalFrontierSheet {
             || ws == "."
             || ws == ".."
             || ws.starts_with('-')
+            || ws.starts_with('.')
+            || ws.ends_with('.')
             || ws.contains("..")
+            || is_windows_reserved_stem(ws)
         {
             return Err("workspace_id must be 1..=64 safe ASCII bytes");
         }
@@ -95,7 +127,10 @@ impl OpticalFrontierSheet {
             return Err("workspace_id contains invalid characters");
         }
         let head = self.repo_head_short.as_str();
-        if !(4..=64).contains(&head.len()) || !head.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if !(4..=64).contains(&head.len())
+            || !head.bytes().all(|b| b.is_ascii_hexdigit())
+            || !head.bytes().any(|b| b != b'0')
+        {
             return Err("repo_head_short must be 4..=64 ASCII hex characters");
         }
         if self.frame_count == 0 || self.frame_count > Self::MAX_FRAME_COUNT {
@@ -178,7 +213,10 @@ impl OpticalFrontierSheet {
                         || s == "."
                         || s == ".."
                         || s.starts_with('-')
+                        || s.starts_with('.')
+                        || s.ends_with('.')
                         || s.contains("..")
+                        || is_windows_reserved_stem(s)
                         || !s.bytes().all(Self::is_safe_workspace_byte)
                     {
                         return Err("invalid workspace_id");
@@ -190,7 +228,9 @@ impl OpticalFrontierSheet {
                         return Err("duplicate repo_head_oid_hex field");
                     }
                     let s = Self::parse_quoted_toml_str(val)?;
-                    if (s.len() != 40 && s.len() != 64) || !s.bytes().all(|b| b.is_ascii_hexdigit())
+                    if (s.len() != 40 && s.len() != 64)
+                        || !s.bytes().all(|b| b.is_ascii_hexdigit())
+                        || !s.bytes().any(|b| b != b'0')
                     {
                         return Err("invalid repo_head_oid_hex");
                     }
@@ -201,7 +241,10 @@ impl OpticalFrontierSheet {
                         return Err("duplicate crdt_frontier_blake3_hex field");
                     }
                     let s = Self::parse_quoted_toml_str(val)?;
-                    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    if s.len() != 64
+                        || !s.bytes().all(|b| b.is_ascii_hexdigit())
+                        || !s.bytes().any(|b| b != b'0')
+                    {
                         return Err("invalid crdt_frontier_blake3_hex");
                     }
                     crdt_frontier_blake3_hex = Some(s.to_owned());
@@ -229,6 +272,7 @@ impl OpticalFrontierSheet {
                     let s = Self::parse_quoted_toml_str(val)?;
                     if (s.len() != 128 && s.len() != 6_810)
                         || !s.bytes().all(|b| b.is_ascii_hexdigit())
+                        || !s.bytes().any(|b| b != b'0')
                     {
                         return Err("invalid signature_hex");
                     }
@@ -4653,6 +4697,67 @@ mod tests {
                 OpticalFrontierSheet::from_waterline_toml(toml.as_bytes(), 1, false, true).is_err(),
                 "expected rejection for U+{:04X}",
                 bad as u32
+            );
+        }
+    }
+
+    #[test]
+    fn optical_frontier_sheet_rejects_dot_edges_reserved_stems_and_all_zero_hex() {
+        for bad_ws in [".ws", "ws.", "CON", "NUL.ws"] {
+            let sheet = OpticalFrontierSheet {
+                workspace_id: bad_ws.to_owned(),
+                repo_head_short: "deadbeef".to_owned(),
+                frame_count: 1,
+                signature_verified: false,
+                airgap_enforced: true,
+            };
+            assert!(sheet.validate().is_err(), "ws={bad_ws:?}");
+        }
+        assert!(
+            OpticalFrontierSheet {
+                workspace_id: "ws-01".to_owned(),
+                repo_head_short: "00000000".to_owned(),
+                frame_count: 1,
+                signature_verified: false,
+                airgap_enforced: true,
+            }
+            .validate()
+            .is_err()
+        );
+
+        let head = "a".repeat(40);
+        let crdt = "b".repeat(64);
+        for bad_ws in [".ws", "ws.", "CON", "NUL.toml"] {
+            let toml = format!(
+                "version = 1\nworkspace_id = \"{bad_ws}\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{crdt}\"\ncreated_unix_secs = 1700000000\n"
+            );
+            assert!(
+                OpticalFrontierSheet::from_waterline_toml(toml.as_bytes(), 1, false, true).is_err(),
+                "toml ws={bad_ws:?}"
+            );
+        }
+        for zero_head in ["0".repeat(40), "0".repeat(64)] {
+            let toml = format!(
+                "version = 1\nworkspace_id = \"ws-01\"\nrepo_head_oid_hex = \"{zero_head}\"\ncrdt_frontier_blake3_hex = \"{crdt}\"\ncreated_unix_secs = 1700000000\n"
+            );
+            assert!(
+                OpticalFrontierSheet::from_waterline_toml(toml.as_bytes(), 1, false, true).is_err()
+            );
+        }
+        let zero_crdt = format!(
+            "version = 1\nworkspace_id = \"ws-01\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{}\"\ncreated_unix_secs = 1700000000\n",
+            "0".repeat(64)
+        );
+        assert!(
+            OpticalFrontierSheet::from_waterline_toml(zero_crdt.as_bytes(), 1, false, true)
+                .is_err()
+        );
+        for zero_sig in ["0".repeat(128), "0".repeat(6_810)] {
+            let toml = format!(
+                "version = 1\nworkspace_id = \"ws-01\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{crdt}\"\ncreated_unix_secs = 1700000000\nsignature_hex = \"{zero_sig}\"\n"
+            );
+            assert!(
+                OpticalFrontierSheet::from_waterline_toml(toml.as_bytes(), 1, false, true).is_err()
             );
         }
     }
