@@ -2027,6 +2027,34 @@ fn find_inline_event_handler(lower_html: &str) -> Option<String> {
     None
 }
 
+fn resolve_contained_real_file(out_dir: &Path, rel: &str) -> Option<PathBuf> {
+    if rel.is_empty() || rel.contains('\\') || rel.starts_with('/') {
+        return None;
+    }
+    let mut cur = out_dir.to_path_buf();
+    let mut comps = Path::new(rel).components().peekable();
+    let mut saw_normal = false;
+    while let Some(comp) = comps.next() {
+        let seg = match comp {
+            std::path::Component::Normal(s) => s,
+            std::path::Component::CurDir => continue,
+            std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => return None,
+        };
+        saw_normal = true;
+        cur.push(seg);
+        if comps.peek().is_some() {
+            if !is_real_dir(&cur) {
+                return None;
+            }
+        } else if !is_real_file(&cur) {
+            return None;
+        }
+    }
+    saw_normal.then_some(cur)
+}
+
 fn check_external_assets(rel_out: &str, html: &str) -> Result<(), SiteError> {
     for attr in ["src=\"", "srcset=\""] {
         let mut rest = html;
@@ -2034,11 +2062,29 @@ fn check_external_assets(rel_out: &str, html: &str) -> Result<(), SiteError> {
             let after = &rest[pos + attr.len()..];
             let Some(end) = after.find('"') else { break };
             let val = &after[..end];
-            let lower = val.to_ascii_lowercase();
-            if lower.starts_with("http://") || lower.starts_with("https://") {
-                return Err(SiteError::SecurityViolation(format!(
-                    "{rel_out}: external asset reference '{val}'."
-                )));
+            if attr == "srcset=\"" {
+                for cand in val.split(',') {
+                    let url = cand.split_whitespace().next().unwrap_or("");
+                    let lower = url.to_ascii_lowercase();
+                    if lower.starts_with("http://")
+                        || lower.starts_with("https://")
+                        || lower.starts_with("//")
+                    {
+                        return Err(SiteError::SecurityViolation(format!(
+                            "{rel_out}: external asset reference '{val}'."
+                        )));
+                    }
+                }
+            } else {
+                let lower = val.trim().to_ascii_lowercase();
+                if lower.starts_with("http://")
+                    || lower.starts_with("https://")
+                    || lower.starts_with("//")
+                {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "{rel_out}: external asset reference '{val}'."
+                    )));
+                }
             }
             rest = &after[end + 1..];
         }
@@ -2117,27 +2163,30 @@ fn check_img_dimensions(
     let mut rest = html;
     while let Some(pos) = rest.find("<img ") {
         let after = &rest[pos + 5..];
-        let Some(gt) = after.find('>') else { break };
+        let Some(gt) = find_html_tag_end(after) else {
+            break;
+        };
         let attrs = &after[..gt];
-        let Some(w) = parse_integer_attr(attrs, "width=\"") else {
+        let tag = &rest[pos..pos + 5 + gt + 1];
+        let Some(w) = parse_integer_attr(tag, "width") else {
             return Err(SiteError::InvalidInput(format!(
                 "{rel_out}: <img> missing integer width: <img {attrs}>"
             )));
         };
-        let Some(h) = parse_integer_attr(attrs, "height=\"") else {
+        let Some(h) = parse_integer_attr(tag, "height") else {
             return Err(SiteError::InvalidInput(format!(
                 "{rel_out}: <img> missing integer height: <img {attrs}>"
             )));
         };
-        if let Some(src) = parse_str_attr(attrs, "src=\"") {
-            let path_part = src.split(['#', '?']).next().unwrap_or(src);
+        if let Some(src) = extract_tag_attr(tag, "src") {
+            let path_part = src.split(['#', '?']).next().unwrap_or(src.as_str());
             let stripped = if !bp.is_empty() {
                 path_part.strip_prefix(bp).unwrap_or(path_part)
             } else {
                 path_part
             };
-            let target = out_dir.join(stripped.trim_start_matches('/'));
-            if target.is_file()
+            if let Some(target) =
+                resolve_contained_real_file(out_dir, stripped.trim_start_matches('/'))
                 && let Some((iw, ih)) = probe_image_dimensions(&target)
             {
                 let expected_ratio = iw as f64 / ih as f64;
@@ -2182,6 +2231,11 @@ fn check_internal_links(
             if !checked.insert(path_part.to_owned()) {
                 continue;
             }
+            if path_part.starts_with("//") || path_part.contains('\\') || path_part.contains("..") {
+                eprintln!("BROKEN LINK in {rel_out}: '{raw}'");
+                *broken += 1;
+                continue;
+            }
             let stripped = if !bp.is_empty() {
                 path_part.strip_prefix(bp).unwrap_or(path_part)
             } else {
@@ -2189,14 +2243,15 @@ fn check_internal_links(
             };
             let rel = stripped.trim_start_matches('/');
             let exists = if rel.is_empty() {
-                out_dir.join("index.html").is_file()
+                is_real_file(&out_dir.join("index.html"))
             } else if rel == "build-manifest.json" {
                 // Emitted immediately after verify_site completes.
                 true
             } else if rel.ends_with('/') {
-                out_dir.join(rel).join("index.html").is_file()
+                resolve_contained_real_file(out_dir, &format!("{rel}index.html")).is_some()
             } else {
-                out_dir.join(rel).is_file() || out_dir.join(rel).join("index.html").is_file()
+                resolve_contained_real_file(out_dir, rel).is_some()
+                    || resolve_contained_real_file(out_dir, &format!("{rel}/index.html")).is_some()
             };
             if !exists {
                 eprintln!("BROKEN LINK in {rel_out}: '{raw}'");
@@ -2425,15 +2480,8 @@ fn check_duplicate_keyframes_into(
     Ok(())
 }
 
-fn parse_str_attr<'a>(attrs: &'a str, needle: &str) -> Option<&'a str> {
-    let pos = attrs.find(needle)?;
-    let rest = &attrs[pos + needle.len()..];
-    let end = rest.find('"')?;
-    Some(&rest[..end])
-}
-
-fn parse_integer_attr(attrs: &str, needle: &str) -> Option<u32> {
-    let val = parse_str_attr(attrs, needle)?;
+fn parse_integer_attr(tag: &str, attr: &str) -> Option<u32> {
+    let val = extract_tag_attr(tag, attr)?;
     if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit()) {
         val.parse::<u32>().ok().filter(|&n| n > 0)
     } else {
@@ -3616,6 +3664,84 @@ mod hardening_tests {
                 .is_err(),
                 "flagship must reject: {bad_flg}"
             );
+        }
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn external_assets_internal_links_and_img_dims_enforce_protocol_rel_srcset_traversal_and_symlinks()
+    -> Result<(), SiteError> {
+        // Protocol-relative, leading-whitespace, and multi-candidate srcset external URLs fail.
+        for bad in [
+            r#"<script src="//evil.example/x.js"></script>"#,
+            r#"<img src=" https://evil.example/x.png">"#,
+            r#"<img srcset="/local.png 1x, https://evil.example/x.png 2x">"#,
+            r#"<img srcset="/local.png 1x, //evil.example/x.png 2x">"#,
+        ] {
+            assert!(
+                check_external_assets("index.html", bad).is_err(),
+                "must reject external asset: {bad}"
+            );
+        }
+        assert!(
+            check_external_assets("index.html", r#"<img srcset="/a.png 1x, /b.png 2x">"#).is_ok()
+        );
+
+        let base =
+            std::env::temp_dir().join(format!("pn-site-links-hardening-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base)?;
+        fs::write(base.join("index.html"), b"ok")?;
+
+        // Quote-embedded '>' inside alt attribute must not break img dimension check, while
+        // spoofed data-width/data-height must not satisfy width/height.
+        assert!(
+            check_img_dimensions(
+                "index.html",
+                &base,
+                r#"<img alt="a > b" width="640" height="360" src="/assets/missing.png">"#,
+                ""
+            )
+            .is_ok()
+        );
+        assert!(
+            check_img_dimensions(
+                "index.html",
+                &base,
+                r#"<img data-width="640" data-height="360" src="/assets/missing.png">"#,
+                ""
+            )
+            .is_err()
+        );
+
+        // Traversal and protocol-relative internal links must be counted as broken.
+        let mut broken = 0usize;
+        check_internal_links(
+            &base,
+            "index.html",
+            r#"<a href="/../../etc/passwd">t</a><a href="//evil.example/x">p</a>"#,
+            "",
+            &mut broken,
+        )?;
+        assert_eq!(broken, 2);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let outside = base.join("outside.html");
+            fs::write(&outside, b"secret")?;
+            symlink(&outside, base.join("sym.html"))?;
+            let mut sym_broken = 0usize;
+            check_internal_links(
+                &base,
+                "index.html",
+                r#"<a href="/sym.html">sym</a>"#,
+                "",
+                &mut sym_broken,
+            )?;
+            assert_eq!(sym_broken, 1);
         }
 
         let _ = fs::remove_dir_all(&base);
