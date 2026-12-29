@@ -171,11 +171,13 @@ fn pn_kit_manifest(crates_dir: &str) -> String {
 
 const PN_KIT_MAIN_RS: &str = "\
 use pn_kit::{
-    CachedGlyphProvider, DisplayOp, FlexDirection, GlyphKey, GlyphProvider, HitMap,
+    ASSURANCE_CARD_EXT_TAG, AssuranceBannerModel, AssuranceTone, CachedGlyphProvider,
+    CopyableCodeChip, DisplayOp, FlexDirection, GlyphKey, GlyphProvider, HitMap,
     OverlayDispatcher, OverlayEntry, OverlayLayer, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS,
     PaintContext, PnKitHost, Rect, RenderContext, RiskTier, Rom8x16Provider, SafetyCapsuleCard,
-    SbcThemeId, SplitDivider, SrxDisplayList, SurfaceKind, ThemeTrustTier, WIDGET_CATALOG,
-    WidgetId, encode_theme_pack_v1, validate_wire_v1,
+    SbcThemeId, SplitDivider, SrxDisplayList, SurfaceKind, ThemeTrustTier, TrustLayer,
+    TrustedModalKind, WIDGET_CATALOG, WidgetId, clip_untrusted_rect_against_trusted,
+    encode_theme_pack_v1, rects_intersect, validate_wire_v1,
 };
 
 fn main() {
@@ -252,6 +254,15 @@ fn main() {
     let _ = cached.rasterize_into(key, &mut r8).expect(\"cached raster\");
     assert_eq!(cached.hits(), 1);
     assert_eq!(cached.misses(), 1);
+    assert_eq!(ASSURANCE_CARD_EXT_TAG, 0x0008);
+    assert_ne!(TrustLayer::TrustedChrome, TrustLayer::UntrustedSlot);
+    assert_ne!(TrustedModalKind::ApprovalCard, TrustedModalKind::AirgapReceipt);
+    assert!(clip_untrusted_rect_against_trusted(Rect::new(16, 16, 40, 20), &[Rect::new(8, 8, 220, 64)]).is_none());
+    assert!(rects_intersect(Rect::new(16, 16, 40, 20), Rect::new(8, 8, 220, 64)));
+    let banner = AssuranceBannerModel::new(AssuranceTone::ReviewNeeded, \"Gate\", \"Verify\", Some(\"mcp:fs\"), true, true).expect(\"banner\");
+    assert_eq!(banner.to_safety_capsule(2).expect(\"capsule\").taint_origin_label(), Some(\"mcp:fs\"));
+    let chip = CopyableCodeChip::new(WidgetId(9002), \"Key\", \"pn-demo\").with_masked(true);
+    assert!(chip.is_masked());
 }
 ";
 

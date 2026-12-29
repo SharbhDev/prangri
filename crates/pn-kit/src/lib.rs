@@ -37,8 +37,11 @@ pub use pn_core::theme_pack::{
 };
 pub use pn_core::{
     AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, Direction, DisplayOp, KeyModifiers,
-    OverlayDispatcher, OverlayEntry, OverlayLayer, PointerButton, Rect, RenderBand, SrxDisplayList,
-    TileId, TileSlot, WidgetEvent, WidgetId, WidgetKey,
+    MAX_OVERLAYS, MAX_SAFETY_SUMMARY_BYTES, OverlayClickOutcome, OverlayDispatcher, OverlayEntry,
+    OverlayError, OverlayHitTarget, OverlayLayer, OverlayPaintToken, OverlayState, PointerButton,
+    Rect, RenderBand, SafetyDecision, SafetyModalMeta, SrxDisplayList, TileId, TileSlot,
+    TrustLayer, TrustedModalKind, WidgetEvent, WidgetId, WidgetKey,
+    clip_untrusted_rect_against_trusted, rects_intersect,
 };
 pub use pn_layout::{
     ComputedBox, FlexDirection, Insets, LayoutError, LayoutNodeId, LayoutStyle, LayoutTree,
