@@ -249,6 +249,17 @@ impl fmt::Display for StateDecodeError {
 
 impl core::error::Error for StateDecodeError {}
 
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 /// Encodes [`UiStateRecord`] into canonical zero-dependency JSON.
 #[must_use]
 pub fn encode_ui_state_json(state: &UiStateRecord) -> String {
@@ -257,7 +268,7 @@ pub fn encode_ui_state_json(state: &UiStateRecord) -> String {
         WorkspaceKind::IdeFull => "ide_full",
     };
     let mut ratios = String::new();
-    for (idx, r) in state.split_ratios.iter().enumerate() {
+    for (idx, r) in state.split_ratios.iter().take(MAX_SPLIT_RATIOS).enumerate() {
         if idx > 0 {
             ratios.push(',');
         }
@@ -268,7 +279,8 @@ pub fn encode_ui_state_json(state: &UiStateRecord) -> String {
         };
         ratios.push_str(&format!("{clamped:.4}"));
     }
-    let escaped_hash = escape_json_str(&state.repo_root_hash);
+    let bounded_hash = truncate_utf8(&state.repo_root_hash, MAX_REPO_ROOT_HASH_LEN);
+    let escaped_hash = escape_json_str(bounded_hash);
     format!(
         "{{\"schema_ver\":{},\"repo_root_hash\":\"{escaped_hash}\",\"mode\":\"{mode_str}\",\"left_rail_open\":{},\"split_ratios\":[{ratios}]}}",
         state.schema_ver, state.left_rail_open
@@ -1050,5 +1062,42 @@ mod hardening_tests {
         );
         let mut p_null = JsonParser::new("nullx");
         assert_eq!(p_null.skip_value(0), Err(StateDecodeError::InvalidJson));
+    }
+
+    #[test]
+    fn encode_ui_state_json_caps_split_ratios_and_multibyte_repo_root_hash() {
+        let mut ratios = Vec::with_capacity(100);
+        for i in 0..100usize {
+            let val = match i % 4 {
+                0 => f32::NAN,
+                1 => f32::INFINITY,
+                2 => -5.0,
+                _ => 2.0,
+            };
+            ratios.push(val);
+        }
+        let oversized = UiStateRecord {
+            schema_ver: UI_STATE_SCHEMA_VERSION,
+            repo_root_hash: "é".repeat(200),
+            mode: WorkspaceKind::IdeFull,
+            left_rail_open: true,
+            split_ratios: ratios,
+        };
+        let encoded = encode_ui_state_json(&oversized);
+        let decoded = decode_ui_state_json(&encoded);
+        assert!(
+            decoded.is_ok(),
+            "capped encoded JSON failed decode: {decoded:?}"
+        );
+        if let Ok(rec) = decoded {
+            assert_eq!(rec.split_ratios.len(), MAX_SPLIT_RATIOS);
+            assert!(
+                rec.split_ratios
+                    .iter()
+                    .all(|r| r.is_finite() && (0.05..=0.95).contains(r))
+            );
+            assert!(rec.repo_root_hash.len() <= MAX_REPO_ROOT_HASH_LEN);
+            assert_eq!(rec.repo_root_hash.len(), 256);
+        }
     }
 }
