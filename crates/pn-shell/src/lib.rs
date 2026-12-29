@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 
 #[cfg(feature = "native")]
+pub mod assurance_liveness;
+#[cfg(feature = "native")]
 pub mod gates;
 pub mod m3b_chrome;
 #[cfg(feature = "native")]
@@ -16,6 +18,11 @@ pub mod snapshot;
 pub mod web_host;
 pub mod workbench;
 
+#[cfg(feature = "native")]
+pub use assurance_liveness::{
+    AssuranceFixtureKind, AssuranceFixtureVerdict, AssuranceLivenessError, AssuranceLivenessReport,
+    evaluate_liveness_pair, run_assurance_liveness_suite,
+};
 #[cfg(feature = "native")]
 pub use gates::{GateResult, GateSuiteReport, morph_probe_json, run_all_gates, write_json_escaped};
 pub use m3b_chrome::{

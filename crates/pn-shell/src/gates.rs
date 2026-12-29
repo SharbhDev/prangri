@@ -610,11 +610,28 @@ fn gate_inv_gui_08_occlusion() -> GateResult {
     let leaked = resolver
         .resolve(KeyContext::SafetyModal, KeyChord::ctrl(KeyEvent::Char('p')))
         .is_some();
-    let passed = ov.is_webview_occluded() && ov.active_focus_owner() == Some(2) && !leaked;
+    let liveness = crate::assurance_liveness::run_assurance_liveness_suite();
+    let base_passed = ov.is_webview_occluded() && ov.active_focus_owner() == Some(2) && !leaked;
+    let (passed, detail) = match liveness {
+        Ok(report) if base_passed && report.all_passed => (
+            true,
+            format!(
+                "SafetyModal occludes WebView, blocks global keys, and passes {}/{} PN-ASSURE-05 liveness fixtures (snap=0x{:016x})",
+                report.verdicts.len(),
+                report.verdicts.len(),
+                report.snapshot_fnv1a64
+            ),
+        ),
+        Ok(_) => (
+            false,
+            "SafetyModal occlusion or global key block failed".to_owned(),
+        ),
+        Err(err) => (false, format!("PN-ASSURE-05 liveness failure: {err}")),
+    };
     GateResult {
         id: "INV-GUI-08-occlusion",
         passed,
-        detail: "SafetyModal occludes WebView and blocks global keys".to_owned(),
+        detail,
     }
 }
 

@@ -175,12 +175,44 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     }
 
     check_zero_entitlement_boundary(repo_root)?;
+    check_assurance_liveness_wiring(repo_root)?;
 
     println!(
-        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary).",
+        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-05 liveness wiring).",
         report.live_ids.len(),
         report.roadmap_ids.len()
     );
+    Ok(())
+}
+
+/// Verifies `PN-ASSURE-05` liveness fixtures remain wired into `pn-shell` (`V-INV-04`).
+pub fn check_assurance_liveness_wiring(repo_root: &Path) -> Result<(), String> {
+    let liveness_path = repo_root.join("crates/pn-shell/src/assurance_liveness.rs");
+    if !is_real_file(&liveness_path) {
+        return Err(
+            "DetectorInert: PN-ASSURE-05 assurance liveness module missing at crates/pn-shell/src/assurance_liveness.rs."
+                .to_owned(),
+        );
+    }
+    let liveness_src = read_regular_utf8_capped(&liveness_path, MAX_GATE_FILE_BYTES)
+        .map_err(|e| format!("DetectorInert: failed reading assurance_liveness.rs: {e}"))?;
+    if !liveness_src.contains("DetectorInert")
+        || !liveness_src.contains("run_assurance_liveness_suite")
+    {
+        return Err(
+            "DetectorInert: PN-ASSURE-05 assurance_liveness.rs lacks DetectorInert or run_assurance_liveness_suite."
+                .to_owned(),
+        );
+    }
+    let gates_path = repo_root.join("crates/pn-shell/src/gates.rs");
+    let gates_src = read_regular_utf8_capped(&gates_path, MAX_GATE_FILE_BYTES)
+        .map_err(|e| format!("DetectorInert: failed reading crates/pn-shell/src/gates.rs: {e}"))?;
+    if !gates_src.contains("run_assurance_liveness_suite") {
+        return Err(
+            "DetectorInert: crates/pn-shell/src/gates.rs does not call run_assurance_liveness_suite."
+                .to_owned(),
+        );
+    }
     Ok(())
 }
 
@@ -427,6 +459,31 @@ mod zero_entitlement_tests {
             assert!(super::read_regular_utf8_capped(&link, 64).is_err());
         }
 
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn assurance_liveness_wiring_passes_repo_and_flags_missing_fixture()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .ok_or("missing repo root")?;
+        assert!(super::check_assurance_liveness_wiring(repo_root).is_ok());
+
+        let dir = std::env::temp_dir().join(format!(
+            "pn-assure-05-wire-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        let src = dir.join("crates/pn-shell/src");
+        fs::create_dir_all(&src)?;
+        let err = match super::check_assurance_liveness_wiring(&dir) {
+            Ok(()) => return Err("expected DetectorInert error".into()),
+            Err(e) => e,
+        };
+        assert!(err.contains("DetectorInert"), "unexpected error: {err}");
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
