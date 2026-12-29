@@ -8,7 +8,10 @@
 
 use std::fmt::Write as _;
 
-use pn_core::is_unsafe_ui_char;
+use pn_core::{UnicodeTextMode, is_unsafe_ui_char, is_unsafe_ui_char_for_mode};
+
+/// Maximum UTF-8 byte length accepted by `safe_href`.
+const MAX_SAFE_HREF_BYTES: usize = 2_048;
 
 /// Canonical zero-JS CSS stylesheet matching every renderer in this module.
 pub const NX_COMPONENTS_CSS: &str = include_str!("components.css");
@@ -158,40 +161,82 @@ pub struct NxIslandCta<'a> {
     pub badges: &'a [NxBadge<'a>],
 }
 
+fn esc_char(out: &mut String, ch: char) {
+    match ch {
+        '&' => out.push_str("&amp;"),
+        '<' => out.push_str("&lt;"),
+        '>' => out.push_str("&gt;"),
+        '"' => out.push_str("&quot;"),
+        '\'' => out.push_str("&#39;"),
+        _ => out.push(ch),
+    }
+}
+
 fn esc(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for ch in raw.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
+        if is_unsafe_ui_char_for_mode(ch, UnicodeTextMode::ContentBuffer) {
+            continue;
         }
+        esc_char(&mut out, ch);
+    }
+    out
+}
+
+fn esc_code(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        if ch != '\n' && is_unsafe_ui_char_for_mode(ch, UnicodeTextMode::ContentBuffer) {
+            continue;
+        }
+        esc_char(&mut out, ch);
     }
     out
 }
 
 fn safe_id(raw: &str) -> String {
-    raw.chars()
+    let filtered: String = raw
+        .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .collect()
+        .collect();
+    if filtered.is_empty() {
+        "nx-id".to_owned()
+    } else {
+        filtered
+    }
 }
 
 fn safe_href(raw: &str) -> String {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.chars().any(is_unsafe_ui_char) {
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_SAFE_HREF_BYTES
+        || trimmed
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || is_unsafe_ui_char(c))
+    {
         return "#".to_owned();
     }
     let lower = trimmed.to_ascii_lowercase();
     let is_safe_relative =
         trimmed.starts_with('/') && !trimmed.starts_with("//") && !trimmed.starts_with("/\\");
-    if is_safe_relative
-        || trimmed.starts_with('#')
-        || lower.starts_with("https://")
-        || lower.starts_with("http://")
-    {
+    let has_safe_http_host = if lower.starts_with("https://") {
+        let rest = &trimmed[8..];
+        !rest.is_empty()
+            && !rest.starts_with('/')
+            && !rest.starts_with('\\')
+            && !rest.starts_with('?')
+            && !rest.starts_with('#')
+    } else if lower.starts_with("http://") {
+        let rest = &trimmed[7..];
+        !rest.is_empty()
+            && !rest.starts_with('/')
+            && !rest.starts_with('\\')
+            && !rest.starts_with('?')
+            && !rest.starts_with('#')
+    } else {
+        false
+    };
+    if is_safe_relative || trimmed.starts_with('#') || has_safe_http_host {
         esc(trimmed)
     } else {
         "#".to_owned()
@@ -258,7 +303,7 @@ pub fn render_stepper(stepper: &NxStepper<'_>) -> String {
             let _ = write!(
                 out,
                 "<pre class=\"nx-step-code\"><code>{}</code></pre>",
-                esc(code)
+                esc_code(code)
             );
         }
         if !step.badges.is_empty() {
@@ -437,7 +482,7 @@ pub fn render_popover(pop: &NxPopover<'_>) -> String {
         let _ = write!(
             out,
             "<pre class=\"nx-step-code\"><code>{}</code></pre>",
-            esc(code)
+            esc_code(code)
         );
     }
     if let (Some(href), Some(label)) = (pop.link_href, pop.link_label) {
@@ -743,5 +788,131 @@ mod tests {
         assert_eq!(safe_href("/docs/"), "/docs/");
         assert_eq!(safe_href("#section"), "#section");
         assert_eq!(safe_href("https://prangri.dev/"), "https://prangri.dev/");
+    }
+
+    #[test]
+    fn m21_components_strip_unsafe_unicode_guard_empty_ids_and_reject_malformed_hrefs() {
+        let evil = "ok\x1b\u{202E}\u{200B}\u{206A}\u{FFF9}\u{FE0E}\u{E0041}⚠\u{FE0F}";
+        let escaped = esc(evil);
+        for forbidden in [
+            '\x1b',
+            '\u{202E}',
+            '\u{200B}',
+            '\u{206A}',
+            '\u{FFF9}',
+            '\u{FE0E}',
+            '\u{E0041}',
+        ] {
+            assert!(!escaped.contains(forbidden), "esc leaked {forbidden:?}");
+        }
+        assert!(escaped.contains("ok") && escaped.contains("⚠\u{FE0F}"));
+
+        let code = esc_code("line1\nline2\x1b\u{202E}<tag>");
+        assert_eq!(code, "line1\nline2&lt;tag&gt;");
+
+        let empty_id = "\"<> ";
+        assert_eq!(safe_id(empty_id), "nx-id");
+
+        let steps = [
+            NxStep {
+                label: evil,
+                eyebrow: "01",
+                title: "A",
+                body: "B",
+                code: Some("a\nb\x1b"),
+                badges: &[],
+            },
+            NxStep {
+                label: "2",
+                eyebrow: "02",
+                title: "C",
+                body: "D",
+                code: None,
+                badges: &[],
+            },
+            NxStep {
+                label: "3",
+                eyebrow: "03",
+                title: "E",
+                body: "F",
+                code: None,
+                badges: &[],
+            },
+        ];
+        let stepper = render_stepper(&NxStepper {
+            id: empty_id,
+            aria_label: evil,
+            steps: &steps,
+        });
+        assert_clean_html(&stepper);
+        assert!(stepper.contains("id=\"nx-id-1\""));
+        assert!(stepper.contains("<code>a\nb</code>"));
+
+        let cmp = render_compare(&NxCompare {
+            id: empty_id,
+            baseline_name: "A",
+            native_name: "B",
+            rows: &[],
+            evidence_summary: None,
+            evidence_body: None,
+        });
+        assert!(cmp.contains("id=\"nx-id\""));
+
+        let acc = render_accordion(
+            empty_id,
+            &[NxAccordionItem {
+                question: "Q",
+                answer: "A",
+                open: false,
+            }],
+        );
+        assert!(acc.contains("name=\"nx-id\""));
+
+        let pop = render_popover(&NxPopover {
+            id: empty_id,
+            trigger_label: "T",
+            title: "Title",
+            body: "Body",
+            code: Some("x\ny\u{202E}"),
+            link_href: Some("https:///evil"),
+            link_label: Some("Link"),
+        });
+        assert!(pop.contains("popovertarget=\"nx-id\""));
+        assert!(pop.contains("<code>x\ny</code>"));
+        assert!(pop.contains("href=\"#\""));
+
+        let flow = render_flow(&NxFlow {
+            id: empty_id,
+            aria_label: "Flow",
+            nodes: &[NxFlowNode {
+                id: empty_id,
+                eyebrow: "01",
+                title: "T",
+                sub: "S",
+                tone: NxTone::Ok,
+            }],
+        });
+        assert!(flow.contains("id=\"nx-id\""));
+        assert!(!flow.contains("id=\"\""));
+
+        let too_long = format!("https://prangri.dev/{}", "a".repeat(MAX_SAFE_HREF_BYTES));
+        for bad in [
+            "https://",
+            "http://",
+            "https:///evil",
+            "http://\\evil",
+            "https://ok.dev/a b",
+            "/docs/a\u{00A0}b",
+            too_long.as_str(),
+        ] {
+            assert_eq!(safe_href(bad), "#", "expected '#' for {bad:?}");
+        }
+        assert_eq!(safe_href("/docs/"), "/docs/");
+        assert_eq!(safe_href("#section"), "#section");
+        assert_eq!(safe_href("https://prangri.dev/"), "https://prangri.dev/");
+        assert_eq!(
+            safe_href("http://localhost:8080/play"),
+            "http://localhost:8080/play"
+        );
     }
 }
