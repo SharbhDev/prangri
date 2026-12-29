@@ -74,11 +74,14 @@ pub(crate) const fn is_disallowed_invisible_or_bidi(ch: char) -> bool {
             | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
+            | '\u{2060}'..='\u{206F}'
             | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0E}'
             | '\u{FEFF}'
             | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
             | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
     )
 }
 
@@ -460,6 +463,38 @@ mod tests {
         assert_eq!(
             decode_ansi_keys(stream.as_bytes()),
             vec![KeyEvent::Up, KeyEvent::Char('x')]
+        );
+    }
+
+    #[test]
+    fn rejects_non_vs16_variation_selectors_and_deprecated_format_controls() {
+        for bad in [
+            "ok\u{206A}fmt",
+            "ok\u{206F}fmt",
+            "ok\u{FE00}vs",
+            "ok\u{FE0E}vs",
+            "ok\u{E0100}vs",
+            "ok\u{E01EF}vs",
+            "ok\u{FFF9}ann",
+            "ok\u{FFFB}ann",
+        ] {
+            assert_eq!(
+                sanitize_paste_bytes(bad.as_bytes()),
+                Err(InputError::ControlInjection)
+            );
+        }
+        assert_eq!(
+            sanitize_paste_bytes("ok\u{FE0F}".as_bytes()),
+            Ok("ok\u{FE0F}".to_owned())
+        );
+        let stream = "a\u{FE00}\u{FE0F}\u{E0100}\u{206A}b";
+        assert_eq!(
+            decode_ansi_keys(stream.as_bytes()),
+            vec![
+                KeyEvent::Char('a'),
+                KeyEvent::Char('\u{FE0F}'),
+                KeyEvent::Char('b')
+            ]
         );
     }
 }

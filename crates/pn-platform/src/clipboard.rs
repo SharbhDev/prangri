@@ -125,10 +125,12 @@ const fn is_disallowed_format_or_bidi(c: char) -> bool {
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{206F}'
             | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0E}'
             | '\u{FEFF}'
             | '\u{FFA0}'
             | '\u{FFF9}'..='\u{FFFB}'
             | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
     )
 }
 
@@ -420,5 +422,21 @@ mod tests {
                 Err(QuarantineError::BlockedMime)
             );
         }
+    }
+
+    #[test]
+    fn quarantine_clipboard_rejects_non_vs16_variation_selectors_and_allows_vs16() {
+        for hostile in ["a\u{FE00}b", "a\u{FE0E}b", "a\u{E0100}b", "a\u{E01EF}b"] {
+            assert_eq!(
+                quarantine_clipboard(ClipboardPayload::PlainText(hostile.as_bytes().to_vec())),
+                Err(QuarantineError::ControlInjection)
+            );
+        }
+        assert_eq!(
+            quarantine_clipboard(ClipboardPayload::PlainText(
+                "a\u{FE0F}b".as_bytes().to_vec()
+            )),
+            Ok(SanitizedClipboard::Text("a\u{FE0F}b".to_owned()))
+        );
     }
 }
