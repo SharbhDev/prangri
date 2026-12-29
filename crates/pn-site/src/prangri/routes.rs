@@ -3697,7 +3697,8 @@ fn render_proofs_page(proofs: &ProofBundle, resolver: &UrlResolver) -> String {
 <p class=\"muted\">Target budgets are separate from in-process CI gates above. Physical 512 MiB SBC timing and GPU frame pacing run outside static site builds.</p>\n\
 <div class=\"table-scroll\"><table><thead><tr><th>Surface</th><th>Metric</th><th>Target</th><th>Hard Fail</th></tr></thead><tbody>\
 <tr><td>512 MiB SBC (<code>G14</code>)</td><td>Idle VmRSS</td><td>&le; 32 MiB (&le; 24 MiB probe)</td><td>&gt; 32 MiB</td></tr>\
-<tr><td>512 MiB SBC (<code>G14</code>)</td><td>Dormant CPU (60 s idle)</td><td>&lt; 0.5%, 0 timers</td><td>&ge; 1.0% or &gt; 0 timers</td></tr>\
+<tr><td>512 MiB SBC (<code>G14</code>)</td><td>Dormant CPU (60 s idle)</td><td>&le; 0.5%, 0 timers</td><td>&gt; 5.0% (stop-loss) or &gt; 0 timers</td></tr>\
+<tr><td>512 MiB SBC (<code>G14</code>)</td><td>CPU at 30 Hz flood</td><td>&le; 5.0%</td><td>&gt; 5.0% (stop-loss)</td></tr>\
 <tr><td>Native Screens &mdash; Desktop, Mobile, Tablet (<code>W1</code>)</td><td>Idle memory (1440p)</td><td>&le; 180 MiB PSS</td><td>&gt; 250 MiB VmRSS</td></tr>\
 <tr><td>Native Screens &mdash; Desktop, Mobile, Tablet (<code>W3</code>)</td><td>Typing latency (120 Hz)</td><td>p50 &le; 8 ms, p99 &le; 12 ms</td><td>p99 &gt; 16.67 ms</td></tr>\
 <tr><td>Web Browsers (<code>pn-web</code> / <code>W5</code>)</td><td>Single gzip bundle</td><td>&le; 1.5 MiB</td><td>&gt; 2.0 MiB</td></tr>\

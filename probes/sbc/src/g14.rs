@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 
 use pn_sbc::{
     Cell, DisplaySurface, G14BudgetSample, HeadlessDisplay, PaneId, PixelColor, PlaneCaps,
-    RiskTier, SLOT_FG_PRIMARY, SbcScene, SbcThemeId, WorkspaceKind, build_theme_palette,
-    evaluate_g14_budget, run_sbc_workloads, sbc_blitter_within_1080p_cap,
+    RiskTier, SLOT_FG_PRIMARY, SbcScene, SbcThemeId, TARGET_SBC_DORMANT_CPU_MILLIPCT,
+    WorkspaceKind, build_theme_palette, evaluate_g14_budget, run_sbc_workloads,
+    sbc_blitter_within_1080p_cap,
 };
 
 use crate::{
@@ -26,7 +27,7 @@ pub const SBC_BUDGET_30HZ_US: u64 = 33_333;
 /// Physical `G14` dormant idle window.
 pub const PHYSICAL_IDLE_SECS: u32 = 60;
 
-/// Stop-loss CPU at `30 Hz` flood in millipercent (`5%`).
+/// CPU at `30 Hz` flood in millipercent: Target `<= 5.0%`, Hard Fail (stop-loss) `> 5.0%` (ADR-0002 table).
 pub const MAX_G14_FLOOD_CPU_MILLIPCT: u32 = 5_000;
 
 /// Configuration for [`run_g14_bench`].
@@ -291,7 +292,7 @@ pub fn run_g14_bench(cfg: G14BenchConfig) -> Result<G14BenchReport, String> {
         || (rss_source == "proc-self-status" && idle_rss_bytes > 0 && !verdict.stop_loss_triggered);
     let cpu_ok = !cfg.require_physical_pi
         || (cpu_source == "proc-self-stat"
-            && dormant_cpu_millipct < 500
+            && dormant_cpu_millipct <= TARGET_SBC_DORMANT_CPU_MILLIPCT
             && flood_cpu_millipct <= MAX_G14_FLOOD_CPU_MILLIPCT);
     let physical_ok = !cfg.require_physical_pi || physical_ready;
     let passed = w.all_passed

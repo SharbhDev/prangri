@@ -13,13 +13,16 @@ use crate::theme::{
     build_theme_palette,
 };
 
-/// Hard stop-loss idle `VmRSS` cap on `512 MiB` SBCs (`32 MiB`, `G14`).
+// `G14` values copy the canonical table in `adr/0002-sbc-architecture.md`.
+// Target values decide `G14` pass. Hard Fail values trigger the ADR-0002 stop-loss.
+
+/// Idle `VmRSS` app Target and Hard Fail cap on `512 MiB` SBCs (`<= 32 MiB`; Hard Fail `> 32 MiB`, `G14`).
 pub const MAX_SBC_IDLE_RSS_BYTES: u64 = 32 * 1024 * 1024;
-/// Target idle `VmRSS` for the Wave 0 probe (`24 MiB`, `G4` / `G14`).
+/// Idle `VmRSS` Target for the Wave 0 probe (`<= 24 MiB`, `G4` / `G14`).
 pub const TARGET_SBC_PROBE_RSS_BYTES: u64 = 24 * 1024 * 1024;
-/// Target dormant idle CPU in millipercent (`0.5%`).
+/// Dormant idle CPU Target in millipercent (`<= 0.5%` over `60 s` at `0 Hz`, `G14`).
 pub const TARGET_SBC_DORMANT_CPU_MILLIPCT: u32 = 500;
-/// Stop-loss dormant idle CPU limit in millipercent (`5.0%`, `G14`).
+/// Dormant idle CPU Hard Fail limit in millipercent (stop-loss when `> 5.0%`, `G14`).
 pub const MAX_SBC_STOP_LOSS_CPU_MILLIPCT: u32 = 5_000;
 
 /// Hardware-agnostic double-buffered SBC display backend.

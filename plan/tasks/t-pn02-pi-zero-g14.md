@@ -23,7 +23,7 @@ milestone = "v0.2.0"
 
 ## Acceptance Criteria
 
-* Capture `Measured` idle `VmRSS <= 32 MiB` (`<= 24 MiB` probe), `0` periodic idle timers over `60 s`, `< 0.5%` dormant CPU, and `<= 5%` CPU at `30 Hz` flood on a physical `512 MiB` Raspberry Pi Zero 2 W.
+* Capture `Measured` idle `VmRSS <= 32 MiB` (`<= 24 MiB` probe), `0` periodic idle timers over `60 s`, `<= 0.5%` dormant CPU, and `<= 5.0%` CPU at `30 Hz` flood ([ADR-0002](../../adr/0002-sbc-architecture.md) table) on a physical `512 MiB` Raspberry Pi Zero 2 W.
 
 ## Progress
 

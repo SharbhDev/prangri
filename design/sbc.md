@@ -15,13 +15,16 @@ The toolkit uses the `StranglerSeam` contract from [Tantrh/sharbh](https://githu
 
 ## Misery Floor Budgets
 
-| Metric | Target | Gate |
-| :--- | :--- | :--- |
-| Idle `VmRSS` on `512 MiB` SBC | `<= 32 MiB` (`<= 24 MiB` probe) | `G4`, `G14` |
-| Dormant CPU (`60 s` idle) | `< 0.5%`, `0` periodic timers | `G14` |
-| Probe C11 source budget | `<= 300 LOC` | `G14` |
-| Blitter frame cap | `1080p` max (`1920 x 1080`) | `G13` |
-| Swapchain safety | `1,000` frames, `0` busy-slot writes | `G13` |
+`G14` RSS and CPU values copy the canonical [ADR-0002](../adr/0002-sbc-architecture.md) table. All values stay `Target` until a physical Pi Zero 2 W run records `Measured` evidence.
+
+| Metric | Target | Hard Fail (stop-loss) | Gate |
+| :--- | :--- | :--- | :--- |
+| Idle `VmRSS` on `512 MiB` SBC | `<= 32 MiB` (`<= 24 MiB` probe) | `> 32 MiB` | `G4`, `G14` |
+| Dormant CPU (`60 s` idle) | `<= 0.5%`, `0` periodic timers | `> 5.0%` | `G14` |
+| CPU at `30 Hz` flood | `<= 5.0%` | `> 5.0%` | `G14` |
+| Probe C11 source budget | `<= 300 LOC` | `> 300 LOC` | `G14` |
+| Blitter frame cap | `1080p` max (`1920 x 1080`) | Above `1080p` | `G13` |
+| Swapchain safety | `1,000` frames, `0` busy-slot writes | `> 0` busy-slot writes | `G13` |
 
 ## Color and Accessibility Parity (`G13`)
 

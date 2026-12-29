@@ -123,7 +123,7 @@ roadmap_gates:
   - id: "G14-HW-PI-ZERO"
     wave: "2"
     status: "harness_ready"
-    threshold: "Physical Pi Zero 2 W: <= 32 MiB idle VmRSS, <= 5% CPU at 30 Hz, 0 idle timers (headless probes/sbc/src/g14.rs passed: 0 idle timers, 0 untouched pane repaints, 0 busy rejects, p99=28 us; physical Pi Zero 2 W run pending)."
+    threshold: "Physical Pi Zero 2 W (ADR-0002 table): Target <= 32 MiB idle VmRSS, <= 0.5% dormant CPU over 60 s, <= 5.0% CPU at 30 Hz flood, 0 idle timers; Hard Fail (stop-loss) > 32 MiB VmRSS or > 5.0% CPU (headless probes/sbc/src/g14.rs passed: 0 idle timers, 0 untouched pane repaints, 0 busy rejects, p99=28 us; physical Pi Zero 2 W run pending)."
     evidence: "probes/sbc/src/g14.rs"
   - id: "G13-HW-KMS-SOAK"
     wave: "2"

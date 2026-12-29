@@ -22,4 +22,4 @@ wave = "0-2"
 
 ## Scope
 
-Execute the later SBC hardware proof on real Raspberry Pi Zero 2 W hardware. Verify `<= 32 MiB` idle `VmRSS`, `< 0.5%` dormant CPU, `0` periodic timers, and `1,000` tear-free KMS/DRM frames (`C8`/`RGB565`).
+Execute the later SBC hardware proof on real Raspberry Pi Zero 2 W hardware. Verify `<= 32 MiB` idle `VmRSS`, `<= 0.5%` dormant CPU, `<= 5.0%` CPU at `30 Hz` flood, `0` periodic timers, and `1,000` tear-free KMS/DRM frames (`C8`/`RGB565`).
