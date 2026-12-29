@@ -1201,7 +1201,11 @@ impl PrangriWorkbench {
             }
             out.push_str(&hud);
         }
-        if let Some(sheet) = self.optical_frontier.as_ref() {
+        if let Some(sheet) = self
+            .optical_frontier
+            .as_ref()
+            .filter(|s| s.validate().is_ok())
+        {
             use std::fmt::Write as _;
             if !out.is_empty() {
                 out.push(' ');

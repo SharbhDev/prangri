@@ -597,3 +597,21 @@ fn inline_style_scanner_and_aria_mirror_dedup_cap_and_priority()
     assert!(dom.mirror_safety_inert());
     Ok(())
 }
+
+#[test]
+fn optical_frontier_max_frame_bytes_matches_qr_v40_budget() {
+    use pn_web::{
+        OPTICAL_FRONTIER_HEADER_BYTES, OPTICAL_FRONTIER_MAX_BASE45_CHARS,
+        OPTICAL_FRONTIER_MAX_FRAME_BYTES, OPTICAL_FRONTIER_MAX_PAYLOAD_BASE45_CHARS,
+    };
+
+    assert_eq!(
+        OPTICAL_FRONTIER_MAX_FRAME_BYTES,
+        OPTICAL_FRONTIER_MAX_BASE45_CHARS
+    );
+    assert_eq!(OPTICAL_FRONTIER_MAX_FRAME_BYTES, 4_296);
+    assert_eq!(
+        OPTICAL_FRONTIER_HEADER_BYTES + OPTICAL_FRONTIER_MAX_PAYLOAD_BASE45_CHARS,
+        OPTICAL_FRONTIER_MAX_FRAME_BYTES
+    );
+}
