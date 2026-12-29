@@ -9,11 +9,13 @@ use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_seam::ProximityPairingSheet;
 use pn_shell::{
     AirgapBadgeState, AirgapViewModel, DtnSpoolHudView, DtnTransportMode, M3B_ALERT_BANNER_ID,
-    M3B_CONTEXT_MENU_ID, M3B_DRAWER_SHEET_ID, M3B_HOTKEY_RECORDER_ID, M3B_KANBAN_BOARD_ID,
-    M3B_KPI_CARD_ID, M3B_METRIC_CHART_ID, M3B_NOTIFICATIONS_ID, M3B_SEARCH_BAR_ID, M3B_SELECT_ID,
-    M3B_SHORTCUT_SHEET_ID, M3B_SPLIT_DIVIDER_ID, M3B_TAB_PANEL_ID, M3B_TERMINAL_PANE_ID,
-    M3B_THEME_PICKER_ID, M3B_TOGGLE_ID, M3B_TOOLTIP_ID, PrangriWorkbench, ProximityViewModel,
-    RadioAdvisory, WorkbenchError, WorkbenchM3bChrome, run_all_gates,
+    M3B_AVATAR_BADGE_ID, M3B_COMMAND_BAR_ID, M3B_CONTEXT_MENU_ID, M3B_DRAWER_SHEET_ID,
+    M3B_FILE_DROP_ZONE_ID, M3B_HOTKEY_RECORDER_ID, M3B_KANBAN_BOARD_ID, M3B_KPI_CARD_ID,
+    M3B_MARKDOWN_VIEWER_ID, M3B_METER_GAUGE_ID, M3B_METRIC_CHART_ID, M3B_NOTIFICATIONS_ID,
+    M3B_SEARCH_BAR_ID, M3B_SELECT_ID, M3B_SHORTCUT_SHEET_ID, M3B_SPLIT_DIVIDER_ID,
+    M3B_TAB_PANEL_ID, M3B_TERMINAL_PANE_ID, M3B_THEME_PICKER_ID, M3B_TIMELINE_FEED_ID,
+    M3B_TOGGLE_ID, M3B_TOOLTIP_ID, PrangriWorkbench, ProximityViewModel, RadioAdvisory,
+    WorkbenchError, WorkbenchM3bChrome, run_all_gates,
 };
 use pn_widgets::{UsageSnapshot, WidgetAction};
 
@@ -1341,11 +1343,251 @@ fn workbench_m3b_chrome_emits_strictly_unique_aria_ids_with_all_popups_open()
         M3B_TOOLTIP_ID.0,
         M3B_TAB_PANEL_ID.0,
         M3B_DRAWER_SHEET_ID.0,
+        M3B_COMMAND_BAR_ID.0,
+        M3B_AVATAR_BADGE_ID.0,
+        M3B_METER_GAUGE_ID.0,
+        M3B_MARKDOWN_VIEWER_ID.0,
+        M3B_FILE_DROP_ZONE_ID.0,
+        M3B_TIMELINE_FEED_ID.0,
     ] {
         assert_eq!(
             snap.nodes.iter().filter(|n| n.id == required).count(),
             1,
             "expected exactly one ARIA node for {required}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn workbench_m3b_chrome_batch9_to_10_wiring_aria_and_safety_seal()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::collections::BTreeSet;
+
+    use pn_widgets::DropRejectReason;
+
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )?;
+    wb.set_pane_text(PaneId::Editor, "fn main() {}");
+    wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(
+        SbcThemeId::PrangriDark,
+        false,
+    )));
+
+    let first = wb.step_frame(0)?;
+    assert!(first.painted);
+    assert_eq!(first.idle_timers, 0);
+    let aria = wb.last_aria_snapshot();
+    let mut seen = BTreeSet::new();
+    for node in &aria.nodes {
+        assert_ne!(node.id, 0);
+        assert!(seen.insert(node.id), "duplicate ARIA node id {}", node.id);
+    }
+    let batch9_10_ids = [
+        M3B_COMMAND_BAR_ID.0,
+        M3B_AVATAR_BADGE_ID.0,
+        M3B_METER_GAUGE_ID.0,
+        M3B_MARKDOWN_VIEWER_ID.0,
+        M3B_FILE_DROP_ZONE_ID.0,
+        M3B_TIMELINE_FEED_ID.0,
+    ];
+    for id in batch9_10_ids {
+        assert!(
+            aria.nodes.iter().any(|n| n.id == id),
+            "missing ARIA node for Batch 9-10 widget {id}"
+        );
+    }
+
+    // CommandBar skips separator (index 1) to toggle index 2 and flips pressed.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_COMMAND_BAR_ID),
+        },
+        10,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Right,
+                modifiers: KeyModifiers::default(),
+                now_ms: 11,
+            },
+            11,
+        ),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Enter,
+                modifiers: KeyModifiers::default(),
+                now_ms: 12,
+            },
+            12,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_COMMAND_BAR_ID,
+            item_index: 2,
+        }
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.command_bar.active_index() == 2 && c.command_bar.items()[2].pressed)
+    );
+
+    // AvatarBadge activates on Enter when focused.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_AVATAR_BADGE_ID),
+        },
+        13,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Enter,
+                modifiers: KeyModifiers::default(),
+                now_ms: 14,
+            },
+            14,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_AVATAR_BADGE_ID,
+            item_index: pn_widgets::PresenceStatus::Online as usize,
+        }
+    );
+
+    // MarkdownViewer scrolls down on PageDown and resets on Home.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_MARKDOWN_VIEWER_ID),
+        },
+        15,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::PageDown,
+                modifiers: KeyModifiers::default(),
+                now_ms: 16,
+            },
+            16,
+        ),
+        WidgetAction::Redraw
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.markdown_viewer.viewport().scroll_y_px() > 0)
+    );
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::Key {
+            key: WidgetKey::Home,
+            modifiers: KeyModifiers::default(),
+            now_ms: 17,
+        },
+        17,
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.markdown_viewer.viewport().scroll_y_px() == 0)
+    );
+
+    // FileDropZone rejects traversal, accepts notes.md, and removes active entry on Backspace.
+    if let Some(chrome) = wb.m3b_chrome_mut() {
+        assert_eq!(
+            chrome
+                .file_drop_zone
+                .try_add_file(9001, "../escape.toml", 4),
+            Err(DropRejectReason::UnsafeName)
+        );
+        assert!(
+            chrome
+                .file_drop_zone
+                .try_add_file(9002, "notes.md", 512)
+                .is_ok()
+        );
+        assert_eq!(chrome.file_drop_zone.files().len(), 2);
+    }
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_FILE_DROP_ZONE_ID),
+        },
+        18,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Backspace,
+                modifiers: KeyModifiers::default(),
+                now_ms: 19,
+            },
+            19,
+        ),
+        WidgetAction::Redraw
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.file_drop_zone.files().len() == 1)
+    );
+
+    // TimelineFeed jumps to End and activates on Enter.
+    let _ = wb.dispatch_m3b_event(
+        &WidgetEvent::FocusChanged {
+            focused: Some(M3B_TIMELINE_FEED_ID),
+        },
+        20,
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::End,
+                modifiers: KeyModifiers::default(),
+                now_ms: 21,
+            },
+            21,
+        ),
+        WidgetAction::Redraw
+    );
+    assert!(
+        wb.m3b_chrome()
+            .is_some_and(|c| c.timeline_feed.active_index() == c.timeline_feed.events().len() - 1)
+    );
+    assert_eq!(
+        wb.dispatch_m3b_event(
+            &WidgetEvent::Key {
+                key: WidgetKey::Enter,
+                modifiers: KeyModifiers::default(),
+                now_ms: 22,
+            },
+            22,
+        ),
+        WidgetAction::Activated {
+            widget_id: M3B_TIMELINE_FEED_ID,
+            item_index: 5343,
+        }
+    );
+
+    // SafetyModal suppresses all six new widget ARIA nodes.
+    wb.open_overlay(OverlayEntry {
+        id: 1002,
+        layer: OverlayLayer::SafetyModal,
+        title: "Seal Batch 9-10".to_owned(),
+        bounds: Rect::new(80, 60, 240, 120),
+        traps_focus: true,
+    })?;
+    let sealed_frame = wb.step_frame(50_000)?;
+    assert!(sealed_frame.painted);
+    let sealed_aria = wb.last_aria_snapshot();
+    for id in batch9_10_ids {
+        assert!(
+            !sealed_aria.nodes.iter().any(|n| n.id == id),
+            "Batch 9-10 widget {id} leaked ARIA while Band 2 sealed"
         );
     }
     Ok(())

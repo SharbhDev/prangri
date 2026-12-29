@@ -1,16 +1,18 @@
-//! Optional Milestone `M3B` chrome bundle (Batches 1–8) for [`PrangriWorkbench`](crate::PrangriWorkbench).
+//! Optional Milestone `M3B` chrome bundle (Batches 1–10) for [`PrangriWorkbench`](crate::PrangriWorkbench).
 
 use pn_core::{DisplayListError, Rect, WidgetEvent, WidgetId};
 use pn_layout::FlexDirection;
 use pn_sbc::{GLYPH_HEIGHT, SbcThemeId};
 use pn_widgets::{
-    ActionItem, AlertBanner, BreadcrumbSegment, BreadcrumbTrail, ChartBar, ContextMenu, DrawerEdge,
-    DrawerSheet, HotkeyRecorder, KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KeyBinding,
-    KpiStatCard, LogEntry, LogLevel, LogStreamViewer, MenuItem, MetricBarChart, NotificationCenter,
-    NotificationEntry, PaintContext, ProgressMeter, SearchFilterBar, SelectControl, ShortcutEntry,
-    ShortcutHelpSheet, SplitDivider, StatusSegment, StatusToastBar, SurfaceMetrics, SurfaceProfile,
-    TabPanelContainer, TabPanelPage, TerminalLine, TerminalLineKind, TerminalPane, ThemeCvdPicker,
-    ToastItem, ToastSeverity, ToggleControl, TooltipPopover, TreeNode, TreeView, WidgetAction,
+    ActionItem, AlertBanner, AvatarBadge, BreadcrumbSegment, BreadcrumbTrail, ChartBar, CommandBar,
+    CommandBarItem, ContextMenu, DrawerEdge, DrawerSheet, FileDropZone, HotkeyRecorder,
+    KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, KeyBinding, KpiStatCard, LogEntry,
+    LogLevel, LogStreamViewer, MarkdownViewer, MenuItem, MeterGauge, MetricBarChart,
+    NotificationCenter, NotificationEntry, PaintContext, PresenceStatus, ProgressMeter,
+    SearchFilterBar, SelectControl, ShortcutEntry, ShortcutHelpSheet, SplitDivider, StatusSegment,
+    StatusToastBar, SurfaceMetrics, SurfaceProfile, TabPanelContainer, TabPanelPage, TerminalLine,
+    TerminalLineKind, TerminalPane, ThemeCvdPicker, TimelineEvent, TimelineFeed, ToastItem,
+    ToastSeverity, ToggleControl, TooltipPopover, TreeNode, TreeView, WidgetAction,
 };
 
 /// Stable widget ID for the workbench `M3B` explorer [`TreeView`].
@@ -57,8 +59,20 @@ pub const M3B_METRIC_CHART_ID: WidgetId = WidgetId(5800);
 pub const M3B_HOTKEY_RECORDER_ID: WidgetId = WidgetId(5900);
 /// Stable widget ID for the workbench `M3B` [`KanbanBoard`].
 pub const M3B_KANBAN_BOARD_ID: WidgetId = WidgetId(7000);
+/// Stable widget ID for the workbench `M3B` [`CommandBar`].
+pub const M3B_COMMAND_BAR_ID: WidgetId = WidgetId(7100);
+/// Stable widget ID for the workbench `M3B` [`AvatarBadge`].
+pub const M3B_AVATAR_BADGE_ID: WidgetId = WidgetId(7200);
+/// Stable widget ID for the workbench `M3B` [`MeterGauge`].
+pub const M3B_METER_GAUGE_ID: WidgetId = WidgetId(7300);
+/// Stable widget ID for the workbench `M3B` [`MarkdownViewer`].
+pub const M3B_MARKDOWN_VIEWER_ID: WidgetId = WidgetId(7400);
+/// Stable widget ID for the workbench `M3B` [`FileDropZone`].
+pub const M3B_FILE_DROP_ZONE_ID: WidgetId = WidgetId(7500);
+/// Stable widget ID for the workbench `M3B` [`TimelineFeed`].
+pub const M3B_TIMELINE_FEED_ID: WidgetId = WidgetId(7600);
 
-/// Retained bundle of `M3B` Batches 1–8 controls rendered inside `Rail`, bottom strip, and viewport.
+/// Retained bundle of `M3B` Batches 1–10 controls rendered inside `Rail`, bottom strip, and viewport.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkbenchM3bChrome {
     pub tree: TreeView,
@@ -83,12 +97,20 @@ pub struct WorkbenchM3bChrome {
     pub metric_chart: MetricBarChart,
     pub hotkey_recorder: HotkeyRecorder,
     pub kanban_board: KanbanBoard,
+    pub command_bar: CommandBar,
+    pub avatar_badge: AvatarBadge,
+    pub meter_gauge: MeterGauge,
+    pub markdown_viewer: MarkdownViewer,
+    pub file_drop_zone: FileDropZone,
+    pub timeline_feed: TimelineFeed,
     last_search_rect: Rect,
     last_container_rect: Rect,
     last_tab_panel_rect: Rect,
     last_drawer_rect: Rect,
     last_terminal_rect: Rect,
     last_notifications_rect: Rect,
+    last_markdown_rect: Rect,
+    last_timeline_rect: Rect,
 }
 
 impl WorkbenchM3bChrome {
@@ -185,13 +207,13 @@ impl WorkbenchM3bChrome {
             M3B_ALERT_BANNER_ID,
             ToastSeverity::Info,
             "Catalog",
-            "Catalog 48/48 ready",
+            "Catalog 68/68 ready",
         )
         .with_dismissible(true);
         let search_bar = SearchFilterBar::new(M3B_SEARCH_BAR_ID, "Filter", "Filter crates...")
             .with_matches(1, 4);
-        let mut kpi_card = KpiStatCard::new(M3B_KPI_CARD_ID, "Catalog", "58", ToastSeverity::Pass)
-            .with_unit("/58")
+        let mut kpi_card = KpiStatCard::new(M3B_KPI_CARD_ID, "Catalog", "68", ToastSeverity::Pass)
+            .with_unit("/68")
             .with_delta_bps(0);
         for sample in [3_300u16, 4_800, 7_500, 10_000] {
             kpi_card.push_sample(sample);
@@ -217,7 +239,7 @@ impl WorkbenchM3bChrome {
                 TabPanelPage::new(
                     5272,
                     "Surface",
-                    vec!["6 surfaces".to_owned(), "58/58 catalog".to_owned()],
+                    vec!["6 surfaces".to_owned(), "68/68 catalog".to_owned()],
                 ),
             ],
         );
@@ -225,7 +247,7 @@ impl WorkbenchM3bChrome {
             M3B_DRAWER_SHEET_ID,
             DrawerEdge::Right,
             "Details",
-            vec!["58/58 catalog".to_owned(), "0 Hz idle".to_owned()],
+            vec!["68/68 catalog".to_owned(), "0 Hz idle".to_owned()],
             180,
             false,
         )
@@ -248,7 +270,7 @@ impl WorkbenchM3bChrome {
             5291,
             ToastSeverity::Pass,
             "Catalog",
-            "58/58 verified",
+            "68/68 verified",
             0,
         ));
         notifications.push(
@@ -285,6 +307,61 @@ impl WorkbenchM3bChrome {
                 ),
             ],
         );
+        let command_bar = CommandBar::new(
+            M3B_COMMAND_BAR_ID,
+            "Commands",
+            vec![
+                CommandBarItem::button(5321, "Run").with_shortcut("F5"),
+                CommandBarItem::separator(5322),
+                CommandBarItem::toggle(5323, "Pin", false),
+            ],
+        );
+        let avatar_badge = AvatarBadge::new(
+            M3B_AVATAR_BADGE_ID,
+            "Sarvex Jatasra",
+            PresenceStatus::Online,
+        )
+        .with_subtitle("Lead")
+        .with_interactive(true);
+        let meter_gauge = MeterGauge::new(M3B_METER_GAUGE_ID, "CPU", 0, 100, 38)
+            .with_unit("%")
+            .with_thresholds(50, 80, 20);
+        let md_source = concat!(
+            "# Prangri\n",
+            "- 68/68 catalog\n",
+            "- 0 Hz idle\n",
+            "> Band 2 sealed\n",
+            "- 6 surfaces\n",
+            "- Desktop\n",
+            "- Web\n",
+            "- Mobile\n",
+            "- Tablet\n",
+            "- TV 10ft\n",
+            "- SBC 512 MiB\n",
+            "- Zero third-party deps\n",
+            "- Pure Rust"
+        );
+        let markdown_viewer = MarkdownViewer::new(
+            M3B_MARKDOWN_VIEWER_ID,
+            "Notes",
+            md_source,
+            GLYPH_HEIGHT as u32,
+            64,
+        );
+        let mut file_drop_zone = FileDropZone::new(M3B_FILE_DROP_ZONE_ID, "Uploads")
+            .with_allowed_extensions(["toml", "md", "rs"]);
+        let _ = file_drop_zone.try_add_file(5331, "tokens.toml", 2_048);
+        let timeline_feed = TimelineFeed::new(
+            M3B_TIMELINE_FEED_ID,
+            "Activity",
+            vec![
+                TimelineEvent::new(5341, ToastSeverity::Pass, "12:00", "ci", "68/68 verified"),
+                TimelineEvent::new(5342, ToastSeverity::Info, "12:01", "pn", "0 Hz idle"),
+                TimelineEvent::new(5343, ToastSeverity::Warn, "12:02", "gate", "audit ready"),
+            ],
+            GLYPH_HEIGHT as u32,
+            64,
+        );
         Self {
             tree,
             status,
@@ -308,12 +385,20 @@ impl WorkbenchM3bChrome {
             metric_chart,
             hotkey_recorder,
             kanban_board,
+            command_bar,
+            avatar_badge,
+            meter_gauge,
+            markdown_viewer,
+            file_drop_zone,
+            timeline_feed,
             last_search_rect: Rect::new(0, 0, 180, 20),
             last_container_rect: Rect::new(0, 0, 640, 360),
             last_tab_panel_rect: Rect::new(0, 0, 180, 48),
             last_drawer_rect: Rect::new(0, 0, 640, 360),
             last_terminal_rect: Rect::new(0, 0, 120, 80),
             last_notifications_rect: Rect::new(0, 0, 120, 80),
+            last_markdown_rect: Rect::new(0, 0, 140, 64),
+            last_timeline_rect: Rect::new(0, 0, 140, 64),
         }
     }
 
@@ -328,7 +413,7 @@ impl WorkbenchM3bChrome {
         self.split_divider.revert_drag();
     }
 
-    /// Dispatches a normalized [`WidgetEvent`] across the twenty-two `M3B` controls.
+    /// Dispatches a normalized [`WidgetEvent`] across the twenty-eight `M3B` controls.
     pub fn handle_event(&mut self, event: &WidgetEvent) -> WidgetAction {
         let metrics = SurfaceMetrics::for_profile(
             SurfaceProfile::Desktop,
@@ -342,6 +427,13 @@ impl WorkbenchM3bChrome {
                 self.drawer_sheet
                     .handle_event(event, self.last_drawer_rect, metrics),
                 self.alert_banner.handle_event(event),
+                self.command_bar.handle_event(event),
+                self.avatar_badge.handle_event(event),
+                self.markdown_viewer
+                    .handle_event(event, self.last_markdown_rect, metrics),
+                self.file_drop_zone.handle_event(event),
+                self.timeline_feed
+                    .handle_event(event, self.last_timeline_rect, metrics),
                 self.search_bar.handle_event(event, self.last_search_rect),
                 self.split_divider
                     .handle_event(event, self.last_container_rect),
@@ -387,6 +479,13 @@ impl WorkbenchM3bChrome {
             self.drawer_sheet
                 .handle_event(event, self.last_drawer_rect, metrics),
             self.alert_banner.handle_event(event),
+            self.command_bar.handle_event(event),
+            self.avatar_badge.handle_event(event),
+            self.markdown_viewer
+                .handle_event(event, self.last_markdown_rect, metrics),
+            self.file_drop_zone.handle_event(event),
+            self.timeline_feed
+                .handle_event(event, self.last_timeline_rect, metrics),
             self.search_bar.handle_event(event, self.last_search_rect),
             self.split_divider
                 .handle_event(event, self.last_container_rect),
@@ -452,6 +551,8 @@ impl WorkbenchM3bChrome {
         self.last_drawer_rect = Rect::new(0, 0, 0, 0);
         self.last_terminal_rect = Rect::new(0, 0, 0, 0);
         self.last_notifications_rect = Rect::new(0, 0, 0, 0);
+        self.last_markdown_rect = Rect::new(0, 0, 0, 0);
+        self.last_timeline_rect = Rect::new(0, 0, 0, 0);
         let mut divider_right_x = 0i32;
 
         if let Some(rail) = rail_rect {
@@ -585,19 +686,75 @@ impl WorkbenchM3bChrome {
                 self.alert_banner
                     .paint(ctx, Rect::new(divider_right_x, hdr_y, banner_w, banner_h))?;
             }
-            let body_y = hdr_y.saturating_add(i32::try_from(banner_h).unwrap_or(0));
-            let body_h = vp_h.saturating_sub(banner_h);
+            let after_banner_y = hdr_y.saturating_add(i32::try_from(banner_h).unwrap_or(0));
+            let rem_after_banner = vp_h.saturating_sub(banner_h);
+            let cmd_h = if banner_w >= 80 && rem_after_banner >= cell_h {
+                let h = cell_h.saturating_add(4).min(rem_after_banner);
+                self.command_bar
+                    .paint(ctx, Rect::new(divider_right_x, after_banner_y, banner_w, h))?;
+                h
+            } else {
+                0
+            };
+            let body_y = after_banner_y.saturating_add(i32::try_from(cmd_h).unwrap_or(0));
+            let body_h = rem_after_banner.saturating_sub(cmd_h);
             if banner_w >= 160 && body_h >= cell_h.saturating_mul(3).saturating_add(8) {
-                let dock_h = (body_h / 2).min(116);
+                let dock_h = (body_h * 3 / 5).min(156);
                 let dock_y = body_y
                     .saturating_add(i32::try_from(body_h.saturating_sub(dock_h)).unwrap_or(0));
-                let hotkey_h = cell_h.saturating_add(4).min(dock_h);
+                let top_h = cell_h.saturating_add(8).min(dock_h);
+                let hk_w = banner_w / 2;
+                let gauge_w = banner_w / 4;
+                let avatar_w = banner_w.saturating_sub(hk_w.saturating_add(gauge_w));
+                let gauge_x =
+                    divider_right_x.saturating_add(i32::try_from(hk_w).unwrap_or(i32::MAX));
+                let avatar_x = gauge_x.saturating_add(i32::try_from(gauge_w).unwrap_or(i32::MAX));
                 self.hotkey_recorder
-                    .paint(ctx, Rect::new(divider_right_x, dock_y, banner_w, hotkey_h))?;
+                    .paint(ctx, Rect::new(divider_right_x, dock_y, hk_w, top_h))?;
+                self.meter_gauge
+                    .paint(ctx, Rect::new(gauge_x, dock_y, gauge_w, top_h))?;
+                self.avatar_badge
+                    .paint(ctx, Rect::new(avatar_x, dock_y, avatar_w, top_h))?;
                 let grid_y =
-                    dock_y.saturating_add(i32::try_from(hotkey_h.saturating_add(2)).unwrap_or(0));
-                let grid_h = dock_h.saturating_sub(hotkey_h.saturating_add(2));
-                if grid_h >= cell_h.saturating_mul(2) {
+                    dock_y.saturating_add(i32::try_from(top_h.saturating_add(2)).unwrap_or(0));
+                let grid_h = dock_h.saturating_sub(top_h.saturating_add(2));
+                if grid_h >= cell_h.saturating_mul(4).saturating_add(2) {
+                    let row0_h = (grid_h.saturating_sub(2)) / 2;
+                    let col_w = banner_w / 4;
+                    let col0_x = divider_right_x;
+                    let col1_x = col0_x.saturating_add(i32::try_from(col_w).unwrap_or(i32::MAX));
+                    let col2_x = col1_x.saturating_add(i32::try_from(col_w).unwrap_or(i32::MAX));
+                    let col3_x = col2_x.saturating_add(i32::try_from(col_w).unwrap_or(i32::MAX));
+                    let col3_w = banner_w.saturating_sub(col_w.saturating_mul(3));
+                    let terminal_rect = Rect::new(col0_x, grid_y, col_w, row0_h);
+                    let notif_rect = Rect::new(col1_x, grid_y, col_w, row0_h);
+                    self.last_terminal_rect = terminal_rect;
+                    self.last_notifications_rect = notif_rect;
+                    self.terminal_pane.paint(ctx, terminal_rect)?;
+                    self.notifications.paint(ctx, notif_rect)?;
+                    self.metric_chart
+                        .paint(ctx, Rect::new(col2_x, grid_y, col_w, row0_h))?;
+                    self.kanban_board
+                        .paint(ctx, Rect::new(col3_x, grid_y, col3_w, row0_h))?;
+
+                    let row1_y =
+                        grid_y.saturating_add(i32::try_from(row0_h.saturating_add(2)).unwrap_or(0));
+                    let row1_h = grid_h.saturating_sub(row0_h.saturating_add(2));
+                    let col3_a = banner_w / 3;
+                    let col3_b = banner_w / 3;
+                    let col3_c = banner_w.saturating_sub(col3_a.saturating_mul(2));
+                    let md_x = divider_right_x;
+                    let drop_x = md_x.saturating_add(i32::try_from(col3_a).unwrap_or(i32::MAX));
+                    let tl_x = drop_x.saturating_add(i32::try_from(col3_b).unwrap_or(i32::MAX));
+                    let md_rect = Rect::new(md_x, row1_y, col3_a, row1_h);
+                    let tl_rect = Rect::new(tl_x, row1_y, col3_c, row1_h);
+                    self.last_markdown_rect = md_rect;
+                    self.last_timeline_rect = tl_rect;
+                    self.markdown_viewer.paint(ctx, md_rect)?;
+                    self.file_drop_zone
+                        .paint(ctx, Rect::new(drop_x, row1_y, col3_b, row1_h))?;
+                    self.timeline_feed.paint(ctx, tl_rect)?;
+                } else if grid_h >= cell_h.saturating_mul(2) {
                     let col_w = banner_w / 4;
                     let col0_x = divider_right_x;
                     let col1_x = col0_x.saturating_add(i32::try_from(col_w).unwrap_or(i32::MAX));

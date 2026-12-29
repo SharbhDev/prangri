@@ -1,13 +1,14 @@
 //! Single-crate Sharbh example exporting themed widgets across all six Prangri surfaces.
 
 use pn_kit::{
-    ChartBar, DisplayOp, DrawerEdge, DrawerSheet, EmptyStateCard, FlexDirection, HitMap, KitError,
-    KpiStatCard, MetricBarChart, NotificationCenter, NotificationEntry, OverlayDispatcher,
-    OverlayEntry, OverlayLayer, PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, Rect,
-    RenderContext, RiskTier, SafetyCapsuleCard, SearchFilterBar, SplitDivider, SrxDisplayList,
-    SurfaceKind, TabPanelContainer, TabPanelPage, TerminalLine, TerminalLineKind, TerminalPane,
-    ThemeTrustTier, ToastSeverity, TooltipPopover, WIDGET_CATALOG, WidgetId, encode_theme_pack_v1,
-    validate_wire_v1,
+    AvatarBadge, ChartBar, CommandBar, CommandBarItem, DisplayOp, DrawerEdge, DrawerSheet,
+    EmptyStateCard, FileDropZone, FlexDirection, HitMap, KitError, KpiStatCard, MarkdownViewer,
+    MeterGauge, MetricBarChart, NotificationCenter, NotificationEntry, OverlayDispatcher,
+    OverlayEntry, OverlayLayer, PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost,
+    PresenceStatus, Rect, RenderContext, RiskTier, SafetyCapsuleCard, SearchFilterBar,
+    SplitDivider, SrxDisplayList, SurfaceKind, TabPanelContainer, TabPanelPage, TerminalLine,
+    TerminalLineKind, TerminalPane, ThemeTrustTier, TimelineEvent, TimelineFeed, ToastSeverity,
+    TooltipPopover, WIDGET_CATALOG, WidgetId, encode_theme_pack_v1, validate_wire_v1,
 };
 
 fn build_frame(
@@ -108,6 +109,36 @@ fn build_frame(
         140,
         true,
     );
+    let bar = CommandBar::new(
+        WidgetId(7011),
+        "Commands",
+        vec![
+            CommandBarItem::button(1, "Run").with_shortcut("F5"),
+            CommandBarItem::separator(2),
+            CommandBarItem::toggle(3, "Pin", true),
+        ],
+    );
+    let meter = MeterGauge::new(WidgetId(7012), "CPU", 0, 100, 38)
+        .with_unit("%")
+        .with_thresholds(50, 80, 20);
+    let avatar = AvatarBadge::new(WidgetId(7013), "Sarvex Jatasra", PresenceStatus::Online)
+        .with_subtitle("Lead");
+    let mut md = MarkdownViewer::new(WidgetId(7014), "Notes", "# Prangri\n- 68/68 ok", 16, 48);
+    let mut drop_zone = FileDropZone::new(WidgetId(7015), "Files");
+    let _ = drop_zone.try_add_file(1, "tokens.toml", 2_048);
+    let mut feed = TimelineFeed::new(
+        WidgetId(7016),
+        "Activity",
+        vec![TimelineEvent::new(
+            1,
+            ToastSeverity::Pass,
+            "12:00",
+            "ci",
+            "68/68",
+        )],
+        16,
+        48,
+    );
     let card = SafetyCapsuleCard::new(
         1,
         "Safety Capsule",
@@ -175,18 +206,54 @@ fn build_frame(
             let third_w = body_w.saturating_sub(16) / 3;
             let right_x = 16 + i32::try_from(third_w).unwrap_or(0) + 4;
             let third_x = right_x + i32::try_from(third_w).unwrap_or(0) + 4;
-            let empty_h = bot_h.min(28);
+            let bar_h = bot_h.min(20);
+            bar.paint(
+                &mut ctx,
+                Rect::new(16, bot_y, body_w.saturating_sub(8), bar_h),
+            )
+            .map_err(|_| KitError::InvalidSurface)?;
+            let strip_y = bot_y + i32::try_from(bar_h).unwrap_or(0) + 2;
+            let rem_bot_h = bot_h.saturating_sub(bar_h.saturating_add(2));
+            let half_row_h = (rem_bot_h / 2).max(1);
+            let empty_h = rem_bot_h.min(28);
             empty
-                .paint(&mut ctx, Rect::new(16, bot_y, third_w, empty_h))
+                .paint(&mut ctx, Rect::new(16, strip_y, third_w, empty_h))
                 .map_err(|_| KitError::InvalidSurface)?;
-            term.paint(&mut ctx, Rect::new(16, bot_y, third_w, bot_h))
-                .map_err(|_| KitError::InvalidSurface)?;
-            inbox
-                .paint(&mut ctx, Rect::new(right_x, bot_y, third_w, bot_h))
-                .map_err(|_| KitError::InvalidSurface)?;
-            chart
-                .paint(&mut ctx, Rect::new(third_x, bot_y, third_w, bot_h))
-                .map_err(|_| KitError::InvalidSurface)?;
+            if rem_bot_h >= 40 {
+                meter
+                    .paint(&mut ctx, Rect::new(16, strip_y, third_w, half_row_h))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                avatar
+                    .paint(&mut ctx, Rect::new(right_x, strip_y, third_w, half_row_h))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                term.paint(&mut ctx, Rect::new(third_x, strip_y, third_w, half_row_h))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                let sub_y = strip_y + i32::try_from(half_row_h).unwrap_or(0) + 2;
+                let sub_h = rem_bot_h.saturating_sub(half_row_h.saturating_add(2));
+                if sub_h >= 16 {
+                    md.paint(&mut ctx, Rect::new(16, sub_y, third_w, sub_h))
+                        .map_err(|_| KitError::InvalidSurface)?;
+                    drop_zone
+                        .paint(&mut ctx, Rect::new(right_x, sub_y, third_w, sub_h))
+                        .map_err(|_| KitError::InvalidSurface)?;
+                    feed.paint(&mut ctx, Rect::new(third_x, sub_y, third_w, sub_h))
+                        .map_err(|_| KitError::InvalidSurface)?;
+                }
+            } else {
+                term.paint(&mut ctx, Rect::new(16, strip_y, third_w, rem_bot_h))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                inbox
+                    .paint(&mut ctx, Rect::new(right_x, strip_y, third_w, rem_bot_h))
+                    .map_err(|_| KitError::InvalidSurface)?;
+                chart
+                    .paint(&mut ctx, Rect::new(third_x, strip_y, third_w, rem_bot_h))
+                    .map_err(|_| KitError::InvalidSurface)?;
+            }
+            if rem_bot_h < 40 {
+                let _ = (&md, &drop_zone, &feed, &meter, &avatar);
+            } else {
+                let _ = (&inbox, &chart);
+            }
         }
     }
     let token = ctx
@@ -237,6 +304,12 @@ fn run() -> Result<(), KitError> {
         "composites.notification_center",
         "composites.metric_bar_chart",
         "composites.drawer_sheet",
+        "controls.avatar_badge",
+        "controls.meter_gauge",
+        "composites.command_bar",
+        "composites.markdown_viewer",
+        "composites.file_drop_zone",
+        "composites.timeline_feed",
         "composites.safety_capsule_card",
     ];
     for (kind, w, h) in surfaces {
