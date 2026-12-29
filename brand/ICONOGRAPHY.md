@@ -15,14 +15,14 @@ This specification defines the Prangri vector marks, UI icon rules, Safety Capsu
 
 | Asset | File | Usage |
 | :--- | :--- | :--- |
-| Primary geometric mark | `brand/assets/mark.svg` (`256×256`) | README header, `prangri.dev` favicon, and scalable vector mark (`Indranila` sapphire wing blades + upright crescent moon). |
-| App and navbar icon | `brand/assets/icon.jpg` (`512×512`) | `512×512` Hybrid Wave 5 + Cobra icon for app icons and `prangri.dev` navbar chrome. |
+| Primary geometric mark | `brand/assets/mark.svg` (`256×256`) | README header and Register A scalable vector and print mark (`Indranila` sapphire wing blades + upright crescent moon). |
+| App, navbar, and hero icon | `brand/assets/icon.jpg` (`512×512`) | Hybrid Wave 5 + Cobra icon for `prangri.dev` navbar (`30×30`), hero (`72×72` desktop, `52×52` mobile), and derived favicons (`favicon.ico`, `favicon-32x32.png`, `apple-touch-icon.png`). |
 | Monochrome mark | `brand/assets/mono.svg` (`256×256`) | High-contrast documentation, CLI banners, single-color print, and dark/light mask templates. |
 | Social & portal previews | `brand/assets/social-preview.png`, `social-banner.jpg`, `trinity-banner.jpg`, `foundry-hero.jpg` | `social-preview.png` (`1280×640`) serves as GitHub social preview and default `prangri.dev` `og:image` / `twitter:image`. `foundry-hero.jpg` holds the Hybrid Wave 5 + Cobra 3D foundry render (obsidian titanium, cobalt glass wings, Trishula on top, crescent moon, crystal cobra, zero base). |
 | Wordmark lockups | `brand/assets/lockup-dark.svg` (`520×128`), `lockup-light.svg` (`520×128`) | Horizontal geometric crest plus `PRANGRI` wordmark for dark and light surfaces. |
 | Print & sticker vector pack | [Print Vector Pack](./print/README.md) (`mark-dark.svg`, `mark-light.svg`, `sticker-diecut.svg`) | Print-flattened Register A masters for personal laptop stickers and free meetup giveaways. |
 
-[Asset Manifest](./manifest.yaml) locks all `11` Foundry assets: master (`1344×756`), icon (`512×512`), social preview (`1280×640`), avatar (`512×512`), banners (`1500×500`, `1584×396`, `2560×1440`, `1200×630`), and wallpapers (`2560×1440`, `3440×1440`, `1290×2796`). Keep crisp vector proportions at `16 px`, `24 px`, `32 px`, and `76 px` render sizes. Never distort aspect ratios or apply drop shadows inside SVG files.
+[Asset Manifest](./manifest.yaml) locks all `14` Foundry assets: master (`1344×756`, also the unified desktop and mobile `prangri.dev` backdrop), icon (`512×512`), favicons (`32×32` PNG and ICO, `180×180` touch icon), social preview (`1280×640`), avatar (`512×512`), banners (`1500×500`, `1584×396`, `2560×1440`, `1200×630`), and wallpapers (`2560×1440`, `3440×1440`, `1290×2796`). Keep crisp vector proportions at `16 px`, `24 px`, `32 px`, and `76 px` render sizes. Never distort aspect ratios or apply drop shadows inside SVG files.
 
 ---
 

@@ -61,7 +61,7 @@ Low-memory displays cannot assume 32-bit `RGBA8` framebuffers. Prangri verifies 
 * **Spacing grid:** Align padding, icon boxes, and pane gutters to a `4 px` base unit.
 * **Touch and TV targets:** Enforce `>= 44 pt` on compact/mobile/tablet layouts, `>= 28 pt` on expanded desktop, and `>= 64 pt` on `10-foot` TV kiosks.
 * **Motion caps:** Keep fast state transitions at `120 ms` and standard transitions at `200 ms`. Cap flash rates at `<= 3 Hz`. Drop all animation duration to `0 ms` when reduced motion is active.
-* **Manifest lock:** [Asset Manifest](./manifest.yaml) locks `11` Foundry assets derived from `brand/assets/foundry-hero.jpg` (`1344×756`) via `srx-brand`.
+* **Manifest lock:** [Asset Manifest](./manifest.yaml) locks `14` Foundry assets derived from `brand/assets/foundry-hero.jpg` (`1344×756`) via `srx-brand`.
 
 ---
 
