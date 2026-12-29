@@ -1451,10 +1451,19 @@ impl PrangriWorkbench {
         })
     }
 
-    /// Stops all active QR camera tracks and clears buffered optical QR frames.
+    /// Stops all active QR camera tracks, clears buffered optical QR frames, and marks chrome/overlay dirty when scan state was active.
     pub fn abort_optical_qr_scan(&mut self) {
+        let had_active_tracks = self.optical_qr_camera.active_track_count() > 0;
+        let had_partial_frames = self.optical_qr_collector.received_count() > 0;
         let _ = self.optical_qr_camera.stop_all_tracks();
         self.optical_qr_collector.reset();
+        if had_active_tracks || had_partial_frames {
+            self.overlay_dirty = true;
+            self.chrome_dirty = true;
+            self.dirty_panes = [true, true, true, true];
+            self.telemetry
+                .record_dirty_source(DirtyReason::Overlay, OPTICAL_FRONTIER_MODAL_ID);
+        }
     }
 
     /// Returns `(received_count, expected_total, is_complete)` for the optical QR scan collector.
@@ -4290,5 +4299,44 @@ mod tests {
         wb.set_proximity_view(ProximityViewModel::disabled());
         assert!(!wb.overlays.has_active_unminimized_safety_modal());
         assert!(wb.pointer_capture().modal_cooldown_until_ms().is_none());
+    }
+
+    #[test]
+    fn dormant_0hz_dirties_chrome_only_when_optical_qr_scan_was_active() {
+        let mut wb = PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::SharbhDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+        // Idle Dormant0Hz must not dirty overlay or chrome.
+        assert!(wb.step_frame(10_000).is_ok());
+        assert!(!wb.overlay_dirty && !wb.chrome_dirty);
+        let _ = wb.set_pacing_mode(PacingMode::Dormant0Hz);
+        assert!(!wb.overlay_dirty && !wb.chrome_dirty);
+
+        // Active camera track + partial QR frame without an open modal must dirty on Dormant0Hz.
+        let _ = wb.set_pacing_mode(PacingMode::Interactive120Hz);
+        assert_eq!(wb.begin_optical_qr_camera_scan(1, true, true), Ok(()));
+        assert_eq!(
+            wb.ingest_optical_qr_frame("SRX-FRONTIER-V1:1/2:BB8"),
+            Ok((1, 2, false))
+        );
+        assert_eq!(wb.begin_optical_qr_camera_scan(2, true, true), Ok(()));
+        assert!(wb.step_frame(20_000).is_ok());
+        assert!(wb.optical_frontier_sheet().is_none());
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 1);
+        assert_eq!(wb.optical_qr_progress(), (1, Some(2), false));
+
+        let _ = wb.set_pacing_mode(PacingMode::Dormant0Hz);
+        assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
+        assert_eq!(wb.optical_qr_progress(), (0, None, false));
+        assert!(wb.overlay_dirty);
+        assert!(wb.chrome_dirty);
+        assert_eq!(wb.dirty_panes, [true, true, true, true]);
     }
 }
