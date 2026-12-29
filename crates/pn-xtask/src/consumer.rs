@@ -171,13 +171,15 @@ fn pn_kit_manifest(crates_dir: &str) -> String {
 
 const PN_KIT_MAIN_RS: &str = "\
 use pn_kit::{
-    ASSURANCE_CARD_EXT_TAG, AssuranceBannerModel, AssuranceTone, CachedGlyphProvider,
-    CopyableCodeChip, DisplayOp, FlexDirection, GlyphKey, GlyphProvider, HitMap,
-    OverlayDispatcher, OverlayEntry, OverlayLayer, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS,
-    PaintContext, PnKitHost, Rect, RenderContext, RiskTier, Rom8x16Provider, SafetyCapsuleCard,
-    SbcThemeId, SplitDivider, SrxDisplayList, SurfaceKind, ThemeTrustTier, TrustLayer,
-    TrustedModalKind, WIDGET_CATALOG, WidgetId, clip_untrusted_rect_against_trusted,
-    encode_theme_pack_v1, rects_intersect, validate_wire_v1,
+    ASSURANCE_CARD_EXT_TAG, AssuranceBannerModel, AssuranceTone, BentoCard, BentoGrid,
+    CachedGlyphProvider, CopyableCodeChip, CtaBadge, DisplayOp, FlexDirection, GaugeMetric,
+    GaugeTone, GlyphKey, GlyphProvider, HitMap, IslandCtaCard, NX_COMPONENTS_CSS, NxBentoCard,
+    NxTone, OverlayDispatcher, OverlayEntry, OverlayLayer, PRANGRI_DARK, PRANGRI_LIGHT,
+    PRANGRI_METRICS, PaintContext, PnKitHost, RadialGaugeStrip, Rect, RenderContext, RiskTier,
+    Rom8x16Provider, SafetyCapsuleCard, SbcThemeId, SplitDivider, SrxDisplayList, SurfaceKind,
+    ThemeTrustTier, TrustLayer, TrustedModalKind, WIDGET_CATALOG, WidgetId,
+    clip_untrusted_rect_against_trusted, encode_theme_pack_v1, rects_intersect, render_bento,
+    validate_wire_v1,
 };
 
 fn main() {
@@ -263,6 +265,15 @@ fn main() {
     assert_eq!(banner.to_safety_capsule(2).expect(\"capsule\").taint_origin_label(), Some(\"mcp:fs\"));
     let chip = CopyableCodeChip::new(WidgetId(9002), \"Key\", \"pn-demo\").with_masked(true);
     assert!(chip.is_masked());
+    let gauges = RadialGaugeStrip::new(WidgetId(9003), \"Budgets\", vec![GaugeMetric::new(1, \"100%\", \"Zero JS\", \"Pass\", 100, GaugeTone::Ok)]);
+    assert_eq!(gauges.metrics().len(), 1);
+    let bento_widget = BentoGrid::new(WidgetId(9004), \"Pillars\", vec![BentoCard::new(1, 6, \"Kit\", \"Single Crate\", \"Pure Rust\", GaugeTone::Accent)]);
+    assert_eq!(bento_widget.cards().len(), 1);
+    let cta = IslandCtaCard::new(WidgetId(9005), \"Launch\", \"Prangri\", \"Zero JS\", \"Docs\", \"https://prangri.dev/docs\").with_badges(vec![CtaBadge::new(\"Apache-2.0\", GaugeTone::Ok)]);
+    assert_eq!(cta.primary_href(), Some(\"https://prangri.dev/docs\"));
+    let html = render_bento(&[NxBentoCard { span: 6, eyebrow: \"Kit\", title: \"Single Crate\", body: \"Zero JS\", foot: Some(\"78 widgets\"), href: Some(\"https://prangri.dev\"), tone: Some(NxTone::Ok) }]);
+    assert!(html.contains(\"nx-bento\"));
+    assert!(!NX_COMPONENTS_CSS.is_empty());
 }
 ";
 

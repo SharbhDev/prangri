@@ -3,6 +3,7 @@ diataxis: howto
 scope: shipped_001
 paths:
   - "crates/pn-kit/Cargo.toml"
+  - "crates/pn-kit/src/lib.rs"
   - "crates/pn-kit/src/session.rs"
   - "crates/pn-kit/src/driver.rs"
   - "crates/pn-xtask/src/consumer.rs"
@@ -71,7 +72,8 @@ Call `PnKitHost::unregister_theme` to reclaim an external theme slot while keepi
 
 Run `cargo xtask consumer check` to prove `pn-kit` compiles offline without extra dependencies.
 Slice C compiles an external crate that depends only on `pn-kit`.
-It verifies all catalog widgets, Band 2 `SafetyCapsuleCard`, valid `PNW1` wire output, and `Tv10ft` overscan insets.
+It verifies all `78` catalog widgets, `PN-ASSURE-01/02/03` trust exports, and `ThemePackV1`.
+It also checks Band 2 `SafetyCapsuleCard`, `PNW1` wire output, `Tv10ft` insets, and zero-JS `pn_web::components` (`NX_COMPONENTS_CSS`, `render_bento`).
 
 ## Step 4: Verify Opt-In `pn-ffi` Native Host Leaves and Governance
 
