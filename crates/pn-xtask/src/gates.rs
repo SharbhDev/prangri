@@ -175,14 +175,169 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     }
 
     check_zero_entitlement_boundary(repo_root)?;
+    check_assurance_ffi_boundary(repo_root)?;
     check_assurance_liveness_wiring(repo_root)?;
 
     println!(
-        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-05 liveness wiring).",
+        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-04 FFI boundary, PN-ASSURE-05 liveness wiring).",
         report.live_ids.len(),
         report.roadmap_ids.len()
     );
     Ok(())
+}
+
+const PORTABLE_RUNTIME_CRATES: &[&str] = &[
+    "pn-core",
+    "pn-sbc",
+    "pn-seam",
+    "pn-render",
+    "pn-layout",
+    "pn-widgets",
+    "pn-web",
+    "pn-diff",
+    "pn-platform",
+    "pn-shell",
+];
+
+/// Verifies `PN-ASSURE-04` keeps zero `unsafe` in runtime crates and zero default deps in `pn-ffi`.
+pub fn check_assurance_ffi_boundary(repo_root: &Path) -> Result<(), String> {
+    let mut errors = Vec::new();
+
+    for name in PORTABLE_RUNTIME_CRATES {
+        let lib_rs = repo_root.join("crates").join(name).join("src/lib.rs");
+        match read_regular_utf8_capped(&lib_rs, MAX_GATE_FILE_BYTES) {
+            Ok(text) => {
+                if !text.contains("#![forbid(unsafe_code)]") {
+                    errors.push(format!(
+                        "PN-ASSURE-04: crates/{name}/src/lib.rs must declare #![forbid(unsafe_code)]."
+                    ));
+                }
+            }
+            Err(e) => errors.push(format!(
+                "PN-ASSURE-04: failed reading crates/{name}/src/lib.rs: {e}"
+            )),
+        }
+        let src_dir = repo_root.join("crates").join(name).join("src");
+        if is_real_dir(&src_dir) {
+            let mut visited = 0usize;
+            walk_allow_unsafe_rs(repo_root, &src_dir, 0, &mut visited, &mut errors);
+        }
+    }
+
+    let ffi_lib = repo_root.join("crates/pn-ffi/src/lib.rs");
+    match read_regular_utf8_capped(&ffi_lib, MAX_GATE_FILE_BYTES) {
+        Ok(text) if text.contains("#![deny(unsafe_code)]") => {}
+        Ok(_) => errors.push(
+            "PN-ASSURE-04: crates/pn-ffi/src/lib.rs must declare #![deny(unsafe_code)].".to_owned(),
+        ),
+        Err(e) => errors.push(format!(
+            "PN-ASSURE-04: failed reading crates/pn-ffi/src/lib.rs: {e}"
+        )),
+    }
+
+    let host_abi = repo_root.join("crates/pn-ffi/src/host_abi.rs");
+    match read_regular_utf8_capped(&host_abi, MAX_GATE_FILE_BYTES) {
+        Ok(text) => {
+            for needle in [
+                "MAX_HOST_SURFACE_WIDTH_PX",
+                "MAX_HOST_DISPLAY_OPS",
+                "MAX_HOST_GLYPH_ATLAS_BYTES",
+            ] {
+                if !text.contains(needle) {
+                    errors.push(format!(
+                        "PN-ASSURE-04: crates/pn-ffi/src/host_abi.rs missing {needle}."
+                    ));
+                }
+            }
+        }
+        Err(e) => errors.push(format!(
+            "PN-ASSURE-04: failed reading crates/pn-ffi/src/host_abi.rs: {e}"
+        )),
+    }
+
+    let ffi_manifest = repo_root.join("crates/pn-ffi/Cargo.toml");
+    match read_regular_utf8_capped(&ffi_manifest, MAX_GATE_FILE_BYTES) {
+        Ok(text) => {
+            if !text.contains("default = []") {
+                errors.push(
+                    "PN-ASSURE-04: crates/pn-ffi/Cargo.toml must keep default = [].".to_owned(),
+                );
+            }
+            let mut in_deps = false;
+            for raw_line in text.lines() {
+                let line = raw_line.trim();
+                if line.starts_with('[') {
+                    in_deps = line == "[dependencies]";
+                    continue;
+                }
+                if !in_deps || line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if !line.contains("optional = true") {
+                    errors.push(format!(
+                        "PN-ASSURE-04: non-optional default dependency in crates/pn-ffi/Cargo.toml: {line}"
+                    ));
+                }
+            }
+        }
+        Err(e) => errors.push(format!(
+            "PN-ASSURE-04: failed reading crates/pn-ffi/Cargo.toml: {e}"
+        )),
+    }
+
+    if !errors.is_empty() {
+        return Err(errors.join("\n"));
+    }
+    Ok(())
+}
+
+fn walk_allow_unsafe_rs(
+    repo_root: &Path,
+    dir: &Path,
+    depth: usize,
+    visited: &mut usize,
+    errors: &mut Vec<String>,
+) {
+    if depth > MAX_WALK_DEPTH || *visited >= MAX_GATE_SCAN_ENTRIES {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths = Vec::new();
+    for entry in entries.flatten() {
+        if *visited >= MAX_GATE_SCAN_ENTRIES {
+            break;
+        }
+        *visited += 1;
+        paths.push(entry.path());
+    }
+    paths.sort();
+
+    for path in paths {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            walk_allow_unsafe_rs(repo_root, &path, depth + 1, visited, errors);
+            continue;
+        }
+        if !meta.is_file() || path.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let Ok(text) = read_regular_utf8_capped(&path, MAX_GATE_FILE_BYTES) else {
+            continue;
+        };
+        if text.contains("allow(unsafe_code)") {
+            let rel = path.strip_prefix(repo_root).unwrap_or(&path).display();
+            errors.push(format!(
+                "PN-ASSURE-04: prohibited allow(unsafe_code) in {rel}."
+            ));
+        }
+    }
 }
 
 /// Verifies `PN-ASSURE-05` liveness fixtures remain wired into `pn-shell` (`V-INV-04`).
@@ -484,6 +639,57 @@ mod zero_entitlement_tests {
             Err(e) => e,
         };
         assert!(err.contains("DetectorInert"), "unexpected error: {err}");
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn assurance_ffi_boundary_passes_repo_and_flags_violations()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .ok_or("missing repo root")?;
+        assert!(super::check_assurance_ffi_boundary(repo_root).is_ok());
+
+        let dir = std::env::temp_dir().join(format!(
+            "pn-assure-04-ffi-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        for name in super::PORTABLE_RUNTIME_CRATES {
+            let src = dir.join("crates").join(name).join("src");
+            fs::create_dir_all(&src)?;
+            let body = if *name == "pn-core" {
+                "pub fn missing_forbid() {}\n"
+            } else {
+                "#![forbid(unsafe_code)]\n"
+            };
+            fs::write(src.join("lib.rs"), body)?;
+        }
+        let ffi_src = dir.join("crates/pn-ffi/src");
+        fs::create_dir_all(&ffi_src)?;
+        fs::write(ffi_src.join("lib.rs"), "#![deny(unsafe_code)]\n")?;
+        fs::write(
+            ffi_src.join("host_abi.rs"),
+            "pub const MAX_HOST_SURFACE_WIDTH_PX: u32 = 3840;\n\
+             pub const MAX_HOST_DISPLAY_OPS: usize = 65536;\n\
+             pub const MAX_HOST_GLYPH_ATLAS_BYTES: usize = 1048576;\n",
+        )?;
+        fs::write(
+            dir.join("crates/pn-ffi/Cargo.toml"),
+            "[features]\ndefault = []\n\n[dependencies]\nfoo = \"0.1\"\n",
+        )?;
+
+        let err = match super::check_assurance_ffi_boundary(&dir) {
+            Ok(()) => return Err("expected PN-ASSURE-04 boundary check to fail".into()),
+            Err(e) => e,
+        };
+        assert!(err.contains("pn-core/src/lib.rs"), "unexpected:\n{err}");
+        assert!(
+            err.contains("non-optional default dependency"),
+            "unexpected:\n{err}"
+        );
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }

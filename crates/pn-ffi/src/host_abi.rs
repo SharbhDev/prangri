@@ -20,6 +20,32 @@ pub const PN_HOST_ABI_VERSION: u32 = 1;
 /// Status code returned by host vtable functions on success.
 pub const PN_HOST_OK: u32 = 0;
 
+/// Maximum linear surface width accepted across host ABI boundaries (`pn-render` parity).
+pub const MAX_HOST_SURFACE_WIDTH_PX: u32 = 3_840;
+
+/// Maximum linear surface height accepted across host ABI boundaries (`pn-render` parity).
+pub const MAX_HOST_SURFACE_HEIGHT_PX: u32 = 2_160;
+
+/// Maximum `RGBA8` frame byte size accepted across host ABI boundaries (`4K`).
+pub const MAX_HOST_SURFACE_RGBA_BYTES: usize =
+    (MAX_HOST_SURFACE_WIDTH_PX as usize) * (MAX_HOST_SURFACE_HEIGHT_PX as usize) * 4;
+
+/// Maximum display-list operation count accepted across host ABI boundaries (`pn-core` parity).
+pub const MAX_HOST_DISPLAY_OPS: usize = 65_536;
+
+/// Maximum edge dimension in pixels for one shelf-packed `R8` glyph atlas page (`pn-render` parity).
+pub const MAX_HOST_GLYPH_ATLAS_PAGE_DIM: u16 = 512;
+
+/// Maximum byte size for one shelf-packed `R8` glyph atlas upload (`512 x 512`).
+pub const MAX_HOST_GLYPH_UPLOAD_BYTES: usize =
+    (MAX_HOST_GLYPH_ATLAS_PAGE_DIM as usize) * (MAX_HOST_GLYPH_ATLAS_PAGE_DIM as usize);
+
+/// Maximum total byte size across all `R8` glyph atlas pages (`4 x 512 x 512`).
+pub const MAX_HOST_GLYPH_ATLAS_BYTES: usize = MAX_HOST_GLYPH_UPLOAD_BYTES * 4;
+
+/// Maximum UTF-8 JSON byte length accepted for one accessibility update.
+pub const MAX_HOST_A11Y_UPDATE_BYTES: usize = 65_536;
+
 /// Canonical six-surface target classification matching `pn_SurfaceKind_t`.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -82,6 +108,43 @@ impl PnSurfaceDescriptorV1 {
             5 => Some(PnSurfaceKind::Sbc512MiB),
             _ => None,
         }
+    }
+
+    /// Validates surface kind, linear dimensions, and scale factor fail-closed (`PN-ASSURE-04`).
+    pub fn validate_bounds(
+        &self,
+        ring: &mut FfiFaultRing,
+        now_ms: u64,
+    ) -> Result<(), FfiFaultKind> {
+        if self.surface_kind().is_none() {
+            ring.record(
+                LEAF_PRESENT,
+                FfiFaultKind::AbiMismatch,
+                u32::from(self.kind),
+                5,
+                now_ms,
+            );
+            return Err(FfiFaultKind::AbiMismatch);
+        }
+        if self.width_px == 0
+            || self.height_px == 0
+            || self.width_px > MAX_HOST_SURFACE_WIDTH_PX
+            || self.height_px > MAX_HOST_SURFACE_HEIGHT_PX
+        {
+            ring.record(
+                LEAF_PRESENT,
+                FfiFaultKind::BufferTooSmall,
+                self.width_px,
+                self.height_px,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
+        if self.scale_q8 == 0 {
+            ring.record(LEAF_PRESENT, FfiFaultKind::AbiMismatch, 0, 256, now_ms);
+            return Err(FfiFaultKind::AbiMismatch);
+        }
+        Ok(())
     }
 }
 
@@ -345,6 +408,72 @@ impl OsLeafBridgeV1 {
         self.vtable
     }
 
+    /// Validates a display-list operation count fail-closed (`PN-ASSURE-04`).
+    pub fn validate_display_list_ops(
+        &mut self,
+        op_count: usize,
+        now_ms: u64,
+    ) -> Result<(), FfiFaultKind> {
+        if op_count > MAX_HOST_DISPLAY_OPS {
+            self.ring.record(
+                LEAF_PRESENT,
+                FfiFaultKind::BufferTooSmall,
+                u32::try_from(op_count).unwrap_or(u32::MAX),
+                MAX_HOST_DISPLAY_OPS as u32,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
+        Ok(())
+    }
+
+    /// Validates one `R8` glyph atlas page upload fail-closed (`PN-ASSURE-04`).
+    pub fn validate_glyph_atlas_upload(
+        &mut self,
+        width_px: u16,
+        height_px: u16,
+        r8_bytes: usize,
+        now_ms: u64,
+    ) -> Result<(), FfiFaultKind> {
+        let expected = usize::from(width_px).saturating_mul(usize::from(height_px));
+        if width_px == 0
+            || height_px == 0
+            || width_px > MAX_HOST_GLYPH_ATLAS_PAGE_DIM
+            || height_px > MAX_HOST_GLYPH_ATLAS_PAGE_DIM
+            || expected != r8_bytes
+            || r8_bytes > MAX_HOST_GLYPH_UPLOAD_BYTES
+        {
+            self.ring.record(
+                LEAF_GLYPH,
+                FfiFaultKind::BufferTooSmall,
+                u32::try_from(r8_bytes).unwrap_or(u32::MAX),
+                MAX_HOST_GLYPH_UPLOAD_BYTES as u32,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
+        Ok(())
+    }
+
+    /// Validates cumulative `R8` glyph atlas storage fail-closed (`PN-ASSURE-04`).
+    pub fn validate_glyph_atlas_total_bytes(
+        &mut self,
+        total_bytes: usize,
+        now_ms: u64,
+    ) -> Result<(), FfiFaultKind> {
+        if total_bytes > MAX_HOST_GLYPH_ATLAS_BYTES {
+            self.ring.record(
+                LEAF_GLYPH,
+                FfiFaultKind::BufferTooSmall,
+                u32::try_from(total_bytes).unwrap_or(u32::MAX),
+                MAX_HOST_GLYPH_ATLAS_BYTES as u32,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
+        Ok(())
+    }
+
     /// Calls `present_rgba` if wired and `LEAF_PRESENT` breaker is closed.
     #[allow(unsafe_code)]
     pub fn present_rgba(
@@ -361,6 +490,25 @@ impl OsLeafBridgeV1 {
                 .record(LEAF_PRESENT, FfiFaultKind::NullPointer, 0, 0, now_ms);
             return Err(FfiFaultKind::NullPointer);
         };
+        let stride_usize = stride as usize;
+        let max_stride = MAX_HOST_SURFACE_WIDTH_PX.saturating_mul(4);
+        if rgba.is_empty()
+            || rgba.len() > MAX_HOST_SURFACE_RGBA_BYTES
+            || stride == 0
+            || !stride.is_multiple_of(4)
+            || stride > max_stride
+            || !rgba.len().is_multiple_of(stride_usize)
+            || (rgba.len() / stride_usize) > (MAX_HOST_SURFACE_HEIGHT_PX as usize)
+        {
+            self.ring.record(
+                LEAF_PRESENT,
+                FfiFaultKind::BufferTooSmall,
+                u32::try_from(rgba.len()).unwrap_or(u32::MAX),
+                stride,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
         let Ok(len_u32) = u32::try_from(rgba.len()) else {
             self.ring
                 .record(LEAF_PRESENT, FfiFaultKind::BufferTooSmall, 0, 0, now_ms);
@@ -427,6 +575,16 @@ impl OsLeafBridgeV1 {
                 .record(LEAF_A11Y, FfiFaultKind::NullPointer, 0, 0, now_ms);
             return Err(FfiFaultKind::NullPointer);
         };
+        if utf8_json.len() > MAX_HOST_A11Y_UPDATE_BYTES {
+            self.ring.record(
+                LEAF_A11Y,
+                FfiFaultKind::BufferTooSmall,
+                u32::try_from(utf8_json.len()).unwrap_or(u32::MAX),
+                MAX_HOST_A11Y_UPDATE_BYTES as u32,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
         let Ok(len_u32) = u32::try_from(utf8_json.len()) else {
             self.ring
                 .record(LEAF_A11Y, FfiFaultKind::BufferTooSmall, 0, 0, now_ms);
@@ -459,6 +617,16 @@ impl OsLeafBridgeV1 {
                 .record(LEAF_GLYPH, FfiFaultKind::NullPointer, 0, 0, now_ms);
             return Err(FfiFaultKind::NullPointer);
         };
+        if dst_r8.len() > MAX_HOST_GLYPH_UPLOAD_BYTES {
+            self.ring.record(
+                LEAF_GLYPH,
+                FfiFaultKind::BufferTooSmall,
+                u32::try_from(dst_r8.len()).unwrap_or(u32::MAX),
+                MAX_HOST_GLYPH_UPLOAD_BYTES as u32,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
         let Ok(cap_u32) = u32::try_from(dst_r8.len()) else {
             self.ring
                 .record(LEAF_GLYPH, FfiFaultKind::BufferTooSmall, 0, 0, now_ms);
@@ -474,11 +642,15 @@ impl OsLeafBridgeV1 {
         });
         status_to_result(status)?;
         let needed = usize::from(wh4[0]).saturating_mul(usize::from(wh4[1]));
-        if needed > dst_r8.len() {
+        if wh4[0] > MAX_HOST_GLYPH_ATLAS_PAGE_DIM
+            || wh4[1] > MAX_HOST_GLYPH_ATLAS_PAGE_DIM
+            || needed > dst_r8.len()
+            || needed > MAX_HOST_GLYPH_UPLOAD_BYTES
+        {
             self.ring.record(
                 LEAF_GLYPH,
                 FfiFaultKind::BufferTooSmall,
-                needed as u32,
+                u32::try_from(needed).unwrap_or(u32::MAX),
                 dst_r8.len() as u32,
                 now_ms,
             );

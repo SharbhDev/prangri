@@ -83,8 +83,11 @@ impl OsLeafKitDriver {
     /// Constructs a driver backed by `SoftwareCompositor` (`0 B` tiles) and `bridge`.
     pub fn new(
         descriptor: PnSurfaceDescriptorV1,
-        bridge: OsLeafBridgeV1,
+        mut bridge: OsLeafBridgeV1,
     ) -> Result<Self, KitError> {
+        descriptor
+            .validate_bounds(bridge.fault_ring_mut(), 0)
+            .map_err(|_| KitError::InvalidSurface)?;
         let kind = descriptor.surface_kind().ok_or(KitError::InvalidSurface)?;
         if descriptor.width_px == 0 || descriptor.height_px == 0 {
             return Err(KitError::InvalidSurface);
@@ -178,6 +181,9 @@ impl PnBackendDriver for OsLeafKitDriver {
         damage: &[Rect],
         glyph_text: &str,
     ) -> Result<DriverFrameOutput, KitError> {
+        self.bridge
+            .validate_display_list_ops(list.len(), self.clock_ms)
+            .map_err(|_| KitError::InvalidSurface)?;
         self.compositor.set_glyph_buffer_str(glyph_text);
         self.compositor
             .submit_frame(list, damage)

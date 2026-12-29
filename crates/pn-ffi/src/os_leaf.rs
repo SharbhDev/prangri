@@ -25,12 +25,17 @@ const MAX_WAYLAND_CONTENT_PURPOSE: u32 = 13;
 fn is_invisible_or_bidi_char(ch: char) -> bool {
     matches!(
         ch,
-        '\u{061C}'
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{070F}'
+            | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2069}'
+            | '\u{FE00}'..='\u{FE0E}'
             | '\u{FEFF}'
             | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
     )
 }
 
