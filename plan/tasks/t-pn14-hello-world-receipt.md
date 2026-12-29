@@ -5,7 +5,7 @@ id = "pn-t-14d"
 key = "t-pn14-hello-world-receipt"
 kind = "task"
 title = "Ship hello-world, pn-gui, and first-hour receipt"
-status = "todo"
+status = "done"
 priority = "p0"
 epic = "e-pn14-desktop-preview"
 depends_on = ["t-pn14-pn-kit-window"]
@@ -18,7 +18,7 @@ milestone = "v0.1.0-alpha"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Todo
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

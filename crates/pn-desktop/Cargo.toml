@@ -11,10 +11,15 @@ repository = "https://github.com/Tantrh/prangri"
 publish = false
 description = "Zero-unsafe desktop window leaf for Prangri (winit, softbuffer, parley, swash, AccessKit)."
 
+[[bin]]
+name = "pn-gui"
+path = "src/bin/pn_gui.rs"
+
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1" }
 pn-platform = { path = "../pn-platform", version = "0.0.1" }
 pn-render = { path = "../pn-render", version = "0.0.1" }
+pn-sbc = { path = "../pn-sbc", version = "0.0.1" }
 pn-widgets = { path = "../pn-widgets", version = "0.0.1" }
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }

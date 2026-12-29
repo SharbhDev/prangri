@@ -10,11 +10,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use pn_core::theme::PRANGRI_DARK;
 use pn_core::{
-    KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBand, SrxDisplayList, WidgetEvent,
-    WidgetId, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12, strip_unsafe_ui_chars,
+    DisplayOp, KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBand, SrxDisplayList,
+    WidgetEvent, WidgetId, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12, strip_unsafe_ui_chars,
 };
-use pn_desktop::{DesktopHost, HitMap};
+use pn_desktop::{DesktopHost, FirstHourReceipt, HitMap, LiveWindow};
+use pn_sbc::SbcThemeId;
+use pn_widgets::{PaintContext, RenderContext, SurfaceProfile, TextField};
 
+use crate::button_bar::ButtonBar;
 use crate::handles::KitError;
 
 /// First-hour local receipt schema identifier (`design/usability.md`).
@@ -154,8 +157,23 @@ fn reject_symlink_or_nonfile(path: &Path) -> Result<(), KitError> {
     }
 }
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn reject_symlink_parent(path: &Path) -> Result<(), KitError> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        if is_system_root_symlink(parent) {
+            return Ok(());
+        }
         match fs::symlink_metadata(parent) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
@@ -245,6 +263,7 @@ fn write_regular_atomic(path: &Path, contents: &[u8]) -> Result<(), KitError> {
 /// Safe desktop window wrapper exported under `pn-kit --features window`.
 pub struct PnWindow {
     host: DesktopHost,
+    live: Option<LiveWindow>,
     title: String,
     events: VecDeque<WidgetEvent>,
     hit_map: HitMap,
@@ -257,17 +276,21 @@ pub struct PnWindow {
 }
 
 impl PnWindow {
-    /// Opens a CPU-backed desktop window state with sanitized title and bounded dimensions.
-    pub fn open(title: &str, width: u32, height: u32) -> Result<Self, KitError> {
+    fn sanitize_title(title: &str) -> String {
         let bounded_raw = truncate_utf8(title, MAX_RAW_WINDOW_TITLE_BYTES);
         let cleaned = strip_unsafe_ui_chars(bounded_raw);
         let scrubbed = scrub_k_inv_12(&cleaned);
         let bounded = truncate_utf8(&scrubbed, MAX_WINDOW_TITLE_BYTES);
-        let final_title = if bounded.trim().is_empty() {
+        if bounded.trim().is_empty() {
             "Prangri".to_owned()
         } else {
             bounded.to_owned()
-        };
+        }
+    }
+
+    /// Opens a CPU-backed headless desktop window state with sanitized title and bounded dimensions.
+    pub fn open(title: &str, width: u32, height: u32) -> Result<Self, KitError> {
+        let final_title = Self::sanitize_title(title);
         let host = DesktopHost::new(width, height, PRANGRI_DARK.bg_canvas, "pn-kit-window")
             .map_err(|_| KitError::InvalidSurface)?;
         let cap = (width as usize)
@@ -275,11 +298,34 @@ impl PnWindow {
             .ok_or(KitError::InvalidSurface)?;
         Ok(Self {
             host,
+            live: None,
             title: final_title,
             events: VecDeque::new(),
             hit_map: HitMap::new(),
             overlays: OverlayDispatcher::new(),
             xrgb_buf: vec![0u32; cap],
+            close_requested: false,
+            live_window_presented: false,
+            last_frame_digest: None,
+            last_input: "none",
+        })
+    }
+
+    /// Opens a real OS window backed by `pn_desktop::LiveWindow` (`winit` + `softbuffer`).
+    pub fn open_live(title: &str, width: u32, height: u32) -> Result<Self, KitError> {
+        let final_title = Self::sanitize_title(title);
+        let host = DesktopHost::new(width, height, PRANGRI_DARK.bg_canvas, "pn-kit-window")
+            .map_err(|_| KitError::InvalidSurface)?;
+        let live =
+            LiveWindow::open(&final_title, width, height).map_err(|_| KitError::WindowFailed)?;
+        Ok(Self {
+            host,
+            live: Some(live),
+            title: final_title,
+            events: VecDeque::new(),
+            hit_map: HitMap::new(),
+            overlays: OverlayDispatcher::new(),
+            xrgb_buf: Vec::new(),
             close_requested: false,
             live_window_presented: false,
             last_frame_digest: None,
@@ -354,13 +400,35 @@ impl PnWindow {
         true
     }
 
-    /// Pops the next queued [`WidgetEvent`], if any.
+    /// Pops the next queued [`WidgetEvent`], pumping the live OS window when open.
     pub fn poll(&mut self) -> Option<WidgetEvent> {
+        if let Some(live) = self.live.as_mut() {
+            if let Some(ev) = live.poll() {
+                match ev {
+                    WidgetEvent::PointerDown { .. } => self.last_input = "pointer",
+                    WidgetEvent::Key { .. } => self.last_input = "ascii",
+                    _ => {}
+                }
+                self.close_requested |= live.close_requested();
+                return Some(ev);
+            }
+            self.close_requested |= live.close_requested();
+        }
         self.events.pop_front()
     }
 
     /// Paints one frame through `pn-desktop` and returns its FNV-1a 64-bit frame digest.
     pub fn present(&mut self, list: &SrxDisplayList) -> Result<u64, KitError> {
+        if let Some(live) = self.live.as_mut() {
+            let (w, h) = live.dimensions();
+            let damage = [Rect::new(0, 0, w, h)];
+            let digest = live
+                .present(list, &damage, self.hit_map.clone(), self.overlays.clone())
+                .map_err(|_| KitError::WindowFailed)?;
+            self.live_window_presented = true;
+            self.last_frame_digest = Some(digest);
+            return Ok(digest);
+        }
         let (w, h) = self.host.dimensions();
         let needed = (w as usize)
             .checked_mul(h as usize)
@@ -377,10 +445,66 @@ impl PnWindow {
         Ok(digest)
     }
 
+    /// Paints the hello-world [`ButtonBar`] and optional [`TextField`], then presents the frame.
+    pub fn present_hello(
+        &mut self,
+        bar: &ButtonBar,
+        field: Option<&TextField>,
+    ) -> Result<u64, KitError> {
+        let (w, h) = match self.live.as_ref() {
+            Some(live) => live.dimensions(),
+            None => self.host.dimensions(),
+        };
+        let inner_w = w.saturating_sub(48).max(1);
+        let bar_rect = Rect::new(24, 24, inner_w, 44);
+        let field_rect = Rect::new(24, 84, inner_w, 40);
+
+        let mut list = SrxDisplayList::new();
+        let mut glyph_buf = String::new();
+        let mut shaped_runs = Vec::new();
+        let mut paint_hits = HitMap::new();
+        let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, true, 0);
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyph_buf,
+            &mut shaped_runs,
+            &mut paint_hits,
+            None,
+            &render,
+        );
+        ctx.push_chrome_op(DisplayOp::FillRect {
+            rect: Rect::new(0, 0, w, h),
+            color_argb: PRANGRI_DARK.bg_canvas,
+            radius_px: 0,
+            border_width_px: 0,
+            border_argb: 0,
+        })
+        .map_err(|_| KitError::WindowFailed)?;
+        bar.as_action_list()
+            .paint(&mut ctx, bar_rect)
+            .map_err(|_| KitError::WindowFailed)?;
+        if let Some(tf) = field {
+            tf.paint(&mut ctx, field_rect)
+                .map_err(|_| KitError::WindowFailed)?;
+        }
+        ctx.finalize().map_err(|_| KitError::WindowFailed)?;
+
+        self.hit_map.clear();
+        let _ = self
+            .hit_map
+            .push(bar.widget_id(), RenderBand::Chrome, bar_rect);
+        if let Some(tf) = field {
+            let _ = self
+                .hit_map
+                .push(tf.widget_id(), RenderBand::Chrome, field_rect);
+        }
+        self.present(&list)
+    }
+
     /// Reports whether close was requested on this window.
     #[must_use]
-    pub const fn close_requested(&self) -> bool {
-        self.close_requested
+    pub fn close_requested(&self) -> bool {
+        self.close_requested || self.live.as_ref().is_some_and(LiveWindow::close_requested)
     }
 
     /// Marks close as requested on this window.
@@ -414,7 +538,7 @@ impl PnWindow {
         let payload = format!(
             "{{\n  \"schema\": \"{FIRST_HOUR_RECEIPT_SCHEMA}\",\n  \"status\": \"{status}\",\n  \"version\": \"{}\",\n  \"os\": \"{}\",\n  \"arch\": \"{}\",\n  \"artifact\": \"pn-kit\",\n  \"surface\": \"desktop\",\n  \"backend\": \"pn-desktop\",\n  \"input\": \"{}\",\n  \"frame_digest\": {digest_json},\n  \"error_class\": {error_class},\n  \"error_code\": {error_code}\n}}\n",
             env!("CARGO_PKG_VERSION"),
-            std::env::consts::OS,
+            FirstHourReceipt::host_os(),
             std::env::consts::ARCH,
             self.last_input,
         );

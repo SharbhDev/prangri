@@ -24,6 +24,10 @@ window = ["dep:pn-desktop"]
 name = "window_contract"
 required-features = ["window"]
 
+[[example]]
+name = "hello_world"
+required-features = ["window"]
+
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1" }
 pn-desktop = { path = "../pn-desktop", version = "0.0.1", optional = true }

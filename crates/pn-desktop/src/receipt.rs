@@ -124,8 +124,23 @@ fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
     &text[..end]
 }
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn reject_symlink_parent(path: &Path) -> Result<(), DesktopHostError> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        if is_system_root_symlink(parent) {
+            return Ok(());
+        }
         match fs::symlink_metadata(parent) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() || !meta.file_type().is_dir() {

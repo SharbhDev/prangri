@@ -153,3 +153,124 @@ cargo run --bin srx-gui -- gates --json
 ```sh verify=output
 # Exit code: 0 with 23/23 gates passed
 ```
+
+## First-Hour Error: `missing_toolchain`
+
+<a id="FIRST_HOUR_MISSING_TOOLCHAIN"></a>
+
+### 1. Exact Error
+
+```sh verify=output
+"error_class": "missing_toolchain"
+```
+
+### 2. Cause
+
+Stable Rust `1.92.0+` or `cargo` is missing from `PATH`.
+
+### 3. Fix
+
+Install stable Rust with `rustup` and confirm the toolchain version.
+
+### 4. Verify
+
+```sh verify=external
+rustup --version
+```
+
+## First-Hour Error: `crate_resolve`
+
+<a id="FIRST_HOUR_CRATE_RESOLVE"></a>
+
+### 1. Exact Error
+
+```sh verify=output
+"error_class": "crate_resolve"
+```
+
+### 2. Cause
+
+Cargo cannot resolve `pn-kit` with feature `window` or its alpha version.
+
+### 3. Fix
+
+Run `cargo add pn-kit --features window --vers <alpha>` with a published alpha version, or build from this repository.
+
+### 4. Verify
+
+```sh verify=external
+cargo check --manifest-path crates/pn-kit/Cargo.toml --features window
+```
+
+## First-Hour Error: `missing_display`
+
+<a id="FIRST_HOUR_MISSING_DISPLAY"></a>
+
+### 1. Exact Error
+
+```sh verify=output
+"error_class": "missing_display"
+```
+
+### 2. Cause
+
+No live display server is active, or the run used `--headless-smoke`.
+Headless smoke never records `"status": "ok"`.
+
+### 3. Fix
+
+Start the program inside a graphical desktop session, or wrap Linux CI runs in `xvfb-run -a`.
+
+### 4. Verify
+
+```sh verify=external
+cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui -- --headless-smoke --receipt /tmp/pn-first-hour.json
+```
+
+## First-Hour Error: `window_init`
+
+<a id="FIRST_HOUR_WINDOW_INIT"></a>
+
+### 1. Exact Error
+
+```sh verify=output
+"error_class": "window_init"
+```
+
+### 2. Cause
+
+The `winit` event loop or `softbuffer` surface failed to initialize on the host desktop.
+
+### 3. Fix
+
+Install Linux X11 or Wayland libraries and verify the session supports software surface presentation.
+
+### 4. Verify
+
+```sh verify=external
+cargo test --manifest-path crates/pn-desktop/Cargo.toml
+```
+
+## First-Hour Error: `input_unhandled`
+
+<a id="FIRST_HOUR_INPUT_UNHANDLED"></a>
+
+### 1. Exact Error
+
+```sh verify=output
+"error_class": "input_unhandled"
+```
+
+### 2. Cause
+
+The window presented a frame, but pointer click or ASCII key input did not reach the focused widget.
+
+### 3. Fix
+
+Click inside the `ButtonBar` bounds to focus it before pressing keys or asserting `WidgetAction::Activated`.
+
+### 4. Verify
+
+```sh verify=external
+cargo test --manifest-path crates/pn-kit/Cargo.toml --features window
+```

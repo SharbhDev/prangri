@@ -12,8 +12,8 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 15 | **Tasks:** 39 (`29` done, `0` in progress, `0` in review, `0` blocked, `10` todo, `0` backlog, `0` cancelled)
-* **Next Ready Task:** `t-pn14-hello-world-receipt` (Ship hello-world, pn-gui, and first-hour receipt)
+* **Epics:** 15 | **Tasks:** 39 (`30` done, `0` in progress, `0` in review, `0` blocked, `9` todo, `0` backlog, `0` cancelled)
+* **Next Ready Task:** `t-pn02-pi-zero-g14` (Measure srx-sbc G14 RSS and CPU on Pi Zero 2 W)
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -35,7 +35,7 @@ This dashboard summarizes the Git-native backlog under `plan/`. Both `cargo xtas
 | [`e-pn11-desktop-host`](./epics/e-pn11-desktop-host.md) | `done` | `p1` | `v0.2.0` | `3/3` | Opt-In pn-ffi desktop-host Spike and Three-OS CI |
 | [`e-pn12-design-system-substrate`](./epics/e-pn12-design-system-substrate.md) | `done` | `p1` | `v0.2.0` | `2/2` | Default Design System, DisplayOp v2 SDF AA, and Multi-Surface Studio |
 | [`e-pn13-pn-kit-host-abi`](./epics/e-pn13-pn-kit-host-abi.md) | `done` | `p1` | `v0.3.0` | `2/2` | pn-kit Export Facade, GlyphAtlas, ThemePackV1, and Six-Surface Host ABI |
-| [`e-pn14-desktop-preview`](./epics/e-pn14-desktop-preview.md) | `in_progress` | `p0` | `v0.1.0-alpha` | `3/4` | Public Unstable Desktop Preview |
+| [`e-pn14-desktop-preview`](./epics/e-pn14-desktop-preview.md) | `done` | `p0` | `v0.1.0-alpha` | `4/4` | Public Unstable Desktop Preview |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
@@ -48,7 +48,7 @@ flowchart TD
     n_t_pn01_oracle_crates["[DONE] t-pn01-oracle-crates"]
     n_t_pn01_pn_diff_gates["[DONE] t-pn01-pn-diff-gates"]
     n_t_pn14_governance_canon["[DONE] t-pn14-governance-canon"]
-    n_t_pn14_hello_world_receipt["[TODO] t-pn14-hello-world-receipt"]
+    n_t_pn14_hello_world_receipt["[DONE] t-pn14-hello-world-receipt"]
     n_t_pn14_pn_desktop_leaf["[DONE] t-pn14-pn-desktop-leaf"]
     n_t_pn14_pn_kit_window["[DONE] t-pn14-pn-kit-window"]
     n_t_pn02_kms_g13_soak["[TODO] t-pn02-kms-g13-soak"]
@@ -139,7 +139,7 @@ flowchart TD
 | [`t-pn01-oracle-crates`](./tasks/t-pn01-oracle-crates.md) | `done` | `p0` | `e-pn01-rust-oracle` | `v0.0.1` | - | - | Ship nine zero-dependency pure-Rust oracle crates |
 | [`t-pn01-pn-diff-gates`](./tasks/t-pn01-pn-diff-gates.md) | `done` | `p0` | `e-pn01-rust-oracle` | `v0.0.1` | - | t-pn01-oracle-crates | Add pn-diff pixeldiff engine, swatches, and 20-gate suite |
 | [`t-pn14-governance-canon`](./tasks/t-pn14-governance-canon.md) | `done` | `p0` | `e-pn14-desktop-preview` | `v0.1.0-alpha` | - | t-pn13-stage-a-pn-kit-atlas-pack | Land ADR-0016 and retitle the first public tag |
-| [`t-pn14-hello-world-receipt`](./tasks/t-pn14-hello-world-receipt.md) | `todo` | `p0` | `e-pn14-desktop-preview` | `v0.1.0-alpha` | - | t-pn14-pn-kit-window | Ship hello-world, pn-gui, and first-hour receipt |
+| [`t-pn14-hello-world-receipt`](./tasks/t-pn14-hello-world-receipt.md) | `done` | `p0` | `e-pn14-desktop-preview` | `v0.1.0-alpha` | - | t-pn14-pn-kit-window | Ship hello-world, pn-gui, and first-hour receipt |
 | [`t-pn14-pn-desktop-leaf`](./tasks/t-pn14-pn-desktop-leaf.md) | `done` | `p0` | `e-pn14-desktop-preview` | `v0.1.0-alpha` | - | t-pn14-governance-canon, t-pn11-three-os-ci | Split published pn-desktop leaf from pn-ffi |
 | [`t-pn14-pn-kit-window`](./tasks/t-pn14-pn-kit-window.md) | `done` | `p0` | `e-pn14-desktop-preview` | `v0.1.0-alpha` | - | t-pn14-pn-desktop-leaf | Add pn-kit window feature and closed 0.x exports |
 | [`t-pn02-kms-g13-soak`](./tasks/t-pn02-kms-g13-soak.md) | `todo` | `p1` | `e-pn02-sbc-hardware` | `v0.2.0` | - | t-pn02-pi-zero-g14 | Verify physical C8/RGB565 KMS/DRM G13 1,000-frame soak |

@@ -102,6 +102,30 @@ Call `PnKitHost::set_surface_glyph_provider` to attach a `CachedGlyphProvider` o
 Call `PnKitHost::next_timer_deadline_us` and `PnKitHost::poll_due_timers` to wake hosts and return to `0 Hz` dormant idle.
 Call `PnKitHost::render_context` after `apply_theme` to derive polarity-matched `RenderContext` tokens.
 
+## Desktop Preview Hello-World and `pn-gui`
+
+The canonical first-hour install command for the planned `v0.1.0-alpha.N` preview is:
+
+```sh verify=external
+cargo add pn-kit --features window --vers <alpha>
+```
+
+Keep `VERSION` at `0.0.1` until the alpha tag publishes crates.
+In this repository, run the closed `0.x` hello-world example and the packaged `pn-gui` binary:
+
+```sh verify=external
+cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example hello_world -- --receipt ./pn-first-hour.json
+```
+
+```sh verify=external
+cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui -- --receipt ./pn-first-hour.json
+```
+
+Both programs open a `PnWindow` titled `Prangri Hello` with a `ButtonBar` labeled `Hello`.
+Both write `./pn-first-hour.json` with schema `pn.first-hour.v1`.
+Pass `--headless-smoke` in headless CI to test click routing without a display.
+Headless smoke always records `"status": "fail"` and `"error_class": "missing_display"`.
+
 ## Next Steps
 
 * Return to the [Prangri Learning Hub](./README.md) or [Cookbook: ABI](./cookbook-abi.md).
