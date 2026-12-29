@@ -26,6 +26,42 @@ pub const MAX_FFI_SURFACE_DIM_PX: u32 = 16_384;
 /// Maximum shelf-packed `R8` glyph atlas upload size in bytes (`16 MiB`, `PN-ASSURE-04`).
 pub const MAX_FFI_GLYPH_ATLAS_BYTES: usize = 16 * 1024 * 1024;
 
+/// Maximum UTF-8 clipboard payload accepted across the FFI boundary (`1 MiB`, `PN-ASSURE-04`).
+pub const MAX_HOST_CLIPBOARD_BYTES: usize = 1_048_576;
+
+/// Matches `pn_core::is_unsafe_ui_char` minus `\n`, `\r`, `\t`, and VS16 (`\u{FE0F}`).
+fn is_disallowed_clipboard_char(ch: char) -> bool {
+    if ch.is_control() && !matches!(ch, '\n' | '\r' | '\t') {
+        return true;
+    }
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0E}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
+    )
+}
+
 /// Fail-closed errors emitted by `PN-ASSURE-04` boundary cap validators.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FfiBoundaryError {
@@ -847,6 +883,16 @@ impl OsLeafBridgeV1 {
                 .record(LEAF_CLIPBOARD, FfiFaultKind::NullPointer, 0, 0, now_ms);
             return Err(FfiFaultKind::NullPointer);
         };
+        if dst_utf8.len() > MAX_HOST_CLIPBOARD_BYTES {
+            self.ring.record(
+                LEAF_CLIPBOARD,
+                FfiFaultKind::BufferTooSmall,
+                u32::try_from(dst_utf8.len()).unwrap_or(u32::MAX),
+                MAX_HOST_CLIPBOARD_BYTES as u32,
+                now_ms,
+            );
+            return Err(FfiFaultKind::BufferTooSmall);
+        }
         let Ok(cap_u32) = u32::try_from(dst_utf8.len()) else {
             self.ring
                 .record(LEAF_CLIPBOARD, FfiFaultKind::BufferTooSmall, 0, 0, now_ms);
@@ -872,12 +918,32 @@ impl OsLeafBridgeV1 {
             );
             return Err(FfiFaultKind::BufferTooSmall);
         }
-        if dst_utf8[..len].contains(&0) || core::str::from_utf8(&dst_utf8[..len]).is_err() {
+        if dst_utf8[..len].contains(&0) {
             self.ring.record(
                 LEAF_CLIPBOARD,
                 FfiFaultKind::InvalidUtf8,
                 out_len,
                 0,
+                now_ms,
+            );
+            return Err(FfiFaultKind::InvalidUtf8);
+        }
+        let Ok(text) = core::str::from_utf8(&dst_utf8[..len]) else {
+            self.ring.record(
+                LEAF_CLIPBOARD,
+                FfiFaultKind::InvalidUtf8,
+                out_len,
+                0,
+                now_ms,
+            );
+            return Err(FfiFaultKind::InvalidUtf8);
+        };
+        if text.chars().any(is_disallowed_clipboard_char) {
+            self.ring.record(
+                LEAF_CLIPBOARD,
+                FfiFaultKind::InvalidUtf8,
+                out_len,
+                1,
                 now_ms,
             );
             return Err(FfiFaultKind::InvalidUtf8);
@@ -1152,5 +1218,100 @@ mod tests {
             })
         );
         assert_eq!(ring.format_telemetry_tail(16).len(), 5);
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn m28_read_clipboard_sanitized_enforces_cap_and_pn_assure_03_filter() {
+        use core::sync::atomic::{AtomicUsize, Ordering};
+
+        static CALL_COUNT: AtomicUsize = AtomicUsize::new(0);
+        static PAYLOAD_IDX: AtomicUsize = AtomicUsize::new(0);
+        const BAD_PAYLOADS: [&[u8]; 4] = [
+            b"\x1b[200~hi",
+            "a\u{202E}b".as_bytes(),
+            "a\u{0600}b".as_bytes(),
+            "a\u{1BCA0}b".as_bytes(),
+        ];
+
+        unsafe extern "C" fn bad_clipboard(
+            _ctx: *mut c_void,
+            dst: *mut u8,
+            cap: u32,
+            out_len: *mut u32,
+        ) -> u32 {
+            CALL_COUNT.fetch_add(1, Ordering::SeqCst);
+            let idx = PAYLOAD_IDX.load(Ordering::SeqCst) % BAD_PAYLOADS.len();
+            let bytes = BAD_PAYLOADS[idx];
+            if dst.is_null() || out_len.is_null() || (cap as usize) < bytes.len() {
+                return 1;
+            }
+            // SAFETY: caller passes valid buffer of `cap` bytes and live `out_len`.
+            unsafe {
+                core::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
+                *out_len = bytes.len() as u32;
+            }
+            PN_HOST_OK
+        }
+
+        unsafe extern "C" fn good_clipboard(
+            _ctx: *mut c_void,
+            dst: *mut u8,
+            cap: u32,
+            out_len: *mut u32,
+        ) -> u32 {
+            let bytes = "ok\n\t\u{FE0F}!".as_bytes();
+            if dst.is_null() || out_len.is_null() || (cap as usize) < bytes.len() {
+                return 1;
+            }
+            // SAFETY: caller passes valid buffer of `cap` bytes and live `out_len`.
+            unsafe {
+                core::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
+                *out_len = bytes.len() as u32;
+            }
+            PN_HOST_OK
+        }
+
+        let mut good_vt = PnOsLeafVtableV1::empty(ptr::null_mut());
+        good_vt.read_clipboard_sanitized = Some(good_clipboard);
+        let Ok((mut good_bridge, _)) = OsLeafBridgeV1::new(good_vt, 0) else {
+            panic!("valid vtable must construct bridge");
+        };
+        let mut ok_buf = [0u8; 64];
+        assert_eq!(
+            good_bridge.read_clipboard_sanitized(&mut ok_buf, 1),
+            Ok("ok\n\t\u{FE0F}!".len())
+        );
+
+        CALL_COUNT.store(0, Ordering::SeqCst);
+        let mut bad_vt = PnOsLeafVtableV1::empty(ptr::null_mut());
+        bad_vt.read_clipboard_sanitized = Some(bad_clipboard);
+        let Ok((mut bad_bridge, _)) = OsLeafBridgeV1::new(bad_vt, 0) else {
+            panic!("valid vtable must construct bridge");
+        };
+        let mut huge = vec![0u8; MAX_HOST_CLIPBOARD_BYTES + 1];
+        assert_eq!(
+            bad_bridge.read_clipboard_sanitized(&mut huge, 2),
+            Err(FfiFaultKind::BufferTooSmall)
+        );
+        assert_eq!(CALL_COUNT.load(Ordering::SeqCst), 0);
+
+        // Fresh bridge so the 3-in-5s breaker trips strictly from the 3 PN-ASSURE-03 faults.
+        let Ok((mut bad_filter_bridge, _)) = OsLeafBridgeV1::new(bad_vt, 0) else {
+            panic!("valid vtable must construct bridge");
+        };
+        let mut buf = [0u8; 64];
+        for (i, t) in [10u64, 20, 30].into_iter().enumerate() {
+            PAYLOAD_IDX.store(i, Ordering::SeqCst);
+            assert_eq!(
+                bad_filter_bridge.read_clipboard_sanitized(&mut buf, t),
+                Err(FfiFaultKind::InvalidUtf8)
+            );
+        }
+        assert!(
+            bad_filter_bridge
+                .fault_ring()
+                .is_breaker_open(LEAF_CLIPBOARD)
+        );
     }
 }

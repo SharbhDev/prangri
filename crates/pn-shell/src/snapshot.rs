@@ -23,6 +23,8 @@ const MAX_SNAPSHOT_TELEMETRY_NOTES: usize = 16;
 /// Maximum UTF-8 bytes retained per free-text snapshot field (overlay title, note, glyph text).
 pub const MAX_SNAPSHOT_TEXT_FIELD_BYTES: usize = 256;
 
+const MAX_SNAPSHOT_RAW_SCAN_BYTES: usize = 4_096;
+
 /// Reserved trailing byte headroom so closing braces and `truncation_reason` always fit.
 const FOOTER_RESERVE_BYTES: usize = 64;
 
@@ -115,6 +117,16 @@ fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
     &s[..end]
 }
 
+fn sanitize_snapshot_text(raw: &str) -> String {
+    let bounded_raw = truncate_utf8(raw, MAX_SNAPSHOT_RAW_SCAN_BYTES);
+    let scrubbed = scrub_k_inv_12(bounded_raw);
+    let cleaned: String = scrubbed
+        .chars()
+        .filter(|&ch| !ch.is_control() && !pn_core::is_unsafe_ui_char(ch))
+        .collect();
+    truncate_utf8(&cleaned, MAX_SNAPSHOT_TEXT_FIELD_BYTES).to_owned()
+}
+
 fn write_json_str(out: &mut String, s: &str) {
     out.push('"');
     let _ = write_json_escaped(out, s);
@@ -195,15 +207,14 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
         if idx > 0 {
             item.push(',');
         }
-        let clean_title = scrub_k_inv_12(&entry.title);
-        let bounded_title = truncate_utf8(&clean_title, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+        let bounded_title = sanitize_snapshot_text(&entry.title);
         let _ = write!(
             item,
             "{{\"id\":{},\"layer\":\"{}\",\"state\":\"active\",\"title\":",
             entry.id,
             layer_slug(entry.layer)
         );
-        write_json_str(&mut item, bounded_title);
+        write_json_str(&mut item, &bounded_title);
         let _ = write!(item, ",\"traps_focus\":{}}}", entry.traps_focus);
         if out
             .len()
@@ -224,9 +235,8 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
             if idx > 0 {
                 entry.push(',');
             }
-            let scrubbed = scrub_k_inv_12(&ev.note);
-            let bounded = truncate_utf8(&scrubbed, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
-            write_json_str(&mut entry, bounded);
+            let bounded = sanitize_snapshot_text(&ev.note);
+            write_json_str(&mut entry, &bounded);
             if out
                 .len()
                 .saturating_add(entry.len())
@@ -270,11 +280,10 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
                 ..
             } = tagged.op
             {
-                let scrubbed =
-                    scrub_k_inv_12(safe_glyph_slice(glyph_text, glyph_offset, glyph_len));
-                let bounded = truncate_utf8(&scrubbed, MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+                let bounded =
+                    sanitize_snapshot_text(safe_glyph_slice(glyph_text, glyph_offset, glyph_len));
                 entry.push_str(",\"text\":");
-                write_json_str(&mut entry, bounded);
+                write_json_str(&mut entry, &bounded);
             }
             entry.push('}');
 
@@ -457,5 +466,33 @@ mod tests {
             json.len()
         );
         assert!(json.contains("\"truncation_reason\":\"max_bytes\""));
+    }
+
+    #[test]
+    fn m28_sanitize_snapshot_text_strips_unsafe_redacts_secrets_and_bounds() {
+        let hostile = format!(
+            "café\x1b\x7f\u{009B}\u{202E}\u{0600}\u{1BCA0}\u{E0041} token=sk-supersecret123456 {}",
+            "a".repeat(32_768)
+        );
+        let clean = sanitize_snapshot_text(&hostile);
+        assert!(clean.len() <= MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+        assert!(clean.contains("café"));
+        assert!(clean.contains("[REDACTED:secret]"));
+        assert!(!clean.contains("sk-supersecret123456"));
+        for bad in [
+            '\x1b',
+            '\x7f',
+            '\u{009B}',
+            '\u{202E}',
+            '\u{0600}',
+            '\u{1BCA0}',
+            '\u{E0041}',
+        ] {
+            assert!(
+                !clean.contains(bad),
+                "forbidden U+{:04X} leaked into snapshot text",
+                bad as u32
+            );
+        }
     }
 }
