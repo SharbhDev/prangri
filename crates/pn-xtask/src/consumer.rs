@@ -171,109 +171,56 @@ fn pn_kit_manifest(crates_dir: &str) -> String {
 
 const PN_KIT_MAIN_RS: &str = "\
 use pn_kit::{
-    ASSURANCE_CARD_EXT_TAG, AssuranceBannerModel, AssuranceTone, BentoCard, BentoGrid,
-    CachedGlyphProvider, CopyableCodeChip, CtaBadge, DisplayOp, FlexDirection, GaugeMetric,
-    GaugeTone, GlyphKey, GlyphProvider, HitMap, IslandCtaCard, NX_COMPONENTS_CSS, NxBentoCard,
-    NxTone, OverlayDispatcher, OverlayEntry, OverlayLayer, PRANGRI_DARK, PRANGRI_LIGHT,
-    PRANGRI_METRICS, PaintContext, PnKitHost, RadialGaugeStrip, Rect, RenderContext, RiskTier,
-    Rom8x16Provider, SafetyCapsuleCard, SbcThemeId, SplitDivider, SrxDisplayList, SurfaceKind,
-    ThemeTrustTier, TrustLayer, TrustedModalKind, WIDGET_CATALOG, WidgetId,
-    clip_untrusted_rect_against_trusted, encode_theme_pack_v1, rects_intersect, render_bento,
-    validate_wire_v1,
+    ActionItem, ButtonBar, DesignSystem, DisplayOp, KeyModifiers, KitError, KitHandle, KitSurface,
+    PRANGRI_DARK, PRANGRI_LIGHT, PnKitHost, PointerButton, Rect, SrxDisplayList, TextField,
+    WidgetAction, WidgetEvent, WidgetId, WidgetKey,
 };
 
 fn main() {
-    let mut host = PnKitHost::new().expect(\"host\");
-    let mut pack = Vec::new();
-    let _header = encode_theme_pack_v1(&PRANGRI_LIGHT, &PRANGRI_METRICS, &mut pack).expect(\"pack\");
-    let light = host.register_theme_pack(&pack).expect(\"register\");
-    assert_eq!(host.theme(light).expect(\"theme\").trust, ThemeTrustTier::Untrusted);
-    assert_eq!(host.catalog_entries().len(), WIDGET_CATALOG.len());
-    assert_eq!(WIDGET_CATALOG.len(), 78);
+    let host = PnKitHost::new().expect(\"host\");
+    let err = host.check_window_feature().expect_err(\"headless build must reject window\");
+    assert_eq!(err, KitError::WindowFeatureDisabled);
+    let msg = err.to_string();
+    assert!(msg.contains(\"window\"));
+    assert!(msg.contains(\"cargo add pn-kit --features window\"));
 
-    let mut list = SrxDisplayList::new();
-    let mut glyph_buf = String::new();
-    let mut shaped_runs = Vec::new();
-    let mut hit_map = HitMap::new();
-    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceKind::Desktop.to_surface_profile(), true, 0);
-    let mut overlays = OverlayDispatcher::new();
-    overlays
-        .push(OverlayEntry {
-            id: 1,
-            layer: OverlayLayer::SafetyModal,
-            title: \"Gate\".to_owned(),
-            bounds: Rect::new(8, 8, 220, 64),
-            traps_focus: true,
-        })
-        .expect(\"overlay\");
-    let card = SafetyCapsuleCard::new(1, \"Gate\", \"Check\", RiskTier::High, true);
-    let mut ctx = PaintContext::new(&mut list, &mut glyph_buf, &mut shaped_runs, &mut hit_map, None, &render);
-    ctx.push_chrome_op(DisplayOp::FillRect {
-        rect: Rect::new(0, 0, 320, 240),
-        color_argb: PRANGRI_DARK.bg_canvas,
-        radius_px: 0,
-        border_width_px: 0,
-        border_argb: 0,
-    })
-    .expect(\"bg\");
-    let token = ctx.begin_band2_pass(&overlays).expect(\"band2\");
-    let _ = card.paint_with_context(Rect::new(8, 8, 220, 64), &token, &mut ctx).expect(\"card\");
-    ctx.finalize().expect(\"finalize\");
+    let _marker: fn(KitHandle<KitSurface>, &DesignSystem) = |_, _| {};
+    let _theme_pair = (PRANGRI_DARK, PRANGRI_LIGHT);
+    let _list = SrxDisplayList::new();
+    let _rect = Rect::new(0, 0, 320, 200);
+    let _op_name = std::any::type_name::<DisplayOp>();
 
-    for (kind, w, h) in [
-        (SurfaceKind::Desktop, 320u32, 240u32),
-        (SurfaceKind::Web, 320, 240),
-        (SurfaceKind::Mobile, 320, 240),
-        (SurfaceKind::Tablet, 320, 240),
-        (SurfaceKind::Tv10ft, 1280, 720),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ] {
-        let s = host.create_surface(kind, w, h).expect(\"surface\");
-        let out = host.present_surface(s, &list, &[], &glyph_buf).expect(\"present\");
-        assert_eq!(out.next_deadline_us, None);
-        if matches!(kind, SurfaceKind::Tv10ft) {
-            assert_eq!(host.surface_capabilities(s).expect(\"caps\").safe_insets_px, [36, 64, 36, 64]);
-        }
-        if matches!(kind, SurfaceKind::Web) {
-            let wire = host.surface_wire_bytes(s).expect(\"wire\").expect(\"some\");
-            assert!(validate_wire_v1(wire).is_ok());
-        } else {
-            let pixels = host.surface_rgba_pixels(s).expect(\"rgba\").expect(\"pixels\");
-            assert_eq!(pixels.len(), (w as usize) * (h as usize) * 4);
-        }
-    }
-    assert!(host.catalog_spec(\"composites.safety_capsule_card\").is_some());
-    let t = host.schedule_timer(16_667).expect(\"timer\");
-    assert_eq!(host.next_timer_deadline_us(), Some(16_667));
-    assert_eq!(host.poll_due_timers(16_667), vec![t]);
-    assert_eq!(host.next_timer_deadline_us(), None);
-    assert_eq!(host.glyph_atlas().allocated_bytes(), 0);
-    let _divider = SplitDivider::new(WidgetId(9001), \"Split\", FlexDirection::Row, 5_000, 6);
-    let mut cached = CachedGlyphProvider::with_default_budget(Box::new(Rom8x16Provider));
-    let key = GlyphKey { codepoint: u32::from(b'A'), font_role: 0, px_size_q4: 256, scale_q8: 256 };
-    let mut r8 = [0u8; 128];
-    let _ = cached.rasterize_into(key, &mut r8).expect(\"first raster\");
-    let _ = cached.rasterize_into(key, &mut r8).expect(\"cached raster\");
-    assert_eq!(cached.hits(), 1);
-    assert_eq!(cached.misses(), 1);
-    assert_eq!(ASSURANCE_CARD_EXT_TAG, 0x0008);
-    assert_ne!(TrustLayer::TrustedChrome, TrustLayer::UntrustedSlot);
-    assert_ne!(TrustedModalKind::ApprovalCard, TrustedModalKind::AirgapReceipt);
-    assert!(clip_untrusted_rect_against_trusted(Rect::new(16, 16, 40, 20), &[Rect::new(8, 8, 220, 64)]).is_none());
-    assert!(rects_intersect(Rect::new(16, 16, 40, 20), Rect::new(8, 8, 220, 64)));
-    let banner = AssuranceBannerModel::new(AssuranceTone::ReviewNeeded, \"Gate\", \"Verify\", Some(\"mcp:fs\"), true, true).expect(\"banner\");
-    assert_eq!(banner.to_safety_capsule(2).expect(\"capsule\").taint_origin_label(), Some(\"mcp:fs\"));
-    let chip = CopyableCodeChip::new(WidgetId(9002), \"Key\", \"pn-demo\").with_masked(true);
-    assert!(chip.is_masked());
-    let gauges = RadialGaugeStrip::new(WidgetId(9003), \"Budgets\", vec![GaugeMetric::new(1, \"100%\", \"Zero JS\", \"Pass\", 100, GaugeTone::Ok)]);
-    assert_eq!(gauges.metrics().len(), 1);
-    let bento_widget = BentoGrid::new(WidgetId(9004), \"Pillars\", vec![BentoCard::new(1, 6, \"Kit\", \"Single Crate\", \"Pure Rust\", GaugeTone::Accent)]);
-    assert_eq!(bento_widget.cards().len(), 1);
-    let cta = IslandCtaCard::new(WidgetId(9005), \"Launch\", \"Prangri\", \"Zero JS\", \"Docs\", \"https://prangri.dev/docs\").with_badges(vec![CtaBadge::new(\"Apache-2.0\", GaugeTone::Ok)]);
-    assert_eq!(cta.primary_href(), Some(\"https://prangri.dev/docs\"));
-    let html = render_bento(&[NxBentoCard { span: 6, eyebrow: \"Kit\", title: \"Single Crate\", body: \"Zero JS\", foot: Some(\"78 widgets\"), href: Some(\"https://prangri.dev\"), tone: Some(NxTone::Ok) }]);
-    assert!(html.contains(\"nx-bento\"));
-    assert!(!NX_COMPONENTS_CSS.is_empty());
+    let bar_id = WidgetId(1);
+    let mut bar = ButtonBar::new(bar_id, \"Hello\", vec![ActionItem::new(1, \"Hello\")]);
+    assert_eq!(
+        bar.handle_event(&WidgetEvent::FocusChanged { focused: Some(bar_id) }),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        bar.handle_event(&WidgetEvent::PointerDown {
+            x: 8,
+            y: 8,
+            button: PointerButton::Primary,
+            now_ms: 1,
+        }),
+        WidgetAction::Activated { widget_id: bar_id, item_index: 0 }
+    );
+
+    let field_id = WidgetId(2);
+    let mut field = TextField::new(field_id, \"Name\", \"Type\", 64);
+    assert_eq!(
+        field.handle_event(&WidgetEvent::FocusChanged { focused: Some(field_id) }),
+        WidgetAction::Redraw
+    );
+    assert_eq!(
+        field.handle_event(&WidgetEvent::Key {
+            key: WidgetKey::Char('A'),
+            modifiers: KeyModifiers::none(),
+            now_ms: 2,
+        }),
+        WidgetAction::TextChanged { widget_id: field_id }
+    );
+    assert_eq!(field.text(), \"A\");
 }
 ";
 

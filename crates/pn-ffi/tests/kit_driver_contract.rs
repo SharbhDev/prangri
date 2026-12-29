@@ -11,10 +11,10 @@ use pn_ffi::kit_driver::{MobileKitDriver, OsLeafKitDriver, TvKitDriver};
 use pn_ffi::surfaces::{
     MobilePlatformKind, MobileSurfaceAdapter, TvPlatformKind, TvSurfaceAdapter,
 };
-use pn_kit::{
-    KitError, PnBackendDriver, PnKitHost, SbcThemeId, SrxDisplayList, SurfaceKind, ThemeTrustTier,
-    encode_theme_pack_v1,
+use pn_kit::internal::{
+    PnBackendDriver, SbcThemeId, SurfaceKind, ThemeTrustTier, encode_theme_pack_v1,
 };
+use pn_kit::{KitError, PnKitHost, SrxDisplayList};
 
 static FAIL_PRESENT_CALLS: AtomicU32 = AtomicU32::new(0);
 
@@ -166,15 +166,15 @@ fn pn_kit_host_registers_mobile_and_tv_drivers_across_theme_hot_swap() -> Result
     host.apply_theme(tv_handle, external_light)?;
     host.set_surface_glyph_provider(
         mobile_handle,
-        Box::new(pn_kit::CachedGlyphProvider::with_default_budget(Box::new(
-            pn_kit::Rom8x16Provider,
-        ))),
+        Box::new(pn_kit::internal::CachedGlyphProvider::with_default_budget(
+            Box::new(pn_kit::internal::Rom8x16Provider),
+        )),
     )?;
     host.set_surface_glyph_provider(
         tv_handle,
-        Box::new(pn_kit::CachedGlyphProvider::with_default_budget(Box::new(
-            pn_kit::Rom8x16Provider,
-        ))),
+        Box::new(pn_kit::internal::CachedGlyphProvider::with_default_budget(
+            Box::new(pn_kit::internal::Rom8x16Provider),
+        )),
     )?;
 
     let mobile_ctx = host.render_context(mobile_handle, true, 10)?;

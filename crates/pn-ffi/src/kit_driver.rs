@@ -7,7 +7,8 @@ use pn_core::{
     DesignSystem, GlyphProvider, PRANGRI_DARK, PRANGRI_METRICS, Rect, RenderBackend,
     SrxDisplayList, ThemeTrustTier,
 };
-use pn_kit::{DriverFrameOutput, KitError, PnBackendDriver, SurfaceCapabilities, SurfaceKind};
+use pn_kit::KitError;
+use pn_kit::internal::{DriverFrameOutput, PnBackendDriver, SurfaceCapabilities, SurfaceKind};
 use pn_render::{RgbaSurface, SoftwareCompositor};
 
 use crate::fault_ring::LEAF_PRESENT;

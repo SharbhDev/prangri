@@ -1,18 +1,18 @@
 //! Single-crate Sharbh example exporting themed widgets across all six Prangri surfaces.
 
-use pn_kit::{
+use pn_kit::internal::{
     ASSURANCE_CARD_EXT_TAG, AssuranceBannerModel, AssuranceTone, AvatarBadge, BentoCard, BentoGrid,
-    ChartBar, CommandBar, CommandBarItem, CopyableCodeChip, DisplayOp, DrawerEdge, DrawerSheet,
-    EmptyStateCard, FileDropZone, FlexDirection, GaugeMetric, GaugeTone, HitMap, KitError,
-    KpiStatCard, MarkdownViewer, MeterGauge, MetricBarChart, NX_COMPONENTS_CSS, NotificationCenter,
+    ChartBar, CommandBar, CommandBarItem, CopyableCodeChip, DrawerEdge, DrawerSheet,
+    EmptyStateCard, FileDropZone, FlexDirection, GaugeMetric, GaugeTone, HitMap, KpiStatCard,
+    MarkdownViewer, MeterGauge, MetricBarChart, NX_COMPONENTS_CSS, NotificationCenter,
     NotificationEntry, NxBentoCard, NxTone, OverlayDispatcher, OverlayEntry, OverlayLayer,
-    PRANGRI_LIGHT, PRANGRI_METRICS, PaintContext, PnKitHost, PresenceStatus, RadialGaugeStrip,
-    Rect, RenderContext, SearchFilterBar, SplitDivider, SrxDisplayList, SurfaceKind,
-    TabPanelContainer, TabPanelPage, TerminalLine, TerminalLineKind, TerminalPane, ThemeTrustTier,
-    TimelineEvent, TimelineFeed, ToastSeverity, TooltipPopover, TrustLayer, TrustedModalKind,
-    WIDGET_CATALOG, WidgetId, clip_untrusted_rect_against_trusted, encode_theme_pack_v1,
-    render_bento, validate_wire_v1,
+    PRANGRI_METRICS, PaintContext, PresenceStatus, RadialGaugeStrip, RenderContext,
+    SearchFilterBar, SplitDivider, SurfaceKind, TabPanelContainer, TabPanelPage, TerminalLine,
+    TerminalLineKind, TerminalPane, ThemeTrustTier, TimelineEvent, TimelineFeed, ToastSeverity,
+    TooltipPopover, TrustLayer, TrustedModalKind, WIDGET_CATALOG,
+    clip_untrusted_rect_against_trusted, encode_theme_pack_v1, render_bento, validate_wire_v1,
 };
+use pn_kit::{DisplayOp, KitError, PRANGRI_LIGHT, PnKitHost, Rect, SrxDisplayList, WidgetId};
 
 fn build_frame(
     render: &RenderContext,

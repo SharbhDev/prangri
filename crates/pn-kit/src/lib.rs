@@ -1,76 +1,100 @@
-//! Zero-dependency safe export facade for Prangri widgets, design tokens, and `PnBackendDriver`.
+//! Safe facade crate exposing the closed `0.x` Prangri desktop API (`ADR-0016`).
+//!
+//! Default builds stay headless and `#![forbid(unsafe_code)]`. Enable the optional
+//! `window` feature to export [`PnWindow`] backed by `pn-desktop`.
 
 #![forbid(unsafe_code)]
 
+mod button_bar;
+#[doc(hidden)]
 pub mod driver;
+#[doc(hidden)]
 pub mod handles;
+#[doc(hidden)]
 pub mod session;
+#[cfg(feature = "window")]
+pub mod window;
 
-pub use driver::{
-    DriverFrameOutput, PnBackendDriver, SoftwareSurfaceDriver, SurfaceCapabilities,
-    SurfaceDegradationMode, SurfaceKind, WireSurfaceDriver,
-};
-pub use handles::{
-    HandleTable, KitError, KitHandle, MAX_KIT_SURFACES, MAX_KIT_THEMES, MAX_KIT_TIMERS,
-    MAX_KIT_WIDGETS,
-};
-pub use pn_core::glyph::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
-pub use pn_core::morph::FidelityProfile;
-pub use pn_core::sanitize::{
-    MAX_TAINT_ORIGIN_LABEL_BYTES, UnicodeTextMode, is_unsafe_ui_char, is_unsafe_ui_char_for_mode,
-    sanitize_ui_text_for_mode, strip_unsafe_ui_chars, strip_unsafe_ui_chars_with_count,
-    validate_taint_origin_label,
-};
-pub use pn_core::theme::{
-    DesignMetrics, DesignSystem, ElevationSpec, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS,
-    ThemeContrastDiagnostic, ThemePolarity, ThemeTokens, ThemeTrustTier, ThemeValidationError,
-    audit_builtin_themes, composite_srgb_bps,
-};
-pub use pn_core::theme_lut::{
-    APCA_BLK_CLAMP_Q22, APCA_POW_Q16, APCA_TRC_Q24, CBRT_SEED_Q16, CvdKind, SRGB_TO_LIN_Q24,
-    THEME_LUT_ROM_BYTES, apca_lc_abs_q16, oklab_delta_e_q16, simulate_machado_oklab_q16,
-};
-pub use pn_core::theme_pack::{
-    MAX_THEME_PACK_BYTES, THEME_PACK_HEADER_BYTES, THEME_PACK_MAGIC, THEME_PACK_PAYLOAD_BYTES,
-    THEME_PACK_VERSION, ThemePackError, ThemePackHeaderV1, decode_theme_pack_v1,
-    encode_theme_pack_v1, parse_theme_pack_header_v1, theme_pack_fnv1a64,
-};
+// Closed `0.x` author API (`design/usability.md`).
+pub use button_bar::ButtonBar;
+pub use handles::{KitError, KitHandle};
+pub use pn_core::theme::{DesignSystem, PRANGRI_DARK, PRANGRI_LIGHT};
 pub use pn_core::{
-    AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, Direction, DisplayOp, KeyModifiers,
-    MAX_OVERLAYS, MAX_SAFETY_SUMMARY_BYTES, OverlayClickOutcome, OverlayDispatcher, OverlayEntry,
-    OverlayError, OverlayHitTarget, OverlayLayer, OverlayPaintToken, OverlayState, PointerButton,
-    Rect, RenderBand, SafetyDecision, SafetyModalMeta, SrxDisplayList, TileId, TileSlot,
-    TrustLayer, TrustedModalKind, WidgetEvent, WidgetId, WidgetKey,
-    clip_untrusted_rect_against_trusted, rects_intersect,
+    DisplayOp, KeyModifiers, PointerButton, Rect, SrxDisplayList, WidgetEvent, WidgetId, WidgetKey,
 };
-pub use pn_layout::{
-    ComputedBox, FlexDirection, Insets, LayoutError, LayoutNodeId, LayoutStyle, LayoutTree,
-    SizeSpec, split_pane_rects, split_pane_rects_pair,
-};
-pub use pn_render::glyph_atlas::{
-    CachedGlyphProvider, GLYPH_ATLAS_PAGE_DIM, GlyphAtlas, GlyphAtlasEntry, GlyphAtlasError,
-    MAX_GLYPH_ATLAS_BYTES, MAX_GLYPH_ATLAS_ENTRIES, MAX_GLYPH_ATLAS_PAGES,
-};
-pub use pn_render::{RgbaSurface, Rom8x16Provider};
-pub use pn_sbc::{
-    ALL_THEMES, ComponentTokens, RiskTier, SbcThemeId, component_tokens, theme_swatches,
-};
-pub use pn_seam::{IntentQueue, UiIntent};
-pub use pn_web::components::{
-    NX_COMPONENTS_CSS, NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxFlow,
-    NxFlowNode, NxGauge, NxIslandCta, NxPopover, NxStep, NxStepper, NxTone, render_accordion,
-    render_bento, render_compare, render_flow, render_gauges, render_island_cta, render_popover,
-    render_stepper,
-};
-pub use pn_web::wire::{
-    MAX_STUDIO_CMD_BYTES, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION, WireError, WireHeader,
-    encode_wire_v1, validate_wire_v1,
-};
-pub use pn_widgets::*;
-pub use session::{KitSurface, KitWidgetSlot, PnKitHost};
+pub use pn_widgets::{ActionItem, TextField, WidgetAction};
+pub use session::{KitSurface, PnKitHost};
+#[cfg(feature = "window")]
+pub use window::PnWindow;
+
+/// Internal SPI, catalog, theme-pack, glyph-atlas, and six-surface exports for workspace hosts.
+#[doc(hidden)]
+pub mod internal {
+    pub use crate::driver::{
+        DriverFrameOutput, PnBackendDriver, SoftwareSurfaceDriver, SurfaceCapabilities,
+        SurfaceDegradationMode, SurfaceKind, WireSurfaceDriver,
+    };
+    pub use crate::handles::{
+        HandleTable, MAX_KIT_SURFACES, MAX_KIT_THEMES, MAX_KIT_TIMERS, MAX_KIT_WIDGETS,
+    };
+    pub use crate::session::KitWidgetSlot;
+    pub use pn_core::glyph::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
+    pub use pn_core::morph::FidelityProfile;
+    pub use pn_core::sanitize::{
+        MAX_TAINT_ORIGIN_LABEL_BYTES, UnicodeTextMode, is_unsafe_ui_char,
+        is_unsafe_ui_char_for_mode, sanitize_ui_text_for_mode, strip_unsafe_ui_chars,
+        strip_unsafe_ui_chars_with_count, validate_taint_origin_label,
+    };
+    pub use pn_core::theme::{
+        DesignMetrics, ElevationSpec, PRANGRI_METRICS, ThemeContrastDiagnostic, ThemePolarity,
+        ThemeTokens, ThemeTrustTier, ThemeValidationError, audit_builtin_themes,
+        composite_srgb_bps,
+    };
+    pub use pn_core::theme_lut::{
+        APCA_BLK_CLAMP_Q22, APCA_POW_Q16, APCA_TRC_Q24, CBRT_SEED_Q16, CvdKind, SRGB_TO_LIN_Q24,
+        THEME_LUT_ROM_BYTES, apca_lc_abs_q16, oklab_delta_e_q16, simulate_machado_oklab_q16,
+    };
+    pub use pn_core::theme_pack::{
+        MAX_THEME_PACK_BYTES, THEME_PACK_HEADER_BYTES, THEME_PACK_MAGIC, THEME_PACK_PAYLOAD_BYTES,
+        THEME_PACK_VERSION, ThemePackError, ThemePackHeaderV1, decode_theme_pack_v1,
+        encode_theme_pack_v1, parse_theme_pack_header_v1, theme_pack_fnv1a64,
+    };
+    pub use pn_core::{
+        AriaMirrorBuilder, AriaMirrorNode, AriaMirrorSnapshot, Direction, MAX_OVERLAYS,
+        MAX_SAFETY_SUMMARY_BYTES, OverlayClickOutcome, OverlayDispatcher, OverlayEntry,
+        OverlayError, OverlayHitTarget, OverlayLayer, OverlayPaintToken, OverlayState, RenderBand,
+        SafetyDecision, SafetyModalMeta, TileId, TileSlot, TrustLayer, TrustedModalKind,
+        clip_untrusted_rect_against_trusted, rects_intersect,
+    };
+    pub use pn_layout::{
+        ComputedBox, FlexDirection, Insets, LayoutError, LayoutNodeId, LayoutStyle, LayoutTree,
+        SizeSpec, split_pane_rects, split_pane_rects_pair,
+    };
+    pub use pn_render::glyph_atlas::{
+        CachedGlyphProvider, GLYPH_ATLAS_PAGE_DIM, GlyphAtlas, GlyphAtlasEntry, GlyphAtlasError,
+        MAX_GLYPH_ATLAS_BYTES, MAX_GLYPH_ATLAS_ENTRIES, MAX_GLYPH_ATLAS_PAGES,
+    };
+    pub use pn_render::{RgbaSurface, Rom8x16Provider};
+    pub use pn_sbc::{
+        ALL_THEMES, ComponentTokens, RiskTier, SbcThemeId, component_tokens, theme_swatches,
+    };
+    pub use pn_seam::{IntentQueue, UiIntent};
+    pub use pn_web::components::{
+        NX_COMPONENTS_CSS, NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxFlow,
+        NxFlowNode, NxGauge, NxIslandCta, NxPopover, NxStep, NxStepper, NxTone, render_accordion,
+        render_bento, render_compare, render_flow, render_gauges, render_island_cta,
+        render_popover, render_stepper,
+    };
+    pub use pn_web::wire::{
+        MAX_STUDIO_CMD_BYTES, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION, WireError, WireHeader,
+        encode_wire_v1, validate_wire_v1,
+    };
+    pub use pn_widgets::*;
+}
 
 #[cfg(test)]
 mod tests {
+    use super::internal::*;
     use super::*;
 
     #[test]
@@ -111,6 +135,55 @@ mod tests {
             assert!(seen.insert(spec.id), "duplicate catalog id {}", spec.id);
         }
         assert_eq!(seen.len(), 78);
+    }
+
+    #[test]
+    fn window_feature_gate_reports_repair_command_when_disabled() -> Result<(), KitError> {
+        let host = PnKitHost::new()?;
+        #[cfg(not(feature = "window"))]
+        {
+            let Err(err) = host.check_window_feature() else {
+                panic!("expected WindowFeatureDisabled on headless build");
+            };
+            assert_eq!(err, KitError::WindowFeatureDisabled);
+            let msg = err.to_string();
+            assert!(msg.contains("window"), "missing feature name: {msg}");
+            assert!(
+                msg.contains("cargo add pn-kit --features window"),
+                "missing repair command: {msg}"
+            );
+        }
+        #[cfg(feature = "window")]
+        {
+            assert_eq!(host.check_window_feature(), Ok(()));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn closed_button_bar_wrapper_activates_on_focus_and_pointer_down() {
+        let id = WidgetId(41);
+        let mut bar = super::ButtonBar::new(id, "Hello", vec![ActionItem::new(1, "Hello")]);
+        assert_eq!(bar.widget_id(), id);
+        assert_eq!(bar.items().len(), 1);
+        assert!(!bar.is_focused());
+        assert_eq!(
+            bar.handle_event(&WidgetEvent::FocusChanged { focused: Some(id) }),
+            WidgetAction::Redraw
+        );
+        assert!(bar.is_focused());
+        assert_eq!(
+            bar.handle_event(&WidgetEvent::PointerDown {
+                x: 8,
+                y: 8,
+                button: PointerButton::Primary,
+                now_ms: 10,
+            }),
+            WidgetAction::Activated {
+                widget_id: id,
+                item_index: 0,
+            }
+        );
     }
 
     #[test]

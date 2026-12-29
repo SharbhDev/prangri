@@ -5,7 +5,7 @@ id = "pn-t-14c"
 key = "t-pn14-pn-kit-window"
 kind = "task"
 title = "Add pn-kit window feature and closed 0.x exports"
-status = "todo"
+status = "done"
 priority = "p0"
 epic = "e-pn14-desktop-preview"
 depends_on = ["t-pn14-pn-desktop-leaf"]
@@ -18,7 +18,7 @@ milestone = "v0.1.0-alpha"
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Todo
+* **Status:** Done
 * **Standard:** ASD-STE100 Issue 9
 
 ## Acceptance Criteria

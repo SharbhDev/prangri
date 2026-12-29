@@ -490,6 +490,18 @@ impl PnKitHost {
     pub fn glyph_atlas_mut(&mut self) -> &mut GlyphAtlas {
         &mut self.atlas
     }
+
+    /// Verifies that the optional `window` feature is enabled on this `pn-kit` build.
+    pub const fn check_window_feature(&self) -> Result<(), KitError> {
+        #[cfg(feature = "window")]
+        {
+            Ok(())
+        }
+        #[cfg(not(feature = "window"))]
+        {
+            Err(KitError::WindowFeatureDisabled)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1649,11 +1661,11 @@ mod tests {
     #[test]
     fn host_exports_pn_assure_trusted_chrome_and_banners_across_six_surfaces()
     -> Result<(), KitError> {
-        use crate::{
+        use crate::WidgetId;
+        use crate::internal::{
             APCA_SAFETY_BANNER_FLOOR_LC, ASSURANCE_CARD_EXT_TAG, AssuranceBannerModel,
             AssuranceTone, OverlayDispatcher, OverlayEntry, OverlayLayer, RenderContext,
-            TrustLayer, TrustedModalKind, WidgetId, clip_untrusted_rect_against_trusted,
-            rects_intersect,
+            TrustLayer, TrustedModalKind, clip_untrusted_rect_against_trusted, rects_intersect,
         };
         use pn_widgets::{HitMap, PaintContext};
 
@@ -1990,7 +2002,7 @@ mod tests {
 
     #[test]
     fn kit_exports_canonical_zero_js_web_components_with_xss_and_scheme_guards() {
-        use crate::{
+        use crate::internal::{
             NX_COMPONENTS_CSS, NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow,
             NxFlow, NxFlowNode, NxGauge, NxIslandCta, NxPopover, NxStep, NxStepper, NxTone,
             render_accordion, render_bento, render_compare, render_flow, render_gauges,

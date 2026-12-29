@@ -73,6 +73,8 @@ pub enum KitError {
     ThemePackInvalid(ThemePackError),
     ProtectedBuiltin,
     DriverUnavailable,
+    WindowFeatureDisabled,
+    WindowFailed,
 }
 
 impl fmt::Display for KitError {
@@ -85,6 +87,12 @@ impl fmt::Display for KitError {
             Self::ThemePackInvalid(err) => write!(f, "theme pack invalid: {err}"),
             Self::ProtectedBuiltin => f.write_str("cannot remove built-in theme handle"),
             Self::DriverUnavailable => f.write_str("backend driver unavailable"),
+            Self::WindowFeatureDisabled => f.write_str(
+                "pn-kit feature 'window' is not enabled; run: cargo add pn-kit --features window --vers <alpha>",
+            ),
+            Self::WindowFailed => {
+                f.write_str("desktop window initialization, presentation, or receipt I/O failed")
+            }
         }
     }
 }
