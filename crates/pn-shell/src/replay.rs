@@ -119,6 +119,38 @@ pub struct ReplayOutput {
     pub snapshot_json: String,
 }
 
+const MAX_ERR_TOKEN_RAW_BYTES: usize = 4_096;
+const MAX_ERR_TOKEN_CHARS: usize = 64;
+
+fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
+fn sanitize_err_token(raw: &str) -> String {
+    let bounded = truncate_utf8(raw, MAX_ERR_TOKEN_RAW_BYTES);
+    let mut out = String::new();
+    let mut count = 0usize;
+    for ch in bounded.chars() {
+        if ch.is_control() || pn_core::is_unsafe_ui_char(ch) {
+            continue;
+        }
+        if count >= MAX_ERR_TOKEN_CHARS {
+            out.push_str("...");
+            break;
+        }
+        out.push(ch);
+        count += 1;
+    }
+    out
+}
+
 fn schema_err(msg: impl Into<String>) -> ReplayError {
     ReplayError::Schema(msg.into())
 }
@@ -129,7 +161,10 @@ fn parse_pane(s: &str) -> Result<PaneId, ReplayError> {
         "editor" => Ok(PaneId::Editor),
         "diff" => Ok(PaneId::Diff),
         "terminal" => Ok(PaneId::Terminal),
-        _ => Err(schema_err(format!("unknown pane '{s}'"))),
+        _ => Err(schema_err(format!(
+            "unknown pane '{}'",
+            sanitize_err_token(s)
+        ))),
     }
 }
 
@@ -137,7 +172,10 @@ fn parse_workspace(s: &str) -> Result<WorkspaceKind, ReplayError> {
     match s {
         "ide_full" => Ok(WorkspaceKind::IdeFull),
         "thread_first" => Ok(WorkspaceKind::ThreadFirst),
-        _ => Err(schema_err(format!("unknown workspace '{s}'"))),
+        _ => Err(schema_err(format!(
+            "unknown workspace '{}'",
+            sanitize_err_token(s)
+        ))),
     }
 }
 
@@ -178,7 +216,9 @@ fn check_allowed_event_fields(
     for field in seen {
         if !allowed.contains(&field.as_str()) {
             return Err(schema_err(format!(
-                "field '{field}' is not valid for event kind '{kind}'"
+                "field '{}' is not valid for event kind '{}'",
+                sanitize_err_token(field),
+                sanitize_err_token(kind)
             )));
         }
     }
@@ -217,7 +257,10 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
             .parse_string()
             .map_err(|_| schema_err("invalid event field name"))?;
         if !seen_fields.insert(field.clone()) {
-            return Err(schema_err(format!("duplicate event field '{field}'")));
+            return Err(schema_err(format!(
+                "duplicate event field '{}'",
+                sanitize_err_token(&field)
+            )));
         }
         p.skip_ws();
         p.expect_byte(b':')
@@ -260,7 +303,12 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
                     .parse_u64("now_us")
                     .map_err(|_| schema_err("invalid now_us"))?
             }
-            other => return Err(schema_err(format!("unknown event field '{other}'"))),
+            other => {
+                return Err(schema_err(format!(
+                    "unknown event field '{}'",
+                    sanitize_err_token(other)
+                )));
+            }
         }
         p.skip_ws();
         match p.peek_byte() {
@@ -301,7 +349,12 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
                     }
                     KeyEvent::Char(c)
                 }
-                other => return Err(schema_err(format!("unknown key '{other}'"))),
+                other => {
+                    return Err(schema_err(format!(
+                        "unknown key '{}'",
+                        sanitize_err_token(other)
+                    )));
+                }
             };
             Ok(ReplayEvent::KeyChord {
                 chord: KeyChord {
@@ -354,7 +407,12 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
             {
                 "allow" => SafetyDecision::Allow,
                 "deny" => SafetyDecision::Deny,
-                other => return Err(schema_err(format!("unknown decision '{other}'"))),
+                other => {
+                    return Err(schema_err(format!(
+                        "unknown decision '{}'",
+                        sanitize_err_token(other)
+                    )));
+                }
             };
             Ok(ReplayEvent::ResolveSafetyModal { decision: dec })
         }
@@ -372,7 +430,10 @@ fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayError> {
             check_allowed_event_fields("step_frame", &seen_fields, &["kind", "now_us"])?;
             Ok(ReplayEvent::StepFrame { now_us })
         }
-        other => Err(schema_err(format!("unknown event kind '{other}'"))),
+        other => Err(schema_err(format!(
+            "unknown event kind '{}'",
+            sanitize_err_token(other)
+        ))),
     }
 }
 
@@ -408,7 +469,10 @@ pub fn parse_replay_fixture(src: &str) -> Result<ReplayFixture, ReplayError> {
                 .parse_string()
                 .map_err(|_| schema_err("invalid fixture field name"))?;
             if !seen_fields.insert(field.clone()) {
-                return Err(schema_err(format!("duplicate fixture field '{field}'")));
+                return Err(schema_err(format!(
+                    "duplicate fixture field '{}'",
+                    sanitize_err_token(&field)
+                )));
             }
             p.skip_ws();
             p.expect_byte(b':')
@@ -433,8 +497,9 @@ pub fn parse_replay_fixture(src: &str) -> Result<ReplayFixture, ReplayError> {
                 }
                 "theme" => {
                     let slug = p.parse_string().map_err(|_| schema_err("invalid theme"))?;
-                    theme = SbcThemeId::from_slug(&slug)
-                        .ok_or_else(|| schema_err(format!("unknown theme '{slug}'")))?;
+                    theme = SbcThemeId::from_slug(&slug).ok_or_else(|| {
+                        schema_err(format!("unknown theme '{}'", sanitize_err_token(&slug)))
+                    })?;
                 }
                 "workspace" => {
                     let slug = p
@@ -476,7 +541,12 @@ pub fn parse_replay_fixture(src: &str) -> Result<ReplayFixture, ReplayError> {
                         }
                     }
                 }
-                other => return Err(schema_err(format!("unknown fixture field '{other}'"))),
+                other => {
+                    return Err(schema_err(format!(
+                        "unknown fixture field '{}'",
+                        sanitize_err_token(other)
+                    )));
+                }
             }
             p.skip_ws();
             match p.peek_byte() {
@@ -747,6 +817,42 @@ mod tests {
                 "expected schema error for {bad}, got {err:?}"
             );
             assert_eq!(err.map(|e| e.exit_code()), Some(2));
+        }
+    }
+
+    #[test]
+    fn parse_replay_fixture_sanitizes_and_bounds_schema_error_tokens() {
+        let oversized = "x".repeat(8_192);
+        let hostile_cases = [
+            r#"{"schema_version":1,"bad\u001b[31m\u202e\u061c\u200b\ufe00\ufff9\udb40\udc41key":1,"events":[]}"#
+                .to_owned(),
+            r#"{"schema_version":1,"theme":"dark\u001b[31m\u202e\u200b\ufe00\ufff9","events":[]}"#
+                .to_owned(),
+            r#"{"schema_version":1,"events":[{"kind":"set_pane_text","pane":"ed\u001b\u202e\u206a","text":"ok"}]}"#
+                .to_owned(),
+            r#"{"schema_version":1,"events":[{"kind":"ev\u001b[32m\u202e\u034f\u180b"}]}"#
+                .to_owned(),
+            format!(r#"{{"schema_version":1,"{oversized}":1,"events":[]}}"#),
+            format!(r#"{{"schema_version":1,"theme":"{oversized}","events":[]}}"#),
+            format!(
+                r#"{{"schema_version":1,"events":[{{"kind":"set_pane_text","pane":"{oversized}","text":"ok"}}]}}"#
+            ),
+            format!(r#"{{"schema_version":1,"events":[{{"kind":"{oversized}"}}]}}"#),
+        ];
+        for bad in &hostile_cases {
+            let Err(ReplayError::Schema(msg)) = parse_replay_fixture(bad) else {
+                panic!("expected ReplayError::Schema for hostile replay fixture");
+            };
+            assert!(
+                msg.len() < 160,
+                "unbounded schema error ({} bytes): {msg}",
+                msg.len()
+            );
+            assert!(
+                !msg.chars()
+                    .any(|c| c.is_control() || pn_core::is_unsafe_ui_char(c)),
+                "unsafe char leaked into schema error: {msg:?}"
+            );
         }
     }
 }
