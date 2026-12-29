@@ -3204,7 +3204,7 @@ fn render_home(
 <div class=\"hero-band\"><div class=\"hero-bg\" aria-hidden=\"true\"></div>\n\
 <div class=\"apple-hero\">\n\
 {}\
-<div class=\"hero-badge\">PRANGRI &middot; SHULNI UI TOOLKIT &middot; v{} &middot; 6 SCREENS</div>\n\
+<div class=\"hero-badge\">PRANGRI &middot; SHULNI UI TOOLKIT &middot; <span class=\"hero-ver\">v{}</span> &middot; 6 SCREENS</div>\n\
 <h1 class=\"clip-title\"><span class=\"gradient-text\">Render Shulni UI on desktop, web, mobile, tablet, TV, and SBC.</span></h1>\n\
 <p class=\"lead\">Build fast, accessible, hostile-input-hardened interfaces in Shulni for desktop, web (&le; 2.0 MiB gzip), mobile, tablet, TV, and 512 MiB SBCs &mdash; under Apache-2.0 with zero Electron bloat and zero embedded royalties.</p>\n\
 <div class=\"btn-row\">\

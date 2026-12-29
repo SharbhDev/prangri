@@ -513,7 +513,7 @@ pub fn emit_community_themes_css() -> String {
 :root:has(#pal-default:checked) .pal-default-pill{background:var(--pn-accent);color:var(--pn-accent-ink);border-color:transparent;}\n\
 :root:has(#pal-default:checked) .pal-val::after{content:\"Default\";}\n\
 .pal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.38rem;}\n\
-.pal-opt{display:flex;align-items:center;gap:0.45rem;min-height:34px;padding:0.25rem 0.65rem;border-radius:var(--pn-r-pill);border:1px solid var(--pn-border);background:var(--pn-band);color:var(--pn-prose);font-size:0.78rem;font-weight:600;cursor:pointer;}\n\
+.pal-opt{display:flex;align-items:center;gap:0.45rem;min-height:34px;padding:0.25rem 0.65rem;border-radius:var(--pn-r-pill);border:1px solid var(--pn-border);background:var(--pn-band);color:var(--pn-prose);font-size:0.78rem;font-weight:500;cursor:pointer;}\n\
 .pal-opt:hover{color:var(--pn-ink);border-color:var(--pn-border-strong);}\n\
 .pal-dot{width:10px;height:10px;flex-shrink:0;border-radius:50%;border:1px solid var(--pn-border-strong);}\n",
     );
