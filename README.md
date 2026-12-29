@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <strong>Render <code>.sn</code> UI on desktop, web, mobile, tablet, TV, and SBC.</strong><br />
-  Desktop, web (<code>&lt;= 2.0 MiB</code> gzip), mobile, tablet, <code>10-foot</code> TV, and <code>512 MiB</code> SBC &mdash; zero Electron bloat, zero embedded royalties.<br />
+  <strong>Open a live Rust desktop window today. Build from source on macOS, Linux, and Windows.</strong><br />
+  The <code>v0.1.0-alpha.N</code> desktop preview runs one <code>pn-kit</code> hello-world, a packaged <code>pn-gui</code> binary, and writes a local first-hour receipt. Web, mobile, tablet, TV, and SBC surfaces stay <code>Target</code>.<br />
   Pronounced <strong><code>PRAHN-gree</code></strong> (<code>/ˈprɑːŋɡriː/</code>) · <a href="./brand/VOICE.md">Verbal Identity Kit</a>.<br />
   Built as the <strong>gated Act-2 UI toolkit (<code>pn</code>)</strong> of the Sharbh Trika under <a href="./adr/0003-shulni-exclusive.md"><strong>ADR-0003</strong></a> and <a href="./adr/0004-shulni-evolution.md"><strong>ADR-0004</strong></a>.
 </p>
@@ -37,22 +37,38 @@
 <p align="center">
   <img src="./brand/assets/demo.gif" alt="Animated Prangri demo showing workbench preview, Safety Capsule modal, CVD-safe palette, 512 MiB SBC framebuffer renders, and 23 pure-CPU oracle gates" width="100%" />
 </p>
-<p align="center"><sub>Build-time framebuffer captures: <strong>Pure-CPU Oracle Verified; Hardware G14 Planned</strong> (<code>23/23</code> CPU oracle gates).</sub></p>
+<p align="center"><sub>Build-time framebuffer captures from <code>23</code> CPU unit and pixel gates. These gates check contracts. They do not measure hardware memory, latency, or bundle size.</sub></p>
+
+## What the Alpha Does Today
+
+Prangri `VERSION` is `0.0.1`. The first public tag is the `v0.1.0-alpha.N` desktop preview ([ADR-0016](./adr/0016-desktop-preview.md)). The source build below works now. The public crate is not live yet.
+
+| Capability | State Today | Proof Command |
+| :--- | :--- | :--- |
+| **Live desktop window** | `pn-kit` with feature `window` opens `Prangri Hello` with one `Hello` button. Pointer click and ASCII keys reach the widget. | `cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example hello_world` |
+| **Packaged binary** | `pn-gui` opens the same window through `pn-desktop`. | `cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui` |
+| **First-hour receipt** | Each run writes `./pn-first-hour.json` with schema `pn.first-hour.v1`. `status: ok` needs a live window, a visible widget, and a frame digest. | Add `-- --receipt ./pn-first-hour.json` |
+| **OS coverage** | CI opens the live window on macOS, Windows, and Linux (`xvfb`) in the `pn-ffi-desktop-host` job. | [.github/workflows/ci.yml](./.github/workflows/ci.yml) |
+| **Public install** | Pending the alpha tag: `cargo add pn-kit --features window --vers <alpha>`. | [learn/first-hour.md](./learn/first-hour.md) |
+| **Known limits** | No CJK IME. Partial `AccessKit`. Closed `0.x` API. Shulni `.sn` stays experimental. | [learn/first-hour.md](./learn/first-hour.md#8-known-limitations) |
+
+Prangri makes no performance claim today. Every memory, latency, CPU, and bundle number in this README is a `Target` until a `Measured (<hardware>, <command>)` run replaces it. See [DEFERRED.md](./DEFERRED.md).
 
 ## `0.0.1` Trust Strip
 
 | Status Tier | What Exists Today (`VERSION 0.0.1`) | Proof Time &amp; Command |
 | :--- | :--- | :--- |
-| **`Docs & Specs Today`** | Architecture specs, `10` principles, `12` ADRs (`0001`–`0011`), `33` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | `< 60 s` in any browser (zero install, zero JS). |
-| **`Source-Build Experimental (0.0.1)`** | `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, `pn-ffi`, and `10` zero-dependency Rust differential oracle crates (`Pure-CPU Oracle Verified; Hardware G14 Planned`). | Minutes from local clone (Rust `1.92.0+`): `cargo run --bin srx-sbc -- workloads --json` |
-| **`Target v0.1.0-alpha.N`** | Source-build desktop preview opens `pn-kit` with feature `window` and packaged `pn-gui`. The public crate is not live at `0.0.1`. Physical `G14` moves to a later SBC tag. | Tracked in [design/roadmap.md](./design/roadmap.md) and [ADR-0016](./adr/0016-desktop-preview.md). |
+| **`Desktop Preview (Source Build)`** | Live window from `hello_world` and `pn-gui`, plus the local `pn.first-hour.v1` receipt. | Minutes from local clone (Rust `1.92.0+`): see [learn/first-hour.md](./learn/first-hour.md). |
+| **`CPU Contract Gates`** | `23` unit and pixel gates, `10` zero-dependency Rust oracle crates, `10` Wave 2 `.sn` modules, `10` Wave 3 `.sn` packages, and `pn-ffi`. Gates check contracts only. Hardware `G14` is not measured. | `cargo run --bin srx-gui -- gates --json` |
+| **`Docs & Specs`** | Architecture specs, `10` principles, `16` ADRs (`0001`–`0016`), `33` toolkit dossiers, and static `0 B JS` proof galleries on [prangri.dev/proofs/](https://prangri.dev/proofs/). | Any browser, zero install, zero JS. |
 | **`License & Privacy`** | Clean-room `Apache-2.0`, zero CLA (DCO `Signed-off-by:`), zero cookies, zero third-party telemetry, `0 B JS / 0 B WASM` primary pages. | [LICENSE](./LICENSE) · [SECURITY.md](./SECURITY.md) |
 
 ## Start Here (5 Minutes)
 
 | Door | What You Do | Link |
 | :--- | :--- | :--- |
-| **1. First Run** | Run the 23-gate pure-Rust suite with zero external tools. | [learn/quickstart.md](./learn/quickstart.md) |
+| **1. First Hour** | Open the desktop preview window and write the first-hour receipt. | [learn/first-hour.md](./learn/first-hour.md) |
+| **1b. Gate Suite** | Run the 23-gate pure-Rust suite with zero external tools. | [learn/quickstart.md](./learn/quickstart.md) |
 | **2. Learn Hub** | Role guides, key terms, and Vyuha links (Sharbh, Shulni, Prangri, Mandrh). | [learn/README.md](./learn/README.md) · [prangri.dev/learn/](https://prangri.dev/learn/) |
 | **3. Contribute** | Fork branch or portable worktree, hooks, DCO 1.1, and signing rules. | [CONTRIBUTING.md](./CONTRIBUTING.md) · [.agents/doors/start.md](./.agents/doors/start.md) |
 
@@ -193,7 +209,7 @@ Current GUI stacks for developer tools and code agents create five failures acro
 
 ## Performance and Gate Budgets
 
-All `23` automated gates run via `cargo run --bin srx-gui -- gates --json`, and SBC workloads run via `cargo run --bin srx-sbc -- workloads --json`:
+> **All values in this section are `Target`.** No row below has a `Measured (<hardware>, <command>)` result yet. The `23` CPU gates (`cargo run --bin srx-gui -- gates --json`) and SBC workloads (`cargo run --bin srx-sbc -- workloads --json`) check contracts. They do not measure these budgets. [DEFERRED.md](./DEFERRED.md) tracks each open hardware run.
 
 <p align="center">
   <picture>
@@ -203,20 +219,31 @@ All `23` automated gates run via `cargo run --bin srx-gui -- gates --json`, and 
   </picture>
 </p>
 
-| Surface | Gate / Metric | Target | Hard Fail Limit |
-| :--- | :--- | :--- | :--- |
-| **Desktop** | `W1` idle memory (`1440p`, `t=90 s`) | `<= 180 MiB` PSS | `> 250 MiB` `VmRSS` |
-| **Desktop** | `W1` dormant rate (`VER-SURF-28`) | `0 Hz`, `< 0.5%` CPU | `> 0 Hz` or `>= 1.0%` CPU |
-| **Desktop** | `W2` keystroke isolation | Untouched panes never repaint | Any spurious repaint |
-| **Desktop** | `W3` typing latency (`120 Hz`) | `p50 <= 8 ms`, `p99 <= 12 ms` | `p99 > 16.67 ms` |
-| **Desktop** | `W4` observer leaks (`VER-SURF-26`) | `0` leaked observers (`50` morphs) | `> 0` leaks |
-| **Web** | `W5` `srx-web` gzip payload | `<= 1.5 MiB` | `> 2.0 MiB` (`2,097,152 B`) |
-| **Web** | `W5` `GPUDevice.lost` x2 failover | `<= 1.0 s` | `> 1.5 s` or dropped session |
-| **Web** | `VER-SURF-67` DOM bridge and CSP | Strict CSP, zero `wgpu` link | Any CSP bypass |
-| **SBC** | `G14` idle `VmRSS` (`512 MiB` SBC) | `<= 32 MiB` (`<= 24 MiB` probe) | `> 32 MiB` |
-| **SBC** | `G14` probe C11 source budget | `<= 300 LOC` | `> 300 LOC` |
-| **SBC** | `G13` blitter cap and swapchain | `1080p` max, `1,000` tear-free frames | Any busy-slot write |
-| **SBC** | `G13` palette and accessibility parity | `48` theme/`CVD` states pass `WCAG 2.1` | Any contrast or `CVD` failure |
+### Desktop Preview Budgets (`Target`)
+
+| Surface | Gate / Metric | Status | Target | Hard Fail Limit |
+| :--- | :--- | :--- | :--- | :--- |
+| **Desktop** | `W1` idle memory (`1440p`, `t=90 s`) | `Target` | `<= 180 MiB` PSS | `> 250 MiB` `VmRSS` |
+| **Desktop** | `W1` dormant rate (`VER-SURF-28`) | `Target` | `0 Hz`, `< 0.5%` CPU | `> 0 Hz` or `>= 1.0%` CPU |
+| **Desktop** | `W2` keystroke isolation | `Target` | Untouched panes never repaint | Any spurious repaint |
+| **Desktop** | `W3` typing latency (`120 Hz`) | `Target` | `p50 <= 8 ms`, `p99 <= 12 ms` | `p99 > 16.67 ms` |
+| **Desktop** | `W4` observer leaks (`VER-SURF-26`) | `Target` | `0` leaked observers (`50` morphs) | `> 0` leaks |
+
+### Later-Tag Budgets: Web, TV, and SBC (`Target`)
+
+These surfaces are not in the desktop preview. Their budgets are later-tag `Target` values only.
+
+| Surface | Gate / Metric | Status | Target | Hard Fail Limit |
+| :--- | :--- | :--- | :--- | :--- |
+| **Web** | `W5` `srx-web` gzip payload | `Target` (`v0.3.0`) | `<= 1.5 MiB` | `> 2.0 MiB` (`2,097,152 B`) |
+| **Web** | `W5` `GPUDevice.lost` x2 failover | `Target` (`v0.3.0`) | `<= 1.0 s` | `> 1.5 s` or dropped session |
+| **Web** | `VER-SURF-67` DOM bridge and CSP | `Target` (`v0.3.0`) | Strict CSP, zero `wgpu` link | Any CSP bypass |
+| **TV** | `VER-SURF-49`/`50` kiosk soak | `Target` (`v0.3.0`) | `72 h`, `<= 1 MiB` RSS slope, `100%` D-pad reach | Any unreachable tile |
+| **SBC** | `G14` idle `VmRSS` (`512 MiB` SBC) | `Target` (`v0.2.0`) | `<= 32 MiB` (`<= 24 MiB` probe) | `> 32 MiB` |
+| **SBC** | `G14` dormant and flood CPU ([ADR-0002](./adr/0002-sbc-architecture.md)) | `Target` (`v0.2.0`) | `<= 0.5%` dormant, `<= 5.0%` at `30 Hz` flood | `> 5.0%` (stop-loss) |
+| **SBC** | `G14` probe C11 source budget | `Target` (`v0.2.0`) | `<= 300 LOC` | `> 300 LOC` |
+| **SBC** | `G13` blitter cap and swapchain | `Target` (`v0.2.0`) | `1080p` max, `1,000` tear-free frames | Any busy-slot write |
+| **SBC** | `G13` palette and accessibility parity | `Target` (`v0.2.0`) | `48` theme/`CVD` states pass `WCAG 2.1` | Any contrast or `CVD` failure |
 
 ---
 

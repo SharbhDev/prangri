@@ -145,4 +145,12 @@ The maintainer accepted demands `5` and `6` on 28 Dec 2026. Branch `feat/docs-pl
 | 5 Align gate count and theme-state count | Closed for `README.md`, `CHANGELOG.md`, `.srx/gates.yaml`, and `learn/` |
 | 6 Restore a serial plan DAG | Closed: `0` tasks in progress; Next Ready Task is `t-pn02-pi-zero-g14` |
 
+### Trust-strip claim (closed 2026-12-30)
+
+The "Gates prove the harness, not the budget" finding flagged the README trust strip. That item is closed ([#302](https://github.com/Tantrh/prangri/issues/302)):
+
+* The README hero and first section now describe the source-build desktop preview, the install path, and the `pn.first-hour.v1` receipt.
+* The trust strip no longer uses the "Pure-CPU Oracle Verified" label. It states that the `23` gates check contracts and do not measure hardware.
+* Every budget row carries a `Target` status. Web, TV, and SBC budgets sit in a separate later-tag table below the fold.
+
 Demand `5` left the stable gate ID `G13-theme-44-state` in the ledger. The `G13` threshold text now says `48` states. Stale `22` and `44` wording can still remain in `design/`, `dossiers/`, `DEFERRED.md`, and the `srx-gui` preview fixture. Those files were outside the accepted scope of demands `5` and `6`.
