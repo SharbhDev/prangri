@@ -73,6 +73,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "prismdash" => ("33-gem-quota-exit", "Compute Gem Quota and Exit Unlock"),
         "prismslide" => ("34-crush-combo-score", "Score Ice-Block Crush Combo Chain"),
         "prismvial" => ("35-chain-cascade-score", "Score Vial Cascade Chain"),
+        "prismraid" => ("36-bridge-gate-score", "Score Canyon Bridge Clear"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

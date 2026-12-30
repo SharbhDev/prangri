@@ -338,6 +338,13 @@ pub(super) fn insert_play_routes(
             "PRISM VIAL",
             "Tier-2 3D neon capsule-and-virus purge chamber with 4-cell run clears, floating-pill gravity cascades, and Prism Purge.",
         ),
+        (
+            "prismraid",
+            36u32,
+            8u32,
+            "PRISM RAID",
+            "Tier-2 3D vertical-scrolling canyon jet raid with banking channels, fuel depots, bridge runs, and Prism Stealth.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
