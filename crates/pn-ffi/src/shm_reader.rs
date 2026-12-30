@@ -429,25 +429,32 @@ impl ShmViewportWriter {
         (self.map.len - SHM_HEADER_BYTES).min(MAX_VIEWPORT_PAYLOAD_BYTES)
     }
 
-    fn store_frame(&self, cols: u16, rows: u16, payload: &[u8], written: usize, generation: u64) {
-        let header = SrxPackedViewportHeaderPod {
+    /// Builds the header before the seqlock opens. The checksum reads every payload byte,
+    /// so it must not lengthen the odd window that readers reject.
+    /// `generation` stays zero because `store_frame` never writes that word.
+    fn frame_header(cols: u16, rows: u16, payload: &[u8]) -> SrxPackedViewportHeaderPod {
+        SrxPackedViewportHeaderPod {
             magic: PACKED_VIEWPORT_MAGIC,
             version: PACKED_VIEWPORT_VERSION,
             cols,
             rows,
             pad0: 0,
             pad1: 0,
-            generation,
+            generation: 0,
             payload_len: payload.len() as u64,
             fnv1a64: viewport_fnv1a64(cols, rows, payload),
-        };
-        let words = join_words(&header);
+        }
+    }
+
+    /// Stores every header word except `generation`, then the `written` payload bytes.
+    fn store_frame(&self, header: &SrxPackedViewportHeaderPod, written: &[u8]) {
+        let words = join_words(header);
         for (i, word) in words.iter().enumerate() {
             if i != GENERATION_WORD {
                 self.map.header_word(i).store(*word, Ordering::Relaxed);
             }
         }
-        for (dst, &src) in self.map.payload().iter().zip(&payload[..written]) {
+        for (dst, &src) in self.map.payload().iter().zip(written) {
             dst.store(src, Ordering::Relaxed);
         }
     }
@@ -471,8 +478,9 @@ impl ShmViewportWriter {
         if payload.len() > self.payload_capacity() {
             return Err(ShmMapError::SizeMismatch);
         }
+        let header = Self::frame_header(cols, rows, payload);
         let even = self.begin() + 1;
-        self.store_frame(cols, rows, payload, payload.len(), even);
+        self.store_frame(&header, payload);
         self.map
             .header_word(GENERATION_WORD)
             .store(even, Ordering::Release);
@@ -493,8 +501,9 @@ impl ShmViewportWriter {
         if payload.len() > self.payload_capacity() || written > payload.len() {
             return Err(ShmMapError::SizeMismatch);
         }
-        let odd = self.begin();
-        self.store_frame(cols, rows, payload, written, odd);
+        let header = Self::frame_header(cols, rows, payload);
+        self.begin();
+        self.store_frame(&header, &payload[..written]);
         Ok(())
     }
 
