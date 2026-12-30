@@ -26,7 +26,7 @@ Write all Prangri documentation, specifications, ADRs, skills, CLI help text, an
 
 | Gate | Status | Check |
 | :--- | :--- | :--- |
-| Standard doc header check across canon | Live (in `pn-site check`) | `crates/pn-site/src/core/verify.rs` |
+| Standard doc header check across canon | Live (in `pn-site check`) | `crates/pn-site/src/core/verify/content.rs` |
 | Unique `<title>` and banned-token checks | Live | `pn-site check --repo .` |
 | Plain-English glossary route | Live | `https://prangri.dev/glossary/` |
 
