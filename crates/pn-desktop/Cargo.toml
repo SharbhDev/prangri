@@ -22,7 +22,7 @@ path = "src/bin/pn_gui.rs"
 
 [features]
 default = []
-scripted-input = ["dep:enigo"]
+scripted-input = ["dep:enigo", "dep:x11rb"]
 
 [[test]]
 name = "scripted_input_contract"
@@ -41,6 +41,9 @@ parley = "0.13.0"
 swash = "0.2.11"
 accesskit = "0.25.2"
 accesskit_winit = { version = "0.34.3", default-features = false, features = ["rwh_06", "accesskit_unix", "async-io"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+x11rb = { version = "0.13.2", optional = true, default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

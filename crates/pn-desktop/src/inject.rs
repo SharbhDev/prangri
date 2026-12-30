@@ -5,6 +5,8 @@
 //! delivers the events to the live `winit` window like real user input.
 
 use enigo::{Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
+use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+use winit::window::Window;
 
 use crate::DesktopHostError;
 
@@ -69,6 +71,59 @@ pub fn window_to_screen(
             )
         }
     }
+}
+
+/// Returns the non-zero X11 window identifier of an `Xlib` or `Xcb` handle.
+#[must_use]
+pub fn x11_window_id(handle: RawWindowHandle) -> Option<u32> {
+    match handle {
+        // `c_ulong` is 32 or 64 bits wide per target, so the conversion is not always fallible.
+        #[allow(clippy::useless_conversion, clippy::unnecessary_fallible_conversions)]
+        RawWindowHandle::Xlib(h) => u32::try_from(h.window).ok().filter(|&id| id != 0),
+        RawWindowHandle::Xcb(h) => Some(h.window.get()),
+        _ => None,
+    }
+}
+
+/// Gives an unfocused X11 window the keyboard input focus.
+///
+/// A window manager normally does this on click. Headless X servers such as
+/// `Xvfb` run without one, so the focus stays `PointerRoot` and `winit` drops
+/// key events. Other platforms and Wayland return `Ok(())` without change.
+pub fn ensure_keyboard_focus(window: &Window) -> Result<(), DesktopHostError> {
+    if window.has_focus() {
+        return Ok(());
+    }
+    let handle = window
+        .window_handle()
+        .map_err(|err| DesktopHostError::Window(format!("scripted focus handle: {err}")))?
+        .as_raw();
+    match x11_window_id(handle) {
+        Some(id) => set_x11_input_focus(id),
+        None => Ok(()),
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn set_x11_input_focus(id: u32) -> Result<(), DesktopHostError> {
+    use x11rb::CURRENT_TIME;
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xproto::{ConnectionExt as _, InputFocus};
+
+    let err = |what: &str, detail: String| {
+        DesktopHostError::Window(format!("scripted X11 focus {what}: {detail}"))
+    };
+    let (conn, _) = x11rb::connect(None).map_err(|e| err("connect", e.to_string()))?;
+    conn.set_input_focus(InputFocus::PARENT, id, CURRENT_TIME)
+        .map_err(|e| err("request", e.to_string()))?
+        .check()
+        .map_err(|e| err("reply", e.to_string()))?;
+    conn.flush().map_err(|e| err("flush", e.to_string()))
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+fn set_x11_input_focus(_id: u32) -> Result<(), DesktopHostError> {
+    Ok(())
 }
 
 /// Rejects empty, oversized, non-ASCII, or control text before OS injection.

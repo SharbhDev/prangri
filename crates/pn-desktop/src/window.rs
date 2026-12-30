@@ -681,7 +681,15 @@ impl LiveWindow {
         injector: &mut super::inject::OsInputInjector,
         text: &str,
     ) -> Result<(), DesktopHostError> {
-        self.live_window()?.focus_window();
+        let window = self.live_window()?;
+        window.focus_window();
+        super::inject::ensure_keyboard_focus(&window)?;
+        for _ in 0..16u32 {
+            if window.has_focus() || self.app.close_requested {
+                break;
+            }
+            self.pump_briefly();
+        }
         injector.type_ascii(text)?;
         self.pump_briefly();
         Ok(())

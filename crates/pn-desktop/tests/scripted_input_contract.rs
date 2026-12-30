@@ -26,6 +26,44 @@ fn window_to_screen_maps_physical_window_pixels_onto_backend_space() {
 }
 
 #[test]
+fn x11_window_id_extracts_xlib_and_xcb_handles_only() {
+    use core::num::NonZeroU32;
+    use core::ptr::NonNull;
+    use pn_desktop::inject::x11_window_id;
+    use winit::raw_window_handle::{
+        AppKitWindowHandle, RawWindowHandle, XcbWindowHandle, XlibWindowHandle,
+    };
+
+    assert_eq!(
+        x11_window_id(RawWindowHandle::Xlib(XlibWindowHandle::new(0x2a))),
+        Some(0x2a)
+    );
+    let Some(xcb_id) = NonZeroU32::new(0x40_0007) else {
+        panic!("non-zero literal");
+    };
+    assert_eq!(
+        x11_window_id(RawWindowHandle::Xcb(XcbWindowHandle::new(xcb_id))),
+        Some(0x40_0007)
+    );
+    assert_eq!(
+        x11_window_id(RawWindowHandle::Xlib(XlibWindowHandle::new(0))),
+        None
+    );
+    assert_eq!(
+        x11_window_id(RawWindowHandle::Xlib(XlibWindowHandle::new(
+            u64::from(u32::MAX) as _
+        ))),
+        Some(u32::MAX)
+    );
+    assert_eq!(
+        x11_window_id(RawWindowHandle::AppKit(AppKitWindowHandle::new(
+            NonNull::dangling()
+        ))),
+        None
+    );
+}
+
+#[test]
 fn backend_screen_space_matches_host_os() {
     let expected = if cfg!(target_os = "macos") {
         ScreenSpace::Logical

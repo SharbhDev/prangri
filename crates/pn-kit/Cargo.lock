@@ -1748,6 +1748,7 @@ dependencies = [
  "softbuffer",
  "swash",
  "winit",
+ "x11rb",
 ]
 
 [[package]]
