@@ -20,6 +20,7 @@ impl PrangriWorkbench {
         if sheet.validate().is_err() {
             return Ok(false);
         }
+        let _ = self.optical_qr_camera.stop_all_tracks();
         sheet.airgap_enforced = self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
         let w = (self.width * 2 / 3).max(16);
         let h = (self.height / 2).max(16);
@@ -136,6 +137,7 @@ impl PrangriWorkbench {
     #[must_use]
     pub fn render_optical_frontier_modal_html(&self) -> Option<String> {
         let sheet = self.optical_frontier.as_ref()?;
+        sheet.validate().ok()?;
         pn_web::render_optical_frontier_card_html(
             &sheet.workspace_id,
             &sheet.repo_head_short,

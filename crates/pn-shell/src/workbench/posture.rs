@@ -36,6 +36,10 @@ impl PrangriWorkbench {
     /// Updates air-gap posture and enforces fail-closed proximity shutdown on `AirgapLocal`.
     pub fn set_airgap_view(&mut self, mut view: AirgapViewModel) {
         view.badge_label = Self::sanitize_single_line_badge(&view.badge_label);
+        if view.badge_label.is_empty() {
+            view.badge_label =
+                AirgapViewModel::from_posture(view.egress_state, view.radio_advisory).badge_label;
+        }
         if view
             .pending_receipt
             .as_ref()

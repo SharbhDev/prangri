@@ -613,3 +613,30 @@ fn set_proximity_view_normalizes_spoofed_inactive_and_sanitizes_disclosures() {
     wb.set_proximity_view(emptied_disclosure);
     assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
 }
+
+#[test]
+fn set_airgap_view_restores_canonical_badge_when_empty_or_stripped() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    for (state, expected) in [
+        (AirgapBadgeState::AirgapLocal, "AIRGAP:LOCAL"),
+        (AirgapBadgeState::LanVpnMesh, "LAN:MESH"),
+        (AirgapBadgeState::InternetRelay, "EGRESS:RELAY"),
+    ] {
+        for raw_label in ["", "\x1b[31m\u{202E}\n"] {
+            let mut view = AirgapViewModel::from_posture(state, RadioAdvisory::Clear);
+            view.badge_label = raw_label.to_owned();
+            wb.set_airgap_view(view);
+            assert_eq!(wb.airgap_view().badge_label, expected);
+            assert_eq!(wb.posture_badges(), vec![expected]);
+        }
+    }
+}

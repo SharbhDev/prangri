@@ -602,3 +602,34 @@ fn optical_frontier_sheet_rejects_dot_edges_reserved_stems_and_all_zero_hex() {
         );
     }
 }
+
+#[test]
+fn open_optical_modal_stops_camera_and_render_html_validates_sheet() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    assert_eq!(wb.begin_optical_qr_camera_scan(99, true, true), Ok(()));
+    assert_eq!(wb.optical_qr_active_camera_tracks(), 1);
+    let sheet = OpticalFrontierSheet {
+        workspace_id: "sharbh-main".to_owned(),
+        repo_head_short: "e2bd4ded".to_owned(),
+        frame_count: 2,
+        signature_verified: false,
+        airgap_enforced: true,
+    };
+    assert_eq!(wb.open_optical_frontier_modal(sheet, 10), Ok(true));
+    assert_eq!(wb.optical_qr_active_camera_tracks(), 0);
+    assert!(wb.render_optical_frontier_modal_html().is_some());
+
+    if let Some(ref mut active) = wb.optical_frontier {
+        active.workspace_id = "../evil".to_owned();
+    }
+    assert!(wb.render_optical_frontier_modal_html().is_none());
+}
