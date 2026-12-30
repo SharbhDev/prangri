@@ -24,7 +24,8 @@ fn pn_gui_version_and_help_exit_zero() {
     if let Ok(out) = ver {
         assert!(out.status.success());
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.contains("pn-gui 0.0.1"), "stdout={stdout:?}");
+        let want = concat!("pn-gui ", env!("CARGO_PKG_VERSION"));
+        assert!(stdout.contains(want), "stdout={stdout:?}");
     }
 
     for flag in ["--help", "-h"] {
