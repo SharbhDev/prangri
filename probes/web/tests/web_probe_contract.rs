@@ -104,3 +104,68 @@ fn web_probe_r8unorm_atlas_and_optical_qr_airgap_contracts() {
     assert_eq!(pn_web_verify_optical_qr_and_airgap(1), 1);
     assert_eq!(pn_web_verify_optical_qr_and_airgap(0), 1);
 }
+
+#[test]
+fn web_bundle_check_cli_handles_help_duplicates_scrubbing_and_valid_wasm() -> Result<(), String> {
+    use std::fs;
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let bin = env!("CARGO_BIN_EXE_pn-web-bundle-check");
+
+    let help = Command::new(bin)
+        .arg("--help")
+        .output()
+        .map_err(|e| format!("failed spawning {bin}: {e}"))?;
+    assert!(help.status.success());
+    let help_out = String::from_utf8_lossy(&help.stdout);
+    assert!(help_out.contains("Usage:"));
+
+    let extra = Command::new(bin)
+        .args(["--help", "--wasm", "x"])
+        .output()
+        .map_err(|e| format!("failed spawning {bin}: {e}"))?;
+    assert!(!extra.status.success());
+
+    let dup = Command::new(bin)
+        .args(["--gzip-bytes", "8", "--gzip-bytes", "16"])
+        .output()
+        .map_err(|e| format!("failed spawning {bin}: {e}"))?;
+    assert!(!dup.status.success());
+
+    let hostile = Command::new(bin)
+        .arg("\x1b[31m--bad=Bearer topsecret\u{202E}\x1b[0m")
+        .output()
+        .map_err(|e| format!("failed spawning {bin}: {e}"))?;
+    assert!(!hostile.status.success());
+    let stderr = String::from_utf8_lossy(&hostile.stderr);
+    assert!(!stderr.contains('\x1b'), "ANSI leaked: {stderr:?}");
+    assert!(!stderr.contains('\u{202E}'), "BiDi leaked: {stderr:?}");
+    assert!(!stderr.contains("topsecret"), "secret leaked: {stderr:?}");
+    assert!(
+        stderr.contains("[REDACTED:secret]"),
+        "missing marker: {stderr:?}"
+    );
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let wasm_path = std::env::temp_dir().join(format!(
+        "pn-web-bundle-check-cli-{}-{nanos}.wasm",
+        std::process::id()
+    ));
+    let wasm_magic: [u8; 8] = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    fs::write(&wasm_path, wasm_magic).map_err(|e| format!("write wasm failed: {e}"))?;
+    let ok = Command::new(bin)
+        .args(["--wasm"])
+        .arg(&wasm_path)
+        .args(["--gzip-bytes", "8"])
+        .output()
+        .map_err(|e| format!("failed spawning {bin}: {e}"))?;
+    let _ = fs::remove_file(&wasm_path);
+    assert!(ok.status.success());
+    let stdout = String::from_utf8_lossy(&ok.stdout);
+    assert!(stdout.contains("\"passed\":true"), "{stdout}");
+    Ok(())
+}

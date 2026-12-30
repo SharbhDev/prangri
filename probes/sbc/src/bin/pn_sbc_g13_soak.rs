@@ -6,7 +6,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use pn_sbc_probe::g13::{G13SoakConfig, run_g13_soak};
-use pn_sbc_probe::write_report_json;
+use pn_sbc_probe::{
+    collect_bounded_cli_args, sanitize_cli_output, sanitize_cli_token, write_report_json,
+};
+
+enum CliAction {
+    Help,
+    Run(CliArgs),
+}
 
 struct CliArgs {
     cfg: G13SoakConfig,
@@ -14,38 +21,76 @@ struct CliArgs {
     evidence_commit: Option<String>,
 }
 
-fn parse_args() -> Result<CliArgs, String> {
+fn print_help() {
+    println!("Usage: pn-sbc-g13-soak [OPTIONS]");
+    println!("Options:");
+    println!("  --help, -h             Show this help text and exit.");
+    println!("  --frames <N>           Set frame count per pixel format.");
+    println!("  --width <W>            Set surface width in pixels.");
+    println!("  --height <H>           Set surface height in pixels.");
+    println!("  --out-json <PATH>      Write JSON report atomically to PATH.");
+    println!("  --require-kms          Require Linux KMS/DRM scanout.");
+    println!("  --evidence-commit <ID> Emit evidence JSON for a 40-char hex commit.");
+}
+
+fn parse_args() -> Result<CliAction, String> {
+    let raw_args = collect_bounded_cli_args(std::env::args_os().skip(1))?;
+    if raw_args.len() == 1 && matches!(raw_args[0].as_str(), "--help" | "-h") {
+        return Ok(CliAction::Help);
+    }
+
     let mut cfg = G13SoakConfig::default();
     let mut out_json = None;
     let mut evidence_commit = None;
-    let mut args = std::env::args().skip(1);
+    let mut seen_frames = false;
+    let mut seen_width = false;
+    let mut seen_height = false;
+    let mut args = raw_args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--help" | "-h" => {
+                return Err("--help does not accept extra arguments".to_owned());
+            }
             "--frames" => {
+                if seen_frames {
+                    return Err("duplicate --frames argument".to_owned());
+                }
+                seen_frames = true;
                 let raw = args
                     .next()
                     .ok_or_else(|| "missing integer value for --frames".to_owned())?;
                 cfg.frames = raw
                     .parse::<u32>()
-                    .map_err(|e| format!("invalid --frames '{raw}': {e}"))?;
+                    .map_err(|e| format!("invalid --frames '{}': {e}", sanitize_cli_token(&raw)))?;
             }
             "--width" => {
+                if seen_width {
+                    return Err("duplicate --width argument".to_owned());
+                }
+                seen_width = true;
                 let raw = args
                     .next()
                     .ok_or_else(|| "missing integer value for --width".to_owned())?;
                 cfg.width = raw
                     .parse::<u32>()
-                    .map_err(|e| format!("invalid --width '{raw}': {e}"))?;
+                    .map_err(|e| format!("invalid --width '{}': {e}", sanitize_cli_token(&raw)))?;
             }
             "--height" => {
+                if seen_height {
+                    return Err("duplicate --height argument".to_owned());
+                }
+                seen_height = true;
                 let raw = args
                     .next()
                     .ok_or_else(|| "missing integer value for --height".to_owned())?;
                 cfg.height = raw
                     .parse::<u32>()
-                    .map_err(|e| format!("invalid --height '{raw}': {e}"))?;
+                    .map_err(|e| format!("invalid --height '{}': {e}", sanitize_cli_token(&raw)))?;
             }
             "--out-json" => {
+                if out_json.is_some() {
+                    return Err("duplicate --out-json argument".to_owned());
+                }
                 let raw = args
                     .next()
                     .ok_or_else(|| "missing path value for --out-json".to_owned())?;
@@ -67,7 +112,8 @@ fn parse_args() -> Result<CliArgs, String> {
             }
             other => {
                 return Err(format!(
-                    "unknown argument '{other}' (expected --frames N --width W --height H --out-json PATH --require-kms --evidence-commit SHA)"
+                    "unknown argument '{}' (run with --help for usage)",
+                    sanitize_cli_token(other)
                 ));
             }
         }
@@ -78,18 +124,22 @@ fn parse_args() -> Result<CliArgs, String> {
     if evidence_commit.is_some() && !cfg!(feature = "sbc-kms") {
         return Err("--evidence-commit requires a build with --features sbc-kms".to_owned());
     }
-    Ok(CliArgs {
+    Ok(CliAction::Run(CliArgs {
         cfg,
         out_json,
         evidence_commit,
-    })
+    }))
 }
 
 fn main() -> ExitCode {
     let parsed = match parse_args() {
-        Ok(c) => c,
+        Ok(CliAction::Help) => {
+            print_help();
+            return ExitCode::SUCCESS;
+        }
+        Ok(CliAction::Run(c)) => c,
         Err(err) => {
-            eprintln!("pn-sbc-g13-soak error: {err}");
+            eprintln!("pn-sbc-g13-soak error: {}", sanitize_cli_output(&err));
             return ExitCode::FAILURE;
         }
     };
@@ -97,7 +147,7 @@ fn main() -> ExitCode {
     let report = match run_g13_soak(cfg) {
         Ok(r) => r,
         Err(err) => {
-            eprintln!("pn-sbc-g13-soak error: {err}");
+            eprintln!("pn-sbc-g13-soak error: {}", sanitize_cli_output(&err));
             return ExitCode::FAILURE;
         }
     };
@@ -105,7 +155,7 @@ fn main() -> ExitCode {
     if let Some(out_path) = parsed.out_json
         && let Err(err) = write_report_json(&out_path, &json)
     {
-        eprintln!("pn-sbc-g13-soak error: {err}");
+        eprintln!("pn-sbc-g13-soak error: {}", sanitize_cli_output(&err));
         return ExitCode::FAILURE;
     }
     let Some(commit) = parsed.evidence_commit else {
@@ -130,7 +180,7 @@ fn print_evidence(
     let host = match HostInfo::read() {
         Ok(host) => host,
         Err(err) => {
-            eprintln!("pn-sbc-g13-soak error: {err}");
+            eprintln!("pn-sbc-g13-soak error: {}", sanitize_cli_output(&err));
             return ExitCode::FAILURE;
         }
     };

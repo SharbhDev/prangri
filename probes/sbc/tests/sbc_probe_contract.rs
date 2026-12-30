@@ -4,7 +4,10 @@
 
 use pn_sbc_probe::g13::{G13SoakConfig, MAX_G13_SOAK_FRAMES, run_g13_soak};
 use pn_sbc_probe::g14::{G14BenchConfig, MAX_G14_FLOOD_FRAMES, run_g14_bench};
-use pn_sbc_probe::write_report_json;
+use pn_sbc_probe::{
+    MAX_CLI_ARG_BYTES, MAX_CLI_ARGS, collect_bounded_cli_args, sanitize_cli_output,
+    sanitize_cli_token, write_report_json,
+};
 
 #[test]
 fn g14_bench_passes_and_emits_expected_json() -> Result<(), String> {
@@ -86,7 +89,89 @@ fn write_report_json_writes_and_rejects_symlinks() -> Result<(), String> {
         assert!(!real_dir.join("nested").exists());
     }
 
+    let target_dir = dir.join("existing-dir");
+    fs::create_dir_all(&target_dir).map_err(|e| format!("mkdir target_dir failed: {e}"))?;
+    assert!(write_report_json(&target_dir, "{\"bad\":true}").is_err());
+
     let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn cli_bounds_and_sanitization_strip_ansi_bidi_and_secrets() {
+    use std::ffi::OsString;
+
+    let too_many: Vec<OsString> = (0..=MAX_CLI_ARGS)
+        .map(|i| OsString::from(i.to_string()))
+        .collect();
+    assert!(collect_bounded_cli_args(too_many).is_err());
+
+    let too_long = vec![OsString::from("a".repeat(MAX_CLI_ARG_BYTES + 1))];
+    assert!(collect_bounded_cli_args(too_long).is_err());
+
+    assert!(collect_bounded_cli_args(vec![OsString::from("bad\0arg")]).is_err());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt as _;
+        let invalid = vec![OsString::from_vec(vec![0xFF, 0xFE])];
+        assert!(collect_bounded_cli_args(invalid).is_err());
+    }
+
+    let hostile = "\x1b[31mBearer secret123\x1b[0m \u{202E}token=abc\u{FE0F} sk-livekey https://user:pw@host.test/a";
+    let tok = sanitize_cli_token(hostile);
+    let out = sanitize_cli_output(hostile);
+    for s in [&tok, &out] {
+        assert!(!s.contains('\x1b'), "ANSI leaked: {s:?}");
+        assert!(!s.contains('\u{202E}'), "BiDi leaked: {s:?}");
+        assert!(!s.contains('\u{FE0F}'), "VS16 leaked: {s:?}");
+        assert!(!s.contains("secret123"), "bearer leaked: {s:?}");
+        assert!(!s.contains("abc"), "token leaked: {s:?}");
+        assert!(!s.contains("sk-livekey"), "sk- leaked: {s:?}");
+        assert!(!s.contains("user:pw"), "userinfo leaked: {s:?}");
+        assert!(s.contains("[REDACTED]"), "missing marker: {s:?}");
+    }
+}
+
+#[test]
+fn sbc_probe_clis_handle_help_duplicates_and_hostile_stderr() -> Result<(), String> {
+    use std::process::Command;
+
+    for bin in [
+        env!("CARGO_BIN_EXE_pn-sbc-g13-soak"),
+        env!("CARGO_BIN_EXE_pn-sbc-g14-bench"),
+    ] {
+        let help = Command::new(bin)
+            .arg("--help")
+            .output()
+            .map_err(|e| format!("failed spawning {bin}: {e}"))?;
+        assert!(help.status.success(), "{bin} --help failed");
+        let stdout = String::from_utf8_lossy(&help.stdout);
+        assert!(stdout.contains("Usage:"), "{bin} missing Usage: {stdout}");
+
+        let extra = Command::new(bin)
+            .args(["--help", "--frames", "1"])
+            .output()
+            .map_err(|e| format!("failed spawning {bin}: {e}"))?;
+        assert!(!extra.status.success(), "{bin} --help --frames 1 must fail");
+
+        let dup = Command::new(bin)
+            .args(["--frames", "1", "--frames", "2"])
+            .output()
+            .map_err(|e| format!("failed spawning {bin}: {e}"))?;
+        assert!(!dup.status.success(), "{bin} duplicate --frames must fail");
+
+        let hostile = Command::new(bin)
+            .arg("\x1b[31m--bad=Bearer supersecret\u{202E}\x1b[0m")
+            .output()
+            .map_err(|e| format!("failed spawning {bin}: {e}"))?;
+        assert!(!hostile.status.success());
+        let stderr = String::from_utf8_lossy(&hostile.stderr);
+        assert!(!stderr.contains('\x1b'), "ANSI leaked: {stderr:?}");
+        assert!(!stderr.contains('\u{202E}'), "BiDi leaked: {stderr:?}");
+        assert!(!stderr.contains("supersecret"), "secret leaked: {stderr:?}");
+        assert!(stderr.contains("[REDACTED]"), "missing marker: {stderr:?}");
+    }
     Ok(())
 }
 
