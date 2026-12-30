@@ -343,15 +343,17 @@ impl WebDomBridge {
             });
             self.mirror_safety_inert = safety_modal_active;
         }
-        if next_focus_id != self.mirror_focus_id && patches.len() < MAX_ARIA_PATCH_OPS {
-            patches.push(AriaShadowPatch::SetFocus { id: next_focus_id });
-            self.mirror_focus_id = next_focus_id;
-        }
+        let focus_insert_idx = patches.len();
+        let reserve_focus_slot = next_focus_id != self.mirror_focus_id
+            || self
+                .mirror_focus_id
+                .is_some_and(|id| !desired_index.contains_key(&id));
+        let node_op_limit = MAX_ARIA_PATCH_OPS.saturating_sub(usize::from(reserve_focus_slot));
 
         let mut retained_removed = Vec::new();
         for prev in &self.mirror_nodes {
             if !desired_index.contains_key(&prev.id) {
-                if patches.len() < MAX_ARIA_PATCH_OPS {
+                if patches.len() < node_op_limit {
                     patches.push(AriaShadowPatch::Remove { id: prev.id });
                 } else {
                     retained_removed.push(prev.clone());
@@ -366,7 +368,7 @@ impl WebDomBridge {
                 .and_then(|&idx| self.mirror_nodes.get(idx));
             if prev_node == Some(&next) {
                 applied_nodes.push(next);
-            } else if patches.len() < MAX_ARIA_PATCH_OPS {
+            } else if patches.len() < node_op_limit {
                 patches.push(AriaShadowPatch::Upsert(next.clone()));
                 applied_nodes.push(next);
             } else if let Some(prev) = prev_node {
@@ -374,6 +376,21 @@ impl WebDomBridge {
             }
         }
         applied_nodes.extend(retained_removed);
+
+        let effective_focus_id = next_focus_id.filter(|id| {
+            applied_nodes
+                .iter()
+                .any(|n| n.id == *id && !n.inert && !n.flags.contains(A11yStateFlags::DISABLED))
+        });
+        if effective_focus_id != self.mirror_focus_id && patches.len() < MAX_ARIA_PATCH_OPS {
+            patches.insert(
+                focus_insert_idx,
+                AriaShadowPatch::SetFocus {
+                    id: effective_focus_id,
+                },
+            );
+            self.mirror_focus_id = effective_focus_id;
+        }
 
         self.mirror_nodes = applied_nodes;
         patches
@@ -813,5 +830,64 @@ mod tests {
         assert!(!cleaned.contains('\u{0600}'));
         assert!(!cleaned.contains("sk-supersecret123456"));
         assert!(cleaned.contains("[REDACTED:secret]"));
+    }
+
+    #[test]
+    fn sync_aria_mirror_never_leaves_dangling_focus_under_patch_cap_swap() {
+        use pn_core::{AriaMirrorNode, Rect};
+
+        let make_node = |id: u64| AriaMirrorNode {
+            id,
+            parent_id: None,
+            role: A11yRole::Button,
+            bounds: Rect::new(0, 0, 10, 10),
+            flags: A11yStateFlags::default(),
+            live: A11yLivePoliteness::Off,
+            label: "Item".to_owned(),
+            value_text: String::new(),
+            description: String::new(),
+            mount_generation: 0,
+        };
+
+        let mut dom = WebDomBridge::new();
+        let overlays = OverlayDispatcher::new();
+        let count = MAX_ARIA_MIRROR_NODES as u64;
+
+        // Populate MAX_ARIA_MIRROR_NODES nodes focused on id=1 across two syncs.
+        let snap_a = AriaMirrorSnapshot {
+            focus_node_id: Some(1),
+            safety_modal_active: false,
+            nodes: (1..=count).map(make_node).collect(),
+            dropped_nodes: 0,
+        };
+        let _ = dom.sync_aria_mirror(&snap_a, &overlays);
+        let _ = dom.sync_aria_mirror(&snap_a, &overlays);
+        assert_eq!(dom.mirror_nodes().len(), MAX_ARIA_MIRROR_NODES);
+        assert_eq!(dom.mirror_focus_id(), Some(1));
+
+        // Swap to disjoint nodes focused on id=10_001; first sync exhausts patch cap on removals.
+        let snap_b = AriaMirrorSnapshot {
+            focus_node_id: Some(10_001),
+            safety_modal_active: false,
+            nodes: (10_001..=10_000 + count).map(make_node).collect(),
+            dropped_nodes: 0,
+        };
+        let p1 = dom.sync_aria_mirror(&snap_b, &overlays);
+        assert_eq!(p1.len(), MAX_ARIA_PATCH_OPS);
+        assert_eq!(dom.mirror_focus_id(), None);
+        assert!(
+            dom.mirror_focus_id()
+                .is_none_or(|fid| dom.mirror_nodes().iter().any(|n| n.id == fid))
+        );
+
+        let p2 = dom.sync_aria_mirror(&snap_b, &overlays);
+        assert!(!p2.is_empty());
+        assert_eq!(dom.mirror_focus_id(), Some(10_001));
+        assert!(dom.mirror_nodes().iter().any(|n| n.id == 10_001));
+
+        let _ = dom.sync_aria_mirror(&snap_b, &overlays);
+        assert!(dom.sync_aria_mirror(&snap_b, &overlays).is_empty());
+        assert_eq!(dom.mirror_nodes().len(), MAX_ARIA_MIRROR_NODES);
+        assert_eq!(dom.mirror_focus_id(), Some(10_001));
     }
 }
