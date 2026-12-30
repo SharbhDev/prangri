@@ -687,3 +687,41 @@ fn posture_badges_and_disclosures_fail_closed_on_direct_mutation_and_multiline_h
     assert_eq!(wb.posture_badges(), vec!["LAN:MESH"]);
     assert_eq!(wb.header_badge_text(), "[LAN:MESH]");
 }
+
+#[test]
+fn dtn_hud_summary_and_html_fail_closed_on_invalid_mutated_proximity() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(600, None));
+    let hud = DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 5,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 1,
+    };
+    wb.set_dtn_spool_hud(hud);
+    assert!(wb.dtn_spool_hud_summary().is_some());
+    assert!(
+        !render_dtn_spool_hud_from_view(AirgapBadgeState::LanVpnMesh, wb.proximity_view(), &hud)
+            .is_empty()
+    );
+
+    wb.proximity_view.badge_label = "BLE:\u{202E}SPOOF".to_owned();
+    assert_eq!(wb.dtn_spool_hud_summary(), None);
+    assert_eq!(
+        render_dtn_spool_hud_from_view(AirgapBadgeState::LanVpnMesh, wb.proximity_view(), &hud),
+        ""
+    );
+}

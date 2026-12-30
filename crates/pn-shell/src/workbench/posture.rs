@@ -147,6 +147,7 @@ impl PrangriWorkbench {
     pub fn dtn_spool_hud_summary(&self) -> Option<String> {
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
             || !self.proximity_view.is_active_valid()
+            || self.proximity_view.validate().is_err()
         {
             return None;
         }
@@ -288,7 +289,7 @@ pub fn render_dtn_spool_hud_from_view(
 ) -> String {
     pn_web::render_dtn_spool_hud_html(
         egress == AirgapBadgeState::AirgapLocal,
-        proximity.is_active_valid(),
+        proximity.is_active_valid() && proximity.validate().is_ok(),
         hud.transport.badge_label(),
         hud.queued_bundles,
         hud.control_bundles,

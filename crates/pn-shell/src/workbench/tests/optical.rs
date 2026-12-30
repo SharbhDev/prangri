@@ -632,4 +632,5 @@ fn open_optical_modal_stops_camera_and_render_html_validates_sheet() {
         active.workspace_id = "../evil".to_owned();
     }
     assert!(wb.render_optical_frontier_modal_html().is_none());
+    assert!(wb.optical_frontier_sheet().is_none());
 }

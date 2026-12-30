@@ -68,7 +68,9 @@ impl PrangriWorkbench {
     /// Returns the active optical `SyncFrontier` QR summary sheet, if any.
     #[must_use]
     pub fn optical_frontier_sheet(&self) -> Option<&OpticalFrontierSheet> {
-        self.optical_frontier.as_ref()
+        self.optical_frontier
+            .as_ref()
+            .filter(|s| s.validate().is_ok())
     }
 
     /// Requests a camera track for optical Base45 QR scanning (requires explicit click and permission).
