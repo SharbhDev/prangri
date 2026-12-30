@@ -51,7 +51,7 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 ## 6. Software Compositor and Failover (`crates/pn-render`)
 
 * `src/surface.rs`: bounded `RgbaSurface` (`3840 x 2160` max, integer source-over blending, `P6` PPM export), `RgbaAtlas`, and LRU `VectorTileCache`.
-* `src/compositor.rs`: three-band `SoftwareCompositor` implementing `pn_core::RenderBackend` with strict clip stacks and damage-rectangle scissoring.
+* `src/compositor/`: three-band `SoftwareCompositor` implementing `pn_core::RenderBackend` with strict clip stacks and damage-rectangle scissoring.
 * `src/pacer.rs`: demand-driven `FramePacer` (`Interactive120Hz`, `InteractiveNative { refresh_mhz }` for `1–1,000 Hz` with nanosecond helpers, `15 Hz`, `2 Hz`, and `0 Hz` dormant with zero timers).
 * `src/failover.rs`: `WebGpuFailoverMachine` (`<= 500 ms` reinit, `<= 1,500 ms` `Canvas2D` latch, `VER-SURF-44`).
 
