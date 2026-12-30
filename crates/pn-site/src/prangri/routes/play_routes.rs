@@ -317,6 +317,13 @@ pub(super) fn insert_play_routes(
             "PRISM BURST",
             "Tier-2 3D neon odd-r hex orb cannon with bank-shot aim guide, BFS cluster clear, ceiling anchor drops, and Prism Laser.",
         ),
+        (
+            "prismdash",
+            33u32,
+            8u32,
+            "PRISM DASH",
+            "Tier-2 3D neon subterranean cavern digger with falling boulders, diagonal roll physics, firefly patrols, and Prism Shift.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

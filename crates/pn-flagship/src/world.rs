@@ -2,7 +2,7 @@
 
 use crate::core::sim::{
     BlitzMutator, BomberMutator, BowlMutator, BreakerMutator, BurstMutator, ClimbMutator,
-    CrossMutator, CycleMutator, DefendMutator, DigMutator, DriftMutator, GolfMutator,
+    CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator, DriftMutator, GolfMutator,
     HockeyMutator, HopMutator, InvadeMutator, JoustMutator, LanderMutator, Match3Mutator,
     MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RollMutator,
     RunnerMutator, SliceMutator, StackMutator, StarMutator, TankMutator, TowerMutator,
@@ -142,6 +142,10 @@ impl WorldPack for PrangriWorld {
         "PRISM BURST"
     }
 
+    fn dash_title(self) -> &'static str {
+        "PRISM DASH"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -268,6 +272,10 @@ impl WorldPack for PrangriWorld {
 
     fn burst_mutator(self) -> BurstMutator {
         BurstMutator::PrismLaser
+    }
+
+    fn dash_mutator(self) -> DashMutator {
+        DashMutator::PrismShift
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -466,6 +474,10 @@ impl WorldPack for PrangriWorld {
 
     fn burst_caption_start(self) -> &'static str {
         "A/D or Arrows aim cannon, Space fires orb, B fires Prism Laser column clear."
+    }
+
+    fn dash_caption_start(self) -> &'static str {
+        "WASD/Arrows dig caverns, push boulders, gather gems; B triggers Prism Shift."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {
