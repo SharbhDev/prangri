@@ -1129,9 +1129,7 @@ fn srx_sbc_cli_subcommands_exit_zero_and_emit_valid_ppm() -> Result<(), std::io:
 #[test]
 fn srx_sbc_cli_rejects_duplicates_trailing_help_hostile_tokens_and_symlink_ancestors()
 -> std::io::Result<()> {
-    use std::fs;
     use std::process::Command;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     let bin = env!("CARGO_BIN_EXE_srx-sbc");
     for argv in [
@@ -1140,6 +1138,9 @@ fn srx_sbc_cli_rejects_duplicates_trailing_help_hostile_tokens_and_symlink_ances
         vec!["audit-themes", "--json", "--json"],
         vec!["workloads", "--json", "--json"],
         vec!["render-ppm", "--out", ""],
+        vec!["render-ppm", "--out", "   "],
+        vec!["render-ppm", "--out", "CON.ppm"],
+        vec!["render-ppm", "--out", "a.ppm", "--width", "+320"],
         vec!["render-ppm", "--out", "a.ppm", "--out", "b.ppm"],
     ] {
         let out = Command::new(bin).args(&argv).output()?;
@@ -1182,6 +1183,9 @@ fn srx_sbc_cli_rejects_duplicates_trailing_help_hostile_tokens_and_symlink_ances
 
     #[cfg(unix)]
     {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
