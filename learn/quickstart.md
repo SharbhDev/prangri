@@ -50,6 +50,8 @@ cargo test --manifest-path probes/sbc/Cargo.toml
 cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_kms_contract
 cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_input_contract
 cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_session_contract
+cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_kiosk_contract
+cargo test --manifest-path examples/sbc-kiosk/Cargo.toml
 ```
 
 ### Raspberry Pi Kiosk: 64-bit OS Required
@@ -62,7 +64,10 @@ Prangri does not ship a 32-bit `armv7-unknown-linux-gnueabihf` archive.
 * Check the user space before you install: `dpkg --print-architecture` must print `arm64`.
 * The Pi Zero 2 W and the Pi 3 have 64-bit cores. The original Pi Zero and Pi Zero W do not, so Prangri does not support them.
 
-Start the kiosk on the Pi console with one keyboard:
+To run the example kiosk on a Pi Zero 2 W, follow [quickstart-sbc.md](./quickstart-sbc.md).
+
+`srx-sbc-kms` is a source-build tool and is not in the release archives.
+Build it with `--features sbc-kms`, then start it on the Pi console with one keyboard:
 
 ```bash
 srx-sbc-kms --run --input /dev/input/event0

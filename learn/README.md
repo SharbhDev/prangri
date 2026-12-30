@@ -39,6 +39,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 | [cookbook-pn-kit.md](./cookbook-pn-kit.md) | Host and Sharbh integrators | Export `pn-kit` widgets across six surfaces, compile `ThemePackV1`, and verify Slice C offline. |
 | [cookbook-morph.md](./cookbook-morph.md) | UI and fidelity engineers | Validate gates, morph probes, docs checks, and all ten katas offline. |
 | [cookbook-sbc.md](./cookbook-sbc.md) | Embedded and web engineers | Verify ABI stability, SPDX SBOM, katas, and static portal outputs. |
+| [quickstart-sbc.md](./quickstart-sbc.md) | Raspberry Pi kiosk builders | Pi Zero 2 W image, KMS overlay, groups without root, device configuration, and the example kiosk. Not verified on hardware. |
 | [cookbook-pr.md](./cookbook-pr.md) | First-time contributors | Install hooks, verify ABI and katas, and land a signed DCO change on `origin/main`. |
 | [troubleshooting.md](./troubleshooting.md) | All contributors | Four-part cards for ABI drift, `REUSE.toml`, DCO hooks, and `SRX_SN_BIN`. |
 | [intern.md](./intern.md) | New contributors | Detached worktree setup, `cargo xtask install-hooks`, first checks, and DCO commits. |

@@ -34,6 +34,27 @@ clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsaniti
 "$SN_BIN" pkg-emit-wasm --locked --out-dir /tmp/ex_sn/wasm examples/shulni/sn.toml
 ```
 
-## 3. Clean-Room and Zero-Dependency Rules
+## 3. SBC Kiosk (`examples/sbc-kiosk/`)
 
-Both templates stay under `Apache-2.0`, reject unsafe code in Rust (`#![forbid(unsafe_code)]`), and ship no external crates or bundled font binaries.
+The `pn-example-sbc-kiosk` crate is a kiosk on `SbcHost` that you can fork.
+It reads a device configuration file, shows typed text, and draws through `pn_ffi::sbc_kiosk`.
+Its own code is `#![forbid(unsafe_code)]`. The KMS, VT, and input leaves stay in `pn-ffi`.
+
+```bash
+cargo test --manifest-path examples/sbc-kiosk/Cargo.toml
+cargo run --manifest-path examples/sbc-kiosk/Cargo.toml -- --config examples/sbc-kiosk/kiosk.conf --render-ppm /tmp/kiosk.ppm
+```
+
+The preview command needs no display. The kiosk itself needs Linux, DRM/KMS, and a console VT.
+No run on real hardware is recorded. Follow the [Pi Zero 2 W quickstart](../learn/quickstart-sbc.md).
+
+To make your own kiosk:
+
+1. Copy `examples/sbc-kiosk/` to a new directory under `examples/`, and rename the package.
+2. Change `KioskApp::view_model` to set the text of each pane.
+3. Change `KioskApp::apply_key` to set the action of each key.
+4. To build outside this repository, replace each `path` dependency with a pinned `git` dependency.
+
+## 4. Clean-Room and Zero-Dependency Rules
+
+All templates stay under `Apache-2.0`, reject unsafe code in Rust (`#![forbid(unsafe_code)]`), and ship no external crates or bundled font binaries.
