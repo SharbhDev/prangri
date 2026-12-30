@@ -1,11 +1,19 @@
 //! Emits build-time `boot.js` from `pn-arcade` layout constants.
 
+mod boot_terminal;
+
+use boot_terminal::{is_unsafe_cli_char, sanitize_terminal_text};
 use std::env;
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+const MAX_CLI_ARGS: usize = 64;
+const MAX_CLI_ARG_BYTES: usize = 4_096;
+const MAX_BOOT_JS_BYTES: usize = 1024 * 1024;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -132,6 +140,119 @@ fn check_regular_target_or_missing(path: &Path) -> io::Result<()> {
     }
 }
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn reject_symlink_dir(dir: &Path) -> io::Result<()> {
+    if is_system_root_symlink(dir) {
+        let meta = fs::metadata(dir)?;
+        if !meta.file_type().is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("refusing non-directory ancestor {}", dir.display()),
+            ));
+        }
+    } else {
+        let meta = fs::symlink_metadata(dir)?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "refusing symlink or non-directory ancestor {}",
+                    dir.display()
+                ),
+            ));
+        }
+    }
+    for ancestor in dir.ancestors().skip(1) {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        match fs::symlink_metadata(ancestor) {
+            Ok(ameta) => {
+                if ameta.file_type().is_symlink() || !ameta.file_type().is_dir() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!(
+                            "refusing symlink or non-directory ancestor {}",
+                            ancestor.display()
+                        ),
+                    ));
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
+}
+
+fn is_windows_reserved_segment(seg: &str) -> bool {
+    if seg.is_empty() || seg.contains(':') || seg.ends_with('.') || seg.ends_with(' ') {
+        return true;
+    }
+    let trimmed = seg.trim_end_matches(['.', ' ']);
+    let stem = trimmed.split('.').next().unwrap_or("");
+    let bytes = stem.as_bytes();
+    if bytes.len() == 3 {
+        return stem.eq_ignore_ascii_case("CON")
+            || stem.eq_ignore_ascii_case("PRN")
+            || stem.eq_ignore_ascii_case("AUX")
+            || stem.eq_ignore_ascii_case("NUL");
+    }
+    if bytes.len() == 4
+        && let Some(&last) = bytes.get(3)
+        && (b'1'..=b'9').contains(&last)
+    {
+        let prefix = &stem[..3];
+        return prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT");
+    }
+    stem.eq_ignore_ascii_case("CONIN$") || stem.eq_ignore_ascii_case("CONOUT$")
+}
+
+fn has_windows_reserved_component(path: &Path) -> bool {
+    for comp in path.components() {
+        if let Component::Normal(seg) = comp
+            && let Some(name) = seg.to_str()
+            && name.split(['/', '\\']).any(is_windows_reserved_segment)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn collect_cli_args<I: IntoIterator<Item = OsString>>(raw: I) -> Result<Vec<String>, String> {
+    let mut args = Vec::new();
+    for item in raw {
+        if args.len() >= MAX_CLI_ARGS {
+            return Err(format!("Too many CLI arguments (max {MAX_CLI_ARGS})."));
+        }
+        if item.len() > MAX_CLI_ARG_BYTES {
+            return Err(format!(
+                "CLI argument exceeds {MAX_CLI_ARG_BYTES} byte limit."
+            ));
+        }
+        let s = item
+            .into_string()
+            .map_err(|_| "CLI arguments must be valid UTF-8.".to_owned())?;
+        if s.contains('\0') {
+            return Err("CLI argument must not contain NUL byte.".to_owned());
+        }
+        args.push(s);
+    }
+    Ok(args)
+}
+
 fn ensure_safe_dir_nofollow(dir: &Path) -> io::Result<()> {
     if dir.as_os_str().is_empty() {
         return Ok(());
@@ -140,16 +261,8 @@ fn ensure_safe_dir_nofollow(dir: &Path) -> io::Result<()> {
     let mut cur = dir;
     loop {
         match fs::symlink_metadata(cur) {
-            Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!(
-                            "refusing to write under symlink or non-directory {}",
-                            cur.display()
-                        ),
-                    ));
-                }
+            Ok(_) => {
+                reject_symlink_dir(cur)?;
                 break;
             }
             Err(err) if err.kind() == io::ErrorKind::NotFound => {
@@ -170,26 +283,26 @@ fn ensure_safe_dir_nofollow(dir: &Path) -> io::Result<()> {
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
             Err(err) => return Err(err),
         }
-        let meta = fs::symlink_metadata(&sub)?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!(
-                    "refusing to write under symlink or non-directory {}",
-                    sub.display()
-                ),
-            ));
-        }
+        reject_symlink_dir(&sub)?;
     }
-    Ok(())
+    reject_symlink_dir(dir)
 }
 
 fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    if path.as_os_str().is_empty() || path.file_name().is_none() {
+    if bytes.len() > MAX_BOOT_JS_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "boot.js output exceeds 1 MiB safety cap",
+        ));
+    }
+    if path.as_os_str().is_empty()
+        || path.file_name().is_none()
+        || has_windows_reserved_component(path)
+    {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!(
-                "refusing to write directory or empty path {}",
+                "refusing to write directory, empty, or reserved path {}",
                 path.display()
             ),
         ));
@@ -252,11 +365,16 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&tmp);
         return Err(err);
     }
-    if let Err(err) = check_regular_target_or_missing(path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(err);
-    }
-    if let Err(err) = fs::rename(&tmp, path) {
+    let pre_rename = (|| -> io::Result<()> {
+        if let Some(p) = path.parent()
+            && !p.as_os_str().is_empty()
+        {
+            reject_symlink_dir(p)?;
+        }
+        check_regular_target_or_missing(path)?;
+        fs::rename(&tmp, path)
+    })();
+    if let Err(err) = pre_rename {
         let _ = fs::remove_file(&tmp);
         return Err(err);
     }
@@ -271,30 +389,12 @@ enum BootCommand {
     Version,
 }
 
-fn is_invisible_or_format(c: char) -> bool {
-    matches!(
-        c,
-        '\u{00AD}'
-            | '\u{034F}'
-            | '\u{061C}'
-            | '\u{115F}'..='\u{1160}'
-            | '\u{17B4}'..='\u{17B5}'
-            | '\u{180E}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{3164}'
-            | '\u{FE00}'..='\u{FE0F}'
-            | '\u{FEFF}'
-            | '\u{FFA0}'
-            | '\u{FFF9}'..='\u{FFFB}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
-}
-
 fn validate_out_path(raw: &str) -> Result<PathBuf, String> {
     if raw.trim().is_empty() {
         return Err("--out path must not be empty".to_owned());
+    }
+    if raw.len() > MAX_CLI_ARG_BYTES {
+        return Err(format!("--out path exceeds {MAX_CLI_ARG_BYTES} byte limit"));
     }
     if raw.starts_with('-') {
         return Err("--out path must not look like a flag".to_owned());
@@ -302,15 +402,15 @@ fn validate_out_path(raw: &str) -> Result<PathBuf, String> {
     if raw.ends_with('/') || raw.ends_with('\\') {
         return Err("--out path must name a file, not a directory".to_owned());
     }
-    if raw
-        .chars()
-        .any(|c| c.is_control() || is_invisible_or_format(c))
-    {
+    if raw.chars().any(is_unsafe_cli_char) {
         return Err("--out path contains forbidden control or invisible characters".to_owned());
     }
     let path = PathBuf::from(raw);
     if path.file_name().is_none() {
         return Err("--out path must include a file name".to_owned());
+    }
+    if has_windows_reserved_component(&path) {
+        return Err("--out path uses a reserved device name".to_owned());
     }
     Ok(path)
 }
@@ -358,7 +458,14 @@ where
 }
 
 fn main() -> ExitCode {
-    match parse_cli_args(env::args().skip(1)) {
+    let args = match collect_cli_args(env::args_os().skip(1)) {
+        Ok(a) => a,
+        Err(msg) => {
+            eprintln!("ERROR: {}", sanitize_terminal_text(&msg));
+            return ExitCode::from(2);
+        }
+    };
+    match parse_cli_args(args) {
         Ok(BootCommand::Help) => {
             println!("Usage: pn-arcade-boot [--out <path>]");
             ExitCode::SUCCESS
@@ -374,13 +481,16 @@ fn main() -> ExitCode {
         Ok(BootCommand::Out(path)) => {
             let js = pn_arcade::boot::render_boot_js();
             if let Err(err) = write_atomic_nofollow(&path, js.as_bytes()) {
-                eprintln!("ERROR: failed to write '{}': {err}", path.display());
+                eprintln!(
+                    "ERROR: {}",
+                    sanitize_terminal_text(&format!("failed to write '{}': {err}", path.display()))
+                );
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
         }
         Err(msg) => {
-            eprintln!("ERROR: {msg}");
+            eprintln!("ERROR: {}", sanitize_terminal_text(&msg));
             ExitCode::from(2)
         }
     }
@@ -496,6 +606,15 @@ mod tests {
             &["--out", "boot\n.js"][..],
             &["--out", "boot\u{202E}.js"][..],
             &["--out", "boot\u{FE0F}.js"][..],
+            &["--out", "boot\u{E0100}.js"][..],
+            &["--out", "CON"][..],
+            &["--out", "NUL.js"][..],
+            &["--out", "COM1"][..],
+            &["--out", "LPT9"][..],
+            &["--out", "CONIN$"][..],
+            &["--out", "CONOUT$"][..],
+            &["--out", "boot.js."][..],
+            &["--out", "boot.js "][..],
             &["--out", "a.js", "--out", "b.js"][..],
             &["--out=a.js", "--out=b.js"][..],
             &["--unknown"][..],
@@ -506,5 +625,51 @@ mod tests {
                 "expected parse_cli_args to reject {bad:?}"
             );
         }
+        let oversized = "a".repeat(MAX_CLI_ARG_BYTES + 1);
+        assert!(parse_cli_args(["--out", oversized.as_str()]).is_err());
+    }
+
+    #[test]
+    fn collect_cli_args_enforces_bounds_nul_and_utf8() {
+        let too_many: Vec<OsString> = (0..=MAX_CLI_ARGS)
+            .map(|i| OsString::from(i.to_string()))
+            .collect();
+        assert!(collect_cli_args(too_many).is_err());
+
+        let too_long = vec![OsString::from("a".repeat(MAX_CLI_ARG_BYTES + 1))];
+        assert!(collect_cli_args(too_long).is_err());
+
+        assert!(collect_cli_args(vec![OsString::from("bad\0arg")]).is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            let bad = vec![OsString::from_vec(vec![0xFF, 0xFE])];
+            assert!(collect_cli_args(bad).is_err());
+        }
+    }
+
+    #[test]
+    fn write_atomic_nofollow_rejects_windows_reserved_paths() {
+        assert!(write_atomic_nofollow(Path::new("CON"), b"x").is_err());
+        assert!(write_atomic_nofollow(Path::new("CONIN$"), b"x").is_err());
+        assert!(write_atomic_nofollow(Path::new("CONOUT$"), b"x").is_err());
+    }
+
+    #[test]
+    fn sanitize_terminal_text_strips_escapes_bidi_and_secrets() {
+        let hostile = "\x1b[31merr\x1b[0m \x1b]0;title\x07 \u{202E}Bearer secret123 ghp_abc123 token=xyz https://user:pw@host.test/a";
+        let clean = sanitize_terminal_text(hostile);
+        assert!(!clean.contains('\x1b'), "ANSI CSI/OSC leaked: {clean:?}");
+        assert!(!clean.contains('\u{202E}'), "BiDi leaked: {clean:?}");
+        assert!(!clean.contains("title"), "OSC title leaked: {clean:?}");
+        assert!(!clean.contains("secret123"), "Bearer leaked: {clean:?}");
+        assert!(!clean.contains("ghp_abc123"), "ghp_ leaked: {clean:?}");
+        assert!(!clean.contains("xyz"), "token leaked: {clean:?}");
+        assert!(!clean.contains("user:pw"), "userinfo leaked: {clean:?}");
+        assert!(
+            clean.contains("[REDACTED:K-INV-12]"),
+            "missing tag: {clean:?}"
+        );
     }
 }
