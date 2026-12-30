@@ -156,8 +156,12 @@ pub fn decode_ansi_keys(bytes: &[u8]) -> Vec<KeyEvent> {
                     i = next_idx;
                 }
                 b'O' => {
-                    // Skip SS3 sequence byte if present.
-                    i = (i + 3).min(input.len());
+                    // Skip SS3 final byte only if it is printable ASCII (do not swallow ESC/controls).
+                    if i + 2 < input.len() && (0x20..=0x7e).contains(&input[i + 2]) {
+                        i += 3;
+                    } else {
+                        i += 2;
+                    }
                 }
                 b']' => {
                     // Skip OSC payload up to BEL (0x07) or ST (ESC \), failing closed on EOF.
@@ -166,6 +170,17 @@ pub fn decode_ansi_keys(bytes: &[u8]) -> Vec<KeyEvent> {
                 b'P' | b'X' | b'^' | b'_' => {
                     // Skip DCS/SOS/PM/APC payload up to ST (ESC \), failing closed on EOF.
                     i = skip_string_escape(input, i + 2, false);
+                }
+                0x20..=0x2f => {
+                    // Skip ECMA-48 nF escape sequence (intermediate 0x20..=0x2F, final 0x30..=0x7E).
+                    let mut pos = i + 2;
+                    while pos < input.len() && (0x20..=0x2f).contains(&input[pos]) {
+                        pos += 1;
+                    }
+                    if pos < input.len() && (0x30..=0x7e).contains(&input[pos]) {
+                        pos += 1;
+                    }
+                    i = pos;
                 }
                 _ => {
                     events.push(KeyEvent::Escape);
@@ -212,8 +227,12 @@ pub fn decode_ansi_keys(bytes: &[u8]) -> Vec<KeyEvent> {
                             i = next_idx;
                         }
                         '\u{008F}' => {
-                            // Skip C1 SS3 sequence byte if present.
-                            i = (next + 1).min(input.len());
+                            // Skip C1 SS3 final byte only if it is printable ASCII.
+                            if next < input.len() && (0x20..=0x7e).contains(&input[next]) {
+                                i = next + 1;
+                            } else {
+                                i = next;
+                            }
                         }
                         '\u{009D}' => {
                             // Skip C1 OSC payload up to BEL, ESC \, or C1 ST (U+009C).
@@ -262,29 +281,38 @@ fn decode_csi(input: &[u8], start: usize) -> (Option<KeyEvent>, usize) {
     if start >= input.len() {
         return (None, input.len());
     }
-    let mut end = start;
-    while end < input.len() && !(0x40..=0x7e).contains(&input[end]) {
-        end += 1;
+    let mut pos = start;
+    while pos < input.len() && (0x30..=0x3f).contains(&input[pos]) {
+        pos += 1;
     }
-    if end >= input.len() {
-        return (None, input.len());
+    let params_end = pos;
+    while pos < input.len() && (0x20..=0x2f).contains(&input[pos]) {
+        pos += 1;
     }
-    let params = &input[start..end];
-    let final_byte = input[end];
-    let event = match (params, final_byte) {
-        (b"", b'A') => Some(KeyEvent::Up),
-        (b"", b'B') => Some(KeyEvent::Down),
-        (b"", b'C') => Some(KeyEvent::Right),
-        (b"", b'D') => Some(KeyEvent::Left),
-        (b"", b'H') => Some(KeyEvent::Home),
-        (b"", b'F') => Some(KeyEvent::End),
-        (b"", b'Z') => Some(KeyEvent::BackTab),
-        (b"5", b'~') => Some(KeyEvent::PageUp),
-        (b"6", b'~') => Some(KeyEvent::PageDown),
-        (b"17", b'~') => Some(KeyEvent::F6),
-        _ => None,
+    if pos >= input.len() || !(0x40..=0x7e).contains(&input[pos]) {
+        return (None, pos);
+    }
+    let params = &input[start..params_end];
+    let has_intermediates = pos > params_end;
+    let final_byte = input[pos];
+    let event = if has_intermediates {
+        None
+    } else {
+        match (params, final_byte) {
+            (b"", b'A') => Some(KeyEvent::Up),
+            (b"", b'B') => Some(KeyEvent::Down),
+            (b"", b'C') => Some(KeyEvent::Right),
+            (b"", b'D') => Some(KeyEvent::Left),
+            (b"", b'H') => Some(KeyEvent::Home),
+            (b"", b'F') => Some(KeyEvent::End),
+            (b"", b'Z') => Some(KeyEvent::BackTab),
+            (b"5", b'~') => Some(KeyEvent::PageUp),
+            (b"6", b'~') => Some(KeyEvent::PageDown),
+            (b"17", b'~') => Some(KeyEvent::F6),
+            _ => None,
+        }
     };
-    (event, end + 1)
+    (event, pos + 1)
 }
 
 fn decode_one_utf8_char(bytes: &[u8]) -> Option<char> {
@@ -536,6 +564,24 @@ mod tests {
         assert_eq!(
             sanitize_paste_bytes("ok\u{FE0F}".as_bytes()),
             Ok("ok\u{FE0F}".to_owned())
+        );
+    }
+
+    #[test]
+    fn decode_ansi_keys_stops_malformed_csi_and_consumes_nf_escapes_cleanly() {
+        assert_eq!(
+            decode_ansi_keys(b"\x1b[31\nhi"),
+            vec![KeyEvent::Enter, KeyEvent::Char('h'), KeyEvent::Char('i')]
+        );
+        assert_eq!(decode_ansi_keys(b"\x1b[31\x1b[A"), vec![KeyEvent::Up]);
+        assert_eq!(
+            decode_ansi_keys(b"\x1b(B\x1b#8\x1b%G\x1b[2 qok"),
+            vec![KeyEvent::Char('o'), KeyEvent::Char('k')]
+        );
+        assert_eq!(decode_ansi_keys(b"\x1bO\x1b[A"), vec![KeyEvent::Up]);
+        assert_eq!(
+            decode_ansi_keys("\u{008F}\x1b[B".as_bytes()),
+            vec![KeyEvent::Down]
         );
     }
 }
