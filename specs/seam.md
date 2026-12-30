@@ -20,6 +20,10 @@ This specification defines the headless `pn-seam` boundary that decouples domain
 | `AtlasSlab` | Strict LRU cap prevents unbounded glyph memory growth. | `W4-morph-50-zero-leak` |
 | `RingTelemetrySink` | Scrubs secret values before bytes enter the ring (`K-INV-12`). | `P-02` |
 
+### Reference Host
+
+`SeamHost` is the reference host for the cell seam contract and `wave3/pn_seam` parity ([ADR-0017](../adr/0017-host-contracts.md)). It is not a product host. Only the `pn-seam` tests use it.
+
 ### `SbcIntent` Mapping
 
 `sbc_intent_to_ui_intent` maps the SBC appliance input to `UiIntent` ([ADR-0017](../adr/0017-host-contracts.md)). The caller gives the current risk tier and CVD mode.

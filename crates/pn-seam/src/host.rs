@@ -110,6 +110,9 @@ pub struct StepReport {
 }
 
 /// Headless `StranglerSeam` host coordinating queue, arenas, atlas, guard, and `SbcScene`.
+///
+/// `SeamHost` is the reference host for the cell seam contract and `wave3/pn_seam` parity
+/// (`ADR-0017`). It is not a product host. Only the `pn-seam` tests use it.
 #[derive(Clone, Debug)]
 pub struct SeamHost {
     width: u32,
