@@ -11,8 +11,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::thread;
 
 use pn_ffi::SrxPackedViewportHeaderPod;
@@ -22,7 +21,7 @@ use pn_ffi::shm_reader::{
 };
 use pn_platform::{
     MAX_SEQLOCK_RETRIES, MAX_VIEWPORT_PAYLOAD_BYTES, PACKED_VIEWPORT_MAGIC,
-    PACKED_VIEWPORT_VERSION, ShmError, viewport_fnv1a64,
+    PACKED_VIEWPORT_VERSION, PackedViewportFrameV1, ShmError, viewport_fnv1a64,
 };
 
 const CHILD_NAME_ENV: &str = "PN_SHM_CHILD_NAME";
@@ -187,6 +186,39 @@ fn torn_write_in_progress_keeps_last_verified_frame() -> Result<(), ShmMapError>
     Ok(())
 }
 
+/// Rounds of contention. The writer goes silent at the end of each round.
+const RACE_ROUNDS: u32 = 200;
+/// Reads that overlap a publishing writer in each round.
+const READS_PER_ROUND: u64 = 100;
+
+/// Stops the writer thread when the reader side returns or panics.
+struct StopOnDrop<'a>(&'a AtomicBool);
+
+impl Drop for StopOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+/// Every published frame holds one repeated byte that fixes its length and generation.
+fn assert_untorn(frame: &PackedViewportFrameV1) {
+    let k = frame.payload.first().copied().unwrap_or(0);
+    assert!(frame.payload.iter().all(|&b| b == k), "torn payload");
+    assert_eq!(
+        frame.payload.len(),
+        1024 + usize::from(k) * 8,
+        "torn length"
+    );
+    assert_eq!(
+        u64::from(k),
+        (frame.generation / 2 - 1) % 256,
+        "torn generation"
+    );
+}
+
+/// A seqlock gives a reader no progress guarantee while a writer publishes back to back.
+/// So the writer goes silent after each round. A read that overlaps publication is untorn
+/// or rejected. A read of a silent segment always returns the latest frame.
 #[test]
 fn concurrent_writer_thread_never_yields_a_torn_frame() -> Result<(), ShmMapError> {
     let name = unique_name("race");
@@ -194,41 +226,63 @@ fn concurrent_writer_thread_never_yields_a_torn_frame() -> Result<(), ShmMapErro
     let mut reader = ShmViewportReader::open(&name)?;
     writer.publish(80, 24, &[0u8; 1024])?;
 
-    let stop = Arc::new(AtomicBool::new(false));
-    let stop_w = Arc::clone(&stop);
-    let handle = thread::spawn(move || -> Result<u64, ShmMapError> {
-        let mut k = 0u8;
-        let mut published = 0u64;
-        while !stop_w.load(Ordering::Relaxed) {
-            k = k.wrapping_add(1);
-            let len = 1024 + usize::from(k) * 8;
-            writer.publish(80, 24, &vec![k; len])?;
-            published += 1;
-        }
-        Ok(published)
-    });
+    let stop = AtomicBool::new(false);
+    let reads = AtomicU64::new(0);
+    // Generation of the latest frame while the writer is silent, or 0 while it publishes.
+    let silent = AtomicU64::new(0);
 
-    let mut ok_reads = 0u32;
-    let mut last_generation = 0u64;
-    for _ in 0..20_000 {
-        match reader.read_frame() {
-            Ok(frame) => {
-                let first = frame.payload.first().copied().unwrap_or(0);
-                assert!(frame.payload.iter().all(|&b| b == first), "torn payload");
-                assert_eq!(frame.payload.len(), 1024 + usize::from(first) * 8);
-                assert!(frame.generation >= last_generation);
-                last_generation = frame.generation;
-                ok_reads += 1;
+    thread::scope(|scope| {
+        let handle = scope.spawn(|| -> Result<(), ShmMapError> {
+            let mut k = 0u8;
+            let mut generation = 2;
+            while !stop.load(Ordering::Acquire) {
+                let round_end = reads.load(Ordering::Relaxed) + READS_PER_ROUND;
+                while reads.load(Ordering::Relaxed) < round_end && !stop.load(Ordering::Relaxed) {
+                    k = k.wrapping_add(1);
+                    let len = 1024 + usize::from(k) * 8;
+                    generation = writer.publish(80, 24, &vec![k; len])?;
+                }
+                silent.store(generation, Ordering::Release);
+                while silent.load(Ordering::Acquire) != 0 && !stop.load(Ordering::Acquire) {
+                    thread::yield_now();
+                }
             }
-            Err(ShmMapError::Read(ShmError::SeqlockExhausted { .. })) => {}
-            Err(other) => panic!("unexpected read error under contention: {other:?}"),
+            Ok(())
+        });
+
+        let mut rounds = 0;
+        {
+            let _stop_writer = StopOnDrop(&stop);
+            let mut last_generation = 0;
+            while rounds < RACE_ROUNDS && !handle.is_finished() {
+                // Load before the read. A non-zero value means the writer is silent
+                // for the whole read.
+                let latest = silent.load(Ordering::Acquire);
+                match reader.read_frame() {
+                    Ok(frame) => {
+                        assert_untorn(frame);
+                        assert!(frame.generation >= last_generation);
+                        last_generation = frame.generation;
+                        if latest != 0 {
+                            assert_eq!(frame.generation, latest, "stale frame");
+                        }
+                    }
+                    Err(ShmMapError::Read(ShmError::SeqlockExhausted { .. })) if latest == 0 => {}
+                    Err(other) => {
+                        panic!("unexpected read error (silent generation {latest}): {other:?}")
+                    }
+                }
+                if latest != 0 {
+                    rounds += 1;
+                    silent.store(0, Ordering::Release);
+                }
+                reads.fetch_add(1, Ordering::Relaxed);
+            }
         }
-    }
-    stop.store(true, Ordering::Relaxed);
-    let published = handle.join().map_err(|_| ShmMapError::InvalidName)??;
-    assert!(published > 0);
-    assert!(ok_reads > 0);
-    Ok(())
+        handle.join().map_err(|_| ShmMapError::InvalidName)??;
+        assert_eq!(rounds, RACE_ROUNDS);
+        Ok(())
+    })
 }
 
 /// Child-process entry point. It runs only when the parent test sets `PN_SHM_CHILD_NAME`.
