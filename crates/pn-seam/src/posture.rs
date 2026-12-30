@@ -47,13 +47,20 @@ pub struct AirgapReceiptPrompt {
 }
 
 fn is_windows_reserved_stem(id: &str) -> bool {
-    let stem = id.split('.').next().unwrap_or(id).to_ascii_uppercase();
+    let stem = id
+        .split('.')
+        .next()
+        .unwrap_or(id)
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
     matches!(
         stem.as_str(),
         "CON"
             | "PRN"
             | "AUX"
             | "NUL"
+            | "CONIN$"
+            | "CONOUT$"
             | "COM1"
             | "COM2"
             | "COM3"
@@ -147,6 +154,22 @@ impl AirgapViewModel {
             lane_b_diff_sanitized: true,
             pending_receipt: None,
         }
+    }
+
+    /// Validates badge label cleanliness and any pending offline receipt fail-closed.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.badge_label.is_empty()
+            || self
+                .badge_label
+                .chars()
+                .any(|c| c.is_control() || is_bidi_or_invisible(c))
+        {
+            return Err("airgap badge_label must be non-empty without control or invisible chars");
+        }
+        if let Some(ref receipt) = self.pending_receipt {
+            receipt.validate()?;
+        }
+        Ok(())
     }
 }
 

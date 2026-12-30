@@ -560,3 +560,53 @@ fn proximity_view_model_validate_rejects_spoofed_inactive_fields_and_unsafe_disc
     bidi_disc.hostname_exposure_warning = "OS 0x2A00 \u{202E}warn".to_owned();
     assert!(bidi_disc.validate().is_err());
 }
+
+#[test]
+fn airgap_view_model_validate_and_reserved_stems_fail_closed() {
+    let local = AirgapViewModel::from_posture(AirgapBadgeState::AirgapLocal, RadioAdvisory::Clear);
+    assert_eq!(local.validate(), Ok(()));
+    let lan = AirgapViewModel::from_posture(AirgapBadgeState::LanVpnMesh, RadioAdvisory::Partial);
+    assert_eq!(lan.validate(), Ok(()));
+    let relay =
+        AirgapViewModel::from_posture(AirgapBadgeState::InternetRelay, RadioAdvisory::Active);
+    assert_eq!(relay.validate(), Ok(()));
+
+    for bad_badge in [
+        "",
+        "AIRGAP:\x1b[31m",
+        "AIRGAP:\u{202E}LOCAL",
+        "AIRGAP\nLOCAL",
+    ] {
+        let mut model = local.clone();
+        model.badge_label = bad_badge.to_owned();
+        assert!(
+            model.validate().is_err(),
+            "expected badge_label rejection for {bad_badge:?}"
+        );
+    }
+
+    let mut bad_receipt = local.clone();
+    bad_receipt.pending_receipt = Some(AirgapReceiptPrompt {
+        receipt_id: "CONIN$".to_owned(),
+        issuer_key_id: "org-key:2026".to_owned(),
+        org_mdm_authorized: true,
+        expires_in_secs: 60,
+    });
+    assert!(bad_receipt.validate().is_err());
+
+    let mut good_receipt = local;
+    good_receipt.pending_receipt = Some(AirgapReceiptPrompt {
+        receipt_id: "rcpt-50".to_owned(),
+        issuer_key_id: "org-key:2026".to_owned(),
+        org_mdm_authorized: true,
+        expires_in_secs: 60,
+    });
+    assert_eq!(good_receipt.validate(), Ok(()));
+
+    for reserved in ["CONIN$", "CONOUT$", "conout$.txt", "CON .txt"] {
+        assert!(
+            is_windows_reserved_stem(reserved),
+            "expected reserved stem match for {reserved:?}"
+        );
+    }
+}
