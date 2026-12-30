@@ -23,9 +23,9 @@ fn tv_soak_and_w1_w5_graduation_harness_pass() -> Result<(), Box<dyn std::error:
     assert!(soak_json.contains("\"real_72h_kiosk_soak\":\"pending\""));
 
     let bench = run_w1_w5_bench(20)?;
-    assert!(bench.all_passed);
-    assert_eq!(bench.workloads.len(), 5);
     let bench_json = bench.to_json();
+    assert!(bench.all_passed, "{bench_json}");
+    assert_eq!(bench.workloads.len(), 5);
     assert!(bench_json.contains("\"mode\":\"cpu-headless-oracle\""));
     assert!(bench_json.contains("\"live_gpu_gpui_comparison\":\"pending\""));
     Ok(())
