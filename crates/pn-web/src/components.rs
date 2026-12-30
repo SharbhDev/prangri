@@ -218,12 +218,42 @@ fn is_valid_http_port(port: &str) -> bool {
         && port.parse::<u16>().is_ok_and(|p| p >= 1)
 }
 
+fn is_valid_http_hostname(host: &str) -> bool {
+    if host.is_empty() || host.len() > 253 {
+        return false;
+    }
+    if host.parse::<core::net::Ipv4Addr>().is_ok() {
+        return true;
+    }
+    let mut last_label = "";
+    for label in host.split('.') {
+        if label.is_empty()
+            || label.len() > 63
+            || label.starts_with('-')
+            || label.ends_with('-')
+            || !label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return false;
+        }
+        last_label = label;
+    }
+    let last_bytes = last_label.as_bytes();
+    let is_numeric_or_hex = last_bytes.iter().all(u8::is_ascii_digit)
+        || (last_bytes.len() >= 2
+            && last_bytes[0] == b'0'
+            && matches!(last_bytes[1], b'x' | b'X')
+            && last_bytes[2..].iter().all(u8::is_ascii_hexdigit));
+    !is_numeric_or_hex
+}
+
 fn has_valid_http_authority(rest: &str) -> bool {
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     if authority.is_empty() || authority.contains('@') || authority.contains('\\') {
         return false;
     }
-    let (host, port_opt) = if let Some(after_open) = authority.strip_prefix('[') {
+    let (is_ipv6, host, port_opt) = if let Some(after_open) = authority.strip_prefix('[') {
         let Some((ipv6, tail)) = after_open.split_once(']') else {
             return false;
         };
@@ -237,16 +267,16 @@ fn has_valid_http_authority(rest: &str) -> bool {
         } else {
             return false;
         };
-        (ipv6, port_opt)
+        (true, ipv6, port_opt)
     } else if let Some((host, port)) = authority.split_once(':') {
         if port.contains(':') {
             return false;
         }
-        (host, Some(port))
+        (false, host, Some(port))
     } else {
-        (authority, None)
+        (false, authority, None)
     };
-    if host.is_empty() {
+    if !is_ipv6 && !is_valid_http_hostname(host) {
         return false;
     }
     port_opt.is_none_or(is_valid_http_port)
@@ -968,12 +998,25 @@ mod tests {
             "https://prangri.dev:abc/x",
             "https://[::1/x",
             "https://[not-ipv6]:443/x",
+            "https://../x",
+            "https://a..b/x",
+            "https://-bad.dev/x",
+            "https://bad-.dev/x",
+            "https://a]b/x",
+            "https://foo!bar/x",
+            "https://bad%2fhost/x",
+            "https://2852039166/x",
+            "https://0x7f000001/x",
         ] {
             assert_eq!(safe_href(bad), "#", "expected '#' for {bad:?}");
         }
         assert_eq!(
             safe_href("https://[::1]:8443/docs"),
             "https://[::1]:8443/docs"
+        );
+        assert_eq!(
+            safe_href("https://198.51.100.1/docs"),
+            "https://198.51.100.1/docs"
         );
 
         let huge_id = "a".repeat(MAX_SAFE_ID_BYTES + 64);
