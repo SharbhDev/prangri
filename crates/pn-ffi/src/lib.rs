@@ -39,6 +39,9 @@ pub mod sbc_kms;
 pub mod sbc_runtime;
 #[cfg(feature = "sbc-kms")]
 pub mod sbc_session;
+#[cfg(feature = "sbc-kms")]
+#[allow(unsafe_code)]
+pub mod sbc_uinput;
 #[cfg(all(feature = "shm-reader", any(target_os = "linux", target_os = "macos")))]
 #[allow(unsafe_code)]
 pub mod shm_reader;
