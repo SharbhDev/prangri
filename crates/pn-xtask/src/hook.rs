@@ -3,8 +3,26 @@
 use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+pub(crate) fn shared_tools_target_dir() -> PathBuf {
+    if let Some(explicit) = std::env::var_os("CARGO_TARGET_DIR")
+        && !explicit.is_empty()
+    {
+        return PathBuf::from(explicit);
+    }
+    let state_root = std::env::var_os("SRX_STATE_ROOT")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .or_else(|| std::env::var_os("USERPROFILE"))
+                .map(|h| PathBuf::from(h).join(".local").join("state").join("srx"))
+        })
+        .unwrap_or_else(|| PathBuf::from(".srx-state"));
+    state_root.join("tools-target").join("prangri")
+}
 
 const MAX_COMMIT_MSG_BYTES: u64 = 256 * 1024;
 
@@ -250,18 +268,16 @@ pub fn pre_push(repo_root: &Path, args: &[String]) -> Result<(), String> {
     for (manifest, issue) in PRE_PUSH_TEST_SKIP {
         println!("pre-push: WARNING: skip tests for {manifest} (known failure, {issue}).");
     }
-    let shared_target = std::env::var_os("CARGO_TARGET_DIR").is_none();
+    let target_dir = shared_tools_target_dir();
     let steps = pre_push_steps(repo_root);
     let total = steps.len();
     for (idx, step) in steps.iter().enumerate() {
         let shown = format!("cargo {}", step.args.join(" "));
         println!("pre-push [{}/{total}]: {shown}", idx + 1);
         let mut cmd = Command::new("cargo");
-        cmd.current_dir(repo_root).args(&step.args);
-        let standalone = step.args.iter().any(|a| a == "--manifest-path");
-        if shared_target && standalone {
-            cmd.env("CARGO_TARGET_DIR", repo_root.join(PRE_PUSH_TARGET_DIR));
-        }
+        cmd.current_dir(repo_root)
+            .env("CARGO_TARGET_DIR", &target_dir)
+            .args(&step.args);
         let status = cmd
             .status()
             .map_err(|e| format!("Failed running {shown}: {e}"))?;

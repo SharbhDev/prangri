@@ -5,9 +5,9 @@ use std::path::Path;
 use crate::agents_core::{self, RepoConfig};
 use crate::sha256::sha256_hex;
 
-/// Locked SHA-256 of `agents_core.rs` (kept byte-identical with `sn-xtask`).
+/// Locked SHA-256 of `agents_core.rs`.
 pub const EXPECTED_AGENTS_CORE_SHA256: &str =
-    "1fe1df39ddfb844de7352dbb022c14cfb50ed1b6c033f69881d9e25c279a18f7";
+    "3f31dfa6595f159e3a67af6f59e8c4c47be1cc3d56753d37f259f527b2781c48";
 
 const CONFIG: RepoConfig = RepoConfig {
     rule_stem: "prangri",

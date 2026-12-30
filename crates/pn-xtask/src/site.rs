@@ -7,6 +7,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     for target in ["website", "gh-pages"] {
         let status = Command::new("cargo")
             .current_dir(repo_root)
+            .env("CARGO_TARGET_DIR", crate::hook::shared_tools_target_dir())
             .args([
                 "run",
                 "--release",
@@ -87,6 +88,7 @@ pub fn sync(repo_root: &Path, args: &[String]) -> Result<(), String> {
             ] {
                 let status = Command::new("cargo")
                     .current_dir(repo_root)
+                    .env("CARGO_TARGET_DIR", crate::hook::shared_tools_target_dir())
                     .args([
                         "run",
                         "--release",
