@@ -35,6 +35,7 @@ struct CliArgs {
     probe_only: bool,
     run: bool,
     inputs: Vec<PathBuf>,
+    allow_no_vt: bool,
 }
 
 /// Editor-pane cursor that turns decoded keys into cell edits.
@@ -188,6 +189,7 @@ where
         probe_only: false,
         run: false,
         inputs: Vec::new(),
+        allow_no_vt: false,
     };
     let mut seen_run = false;
     let mut seen_probe = false;
@@ -227,6 +229,12 @@ where
                     return Err(format!("duplicate --input '{}'", sanitize_cli_token(value)));
                 }
                 args.inputs.push(path);
+            }
+            "--allow-no-vt" => {
+                if args.allow_no_vt {
+                    return Err("duplicate flag --allow-no-vt".to_owned());
+                }
+                args.allow_no_vt = true;
             }
             "--probe" => {
                 if seen_probe {
@@ -279,7 +287,7 @@ where
             }
             other => {
                 return Err(format!(
-                    "unknown argument '{}' (expected --probe --run --input PATH --frames N --width W --height H)",
+                    "unknown argument '{}' (expected --probe --run --input PATH --allow-no-vt --frames N --width W --height H)",
                     sanitize_cli_token(other)
                 ));
             }
@@ -287,6 +295,9 @@ where
     }
     if args.run && (seen_probe || seen_frames) {
         return Err("--run cannot be combined with --probe or --frames".to_owned());
+    }
+    if !args.run && args.allow_no_vt {
+        return Err("--allow-no-vt requires --run".to_owned());
     }
     if !args.run && !args.inputs.is_empty() {
         return Err("--input requires --run".to_owned());
@@ -304,11 +315,13 @@ fn print_help() {
          \n\
          USAGE:\n\
          \tsrx-sbc-kms [--probe] [--frames N] [--width W] [--height H]\n\
-         \tsrx-sbc-kms --run [--input /dev/input/eventN]... [--width W] [--height H]\n\
+         \tsrx-sbc-kms --run [--input /dev/input/eventN]... [--allow-no-vt] [--width W] [--height H]\n\
          \n\
          --run blocks in poll on the DRM, signal, and input descriptors with no timeout.\n\
          It repaints only on input or flip-complete events and exits on SIGTERM or SIGINT.\n\
-         Set SRX_VT_DEVICE to make VT switch setup mandatory."
+         --run stops with an error and restores the console when VT switch setup fails.\n\
+         Set SRX_VT_DEVICE (for example /dev/tty1) to name the VT. --allow-no-vt runs\n\
+         without VT switch handling; keys can then also reach the console shell."
     );
 }
 
@@ -492,17 +505,21 @@ fn surface_of(kms: &KmsDisplay) -> KioskSurface {
     }
 }
 
-fn run_kiosk_mode(args: CliArgs, device: PathBuf) -> Result<KioskStats, String> {
-    let options = KioskOptions {
+fn kiosk_options(args: CliArgs, device: PathBuf) -> KioskOptions {
+    KioskOptions {
         name: "srx-sbc-kms",
         drm_device: device,
         width: args.width,
         height: args.height,
         format: SbcFormatPreference::Auto,
         inputs: args.inputs,
-        require_vt: false,
-    };
-    run_kiosk(&options, Frame::for_surface).map_err(|e| e.to_string())
+        // Fail closed: without VT_PROCESS and K_OFF the console shell also reads the keys.
+        require_vt: !args.allow_no_vt,
+    }
+}
+
+fn run_kiosk_mode(args: CliArgs, device: PathBuf) -> Result<KioskStats, String> {
+    run_kiosk(&kiosk_options(args, device), Frame::for_surface).map_err(|e| e.to_string())
 }
 
 fn main() -> ExitCode {
@@ -538,6 +555,32 @@ mod tests {
             "/dev/dri/\\\"card0\\\"\\\\\\n\\r\\t\\u0000\\u007f\\u0085\\u009b"
         );
         assert_eq!(json_escape("/dev/dri/card0"), "/dev/dri/card0");
+    }
+
+    #[test]
+    fn run_mode_requires_vt_setup_unless_explicitly_allowed() {
+        let Ok(ParsedCli::Run(args)) = parse_args_from(["--run", "--input", "/dev/input/event0"])
+        else {
+            panic!("expected --run to parse");
+        };
+        let options = kiosk_options(args, PathBuf::from("/dev/dri/card0"));
+        assert!(
+            options.require_vt,
+            "a VT setup failure must stop --run so keys cannot also reach the console shell"
+        );
+
+        let Ok(ParsedCli::Run(args)) = parse_args_from(["--run", "--allow-no-vt"]) else {
+            panic!("expected --allow-no-vt to parse");
+        };
+        assert!(!kiosk_options(args, PathBuf::from("/dev/dri/card0")).require_vt);
+
+        for argv in [
+            vec!["--allow-no-vt"],
+            vec!["--run", "--allow-no-vt", "--allow-no-vt"],
+            vec!["--probe", "--allow-no-vt"],
+        ] {
+            assert!(parse_args_from(&argv).is_err(), "{argv:?}");
+        }
     }
 
     #[test]

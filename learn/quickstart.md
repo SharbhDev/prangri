@@ -75,10 +75,14 @@ srx-sbc-kms --run --input /dev/input/event0
 
 The run mode blocks in `poll` with no timeout and repaints only on input or flip events.
 It exits and restores the console on `SIGTERM` or `SIGINT`.
+`--run` stops at start with a nonzero exit when it cannot control the console VT.
+From an SSH session, set `SRX_VT_DEVICE=/dev/tty1` to name the Pi console VT.
+The `--allow-no-vt` flag skips that check for tests. Keys then also reach the console shell.
+
 Measure `G14` from outside the display process on the Pi:
 
 ```bash
-sudo srx-sbc-supervise --commit "$(git rev-parse HEAD)"
+sudo SRX_VT_DEVICE=/dev/tty1 srx-sbc-supervise --commit "$(git rev-parse HEAD)"
 ```
 
 The supervisor starts `srx-sbc-kms --run` on a `uinput` keyboard and waits `60 s` in dormancy.

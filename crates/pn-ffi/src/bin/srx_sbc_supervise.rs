@@ -379,7 +379,12 @@ mod tests {
             argv.join(" "),
             "/usr/local/bin/srx-sbc-kms --run --input /dev/input/event4"
         );
-        assert!(!argv.iter().any(|a| a == "--probe" || a == "--help"));
+        assert!(
+            !argv
+                .iter()
+                .any(|a| a == "--probe" || a == "--help" || a == "--allow-no-vt"),
+            "the measured kiosk must keep VT switch handling"
+        );
     }
 
     #[test]
