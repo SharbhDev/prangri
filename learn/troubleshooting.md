@@ -269,6 +269,8 @@ The window presented a frame, but pointer click or ASCII key input did not reach
 
 Click inside the `ButtonBar` bounds to focus it before pressing keys or asserting `WidgetAction::Activated`.
 
+For the `--scripted-input` mode, read `error_code`. `PN-FH-INPUT-BACKEND` means the OS refused synthetic input. On macOS, give the terminal Accessibility permission. `PN-FH-POINTER-TIMEOUT`, `PN-FH-FOCUS-TIMEOUT`, and `PN-FH-ASCII-TIMEOUT` mean the OS did not deliver the event to the window in time.
+
 ### 4. Verify
 
 ```sh verify=external

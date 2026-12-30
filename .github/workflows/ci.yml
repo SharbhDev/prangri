@@ -642,6 +642,40 @@ jobs:
           grep -q '"status": "fail"' /tmp/pn-first-hour-kit-headless.json
           rm -f /tmp/pn-first-hour-*.json
 
+      - name: Run scoped cargo-deny on pn-kit scripted-input
+        if: runner.os == 'Linux'
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config crates/pn-kit/deny.window.toml --features scripted-input
+          manifest-path: crates/pn-kit/Cargo.toml
+
+      - name: Prove live OS pointer click and ASCII input (pn-kit scripted-input)
+        shell: bash
+        run: |
+          set -euo pipefail
+          RECEIPT="${RUNNER_TEMP}/pn-first-hour-kit-scripted.json"
+          trap 'rm -f "${RECEIPT}"' EXIT
+          cargo clippy --manifest-path crates/pn-desktop/Cargo.toml --features scripted-input --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/pn-kit/Cargo.toml --features scripted-input --all-targets -- -D warnings
+          cargo test --manifest-path crates/pn-desktop/Cargo.toml --features scripted-input --test scripted_input_contract
+          cargo build --manifest-path crates/pn-kit/Cargo.toml --features scripted-input --example hello_world
+          RUN=(cargo run --manifest-path crates/pn-kit/Cargo.toml --features scripted-input --example hello_world -- --scripted-input --receipt "${RECEIPT}")
+          STATUS=0
+          if [ "${RUNNER_OS}" = "Linux" ]; then
+            env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a -s "-screen 0 1280x1024x24" "${RUN[@]}" || STATUS=$?
+          else
+            "${RUN[@]}" || STATUS=$?
+          fi
+          cat "${RECEIPT}"
+          test "${STATUS}" -eq 0
+          grep -q '"status": "ok"' "${RECEIPT}"
+          grep -q '"input": "ascii"' "${RECEIPT}"
+          grep -q '"kind": "pointer", "source": "os"' "${RECEIPT}"
+          grep -q '"kind": "key", "source": "os", "key": "h"' "${RECEIPT}"
+          grep -q '"kind": "key", "source": "os", "key": "i"' "${RECEIPT}"
+          grep -Eq '"frame_digest": "0x[0-9a-f]{16}"' "${RECEIPT}"
+
       - name: Run scoped cargo-deny on pn-ffi desktop-host
         if: runner.os == 'Linux'
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2

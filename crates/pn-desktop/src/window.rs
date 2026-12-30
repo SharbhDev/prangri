@@ -628,6 +628,66 @@ impl LiveWindow {
     }
 }
 
+#[cfg(feature = "scripted-input")]
+impl LiveWindow {
+    fn live_window(&self) -> Result<Arc<Window>, DesktopHostError> {
+        self.app
+            .window
+            .clone()
+            .ok_or_else(|| DesktopHostError::Window("window not initialized".to_owned()))
+    }
+
+    fn pump_briefly(&mut self) {
+        for _ in 0..4u32 {
+            let status = self
+                .event_loop
+                .pump_app_events(Some(Duration::from_millis(15)), &mut self.app);
+            if matches!(status, PumpStatus::Exit(_)) {
+                self.app.close_requested = true;
+                return;
+            }
+        }
+    }
+
+    /// Raises the window and posts one real OS primary click at physical window pixel `(x, y)`.
+    pub fn inject_os_click(
+        &mut self,
+        injector: &mut super::inject::OsInputInjector,
+        x: i32,
+        y: i32,
+    ) -> Result<(), DesktopHostError> {
+        let window = self.live_window()?;
+        window.focus_window();
+        let inner = window
+            .inner_position()
+            .map_err(|err| DesktopHostError::Window(err.to_string()))?;
+        let (sx, sy) = super::inject::window_to_screen(
+            (inner.x, inner.y),
+            window.scale_factor(),
+            x,
+            y,
+            super::inject::ScreenSpace::host(),
+        );
+        injector.move_to(sx, sy)?;
+        self.pump_briefly();
+        injector.click_primary()?;
+        self.pump_briefly();
+        Ok(())
+    }
+
+    /// Posts one real OS key press per printable ASCII character to the focused window.
+    pub fn inject_os_ascii(
+        &mut self,
+        injector: &mut super::inject::OsInputInjector,
+        text: &str,
+    ) -> Result<(), DesktopHostError> {
+        self.live_window()?.focus_window();
+        injector.type_ascii(text)?;
+        self.pump_briefly();
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

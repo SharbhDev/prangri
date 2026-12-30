@@ -20,7 +20,16 @@ description = "Zero-unsafe desktop window leaf for Prangri (winit, softbuffer, p
 name = "pn-gui"
 path = "src/bin/pn_gui.rs"
 
+[features]
+default = []
+scripted-input = ["dep:enigo"]
+
+[[test]]
+name = "scripted_input_contract"
+required-features = ["scripted-input"]
+
 [dependencies]
+enigo = { version = "0.6.1", optional = true }
 pn-core = { path = "../pn-core", version = "0.0.1" }
 pn-platform = { path = "../pn-platform", version = "0.0.1" }
 pn-render = { path = "../pn-render", version = "0.0.1" }

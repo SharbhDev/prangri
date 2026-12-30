@@ -24,6 +24,7 @@ path = "src/lib.rs"
 [features]
 default = []
 window = ["dep:pn-desktop"]
+scripted-input = ["window", "pn-desktop/scripted-input"]
 
 [[test]]
 name = "window_contract"

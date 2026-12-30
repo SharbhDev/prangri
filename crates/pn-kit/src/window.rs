@@ -13,6 +13,8 @@ use pn_core::{
     DisplayOp, KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBand, SrxDisplayList,
     WidgetEvent, WidgetId, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12, strip_unsafe_ui_chars,
 };
+#[cfg(feature = "scripted-input")]
+pub use pn_desktop::inject::OsInputInjector;
 use pn_desktop::{
     DesktopHost, FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourReceipt, HitMap,
     LiveWindow,
@@ -346,10 +348,13 @@ impl PnWindow {
         &self.title
     }
 
-    /// Returns current `(width, height)` in pixels.
+    /// Returns current `(width, height)` in pixels, using the live surface when open.
     #[must_use]
     pub fn dimensions(&self) -> (u32, u32) {
-        self.host.dimensions()
+        match self.live.as_ref() {
+            Some(live) => live.dimensions(),
+            None => self.host.dimensions(),
+        }
     }
 
     /// Returns the currently focused widget identifier, if any.
@@ -406,6 +411,31 @@ impl PnWindow {
     #[must_use]
     pub fn input_events(&self) -> &[FirstHourInputEvent] {
         &self.input_events
+    }
+
+    /// Posts one real OS primary click at physical window pixel `(x, y)` (`scripted-input`).
+    #[cfg(feature = "scripted-input")]
+    pub fn inject_os_click(
+        &mut self,
+        injector: &mut pn_desktop::inject::OsInputInjector,
+        x: i32,
+        y: i32,
+    ) -> Result<(), KitError> {
+        let live = self.live.as_mut().ok_or(KitError::WindowFailed)?;
+        live.inject_os_click(injector, x, y)
+            .map_err(|_| KitError::WindowFailed)
+    }
+
+    /// Posts one real OS key press per printable ASCII character (`scripted-input`).
+    #[cfg(feature = "scripted-input")]
+    pub fn inject_os_ascii(
+        &mut self,
+        injector: &mut pn_desktop::inject::OsInputInjector,
+        text: &str,
+    ) -> Result<(), KitError> {
+        let live = self.live.as_mut().ok_or(KitError::WindowFailed)?;
+        live.inject_os_ascii(injector, text)
+            .map_err(|_| KitError::WindowFailed)
     }
 
     /// Marks the session as fail-closed `input_unhandled` with a stable local `code`.
@@ -480,19 +510,25 @@ impl PnWindow {
         Ok(digest)
     }
 
+    /// Returns the hello-world `(button_bar, text_field)` rectangles in window pixels.
+    #[must_use]
+    pub fn hello_layout(&self) -> (Rect, Rect) {
+        let (w, _) = self.dimensions();
+        let inner_w = w.saturating_sub(48).max(1);
+        (
+            Rect::new(24, 24, inner_w, 44),
+            Rect::new(24, 84, inner_w, 40),
+        )
+    }
+
     /// Paints the hello-world [`ButtonBar`] and optional [`TextField`], then presents the frame.
     pub fn present_hello(
         &mut self,
         bar: &ButtonBar,
         field: Option<&TextField>,
     ) -> Result<u64, KitError> {
-        let (w, h) = match self.live.as_ref() {
-            Some(live) => live.dimensions(),
-            None => self.host.dimensions(),
-        };
-        let inner_w = w.saturating_sub(48).max(1);
-        let bar_rect = Rect::new(24, 24, inner_w, 44);
-        let field_rect = Rect::new(24, 84, inner_w, 40);
+        let (w, h) = self.dimensions();
+        let (bar_rect, field_rect) = self.hello_layout();
 
         let mut list = SrxDisplayList::new();
         let mut glyph_buf = String::new();

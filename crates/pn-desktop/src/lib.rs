@@ -15,6 +15,8 @@ use pn_platform::{
 use pn_render::{CompositorStats, FramePacer, PacingMode, SoftwareCompositor};
 
 pub mod a11y_bridge;
+#[cfg(feature = "scripted-input")]
+pub mod inject;
 pub mod receipt;
 pub mod shaper;
 pub mod window;
