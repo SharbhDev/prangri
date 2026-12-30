@@ -1,0 +1,256 @@
+//! Terminal escape stripping and K-INV-12 secret scrubbing for `pn-site` stderr output.
+
+use super::is_invisible_or_bidi;
+
+pub const MAX_STDERR_SANITIZE_BYTES: usize = 8 * 1024;
+const MAX_STDERR_SCAN_BYTES: usize = MAX_STDERR_SANITIZE_BYTES * 8;
+const TELEMETRY_REDACTED_TAG: &str = "[REDACTED:K-INV-12]";
+const SECRET_CANARY_PREFIXES: &[&str] = &[
+    "SRX-PQC-SK1:",
+    "SRX-PQC-WRAP1:",
+    "SRX-SECRET:",
+    "AKIA",
+    "ASIA",
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "ghu_",
+    "ghr_",
+    "github_pat_",
+    "sk-ant-",
+    "sk-proj-",
+    "xoxb-",
+    "xoxp-",
+    "xoxa-",
+    "xoxs-",
+    "sk_live_",
+    "rk_live_",
+    "Bearer ",
+    "-----BEGIN ",
+];
+
+fn starts_with_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
+    haystack
+        .get(..needle.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(needle))
+}
+
+fn find_ignore_ascii_case(haystack: &str, needle: &str) -> Option<usize> {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return None;
+    }
+    for (idx, _) in haystack.char_indices() {
+        if starts_with_ignore_ascii_case(&haystack[idx..], needle) {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    while let Some(&c) = chars.peek() {
+        if ('0'..='?').contains(&c) {
+            let _ = chars.next();
+        } else {
+            break;
+        }
+    }
+    while let Some(&c) = chars.peek() {
+        if ('!'..='/').contains(&c) {
+            let _ = chars.next();
+        } else {
+            break;
+        }
+    }
+    if let Some(&c) = chars.peek()
+        && ('@'..='~').contains(&c)
+    {
+        let _ = chars.next();
+    }
+}
+
+fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_bel: bool) {
+    while let Some(next) = chars.next() {
+        if (allow_bel && next == '\x07') || next == '\u{009C}' {
+            break;
+        }
+        if next == '\x1b' && chars.peek().copied() == Some('\\') {
+            let _ = chars.next();
+            break;
+        }
+    }
+}
+
+fn strip_terminal_escapes(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    skip_csi_sequence(&mut chars);
+                }
+                Some(']') => {
+                    let _ = chars.next();
+                    skip_st_sequence(&mut chars, true);
+                }
+                Some('P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    skip_st_sequence(&mut chars, false);
+                }
+                Some('(' | ')' | '*' | '+' | '#' | '%') => {
+                    while let Some(&next) = chars.peek() {
+                        if ('!'..='/').contains(&next) {
+                            let _ = chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    if let Some(&next) = chars.peek()
+                        && ('0'..='~').contains(&next)
+                    {
+                        let _ = chars.next();
+                    }
+                }
+                Some('0'..='~') => {
+                    let _ = chars.next();
+                }
+                _ => {}
+            },
+            '\u{009B}' => skip_csi_sequence(&mut chars),
+            '\u{009D}' => skip_st_sequence(&mut chars, true),
+            '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}' => {
+                skip_st_sequence(&mut chars, false);
+            }
+            '\r' => {}
+            _ if (c.is_control() && !matches!(c, '\n' | '\t')) || is_invisible_or_bidi(c) => {}
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn is_bearer_word_boundary(raw: &str, cursor: usize) -> bool {
+    cursor == 0
+        || !matches!(
+            raw.as_bytes()[cursor - 1],
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_'
+        )
+}
+
+fn match_secret_prefix(rest: &str, allow_bearer: bool) -> Option<(&'static str, usize)> {
+    if allow_bearer && starts_with_ignore_ascii_case(rest, "Bearer") {
+        let after = &rest["Bearer".len()..];
+        let ws_len = after
+            .bytes()
+            .take_while(|b| *b == b' ' || *b == b'\t')
+            .count();
+        if ws_len > 0 {
+            return Some(("Bearer ", "Bearer".len() + ws_len));
+        }
+    }
+    SECRET_CANARY_PREFIXES
+        .iter()
+        .copied()
+        .filter(|prefix| *prefix != "Bearer ")
+        .find(|prefix| starts_with_ignore_ascii_case(rest, prefix))
+        .map(|prefix| (prefix, prefix.len()))
+}
+
+fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut cursor = 0usize;
+    while cursor < input.len() {
+        let rest = &input[cursor..];
+        if let Some((prefix, prefix_len)) =
+            match_secret_prefix(rest, is_bearer_word_boundary(input, cursor))
+        {
+            let after_prefix = &rest[prefix_len..];
+            let skip = if prefix == "-----BEGIN " {
+                if let Some(end_idx) = find_ignore_ascii_case(after_prefix, "-----END ") {
+                    let tail = &after_prefix[end_idx + "-----END ".len()..];
+                    if let Some(close_dashes) = tail.find("-----") {
+                        prefix_len + end_idx + "-----END ".len() + close_dashes + 5
+                    } else {
+                        rest.len()
+                    }
+                } else {
+                    rest.len()
+                }
+            } else if prefix == "Bearer "
+                && matches!(
+                    match_secret_prefix(after_prefix, true),
+                    Some(("Bearer " | "-----BEGIN ", _))
+                )
+            {
+                prefix_len
+            } else {
+                let end_rel = after_prefix
+                    .find(|c: char| {
+                        c.is_whitespace()
+                            || matches!(
+                                c,
+                                ',' | ';' | ')' | ']' | '}' | '\'' | '"' | '\n' | '\r' | '\t'
+                            )
+                    })
+                    .unwrap_or(after_prefix.len());
+                prefix_len + end_rel
+            };
+            out.push_str(TELEMETRY_REDACTED_TAG);
+            cursor += skip;
+        } else if let Some(ch) = rest.chars().next() {
+            if strip_plain {
+                let mut next_secret = rest.len();
+                let mut pos = ch.len_utf8();
+                while pos < rest.len() {
+                    if match_secret_prefix(
+                        &rest[pos..],
+                        is_bearer_word_boundary(input, cursor + pos),
+                    )
+                    .is_some()
+                    {
+                        next_secret = pos;
+                        break;
+                    }
+                    let Some(c) = rest[pos..].chars().next() else {
+                        break;
+                    };
+                    pos += c.len_utf8();
+                }
+                out.push_str(&strip_terminal_escapes(&rest[..next_secret]));
+                cursor += next_secret;
+            } else {
+                out.push(ch);
+                cursor += ch.len_utf8();
+            }
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+pub fn sanitize_terminal_text(raw: &str) -> String {
+    let mut scan_end = raw.len().min(MAX_STDERR_SCAN_BYTES);
+    while scan_end > 0 && !raw.is_char_boundary(scan_end) {
+        scan_end -= 1;
+    }
+    let mut truncated = raw.len() > scan_end;
+    let pass1 = redact_secrets_impl(&raw[..scan_end], true);
+    let scrubbed = redact_secrets_impl(&pass1, false);
+    let mut out = if scrubbed.len() > MAX_STDERR_SANITIZE_BYTES {
+        truncated = true;
+        let mut end = MAX_STDERR_SANITIZE_BYTES;
+        while end > 0 && !scrubbed.is_char_boundary(end) {
+            end -= 1;
+        }
+        scrubbed[..end].to_owned()
+    } else {
+        scrubbed
+    };
+    if truncated {
+        out.push_str(" ... [truncated]");
+    }
+    out
+}
