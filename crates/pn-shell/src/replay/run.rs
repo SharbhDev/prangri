@@ -93,6 +93,7 @@ pub fn run_replay_json(
         events_applied += 1;
     }
 
+    wb.apply_pending_intents();
     let actual = wb.fnv1a64();
     if let Some(expected) = expected_fnv1a
         && actual != expected

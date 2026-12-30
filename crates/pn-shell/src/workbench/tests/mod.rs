@@ -11,6 +11,7 @@ use pn_widgets::ModalConfirmInput;
 mod dtn;
 mod frame;
 mod input;
+mod intents;
 mod modals;
 mod optical;
 mod posture;

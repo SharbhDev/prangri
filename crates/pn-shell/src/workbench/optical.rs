@@ -20,6 +20,7 @@ impl PrangriWorkbench {
         if sheet.validate().is_err() {
             return Ok(false);
         }
+        self.apply_pending_intents();
         let _ = self.optical_qr_camera.stop_all_tracks();
         sheet.airgap_enforced = self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
         let w = (self.width * 2 / 3).max(16);

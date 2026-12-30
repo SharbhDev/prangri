@@ -4,6 +4,7 @@ mod accessors;
 mod fidelity;
 mod frame;
 mod input;
+mod intents;
 mod m3b;
 mod modals;
 mod optical;
@@ -79,6 +80,7 @@ pub struct PrangriWorkbench {
     recovery: GpuRecoveryController,
     viewport_reader: PackedViewportReader,
     intents: IntentQueue,
+    pending_input_ms: u64,
     frame_arena: FrameArena,
     pane_epochs: PaneEpochArena,
     render_guard: RenderGuard,
@@ -192,6 +194,7 @@ impl PrangriWorkbench {
             recovery: GpuRecoveryController::new("workbench", GpuBackend::Vulkan),
             viewport_reader: PackedViewportReader::new(),
             intents: IntentQueue::new(),
+            pending_input_ms: 0,
             frame_arena: FrameArena::new(FRAME_ARENA_BYTES),
             pane_epochs,
             render_guard: RenderGuard::new(),

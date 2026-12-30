@@ -8,9 +8,7 @@ use pn_core::{
 use pn_platform::{GpuRecoveryController, PackedViewportReader};
 use pn_render::{FramePacer, SoftwareCompositor, WebGpuFailoverMachine};
 use pn_sbc::{PaneId, SbcThemeId, WorkspaceKind};
-use pn_seam::{
-    AirgapBadgeState, AirgapViewModel, IntentQueue, PaneEpochArena, ProximityViewModel, RenderGuard,
-};
+use pn_seam::{AirgapBadgeState, AirgapViewModel, PaneEpochArena, ProximityViewModel, RenderGuard};
 use pn_widgets::{
     AmbientUsageBadge, FocusScope, HitMap, ModalConfirmInput, PointerCapture, UsageSnapshot,
 };
@@ -148,9 +146,12 @@ impl PrangriWorkbench {
         &self.viewport_reader
     }
 
+    /// Returns the count of intents that wait for [`Self::step_frame`].
+    ///
+    /// The queue stays private, so a caller cannot push input past the workbench guards.
     #[must_use]
-    pub const fn intents(&self) -> &IntentQueue {
-        &self.intents
+    pub fn pending_intent_count(&self) -> usize {
+        self.intents.len()
     }
 
     #[must_use]

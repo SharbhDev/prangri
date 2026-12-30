@@ -154,7 +154,7 @@ The code has four frame hosts. Each host has one input type. [ADR-0017](./adr/00
 | `pn-sbc::SbcHost` | `SbcIntent`, `SbcViewModel` | `SbcScene` cells, PPM | `srx-sbc`, `pn-island`, site proofs |
 | `pn-seam::SeamHost` | `UiIntent` | `SbcScene` cells | Reference host, test consumers only |
 
-`UiIntent` is the coarse `StranglerSeam` command type. Its C11 wire form is 8 bytes. `PrangriWorkbench` pushes `UiIntent` values but drains them without effect today. The workbench uses fixed `split_pane_rects_pair` layout, which `wave3/pn_shell` mirrors. `LayoutTree` serves `pn-kit` authors only.
+`UiIntent` is the coarse `StranglerSeam` command type. Its C11 wire form is 8 bytes. `PrangriWorkbench` queues `UiIntent` values for focus, morph, and text input, and `step_frame` applies them. The workbench uses fixed `split_pane_rects_pair` layout, which `wave3/pn_shell` mirrors. `LayoutTree` serves `pn-kit` authors only.
 
 ---
 

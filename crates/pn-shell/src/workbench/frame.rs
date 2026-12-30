@@ -14,11 +14,13 @@ impl PrangriWorkbench {
         self.compositor.on_pacing_mode_change(mode)
     }
 
-    /// Renders only dirty bands and panes through `SrxDisplayList`, resetting `FrameArena` to `0`.
-    /// Reports whether any chrome, overlay, or pane flag currently requests a repaint.
+    /// Reports whether a queued intent or a dirty flag currently requests a frame.
     #[must_use]
     pub fn is_dirty(&self) -> bool {
-        self.chrome_dirty || self.overlay_dirty || self.dirty_panes.iter().any(|&d| d)
+        !self.intents.is_empty()
+            || self.chrome_dirty
+            || self.overlay_dirty
+            || self.dirty_panes.iter().any(|&d| d)
     }
 
     /// Advances hostless frames with `on_tick` until two consecutive clean `0 Hz` idle ticks occur.
@@ -69,7 +71,10 @@ impl PrangriWorkbench {
         self.settle_with(start_us, max_ticks, |_, _| {})
     }
 
+    /// Applies queued intents, then renders only dirty bands and panes through
+    /// `SrxDisplayList`, resetting `FrameArena` to `0`.
     pub fn step_frame(&mut self, now_us: u64) -> Result<WorkbenchFrameReport, WorkbenchError> {
+        self.apply_pending_intents();
         let any_dirty = self.is_dirty();
         if self.pacer.next_deadline_us(now_us, any_dirty).is_none() {
             self.render_guard.record_frame(0);

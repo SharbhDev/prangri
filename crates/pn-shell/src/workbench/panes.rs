@@ -61,6 +61,7 @@ impl PrangriWorkbench {
 
     /// Replaces the text in `pane` in place (reusing buffer capacity) and marks only that pane dirty.
     pub fn set_pane_text_str(&mut self, pane: PaneId, text: &str) {
+        self.apply_pending_intents();
         let bounded = truncate_utf8_prefix(text, MAX_WORKBENCH_PANE_TEXT_BYTES);
         let slot = &mut self.pane_text[pane as usize];
         slot.clear();
@@ -70,6 +71,7 @@ impl PrangriWorkbench {
 
     /// Replaces the text in `pane` (bounded to [`MAX_WORKBENCH_PANE_TEXT_BYTES`]) and marks only that pane dirty.
     pub fn set_pane_text(&mut self, pane: PaneId, text: impl Into<String>) {
+        self.apply_pending_intents();
         let mut owned = text.into();
         if owned.len() > MAX_WORKBENCH_PANE_TEXT_BYTES {
             let end = truncate_utf8_prefix(&owned, MAX_WORKBENCH_PANE_TEXT_BYTES).len();
@@ -90,6 +92,11 @@ impl PrangriWorkbench {
 
     /// Switches workspace mode while swap-reclaiming all pane observers cleanly (`VER-SURF-26`).
     pub fn morph_workspace(&mut self, next: WorkspaceKind) {
+        self.apply_pending_intents();
+        self.apply_workspace(next);
+    }
+
+    pub(super) fn apply_workspace(&mut self, next: WorkspaceKind) {
         self.workspace = next;
         let _ = self.pane_epochs.morph_workspace(next);
         for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
@@ -107,7 +114,8 @@ impl PrangriWorkbench {
         self.dirty_panes = [true, true, true, true];
     }
 
-    pub(super) fn cycle_focus(&mut self, forward: bool) {
+    /// Returns the visible pane after (or before) the focused pane.
+    pub(super) fn next_focus(&self, forward: bool) -> Option<PaneId> {
         let mut visible = Vec::with_capacity(4);
         for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
             if self.pane_rect(pane).is_some() {
@@ -115,7 +123,7 @@ impl PrangriWorkbench {
             }
         }
         if visible.is_empty() {
-            return;
+            return None;
         }
         let pos = visible.iter().position(|&p| p == self.focused).unwrap_or(0);
         let next = if forward {
@@ -125,7 +133,6 @@ impl PrangriWorkbench {
         } else {
             pos - 1
         };
-        self.focused = visible[next];
-        self.sync_focus_scope();
+        Some(visible[next])
     }
 }

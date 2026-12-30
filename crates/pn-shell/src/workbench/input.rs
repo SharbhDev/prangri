@@ -36,7 +36,11 @@ impl PrangriWorkbench {
     ///
     /// While an IME preedit is active, this method drops raw `Char` input. The `Editor` pane
     /// text, the a11y commit, and `BufferRev` then stay frozen until commit or cancel.
+    ///
+    /// Focus, workspace morph, and text input wait as a [`UiIntent`] until
+    /// [`Self::step_frame`] or the next input applies them.
     pub fn handle_key_chord(&mut self, chord: KeyChord, now_ms: u64) -> Option<KeyAction> {
+        self.apply_pending_intents();
         let ctx = if self
             .overlays
             .top()
@@ -57,10 +61,7 @@ impl PrangriWorkbench {
                     } else {
                         WorkspaceKind::IdeFull
                     };
-                    if self.intents.push(UiIntent::MorphWorkspace(next)).is_ok() {
-                        let _ = self.intents.drain_with(|_| Ok(()));
-                    }
-                    self.morph_workspace(next);
+                    self.queue_intent(UiIntent::MorphWorkspace(next), now_ms);
                 }
                 KeyAction::OpenCommandPalette => {
                     if self.overlays.top().map(|e| e.id) != Some(COMMAND_PALETTE_OVERLAY_ID) {
@@ -144,15 +145,13 @@ impl PrangriWorkbench {
                     let _ = self.resolve_active_safety_modal(SafetyDecision::Allow);
                 }
                 KeyAction::FocusNext => {
-                    self.cycle_focus(true);
-                    if self.intents.push(UiIntent::FocusPane(self.focused)).is_ok() {
-                        let _ = self.intents.drain_with(|_| Ok(()));
+                    if let Some(next) = self.next_focus(true) {
+                        self.queue_intent(UiIntent::FocusPane(next), now_ms);
                     }
                 }
                 KeyAction::FocusPrev => {
-                    self.cycle_focus(false);
-                    if self.intents.push(UiIntent::FocusPane(self.focused)).is_ok() {
-                        let _ = self.intents.drain_with(|_| Ok(()));
+                    if let Some(next) = self.next_focus(false) {
+                        self.queue_intent(UiIntent::FocusPane(next), now_ms);
                     }
                 }
                 KeyAction::ToggleRail => {
@@ -197,28 +196,15 @@ impl PrangriWorkbench {
             {
                 return None;
             }
-            if self
-                .intents
-                .push(UiIntent::InsertChar {
+            self.queue_intent(
+                UiIntent::InsertChar {
                     pane: PaneId::Editor,
                     col: 0,
                     row: 0,
                     ch,
-                })
-                .is_ok()
-            {
-                let _ = self.intents.drain_with(|_| Ok(()));
-            }
-            self.pane_text[PaneId::Editor as usize].push(ch);
-            self.dirty_panes[PaneId::Editor as usize] = true;
-            self.render_guard.record_edit();
-            self.last_a11y_commit = Some(self.a11y.push_input_update(
-                PaneId::Editor as u64 + 1,
-                A11yRole::TextInput,
-                "Editor".to_owned(),
-                self.pane_text[PaneId::Editor as usize].clone(),
+                },
                 now_ms,
-            ));
+            );
         }
         None
     }
@@ -229,6 +215,7 @@ impl PrangriWorkbench {
         payload: ClipboardPayload,
         now_ms: u64,
     ) -> Result<bool, WorkbenchError> {
+        self.apply_pending_intents();
         if self.lane_b_quarantine.as_ref().is_some_and(|q| q.active)
             || self.overlays.contains_layer(OverlayLayer::SafetyModal)
         {
@@ -259,6 +246,7 @@ impl PrangriWorkbench {
 
     /// Toggles IME preedit state, freezing `BufferRev` until commit.
     pub fn set_ime_preedit(&mut self, active: bool) {
+        self.apply_pending_intents();
         if active {
             self.render_guard.begin_ime_preedit();
         } else {
@@ -278,6 +266,7 @@ impl PrangriWorkbench {
 
     /// Routes a pointer click through Band 2 overlays before Band 1 pane focus selection.
     pub fn handle_pointer_click(&mut self, x: i32, y: i32) -> WorkbenchClickResult {
+        self.apply_pending_intents();
         match self.overlays.dispatch_pointer_click(x, y) {
             OverlayClickOutcome::CardClicked { id, layer } => {
                 WorkbenchClickResult::OverlayCard { id, layer }

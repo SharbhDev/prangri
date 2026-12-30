@@ -240,6 +240,7 @@ fn handle_key_chord_suppresses_raw_char_while_ime_preedit_is_active() {
         wb.handle_key_chord(KeyChord::plain(KeyEvent::Char('a')), 2),
         None
     );
+    assert!(wb.step_frame(0).is_ok());
     assert_eq!(wb.pane_text[PaneId::Editor as usize], "xa");
     assert_eq!(wb.render_guard().buffer_rev(), rev_before + 2);
     assert!(matches!(
