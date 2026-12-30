@@ -66,6 +66,18 @@ pub struct G13SoakReport {
     pub kms_has_gamma_lut: bool,
     pub physical_kms_drm: &'static str,
     pub passed: bool,
+    /// `DRM_EVENT_FLIP_COMPLETE` events of the `C8` KMS soak. `0` without KMS.
+    pub c8_flip_complete_events: u64,
+    /// Vblanks missed between flip submit and completion in the `C8` KMS soak.
+    pub c8_missed_vblanks: u64,
+    /// `DRM_EVENT_FLIP_COMPLETE` events of the `RGB565` KMS soak. `0` without KMS.
+    pub rgb565_flip_complete_events: u64,
+    /// Vblanks missed between flip submit and completion in the `RGB565` KMS soak.
+    pub rgb565_missed_vblanks: u64,
+    /// Contrast states audited on scanout colors after the LUT. `0` without KMS.
+    pub post_lut_states_checked: u64,
+    /// `true` when every post-LUT state passes. `false` without KMS.
+    pub post_lut_passed: bool,
 }
 
 impl G13SoakReport {
@@ -73,7 +85,7 @@ impl G13SoakReport {
     #[must_use]
     pub fn to_json(&self) -> String {
         format!(
-            "{{\"mode\":\"sbc-g13\",\"width\":{},\"height\":{},\"frames_per_format\":{},\"c8_frames\":{},\"rgb565_frames\":{},\"c8_busy_write_rejects\":{},\"rgb565_busy_write_rejects\":{},\"c8_total_damage_rects\":{},\"rgb565_total_damage_rects\":{},\"wcag_states_checked\":{},\"wcag_passed\":{},\"apca_states_checked\":{},\"apca_passed\":{},\"p50_us\":{},\"p95_us\":{},\"p99_us\":{},\"max_us\":{},\"budget_us\":{},\"kms_device\":\"{}\",\"kms_has_c8\":{},\"kms_has_gamma_lut\":{},\"passed\":{},\"physical_kms_drm\":\"{}\"}}",
+            "{{\"mode\":\"sbc-g13\",\"width\":{},\"height\":{},\"frames_per_format\":{},\"c8_frames\":{},\"rgb565_frames\":{},\"c8_busy_write_rejects\":{},\"rgb565_busy_write_rejects\":{},\"c8_total_damage_rects\":{},\"rgb565_total_damage_rects\":{},\"wcag_states_checked\":{},\"wcag_passed\":{},\"apca_states_checked\":{},\"apca_passed\":{},\"p50_us\":{},\"p95_us\":{},\"p99_us\":{},\"max_us\":{},\"budget_us\":{},\"kms_device\":\"{}\",\"kms_has_c8\":{},\"kms_has_gamma_lut\":{},\"passed\":{},\"physical_kms_drm\":\"{}\",\"c8_flip_complete_events\":{},\"c8_missed_vblanks\":{},\"rgb565_flip_complete_events\":{},\"rgb565_missed_vblanks\":{},\"post_lut_states_checked\":{},\"post_lut_passed\":{}}}",
             self.width,
             self.height,
             self.frames_per_format,
@@ -97,7 +109,32 @@ impl G13SoakReport {
             self.kms_has_gamma_lut,
             self.passed,
             self.physical_kms_drm,
+            self.c8_flip_complete_events,
+            self.c8_missed_vblanks,
+            self.rgb565_flip_complete_events,
+            self.rgb565_missed_vblanks,
+            self.post_lut_states_checked,
+            self.post_lut_passed,
         )
+    }
+
+    /// Copies the KMS fields into the `G13-HW-KMS-SOAK` record results.
+    #[cfg(feature = "sbc-kms")]
+    #[must_use]
+    pub fn evidence_results(&self) -> pn_ffi::sbc_evidence::G13Results {
+        pn_ffi::sbc_evidence::G13Results {
+            kms_device: self.kms_device.clone(),
+            kms_has_c8: self.kms_has_c8,
+            kms_has_gamma_lut: self.kms_has_gamma_lut,
+            c8_flip_complete_events: self.c8_flip_complete_events,
+            c8_missed_vblanks: self.c8_missed_vblanks,
+            c8_busy_write_rejects: u64::from(self.c8_busy_write_rejects),
+            rgb565_flip_complete_events: self.rgb565_flip_complete_events,
+            rgb565_missed_vblanks: self.rgb565_missed_vblanks,
+            rgb565_busy_write_rejects: u64::from(self.rgb565_busy_write_rejects),
+            post_lut_states_checked: self.post_lut_states_checked,
+            post_lut_passed: self.post_lut_passed,
+        }
     }
 }
 
@@ -169,6 +206,66 @@ impl KmsScanout {
                 Some(palette),
             )
             .map_err(|e| format!("KMS present failed: {e}"))
+    }
+}
+
+/// Flip counters and the post-LUT audit of one KMS scanout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ScanoutResult {
+    flips: u64,
+    missed: u64,
+    post_lut: Option<(u64, bool)>,
+}
+
+#[cfg(feature = "sbc-kms")]
+impl KmsScanout {
+    /// Presents the initial front buffer with `SETCRTC`, so each soak frame is a page flip.
+    fn warm_up(
+        &mut self,
+        display: &HeadlessDisplay,
+        palette: &pn_sbc::C8Palette,
+    ) -> Result<(), String> {
+        self.present(display, palette)
+    }
+
+    /// Reads the flip counters and audits the scanout colors after the LUT.
+    ///
+    /// `C8` programs each theme into `GAMMA_LUT` and reads the blob back from the
+    /// kernel. `RGB565` has no LUT, so it audits the 5-6-5 framebuffer colors.
+    fn finish(&mut self) -> Result<ScanoutResult, String> {
+        use pn_ffi::sbc_evidence::{post_lut_audit, software_lut};
+        let stats = self.inner.flip_stats();
+        let post_lut = if self.format == SbcFormat::C8 {
+            let inner = &mut self.inner;
+            post_lut_audit(|theme| {
+                inner
+                    .program_palette(&build_theme_palette(theme))
+                    .and_then(|()| inner.read_gamma_lut())
+                    .map_err(|e| format!("GAMMA_LUT readback failed: {e}"))
+            })?
+        } else {
+            post_lut_audit(|theme| Ok(software_lut(theme, SbcFormat::Rgb565)))?
+        };
+        Ok(ScanoutResult {
+            flips: stats.flip_complete_events,
+            missed: stats.missed_vblanks,
+            post_lut: Some(post_lut),
+        })
+    }
+}
+
+#[cfg(not(feature = "sbc-kms"))]
+impl KmsScanout {
+    fn warm_up(
+        &mut self,
+        _display: &HeadlessDisplay,
+        _palette: &pn_sbc::C8Palette,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn finish(&mut self) -> Result<ScanoutResult, String> {
+        Ok(ScanoutResult::default())
     }
 }
 
@@ -272,7 +369,7 @@ fn run_format_soak(
     expected_fmt: SbcFormat,
     samples_us: &mut Vec<u64>,
     kms: &mut Option<KmsScanout>,
-) -> Result<(u32, u32, usize), String> {
+) -> Result<(u32, u32, usize, ScanoutResult), String> {
     let mut display = HeadlessDisplay::new(cfg.width, cfg.height, caps)
         .map_err(|e| format!("HeadlessDisplay::new failed: {e}"))?;
     if display.format() != expected_fmt {
@@ -305,6 +402,9 @@ fn run_format_soak(
         bg,
     )
     .map_err(|e| format!("SbcScene::new failed: {e}"))?;
+    if let Some(scanout) = kms.as_mut() {
+        scanout.warm_up(&display, &init_palette)?;
+    }
 
     for frame in 0..cfg.frames {
         let theme_idx = ((frame / 50) as usize) % ALL_THEMES.len();
@@ -335,10 +435,15 @@ fn run_format_soak(
         samples_us.push(us);
     }
 
+    let scanout = match kms.as_mut() {
+        Some(scanout) => scanout.finish()?,
+        None => ScanoutResult::default(),
+    };
     Ok((
         display.presented_frames(),
         display.swap_state().busy_write_rejects,
         display.total_damage_rects(),
+        scanout,
     ))
 }
 
@@ -358,6 +463,7 @@ pub fn run_g13_soak(cfg: G13SoakConfig) -> Result<G13SoakReport, String> {
     }
     let mut samples_us = Vec::with_capacity((cfg.frames as usize).saturating_mul(2));
     let (
+        c8_scanout,
         c8_frames,
         c8_busy_write_rejects,
         c8_total_damage_rects,
@@ -378,6 +484,7 @@ pub fn run_g13_soak(cfg: G13SoakConfig) -> Result<G13SoakReport, String> {
             &mut c8_kms,
         )?;
         (
+            soak.3,
             soak.0,
             soak.1,
             soak.2,
@@ -390,6 +497,7 @@ pub fn run_g13_soak(cfg: G13SoakConfig) -> Result<G13SoakReport, String> {
         )
     };
     let (
+        rgb_scanout,
         rgb565_frames,
         rgb565_busy_write_rejects,
         rgb565_total_damage_rects,
@@ -410,6 +518,7 @@ pub fn run_g13_soak(cfg: G13SoakConfig) -> Result<G13SoakReport, String> {
             &mut rgb_kms,
         )?;
         (
+            soak.3,
             soak.0,
             soak.1,
             soak.2,
@@ -429,6 +538,11 @@ pub fn run_g13_soak(cfg: G13SoakConfig) -> Result<G13SoakReport, String> {
     let kms_has_c8 = c8_has_c8 || rgb_has_c8;
     let kms_has_gamma_lut = c8_has_gamma || rgb_has_gamma;
     let physical_kms_drm = if rgb_kms_live { "measured" } else { "pending" };
+    // C8 scanout audits the read-back LUT; an RGB565-only device audits 5-6-5 colors.
+    let (post_lut_states_checked, post_lut_passed) = c8_scanout
+        .post_lut
+        .or(rgb_scanout.post_lut)
+        .unwrap_or((0, false));
 
     let wcag = audit_all_quantized_themes();
     let apca = audit_all_quantized_themes_apca();
@@ -481,5 +595,38 @@ pub fn run_g13_soak(cfg: G13SoakConfig) -> Result<G13SoakReport, String> {
         kms_has_gamma_lut,
         physical_kms_drm,
         passed,
+        c8_flip_complete_events: c8_scanout.flips,
+        c8_missed_vblanks: c8_scanout.missed,
+        rgb565_flip_complete_events: rgb_scanout.flips,
+        rgb565_missed_vblanks: rgb_scanout.missed,
+        post_lut_states_checked,
+        post_lut_passed,
     })
+}
+
+/// Builds the `G13-HW-KMS-SOAK` `pn-measured-evidence/1` record for one soak run.
+///
+/// The command names `pn-sbc-g13-soak --require-kms` with the soak settings. The
+/// record tag is `Measured` only on a Pi Zero 2 W host. This function writes no file.
+#[cfg(feature = "sbc-kms")]
+#[must_use]
+pub fn g13_evidence_record(
+    report: &G13SoakReport,
+    cfg: G13SoakConfig,
+    commit: &str,
+    host: &pn_ffi::sbc_evidence::HostInfo,
+    captured_unix: u64,
+) -> String {
+    let command = format!(
+        "pn-sbc-g13-soak --require-kms --frames {} --width {} --height {}",
+        cfg.frames, cfg.width, cfg.height
+    );
+    pn_ffi::sbc_evidence::evidence_record(
+        pn_ffi::sbc_evidence::G13_GATE,
+        captured_unix,
+        host,
+        commit,
+        &command,
+        &report.evidence_results().to_json(),
+    )
 }

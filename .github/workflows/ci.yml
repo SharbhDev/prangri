@@ -911,6 +911,7 @@ jobs:
             fi
           fi
           cargo clippy --manifest-path probes/sbc/Cargo.toml --features sbc-kms --all-targets -- -D warnings
+          cargo test --manifest-path probes/sbc/Cargo.toml --features sbc-kms --test sbc_probe_contract
           cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g14-bench -- --frames 300
           cargo run --release --manifest-path probes/sbc/Cargo.toml --bin pn-sbc-g13-soak -- --frames 1000
 

@@ -89,6 +89,17 @@ The supervisor starts `srx-sbc-kms --run` on a `uinput` keyboard and waits `60 s
 It samples `/proc/<pid>` and then floods the keyboard at `30 Hz` for `10 s`.
 It prints one `pn-measured-evidence/1` record (format: `specs/evidence.md`) on stdout and writes no file.
 Only a Raspberry Pi Zero 2 W gets the `Measured` tag.
+
+Measure `G13` on the Pi with a build that has `--features sbc-kms`:
+
+```bash
+sudo pn-sbc-g13-soak --require-kms --frames 1000 --evidence-commit "$(git rev-parse HEAD)"
+```
+
+The soak counts flip-complete events, missed vblanks, and busy writes for `C8` and `RGB565`.
+For `C8`, it programs each theme into `GAMMA_LUT`, reads the blob back, and audits `48` contrast states.
+It prints one `G13-HW-KMS-SOAK` record on stdout and the probe report on stderr.
+
 Physical Pi verification stays open in issue `#316`. All Pi metrics stay `Target` until that run records `Measured` evidence.
 
 ## 3. Standalone Starter Template (Pure Rust)

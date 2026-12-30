@@ -427,3 +427,61 @@ pub fn now_unix() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
 }
+
+/// Returns the 256 scanout colors that theme `id` produces in `format`.
+///
+/// `C8` keeps the 8-bit palette, because the LUT holds each channel as `c * 257`.
+/// `RGB565` quantizes each color to the 5-6-5 framebuffer depth.
+#[must_use]
+pub fn software_lut(id: pn_sbc::SbcThemeId, format: pn_sbc::SbcFormat) -> Vec<[u8; 3]> {
+    let palette = pn_sbc::build_theme_palette(id);
+    (0..=u8::MAX)
+        .map(|slot| {
+            let argb = palette.get(slot).unwrap_or(0);
+            let (r, g, b) = if format == pn_sbc::SbcFormat::Rgb565 {
+                pn_sbc::quantize_rgb565_rgb(argb)
+            } else {
+                pn_sbc::argb_to_rgb(argb)
+            };
+            [r, g, b]
+        })
+        .collect()
+}
+
+/// Audits `24` themes x `2` `cvd_safe` states on the colors after the scanout LUT.
+///
+/// `lut_for` returns the 8-bit colors of each LUT slot for one theme, for example
+/// read back from the CRTC `GAMMA_LUT` blob. Each state checks primary text on the
+/// canvas and the four safety badges: `4.5:1`, or `7:1` for high-contrast themes.
+/// A missing slot fails the state. A `lut_for` error stops the audit.
+pub fn post_lut_audit(
+    mut lut_for: impl FnMut(pn_sbc::SbcThemeId) -> Result<Vec<[u8; 3]>, String>,
+) -> Result<(u64, bool), String> {
+    use pn_sbc::{ALL_THEMES, BG_CANVAS_SLOT, RiskTier, SLOT_FG_PRIMARY, contrast_ratio};
+    let tiers = [
+        RiskTier::Low,
+        RiskTier::Medium,
+        RiskTier::High,
+        RiskTier::Blocked,
+    ];
+    let mut states = 0u64;
+    let mut passed = true;
+    for id in ALL_THEMES {
+        let lut = lut_for(id)?;
+        let min = if id.is_high_contrast() { 7.0 } else { 4.5 };
+        let ratio = |fg: u8, bg: u8| -> Option<f64> {
+            let (f, b) = (lut.get(usize::from(fg))?, lut.get(usize::from(bg))?);
+            Some(contrast_ratio((f[0], f[1], f[2]), (b[0], b[1], b[2])))
+        };
+        for cvd_safe in [false, true] {
+            states += 1;
+            let text_ok = ratio(SLOT_FG_PRIMARY, BG_CANVAS_SLOT).is_some_and(|r| r >= min);
+            let badges_ok = tiers.iter().all(|tier| {
+                let badge = pn_sbc::sbc_safety_badge(*tier as u32, cvd_safe);
+                ratio(badge.fg_lut_idx, badge.bg_lut_idx).is_some_and(|r| r >= min)
+            });
+            passed &= text_ok && badges_ok;
+        }
+    }
+    Ok((states, passed))
+}

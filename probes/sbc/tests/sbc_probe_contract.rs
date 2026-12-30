@@ -198,3 +198,96 @@ fn g13_soak_rejects_invalid_configs() {
         .is_err()
     );
 }
+
+#[test]
+fn g13_headless_report_carries_zero_flip_and_post_lut_fields() -> Result<(), String> {
+    let report = run_g13_soak(G13SoakConfig {
+        width: 640,
+        height: 480,
+        frames: 20,
+        require_kms: false,
+    })?;
+    // No KMS scanout: nothing flips on a device and no LUT is read back.
+    assert_eq!(report.c8_flip_complete_events, 0);
+    assert_eq!(report.rgb565_flip_complete_events, 0);
+    assert_eq!(report.c8_missed_vblanks, 0);
+    assert_eq!(report.rgb565_missed_vblanks, 0);
+    assert_eq!(report.post_lut_states_checked, 0);
+    assert!(!report.post_lut_passed);
+    let json = report.to_json();
+    for field in [
+        "\"c8_flip_complete_events\":0",
+        "\"rgb565_flip_complete_events\":0",
+        "\"c8_missed_vblanks\":0",
+        "\"rgb565_missed_vblanks\":0",
+        "\"post_lut_states_checked\":0",
+        "\"post_lut_passed\":false",
+    ] {
+        assert!(json.contains(field), "{field} in {json}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "sbc-kms")]
+#[test]
+fn g13_evidence_results_copy_the_report_and_fail_without_kms() -> Result<(), String> {
+    let report = run_g13_soak(G13SoakConfig {
+        width: 640,
+        height: 480,
+        frames: 20,
+        require_kms: false,
+    })?;
+    let results = report.evidence_results();
+    assert_eq!(results.kms_device, report.kms_device);
+    assert_eq!(results.rgb565_flip_complete_events, 0);
+    assert_eq!(results.post_lut_states_checked, 0);
+    assert!(
+        !results.passed(),
+        "a headless run never passes the G13 record"
+    );
+    Ok(())
+}
+
+#[cfg(feature = "sbc-kms")]
+#[test]
+fn g13_evidence_record_names_the_gate_command_and_never_measures_off_device() -> Result<(), String>
+{
+    use pn_ffi::sbc_evidence::HostInfo;
+    use pn_sbc_probe::g13::g13_evidence_record;
+
+    let cfg = G13SoakConfig {
+        width: 640,
+        height: 480,
+        frames: 20,
+        require_kms: true,
+    };
+    let report = run_g13_soak(G13SoakConfig {
+        require_kms: false,
+        ..cfg
+    })?;
+    let host = HostInfo {
+        model: "Generic x86 Host".to_owned(),
+        mem_total_bytes: 1 << 30,
+        os_name: "Debian GNU/Linux 13".to_owned(),
+        kernel: "6.12.0".to_owned(),
+    };
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+    let record = g13_evidence_record(&report, cfg, sha, &host, 1_798_675_200);
+    assert!(
+        record.contains("\"gate_id\":\"G13-HW-KMS-SOAK\""),
+        "{record}"
+    );
+    assert!(record.contains("\"tag\":\"Target\""), "{record}");
+    assert!(
+        record.contains(
+            "\"command\":\"pn-sbc-g13-soak --require-kms --frames 20 --width 640 --height 480\""
+        ),
+        "{record}"
+    );
+    assert!(record.contains(&format!("\"commit\":\"{sha}\"")));
+    assert!(
+        record.contains("\"results\":{\"passed\":false,"),
+        "{record}"
+    );
+    Ok(())
+}

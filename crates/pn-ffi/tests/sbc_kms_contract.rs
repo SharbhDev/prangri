@@ -165,3 +165,79 @@ fn drm_event_parser_fails_closed_on_truncated_or_bad_lengths() {
         );
     }
 }
+
+fn flip_event(sequence: u32) -> Vec<u8> {
+    let mut ev = drm_event(pn_ffi::sbc_kms::DRM_EVENT_FLIP_COMPLETE, 32);
+    ev[24..28].copy_from_slice(&sequence.to_ne_bytes());
+    ev
+}
+
+#[test]
+fn flip_sequence_parser_reads_the_vblank_counter_of_each_flip() {
+    use pn_ffi::sbc_kms::{DRM_EVENT_VBLANK, parse_drm_flip_sequences};
+
+    let mut buf = flip_event(41);
+    buf.extend(drm_event(DRM_EVENT_VBLANK, 32));
+    buf.extend(flip_event(42));
+    assert_eq!(parse_drm_flip_sequences(&buf), Ok(vec![41, 42]));
+    // A flip-complete record shorter than `struct drm_event_vblank` fails closed.
+    let short = drm_event(pn_ffi::sbc_kms::DRM_EVENT_FLIP_COMPLETE, 16);
+    assert!(matches!(
+        parse_drm_flip_sequences(&short),
+        Err(KmsError::Drm { .. })
+    ));
+}
+
+#[test]
+fn missed_vblanks_count_vblanks_between_submit_and_flip() {
+    use pn_ffi::sbc_kms::missed_vblanks;
+
+    assert_eq!(missed_vblanks(100, 101), 0, "flip on the next vblank");
+    assert_eq!(missed_vblanks(100, 100), 0, "flip on the same vblank");
+    assert_eq!(missed_vblanks(100, 103), 2);
+    assert_eq!(missed_vblanks(u32::MAX, 0), 0, "counter wrap");
+    assert_eq!(missed_vblanks(u32::MAX, 2), 2, "counter wrap");
+    // A flip counter behind the submit counter is a driver error: count it as missed.
+    assert_eq!(missed_vblanks(100, 99), 1);
+}
+
+#[test]
+fn flip_stats_accumulate_pending_submits() {
+    use pn_ffi::sbc_kms::FlipStats;
+
+    let mut stats = FlipStats::default();
+    stats.record(Some(10), &[11]);
+    stats.record(Some(11), &[14]);
+    stats.record(None, &[20]);
+    assert_eq!(stats.flip_complete_events, 3);
+    assert_eq!(stats.missed_vblanks, 2);
+}
+
+#[test]
+fn vblank_request_selects_the_crtc_by_index() {
+    use pn_ffi::sbc_kms::vblank_crtc_bits;
+
+    assert_eq!(vblank_crtc_bits(0), Some(0));
+    assert_eq!(vblank_crtc_bits(1), Some(0x2));
+    assert_eq!(vblank_crtc_bits(3), Some(0x6));
+    assert_eq!(vblank_crtc_bits(31), Some(0x3e));
+    assert_eq!(vblank_crtc_bits(32), None);
+}
+
+#[test]
+fn gamma_lut_blob_parser_reads_drm_color_lut_entries() {
+    use pn_ffi::sbc_kms::parse_gamma_lut_blob;
+
+    let mut blob = Vec::new();
+    for (r, g, b) in [(0xffffu16, 0x0000u16, 0x8080u16), (0x0101, 0x0202, 0x0303)] {
+        for v in [r, g, b, 0] {
+            blob.extend_from_slice(&v.to_ne_bytes());
+        }
+    }
+    assert_eq!(
+        parse_gamma_lut_blob(&blob),
+        Ok(vec![[0xff, 0x00, 0x80], [0x01, 0x02, 0x03]])
+    );
+    assert!(parse_gamma_lut_blob(&blob[..12]).is_err());
+    assert!(parse_gamma_lut_blob(&[]).is_err());
+}

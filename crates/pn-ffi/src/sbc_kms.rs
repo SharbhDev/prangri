@@ -76,6 +76,110 @@ pub fn parse_drm_events(bytes: &[u8]) -> Result<u32, KmsError> {
     }
     Ok(flips)
 }
+
+/// Byte size of `struct drm_event_vblank`.
+const DRM_EVENT_VBLANK_BYTES: usize = 32;
+/// Offset of `sequence` in `struct drm_event_vblank`.
+const DRM_EVENT_SEQUENCE_OFFSET: usize = 24;
+
+/// Returns the vblank `sequence` of each `DRM_EVENT_FLIP_COMPLETE` record in one read.
+///
+/// [`parse_drm_events`] checks the record framing first. A flip-complete record
+/// shorter than `struct drm_event_vblank` fails closed.
+pub fn parse_drm_flip_sequences(bytes: &[u8]) -> Result<Vec<u32>, KmsError> {
+    let _ = parse_drm_events(bytes)?;
+    let mut out = Vec::new();
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        let kind = u32::from_ne_bytes([rest[0], rest[1], rest[2], rest[3]]);
+        let len = u32::from_ne_bytes([rest[4], rest[5], rest[6], rest[7]]) as usize;
+        if kind == DRM_EVENT_FLIP_COMPLETE {
+            if len < DRM_EVENT_VBLANK_BYTES {
+                return Err(KmsError::Drm {
+                    op: "read_event",
+                    detail: format!("flip-complete event of {len} bytes is too short"),
+                });
+            }
+            let at = DRM_EVENT_SEQUENCE_OFFSET;
+            out.push(u32::from_ne_bytes([
+                rest[at],
+                rest[at + 1],
+                rest[at + 2],
+                rest[at + 3],
+            ]));
+        }
+        rest = &rest[len..];
+    }
+    Ok(out)
+}
+
+/// Counts vblanks that passed between a flip submit and its completion.
+///
+/// `submit_seq` is the vblank counter read just before `PAGE_FLIP`. A flip that
+/// completes on the next vblank misses `0`. The 32-bit counter can wrap. A flip
+/// counter behind the submit counter is a driver fault and counts as `1` miss.
+#[must_use]
+pub const fn missed_vblanks(submit_seq: u32, flip_seq: u32) -> u64 {
+    let delta = flip_seq.wrapping_sub(submit_seq);
+    if delta > u32::MAX / 2 {
+        1
+    } else {
+        delta.saturating_sub(1) as u64
+    }
+}
+
+/// Flip accounting for the `G13-HW-KMS-SOAK` record.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FlipStats {
+    /// Count of `DRM_EVENT_FLIP_COMPLETE` events.
+    pub flip_complete_events: u64,
+    /// Sum of [`missed_vblanks`] over the flips with a known submit counter.
+    pub missed_vblanks: u64,
+}
+
+impl FlipStats {
+    /// Records the flip sequences of one event read. `submit` pairs with the first flip.
+    pub fn record(&mut self, mut submit: Option<u32>, flip_seqs: &[u32]) {
+        for &seq in flip_seqs {
+            self.flip_complete_events = self.flip_complete_events.saturating_add(1);
+            if let Some(sub) = submit.take() {
+                self.missed_vblanks = self.missed_vblanks.saturating_add(missed_vblanks(sub, seq));
+            }
+        }
+    }
+}
+
+/// Returns the `DRM_VBLANK_HIGH_CRTC` bits of `drm_wait_vblank.type` for CRTC `index`.
+#[must_use]
+pub const fn vblank_crtc_bits(index: u32) -> Option<u32> {
+    if index > 31 {
+        None
+    } else {
+        Some((index << 1) & 0x3e)
+    }
+}
+
+/// Parses a `GAMMA_LUT` blob of `struct drm_color_lut` entries into 8-bit RGB.
+///
+/// Each channel keeps its high byte, as an 8-bit scanout path does.
+pub fn parse_gamma_lut_blob(bytes: &[u8]) -> Result<Vec<[u8; 3]>, KmsError> {
+    const ENTRY_BYTES: usize = 8;
+    if bytes.is_empty() || !bytes.len().is_multiple_of(ENTRY_BYTES) || bytes.len() > 4_096 * 8 {
+        return Err(KmsError::Drm {
+            op: "get_blob",
+            detail: format!("GAMMA_LUT blob of {} bytes is not a LUT", bytes.len()),
+        });
+    }
+    Ok(bytes
+        .as_chunks::<ENTRY_BYTES>()
+        .0
+        .iter()
+        .map(|e| {
+            let ch = |i: usize| (u16::from_ne_bytes([e[i], e[i + 1]]) >> 8) as u8;
+            [ch(0), ch(2), ch(4)]
+        })
+        .collect())
+}
 #[cfg(target_os = "linux")]
 const DRM_PROP_NAME_LEN: usize = 32;
 #[cfg(target_os = "linux")]
@@ -385,6 +489,44 @@ impl KmsDisplay {
         }
     }
 
+    /// Returns the flip-complete and missed-vblank counts since open.
+    #[must_use]
+    pub fn flip_stats(&self) -> FlipStats {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.flip_stats()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            FlipStats::default()
+        }
+    }
+
+    /// Programs `palette` into the CRTC `GAMMA_LUT`. `C8` scanout only.
+    pub fn program_palette(&mut self, palette: &C8Palette) -> Result<(), KmsError> {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.program_palette(palette)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = palette;
+            Err(KmsError::UnsupportedHost)
+        }
+    }
+
+    /// Reads the CRTC `GAMMA_LUT` blob back from the kernel as 8-bit colors.
+    pub fn read_gamma_lut(&self) -> Result<Vec<[u8; 3]>, KmsError> {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.read_gamma_lut()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Err(KmsError::UnsupportedHost)
+        }
+    }
+
     /// Returns the DRM descriptor for `poll`.
     #[cfg(target_os = "linux")]
     #[must_use]
@@ -468,7 +610,7 @@ impl KmsDisplay {
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
-    use core::ffi::{c_int, c_ulong, c_void};
+    use core::ffi::{c_int, c_long, c_ulong, c_void};
     use core::mem::{offset_of, size_of};
     use std::fs::OpenOptions;
     use std::io;
@@ -739,6 +881,8 @@ mod linux {
     }
 
     const _: () = {
+        assert!(size_of::<DrmWaitVblank>() == 8 + 2 * size_of::<c_long>());
+        assert!(size_of::<DrmModeGetBlob>() == 16);
         assert!(size_of::<DrmSetClientCap>() == 16);
         assert!(size_of::<DrmModeCardRes>() == 64);
         assert!(size_of::<DrmModeModeinfo>() == 68);
@@ -927,6 +1071,9 @@ mod linux {
         saved_crtc: DrmModeCrtc,
         crtc_touched: bool,
         is_master: bool,
+        crtc_index: u32,
+        flip_stats: FlipStats,
+        pending_submit: Option<u32>,
     }
 
     impl Drop for LinuxKmsDisplay {
@@ -1070,6 +1217,47 @@ mod linux {
         Ok(PlaneCaps::new(has_c8, has_gamma))
     }
 
+    /// Returns the current value of property `prop_id` on CRTC `crtc_id`.
+    fn crtc_prop_value(fd: RawFd, crtc_id: u32, prop_id: u32) -> Result<u64, KmsError> {
+        let mut props = DrmModeObjGetProperties {
+            props_ptr: 0,
+            prop_values_ptr: 0,
+            count_props: 0,
+            obj_id: crtc_id,
+            obj_type: DRM_MODE_OBJECT_CRTC,
+            pad: 0,
+        };
+        ioctl_mut(
+            fd,
+            DRM_IOCTL_MODE_OBJ_GETPROPERTIES,
+            &mut props,
+            "obj_get_properties",
+        )?;
+        let count = bounded_drm_count(props.count_props, MAX_DRM_PROPS, "obj_get_properties")?;
+        let mut ids = vec![0u32; count];
+        let mut values = vec![0u64; count];
+        if !ids.is_empty() {
+            props.props_ptr = ids.as_mut_ptr() as u64;
+            props.prop_values_ptr = values.as_mut_ptr() as u64;
+            ioctl_mut(
+                fd,
+                DRM_IOCTL_MODE_OBJ_GETPROPERTIES,
+                &mut props,
+                "obj_get_properties",
+            )?;
+        }
+        let got = (props.count_props as usize).min(ids.len());
+        ids.iter()
+            .zip(values.iter())
+            .take(got)
+            .find(|(id, _)| **id == prop_id)
+            .map(|(_, value)| *value)
+            .ok_or_else(|| KmsError::Drm {
+                op: "obj_get_properties",
+                detail: format!("CRTC {crtc_id} has no property {prop_id}"),
+            })
+    }
+
     fn crtc_gamma_lut_prop(fd: RawFd, crtc_id: u32) -> Result<Option<u32>, KmsError> {
         let mut props = DrmModeObjGetProperties {
             props_ptr: 0,
@@ -1122,7 +1310,7 @@ mod linux {
         fd: RawFd,
         want_w: u32,
         want_h: u32,
-    ) -> Result<(u32, u32, DrmModeModeinfo), KmsError> {
+    ) -> Result<(u32, u32, DrmModeModeinfo, u32), KmsError> {
         let mut res = DrmModeCardRes {
             fb_id_ptr: 0,
             crtc_id_ptr: 0,
@@ -1263,7 +1451,13 @@ mod linux {
             if crtc_id == 0 {
                 continue;
             }
-            return Ok((connector_id, crtc_id, mode));
+            let index = crtcs.iter().position(|&c| c == crtc_id).unwrap_or(0);
+            return Ok((
+                connector_id,
+                crtc_id,
+                mode,
+                u32::try_from(index).unwrap_or(0),
+            ));
         }
         Err(KmsError::NoConnectedOutput)
     }
@@ -1378,19 +1572,55 @@ mod linux {
         })
     }
 
-    /// Reads one batch of DRM events and returns the count of flip-complete events.
-    fn read_drm_events(fd: RawFd) -> Result<u32, KmsError> {
+    /// Reads one batch of DRM events and returns the sequence of each flip-complete event.
+    fn read_drm_events(fd: RawFd) -> Result<Vec<u32>, KmsError> {
         let mut buf = [0u8; MAX_DRM_EVENT_READ_BYTES];
         // SAFETY: `buf` is a writable stack array of `buf.len()` bytes.
         let n = unsafe { read(fd, buf.as_mut_ptr().cast(), buf.len()) };
         if n < 0 {
             return Err(drm_err("read_event"));
         }
-        parse_drm_events(&buf[..n as usize])
+        parse_drm_flip_sequences(&buf[..n as usize])
     }
 
+    #[repr(C)]
+    struct DrmWaitVblank {
+        kind: u32,
+        sequence: u32,
+        tval_sec: c_long,
+        tval_usec: c_long,
+    }
+
+    const DRM_VBLANK_RELATIVE: u32 = 0x1;
+    const DRM_IOCTL_WAIT_VBLANK: u64 = iowr(0x3a, size_of::<DrmWaitVblank>());
+
+    /// Reads the current vblank counter of CRTC `index` without waiting.
+    fn current_vblank(fd: RawFd, index: u32) -> Result<u32, KmsError> {
+        let bits = vblank_crtc_bits(index).ok_or_else(|| KmsError::Drm {
+            op: "wait_vblank",
+            detail: format!("CRTC index {index} exceeds 31"),
+        })?;
+        let mut req = DrmWaitVblank {
+            kind: DRM_VBLANK_RELATIVE | bits,
+            sequence: 0,
+            tval_sec: 0,
+            tval_usec: 0,
+        };
+        ioctl_mut(fd, DRM_IOCTL_WAIT_VBLANK, &mut req, "wait_vblank")?;
+        Ok(req.sequence)
+    }
+
+    #[repr(C)]
+    struct DrmModeGetBlob {
+        blob_id: u32,
+        length: u32,
+        data: u64,
+    }
+
+    const DRM_IOCTL_MODE_GETPROPBLOB: u64 = iowr(0xac, size_of::<DrmModeGetBlob>());
+
     /// Blocks for the flip of the bounded `--frames` mode. The run mode never calls it.
-    fn wait_flip(fd: RawFd) -> Result<(), KmsError> {
+    fn wait_flip(fd: RawFd) -> Result<Vec<u32>, KmsError> {
         let mut pfd = PollFd {
             fd,
             events: POLLIN,
@@ -1404,13 +1634,14 @@ mod linux {
                 detail: "timed out waiting for DRM flip event".to_owned(),
             });
         }
-        if read_drm_events(fd)? == 0 {
+        let seqs = read_drm_events(fd)?;
+        if seqs.is_empty() {
             return Err(KmsError::Drm {
                 op: "read_event",
                 detail: "DRM event read held no flip-complete event".to_owned(),
             });
         }
-        Ok(())
+        Ok(seqs)
     }
 
     pub(super) fn probe_drm(path: &Path) -> Result<DrmProbe, KmsError> {
@@ -1422,7 +1653,8 @@ mod linux {
         } else {
             SbcFormat::Rgb565
         };
-        let (_conn, _crtc, mode) = pick_output(fd, 0, 0).or_else(|_| pick_output(fd, 1280, 720))?;
+        let (_conn, _crtc, mode, _index) =
+            pick_output(fd, 0, 0).or_else(|_| pick_output(fd, 1280, 720))?;
         Ok(DrmProbe {
             device: path.display().to_string(),
             caps,
@@ -1460,7 +1692,7 @@ mod linux {
                 }
                 Some(SbcFormat::Unknown) | None => probed,
             };
-            let (connector_id, crtc_id, mode) = pick_output(fd, width, height)?;
+            let (connector_id, crtc_id, mode, crtc_index) = pick_output(fd, width, height)?;
             let mut saved_crtc = empty_crtc(crtc_id);
             ioctl_mut(fd, DRM_IOCTL_MODE_GETCRTC, &mut saved_crtc, "get_crtc")?;
             saved_crtc.set_connectors_ptr = 0;
@@ -1509,6 +1741,9 @@ mod linux {
                 saved_crtc,
                 crtc_touched: false,
                 is_master: true,
+                crtc_index,
+                flip_stats: FlipStats::default(),
+                pending_submit: None,
             })
         }
 
@@ -1634,7 +1869,8 @@ mod linux {
             palette: Option<&C8Palette>,
         ) -> Result<(), KmsError> {
             if self.present_async(src, src_stride, palette)? == PresentKind::FlipQueued {
-                wait_flip(self.file.as_raw_fd())?;
+                let seqs = wait_flip(self.file.as_raw_fd())?;
+                self.flip_stats.record(self.pending_submit.take(), &seqs);
             }
             Ok(())
         }
@@ -1644,7 +1880,44 @@ mod linux {
         }
 
         pub(super) fn handle_drm_events(&mut self) -> Result<u32, KmsError> {
-            read_drm_events(self.file.as_raw_fd())
+            let seqs = read_drm_events(self.file.as_raw_fd())?;
+            self.flip_stats.record(self.pending_submit.take(), &seqs);
+            Ok(u32::try_from(seqs.len()).unwrap_or(u32::MAX))
+        }
+
+        pub(super) fn flip_stats(&self) -> FlipStats {
+            self.flip_stats
+        }
+
+        pub(super) fn program_palette(&mut self, palette: &C8Palette) -> Result<(), KmsError> {
+            self.program_gamma(palette)
+        }
+
+        pub(super) fn read_gamma_lut(&self) -> Result<Vec<[u8; 3]>, KmsError> {
+            let fd = self.file.as_raw_fd();
+            let Some(prop_id) = self.gamma_prop else {
+                return Err(KmsError::MissingPalette);
+            };
+            let blob_id = crtc_prop_value(fd, self.crtc_id, prop_id)?;
+            let blob_id = u32::try_from(blob_id)
+                .ok()
+                .filter(|b| *b != 0)
+                .ok_or_else(|| KmsError::Drm {
+                    op: "get_blob",
+                    detail: "CRTC holds no GAMMA_LUT blob".to_owned(),
+                })?;
+            let mut blob = DrmModeGetBlob {
+                blob_id,
+                length: 0,
+                data: 0,
+            };
+            ioctl_mut(fd, DRM_IOCTL_MODE_GETPROPBLOB, &mut blob, "get_blob")?;
+            let len = bounded_drm_count(blob.length, 4_096 * 8, "get_blob")?;
+            let mut bytes = vec![0u8; len];
+            blob.data = bytes.as_mut_ptr() as u64;
+            ioctl_mut(fd, DRM_IOCTL_MODE_GETPROPBLOB, &mut blob, "get_blob")?;
+            bytes.truncate((blob.length as usize).min(len));
+            parse_gamma_lut_blob(&bytes)
         }
 
         pub(super) fn present_async(
@@ -1734,7 +2007,9 @@ mod linux {
                     reserved: 0,
                     user_data: 0,
                 };
+                let submit = current_vblank(fd, self.crtc_index)?;
                 ioctl_mut(fd, DRM_IOCTL_MODE_PAGE_FLIP, &mut flip, "page_flip")?;
+                self.pending_submit = Some(submit);
                 self.front = back;
                 Ok(PresentKind::FlipQueued)
             }

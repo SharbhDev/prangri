@@ -328,3 +328,25 @@ fn proc_sample_sums_voluntary_switches_over_every_task() {
         "rss is required"
     );
 }
+
+#[test]
+fn post_lut_audit_checks_48_states_from_the_scanout_colors() {
+    use pn_ffi::sbc_evidence::{post_lut_audit, software_lut};
+    use pn_sbc::SbcFormat;
+
+    for format in [SbcFormat::C8, SbcFormat::Rgb565] {
+        let Ok((states, passed)) = post_lut_audit(|theme| Ok(software_lut(theme, format))) else {
+            panic!("audit {format:?}");
+        };
+        assert_eq!(states, 48);
+        assert!(passed, "{format:?} themes pass after the LUT");
+    }
+    // A LUT that maps every slot to black fails the contrast check.
+    assert_eq!(
+        post_lut_audit(|_| Ok(vec![[0, 0, 0]; 256])),
+        Ok((48, false))
+    );
+    // A short LUT fails closed.
+    assert_eq!(post_lut_audit(|_| Ok(vec![[0, 0, 0]; 4])), Ok((48, false)));
+    assert!(post_lut_audit(|_| Err("readback failed".to_owned())).is_err());
+}
