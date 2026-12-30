@@ -144,7 +144,7 @@ pub fn dirty_grid_dirty_row_count(g: &DirtyGrid64) -> U32 ! {} {
     let r: U32 = 0
     while r < limit {
         if g.cur_dirty[r & 63] != 0 {
-            count = count + 1
+            count = wrap_add(count, 1)
         }
         r = r + 1
     }
@@ -219,7 +219,7 @@ pub fn dirty_grid_commit_flush(g: &mut DirtyGrid64) -> U32 ! {} {
     while r < limit {
         let dmg = dirty_grid_row_damage(g, r)
         if dmg.valid {
-            flushed = flushed + 1
+            flushed = wrap_add(flushed, 1)
         }
         let ri: U32 = r & 63
         g.prev_x0[ri] = g.cur_x0[ri]

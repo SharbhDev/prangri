@@ -12,7 +12,7 @@ imports = []
 [[module]]
 name = "fidelity"
 path = "src/fidelity.sn"
-sha256 = "67889b78d9080fe28ab0f7dafb5c5f8d233e672c904e0191efb70328fc41876b"
+sha256 = "1509922e5b737cc157ddcfbe499487c1bfc31448becce07c769ad91ac20a191a"
 imports = []
 
 [[module]]
@@ -30,7 +30,7 @@ imports = ["a11y_guard", "fidelity", "overlay", "signals", "text_fold", "tv"]
 [[module]]
 name = "signals"
 path = "src/signals.sn"
-sha256 = "a64ec7baadcebb1f6d1d0e75d4ced07078878577902972c00c2fdd8282def928"
+sha256 = "4d924606b5a587a71eb854238c77561cafd3d4e8000302e02a582f17c0ea639a"
 imports = []
 
 [[module]]
@@ -42,5 +42,5 @@ imports = []
 [[module]]
 name = "tv"
 path = "src/tv.sn"
-sha256 = "cf3db92295ff4259f9eb552b7395a70887858c4381412a22f2a3690af02e6e45"
+sha256 = "c9764ca458ff4d59ab9dbb5b24b6e14e3a69bc52cfe38d5c86f27a7fe8899494"
 imports = []

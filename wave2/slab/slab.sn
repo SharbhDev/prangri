@@ -81,7 +81,7 @@ const FNV1A_PRIME: U64 = 1099511628211
 @no_trap
 fn fnv1a_byte(hash: U64, byte: U64) -> U64 ! {} {
     let b: U64 = byte & 255
-    (hash ^ b) * FNV1A_PRIME
+    wrap_mul(hash ^ b, FNV1A_PRIME)
 }
 
 @no_trap
@@ -134,7 +134,7 @@ pub fn slab_align_up(offset: U32, align: U32) -> U64 ! {} {
         if rem == 0 {
             o
         } else {
-            o + a - rem
+            wrap_sub(o + a, rem)
         }
     }
 }
@@ -206,18 +206,18 @@ pub fn slab_table_alloc(st: SlabTableState, kind: U16, flags: U16) -> SlabAllocR
             0
         }
         let next_bump: U32 = if can_bump {
-            st.next_bump_slot + 1
+            wrap_add(st.next_bump_slot, 1)
         } else {
             st.next_bump_slot
         }
         let next_free: U32 = if can_bump {
             st.free_count
         } else {
-            st.free_count - 1
+            wrap_sub(st.free_count, 1)
         }
         let gen: U32 = slab_epoch_gen_lo(st.epoch)
         let handle = SlabHandlePod { index: slot_idx, generation: gen, kind: kind, flags: flags, reserved: 0 }
-        let next_st = SlabTableState { capacity: st.capacity, live_count: st.live_count + 1, free_count: next_free, next_bump_slot: next_bump, epoch: st.epoch, alloc_ops: sat_inc_u64(st.alloc_ops), free_ops: st.free_ops, stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects }
+        let next_st = SlabTableState { capacity: st.capacity, live_count: wrap_add(st.live_count, 1), free_count: next_free, next_bump_slot: next_bump, epoch: st.epoch, alloc_ops: sat_inc_u64(st.alloc_ops), free_ops: st.free_ops, stale_rejects: st.stale_rejects, oob_rejects: st.oob_rejects, overflow_rejects: st.overflow_rejects }
         SlabAllocResult { state: next_st, handle: handle, status: SlabOk, pad0: 0 }
     }
 }
@@ -268,7 +268,7 @@ pub fn slab_table_free(st: SlabTableState, h: SlabHandlePod, slot_gen: U32, slot
 
 @no_trap
 pub fn slab_table_reset_epoch(st: SlabTableState) -> SlabTableState ! {} {
-    let next_epoch_raw: U64 = st.epoch + 1
+    let next_epoch_raw: U64 = wrap_add(st.epoch, 1)
     let next_epoch: U64 = if next_epoch_raw == 0 {
         1
     } else {
@@ -289,7 +289,7 @@ pub fn slab_arena_alloc_aligned(cur: SlabArenaCursor, byte_len: U32, align_bytes
     } else {
         let aligned_off: U64 = slab_align_up(cur.cursor_bytes, align_bytes)
         let len_u64: U64 = byte_len
-        let end_u64: U64 = aligned_off + len_u64
+        let end_u64: U64 = wrap_add(aligned_off, len_u64)
         let cap_u64: U64 = cur.cap_bytes
         if end_u64 > cap_u64 {
             let next_cur = SlabArenaCursor { arena_id: cur.arena_id, cap_bytes: cur.cap_bytes, cursor_bytes: cur.cursor_bytes, peak_bytes: cur.peak_bytes, alloc_count: cur.alloc_count, reset_count: cur.reset_count, oom_rejects: sat_inc_u32(cur.oom_rejects), pad0: 0 }

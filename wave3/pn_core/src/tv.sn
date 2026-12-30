@@ -291,7 +291,7 @@ pub fn tv_grid_scc_count(g: &TvGrid16) -> U32 ! {} {
     for i in 0..n {
         let ibit: U32 = bit16(i)
         if seen & ibit == 0 {
-            sccs += 1
+            sccs = wrap_add(sccs, 1)
             for j in 0..n {
                 let jbit: U32 = bit16(j)
                 if reach[i & 15] & jbit != 0 && reach[j & 15] & ibit != 0 {
@@ -324,7 +324,7 @@ pub fn tv_grid_update_offline(g: &mut TvGrid16, offline_secs: U64) -> U32 ! {} {
     for i in 0..n {
         g.stale[i & 15] = is_stale
         if is_stale == 1 {
-            count += 1
+            count = wrap_add(count, 1)
         }
     }
     count

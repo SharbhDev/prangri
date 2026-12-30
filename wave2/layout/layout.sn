@@ -36,7 +36,7 @@ fn clamp_i64_to_i32(v: I64) -> I32 ! {} {
             2147483647
         } else {
             if v < 0 {
-                let mag: I32 = -v & 2147483647
+                let mag: I32 = wrap_sub(0, v) & 2147483647
                 return 0 - mag
             } else {
                 v & 2147483647

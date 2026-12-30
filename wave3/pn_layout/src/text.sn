@@ -118,11 +118,11 @@ pub fn byte_to_char_offset(l: &Utf8Line256, byte_off: U32) -> OffsetResult ! {} 
         if !st.valid {
             return OffsetResult { found: false, offset: 0 }
         }
-        if byte_off > idx && byte_off < idx + st.byte_len {
+        if byte_off > idx && byte_off < wrap_add(idx, st.byte_len) {
             return OffsetResult { found: false, offset: 0 }
         }
-        idx += st.byte_len
-        chars += 1
+        idx = wrap_add(idx, st.byte_len)
+        chars = wrap_add(chars, 1)
     }
     if idx == byte_off {
         OffsetResult { found: true, offset: chars }
@@ -146,8 +146,8 @@ pub fn char_to_byte_offset(l: &Utf8Line256, char_off: U32) -> OffsetResult ! {} 
         if !st.valid {
             return OffsetResult { found: false, offset: 0 }
         }
-        idx += st.byte_len
-        chars += 1
+        idx = wrap_add(idx, st.byte_len)
+        chars = wrap_add(chars, 1)
     }
     if chars == char_off {
         OffsetResult { found: true, offset: l.len }
@@ -171,7 +171,7 @@ pub fn byte_to_utf16_offset(l: &Utf8Line256, byte_off: U32) -> OffsetResult ! {}
         if !st.valid {
             return OffsetResult { found: false, offset: 0 }
         }
-        if byte_off > idx && byte_off < idx + st.byte_len {
+        if byte_off > idx && byte_off < wrap_add(idx, st.byte_len) {
             return OffsetResult { found: false, offset: 0 }
         }
         let u_step: U32 = if st.codepoint >= 65536 {
@@ -179,8 +179,8 @@ pub fn byte_to_utf16_offset(l: &Utf8Line256, byte_off: U32) -> OffsetResult ! {}
         } else {
             1
         }
-        idx += st.byte_len
-        units += u_step
+        idx = wrap_add(idx, st.byte_len)
+        units = wrap_add(units, u_step)
     }
     if idx == byte_off {
         OffsetResult { found: true, offset: units }
@@ -206,11 +206,11 @@ pub fn utf16_to_byte_offset(l: &Utf8Line256, u16_off: U32) -> OffsetResult ! {} 
         } else {
             1
         }
-        units += u_step
+        units = wrap_add(units, u_step)
         if units > u16_off {
             return OffsetResult { found: false, offset: 0 }
         }
-        idx += st.byte_len
+        idx = wrap_add(idx, st.byte_len)
     }
     if units == u16_off {
         OffsetResult { found: true, offset: l.len }
@@ -258,7 +258,7 @@ pub fn classify_line(l: &Utf8Line256) -> U32 ! {} {
         if c_zw || c_rtl || c_cjk || c_compat || c_fw || c_supp {
             return PATH_SHAPED_COMPLEX
         }
-        idx += st.byte_len
+        idx = wrap_add(idx, st.byte_len)
     }
     PATH_MONOSPACE
 }
@@ -286,7 +286,7 @@ pub fn wrap_line_cells(l: &Utf8Line256, max_cols: U32) -> WrapSpans32 ! {} {
             return out
         }
         let w = display_cell_width(st.codepoint)
-        if w > 0 && col > 0 && col + w > cap {
+        if w > 0 && col > 0 && wrap_add(col, w) > cap {
             if out.count < MAX_WRAP_SPANS {
                 let sidx = out.count
                 out.starts[sidx & 31] = start
@@ -296,8 +296,8 @@ pub fn wrap_line_cells(l: &Utf8Line256, max_cols: U32) -> WrapSpans32 ! {} {
             start = idx
             col = 0
         }
-        col += w
-        idx += st.byte_len
+        col = wrap_add(col, w)
+        idx = wrap_add(idx, st.byte_len)
     }
     if out.count < MAX_WRAP_SPANS {
         let sidx = out.count

@@ -48,7 +48,7 @@ pub fn counter_step(c: &mut CounterCard, delta: I32) -> I32 ! {} {
             c.value = c.max_val
             c.clamped = true
         } else {
-            c.value = c.value + delta
+            c.value = wrap_add(c.value, delta)
         }
     }
     if c.steps < 4294967295 {

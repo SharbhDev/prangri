@@ -6,13 +6,13 @@ manifest_sha256 = "4ce785bdaca14787a927b143a482646b98b01379bc8efec17fcb19f68c822
 [[module]]
 name = "flex"
 path = "src/flex.sn"
-sha256 = "a0f0c8c5a0263a6008130408907ca2c5301f6c2ddaf8c9375ab4a3f48b01fada"
+sha256 = "b873a4cb1c55ec3ef9c6e55ebe626522f3ae12249773d78bdcd5765a2732fe65"
 imports = []
 
 [[module]]
 name = "heights"
 path = "src/heights.sn"
-sha256 = "2f3cad796ecb9c6f65d6e7904419655c541d26da79d4602be9287bbc44d2a6df"
+sha256 = "d39f58dd09f83f8d5e1b4f14333fc0c8f755080270c0ed8cc69ddc450e1f4c35"
 imports = []
 
 [[module]]
@@ -24,5 +24,5 @@ imports = ["flex", "heights", "text"]
 [[module]]
 name = "text"
 path = "src/text.sn"
-sha256 = "ae3d3627d73b9fc8bd403b9abeaf86012f9c1bf93720990ae0d89de3389350dc"
+sha256 = "b1b84ac7044cd511ee98b3394087bc974a119c3698e1c464ad605d6ea0698eb7"
 imports = []

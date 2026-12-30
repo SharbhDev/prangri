@@ -45,7 +45,7 @@ const FNV1A_PRIME: U64 = 1099511628211
 @no_trap
 fn fnv1a_byte(hash: U64, byte: U8) -> U64 {
     let b: U64 = byte
-    (hash ^ b) * FNV1A_PRIME
+    wrap_mul(hash ^ b, FNV1A_PRIME)
 }
 
 @no_trap
@@ -150,7 +150,7 @@ fn parse_u32_token(buf: &PpmBuf256, limit: U32, start_pos: U32) -> TokenParseOut
         if acc > 429496729 || acc == 429496729 && digit > 5 {
             return TokenParseOut { next_pos: pos, value: 0, ok: false }
         }
-        acc = acc * 10 + digit
+        acc = wrap_add(wrap_mul(acc, 10), digit)
         pos = pos + 1
     }
     if pos == first || pos >= lim || !is_ascii_ws(buf.bytes[pos & 255]) && buf.bytes[pos & 255] != 35 {

@@ -74,15 +74,15 @@ pub fn recovery_on_device_lost(r: &mut GpuRecovery16, now_ms: U64, caps: HostCap
         let ts = r.timestamps[read_idx & 15]
         if ts >= cutoff && ts <= now_ms {
             r.timestamps[write_idx & 15] = ts
-            write_idx = write_idx + 1
+            write_idx = wrap_add(write_idx, 1)
         }
-        read_idx = read_idx + 1
+        read_idx = wrap_add(read_idx, 1)
     }
     if write_idx >= MAX_RESET_TIMESTAMPS {
         let shift: U32 = 0
-        while shift + 1 < MAX_RESET_TIMESTAMPS {
-            r.timestamps[shift & 15] = r.timestamps[shift + 1 & 15]
-            shift = shift + 1
+        while wrap_add(shift, 1) < MAX_RESET_TIMESTAMPS {
+            r.timestamps[shift & 15] = r.timestamps[wrap_add(shift, 1) & 15]
+            shift = wrap_add(shift, 1)
         }
         r.timestamps[15] = now_ms
         r.reset_count = MAX_RESET_TIMESTAMPS

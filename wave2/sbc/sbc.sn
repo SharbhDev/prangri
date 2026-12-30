@@ -121,10 +121,13 @@ pub fn sbc_compute_swapchain(width: U32, height: U32, caps: PlaneCaps) -> Swapch
 
 @no_trap
 pub fn sbc_pack_rgb565(r: U8, g: U8, b: U8) -> U16 ! {} {
-    let r5 = r / 8
-    let g6 = g / 4
-    let b5 = b / 8
-    r5 * 2048 + g6 * 32 + b5
+    let r16: U16 = r
+    let g16: U16 = g
+    let b16: U16 = b
+    let r5: U16 = r16 / 8
+    let g6: U16 = g16 / 4
+    let b5: U16 = b16 / 8
+    wrap_add(wrap_add(wrap_mul(r5, 2048), wrap_mul(g6, 32)), b5)
 }
 
 @no_trap
@@ -136,13 +139,13 @@ pub fn sbc_coalesce_row_span(existing: DirtyRowSpan, col: U32, count: U32, cell_
         let cnt64: U64 = count
         let cw64: U64 = cell_w
         let max_w64: U64 = max_w
-        let start_x64: U64 = col64 * cw64
+        let start_x64: U64 = wrap_mul(col64, cw64)
         if start_x64 >= max_w64 {
             existing
         } else {
             let start_x: U32 = start_x64 & 4294967295
             let end_col64: U64 = col64 + cnt64
-            let raw_end64: U64 = end_col64 * cw64
+            let raw_end64: U64 = wrap_mul(end_col64, cw64)
             let end_x: U32 = if raw_end64 > max_w64 {
                 max_w
             } else {
@@ -246,8 +249,8 @@ pub fn sbc_safety_badge(risk_tier: U32, cvd_safe: Bool) -> SafetyBadgePod ! {} {
         RiskBlocked => 3,
         _ => 3,
     }
-    let base = bank + slot * 4
-    SafetyBadgePod { risk_tier: risk_tier, bg_lut_idx: base, fg_lut_idx: base + 1, border_lut_idx: base + 2, sealed: true }
+    let base = wrap_add(bank, wrap_mul(slot, 4))
+    SafetyBadgePod { risk_tier: risk_tier, bg_lut_idx: base, fg_lut_idx: wrap_add(base, 1), border_lut_idx: wrap_add(base, 2), sealed: true }
 }
 
 @no_trap
@@ -329,9 +332,9 @@ pub fn sbc_swap_present(state: FrameSwapState, slot: U8) -> FrameSwapState ! {} 
         } else {
             state.slot1_busy
         }
-        FrameSwapState { front_slot: slot, slot0_busy: next_s0, slot1_busy: next_s1, pad0: 0, frames_presented: state.frames_presented + 1, busy_write_rejects: state.busy_write_rejects }
+        FrameSwapState { front_slot: slot, slot0_busy: next_s0, slot1_busy: next_s1, pad0: 0, frames_presented: wrap_add(state.frames_presented, 1), busy_write_rejects: state.busy_write_rejects }
     } else {
-        FrameSwapState { front_slot: state.front_slot, slot0_busy: state.slot0_busy, slot1_busy: state.slot1_busy, pad0: 0, frames_presented: state.frames_presented, busy_write_rejects: state.busy_write_rejects + 1 }
+        FrameSwapState { front_slot: state.front_slot, slot0_busy: state.slot0_busy, slot1_busy: state.slot1_busy, pad0: 0, frames_presented: state.frames_presented, busy_write_rejects: wrap_add(state.busy_write_rejects, 1) }
     }
 }
 

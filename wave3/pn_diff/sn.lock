@@ -12,7 +12,7 @@ imports = []
 [[module]]
 name = "pixeldiff"
 path = "src/pixeldiff.sn"
-sha256 = "325cd35ef3f972726ae0be480775fd85132655ee9474504fd7bc1298ea9e6971"
+sha256 = "46591a21c78f98c877cbb4989fa8dfe546d7dc02f5539d95f194e02161fe94a3"
 imports = []
 
 [[module]]
@@ -24,7 +24,7 @@ imports = ["fg_iou", "pixeldiff", "ppm", "swatch"]
 [[module]]
 name = "ppm"
 path = "src/ppm.sn"
-sha256 = "ac8d907819d8a29cae18ba13d6b921791badc91925ac6a37f8fecdd3b4198a62"
+sha256 = "4fc5595b2f3910da8946e6b6dcf3b2346d5018073c27336ca54a96f9f17c0d69"
 imports = []
 
 [[module]]

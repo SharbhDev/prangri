@@ -114,18 +114,18 @@ pub fn security_validate_relay(url: [U8; 128], url_len: U32, airgap_local: Bool,
             return SEC_ERR_RELAY_BLOCKED
         }
         if b == 37 {
-            if i + 2 >= url_len {
+            if wrap_add(i, 2) >= url_len {
                 return SEC_ERR_RELAY_BLOCKED
             }
-            let h1 = url[i + 1 & 127]
-            let h2 = url[i + 2 & 127]
+            let h1 = url[wrap_add(i, 1) & 127]
+            let h2 = url[wrap_add(i, 2) & 127]
             if !is_ascii_hexdigit(h1) || !is_ascii_hexdigit(h2) || is_unsafe_pct_escape(h1, h2) {
                 return SEC_ERR_RELAY_BLOCKED
             }
-            i = i + 3
+            i = wrap_add(i, 3)
             continue
         }
-        i = i + 1
+        i = wrap_add(i, 1)
     }
     SEC_WEB_OK
 }
@@ -156,29 +156,29 @@ fn is_name_byte(b: U8) -> Bool {
 
 @no_trap
 fn eq_style_5(html: [U8; 256], start: U32) -> Bool {
-    ascii_lower_u8(html[start & 255]) == 115 && ascii_lower_u8(html[start + 1 & 255]) == 116 && ascii_lower_u8(html[start + 2 & 255]) == 121 && ascii_lower_u8(html[start + 3 & 255]) == 108 && ascii_lower_u8(html[start + 4 & 255]) == 101
+    ascii_lower_u8(html[start & 255]) == 115 && ascii_lower_u8(html[wrap_add(start, 1) & 255]) == 116 && ascii_lower_u8(html[wrap_add(start, 2) & 255]) == 121 && ascii_lower_u8(html[wrap_add(start, 3) & 255]) == 108 && ascii_lower_u8(html[wrap_add(start, 4) & 255]) == 101
 }
 
 @no_trap
 fn eq_xml_stylesheet_15(html: [U8; 256], start: U32) -> Bool {
-    html[start & 255] == 63 && ascii_lower_u8(html[start + 1 & 255]) == 120 && ascii_lower_u8(html[start + 2 & 255]) == 109 && ascii_lower_u8(html[start + 3 & 255]) == 108 && html[start + 4 & 255] == 45 && eq_style_5(html, start + 5) && ascii_lower_u8(html[start + 10 & 255]) == 115 && ascii_lower_u8(html[start + 11 & 255]) == 104 && ascii_lower_u8(html[start + 12 & 255]) == 101 && ascii_lower_u8(html[start + 13 & 255]) == 101 && ascii_lower_u8(html[start + 14 & 255]) == 116
+    html[start & 255] == 63 && ascii_lower_u8(html[wrap_add(start, 1) & 255]) == 120 && ascii_lower_u8(html[wrap_add(start, 2) & 255]) == 109 && ascii_lower_u8(html[wrap_add(start, 3) & 255]) == 108 && html[wrap_add(start, 4) & 255] == 45 && eq_style_5(html, wrap_add(start, 5)) && ascii_lower_u8(html[wrap_add(start, 10) & 255]) == 115 && ascii_lower_u8(html[wrap_add(start, 11) & 255]) == 104 && ascii_lower_u8(html[wrap_add(start, 12) & 255]) == 101 && ascii_lower_u8(html[wrap_add(start, 13) & 255]) == 101 && ascii_lower_u8(html[wrap_add(start, 14) & 255]) == 116
 }
 
 @no_trap
 fn consume_html_comment(html: [U8; 256], html_len: U32, start: U32) -> U32 {
-    if start + 5 <= html_len && html[start + 4 & 255] == 62 {
-        return start + 5
+    if wrap_add(start, 5) <= html_len && html[wrap_add(start, 4) & 255] == 62 {
+        return wrap_add(start, 5)
     }
-    if start + 6 <= html_len && html[start + 4 & 255] == 45 && html[start + 5 & 255] == 62 {
-        return start + 6
+    if wrap_add(start, 6) <= html_len && html[wrap_add(start, 4) & 255] == 45 && html[wrap_add(start, 5) & 255] == 62 {
+        return wrap_add(start, 6)
     }
-    let c: U32 = start + 4
+    let c: U32 = wrap_add(start, 4)
     while c < html_len {
-        if c + 3 <= html_len && html[c & 255] == 45 && html[c + 1 & 255] == 45 && html[c + 2 & 255] == 62 {
-            return c + 3
+        if wrap_add(c, 3) <= html_len && html[c & 255] == 45 && html[wrap_add(c, 1) & 255] == 45 && html[wrap_add(c, 2) & 255] == 62 {
+            return wrap_add(c, 3)
         }
-        if c + 4 <= html_len && html[c & 255] == 45 && html[c + 1 & 255] == 45 && html[c + 2 & 255] == 33 && html[c + 3 & 255] == 62 {
-            return c + 4
+        if wrap_add(c, 4) <= html_len && html[c & 255] == 45 && html[wrap_add(c, 1) & 255] == 45 && html[wrap_add(c, 2) & 255] == 33 && html[wrap_add(c, 3) & 255] == 62 {
+            return wrap_add(c, 4)
         }
         c = c + 1
     }
@@ -187,12 +187,12 @@ fn consume_html_comment(html: [U8; 256], html_len: U32, start: U32) -> U32 {
 
 @no_trap
 fn consume_html_decl_or_pi(html: [U8; 256], html_len: U32, start: U32) -> U32 {
-    if start + 16 <= html_len && eq_xml_stylesheet_15(html, start + 1) {
-        if start + 16 == html_len || is_ws_or_ctrl(html[start + 16 & 255]) || html[start + 16 & 255] == 63 || html[start + 16 & 255] == 62 {
+    if wrap_add(start, 16) <= html_len && eq_xml_stylesheet_15(html, wrap_add(start, 1)) {
+        if wrap_add(start, 16) == html_len || is_ws_or_ctrl(html[wrap_add(start, 16) & 255]) || html[wrap_add(start, 16) & 255] == 63 || html[wrap_add(start, 16) & 255] == 62 {
             return 257
         }
     }
-    let c: U32 = start + 2
+    let c: U32 = wrap_add(start, 2)
     while c < html_len {
         let ch = html[c & 255]
         if ch == 60 {
@@ -224,7 +224,7 @@ pub fn security_validate_no_inline_style(html: [U8; 256], html_len: U32) -> Bool
             i = i + 1
             continue
         }
-        if i + 4 <= html_len && html[i + 1 & 255] == 33 && html[i + 2 & 255] == 45 && html[i + 3 & 255] == 45 {
+        if wrap_add(i, 4) <= html_len && html[wrap_add(i, 1) & 255] == 33 && html[wrap_add(i, 2) & 255] == 45 && html[wrap_add(i, 3) & 255] == 45 {
             let next = consume_html_comment(html, html_len, i)
             if next > 256 {
                 return false
@@ -232,7 +232,7 @@ pub fn security_validate_no_inline_style(html: [U8; 256], html_len: U32) -> Bool
             i = next
             continue
         }
-        if i + 1 < html_len && (html[i + 1 & 255] == 33 || html[i + 1 & 255] == 63) {
+        if wrap_add(i, 1) < html_len && (html[wrap_add(i, 1) & 255] == 33 || html[wrap_add(i, 1) & 255] == 63) {
             let next = consume_html_decl_or_pi(html, html_len, i)
             if next > 256 {
                 return false
@@ -240,16 +240,16 @@ pub fn security_validate_no_inline_style(html: [U8; 256], html_len: U32) -> Bool
             i = next
             continue
         }
-        i = i + 1
+        i = wrap_add(i, 1)
         let is_closing = i < html_len && html[i & 255] == 47
         if is_closing {
-            i = i + 1
+            i = wrap_add(i, 1)
         }
         let tag_start: U32 = i
         while i < html_len && is_name_byte(html[i & 255]) {
-            i = i + 1
+            i = wrap_add(i, 1)
         }
-        let tag_len: U32 = i - tag_start
+        let tag_len: U32 = wrap_sub(i, tag_start)
         let is_style_tag = tag_len == 5 && eq_style_5(html, tag_start) || tag_len >= 6 && i >= 6 && html[i - 6 & 255] == 58 && eq_style_5(html, i - 5)
         if !is_closing && is_style_tag && (i == html_len || is_ws_or_ctrl(html[i & 255]) || html[i & 255] == 62 || html[i & 255] == 47) {
             return false
@@ -257,21 +257,21 @@ pub fn security_validate_no_inline_style(html: [U8; 256], html_len: U32) -> Bool
         let tag_closed = false
         while i < html_len {
             while i < html_len && (is_ws_or_ctrl(html[i & 255]) || html[i & 255] == 47) {
-                i = i + 1
+                i = wrap_add(i, 1)
             }
             if i >= html_len {
                 return false
             }
             if html[i & 255] == 62 {
-                i = i + 1
+                i = wrap_add(i, 1)
                 tag_closed = true
                 break
             }
             let attr_start: U32 = i
             while i < html_len && !is_ws_or_ctrl(html[i & 255]) && html[i & 255] != 47 && html[i & 255] != 62 && html[i & 255] != 61 {
-                i = i + 1
+                i = wrap_add(i, 1)
             }
-            let attr_len: U32 = i - attr_start
+            let attr_len: U32 = wrap_sub(i, attr_start)
             while i < html_len && is_ws_or_ctrl(html[i & 255]) {
                 i = i + 1
             }

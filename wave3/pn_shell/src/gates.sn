@@ -63,9 +63,9 @@ pub fn gate_suite_verdict(st: &GateSuiteState) -> GateSuiteVerdict ! {} {
     while i < n {
         let bit: U32 = 1 << (i & 31)
         if st.passed_mask & bit != 0 {
-            passed_count = passed_count + 1
+            passed_count = wrap_add(passed_count, 1)
         } else {
-            failed_count = failed_count + 1
+            failed_count = wrap_add(failed_count, 1)
         }
         if st.hard_fail_mask & bit != 0 {
             hard_fail_breached = true

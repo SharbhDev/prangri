@@ -55,7 +55,7 @@ pub fn dom_sync_selection(d: &mut DomBridge256, x_px: I32, y_px: I32, height_px:
     d.caret_h_px = height_px
     d.sel_u16_start = lo
     d.sel_u16_end = hi
-    hi - lo
+    wrap_sub(hi, lo)
 }
 
 @no_trap
@@ -98,12 +98,12 @@ pub fn dom_find_needle(d: &DomBridge256, needle: [U8; 32], nlen: U32, max_matche
     let first_end: U32 = 0
     let found = false
     let pos: U32 = 0
-    let limit: U32 = blen - nlen
+    let limit: U32 = wrap_sub(blen, nlen)
     while pos <= limit {
         let matched = true
         let j: U32 = 0
         while j < nlen {
-            let idx: U32 = pos + j
+            let idx: U32 = wrap_add(pos, j)
             if idx >= MAX_DOM_BUF {
                 matched = false
                 break
@@ -118,15 +118,15 @@ pub fn dom_find_needle(d: &DomBridge256, needle: [U8; 32], nlen: U32, max_matche
             if !found {
                 found = true
                 first_start = pos
-                first_end = pos + nlen
+                first_end = wrap_add(pos, nlen)
             }
-            count = count + 1
+            count = wrap_add(count, 1)
             if count >= max_matches {
                 break
             }
-            pos = pos + nlen
+            pos = wrap_add(pos, nlen)
         } else {
-            pos = pos + 1
+            pos = wrap_add(pos, 1)
         }
     }
     FindStats { count: count, first_start: first_start, first_end: first_end, found: found }

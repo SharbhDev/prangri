@@ -137,7 +137,7 @@ const FNV1A_PRIME: U64 = 1099511628211
 @no_trap
 fn fnv1a_byte(hash: U64, byte: U8) -> U64 ! {} {
     let b: U64 = byte
-    (hash ^ b) * FNV1A_PRIME
+    wrap_mul(hash ^ b, FNV1A_PRIME)
 }
 
 @no_trap

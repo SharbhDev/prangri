@@ -222,11 +222,11 @@ pub fn editor_paint_stats(e: &CodeEditor128) -> EditorPaintStats ! {} {
     let shaped: U32 = 0
     let idx: U32 = start
     while idx < end {
-        vis += 1
+        vis = wrap_add(vis, 1)
         if e.is_complex[idx & 127] != 0 {
-            shaped += 1
+            shaped = wrap_add(shaped, 1)
         } else {
-            slab += 1
+            slab = wrap_add(slab, 1)
         }
         idx += 1
     }

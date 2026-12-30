@@ -25,7 +25,7 @@ fn sat_inc_u64(v: U64) -> U64 {
 
 @no_trap
 fn next_gen(cur: U32) -> U32 {
-    let next = cur + 1 & 4294967295
+    let next = wrap_add(cur, 1) & 4294967295
     if next == 0 {
         return 1
     }
@@ -79,7 +79,7 @@ pub fn observer_invalidate_pane(t: &mut ObserverTable64, pane: U32) -> U32 ! {} 
                 t.live_count -= 1
             }
             t.total_reclaimed = sat_inc_u64(t.total_reclaimed)
-            reclaimed += 1
+            reclaimed = wrap_add(reclaimed, 1)
         }
     }
     reclaimed
@@ -97,7 +97,7 @@ pub fn observer_morph_workspace(t: &mut ObserverTable64, next_workspace: U32) ->
                 t.live_count -= 1
             }
             t.total_reclaimed = sat_inc_u64(t.total_reclaimed)
-            reclaimed += 1
+            reclaimed = wrap_add(reclaimed, 1)
         }
     }
     reclaimed

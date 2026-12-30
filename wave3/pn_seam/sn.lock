@@ -6,13 +6,13 @@ manifest_sha256 = "5be54e76a4bd7167c42f61d9bb6af37a764bc529c74924d78c321fc6bc351
 [[module]]
 name = "arena"
 path = "src/arena.sn"
-sha256 = "9dffe1ecd68cf40999f5d67678e6daeefbe2db0154a8d77bf144f7d1e46f1f05"
+sha256 = "de78700b4edf7f3ca3fce344e4c21c6a3895e58fb925fe101d515144a8fb5c85"
 imports = []
 
 [[module]]
 name = "epoch"
 path = "src/epoch.sn"
-sha256 = "3fd698f000f75785a820fbfb092312f60b2f6c2954fca2ee7778ca7f80e6aaf7"
+sha256 = "8acccf9020c028b4bfa84f4b7630ef9a68f4174e1efbd2586636bb04a44525ed"
 imports = []
 
 [[module]]

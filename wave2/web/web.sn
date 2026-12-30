@@ -178,7 +178,7 @@ pub fn web_aria_init() -> AriaLiveState ! {} {
 
 @no_trap
 pub fn web_aria_announce(state: AriaLiveState) -> AriaLiveState ! {} {
-    let next_seq: U64 = state.seq + 1
-    let next_cnt: U64 = state.announcements + 1
+    let next_seq: U64 = wrap_add(state.seq, 1)
+    let next_cnt: U64 = wrap_add(state.announcements, 1)
     AriaLiveState { seq: next_seq, announcements: next_cnt }
 }

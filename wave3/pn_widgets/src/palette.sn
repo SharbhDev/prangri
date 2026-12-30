@@ -451,28 +451,28 @@ pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U
                 }
             }
         }
-        pos += step
+        pos = wrap_add(pos, step)
         if valid {
             let flen: U32 = fold_scalar_len(cp)
             if flen == 0 {
-                ci += 1
+                ci = wrap_add(ci, 1)
             } else {
                 let matched_in_src = false
                 for fi in 0..flen {
                     let fc: U32 = fold_scalar_at(cp, fi)
                     if qi < q_len && fc == q_buf[qi & 63] {
-                        score += 10
+                        score = wrap_add(score, 10)
                         if !matched_in_src {
                             if ci == 0 {
-                                score += 15
+                                score = wrap_add(score, 15)
                             } else {
                                 if has_prev_src && is_word_sep_u32(prev_src) {
-                                    score += 12
+                                    score = wrap_add(score, 12)
                                 }
                             }
                         }
-                        if matched_in_src || has_last && last_ci + 1 == ci {
-                            score += 8
+                        if matched_in_src || has_last && wrap_add(last_ci, 1) == ci {
+                            score = wrap_add(score, 8)
                         }
                         if !has_last {
                             let pen: I32 = if ci > 20 {
@@ -480,7 +480,7 @@ pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U
                             } else {
                                 ci & 255
                             }
-                            score -= pen
+                            score = wrap_sub(score, pen)
                         }
                         has_last = true
                         last_ci = ci
@@ -493,7 +493,7 @@ pub fn palette_score_item(p: &Palette32, item_idx: U32, query: [U8; 16], qlen: U
                 }
                 has_prev_src = true
                 prev_src = cp
-                ci += 1
+                ci = wrap_add(ci, 1)
             }
         }
     }
@@ -541,7 +541,7 @@ pub fn palette_filter(p: &mut Palette32, query: [U8; 16], qlen: U32) -> U32 ! {}
 @no_trap
 pub fn palette_move_down(p: &mut Palette32) -> U32 ! {} {
     if p.match_count > 0 {
-        p.selected = rem_or_zero_u32(p.selected + 1, p.match_count)
+        p.selected = rem_or_zero_u32(wrap_add(p.selected, 1), p.match_count)
     }
     p.selected
 }

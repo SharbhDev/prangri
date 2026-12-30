@@ -97,10 +97,10 @@ pub fn swap_present(st: &mut SbcSwapState, slot: U8) -> Bool ! {} {
         } else {
             st.slot1_busy = true
         }
-        st.frames_presented = st.frames_presented + 1
+        st.frames_presented = wrap_add(st.frames_presented, 1)
         return true
     }
-    st.busy_write_rejects = st.busy_write_rejects + 1
+    st.busy_write_rejects = wrap_add(st.busy_write_rejects, 1)
     false
 }
 

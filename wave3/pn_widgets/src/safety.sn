@@ -106,7 +106,7 @@ fn add_i32_u64_sat(base: I32, delta: U64) -> I32 {
     if res >= 0 && step > 2147483647 - res {
         2147483647
     } else {
-        res + step
+        wrap_add(res, step)
     }
 }
 
@@ -116,12 +116,13 @@ fn add_i32_small_sat(base: I32, delta: I32) -> I32 {
         return 2147483647
     }
     if delta < 0 {
-        let neg_d: I32 = 0 - delta
-        if base < 0 && base + 2147483647 < neg_d - 1 {
-            return 0 - 2147483647 - 1
+        let neg_d: I32 = wrap_sub(0, delta)
+        if base < 0 && base + 2147483647 < wrap_sub(neg_d, 1) {
+            let neg_max: I32 = -2147483647
+            return wrap_sub(neg_max, 1)
         }
     }
-    base + delta
+    wrap_add(base, delta)
 }
 
 @no_trap

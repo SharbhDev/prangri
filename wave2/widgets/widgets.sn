@@ -90,7 +90,7 @@ fn clamp_i64_to_i32(v: I64) -> I32 ! {} {
             2147483647
         } else {
             if v < 0 {
-                let mag: I32 = -v & 2147483647
+                let mag: I32 = wrap_sub(0, v) & 2147483647
                 return 0 - mag
             } else {
                 v & 2147483647
@@ -271,7 +271,7 @@ pub fn palette_move_down(st: PaletteSelectionState) -> PaletteSelectionState ! {
                 next_sel
             } else {
                 if next_sel_u64 >= top_u64 + mv_u64 {
-                    next_sel - st.max_visible + 1
+                    wrap_add(wrap_sub(next_sel, st.max_visible), 1)
                 } else {
                     st.scroll_top
                 }
@@ -303,7 +303,7 @@ pub fn palette_move_up(st: PaletteSelectionState) -> PaletteSelectionState ! {} 
                 next_sel
             } else {
                 if next_sel_u64 >= top_u64 + mv_u64 {
-                    next_sel - st.max_visible + 1
+                    wrap_add(wrap_sub(next_sel, st.max_visible), 1)
                 } else {
                     st.scroll_top
                 }

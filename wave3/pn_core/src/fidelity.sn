@@ -254,7 +254,7 @@ fn sat_mul_u64(a: U64, b: U64) -> U64 ! {} {
         if a > div_or_zero_u64(U64_MAX, b) {
             U64_MAX
         } else {
-            a * b
+            wrap_mul(a, b)
         }
     }
 }
@@ -974,7 +974,7 @@ pub fn fidelity_classify_vram_pressure(vram: VramHeadroomPod) -> U8 ! {} {
         vram.budget_bytes
     }
     let used_bps: U64 = if vram.budget_bytes <= U64_MAX_DIV_10000 {
-        div_or_zero_u64(clamped_usage * 10000, vram.budget_bytes)
+        div_or_zero_u64(wrap_mul(clamped_usage, 10000), vram.budget_bytes)
     } else {
         div_or_zero_u64((clamped_usage >> 14) * 10000, vram.budget_bytes >> 14)
     }

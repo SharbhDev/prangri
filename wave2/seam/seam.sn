@@ -78,10 +78,10 @@ pub fn intent_queue_init() -> IntentQueueState ! {} {
 @no_trap
 pub fn intent_queue_push(st: IntentQueueState) -> IntentOpResult ! {} {
     if st.len >= st.cap {
-        let next = IntentQueueState { len: st.len, cap: st.cap, draining: st.draining, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: st.total_drained, rejected_full: st.rejected_full + 1, rejected_reentrant: st.rejected_reentrant }
+        let next = IntentQueueState { len: st.len, cap: st.cap, draining: st.draining, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: st.total_drained, rejected_full: wrap_add(st.rejected_full, 1), rejected_reentrant: st.rejected_reentrant }
         IntentOpResult { state: next, status: SeamQueueFull, pad0: 0 }
     } else {
-        let next = IntentQueueState { len: st.len + 1, cap: st.cap, draining: st.draining, pad0: 0, pad1: 0, total_pushed: st.total_pushed + 1, total_drained: st.total_drained, rejected_full: st.rejected_full, rejected_reentrant: st.rejected_reentrant }
+        let next = IntentQueueState { len: st.len + 1, cap: st.cap, draining: st.draining, pad0: 0, pad1: 0, total_pushed: wrap_add(st.total_pushed, 1), total_drained: st.total_drained, rejected_full: st.rejected_full, rejected_reentrant: st.rejected_reentrant }
         IntentOpResult { state: next, status: SeamOk, pad0: 0 }
     }
 }
@@ -89,7 +89,7 @@ pub fn intent_queue_push(st: IntentQueueState) -> IntentOpResult ! {} {
 @no_trap
 pub fn intent_queue_begin_drain(st: IntentQueueState) -> IntentOpResult ! {} {
     if st.draining {
-        let next = IntentQueueState { len: st.len, cap: st.cap, draining: st.draining, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: st.total_drained, rejected_full: st.rejected_full, rejected_reentrant: st.rejected_reentrant + 1 }
+        let next = IntentQueueState { len: st.len, cap: st.cap, draining: st.draining, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: st.total_drained, rejected_full: st.rejected_full, rejected_reentrant: wrap_add(st.rejected_reentrant, 1) }
         IntentOpResult { state: next, status: SeamReentrantDrain, pad0: 0 }
     } else {
         let next = IntentQueueState { len: st.len, cap: st.cap, draining: true, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: st.total_drained, rejected_full: st.rejected_full, rejected_reentrant: st.rejected_reentrant }
@@ -105,7 +105,7 @@ pub fn intent_queue_finish_drain(st: IntentQueueState, drained_count: U32) -> In
         st.len
     }
     let actual_u64: U64 = actual
-    IntentQueueState { len: st.len - actual, cap: st.cap, draining: false, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: st.total_drained + actual_u64, rejected_full: st.rejected_full, rejected_reentrant: st.rejected_reentrant }
+    IntentQueueState { len: wrap_sub(st.len, actual), cap: st.cap, draining: false, pad0: 0, pad1: 0, total_pushed: st.total_pushed, total_drained: wrap_add(st.total_drained, actual_u64), rejected_full: st.rejected_full, rejected_reentrant: st.rejected_reentrant }
 }
 
 @no_trap
@@ -121,10 +121,10 @@ pub fn frame_arena_alloc(st: FrameArenaState, bytes: U64) -> FrameAllocResult ! 
         st.capacity - st.used
     }
     if bytes > avail {
-        let next = FrameArenaState { capacity: st.capacity, used: st.used, peak_used: st.peak_used, resets: st.resets, oom_rejects: st.oom_rejects + 1 }
+        let next = FrameArenaState { capacity: st.capacity, used: st.used, peak_used: st.peak_used, resets: st.resets, oom_rejects: wrap_add(st.oom_rejects, 1) }
         FrameAllocResult { state: next, offset: 0, status: SeamOutOfMemory, pad0: 0 }
     } else {
-        let next_used = st.used + bytes
+        let next_used = wrap_add(st.used, bytes)
         let next_peak = if next_used > st.peak_used {
             next_used
         } else {
@@ -137,7 +137,7 @@ pub fn frame_arena_alloc(st: FrameArenaState, bytes: U64) -> FrameAllocResult ! 
 
 @no_trap
 pub fn frame_arena_reset(st: FrameArenaState) -> FrameArenaState ! {} {
-    FrameArenaState { capacity: st.capacity, used: 0, peak_used: st.peak_used, resets: st.resets + 1, oom_rejects: st.oom_rejects }
+    FrameArenaState { capacity: st.capacity, used: 0, peak_used: st.peak_used, resets: wrap_add(st.resets, 1), oom_rejects: st.oom_rejects }
 }
 
 @no_trap
@@ -164,32 +164,32 @@ pub fn epoch_invalidate_pane(st: PaneEpochState, pane: U32, pane_observers: U32)
     }
     let reclaimed_u64: U64 = reclaimed
     let er = if pane == PaneRail {
-        st.epoch_rail + 1
+        wrap_add(st.epoch_rail, 1)
     } else {
         st.epoch_rail
     }
     let ee = if pane == PaneEditor {
-        st.epoch_editor + 1
+        wrap_add(st.epoch_editor, 1)
     } else {
         st.epoch_editor
     }
     let ed = if pane == PaneDiff {
-        st.epoch_diff + 1
+        wrap_add(st.epoch_diff, 1)
     } else {
         st.epoch_diff
     }
     let et = if pane == PaneTerminal {
-        st.epoch_terminal + 1
+        wrap_add(st.epoch_terminal, 1)
     } else {
         st.epoch_terminal
     }
-    PaneEpochState { epoch_rail: er, epoch_editor: ee, epoch_diff: ed, epoch_terminal: et, workspace: st.workspace, active_observers: st.active_observers - reclaimed, total_reclaimed: st.total_reclaimed + reclaimed_u64 }
+    PaneEpochState { epoch_rail: er, epoch_editor: ee, epoch_diff: ed, epoch_terminal: et, workspace: st.workspace, active_observers: wrap_sub(st.active_observers, reclaimed), total_reclaimed: wrap_add(st.total_reclaimed, reclaimed_u64) }
 }
 
 @no_trap
 pub fn epoch_morph_workspace(st: PaneEpochState, next_workspace: U32) -> PaneEpochState ! {} {
     let reclaimed_u64: U64 = st.active_observers
-    PaneEpochState { epoch_rail: st.epoch_rail + 1, epoch_editor: st.epoch_editor + 1, epoch_diff: st.epoch_diff + 1, epoch_terminal: st.epoch_terminal + 1, workspace: next_workspace, active_observers: 0, total_reclaimed: st.total_reclaimed + reclaimed_u64 }
+    PaneEpochState { epoch_rail: wrap_add(st.epoch_rail, 1), epoch_editor: wrap_add(st.epoch_editor, 1), epoch_diff: wrap_add(st.epoch_diff, 1), epoch_terminal: wrap_add(st.epoch_terminal, 1), workspace: next_workspace, active_observers: 0, total_reclaimed: wrap_add(st.total_reclaimed, reclaimed_u64) }
 }
 
 @no_trap
@@ -219,7 +219,7 @@ pub fn guard_begin_ime_preedit(st: RenderGuardState) -> RenderGuardState ! {} {
 
 @no_trap
 pub fn guard_commit_ime_preedit(st: RenderGuardState) -> RenderGuardState ! {} {
-    RenderGuardState { buffer_rev: st.buffer_rev + 1, dormant_frames: st.dormant_frames, repaints_rail: st.repaints_rail, repaints_editor: st.repaints_editor, repaints_diff: st.repaints_diff, repaints_terminal: st.repaints_terminal, ime_preedit_active: false, pad0: 0, pad1: 0, pad2: 0 }
+    RenderGuardState { buffer_rev: wrap_add(st.buffer_rev, 1), dormant_frames: st.dormant_frames, repaints_rail: st.repaints_rail, repaints_editor: st.repaints_editor, repaints_diff: st.repaints_diff, repaints_terminal: st.repaints_terminal, ime_preedit_active: false, pad0: 0, pad1: 0, pad2: 0 }
 }
 
 @no_trap
@@ -227,29 +227,29 @@ pub fn guard_record_edit(st: RenderGuardState) -> RenderGuardState ! {} {
     if st.ime_preedit_active {
         st
     } else {
-        RenderGuardState { buffer_rev: st.buffer_rev + 1, dormant_frames: st.dormant_frames, repaints_rail: st.repaints_rail, repaints_editor: st.repaints_editor, repaints_diff: st.repaints_diff, repaints_terminal: st.repaints_terminal, ime_preedit_active: false, pad0: 0, pad1: 0, pad2: 0 }
+        RenderGuardState { buffer_rev: wrap_add(st.buffer_rev, 1), dormant_frames: st.dormant_frames, repaints_rail: st.repaints_rail, repaints_editor: st.repaints_editor, repaints_diff: st.repaints_diff, repaints_terminal: st.repaints_terminal, ime_preedit_active: false, pad0: 0, pad1: 0, pad2: 0 }
     }
 }
 
 @no_trap
 pub fn guard_record_pane_repaint(st: RenderGuardState, pane: U32) -> RenderGuardState ! {} {
     let rr = if pane == PaneRail {
-        st.repaints_rail + 1
+        wrap_add(st.repaints_rail, 1)
     } else {
         st.repaints_rail
     }
     let re = if pane == PaneEditor {
-        st.repaints_editor + 1
+        wrap_add(st.repaints_editor, 1)
     } else {
         st.repaints_editor
     }
     let rd = if pane == PaneDiff {
-        st.repaints_diff + 1
+        wrap_add(st.repaints_diff, 1)
     } else {
         st.repaints_diff
     }
     let rt = if pane == PaneTerminal {
-        st.repaints_terminal + 1
+        wrap_add(st.repaints_terminal, 1)
     } else {
         st.repaints_terminal
     }
@@ -263,5 +263,5 @@ pub fn guard_record_frame(st: RenderGuardState, panes_repainted: U32) -> RenderG
     } else {
         0
     }
-    RenderGuardState { buffer_rev: st.buffer_rev, dormant_frames: st.dormant_frames + dormant_add, repaints_rail: st.repaints_rail, repaints_editor: st.repaints_editor, repaints_diff: st.repaints_diff, repaints_terminal: st.repaints_terminal, ime_preedit_active: st.ime_preedit_active, pad0: 0, pad1: 0, pad2: 0 }
+    RenderGuardState { buffer_rev: st.buffer_rev, dormant_frames: wrap_add(st.dormant_frames, dormant_add), repaints_rail: st.repaints_rail, repaints_editor: st.repaints_editor, repaints_diff: st.repaints_diff, repaints_terminal: st.repaints_terminal, ime_preedit_active: st.ime_preedit_active, pad0: 0, pad1: 0, pad2: 0 }
 }

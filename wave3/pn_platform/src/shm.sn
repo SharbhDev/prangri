@@ -52,7 +52,7 @@ const FNV1A_PRIME: U64 = 1099511628211
 @no_trap
 fn fnv1a_byte(hash: U64, byte: U8) -> U64 {
     let b: U64 = byte
-    (hash ^ b) * FNV1A_PRIME
+    wrap_mul(hash ^ b, FNV1A_PRIME)
 }
 
 @no_trap
@@ -107,9 +107,9 @@ pub fn shm_reader_begin(st: &mut ShmReaderState) -> U32 ! {} {
 
 @no_trap
 fn record_seqlock_retry(st: &mut ShmReaderState) -> U8 {
-    st.attempt = st.attempt + 1
+    st.attempt = wrap_add(st.attempt, 1)
     if st.attempt >= MAX_SEQLOCK_RETRIES {
-        st.dropped_stale_frames = st.dropped_stale_frames + 1
+        st.dropped_stale_frames = wrap_add(st.dropped_stale_frames, 1)
         return SHM_ERR_EXHAUSTED
     }
     SHM_ERR_RETRY

@@ -42,7 +42,7 @@ fn clamp_i64_to_i32(v: I64) -> I32 ! {} {
             2147483647
         } else {
             if v < 0 {
-                let mag: I32 = -v & 2147483647
+                let mag: I32 = wrap_sub(0, v) & 2147483647
                 return 0 - mag
             } else {
                 v & 2147483647
@@ -81,8 +81,8 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
     let cw_fit: U32 = fit_extent_i32(container.x, container.width)
     let ch_fit: U32 = fit_extent_i32(container.y, container.height)
     let gap_u64: U64 = gap_px
-    let nm1_u64: U64 = n - 1
-    let total_gap_u64: U64 = gap_u64 * nm1_u64
+    let nm1_u64: U64 = wrap_sub(n, 1)
+    let total_gap_u64: U64 = wrap_mul(gap_u64, nm1_u64)
     let main_dim: U32 = if is_col {
         ch_fit
     } else {
@@ -92,12 +92,12 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
     let main_avail: U32 = if total_gap_u64 >= main_u64 {
         0
     } else {
-        main_u64 - total_gap_u64 & 4294967295
+        wrap_sub(main_u64, total_gap_u64) & 4294967295
     }
     let sum_u64: U64 = 0
     for i in 0..n {
         let cw: U64 = clamp_weight_permille(weights[i & 7])
-        sum_u64 += cw
+        sum_u64 = wrap_add(sum_u64, cw)
     }
     let cursor: I32 = if is_col {
         container.y
@@ -107,7 +107,7 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
     let used: U32 = 0
     out.count = n
     for i in 0..n {
-        let rem: U32 = main_avail - used
+        let rem: U32 = wrap_sub(main_avail, used)
         let span: U32 = if i + 1 == n {
             rem
         } else {
@@ -121,7 +121,7 @@ pub fn split_pane_rects_8(container: SplitRect, is_col: Bool, weights: [U32; 8],
                 raw_u32
             }
         }
-        used += span
+        used = wrap_add(used, span)
         if is_col {
             out.x[i & 7] = container.x
             out.y[i & 7] = cursor

@@ -6,7 +6,7 @@ manifest_sha256 = "6d415336c3e4e15c1fe3820690517cf5282ca53a9b1dde02f5fb1919103b3
 [[module]]
 name = "gates"
 path = "src/gates.sn"
-sha256 = "3e34eb41cfb535874c496ef940ffc5831e36c4f9b29960263bdc6d05d10231a1"
+sha256 = "69cbf55364ec0fd64dd24f9b5bc18fbd4fac489e97bd79a0996760962a425ad0"
 imports = []
 
 [[module]]
@@ -30,5 +30,5 @@ imports = []
 [[module]]
 name = "workbench"
 path = "src/workbench.sn"
-sha256 = "cfbcfafe110eaaf0856a5d07f77f67544bbc3872ab8b37fcc10acd86e05e06ed"
+sha256 = "6a34d9ebd9f6cd23bc06c387d88c73f845813d10cfe864bcdd1b4282a13cdf02"
 imports = []

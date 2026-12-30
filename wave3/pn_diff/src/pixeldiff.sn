@@ -52,7 +52,7 @@ const FNV1A_PRIME: U64 = 1099511628211
 @no_trap
 fn fnv1a_byte(hash: U64, byte: U8) -> U64 {
     let b: U64 = byte
-    (hash ^ b) * FNV1A_PRIME
+    wrap_mul(hash ^ b, FNV1A_PRIME)
 }
 
 @no_trap
@@ -166,7 +166,7 @@ fn sat_add_u64(a: U64, b: U64) -> U64 {
     if b > rem {
         18446744073709551615
     } else {
-        a + b
+        wrap_add(a, b)
     }
 }
 
@@ -194,7 +194,7 @@ fn ceil_ppm_u64(diff_pixels: U64, total_pixels: U64) -> U32 {
         let q: U64 = div_or_zero_u64(num, total_pixels)
         let r: U64 = rem_or_zero_u64(num, total_pixels)
         let ceil_q: U64 = if r > 0 {
-            q + 1
+            wrap_add(q, 1)
         } else {
             q
         }
@@ -207,11 +207,11 @@ fn ceil_ppm_u64(diff_pixels: U64, total_pixels: U64) -> U32 {
     let lo: U32 = 1
     let hi: U32 = 1000000
     while lo < hi {
-        let mid: U32 = lo + (hi - lo) / 2
+        let mid: U32 = wrap_add(lo, wrap_sub(hi, lo) / 2)
         if mul_u64_u32_ge_u64_u32(total_pixels, mid, diff_pixels, 1000000) {
             hi = mid
         } else {
-            lo = mid + 1
+            lo = wrap_add(mid, 1)
         }
     }
     lo
@@ -236,11 +236,11 @@ fn floor_x100_u64(sum_delta: U64, total_pixels: U64) -> U32 {
     let lo: U32 = 0
     let hi: U32 = 99
     while lo < hi {
-        let mid: U32 = lo + (hi - lo + 1) / 2
+        let mid: U32 = wrap_add(lo, wrap_add(wrap_sub(hi, lo), 1) / 2)
         if mul_u64_u32_ge_u64_u32(rem, 100, total_pixels, mid) {
             lo = mid
         } else {
-            hi = mid - 1
+            hi = wrap_sub(mid, 1)
         }
     }
     let d64: U64 = lo
@@ -334,7 +334,7 @@ pub fn pixeldiff_finish(acc: &PixelDiffAcc) -> PixelDiffReportPod ! {} {
         0
     }
     let bbox_w: U32 = if has_bbox {
-        let dw: U32 = acc.max_x - acc.min_x
+        let dw: U32 = wrap_sub(acc.max_x, acc.min_x)
         if dw == U32_MAX_SENTINEL {
             U32_MAX_SENTINEL
         } else {
@@ -344,7 +344,7 @@ pub fn pixeldiff_finish(acc: &PixelDiffAcc) -> PixelDiffReportPod ! {} {
         0
     }
     let bbox_h: U32 = if has_bbox {
-        let dh: U32 = acc.max_y - acc.min_y
+        let dh: U32 = wrap_sub(acc.max_y, acc.min_y)
         if dh == U32_MAX_SENTINEL {
             U32_MAX_SENTINEL
         } else {

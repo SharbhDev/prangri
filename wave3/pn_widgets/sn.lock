@@ -6,7 +6,7 @@ manifest_sha256 = "e1f1d33fd5a2632ea825bfce947204d69bd6336d793020c33a68b08122888
 [[module]]
 name = "action_list"
 path = "src/action_list.sn"
-sha256 = "f1e7401ebaa7b1c67a41d51ef25558bd1a7df2cf1d4f2719928b4258c53bf2ea"
+sha256 = "941e211135f6aee5adee3945738e91f49f991c6600c318590262244b3f144714"
 imports = []
 
 [[module]]
@@ -18,7 +18,7 @@ imports = []
 [[module]]
 name = "editor"
 path = "src/editor.sn"
-sha256 = "739ae80df4e00dae83b6432cdcadd2e0c02161a52812a4d1cfdecbf5c3653e10"
+sha256 = "149688ef3b9eb528228e50c2e48bdc4a5b5cfee654c63492c51590be6aedda8a"
 imports = []
 
 [[module]]
@@ -36,7 +36,7 @@ imports = []
 [[module]]
 name = "palette"
 path = "src/palette.sn"
-sha256 = "ed99627a771a09032ad379cb72ce2d302216efb5e1592f2ccd6cf23b04bb2be8"
+sha256 = "d5a1ba15b7ff61e73470fbb48975123cd834572ede71e306b61bd0d5fbbfb6a2"
 imports = []
 
 [[module]]
@@ -48,7 +48,7 @@ imports = ["action_list", "diff", "editor", "focus", "input", "palette", "safety
 [[module]]
 name = "safety"
 path = "src/safety.sn"
-sha256 = "41b8532dd357a66eec09f817eeb02ad0fac4d83de1871f6d3f99c4165855b5a8"
+sha256 = "c5416f765f68211ccd151ec1b4341447fd20d0957eed3d3c29bfd72f4bdde26a"
 imports = []
 
 [[module]]
@@ -60,5 +60,5 @@ imports = []
 [[module]]
 name = "viewport"
 path = "src/viewport.sn"
-sha256 = "986dc578f6995f68f40779959be2b9cceff83590ec37edeb1ac7428a58e4513f"
+sha256 = "635dfc93d95b1704d6bae58d70986f37b8def5652f062ae59e98210b14b70cfe"
 imports = []

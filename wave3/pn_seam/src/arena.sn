@@ -78,7 +78,7 @@ pub fn frame_slab_write_u8(a: &mut FrameSlab4096, s: FrameSlice, idx: U32, val: 
     if idx >= s.len {
         return Err(ArenaErr::OutOfBounds)
     }
-    let pos = s.offset + idx
+    let pos = wrap_add(s.offset, idx)
     if pos >= end || pos >= FRAME_SLAB_CAP {
         return Err(ArenaErr::OutOfBounds)
     }
@@ -92,7 +92,7 @@ pub fn frame_slab_read_u8(a: &FrameSlab4096, s: FrameSlice, idx: U32) -> Result<
     if idx >= s.len {
         return Err(ArenaErr::OutOfBounds)
     }
-    let pos = s.offset + idx
+    let pos = wrap_add(s.offset, idx)
     if pos >= end || pos >= FRAME_SLAB_CAP {
         return Err(ArenaErr::OutOfBounds)
     }

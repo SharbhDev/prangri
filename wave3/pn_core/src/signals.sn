@@ -37,7 +37,7 @@ pub fn signal_live_for_owner(g: &SignalGraph64, owner: U32) -> U32 ! {} {
     let count: U32 = 0
     for i in 0..64 {
         if g.live[i] == 1 && g.owners[i] == owner {
-            count += 1
+            count = wrap_add(count, 1)
         }
     }
     count
@@ -147,7 +147,7 @@ pub fn signal_dispose_owner(g: &mut SignalGraph64, owner: U32) -> U32 ! {} {
             if g.live_count > 0 {
                 g.live_count -= 1
             }
-            reclaimed += 1
+            reclaimed = wrap_add(reclaimed, 1)
         }
     }
     if reclaimed > 0 {

@@ -81,8 +81,8 @@ pub fn height_index_line_at_y(idx: &HeightIndex128, y_px: U32) -> LineAtYResult 
     }
     let lo: U32 = 0
     let hi: U32 = n
-    while lo + 1 < hi {
-        let mid: U32 = lo + (hi - lo) / 2
+    while wrap_add(lo, 1) < hi {
+        let mid: U32 = wrap_add(lo, wrap_sub(hi, lo) / 2)
         if idx.prefix[mid % 129] <= y_px {
             lo = mid
         } else {
@@ -92,7 +92,7 @@ pub fn height_index_line_at_y(idx: &HeightIndex128, y_px: U32) -> LineAtYResult 
     while lo < n && idx.prefix[(lo + 1) % 129] <= y_px {
         lo += 1
     }
-    LineAtYResult { found: true, line_idx: lo, offset_in_line: y_px - idx.prefix[lo % 129] }
+    LineAtYResult { found: true, line_idx: lo, offset_in_line: wrap_sub(y_px, idx.prefix[lo % 129]) }
 }
 
 @no_trap
@@ -122,7 +122,7 @@ pub fn height_index_visible_range(idx: &HeightIndex128, scroll_y_px: U32, viewpo
         let end_y: U32 = sum_u64 - 1 & 4294967295
         let er = height_index_line_at_y(idx, end_y)
         if er.found {
-            let cand: U32 = er.line_idx + 1
+            let cand: U32 = wrap_add(er.line_idx, 1)
             if cand > n {
                 n
             } else {

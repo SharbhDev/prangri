@@ -424,7 +424,7 @@ pub fn action_list_move_prev(list: &mut ActionList32) -> U32 ! {} {
         list.focus_idx
     }
     for step in 1..n + 1 {
-        let cand: U32 = rem_or_zero_u32(cur + n - rem_or_zero_u32(step, n), n)
+        let cand: U32 = rem_or_zero_u32(wrap_sub(cur + n, rem_or_zero_u32(step, n)), n)
         if list.disabled[cand & 31] == 0 {
             list.focus_idx = cand
             return cand

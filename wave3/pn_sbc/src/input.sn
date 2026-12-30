@@ -177,7 +177,7 @@ pub fn focus_ring_verify_scc(r: &FocusRing8) -> Bool ! {} {
         let cur: U32 = start_pos
         let step: U32 = 0
         while step < n {
-            cur = rem_or_zero_u32(cur + 1, n)
+            cur = rem_or_zero_u32(wrap_add(cur, 1), n)
             let pos = find_pane_pos(r, n, r.panes[cur & 7])
             if pos < n {
                 fwd[pos & 7] = 1
@@ -280,10 +280,10 @@ fn skip_string_escape(buf: &AnsiBuf64, limit: U32, start: U32, allow_bel: Bool) 
             return j + 1
         }
         if bb == 27 && j + 1 < limit && buf.bytes[j + 1 & 63] == 92 {
-            return j + 2
+            return wrap_add(j, 2)
         }
         if bb == 194 && j + 1 < limit && buf.bytes[j + 1 & 63] == 156 {
-            return j + 2
+            return wrap_add(j, 2)
         }
         j = j + 1
     }
@@ -307,7 +307,7 @@ fn decode_csi_into(buf: &AnsiBuf64, limit: U32, start: U32, out: &mut AnsiKeyLis
         return pos
     }
     if pos == params_end {
-        let param_len: U32 = params_end - start
+        let param_len: U32 = wrap_sub(params_end, start)
         let fin = buf.bytes[pos & 63]
         if param_len == 0 {
             if fin == 65 {

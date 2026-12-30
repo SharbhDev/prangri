@@ -42,7 +42,7 @@ pub fn camera_stop_all(g: &mut CameraGuard32) -> U32 ! {} {
     if count64 > rem {
         g.stopped_tracks = 18446744073709551615
     } else {
-        g.stopped_tracks = g.stopped_tracks + count64
+        g.stopped_tracks = wrap_add(g.stopped_tracks, count64)
     }
     count
 }
