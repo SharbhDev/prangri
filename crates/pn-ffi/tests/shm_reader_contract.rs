@@ -45,6 +45,12 @@ fn name_validation_rejects_unsafe_shm_names() {
         "/bad name",
         "/nul\0x",
         "/ünicode",
+        "/.",
+        "/..",
+        "/..a",
+        "/a..b",
+        "/.hidden",
+        "/trailing.",
     ] {
         assert_eq!(
             validate_shm_name(bad).err(),
@@ -219,6 +225,52 @@ fn assert_untorn(frame: &PackedViewportFrameV1) {
 /// A seqlock gives a reader no progress guarantee while a writer publishes back to back.
 /// So the writer goes silent after each round. A read that overlaps publication is untorn
 /// or rejected. A read of a silent segment always returns the latest frame.
+#[test]
+fn writer_publish_fails_closed_at_u64_max_without_wrapping() -> Result<(), ShmMapError> {
+    let name = unique_name("maxseq");
+    let mut writer = ShmViewportWriter::create(&name, 64)?;
+    let mut reader = ShmViewportReader::open(&name)?;
+    assert_eq!(writer.publish(80, 24, b"ok")?, 2);
+    assert_eq!(reader.read_frame()?.generation, 2);
+
+    // Stage an even generation at `u64::MAX - 1` with matching empty payload checksum.
+    writer.publish_raw_header(SrxPackedViewportHeaderPod {
+        magic: PACKED_VIEWPORT_MAGIC,
+        version: PACKED_VIEWPORT_VERSION,
+        cols: 80,
+        rows: 24,
+        pad0: 0,
+        pad1: 0,
+        generation: u64::MAX - 1,
+        payload_len: 0,
+        fnv1a64: viewport_fnv1a64(80, 24, &[]),
+    });
+    assert_eq!(
+        writer.publish(80, 24, b"overflow").err(),
+        Some(ShmMapError::Read(ShmError::SeqlockExhausted { retries: 0 }))
+    );
+    // Checked arithmetic failed before mutating the generation word, so the frame stays readable.
+    assert_eq!(reader.read_frame()?.generation, u64::MAX - 1);
+
+    // Odd generation at `u64::MAX` must also fail closed without wrapping to `0`.
+    writer.publish_raw_header(SrxPackedViewportHeaderPod {
+        magic: PACKED_VIEWPORT_MAGIC,
+        version: PACKED_VIEWPORT_VERSION,
+        cols: 80,
+        rows: 24,
+        pad0: 0,
+        pad1: 0,
+        generation: u64::MAX,
+        payload_len: 0,
+        fnv1a64: viewport_fnv1a64(80, 24, &[]),
+    });
+    assert_eq!(
+        writer.publish(80, 24, b"overflow").err(),
+        Some(ShmMapError::Read(ShmError::SeqlockExhausted { retries: 0 }))
+    );
+    Ok(())
+}
+
 #[test]
 fn concurrent_writer_thread_never_yields_a_torn_frame() -> Result<(), ShmMapError> {
     let name = unique_name("race");

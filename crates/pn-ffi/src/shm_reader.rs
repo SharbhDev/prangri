@@ -53,7 +53,8 @@ const _: () = {
 /// Fail-closed errors returned by the shared-memory leaf.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShmMapError {
-    /// Segment name is not `/` followed by `1..=30` bytes of `[A-Za-z0-9._-]`.
+    /// Segment name is not `/` followed by `1..=30` bytes of `[A-Za-z0-9._-]`,
+    /// or contains a leading/trailing `.` or `..` traversal sequence.
     InvalidName,
     /// Segment or payload size is zero, too small, or above [`MAX_SHM_SEGMENT_BYTES`].
     SizeMismatch,
@@ -90,6 +91,9 @@ pub fn validate_shm_name(name: &str) -> Result<CString, ShmMapError> {
     };
     if rest.is_empty()
         || bytes.len() > MAX_SHM_NAME_BYTES
+        || rest.starts_with(b".")
+        || rest.ends_with(b".")
+        || rest.windows(2).any(|w| w == b"..")
         || !rest
             .iter()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
@@ -318,6 +322,21 @@ impl ShmViewportReader {
         let mut stable_oversize = false;
         let result = self.reader.read_consistent(capacity, |_| {
             let gen_before = map.header_word(GENERATION_WORD).load(Ordering::Acquire);
+            if gen_before == 0 || !gen_before.is_multiple_of(2) {
+                return (
+                    gen_before,
+                    gen_before,
+                    PackedViewportFrameV1 {
+                        magic: 0,
+                        version: 0,
+                        generation: gen_before,
+                        cols: 0,
+                        rows: 0,
+                        payload: Vec::new(),
+                        fnv1a64: 0,
+                    },
+                );
+            }
             let mut words = [0u64; HEADER_WORDS];
             for (i, word) in words.iter_mut().enumerate() {
                 *word = map.header_word(i).load(Ordering::Relaxed);
@@ -459,9 +478,11 @@ impl ShmViewportWriter {
         }
     }
 
-    fn begin(&mut self) -> u64 {
+    fn begin(&mut self) -> Result<u64, ShmMapError> {
         let odd = if self.seq.is_multiple_of(2) {
-            self.seq + 1
+            self.seq
+                .checked_add(1)
+                .ok_or(ShmMapError::Read(ShmError::SeqlockExhausted { retries: 0 }))?
         } else {
             self.seq
         };
@@ -470,7 +491,7 @@ impl ShmViewportWriter {
             .store(odd, Ordering::Relaxed);
         fence(Ordering::Release);
         self.seq = odd;
-        odd
+        Ok(odd)
     }
 
     /// Publishes one frame and returns its even generation.
@@ -478,8 +499,20 @@ impl ShmViewportWriter {
         if payload.len() > self.payload_capacity() {
             return Err(ShmMapError::SizeMismatch);
         }
+        let odd = if self.seq.is_multiple_of(2) {
+            self.seq.checked_add(1)
+        } else {
+            Some(self.seq)
+        };
+        let Some((odd, even)) = odd.and_then(|o| o.checked_add(1).map(|e| (o, e))) else {
+            return Err(ShmMapError::Read(ShmError::SeqlockExhausted { retries: 0 }));
+        };
         let header = Self::frame_header(cols, rows, payload);
-        let even = self.begin() + 1;
+        self.map
+            .header_word(GENERATION_WORD)
+            .store(odd, Ordering::Relaxed);
+        fence(Ordering::Release);
+        self.seq = odd;
         self.store_frame(&header, payload);
         self.map
             .header_word(GENERATION_WORD)
@@ -502,7 +535,7 @@ impl ShmViewportWriter {
             return Err(ShmMapError::SizeMismatch);
         }
         let header = Self::frame_header(cols, rows, payload);
-        self.begin();
+        let _ = self.begin()?;
         self.store_frame(&header, &payload[..written]);
         Ok(())
     }
