@@ -184,9 +184,10 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     check_assurance_ffi_boundary(repo_root)?;
     check_assurance_liveness_wiring(repo_root)?;
     check_desktop_preview_boundary(repo_root)?;
+    check_unpublished_boundary(repo_root)?;
 
     println!(
-        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-04 FFI boundary, PN-ASSURE-05 liveness wiring, ADR-0016 desktop preview boundary).",
+        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-04 FFI boundary, PN-ASSURE-05 liveness wiring, ADR-0016 desktop preview and unpublished-crate boundaries).",
         report.live_ids.len(),
         report.roadmap_ids.len()
     );
@@ -307,6 +308,34 @@ pub fn check_desktop_preview_boundary(repo_root: &Path) -> Result<(), String> {
         return Err(errors.join("\n"));
     }
     Ok(())
+}
+
+/// Crates that `design/usability.md` keeps off crates.io at every version.
+const UNPUBLISHED_CRATES: &[&str] = &["pn-ffi", "pn-diff", "pn-shell", "pn-site", "pn-xtask"];
+
+/// Verifies `ADR-0016` crates outside the publish order keep `publish = false`.
+pub fn check_unpublished_boundary(repo_root: &Path) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for name in UNPUBLISHED_CRATES {
+        let manifest = repo_root.join("crates").join(name).join("Cargo.toml");
+        match read_regular_utf8_capped(&manifest, MAX_GATE_FILE_BYTES) {
+            Ok(text) => {
+                if !text.lines().any(|l| l.trim() == "publish = false") {
+                    errors.push(format!(
+                        "ADR-0016: crates/{name}/Cargo.toml must keep publish = false (not in the design/usability.md publish order)."
+                    ));
+                }
+            }
+            Err(e) => errors.push(format!(
+                "ADR-0016: failed reading crates/{name}/Cargo.toml: {e}"
+            )),
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
 }
 
 const PORTABLE_RUNTIME_CRATES: &[&str] = &[
@@ -826,6 +855,47 @@ mod zero_entitlement_tests {
             err.contains("non-optional default dependency"),
             "unexpected:\n{err}"
         );
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn unpublished_boundary_passes_repo_and_flags_violations()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .ok_or("missing repo root")?;
+        if let Err(e) = super::check_unpublished_boundary(repo_root) {
+            return Err(e.into());
+        }
+
+        let dir = std::env::temp_dir().join(format!(
+            "pn-unpublished-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        for name in super::UNPUBLISHED_CRATES {
+            fs::create_dir_all(dir.join("crates").join(name))?;
+            fs::write(
+                dir.join("crates").join(name).join("Cargo.toml"),
+                format!("[package]\nname = \"{name}\"\npublish = false\n"),
+            )?;
+        }
+        assert!(super::check_unpublished_boundary(&dir).is_ok());
+        fs::write(
+            dir.join("crates/pn-shell/Cargo.toml"),
+            "[package]\nname = \"pn-shell\"\n",
+        )?;
+        let err = match super::check_unpublished_boundary(&dir) {
+            Ok(()) => return Err("expected unpublished boundary check to fail".into()),
+            Err(e) => e,
+        };
+        assert!(
+            err.contains("crates/pn-shell/Cargo.toml must keep publish = false"),
+            "unexpected:\n{err}"
+        );
+        assert!(!err.contains("pn-diff"), "unexpected:\n{err}");
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
