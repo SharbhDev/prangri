@@ -46,9 +46,10 @@ fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
 #[must_use]
 pub fn sanitize_window_title(raw: &str) -> String {
     let bounded_raw = truncate_utf8(raw, MAX_RAW_WINDOW_TITLE_BYTES);
-    let cleaned = strip_unsafe_ui_chars(bounded_raw);
-    let scrubbed = scrub_k_inv_12(&cleaned);
-    let trimmed = truncate_utf8(scrubbed.trim(), MAX_WINDOW_TITLE_BYTES);
+    let scrubbed_pre = scrub_k_inv_12(bounded_raw);
+    let cleaned = strip_unsafe_ui_chars(&scrubbed_pre);
+    let scrubbed_post = scrub_k_inv_12(&cleaned);
+    let trimmed = truncate_utf8(scrubbed_post.trim(), MAX_WINDOW_TITLE_BYTES);
     if trimmed.is_empty() {
         "Prangri".to_owned()
     } else {

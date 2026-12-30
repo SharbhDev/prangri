@@ -78,14 +78,68 @@ fn pn_gui_cli_scrubs_secrets_and_unsafe_chars_and_rejects_bad_args() {
     }
 
     for args in [
-        ["--auto-close-ms", "600001"],
-        ["--receipt", ""],
-        ["--receipt", "--flag"],
+        ["--auto-close-ms", "600001"].as_slice(),
+        ["--auto-close-ms", "+10"].as_slice(),
+        ["--receipt", ""].as_slice(),
+        ["--receipt", "   "].as_slice(),
+        ["--receipt", "."].as_slice(),
+        ["--receipt", ".."].as_slice(),
+        ["--receipt", "--flag"].as_slice(),
+        ["--receipt", "CON"].as_slice(),
+        ["--receipt", "dir/NUL.json"].as_slice(),
+        ["--receipt", "COM1"].as_slice(),
+        ["--receipt", "LPT9.txt"].as_slice(),
+        ["--receipt", "CONIN$"].as_slice(),
+        ["--receipt", "CONOUT$"].as_slice(),
+        ["--receipt", "out.json."].as_slice(),
+        ["--receipt", "out.json "].as_slice(),
+        ["--receipt", "out.json:ads"].as_slice(),
+        ["--headless-smoke", "--headless-smoke"].as_slice(),
+        ["--receipt", "a.json", "--receipt", "b.json"].as_slice(),
+        ["--auto-close-ms", "1", "--auto-close-ms", "2"].as_slice(),
+        ["--help", "--extra"].as_slice(),
+        ["--version", "--extra"].as_slice(),
     ] {
         let bad = Command::new(PN_GUI_BIN).args(args).output();
         assert!(bad.is_ok());
         if let Ok(out) = bad {
             assert!(!out.status.success(), "expected failure for {args:?}");
+        }
+    }
+
+    let split_hostile = "--bad=sk-\x1b[31msecret123456";
+    if let Ok(out) = Command::new(PN_GUI_BIN).arg(split_hostile).output() {
+        assert!(!out.status.success());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!stderr.contains('\x1b'), "ANSI ESC leaked: {stderr:?}");
+        assert!(!stderr.contains("[31m"), "CSI params leaked: {stderr:?}");
+        assert!(
+            !stderr.contains("secret123456"),
+            "split secret leaked: {stderr:?}"
+        );
+        assert!(
+            stderr.contains("[REDACTED:secret]"),
+            "missing redaction marker: {stderr:?}"
+        );
+    }
+
+    let too_many: Vec<String> = (0..65).map(|i| format!("--arg{i}")).collect();
+    if let Ok(out) = Command::new(PN_GUI_BIN).args(&too_many).output() {
+        assert!(!out.status.success());
+    }
+
+    let oversized = "x".repeat(4_097);
+    if let Ok(out) = Command::new(PN_GUI_BIN).arg(&oversized).output() {
+        assert!(!out.status.success());
+    }
+
+    #[cfg(unix)]
+    {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt as _;
+        let non_utf8 = OsString::from_vec(vec![0xFF, 0xFE]);
+        if let Ok(out) = Command::new(PN_GUI_BIN).arg(non_utf8).output() {
+            assert!(!out.status.success());
         }
     }
 }
@@ -99,8 +153,13 @@ fn pn_gui_headless_smoke_rejects_symlink_receipt() {
     assert!(fs::create_dir_all(&dir).is_ok());
     let target = dir.join("target.json");
     let link = dir.join("link.json");
+    let real_dir = dir.join("real");
+    let real_sub = real_dir.join("sub");
+    let link_dir = dir.join("linkdir");
     assert!(fs::write(&target, b"preserve").is_ok());
     assert!(symlink(&target, &link).is_ok());
+    assert!(fs::create_dir_all(&real_sub).is_ok());
+    assert!(symlink(&real_dir, &link_dir).is_ok());
 
     let run = Command::new(PN_GUI_BIN)
         .args(["--headless-smoke", "--receipt"])
@@ -111,5 +170,15 @@ fn pn_gui_headless_smoke_rejects_symlink_receipt() {
         assert!(!out.status.success());
     }
     assert_eq!(fs::read(&target).ok(), Some(b"preserve".to_vec()));
+
+    let nested = Command::new(PN_GUI_BIN)
+        .args(["--headless-smoke", "--receipt"])
+        .arg(link_dir.join("sub/nested.json"))
+        .output();
+    assert!(nested.is_ok());
+    if let Ok(out) = nested {
+        assert!(!out.status.success());
+    }
+    assert!(!real_sub.join("nested.json").exists());
     let _ = fs::remove_dir_all(&dir);
 }

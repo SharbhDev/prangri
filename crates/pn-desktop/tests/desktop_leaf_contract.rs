@@ -547,3 +547,60 @@ fn first_hour_receipt_records_bounded_input_events() {
         MAX_RECEIPT_INPUT_EVENTS
     );
 }
+
+#[test]
+fn receipt_rejects_nested_symlink_ancestors_and_scrubs_split_secrets() {
+    use pn_desktop::window::sanitize_window_title;
+
+    let receipt = FirstHourReceipt::fail(
+        "ver sk-\u{200B}topsecret999",
+        FirstHourArtifact::PnKit,
+        FirstHourInput::None,
+        None,
+        FirstHourErrorClass::WindowInit,
+        "Bearer tok_line1secret\n nextword",
+    );
+    let json = receipt.to_json();
+    assert!(
+        !json.contains("topsecret999"),
+        "split secret leaked: {json}"
+    );
+    assert!(
+        !json.contains("tok_line1secret"),
+        "bearer secret leaked: {json}"
+    );
+    assert!(json.contains("nextword"), "safe suffix dropped: {json}");
+    let title = sanitize_window_title("App sk-\u{200B}titlesecret777");
+    assert!(
+        !title.contains("titlesecret777"),
+        "title split secret leaked: {title}"
+    );
+    assert!(
+        title.contains("[REDACTED:secret]"),
+        "title missing redaction marker: {title}"
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!(
+            "pn-desktop-receipt-nested-{}-{nanos}",
+            std::process::id()
+        ));
+        let real = dir.join("real");
+        let real_sub = real.join("sub");
+        let link = dir.join("link");
+        assert!(std::fs::create_dir_all(&real_sub).is_ok());
+        assert!(symlink(&real, &link).is_ok());
+        assert!(
+            receipt
+                .write_to_path(&link.join("sub/receipt.json"))
+                .is_err()
+        );
+        assert!(!real_sub.join("receipt.json").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

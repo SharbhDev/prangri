@@ -139,16 +139,19 @@ fn is_system_root_symlink(path: &Path) -> bool {
     }
 }
 
-fn reject_symlink_parent(path: &Path) -> Result<(), DesktopHostError> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        if is_system_root_symlink(parent) {
-            return Ok(());
+fn reject_symlink_ancestors(dir: &Path) -> Result<(), DesktopHostError> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty()
+            || ancestor.parent().is_none()
+            || is_system_root_symlink(ancestor)
+        {
+            continue;
         }
-        match fs::symlink_metadata(parent) {
+        match fs::symlink_metadata(ancestor) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
                     return Err(DesktopHostError::Surface(
-                        "receipt parent must be a real non-symlink directory".to_owned(),
+                        "receipt ancestor must be a real non-symlink directory".to_owned(),
                     ));
                 }
             }
@@ -351,9 +354,13 @@ pub struct FirstHourReceipt {
 
 fn sanitize_token(raw: &str, fallback: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_RAW_TOKEN_BYTES);
-    let cleaned: String = bounded.chars().filter(|&c| !is_unsafe_ui_char(c)).collect();
-    let scrubbed = scrub_k_inv_12(&cleaned);
-    let trimmed = truncate_utf8(scrubbed.trim(), MAX_RECEIPT_TOKEN_BYTES);
+    let scrubbed_pre = scrub_k_inv_12(bounded);
+    let cleaned: String = scrubbed_pre
+        .chars()
+        .filter(|&c| !is_unsafe_ui_char(c))
+        .collect();
+    let scrubbed_post = scrub_k_inv_12(&cleaned);
+    let trimmed = truncate_utf8(scrubbed_post.trim(), MAX_RECEIPT_TOKEN_BYTES);
     if trimmed.is_empty() {
         fallback.to_owned()
     } else {
@@ -517,12 +524,12 @@ impl FirstHourReceipt {
 
     /// Writes the JSON receipt atomically to `path`, rejecting symlinks and non-regular targets.
     pub fn write_to_path(&self, path: &Path) -> Result<(), DesktopHostError> {
-        reject_symlink_parent(path)?;
-        reject_symlink_or_nonfile(path)?;
         let parent = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
+        reject_symlink_ancestors(parent)?;
+        reject_symlink_or_nonfile(path)?;
         let fname = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -569,6 +576,10 @@ impl FirstHourReceipt {
         if let Err(err) = write_res {
             let _ = fs::remove_file(&tmp);
             return Err(DesktopHostError::Surface(err.to_string()));
+        }
+        if let Err(err) = reject_symlink_ancestors(parent) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
         }
         if let Err(err) = reject_symlink_or_nonfile(path) {
             let _ = fs::remove_file(&tmp);
