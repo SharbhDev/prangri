@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetId, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetId, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::PaintContext;
@@ -14,16 +14,7 @@ pub const MAX_METER_LABEL_BYTES: usize = 96;
 pub const MAX_METER_UNIT_BYTES: usize = 16;
 
 fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > max_bytes {
-        let mut end = max_bytes;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, max_bytes)
 }
 
 const fn clamp_i64(value: i64, lo: i64, hi: i64) -> i64 {

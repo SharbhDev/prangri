@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp,
-    PointerButton, Rect, RenderBand, WidgetEvent, WidgetId, WidgetKey, strip_unsafe_ui_chars,
+    PointerButton, Rect, RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{PaintContext, RovingFocus, SelectionModel, SurfaceMetrics, WidgetAction};
@@ -14,15 +14,7 @@ pub const MAX_ACTION_LIST_ITEMS: usize = 1_024;
 pub const MAX_ACTION_LABEL_BYTES: usize = 512;
 
 fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
-    let mut cleaned = strip_unsafe_ui_chars(raw);
-    if cleaned.len() > max_bytes {
-        let mut end = max_bytes;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, max_bytes)
 }
 
 /// Layout axis for an [`ActionList`] (or [`ButtonBar`]).

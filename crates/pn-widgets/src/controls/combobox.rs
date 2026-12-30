@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, folded_contains, scrub_k_inv_12,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, folded_contains, sanitize_bounded_ui_text,
     strip_unsafe_ui_chars,
 };
 
@@ -16,16 +16,7 @@ pub const MAX_COMBOBOX_OPTIONS: usize = 256;
 pub const MAX_COMBOBOX_QUERY_BYTES: usize = 128;
 
 fn sanitize_combo_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_COMBOBOX_QUERY_BYTES {
-        let mut end = MAX_COMBOBOX_QUERY_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_COMBOBOX_QUERY_BYTES)
 }
 
 /// Filterable single-choice combobox (`0` Band 2 ops; popup suppressed when sealed).

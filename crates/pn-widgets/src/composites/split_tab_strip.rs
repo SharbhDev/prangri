@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 use pn_layout::FlexDirection;
 
@@ -17,15 +17,7 @@ pub const MAX_SPLIT_TABS: usize = 64;
 pub const MAX_TAB_LABEL_BYTES: usize = 256;
 
 fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
-    let mut cleaned = strip_unsafe_ui_chars(raw);
-    if cleaned.len() > max_bytes {
-        let mut end = max_bytes;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, max_bytes)
 }
 
 const fn synthetic_child_id(base: u64, offset: u64) -> u64 {
