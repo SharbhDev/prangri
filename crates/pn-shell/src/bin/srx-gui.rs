@@ -295,7 +295,7 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-use pn_core::{OverlayEntry, OverlayLayer, Rect};
+use pn_core::{ChromePosture, OverlayEntry, OverlayLayer, Rect};
 use pn_diff::{
     PixelDiffConfig, decode_ppm, diff_surfaces, render_diff_heatmap, render_theme_swatch_sheet,
 };
@@ -392,9 +392,9 @@ fn print_help() {
          \tsrx-gui showcase [--verify] [--dump-ppm DIR | --ppm-dir DIR] [--json]\n\
          \tsrx-gui morph-probe [--json]\n\
          \tsrx-gui bench-compositor [--json]\n\
-         \tsrx-gui dump-state [--out PATH] [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal] [--max-bytes N] [--max-ops N]\n\
+         \tsrx-gui dump-state [--out PATH] [--width W] [--height H] [--theme SLUG] [--chrome-posture MODE] [--cvd] [--safety-modal] [--max-bytes N] [--max-ops N]\n\
          \tsrx-gui replay --events PATH [--expected-fnv1a HEX] [--out PATH] [--max-bytes N] [--max-ops N]\n\
-         \tsrx-gui preview-ppm --out PATH [--width W] [--height H] [--theme SLUG] [--cvd] [--safety-modal] [--m3b-chrome]\n\
+         \tsrx-gui preview-ppm --out PATH [--width W] [--height H] [--theme SLUG] [--chrome-posture MODE] [--cvd] [--safety-modal] [--m3b-chrome]\n\
          \tsrx-gui diff-ppm --left PATH --right PATH [--tolerance N] [--max-ppm N] [--heatmap PATH]\n\
          \tsrx-gui swatch-sheet --theme SLUG --out PATH [--cvd]\n\
          \tsrx-gui --help | --version"
@@ -757,6 +757,7 @@ fn cmd_preview_ppm(args: &[String]) -> u8 {
     let mut width_opt: Option<u32> = None;
     let mut height_opt: Option<u32> = None;
     let mut theme_opt: Option<SbcThemeId> = None;
+    let mut chrome_posture_opt: Option<ChromePosture> = None;
     let mut cvd_safe = false;
     let mut safety_modal = false;
     let mut m3b_chrome = false;
@@ -832,6 +833,22 @@ fn cmd_preview_ppm(args: &[String]) -> u8 {
                     return 1;
                 }
             }
+            "--chrome-posture" => {
+                i += 1;
+                let Some(raw) = args.get(i) else {
+                    eprintln!("ERR missing value for --chrome-posture");
+                    return 1;
+                };
+                let Some(posture) = ChromePosture::parse_str(raw) else {
+                    eprintln!("ERR invalid chrome posture: {raw}");
+                    return 1;
+                };
+                if let Err(err) = set_once_val(&mut chrome_posture_opt, posture, "--chrome-posture")
+                {
+                    eprintln!("ERR {err}");
+                    return 1;
+                }
+            }
             "--m3b-chrome" => {
                 if let Err(err) = set_once_flag(&mut m3b_chrome, "--m3b-chrome") {
                     eprintln!("ERR {err}");
@@ -884,6 +901,10 @@ fn cmd_preview_ppm(args: &[String]) -> u8 {
         PaneId::Terminal,
         "$ srx-gui gates --json\nOK all_passed=true",
     );
+
+    if let Some(posture) = chrome_posture_opt {
+        let _ = wb.set_chrome_posture(posture, false);
+    }
 
     if m3b_chrome {
         wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(theme, cvd_safe)));
@@ -1136,6 +1157,7 @@ fn cmd_dump_state(args: &[String]) -> u8 {
     let mut width_opt: Option<u32> = None;
     let mut height_opt: Option<u32> = None;
     let mut theme_opt: Option<SbcThemeId> = None;
+    let mut chrome_posture_opt: Option<ChromePosture> = None;
     let mut cvd_safe = false;
     let mut safety_modal = false;
     let mut max_bytes_opt: Option<usize> = None;
@@ -1188,6 +1210,22 @@ fn cmd_dump_state(args: &[String]) -> u8 {
                     return 2;
                 };
                 if let Err(err) = set_once_val(&mut theme_opt, parsed, "--theme") {
+                    eprintln!("ERR {err}");
+                    return 2;
+                }
+            }
+            "--chrome-posture" => {
+                i += 1;
+                let Some(raw) = args.get(i) else {
+                    eprintln!("ERR missing value for --chrome-posture");
+                    return 2;
+                };
+                let Some(posture) = ChromePosture::parse_str(raw) else {
+                    eprintln!("ERR invalid chrome posture: {raw}");
+                    return 2;
+                };
+                if let Err(err) = set_once_val(&mut chrome_posture_opt, posture, "--chrome-posture")
+                {
                     eprintln!("ERR {err}");
                     return 2;
                 }
@@ -1265,6 +1303,9 @@ fn cmd_dump_state(args: &[String]) -> u8 {
     );
     wb.set_pane_text(PaneId::Diff, "--- a/lib.rs\n+++ b/lib.rs");
     wb.set_pane_text(PaneId::Terminal, "$ srx-gui dump-state");
+    if let Some(posture) = chrome_posture_opt {
+        let _ = wb.set_chrome_posture(posture, false);
+    }
     if safety_modal && let Err(err) = wb.open_lane_b_quarantine_diff("snapshot-1", "+review", 0) {
         eprintln!("ERR safety modal init failed: {err}");
         return 1;
@@ -1503,5 +1544,40 @@ mod tests {
         assert_eq!(parse_expected_fnv1a(""), None);
         assert_eq!(parse_expected_fnv1a("10000000000000000"), None);
         assert_eq!(parse_expected_fnv1a("0x123g"), None);
+    }
+
+    #[test]
+    fn chrome_posture_flag_parses_and_rejects_duplicates_and_invalid_values() {
+        let mk = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            run_cli_code(&mk(&["dump-state", "--chrome-posture", "quiet"])),
+            0
+        );
+        assert_eq!(
+            run_cli_code(&mk(&["dump-state", "--chrome-posture", "pinned"])),
+            0
+        );
+        assert_eq!(
+            run_cli_code(&mk(&["dump-state", "--chrome-posture", "bogus"])),
+            2
+        );
+        assert_eq!(
+            run_cli_code(&mk(&["dump-state", "--chrome-posture", "quiet\u{202E}"])),
+            2
+        );
+        assert_eq!(
+            run_cli_code(&mk(&[
+                "dump-state",
+                "--chrome-posture",
+                "quiet",
+                "--chrome-posture",
+                "pinned"
+            ])),
+            2
+        );
+        assert_eq!(
+            run_cli_code(&mk(&["preview-ppm", "--chrome-posture", "bogus"])),
+            1
+        );
     }
 }

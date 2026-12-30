@@ -152,6 +152,7 @@ pub const CLI_COMMANDS: &[CmdSpec] = &[
         anchor: "srx-gui-dump-state",
         maturity: "shipped",
         flags: &[
+            "--chrome-posture",
             "--cvd",
             "--height",
             "--max-bytes",
@@ -193,6 +194,7 @@ pub const CLI_COMMANDS: &[CmdSpec] = &[
         anchor: "srx-gui-preview-ppm",
         maturity: "shipped",
         flags: &[
+            "--chrome-posture",
             "--cvd",
             "--height",
             "--m3b-chrome",

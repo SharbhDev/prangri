@@ -1,12 +1,16 @@
 //! Read accessors and small state setters.
 
 use pn_core::{
-    A11yCoalescer, A11yCommit, AriaMirrorSnapshot, OverlayDispatcher, RingTelemetrySink,
+    A11yCoalescer, A11yCommit, AriaMirrorSnapshot, ChromePolicyInput, ChromePolicySurface,
+    ChromePosture, OverlayDispatcher, OverlayLayer, ResolvedChromePolicy, RingTelemetrySink,
+    Zone0PinReason, resolve_chrome_policy,
 };
 use pn_platform::{GpuRecoveryController, PackedViewportReader};
 use pn_render::{FramePacer, SoftwareCompositor, WebGpuFailoverMachine};
 use pn_sbc::{PaneId, SbcThemeId, WorkspaceKind};
-use pn_seam::{AirgapViewModel, IntentQueue, PaneEpochArena, ProximityViewModel, RenderGuard};
+use pn_seam::{
+    AirgapBadgeState, AirgapViewModel, IntentQueue, PaneEpochArena, ProximityViewModel, RenderGuard,
+};
 use pn_widgets::{
     AmbientUsageBadge, FocusScope, HitMap, ModalConfirmInput, PointerCapture, UsageSnapshot,
 };
@@ -190,6 +194,107 @@ impl PrangriWorkbench {
                 snapshot,
             ));
         }
+        self.chrome_dirty = true;
+    }
+
+    #[must_use]
+    pub const fn chrome_posture(&self) -> ChromePosture {
+        self.chrome_posture
+    }
+
+    #[must_use]
+    pub const fn status_bar_peek_open(&self) -> bool {
+        self.status_bar_peek_open
+    }
+
+    #[must_use]
+    pub const fn chrome_repo_override_rejected(&self) -> bool {
+        self.chrome_repo_override_rejected
+    }
+
+    /// Returns the active `Zone-0` pin-reason bitmask that pierces `Canvas` unconditionally.
+    #[must_use]
+    pub fn active_zone0_pin_reasons(&self) -> u8 {
+        let mut mask = 0u8;
+        if self.overlays.contains_layer(OverlayLayer::SafetyModal)
+            || self.lane_b_quarantine.as_ref().is_some_and(|q| q.active)
+            || self.optical_frontier.is_some()
+        {
+            mask |= Zone0PinReason::SafetyCapsulePending.bit();
+        }
+        if self.airgap_view.egress_state == AirgapBadgeState::InternetRelay {
+            mask |= Zone0PinReason::CloudEgressActive.bit();
+        }
+        mask
+    }
+
+    /// Resolves the effective pure-canvas chrome policy for this workbench frame.
+    #[must_use]
+    pub fn resolved_chrome_policy(&self) -> ResolvedChromePolicy {
+        resolve_chrome_policy(ChromePolicyInput {
+            surface: ChromePolicySurface::Desktop,
+            requested_posture: if self.chrome_posture_user_set {
+                Some(self.chrome_posture)
+            } else {
+                None
+            },
+            from_repo_config: false,
+            pin_reasons: self.active_zone0_pin_reasons(),
+            auto_hc: self.theme.is_high_contrast() || self.cvd_safe,
+            reduced_motion: self.chrome_reduced_motion,
+            accesskit_active: self.chrome_accesskit_active,
+            tabs_auto_hide: None,
+            status_bar_auto_hide: None,
+        })
+    }
+
+    /// Updates resting chrome posture while rejecting repository-level overrides (`INV-SURF-02`).
+    pub fn set_chrome_posture(
+        &mut self,
+        posture: ChromePosture,
+        from_repo_config: bool,
+    ) -> ResolvedChromePolicy {
+        if from_repo_config {
+            self.chrome_repo_override_rejected = true;
+            return resolve_chrome_policy(ChromePolicyInput {
+                surface: ChromePolicySurface::Desktop,
+                requested_posture: Some(posture),
+                from_repo_config: true,
+                pin_reasons: self.active_zone0_pin_reasons(),
+                auto_hc: self.theme.is_high_contrast() || self.cvd_safe,
+                reduced_motion: self.chrome_reduced_motion,
+                accesskit_active: self.chrome_accesskit_active,
+                tabs_auto_hide: None,
+                status_bar_auto_hide: None,
+            });
+        }
+        self.chrome_posture = posture;
+        self.chrome_posture_user_set = true;
+        self.chrome_repo_override_rejected = false;
+        let policy = self.resolved_chrome_policy();
+        if !policy.mask.hide_status_bar {
+            self.status_bar_peek_open = false;
+        }
+        self.chrome_dirty = true;
+        policy
+    }
+
+    /// Toggles temporary zero-reflow status/header chrome peek under `Canvas` posture.
+    pub fn toggle_status_bar_peek(&mut self) -> bool {
+        if self.resolved_chrome_policy().mask.hide_status_bar {
+            self.status_bar_peek_open = !self.status_bar_peek_open;
+            self.chrome_dirty = true;
+            self.status_bar_peek_open
+        } else {
+            self.status_bar_peek_open = false;
+            false
+        }
+    }
+
+    /// Updates accessibility floor inputs for chrome policy resolution (`P-14`).
+    pub fn set_chrome_accessibility(&mut self, reduced_motion: bool, accesskit_active: bool) {
+        self.chrome_reduced_motion = reduced_motion;
+        self.chrome_accesskit_active = accesskit_active;
         self.chrome_dirty = true;
     }
 

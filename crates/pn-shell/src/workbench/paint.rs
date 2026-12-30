@@ -34,6 +34,11 @@ impl PrangriWorkbench {
         let palette = build_theme_palette(self.theme);
         let badge = sbc_safety_badge(self.risk_tier as u32, self.cvd_safe);
 
+        let chrome_policy = self.resolved_chrome_policy();
+        let canvas_chrome_hidden = chrome_policy.mask.hide_top_bar
+            && !chrome_policy.zone0_pierced
+            && !self.status_bar_peek_open;
+
         if self.chrome_dirty {
             let mut badge_buf = core::mem::take(&mut self.header_badge_buf);
             self.write_header_badge_text_into(&mut badge_buf);
@@ -101,6 +106,7 @@ impl PrangriWorkbench {
         let pill_w = badge_text_w.saturating_add(4);
         let pill_h = (GLYPH_HEIGHT as u32).saturating_add(2);
         let badge_pill = if *chrome_dirty
+            && (!canvas_chrome_hidden || proximity_view.radio_active)
             && !header_badge_buf.is_empty()
             && pill_w.saturating_add(4) <= *width
             && hdr_h >= pill_h
@@ -145,9 +151,13 @@ impl PrangriWorkbench {
                     border_width_px: 0,
                     border_argb: 0,
                 })?;
-                let hdr_bg = palette
-                    .get(badge.bg_lut_idx)
-                    .unwrap_or(swatches.bg_recessed);
+                let hdr_bg = if canvas_chrome_hidden {
+                    swatches.bg_canvas
+                } else {
+                    palette
+                        .get(badge.bg_lut_idx)
+                        .unwrap_or(swatches.bg_recessed)
+                };
                 let hdr_border = palette.get(badge.border_lut_idx).unwrap_or(swatches.border);
                 let hdr_rect = Rect::new(0, 0, *width, hdr_h);
                 ctx.push_chrome_op(DisplayOp::FillRect {
@@ -157,13 +167,15 @@ impl PrangriWorkbench {
                     border_width_px: 0,
                     border_argb: 0,
                 })?;
-                ctx.push_chrome_op(DisplayOp::HairlineRule {
-                    x0: 0,
-                    y0: hdr_rect.height.saturating_sub(1) as i32,
-                    x1: width.saturating_sub(1) as i32,
-                    y1: hdr_rect.height.saturating_sub(1) as i32,
-                    color_argb: hdr_border,
-                })?;
+                if !canvas_chrome_hidden || chrome_policy.restore_hc_hairlines {
+                    ctx.push_chrome_op(DisplayOp::HairlineRule {
+                        x0: 0,
+                        y0: hdr_rect.height.saturating_sub(1) as i32,
+                        x1: width.saturating_sub(1) as i32,
+                        y1: hdr_rect.height.saturating_sub(1) as i32,
+                        color_argb: hdr_border,
+                    })?;
+                }
                 if let Some((pill_rect, _text_rect, pill_bg)) = badge_pill {
                     ctx.push_chrome_op(DisplayOp::FillRect {
                         rect: pill_rect,
@@ -191,7 +203,10 @@ impl PrangriWorkbench {
                     glyph_len,
                 })?;
             }
-            if *chrome_dirty && let Some(usage) = usage_badge {
+            if *chrome_dirty
+                && let Some(usage) = usage_badge
+                && (!canvas_chrome_hidden || usage.is_alert())
+            {
                 let char_len = usage.label().chars().count().min(u32::MAX as usize) as u32;
                 let right_edge = badge_pill
                     .map(|(pill_rect, _, _)| (pill_rect.x as u32).saturating_sub(4))

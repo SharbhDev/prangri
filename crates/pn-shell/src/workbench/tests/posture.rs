@@ -406,3 +406,129 @@ fn workbench_fails_closed_on_invalid_active_proximity_and_strips_badge_whitespac
     wb.set_proximity_view(bad_posture);
     assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
 }
+
+#[test]
+fn chrome_posture_canvas_defaults_repo_rejection_zone0_pierce_and_a11y_floor() {
+    use pn_core::{
+        ChromePolicyOverride, ChromePosture, DisplayOp, OverlayEntry, OverlayLayer, Rect,
+        SafetyDecision, Zone0PinReason,
+    };
+    use pn_platform::KeyChord;
+    use pn_sbc::KeyEvent;
+
+    let mut wb = match PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    ) {
+        Ok(w) => w,
+        Err(err) => panic!("workbench init: {err}"),
+    };
+    assert_eq!(wb.chrome_posture(), ChromePosture::Canvas);
+    let init_policy = wb.resolved_chrome_policy();
+    assert_eq!(init_policy.effective_posture, ChromePosture::Canvas);
+    assert_eq!(init_policy.override_reason, ChromePolicyOverride::Default);
+    assert!(!init_policy.zone0_pierced);
+    assert!(!wb.chrome_repo_override_rejected());
+
+    let rep0 = match wb.step_frame(0) {
+        Ok(r) => r,
+        Err(err) => panic!("step_frame 0: {err}"),
+    };
+    assert!(rep0.painted);
+    assert!(
+        !wb.last_display_ops()
+            .iter()
+            .any(|t| matches!(t.op, DisplayOp::HairlineRule { .. })),
+        "Canvas resting header must omit decorative HairlineRule"
+    );
+    let idle = match wb.step_frame(10_000) {
+        Ok(r) => r,
+        Err(err) => panic!("step_frame idle: {err}"),
+    };
+    assert!(!idle.painted);
+    assert_eq!(idle.idle_timers, 0);
+
+    // INV-SURF-02: repo-level chrome override is rejected.
+    let rejected = wb.set_chrome_posture(ChromePosture::Pinned, true);
+    assert!(rejected.repo_override_rejected);
+    assert!(wb.chrome_repo_override_rejected());
+    assert_eq!(wb.chrome_posture(), ChromePosture::Canvas);
+
+    // Alt+S peeks chrome without dirtying content panes; Esc dismisses peek.
+    let alt_s = KeyChord {
+        key: KeyEvent::Char('s'),
+        ctrl: false,
+        alt: true,
+        shift: false,
+        meta: false,
+    };
+    assert_eq!(wb.handle_key_chord(alt_s, 10), None);
+    assert!(wb.status_bar_peek_open());
+    let rep_peek = match wb.step_frame(20_000) {
+        Ok(r) => r,
+        Err(err) => panic!("step_frame peek: {err}"),
+    };
+    assert!(rep_peek.painted);
+    assert_eq!(rep_peek.dirty_panes, 0);
+    assert!(
+        wb.last_display_ops()
+            .iter()
+            .any(|t| matches!(t.op, DisplayOp::HairlineRule { .. }))
+    );
+    let _ = wb.handle_key_chord(KeyChord::plain(KeyEvent::Escape), 20);
+    assert!(!wb.status_bar_peek_open());
+
+    // VER-SURF-27: SafetyModal and InternetRelay pierce Canvas; Esc stays blocked.
+    let _ = wb.toggle_status_bar_peek();
+    assert!(wb.status_bar_peek_open());
+    let modal = OverlayEntry {
+        id: 4242,
+        layer: OverlayLayer::SafetyModal,
+        title: "Approval".to_owned(),
+        bounds: Rect::new(100, 80, 200, 120),
+        traps_focus: true,
+    };
+    assert!(wb.open_overlay(modal).is_ok());
+    assert!(wb.resolved_chrome_policy().zone0_pierced);
+    assert_eq!(
+        wb.resolved_chrome_policy().override_reason,
+        ChromePolicyOverride::Zone0SafetyPierce
+    );
+    let _ = wb.handle_key_chord(KeyChord::plain(KeyEvent::Escape), 30);
+    assert!(wb.overlays().contains_layer(OverlayLayer::SafetyModal));
+    assert!(wb.status_bar_peek_open());
+    let _ = wb.resolve_safety_modal(4242, SafetyDecision::Deny);
+    assert!(!wb.resolved_chrome_policy().zone0_pierced);
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::InternetRelay,
+        RadioAdvisory::Clear,
+    ));
+    assert!(wb.resolved_chrome_policy().zone0_pierced);
+    assert_ne!(
+        wb.active_zone0_pin_reasons() & Zone0PinReason::CloudEgressActive.bit(),
+        0
+    );
+
+    // P-14: High contrast / AccessKit restores HairlineRule; reduced_motion sets 0 ms reveal.
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::AirgapLocal,
+        RadioAdvisory::Clear,
+    ));
+    let _ = wb.set_chrome_posture(ChromePosture::Canvas, false);
+    wb.set_chrome_accessibility(true, true);
+    let a11y_policy = wb.resolved_chrome_policy();
+    assert!(a11y_policy.restore_hc_hairlines);
+    assert!(a11y_policy.accesskit_landmarks_always_reachable);
+    assert_eq!(a11y_policy.reveal_duration_ms, 0);
+    let _ = wb.step_frame(40_000);
+    assert!(
+        wb.last_display_ops()
+            .iter()
+            .any(|t| matches!(t.op, DisplayOp::HairlineRule { .. }))
+    );
+}

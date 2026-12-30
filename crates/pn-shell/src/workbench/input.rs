@@ -116,8 +116,16 @@ impl PrangriWorkbench {
                             self.record_security_event(now_ms, "safety modal Escape blocked");
                         }
                         EscOutcome::ClosedTransientPopover
-                        | EscOutcome::ClearedFilterOrSelection
-                        | EscOutcome::Unhandled => {}
+                        | EscOutcome::ClearedFilterOrSelection => {}
+                        EscOutcome::Unhandled => {
+                            if self.status_bar_peek_open
+                                && self.lane_b_quarantine.as_ref().is_none_or(|q| !q.active)
+                                && self.optical_frontier.is_none()
+                            {
+                                self.status_bar_peek_open = false;
+                                self.chrome_dirty = true;
+                            }
+                        }
                     }
                 }
                 KeyAction::MinimizeSafetyModal => {
@@ -157,6 +165,16 @@ impl PrangriWorkbench {
                 }
             }
             return Some(action);
+        }
+
+        if ctx != KeyContext::SafetyModal
+            && chord.alt
+            && !chord.ctrl
+            && !chord.meta
+            && matches!(chord.key, KeyEvent::Char('s' | 'S'))
+        {
+            self.toggle_status_bar_peek();
+            return None;
         }
 
         if ctx != KeyContext::SafetyModal

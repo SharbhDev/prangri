@@ -154,9 +154,10 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
     );
 
     let mut mid = String::new();
+    let chrome = wb.resolved_chrome_policy();
     let _ = write!(
         mid,
-        "],\"modal_state\":{{\"safety_modal_present\":{},\"safety_modal_minimized\":{},\"esc_hint_visible\":{},\"lane_b_quarantine_active\":{},\"optical_frontier_active\":{},\"airgap_pending_receipt_active\":{},\"proximity_pairing_active\":{}}},\"pane_rects\":{{",
+        "],\"modal_state\":{{\"safety_modal_present\":{},\"safety_modal_minimized\":{},\"esc_hint_visible\":{},\"lane_b_quarantine_active\":{},\"optical_frontier_active\":{},\"airgap_pending_receipt_active\":{},\"proximity_pairing_active\":{}}},\"chrome_policy\":{{\"posture\":\"{}\",\"override_reason\":\"{}\",\"zone0_pierced\":{},\"restore_hc_hairlines\":{},\"reveal_duration_ms\":{},\"status_bar_peek_open\":{}}},\"pane_rects\":{{",
         wb.overlays().contains_layer(OverlayLayer::SafetyModal),
         wb.overlays().has_minimized_safety_modal(),
         wb.is_safety_esc_hint_visible(),
@@ -164,6 +165,12 @@ pub fn dump_workbench_state_json(wb: &PrangriWorkbench, caps: SnapshotCaps) -> S
         wb.optical_frontier_sheet().is_some(),
         wb.airgap_pending_receipt_active(),
         wb.proximity_pairing_active(),
+        chrome.effective_posture.as_str(),
+        chrome.override_reason.as_str(),
+        chrome.zone0_pierced,
+        chrome.restore_hc_hairlines,
+        chrome.reveal_duration_ms,
+        wb.status_bar_peek_open(),
     );
 
     for (idx, pane) in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal]
@@ -494,5 +501,43 @@ mod tests {
                 bad as u32
             );
         }
+    }
+
+    #[test]
+    fn snapshot_emits_chrome_policy_for_canvas_pinned_zone0_and_a11y() {
+        let mut wb = match PrangriWorkbench::new(
+            640,
+            360,
+            SbcThemeId::PrangriDark,
+            WorkspaceKind::IdeFull,
+            RiskTier::Low,
+            false,
+        ) {
+            Ok(w) => w,
+            Err(err) => panic!("workbench init: {err}"),
+        };
+        let canvas_json = dump_workbench_state_json(&wb, SnapshotCaps::default());
+        assert!(canvas_json.contains(
+            "\"chrome_policy\":{\"posture\":\"canvas\",\"override_reason\":\"default\",\"zone0_pierced\":false,\"restore_hc_hairlines\":false,\"reveal_duration_ms\":150,\"status_bar_peek_open\":false}"
+        ));
+
+        let _ = wb.set_chrome_posture(pn_core::ChromePosture::Pinned, false);
+        let pinned_json = dump_workbench_state_json(&wb, SnapshotCaps::default());
+        assert!(pinned_json.contains(
+            "\"chrome_policy\":{\"posture\":\"pinned\",\"override_reason\":\"user_global\",\"zone0_pierced\":false,\"restore_hc_hairlines\":false,\"reveal_duration_ms\":150,\"status_bar_peek_open\":false}"
+        ));
+
+        wb.set_chrome_accessibility(true, true);
+        let _ = wb.open_overlay(pn_core::OverlayEntry {
+            id: 77,
+            layer: OverlayLayer::SafetyModal,
+            title: "Check".to_owned(),
+            bounds: pn_core::Rect::new(20, 20, 120, 80),
+            traps_focus: true,
+        });
+        let pierced_json = dump_workbench_state_json(&wb, SnapshotCaps::default());
+        assert!(pierced_json.contains(
+            "\"chrome_policy\":{\"posture\":\"pinned\",\"override_reason\":\"zone0_safety_pierce\",\"zone0_pierced\":true,\"restore_hc_hairlines\":true,\"reveal_duration_ms\":0,\"status_bar_peek_open\":false}"
+        ));
     }
 }
