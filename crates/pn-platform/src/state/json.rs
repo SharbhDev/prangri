@@ -102,6 +102,14 @@ impl<'a> JsonParser<'a> {
         }
     }
 
+    fn push_bounded(out: &mut String, ch: char) -> Result<(), StateDecodeError> {
+        if out.len().saturating_add(ch.len_utf8()) > MAX_JSON_STRING_BYTES {
+            return Err(StateDecodeError::InvalidJson);
+        }
+        out.push(ch);
+        Ok(())
+    }
+
     pub fn parse_string(&mut self) -> Result<String, StateDecodeError> {
         self.expect_byte(b'"')?;
         let mut out = String::new();
@@ -109,15 +117,18 @@ impl<'a> JsonParser<'a> {
             match b {
                 b'"' => return Ok(out),
                 b'\\' => match self.next_byte() {
-                    Some(b'"') => out.push('"'),
-                    Some(b'\\') => out.push('\\'),
-                    Some(b'/') => out.push('/'),
-                    Some(b'b') => out.push('\x08'),
-                    Some(b'f') => out.push('\x0C'),
-                    Some(b'n') => out.push('\n'),
-                    Some(b'r') => out.push('\r'),
-                    Some(b't') => out.push('\t'),
-                    Some(b'u') => out.push(self.parse_unicode_escape()?),
+                    Some(b'"') => Self::push_bounded(&mut out, '"')?,
+                    Some(b'\\') => Self::push_bounded(&mut out, '\\')?,
+                    Some(b'/') => Self::push_bounded(&mut out, '/')?,
+                    Some(b'b') => Self::push_bounded(&mut out, '\x08')?,
+                    Some(b'f') => Self::push_bounded(&mut out, '\x0C')?,
+                    Some(b'n') => Self::push_bounded(&mut out, '\n')?,
+                    Some(b'r') => Self::push_bounded(&mut out, '\r')?,
+                    Some(b't') => Self::push_bounded(&mut out, '\t')?,
+                    Some(b'u') => {
+                        let ch = self.parse_unicode_escape()?;
+                        Self::push_bounded(&mut out, ch)?;
+                    }
                     _ => return Err(StateDecodeError::InvalidJson),
                 },
                 c if c < 0x20 => return Err(StateDecodeError::InvalidJson),
@@ -134,7 +145,7 @@ impl<'a> JsonParser<'a> {
                         .ok()
                         .and_then(|s| s.chars().next())
                         .ok_or(StateDecodeError::InvalidJson)?;
-                    out.push(ch);
+                    Self::push_bounded(&mut out, ch)?;
                     self.pos = start + len;
                 }
             }
@@ -260,9 +271,19 @@ impl<'a> JsonParser<'a> {
     }
 
     pub fn skip_value(&mut self, depth: usize) -> Result<(), StateDecodeError> {
-        if depth >= MAX_JSON_DEPTH {
+        let mut remaining = MAX_SKIP_NODES;
+        self.skip_value_bounded(depth, &mut remaining)
+    }
+
+    fn skip_value_bounded(
+        &mut self,
+        depth: usize,
+        remaining: &mut usize,
+    ) -> Result<(), StateDecodeError> {
+        if depth >= MAX_JSON_DEPTH || *remaining == 0 {
             return Err(StateDecodeError::InvalidJson);
         }
+        *remaining -= 1;
         self.skip_ws();
         match self.peek_byte() {
             Some(b'"') => {
@@ -285,7 +306,7 @@ impl<'a> JsonParser<'a> {
                     }
                     self.skip_ws();
                     self.expect_byte(b':')?;
-                    self.skip_value(depth + 1)?;
+                    self.skip_value_bounded(depth + 1, remaining)?;
                     self.skip_ws();
                     match self.peek_byte() {
                         Some(b',') => {
@@ -307,7 +328,7 @@ impl<'a> JsonParser<'a> {
                     return Ok(());
                 }
                 loop {
-                    self.skip_value(depth + 1)?;
+                    self.skip_value_bounded(depth + 1, remaining)?;
                     self.skip_ws();
                     match self.peek_byte() {
                         Some(b',') => {
