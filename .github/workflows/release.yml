@@ -99,6 +99,7 @@ jobs:
           cargo xtask agents check
           cargo xtask gates check
           cargo xtask changelog check
+          cargo xtask version check
           cargo xtask release publish-check
 
   build-macos:

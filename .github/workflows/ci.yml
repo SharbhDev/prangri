@@ -491,6 +491,8 @@ jobs:
           cargo xtask gates check
           cargo xtask changelog check
           cargo xtask abi check
+          cargo xtask version check
+          cargo xtask release publish-check --package-list
           cargo xtask sbom --check --out /tmp/prangri-sbom.spdx.json
 
   supply-chain:
