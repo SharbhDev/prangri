@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetId, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetId, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::PaintContext;
@@ -16,16 +16,7 @@ pub const MAX_SKELETON_LABEL_BYTES: usize = 128;
 const STAGGERED_BPS: [u16; 6] = [8_500, 6_800, 9_200, 5_500, 7_600, 6_200];
 
 fn sanitize_skeleton_label(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_SKELETON_LABEL_BYTES {
-        let mut end = MAX_SKELETON_LABEL_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_SKELETON_LABEL_BYTES)
 }
 
 /// Visual layout pattern for [`SkeletonPlaceholder`].

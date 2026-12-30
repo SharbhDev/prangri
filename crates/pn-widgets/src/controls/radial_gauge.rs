@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetId, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetId, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{PaintContext, synthetic_aria_child_id};
@@ -14,16 +14,7 @@ pub const MAX_GAUGE_METRICS: usize = 8;
 pub const MAX_GAUGE_TEXT_BYTES: usize = 64;
 
 fn sanitize_bounded(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_GAUGE_TEXT_BYTES {
-        let mut end = MAX_GAUGE_TEXT_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_GAUGE_TEXT_BYTES)
 }
 
 /// Shared non-color semantic tone for website component widgets (`M3B` Batch 12).

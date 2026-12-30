@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{PaintContext, TextEditOutcome, TextEditPrimitive, WidgetAction};
@@ -14,15 +14,7 @@ pub const MAX_TEXT_FIELD_BYTES: usize = 65_536;
 pub const MAX_TEXT_FIELD_META_BYTES: usize = 512;
 
 fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
-    let mut cleaned = strip_unsafe_ui_chars(raw);
-    if cleaned.len() > max_bytes {
-        let mut end = max_bytes;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, max_bytes)
 }
 
 /// Validation state produced by a caller-supplied generic validator hook.
@@ -296,12 +288,11 @@ impl TextField {
             "  "
         };
 
-        let safe_text =
-            pn_core::scrub_k_inv_12(&pn_core::strip_unsafe_ui_chars(self.editor.text()));
+        let safe_text = sanitize_bounded_ui_text(self.editor.text(), MAX_TEXT_FIELD_BYTES);
         let safe_pre = self
             .editor
             .preedit()
-            .map(|pre| pn_core::scrub_k_inv_12(&pn_core::strip_unsafe_ui_chars(&pre.text)));
+            .map(|pre| sanitize_bounded_ui_text(&pre.text, MAX_TEXT_FIELD_BYTES));
 
         let body = if let Some(ref pre_text) = safe_pre {
             format!("{prefix}{safe_text}{pre_text}")

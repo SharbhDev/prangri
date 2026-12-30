@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetId, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetId, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::PaintContext;
@@ -17,16 +17,7 @@ pub const MAX_SPARKLINE_SAMPLES: usize = 32;
 pub const MAX_PROGRESS_BPS: u16 = 10_000;
 
 fn sanitize_progress_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_PROGRESS_LABEL_BYTES {
-        let mut end = MAX_PROGRESS_LABEL_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_PROGRESS_LABEL_BYTES)
 }
 
 /// Tickless determinate progress meter with optional FIFO sparkline samples (`0 Hz` idle).
