@@ -6,6 +6,7 @@ pub mod arena;
 pub mod host;
 pub mod intent;
 pub mod posture;
+mod sbc_map;
 
 pub use arena::{
     AtlasSlab, AtlasStats, FrameArena, MAX_ATLAS_SLAB_CAPACITY, MAX_FRAME_ARENA_BYTES,
@@ -20,3 +21,4 @@ pub use posture::{
     PROXIMITY_OVERSIZE_FALLBACK_HINT, ProximityPairingSheet, ProximityPostureView,
     ProximityViewModel, RadioAdvisory, sanitize_lane_b_text,
 };
+pub use sbc_map::sbc_intent_to_ui_intent;

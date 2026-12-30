@@ -20,6 +20,17 @@ This specification defines the headless `pn-seam` boundary that decouples domain
 | `AtlasSlab` | Strict LRU cap prevents unbounded glyph memory growth. | `W4-morph-50-zero-leak` |
 | `RingTelemetrySink` | Scrubs secret values before bytes enter the ring (`K-INV-12`). | `P-02` |
 
+### `SbcIntent` Mapping
+
+`sbc_intent_to_ui_intent` maps the SBC appliance input to `UiIntent` ([ADR-0017](../adr/0017-host-contracts.md)). The caller gives the current risk tier and CVD mode.
+
+| `SbcIntent` | Result |
+| :--- | :--- |
+| `FocusPane` | `UiIntent::FocusPane` |
+| `MorphWorkspace` | `UiIntent::MorphWorkspace` |
+| `SetRiskTier`, `ToggleCvdSafe` | `UiIntent::SetSafetyTier` |
+| `Key`, `Paste`, `FocusNext`, `FocusPrev`, `SetTheme`, `Resize` | Host-local, no `UiIntent` |
+
 ## 2. Wave 2 Shulni Module (`wave2/seam`)
 
 * `wave2/seam/seam.sn` implements pure `! {}` state machines for `IntentQueueState`, `FrameArenaState`, `PaneEpochState`, and `RenderGuardState`.
