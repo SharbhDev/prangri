@@ -5,8 +5,8 @@ use crate::core::sim::{
     CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator, DriftMutator, GolfMutator,
     HockeyMutator, HopMutator, InvadeMutator, JoustMutator, LanderMutator, Match3Mutator,
     MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RollMutator,
-    RunnerMutator, SliceMutator, StackMutator, StarMutator, TankMutator, TowerMutator,
-    ViperMutator, VortexMutator, WorldOptics, WorldPack,
+    RunnerMutator, SliceMutator, SlideMutator, StackMutator, StarMutator, TankMutator,
+    TowerMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -146,6 +146,10 @@ impl WorldPack for PrangriWorld {
         "PRISM DASH"
     }
 
+    fn slide_title(self) -> &'static str {
+        "PRISM SLIDE"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -276,6 +280,10 @@ impl WorldPack for PrangriWorld {
 
     fn dash_mutator(self) -> DashMutator {
         DashMutator::PrismShift
+    }
+
+    fn slide_mutator(self) -> SlideMutator {
+        SlideMutator::PrismFreeze
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -478,6 +486,10 @@ impl WorldPack for PrangriWorld {
 
     fn dash_caption_start(self) -> &'static str {
         "WASD/Arrows dig caverns, push boulders, gather gems; B triggers Prism Shift."
+    }
+
+    fn slide_caption_start(self) -> &'static str {
+        "WASD/Arrows move, Space kicks or shatters ice blocks, B triggers Prism Freeze."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

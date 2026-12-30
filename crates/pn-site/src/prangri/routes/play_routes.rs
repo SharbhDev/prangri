@@ -324,6 +324,13 @@ pub(super) fn insert_play_routes(
             "PRISM DASH",
             "Tier-2 3D neon subterranean cavern digger with falling boulders, diagonal roll physics, firefly patrols, and Prism Shift.",
         ),
+        (
+            "prismslide",
+            34u32,
+            8u32,
+            "PRISM SLIDE",
+            "Tier-2 3D neon ice-block slider arena with kickable sliding blocks, drone crush chains, diamond triad bonus, and Prism Freeze.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

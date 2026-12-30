@@ -71,6 +71,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "prismslice" => ("31-trail-self-hit", "Detect Trail Self-Intersection"),
         "prismburst" => ("32-cluster-match-count", "Count Same-Color Cluster Match"),
         "prismdash" => ("33-gem-quota-exit", "Compute Gem Quota and Exit Unlock"),
+        "prismslide" => ("34-crush-combo-score", "Score Ice-Block Crush Combo Chain"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

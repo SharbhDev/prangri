@@ -66,3 +66,5 @@ kata: 32-cluster-match-count|developer|beginner|rustc_test|main.rs|counts_same_c
 hint: 32-cluster-match-count|Use an iterative stack and seen Vec<bool> after verifying cols * rows == grid.len() and start is occupied.
 kata: 33-gem-quota-exit|developer|beginner|rustc_test|main.rs|computes_quota_remaining_and_unlock|Compute Gem Quota and Exit Unlock|Return (remaining, unlocked, score) using base points up to quota and bonus points for extra gems.
 hint: 33-gem-quota-exit|Use saturating_sub and saturating_mul with collected.min(quota) for base points and collected.saturating_sub(quota) for bonus points.
+kata: 34-crush-combo-score|developer|beginner|rustc_test|main.rs|scores_ice_block_crush_chain_with_wall_bonus|Score Ice-Block Crush Combo Chain|Sum 400 * 2^k per crushed drone (capped shift) and add 100 when wall_bonus is true.
+hint: 34-crush-combo-score|Use saturating_add and saturating_mul over 0..crushed.min(8), shifting by k.min(4) before adding the optional 100-point wall bonus.

@@ -783,4 +783,40 @@ mod tests {
         assert!(g.gem_count() >= 1);
         assert!(g.mutator_active());
     }
+
+    #[test]
+    fn prism_slide_initializes_kicks_mutates_and_renders() {
+        use crate::core::protocol::{GAME_ID_SLIDE, IN_BOARD, IN_SWAP, InputState};
+        use crate::core::sim::FlagshipGame;
+        use crate::core::slide::SlideGame;
+        let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_SLIDE, 20_816, 960, 540, 0) {
+            Ok(x) => x,
+            Err(_) => panic!("slide init failed"),
+        };
+        assert_eq!(e.tick(16_667), RC_OK);
+        assert!(e.render().is_ok_and(|n| n > 1_000));
+
+        let mut g = SlideGame::new(PrangriWorld, 20_816, 0, 0);
+        let mut aud = Vec::new();
+        assert!(g.block_count() >= 5);
+        assert!(g.drone_count() >= 3);
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                actions: IN_SWAP,
+                ..InputState::default()
+            },
+            &mut aud,
+        );
+        assert!(g.sliding_active());
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                actions: IN_BOARD,
+                ..InputState::default()
+            },
+            &mut aud,
+        );
+        assert!(g.mutator_active());
+    }
 }
