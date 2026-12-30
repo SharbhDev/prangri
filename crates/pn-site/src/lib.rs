@@ -37,7 +37,7 @@ use crate::prangri::theme::{prune_unreferenced_brand_assets, write_theme_and_ass
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -101,6 +101,9 @@ const UNIX_O_NONBLOCK: i32 = 0x0004;
 const UNIX_O_NONBLOCK: i32 = 0;
 
 fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteError> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        reject_symlink_ancestors(parent)?;
+    }
     let pre = match fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
@@ -178,21 +181,47 @@ fn is_system_root_symlink(path: &Path) -> bool {
     }
 }
 
-fn ensure_safe_dir_nofollow(dir: &Path) -> Result<(), SiteError> {
+fn reject_symlink_dir(dir: &Path) -> Result<(), SiteError> {
+    match fs::symlink_metadata(dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SiteError::InvalidInput(format!(
+                    "Refusing symlink or non-directory ancestor '{}'.",
+                    dir.display()
+                )));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(SiteError::Io(err)),
+    }
+}
+
+fn reject_symlink_ancestors(dir: &Path) -> Result<(), SiteError> {
     for ancestor in dir.ancestors() {
-        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+        if ancestor.as_os_str().is_empty()
+            || ancestor.parent().is_none()
+            || is_system_root_symlink(ancestor)
+        {
             continue;
         }
-        if let Ok(meta) = fs::symlink_metadata(ancestor)
-            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
-        {
+        reject_symlink_dir(ancestor)?;
+    }
+    Ok(())
+}
+
+fn verify_existing_real_dir(dir: &Path) -> Result<(), SiteError> {
+    reject_symlink_ancestors(dir)?;
+    if is_system_root_symlink(dir) {
+        let meta = fs::metadata(dir)?;
+        if !meta.file_type().is_dir() {
             return Err(SiteError::InvalidInput(format!(
-                "Refusing symlink or non-directory ancestor '{}'.",
-                ancestor.display()
+                "Refusing non-directory '{}'.",
+                dir.display()
             )));
         }
+        return Ok(());
     }
-    fs::create_dir_all(dir)?;
     let meta = fs::symlink_metadata(dir)?;
     if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
         return Err(SiteError::InvalidInput(format!(
@@ -201,6 +230,41 @@ fn ensure_safe_dir_nofollow(dir: &Path) -> Result<(), SiteError> {
         )));
     }
     Ok(())
+}
+
+fn ensure_safe_dir_nofollow(dir: &Path) -> Result<(), SiteError> {
+    if dir.as_os_str().is_empty() {
+        return Ok(());
+    }
+    let mut to_create: Vec<PathBuf> = Vec::new();
+    let mut cur = dir;
+    loop {
+        match fs::symlink_metadata(cur) {
+            Ok(_) => {
+                verify_existing_real_dir(cur)?;
+                break;
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                to_create.push(cur.to_path_buf());
+                match cur.parent() {
+                    Some(parent) if !parent.as_os_str().is_empty() && parent != cur => {
+                        cur = parent;
+                    }
+                    _ => break,
+                }
+            }
+            Err(err) => return Err(SiteError::Io(err)),
+        }
+    }
+    for sub in to_create.into_iter().rev() {
+        match fs::create_dir(&sub) {
+            Ok(()) => {}
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(err) => return Err(SiteError::Io(err)),
+        }
+        verify_existing_real_dir(&sub)?;
+    }
+    verify_existing_real_dir(dir)
 }
 
 fn check_regular_target_or_missing(path: &Path) -> Result<(), SiteError> {
@@ -274,6 +338,10 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), SiteError> {
     if let Err(err) = write_res {
         let _ = fs::remove_file(&tmp);
         return Err(SiteError::Io(err));
+    }
+    if let Err(err) = reject_symlink_ancestors(parent) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
     }
     if let Err(err) = check_regular_target_or_missing(path) {
         let _ = fs::remove_file(&tmp);
@@ -368,6 +436,24 @@ fn stage_flagship_assets(flagship_dir: &Path, out_dir: &Path) -> Result<Flagship
     })
 }
 
+fn prepare_clean_output_dir(out_dir: &Path) -> Result<(), SiteError> {
+    reject_symlink_ancestors(out_dir)?;
+    match fs::symlink_metadata(out_dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SiteError::InvalidInput(format!(
+                    "Refusing to remove symlink or non-directory output path '{}'.",
+                    out_dir.display()
+                )));
+            }
+            fs::remove_dir_all(out_dir)?;
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(SiteError::Io(err)),
+    }
+    ensure_safe_dir_nofollow(out_dir)
+}
+
 pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     if opts.target == SiteTarget::GhPages
         && (opts.arcade_dir.is_some() || opts.island_dir.is_some() || opts.flagship_dir.is_some())
@@ -390,20 +476,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     verify_doc_headers(&data.learn_docs)?;
     verify_brand_token_parity(&opts.repo, &data.themes)?;
 
-    match fs::symlink_metadata(&opts.out) {
-        Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-                return Err(SiteError::InvalidInput(format!(
-                    "Refusing to remove symlink or non-directory output path '{}'.",
-                    opts.out.display()
-                )));
-            }
-            fs::remove_dir_all(&opts.out)?;
-        }
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-        Err(err) => return Err(SiteError::Io(err)),
-    }
-    ensure_safe_dir_nofollow(&opts.out)?;
+    prepare_clean_output_dir(&opts.out)?;
 
     write_theme_and_assets(
         &opts.repo,
@@ -588,8 +661,11 @@ pub fn check_site(opts: &CheckOptions) -> Result<BuildManifest, SiteError> {
     let out_dir = match &opts.out {
         Some(path) => path.clone(),
         None => {
-            owned_temp =
-                std::env::temp_dir().join(format!("pn-site-check-{}-{nanos}", std::process::id()));
+            let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+            owned_temp = std::env::temp_dir().join(format!(
+                "pn-site-check-{}-{nanos}-{seq}",
+                std::process::id()
+            ));
             owned_temp
         }
     };
@@ -628,6 +704,15 @@ mod lib_hardening_tests {
 
         assert!(ensure_safe_dir_nofollow(&link.join("nested")).is_err());
         assert!(!real.join("nested").exists());
+
+        let existing_sub = real.join("existing_sub");
+        let _ = fs::create_dir_all(&existing_sub);
+        let secret = existing_sub.join("keep.txt");
+        let _ = fs::write(&secret, b"keep");
+        assert!(prepare_clean_output_dir(&link.join("existing_sub")).is_err());
+        assert_eq!(fs::read(&secret).ok().as_deref(), Some(&b"keep"[..]));
+        assert!(read_regular_asset_capped(&link.join("existing_sub/keep.txt"), "asset").is_err());
+        assert!(write_atomic_nofollow(&link.join("existing_sub/out.bin"), b"nope").is_err());
         let _ = fs::remove_dir_all(&base);
     }
 }
