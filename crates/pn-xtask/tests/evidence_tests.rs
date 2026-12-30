@@ -652,6 +652,7 @@ fn gates_check_promotes_a_hardware_gate_end_to_end_on_a_repository_copy() -> Tes
         "crates",
         "plan",
         "probes",
+        ".github/workflows",
     ] {
         copy_tree(&root.join(rel), &dir.join(rel))?;
     }

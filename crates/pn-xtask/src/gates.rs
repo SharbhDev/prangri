@@ -185,9 +185,10 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     check_assurance_liveness_wiring(repo_root)?;
     check_desktop_preview_boundary(repo_root)?;
     check_unpublished_boundary(repo_root)?;
+    check_crate_publish_workflows(repo_root)?;
 
     println!(
-        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-04 FFI boundary, PN-ASSURE-05 liveness wiring, ADR-0016 desktop preview and unpublished-crate boundaries).",
+        "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-04 FFI boundary, PN-ASSURE-05 liveness wiring, ADR-0016 desktop preview, unpublished-crate, and crate publish workflow boundaries).",
         report.live_ids.len(),
         report.roadmap_ids.len()
     );
@@ -331,6 +332,147 @@ pub fn check_unpublished_boundary(repo_root: &Path) -> Result<(), String> {
             )),
         }
     }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+/// Returns the lines of one top-level job (two-space indent) in a workflow.
+fn workflow_job<'a>(text: &'a str, job: &str) -> Option<Vec<&'a str>> {
+    let header = format!("  {job}:");
+    let mut lines = text.lines();
+    lines.by_ref().find(|l| l.trim_end() == header)?;
+    Some(
+        lines
+            .take_while(|l| l.is_empty() || l.starts_with("   "))
+            .collect(),
+    )
+}
+
+const CI_DRY_RUN_JOB: &str = "crates-publish-dry-run";
+const RELEASE_PUBLISH_JOB: &str = "publish-crates";
+const ALPHA_TAG_REGEX: &str = r"^refs/tags/v0\.1\.0-alpha\.[0-9]+$";
+
+/// Returns the shell command text of one workflow line without `- ` or `run:` prefixes.
+fn command_text(line: &str) -> &str {
+    let t = line.trim();
+    let t = t.strip_prefix("- ").unwrap_or(t).trim_start();
+    t.strip_prefix("run:").unwrap_or(t).trim_start()
+}
+
+/// Returns the crate that one `cargo publish` line uploads, if any.
+fn published_crate(line: &str) -> Option<&str> {
+    let rest = command_text(line).strip_prefix("cargo publish")?;
+    let mut words = rest.split_whitespace();
+    while let Some(word) = words.next() {
+        match word {
+            "-p" | "--package" => return words.next(),
+            "--manifest-path" => {
+                return words
+                    .next()?
+                    .strip_prefix("crates/")?
+                    .strip_suffix("/Cargo.toml");
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Reports `ADR-0016` crate publish workflow violations.
+///
+/// * `ci.yml` has a `crates-publish-dry-run` job that runs
+///   `cargo publish --workspace --dry-run`, and never runs a real `cargo publish`.
+/// * `release.yml` has a `publish-crates` job guarded by the exact alpha tag
+///   pattern and `CARGO_REGISTRY_TOKEN`. It publishes every crate of
+///   `release::PUBLISH_ORDER` once, in that order, without `--dry-run`.
+pub fn crate_publish_workflow_errors(ci: &str, release: &str) -> Vec<String> {
+    let mut errors = Vec::new();
+
+    for line in ci.lines() {
+        if command_text(line).starts_with("cargo publish") && !line.contains("--dry-run") {
+            errors.push(format!(
+                "ADR-0016: ci.yml runs cargo publish without --dry-run: '{}'.",
+                line.trim()
+            ));
+        }
+    }
+    match workflow_job(ci, CI_DRY_RUN_JOB) {
+        Some(job)
+            if job.iter().any(|l| {
+                l.contains("cargo publish") && l.contains("--workspace") && l.contains("--dry-run")
+            }) => {}
+        Some(_) => errors.push(format!(
+            "ADR-0016: ci.yml job '{CI_DRY_RUN_JOB}' must run cargo publish --workspace --dry-run."
+        )),
+        None => errors.push(format!(
+            "ADR-0016: ci.yml is missing job '{CI_DRY_RUN_JOB}'."
+        )),
+    }
+
+    let Some(job) = workflow_job(release, RELEASE_PUBLISH_JOB) else {
+        errors.push(format!(
+            "ADR-0016: release.yml is missing job '{RELEASE_PUBLISH_JOB}'."
+        ));
+        return errors;
+    };
+    if !job.iter().any(|l| l.contains(ALPHA_TAG_REGEX)) {
+        errors.push(format!(
+            "ADR-0016: release.yml job '{RELEASE_PUBLISH_JOB}' must check the alpha tag pattern {ALPHA_TAG_REGEX}."
+        ));
+    }
+    if !job
+        .iter()
+        .any(|l| l.contains("secrets.CARGO_REGISTRY_TOKEN"))
+        || !job.iter().any(|l| {
+            l.contains("-n \"${CARGO_REGISTRY_TOKEN}\"")
+                || l.contains("-z \"${CARGO_REGISTRY_TOKEN}\"")
+        })
+    {
+        errors.push(format!(
+            "ADR-0016: release.yml job '{RELEASE_PUBLISH_JOB}' must read secrets.CARGO_REGISTRY_TOKEN and skip when it is empty."
+        ));
+    }
+    let mut published = Vec::new();
+    for line in &job {
+        if !command_text(line).starts_with("cargo publish") {
+            continue;
+        }
+        if line.contains("--dry-run") {
+            errors.push(format!(
+                "ADR-0016: release.yml job '{RELEASE_PUBLISH_JOB}' must not use --dry-run: '{}'.",
+                line.trim()
+            ));
+        }
+        match published_crate(line) {
+            Some(name) => published.push(name),
+            None => errors.push(format!(
+                "ADR-0016: release.yml job '{RELEASE_PUBLISH_JOB}' must name one crate per cargo publish (-p or --manifest-path): '{}'.",
+                line.trim()
+            )),
+        }
+    }
+    if published != crate::release::PUBLISH_ORDER {
+        errors.push(format!(
+            "ADR-0016: release.yml job '{RELEASE_PUBLISH_JOB}' publish order {published:?} must equal {:?}.",
+            crate::release::PUBLISH_ORDER
+        ));
+    }
+    errors
+}
+
+/// Verifies the `ci.yml` dry-run job and the tag-gated `release.yml` publish job.
+pub fn check_crate_publish_workflows(repo_root: &Path) -> Result<(), String> {
+    let read = |rel: &str| {
+        read_regular_utf8_capped(&repo_root.join(rel), MAX_GATE_FILE_BYTES)
+            .map_err(|e| format!("ADR-0016: failed reading {rel}: {e}"))
+    };
+    let errors = crate_publish_workflow_errors(
+        &read(".github/workflows/ci.yml")?,
+        &read(".github/workflows/release.yml")?,
+    );
     if errors.is_empty() {
         Ok(())
     } else {
@@ -897,6 +1039,77 @@ mod zero_entitlement_tests {
         );
         assert!(!err.contains("pn-diff"), "unexpected:\n{err}");
         let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    const GOOD_CI: &str = "jobs:\n  other:\n    runs-on: x\n  crates-publish-dry-run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask version set 0.1.0-alpha.1\n      - run: cargo publish --workspace --dry-run --allow-dirty\n";
+
+    fn good_release() -> String {
+        let mut steps = String::new();
+        for name in crate::release::PUBLISH_ORDER {
+            if *name == "pn-desktop" || *name == "pn-kit" {
+                steps.push_str(&format!(
+                    "          cargo publish --manifest-path crates/{name}/Cargo.toml\n"
+                ));
+            } else {
+                steps.push_str(&format!("          cargo publish -p {name}\n"));
+            }
+        }
+        format!(
+            "jobs:\n  plan:\n    runs-on: x\n  publish-crates:\n    if: startsWith(github.ref, 'refs/tags/v0.1.0-alpha.')\n    steps:\n      - env:\n          CARGO_REGISTRY_TOKEN: ${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}\n        run: |\n          [[ \"${{GITHUB_REF}}\" =~ ^refs/tags/v0\\.1\\.0-alpha\\.[0-9]+$ ]] || exit 0\n          [[ -n \"${{CARGO_REGISTRY_TOKEN}}\" ]] || exit 0\n{steps}  later:\n    runs-on: x\n"
+        )
+    }
+
+    #[test]
+    fn crate_publish_workflows_accept_guarded_jobs() {
+        let errors = super::crate_publish_workflow_errors(GOOD_CI, &good_release());
+        assert!(errors.is_empty(), "unexpected: {errors:?}");
+    }
+
+    #[test]
+    fn crate_publish_workflows_flag_missing_and_unguarded_jobs() {
+        let errors = super::crate_publish_workflow_errors("jobs:\n", "jobs:\n");
+        let joined = errors.join("\n");
+        assert!(joined.contains("crates-publish-dry-run"), "{joined}");
+        assert!(joined.contains("publish-crates"), "{joined}");
+
+        let real_ci = GOOD_CI.replace("--dry-run ", "");
+        let joined = super::crate_publish_workflow_errors(&real_ci, &good_release()).join("\n");
+        assert!(joined.contains("without --dry-run"), "{joined}");
+
+        let release = good_release();
+        let no_token = release.replace("CARGO_REGISTRY_TOKEN", "TOKEN");
+        let joined = super::crate_publish_workflow_errors(GOOD_CI, &no_token).join("\n");
+        assert!(joined.contains("CARGO_REGISTRY_TOKEN"), "{joined}");
+
+        let no_tag = release.replace("^refs/tags/v0\\.1\\.0-alpha\\.[0-9]+$", "^refs/tags/");
+        let joined = super::crate_publish_workflow_errors(GOOD_CI, &no_tag).join("\n");
+        assert!(joined.contains("alpha tag"), "{joined}");
+
+        let swapped = release
+            .replace("-p pn-core\n", "-p TMP\n")
+            .replace("-p pn-layout\n", "-p pn-core\n")
+            .replace("-p TMP\n", "-p pn-layout\n");
+        let joined = super::crate_publish_workflow_errors(GOOD_CI, &swapped).join("\n");
+        assert!(joined.contains("publish order"), "{joined}");
+
+        let dry = release.replace(
+            "cargo publish -p pn-seam",
+            "cargo publish -p pn-seam --dry-run",
+        );
+        let joined = super::crate_publish_workflow_errors(GOOD_CI, &dry).join("\n");
+        assert!(joined.contains("--dry-run"), "{joined}");
+    }
+
+    #[test]
+    fn crate_publish_workflows_pass_for_live_repo() -> Result<(), Box<dyn std::error::Error>> {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .ok_or("missing repo root")?;
+        if let Err(e) = super::check_crate_publish_workflows(repo_root) {
+            return Err(e.into());
+        }
         Ok(())
     }
 

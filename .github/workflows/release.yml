@@ -583,3 +583,58 @@ jobs:
           fi
           git commit -m "prangri ${TAG}"
           git push origin HEAD
+
+  # ADR-0016 and design/usability.md: publish the ten crates to crates.io in
+  # order. Runs only on a real v0.1.0-alpha.N tag, after the signed GitHub
+  # Release, and only when CARGO_REGISTRY_TOKEN is configured.
+  publish-crates:
+    needs: [plan, assemble-and-release]
+    environment: release
+    if: startsWith(github.ref, 'refs/tags/v0.1.0-alpha.') && inputs.draft != true
+    runs-on: ubuntu-22.04
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.101.0
+
+      - name: Install Linux desktop development libraries for pn-desktop
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libfontconfig1-dev pkg-config
+
+      - name: Publish crates in design/usability.md order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "${GITHUB_REF}" =~ ^refs/tags/v0\.1\.0-alpha\.[0-9]+$ ]]; then
+            echo "Ref '${GITHUB_REF}' is not a v0.1.0-alpha.N tag; skipping crates.io publish."
+            exit 0
+          fi
+          if [[ -z "${CARGO_REGISTRY_TOKEN}" ]]; then
+            echo "CARGO_REGISTRY_TOKEN not configured; skipping crates.io publish."
+            exit 0
+          fi
+          if [[ "refs/tags/v${VERSION}" != "${GITHUB_REF}" ]]; then
+            echo "ERROR: tag '${GITHUB_REF}' does not match VERSION '${VERSION}'." >&2
+            exit 1
+          fi
+          cargo xtask release publish-check
+          cargo publish -p pn-core
+          cargo publish -p pn-layout
+          cargo publish -p pn-sbc
+          cargo publish -p pn-platform
+          cargo publish -p pn-render
+          cargo publish -p pn-seam
+          cargo publish -p pn-web
+          cargo publish -p pn-widgets
+          cargo publish --manifest-path crates/pn-desktop/Cargo.toml
+          cargo publish --manifest-path crates/pn-kit/Cargo.toml
