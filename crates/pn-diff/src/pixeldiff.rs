@@ -293,7 +293,10 @@ pub fn render_diff_heatmap(
 mod tests {
     use super::*;
 
+    // Miri runs this 1001x1001 pixel loop too slowly for the 6-hour CI job limit.
+    // Normal test runs still execute it.
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn single_pixel_diff_above_one_megapixel_never_truncates_ratio_to_zero() -> Result<(), DiffError>
     {
         let mut left = RgbaSurface::new(1001, 1001)?;
