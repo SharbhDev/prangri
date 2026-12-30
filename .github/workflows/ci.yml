@@ -899,7 +899,7 @@ jobs:
           cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_input_contract
           cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_session_contract --bin srx-sbc-kms
           cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_kiosk_contract
-          cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_evidence_contract --test sbc_uinput_contract
+          cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_evidence_contract --test sbc_uinput_contract --bin srx-sbc-supervise
           cargo fmt --manifest-path examples/sbc-kiosk/Cargo.toml -- --check
           cargo clippy --manifest-path examples/sbc-kiosk/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path examples/sbc-kiosk/Cargo.toml

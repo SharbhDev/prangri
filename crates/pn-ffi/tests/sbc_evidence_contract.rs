@@ -298,3 +298,33 @@ fn record_strings_drop_control_characters_and_escape_quotes() {
     assert!(json.contains("\"command\":\"a\\\\b\""));
     assert!(!json.chars().any(char::is_control));
 }
+
+#[test]
+fn proc_sample_sums_voluntary_switches_over_every_task() {
+    let status = "VmRSS:\t20480 kB\nvoluntary_ctxt_switches:\t9\n";
+    let stat = "77 (srx-sbc-kms) S 1 77 77 0 -1 0 0 0 0 0 40 2 0 0 20 0 2 0 9 1 1";
+    let tasks = [
+        "voluntary_ctxt_switches:\t9\n".to_owned(),
+        "voluntary_ctxt_switches:\t4\n".to_owned(),
+    ];
+    assert_eq!(
+        ProcSample::from_texts(status, stat, &tasks),
+        Some(ProcSample {
+            rss_bytes: 20_480 * 1024,
+            cpu_ticks: 42,
+            voluntary_ctxt_switches: 13,
+        })
+    );
+    assert_eq!(
+        ProcSample::from_texts(status, stat, &[]),
+        None,
+        "no task files"
+    );
+    let bad = ["voluntary_ctxt_switches:\tx\n".to_owned()];
+    assert_eq!(ProcSample::from_texts(status, stat, &bad), None);
+    assert_eq!(
+        ProcSample::from_texts("", stat, &tasks),
+        None,
+        "rss is required"
+    );
+}

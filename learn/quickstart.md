@@ -75,6 +75,16 @@ srx-sbc-kms --run --input /dev/input/event0
 
 The run mode blocks in `poll` with no timeout and repaints only on input or flip events.
 It exits and restores the console on `SIGTERM` or `SIGINT`.
+Measure `G14` from outside the display process on the Pi:
+
+```bash
+sudo srx-sbc-supervise --commit "$(git rev-parse HEAD)"
+```
+
+The supervisor starts `srx-sbc-kms --run` on a `uinput` keyboard and waits `60 s` in dormancy.
+It samples `/proc/<pid>` and then floods the keyboard at `30 Hz` for `10 s`.
+It prints one `pn-measured-evidence/1` record (format: `specs/evidence.md`) on stdout and writes no file.
+Only a Raspberry Pi Zero 2 W gets the `Measured` tag.
 Physical Pi verification stays open in issue `#316`. All Pi metrics stay `Target` until that run records `Measured` evidence.
 
 ## 3. Standalone Starter Template (Pure Rust)

@@ -55,6 +55,11 @@ name = "srx-sbc-kms"
 path = "src/bin/srx_sbc_kms.rs"
 required-features = ["sbc-kms"]
 
+[[bin]]
+name = "srx-sbc-supervise"
+path = "src/bin/srx_sbc_supervise.rs"
+required-features = ["sbc-kms"]
+
 [[example]]
 name = "srx-sbc-shadow"
 path = "examples/srx_sbc_shadow.rs"

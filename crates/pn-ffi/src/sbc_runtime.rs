@@ -120,6 +120,19 @@ pub fn poll_readable(fds: &[std::os::unix::io::RawFd]) -> Result<Vec<bool>, KmsE
     linux::poll_readable(fds)
 }
 
+/// Sends `SIGTERM` to the child display process `pid`.
+#[cfg(target_os = "linux")]
+pub fn send_sigterm(pid: u32) -> Result<(), KmsError> {
+    linux::send_sigterm(pid)
+}
+
+/// Returns `sysconf(_SC_CLK_TCK)`, the tick rate of `/proc/<pid>/stat`. `0` on error.
+#[cfg(target_os = "linux")]
+#[must_use]
+pub fn clock_ticks_per_sec() -> u64 {
+    linux::clock_ticks_per_sec()
+}
+
 /// Saved VT state with process-controlled switching enabled.
 pub struct VtGuard {
     #[cfg(target_os = "linux")]
@@ -281,6 +294,31 @@ mod linux {
         fn sigaddset(set: *mut SigSet, signo: c_int) -> c_int;
         fn sigprocmask(how: c_int, set: *const SigSet, old: *mut SigSet) -> c_int;
         fn signalfd(fd: c_int, mask: *const SigSet, flags: c_int) -> c_int;
+        fn kill(pid: c_int, sig: c_int) -> c_int;
+        fn sysconf(name: c_int) -> core::ffi::c_long;
+    }
+
+    pub(super) fn send_sigterm(pid: u32) -> Result<(), KmsError> {
+        let pid = c_int::try_from(pid)
+            .ok()
+            .filter(|p| *p > 0)
+            .ok_or_else(|| KmsError::Signal {
+                detail: format!("invalid pid {pid}"),
+            })?;
+        // SAFETY: `kill` takes plain integers; a positive pid names one process.
+        if unsafe { kill(pid, SIGTERM as c_int) } != 0 {
+            return Err(KmsError::Signal {
+                detail: format!("kill(SIGTERM) failed: {}", os_detail()),
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn clock_ticks_per_sec() -> u64 {
+        const SC_CLK_TCK: c_int = 2;
+        // SAFETY: `sysconf` takes a plain integer and reads no memory.
+        let ticks = unsafe { sysconf(SC_CLK_TCK) };
+        u64::try_from(ticks).unwrap_or(0)
     }
 
     fn os_detail() -> String {

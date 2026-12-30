@@ -45,6 +45,51 @@ pub struct ProcSample {
 }
 
 impl ProcSample {
+    /// Builds a sample from `/proc/<pid>/status`, `/proc/<pid>/stat`, and every
+    /// `/proc/<pid>/task/<tid>/status` text.
+    ///
+    /// `/proc/<pid>/stat` already sums CPU over all threads. Voluntary switches
+    /// come from the task files, because the process file counts one thread.
+    /// A zero `VmRSS`, an empty task list, or a bad field gives `None`.
+    #[must_use]
+    pub fn from_texts(status: &str, stat: &str, task_statuses: &[String]) -> Option<Self> {
+        let (rss_bytes, _) = parse_status(status)?;
+        if rss_bytes == 0 || task_statuses.is_empty() {
+            return None;
+        }
+        let mut voluntary_ctxt_switches = 0u64;
+        for task in task_statuses {
+            let (_, switches) = parse_status(task)?;
+            voluntary_ctxt_switches = voluntary_ctxt_switches.checked_add(switches)?;
+        }
+        Some(Self {
+            rss_bytes,
+            cpu_ticks: parse_stat_cpu_ticks(stat)?,
+            voluntary_ctxt_switches,
+        })
+    }
+
+    /// Reads one sample of `pid` from `/proc`. Linux only at run time.
+    pub fn read(pid: u32) -> Result<Self, String> {
+        let base = std::path::PathBuf::from(format!("/proc/{pid}"));
+        let read = |p: std::path::PathBuf| {
+            std::fs::read_to_string(&p).map_err(|e| format!("cannot read {}: {e}", p.display()))
+        };
+        let status = read(base.join("status"))?;
+        let stat = read(base.join("stat"))?;
+        let mut tasks = Vec::new();
+        let dir = std::fs::read_dir(base.join("task"))
+            .map_err(|e| format!("cannot list /proc/{pid}/task: {e}"))?;
+        for entry in dir.flatten() {
+            // A thread can exit between the listing and the read; skip it.
+            if let Ok(text) = std::fs::read_to_string(entry.path().join("status")) {
+                tasks.push(text);
+            }
+        }
+        Self::from_texts(&status, &stat, &tasks)
+            .ok_or_else(|| format!("cannot parse /proc/{pid} sample"))
+    }
+
     /// Returns the CPU ticks since `earlier`. A counter reset gives `0`.
     #[must_use]
     pub const fn cpu_ticks_since(&self, earlier: &Self) -> u64 {
