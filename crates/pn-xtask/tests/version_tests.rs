@@ -1,5 +1,7 @@
 //! Tests for `cargo xtask version set` and `cargo xtask version check`.
 
+use pn_xtask::release;
+use pn_xtask::sha256::sha256_hex;
 use pn_xtask::version::{self, FileKind};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -140,7 +142,7 @@ fn seed_fixture(root: &Path) {
     write(
         root,
         "crates/pn-sbc/Cargo.toml",
-        "[package]\nname = \"pn-sbc\"\nversion.workspace = true\n",
+        "[package]\nname = \"pn-sbc\"\nversion.workspace = true\ncategories = [\"gui\"]\npublish = false\n",
     );
     write(
         root,
@@ -276,4 +278,168 @@ fn real_repository_has_zero_version_drift() {
         .canonicalize()
         .unwrap_or_default();
     assert_eq!(version::check(&root), Ok(()));
+}
+
+fn seed_sn(root: &Path, toml: &str, locked: &str) {
+    write(root, "wave3/pn_x/sn.toml", toml);
+    write(
+        root,
+        "wave3/pn_x/sn.lock",
+        &format!(
+            "schema_version = 1\npackage_name = \"pn_x\"\npackage_version = \"0.0.1\"\nmanifest_sha256 = \"{locked}\"\n\n[[module]]\nname = \"pn_x\"\nsha256 = \"aa\"\n"
+        ),
+    );
+}
+
+const SN_TOML: &str = "[package]\nname = \"pn_x\"\nversion = \"0.0.1\"\nentry = \"src/lib.sn\"\n";
+
+#[test]
+fn set_bumps_and_relocks_shulni_packages() {
+    let root = temp_repo("sn");
+    seed_fixture(&root);
+    seed_sn(&root, SN_TOML, &sha256_hex(SN_TOML.as_bytes()));
+    assert_eq!(version::check(&root), Ok(()));
+
+    assert_eq!(version::set(&root, "0.1.0-alpha.1", false), Ok(()));
+    let toml = read(&root, "wave3/pn_x/sn.toml");
+    let lock = read(&root, "wave3/pn_x/sn.lock");
+    assert!(toml.contains("version = \"0.1.0-alpha.1\""), "{toml}");
+    assert!(
+        lock.contains("package_version = \"0.1.0-alpha.1\""),
+        "{lock}"
+    );
+    let want = format!("manifest_sha256 = \"{}\"", sha256_hex(toml.as_bytes()));
+    assert!(lock.contains(&want), "{lock}");
+    assert!(lock.contains("sha256 = \"aa\""), "{lock}");
+    assert_eq!(version::check(&root), Ok(()));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn stale_shulni_lock_fails_check_and_blocks_set() {
+    let root = temp_repo("snstale");
+    seed_fixture(&root);
+    seed_sn(&root, SN_TOML, &"0".repeat(64));
+    let err = version::check(&root).err().unwrap_or_default();
+    assert!(err.contains("wave3/pn_x/sn.lock"), "{err}");
+    assert!(err.contains("manifest_sha256"), "{err}");
+
+    assert!(version::set(&root, "0.1.0-alpha.1", false).is_err());
+    assert_eq!(read(&root, "VERSION"), "0.0.1\n");
+    assert_eq!(read(&root, "wave3/pn_x/sn.toml"), SN_TOML);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn set_rewrites_brand_copy_version_tokens() {
+    let root = temp_repo("brand");
+    seed_fixture(&root);
+    write(
+        &root,
+        "brand/narrative.yaml",
+        "site:\n  meta_description: \"Apache-2.0. v0.0.1.\"\n  github_description: \"v0.0.1 holds tests. Again v0.0.1.\"\n  note: \"Target v1.0.0\"\npositioning:\n  tagline: \"Kit. v0.0.1.\"\n",
+    );
+    write(
+        &root,
+        "brand/VOICE.md",
+        "# V\n\n* **Version:** `0.0.1`\n\n| `bio_x` | `160` | `A` | `Apache-2.0. v0.0.1.` |\n* **Current status:** `v0.0.1` runs.\n* **Prerelease space:** measures at `v0.1.0-alpha.10`.\n",
+    );
+    assert_eq!(version::check(&root), Ok(()));
+    assert_eq!(version::set(&root, "0.1.0-alpha.1", false), Ok(()));
+    let yaml = read(&root, "brand/narrative.yaml");
+    assert!(yaml.contains("Apache-2.0. v0.1.0-alpha.1."), "{yaml}");
+    assert!(
+        yaml.contains("v0.1.0-alpha.1 holds tests. Again v0.1.0-alpha.1."),
+        "{yaml}"
+    );
+    assert!(yaml.contains("Kit. v0.1.0-alpha.1."), "{yaml}");
+    assert!(yaml.contains("Target v1.0.0"), "{yaml}");
+    let voice = read(&root, "brand/VOICE.md");
+    assert!(voice.contains("**Version:** `0.1.0-alpha.1`"), "{voice}");
+    assert!(voice.contains("`Apache-2.0. v0.1.0-alpha.1.` |"), "{voice}");
+    assert!(voice.contains("`v0.1.0-alpha.1` runs."), "{voice}");
+    assert!(voice.contains("at `v0.1.0-alpha.10`."), "{voice}");
+    assert_eq!(version::check(&root), Ok(()));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn set_lifts_and_restores_publish_guard() {
+    let root = temp_repo("guard");
+    seed_fixture(&root);
+    let guarded = read(&root, "crates/pn-sbc/Cargo.toml");
+
+    assert_eq!(version::set(&root, "0.1.0-alpha.1", false), Ok(()));
+    let open = read(&root, "crates/pn-sbc/Cargo.toml");
+    assert!(!open.contains("publish"), "{open}");
+    assert_eq!(version::check(&root), Ok(()));
+
+    write(&root, "crates/pn-sbc/Cargo.toml", &guarded);
+    let err = version::check(&root).err().unwrap_or_default();
+    assert!(err.contains("crates/pn-sbc/Cargo.toml"), "{err}");
+    assert!(err.contains("publish = false"), "{err}");
+    write(&root, "crates/pn-sbc/Cargo.toml", &open);
+
+    assert_eq!(version::set(&root, "0.0.1", false), Ok(()));
+    assert_eq!(read(&root, "crates/pn-sbc/Cargo.toml"), guarded);
+    let _ = fs::remove_dir_all(&root);
+}
+
+fn copy_version_sites(src: &Path, dst: &Path, rel: &str, copied: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(src.join(rel)) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let child = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            if !matches!(name.as_str(), "target" | ".git" | "dist") {
+                copy_version_sites(src, dst, &child, copied);
+            }
+        } else if kind.is_file()
+            && (name.ends_with(".md")
+                || name.ends_with(".mdc")
+                || matches!(
+                    name.as_str(),
+                    "Cargo.toml" | "Cargo.lock" | "sn.toml" | "sn.lock" | "VERSION"
+                )
+                || child == "brand/narrative.yaml"
+                || child.starts_with(".srx/"))
+            && let Ok(text) = fs::read_to_string(src.join(&child))
+        {
+            write(dst, &child, &text);
+            copied.push(child);
+        }
+    }
+}
+
+#[test]
+fn real_repository_bump_is_publishable_and_reversible() {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap_or_default();
+    let current = fs::read_to_string(repo.join("VERSION")).unwrap_or_default();
+    let root = temp_repo("real");
+    let mut copied = Vec::new();
+    copy_version_sites(&repo, &root, "", &mut copied);
+
+    let next = "0.99.0-alpha.1";
+    assert_eq!(version::set(&root, next, false), Ok(()));
+    assert_eq!(version::check(&root), Ok(()));
+    assert_eq!(release::check_publish_order(&root), Ok(next.to_owned()));
+    assert!(read(&root, "brand/narrative.yaml").contains(&format!("v{next}")));
+
+    assert_eq!(version::set(&root, current.trim(), false), Ok(()));
+    for rel in &copied {
+        assert_eq!(read(&root, rel), read(&repo, rel), "round trip: {rel}");
+    }
+    let _ = fs::remove_dir_all(&root);
 }

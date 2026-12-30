@@ -32,7 +32,7 @@ fn usage() {
            toolchain check  Verify exact Rust pin, workflow pins, and C11 pin markers.\n  \
            toolchain record [--out <p>] Record actual rustc, cargo, and C11 compiler versions.\n  \
            version check    Fail on drift between VERSION, crate versions, and doc headers.\n  \
-           version set <v> [--dry-run] Set VERSION, crates, lockfiles, and doc headers in one pass.\n  \
+           version set <v> [--dry-run] Set VERSION, crates, locks, docs, and publish guards.\n  \
            abi sync         Regenerate .srx/abi-golden.yaml from Wave 2/3 C11 headers.\n  \
            abi check        Verify .srx/abi-golden.yaml matches tracked C11 headers.\n  \
            sbom [flags]     Verify licenses and emit deterministic SPDX 2.3 JSON SBOM.\n  \

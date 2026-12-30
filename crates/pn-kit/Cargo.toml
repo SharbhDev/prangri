@@ -13,9 +13,9 @@ documentation = "https://docs.rs/pn-kit"
 readme = "README.md"
 keywords = ["prangri", "gui", "widgets", "design-system", "desktop"]
 categories = ["gui", "rendering"]
+publish = false
 authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
 description = "Zero-dependency safe export facade for Prangri widgets, design system, and PnBackendDriver SPI."
-publish = false
 
 [lib]
 name = "pn_kit"
