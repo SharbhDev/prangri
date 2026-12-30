@@ -500,3 +500,117 @@ fn m32_migrated_controls_and_split_tab_strip_bound_raw_scan_and_block_split_secr
         assert_clean("aria.value", &node.value_text, MAX_TEXT_FIELD_BYTES + 2_048);
     }
 }
+
+#[test]
+fn m33_a11y_snapshot_fidelity_and_dom_aria_bound_scans_and_block_split_secrets() {
+    use pn_core::{
+        A11yCoalescer, A11yLivePoliteness, A11yRole, A11yStateFlags, AriaMirrorBuilder,
+        FidelityPressureEvent, MAX_A11Y_LABEL_BYTES, MAX_A11Y_TEXT_BYTES, OverlayDispatcher, Rect,
+        is_unsafe_ui_char,
+    };
+    use pn_sbc::{RiskTier, SbcThemeId, WorkspaceKind};
+    use pn_shell::{PrangriWorkbench, SnapshotCaps, dump_workbench_state_json};
+    use pn_web::{MAX_ARIA_ANNOUNCEMENT_CHARS, WebDomBridge};
+
+    let mut huge = concat!(
+        "sk-\u{200B}m33leak12345 ",
+        "pass\u{200C}word=m33hunter2 ",
+        "Bea\u{202E}rer m33tok9876 ",
+        "sk-\nm33nlsecret ",
+        "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+    )
+    .to_owned();
+    huge.push_str(&"x".repeat(128 * 1024));
+
+    let leaks = ["m33leak12345", "m33hunter2", "m33tok9876", "m33nlsecret"];
+
+    let mut builder = AriaMirrorBuilder::new();
+    assert!(builder.push_node(
+        10,
+        None,
+        A11yRole::Region,
+        Rect::new(0, 0, 120, 40),
+        A11yStateFlags::default(),
+        A11yLivePoliteness::Off,
+        &huge,
+        &huge,
+        &huge,
+    ));
+    let snap = builder.finish();
+    for field in [
+        snap.nodes[0].label.as_str(),
+        snap.nodes[0].value_text.as_str(),
+        snap.nodes[0].description.as_str(),
+    ] {
+        assert!(field.len() <= MAX_A11Y_LABEL_BYTES);
+        assert!(!field.chars().any(is_unsafe_ui_char));
+        for leak in leaks {
+            assert!(!field.contains(leak), "leaked {leak} in aria node");
+        }
+    }
+
+    let mut commit_payload = concat!(
+        "line1\n\t",
+        "sk-\u{200B}m33leak12345 ",
+        "pass\u{200C}word=m33hunter2 ",
+        "Bea\u{202E}rer m33tok9876 ",
+        "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+    )
+    .to_owned();
+    commit_payload.push_str(&"x".repeat(128 * 1024));
+
+    let mut coalescer = A11yCoalescer::new();
+    let commit =
+        coalescer.push_input_update(11, A11yRole::TextInput, huge.clone(), commit_payload, 100);
+    assert!(commit.text.len() <= MAX_A11Y_TEXT_BYTES);
+    assert!(commit.text.contains('\n') && commit.text.contains('\t'));
+    assert!(
+        commit
+            .text
+            .chars()
+            .all(|ch| matches!(ch, '\n' | '\t') || !is_unsafe_ui_char(ch))
+    );
+    for leak in ["m33leak12345", "m33hunter2", "m33tok9876"] {
+        assert!(!commit.text.contains(leak), "leaked {leak} in commit text");
+    }
+
+    let mut wb = match PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    ) {
+        Ok(w) => w,
+        Err(err) => panic!("workbench init: {err}"),
+    };
+    let _ = wb.apply_external_pressure(FidelityPressureEvent::default(), &huge, 1);
+    let json = dump_workbench_state_json(&wb, SnapshotCaps::default());
+    for leak in leaks {
+        assert!(!json.contains(leak), "leaked {leak} in snapshot JSON");
+    }
+
+    let mut dom = WebDomBridge::new();
+    let ann = dom.announce_live(&huge);
+    assert!(ann.text.chars().count() <= MAX_ARIA_ANNOUNCEMENT_CHARS);
+    assert!(!ann.text.chars().any(is_unsafe_ui_char));
+    for leak in leaks {
+        assert!(!ann.text.contains(leak), "leaked {leak} in announcement");
+    }
+
+    let overlays = OverlayDispatcher::new();
+    let _ = dom.sync_aria_mirror(&snap, &overlays);
+    for node in dom.mirror_nodes() {
+        for field in [
+            node.label.as_str(),
+            node.value_text.as_str(),
+            node.description.as_str(),
+        ] {
+            assert!(!field.chars().any(is_unsafe_ui_char));
+            for leak in leaks {
+                assert!(!field.contains(leak), "leaked {leak} in DOM mirror node");
+            }
+        }
+    }
+}
