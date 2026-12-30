@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 
 use crate::controls::{GaugeTone, validate_safe_href};
@@ -15,16 +15,7 @@ pub const MAX_CTA_BADGES: usize = 6;
 pub const MAX_CTA_TEXT_BYTES: usize = 200;
 
 fn sanitize_bounded(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_CTA_TEXT_BYTES {
-        let mut end = MAX_CTA_TEXT_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_CTA_TEXT_BYTES)
 }
 
 /// Compact pill badge displayed inside [`IslandCtaCard`].

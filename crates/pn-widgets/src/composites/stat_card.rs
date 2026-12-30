@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 
 use crate::composites::ToastSeverity;
@@ -17,16 +17,7 @@ pub const MAX_STAT_TEXT_BYTES: usize = 128;
 pub const MAX_STAT_SAMPLES: usize = 24;
 
 fn sanitize_stat_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_STAT_TEXT_BYTES {
-        let mut end = MAX_STAT_TEXT_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_STAT_TEXT_BYTES)
 }
 
 /// Compact KPI stat card with trend delta and clipped sparkline (`0` Band 2, `0 Hz`).
