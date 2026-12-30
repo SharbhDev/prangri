@@ -202,3 +202,47 @@ fn pn_window_bounds_scrubs_title_caps_events_and_hardens_atomic_receipt_writes()
     let _ = fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn m33_window_rejects_nested_symlink_ancestors_and_split_secret_titles() -> Result<(), KitError> {
+    let mut hostile_title = concat!(
+        "sk-\u{200B}m33winleak12 ",
+        "pass\u{200C}word=m33winpass ",
+        "Bea\u{202E}rer m33wintok ",
+        "sk-\nm33winnl ",
+        "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+    )
+    .to_owned();
+    hostile_title.push_str(&"x".repeat(128 * 1024));
+
+    use pn_kit::internal::is_unsafe_ui_char;
+    use pn_kit::window::MAX_WINDOW_TITLE_BYTES;
+
+    let win = PnWindow::open(&hostile_title, 160, 120)?;
+    assert!(win.title().len() <= MAX_WINDOW_TITLE_BYTES);
+    assert!(!win.title().chars().any(is_unsafe_ui_char));
+    for leak in ["m33winleak12", "m33winpass", "m33wintok", "m33winnl"] {
+        assert!(!win.title().contains(leak), "leaked {leak} in window title");
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir =
+            std::env::temp_dir().join(format!("pn-kit-m33-sym-{}-{nanos}", std::process::id()));
+        let nested = dir.join("real").join("nested");
+        fs::create_dir_all(&nested).map_err(|_| KitError::WindowFailed)?;
+        let sym_root = dir.join("sym_root");
+        symlink(dir.join("real"), &sym_root).map_err(|_| KitError::WindowFailed)?;
+        assert_eq!(
+            win.write_receipt(&sym_root.join("nested").join("r.json")),
+            Err(KitError::WindowFailed)
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    Ok(())
+}

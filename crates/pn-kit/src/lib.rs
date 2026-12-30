@@ -48,8 +48,8 @@ pub mod internal {
     pub use pn_core::morph::FidelityProfile;
     pub use pn_core::sanitize::{
         MAX_TAINT_ORIGIN_LABEL_BYTES, UnicodeTextMode, is_unsafe_ui_char,
-        is_unsafe_ui_char_for_mode, sanitize_ui_text_for_mode, strip_unsafe_ui_chars,
-        strip_unsafe_ui_chars_with_count, validate_taint_origin_label,
+        is_unsafe_ui_char_for_mode, sanitize_bounded_ui_text, sanitize_ui_text_for_mode,
+        strip_unsafe_ui_chars, strip_unsafe_ui_chars_with_count, validate_taint_origin_label,
     };
     pub use pn_core::theme::{
         DesignMetrics, ElevationSpec, PRANGRI_METRICS, ThemeContrastDiagnostic, ThemePolarity,

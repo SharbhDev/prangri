@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use pn_core::theme::PRANGRI_DARK;
 use pn_core::{
     DisplayOp, KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBand, SrxDisplayList,
-    WidgetEvent, WidgetId, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12, strip_unsafe_ui_chars,
+    WidgetEvent, WidgetId, WidgetKey, is_unsafe_ui_char, sanitize_bounded_ui_text,
 };
 #[cfg(feature = "scripted-input")]
 pub use pn_desktop::inject::OsInputInjector;
@@ -34,8 +34,6 @@ pub const MAX_WINDOW_EVENTS: usize = 256;
 
 /// Maximum UTF-8 byte length retained for one sanitized [`PnWindow`] title.
 pub const MAX_WINDOW_TITLE_BYTES: usize = 256;
-
-const MAX_RAW_WINDOW_TITLE_BYTES: usize = 4_096;
 
 const FNV1A_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV1A_PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -139,17 +137,6 @@ const fn unix_o_nonblock() -> i32 {
     }
 }
 
-fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
-    if text.len() <= max_bytes {
-        return text;
-    }
-    let mut end = max_bytes;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
-}
-
 fn reject_symlink_or_nonfile(path: &Path) -> Result<(), KitError> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
@@ -175,12 +162,15 @@ fn is_system_root_symlink(path: &Path) -> bool {
     }
 }
 
-fn reject_symlink_parent(path: &Path) -> Result<(), KitError> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        if is_system_root_symlink(parent) {
-            return Ok(());
+fn reject_symlink_ancestors(dir: &Path) -> Result<(), KitError> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty()
+            || ancestor.parent().is_none()
+            || is_system_root_symlink(ancestor)
+        {
+            continue;
         }
-        match fs::symlink_metadata(parent) {
+        match fs::symlink_metadata(ancestor) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
                     return Err(KitError::WindowFailed);
@@ -205,12 +195,12 @@ fn fnv1a_xrgb(pixels: &[u32]) -> u64 {
 }
 
 fn write_regular_atomic(path: &Path, contents: &[u8]) -> Result<(), KitError> {
-    reject_symlink_parent(path)?;
-    reject_symlink_or_nonfile(path)?;
     let parent = match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     };
+    reject_symlink_ancestors(parent)?;
+    reject_symlink_or_nonfile(path)?;
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -255,7 +245,7 @@ fn write_regular_atomic(path: &Path, contents: &[u8]) -> Result<(), KitError> {
         let _ = fs::remove_file(&tmp_path);
         return Err(KitError::WindowFailed);
     }
-    if reject_symlink_or_nonfile(path).is_err() {
+    if reject_symlink_ancestors(parent).is_err() || reject_symlink_or_nonfile(path).is_err() {
         let _ = fs::remove_file(&tmp_path);
         return Err(KitError::WindowFailed);
     }
@@ -284,14 +274,11 @@ pub struct PnWindow {
 
 impl PnWindow {
     fn sanitize_title(title: &str) -> String {
-        let bounded_raw = truncate_utf8(title, MAX_RAW_WINDOW_TITLE_BYTES);
-        let cleaned = strip_unsafe_ui_chars(bounded_raw);
-        let scrubbed = scrub_k_inv_12(&cleaned);
-        let bounded = truncate_utf8(&scrubbed, MAX_WINDOW_TITLE_BYTES);
+        let bounded = sanitize_bounded_ui_text(title, MAX_WINDOW_TITLE_BYTES);
         if bounded.trim().is_empty() {
             "Prangri".to_owned()
         } else {
-            bounded.to_owned()
+            bounded
         }
     }
 
