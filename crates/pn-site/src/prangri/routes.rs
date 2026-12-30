@@ -961,6 +961,13 @@ pub fn emit_site(
             "PRISM SLICE",
             "Tier-2 3D neon territory slicer with perimeter Sparx drones, roaming Qix core, flood-fill claims, and Prism Cut.",
         ),
+        (
+            "prismburst",
+            32u32,
+            8u32,
+            "PRISM BURST",
+            "Tier-2 3D neon odd-r hex orb cannon with bank-shot aim guide, BFS cluster clear, ceiling anchor drops, and Prism Laser.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
@@ -1199,7 +1206,8 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH SKY JOUST QUARTET &middot; SKY JOUST (3D)</div><h3>PRISM JOUST</h3><p class=\"muted\">3D aerial lance dueler with suspended neon platforms, hatching eggs, rival knights, and Prism Dive.</p></div><span class=\"card-foot\">Launch PRISM JOUST</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH GIRDER CLIMB QUARTET &middot; GIRDER CLIMB (3D)</div><h3>PRISM CLIMB</h3><p class=\"muted\">3D neon girder climber with sloped decks, plasma ladders, rolling energy barrels, Neon Hammer, and Prism Lift.</p></div><span class=\"card-foot\">Launch PRISM CLIMB</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ARENA BLITZ QUARTET &middot; ARENA BLITZ (3D)</div><h3>PRISM BLITZ</h3><p class=\"muted\">3D neon arena survivor with Grunt drones, knockback Hulks, Electrode pylons, ally rescue chains, and Prism Orbit.</p></div><span class=\"card-foot\">Launch PRISM BLITZ</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH TERRITORY SLICE QUARTET &middot; TERRITORY SLICE (3D)</div><h3>PRISM SLICE</h3><p class=\"muted\">3D neon territory slicer with perimeter Sparx drones, roaming Qix core, flood-fill claims, and Prism Cut.</p></div><span class=\"card-foot\">Launch PRISM SLICE</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH TERRITORY SLICE QUARTET &middot; TERRITORY SLICE (3D)</div><h3>PRISM SLICE</h3><p class=\"muted\">3D neon territory slicer with perimeter Sparx drones, roaming Qix core, flood-fill claims, and Prism Cut.</p></div><span class=\"card-foot\">Launch PRISM SLICE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ORB BURST QUARTET &middot; ORB BURST (3D)</div><h3>PRISM BURST</h3><p class=\"muted\">3D neon odd-r hex orb cannon with bank-shot aim guide, BFS cluster clear, ceiling anchor drops, and Prism Laser.</p></div><span class=\"card-foot\">Launch PRISM BURST</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -1232,6 +1240,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/play/prismclimb/")),
         html_escape(&resolver.href("/play/prismblitz/")),
         html_escape(&resolver.href("/play/prismslice/")),
+        html_escape(&resolver.href("/play/prismburst/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -1270,6 +1279,7 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
     let prismclimb_href = html_escape(&resolver.href("/play/prismclimb/"));
     let prismblitz_href = html_escape(&resolver.href("/play/prismblitz/"));
     let prismslice_href = html_escape(&resolver.href("/play/prismslice/"));
+    let prismburst_href = html_escape(&resolver.href("/play/prismburst/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -1349,7 +1359,9 @@ fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> String {
 <div class=\"eyebrow\">TANTRH 3D ARENA BLITZ QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/blitz/\" rel=\"noopener noreferrer\">Cyber Blitz (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagblitz/\" rel=\"noopener noreferrer\">Forge Blitz (Shulni)</a> &middot; <a href=\"{prismblitz_href}\">Prism Blitz (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/blitz/\" rel=\"noopener noreferrer\">Summit Blitz (Mandrh)</a></p>\
 <div class=\"eyebrow\">TANTRH 3D TERRITORY SLICE QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/slice/\" rel=\"noopener noreferrer\">Cyber Slice (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagslice/\" rel=\"noopener noreferrer\">Forge Slice (Shulni)</a> &middot; <a href=\"{prismslice_href}\">Prism Slice (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/slice/\" rel=\"noopener noreferrer\">Summit Slice (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/slice/\" rel=\"noopener noreferrer\">Cyber Slice (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagslice/\" rel=\"noopener noreferrer\">Forge Slice (Shulni)</a> &middot; <a href=\"{prismslice_href}\">Prism Slice (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/slice/\" rel=\"noopener noreferrer\">Summit Slice (Mandrh)</a></p>\
+<div class=\"eyebrow\">TANTRH 3D ORB BURST QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/burst/\" rel=\"noopener noreferrer\">Cyber Burst (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagburst/\" rel=\"noopener noreferrer\">Forge Burst (Shulni)</a> &middot; <a href=\"{prismburst_href}\">Prism Burst (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/burst/\" rel=\"noopener noreferrer\">Summit Burst (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
@@ -2048,6 +2060,29 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
                 ("prismblitz", "PRISM BLITZ"),
             ],
         ),
+        "prismburst" => (
+            "PRISM BURST",
+            "3D neon odd-r hex orb cannon with bank-shot aim guide, BFS cluster clear, ceiling anchor drops, and Prism Laser.",
+            "Neon Orb Burst (3D)",
+            "Fire Cannon",
+            "A/D or Arrows aim cannon, Space fires orb, B fires Prism Laser column clear.",
+            "Lives",
+            "Orbs",
+            [
+                ("skyrail", "GLASS SKYRAIL"),
+                ("prism", "OPTICAL PRISM"),
+                ("shatter", "PRISM SHATTER"),
+                ("beacon", "PRISM BEACON"),
+                ("ricochet", "PRISM RICOCHET"),
+                ("apex", "PRISM APEX"),
+                ("pulsar", "PRISM PULSAR"),
+                ("prismputt", "PRISM PUTT"),
+                ("prismcue", "PRISM CUE"),
+                ("prismbowl", "PRISM BOWL"),
+                ("prismrink", "PRISM RINK"),
+                ("prismslice", "PRISM SLICE"),
+            ],
+        ),
         _ => (
             "GLASS SKYRAIL",
             "3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.",
@@ -2137,6 +2172,7 @@ fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlResolver) -> St
             "Compute Symmetric Bolt Spread Angles",
         ),
         "prismslice" => ("31-trail-self-hit", "Detect Trail Self-Intersection"),
+        "prismburst" => ("32-cluster-match-count", "Count Same-Color Cluster Match"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

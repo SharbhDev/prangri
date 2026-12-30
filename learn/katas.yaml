@@ -62,3 +62,5 @@ kata: 30-bolt-spread-angle|developer|beginner|rustc_test|main.rs|computes_spread
 hint: 30-bolt-spread-angle|Compute span = step_mrad * (count - 1) in i64, then emit (2 * i * step_mrad - span) / 2.
 kata: 31-trail-self-hit|developer|beginner|rustc_test|main.rs|detects_trail_self_intersection|Detect Trail Self-Intersection|Return true only when the next grid coordinate already exists in the active carving trail.
 hint: 31-trail-self-hit|Call trail.contains(&next) to detect whether the next step intersects the active trail.
+kata: 32-cluster-match-count|developer|beginner|rustc_test|main.rs|counts_same_color_cluster_and_flags_match|Count Same-Color Cluster Match|Return (0, false) on invalid bounds or empty origin, else count the 4-way same-color cluster and flag count >= 3.
+hint: 32-cluster-match-count|Use an iterative stack and seen Vec<bool> after verifying cols * rows == grid.len() and start is occupied.
