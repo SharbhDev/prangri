@@ -15,7 +15,7 @@
 //! Error text never repeats bytes from the file.
 
 use core::fmt;
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::io::{self, Read};
 use std::path::Path;
 
@@ -161,6 +161,197 @@ fn io_error(err: &io::Error) -> ConfigError {
     ConfigError::Io { kind: err.kind() }
 }
 
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "ios"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        )
+    ))]
+    {
+        0o100000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        ))
+    ))]
+    {
+        0o400000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "ios"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(
+            target_arch = "mips",
+            target_arch = "mips64",
+            target_arch = "sparc",
+            target_arch = "sparc64"
+        ))
+    ))]
+    {
+        0o4000
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "mips", target_arch = "mips64")))]
+    {
+        0x0080
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "sparc", target_arch = "sparc64")
+    ))]
+    {
+        0x4000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_eloop() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "ios",
+        all(
+            target_os = "linux",
+            any(target_arch = "sparc", target_arch = "sparc64")
+        )
+    ))]
+    {
+        62
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "mips", target_arch = "mips64")))]
+    {
+        90
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(
+            target_arch = "mips",
+            target_arch = "mips64",
+            target_arch = "sparc",
+            target_arch = "sparc64"
+        ))
+    ))]
+    {
+        40
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "ios",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn is_eloop(err: &io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        let code = unix_eloop();
+        code != 0 && err.raw_os_error() == Some(code)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = err;
+        false
+    }
+}
+
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn reject_symlink_ancestors(path: &Path) -> Result<(), ConfigError> {
+    for ancestor in path.ancestors().skip(1) {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        match std::fs::symlink_metadata(ancestor) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(ConfigError::NotRegularFile);
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(io_error(&err)),
+        }
+    }
+    Ok(())
+}
+
 fn parse_dimension(text: &str, max: u32) -> Option<u32> {
     if text.is_empty()
         || text.len() > MAX_DIMENSION_DIGITS
@@ -255,16 +446,40 @@ impl SbcDeviceConfig {
 
     /// Reads and parses the regular file at `path`.
     ///
-    /// Symlinks, directories, FIFOs, and device nodes are rejected before the
-    /// open, and the read stops after [`MAX_CONFIG_BYTES`].
+    /// Symlinks (including symlink ancestors), directories, FIFOs, and device
+    /// nodes are rejected before and after opening, and the read stops after
+    /// [`MAX_CONFIG_BYTES`].
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
-        let meta = std::fs::symlink_metadata(path).map_err(|e| io_error(&e))?;
-        if !meta.file_type().is_file() {
+        reject_symlink_ancestors(path)?;
+        let lmeta = std::fs::symlink_metadata(path).map_err(|e| io_error(&e))?;
+        if lmeta.file_type().is_symlink() || !lmeta.file_type().is_file() {
             return Err(ConfigError::NotRegularFile);
         }
-        let file = File::open(path).map_err(|e| io_error(&e))?;
-        if !file.metadata().map_err(|e| io_error(&e))?.is_file() {
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+        }
+        let file = opts.open(path).map_err(|e| {
+            if is_eloop(&e) {
+                ConfigError::NotRegularFile
+            } else {
+                io_error(&e)
+            }
+        })?;
+        reject_symlink_ancestors(path)?;
+        let fmeta = file.metadata().map_err(|e| io_error(&e))?;
+        if !fmeta.file_type().is_file() {
             return Err(ConfigError::NotRegularFile);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            if lmeta.dev() != fmeta.dev() || lmeta.ino() != fmeta.ino() {
+                return Err(ConfigError::NotRegularFile);
+            }
         }
         let mut bytes = Vec::new();
         file.take(MAX_CONFIG_BYTES as u64 + 1)

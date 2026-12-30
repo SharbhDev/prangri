@@ -250,6 +250,28 @@ fn load_rejects_symlinks_and_device_nodes() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn load_rejects_symlink_ancestor_directory() {
+    let scratch = Scratch::new("anc");
+    let real_dir = scratch.0.join("real");
+    if let Err(err) = fs::create_dir_all(&real_dir) {
+        panic!("mkdir: {err}");
+    }
+    let real_conf = real_dir.join("kiosk.conf");
+    if let Err(err) = fs::write(&real_conf, b"cvd = on\n") {
+        panic!("write: {err}");
+    }
+    let link_dir = scratch.0.join("link");
+    if let Err(err) = std::os::unix::fs::symlink(&real_dir, &link_dir) {
+        panic!("symlink dir: {err}");
+    }
+    assert_eq!(
+        SbcDeviceConfig::load(&link_dir.join("kiosk.conf")),
+        Err(ConfigError::NotRegularFile)
+    );
+}
+
 #[test]
 fn every_rejection_has_an_actionable_one_line_message() {
     let cases = [

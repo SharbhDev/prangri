@@ -2,7 +2,10 @@
 
 use std::path::PathBuf;
 
-use pn_example_sbc_kiosk::{Command, KioskApp, KioskArgs, parse_args, render_ppm};
+use pn_example_sbc_kiosk::{
+    Command, KioskApp, KioskArgs, MAX_CLI_ARG_BYTES, MAX_CLI_ARGS, collect_bounded_cli_args,
+    parse_args, render_ppm, sanitize_cli_output,
+};
 use pn_ffi::sbc_kiosk::{KioskScreen, KioskSurface, MAX_KIOSK_INPUTS};
 use pn_sbc::{KeyEvent, PaneId, SbcDeviceConfig, SbcFormat, SbcThemeId};
 
@@ -210,4 +213,121 @@ fn shipped_sample_config_matches_the_defaults() {
         SbcDeviceConfig::parse(include_bytes!("../kiosk.conf")),
         Ok(SbcDeviceConfig::default())
     );
+}
+
+#[test]
+fn render_ppm_rejects_symlinks_directories_and_reserved_paths() {
+    let Ok(config) = SbcDeviceConfig::parse(b"resolution = 64x64\nformat = rgb565\n") else {
+        panic!("config");
+    };
+    let dir = std::env::temp_dir().join(format!("sbc-kiosk-hardening-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(std::fs::create_dir_all(&dir).is_ok());
+
+    assert!(render_ppm(&config, &dir).is_err());
+    assert!(render_ppm(&config, std::path::Path::new("CON")).is_err());
+    assert!(render_ppm(&config, std::path::Path::new("CONIN$")).is_err());
+    assert!(render_ppm(&config, std::path::Path::new("CONOUT$")).is_err());
+
+    #[cfg(unix)]
+    {
+        let victim = dir.join("victim.ppm");
+        assert!(std::fs::write(&victim, "keep").is_ok());
+        let link = dir.join("link.ppm");
+        assert!(std::os::unix::fs::symlink(&victim, &link).is_ok());
+        assert!(render_ppm(&config, &link).is_err());
+        assert_eq!(
+            std::fs::read_to_string(&victim).ok(),
+            Some("keep".to_owned())
+        );
+
+        let real_sub = dir.join("real-sub");
+        assert!(std::fs::create_dir_all(&real_sub).is_ok());
+        let link_dir = dir.join("link-dir");
+        assert!(std::os::unix::fs::symlink(&real_sub, &link_dir).is_ok());
+        assert!(render_ppm(&config, &link_dir.join("nested").join("out.ppm")).is_err());
+        assert!(!real_sub.join("nested").exists());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_bounds_path_validation_key_filter_and_scrubbing() {
+    use std::ffi::OsString;
+
+    let too_many: Vec<OsString> = (0..=MAX_CLI_ARGS)
+        .map(|i| OsString::from(i.to_string()))
+        .collect();
+    assert!(collect_bounded_cli_args(too_many).is_err());
+    assert!(
+        collect_bounded_cli_args(vec![OsString::from("a".repeat(MAX_CLI_ARG_BYTES + 1))]).is_err()
+    );
+    assert!(collect_bounded_cli_args(vec![OsString::from("bad\0arg")]).is_err());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt as _;
+        assert!(collect_bounded_cli_args(vec![OsString::from_vec(vec![0xFF, 0xFE])]).is_err());
+    }
+
+    let big = "a".repeat(MAX_CLI_ARG_BYTES + 1);
+    for bad in [
+        vec!["--config", ""],
+        vec!["--render-ppm", "--foo"],
+        vec!["--config", "k\u{202E}.conf"],
+        vec!["--render-ppm", "o\u{FE0F}.ppm"],
+        vec!["--render-ppm", "CON"],
+        vec!["--render-ppm", "CONIN$"],
+        vec!["--config", big.as_str()],
+    ] {
+        assert!(parse_args(bad).is_err(), "expected rejection");
+    }
+
+    let mut kiosk = app(&SbcDeviceConfig::default());
+    assert_eq!(
+        press(
+            &mut kiosk,
+            &[
+                KeyEvent::Char('\u{202E}'),
+                KeyEvent::Char('\u{200B}'),
+                KeyEvent::Char('\u{FE0F}'),
+            ]
+        ),
+        0
+    );
+
+    let hostile =
+        "\x1b[31mBearer secret123\x1b[0m \u{202E}ghp_abc token=xyz https://user:pw@host.test/a";
+    let clean = sanitize_cli_output(hostile);
+    assert!(!clean.contains('\x1b'));
+    assert!(!clean.contains('\u{202E}'));
+    assert!(!clean.contains("secret123"));
+    assert!(!clean.contains("ghp_abc"));
+    assert!(!clean.contains("xyz"));
+    assert!(!clean.contains("user:pw"));
+    assert!(clean.contains("[REDACTED:K-INV-12]"));
+}
+
+#[test]
+fn sbc_kiosk_binary_handles_help_and_hostile_stderr() {
+    use std::process::Command as Proc;
+
+    let bin = env!("CARGO_BIN_EXE_sbc-kiosk");
+    let Ok(help) = Proc::new(bin).arg("--help").output() else {
+        panic!("spawn help");
+    };
+    assert!(help.status.success());
+    assert!(String::from_utf8_lossy(&help.stdout).contains("USAGE:"));
+
+    let Ok(hostile) = Proc::new(bin)
+        .arg("\x1b[31m--bad=Bearer topsecret\u{202E}\x1b[0m")
+        .output()
+    else {
+        panic!("spawn hostile");
+    };
+    assert!(!hostile.status.success());
+    let stderr = String::from_utf8_lossy(&hostile.stderr);
+    assert!(!stderr.contains('\x1b'));
+    assert!(!stderr.contains('\u{202E}'));
+    assert!(!stderr.contains("topsecret"));
 }

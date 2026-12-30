@@ -4,7 +4,10 @@
 
 use std::process::ExitCode;
 
-use pn_example_sbc_kiosk::{Command, HELP, KioskApp, KioskArgs, parse_args, render_ppm};
+use pn_example_sbc_kiosk::{
+    Command, HELP, KioskApp, KioskArgs, collect_bounded_cli_args, parse_args, render_ppm,
+    sanitize_cli_output,
+};
 use pn_ffi::sbc_kiosk::{KioskOptions, run_kiosk};
 use pn_ffi::sbc_kms::drm_device_path;
 use pn_sbc::SbcDeviceConfig;
@@ -37,10 +40,7 @@ fn run(args: KioskArgs) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    let result = match parse_args(std::env::args_os().skip(1).map(|arg| {
-        // A non-UTF-8 argument matches no flag and no device path.
-        arg.into_string().unwrap_or_default()
-    })) {
+    let result = match collect_bounded_cli_args(std::env::args_os().skip(1)).and_then(parse_args) {
         Ok(Command::Help) => {
             println!("{HELP}");
             Ok(())
@@ -51,7 +51,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("sbc-kiosk error: {err}");
+            eprintln!("sbc-kiosk error: {}", sanitize_cli_output(&err));
             ExitCode::FAILURE
         }
     }
