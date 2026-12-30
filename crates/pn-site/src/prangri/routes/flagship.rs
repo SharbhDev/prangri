@@ -74,6 +74,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "prismslide" => ("34-crush-combo-score", "Score Ice-Block Crush Combo Chain"),
         "prismvial" => ("35-chain-cascade-score", "Score Vial Cascade Chain"),
         "prismraid" => ("36-bridge-gate-score", "Score Canyon Bridge Clear"),
+        "prismlode" => ("37-gold-exit-unlock", "Check Gold Quota and Escape Unlock"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

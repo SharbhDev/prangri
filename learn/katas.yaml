@@ -72,3 +72,5 @@ kata: 35-chain-cascade-score|developer|beginner|rustc_test|main.rs|scores_vial_c
 hint: 35-chain-cascade-score|Guard cleared == 0 or chain == 0, clamp viruses to cleared, and combine saturating_mul and saturating_add.
 kata: 36-bridge-gate-score|developer|beginner|rustc_test|main.rs|scores_bridge_clear_with_fuel_and_depot_bonus|Score Canyon Bridge Clear|Return 500 + min(fuel_pct, 100) * 5 + depots_hit * 80 using saturating arithmetic, or 0 if bridge is not cleared.
 hint: 36-bridge-gate-score|Return 0 when !bridge_cleared, clamp fuel_pct to 100, and combine saturating_mul and saturating_add.
+kata: 37-gold-exit-unlock|developer|beginner|rustc_test|main.rs|checks_gold_quota_and_top_row_escape|Check Gold Quota and Escape Unlock|Open the vault exit when gold_remaining is 0 and clear the stage when the exit is open on row 0.
+hint: 37-gold-exit-unlock|Compute next_exit_open as exit_open or gold_remaining == 0, then stage_cleared as next_exit_open and player_row == 0.

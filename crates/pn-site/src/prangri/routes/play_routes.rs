@@ -345,6 +345,13 @@ pub(super) fn insert_play_routes(
             "PRISM RAID",
             "Tier-2 3D vertical-scrolling canyon jet raid with banking channels, fuel depots, bridge runs, and Prism Stealth.",
         ),
+        (
+            "prismlode",
+            37u32,
+            8u32,
+            "PRISM LODE",
+            "Tier-2 3D neon dig-and-escape vault platformer with brick pits, patrolling sentries, gold exits, and Prism Magnet.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

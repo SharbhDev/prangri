@@ -3,10 +3,10 @@
 use crate::core::sim::{
     BlitzMutator, BomberMutator, BowlMutator, BreakerMutator, BurstMutator, ClimbMutator,
     CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator, DriftMutator, GolfMutator,
-    HockeyMutator, HopMutator, InvadeMutator, JoustMutator, LanderMutator, Match3Mutator,
-    MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RaidMutator,
-    RollMutator, RunnerMutator, SliceMutator, SlideMutator, StackMutator, StarMutator, TankMutator,
-    TowerMutator, VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
+    HockeyMutator, HopMutator, InvadeMutator, JoustMutator, LanderMutator, LodeMutator,
+    Match3Mutator, MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator,
+    RaidMutator, RollMutator, RunnerMutator, SliceMutator, SlideMutator, StackMutator, StarMutator,
+    TankMutator, TowerMutator, VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -158,6 +158,10 @@ impl WorldPack for PrangriWorld {
         "PRISM RAID"
     }
 
+    fn lode_title(self) -> &'static str {
+        "PRISM LODE"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -300,6 +304,10 @@ impl WorldPack for PrangriWorld {
 
     fn raid_mutator(self) -> RaidMutator {
         RaidMutator::PrismStealth
+    }
+
+    fn lode_mutator(self) -> LodeMutator {
+        LodeMutator::PrismMagnet
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -514,6 +522,10 @@ impl WorldPack for PrangriWorld {
 
     fn raid_caption_start(self) -> &'static str {
         "A/D bank jet, W/S throttle, Space fires plasma, B triggers Prism Stealth."
+    }
+
+    fn lode_caption_start(self) -> &'static str {
+        "A/D move, W/S climb, Space digs ahead, B triggers Prism Magnet."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

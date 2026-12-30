@@ -890,4 +890,43 @@ mod tests {
         );
         assert!(g.mutator_active());
     }
+
+    #[test]
+    fn prism_lode_initializes_digs_mutates_and_renders() {
+        use crate::core::lode::LodeGame;
+        use crate::core::protocol::{GAME_ID_LODE, IN_BOARD, IN_SWAP, InputState};
+        use crate::core::sim::FlagshipGame;
+        let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_LODE, 20_816, 960, 540, 0) {
+            Ok(x) => x,
+            Err(_) => panic!("lode init failed"),
+        };
+        assert_eq!(e.tick(16_667), RC_OK);
+        assert!(e.render().is_ok_and(|n| n > 1_000));
+
+        let mut g = LodeGame::new(PrangriWorld, 20_816, 0, 0);
+        let mut aud = Vec::new();
+        let start_gold = g.gold_remaining();
+        assert!(start_gold >= 6);
+        assert!(g.guard_count() >= 2);
+        assert_eq!(g.pit_count(), 0);
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                actions: IN_SWAP,
+                ..InputState::default()
+            },
+            &mut aud,
+        );
+        assert!(g.pit_count() >= 1);
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                actions: IN_BOARD,
+                ..InputState::default()
+            },
+            &mut aud,
+        );
+        assert!(g.mutator_active());
+        assert_eq!(g.gold_remaining(), start_gold - 1);
+    }
 }
