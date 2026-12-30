@@ -192,13 +192,27 @@ impl Mapping {
         debug_assert!(index < HEADER_WORDS);
         // SAFETY: `base` is page-aligned and the mapping holds at least `SHM_HEADER_BYTES`,
         // so word `index < 5` is in bounds and 8-byte aligned. Every process accesses
-        // these words only through atomics, and loads never write read-only pages.
+        // these words only through atomics.
+        //
+        // A reader maps the segment `PROT_READ`. On read-only memory, Rust guarantees only
+        // `Relaxed` loads, up to 8 bytes on `x86_64` and `aarch64` (4 bytes on 32-bit
+        // targets, so the guarantee does not cover these words there). `read_frame` thus
+        // loads with `Relaxed` and takes its ordering from two `fence(Acquire)` calls:
+        //
+        // 1. `gen_before` load, fence, data loads. If `gen_before` reads an even value that
+        //    the writer stored with `Release`, that store synchronizes with the fence. So
+        //    all writes of that frame happen before the data loads.
+        // 2. Data loads, fence, `gen_after` load. If a data load reads a value from a later
+        //    frame, the writer's `fence(Release)` after its odd store synchronizes with
+        //    this fence. So `gen_after` reads that odd value or a newer one, differs from
+        //    `gen_before`, and the reader rejects the sample.
         unsafe { AtomicU64::from_ptr(self.base.add(index * 8).cast::<u64>()) }
     }
 
     fn payload(&self) -> &[AtomicU8] {
         // SAFETY: Bytes `SHM_HEADER_BYTES..len` lie inside the live mapping. `AtomicU8`
-        // has the layout of `u8`, and all shared accesses use atomic operations.
+        // has the layout of `u8`, and all shared accesses use atomic operations. A reader
+        // loads these bytes only with `Relaxed`, which is sound on read-only memory.
         unsafe {
             core::slice::from_raw_parts(
                 self.base.add(SHM_HEADER_BYTES).cast::<AtomicU8>(),
@@ -321,7 +335,9 @@ impl ShmViewportReader {
         let map = &self.map;
         let mut stable_oversize = false;
         let result = self.reader.read_consistent(capacity, |_| {
-            let gen_before = map.header_word(GENERATION_WORD).load(Ordering::Acquire);
+            // `Relaxed` loads ordered by fences: see the SAFETY comment in `header_word`.
+            let gen_before = map.header_word(GENERATION_WORD).load(Ordering::Relaxed);
+            fence(Ordering::Acquire);
             if gen_before == 0 || !gen_before.is_multiple_of(2) {
                 return (
                     gen_before,
