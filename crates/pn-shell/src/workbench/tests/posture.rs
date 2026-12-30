@@ -532,3 +532,84 @@ fn chrome_posture_canvas_defaults_repo_rejection_zone0_pierce_and_a11y_floor() {
             .any(|t| matches!(t.op, DisplayOp::HairlineRule { .. }))
     );
 }
+
+#[test]
+fn set_proximity_view_normalizes_spoofed_inactive_and_sanitizes_disclosures() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+
+    let spoofed_inactive = ProximityViewModel {
+        posture: pn_seam::ProximityPostureView::PairedTeamDtn,
+        radio_active: false,
+        badge_label: "BLE:ACTIVE".to_owned(),
+        ttl_remaining_secs: 600,
+        hostname_exposure_warning: "warn".to_owned(),
+        controller_power_disclosure: "pwr".to_owned(),
+        oversize_fallback_hint: "hint".to_owned(),
+        pairing_sheet: Some(ProximityPairingSheet {
+            peer_short_fingerprint: "ab12cd34".to_owned(),
+            session_ttl_secs: 600,
+            foreground_manual_only: true,
+        }),
+    };
+    wb.set_proximity_view(spoofed_inactive);
+    assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
+    assert!(wb.proximity_view().validate().is_ok());
+
+    let mut dirty_active = ProximityViewModel::active(900, None);
+    dirty_active.badge_label = "\x1b[31mBLE\n:ACTIVE\u{202E}".to_owned();
+    dirty_active.hostname_exposure_warning = "\x1b[31mHost\n exposed\u{202E}".to_owned();
+    dirty_active.controller_power_disclosure = "Power\r ON\u{200B}".to_owned();
+    dirty_active.oversize_fallback_hint = "Use\t bundle\u{202E}".to_owned();
+    wb.set_proximity_view(dirty_active);
+    let view = wb.proximity_view();
+    assert!(view.radio_active);
+    assert_eq!(view.badge_label, "BLE:ACTIVE");
+    assert_eq!(view.hostname_exposure_warning, "Host exposed");
+    assert_eq!(view.controller_power_disclosure, "Power ON");
+    assert_eq!(view.oversize_fallback_hint, "Use bundle");
+    assert!(view.validate().is_ok());
+
+    // Open pairing modal and activate DTN HUD, then send an active view whose
+    // disclosure becomes empty after sanitization. Must fail closed.
+    let sheet = ProximityPairingSheet {
+        peer_short_fingerprint: "ab12cd34".to_owned(),
+        session_ttl_secs: 900,
+        foreground_manual_only: true,
+    };
+    assert_eq!(wb.open_proximity_pairing_modal(sheet), Ok(true));
+    wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 2,
+        control_bundles: 1,
+        bulk_bundles: 1,
+        tombstones: 0,
+    });
+    let mut emptied_badge = ProximityViewModel::active(900, None);
+    emptied_badge.badge_label = "\x1b[31m\u{202E}\n".to_owned();
+    wb.set_proximity_view(emptied_badge);
+    assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
+    assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+    assert!(
+        wb.overlays
+            .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
+            .is_none()
+    );
+
+    wb.set_proximity_view(ProximityViewModel::active(900, None));
+    let mut emptied_disclosure = ProximityViewModel::active(900, None);
+    emptied_disclosure.controller_power_disclosure = "\x1b[33m\u{202E}".to_owned();
+    wb.set_proximity_view(emptied_disclosure);
+    assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
+}

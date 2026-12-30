@@ -60,19 +60,28 @@ impl PrangriWorkbench {
     pub fn set_proximity_view(&mut self, mut view: ProximityViewModel) {
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
             self.proximity_view = ProximityViewModel::for_airgap_override();
-        } else if view.radio_active && !view.is_active_valid() {
+        } else if !view.radio_active {
             self.proximity_view = ProximityViewModel::disabled();
         } else {
             view.badge_label = Self::sanitize_single_line_badge(&view.badge_label);
-            if !view.radio_active
-                || view
-                    .pairing_sheet
-                    .as_ref()
-                    .is_some_and(|s| s.validate().is_err())
+            view.hostname_exposure_warning =
+                Self::sanitize_single_line_badge(&view.hostname_exposure_warning);
+            view.controller_power_disclosure =
+                Self::sanitize_single_line_badge(&view.controller_power_disclosure);
+            view.oversize_fallback_hint =
+                Self::sanitize_single_line_badge(&view.oversize_fallback_hint);
+            if view
+                .pairing_sheet
+                .as_ref()
+                .is_some_and(|s| s.validate().is_err())
             {
                 view.pairing_sheet = None;
             }
-            self.proximity_view = view;
+            self.proximity_view = if view.validate().is_ok() {
+                view
+            } else {
+                ProximityViewModel::disabled()
+            };
         }
         if !self.proximity_view.is_active_valid() {
             self.dtn_spool_hud = DtnSpoolHudView::disabled();
