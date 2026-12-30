@@ -16,7 +16,7 @@
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-1D4ED8?style=flat-square" alt="License: Apache-2.0" /></a>
   <a href="./adr/0003-shulni-exclusive.md"><img src="https://img.shields.io/badge/Runtime-Shulni_%C2%B7_ADR--0003%2F0004-030F17?style=flat-square" alt="Runtime: Shulni, ADR-0003 and ADR-0004" /></a>
-  <a href="./crates/pn-shell/src/gates.rs"><img src="https://img.shields.io/badge/Gates-23_CPU_Oracle_%C2%B7_G14_Planned-047857?style=flat-square" alt="23 pure-CPU oracle gates verified; hardware G14 planned" /></a>
+  <a href="./crates/pn-shell/src/gates/mod.rs"><img src="https://img.shields.io/badge/Gates-23_CPU_Oracle_%C2%B7_G14_Planned-047857?style=flat-square" alt="23 pure-CPU oracle gates verified; hardware G14 planned" /></a>
   <a href="#architecture"><img src="https://img.shields.io/badge/Targets-SBC_%C2%B7_Mobile_%C2%B7_Tablet_%C2%B7_Desktop_%C2%B7_Web_%C2%B7_TV-0B2435?style=flat-square" alt="Targets: SBC, Mobile, Tablet, Desktop, Web, and TV" /></a>
   <a href="https://github.com/Tantrh/prangri/actions/workflows/ci.yml"><img src="https://github.com/Tantrh/prangri/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
 </p>

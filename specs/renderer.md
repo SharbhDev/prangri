@@ -71,7 +71,7 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 ## 8. Integrated Workbench and Verification CLI (`crates/pn-shell`)
 
 * `src/workbench/`: `PrangriWorkbench` uniting `pn-core`, `pn-layout`, `pn-platform`, `pn-render`, `pn-sbc`, and `pn-seam` with strict dirty-pane damage isolation.
-* `src/gates.rs`: unified 20-gate suite (`W1`–`W5`, `G11`–`G14`, `INV-GUI-02`, `INV-GUI-08`, `VER-SURF-06`, `VER-SURF-29`, `VER-SURF-36`, `VER-SURF-50`, `VER-SURF-66`, `VER-SURF-67`) emitting JSON verdicts.
+* `src/gates/`: unified 20-gate suite (`W1`–`W5`, `G11`–`G14`, `INV-GUI-02`, `INV-GUI-08`, `VER-SURF-06`, `VER-SURF-29`, `VER-SURF-36`, `VER-SURF-50`, `VER-SURF-66`, `VER-SURF-67`) emitting JSON verdicts.
 * `src/bin/srx-gui.rs`: zero-dependency `srx-gui` CLI (`gates --json`, `preview-ppm`, `diff-ppm`, and `swatch-sheet`).
 
 ## 9. Layout, Signals, and Text Engine (`crates/pn-layout`)
@@ -149,7 +149,7 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 
 * `DisplayOp::GlyphSlab` offsets migrate from character counts to validated UTF-8 byte offsets (`is_char_boundary`) across `pn-render`, `pn-widgets`, and `pn-shell`.
 * `SoftwareCompositor` exposes read-only getters for `glyph_text`, `shaped_runs`, and `atlases` for offline inspection.
-* `srx-gui dump-state` and `srx-gui replay --events` (`PN-F-033`) emit bounded RFC 8259 JSON (`schema_version: 1`, `max_bytes = 65_536`, `max_ops = 1_024`, `max_events = 1_024`, `max_file_bytes = 262_144`) reusing `gates.rs::write_json_escaped`, `scrub_k_inv_12`, and `pn-platform::state::JsonParser`. Runtime renderer crates remain parser-free.
+* `srx-gui dump-state` and `srx-gui replay --events` (`PN-F-033`) emit bounded RFC 8259 JSON (`schema_version: 1`, `max_bytes = 65_536`, `max_ops = 1_024`, `max_events = 1_024`, `max_file_bytes = 262_144`) reusing `gates::write_json_escaped`, `scrub_k_inv_12`, and `pn-platform::state::JsonParser`. Runtime renderer crates remain parser-free.
 
 ## 21. `OverlayDispatcher` Hit-Test and Occlusion Contract (`ADR-0012`)
 

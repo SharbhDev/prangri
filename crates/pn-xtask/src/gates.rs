@@ -1,4 +1,4 @@
-//! Validates `.srx/gates.yaml` against `crates/pn-shell/src/gates.rs` and local evidence paths.
+//! Validates `.srx/gates.yaml` against `crates/pn-shell/src/gates/` and local evidence paths.
 
 use std::fs::{self, OpenOptions};
 use std::io::Read;
@@ -159,9 +159,9 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
-    let shell_gates_path = repo_root.join("crates/pn-shell/src/gates.rs");
+    let shell_gates_path = repo_root.join("crates/pn-shell/src/gates/mod.rs");
     let shell_gates = read_regular_utf8_capped(&shell_gates_path, MAX_GATE_FILE_BYTES)
-        .map_err(|e| format!("Failed reading crates/pn-shell/src/gates.rs: {e}"))?;
+        .map_err(|e| format!("Failed reading crates/pn-shell/src/gates/mod.rs: {e}"))?;
     let mut missing_in_code = Vec::new();
     for id in &report.live_ids {
         // A promoted hardware gate has a record, not a CPU gate in pn-shell.
@@ -175,7 +175,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     }
     if !missing_in_code.is_empty() {
         return Err(format!(
-            "Live gate ID(s) in .srx/gates.yaml missing from crates/pn-shell/src/gates.rs: {}",
+            "Live gate ID(s) in .srx/gates.yaml missing from crates/pn-shell/src/gates/mod.rs: {}",
             missing_in_code.join(", ")
         ));
     }
@@ -488,12 +488,13 @@ pub fn check_assurance_liveness_wiring(repo_root: &Path) -> Result<(), String> {
                 .to_owned(),
         );
     }
-    let gates_path = repo_root.join("crates/pn-shell/src/gates.rs");
-    let gates_src = read_regular_utf8_capped(&gates_path, MAX_GATE_FILE_BYTES)
-        .map_err(|e| format!("DetectorInert: failed reading crates/pn-shell/src/gates.rs: {e}"))?;
+    let gates_path = repo_root.join("crates/pn-shell/src/gates/platform.rs");
+    let gates_src = read_regular_utf8_capped(&gates_path, MAX_GATE_FILE_BYTES).map_err(|e| {
+        format!("DetectorInert: failed reading crates/pn-shell/src/gates/platform.rs: {e}")
+    })?;
     if !gates_src.contains("run_assurance_liveness_suite") {
         return Err(
-            "DetectorInert: crates/pn-shell/src/gates.rs does not call run_assurance_liveness_suite."
+            "DetectorInert: crates/pn-shell/src/gates/platform.rs does not call run_assurance_liveness_suite."
                 .to_owned(),
         );
     }

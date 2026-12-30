@@ -26,7 +26,7 @@ Treat every operating-system event, clipboard byte, font table, terminal escape 
 
 | Gate | Status | Check |
 | :--- | :--- | :--- |
-| `INV-GUI-02` clipboard quarantine | Live | `srx-gui gates --json` (`pn-shell/src/gates.rs`) |
+| `INV-GUI-02` clipboard quarantine | Live | `srx-gui gates --json` (`pn-shell/src/gates/mod.rs`) |
 | `VER-SURF-67` Web CSP isolation | Live | `srx-gui gates --json` (`pn-web/src/security.rs`) |
 | `K-INV-12` telemetry secret scrub | Live | `pn-core` unit and contract tests |
 | `PROT_READ` SHM torn-write rejection | Live | `cargo test --manifest-path crates/pn-ffi/Cargo.toml --features shm-reader --test shm_reader_contract` |

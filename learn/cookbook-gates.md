@@ -3,7 +3,7 @@ diataxis: howto
 scope: shipped_001
 paths:
   - ".srx/abi-golden.yaml"
-  - "crates/pn-shell/src/gates.rs"
+  - "crates/pn-shell/src/gates/mod.rs"
 symbols:
   - "srx-gui"
   - "srx-sbc"
