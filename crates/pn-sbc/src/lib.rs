@@ -6,6 +6,7 @@ pub mod abi;
 pub mod blitter;
 pub mod color;
 pub mod component_tokens;
+pub mod config;
 pub mod display;
 pub mod font;
 pub mod grid;
@@ -27,6 +28,9 @@ pub use abi::{
 pub use blitter::{BlitError, GLYPH_HEIGHT, GLYPH_WIDTH, PixelColor, SbcFramebuffer};
 pub use color::{
     BG_CANVAS_SLOT, C8Palette, MAX_PALETTE_ENTRIES, PaletteError, pack_rgb565, unpack_rgb565,
+};
+pub use config::{
+    ConfigError, MAX_CONFIG_BYTES, SbcDeviceConfig, SbcFormatPreference, SbcResolution,
 };
 pub use display::{
     DisplaySurface, G14BudgetSample, G14BudgetVerdict, HeadlessDisplay, MAX_SBC_IDLE_RSS_BYTES,
