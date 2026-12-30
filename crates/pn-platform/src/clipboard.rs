@@ -234,6 +234,26 @@ fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
     None
 }
 
+fn find_html_comment_end(bytes: &[u8], start: usize) -> Option<usize> {
+    if bytes.get(start + 4) == Some(&b'>') {
+        return Some(start + 5);
+    }
+    if bytes.get(start + 4..start + 6) == Some(b"->") {
+        return Some(start + 6);
+    }
+    let mut c = start + 4;
+    while c < bytes.len() {
+        if bytes.get(c..c + 3) == Some(b"-->") {
+            return Some(c + 3);
+        }
+        if bytes.get(c..c + 4) == Some(b"--!>") {
+            return Some(c + 4);
+        }
+        c += 1;
+    }
+    None
+}
+
 fn strip_html_to_text(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let bytes = html.as_bytes();
@@ -243,8 +263,8 @@ fn strip_html_to_text(html: &str) -> String {
 
     while i < bytes.len() {
         if lower_bytes[i..].starts_with(b"<!--") {
-            if let Some(end_off) = lower[i + 4..].find("-->") {
-                i += 4 + end_off + 3;
+            if let Some(end) = find_html_comment_end(lower_bytes, i) {
+                i = end;
             } else {
                 break;
             }
@@ -322,6 +342,13 @@ fn skip_block_element(lower: &str, start: usize, tag: &str) -> usize {
         };
         let lt = pos + rel_lt;
         let rest = &lower[lt..];
+        if rest.starts_with("<!--") {
+            let Some(comment_end) = find_html_comment_end(bytes, lt) else {
+                return lower.len();
+            };
+            pos = comment_end;
+            continue;
+        }
         if rest.starts_with(&close_needle) {
             let mut cursor = lt + close_needle.len();
             while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
@@ -348,6 +375,15 @@ fn skip_block_element(lower: &str, start: usize, tag: &str) -> usize {
                 depth = depth.saturating_add(1);
             }
             pos = nested_end + 1;
+            continue;
+        } else if bytes
+            .get(lt + 1)
+            .is_some_and(|b| b.is_ascii_alphabetic() || matches!(b, b'/' | b'!' | b'?'))
+        {
+            let Some(child_end) = find_tag_end(bytes, lt + 1) else {
+                return lower.len();
+            };
+            pos = child_end + 1;
             continue;
         }
         pos = lt + 1;
@@ -570,6 +606,35 @@ mod tests {
                 quarantine_clipboard(ClipboardPayload::Html(html.as_bytes().to_vec())),
                 Ok(SanitizedClipboard::Text(expected.to_owned())),
                 "failed nested active HTML case: {html}"
+            );
+        }
+    }
+
+    #[test]
+    fn quarantine_blocks_comment_and_child_attribute_smuggling_in_active_blocks() {
+        for (html, expected) in [
+            ("<svg><!-- </svg> --><text>LEAK</text></svg>ok", "ok"),
+            (
+                "<template><!-- </template> --!><p>LEAK</p></template>safe",
+                "safe",
+            ),
+            (
+                "<svg><g data-x=\"</svg>\"><text>LEAK</text></g></svg>end",
+                "end",
+            ),
+            (
+                "<template><div title='</template>'>LEAK</div></template>done",
+                "done",
+            ),
+            ("<svg><text>1 < 2</text></svg>ok", "ok"),
+            ("<svg><!-- </svg>LEAK", ""),
+            ("<svg><g data-x=\"unclosed</svg>LEAK", ""),
+            ("<!-->visible<!-- c --!>tail", "visibletail"),
+        ] {
+            assert_eq!(
+                quarantine_clipboard(ClipboardPayload::Html(html.as_bytes().to_vec())),
+                Ok(SanitizedClipboard::Text(expected.to_owned())),
+                "failed active block smuggling case: {html}"
             );
         }
     }
