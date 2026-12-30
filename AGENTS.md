@@ -61,3 +61,6 @@ Every dossier MUST include: unique `# H1` title, ASD-STE100 header, multi-surfac
 * Keep SSH commit and tag signing enabled (`gpg.format=ssh`, `commit.gpgsign=true`). Never pass `--no-gpg-sign` or `--no-verify`.
 * Make atomic signed commits right after checks pass.
 * Rebase on `origin/main`, push `HEAD:main` without force-push, and remove temporary worktrees once pushed.
+
+* Use `srx-flow start --repo prangri <slug>` to create plain detached worktrees with zero local `target/` directories.
+* Run Cargo with `srx-flow cargo -- <args>`, task checks with `srx-flow xtask <args>`, and ghost recovery with `srx-flow restore --repo prangri <slug>`.
