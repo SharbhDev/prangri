@@ -6,7 +6,7 @@ use pn_core::{
     DEFAULT_REFRESH_MHZ, DirtyReason, EffectIntent, FidelityControlState, FidelityEffectIntent,
     FidelityMode, FidelityPressureEvent, FidelityProfile, GpuBackend, HostCapabilitySnapshot,
     OverlayEntry, OverlayError, OverlayLayer, Rect, TierRange, UiTelemetryEvent, UiTelemetrySink,
-    scrub_k_inv_12,
+    sanitize_bounded_ui_text,
 };
 use pn_render::PacingMode;
 use pn_sbc::SbcThemeId;
@@ -34,7 +34,7 @@ impl PrangriWorkbench {
         state
     }
 
-    /// Applies an external pressure update, scrubbing `note` via `scrub_k_inv_12` before telemetry.
+    /// Applies an external pressure update with bounded sanitization and `K-INV-12` scrubbing.
     pub fn apply_external_pressure(
         &mut self,
         event: FidelityPressureEvent,
@@ -52,7 +52,7 @@ impl PrangriWorkbench {
             untouched_pane_repaints: 0,
             timestamp_ms: now_ms,
             is_startup: false,
-            note: scrub_k_inv_12(note),
+            note: sanitize_bounded_ui_text(note, pn_core::telemetry::MAX_TELEMETRY_TEXT_BYTES),
         });
         self.chrome_dirty = true;
         self.overlay_dirty = true;

@@ -356,3 +356,31 @@ fn sync_aria_mirror_never_leaves_dangling_focus_under_patch_cap_swap() {
     assert_eq!(dom.mirror_nodes().len(), MAX_ARIA_MIRROR_NODES);
     assert_eq!(dom.mirror_focus_id(), Some(10_001));
 }
+
+#[test]
+fn m33_dom_aria_blocks_split_secrets_and_preserves_char_cap() {
+    let mut dom = WebDomBridge::new();
+    let mut payload = concat!(
+        "sk-\u{200B}m33leak12345 ",
+        "pass\u{200C}word=m33hunter2 ",
+        "Bea\u{202E}rer m33tok9876 ",
+        "sk-\nm33nlsecret ",
+        "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+    )
+    .to_owned();
+    payload.push_str(&"x".repeat(128 * 1024));
+
+    let entry = dom.announce_live(payload);
+    assert!(entry.text.chars().count() <= MAX_ARIA_ANNOUNCEMENT_CHARS);
+    assert!(!entry.text.chars().any(pn_core::is_unsafe_ui_char));
+    for leak in ["m33leak12345", "m33hunter2", "m33tok9876", "m33nlsecret"] {
+        assert!(
+            !entry.text.contains(leak),
+            "leaked {leak} in: {}",
+            entry.text
+        );
+    }
+
+    let ml = dom.announce_live("Authorization: topsecret99\nnext_safe_word");
+    assert_eq!(ml.text, "Authorization: [REDACTED:secret]");
+}

@@ -2,7 +2,7 @@
 
 use core::fmt::Write as _;
 
-use pn_core::{DisplayOp, OverlayLayer, RenderBand, scrub_k_inv_12};
+use pn_core::{DisplayOp, OverlayLayer, RenderBand, sanitize_bounded_ui_text};
 use pn_sbc::{PaneId, WorkspaceKind};
 
 use crate::gates::write_json_escaped;
@@ -22,8 +22,6 @@ const MAX_SNAPSHOT_TELEMETRY_NOTES: usize = 16;
 
 /// Maximum UTF-8 bytes retained per free-text snapshot field (overlay title, note, glyph text).
 pub const MAX_SNAPSHOT_TEXT_FIELD_BYTES: usize = 256;
-
-const MAX_SNAPSHOT_RAW_SCAN_BYTES: usize = 4_096;
 
 /// Reserved trailing byte headroom so closing braces and `truncation_reason` always fit.
 const FOOTER_RESERVE_BYTES: usize = 64;
@@ -106,6 +104,7 @@ fn safe_glyph_slice(glyph_text: &str, offset: u32, len: u32) -> &str {
     &glyph_text[start..end]
 }
 
+#[cfg(test)]
 fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
     if s.len() <= max_bytes {
         return s;
@@ -118,13 +117,7 @@ fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
 }
 
 fn sanitize_snapshot_text(raw: &str) -> String {
-    let bounded_raw = truncate_utf8(raw, MAX_SNAPSHOT_RAW_SCAN_BYTES);
-    let scrubbed = scrub_k_inv_12(bounded_raw);
-    let cleaned: String = scrubbed
-        .chars()
-        .filter(|&ch| !ch.is_control() && !pn_core::is_unsafe_ui_char(ch))
-        .collect();
-    truncate_utf8(&cleaned, MAX_SNAPSHOT_TEXT_FIELD_BYTES).to_owned()
+    sanitize_bounded_ui_text(raw, MAX_SNAPSHOT_TEXT_FIELD_BYTES)
 }
 
 fn write_json_str(out: &mut String, s: &str) {
@@ -539,5 +532,22 @@ mod tests {
         assert!(pierced_json.contains(
             "\"chrome_policy\":{\"posture\":\"pinned\",\"override_reason\":\"zone0_safety_pierce\",\"zone0_pierced\":true,\"restore_hc_hairlines\":true,\"reveal_duration_ms\":0,\"status_bar_peek_open\":false}"
         ));
+    }
+
+    #[test]
+    fn m33_sanitize_snapshot_text_blocks_zero_width_and_bidi_split_secrets() {
+        let hostile = concat!(
+            "sk-\u{200B}m33leak12345 ",
+            "pass\u{200C}word=m33hunter2 ",
+            "Bea\u{202E}rer m33tok9876 ",
+            "sk-\nm33nlsecret ",
+            "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+        );
+        let clean = sanitize_snapshot_text(hostile);
+        assert!(clean.len() <= MAX_SNAPSHOT_TEXT_FIELD_BYTES);
+        assert!(!clean.chars().any(pn_core::is_unsafe_ui_char));
+        for leak in ["m33leak12345", "m33hunter2", "m33tok9876", "m33nlsecret"] {
+            assert!(!clean.contains(leak), "leaked {leak} in: {clean}");
+        }
     }
 }

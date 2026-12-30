@@ -1,7 +1,7 @@
 //! `A11yNodeSpec` validation, `AccessKit` coalescer, and pull-only ARIA mirror (`VER-SURF-06`).
 
 use crate::display_list::Rect;
-use crate::sanitize::{is_unsafe_ui_char, strip_unsafe_ui_chars};
+use crate::sanitize::{is_unsafe_ui_char, sanitize_bounded_ui_text};
 use crate::telemetry::scrub_k_inv_12;
 
 /// Minimum interval between coalesced stream updates (`67 ms`, `~14.9 Hz`).
@@ -118,19 +118,40 @@ fn truncate_utf8(mut s: String, max_bytes: usize) -> String {
     s
 }
 
+fn truncate_utf8_prefix(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 fn sanitize_aria_text(raw: &str) -> String {
-    let cleaned = strip_unsafe_ui_chars(raw);
-    truncate_utf8(scrub_k_inv_12(&cleaned), MAX_A11Y_LABEL_BYTES)
+    sanitize_bounded_ui_text(raw, MAX_A11Y_LABEL_BYTES)
 }
 
 fn sanitize_a11y_commit_text(raw: &str) -> String {
-    let mut cleaned = String::with_capacity(raw.len());
-    for ch in raw.chars() {
+    let raw_cap = MAX_A11Y_TEXT_BYTES.saturating_mul(4);
+    let bounded = truncate_utf8_prefix(raw, raw_cap);
+    let scrubbed = scrub_k_inv_12(bounded);
+    let mut cleaned = String::with_capacity(scrubbed.len().min(MAX_A11Y_TEXT_BYTES));
+    let mut dropped = 0usize;
+    for ch in scrubbed.chars() {
         if matches!(ch, '\n' | '\t') || !is_unsafe_ui_char(ch) {
             cleaned.push(ch);
+        } else {
+            dropped += 1;
         }
     }
-    truncate_utf8(scrub_k_inv_12(&cleaned), MAX_A11Y_TEXT_BYTES)
+    let final_text = if dropped > 0 {
+        scrub_k_inv_12(&cleaned)
+    } else {
+        cleaned
+    };
+    truncate_utf8(final_text, MAX_A11Y_TEXT_BYTES)
 }
 
 /// Verifies that an [`A11yNodeSpec`] carries a non-zero ID and bounded, safe, non-blank label.
@@ -673,5 +694,70 @@ mod tests {
         assert!(!snap.nodes[2].flags.contains(A11yStateFlags::FOCUSED));
         assert!(!snap.nodes[3].flags.contains(A11yStateFlags::INERT));
         assert!(snap.nodes[3].flags.contains(A11yStateFlags::FOCUSED));
+    }
+
+    #[test]
+    fn m33_a11y_bounds_raw_scan_and_redacts_split_secrets() {
+        let mut huge = concat!(
+            "sk-\u{200B}m33leak12345 ",
+            "pass\u{200C}word=m33hunter2 ",
+            "Bea\u{202E}rer m33tok9876 ",
+            "sk-\nm33nlsecret ",
+            "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+        )
+        .to_owned();
+        huge.push_str(&"x".repeat(128 * 1024));
+
+        let mut builder = AriaMirrorBuilder::new();
+        assert!(builder.push_node(
+            10,
+            None,
+            A11yRole::Region,
+            Rect::new(0, 0, 100, 40),
+            A11yStateFlags::default(),
+            A11yLivePoliteness::Off,
+            &huge,
+            &huge,
+            &huge,
+        ));
+        let snap = builder.finish();
+        for field in [
+            snap.nodes[0].label.as_str(),
+            snap.nodes[0].value_text.as_str(),
+            snap.nodes[0].description.as_str(),
+        ] {
+            assert!(field.len() <= MAX_A11Y_LABEL_BYTES);
+            assert!(!field.chars().any(is_unsafe_ui_char));
+            for leak in ["m33leak12345", "m33hunter2", "m33tok9876", "m33nlsecret"] {
+                assert!(!field.contains(leak), "leaked {leak} in aria field");
+            }
+        }
+
+        let mut commit_payload = concat!(
+            "line1\n\t",
+            "sk-\u{200B}m33leak12345 ",
+            "pass\u{200C}word=m33hunter2 ",
+            "Bea\u{202E}rer m33tok9876 ",
+            "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+        )
+        .to_owned();
+        commit_payload.push_str(&"x".repeat(128 * 1024));
+
+        let mut coalescer = A11yCoalescer::new();
+        let commit =
+            coalescer.push_input_update(11, A11yRole::TextInput, huge, commit_payload, 100);
+        assert!(commit.label.len() <= MAX_A11Y_LABEL_BYTES);
+        assert!(commit.text.len() <= MAX_A11Y_TEXT_BYTES);
+        assert!(commit.text.contains('\n'));
+        assert!(commit.text.contains('\t'));
+        assert!(
+            commit
+                .text
+                .chars()
+                .all(|ch| matches!(ch, '\n' | '\t') || !is_unsafe_ui_char(ch))
+        );
+        for leak in ["m33leak12345", "m33hunter2", "m33tok9876"] {
+            assert!(!commit.text.contains(leak), "leaked {leak} in commit text");
+        }
     }
 }

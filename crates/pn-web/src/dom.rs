@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use pn_core::{
     A11yLivePoliteness, A11yRole, A11yStateFlags, AriaMirrorSnapshot, OverlayDispatcher,
-    is_unsafe_ui_char, scrub_k_inv_12,
+    scrub_k_inv_12, strip_unsafe_ui_chars_with_count,
 };
 use pn_layout::{ByteOffset, Utf16UnitOffset, byte_to_utf16_offset};
 
@@ -37,8 +37,14 @@ fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
 
 fn sanitize_aria_text(raw: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_ARIA_RAW_SCAN_BYTES);
-    let cleaned: String = bounded.chars().filter(|&c| !is_unsafe_ui_char(c)).collect();
-    scrub_k_inv_12(&cleaned)
+    let scrubbed = scrub_k_inv_12(bounded);
+    let (cleaned, dropped) = strip_unsafe_ui_chars_with_count(&scrubbed);
+    let final_text = if dropped > 0 {
+        scrub_k_inv_12(&cleaned)
+    } else {
+        cleaned
+    };
+    final_text
         .chars()
         .take(MAX_ARIA_ANNOUNCEMENT_CHARS)
         .collect()
