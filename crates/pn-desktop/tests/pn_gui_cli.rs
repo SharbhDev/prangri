@@ -182,3 +182,45 @@ fn pn_gui_headless_smoke_rejects_symlink_receipt() {
     assert!(!real_sub.join("nested.json").exists());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn pn_gui_gallery_headless_smoke_and_theme_validation() {
+    let dir = temp_dir("gallery");
+    let _ = fs::remove_dir_all(&dir);
+    assert!(fs::create_dir_all(&dir).is_ok());
+
+    for (tag, extra) in [
+        ("default", ["--gallery", "--headless-smoke"].as_slice()),
+        (
+            "cvd-light",
+            ["--gallery", "--theme", "cvd-light", "--headless-smoke"].as_slice(),
+        ),
+    ] {
+        let receipt = dir.join(format!("{tag}.json"));
+        let run = Command::new(PN_GUI_BIN)
+            .args(extra)
+            .arg("--receipt")
+            .arg(&receipt)
+            .output();
+        assert!(run.is_ok());
+        if let Ok(out) = run {
+            assert!(out.status.success(), "gallery smoke failed for {tag}");
+            let body = fs::read_to_string(&receipt).unwrap_or_default();
+            assert!(body.contains("\"schema\": \"pn.first-hour.v1\""));
+            assert!(body.contains("\"artifact\": \"pn-gui\""));
+            assert!(body.contains("\"status\": \"fail\""));
+        }
+    }
+
+    for bad in [
+        ["--gallery", "--theme", "bogus"].as_slice(),
+        ["--gallery", "--gallery"].as_slice(),
+        ["--gallery", "--theme", "dark", "--theme", "light"].as_slice(),
+        ["--theme", "dark"].as_slice(),
+    ] {
+        if let Ok(out) = Command::new(PN_GUI_BIN).args(bad).output() {
+            assert!(!out.status.success(), "expected failure for {bad:?}");
+        }
+    }
+    let _ = fs::remove_dir_all(&dir);
+}

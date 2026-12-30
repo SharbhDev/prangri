@@ -72,6 +72,11 @@ pub mod internal {
         SafetyDecision, SafetyModalMeta, TileId, TileSlot, TrustLayer, TrustedModalKind,
         clip_untrusted_rect_against_trusted, rects_intersect,
     };
+    #[cfg(feature = "window")]
+    pub use pn_desktop::gallery::{
+        GALLERY_DEFAULT_HEIGHT, GALLERY_DEFAULT_WIDTH, GalleryFrame, GalleryLayout, GalleryPreset,
+        ThemeGallery,
+    };
     pub use pn_layout::{
         ComputedBox, FlexDirection, Insets, LayoutError, LayoutNodeId, LayoutStyle, LayoutTree,
         SizeSpec, split_pane_rects, split_pane_rects_pair,

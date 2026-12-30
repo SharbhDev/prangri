@@ -131,6 +131,23 @@ Both write `./pn-first-hour.json` with schema `pn.first-hour.v1`.
 Pass `--headless-smoke` in headless CI to test click routing without a display.
 Headless smoke always records `"status": "fail"` and `"error_class": "missing_display"`.
 
+## Theme Gallery Mode
+
+Run the interactive multi-widget theme gallery through `pn-gui` or `pn-kit`:
+
+```sh verify=external
+cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui -- --gallery --theme cvd-light --receipt ./pn-first-hour.json
+```
+
+```sh verify=external
+cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example theme_gallery -- --theme dark --receipt ./pn-first-hour.json
+```
+
+The gallery displays `PRANGRI_DARK`, `PRANGRI_LIGHT`, CVD-safe mode, controls, composites, and a Band 2 `SafetyCapsuleCard`.
+Valid `--theme` presets are `dark`, `light`, `cvd-dark`, and `cvd-light`.
+Press keys `1` to `4` to switch presets, `c` to toggle CVD-safe mode, and `s` to toggle the safety beacon.
+Pass `--headless-smoke` to verify all four presets produce distinct frame digests without a display.
+
 ## Next Steps
 
 * Return to the [Prangri Learning Hub](./README.md) or [Cookbook: ABI](./cookbook-abi.md).

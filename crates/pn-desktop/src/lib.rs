@@ -15,6 +15,7 @@ use pn_platform::{
 use pn_render::{CompositorStats, FramePacer, PacingMode, SoftwareCompositor};
 
 pub mod a11y_bridge;
+pub mod gallery;
 #[cfg(feature = "scripted-input")]
 pub mod inject;
 pub mod receipt;
@@ -23,6 +24,10 @@ pub mod window;
 
 pub use a11y_bridge::{
     MAX_A11Y_LABEL_BYTES, MAX_A11Y_NODES, ROOT_NODE_ID, build_accesskit_tree, map_a11y_role,
+};
+pub use gallery::{
+    GALLERY_DEFAULT_HEIGHT, GALLERY_DEFAULT_WIDTH, GalleryFrame, GalleryLayout, GalleryPreset,
+    ThemeGallery,
 };
 pub use pn_widgets::HitMap;
 pub use receipt::{

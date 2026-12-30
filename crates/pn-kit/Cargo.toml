@@ -34,6 +34,10 @@ required-features = ["window"]
 name = "hello_world"
 required-features = ["window"]
 
+[[example]]
+name = "theme_gallery"
+required-features = ["window"]
+
 [dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1" }
 pn-desktop = { path = "../pn-desktop", version = "0.0.1", optional = true }

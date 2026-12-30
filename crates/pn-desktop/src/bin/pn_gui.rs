@@ -15,8 +15,8 @@ use pn_core::{
     WidgetId,
 };
 use pn_desktop::{
-    DesktopHost, FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourReceipt, HitMap,
-    LiveWindow,
+    DesktopHost, FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourReceipt,
+    GALLERY_DEFAULT_HEIGHT, GALLERY_DEFAULT_WIDTH, GalleryPreset, HitMap, LiveWindow, ThemeGallery,
 };
 use pn_sbc::SbcThemeId;
 use pn_widgets::{
@@ -33,6 +33,8 @@ const MAX_CLI_OUTPUT_BYTES: usize = 256;
 
 struct CliArgs {
     headless_smoke: bool,
+    gallery: bool,
+    theme: Option<GalleryPreset>,
     show_version: bool,
     show_help: bool,
     auto_close_ms: Option<u64>,
@@ -224,6 +226,8 @@ fn print_help() {
     println!("  --help, -h             Show this help text and exit.");
     println!("  --version              Print version information and exit.");
     println!("  --headless-smoke       Run headless smoke check and write a receipt.");
+    println!("  --gallery              Open the multi-widget theme gallery.");
+    println!("  --theme <preset>       Initial gallery preset (dark, light, cvd-dark, cvd-light).");
     println!("  --auto-close-ms <ms>   Close live window after 0..=600000 ms.");
     println!("  --receipt <path>       Write first-hour receipt JSON to <path>.");
 }
@@ -238,6 +242,8 @@ fn parse_args_from(args: &[String]) -> Result<CliArgs, String> {
         ));
     }
     let mut headless_smoke = false;
+    let mut gallery = false;
+    let mut theme = None;
     let mut show_version = false;
     let mut show_help = false;
     let mut auto_close_ms = None;
@@ -251,6 +257,28 @@ fn parse_args_from(args: &[String]) -> Result<CliArgs, String> {
                     return Err("duplicate flag: --headless-smoke".to_owned());
                 }
                 headless_smoke = true;
+            }
+            "--gallery" => {
+                if gallery {
+                    return Err("duplicate flag: --gallery".to_owned());
+                }
+                gallery = true;
+            }
+            "--theme" => {
+                if theme.is_some() {
+                    return Err("duplicate flag: --theme".to_owned());
+                }
+                i += 1;
+                let Some(raw) = args.get(i) else {
+                    return Err("missing value after --theme".to_owned());
+                };
+                let Some(preset) = GalleryPreset::parse_slug(raw) else {
+                    return Err(format!(
+                        "invalid --theme value '{}' (expected dark, light, cvd-dark, cvd-light)",
+                        sanitize_cli_token(raw)
+                    ));
+                };
+                theme = Some(preset);
             }
             "--version" => {
                 if show_version {
@@ -309,8 +337,13 @@ fn parse_args_from(args: &[String]) -> Result<CliArgs, String> {
         }
         i += 1;
     }
+    if theme.is_some() && !gallery {
+        return Err("--theme requires --gallery".to_owned());
+    }
     Ok(CliArgs {
         headless_smoke,
+        gallery,
+        theme,
         show_version,
         show_help,
         auto_close_ms,
@@ -486,6 +519,108 @@ fn run_live(auto_close_ms: Option<u64>, receipt_path: &Path) -> Result<(), Strin
     Ok(())
 }
 
+fn run_gallery_headless_smoke(preset: GalleryPreset, receipt_path: &Path) -> Result<(), String> {
+    let (digest, digests) = ThemeGallery::smoke_all_presets(preset)?;
+    let receipt = FirstHourReceipt::headless_smoke(
+        env!("CARGO_PKG_VERSION"),
+        FirstHourArtifact::PnGui,
+        Some(digest),
+    );
+    receipt
+        .write_to_path(receipt_path)
+        .map_err(|e| e.to_string())?;
+    println!(
+        "pn-gui gallery headless smoke passed (theme={}, presets={}, digest=0x{digest:016x}, receipt={}, status=fail).",
+        preset.slug(),
+        digests.len(),
+        sanitize_cli_output(&receipt_path.display().to_string())
+    );
+    Ok(())
+}
+
+fn run_gallery_live(
+    preset: GalleryPreset,
+    auto_close_ms: Option<u64>,
+    receipt_path: &Path,
+) -> Result<(), String> {
+    let mut live = match LiveWindow::open(
+        "Prangri Theme Gallery",
+        GALLERY_DEFAULT_WIDTH,
+        GALLERY_DEFAULT_HEIGHT,
+    ) {
+        Ok(win) => win,
+        Err(err) => {
+            let receipt = FirstHourReceipt::fail(
+                env!("CARGO_PKG_VERSION"),
+                FirstHourArtifact::PnGui,
+                FirstHourInput::None,
+                None,
+                FirstHourErrorClass::MissingDisplay,
+                "PN-GUI-DISPLAY",
+            );
+            let _ = receipt.write_to_path(receipt_path);
+            return Err(format!("failed opening live window: {err}"));
+        }
+    };
+    let mut gallery = ThemeGallery::new(preset);
+    let (w, h) = live.dimensions();
+    let frame = gallery.paint_for_window(w, h)?;
+    let first_digest = live
+        .present(
+            &frame.list,
+            &[Rect::new(0, 0, w, h)],
+            frame.hit_map,
+            frame.overlays,
+        )
+        .map_err(|e| e.to_string())?;
+    let mut last_input = FirstHourInput::None;
+    let start = Instant::now();
+    while !live.close_requested() {
+        if let Some(limit_ms) = auto_close_ms
+            && u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX) >= limit_ms
+        {
+            break;
+        }
+        let mut needs_redraw = false;
+        while let Some(ev) = live.poll() {
+            match ev {
+                WidgetEvent::PointerDown { .. } => last_input = FirstHourInput::Pointer,
+                WidgetEvent::Key { .. } => last_input = FirstHourInput::Ascii,
+                _ => {}
+            }
+            if gallery.handle_event(&ev) {
+                needs_redraw = true;
+            }
+        }
+        if needs_redraw {
+            let (cw, ch) = live.dimensions();
+            let next = gallery.paint_for_window(cw, ch)?;
+            let _ = live.present(
+                &next.list,
+                &[Rect::new(0, 0, cw, ch)],
+                next.hit_map,
+                next.overlays,
+            );
+        }
+        thread::sleep(Duration::from_millis(8));
+    }
+    let receipt = FirstHourReceipt::live_ok(
+        env!("CARGO_PKG_VERSION"),
+        FirstHourArtifact::PnGui,
+        last_input,
+        first_digest,
+    );
+    receipt
+        .write_to_path(receipt_path)
+        .map_err(|e| e.to_string())?;
+    println!(
+        "pn-gui gallery live window exited cleanly (theme={}, digest=0x{first_digest:016x}, receipt={}, status=ok).",
+        gallery.preset().slug(),
+        sanitize_cli_output(&receipt_path.display().to_string())
+    );
+    Ok(())
+}
+
 fn main() {
     let args = match parse_args() {
         Ok(a) => a,
@@ -502,10 +637,18 @@ fn main() {
         println!("pn-gui {}", env!("CARGO_PKG_VERSION"));
         return;
     }
-    let result = if args.headless_smoke {
-        run_headless_smoke(&args.receipt_path)
-    } else {
-        run_live(args.auto_close_ms, &args.receipt_path)
+    let result = match (args.gallery, args.headless_smoke) {
+        (true, true) => run_gallery_headless_smoke(
+            args.theme.unwrap_or(GalleryPreset::Dark),
+            &args.receipt_path,
+        ),
+        (true, false) => run_gallery_live(
+            args.theme.unwrap_or(GalleryPreset::Dark),
+            args.auto_close_ms,
+            &args.receipt_path,
+        ),
+        (false, true) => run_headless_smoke(&args.receipt_path),
+        (false, false) => run_live(args.auto_close_ms, &args.receipt_path),
     };
     if let Err(err) = result {
         eprintln!("ERROR: {}", sanitize_cli_output(&err));
@@ -558,11 +701,17 @@ mod tests {
             to_vec(&["--receipt", "out.json."]),
             to_vec(&["--receipt", "out.json "]),
             to_vec(&["--receipt", "out.json:ads"]),
+            to_vec(&["--gallery", "--gallery"]),
+            to_vec(&["--gallery", "--theme", "dark", "--theme", "light"]),
+            to_vec(&["--gallery", "--theme", "bogus"]),
+            to_vec(&["--theme", "dark"]),
+            to_vec(&["--help", "--gallery"]),
         ] {
             assert!(parse_args_from(&bad).is_err(), "expected reject: {bad:?}");
         }
         assert!(parse_args_from(&to_vec(&["--auto-close-ms", "0"])).is_ok());
         assert!(parse_args_from(&to_vec(&["--receipt", "dir/ok.json"])).is_ok());
+        assert!(parse_args_from(&to_vec(&["--gallery", "--theme", "cvd-light"])).is_ok());
     }
 
     #[test]
