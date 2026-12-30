@@ -162,6 +162,7 @@ Write one local receipt. Keep third-party telemetry off.
 | `frame_digest` | FNV-1a 64-bit digest of the first presented frame |
 | `error_class` | fail-closed class below |
 | `error_code` | stable local code |
+| `input_events` | up to `32` pointer and ASCII events with source `os` or `synthetic` |
 
 Fail-closed error classes:
 

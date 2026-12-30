@@ -24,8 +24,9 @@ pub use a11y_bridge::{
 };
 pub use pn_widgets::HitMap;
 pub use receipt::{
-    FIRST_HOUR_SCHEMA, FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourReceipt,
-    MAX_RECEIPT_TOKEN_BYTES,
+    FIRST_HOUR_SCHEMA, FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourInputEvent,
+    FirstHourInputSource, FirstHourReceipt, MAX_RECEIPT_INPUT_EVENTS, MAX_RECEIPT_TOKEN_BYTES,
+    input_events_json,
 };
 pub use shaper::{
     MAX_SHAPED_CACHE_ENTRIES, MAX_SHAPED_RUN_BYTES, ShapedRunCache, ShapedRunMetrics,

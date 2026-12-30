@@ -481,3 +481,69 @@ fn shaper_quantized_font_size_measurement_is_order_independent() {
     assert_eq!(host_b.shaper().misses(), 1);
     assert_eq!(host_b.shaper().hits(), 2);
 }
+
+#[test]
+fn first_hour_receipt_records_bounded_input_events() {
+    use pn_core::{KeyModifiers, WidgetKey};
+    use pn_desktop::{
+        FirstHourInputEvent, FirstHourInputSource, MAX_RECEIPT_INPUT_EVENTS, input_events_json,
+    };
+
+    let click = WidgetEvent::PointerDown {
+        x: 312,
+        y: 104,
+        button: PointerButton::Primary,
+        now_ms: 7,
+    };
+    let key = WidgetEvent::Key {
+        key: WidgetKey::Char('"'),
+        modifiers: KeyModifiers::none(),
+        now_ms: 8,
+    };
+    let focus = WidgetEvent::FocusChanged {
+        focused: Some(WidgetId(2)),
+    };
+    let Some(click_ev) = FirstHourInputEvent::from_widget_event(&click, FirstHourInputSource::Os)
+    else {
+        panic!("PointerDown must map onto a receipt input event");
+    };
+    let Some(key_ev) = FirstHourInputEvent::from_widget_event(&key, FirstHourInputSource::Os)
+    else {
+        panic!("ASCII Key must map onto a receipt input event");
+    };
+    assert_eq!(
+        FirstHourInputEvent::from_widget_event(&focus, FirstHourInputSource::Os),
+        None
+    );
+    let non_ascii = WidgetEvent::Key {
+        key: WidgetKey::Char('\u{202E}'),
+        modifiers: KeyModifiers::none(),
+        now_ms: 9,
+    };
+    assert_eq!(
+        FirstHourInputEvent::from_widget_event(&non_ascii, FirstHourInputSource::Synthetic),
+        None
+    );
+
+    let receipt = FirstHourReceipt::live_ok(
+        "0.0.1",
+        FirstHourArtifact::PnKit,
+        FirstHourInput::Ascii,
+        0x1,
+    )
+    .with_input_events(&[click_ev, key_ev]);
+    let json = receipt.to_json();
+    assert!(json.contains(
+        "\"input_events\": [\n    {\"kind\": \"pointer\", \"source\": \"os\", \"button\": \"primary\", \"x\": 312, \"y\": 104},\n    {\"kind\": \"key\", \"source\": \"os\", \"key\": \"\\\"\"}\n  ]"
+    ), "json={json}");
+
+    let empty = FirstHourReceipt::headless_smoke("0.0.1", FirstHourArtifact::PnGui, None);
+    assert!(empty.to_json().contains("\"input_events\": []"));
+
+    let many = vec![click_ev; MAX_RECEIPT_INPUT_EVENTS + 10];
+    let rendered = input_events_json(&many);
+    assert_eq!(
+        rendered.matches("\"kind\"").count(),
+        MAX_RECEIPT_INPUT_EVENTS
+    );
+}

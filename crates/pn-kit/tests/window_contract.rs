@@ -96,6 +96,22 @@ fn pn_window_routes_pointer_click_ascii_keys_and_receipt_safely() -> Result<(), 
     assert!(raw.contains("\"status\": \"fail\""));
     assert!(raw.contains("\"error_class\": \"missing_display\""));
     assert!(raw.contains("\"backend\": \"pn-desktop\""));
+    assert!(
+        raw.contains(
+            "{\"kind\": \"pointer\", \"source\": \"synthetic\", \"button\": \"primary\", \"x\": 24, \"y\": 24}"
+        ),
+        "raw={raw}"
+    );
+    assert!(raw.contains("{\"kind\": \"key\", \"source\": \"synthetic\", \"key\": \"O\"}"));
+    assert!(raw.contains("{\"kind\": \"key\", \"source\": \"synthetic\", \"key\": \"K\"}"));
+    assert_eq!(win.input_events().len(), 3);
+
+    win.record_input_failure("PN-FH-INPUT-TIMEOUT");
+    win.write_receipt(&receipt_path)?;
+    let failed = fs::read_to_string(&receipt_path).map_err(|_| KitError::WindowFailed)?;
+    assert!(failed.contains("\"status\": \"fail\""));
+    assert!(failed.contains("\"error_class\": \"input_unhandled\""));
+    assert!(failed.contains("\"error_code\": \"PN-FH-INPUT-TIMEOUT\""));
 
     #[cfg(unix)]
     {

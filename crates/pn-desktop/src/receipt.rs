@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use pn_core::{is_unsafe_ui_char, scrub_k_inv_12};
+use pn_core::{PointerButton, WidgetEvent, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12};
 
 use crate::DesktopHostError;
 
@@ -212,6 +212,106 @@ impl FirstHourInput {
     }
 }
 
+/// Maximum input events retained inside one [`FirstHourReceipt`].
+pub const MAX_RECEIPT_INPUT_EVENTS: usize = 32;
+
+/// Origin of one recorded first-hour input event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FirstHourInputSource {
+    /// The OS windowing backend delivered the event to the live window.
+    Os,
+    /// The caller queued the event in process without the OS.
+    Synthetic,
+}
+
+impl FirstHourInputSource {
+    /// Returns the canonical receipt source string.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Os => "os",
+            Self::Synthetic => "synthetic",
+        }
+    }
+}
+
+/// One pointer click or ASCII key press recorded in a first-hour receipt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FirstHourInputEvent {
+    /// Pointer press at window pixel `(x, y)`.
+    Pointer {
+        source: FirstHourInputSource,
+        button: PointerButton,
+        x: i32,
+        y: i32,
+    },
+    /// Printable ASCII key press.
+    Key {
+        source: FirstHourInputSource,
+        ch: char,
+    },
+}
+
+impl FirstHourInputEvent {
+    /// Maps a `PointerDown` or printable ASCII `Key` event onto a receipt input event.
+    #[must_use]
+    pub fn from_widget_event(event: &WidgetEvent, source: FirstHourInputSource) -> Option<Self> {
+        match *event {
+            WidgetEvent::PointerDown { x, y, button, .. } => Some(Self::Pointer {
+                source,
+                button,
+                x,
+                y,
+            }),
+            WidgetEvent::Key {
+                key: WidgetKey::Char(ch),
+                ..
+            } if ch.is_ascii() && !ch.is_ascii_control() => Some(Self::Key { source, ch }),
+            _ => None,
+        }
+    }
+
+    fn to_json(self) -> String {
+        match self {
+            Self::Pointer {
+                source,
+                button,
+                x,
+                y,
+            } => {
+                let button = match button {
+                    PointerButton::Primary => "primary",
+                    PointerButton::Secondary => "secondary",
+                    PointerButton::Middle => "middle",
+                };
+                format!(
+                    "{{\"kind\": \"pointer\", \"source\": \"{}\", \"button\": \"{button}\", \"x\": {x}, \"y\": {y}}}",
+                    source.as_str()
+                )
+            }
+            Self::Key { source, ch } => format!(
+                "{{\"kind\": \"key\", \"source\": \"{}\", \"key\": \"{}\"}}",
+                source.as_str(),
+                json_escape(ch.encode_utf8(&mut [0u8; 4]))
+            ),
+        }
+    }
+}
+
+/// Serializes at most [`MAX_RECEIPT_INPUT_EVENTS`] input events as a JSON array.
+#[must_use]
+pub fn input_events_json(events: &[FirstHourInputEvent]) -> String {
+    let bounded = &events[..events.len().min(MAX_RECEIPT_INPUT_EVENTS)];
+    if bounded.is_empty() {
+        return "[]".to_owned();
+    }
+    let body: Vec<String> = bounded
+        .iter()
+        .map(|ev| format!("    {}", ev.to_json()))
+        .collect();
+    format!("[\n{}\n  ]", body.join(",\n"))
+}
+
 /// Fail-closed error classifications defined by `design/usability.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FirstHourErrorClass {
@@ -246,6 +346,7 @@ pub struct FirstHourReceipt {
     frame_digest: Option<u64>,
     error_class: Option<FirstHourErrorClass>,
     error_code: Option<String>,
+    input_events: Vec<FirstHourInputEvent>,
 }
 
 fn sanitize_token(raw: &str, fallback: &str) -> String {
@@ -297,6 +398,7 @@ impl FirstHourReceipt {
             frame_digest: Some(frame_digest),
             error_class: None,
             error_code: None,
+            input_events: Vec::new(),
         }
     }
 
@@ -318,6 +420,7 @@ impl FirstHourReceipt {
             frame_digest,
             error_class: Some(error_class),
             error_code: Some(sanitize_token(&error_code.into(), "PN-FH-UNKNOWN")),
+            input_events: Vec::new(),
         }
     }
 
@@ -336,6 +439,20 @@ impl FirstHourReceipt {
             FirstHourErrorClass::MissingDisplay,
             "PN-FH-HEADLESS",
         )
+    }
+
+    /// Returns a copy that records at most [`MAX_RECEIPT_INPUT_EVENTS`] input events.
+    #[must_use]
+    pub fn with_input_events(mut self, events: &[FirstHourInputEvent]) -> Self {
+        let bounded = &events[..events.len().min(MAX_RECEIPT_INPUT_EVENTS)];
+        self.input_events = bounded.to_vec();
+        self
+    }
+
+    /// Returns the recorded input events.
+    #[must_use]
+    pub fn input_events(&self) -> &[FirstHourInputEvent] {
+        &self.input_events
     }
 
     /// Returns `true` only when a live window presented a frame without error.
@@ -370,7 +487,7 @@ impl FirstHourReceipt {
         std::env::consts::ARCH
     }
 
-    /// Serializes all `12` canonical fields of `pn.first-hour.v1` as JSON.
+    /// Serializes all `13` canonical fields of `pn.first-hour.v1` as JSON.
     #[must_use]
     pub fn to_json(&self) -> String {
         let digest = match self.frame_digest {
@@ -386,7 +503,7 @@ impl FirstHourReceipt {
             None => "null".to_owned(),
         };
         format!(
-            "{{\n  \"schema\": \"{}\",\n  \"status\": \"{}\",\n  \"version\": \"{}\",\n  \"os\": \"{}\",\n  \"arch\": \"{}\",\n  \"artifact\": \"{}\",\n  \"surface\": \"desktop\",\n  \"backend\": \"pn-desktop\",\n  \"input\": \"{}\",\n  \"frame_digest\": {digest},\n  \"error_class\": {err_class},\n  \"error_code\": {err_code}\n}}\n",
+            "{{\n  \"schema\": \"{}\",\n  \"status\": \"{}\",\n  \"version\": \"{}\",\n  \"os\": \"{}\",\n  \"arch\": \"{}\",\n  \"artifact\": \"{}\",\n  \"surface\": \"desktop\",\n  \"backend\": \"pn-desktop\",\n  \"input\": \"{}\",\n  \"frame_digest\": {digest},\n  \"error_class\": {err_class},\n  \"error_code\": {err_code},\n  \"input_events\": {}\n}}\n",
             FIRST_HOUR_SCHEMA,
             self.status_str(),
             json_escape(&self.version),
@@ -394,6 +511,7 @@ impl FirstHourReceipt {
             Self::host_arch(),
             self.artifact.as_str(),
             self.input.as_str(),
+            input_events_json(&self.input_events),
         )
     }
 

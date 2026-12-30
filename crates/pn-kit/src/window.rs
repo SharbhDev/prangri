@@ -13,7 +13,11 @@ use pn_core::{
     DisplayOp, KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBand, SrxDisplayList,
     WidgetEvent, WidgetId, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12, strip_unsafe_ui_chars,
 };
-use pn_desktop::{DesktopHost, FirstHourReceipt, HitMap, LiveWindow};
+use pn_desktop::{
+    DesktopHost, FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourReceipt, HitMap,
+    LiveWindow,
+};
+pub use pn_desktop::{FirstHourInputEvent, FirstHourInputSource, MAX_RECEIPT_INPUT_EVENTS};
 use pn_sbc::SbcThemeId;
 use pn_widgets::{PaintContext, RenderContext, SurfaceProfile, TextField};
 
@@ -272,7 +276,8 @@ pub struct PnWindow {
     close_requested: bool,
     live_window_presented: bool,
     last_frame_digest: Option<u64>,
-    last_input: &'static str,
+    input_events: Vec<FirstHourInputEvent>,
+    input_failure: Option<String>,
 }
 
 impl PnWindow {
@@ -307,7 +312,8 @@ impl PnWindow {
             close_requested: false,
             live_window_presented: false,
             last_frame_digest: None,
-            last_input: "none",
+            input_events: Vec::new(),
+            input_failure: None,
         })
     }
 
@@ -329,7 +335,8 @@ impl PnWindow {
             close_requested: false,
             live_window_presented: false,
             last_frame_digest: None,
-            last_input: "none",
+            input_events: Vec::new(),
+            input_failure: None,
         })
     }
 
@@ -382,8 +389,39 @@ impl PnWindow {
         if let Some(focus_ev) = dispatch.focus_event {
             self.push_event(focus_ev);
         }
+        self.record_input(&dispatch.pointer_down, FirstHourInputSource::Synthetic);
         self.push_event(dispatch.pointer_down);
-        self.last_input = "pointer";
+    }
+
+    fn record_input(&mut self, event: &WidgetEvent, source: FirstHourInputSource) {
+        if self.input_events.len() >= MAX_RECEIPT_INPUT_EVENTS {
+            return;
+        }
+        if let Some(recorded) = FirstHourInputEvent::from_widget_event(event, source) {
+            self.input_events.push(recorded);
+        }
+    }
+
+    /// Returns pointer and ASCII input events recorded for the first-hour receipt.
+    #[must_use]
+    pub fn input_events(&self) -> &[FirstHourInputEvent] {
+        &self.input_events
+    }
+
+    /// Marks the session as fail-closed `input_unhandled` with a stable local `code`.
+    pub fn record_input_failure(&mut self, code: &str) {
+        self.input_failure = Some(code.to_owned());
+    }
+
+    fn input_milestone(&self) -> FirstHourInput {
+        let mut milestone = FirstHourInput::None;
+        for ev in &self.input_events {
+            match ev {
+                FirstHourInputEvent::Key { .. } => return FirstHourInput::Ascii,
+                FirstHourInputEvent::Pointer { .. } => milestone = FirstHourInput::Pointer,
+            }
+        }
+        milestone
     }
 
     /// Queues a sanitized ASCII key press and returns `false` for non-ASCII or unsafe scalars.
@@ -391,12 +429,13 @@ impl PnWindow {
         if !ch.is_ascii() || is_unsafe_ui_char(ch) {
             return false;
         }
-        self.push_event(WidgetEvent::Key {
+        let event = WidgetEvent::Key {
             key: WidgetKey::Char(ch),
             modifiers,
             now_ms,
-        });
-        self.last_input = "ascii";
+        };
+        self.record_input(&event, FirstHourInputSource::Synthetic);
+        self.push_event(event);
         true
     }
 
@@ -404,12 +443,8 @@ impl PnWindow {
     pub fn poll(&mut self) -> Option<WidgetEvent> {
         if let Some(live) = self.live.as_mut() {
             if let Some(ev) = live.poll() {
-                match ev {
-                    WidgetEvent::PointerDown { .. } => self.last_input = "pointer",
-                    WidgetEvent::Key { .. } => self.last_input = "ascii",
-                    _ => {}
-                }
                 self.close_requested |= live.close_requested();
+                self.record_input(&ev, FirstHourInputSource::Os);
                 return Some(ev);
             }
             self.close_requested |= live.close_requested();
@@ -521,27 +556,34 @@ impl PnWindow {
 
     /// Writes a local `pn.first-hour.v1` JSON receipt, rejecting symlinks and headless `ok`.
     pub fn write_receipt(&self, path: &Path) -> Result<(), KitError> {
-        let (status, error_class, error_code) =
-            if self.live_window_presented && self.last_frame_digest.is_some() {
-                ("ok", "null", "null")
-            } else {
-                (
-                    "fail",
-                    "\"missing_display\"",
-                    "\"PN_HEADLESS_NO_LIVE_WINDOW\"",
-                )
-            };
-        let digest_json = match self.last_frame_digest {
-            Some(d) => format!("\"0x{d:016x}\""),
-            None => "null".to_owned(),
-        };
-        let payload = format!(
-            "{{\n  \"schema\": \"{FIRST_HOUR_RECEIPT_SCHEMA}\",\n  \"status\": \"{status}\",\n  \"version\": \"{}\",\n  \"os\": \"{}\",\n  \"arch\": \"{}\",\n  \"artifact\": \"pn-kit\",\n  \"surface\": \"desktop\",\n  \"backend\": \"pn-desktop\",\n  \"input\": \"{}\",\n  \"frame_digest\": {digest_json},\n  \"error_class\": {error_class},\n  \"error_code\": {error_code}\n}}\n",
-            env!("CARGO_PKG_VERSION"),
-            FirstHourReceipt::host_os(),
-            std::env::consts::ARCH,
-            self.last_input,
-        );
-        write_regular_atomic(path, payload.as_bytes())
+        let version = env!("CARGO_PKG_VERSION");
+        let input = self.input_milestone();
+        let receipt = match (
+            self.live_window_presented,
+            self.last_frame_digest,
+            &self.input_failure,
+        ) {
+            (_, digest, Some(code)) => FirstHourReceipt::fail(
+                version,
+                FirstHourArtifact::PnKit,
+                input,
+                digest,
+                FirstHourErrorClass::InputUnhandled,
+                code.as_str(),
+            ),
+            (true, Some(digest), None) => {
+                FirstHourReceipt::live_ok(version, FirstHourArtifact::PnKit, input, digest)
+            }
+            (_, digest, None) => FirstHourReceipt::fail(
+                version,
+                FirstHourArtifact::PnKit,
+                input,
+                digest,
+                FirstHourErrorClass::MissingDisplay,
+                "PN_HEADLESS_NO_LIVE_WINDOW",
+            ),
+        }
+        .with_input_events(&self.input_events);
+        write_regular_atomic(path, receipt.to_json().as_bytes())
     }
 }
