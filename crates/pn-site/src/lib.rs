@@ -551,7 +551,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     extras.insert("pillar".to_owned(), ManifestVal::Str("prangri".to_owned()));
     extras.insert(
         "design_system_version".to_owned(),
-        ManifestVal::Str("editorial-v2".to_owned()),
+        ManifestVal::Str("editorial-v3".to_owned()),
     );
     extras.insert(
         "webfont_mode".to_owned(),

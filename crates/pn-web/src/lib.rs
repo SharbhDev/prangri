@@ -16,10 +16,12 @@ pub use canvas2d::{
     MAX_SHAPED_RUN_BYTES, MAX_SHAPED_RUNS, MAX_SHAPED_RUNS_TOTAL_BYTES,
 };
 pub use components::{
-    NX_COMPONENTS_CSS, NX_INTERACTIVE_CSS, NxAccordionItem, NxBadge, NxBentoCard, NxCompare,
-    NxCompareRow, NxFlow, NxFlowNode, NxGauge, NxIslandCta, NxPopover, NxStep, NxStepper, NxTone,
-    render_accordion, render_bento, render_compare, render_flow, render_gauges, render_island_cta,
-    render_popover, render_stepper,
+    EdStageTab, NX_COMPONENTS_CSS, NX_INTERACTIVE_CSS, NxAccordionItem, NxBadge, NxBentoCard,
+    NxCompare, NxCompareRow, NxFlow, NxFlowNode, NxGauge, NxIslandCta, NxPopover, NxStep,
+    NxStepper, NxTone, render_accordion, render_appearance_popover, render_bento, render_compare,
+    render_ed_stage, render_editorial_header_controls, render_editorial_state_inputs, render_flow,
+    render_gauges, render_island_cta, render_mobile_appearance_controls, render_popover,
+    render_stepper,
 };
 pub use dom::{
     AriaLiveAnnouncement, AriaShadowNode, AriaShadowPatch, CaretOverlayRect, ImeTextareaState,

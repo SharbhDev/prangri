@@ -16,11 +16,12 @@ fn assert_clean_html(html: &str) {
 fn stepper_and_css_are_clean() {
     assert!(NX_COMPONENTS_CSS.contains("--nx-accent"));
     assert!(NX_COMPONENTS_CSS.contains("nx-badge"));
-    assert!(!NX_COMPONENTS_CSS.contains("backdrop-filter"));
-    assert!(!NX_COMPONENTS_CSS.contains("#morph-"));
-    assert!(!NX_COMPONENTS_CSS.contains("#density-"));
+    assert!(NX_COMPONENTS_CSS.contains("@supports (backdrop-filter:blur(1px))"));
+    assert!(NX_COMPONENTS_CSS.contains("#morph-auto"));
+    assert!(NX_COMPONENTS_CSS.contains("#morph-f5"));
+    assert!(NX_COMPONENTS_CSS.contains("#density-compact"));
+    assert!(NX_COMPONENTS_CSS.contains("prefers-reduced-motion"));
     assert!(!NX_COMPONENTS_CSS.contains("999px"));
-    assert!(!NX_COMPONENTS_CSS.contains("translateY("));
     assert!(NX_INTERACTIVE_CSS.contains("nx-step-enter"));
     assert!(!NX_INTERACTIVE_CSS.contains("backdrop-filter"));
     assert!(!NX_INTERACTIVE_CSS.contains("#morph-"));
@@ -383,4 +384,71 @@ fn safe_href_rejects_userinfo_backslashes_and_invalid_ports_and_safe_id_caps_len
 
     let huge_id = "a".repeat(MAX_SAFE_ID_BYTES + 64);
     assert_eq!(safe_id(&huge_id).len(), MAX_SAFE_ID_BYTES);
+}
+
+#[test]
+fn editorial_morph_v3_helpers_and_css_are_clean() {
+    let inputs = render_editorial_state_inputs();
+    assert_clean_html(inputs);
+    for id in [
+        "id=\"theme-light\"",
+        "id=\"theme-auto\" checked",
+        "id=\"theme-dark\"",
+        "id=\"vision\"",
+        "id=\"morph-auto\" checked",
+        "id=\"morph-f0\"",
+        "id=\"morph-f5\"",
+        "id=\"density-compact\"",
+        "id=\"density-normal\" checked",
+        "id=\"density-comfortable\"",
+        "id=\"pal-default\" checked",
+        "id=\"pal-catppuccin\"",
+        "id=\"pal-onedark\"",
+    ] {
+        assert!(inputs.contains(id), "state inputs missing {id}");
+    }
+    let hdr = render_editorial_header_controls("https://github.com/Tantrh/prangri", "GitHub");
+    assert_clean_html(&hdr);
+    assert!(hdr.contains("popovertarget=\"appearance-popover\""));
+    assert!(hdr.contains("class=\"mode-switch\""));
+    assert!(hdr.contains("https://github.com/Tantrh/prangri"));
+
+    let pop = render_appearance_popover();
+    assert_clean_html(&pop);
+    assert!(pop.contains("id=\"appearance-popover\""));
+    assert!(pop.contains("hw-chip--p3"));
+    assert!(pop.contains("hw-chip--slow"));
+
+    let mob = render_mobile_appearance_controls();
+    assert_clean_html(&mob);
+    assert!(mob.contains("for=\"theme-auto\""));
+
+    let stage = render_ed_stage(
+        "Architecture showcase",
+        "0 B JS",
+        &[
+            EdStageTab {
+                tab_label: "Capsules",
+                title: "Safety Capsules",
+                body: "Isolated approval band.",
+                code: "$ pn gate --capsules\nOK",
+                links: &[("/proofs/", "Proofs")],
+            },
+            EdStageTab {
+                tab_label: "LUT",
+                title: "Scrim LUT",
+                body: "24 verified themes.",
+                code: "$ pn lut --check\nOK",
+                links: &[],
+            },
+        ],
+    );
+    assert_clean_html(&stage);
+    assert!(stage.contains("class=\"ed-stage\""));
+    assert!(stage.contains("id=\"ed-st-1\" checked"));
+    assert!(stage.contains("id=\"ed-st-2\""));
+    assert!(NX_COMPONENTS_CSS.contains("@media (update:slow)"));
+    assert!(NX_COMPONENTS_CSS.contains("@media (color-gamut:p3)"));
+    assert!(NX_COMPONENTS_CSS.contains("@media (dynamic-range:high)"));
+    assert!(NX_COMPONENTS_CSS.contains("@media (prefers-reduced-transparency:reduce)"));
 }

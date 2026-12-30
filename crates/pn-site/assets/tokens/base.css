@@ -4,37 +4,47 @@
 
 :root {
   color-scheme: light dark;
-  --pn-bg: #0A0B0D;
-  --pn-band: #111317;
-  --pn-panel: #111317;
-  --pn-elevated: #161920;
-  --pn-overlay: #1B1F27;
-  --pn-header-bg: #0A0B0D;
-  --pn-border: #22262E;
-  --pn-border-strong: #343A46;
-  --pn-specular: transparent;
-  --pn-accent: #3B82F6;
-  --pn-accent-hi: #60A5FA;
-  --pn-accent-ink: #0A0B0D;
-  --pn-accent-soft: rgba(59, 130, 246, 0.14);
-  --pn-accent-glow: transparent;
-  --pn-cta-bg: #F2F4F7;
-  --pn-cta-ink: #0A0B0D;
-  --pn-cta-hover: #FFFFFF;
-  --pn-ink: #F2F4F7;
-  --pn-prose: #C7CDD6;
-  --pn-muted: #9BA3B0;
-  --pn-link: #60A5FA;
-  --pn-link-hover: #93C5FD;
-  --pn-focus: #60A5FA;
-  --pn-ok: #4ADE80;
-  --pn-ok-soft: rgba(74, 222, 128, 0.12);
-  --pn-warn: #FBBF24;
-  --pn-warn-soft: rgba(251, 191, 36, 0.12);
-  --pn-danger: #F87171;
-  --pn-danger-soft: rgba(248, 113, 113, 0.12);
-  --pn-info: #60A5FA;
-  --pn-info-soft: rgba(96, 165, 250, 0.12);
+  /* Prangri cyan/teal pillar accent hooks for nx.css v3 */
+  --nx-p-acc-l: #0F766E;
+  --nx-p-acc-hi-l: #115E59;
+  --nx-p-acc-ink-l: #FFFFFF;
+  --nx-p-acc-soft-l: #F0FDFA;
+  --nx-p-acc-d: #2DD4BF;
+  --nx-p-acc-hi-d: #5EEAD4;
+  --nx-p-acc-ink-d: #0A0B0D;
+  --nx-p-acc-soft-d: #042F2E;
+
+  --pn-bg: var(--nx-bg);
+  --pn-band: var(--nx-band);
+  --pn-panel: var(--nx-panel);
+  --pn-elevated: var(--nx-elevated);
+  --pn-overlay: var(--nx-overlay);
+  --pn-header-bg: var(--nx-header-bg);
+  --pn-border: var(--nx-border);
+  --pn-border-strong: var(--nx-border-strong);
+  --pn-specular: var(--nx-specular);
+  --pn-accent: var(--nx-accent);
+  --pn-accent-hi: var(--nx-accent-hi);
+  --pn-accent-ink: var(--nx-accent-ink);
+  --pn-accent-soft: var(--nx-accent-soft);
+  --pn-accent-glow: var(--nx-accent-glow);
+  --pn-cta-bg: var(--nx-cta-bg);
+  --pn-cta-ink: var(--nx-cta-ink);
+  --pn-cta-hover: var(--nx-cta-hover);
+  --pn-ink: var(--nx-ink);
+  --pn-prose: var(--nx-prose);
+  --pn-muted: var(--nx-muted);
+  --pn-link: var(--nx-link);
+  --pn-link-hover: var(--nx-link-hover);
+  --pn-focus: var(--nx-focus);
+  --pn-ok: var(--nx-ok);
+  --pn-ok-soft: var(--nx-ok-soft);
+  --pn-warn: var(--nx-warn);
+  --pn-warn-soft: var(--nx-warn-soft);
+  --pn-danger: var(--nx-danger);
+  --pn-danger-soft: var(--nx-danger-soft);
+  --pn-info: var(--nx-info);
+  --pn-info-soft: var(--nx-info-soft);
   --pn-syn-kw: #93C5FD;
   --pn-syn-ty: #FDE68A;
   --pn-syn-fn: #7DD3FC;
@@ -46,128 +56,36 @@
   --pn-syn-op: #C7CDD6;
   --pn-diff-add: #86EFAC;
   --pn-diff-del: #FCA5A5;
-  --pn-shadow-lg: none;
-  --pn-shadow-md: none;
-  --pn-shadow-glow: none;
-  --pn-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --pn-font-sans: "SF Pro Text", "SF Pro Display", "Segoe UI Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --pn-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --pn-r-xs: 4px;
-  --pn-r-sm: 4px;
-  --pn-r-ctrl: 6px;
-  --pn-r-md: 6px;
-  --pn-r-lg: 6px;
-  --pn-r-pill: 6px;
-  --pn-sp-1: 0.25rem;
-  --pn-sp-2: 0.5rem;
-  --pn-sp-3: 0.75rem;
-  --pn-sp-4: 1rem;
-  --pn-sp-5: 1.5rem;
-  --pn-pad-card: 1rem 1.25rem;
-  --pn-pad-card-sm: 0.75rem 1rem;
-  --pn-gap-grid: 1rem;
+  --pn-shadow-lg: var(--nx-shadow-lg);
+  --pn-shadow-md: var(--nx-shadow-md);
+  --pn-shadow-glow: var(--nx-shadow-glow);
+  --pn-ease: var(--nx-ease);
+  --pn-font-sans: var(--nx-font-sans);
+  --pn-font-mono: var(--nx-font-mono);
+  --pn-r-xs: var(--nx-r-xs);
+  --pn-r-sm: var(--nx-r-sm);
+  --pn-r-ctrl: var(--nx-r-ctrl);
+  --pn-r-md: var(--nx-r-md);
+  --pn-r-lg: var(--nx-r-lg);
+  --pn-r-pill: var(--nx-r-pill);
+  --pn-sp-1: var(--nx-sp-1);
+  --pn-sp-2: var(--nx-sp-2);
+  --pn-sp-3: var(--nx-sp-3);
+  --pn-sp-4: var(--nx-sp-4);
+  --pn-sp-5: var(--nx-sp-5);
+  --pn-pad-card: var(--nx-pad-card);
+  --pn-pad-card-sm: var(--nx-pad-card-sm);
+  --pn-gap-grid: var(--nx-gap-grid);
   --pn-main-pad: 1.5rem;
-  --pn-section-gap: clamp(3rem, 5vw, 4.5rem);
+  --pn-section-gap: var(--nx-section-gap);
   --pn-container-px: clamp(16px, 3vw, 24px);
-  --pn-btn-pad: 0.5rem 1rem;
+  --pn-btn-pad: var(--nx-btn-pad);
   --pn-hero-btn-pad: 0.625rem 1.125rem;
   --pn-btn-fs: 0.875rem;
-  --pn-chip-pad: 0.22rem 0.56rem;
-  --pn-badge-pad: 0.16rem 0.48rem;
-  --pn-cell-pad: 0.55rem 0.75rem;
+  --pn-chip-pad: var(--nx-chip-pad);
+  --pn-badge-pad: var(--nx-badge-pad);
+  --pn-cell-pad: var(--nx-cell-pad);
   --pn-hero-pad: 0;
-  /* Unified Tantrh --nx-* bridge */
-  --nx-bg: var(--pn-bg);
-  --nx-band: var(--pn-band);
-  --nx-panel: var(--pn-panel);
-  --nx-elevated: var(--pn-elevated);
-  --nx-ink: var(--pn-ink);
-  --nx-prose: var(--pn-prose);
-  --nx-muted: var(--pn-muted);
-  --nx-border: var(--pn-border);
-  --nx-border-strong: var(--pn-border-strong);
-  --nx-specular: transparent;
-  --nx-accent: var(--pn-accent);
-  --nx-accent-hi: var(--pn-accent-hi);
-  --nx-accent-ink: var(--pn-accent-ink);
-  --nx-accent-soft: var(--pn-accent-soft);
-  --nx-ok: var(--pn-ok);
-  --nx-ok-soft: var(--pn-ok-soft);
-  --nx-warn: var(--pn-warn);
-  --nx-warn-soft: var(--pn-warn-soft);
-  --nx-danger: var(--pn-danger);
-  --nx-danger-soft: var(--pn-danger-soft);
-  --nx-info: var(--pn-info);
-  --nx-info-soft: var(--pn-info-soft);
-  --nx-focus: var(--pn-focus);
-  --nx-r-xs: 4px;
-  --nx-r-sm: 4px;
-  --nx-r-ctrl: 6px;
-  --nx-r-md: 6px;
-  --nx-r-lg: 6px;
-  --nx-r-pill: 6px;
-  --nx-sp-1: var(--pn-sp-1);
-  --nx-sp-2: var(--pn-sp-2);
-  --nx-sp-3: var(--pn-sp-3);
-  --nx-sp-4: var(--pn-sp-4);
-  --nx-sp-5: var(--pn-sp-5);
-  --nx-pad-card: var(--pn-pad-card);
-  --nx-gap-grid: var(--pn-gap-grid);
-  --nx-section-gap: var(--pn-section-gap);
-  --nx-chip-pad: var(--pn-chip-pad);
-  --nx-badge-pad: var(--pn-badge-pad);
-  --nx-ease: var(--pn-ease);
-  --nx-shadow-md: none;
-  --nx-shadow-lg: none;
-  --nx-shadow-glow: none;
-  --nx-font-sans: var(--pn-font-sans);
-  --nx-font-mono: var(--pn-font-mono);
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --pn-bg: #FFFFFF;
-    --pn-band: #F7F7F8;
-    --pn-panel: #F7F7F8;
-    --pn-elevated: #FFFFFF;
-    --pn-overlay: #ECEDF0;
-    --pn-header-bg: #FFFFFF;
-    --pn-border: #E4E6EB;
-    --pn-border-strong: #C9CED6;
-    --pn-accent: #1D4ED8;
-    --pn-accent-hi: #1E40AF;
-    --pn-accent-ink: #FFFFFF;
-    --pn-accent-soft: rgba(29, 78, 216, 0.09);
-    --pn-cta-bg: #0B0D10;
-    --pn-cta-ink: #FFFFFF;
-    --pn-cta-hover: #1E242D;
-    --pn-ink: #0B0D10;
-    --pn-prose: #2F3640;
-    --pn-muted: #4B5260;
-    --pn-link: #1D4ED8;
-    --pn-link-hover: #1E40AF;
-    --pn-focus: #1D4ED8;
-    --pn-ok: #14532D;
-    --pn-ok-soft: rgba(20, 83, 45, 0.09);
-    --pn-warn: #92400E;
-    --pn-warn-soft: rgba(146, 64, 14, 0.09);
-    --pn-danger: #9F1239;
-    --pn-danger-soft: rgba(159, 18, 57, 0.09);
-    --pn-info: #1E40AF;
-    --pn-info-soft: rgba(30, 64, 175, 0.09);
-    --pn-syn-kw: #1E40AF;
-    --pn-syn-ty: #92400E;
-    --pn-syn-fn: #1D4ED8;
-    --pn-syn-str: #14532D;
-    --pn-syn-num: #9F1239;
-    --pn-syn-cmt: #4B5260;
-    --pn-syn-mac: #1E40AF;
-    --pn-syn-prop: #1D4ED8;
-    --pn-syn-op: #0B0D10;
-    --pn-diff-add: #052E16;
-    --pn-diff-del: #7F1D1D;
-  }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -193,13 +111,7 @@ a:hover { color: var(--pn-link-hover); }
 }
 .skip-link:focus { left: 0; top: 0; }
 
-/* OS-only SVG polarity swap */
-.svg-light, .media-frame img.svg-light { display: none; }
-.svg-dark, .media-frame img.svg-dark { display: block; }
-@media (prefers-color-scheme: light) {
-  .svg-dark, .media-frame img.svg-dark { display: none; }
-  .svg-light, .media-frame img.svg-light { display: block; }
-}
+/* Mark polarity swap is owned by nx.css v3 (OS auto + explicit Light/Dark). */
 
 /* Canonical 58px Architectural Editorial Header */
 .site-header {

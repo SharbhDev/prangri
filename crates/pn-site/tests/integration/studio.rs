@@ -477,7 +477,10 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         )?;
         assert_eq!(report.js_file_count, 0);
         let index = fs::read_to_string(out.join("index.html"))?;
-        assert!(!index.contains("appearance-popover"));
+        assert!(index.contains("appearance-popover"));
+        assert!(index.contains("id=\"morph-auto\" checked"));
+        assert!(index.contains("id=\"density-normal\" checked"));
+        assert!(index.contains("id=\"theme-auto\" checked"));
         assert!(!index.contains("density-slider"));
         assert!(!index.contains("name=\"pn-theme\""));
         assert!(
@@ -492,8 +495,8 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         assert!(!css.contains("#density-compact"));
         assert!(!css.contains("border-radius: 999px"));
         assert!(css.contains("--pn-pad-card"));
-        assert!(css.contains("--nx-pad-card: var(--pn-pad-card)"));
-        assert!(css.contains("--pn-r-ctrl: 6px"));
+        assert!(css.contains("--pn-pad-card: var(--nx-pad-card)"));
+        assert!(css.contains("--pn-r-ctrl: var(--nx-r-ctrl)"));
         assert!(css.contains("forced-colors: active"));
         let _ = fs::remove_dir_all(&out);
     }

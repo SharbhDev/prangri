@@ -225,7 +225,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert!(!home_html.contains(".css?v="));
     let manifest_text = fs::read_to_string(out.join("build-manifest.json"))?;
     assert!(manifest_text.contains("\"schema_version\": 2"));
-    assert!(manifest_text.contains("\"design_system_version\": \"editorial-v2\""));
+    assert!(manifest_text.contains("\"design_system_version\": \"editorial-v3\""));
     assert!(manifest_text.contains("\"webfont_mode\": \"editorial-system\""));
     let expected_nx_sha =
         pn_site::core::edge::sha256_hex(pn_site::prangri::theme::NX_CSS.as_bytes());
@@ -387,6 +387,9 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "ed-frame",
         "workbench-rgba-overlay.png",
         "ed-topo-svg",
+        "appearance-popover",
+        "id=\"morph-auto\" checked",
+        "class=\"ed-stage\"",
     ] {
         assert!(index_html.contains(needle), "index.html missing {needle}");
     }
@@ -395,7 +398,6 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "foundry-hero.jpg",
         "lockup-dark.svg",
         "lockup-light.svg",
-        "appearance-popover",
     ] {
         assert!(
             !index_html.contains(banned),

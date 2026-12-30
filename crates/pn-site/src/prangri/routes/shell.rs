@@ -209,8 +209,13 @@ pub(super) fn page_shell_with_meta(
         "<nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile\">\
 <div class=\"pop-head\"><strong>Navigation</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Close</button></div>\
 <div class=\"mobile-nav-list\">{mobile_links}</div>\
-</nav>\n"
+{}\
+</nav>\n",
+        pn_web::render_mobile_appearance_controls(),
     );
+    let appearance_pop = pn_web::render_appearance_popover();
+    let state_inputs = pn_web::render_editorial_state_inputs();
+    let header_controls = pn_web::render_editorial_header_controls(REPO_URL, "GitHub Repository");
 
     let (og_image, og_width, og_height) = match og_rel {
         Some(rel) => (
@@ -280,7 +285,7 @@ pub(super) fn page_shell_with_meta(
 {studio_link}{interactive_link}{extra_head}</head>\n\
 <body>\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
-<header class=\"site-header\"><div class=\"header-inner\">\n\
+{state_inputs}<header class=\"site-header\"><div class=\"header-inner\">\n\
 <div class=\"brand-cluster\">\
 <a class=\"brand-org\" href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">TANTRH</a>\
 <span class=\"brand-sep\" aria-hidden=\"true\">/</span>\
@@ -291,10 +296,10 @@ pub(super) fn page_shell_with_meta(
 </div>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\
-<a class=\"nav-icon-btn\" href=\"{REPO_URL}\" rel=\"noopener noreferrer\" title=\"GitHub Repository\" aria-label=\"GitHub Repository\">{}</a>\
+{header_controls}\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" title=\"Menu\" aria-label=\"Open menu\"><svg class=\"icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg><span class=\"sr-only\">Menu</span></button>\
 </div></div></header>\n\
-{mobile_nav}\
+{mobile_nav}{appearance_pop}\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
 </div></main>\n\
@@ -321,7 +326,6 @@ pub(super) fn page_shell_with_meta(
         html_escape(&resolver.href("/")),
         html_escape(&resolver.asset("print/mark-dark.svg")),
         html_escape(&resolver.asset("print/mark-light.svg")),
-        icon("github"),
     )
 }
 

@@ -37,6 +37,41 @@ pub(super) fn render_home(
         None => String::new(),
     };
 
+    let ed_stage = pn_web::render_ed_stage(
+        "Prangri interactive architecture overview",
+        "0 B JS · Hardware Morph Ready",
+        &[
+            pn_web::EdStageTab {
+                tab_label: "Capsules",
+                title: "Unspoofable Safety Capsules",
+                body: "Reserved high-contrast approval band isolates sensitive prompts from untrusted clipboard or document content.",
+                code: "$ pn gate --capsules\nOK  reserved band:  locked\nOK  spoof guard:    active\nOK  hit-test seal:  verified",
+                links: &[("/proofs/", "Visual Proofs ->")],
+            },
+            pn_web::EdStageTab {
+                tab_label: "Scrim LUT",
+                title: "24-Theme 48-State Contrast Audit",
+                body: "Every surface, accent, and capsule state is audited mathematically in CI for WCAG and Okabe-Ito vision safety.",
+                code: "$ pn lut --audit 48-state\nOK  states audited: 48\nOK  min contrast:   APCA verified\nOK  vision mode:    Okabe-Ito",
+                links: &[("/brand/", "Brand & Tokens ->")],
+            },
+            pn_web::EdStageTab {
+                tab_label: "512 MiB SBC",
+                title: "Software Compositor for Constrained Boards",
+                body: "Dirty-tile C8 and RGB565 quantization drives KMS/DRM Linux single-board computers without a GPU or Electron.",
+                code: "$ pn sbc --target pi-zero-2w\nOK  tile engine:    C8 / RGB565\nOK  target RSS:     <= 32 MiB\nOK  idle CPU:       <= 0.5%",
+                links: &[("/crates/", "Crate Matrix ->")],
+            },
+            pn_web::EdStageTab {
+                tab_label: "6 Surfaces",
+                title: "Thin Native Leaves on One Core",
+                body: "Shared typed view models drive desktop, zero-wgpu web, mobile, tablet, TV, and embedded targets with zero royalties.",
+                code: "$ pn web --check\nOK  shader:         zero-wgpu WGSL\nOK  fallback:       Canvas2D\nOK  license:        Apache-2.0",
+                links: &[("/docs/", "Architecture Docs ->")],
+            },
+        ],
+    );
+
     format!(
         "<section class=\"home-band\" data-band=\"1\">\n\
 <div class=\"ed-hero\">\n\
@@ -52,6 +87,7 @@ pub(super) fn render_home(
 </div>\n\
 <div class=\"ed-hero-visual\">{proof_hero}</div>\n\
 </div>\n\
+{ed_stage}\
 </section>\n\
 <section class=\"home-band\" data-band=\"2\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">Core Architecture</div><h2>Built for density, security, and clarity.</h2></div></div>\n\

@@ -218,10 +218,6 @@ pub(super) fn check_m4_selectors_and_hero(rel_out: &str, html: &str) -> Result<(
             "nx-stepper",
             "nx-compare",
             "nx-gauges",
-            "appearance-popover",
-            "morph-opt",
-            "density-opt",
-            "pal-opt",
             "foundry-hero.jpg",
             "icon.jpg",
             "gradient-text",
@@ -233,6 +229,19 @@ pub(super) fn check_m4_selectors_and_hero(rel_out: &str, html: &str) -> Result<(
             if html.contains(banned) {
                 return Err(SiteError::SecurityViolation(format!(
                     "index.html: contains banned editorial token '{banned}'."
+                )));
+            }
+        }
+        for required in [
+            "id=\"morph-auto\"",
+            "id=\"density-normal\"",
+            "id=\"theme-auto\"",
+            "id=\"appearance-popover\"",
+            "class=\"ed-stage\"",
+        ] {
+            if !html.contains(required) {
+                return Err(SiteError::InvalidInput(format!(
+                    "index.html: missing required editorial-v3 control '{required}'."
                 )));
             }
         }

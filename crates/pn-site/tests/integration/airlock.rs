@@ -421,16 +421,23 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         "index.html must contain exactly 6 top-level home-band <section> elements inside <main>"
     );
     for banned in [
-        "appearance-popover",
         "density-slider",
-        "morph-opt",
-        "pal-opt",
         "foundry-hero.jpg",
         "icon.jpg",
         "themes.",
         "interactive.",
     ] {
         assert!(!index.contains(banned), "index.html must omit {banned}");
+    }
+    for required in [
+        "appearance-popover",
+        "id=\"morph-auto\" checked",
+        "id=\"density-normal\" checked",
+        "id=\"theme-auto\" checked",
+        "pal-opt",
+        "class=\"ed-stage\"",
+    ] {
+        assert!(index.contains(required), "index.html must include {required}");
     }
     assert!(index.contains("https://tantrh.com/#org"));
     assert!(index.contains("property=\"og:locale\" content=\"en_US\""));
@@ -452,7 +459,7 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     assert!(manifest_json.contains("\"pillar\": \"prangri\""));
     assert!(manifest_json.contains("\"json_ld_enabled\": true"));
     let showcase = fs::read_to_string(out.join("showcase/index.html"))?;
-    assert!(showcase.contains("name=\"pn-morph\""));
+    assert!(showcase.contains("name=\"nx-morph\""));
     assert!(showcase.contains("id=\"morph-auto\" checked"));
     for radio in [
         "id=\"morph-f0\"",
