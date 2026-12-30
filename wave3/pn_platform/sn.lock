@@ -18,7 +18,7 @@ imports = []
 [[module]]
 name = "pn_platform"
 path = "src/lib.sn"
-sha256 = "5f2f5e5632fef2852dbe6aa7f13070be45728e73fa20da81eb5305ae6fef75eb"
+sha256 = "19df6b0e374b551da43121cb7d5016010d8a57fa444d810c909f4ab98b06c488"
 imports = ["clipboard", "keymap", "recovery", "shm"]
 
 [[module]]
@@ -30,5 +30,5 @@ imports = []
 [[module]]
 name = "shm"
 path = "src/shm.sn"
-sha256 = "5f40d764ae5d27202ce6e07e8918bf4183d7b77e52373a140dccdc14509a01bf"
+sha256 = "2895abb23d76ccd9737fa2c73060ab0411291660c06991788cfb7baf7eb6d6f4"
 imports = []

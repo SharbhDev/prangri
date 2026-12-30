@@ -13,6 +13,40 @@ pub const MAX_TRACKED_GPU_RESETS: usize = 1_024;
 
 const MAX_SESSION_ID_LEN: usize = 128;
 
+fn is_windows_reserved_stem(raw: &str) -> bool {
+    let stem = raw.split('.').next().unwrap_or(raw);
+    let lower = stem.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "con"
+            | "prn"
+            | "aux"
+            | "nul"
+            | "conin$"
+            | "conout$"
+            | "com0"
+            | "com1"
+            | "com2"
+            | "com3"
+            | "com4"
+            | "com5"
+            | "com6"
+            | "com7"
+            | "com8"
+            | "com9"
+            | "lpt0"
+            | "lpt1"
+            | "lpt2"
+            | "lpt3"
+            | "lpt4"
+            | "lpt5"
+            | "lpt6"
+            | "lpt7"
+            | "lpt8"
+            | "lpt9"
+    )
+}
+
 fn sanitize_session_id(raw: &str) -> String {
     let valid = !raw.is_empty()
         && raw.len() <= MAX_SESSION_ID_LEN
@@ -20,6 +54,7 @@ fn sanitize_session_id(raw: &str) -> String {
         && !raw.starts_with('.')
         && !raw.ends_with('.')
         && !raw.contains("..")
+        && !is_windows_reserved_stem(raw)
         && raw
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
@@ -275,5 +310,18 @@ mod tests {
                 attach_cmd: "srx tui --attach unknown".to_owned()
             }
         );
+
+        for reserved in ["CON", "nul.log", "COM1", "lpt0.bak", "Aux"] {
+            let mut r = GpuRecoveryController::new(reserved, GpuBackend::Vulkan);
+            let _ = r.on_device_lost(1_000, caps, &mut sink);
+            let _ = r.on_device_lost(2_000, caps, &mut sink);
+            assert_eq!(
+                r.on_device_lost(3_000, caps, &mut sink),
+                RecoveryOutcome::LaunchTui {
+                    attach_cmd: "srx tui --attach unknown".to_owned()
+                },
+                "expected Windows reserved session_id {reserved:?} to fall back to unknown"
+            );
+        }
     }
 }

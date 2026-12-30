@@ -2182,6 +2182,47 @@ fn pn_platform_dual_run_matches_rust_oracle() {
         5
     );
 
+    // Torn read with corrupt magic and mismatched header generation must retry before magic check.
+    let r_torn = PackedViewportFrameV1 {
+        magic: 0,
+        version: 99,
+        generation: 3,
+        cols: 0,
+        rows: 0,
+        payload: vec![0; 128],
+        fnv1a64: 0,
+    };
+    let s_torn = SrxShmFrameHeader {
+        magic: 0,
+        version: 99,
+        generation: 3,
+        cols: 0,
+        rows: 0,
+        payload_len: 128,
+        fnv1a64: 0,
+    };
+    let mut r_g4 = r_frame.clone();
+    r_g4.generation = 4;
+    let mut s_g4 = s_hdr;
+    s_g4.generation = 4;
+    assert_eq!(
+        r_reader.read_consistent(64, |attempt| match attempt {
+            0 => (4, 4, r_torn.clone()),
+            _ => (4, 4, r_g4.clone()),
+        }),
+        Ok(&r_g4)
+    );
+    let _ = sn_platform::shm_reader_begin(&mut s_reader);
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 4, 4, s_torn, &s_payload),
+        4
+    );
+    assert_eq!(
+        sn_platform::shm_reader_step(&mut s_reader, 64, 4, 4, s_g4, &s_payload),
+        0
+    );
+    assert_eq!(s_reader.last_generation, 4);
+
     // Torn reads with corrupt headers retry cleanly to a good frame (matches PR #280).
     let r_torn = PackedViewportFrameV1 {
         magic: 0,

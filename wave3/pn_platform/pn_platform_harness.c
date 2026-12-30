@@ -112,6 +112,11 @@ int main(void) {
         fprintf(stderr, "shm_reader_step did not retry torn corrupt header\n");
         return 1;
     }
+    (void)sn_shm__shm_reader_begin(&shm_st);
+    if (sn_shm__shm_reader_step(&shm_st, 64u, 4u, 4u, torn_hdr, &over_p) != 4u) {
+        fprintf(stderr, "shm_reader_step did not retry gen_after != hdr.generation with corrupt magic\n");
+        return 1;
+    }
 
     /* Regression: stale rollback retries after committing a newer generation */
     srx_shm__ShmPayload64_t ok_p = sn_shm__shm_payload_new();

@@ -123,7 +123,16 @@ impl PackedViewportReader {
         }
         for attempt in 0..MAX_SEQLOCK_RETRIES {
             let (gen_before, gen_after, frame) = sample_fn(attempt);
-            if gen_before == 0 || !gen_before.is_multiple_of(2) || gen_before != gen_after {
+            let is_stale_rollback = self
+                .last_good
+                .as_ref()
+                .is_some_and(|prev| frame.generation < prev.generation);
+            if gen_before == 0
+                || !gen_before.is_multiple_of(2)
+                || gen_before != gen_after
+                || gen_after != frame.generation
+                || is_stale_rollback
+            {
                 continue;
             }
             if frame.magic != PACKED_VIEWPORT_MAGIC {
@@ -139,13 +148,6 @@ impl PackedViewportReader {
                 || frame.payload.len() > MAX_VIEWPORT_PAYLOAD_BYTES
             {
                 return Err(ShmError::SizeMismatch);
-            }
-            let is_stale_rollback = self
-                .last_good
-                .as_ref()
-                .is_some_and(|prev| frame.generation < prev.generation);
-            if gen_after != frame.generation || is_stale_rollback {
-                continue;
             }
             let expected_hash = viewport_fnv1a64(frame.cols, frame.rows, &frame.payload);
             if frame.fnv1a64 != expected_hash {
@@ -275,6 +277,7 @@ mod tests {
         let res = reader.read_consistent(64, |attempt| match attempt {
             0 => (3, 3, torn.clone()),
             1 => (2, 4, torn.clone()),
+            2 => (4, 4, torn.clone()),
             _ => (4, 4, good.clone()),
         });
         assert_eq!(res, Ok(&good));

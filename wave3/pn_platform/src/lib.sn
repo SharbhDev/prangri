@@ -162,6 +162,15 @@ pub fn platform_shm_verify() -> U32 ! {} {
     if shm_reader_step(&mut st, 64, 0, 0, torn, &p) != SHM_ERR_RETRY {
         return 0
     }
+    let _b3b = shm_reader_begin(&mut st)
+    if shm_reader_step(&mut st, 64, 4, 4, torn, &p) != SHM_ERR_RETRY {
+        return 0
+    }
+    let stale_corrupt = ShmFrameHeader { magic: 0, version: 99, generation: 0, cols: 0, rows: 0, payload_len: 128, fnv1a64: 0 }
+    let _b3c = shm_reader_begin(&mut st)
+    if shm_reader_step(&mut st, 64, 2, 2, stale_corrupt, &p) != SHM_ERR_RETRY {
+        return 0
+    }
     let stale_hdr = ShmFrameHeader { magic: PACKED_VIEWPORT_MAGIC, version: PACKED_VIEWPORT_VERSION, generation: 1, cols: 80, rows: 24, payload_len: 2, fnv1a64: hash }
     let _b4 = shm_reader_begin(&mut st)
     if shm_reader_step(&mut st, 64, 1, 1, stale_hdr, &p) != SHM_ERR_RETRY {

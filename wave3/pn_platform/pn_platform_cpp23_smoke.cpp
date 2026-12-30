@@ -78,6 +78,14 @@ int main() {
             return 1;
         }
     }
+    srx_shm__ShmPayload64_t shm_p = sn_shm__shm_payload_new();
+    srx_shm__ShmFrameHeader_t torn_hdr = {0u, 99u, 3u, 0u, 0u, 128u, 0u};
+    srx_shm__ShmReaderState_t shm_st = sn_shm__shm_reader_new();
+    (void)sn_shm__shm_reader_begin(&shm_st);
+    if (sn_shm__shm_reader_step(&shm_st, 64u, 4u, 4u, torn_hdr, &shm_p) != 4u) {
+        std::fprintf(stderr, "C++23 shm_reader_step did not retry torn corrupt header\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_platform C++23 UBSan interop passed\n");
     return 0;
 }

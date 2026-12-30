@@ -113,18 +113,33 @@ const fn unix_o_nonblock() -> i32 {
     }
 }
 
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn reject_symlink_parent(path: &Path) -> Result<(), io::Error> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        match fs::symlink_metadata(parent) {
+    for ancestor in path.ancestors().skip(1) {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        match fs::symlink_metadata(ancestor) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
-                        "ui-state parent must be a real non-symlink directory",
+                        "ui-state ancestor must be a real non-symlink directory",
                     ));
                 }
             }
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
             Err(err) => return Err(err),
         }
     }
@@ -418,6 +433,8 @@ impl UiStateStore {
             Some(rec) => Ok((rec, false)),
             None => {
                 let bak = sibling_with_suffix(path, ".bak");
+                reject_symlink_parent(path)?;
+                reject_symlink_or_nonfile(path)?;
                 reject_symlink_or_nonfile(&bak)?;
                 fs::rename(path, bak)?;
                 Ok((UiStateRecord::default(), true))
@@ -716,6 +733,9 @@ impl<'a> JsonParser<'a> {
             if self.pos == exp_start {
                 return Err(StateDecodeError::InvalidJson);
             }
+        }
+        if !Self::is_json_delimiter(self.peek_byte()) {
+            return Err(StateDecodeError::InvalidJson);
         }
         core::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| StateDecodeError::InvalidJson)
@@ -1098,6 +1118,37 @@ mod hardening_tests {
             );
             assert!(rec.repo_root_hash.len() <= MAX_REPO_ROOT_HASH_LEN);
             assert_eq!(rec.repo_root_hash.len(), 256);
+        }
+    }
+
+    #[test]
+    fn rejects_nested_symlink_ancestors_and_trailing_garbage_json_numbers() {
+        let mut p_u32 = JsonParser::new("123abc");
+        assert_eq!(p_u32.parse_u32("x"), Err(StateDecodeError::InvalidJson));
+        let mut p_u64 = JsonParser::new("999_000");
+        assert_eq!(p_u64.parse_u64("x"), Err(StateDecodeError::InvalidJson));
+        let mut p_skip = JsonParser::new("-4.5e2foo");
+        assert_eq!(p_skip.skip_value(0), Err(StateDecodeError::InvalidJson));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let root = std::env::temp_dir()
+                .join(format!("pn-state-ancestors-{}-{nanos}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let real_dir = root.join("real/nested");
+            assert!(fs::create_dir_all(&real_dir).is_ok());
+            assert!(fs::write(real_dir.join("ui-state.v1.json"), "{}").is_ok());
+            let link_dir = root.join("sym_dir");
+            assert!(symlink(root.join("real"), &link_dir).is_ok());
+            let nested_via_sym = link_dir.join("nested/ui-state.v1.json");
+            assert!(UiStateStore::save_atomic(&nested_via_sym, &UiStateRecord::default()).is_err());
+            assert!(UiStateStore::load_or_rotate(&nested_via_sym).is_err());
+            let _ = fs::remove_dir_all(&root);
         }
     }
 }
