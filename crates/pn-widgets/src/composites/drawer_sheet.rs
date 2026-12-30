@@ -2,8 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp,
-    PointerButton, Rect, RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12,
-    strip_unsafe_ui_chars,
+    PointerButton, Rect, RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{
@@ -17,16 +16,7 @@ pub const MAX_DRAWER_LINES: usize = 256;
 pub const MAX_DRAWER_TEXT_BYTES: usize = 256;
 
 fn sanitize_drawer_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_DRAWER_TEXT_BYTES {
-        let mut end = MAX_DRAWER_TEXT_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_DRAWER_TEXT_BYTES)
 }
 
 /// Edge where [`DrawerSheet`] docks inside its container bounds.

@@ -2,8 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, folded_contains, scrub_k_inv_12,
-    strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, folded_contains, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{PaintContext, VirtualViewport, WidgetAction};
@@ -21,16 +20,7 @@ pub const MAX_TREE_LABEL_BYTES: usize = 512;
 const MAX_VISUAL_INDENT: u8 = 6;
 
 fn sanitize_tree_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_TREE_LABEL_BYTES {
-        let mut end = MAX_TREE_LABEL_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_TREE_LABEL_BYTES)
 }
 
 /// One node entry inside a flat pre-order [`TreeView`].

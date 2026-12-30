@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{PaintContext, WidgetAction, synthetic_aria_child_id};
@@ -16,16 +16,7 @@ pub const MAX_TRANSFER_ITEMS: usize = 64;
 pub const MAX_TRANSFER_LABEL_BYTES: usize = 64;
 
 fn sanitize_bounded(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_TRANSFER_LABEL_BYTES {
-        let mut end = MAX_TRANSFER_LABEL_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_TRANSFER_LABEL_BYTES)
 }
 
 /// Active column side inside [`TransferList`].
