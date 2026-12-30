@@ -277,6 +277,7 @@ pub fn pre_push(repo_root: &Path, args: &[String]) -> Result<(), String> {
         let mut cmd = Command::new("cargo");
         cmd.current_dir(repo_root)
             .env("CARGO_TARGET_DIR", &target_dir)
+            .env("CARGO_INCREMENTAL", "0")
             .args(&step.args);
         let status = cmd
             .status()
