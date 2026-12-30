@@ -1,0 +1,223 @@
+//! Read accessors and small state setters.
+
+use pn_core::{
+    A11yCoalescer, A11yCommit, AriaMirrorSnapshot, OverlayDispatcher, RingTelemetrySink,
+};
+use pn_platform::{GpuRecoveryController, PackedViewportReader};
+use pn_render::{FramePacer, SoftwareCompositor, WebGpuFailoverMachine};
+use pn_sbc::{PaneId, SbcThemeId, WorkspaceKind};
+use pn_seam::{AirgapViewModel, IntentQueue, PaneEpochArena, ProximityViewModel, RenderGuard};
+use pn_widgets::{
+    AmbientUsageBadge, FocusScope, HitMap, ModalConfirmInput, PointerCapture, UsageSnapshot,
+};
+
+use super::{AMBIENT_USAGE_BADGE_A11Y_ID, PrangriWorkbench};
+
+impl PrangriWorkbench {
+    /// Borrows the per-frame [`HitMap`] populated during [`Self::step_frame`].
+    #[must_use]
+    pub const fn hit_map(&self) -> &HitMap {
+        &self.hit_map
+    }
+
+    /// Borrows the [`PointerCapture`] dead-zone and modal-cooldown state machine.
+    #[must_use]
+    pub const fn pointer_capture(&self) -> &PointerCapture {
+        &self.pointer_capture
+    }
+
+    /// Mutably borrows the [`PointerCapture`] state machine.
+    pub fn pointer_capture_mut(&mut self) -> &mut PointerCapture {
+        &mut self.pointer_capture
+    }
+
+    /// Borrows the retained pane [`FocusScope`].
+    #[must_use]
+    pub const fn focus_scope(&self) -> &FocusScope {
+        &self.focus_scope
+    }
+
+    /// Borrows the latest pull-only [`AriaMirrorSnapshot`].
+    #[must_use]
+    pub const fn last_aria_snapshot(&self) -> &AriaMirrorSnapshot {
+        &self.last_aria_snapshot
+    }
+
+    /// Checks whether a `SafetyModal` confirm input clears the lazy `300 ms` cooldown.
+    pub fn allow_modal_confirm(&mut self, input: ModalConfirmInput, now_ms: u64) -> bool {
+        self.pointer_capture.allow_modal_confirm(input, now_ms)
+    }
+
+    /// Returns the workbench surface width in pixels.
+    #[must_use]
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Returns the workbench surface height in pixels.
+    #[must_use]
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// Borrows the display-list operations from the most recently painted frame.
+    #[must_use]
+    pub fn last_display_ops(&self) -> &[pn_core::TaggedOp] {
+        &self.last_display_ops
+    }
+
+    /// Reports whether an airgap export receipt modal payload is currently retained.
+    #[must_use]
+    pub const fn airgap_pending_receipt_active(&self) -> bool {
+        self.airgap_view.pending_receipt.is_some()
+    }
+
+    /// Reports whether a proximity pairing sheet modal payload is currently retained.
+    #[must_use]
+    pub const fn proximity_pairing_active(&self) -> bool {
+        self.proximity_view.pairing_sheet.is_some()
+    }
+
+    /// Reports whether the left explorer rail is open in `IdeFull` mode.
+    #[must_use]
+    pub const fn left_rail_open(&self) -> bool {
+        self.left_rail_open
+    }
+
+    /// Reports whether the `SafetyModal` `Escape`-blocked micro-hint is visible.
+    #[must_use]
+    pub const fn is_safety_esc_hint_visible(&self) -> bool {
+        self.safety_esc_hint_visible
+    }
+
+    /// Returns the most recent [`A11yCommit`] emitted by workbench actions.
+    #[must_use]
+    pub const fn last_a11y_commit(&self) -> Option<&A11yCommit> {
+        self.last_a11y_commit.as_ref()
+    }
+
+    #[must_use]
+    pub const fn compositor(&self) -> &SoftwareCompositor {
+        &self.compositor
+    }
+
+    pub fn compositor_mut(&mut self) -> &mut SoftwareCompositor {
+        &mut self.compositor
+    }
+
+    #[must_use]
+    pub const fn pacer(&self) -> &FramePacer {
+        &self.pacer
+    }
+
+    pub fn pacer_mut(&mut self) -> &mut FramePacer {
+        &mut self.pacer
+    }
+
+    #[must_use]
+    pub const fn failover(&self) -> &WebGpuFailoverMachine {
+        &self.failover
+    }
+
+    #[must_use]
+    pub const fn overlays(&self) -> &OverlayDispatcher {
+        &self.overlays
+    }
+
+    #[must_use]
+    pub const fn a11y(&self) -> &A11yCoalescer {
+        &self.a11y
+    }
+
+    #[must_use]
+    pub const fn telemetry(&self) -> &RingTelemetrySink {
+        &self.telemetry
+    }
+
+    #[must_use]
+    pub const fn recovery(&self) -> &GpuRecoveryController {
+        &self.recovery
+    }
+
+    #[must_use]
+    pub const fn viewport_reader(&self) -> &PackedViewportReader {
+        &self.viewport_reader
+    }
+
+    #[must_use]
+    pub const fn intents(&self) -> &IntentQueue {
+        &self.intents
+    }
+
+    #[must_use]
+    pub const fn render_guard(&self) -> &RenderGuard {
+        &self.render_guard
+    }
+
+    #[must_use]
+    pub const fn pane_epochs(&self) -> &PaneEpochArena {
+        &self.pane_epochs
+    }
+
+    #[must_use]
+    pub const fn focused(&self) -> PaneId {
+        self.focused
+    }
+
+    #[must_use]
+    pub const fn workspace(&self) -> WorkspaceKind {
+        self.workspace
+    }
+
+    #[must_use]
+    pub const fn theme(&self) -> SbcThemeId {
+        self.theme
+    }
+
+    /// Borrows the optional ambient header usage badge.
+    #[must_use]
+    pub const fn usage_badge(&self) -> Option<&AmbientUsageBadge> {
+        self.usage_badge.as_ref()
+    }
+
+    /// Updates the ambient token, spend, and circuit-breaker header badge.
+    pub fn set_usage_snapshot(&mut self, snapshot: UsageSnapshot) {
+        if let Some(badge) = &mut self.usage_badge {
+            badge.update(snapshot);
+        } else {
+            self.usage_badge = Some(AmbientUsageBadge::new(
+                AMBIENT_USAGE_BADGE_A11Y_ID,
+                snapshot,
+            ));
+        }
+        self.chrome_dirty = true;
+    }
+
+    #[must_use]
+    pub const fn airgap_view(&self) -> &AirgapViewModel {
+        &self.airgap_view
+    }
+
+    #[must_use]
+    pub const fn proximity_view(&self) -> &ProximityViewModel {
+        &self.proximity_view
+    }
+
+    /// Returns the active [`pn_widgets::DensityProfile`] matching the workspace mode.
+    #[must_use]
+    pub const fn density_profile(&self) -> pn_widgets::DensityProfile {
+        pn_widgets::DensityProfile::for_workspace(self.workspace)
+    }
+
+    /// Exports the rendered workbench surface as binary `P6` PPM bytes.
+    #[must_use]
+    pub fn encode_ppm(&self) -> Vec<u8> {
+        self.compositor.surface().encode_ppm()
+    }
+
+    /// Returns the deterministic 64-bit FNV-1a digest of the rendered surface.
+    #[must_use]
+    pub fn fnv1a64(&self) -> u64 {
+        self.compositor.surface().fnv1a64()
+    }
+}

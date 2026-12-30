@@ -70,7 +70,7 @@ Full threshold tables live in [design/renderer.md](../design/renderer.md) and [S
 
 ## 8. Integrated Workbench and Verification CLI (`crates/pn-shell`)
 
-* `src/workbench.rs`: `PrangriWorkbench` uniting `pn-core`, `pn-layout`, `pn-platform`, `pn-render`, `pn-sbc`, and `pn-seam` with strict dirty-pane damage isolation.
+* `src/workbench/`: `PrangriWorkbench` uniting `pn-core`, `pn-layout`, `pn-platform`, `pn-render`, `pn-sbc`, and `pn-seam` with strict dirty-pane damage isolation.
 * `src/gates.rs`: unified 20-gate suite (`W1`–`W5`, `G11`–`G14`, `INV-GUI-02`, `INV-GUI-08`, `VER-SURF-06`, `VER-SURF-29`, `VER-SURF-36`, `VER-SURF-50`, `VER-SURF-66`, `VER-SURF-67`) emitting JSON verdicts.
 * `src/bin/srx-gui.rs`: zero-dependency `srx-gui` CLI (`gates --json`, `preview-ppm`, `diff-ppm`, and `swatch-sheet`).
 

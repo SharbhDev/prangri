@@ -1,0 +1,294 @@
+//! Keyboard, clipboard, IME, and pointer input.
+
+use pn_core::{
+    A11yRole, DirtyReason, GpuBackend, OverlayClickOutcome, OverlayEntry, OverlayLayer, Rect,
+    SafetyDecision, UiTelemetryEvent, UiTelemetrySink,
+};
+use pn_platform::{
+    ClipboardPayload, KeyAction, KeyChord, KeyContext, SanitizedClipboard, quarantine_clipboard,
+};
+use pn_sbc::{KeyEvent, PaneId, WorkspaceKind};
+use pn_seam::UiIntent;
+use pn_widgets::{EscOutcome, EscPrecedence};
+
+use super::{
+    COMMAND_PALETTE_OVERLAY_ID, FIDELITY_POPOVER_OVERLAY_ID, MAX_WORKBENCH_PANE_TEXT_BYTES,
+    PrangriWorkbench, WorkbenchClickResult, WorkbenchError, truncate_utf8_prefix,
+};
+
+impl PrangriWorkbench {
+    fn record_security_event(&mut self, timestamp_ms: u64, note: impl Into<String>) {
+        self.telemetry.record(UiTelemetryEvent {
+            backend: GpuBackend::Cpu,
+            adapter_name: "workbench".to_owned(),
+            is_software_fallback: false,
+            device_lost_events: 0,
+            web_gpu_fallback_reason: None,
+            frame_p99_us: 0,
+            untouched_pane_repaints: 0,
+            timestamp_ms,
+            is_startup: false,
+            note: note.into(),
+        });
+    }
+
+    /// Dispatches a keyboard chord through `KeybindingResolver` with strict `SafetyModal` isolation.
+    ///
+    /// While an IME preedit is active, this method drops raw `Char` input. The `Editor` pane
+    /// text, the a11y commit, and `BufferRev` then stay frozen until commit or cancel.
+    pub fn handle_key_chord(&mut self, chord: KeyChord, now_ms: u64) -> Option<KeyAction> {
+        let ctx = if self
+            .overlays
+            .top()
+            .is_some_and(|e| e.layer == OverlayLayer::SafetyModal)
+        {
+            KeyContext::SafetyModal
+        } else if self.focused == PaneId::Terminal {
+            KeyContext::Terminal
+        } else {
+            KeyContext::Editor
+        };
+
+        if let Some(action) = self.keymap.resolve(ctx, chord) {
+            match action {
+                KeyAction::MorphWorkspace => {
+                    let next = if self.workspace == WorkspaceKind::IdeFull {
+                        WorkspaceKind::ThreadFirst
+                    } else {
+                        WorkspaceKind::IdeFull
+                    };
+                    if self.intents.push(UiIntent::MorphWorkspace(next)).is_ok() {
+                        let _ = self.intents.drain_with(|_| Ok(()));
+                    }
+                    self.morph_workspace(next);
+                }
+                KeyAction::OpenCommandPalette => {
+                    if self.overlays.top().map(|e| e.id) != Some(COMMAND_PALETTE_OVERLAY_ID) {
+                        let w = (self.width / 2).max(16);
+                        let h = (self.height / 3).max(16);
+                        let x = ((self.width.saturating_sub(w)) / 2) as i32;
+                        let y = ((self.height.saturating_sub(h)) / 2) as i32;
+                        if let Err(err) = self.overlays.push(OverlayEntry {
+                            id: COMMAND_PALETTE_OVERLAY_ID,
+                            layer: OverlayLayer::CommandPalette,
+                            title: "Command Palette".to_owned(),
+                            bounds: Rect::new(x, y, w, h),
+                            traps_focus: true,
+                        }) {
+                            self.telemetry.record_overlay_error();
+                            self.record_security_event(
+                                now_ms,
+                                format!("open command palette failed: {err}"),
+                            );
+                        } else {
+                            self.overlay_dirty = true;
+                        }
+                    }
+                }
+                KeyAction::DismissOverlay => {
+                    match EscPrecedence::resolve(
+                        &mut self.overlays,
+                        false,
+                        self.render_guard.ime_preedit_active(),
+                        false,
+                        false,
+                    ) {
+                        EscOutcome::DismissedOverlay { entry, .. } => {
+                            if entry.id == FIDELITY_POPOVER_OVERLAY_ID {
+                                self.fidelity_popover_open = false;
+                            }
+                            self.overlay_dirty = true;
+                            self.chrome_dirty = true;
+                            self.dirty_panes = [true, true, true, true];
+                            self.telemetry
+                                .record_dirty_source(DirtyReason::Overlay, entry.id);
+                        }
+                        EscOutcome::CancelledImePreedit => {
+                            self.set_ime_preedit(false);
+                            self.telemetry
+                                .record_dirty_source(DirtyReason::Input, PaneId::Editor as u64 + 1);
+                        }
+                        EscOutcome::BlockedBySafetyModal { .. } => {
+                            self.safety_esc_hint_visible = true;
+                            self.overlay_dirty = true;
+                            self.telemetry.record_dirty_source(DirtyReason::Overlay, 0);
+                            self.telemetry.record_safety_modal_esc_block();
+                            self.record_security_event(now_ms, "safety modal Escape blocked");
+                        }
+                        EscOutcome::ClosedTransientPopover
+                        | EscOutcome::ClearedFilterOrSelection
+                        | EscOutcome::Unhandled => {}
+                    }
+                }
+                KeyAction::MinimizeSafetyModal => {
+                    if self.overlays.toggle_minimize_top_safety_modal().is_some() {
+                        if !self.overlays.has_active_unminimized_safety_modal() {
+                            self.pointer_capture.on_safety_modal_closed();
+                        }
+                        self.safety_esc_hint_visible = false;
+                        self.overlay_dirty = true;
+                        self.chrome_dirty = true;
+                        self.dirty_panes = [true, true, true, true];
+                        self.telemetry.record_dirty_source(DirtyReason::Overlay, 0);
+                    }
+                }
+                KeyAction::ConfirmSafetyModal => {
+                    let _ = self.resolve_active_safety_modal(SafetyDecision::Allow);
+                }
+                KeyAction::FocusNext => {
+                    self.cycle_focus(true);
+                    if self.intents.push(UiIntent::FocusPane(self.focused)).is_ok() {
+                        let _ = self.intents.drain_with(|_| Ok(()));
+                    }
+                }
+                KeyAction::FocusPrev => {
+                    self.cycle_focus(false);
+                    if self.intents.push(UiIntent::FocusPane(self.focused)).is_ok() {
+                        let _ = self.intents.drain_with(|_| Ok(()));
+                    }
+                }
+                KeyAction::ToggleRail => {
+                    self.left_rail_open = !self.left_rail_open;
+                    if self.pane_rect(self.focused).is_none() {
+                        self.focused = PaneId::Editor;
+                    }
+                    self.chrome_dirty = true;
+                    self.dirty_panes = [true, true, true, true];
+                }
+            }
+            return Some(action);
+        }
+
+        if ctx != KeyContext::SafetyModal
+            && !chord.ctrl
+            && !chord.alt
+            && !chord.meta
+            && let KeyEvent::Char(ch) = chord.key
+        {
+            if self.render_guard.ime_preedit_active() {
+                return None;
+            }
+            if pn_core::is_unsafe_ui_char(ch) {
+                self.telemetry.record_sanitized_payload();
+                return None;
+            }
+            if self.pane_text[PaneId::Editor as usize]
+                .len()
+                .saturating_add(ch.len_utf8())
+                > MAX_WORKBENCH_PANE_TEXT_BYTES
+            {
+                return None;
+            }
+            if self
+                .intents
+                .push(UiIntent::InsertChar {
+                    pane: PaneId::Editor,
+                    col: 0,
+                    row: 0,
+                    ch,
+                })
+                .is_ok()
+            {
+                let _ = self.intents.drain_with(|_| Ok(()));
+            }
+            self.pane_text[PaneId::Editor as usize].push(ch);
+            self.dirty_panes[PaneId::Editor as usize] = true;
+            self.render_guard.record_edit();
+            self.last_a11y_commit = Some(self.a11y.push_input_update(
+                PaneId::Editor as u64 + 1,
+                A11yRole::TextInput,
+                "Editor".to_owned(),
+                self.pane_text[PaneId::Editor as usize].clone(),
+                now_ms,
+            ));
+        }
+        None
+    }
+
+    /// Quarantines untrusted clipboard data (`INV-GUI-02`) before appending text to `Editor`.
+    pub fn handle_clipboard(
+        &mut self,
+        payload: ClipboardPayload,
+        now_ms: u64,
+    ) -> Result<bool, WorkbenchError> {
+        if self.lane_b_quarantine.as_ref().is_some_and(|q| q.active)
+            || self.overlays.contains_layer(OverlayLayer::SafetyModal)
+        {
+            return Ok(false);
+        }
+        let sanitized = quarantine_clipboard(payload)?;
+        if let SanitizedClipboard::Text(text) = sanitized {
+            let remaining = MAX_WORKBENCH_PANE_TEXT_BYTES
+                .saturating_sub(self.pane_text[PaneId::Editor as usize].len());
+            if remaining == 0 && !text.is_empty() {
+                return Ok(false);
+            }
+            let bounded = truncate_utf8_prefix(&text, remaining);
+            self.pane_text[PaneId::Editor as usize].push_str(bounded);
+            self.dirty_panes[PaneId::Editor as usize] = true;
+            self.render_guard.record_edit();
+            self.last_a11y_commit = Some(self.a11y.push_input_update(
+                PaneId::Editor as u64 + 1,
+                A11yRole::TextInput,
+                "Editor".to_owned(),
+                self.pane_text[PaneId::Editor as usize].clone(),
+                now_ms,
+            ));
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// Toggles IME preedit state, freezing `BufferRev` until commit.
+    pub fn set_ime_preedit(&mut self, active: bool) {
+        if active {
+            self.render_guard.begin_ime_preedit();
+        } else {
+            self.render_guard.commit_ime_preedit();
+        }
+        self.overlay_dirty = true;
+    }
+
+    /// Dismisses the top non-`SafetyModal` overlay on `Esc` (`VER-SURF-27`).
+    pub fn handle_escape(&mut self) -> Option<OverlayEntry> {
+        let dismissed = self.overlays.pop_protected();
+        if dismissed.is_some() {
+            self.overlay_dirty = true;
+        }
+        dismissed
+    }
+
+    /// Routes a pointer click through Band 2 overlays before Band 1 pane focus selection.
+    pub fn handle_pointer_click(&mut self, x: i32, y: i32) -> WorkbenchClickResult {
+        match self.overlays.dispatch_pointer_click(x, y) {
+            OverlayClickOutcome::CardClicked { id, layer } => {
+                WorkbenchClickResult::OverlayCard { id, layer }
+            }
+            OverlayClickOutcome::ScrimDismissed { id, layer } => {
+                if id == FIDELITY_POPOVER_OVERLAY_ID {
+                    self.fidelity_popover_open = false;
+                }
+                self.overlay_dirty = true;
+                self.chrome_dirty = true;
+                self.dirty_panes = [true, true, true, true];
+                self.telemetry.record_dirty_source(DirtyReason::Overlay, id);
+                WorkbenchClickResult::OverlayScrimDismissed { id, layer }
+            }
+            OverlayClickOutcome::ScrimBlockedSafetyModal { id } => {
+                WorkbenchClickResult::SafetyModalScrimAbsorbed { id }
+            }
+            OverlayClickOutcome::PassThrough => {
+                for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
+                    if self.pane_rect(pane).is_some_and(|r| r.contains(x, y)) {
+                        self.focused = pane;
+                        self.sync_focus_scope();
+                        self.telemetry
+                            .record_dirty_source(DirtyReason::Input, pane as u64 + 1);
+                        return WorkbenchClickResult::PaneFocused(pane);
+                    }
+                }
+                WorkbenchClickResult::ChromeOrOutside
+            }
+        }
+    }
+}

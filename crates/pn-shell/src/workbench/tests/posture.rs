@@ -1,0 +1,408 @@
+use super::*;
+
+#[test]
+fn posture_badges_default_airgap_and_enforce_airgap_override() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    assert_eq!(wb.airgap_view().egress_state, AirgapBadgeState::AirgapLocal);
+    assert!(!wb.proximity_view().radio_active);
+    assert_eq!(wb.posture_badges(), vec!["AIRGAP:LOCAL"]);
+    assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+
+    // Activating proximity while AirgapLocal is set must remain disabled.
+    wb.set_proximity_view(ProximityViewModel::active(3_600, None));
+    assert!(!wb.proximity_view().radio_active);
+    assert_eq!(wb.posture_badges(), vec!["AIRGAP:LOCAL"]);
+
+    assert!(wb.step_frame(0).is_ok());
+    let hash_airgap = wb.fnv1a64();
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Partial,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(1_800, None));
+    assert!(wb.proximity_view().radio_active);
+    assert_eq!(wb.posture_badges(), vec!["LAN:MESH", "BLE:ACTIVE"]);
+    assert_eq!(wb.header_badge_text(), "[LAN:MESH] [BLE:ACTIVE]");
+
+    assert!(wb.step_frame(20_000).is_ok());
+    assert_ne!(wb.fnv1a64(), hash_airgap);
+
+    // Returning to AirgapLocal must force proximity back to disabled.
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::AirgapLocal,
+        RadioAdvisory::Clear,
+    ));
+    assert!(!wb.proximity_view().radio_active);
+    assert_eq!(wb.posture_badges(), vec!["AIRGAP:LOCAL"]);
+    assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+}
+
+#[test]
+fn set_airgap_local_dismisses_proximity_modal_and_syncs_optical_airgap_flag() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        true,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Partial,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(900, None));
+    let pairing = ProximityPairingSheet {
+        peer_short_fingerprint: "ab12cd34".to_owned(),
+        session_ttl_secs: 900,
+        foreground_manual_only: true,
+    };
+    assert_eq!(wb.open_proximity_pairing_modal(pairing), Ok(true));
+    let _ = wb.step_frame(16);
+    assert!(
+        !wb.pointer_capture
+            .allow_modal_confirm(ModalConfirmInput::PointerDown, 20)
+    );
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::AirgapLocal,
+        RadioAdvisory::Partial,
+    ));
+    assert!(wb.proximity_view().pairing_sheet.is_none());
+    assert!(!wb.overlays.contains_layer(OverlayLayer::SafetyModal));
+    assert!(
+        wb.pointer_capture
+            .allow_modal_confirm(ModalConfirmInput::PointerDown, 25)
+    );
+    let rep = wb
+        .step_frame(33)
+        .unwrap_or_else(|e| panic!("step_frame after airgap override failed: {e}"));
+    assert!(rep.painted);
+    assert_eq!(rep.dirty_panes, 4);
+
+    // Optical frontier sheet airgap_enforced flag tracks egress posture transitions.
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Partial,
+    ));
+    let head = "0123456789abcdef0123456789abcdef01234567";
+    let blake = "ab".repeat(32);
+    let sheet = OpticalFrontierSheet::from_waterline_toml(
+        format!(
+            "version = 1\nworkspace_id = \"ws-sync-28\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1735689600\n"
+        )
+        .as_bytes(),
+        1,
+        false,
+        true,
+    )
+    .unwrap_or_else(|e| panic!("build sheet failed: {e}"));
+    assert_eq!(wb.open_optical_frontier_modal(sheet, 100), Ok(true));
+    assert_eq!(
+        wb.optical_frontier_badge().as_deref(),
+        Some("[QR:1/1 SIG:UNVERIFIED] ws-sync-28 @ 0123456789ab")
+    );
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::AirgapLocal,
+        RadioAdvisory::Partial,
+    ));
+    assert!(
+        wb.optical_frontier_sheet()
+            .is_some_and(|s| s.airgap_enforced)
+    );
+    assert_eq!(
+        wb.optical_frontier_badge().as_deref(),
+        Some("[QR:1/1 SIG:UNVERIFIED AIRGAP] ws-sync-28 @ 0123456789ab")
+    );
+    assert_eq!(
+        wb.header_badge_text(),
+        "[AIRGAP:LOCAL] [QR:1/1 SIG:UNVERIFIED AIRGAP] ws-sync-28 @ 0123456789ab"
+    );
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Partial,
+    ));
+    assert!(
+        wb.optical_frontier_sheet()
+            .is_some_and(|s| !s.airgap_enforced)
+    );
+    assert_eq!(
+        wb.optical_frontier_badge().as_deref(),
+        Some("[QR:1/1 SIG:UNVERIFIED] ws-sync-28 @ 0123456789ab")
+    );
+}
+
+#[test]
+fn set_proximity_view_disabled_dismisses_pairing_modal_fail_closed() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(900, None));
+    wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 3,
+        control_bundles: 1,
+        bulk_bundles: 2,
+        tombstones: 0,
+    });
+    let optical = OpticalFrontierSheet {
+        workspace_id: "sharbh-main".to_owned(),
+        repo_head_short: "e2bd4ded".to_owned(),
+        frame_count: 3,
+        signature_verified: true,
+        airgap_enforced: false,
+    };
+    assert_eq!(wb.open_optical_frontier_modal(optical, 1), Ok(true));
+    let sheet = ProximityPairingSheet {
+        peer_short_fingerprint: "ab12cd34".to_owned(),
+        session_ttl_secs: 900,
+        foreground_manual_only: true,
+    };
+    assert_eq!(wb.open_proximity_pairing_modal(sheet.clone()), Ok(true));
+    assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
+    wb.overlay_dirty = false;
+    wb.dirty_panes = [false; 4];
+
+    // Disabling radio while optical_frontier_modal is also mounted dismisses only the
+    // pairing modal, disables DTN HUD, preserves the zero-RF optical frontier sheet,
+    // repaints all panes, and keeps pointer capture held for the optical SafetyModal.
+    wb.set_proximity_view(ProximityViewModel::disabled());
+    assert!(
+        wb.overlays
+            .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
+            .is_none()
+    );
+    assert!(wb.overlays.has_active_unminimized_safety_modal());
+    assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
+    assert!(wb.overlay_dirty);
+    assert_eq!(wb.dirty_panes, [true, true, true, true]);
+    assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+    assert!(wb.optical_frontier_sheet().is_some());
+    assert_eq!(wb.telemetry().last_dirty_reason(), DirtyReason::Overlay);
+
+    // When PROXIMITY_PAIRING_MODAL_ID is the sole SafetyModal, disabling radio releases
+    // pointer capture cleanly.
+    assert!(wb.dismiss_optical_frontier_modal().is_some());
+    wb.set_proximity_view(ProximityViewModel::active(900, None));
+    assert_eq!(wb.open_proximity_pairing_modal(sheet.clone()), Ok(true));
+    assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
+    wb.overlay_dirty = false;
+    wb.dirty_panes = [false; 4];
+    wb.set_proximity_view(ProximityViewModel::disabled());
+    assert!(
+        wb.overlays
+            .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
+            .is_none()
+    );
+    assert!(!wb.overlays.has_active_unminimized_safety_modal());
+    assert!(wb.pointer_capture().modal_cooldown_until_ms().is_none());
+    assert!(wb.overlay_dirty);
+    assert_eq!(wb.dirty_panes, [true, true, true, true]);
+    assert_eq!(wb.telemetry().last_dirty_reason(), DirtyReason::Overlay);
+
+    // When another SafetyModal (AIRGAP_RECEIPT_MODAL_ID) remains mounted, pointer capture stays held.
+    wb.set_proximity_view(ProximityViewModel::active(900, None));
+    assert_eq!(wb.open_proximity_pairing_modal(sheet), Ok(true));
+    let receipt = AirgapReceiptPrompt {
+        receipt_id: "rcpt-pn-2".to_owned(),
+        issuer_key_id: "org-key-1".to_owned(),
+        org_mdm_authorized: true,
+        expires_in_secs: 600,
+    };
+    assert!(wb.open_airgap_receipt_modal(receipt).is_ok());
+    wb.set_proximity_view(ProximityViewModel::disabled());
+    assert!(
+        wb.overlays
+            .resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Deny)
+            .is_none()
+    );
+    assert!(wb.overlays.has_active_unminimized_safety_modal());
+    assert!(wb.pointer_capture().modal_cooldown_until_ms().is_some());
+    assert!(wb.airgap_view().pending_receipt.is_some());
+}
+
+#[test]
+fn proximity_disclosure_lines_sanitize_hazards_and_include_active_dtn_hud() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    let mut dirty_prox = ProximityViewModel::active(900, None);
+    dirty_prox.hostname_exposure_warning = "\x1b[31mBLE 0x2A00\u{202E} exposed\x1b[0m".to_owned();
+    dirty_prox.oversize_fallback_hint = "srx bundle\u{202E} export".to_owned();
+    wb.set_proximity_view(dirty_prox);
+    let lines = wb.proximity_disclosure_lines();
+    assert_eq!(lines.len(), 4);
+    assert_eq!(lines[0], "BLE 0x2A00 exposed");
+    assert_eq!(lines[3], "Fallback: srx bundle export");
+
+    wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 5,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 1,
+    });
+    let lines_with_hud = wb.proximity_disclosure_lines();
+    assert_eq!(lines_with_hud.len(), 5);
+    assert_eq!(lines_with_hud[4], "[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1");
+
+    // Direct mutation of airgap_view to AirgapLocal still suppresses BLE badges and disclosures.
+    wb.airgap_view =
+        AirgapViewModel::from_posture(AirgapBadgeState::AirgapLocal, RadioAdvisory::Clear);
+    assert!(wb.proximity_disclosure_lines().is_empty());
+    assert!(!wb.posture_badges().contains(&"BLE:ACTIVE"));
+    assert!(!wb.header_badge_text().contains("BLE:ACTIVE"));
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    wb.set_proximity_view(ProximityViewModel::disabled());
+    assert!(wb.proximity_disclosure_lines().is_empty());
+    assert!(!wb.posture_badges().contains(&"BLE:ACTIVE"));
+    assert!(!wb.header_badge_text().contains("BLE:ACTIVE"));
+}
+
+#[test]
+fn set_airgap_and_proximity_views_drop_invalid_sheets_and_sanitize_badges() {
+    let mut wb = PrangriWorkbench::new(
+        128,
+        40,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        true,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    let mut airgap =
+        AirgapViewModel::from_posture(AirgapBadgeState::LanVpnMesh, RadioAdvisory::Partial);
+    airgap.badge_label = "\x1b[31mLAN:MESH\u{202E}".to_owned();
+    airgap.pending_receipt = Some(AirgapReceiptPrompt {
+        receipt_id: "-bad".to_owned(),
+        issuer_key_id: "org-key:1".to_owned(),
+        org_mdm_authorized: true,
+        expires_in_secs: 60,
+    });
+    wb.set_airgap_view(airgap);
+    assert_eq!(wb.airgap_view().badge_label, "LAN:MESH");
+    assert!(wb.airgap_view().pending_receipt.is_none());
+
+    let mut bad_manual = ProximityViewModel::active(
+        60,
+        Some(ProximityPairingSheet {
+            peer_short_fingerprint: "ABCD-1234".to_owned(),
+            session_ttl_secs: 60,
+            foreground_manual_only: false,
+        }),
+    );
+    bad_manual.badge_label = "\x1b[32mBLE:ACTIVE\u{200B}".to_owned();
+    wb.set_proximity_view(bad_manual);
+    assert_eq!(wb.proximity_view().badge_label, "BLE:ACTIVE");
+    assert!(wb.proximity_view().pairing_sheet.is_none());
+
+    wb.set_proximity_view(ProximityViewModel::active(
+        60,
+        Some(ProximityPairingSheet {
+            peer_short_fingerprint: "-leading-dash".to_owned(),
+            session_ttl_secs: 60,
+            foreground_manual_only: true,
+        }),
+    ));
+    assert!(wb.proximity_view().pairing_sheet.is_none());
+
+    let mut inactive = ProximityViewModel::disabled();
+    inactive.pairing_sheet = Some(ProximityPairingSheet {
+        peer_short_fingerprint: "ABCD-1234".to_owned(),
+        session_ttl_secs: 60,
+        foreground_manual_only: true,
+    });
+    wb.set_proximity_view(inactive);
+    assert!(wb.proximity_view().pairing_sheet.is_none());
+}
+
+#[test]
+fn workbench_fails_closed_on_invalid_active_proximity_and_strips_badge_whitespace() {
+    let mut wb = PrangriWorkbench::new(
+        128,
+        40,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        true,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    let mut airgap =
+        AirgapViewModel::from_posture(AirgapBadgeState::LanVpnMesh, RadioAdvisory::Partial);
+    airgap.badge_label = "\x1b[31mLAN\n:\rMESH\t!\u{202E}".to_owned();
+    wb.set_airgap_view(airgap);
+    assert_eq!(wb.airgap_view().badge_label, "LAN:MESH!");
+
+    let mut active = ProximityViewModel::active(60, None);
+    active.badge_label = "BLE\n:\rACTIVE\t!".to_owned();
+    wb.set_proximity_view(active);
+    assert_eq!(wb.proximity_view().badge_label, "BLE:ACTIVE!");
+    let hud = DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 2,
+        control_bundles: 1,
+        bulk_bundles: 1,
+        tombstones: 0,
+    };
+    wb.set_dtn_spool_hud(hud);
+    assert!(wb.dtn_spool_hud_summary().is_some());
+
+    let mut zero_ttl = ProximityViewModel::active(60, None);
+    zero_ttl.ttl_remaining_secs = 0;
+    assert_eq!(
+        render_dtn_spool_hud_from_view(AirgapBadgeState::LanVpnMesh, &zero_ttl, &hud),
+        ""
+    );
+    wb.set_proximity_view(zero_ttl);
+    assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
+    assert_eq!(wb.dtn_spool_hud_summary(), None);
+    assert!(wb.proximity_disclosure_lines().is_empty());
+    assert_eq!(wb.posture_badges(), vec!["LAN:MESH!"]);
+
+    let mut bad_posture = ProximityViewModel::active(60, None);
+    bad_posture.posture = pn_seam::ProximityPostureView::Disabled;
+    assert_eq!(
+        render_dtn_spool_hud_from_view(AirgapBadgeState::LanVpnMesh, &bad_posture, &hud),
+        ""
+    );
+    wb.set_proximity_view(bad_posture);
+    assert_eq!(wb.proximity_view(), &ProximityViewModel::disabled());
+}
