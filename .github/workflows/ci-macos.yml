@@ -1,0 +1,600 @@
+name: ci-macos
+
+# macOS legs of `ci.yml`. macOS runners are often not available. These jobs run
+# apart, so they do not block the Linux and Windows results.
+# Each job block must equal the `ci.yml` job block, except the `os` list.
+# `crates/pn-xtask/tests/ci_workflow_tests.rs` checks this.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sbc-parity:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.101.0
+
+      - name: Check probes/sbc/main.c budget and run standalone C11 smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOC="$(wc -l < probes/sbc/main.c)"
+          echo "probes/sbc/main.c LOC: $LOC"
+          test "$LOC" -le 300
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -DSRX_SBC_STANDALONE probes/sbc/main.c -o /tmp/sbc_smoke
+          /tmp/sbc_smoke
+          rm -f /tmp/sbc_smoke
+
+      - name: Check probes/os-leaf/protocol_spike.c budget and run C23 UBSan spike
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOC="$(wc -l < probes/os-leaf/protocol_spike.c)"
+          echo "probes/os-leaf/protocol_spike.c LOC: $LOC"
+          test "$LOC" -lt 200
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined probes/os-leaf/protocol_spike.c -o /tmp/os_leaf_protocol_spike
+          /tmp/os_leaf_protocol_spike
+          rm -f /tmp/os_leaf_protocol_spike
+
+      - name: Check crates/pn-ffi/abi/pn_host.h under strict C11, C23, and C++23 UBSan
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I crates/pn-ffi/abi crates/pn-ffi/abi/pn_host_check.c -o /tmp/pn_host_c11
+          /tmp/pn_host_c11
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I crates/pn-ffi/abi crates/pn-ffi/abi/pn_host_check.c -o /tmp/pn_host_c23
+          /tmp/pn_host_c23
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I crates/pn-ffi/abi crates/pn-ffi/abi/pn_host_cpp23_check.cpp -o /tmp/pn_host_cpp23
+          /tmp/pn_host_cpp23
+          rm -f /tmp/pn_host_c11 /tmp/pn_host_c23 /tmp/pn_host_cpp23
+
+      - name: Check probes/os-leaf/macos_spike.m budget and run macOS AppKit/CoreText spike
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOC="$(wc -l < probes/os-leaf/macos_spike.m)"
+          echo "probes/os-leaf/macos_spike.m LOC: $LOC"
+          test "$LOC" -lt 200
+          clang -Wall -Wextra -Werror -fobjc-arc -framework AppKit -framework CoreText -framework CoreGraphics probes/os-leaf/macos_spike.m -o /tmp/os_leaf_macos_spike
+          /tmp/os_leaf_macos_spike
+          rm -f /tmp/os_leaf_macos_spike
+
+      - name: Cache Shulni compiler build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/shulni/target
+          key: shulni-${{ runner.os }}-${{ hashFiles('.srx/shulni.lock') }}
+
+      - name: Build srx-sn from Tantrh/shulni and verify SBC ABI and UBSan parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(wc -l < .srx/shulni.lock)" -eq 1
+          SHULNI_SHA="$(sed -n 's/^sha=\([0-9a-f]\{40\}\)$/\1/p' .srx/shulni.lock)"
+          test "${#SHULNI_SHA}" -eq 40
+          if [ ! -d /tmp/shulni/.git ]; then
+            git init /tmp/shulni
+            git -C /tmp/shulni remote add origin https://github.com/Tantrh/shulni.git
+          fi
+          git -C /tmp/shulni fetch --depth 1 origin "$SHULNI_SHA"
+          git -C /tmp/shulni checkout --detach "$SHULNI_SHA"
+          cargo build --manifest-path /tmp/shulni/Cargo.toml
+          cargo build --manifest-path /tmp/shulni/crates/sn-verify/Cargo.toml --target-dir /tmp/shulni/target --bin sn-verify
+          SN_BIN="/tmp/shulni/target/debug/srx-sn"
+          VERIFY_BIN="/tmp/shulni/target/debug/sn-verify"
+          "$SN_BIN" fmt --check probes/sbc/main.sn
+          "$SN_BIN" check probes/sbc/main.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary probes/sbc/main.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/sbc_probe/out --abi-dir /tmp/sbc_probe/abi probes/sbc/main.sn
+          clang -std=c23 -pedantic-errors -Werror -ffp-contract=off -I /tmp/sbc_probe/abi -c /tmp/sbc_probe/out/main.c -o /tmp/sbc_probe/out/main.o
+          "$SN_BIN" fmt --check wave2/sbc/sbc.sn
+          "$SN_BIN" check wave2/sbc/sbc.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/sbc/sbc.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/sbc_w2/out --abi-dir /tmp/sbc_w2/abi wave2/sbc/sbc.sn
+          diff -u wave2/sbc/abi/sbc.h /tmp/sbc_w2/abi/sbc.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/sbc_w2/abi /tmp/sbc_w2/out/sbc.c wave2/sbc/sbc_harness.c -o /tmp/sbc_w2/sbc_parity
+          /tmp/sbc_w2/sbc_parity
+          "$SN_BIN" fmt --check wave2/runtime/runtime.sn
+          "$SN_BIN" check wave2/runtime/runtime.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/runtime/runtime.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/rt_w2/out --abi-dir /tmp/rt_w2/abi wave2/runtime/runtime.sn
+          diff -u wave2/runtime/abi/runtime.h /tmp/rt_w2/abi/runtime.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/rt_w2/abi /tmp/rt_w2/out/runtime.c wave2/runtime/runtime_harness.c -o /tmp/rt_w2/runtime_parity
+          /tmp/rt_w2/runtime_parity
+          "$SN_BIN" fmt --check wave2/layout/layout.sn
+          "$SN_BIN" check wave2/layout/layout.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/layout/layout.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/layout_w2/out --abi-dir /tmp/layout_w2/abi wave2/layout/layout.sn
+          diff -u wave2/layout/abi/layout.h /tmp/layout_w2/abi/layout.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/layout_w2/abi /tmp/layout_w2/out/layout.c wave2/layout/layout_harness.c -o /tmp/layout_w2/layout_parity
+          /tmp/layout_w2/layout_parity
+          "$SN_BIN" fmt --check wave2/seam/seam.sn
+          "$SN_BIN" check wave2/seam/seam.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/seam/seam.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/seam_w2/out --abi-dir /tmp/seam_w2/abi wave2/seam/seam.sn
+          diff -u wave2/seam/abi/seam.h /tmp/seam_w2/abi/seam.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/seam_w2/abi /tmp/seam_w2/out/seam.c wave2/seam/seam_harness.c -o /tmp/seam_w2/seam_parity
+          /tmp/seam_w2/seam_parity
+          "$SN_BIN" fmt --check wave2/render/render.sn
+          "$SN_BIN" check wave2/render/render.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/render/render.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/render_w2/out --abi-dir /tmp/render_w2/abi wave2/render/render.sn
+          diff -u wave2/render/abi/render.h /tmp/render_w2/abi/render.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/render_w2/abi /tmp/render_w2/out/render.c wave2/render/render_harness.c -o /tmp/render_w2/render_parity
+          /tmp/render_w2/render_parity
+          "$SN_BIN" fmt --check wave2/web/web.sn
+          "$SN_BIN" check wave2/web/web.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/web/web.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/web_w2/out --abi-dir /tmp/web_w2/abi wave2/web/web.sn
+          diff -u wave2/web/abi/web.h /tmp/web_w2/abi/web.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/web_w2/abi /tmp/web_w2/out/web.c wave2/web/web_harness.c -o /tmp/web_w2/web_parity
+          /tmp/web_w2/web_parity
+          "$SN_BIN" fmt --check wave2/platform/platform.sn
+          "$SN_BIN" check wave2/platform/platform.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/platform/platform.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/platform_w2/out --abi-dir /tmp/platform_w2/abi wave2/platform/platform.sn
+          diff -u wave2/platform/abi/platform.h /tmp/platform_w2/abi/platform.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/platform_w2/abi /tmp/platform_w2/out/platform.c wave2/platform/platform_harness.c -o /tmp/platform_w2/platform_parity
+          /tmp/platform_w2/platform_parity
+          "$SN_BIN" fmt --check wave2/widgets/widgets.sn
+          "$SN_BIN" check wave2/widgets/widgets.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/widgets/widgets.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/widgets_w2/out --abi-dir /tmp/widgets_w2/abi wave2/widgets/widgets.sn
+          diff -u wave2/widgets/abi/widgets.h /tmp/widgets_w2/abi/widgets.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/widgets_w2/abi /tmp/widgets_w2/out/widgets.c wave2/widgets/widgets_harness.c -o /tmp/widgets_w2/widgets_parity
+          /tmp/widgets_w2/widgets_parity
+          "$SN_BIN" fmt --check wave2/text/text.sn
+          "$SN_BIN" check wave2/text/text.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/text/text.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/text_w2/out --abi-dir /tmp/text_w2/abi wave2/text/text.sn
+          diff -u wave2/text/abi/text.h /tmp/text_w2/abi/text.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/text_w2/abi /tmp/text_w2/out/text.c wave2/text/text_harness.c -o /tmp/text_w2/text_parity
+          /tmp/text_w2/text_parity
+          "$SN_BIN" fmt --check wave2/slab/slab.sn
+          "$SN_BIN" check wave2/slab/slab.sn
+          "$VERIFY_BIN" check --strict-no-trap --summary wave2/slab/slab.sn
+          "$SN_BIN" emit-c11 --out-dir /tmp/slab_w2/out --abi-dir /tmp/slab_w2/abi wave2/slab/slab.sn
+          diff -u wave2/slab/abi/slab.h /tmp/slab_w2/abi/slab.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/slab_w2/abi /tmp/slab_w2/out/slab.c wave2/slab/slab_harness.c -o /tmp/slab_w2/slab_parity
+          /tmp/slab_w2/slab_parity
+          SRX_SN_BIN="$SN_BIN" cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2 --all-targets -- -D warnings
+          SRX_SN_BIN="$SN_BIN" cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2
+          SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2 --bin pn-ffi-bench
+          "$SN_BIN" fmt --check wave3/pn_seam/src/intent.sn
+          "$SN_BIN" fmt --check wave3/pn_seam/src/arena.sn
+          "$SN_BIN" fmt --check wave3/pn_seam/src/epoch.sn
+          "$SN_BIN" fmt --check wave3/pn_seam/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_seam/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_seam/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_seam/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_seam/out --abi-dir /tmp/w3_seam/abi wave3/pn_seam/sn.toml
+          diff -u wave3/pn_seam/abi/pn_seam.h /tmp/w3_seam/abi/pn_seam.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_seam/abi /tmp/w3_seam/out/pn_seam.c wave3/pn_seam/pn_seam_harness.c -o /tmp/w3_seam/pn_seam_parity
+          /tmp/w3_seam/pn_seam_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_seam/abi -c /tmp/w3_seam/out/pn_seam.c -o /tmp/w3_seam/pn_seam.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_seam/abi /tmp/w3_seam/pn_seam.o wave3/pn_seam/pn_seam_cpp23_smoke.cpp -o /tmp/w3_seam/pn_seam_cpp23
+          /tmp/w3_seam/pn_seam_cpp23
+          "$SN_BIN" fmt --check wave3/pn_core/src/signals.sn
+          "$SN_BIN" fmt --check wave3/pn_core/src/overlay.sn
+          "$SN_BIN" fmt --check wave3/pn_core/src/tv.sn
+          "$SN_BIN" fmt --check wave3/pn_core/src/fidelity.sn
+          "$SN_BIN" fmt --check wave3/pn_core/src/text_fold.sn
+          "$SN_BIN" fmt --check wave3/pn_core/src/a11y_guard.sn
+          "$SN_BIN" fmt --check wave3/pn_core/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_core/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_core/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_core/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_core/out --abi-dir /tmp/w3_core/abi wave3/pn_core/sn.toml
+          diff -u wave3/pn_core/abi/pn_core.h /tmp/w3_core/abi/pn_core.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_core/abi /tmp/w3_core/out/pn_core.c wave3/pn_core/pn_core_harness.c -o /tmp/w3_core/pn_core_parity
+          /tmp/w3_core/pn_core_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_core/abi -c /tmp/w3_core/out/pn_core.c -o /tmp/w3_core/pn_core.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_core/abi /tmp/w3_core/pn_core.o wave3/pn_core/pn_core_cpp23_smoke.cpp -o /tmp/w3_core/pn_core_cpp23
+          /tmp/w3_core/pn_core_cpp23
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/viewport.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/diff.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/palette.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/safety.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/editor.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/action_list.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/focus.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/input.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/split_ratio.sn
+          "$SN_BIN" fmt --check wave3/pn_widgets/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_widgets/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_widgets/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_widgets/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_widgets/out --abi-dir /tmp/w3_widgets/abi wave3/pn_widgets/sn.toml
+          diff -u wave3/pn_widgets/abi/pn_widgets.h /tmp/w3_widgets/abi/pn_widgets.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_widgets/abi /tmp/w3_widgets/out/pn_widgets.c wave3/pn_widgets/pn_widgets_harness.c -o /tmp/w3_widgets/pn_widgets_parity
+          /tmp/w3_widgets/pn_widgets_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_widgets/abi -c /tmp/w3_widgets/out/pn_widgets.c -o /tmp/w3_widgets/pn_widgets.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_widgets/abi /tmp/w3_widgets/pn_widgets.o wave3/pn_widgets/pn_widgets_cpp23_smoke.cpp -o /tmp/w3_widgets/pn_widgets_cpp23
+          /tmp/w3_widgets/pn_widgets_cpp23
+          "$SN_BIN" fmt --check wave3/pn_layout/src/text.sn
+          "$SN_BIN" fmt --check wave3/pn_layout/src/heights.sn
+          "$SN_BIN" fmt --check wave3/pn_layout/src/flex.sn
+          "$SN_BIN" fmt --check wave3/pn_layout/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_layout/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_layout/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_layout/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_layout/out --abi-dir /tmp/w3_layout/abi wave3/pn_layout/sn.toml
+          diff -u wave3/pn_layout/abi/pn_layout.h /tmp/w3_layout/abi/pn_layout.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_layout/abi /tmp/w3_layout/out/pn_layout.c wave3/pn_layout/pn_layout_harness.c -o /tmp/w3_layout/pn_layout_parity
+          /tmp/w3_layout/pn_layout_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_layout/abi -c /tmp/w3_layout/out/pn_layout.c -o /tmp/w3_layout/pn_layout.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_layout/abi /tmp/w3_layout/pn_layout.o wave3/pn_layout/pn_layout_cpp23_smoke.cpp -o /tmp/w3_layout/pn_layout_cpp23
+          /tmp/w3_layout/pn_layout_cpp23
+          "$SN_BIN" fmt --check wave3/pn_render/src/pacer.sn
+          "$SN_BIN" fmt --check wave3/pn_render/src/failover.sn
+          "$SN_BIN" fmt --check wave3/pn_render/src/cache.sn
+          "$SN_BIN" fmt --check wave3/pn_render/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_render/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_render/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_render/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_render/out --abi-dir /tmp/w3_render/abi wave3/pn_render/sn.toml
+          diff -u wave3/pn_render/abi/pn_render.h /tmp/w3_render/abi/pn_render.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_render/abi /tmp/w3_render/out/pn_render.c wave3/pn_render/pn_render_harness.c -o /tmp/w3_render/pn_render_parity
+          /tmp/w3_render/pn_render_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_render/abi -c /tmp/w3_render/out/pn_render.c -o /tmp/w3_render/pn_render.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_render/abi /tmp/w3_render/pn_render.o wave3/pn_render/pn_render_cpp23_smoke.cpp -o /tmp/w3_render/pn_render_cpp23
+          /tmp/w3_render/pn_render_cpp23
+          "$SN_BIN" fmt --check wave3/pn_platform/src/recovery.sn
+          "$SN_BIN" fmt --check wave3/pn_platform/src/shm.sn
+          "$SN_BIN" fmt --check wave3/pn_platform/src/clipboard.sn
+          "$SN_BIN" fmt --check wave3/pn_platform/src/keymap.sn
+          "$SN_BIN" fmt --check wave3/pn_platform/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_platform/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_platform/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_platform/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_platform/out --abi-dir /tmp/w3_platform/abi wave3/pn_platform/sn.toml
+          diff -u wave3/pn_platform/abi/pn_platform.h /tmp/w3_platform/abi/pn_platform.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_platform/abi /tmp/w3_platform/out/pn_platform.c wave3/pn_platform/pn_platform_harness.c -o /tmp/w3_platform/pn_platform_parity
+          /tmp/w3_platform/pn_platform_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_platform/abi -c /tmp/w3_platform/out/pn_platform.c -o /tmp/w3_platform/pn_platform.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_platform/abi /tmp/w3_platform/pn_platform.o wave3/pn_platform/pn_platform_cpp23_smoke.cpp -o /tmp/w3_platform/pn_platform_cpp23
+          /tmp/w3_platform/pn_platform_cpp23
+          "$SN_BIN" fmt --check wave3/pn_diff/src/pixeldiff.sn
+          "$SN_BIN" fmt --check wave3/pn_diff/src/fg_iou.sn
+          "$SN_BIN" fmt --check wave3/pn_diff/src/ppm.sn
+          "$SN_BIN" fmt --check wave3/pn_diff/src/swatch.sn
+          "$SN_BIN" fmt --check wave3/pn_diff/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_diff/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_diff/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_diff/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_diff/out --abi-dir /tmp/w3_diff/abi wave3/pn_diff/sn.toml
+          diff -u wave3/pn_diff/abi/pn_diff.h /tmp/w3_diff/abi/pn_diff.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_diff/abi /tmp/w3_diff/out/pn_diff.c wave3/pn_diff/pn_diff_harness.c -o /tmp/w3_diff/pn_diff_parity
+          /tmp/w3_diff/pn_diff_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_diff/abi -c /tmp/w3_diff/out/pn_diff.c -o /tmp/w3_diff/pn_diff.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_diff/abi /tmp/w3_diff/pn_diff.o wave3/pn_diff/pn_diff_cpp23_smoke.cpp -o /tmp/w3_diff/pn_diff_cpp23
+          /tmp/w3_diff/pn_diff_cpp23
+          "$SN_BIN" fmt --check wave3/pn_web/src/camera.sn
+          "$SN_BIN" fmt --check wave3/pn_web/src/dom.sn
+          "$SN_BIN" fmt --check wave3/pn_web/src/security.sn
+          "$SN_BIN" fmt --check wave3/pn_web/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_web/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_web/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_web/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_web/out --abi-dir /tmp/w3_web/abi wave3/pn_web/sn.toml
+          diff -u wave3/pn_web/abi/pn_web.h /tmp/w3_web/abi/pn_web.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_web/abi /tmp/w3_web/out/pn_web.c wave3/pn_web/pn_web_harness.c -o /tmp/w3_web/pn_web_parity
+          /tmp/w3_web/pn_web_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_web/abi -c /tmp/w3_web/out/pn_web.c -o /tmp/w3_web/pn_web.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_web/abi /tmp/w3_web/pn_web.o wave3/pn_web/pn_web_cpp23_smoke.cpp -o /tmp/w3_web/pn_web_cpp23
+          /tmp/w3_web/pn_web_cpp23
+          "$SN_BIN" fmt --check wave3/pn_sbc/src/color.sn
+          "$SN_BIN" fmt --check wave3/pn_sbc/src/grid.sn
+          "$SN_BIN" fmt --check wave3/pn_sbc/src/input.sn
+          "$SN_BIN" fmt --check wave3/pn_sbc/src/display.sn
+          "$SN_BIN" fmt --check wave3/pn_sbc/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_sbc/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_sbc/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_sbc/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_sbc/out --abi-dir /tmp/w3_sbc/abi wave3/pn_sbc/sn.toml
+          diff -u wave3/pn_sbc/abi/pn_sbc.h /tmp/w3_sbc/abi/pn_sbc.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_sbc/abi /tmp/w3_sbc/out/pn_sbc.c wave3/pn_sbc/pn_sbc_harness.c -o /tmp/w3_sbc/pn_sbc_parity
+          /tmp/w3_sbc/pn_sbc_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_sbc/abi -c /tmp/w3_sbc/out/pn_sbc.c -o /tmp/w3_sbc/pn_sbc.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_sbc/abi /tmp/w3_sbc/pn_sbc.o wave3/pn_sbc/pn_sbc_cpp23_smoke.cpp -o /tmp/w3_sbc/pn_sbc_cpp23
+          /tmp/w3_sbc/pn_sbc_cpp23
+          "$SN_BIN" fmt --check wave3/pn_shell/src/posture.sn
+          "$SN_BIN" fmt --check wave3/pn_shell/src/modals.sn
+          "$SN_BIN" fmt --check wave3/pn_shell/src/workbench.sn
+          "$SN_BIN" fmt --check wave3/pn_shell/src/gates.sn
+          "$SN_BIN" fmt --check wave3/pn_shell/src/lib.sn
+          "$SN_BIN" pkg-lock --check wave3/pn_shell/sn.toml
+          "$SN_BIN" pkg-check wave3/pn_shell/sn.toml
+          "$VERIFY_BIN" pkg-check --strict-no-trap --summary wave3/pn_shell/sn.toml
+          "$SN_BIN" pkg-emit-c11 --out-dir /tmp/w3_shell/out --abi-dir /tmp/w3_shell/abi wave3/pn_shell/sn.toml
+          diff -u wave3/pn_shell/abi/pn_shell.h /tmp/w3_shell/abi/pn_shell.h
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_shell/abi /tmp/w3_shell/out/pn_shell.c wave3/pn_shell/pn_shell_harness.c -o /tmp/w3_shell/pn_shell_parity
+          /tmp/w3_shell/pn_shell_parity
+          clang -std=c23 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined -I /tmp/w3_shell/abi -c /tmp/w3_shell/out/pn_shell.c -o /tmp/w3_shell/pn_shell.o
+          clang++ -std=c++23 -pedantic-errors -Wall -Wextra -Werror -fsanitize=undefined -I /tmp/w3_shell/abi /tmp/w3_shell/pn_shell.o wave3/pn_shell/pn_shell_cpp23_smoke.cpp -o /tmp/w3_shell/pn_shell_cpp23
+          /tmp/w3_shell/pn_shell_cpp23
+          RAW_TOTAL=0
+          GZ_TOTAL=0
+          for mod in sbc runtime layout seam render web platform widgets text slab; do
+            "$SN_BIN" emit-wasm --out-dir "/tmp/pn_wasm_gate/w2_${mod}" "wave2/${mod}/${mod}.sn"
+            wf="/tmp/pn_wasm_gate/w2_${mod}/${mod}.wasm"
+            test -f "$wf"
+            magic="$(od -An -tx1 -N8 "$wf" | tr -d ' \n')"
+            test "$magic" = "0061736d01000000"
+            if strings "$wf" | grep -qiE 'wgpu|naga'; then
+              echo "ERROR: forbidden wgpu/naga string in $wf"
+              exit 1
+            fi
+            rb="$(wc -c < "$wf" | tr -d ' ')"
+            gb="$(gzip -9 -c "$wf" | wc -c | tr -d ' ')"
+            RAW_TOTAL=$((RAW_TOTAL + rb))
+            GZ_TOTAL=$((GZ_TOTAL + gb))
+          done
+          for pkg in pn_seam pn_core pn_widgets pn_layout pn_render pn_platform pn_diff pn_web pn_sbc pn_shell; do
+            "$SN_BIN" pkg-emit-wasm --locked --out-dir "/tmp/pn_wasm_gate/w3_${pkg}" "wave3/${pkg}/sn.toml"
+            wf="/tmp/pn_wasm_gate/w3_${pkg}/${pkg}.wasm"
+            test -f "$wf"
+            magic="$(od -An -tx1 -N8 "$wf" | tr -d ' \n')"
+            test "$magic" = "0061736d01000000"
+            if strings "$wf" | grep -qiE 'wgpu|naga'; then
+              echo "ERROR: forbidden wgpu/naga string in $wf"
+              exit 1
+            fi
+            rb="$(wc -c < "$wf" | tr -d ' ')"
+            gb="$(gzip -9 -c "$wf" | wc -c | tr -d ' ')"
+            RAW_TOTAL=$((RAW_TOTAL + rb))
+            GZ_TOTAL=$((GZ_TOTAL + gb))
+          done
+          echo "SN-PREREQ-3 wasm32 total: raw=${RAW_TOTAL} gz=${GZ_TOTAL} limit=2097152"
+          test "$GZ_TOTAL" -le 2097152
+          SRX_SN_BIN="$SN_BIN" cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3 --all-targets -- -D warnings
+          SRX_SN_BIN="$SN_BIN" cargo test --manifest-path crates/pn-ffi/Cargo.toml --features link-wave2,link-wave3
+          SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --bin pn-wave3-soak -- --iters 500
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-sbc-shadow -- workloads --json
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-sbc-shadow -- audit-themes --json
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-sbc-shadow -- g14-check --width 1280 --height 720 --rss-bytes 20000000 --cpu-millipct 200 --json
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-gui-shadow -- gates --json
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-gui-shadow -- workbench-probe --json
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-gui-shadow -- dump-state --safety-modal >/dev/null
+          SRX_CORE_BACKEND=dual SRX_SN_BIN="$SN_BIN" cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features link-wave3 --example srx-gui-shadow -- morph-probe --json
+          rm -rf /tmp/sbc_probe /tmp/sbc_w2 /tmp/rt_w2 /tmp/layout_w2 /tmp/seam_w2 /tmp/render_w2 /tmp/web_w2 /tmp/platform_w2 /tmp/widgets_w2 /tmp/text_w2 /tmp/slab_w2 /tmp/w3_seam /tmp/w3_core /tmp/w3_widgets /tmp/w3_layout /tmp/w3_render /tmp/w3_platform /tmp/w3_diff /tmp/w3_web /tmp/w3_sbc /tmp/w3_shell /tmp/pn_wasm_gate
+
+  rust-workspace:
+    name: rust-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.101.0
+          components: rustfmt, clippy
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run debug tests
+        run: cargo test --workspace
+
+      - name: Run release tests
+        run: cargo test --release --workspace
+
+      - name: Run SBC workloads gate
+        run: cargo run --bin srx-sbc -- workloads --json
+
+      - name: Run integrated Prangri 20-gate suite
+        run: cargo run --bin srx-gui -- gates --json
+
+  pn-ffi-desktop-host:
+    name: pn-ffi-desktop-host-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.101.0
+          components: rustfmt, clippy
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: crates/pn-ffi
+
+      - name: Install Linux desktop development libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libfontconfig1-dev pkg-config xvfb
+
+      - name: Run scoped cargo-deny on pn-desktop
+        if: runner.os == 'Linux'
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config crates/pn-desktop/deny.toml
+          manifest-path: crates/pn-desktop/Cargo.toml
+
+      - name: Run scoped cargo-deny on pn-kit window
+        if: runner.os == 'Linux'
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config crates/pn-kit/deny.window.toml
+          manifest-path: crates/pn-kit/Cargo.toml
+
+      - name: Check pn-desktop formatting, Clippy, and tests
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          GUI_RECEIPT="${RUNNER_TEMP}/pn-first-hour-gui.json"
+          KIT_RECEIPT="${RUNNER_TEMP}/pn-first-hour-kit.json"
+          GUI_LIVE="${RUNNER_TEMP}/pn-first-hour-gui-live.json"
+          KIT_LIVE="${RUNNER_TEMP}/pn-first-hour-kit-live.json"
+          trap 'rm -f "${GUI_RECEIPT}" "${KIT_RECEIPT}" "${GUI_LIVE}" "${KIT_LIVE}"' EXIT
+          cargo fmt --manifest-path crates/pn-desktop/Cargo.toml -- --check
+          cargo clippy --manifest-path crates/pn-desktop/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/pn-desktop/Cargo.toml
+          cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui -- --headless-smoke --receipt "${GUI_RECEIPT}"
+          grep -q '"status": "fail"' "${GUI_RECEIPT}"
+          cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui -- --auto-close-ms 1500 --receipt "${GUI_LIVE}"
+          grep -q '"status": "ok"' "${GUI_LIVE}"
+          cargo fmt --manifest-path crates/pn-kit/Cargo.toml -- --check
+          cargo clippy --manifest-path crates/pn-kit/Cargo.toml --features window --all-targets -- -D warnings
+          cargo test --manifest-path crates/pn-kit/Cargo.toml --features window
+          cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example hello_world -- --headless-smoke --receipt "${KIT_RECEIPT}"
+          grep -q '"status": "fail"' "${KIT_RECEIPT}"
+          cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example hello_world -- --auto-close-ms 1500 --receipt "${KIT_LIVE}"
+          grep -q '"status": "ok"' "${KIT_LIVE}"
+
+      - name: Check pn-desktop formatting, Clippy, and tests (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cargo fmt --manifest-path crates/pn-desktop/Cargo.toml -- --check
+          cargo clippy --manifest-path crates/pn-desktop/Cargo.toml --all-targets -- -D warnings
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo test --manifest-path crates/pn-desktop/Cargo.toml
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui -- --auto-close-ms 300 --receipt /tmp/pn-first-hour-gui-live.json
+          grep -q '"status": "ok"' /tmp/pn-first-hour-gui-live.json
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui -- --headless-smoke --receipt /tmp/pn-first-hour-gui-headless.json
+          grep -q '"status": "fail"' /tmp/pn-first-hour-gui-headless.json
+          cargo fmt --manifest-path crates/pn-kit/Cargo.toml -- --check
+          cargo clippy --manifest-path crates/pn-kit/Cargo.toml --features window --all-targets -- -D warnings
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo test --manifest-path crates/pn-kit/Cargo.toml --features window
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example hello_world -- --auto-close-ms 300 --receipt /tmp/pn-first-hour-kit-live.json
+          grep -q '"status": "ok"' /tmp/pn-first-hour-kit-live.json
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example hello_world -- --headless-smoke --receipt /tmp/pn-first-hour-kit-headless.json
+          grep -q '"status": "fail"' /tmp/pn-first-hour-kit-headless.json
+          rm -f /tmp/pn-first-hour-*.json
+
+      - name: Run scoped cargo-deny on pn-ffi desktop-host
+        if: runner.os == 'Linux'
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config crates/pn-ffi/deny.desktop-host.toml
+          manifest-path: crates/pn-ffi/Cargo.toml
+
+      - name: Check pn-ffi formatting
+        run: cargo fmt --manifest-path crates/pn-ffi/Cargo.toml -- --check
+
+      - name: Run pn-ffi desktop-host Clippy
+        run: cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host --all-targets -- -D warnings
+
+      - name: Run pn-ffi desktop-host tests and headless smoke (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo test --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host
+          env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a cargo run --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host --example srx-gui-desktop -- --headless-smoke
+
+      - name: Run pn-ffi desktop-host tests and headless smoke (macOS and Windows)
+        if: runner.os != 'Linux'
+        run: |
+          cargo test --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host
+          cargo run --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host --example srx-gui-desktop -- --headless-smoke
+
+      - name: Verify Linux zbus wrapper boundary and ldd allowlist
+        if: runner.os == 'Linux'
+        run: |
+          cargo tree --manifest-path crates/pn-ffi/Cargo.toml --features desktop-host -e normal -i zbus | tee /tmp/zbus_tree.txt
+          grep -q "accesskit_unix" /tmp/zbus_tree.txt
+          if ldd crates/pn-ffi/target/debug/examples/srx-gui-desktop | grep -iE "libgtk|libwebkit|libssl|libdbus-1\.so\.3|libbluetooth"; then
+            echo "ERROR: forbidden dynamic library linked into srx-gui-desktop"
+            exit 1
+          fi
+
+      - name: Verify macOS otool allowlist
+        if: runner.os == 'macOS'
+        run: |
+          if otool -L crates/pn-ffi/target/debug/examples/srx-gui-desktop | grep -iE "CoreBluetooth|libgtk|libwebkit|libssl"; then
+            echo "ERROR: forbidden framework or library linked into srx-gui-desktop"
+            exit 1
+          fi
+
+      - name: Verify Windows dumpbin allowlist
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$installPath\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Select-Object -First 1 -ExpandProperty FullName
+          $deps = & $dumpbin /dependents crates/pn-ffi/target/debug/examples/srx-gui-desktop.exe
+          $deps | Out-Host
+          if ($deps -match "(?i)(gtk|webkit|libssl)") {
+            throw "ERROR: forbidden DLL linked into srx-gui-desktop.exe"
+          }
+
+      # Keep the scripted OS input steps last so an input failure does not skip other checks.
+      - name: Run scoped cargo-deny on pn-kit scripted-input
+        if: runner.os == 'Linux'
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config crates/pn-kit/deny.window.toml --features scripted-input
+          manifest-path: crates/pn-kit/Cargo.toml
+
+      - name: Prove live OS pointer click and ASCII input (pn-kit scripted-input)
+        shell: bash
+        run: |
+          set -euo pipefail
+          RECEIPT="${RUNNER_TEMP}/pn-first-hour-kit-scripted.json"
+          trap 'rm -f "${RECEIPT}"' EXIT
+          cargo clippy --manifest-path crates/pn-desktop/Cargo.toml --features scripted-input --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/pn-kit/Cargo.toml --features scripted-input --all-targets -- -D warnings
+          cargo test --manifest-path crates/pn-desktop/Cargo.toml --features scripted-input --test scripted_input_contract
+          cargo build --manifest-path crates/pn-kit/Cargo.toml --features scripted-input --example hello_world
+          RUN=(cargo run --manifest-path crates/pn-kit/Cargo.toml --features scripted-input --example hello_world -- --scripted-input --receipt "${RECEIPT}")
+          STATUS=0
+          if [ "${RUNNER_OS}" = "Linux" ]; then
+            env -u DBUS_SYSTEM_BUS_ADDRESS xvfb-run -a -s "-screen 0 1280x1024x24" "${RUN[@]}" || STATUS=$?
+          else
+            "${RUN[@]}" || STATUS=$?
+          fi
+          cat "${RECEIPT}"
+          test "${STATUS}" -eq 0
+          grep -q '"status": "ok"' "${RECEIPT}"
+          grep -q '"input": "ascii"' "${RECEIPT}"
+          grep -q '"kind": "pointer", "source": "os"' "${RECEIPT}"
+          grep -q '"kind": "key", "source": "os", "key": "h"' "${RECEIPT}"
+          grep -q '"kind": "key", "source": "os", "key": "i"' "${RECEIPT}"
+          grep -Eq '"frame_digest": "0x[0-9a-f]{16}"' "${RECEIPT}"

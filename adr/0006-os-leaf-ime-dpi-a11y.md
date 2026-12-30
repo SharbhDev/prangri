@@ -27,7 +27,7 @@ Two constraints shape the OS leaf boundary:
 
 ## Measured Spike Evidence
 
-Both standalone spikes stay strictly under the `200 LOC` ceiling and run in `.github/workflows/ci.yml`:
+Both standalone spikes stay strictly under the `200 LOC` ceiling. `.github/workflows/ci-macos.yml` runs both. `.github/workflows/ci.yml` also runs `protocol_spike.c`.
 
 * **`probes/os-leaf/protocol_spike.c` (`197` LOC, ISO C11 + UBSan):** Measured on Apple Silicon macOS with `cc -std=c11 -pedantic-errors -Wall -Wextra -Werror -ffp-contract=off -fsanitize=undefined`. Output: `PASS: probes/os-leaf/protocol_spike.c (wayland=ok tsf=ok nstext=ok 1x_peak=240 a11y=3)`.
 * **`probes/os-leaf/macos_spike.m` (`181` LOC, headless AppKit + CoreText + CoreGraphics):** Measured on Apple Silicon macOS with `clang -Wall -Wextra -Werror -fobjc-arc -framework AppKit -framework CoreText -framework CoreGraphics`. Verified `NSTextInputClient` preedit (`BufferRev=0`), Vim Normal mode rejection, commit (`日本語`, `9` UTF-8 bytes), emoji split-surrogate rejection (`utf16=5`), `1x`-DPI rasterization (`M`, `g`, `_`, `日`, `min_peak_1x=211`), and `NSAccessibility` throttling (`a11y=3`).

@@ -48,7 +48,7 @@ Prangri `VERSION` is `0.0.1`. The first public tag is the `v0.1.0-alpha.N` deskt
 | **Live desktop window** | `pn-kit` with feature `window` opens `Prangri Hello` with one `Hello` button. Pointer click and ASCII keys reach the widget. | `cargo run --manifest-path crates/pn-kit/Cargo.toml --features window --example hello_world` |
 | **Packaged binary** | `pn-gui` opens the same window through `pn-desktop`. | `cargo run --manifest-path crates/pn-desktop/Cargo.toml --bin pn-gui` |
 | **First-hour receipt** | Each run writes `./pn-first-hour.json` with schema `pn.first-hour.v1`. `status: ok` needs a live window, a visible widget, and a frame digest. | Add `-- --receipt ./pn-first-hour.json` |
-| **OS coverage** | CI opens the live window on macOS, Windows, and Linux (`xvfb`) in the `pn-ffi-desktop-host` job. | [.github/workflows/ci.yml](./.github/workflows/ci.yml) |
+| **OS coverage** | CI opens the live window on macOS, Windows, and Linux (`xvfb`) in the `pn-ffi-desktop-host` job. macOS runs in a separate workflow. | [ci.yml](./.github/workflows/ci.yml), [ci-macos.yml](./.github/workflows/ci-macos.yml) |
 | **Public install** | Pending the alpha tag: `cargo add pn-kit --features window --vers <alpha>`. | [learn/first-hour.md](./learn/first-hour.md) |
 | **Known limits** | No CJK IME. Partial `AccessKit`. Closed `0.x` API. Shulni `.sn` stays experimental. | [learn/first-hour.md](./learn/first-hour.md#8-known-limitations) |
 

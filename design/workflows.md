@@ -45,16 +45,18 @@ Instead of duplicating Sharbh's seven-tool `xtask` suite, Prangri folds reposito
 
 ---
 
-## 3. CI Jobs (`.github/workflows/ci.yml`)
+## 3. CI Jobs (`ci.yml` and `ci-macos.yml`)
 
 | Job | Runner | Purpose |
 | :--- | :--- | :--- |
-| `sbc-parity` | `ubuntu-latest`, `macos-latest` | Enforces `<= 300 LOC` `probes/sbc/main.c`, clones **SHA-pinned** `Tantrh/shulni` with target cache, verifies byte-exact `sbc.h` (`G16`), and runs UBSan harness. |
-| `rust-workspace` | `ubuntu-latest`, `macos-latest` | Runs `fmt`, `clippy -D warnings`, debug/release tests, `srx-sbc workloads --json`, and the `20`-gate `srx-gui gates --json` suite. |
+| `sbc-parity` | `ubuntu-latest`, `macos-latest` (`ci-macos.yml`) | Enforces `<= 300 LOC` `probes/sbc/main.c`, clones **SHA-pinned** `Tantrh/shulni` with target cache, verifies byte-exact `sbc.h` (`G16`), and runs UBSan harness. |
+| `rust-workspace` | `ubuntu-latest`, `macos-latest` (`ci-macos.yml`) | Runs `fmt`, `clippy -D warnings`, debug/release tests, `srx-sbc workloads --json`, and the `20`-gate `srx-gui gates --json` suite. |
 | `supply-chain` | `ubuntu-latest` | Runs `cargo-deny check` on workspace `deny.toml`. |
 | `site-check` | `ubuntu-latest` | Runs `fmt`, `clippy`, release tests, `pn-site check --repo .`, and `cargo-deny` on `pn-site`. |
 | `website` (`website.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys `prangri-web` and verifies live routes, CSP headers, and `git_sha`. |
 | `pages` (`pages.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys the GitHub Pages mirror (`tantrh.github.io/prangri`) and verifies live routes and `git_sha`. |
+
+`ci-macos.yml` runs the macOS legs of `sbc-parity`, `rust-workspace`, and `pn-ffi-desktop-host`. It uses its own concurrency group. A new run cancels the older run, so macOS jobs do not block Linux or Windows results.
 
 ---
 
