@@ -1,0 +1,214 @@
+use super::*;
+
+#[test]
+fn validate_origin_and_base_path_block_injection() {
+    assert!(validate_origin("https://prangri.dev").is_ok());
+    assert!(validate_origin("https://tantrh.github.io").is_ok());
+    assert!(validate_origin("https://prangri.dev:443").is_ok());
+    assert!(validate_origin("http://[::1]:8080").is_ok());
+    for bad in [
+        "",
+        "javascript:alert(1)",
+        "https://",
+        "https://prangri.dev/evil\n",
+        "https://prangri.dev\u{202E}",
+        "https://user@prangri.dev",
+        "https://prangri.dev\\x",
+        "https://prangri.dev/path",
+        "https://prangri.dev:0",
+        "https://prangri.dev:+80",
+        "https://prangri.dev:99999",
+        "https://-prangri.dev",
+        "https://prangri..dev",
+        "https://prangri.dev<script>",
+        "https://[:::]",
+        "https://prangri.dev\u{3164}",
+        "https://prangri.dev\u{E0061}",
+    ] {
+        assert!(validate_origin(bad).is_err(), "origin must reject: {bad:?}");
+    }
+
+    assert!(validate_base_path("/").is_ok());
+    assert!(validate_base_path("/prangri").is_ok());
+    for bad in [
+        "",
+        "no-leading-slash",
+        "//evil.example",
+        "/../escape",
+        "/prangri\\x",
+        "/prangri\u{202E}",
+        "/a?b",
+        "/a#b",
+    ] {
+        assert!(
+            validate_base_path(bad).is_err(),
+            "base_path must reject: {bad:?}"
+        );
+    }
+}
+
+#[test]
+fn parse_args_rejects_control_bidi_and_malformed_inputs() {
+    assert!(validate_cli_path("--repo", Path::new("repo")).is_ok());
+    assert!(validate_cli_path("--repo", Path::new("")).is_err());
+    assert!(validate_cli_path("--repo", Path::new("repo\u{202E}x")).is_err());
+    assert!(validate_cli_path("--repo", Path::new("repo\u{0085}x")).is_err());
+
+    let bad_build = vec![
+        "build".to_owned(),
+        "--out".to_owned(),
+        "dist".to_owned(),
+        "--origin".to_owned(),
+        "javascript:alert(1)".to_owned(),
+    ];
+    assert!(parse_args(&bad_build).is_err());
+
+    let bad_check = vec![
+        "check".to_owned(),
+        "--base-path".to_owned(),
+        "//evil.example".to_owned(),
+    ];
+    assert!(parse_args(&bad_check).is_err());
+
+    let bad_deploy = vec![
+        "deploy".to_owned(),
+        "--dir".to_owned(),
+        "dist".to_owned(),
+        "--project".to_owned(),
+        "   ".to_owned(),
+    ];
+    assert!(parse_args(&bad_deploy).is_err());
+
+    for bad_args in [
+        vec!["--help".to_owned(), "--extra".to_owned()],
+        vec!["--version".to_owned(), "extra".to_owned()],
+        vec![
+            "build".to_owned(),
+            "--help".to_owned(),
+            "--extra".to_owned(),
+        ],
+        vec![
+            "check".to_owned(),
+            "--help".to_owned(),
+            "--extra".to_owned(),
+        ],
+        vec![
+            "deploy".to_owned(),
+            "--help".to_owned(),
+            "--dry-run".to_owned(),
+        ],
+        vec![
+            "build".to_owned(),
+            "--out".to_owned(),
+            "dist".to_owned(),
+            "--out".to_owned(),
+            "dist2".to_owned(),
+        ],
+        vec![
+            "build".to_owned(),
+            "--out".to_owned(),
+            "dist".to_owned(),
+            "--fonts-dir".to_owned(),
+            "   ".to_owned(),
+        ],
+        vec![
+            "check".to_owned(),
+            "--fonts-dir".to_owned(),
+            "fonts\u{3164}x".to_owned(),
+        ],
+        vec![
+            "deploy".to_owned(),
+            "--dir".to_owned(),
+            "dist".to_owned(),
+            "--project".to_owned(),
+            "prangri".to_owned(),
+            "--dry-run".to_owned(),
+            "--dry-run".to_owned(),
+        ],
+    ] {
+        assert!(
+            parse_args(&bad_args).is_err(),
+            "expected CLI reject for {bad_args:?}"
+        );
+    }
+}
+
+#[test]
+fn cli_bounds_reserved_paths_strict_origin_and_stderr_sanitization() -> Result<(), String> {
+    let too_many: Vec<String> = (0..=MAX_CLI_ARGS).map(|i| format!("arg{i}")).collect();
+    assert!(parse_args(&too_many).is_err());
+
+    let huge = "p".repeat(MAX_CLI_ARG_BYTES + 1);
+    assert!(parse_args(std::slice::from_ref(&huge)).is_err());
+    assert!(parse_args(&["build".to_owned(), "--out".to_owned(), huge]).is_err());
+
+    for bad_path in [
+        "CON",
+        "dist/NUL.html",
+        "dist/COM1/index.html",
+        "lpt9.txt",
+        "CONIN$",
+        "CONOUT$",
+        "dist ",
+        "dist.",
+        "dist\u{FE00}",
+        "dist\u{E0100}",
+    ] {
+        assert!(
+            validate_cli_path("--out", Path::new(bad_path)).is_err(),
+            "expected reserved/invisible path rejection: {bad_path:?}"
+        );
+    }
+    assert!(validate_cli_path("--repo", Path::new(".")).is_ok());
+    assert!(validate_cli_path("--repo", Path::new("../repo")).is_ok());
+
+    for bad_origin in [
+        "https://a.-b.dev",
+        "https://a-.b.dev",
+        "https://prangri.dev:080",
+        "https://prangri.dev\u{FE00}",
+    ] {
+        assert!(
+            validate_origin(bad_origin).is_err(),
+            "expected origin rejection: {bad_origin:?}"
+        );
+    }
+    let origin_err = validate_origin("https://prangri.dev\x1b[31m\u{202E}")
+        .err()
+        .ok_or_else(|| "expected origin error".to_owned())?
+        .to_string();
+    assert!(!origin_err.contains('\x1b'));
+    assert!(!origin_err.contains('\u{202E}'));
+
+    let base_err = validate_base_path("/prangri\x1b[31m\u{202E}")
+        .err()
+        .ok_or_else(|| "expected base_path error".to_owned())?
+        .to_string();
+    assert!(!base_err.contains('\x1b'));
+    assert!(!base_err.contains('\u{202E}'));
+
+    let dirty = "x\x1b[31m\x1b]0;t\x07\u{009B}2J\rline\n\t\u{202E}SRX-PQC-\x1b[31mSK1:sec1 Bearer  cf_tok -----begin private key-----\nMIIE\n-----end private key-----";
+    let clean = sanitize_terminal_text(dirty);
+    assert!(!clean.contains('\x1b'));
+    assert!(!clean.contains('\r'));
+    assert!(!clean.contains('\u{202E}'));
+    assert!(!clean.contains("sec1"));
+    assert!(!clean.contains("cf_tok"));
+    assert!(!clean.contains("MIIE"));
+    assert!(clean.contains("[REDACTED:K-INV-12]"));
+
+    let long_utf8 = "é".repeat(MAX_STDERR_SANITIZE_BYTES);
+    let trunc = sanitize_terminal_text(&long_utf8);
+    assert!(trunc.ends_with(" ... [truncated]"));
+    assert!(trunc.len() <= MAX_STDERR_SANITIZE_BYTES + " ... [truncated]".len());
+
+    #[cfg(unix)]
+    {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt as _;
+
+        let non_utf8 = OsString::from_vec(vec![0xFF, 0xFE]);
+        assert!(validate_cli_path("--dir", Path::new(&non_utf8)).is_err());
+    }
+    Ok(())
+}
