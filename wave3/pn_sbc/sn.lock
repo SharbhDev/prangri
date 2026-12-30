@@ -24,11 +24,11 @@ imports = []
 [[module]]
 name = "input"
 path = "src/input.sn"
-sha256 = "0df06a8bd212fa36db0133425612ffcd6afef4e456235b834a860bfc4f19be1c"
+sha256 = "7345787bdc29ae89491e9e960b3d8f51ca9c16dd84a94d27c8924536e01e0d15"
 imports = []
 
 [[module]]
 name = "pn_sbc"
 path = "src/lib.sn"
-sha256 = "f5f22b9899f9b843b46e54152ae4b9f3627e145cb79a6b72168efc58b4b20235"
+sha256 = "78f3ed09baab224aeb7a4addca637a2b213761b94108763287b1ca13ae037965"
 imports = ["color", "display", "grid", "input"]

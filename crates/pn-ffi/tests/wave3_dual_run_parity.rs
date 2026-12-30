@@ -3285,6 +3285,11 @@ fn pn_sbc_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Error
         "a\u{0600}\u{0605}\u{06DD}\u{070F}\u{0890}\u{0891}\u{08E2}b".as_bytes(),
         "a\u{180B}\u{180D}\u{180E}\u{1BCA0}\u{1BCA3}\u{1D173}\u{1D17A}b".as_bytes(),
         b"\x1b[17~".as_slice(),
+        b"\x1b[31\nhi".as_slice(),
+        b"\x1b[31\x1b[A".as_slice(),
+        b"\x1b(B\x1b#8\x1b%G\x1b[2 qok".as_slice(),
+        b"\x1bO\x1b[A".as_slice(),
+        "\u{008F}\x1b[B".as_bytes(),
     ] {
         let r_adv = decode_ansi_keys(stream);
         let mut s_adv_buf = sn_sbc::ansi_buf_new();

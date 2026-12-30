@@ -79,6 +79,29 @@ int main() {
         std::fprintf(stderr, "C++23 ansi_decode_keys PN-ASSURE-03 Cf mismatch\n");
         return 1;
     }
+    const char *bad_csi = "\x1b[31\nhi";
+    srx_input__AnsiBuf64_t mb = sn_input__ansi_buf_new();
+    for (uint32_t i = 0u; bad_csi[i] != '\0'; ++i) {
+        (void)sn_input__ansi_buf_push(&mb, static_cast<uint8_t>(bad_csi[i]));
+    }
+    const srx_input__AnsiKeyList32_t mk = sn_input__ansi_decode_keys(&mb);
+    if (mk.len != 3u ||
+        mk.kinds.data[0] != 2u ||
+        mk.kinds.data[1] != 1u || mk.codes.data[1] != static_cast<uint32_t>('h') ||
+        mk.kinds.data[2] != 1u || mk.codes.data[2] != static_cast<uint32_t>('i')) {
+        std::fprintf(stderr, "C++23 ansi_decode_keys malformed CSI mismatch\n");
+        return 1;
+    }
+    const char *nf_ss3 = "\x1b(B\x1b#8\x1b%G\x1b[2 q\x1bO\x1b[A\xC2\x8F\x1b[B";
+    srx_input__AnsiBuf64_t nb = sn_input__ansi_buf_new();
+    for (uint32_t i = 0u; nf_ss3[i] != '\0'; ++i) {
+        (void)sn_input__ansi_buf_push(&nb, static_cast<uint8_t>(nf_ss3[i]));
+    }
+    const srx_input__AnsiKeyList32_t nk = sn_input__ansi_decode_keys(&nb);
+    if (nk.len != 2u || nk.kinds.data[0] != 7u || nk.kinds.data[1] != 8u) {
+        std::fprintf(stderr, "C++23 ansi_decode_keys nF/SS3 mismatch\n");
+        return 1;
+    }
     std::printf("OK wave3/pn_sbc C++23 UBSan interop passed\n");
     return 0;
 }

@@ -246,6 +246,39 @@ pub fn sbc_input_verify() -> U32 ! {} {
     if cf_keys.len != 3 || cf_keys.codes[0] != 97 || cf_keys.codes[1] != 65039 || cf_keys.codes[2] != 98 {
         return 0
     }
+    let bad_csi = ansi_buf_new()
+    let _ = ansi_buf_push(&mut bad_csi, 27)
+    let _ = ansi_buf_push(&mut bad_csi, 91)
+    let _ = ansi_buf_push(&mut bad_csi, 51)
+    let _ = ansi_buf_push(&mut bad_csi, 49)
+    let _ = ansi_buf_push(&mut bad_csi, 10)
+    let _ = ansi_buf_push(&mut bad_csi, 104)
+    let _ = ansi_buf_push(&mut bad_csi, 105)
+    let bad_csi_keys = ansi_decode_keys(&bad_csi)
+    if bad_csi_keys.len != 3 || bad_csi_keys.kinds[0] != KEY_ENTER || bad_csi_keys.codes[1] != 104 || bad_csi_keys.codes[2] != 105 {
+        return 0
+    }
+    let nf = ansi_buf_new()
+    let _ = ansi_buf_push(&mut nf, 27)
+    let _ = ansi_buf_push(&mut nf, 40)
+    let _ = ansi_buf_push(&mut nf, 66)
+    let _ = ansi_buf_push(&mut nf, 27)
+    let _ = ansi_buf_push(&mut nf, 35)
+    let _ = ansi_buf_push(&mut nf, 56)
+    let _ = ansi_buf_push(&mut nf, 27)
+    let _ = ansi_buf_push(&mut nf, 91)
+    let _ = ansi_buf_push(&mut nf, 50)
+    let _ = ansi_buf_push(&mut nf, 32)
+    let _ = ansi_buf_push(&mut nf, 113)
+    let _ = ansi_buf_push(&mut nf, 27)
+    let _ = ansi_buf_push(&mut nf, 79)
+    let _ = ansi_buf_push(&mut nf, 27)
+    let _ = ansi_buf_push(&mut nf, 91)
+    let _ = ansi_buf_push(&mut nf, 65)
+    let nf_keys = ansi_decode_keys(&nf)
+    if nf_keys.len != 1 || nf_keys.kinds[0] != KEY_UP {
+        return 0
+    }
     1
 }
 

@@ -156,6 +156,31 @@ int main(void) {
         return 1;
     }
 
+    /* Regression: ECMA-48 malformed CSI stops before LF; nF & SS3 do not swallow following keys */
+    const uint8_t bad_csi[] = "\x1b[31\nhi";
+    srx_input__AnsiBuf64_t mb = sn_input__ansi_buf_new();
+    for (uint32_t i = 0u; i + 1u < (uint32_t)sizeof(bad_csi); ++i) {
+        (void)sn_input__ansi_buf_push(&mb, bad_csi[i]);
+    }
+    srx_input__AnsiKeyList32_t mk = sn_input__ansi_decode_keys(&mb);
+    if (mk.len != 3u ||
+        mk.kinds.data[0] != 2u ||
+        mk.kinds.data[1] != 1u || mk.codes.data[1] != (uint32_t)'h' ||
+        mk.kinds.data[2] != 1u || mk.codes.data[2] != (uint32_t)'i') {
+        fprintf(stderr, "ansi_decode_keys malformed CSI regression failed (len=%u)\n", mk.len);
+        return 1;
+    }
+    const uint8_t nf_ss3[] = "\x1b(B\x1b#8\x1b%G\x1b[2 q\x1bO\x1b[A\xC2\x8F\x1b[B";
+    srx_input__AnsiBuf64_t nb = sn_input__ansi_buf_new();
+    for (uint32_t i = 0u; i + 1u < (uint32_t)sizeof(nf_ss3); ++i) {
+        (void)sn_input__ansi_buf_push(&nb, nf_ss3[i]);
+    }
+    srx_input__AnsiKeyList32_t nk = sn_input__ansi_decode_keys(&nb);
+    if (nk.len != 2u || nk.kinds.data[0] != 7u || nk.kinds.data[1] != 8u) {
+        fprintf(stderr, "ansi_decode_keys nF/SS3 regression failed (len=%u)\n", nk.len);
+        return 1;
+    }
+
     printf("OK wave3/pn_sbc C23 UBSan parity passed\n");
     return 0;
 }

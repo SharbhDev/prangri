@@ -10,6 +10,8 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+const MAX_CLI_ARGS: usize = 64;
+const MAX_CLI_ARG_BYTES: usize = 4_096;
 const MAX_CLI_TOKEN_RAW_BYTES: usize = 4_096;
 const MAX_CLI_TOKEN_CHARS: usize = 64;
 
@@ -55,11 +57,74 @@ const fn is_unsafe_cli_char(ch: char) -> bool {
     )
 }
 
+fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    while chars.peek().is_some_and(|c| ('0'..='?').contains(c)) {
+        let _ = chars.next();
+    }
+    while chars.peek().is_some_and(|c| (' '..='/').contains(c)) {
+        let _ = chars.next();
+    }
+    if chars.peek().is_some_and(|c| ('@'..='~').contains(c)) {
+        let _ = chars.next();
+    }
+}
+
+fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_bel: bool) {
+    while let Some(c) = chars.next() {
+        if (allow_bel && c == '\x07') || c == '\u{009C}' {
+            break;
+        }
+        if c == '\x1b' && chars.peek().copied() == Some('\\') {
+            let _ = chars.next();
+            break;
+        }
+    }
+}
+
 fn sanitize_cli_token(raw: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_CLI_TOKEN_RAW_BYTES);
     let mut out = String::new();
     let mut count = 0usize;
-    for ch in bounded.chars() {
+    let mut chars = bounded.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    skip_csi_sequence(&mut chars);
+                }
+                Some(']') => {
+                    let _ = chars.next();
+                    skip_st_sequence(&mut chars, true);
+                }
+                Some('P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    skip_st_sequence(&mut chars, false);
+                }
+                Some(' '..='/') => {
+                    while chars.peek().is_some_and(|c| (' '..='/').contains(c)) {
+                        let _ = chars.next();
+                    }
+                    if chars.peek().is_some_and(|c| ('0'..='~').contains(c)) {
+                        let _ = chars.next();
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if ch == '\u{009B}' {
+            skip_csi_sequence(&mut chars);
+            continue;
+        }
+        if ch == '\u{009D}' {
+            skip_st_sequence(&mut chars, true);
+            continue;
+        }
+        if matches!(ch, '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}') {
+            skip_st_sequence(&mut chars, false);
+            continue;
+        }
         if is_unsafe_cli_char(ch) {
             continue;
         }
@@ -71,6 +136,53 @@ fn sanitize_cli_token(raw: &str) -> String {
         count += 1;
     }
     out
+}
+
+fn is_windows_reserved_device_name(seg: &str) -> bool {
+    let stem = seg.split('.').next().unwrap_or(seg).trim_end_matches(' ');
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "CONIN$"
+            | "CONOUT$"
+            | "COM0"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT0"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn validate_out_path(raw: &str) -> Result<(), &'static str> {
+    if raw.trim().is_empty() {
+        return Err("empty value for --out");
+    }
+    if raw.chars().any(is_unsafe_cli_char) {
+        return Err("unsafe control or invisible character in --out path");
+    }
+    if raw.split(['/', '\\']).any(is_windows_reserved_device_name) {
+        return Err("reserved Windows device name rejected in --out path");
+    }
+    Ok(())
 }
 
 fn is_system_root_symlink(path: &Path) -> bool {
@@ -172,7 +284,7 @@ fn check_regular_target_or_missing(path: &Path) -> io::Result<()> {
                     io::ErrorKind::InvalidInput,
                     format!(
                         "refusing to overwrite symlink or non-regular {}",
-                        path.display()
+                        sanitize_cli_token(&path.display().to_string())
                     ),
                 ));
             }
@@ -259,6 +371,30 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&tmp);
         return Err(err);
     }
+    if let Some(p) = path.parent()
+        && !p.as_os_str().is_empty()
+    {
+        if let Err(err) = check_safe_ancestors_nofollow(p) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        let parent_ok = if is_system_root_symlink(p) {
+            fs::metadata(p).is_ok_and(|m| m.file_type().is_dir())
+        } else {
+            fs::symlink_metadata(p)
+                .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+        };
+        if !parent_ok {
+            let _ = fs::remove_file(&tmp);
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "refusing to write under symlink parent {}",
+                    sanitize_cli_token(&p.display().to_string())
+                ),
+            ));
+        }
+    }
     if let Err(err) = check_regular_target_or_missing(path) {
         let _ = fs::remove_file(&tmp);
         return Err(err);
@@ -276,7 +412,22 @@ use pn_sbc::{
 };
 
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let mut args: Vec<String> = Vec::new();
+    for raw in env::args_os().skip(1) {
+        if args.len() >= MAX_CLI_ARGS {
+            eprintln!("ERR too many CLI arguments (max {MAX_CLI_ARGS})");
+            return ExitCode::FAILURE;
+        }
+        let Ok(s) = raw.into_string() else {
+            eprintln!("ERR CLI arguments must be valid UTF-8");
+            return ExitCode::FAILURE;
+        };
+        if s.len() > MAX_CLI_ARG_BYTES {
+            eprintln!("ERR CLI argument exceeds {MAX_CLI_ARG_BYTES} byte limit");
+            return ExitCode::FAILURE;
+        }
+        args.push(s);
+    }
     if args.is_empty() {
         print_help();
         return ExitCode::SUCCESS;
@@ -632,8 +783,8 @@ fn cmd_render_ppm(args: &[String]) -> ExitCode {
                     eprintln!("ERR missing value for --out");
                     return ExitCode::FAILURE;
                 };
-                if val.is_empty() {
-                    eprintln!("ERR empty value for --out");
+                if let Err(msg) = validate_out_path(val) {
+                    eprintln!("ERR {msg}");
                     return ExitCode::FAILURE;
                 }
                 out_path = Some(val.clone());
@@ -760,6 +911,10 @@ fn parse_next_u32(args: &[String], index: &mut usize, flag: &str) -> Result<u32,
         eprintln!("ERR missing value for {flag}");
         return Err(ExitCode::FAILURE);
     };
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        eprintln!("ERR invalid u32 for {flag}: {}", sanitize_cli_token(raw));
+        return Err(ExitCode::FAILURE);
+    }
     raw.parse::<u32>().map_err(|_| {
         eprintln!("ERR invalid u32 for {flag}: {}", sanitize_cli_token(raw));
         ExitCode::FAILURE
@@ -772,6 +927,10 @@ fn parse_next_u64(args: &[String], index: &mut usize, flag: &str) -> Result<u64,
         eprintln!("ERR missing value for {flag}");
         return Err(ExitCode::FAILURE);
     };
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        eprintln!("ERR invalid u64 for {flag}: {}", sanitize_cli_token(raw));
+        return Err(ExitCode::FAILURE);
+    }
     raw.parse::<u64>().map_err(|_| {
         eprintln!("ERR invalid u64 for {flag}: {}", sanitize_cli_token(raw));
         ExitCode::FAILURE
@@ -823,10 +982,37 @@ mod tests {
     fn sanitize_cli_token_strips_controls_bidi_invisibles_and_bounds_length() {
         let dirty = "ok\x1b\x7f\u{009B}\u{202E}\u{0600}\u{1BCA0}\u{E0041}end";
         assert_eq!(sanitize_cli_token(dirty), "okend");
+        assert_eq!(
+            sanitize_cli_token("ok\x1b[31m\x1b]0;spoof\x07\x1b(Bred"),
+            "okred"
+        );
 
         let huge = "x".repeat(8_192);
         let bounded = sanitize_cli_token(&huge);
         assert!(bounded.len() <= MAX_CLI_TOKEN_CHARS + 3);
         assert!(bounded.ends_with("..."));
+    }
+
+    #[test]
+    fn validate_out_path_rejects_whitespace_controls_bidi_and_windows_reserved_names() {
+        assert!(validate_out_path("frame.ppm").is_ok());
+        assert!(validate_out_path("/tmp/dir/frame.ppm").is_ok());
+        for bad in [
+            "",
+            "   ",
+            "frame\x00.ppm",
+            "frame\u{202E}.ppm",
+            "CON",
+            "dir/NUL.ppm",
+            "dir/CONIN$.ppm",
+            "dir/COM0.ppm",
+            "dir/LPT0.ppm",
+            "dir/CON .ppm",
+        ] {
+            assert!(
+                validate_out_path(bad).is_err(),
+                "expected --out rejection for {bad:?}"
+            );
+        }
     }
 }
