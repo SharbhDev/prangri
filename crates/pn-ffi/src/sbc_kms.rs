@@ -56,6 +56,10 @@ pub enum KmsError {
     MissingPalette,
     /// Evdev input device path, open, or record stream is not valid.
     InputDevice { path: String, detail: String },
+    /// Virtual terminal path, open, or mode change failed.
+    Vt { path: String, detail: String },
+    /// Signal mask or `signalfd` setup failed.
+    Signal { detail: String },
 }
 
 impl fmt::Display for KmsError {
@@ -74,6 +78,8 @@ impl fmt::Display for KmsError {
             Self::InputDevice { path, detail } => {
                 write!(f, "evdev input device '{path}' is unavailable: {detail}")
             }
+            Self::Vt { path, detail } => write!(f, "VT '{path}' is unavailable: {detail}"),
+            Self::Signal { detail } => write!(f, "signal setup failed: {detail}"),
         }
     }
 }
@@ -304,6 +310,48 @@ impl KmsDisplay {
         }
     }
 
+    /// Takes DRM master again (`DRM_IOCTL_SET_MASTER`) after a VT switch back.
+    pub fn set_master(&mut self) -> Result<(), KmsError> {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.set_master()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Err(KmsError::UnsupportedHost)
+        }
+    }
+
+    /// Releases DRM master (`DRM_IOCTL_DROP_MASTER`) before a VT switch away or exit.
+    pub fn drop_master(&mut self) -> Result<(), KmsError> {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.drop_master()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Err(KmsError::UnsupportedHost)
+        }
+    }
+
+    /// Makes the next [`Self::present`] reprogram the CRTC with `SETCRTC`.
+    pub fn force_modeset(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.inner.force_modeset();
+    }
+
+    /// Restores the CRTC state saved at open. Drop calls it too.
+    pub fn restore_crtc(&mut self) -> Result<(), KmsError> {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.restore_crtc()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Err(KmsError::UnsupportedHost)
+        }
+    }
+
     /// Copies `src` into the back dumb buffer, programs `C8` gamma when needed, and page-flips.
     pub fn present(
         &mut self,
@@ -343,11 +391,14 @@ mod linux {
     const fn iowr(nr: u8, size: usize) -> u64 {
         (3u64 << 30) | ((size as u64) << 16) | (0x64u64 << 8) | (nr as u64)
     }
-    const fn iow(nr: u8, size: usize) -> u64 {
-        (1u64 << 30) | ((size as u64) << 16) | (0x64u64 << 8) | (nr as u64)
+    const fn io(nr: u8) -> u64 {
+        (0x64u64 << 8) | (nr as u64)
     }
 
     const DRM_IOCTL_SET_CLIENT_CAP: u64 = iowr(0x0d, size_of::<DrmSetClientCap>());
+    const DRM_IOCTL_SET_MASTER: u64 = io(0x1e);
+    const DRM_IOCTL_DROP_MASTER: u64 = io(0x1f);
+    const DRM_IOCTL_MODE_GETCRTC: u64 = iowr(0xa1, size_of::<DrmModeCrtc>());
     const DRM_IOCTL_MODE_GETRESOURCES: u64 = iowr(0xa0, size_of::<DrmModeCardRes>());
     const DRM_IOCTL_MODE_SETCRTC: u64 = iowr(0xa2, size_of::<DrmModeCrtc>());
     const DRM_IOCTL_MODE_GETENCODER: u64 = iowr(0xa6, size_of::<DrmModeGetEncoder>());
@@ -365,7 +416,11 @@ mod linux {
     const DRM_IOCTL_MODE_OBJ_SETPROPERTY: u64 = iowr(0xba, size_of::<DrmModeObjSetProperty>());
     const DRM_IOCTL_MODE_CREATEPROPBLOB: u64 = iowr(0xbd, size_of::<DrmModeCreateBlob>());
     const DRM_IOCTL_MODE_DESTROYPROPBLOB: u64 = iowr(0xbe, size_of::<DrmModeDestroyBlob>());
-    const _: u64 = iow(0x00, 0);
+    const _: () = {
+        assert!(DRM_IOCTL_SET_MASTER == 0x641e);
+        assert!(DRM_IOCTL_DROP_MASTER == 0x641f);
+        assert!(DRM_IOCTL_MODE_GETCRTC == 0xc068_64a1);
+    };
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -649,6 +704,42 @@ mod linux {
         if rc < 0 { Err(drm_err(op)) } else { Ok(()) }
     }
 
+    fn ioctl_none(fd: RawFd, req: u64, op: &'static str) -> Result<(), KmsError> {
+        // SAFETY: `fd` is an open DRM device and `req` is an argument-less `DRM_IO` ioctl.
+        let rc = unsafe { ioctl(fd, req as c_ulong, ptr::null_mut()) };
+        if rc < 0 { Err(drm_err(op)) } else { Ok(()) }
+    }
+
+    fn empty_crtc(crtc_id: u32) -> DrmModeCrtc {
+        DrmModeCrtc {
+            set_connectors_ptr: 0,
+            count_connectors: 0,
+            crtc_id,
+            fb_id: 0,
+            x: 0,
+            y: 0,
+            gamma_size: 0,
+            mode_valid: 0,
+            mode: DrmModeModeinfo {
+                clock: 0,
+                hdisplay: 0,
+                hsync_start: 0,
+                hsync_end: 0,
+                htotal: 0,
+                hskew: 0,
+                vdisplay: 0,
+                vsync_start: 0,
+                vsync_end: 0,
+                vtotal: 0,
+                vscan: 0,
+                vrefresh: 0,
+                flags: 0,
+                type_: 0,
+                name: [0; DRM_DISPLAY_MODE_LEN],
+            },
+        }
+    }
+
     const MAX_DRM_OBJECTS: usize = 1_024;
     const MAX_DRM_FORMATS: usize = 256;
     const MAX_DRM_PROPS: usize = 256;
@@ -747,10 +838,15 @@ mod linux {
         gamma_prop: Option<u32>,
         gamma_blob: u32,
         modeset_done: bool,
+        saved_crtc: DrmModeCrtc,
+        crtc_touched: bool,
+        is_master: bool,
     }
 
     impl Drop for LinuxKmsDisplay {
         fn drop(&mut self) {
+            // Restore first: it needs DRM master and the CRTC must not scan out a freed buffer.
+            let _ = self.restore_crtc();
             let fd = self.file.as_raw_fd();
             if self.gamma_blob != 0 {
                 let mut blob = DrmModeDestroyBlob {
@@ -766,6 +862,7 @@ mod linux {
             }
             self.bufs[0].destroy(fd);
             self.bufs[1].destroy(fd);
+            let _ = self.drop_master();
         }
     }
 
@@ -1270,6 +1367,8 @@ mod linux {
         ) -> Result<Self, KmsError> {
             let file = open_drm(path)?;
             let fd = file.as_raw_fd();
+            // Take master explicitly. Closing `file` on any later error releases it.
+            ioctl_none(fd, DRM_IOCTL_SET_MASTER, "set_master")?;
             let caps = probe_caps(fd)?;
             let probed = if sbc_select_format(caps) == SbcFormat::C8 as u32 {
                 SbcFormat::C8
@@ -1288,6 +1387,10 @@ mod linux {
                 Some(SbcFormat::Unknown) | None => probed,
             };
             let (connector_id, crtc_id, mode) = pick_output(fd, width, height)?;
+            let mut saved_crtc = empty_crtc(crtc_id);
+            ioctl_mut(fd, DRM_IOCTL_MODE_GETCRTC, &mut saved_crtc, "get_crtc")?;
+            saved_crtc.set_connectors_ptr = 0;
+            saved_crtc.count_connectors = 0;
             let scan_w = u32::from(mode.hdisplay);
             let scan_h = u32::from(mode.vdisplay);
             if scan_w == 0 || scan_h == 0 || scan_w > 1920 || scan_h > 1080 {
@@ -1329,7 +1432,61 @@ mod linux {
                 gamma_prop,
                 gamma_blob: 0,
                 modeset_done: false,
+                saved_crtc,
+                crtc_touched: false,
+                is_master: true,
             })
+        }
+
+        pub(super) fn set_master(&mut self) -> Result<(), KmsError> {
+            ioctl_none(self.file.as_raw_fd(), DRM_IOCTL_SET_MASTER, "set_master")?;
+            self.is_master = true;
+            Ok(())
+        }
+
+        pub(super) fn drop_master(&mut self) -> Result<(), KmsError> {
+            if !self.is_master {
+                return Ok(());
+            }
+            self.is_master = false;
+            ioctl_none(self.file.as_raw_fd(), DRM_IOCTL_DROP_MASTER, "drop_master")
+        }
+
+        pub(super) fn force_modeset(&mut self) {
+            self.modeset_done = false;
+        }
+
+        /// Puts back the CRTC state saved at open and clears the programmed `GAMMA_LUT`.
+        pub(super) fn restore_crtc(&mut self) -> Result<(), KmsError> {
+            if !self.crtc_touched || !self.is_master {
+                return Ok(());
+            }
+            self.crtc_touched = false;
+            self.modeset_done = false;
+            let fd = self.file.as_raw_fd();
+            if let (Some(prop_id), true) = (self.gamma_prop, self.gamma_blob != 0) {
+                let mut reset = DrmModeObjSetProperty {
+                    value: 0,
+                    prop_id,
+                    obj_id: self.crtc_id,
+                    obj_type: DRM_MODE_OBJECT_CRTC,
+                    pad: 0,
+                };
+                let _ = ioctl_mut(
+                    fd,
+                    DRM_IOCTL_MODE_OBJ_SETPROPERTY,
+                    &mut reset,
+                    "reset_gamma_lut",
+                );
+            }
+            let mut crtc = self.saved_crtc;
+            if crtc.fb_id != 0 && crtc.mode_valid != 0 {
+                crtc.set_connectors_ptr = (&self.connector_id as *const u32) as u64;
+                crtc.count_connectors = 1;
+            } else {
+                crtc = empty_crtc(self.crtc_id);
+            }
+            ioctl_mut(fd, DRM_IOCTL_MODE_SETCRTC, &mut crtc, "restore_crtc")
         }
 
         fn program_gamma(&mut self, palette: &C8Palette) -> Result<(), KmsError> {
@@ -1472,6 +1629,7 @@ mod linux {
                 };
                 ioctl_mut(fd, DRM_IOCTL_MODE_SETCRTC, &mut crtc, "setcrtc")?;
                 self.modeset_done = true;
+                self.crtc_touched = true;
             } else {
                 let mut flip = DrmModeCrtcPageFlip {
                     crtc_id: self.crtc_id,

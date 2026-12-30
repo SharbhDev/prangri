@@ -861,6 +861,7 @@ jobs:
           cargo clippy --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --all-targets -- -D warnings
           cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_kms_contract
           cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_input_contract
+          cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_session_contract
           cargo build --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --bin srx-sbc-kms
           if [ ! -e /dev/dri/card0 ] && [ -z "${SRX_DRM_DEVICE:-}" ]; then
             if cargo run --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --bin srx-sbc-kms -- --probe; then
