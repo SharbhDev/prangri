@@ -331,10 +331,10 @@ Paths are relative to the `Tantrh/prangri` repository root in buildable stage or
 13. `wave3/pn_shell/src/gates.sn` (`Modify`), `wave3/pn_shell/sn.lock` (`Modify`), `wave3/pn_shell/pn_shell_harness.c` (`Modify`), and `crates/pn-ffi/src/bin/pn_wave3_soak.rs` (`Modify`)
     * **Scope:** Wave 3 gate-count parity (`20` to `22`).
     * **Rationale & Changes:** Update `TOTAL_PRANGRI_GATES` (`gates.sn:17`), `sn_gates__gate_suite_new(22u)` / `i < 22u` (`pn_shell_harness.c:41-42`), `pn_wave3_soak.rs:703-704` (`0..22u32`), and `wave3/pn_shell/sn.lock`.
-14. `crates/pn-ffi/src/wave3.rs` (`Modify`), `crates/pn-ffi/tests/abi_parity.rs` (`Modify`), `crates/pn-ffi/tests/wave3_dual_run_parity.rs` (`Modify`), and `.srx/abi-golden.yaml` (`Modify` by running `cargo xtask abi sync`)
+14. `crates/pn-ffi/src/wave3/` (`Modify`), `crates/pn-ffi/tests/abi_parity.rs` (`Modify`), `crates/pn-ffi/tests/wave3_dual_run_parity.rs` (`Modify`), and `.srx/abi-golden.yaml` (`Modify` by running `cargo xtask abi sync`)
     * **Scope:** `pn-ffi` ABI mirrors, layout checks, and `DualVerify` parity.
     * **Rationale & Changes:**
-      * Register all new Wave 3 structs in `wave3_rust_layouts()` (`crates/pn-ffi/tests/abi_parity.rs:2508-2571`) and `crates/pn-ffi/src/wave3.rs`.
+      * Register all new Wave 3 structs in `wave3_rust_layouts()` (`crates/pn-ffi/tests/abi_parity.rs:2508-2571`) and `crates/pn-ffi/src/wave3/`.
       * Update `gate_suite_new(22)` / `0..22u32` (`wave3_dual_run_parity.rs:2698-2703`) and add `DualVerify` tests asserting bit-exact POD equality across all `~25` vectors.
       * Run `cargo xtask abi sync` keeping `header_count: 20`.
 

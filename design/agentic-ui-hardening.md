@@ -469,7 +469,7 @@ Paths are relative to the `Tantrh/prangri` repository root in execution order (`
 
 #### Stage 3 — `ADR-0008` Implementation and `SBC_SLAB` Parity
 
-23. `wave3/pn_core/src/overlay.sn`, `wave3/pn_core/abi/pn_core.h`, `wave3/pn_core/pn_core_harness.c`, `wave3/pn_core/sn.lock`, `.srx/abi-golden.yaml`, `crates/pn-ffi/src/wave3.rs` (`Modify`)
+23. `wave3/pn_core/src/overlay.sn`, `wave3/pn_core/abi/pn_core.h`, `wave3/pn_core/pn_core_harness.c`, `wave3/pn_core/sn.lock`, `.srx/abi-golden.yaml`, `crates/pn-ffi/src/wave3/` (`Modify`)
     * **Scope:** Wave 3 overlay safety parity (`SRX_ABI_VERSION = 1u`).
     * **Changes:** Add `sn_overlay__overlay_pop_protected` and guard `sn_overlay__overlay_dismiss` against `SafetyModal`. Keep `srx_overlay__OverlayStack32_t = 592u`. Reconstruct bounds and capacity diagnostics caller-side inside `pn-ffi`. Re-lock `.srx/abi-golden.yaml` via `cargo xtask abi sync`.
 24. `crates/pn-render/src/compositor.rs` (`Modify`), `crates/pn-core/src/display_list.rs` (`Modify`), `crates/pn-shell/src/workbench.rs` (`Modify`), `crates/pn-widgets/src/safety.rs` (`Modify`), `crates/pn-widgets/src/thread.rs` (`Modify`)
