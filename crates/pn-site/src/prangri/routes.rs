@@ -9,7 +9,7 @@ use crate::core::png::probe_image_dimensions;
 use crate::core::theme_toml::contrast_ratio_hex;
 use crate::core::url::UrlResolver;
 use crate::prangri::cli::DEFAULT_ORIGIN;
-use crate::prangri::diagrams::render_strangler_seam_svg;
+use crate::prangri::diagrams::render_strangler_seam_static_svg;
 use crate::prangri::ingest::{DocPage, SiteData};
 use crate::prangri::proofs::{ProofArtifact, ProofBundle};
 use crate::prangri::theme::icon;
@@ -127,12 +127,8 @@ pub fn emit_site(
 
     let island_enabled = island.is_some() && target == SiteTarget::Website;
 
-    // Flagship Home
-    let home_extra_head = format!(
-        "<link rel=\"preload\" as=\"image\" href=\"{}\" media=\"(prefers-color-scheme: dark)\">\n{}",
-        html_escape(&resolver.asset("brand/foundry-hero.jpg")),
-        render_home_json_ld(&data.version, &resolver.canonical("/")),
-    );
+    // Editorial Home
+    let home_extra_head = render_home_json_ld(&data.version, &resolver.canonical("/"));
     pages.insert(
         "/".to_owned(),
         page_shell_with_meta(

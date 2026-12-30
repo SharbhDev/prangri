@@ -259,7 +259,7 @@ fn dual_targets_surface_wallpapers_appropriately() -> Result<(), Box<dyn Error>>
     assert!(web_brand.contains("wp-stage"));
     assert!(web_brand.contains("id=\"origin\""));
     let web_css = fs::read_to_string(find_hashed_css(&web_out, "site")?)?;
-    assert!(web_css.contains("@keyframes brand-marquee"));
+    assert!(web_css.contains(".carousel-track"));
     assert!(web_brand.contains("/assets/wallpapers/desktop-prangri-2560x1440.jpg"));
     assert!(web_brand.contains("/assets/wallpapers/desktop-prangri-storm-surge-2560x1440.jpg"));
     assert!(web_brand.contains("/assets/wallpapers/mobile-prangri-crest-1290x2796.jpg"));
@@ -389,7 +389,7 @@ fn search_directory_covers_all_corpora_with_zero_js() -> Result<(), Box<dyn Erro
 #[test]
 fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn Error>> {
     let repo = repo_root();
-    let out = temp_out("morph-popover");
+    let out = temp_out("editorial-home");
     build_site(&BuildOptions {
         repo,
         out: out.clone(),
@@ -403,7 +403,7 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     })?;
 
     let index = fs::read_to_string(out.join("index.html"))?;
-    for band in 1..=5 {
+    for band in 1..=6 {
         assert!(
             index.contains(&format!("data-band=\"{band}\"")),
             "index.html missing home-band data-band=\"{band}\""
@@ -417,52 +417,21 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     assert_eq!(
         main_slice.matches("class=\"home-band\"").count()
             + main_slice.matches("class=\"home-band ").count(),
-        5,
-        "index.html must contain exactly 5 top-level home-band <section> elements inside <main>"
+        6,
+        "index.html must contain exactly 6 top-level home-band <section> elements inside <main>"
     );
-    assert!(index.contains("name=\"pn-morph\""));
-    assert!(index.contains("id=\"morph-auto\" checked"));
-    assert!(index.contains("id=\"appearance-popover\""));
-    assert!(index.contains("popovertarget=\"appearance-popover\""));
-    assert!(index.contains("class=\"appearance-trigger\""));
-    assert!(index.contains("class=\"density-slider\""));
-    assert!(index.contains("class=\"stage-shell\""));
-    assert!(index.contains("class=\"stage-topbar\""));
-    assert!(index.contains("class=\"stage-tabs\""));
-    assert!(index.contains("class=\"stage-panes\""));
-    assert!(index.contains("class=\"hero-lanes\""));
-    let nav_start = index
-        .find("class=\"nav-actions\"")
-        .ok_or("missing .nav-actions")?;
-    let nav_end = index[nav_start..]
-        .find("</div></div>")
-        .ok_or("missing end of .nav-actions")?;
-    let nav_slice = &index[nav_start..nav_start + nav_end];
-    assert!(nav_slice.contains("class=\"mode-switch\""));
-    assert!(nav_slice.contains("popovertarget=\"appearance-popover\""));
-    assert!(nav_slice.contains("class=\"nav-icon-btn\""));
-    assert!(!nav_slice.contains("morph-trigger"));
-    assert!(!nav_slice.contains("density-trigger"));
-    assert!(!nav_slice.contains("pal-trigger"));
-    let pop_start = index
-        .find("id=\"appearance-popover\"")
-        .ok_or("missing #appearance-popover")?;
-    let pop_end = index[pop_start..]
-        .find("</div>\n<main")
-        .ok_or("missing end of #appearance-popover")?;
-    let pop_slice = &index[pop_start..pop_start + pop_end];
-    assert!(pop_slice.contains("for=\"density-compact\""));
-    assert!(pop_slice.contains("for=\"density-normal\""));
-    assert!(pop_slice.contains("for=\"density-comfortable\""));
-    assert!(pop_slice.contains("for=\"cvd-safe\""));
-    assert!(pop_slice.contains("for=\"pal-default\""));
-    assert!(!pop_slice.contains("SEAM-04"));
-    assert!(!pop_slice.contains(">F4<"));
-    assert!(index.contains("aria-label=\"Color vision palette\""));
-    assert!(index.contains("class=\"hero-bg\""));
-    let docs_html = fs::read_to_string(out.join("docs/index.html"))?;
-    assert!(docs_html.contains("class=\"page-dense\""));
-    assert!(!docs_html.contains("class=\"page-backdrop\""));
+    for banned in [
+        "appearance-popover",
+        "density-slider",
+        "morph-opt",
+        "pal-opt",
+        "foundry-hero.jpg",
+        "icon.jpg",
+        "themes.",
+        "interactive.",
+    ] {
+        assert!(!index.contains(banned), "index.html must omit {banned}");
+    }
     assert!(index.contains("https://tantrh.com/#org"));
     assert!(index.contains("property=\"og:locale\" content=\"en_US\""));
     assert!(index.contains("name=\"twitter:title\""));
@@ -470,9 +439,7 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     assert!(index.contains(
         "name=\"robots\" content=\"index,follow,max-image-preview:large,max-snippet:-1\""
     ));
-    assert!(index.contains("morph-pop-link"));
     assert!(!index.contains("assets/prefs.js"));
-    assert!(index.contains("This page only."));
     assert!(
         pn_site::core::verify::verify_tier1_no_executable_scripts(
             std::path::Path::new("index.html"),
@@ -484,15 +451,8 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
     let manifest_json = fs::read_to_string(out.join("build-manifest.json"))?;
     assert!(manifest_json.contains("\"pillar\": \"prangri\""));
     assert!(manifest_json.contains("\"json_ld_enabled\": true"));
-    let css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
-    assert!(css.contains("border: 1px dashed var(--pn-border-strong)"));
-    assert!(css.contains("--pn-r-sm: 2px"));
-    assert!(css.contains("color-mix(in srgb, var(--pn-panel) 84%, transparent)"));
-    assert!(css.contains("animation: orbit-beam 280ms ease-out 1"));
-    assert!(!css.contains("orbit-beam 5.5s linear infinite"));
     let showcase = fs::read_to_string(out.join("showcase/index.html"))?;
     assert!(showcase.contains("name=\"pn-morph\""));
-    assert!(showcase.contains("morph-thumb"));
     assert!(showcase.contains("id=\"morph-auto\" checked"));
     for radio in [
         "id=\"morph-f0\"",
@@ -509,7 +469,6 @@ fn layer_a_morph_popover_renders_zero_js_on_prangri_site() -> Result<(), Box<dyn
         "Three-Zone Optical Graph",
         "540 Hz",
         "zone-0-demo",
-        "morph-pop-link",
         "role=\"group\"",
     ] {
         assert!(showcase.contains(needle), "missing {needle}");
@@ -544,10 +503,10 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
     })?;
     let index = fs::read_to_string(out.join("index.html"))?;
     let site_css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
-    let themes_name = find_hashed_css(&out, "themes")?
+    let site_name = find_hashed_css(&out, "site")?
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or("missing themes filename")?
+        .ok_or("missing site filename")?
         .to_owned();
     let nx_path = find_hashed_css(&out, "nx")?;
     let nx_name = nx_path
@@ -560,25 +519,18 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
         pn_site::core::edge::sha256_hex(nx_css.as_bytes()),
         pn_site::core::verify::EXPECTED_NX_CSS_SHA256
     );
-    let themes_tag = format!("<link rel=\"stylesheet\" href=\"/assets/{themes_name}\">");
+    let site_tag = format!("<link rel=\"stylesheet\" href=\"/assets/{site_name}\">");
     let nx_tag = format!("<link rel=\"stylesheet\" href=\"/assets/{nx_name}\">");
     assert!(
-        index.contains(&format!("{themes_tag}\n{nx_tag}")),
-        "index.html must link nx.<sha12>.css immediately after themes.<sha12>.css"
+        index.contains(&format!("{site_tag}\n{nx_tag}")),
+        "index.html must link nx.<sha12>.css immediately after site.<sha12>.css"
     );
-    for cls in [
-        "nx-stepper",
-        "nx-compare",
-        "nx-gauges",
-        "nx-accordion",
-        "nx-island-cta",
-    ] {
-        assert!(index.contains(cls), "prangri index missing {cls}");
-    }
+    let interactive_css = fs::read_to_string(find_hashed_css(&out, "interactive")?)?;
+    assert!(interactive_css.contains("nx-step-enter"));
     assert!(site_css.contains("--nx-accent"));
     assert!(!site_css.contains("nx-step-enter"));
     assert!(nx_css.contains("--nx-accent"));
-    assert!(nx_css.contains("nx-step-enter"));
+    assert!(!nx_css.contains("nx-step-enter"));
     assert!(
         pn_site::core::verify::verify_tier1_no_executable_scripts(
             std::path::Path::new("index.html"),

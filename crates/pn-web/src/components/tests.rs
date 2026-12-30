@@ -15,7 +15,18 @@ fn assert_clean_html(html: &str) {
 #[test]
 fn stepper_and_css_are_clean() {
     assert!(NX_COMPONENTS_CSS.contains("--nx-accent"));
-    assert!(NX_COMPONENTS_CSS.contains("nx-step-enter"));
+    assert!(NX_COMPONENTS_CSS.contains("nx-badge"));
+    assert!(!NX_COMPONENTS_CSS.contains("backdrop-filter"));
+    assert!(!NX_COMPONENTS_CSS.contains("#morph-"));
+    assert!(!NX_COMPONENTS_CSS.contains("#density-"));
+    assert!(!NX_COMPONENTS_CSS.contains("999px"));
+    assert!(!NX_COMPONENTS_CSS.contains("translateY("));
+    assert!(NX_INTERACTIVE_CSS.contains("nx-step-enter"));
+    assert!(!NX_INTERACTIVE_CSS.contains("backdrop-filter"));
+    assert!(!NX_INTERACTIVE_CSS.contains("#morph-"));
+    assert!(!NX_INTERACTIVE_CSS.contains("#density-"));
+    assert!(!NX_INTERACTIVE_CSS.contains("999px"));
+    assert!(!NX_INTERACTIVE_CSS.contains("translateY("));
     let badges = [NxBadge {
         label: "Fail-Closed",
         tone: NxTone::Ok,

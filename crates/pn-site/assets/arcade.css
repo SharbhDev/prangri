@@ -76,13 +76,12 @@
   top: 0.75rem;
   right: 0.75rem;
   padding: 0.28rem 0.68rem;
-  border-radius: 999px;
+  border-radius: 4px;
   font-family: var(--pn-font-mono);
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   pointer-events: none;
-  backdrop-filter: blur(6px);
   background: var(--pn-panel, rgba(7, 10, 15, 0.82));
   border: 1px solid var(--pn-border-strong, var(--pn-border));
   color: var(--pn-ink, #f8fafc);
@@ -337,7 +336,6 @@
   text-align: center;
   padding: 1rem;
   cursor: pointer;
-  backdrop-filter: blur(6px);
 }
 
 .arcade-root.arcade-win-open .arcade-result--win {

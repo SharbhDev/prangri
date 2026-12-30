@@ -268,10 +268,10 @@ fn read_verify_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteEr
 
 pub const PAGE_GZIP_SOFT_WARN: usize = 61_440;
 pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
-pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
-pub const NX_CSS_GZIP_HARD_CAP: usize = 12_288;
+pub const SITE_CSS_GZIP_HARD_CAP: usize = 20_480;
+pub const NX_CSS_GZIP_HARD_CAP: usize = 8_192;
 pub const EXPECTED_NX_CSS_SHA256: &str =
-    "1104b91ba98b2af55f69ebdbb8181480f865d9683bcb1638866111870ca37b1f";
+    "01e8fb016309643f1474ee5edbbc2b3581e9dd186e852689f98799e5c84c0291";
 pub const PROOF_PNG_HARD_CAP: u64 = 102_400;
 pub const SITE_TOTAL_HARD_CAP: u64 = 16 * 1024 * 1024;
 pub const WEBSITE_TOTAL_HARD_CAP: u64 = 32 * 1024 * 1024;

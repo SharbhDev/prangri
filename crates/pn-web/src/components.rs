@@ -16,8 +16,11 @@ const MAX_SAFE_HREF_BYTES: usize = 2_048;
 /// Maximum ASCII byte length retained by `safe_id`.
 const MAX_SAFE_ID_BYTES: usize = 128;
 
-/// Canonical zero-JS CSS stylesheet matching every renderer in this module.
+/// Canonical zero-JS editorial CSS stylesheet (`nx.css` v2) loaded on Tier-1 routes.
 pub const NX_COMPONENTS_CSS: &str = include_str!("components.css");
+
+/// Route-scoped interactive demo widget CSS (`interactive.css`, never loaded on `/`).
+pub const NX_INTERACTIVE_CSS: &str = include_str!("interactive.css");
 
 /// Semantic status tone mapped to `--nx-*` CSS custom properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -616,7 +619,7 @@ pub fn render_flow(flow: &NxFlow<'_>) -> String {
         let _ = writeln!(
             out,
             "<g class=\"nx-flow-node\" id=\"{nid}\" data-state=\"{tone}\">\
-<rect class=\"nx-flow-box\" x=\"{x}\" y=\"14\" width=\"{box_w}\" height=\"92\" rx=\"12\"/>\
+<rect class=\"nx-flow-box\" x=\"{x}\" y=\"14\" width=\"{box_w}\" height=\"92\" rx=\"4\"/>\
 <circle class=\"nx-flow-dot\" cx=\"{}\" cy=\"34\" r=\"5\"/>\
 <text class=\"nx-flow-eye\" x=\"{}\" y=\"38\">{}</text>\
 <text class=\"nx-flow-title\" x=\"{}\" y=\"65\">{}</text>\

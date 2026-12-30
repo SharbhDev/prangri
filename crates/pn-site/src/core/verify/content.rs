@@ -207,83 +207,61 @@ pub(super) fn check_m4_selectors_and_hero(rel_out: &str, html: &str) -> Result<(
             "{rel_out}: dense subpage must omit .page-backdrop."
         )));
     }
-    if rel_out == "index.html" {
-        for req in [
-            "class=\"stage-shell\"",
-            "class=\"stage-topbar\"",
-            "class=\"stage-tabs\"",
-            "class=\"stage-panes\"",
-            "class=\"hero-lanes\"",
-            "id=\"appearance-popover\"",
-            "popovertarget=\"appearance-popover\"",
-            "This page only.",
+    if rel_out == "index.html" && html.contains("class=\"site-header\"") {
+        let band_count = html.matches("<section class=\"home-band\"").count();
+        if !(5..=6).contains(&band_count) {
+            return Err(SiteError::InvalidInput(format!(
+                "index.html: must contain 5..=6 editorial home bands, found {band_count}."
+            )));
+        }
+        for banned in [
+            "nx-stepper",
+            "nx-compare",
+            "nx-gauges",
+            "appearance-popover",
+            "morph-opt",
+            "density-opt",
+            "pal-opt",
+            "foundry-hero.jpg",
+            "icon.jpg",
+            "gradient-text",
+            "hero-lanes",
+            "telemetry-rail",
+            "interactive.",
+            "themes.",
         ] {
-            if !html.contains(req) {
-                return Err(SiteError::InvalidInput(format!(
-                    "index.html: missing required M4 token '{req}'."
+            if html.contains(banned) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "index.html: contains banned editorial token '{banned}'."
                 )));
             }
         }
-        if let Some(hero_start) = html.find("<div class=\"apple-hero\">") {
-            let hero_tail = &html[hero_start..];
-            if let Some(btn_start) = hero_tail.find("<div class=\"btn-row\">")
-                && let Some(btn_end) = hero_tail[btn_start..].find("</div>")
-            {
-                let btn_slice = &hero_tail[btn_start..btn_start + btn_end];
-                let cta_count = btn_slice.matches("<a ").count();
-                if cta_count > 2 {
-                    return Err(SiteError::InvalidInput(format!(
-                        "index.html: hero .btn-row has {cta_count} CTAs (max 2)."
-                    )));
-                }
-                let primary_label = btn_slice
-                    .find("btn-primary")
-                    .and_then(|i| btn_slice[i..].find('>').map(|j| &btn_slice[i + j + 1..]))
-                    .and_then(|s| s.find("</a>").map(|e| strip_tags(&s[..e])))
-                    .map(|s| s.trim().to_owned())
-                    .unwrap_or_default();
-                let first_tab_label = hero_tail
-                    .find("class=\"stage-tab\"")
-                    .and_then(|i| hero_tail[i..].find('>').map(|j| &hero_tail[i + j + 1..]))
-                    .and_then(|s| s.find("</label>").map(|e| strip_tags(&s[..e])))
-                    .map(|s| s.trim().to_owned())
-                    .unwrap_or_default();
-                if !primary_label.is_empty() && primary_label == first_tab_label {
-                    return Err(SiteError::InvalidInput(format!(
-                        "index.html: primary CTA '{primary_label}' must differ from first .stage-tab."
-                    )));
-                }
-            }
-            if let Some(lead_start) = hero_tail.find("<p class=\"lead\">")
-                && let Some(lead_end) = hero_tail[lead_start..].find("</p>")
-            {
-                let lead_text = strip_tags(&hero_tail[lead_start..lead_start + lead_end]);
-                let words = lead_text.split_whitespace().count();
-                if words > 22 {
-                    return Err(SiteError::InvalidInput(format!(
-                        "index.html: hero lead has {words} words (max 22)."
-                    )));
-                }
-            }
-            if let Some(lanes_pos) = html.find("class=\"hero-lanes\"")
-                && let Some(stage_pos) = html.find("class=\"stage-shell\"")
-                && lanes_pos < stage_pos
-            {
-                return Err(SiteError::InvalidInput(
-                    "index.html: .hero-lanes must appear after .stage-shell.".to_owned(),
-                ));
-            }
-        }
-        if let Some(pop_start) = html.find("id=\"appearance-popover\"")
-            && let Some(pop_end) = html[pop_start..].find("<main ")
+        if html.contains("assets/print/mark-dark.svg")
+            != html.contains("assets/print/mark-light.svg")
         {
-            let pop_slice = &html[pop_start..pop_start + pop_end];
-            for banned_id in ["SEAM-04", ">F0<", ">F1<", ">F2<", ">F3<", ">F4<", ">F5<"] {
-                if pop_slice.contains(banned_id) {
-                    return Err(SiteError::InvalidInput(format!(
-                        "index.html: #appearance-popover contains internal ID '{banned_id}'."
+            return Err(SiteError::InvalidInput(
+                "index.html: print mark dark/light SVGs must be paired.".to_owned(),
+            ));
+        }
+        let mut rest = html;
+        while let Some(idx) = rest.find("<svg") {
+            let tail = &rest[idx..];
+            if let Some(end_rel) = tail.find("</svg>") {
+                let svg = &tail[..end_rel + 6];
+                if svg.len() > 8_192 {
+                    return Err(SiteError::BudgetExceeded(format!(
+                        "index.html: inline SVG ({} B) exceeds 8192 B cap.",
+                        svg.len()
                     )));
                 }
+                if svg.contains(" style=") {
+                    return Err(SiteError::SecurityViolation(
+                        "index.html: inline SVG must not contain inline style=.".to_owned(),
+                    ));
+                }
+                rest = &tail[end_rel + 6..];
+            } else {
+                break;
             }
         }
     }

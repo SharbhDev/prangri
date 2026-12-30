@@ -182,9 +182,19 @@ pub(super) fn verify_top_level_css_assets(
             )));
         }
         let gz_len = deterministic_gzip_len(css.as_bytes())?;
+        if stem == "themes" {
+            return Err(SiteError::SecurityViolation(format!(
+                "assets/{name} is forbidden: themes.<sha12>.css was removed in editorial-v2."
+            )));
+        }
         if stem == "site" && gz_len > SITE_CSS_GZIP_HARD_CAP {
             return Err(SiteError::BudgetExceeded(format!(
                 "assets/{name} gzip size {gz_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
+            )));
+        }
+        if stem == "interactive" && gz_len > NX_CSS_GZIP_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "assets/{name} gzip size {gz_len} B exceeds {NX_CSS_GZIP_HARD_CAP} B cap."
             )));
         }
         if stem == "nx" {
@@ -224,6 +234,25 @@ pub(super) fn verify_top_level_css_assets(
                 if css.contains(legacy) {
                     return Err(SiteError::InvalidInput(format!(
                         "assets/{name} contains legacy selector '{legacy}'."
+                    )));
+                }
+            }
+            for banned in [
+                "Sharbh Mono Nerd Font",
+                "Sharbh Nerd Font",
+                "backdrop-filter",
+                "foundry-hero.jpg",
+            ] {
+                if css.contains(banned) {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "assets/{name} contains banned Tier-1 token '{banned}'."
+                    )));
+                }
+            }
+            for token in css.split(|c: char| !c.is_ascii_alphanumeric() && c != '-') {
+                if token.eq_ignore_ascii_case("serif") {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "assets/{name} contains banned standalone 'serif' font keyword."
                     )));
                 }
             }

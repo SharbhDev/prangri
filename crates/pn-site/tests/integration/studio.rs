@@ -140,8 +140,8 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
     let wave2_count = data.wave2_modules.len();
     let wave3_count = data.wave3_packages.len();
     let total_sn = wave2_count + wave3_count;
-    let total_cell = format!(">{total_sn}<");
-    let wave2_label = format!("{wave2_count} Wave 2");
+    let _total_cell = format!(">{total_sn}<");
+    let _wave2_label = format!("{wave2_count} Wave 2");
     let wave3_label = format!("{wave3_count} Wave 3");
 
     // 1. gh-pages target stays strictly 0 B JS / 0 B WASM and cushions studio CTAs.
@@ -163,33 +163,23 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
     let gh_crates = fs::read_to_string(gh_out.join("crates/index.html"))?;
     let gh_llms = fs::read_to_string(gh_out.join("llms.txt"))?;
     for expected in [
-        total_cell.as_str(),
-        wave2_label.as_str(),
-        wave3_label.as_str(),
-        "AirgapViewModel",
-        "ProximityPairingSheet",
-        "SyncFrontier",
-        "LaneBQuarantineView",
-        "abi check",
-        "sbom --check",
-        "Inspect 0 B JS Visual Proofs",
-        "nx-island-cta",
+        "ed-hero",
+        "workbench-rgba-overlay.png",
+        "ed-topo-svg",
+        "ed-receipts",
+        "ed-table",
+        "ed-cta-band",
     ] {
         assert!(
             gh_home.contains(expected),
             "gh-pages home missing expected token '{expected}'"
         );
     }
-    for pkg in &data.wave3_packages {
-        assert!(
-            gh_home.contains(pkg),
-            "gh-pages home missing Wave 3 package '{pkg}'"
-        );
-    }
     for banned in [
         "3 Wave 3",
         "next-gen",
         "Launch Live WASM Studio",
+        "nx-island-cta",
         "style=\"",
     ] {
         assert!(
@@ -231,8 +221,11 @@ fn home_and_readme_surface_verified_capabilities_and_gate_studio_cta() -> Result
         target: SiteTarget::Website,
     })?;
     let web_home = fs::read_to_string(web_out.join("index.html"))?;
-    assert!(web_home.contains("Launch Live WASM Studio"));
-    assert!(web_home.contains("href=\"/play/studio/\""));
+    assert!(web_home.contains("ed-hero"));
+    assert!(!web_home.contains("interactive."));
+    let web_studio = fs::read_to_string(web_out.join("play/studio/index.html"))?;
+    assert!(web_studio.contains("interactive."));
+    assert!(web_studio.contains("studio."));
     assert!(
         pn_site::core::verify::verify_tier1_no_executable_scripts(
             std::path::Path::new("index.html"),
@@ -328,10 +321,14 @@ fn webfonts_woff1_csp_and_mono_promotion_verify_cleanly() -> Result<(), String> 
         })
         .map_err(|e| e.to_string())?;
 
-        let css = fs::read_to_string(find_hashed_css(&out, "site").map_err(|e| e.to_string())?)
+        let site_css = fs::read_to_string(find_hashed_css(&out, "site").map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-        assert!(css.contains("@font-face"));
-        assert!(css.contains("--pn-font-mono: \"Sharbh Mono Nerd Font\""));
+        assert!(!site_css.contains("@font-face"));
+        assert!(!site_css.contains("Sharbh Mono Nerd Font"));
+        let studio_css =
+            fs::read_to_string(find_hashed_css(&out, "studio").map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        assert!(studio_css.contains("@font-face"));
         let woffs: Vec<_> = fs::read_dir(out.join("assets/fonts"))
             .map_err(|e| e.to_string())?
             .filter_map(Result::ok)
@@ -480,23 +477,9 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         )?;
         assert_eq!(report.js_file_count, 0);
         let index = fs::read_to_string(out.join("index.html"))?;
-        assert!(index.contains("name=\"pn-morph\""));
-        assert!(index.contains("id=\"morph-auto\" checked"));
-        assert!(index.contains("id=\"appearance-popover\""));
-        assert!(index.contains("popovertarget=\"appearance-popover\""));
-        assert!(index.contains("class=\"appearance-trigger\""));
-        assert!(index.contains("class=\"density-slider\""));
-        assert!(index.contains("name=\"pn-density\""));
-        assert!(index.contains("id=\"density-compact\""));
-        assert!(index.contains("id=\"density-normal\" checked"));
-        assert!(index.contains("id=\"density-comfortable\""));
-        assert!(index.contains(
-            "class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-light\""
-        ));
-        assert!(index.contains("class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked"));
-        assert!(index.contains(
-            "class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-dark\""
-        ));
+        assert!(!index.contains("appearance-popover"));
+        assert!(!index.contains("density-slider"));
+        assert!(!index.contains("name=\"pn-theme\""));
         assert!(
             pn_site::core::verify::verify_tier1_no_executable_scripts(
                 std::path::Path::new("index.html"),
@@ -506,17 +489,11 @@ fn minimal_opencode_default_f2_and_density_modes_on_prangri_site() -> Result<(),
         );
         assert!(index.contains("type=\"application/ld+json\""));
         let css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
-        assert!(!css.contains(":root:not(:has(.theme-radio))"));
-        assert!(css.contains(":root:has(#density-compact:checked)"));
-        assert!(css.contains(":root:has(#density-comfortable:checked)"));
+        assert!(!css.contains("#density-compact"));
+        assert!(!css.contains("border-radius: 999px"));
         assert!(css.contains("--pn-pad-card"));
-        assert!(css.contains("--pn-pad-card-sm"));
-        assert!(css.contains("--pn-sp-1: 0.15rem"));
-        assert!(css.contains("--pn-sp-5: 0.8rem"));
         assert!(css.contains("--nx-pad-card: var(--pn-pad-card)"));
-        assert!(css.contains(".section-head + *"));
-        assert!(css.contains("--pn-r-ctrl: 10px"));
-        assert!(css.contains("--pn-r-pill: 999px"));
+        assert!(css.contains("--pn-r-ctrl: 6px"));
         assert!(css.contains("forced-colors: active"));
         let _ = fs::remove_dir_all(&out);
     }

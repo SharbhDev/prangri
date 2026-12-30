@@ -83,9 +83,12 @@ fn write_theme_and_assets_writes_css_and_rejects_oversize_read() {
     let themes = BTreeMap::new();
     assert!(write_theme_and_assets(&repo, &out, &themes, SiteTarget::Website, None).is_ok());
     assert!(!out.join("assets/site.css").exists());
-    assert!(!out.join("assets/themes.css").exists());
     assert!(!out.join("assets/nx.css").exists());
+    assert!(!out.join("assets/studio.css").exists());
+    assert!(!out.join("assets/interactive.css").exists());
     let mut site_files = Vec::new();
+    let mut studio_files = Vec::new();
+    let mut interactive_files = Vec::new();
     let mut themes_files = Vec::new();
     let mut nx_files = Vec::new();
     if let Ok(entries) = fs::read_dir(out.join("assets")) {
@@ -93,6 +96,10 @@ fn write_theme_and_assets_writes_css_and_rejects_oversize_read() {
             let name = entry.file_name().to_string_lossy().into_owned();
             if name.starts_with("site.") && name.ends_with(".css") {
                 site_files.push(entry.path());
+            } else if name.starts_with("studio.") && name.ends_with(".css") {
+                studio_files.push(entry.path());
+            } else if name.starts_with("interactive.") && name.ends_with(".css") {
+                interactive_files.push(entry.path());
             } else if name.starts_with("themes.") && name.ends_with(".css") {
                 themes_files.push(entry.path());
             } else if name.starts_with("nx.") && name.ends_with(".css") {
@@ -101,7 +108,9 @@ fn write_theme_and_assets_writes_css_and_rejects_oversize_read() {
         }
     }
     assert_eq!(site_files.len(), 1);
-    assert_eq!(themes_files.len(), 1);
+    assert_eq!(studio_files.len(), 1);
+    assert_eq!(interactive_files.len(), 1);
+    assert_eq!(themes_files.len(), 0);
     assert_eq!(nx_files.len(), 1);
     assert_eq!(
         fs::read(&nx_files[0]).ok().as_deref(),
@@ -130,8 +139,6 @@ fn write_theme_and_assets_rejects_symlink_css_target() {
     css.push_str(SITE_CSS);
     css.push('\n');
     css.push_str(ARCADE_CSS);
-    css.push('\n');
-    css.push_str(&emit_prangri_token_css(&BTreeMap::new()));
     let expected_hash =
         crate::core::edge::sha256_hex12(strip_css_comments_and_blank_lines(&css).as_bytes());
     let _ = symlink(&outside, assets.join(format!("site.{expected_hash}.css")));

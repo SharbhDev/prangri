@@ -477,6 +477,15 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     let mut extras = BTreeMap::new();
     extras.insert("pillar".to_owned(), ManifestVal::Str("prangri".to_owned()));
     extras.insert(
+        "design_system_version".to_owned(),
+        ManifestVal::Str("editorial-v2".to_owned()),
+    );
+    extras.insert(
+        "webfont_mode".to_owned(),
+        ManifestVal::Str("editorial-system".to_owned()),
+    );
+    extras.insert("webfont_total_bytes".to_owned(), ManifestVal::Int(0));
+    extras.insert(
         "license".to_owned(),
         ManifestVal::Str("Apache-2.0".to_owned()),
     );

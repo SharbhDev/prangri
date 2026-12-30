@@ -30,11 +30,15 @@ pub const CLOUDFLARE_HEADERS: &str = "\
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/themes.*
+/assets/nx.*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/nx.*
+/assets/studio.*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/interactive.*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 

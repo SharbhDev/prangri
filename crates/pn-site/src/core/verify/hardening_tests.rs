@@ -270,11 +270,19 @@ fn verify_top_level_css_assets_enforces_hash_and_combined_keyframes() -> Result<
     let a_hex = sha256_hex(a);
     let b = b"body { color: #fff; }\n";
     let b_hex = sha256_hex(b);
-    fs::write(assets.join(format!("themes.{}.css", &b_hex[..12])), b)?;
+    fs::write(assets.join(format!("studio.{}.css", &b_hex[..12])), b)?;
     fs::write(assets.join(format!("site.{}.css", &a_hex[..12])), a)?;
 
     // Reject missing assets/nx.<sha12>.css.
     assert!(verify_top_level_css_assets(&base, false).is_err());
+
+    // Reject forbidden assets/themes.<sha12>.css.
+    let bad_themes = b".pal-radio { opacity: 0; }\n";
+    let bad_themes_hex = sha256_hex(bad_themes);
+    let bad_themes_path = assets.join(format!("themes.{}.css", &bad_themes_hex[..12]));
+    fs::write(&bad_themes_path, bad_themes)?;
+    assert!(verify_top_level_css_assets(&base, false).is_err());
+    fs::remove_file(&bad_themes_path)?;
 
     // Reject unhashed assets/nx.css.
     let nx = pn_web::NX_COMPONENTS_CSS.as_bytes();
@@ -306,7 +314,7 @@ fn verify_top_level_css_assets_enforces_hash_and_combined_keyframes() -> Result<
     assert_eq!(entries[1].gzip_bytes, deterministic_gzip_len(a)? as u64);
     assert_eq!(
         entries[2].path,
-        format!("assets/themes.{}.css", &b_hex[..12])
+        format!("assets/studio.{}.css", &b_hex[..12])
     );
     assert!(verify_top_level_css_assets(&base, true).is_err());
 

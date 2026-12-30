@@ -1,4 +1,4 @@
-//! Shared page shell, metadata, and JSON-LD.
+//! Shared Architectural Editorial page shell, metadata, and JSON-LD.
 
 use super::*;
 
@@ -41,19 +41,19 @@ pub(super) fn page_shell(
     )
 }
 
-pub(super) fn is_dense_subpage(route: &str) -> bool {
-    const DENSE_PREFIXES: &[&str] = &[
-        "/docs/",
-        "/tools/",
-        "/crates/",
-        "/waves/",
-        "/gates/",
-        "/reference/",
-        "/matrix/",
-    ];
-    DENSE_PREFIXES
-        .iter()
-        .any(|prefix| route == prefix.trim_end_matches('/') || route.starts_with(prefix))
+fn needs_studio_css(route: &str) -> bool {
+    route == "/brand/"
+        || route.starts_with("/brand/")
+        || route == "/showcase/"
+        || route.starts_with("/showcase/")
+        || route == "/play/studio/"
+        || route.starts_with("/play/studio/")
+        || route == "/fonts/"
+        || route.starts_with("/fonts/")
+}
+
+fn needs_interactive_css(route: &str) -> bool {
+    route == "/play/studio/" || route.starts_with("/play/studio/")
 }
 
 pub(super) fn page_shell_with_meta(
@@ -72,7 +72,7 @@ pub(super) fn page_shell_with_meta(
         footer_mode,
         canonical_route,
     } = meta;
-    let footer_mode_lbl = footer_mode.unwrap_or("0 B JS &middot; 0 B WASM");
+    let footer_mode_lbl = footer_mode.unwrap_or("0 B JS &middot; script-src &#39;none&#39;");
     let ShellCtx {
         data,
         proofs,
@@ -83,46 +83,31 @@ pub(super) fn page_shell_with_meta(
 
     let nav_items: &[(&str, &str)] = &[
         ("/docs/", "Docs"),
-        ("/proofs/", "Proofs"),
         ("/crates/", "Crates"),
-        ("/play/", "Play"),
-        ("/reference/", "Reference"),
+        ("/docs/specs/", "Specs"),
+        ("/brand/", "Brand"),
+        ("/learn/", "Learn"),
     ];
     let mut nav_links = String::new();
     let mut mobile_links = String::new();
     for &(path, label) in nav_items {
-        let current = if route == path || (path != "/" && route.starts_with(path)) {
-            " aria-current=\"page\""
+        let active = if path == "/docs/" {
+            route == "/docs/" || (route.starts_with("/docs/") && !route.starts_with("/docs/specs/"))
         } else {
-            ""
+            route == path || (path != "/" && route.starts_with(path))
         };
+        let current = if active { " aria-current=\"page\"" } else { "" };
         let url = html_escape(&resolver.href(path));
         nav_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
-    for &(path, label) in &[("/brand/", "Brand"), ("/glossary/", "Glossary")] {
-        let current = if route == path || route.starts_with(path) {
-            " aria-current=\"page\""
-        } else {
-            ""
-        };
-        let url = html_escape(&resolver.href(path));
-        mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
-    }
+    mobile_links.push_str("<hr class=\"mobile-nav-sep\">");
     mobile_links.push_str(
-        "<a href=\"https://tantrh.com/investors/\" rel=\"noopener noreferrer\">Investors</a>",
-    );
-    if target != SiteTarget::GhPages {
-        mobile_links.push_str(
-            "<a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a>\
-<a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a>",
-        );
-    }
-    mobile_links.push_str(
-        "<a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Built by Tantrh</a>\
+        "<a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Tantrh</a>\
 <a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a>\
 <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a>\
-<a href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\">Mandrh</a>",
+<a href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\">Mandrh</a>\
+<a href=\"https://tantrh.com/investors/\" rel=\"noopener noreferrer\">Investors</a>",
     );
     mobile_links.push_str(&format!(
         "<a href=\"{REPO_URL}\" rel=\"noopener noreferrer\">GitHub Source</a>"
@@ -163,8 +148,6 @@ pub(super) fn page_shell_with_meta(
         "<meta name=\"robots\" content=\"index,follow,max-image-preview:large,max-snippet:-1\">\n"
     };
 
-    let investors_link =
-        "<a href=\"https://tantrh.com/investors/\" rel=\"noopener noreferrer\">Investors</a>";
     let footer_html = format!(
         "<footer class=\"site-footer\">\
 <div class=\"footer-cols\">\
@@ -172,7 +155,7 @@ pub(super) fn page_shell_with_meta(
 <li><a href=\"{}\">Overview</a></li>\
 <li><a href=\"{}\">Visual Proofs</a></li>\
 <li><a href=\"{}\">Crates &amp; ABI</a></li>\
-<li><a href=\"{}\">Prangri Arcade (6)</a></li>\
+<li><a href=\"{}\">Interactive Demos</a></li>\
 <li><a href=\"{}\">Glossary</a></li>\
 </ul></div>\
 <div class=\"footer-col\"><h4>Documentation</h4><ul>\
@@ -182,32 +165,27 @@ pub(super) fn page_shell_with_meta(
 <li><a href=\"{}\">Normative Specs</a></li>\
 <li><a href=\"{}\">Accepted ADRs</a></li>\
 </ul></div>\
-<div class=\"footer-col\"><h4>Tantrh</h4><ul>\
-<li><a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Built by Tantrh</a></li>\
-<li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh</a></li>\
-<li><a href=\"https://sharbh.dev/learn/studio/\" rel=\"noopener noreferrer\">Sharbh Proof Studio</a></li>\
-<li><a href=\"{}\">Prangri</a></li>\
-<li><a href=\"https://hub.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Hub</a></li>\
-<li><a href=\"https://market.prangri.dev/\" rel=\"noopener noreferrer\">Prangri Marketplace</a></li>\
-<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a></li>\
-<li><a href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\">Mandrh</a></li>\
-<li>{investors_link}</li>\
-<li><a href=\"https://sharbh.dev/contain/\" rel=\"noopener noreferrer\">Attack vs. Contain</a></li>\
-<li><a href=\"https://sharbh.dev/benchmarks/\" rel=\"noopener noreferrer\">Benchmarks</a></li>\
-<li><a href=\"{}\">Brand &amp; Origin</a></li>\
-</ul></div>\
 <div class=\"footer-col\"><h4>Repository</h4><ul>\
 <li><a href=\"{REPO_URL}\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
+<li><a href=\"{}\">Brand &amp; Tokens</a></li>\
 <li><a href=\"{}\">llms.txt</a></li>\
-<li><a href=\"{}\">llms-full.txt</a></li>\
 <li><a href=\"{}\">rss.xml</a></li>\
 <li><a href=\"{}\">build-manifest.json</a></li>\
 </ul></div>\
+<div class=\"footer-col\"><h4>Tantrh Suite</h4><ul>\
+<li><a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">tantrh.com</a></li>\
+<li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">sharbh.dev</a></li>\
+<li><a href=\"{}\">prangri.dev</a></li>\
+<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">shulni.dev</a></li>\
+<li><a href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\">mandrh.dev</a></li>\
+<li><a href=\"https://tantrh.com/investors/\" rel=\"noopener noreferrer\">Investors</a></li>\
+<li><a href=\"https://tantrh.com/security/\" rel=\"noopener noreferrer\">Security</a></li>\
+</ul></div>\
 </div>\
-<div class=\"footer-bottom\"><div class=\"footer-inner\">\
-<span><strong>PRANGRI</strong> v{} &middot; Apache-2.0 License &middot; {gates_passed}/{gates_total} Pure-CPU Oracle Verified; Hardware G14 Planned</span>\
+<div class=\"footer-bottom\">\
+<span>Prangri v{} &middot; Apache-2.0 &middot; {gates_passed}/{gates_total} CPU checks passing</span>\
 <span class=\"nowrap\">{footer_mode_lbl} &middot; <code>{}</code></span>\
-</div></div></footer>\n",
+</div></footer>\n",
         html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/proofs/")),
         html_escape(&resolver.href("/crates/")),
@@ -218,12 +196,11 @@ pub(super) fn page_shell_with_meta(
         html_escape(&resolver.href("/docs/design/")),
         html_escape(&resolver.href("/docs/specs/")),
         html_escape(&resolver.href("/docs/adr/")),
-        html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/brand/")),
         html_escape(&resolver.href("/llms.txt")),
-        html_escape(&resolver.href("/llms-full.txt")),
         html_escape(&resolver.href("/rss.xml")),
         html_escape(&resolver.href("/build-manifest.json")),
+        html_escape(&resolver.href("/")),
         html_escape(&data.version),
         html_escape(&short_sha),
     );
@@ -232,42 +209,7 @@ pub(super) fn page_shell_with_meta(
         "<nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile\">\
 <div class=\"pop-head\"><strong>Navigation</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Close</button></div>\
 <div class=\"mobile-nav-list\">{mobile_links}</div>\
-<div class=\"mobile-mode-row\" role=\"group\" aria-label=\"Color mode\">\
-<label class=\"mode-opt\" for=\"theme-light\">{}<span>Light</span></label>\
-<label class=\"mode-opt\" for=\"theme-auto\">{}<span>System</span></label>\
-<label class=\"mode-opt\" for=\"theme-dark\">{}<span>Dark</span></label>\
-</div>\
-<div class=\"mobile-cvd-row\"><label class=\"cvd-toggle\" for=\"cvd-safe\" aria-label=\"Color vision palette\">{}<span>Vision Palette</span></label></div>\
-<div class=\"mobile-ctrl-section\">\
-<div class=\"mobile-ctrl-head\"><strong>Effects</strong><span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span></div>\
-<div class=\"morph-auto-row\">\
-<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\
-</div>\
-<div class=\"morph-slider\" role=\"group\" aria-label=\"Mobile visual effects level\">\
-<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\
-<label class=\"morph-opt\" for=\"morph-f0\" title=\"Plain\">Plain</label>\
-<label class=\"morph-opt\" for=\"morph-f1\" title=\"Solid\">Solid</label>\
-<label class=\"morph-opt\" for=\"morph-f2\" title=\"Flat\">Flat</label>\
-<label class=\"morph-opt\" for=\"morph-f3\" title=\"Balanced\">Balanced</label>\
-<label class=\"morph-opt\" for=\"morph-f4\" title=\"Layered\">Layered</label>\
-<label class=\"morph-opt\" for=\"morph-f5\" title=\"Optical\">Optical</label>\
-</div>\
-</div>\
-<div class=\"mobile-ctrl-section\">\
-<div class=\"mobile-ctrl-head\"><strong>Density</strong></div>\
-<div class=\"density-slider\" role=\"group\" aria-label=\"Mobile spacing density\">\
-<label class=\"density-opt\" for=\"density-compact\" title=\"Compact spacing\">Compact</label>\
-<label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\
-<label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\
-</div>\
-</div>\
-{}\
-</nav>\n",
-        icon("sun"),
-        icon("sun-moon"),
-        icon("moon"),
-        icon("eye"),
-        crate::prangri::theme::community_theme_mobile_block(),
+</nav>\n"
     );
 
     let (og_image, og_width, og_height) = match og_rel {
@@ -286,32 +228,21 @@ pub(super) fn page_shell_with_meta(
             "640",
         ),
     };
-    let dark_tc = data
-        .themes
-        .get("prangri-dark")
-        .and_then(|t| t.chrome.get("bg_canvas"))
-        .map(String::as_str)
-        .unwrap_or("#051925");
-    let light_tc = "#F7F9FC";
-
-    let morph_radios = "<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\" checked>\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f1\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\
-<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f5\">\n";
-
-    let dense = is_dense_subpage(route);
-    let body_open = if dense {
-        "<body class=\"page-dense\">"
+    let studio_link = if needs_studio_css(route) {
+        format!(
+            "<link rel=\"stylesheet\" href=\"{}\">\n",
+            html_escape(&resolver.asset("studio.css"))
+        )
     } else {
-        "<body>"
+        String::new()
     };
-    let backdrop_html = if dense {
-        ""
+    let interactive_link = if needs_interactive_css(route) {
+        format!(
+            "<link rel=\"stylesheet\" href=\"{}\">\n",
+            html_escape(&resolver.asset("interactive.css"))
+        )
     } else {
-        "<div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n"
+        String::new()
     };
 
     format!(
@@ -321,8 +252,8 @@ pub(super) fn page_shell_with_meta(
 <meta charset=\"utf-8\">\n\
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
 <meta name=\"color-scheme\" content=\"light dark\">\n\
-<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"{}\">\n\
-<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"{}\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#0A0B0D\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#FFFFFF\">\n\
 {meta_csp}{robots_meta}<title>{}</title>\n\
 <meta name=\"description\" content=\"{}\">\n\
 <link rel=\"canonical\" href=\"{}\">\n\
@@ -346,83 +277,30 @@ pub(super) fn page_shell_with_meta(
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
-<link rel=\"stylesheet\" href=\"{}\">\n\
-{extra_head}</head>\n\
-{body_open}\n\
+{studio_link}{interactive_link}{extra_head}</head>\n\
+<body>\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
-<input class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-light\">\
-<input class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-auto\" checked>\
-<input class=\"state-input theme-radio\" type=\"radio\" name=\"pn-theme\" id=\"theme-dark\">\
-<input class=\"state-input\" type=\"checkbox\" id=\"cvd-safe\">\
-{morph_radios}<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-compact\">\
-<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-normal\" checked>\
-<input class=\"state-input density-radio\" type=\"radio\" name=\"pn-density\" id=\"density-comfortable\">\n\
-{}\
-{backdrop_html}\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
-<a class=\"brand-link\" href=\"{}\"><img class=\"brand-mark\" src=\"{}\" alt=\"\" width=\"30\" height=\"30\"><span>PRANGRI</span><span class=\"status-pill status-pill--ok nav-pill-hide\">v{} &middot; {gates_passed}/{gates_total}</span></a>\n\
+<div class=\"brand-cluster\">\
+<a class=\"brand-org\" href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">TANTRH</a>\
+<span class=\"brand-sep\" aria-hidden=\"true\">/</span>\
+<a class=\"brand-link\" href=\"{}\">\
+<img class=\"svg-dark\" src=\"{}\" alt=\"\" width=\"24\" height=\"24\">\
+<img class=\"svg-light\" src=\"{}\" alt=\"\" width=\"24\" height=\"24\">\
+<span>Prangri</span></a>\
+</div>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
-<div class=\"nav-actions\">\n\
-<div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
-<label class=\"mode-opt\" for=\"theme-light\" title=\"Light mode\">{}<span class=\"sr-only\">Light</span></label>\
-<label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow system theme\">{}<span class=\"sr-only\">System</span></label>\
-<label class=\"mode-opt\" for=\"theme-dark\" title=\"Dark mode\">{}<span class=\"sr-only\">Dark</span></label>\
-</div>\n\
-<button type=\"button\" class=\"appearance-trigger\" popovertarget=\"appearance-popover\" title=\"Appearance\" aria-label=\"Appearance\">{}<span class=\"appearance-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">Appearance</span></button>\n\
-<a class=\"nav-icon-btn\" href=\"{REPO_URL}\" rel=\"noopener noreferrer\" title=\"GitHub Repository\" aria-label=\"GitHub Repository\">{}</a>\n\
-<button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" title=\"Menu\" aria-label=\"Open menu\"><svg class=\"icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg><span class=\"sr-only\">Menu</span></button>\n\
-</div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
+<div class=\"nav-actions\">\
+<a class=\"nav-icon-btn\" href=\"{REPO_URL}\" rel=\"noopener noreferrer\" title=\"GitHub Repository\" aria-label=\"GitHub Repository\">{}</a>\
+<button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" title=\"Menu\" aria-label=\"Open menu\"><svg class=\"icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg><span class=\"sr-only\">Menu</span></button>\
+</div></div></header>\n\
 {mobile_nav}\
-<div id=\"appearance-popover\" class=\"appearance-popover\" popover=\"auto\" aria-label=\"Appearance\">\n\
-<div class=\"pop-head\"><strong>Appearance</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"appearance-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
-<div class=\"appearance-section\">\n\
-<div class=\"appearance-head\"><strong>Effects</strong><span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span></div>\n\
-<div class=\"morph-auto-row\">\n\
-<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Automatic visual fidelity\">Auto</label>\n\
-</div>\n\
-<div class=\"morph-slider\" role=\"group\" aria-label=\"Visual effects level\">\n\
-<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\n\
-<label class=\"morph-opt\" for=\"morph-f0\" title=\"Plain\">Plain</label>\n\
-<label class=\"morph-opt\" for=\"morph-f1\" title=\"Solid\">Solid</label>\n\
-<label class=\"morph-opt\" for=\"morph-f2\" title=\"Flat\">Flat</label>\n\
-<label class=\"morph-opt\" for=\"morph-f3\" title=\"Balanced\">Balanced</label>\n\
-<label class=\"morph-opt\" for=\"morph-f4\" title=\"Layered\">Layered</label>\n\
-<label class=\"morph-opt\" for=\"morph-f5\" title=\"Optical\">Optical</label>\n\
-</div>\n\
-<p class=\"morph-caption\">\n\
-<span class=\"morph-cap morph-cap--auto\">Auto adapts to system motion, contrast, color gamut, and display capabilities.</span>\n\
-<span class=\"morph-cap morph-cap--f0\">Plain uses monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\n\
-<span class=\"morph-cap morph-cap--f1\">Solid uses static flat recessed panels with zero backdrop blur.</span>\n\
-<span class=\"morph-cap morph-cap--f2\">Flat uses crisp solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\n\
-<span class=\"morph-cap morph-cap--f3\">Balanced keeps subtle depth with static borders.</span>\n\
-<span class=\"morph-cap morph-cap--f4\">Layered unlocks frosted glass cards, Display-P3 accents, and a finite 280 ms settle pass.</span>\n\
-<span class=\"morph-cap morph-cap--f5\">Optical unlocks specular glass, HDR/P3 highlights, radiant auras, and full visual fidelity.</span>\n\
-</p>\n\
-<a class=\"morph-pop-link\" href=\"{}\">Visual Effects Showcase &rarr;</a>\n\
-</div>\n\
-<div class=\"appearance-section\">\n\
-<div class=\"appearance-head\"><strong>Spacing</strong></div>\n\
-<div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
-<label class=\"density-opt\" for=\"density-compact\" title=\"Compact spacing\">Compact</label>\
-<label class=\"density-opt\" for=\"density-normal\" title=\"Normal spacing\">Normal</label>\
-<label class=\"density-opt\" for=\"density-comfortable\" title=\"Comfortable spacing\">Comfortable</label>\
-</div>\n\
-</div>\n\
-<div class=\"appearance-section\">\n\
-<div class=\"appearance-head\"><strong>Vision</strong></div>\n\
-<label class=\"cvd-toggle appearance-cvd-toggle\" for=\"cvd-safe\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{}<span>Color vision palette</span></label>\n\
-</div>\n\
-{}\
-<p class=\"morph-caption appearance-scope\">Adjusts visual style, spacing, vision palette, and color theme. This page only.</p>\n\
-</div>\n\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
 </div></main>\n\
 {footer_html}\
 {extra_script}</body>\n\
 </html>\n",
-        html_escape(dark_tc),
-        html_escape(light_tc),
         html_escape(&page_title),
         html_escape(description),
         html_escape(&canonical),
@@ -439,20 +317,11 @@ pub(super) fn page_shell_with_meta(
         html_escape(&resolver.asset("favicon-32x32.png")),
         html_escape(&resolver.asset("apple-touch-icon.png")),
         html_escape(&resolver.asset("site.css")),
-        html_escape(&resolver.asset("themes.css")),
         html_escape(&resolver.asset("nx.css")),
-        crate::prangri::theme::community_theme_radios(),
         html_escape(&resolver.href("/")),
-        html_escape(&resolver.asset("brand/icon.jpg")),
-        html_escape(&data.version),
-        icon("sun"),
-        icon("sun-moon"),
-        icon("moon"),
-        icon("sliders"),
+        html_escape(&resolver.asset("print/mark-dark.svg")),
+        html_escape(&resolver.asset("print/mark-light.svg")),
         icon("github"),
-        html_escape(&resolver.href("/showcase/")),
-        icon("eye"),
-        crate::prangri::theme::community_theme_section(),
     )
 }
 
@@ -475,7 +344,7 @@ pub(super) fn json_ld_escape(input: &str) -> String {
 }
 
 pub(super) fn render_home_json_ld(version: &str, canonical_home: &str) -> String {
-    let description = "Prangri builds security-hardened Apache-2.0 UI in Shulni for desktop, web, mobile, tablet, TV, and 512 MiB SBCs.";
+    let description = "Prangri builds security-hardened Apache-2.0 UI for desktop, web, mobile, tablet, TV, and 512 MiB SBCs.";
     let app_id = format!("{canonical_home}#app");
     format!(
         "<script type=\"application/ld+json\">{{\"@context\":\"https://schema.org\",\"@graph\":[{{\"@type\":\"SoftwareApplication\",\"@id\":\"{}\",\"name\":\"Prangri\",\"applicationCategory\":\"DeveloperApplication\",\"softwareVersion\":\"{}\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"url\":\"{}\",\"codeRepository\":\"https://github.com/Tantrh/prangri\",\"publisher\":{{\"@type\":\"Organization\",\"@id\":\"https://tantrh.com/#org\",\"name\":\"Tantrh\",\"url\":\"https://tantrh.com/\"}},\"author\":{{\"@type\":\"Person\",\"name\":\"Sarvex Jatasra\"}},\"description\":\"{}\"}}]}}</script>\n",

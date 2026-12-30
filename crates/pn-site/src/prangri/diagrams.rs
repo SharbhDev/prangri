@@ -42,3 +42,34 @@ pub fn render_strangler_seam_svg() -> &'static str {
   <g class="topo-node topo-node-platform"><rect x="664" y="296" width="252" height="72" rx="12"/><text x="790" y="327" text-anchor="middle" class="topo-title">pn-platform</text><text x="790" y="349" text-anchor="middle" class="topo-sub">Quarantine · SHM · Recovery</text></g>
 </svg>"#
 }
+
+/// Static flat Architectural Editorial StranglerSeam diagram (`<= 8 KiB`, zero `style=`, zero motion).
+pub fn render_strangler_seam_static_svg() -> &'static str {
+    r#"<svg class="ed-topo-svg" viewBox="0 0 960 320" width="960" height="320" role="img" aria-label="Prangri StranglerSeam architecture connecting six display surfaces to the shared UI core">
+  <path class="ed-topo-wire" d="M136 74V124M366 74V124M594 74V124M824 74V124M176 200V246M480 200V246M784 200V246"/>
+  <rect class="ed-topo-box" x="32" y="18" width="208" height="56" rx="4"/>
+  <text x="136" y="42" text-anchor="middle" class="ed-topo-title">Desktop &amp; Mobile</text>
+  <text x="136" y="60" text-anchor="middle" class="ed-topo-sub">Native host leaves</text>
+  <rect class="ed-topo-box" x="262" y="18" width="208" height="56" rx="4"/>
+  <text x="366" y="42" text-anchor="middle" class="ed-topo-title">512 MiB SBC</text>
+  <text x="366" y="60" text-anchor="middle" class="ed-topo-sub">C8 PLTE / RGB565</text>
+  <rect class="ed-topo-box" x="490" y="18" width="208" height="56" rx="4"/>
+  <text x="594" y="42" text-anchor="middle" class="ed-topo-title">Thin Web</text>
+  <text x="594" y="60" text-anchor="middle" class="ed-topo-sub">WGSL + Canvas2D</text>
+  <rect class="ed-topo-box" x="720" y="18" width="208" height="56" rx="4"/>
+  <text x="824" y="42" text-anchor="middle" class="ed-topo-title">Tablet &amp; TV</text>
+  <text x="824" y="60" text-anchor="middle" class="ed-topo-sub">10-foot focus grid</text>
+  <rect class="ed-topo-core" x="32" y="124" width="896" height="76" rx="4"/>
+  <text x="480" y="156" text-anchor="middle" class="ed-topo-core-title">StranglerSeam (pn-seam)</text>
+  <text x="480" y="180" text-anchor="middle" class="ed-topo-sub">ViewModels · Non-reentrant UiIntent queue · RenderGuard · 0 Hz idle</text>
+  <rect class="ed-topo-box" x="32" y="246" width="288" height="56" rx="4"/>
+  <text x="176" y="270" text-anchor="middle" class="ed-topo-title">Layout &amp; Widgets</text>
+  <text x="176" y="288" text-anchor="middle" class="ed-topo-sub">DisplayList · integer flex</text>
+  <rect class="ed-topo-box" x="336" y="246" width="288" height="56" rx="4"/>
+  <text x="480" y="270" text-anchor="middle" class="ed-topo-title">Compositor &amp; Diff</text>
+  <text x="480" y="288" text-anchor="middle" class="ed-topo-sub">3-band dirty tiles · pixeldiff</text>
+  <rect class="ed-topo-box" x="640" y="246" width="288" height="56" rx="4"/>
+  <text x="784" y="270" text-anchor="middle" class="ed-topo-title">Input Quarantine</text>
+  <text x="784" y="288" text-anchor="middle" class="ed-topo-sub">BiDi strip · SafetyModal</text>
+</svg>"#
+}

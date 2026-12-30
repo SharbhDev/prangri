@@ -85,19 +85,25 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert_eq!(manifest.broken_link_count, 0);
     assert!(manifest.route_count >= 16);
     assert!(!out.join("assets/site.css").exists());
-    assert!(!out.join("assets/themes.css").exists());
+    assert!(!out.join("assets/studio.css").exists());
+    assert!(!out.join("assets/interactive.css").exists());
     assert!(!out.join("assets/nx.css").exists());
     let site_css_path = find_hashed_css(&out, "site")?;
-    let themes_css_path = find_hashed_css(&out, "themes")?;
+    let studio_css_path = find_hashed_css(&out, "studio")?;
+    let interactive_css_path = find_hashed_css(&out, "interactive")?;
     let nx_css_path = find_hashed_css(&out, "nx")?;
     let site_css_name = site_css_path
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or("missing site css filename")?;
-    let themes_css_name = themes_css_path
+    let studio_css_name = studio_css_path
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or("missing themes css filename")?;
+        .ok_or("missing studio css filename")?;
+    let interactive_css_name = interactive_css_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("missing interactive css filename")?;
     let nx_css_name = nx_css_path
         .file_name()
         .and_then(|s| s.to_str())
@@ -113,8 +119,8 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "assets/site.<sha12>.css must not inline nx.css rules"
     );
     assert!(
-        site_css.contains(".brand-link .nav-pill-hide"),
-        "assets/site.<sha12>.css missing high-specificity .brand-link .nav-pill-hide rule"
+        !site_css.contains("Sharbh Mono Nerd Font"),
+        "assets/site.<sha12>.css must be zero-serif system typography"
     );
     assert!(
         site_css.contains("grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)"),
@@ -187,30 +193,40 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "index.html missing immutable {site_css_name} link"
     );
     assert!(
-        home_html.contains(&format!("href=\"/assets/{themes_css_name}\"")),
-        "index.html missing immutable {themes_css_name} link"
+        !home_html.contains("themes."),
+        "index.html must not link themes.<sha12>.css"
+    );
+    assert!(
+        !home_html.contains(studio_css_name),
+        "index.html must not load studio.<sha12>.css"
+    );
+    assert!(
+        !home_html.contains(interactive_css_name),
+        "index.html must not load interactive.<sha12>.css"
     );
     assert!(
         home_html.contains(&format!("href=\"/assets/{nx_css_name}\"")),
         "index.html missing immutable {nx_css_name} link"
     );
-    let themes_link_pos = home_html
+    let site_link_pos = home_html
         .find(&format!(
-            "<link rel=\"stylesheet\" href=\"/assets/{themes_css_name}\">"
+            "<link rel=\"stylesheet\" href=\"/assets/{site_css_name}\">"
         ))
-        .ok_or("missing themes stylesheet link")?;
+        .ok_or("missing site stylesheet link")?;
     let nx_link_pos = home_html
         .find(&format!(
             "<link rel=\"stylesheet\" href=\"/assets/{nx_css_name}\">"
         ))
         .ok_or("missing nx stylesheet link")?;
     assert!(
-        themes_link_pos < nx_link_pos,
-        "nx.<sha12>.css must be linked immediately after themes.<sha12>.css"
+        site_link_pos < nx_link_pos,
+        "nx.<sha12>.css must be linked immediately after site.<sha12>.css"
     );
     assert!(!home_html.contains(".css?v="));
     let manifest_text = fs::read_to_string(out.join("build-manifest.json"))?;
     assert!(manifest_text.contains("\"schema_version\": 2"));
+    assert!(manifest_text.contains("\"design_system_version\": \"editorial-v2\""));
+    assert!(manifest_text.contains("\"webfont_mode\": \"editorial-system\""));
     let expected_nx_sha =
         pn_site::core::edge::sha256_hex(pn_site::prangri::theme::NX_CSS.as_bytes());
     assert_eq!(
@@ -220,31 +236,35 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert_eq!(nx_css_name, format!("nx.{}.css", &expected_nx_sha[..12]));
     assert!(manifest_text.contains(&format!("\"nx_css_sha256\": \"{expected_nx_sha}\"")));
     assert!(manifest_text.contains("\"tier1_js_bytes\": 0"));
+    assert!(manifest_text.contains(&format!("\"path\": \"assets/{interactive_css_name}\"")));
     assert!(manifest_text.contains(&format!("\"path\": \"assets/{nx_css_name}\"")));
     assert!(manifest_text.contains(&format!("\"path\": \"assets/{site_css_name}\"")));
-    assert!(manifest_text.contains(&format!("\"path\": \"assets/{themes_css_name}\"")));
+    assert!(manifest_text.contains(&format!("\"path\": \"assets/{studio_css_name}\"")));
+    let int_pos = manifest_text
+        .find(&format!("\"path\": \"assets/{interactive_css_name}\""))
+        .ok_or("missing interactive css in manifest")?;
     let nx_pos = manifest_text
         .find(&format!("\"path\": \"assets/{nx_css_name}\""))
         .ok_or("missing nx css in manifest")?;
     let site_pos = manifest_text
         .find(&format!("\"path\": \"assets/{site_css_name}\""))
         .ok_or("missing site css in manifest")?;
-    let themes_pos = manifest_text
-        .find(&format!("\"path\": \"assets/{themes_css_name}\""))
-        .ok_or("missing themes css in manifest")?;
+    let studio_pos = manifest_text
+        .find(&format!("\"path\": \"assets/{studio_css_name}\""))
+        .ok_or("missing studio css in manifest")?;
     assert!(
-        nx_pos < site_pos && site_pos < themes_pos,
+        int_pos < nx_pos && nx_pos < site_pos && site_pos < studio_pos,
         "css_assets must be sorted lexicographically by path"
     );
     assert!(
         home_html.contains(
-            "<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#051925\">"
+            "<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#0A0B0D\">"
         ),
         "index.html missing dark theme-color meta tag"
     );
     assert!(
         home_html.contains(
-            "<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#F7F9FC\">"
+            "<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#FFFFFF\">"
         ),
         "index.html missing light theme-color meta tag"
     );
@@ -320,8 +340,12 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "index.html missing /play/ link"
     );
     assert!(
-        index_html.contains("/brand/#lockups"),
-        "index.html missing /brand/#lockups link"
+        index_html.contains("/brand/"),
+        "index.html missing /brand/ link"
+    );
+    assert!(
+        index_html.contains("print/mark-dark.svg") && index_html.contains("print/mark-light.svg"),
+        "index.html missing paired transparent print marks"
     );
     let play_hub_html = fs::read_to_string(out.join("play/index.html"))?;
     for kw in ["3D runway", "focus ring", "clutch parry", "shader dither"] {
@@ -359,12 +383,24 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "index.html still contains Trika"
     );
     for needle in [
+        "ed-hero",
+        "ed-frame",
+        "workbench-rgba-overlay.png",
+        "ed-topo-svg",
+    ] {
+        assert!(index_html.contains(needle), "index.html missing {needle}");
+    }
+    for banned in [
         "home-brand-showcase",
         "foundry-hero.jpg",
         "lockup-dark.svg",
         "lockup-light.svg",
+        "appearance-popover",
     ] {
-        assert!(index_html.contains(needle), "index.html missing {needle}");
+        assert!(
+            !index_html.contains(banned),
+            "index.html must not contain {banned}"
+        );
     }
     let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
     assert!(brand_html.contains("Tantrh"));

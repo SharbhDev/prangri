@@ -30,8 +30,9 @@ fn changelog_rss_truncates_at_1200_chars_and_emits_rfc2822_pubdate() {
 fn cloudflare_headers_mark_hashed_css_stems_immutable() {
     for stem in [
         "/assets/site.*",
-        "/assets/themes.*",
         "/assets/nx.*",
+        "/assets/studio.*",
+        "/assets/interactive.*",
         "/assets/flagship.*",
     ] {
         let block = format!(

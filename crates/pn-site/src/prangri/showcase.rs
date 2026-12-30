@@ -39,6 +39,13 @@ pub fn render_showcase_page(docs_href: &str, proofs_href: &str) -> String {
     let proofs = sanitize_href(proofs_href, "/proofs/");
     format!(
         "<section class=\"section\">\n\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-auto\" checked>\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f0\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f1\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f2\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f3\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f4\">\
+<input class=\"state-input morph-radio\" type=\"radio\" name=\"pn-morph\" id=\"morph-f5\">\n\
 <span class=\"status-pill status-pill--accent\">Auto Default &middot; 6 Tiers &middot; 0 B JS</span>\n\
 <h1>Morph Fidelity Showcase</h1>\n\
 <p class=\"lead\">Select a tier below to transform this page live from <code>F0</code> Plain wireframe terminals to <code>F5</code> Optical specular glass with radiant glow. Defaults to <code>Auto</code>.</p>\n\
@@ -69,7 +76,7 @@ pub fn render_showcase_page(docs_href: &str, proofs_href: &str) -> String {
 <section class=\"section\">\n\
 <h2>Three-Zone Optical Graph</h2>\n\
 <p class=\"muted\">Every frame separates ambient effects from contrast-locked scrims and sealed safety chrome.</p>\n\
-<div class=\"forge-beam showcase-stage\">\n\
+<div class=\"showcase-stage\">\n\
 <div class=\"showcase-zones\">\n\
 <article class=\"card zone-card zone-2-demo\">\n\
 <span class=\"status-pill status-pill--info\">Zone 2 &middot; Ambient</span>\n\
