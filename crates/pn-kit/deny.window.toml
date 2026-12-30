@@ -8,9 +8,7 @@ all-features = false
 features = ["window"]
 
 [advisories]
-ignore = [
-    { id = "RUSTSEC-2026-0724", reason = "Transitive via accesskit_unix 0.24.2 and atspi 0.29 (latest stable pins zbus ^5.19; patch requires zbus >= 6.9.0). Optional window feature delegates to pn-desktop AT-SPI2 client; remove once accesskit_unix upgrades to zbus 6." },
-]
+ignore = []
 
 [licenses]
 confidence-threshold = 0.8
