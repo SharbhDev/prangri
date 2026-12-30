@@ -9,7 +9,9 @@ mod sanitize;
 
 pub use sanitize::sanitize_href;
 #[cfg(test)]
-use sanitize::{extract_attr, sanitize_inline_hero_line, sanitize_raw_html_line};
+use sanitize::{
+    extract_attr, rewrite_brand_asset, sanitize_inline_hero_line, sanitize_raw_html_line,
+};
 use sanitize::{
     parse_gfm_alert, push_target, render_image, render_inline_code_or_chip, sanitize_raw_html,
 };

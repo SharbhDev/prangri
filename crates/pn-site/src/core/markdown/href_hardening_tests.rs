@@ -1,5 +1,6 @@
 use super::{
-    MarkdownContext, extract_attr, sanitize_href, sanitize_inline_hero_line, sanitize_raw_html_line,
+    MarkdownContext, extract_attr, rewrite_brand_asset, sanitize_href, sanitize_inline_hero_line,
+    sanitize_raw_html_line,
 };
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -31,11 +32,27 @@ fn sanitize_href_blocks_backslash_bidi_unknown_schemes_and_empty_http_hosts() {
         "about:blank",
         "custom-scheme:payload",
         "https://",
+        "https://@",
+        "https://:80",
+        "https://user@prangri.dev/",
         "http:///path",
+        "https://[not-ipv6]/",
+        "https://[::1]evil.example/",
+        "https://[::1]:0/",
+        "https://prangri.dev:0/",
+        "https://prangri.dev:080/",
+        "https://prangri.dev:99999/",
+        "https://prangri.dev:abc/",
+        "https://prangri.dev:80:443/",
+        "https://-bad.example/",
+        "https://a..b/",
+        "https://bad<host>/",
         "java\u{200b}script:alert(1)",
         "java\u{00ad}script:alert(1)",
         "java\u{3164}script:alert(1)",
+        "java\u{fe00}script:alert(1)",
         "java\u{e0041}script:alert(1)",
+        "java\u{e0100}script:alert(1)",
         "\u{202e}javascript:alert(1)",
     ] {
         assert_eq!(sanitize_href(bad, &ctx_with_dir), "#", "{bad}");
@@ -45,7 +62,29 @@ fn sanitize_href_blocks_backslash_bidi_unknown_schemes_and_empty_http_hosts() {
         sanitize_href("https://prangri.dev/docs/", &ctx_no_dir),
         "https://prangri.dev/docs/"
     );
+    assert_eq!(
+        sanitize_href("https://[2001:db8::1]:8443/docs/", &ctx_no_dir),
+        "https://[2001:db8::1]:8443/docs/"
+    );
     assert_eq!(sanitize_href("#intro", &ctx_no_dir), "#intro");
+
+    assert_eq!(
+        rewrite_brand_asset("../../brand/assets/mark.svg", &ctx_no_dir),
+        Some(("mark.svg".to_owned(), "/assets/brand/mark.svg".to_owned()))
+    );
+    for bad_asset in [
+        "brand/assets/sub/mark.svg",
+        "brand/assets/mark.svg?x=1",
+        "brand/assets/mark.svg#frag",
+        "brand/assets/mark\u{202e}.svg",
+        "brand/assets/mark\u{fe0f}.svg",
+    ] {
+        assert_eq!(
+            rewrite_brand_asset(bad_asset, &ctx_no_dir),
+            None,
+            "{bad_asset}"
+        );
+    }
 }
 
 #[test]
@@ -63,6 +102,14 @@ fn extract_attr_and_inline_hero_sanitize_decoys_entities_and_external_rel() {
             "src"
         ),
         Some("brand/assets/demo.png".to_owned())
+    );
+    assert_eq!(
+        extract_attr(r#"<a download href="/docs/">x</a>"#, "href").as_deref(),
+        Some("/docs/")
+    );
+    assert_eq!(
+        extract_attr(r#"<a title="x"href="/evil">x</a>"#, "href"),
+        None
     );
 
     let routes = BTreeMap::new();
