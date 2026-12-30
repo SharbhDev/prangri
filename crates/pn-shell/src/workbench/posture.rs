@@ -47,6 +47,9 @@ impl PrangriWorkbench {
         {
             view.pending_receipt = None;
         }
+        if view.validate().is_err() {
+            view = AirgapViewModel::from_posture(view.egress_state, view.radio_advisory);
+        }
         self.airgap_view = view;
         let is_airgap = self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
         if let Some(ref mut sheet) = self.optical_frontier {
@@ -173,11 +176,14 @@ impl PrangriWorkbench {
     #[must_use]
     pub fn posture_badges(&self) -> Vec<&str> {
         let mut badges = Vec::with_capacity(2);
-        if !self.airgap_view.badge_label.is_empty() {
+        if self.airgap_view.validate().is_ok() {
             badges.push(self.airgap_view.badge_label.as_str());
+        } else if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
+            badges.push(pn_seam::AIRGAP_BADGE_LOCAL);
         }
         if self.airgap_view.egress_state != AirgapBadgeState::AirgapLocal
             && self.proximity_view.is_active_valid()
+            && self.proximity_view.validate().is_ok()
             && !self.proximity_view.badge_label.is_empty()
         {
             badges.push(self.proximity_view.badge_label.as_str());
@@ -194,19 +200,19 @@ impl PrangriWorkbench {
             return Vec::new();
         }
         let mut lines = vec![
-            sanitize_lane_b_text(&self.proximity_view.hostname_exposure_warning),
-            sanitize_lane_b_text(&self.proximity_view.controller_power_disclosure),
-            sanitize_lane_b_text(&format!(
+            Self::sanitize_single_line_badge(&self.proximity_view.hostname_exposure_warning),
+            Self::sanitize_single_line_badge(&self.proximity_view.controller_power_disclosure),
+            Self::sanitize_single_line_badge(&format!(
                 "TTL remaining: {}s",
                 self.proximity_view.ttl_remaining_secs
             )),
-            sanitize_lane_b_text(&format!(
+            Self::sanitize_single_line_badge(&format!(
                 "Fallback: {}",
                 self.proximity_view.oversize_fallback_hint
             )),
         ];
         if let Some(hud) = self.dtn_spool_hud_summary() {
-            lines.push(sanitize_lane_b_text(&hud));
+            lines.push(Self::sanitize_single_line_badge(&hud));
         }
         lines
     }
@@ -214,13 +220,18 @@ impl PrangriWorkbench {
     /// Writes active posture badges into `out` without allocating when `out` has capacity.
     pub(super) fn write_header_badge_text_into(&self, out: &mut String) {
         out.clear();
-        if !self.airgap_view.badge_label.is_empty() {
+        if self.airgap_view.validate().is_ok() {
             out.push('[');
             out.push_str(&self.airgap_view.badge_label);
+            out.push(']');
+        } else if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
+            out.push('[');
+            out.push_str(pn_seam::AIRGAP_BADGE_LOCAL);
             out.push(']');
         }
         if self.airgap_view.egress_state != AirgapBadgeState::AirgapLocal
             && self.proximity_view.is_active_valid()
+            && self.proximity_view.validate().is_ok()
             && !self.proximity_view.badge_label.is_empty()
         {
             if !out.is_empty() {

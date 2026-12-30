@@ -640,3 +640,50 @@ fn set_airgap_view_restores_canonical_badge_when_empty_or_stripped() {
         }
     }
 }
+
+#[test]
+fn posture_badges_and_disclosures_fail_closed_on_direct_mutation_and_multiline_hazards() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    // Direct invalid mutation of airgap_view under AirgapLocal preserves canonical AIRGAP:LOCAL.
+    wb.airgap_view.badge_label = "AIRGAP\n\u{202E}SPOOF".to_owned();
+    assert_eq!(wb.posture_badges(), vec![pn_seam::AIRGAP_BADGE_LOCAL]);
+    assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
+
+    // set_airgap_view validates and restores canonical view when invalid.
+    let mut bad_airgap =
+        AirgapViewModel::from_posture(AirgapBadgeState::AirgapLocal, RadioAdvisory::Clear);
+    bad_airgap.badge_label = "\x1b[31m\n\u{202E}".to_owned();
+    wb.set_airgap_view(bad_airgap);
+    assert_eq!(wb.airgap_view().validate(), Ok(()));
+    assert_eq!(wb.airgap_view().badge_label, pn_seam::AIRGAP_BADGE_LOCAL);
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(600, None));
+
+    // Direct mutation injecting multiline/BiDi hazards into disclosures stays single-line clean.
+    wb.proximity_view.hostname_exposure_warning = "0x2A00\nwarn\r\t\u{202E}".to_owned();
+    wb.proximity_view.controller_power_disclosure = "ctrl\npower\r\t".to_owned();
+    wb.proximity_view.oversize_fallback_hint = "srx\nbundle\r\t".to_owned();
+    let lines = wb.proximity_disclosure_lines();
+    assert_eq!(lines.len(), 4);
+    assert_eq!(lines[0], "0x2A00warn");
+    assert_eq!(lines[1], "ctrlpower");
+    assert_eq!(lines[3], "Fallback: srxbundle");
+
+    // Direct mutation making proximity_view invalid suppresses BLE badge on both read paths.
+    wb.proximity_view.badge_label = "BLE:\u{202E}SPOOF".to_owned();
+    assert_eq!(wb.posture_badges(), vec!["LAN:MESH"]);
+    assert_eq!(wb.header_badge_text(), "[LAN:MESH]");
+}
