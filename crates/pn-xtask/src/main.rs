@@ -3,8 +3,8 @@
 #![forbid(unsafe_code)]
 
 use pn_xtask::{
-    abi, agents, changelog, consumer, detect_repo_root, docs, flow, gates, hook, learn, morph,
-    plan, site, theme, toolchain, version,
+    abi, agents, changelog, consumer, detect_repo_root, docs, flow, gates, hook, learn, lines,
+    morph, plan, site, theme, toolchain, version,
 };
 use std::env;
 use std::process::ExitCode;
@@ -22,6 +22,7 @@ fn usage() {
            flow <subcmd>    Forward worktree, issue, and PR commands to canonical srx-flow.\n  \
            learn <subcmd>   Run offline onboarding katas in .srx/learn-scratch/ (not an OS sandbox).\n  \
            gates check      Verify .srx/gates.yaml counts, statuses, and evidence paths.\n  \
+           lines check      Warn about new hand-written files over 800 lines.\n  \
            morph <subcmd>   Run adaptive fidelity check or headless morph-probe.\n  \
            changelog check  Validate CHANGELOG.md and CHANGELOG.d/ fragments.\n  \
            changelog fold   Fold CHANGELOG.d/ fragments into CHANGELOG.md [Unreleased].\n  \
@@ -57,6 +58,7 @@ enum XtaskCommand<'a> {
     Flow(&'a [String]),
     Learn(&'a [String]),
     GatesCheck,
+    LinesCheck,
     Morph(&'a [String]),
     ChangelogCheck,
     ChangelogFold,
@@ -172,6 +174,7 @@ fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
         ["flow", ..] => Ok(XtaskCommand::Flow(&args[1..])),
         ["learn", ..] => Ok(XtaskCommand::Learn(&args[1..])),
         ["gates", "check"] => Ok(XtaskCommand::GatesCheck),
+        ["lines", "check"] => Ok(XtaskCommand::LinesCheck),
         ["morph", ..] => Ok(XtaskCommand::Morph(&args[1..])),
         ["changelog", "check"] => Ok(XtaskCommand::ChangelogCheck),
         ["changelog", "fold"] => Ok(XtaskCommand::ChangelogFold),
@@ -216,6 +219,7 @@ fn run() -> Result<(), String> {
         XtaskCommand::Flow(rest) => flow::run(&root, rest),
         XtaskCommand::Learn(rest) => learn::run(&root, rest),
         XtaskCommand::GatesCheck => gates::check(&root),
+        XtaskCommand::LinesCheck => lines::check(&root),
         XtaskCommand::Morph(rest) => morph::run(&root, rest),
         XtaskCommand::ChangelogCheck => changelog::check(&root),
         XtaskCommand::ChangelogFold => changelog::fold(&root),
@@ -276,6 +280,7 @@ mod tests {
             &["consumer", "check", "--extra"][..],
             &["abi", "sync", "unexpected"][..],
             &["gates", "check", "--bogus"][..],
+            &["lines", "check", "--bogus"][..],
             &["install-hooks", "--extra"][..],
             &["hook", "pre-commit", "extra"][..],
             &["hook", "pre-tool", "extra"][..],

@@ -12,6 +12,7 @@ pub mod gates;
 pub mod hook;
 pub mod learn;
 pub mod learn_core;
+pub mod lines;
 pub mod morph;
 pub mod plan;
 pub mod refcheck;

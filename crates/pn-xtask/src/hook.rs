@@ -701,6 +701,7 @@ pub fn pre_commit(repo_root: &Path) -> Result<(), String> {
     }
     check_reuse_coverage(repo_root)?;
     crate::toolchain::check(repo_root)?;
+    crate::lines::check(repo_root)?;
 
     if plan.fmt {
         let status = Command::new("cargo")
