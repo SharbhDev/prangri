@@ -130,6 +130,20 @@ fn is_system_root_symlink(path: &Path) -> bool {
     }
 }
 
+fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
 fn reject_symlink_parent(path: &Path) -> Result<(), io::Error> {
     for ancestor in path.ancestors().skip(1) {
         if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
@@ -137,7 +151,7 @@ fn reject_symlink_parent(path: &Path) -> Result<(), io::Error> {
         }
         match fs::symlink_metadata(ancestor) {
             Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
                         "ui-state ancestor must be a real non-symlink directory",
@@ -154,7 +168,7 @@ fn reject_symlink_parent(path: &Path) -> Result<(), io::Error> {
 fn reject_symlink_or_nonfile(path: &Path) -> Result<(), io::Error> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "ui-state path must be a regular non-symlink file",
@@ -170,10 +184,16 @@ fn reject_symlink_or_nonfile(path: &Path) -> Result<(), io::Error> {
 fn read_state_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, io::Error> {
     reject_symlink_parent(path)?;
     let meta = fs::symlink_metadata(path)?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "ui-state path must be a regular non-symlink file",
+        ));
+    }
+    if meta.len() > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("ui-state file exceeds {max_bytes} byte limit"),
         ));
     }
     let mut opts = OpenOptions::new();
@@ -185,7 +205,7 @@ fn read_state_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, io::E
     }
     let file = opts.open(path)?;
     let fmeta = file.metadata()?;
-    if !fmeta.file_type().is_file() {
+    if is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "ui-state path is not a regular file",
@@ -490,7 +510,8 @@ impl UiStateStore {
             ));
         };
         let write_res = (|| -> io::Result<()> {
-            if !file.metadata()?.file_type().is_file() {
+            let fmeta = file.metadata()?;
+            if is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "ui-state temp file is not regular",
@@ -505,7 +526,8 @@ impl UiStateStore {
             return Err(err);
         }
 
-        if let Err(err) = reject_symlink_or_nonfile(path) {
+        if let Err(err) = reject_symlink_parent(path).and_then(|()| reject_symlink_or_nonfile(path))
+        {
             let _ = fs::remove_file(&tmp);
             return Err(err);
         }

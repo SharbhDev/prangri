@@ -272,3 +272,35 @@ fn rejects_nested_symlink_ancestors_and_trailing_garbage_json_numbers() {
         let _ = fs::remove_dir_all(&root);
     }
 }
+
+#[test]
+fn load_or_rotate_refuses_non_regular_or_symlink_bak_target() {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root =
+        std::env::temp_dir().join(format!("pn-state-bak-guard-{}-{nanos}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    assert!(fs::create_dir_all(&root).is_ok());
+
+    let state = root.join("ui-state.v1.json");
+    let bak_dir = root.join("ui-state.v1.json.bak");
+    assert!(fs::write(&state, "{corrupt").is_ok());
+    assert!(fs::create_dir_all(&bak_dir).is_ok());
+    assert!(UiStateStore::load_or_rotate(&state).is_err());
+    assert!(state.is_file());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        assert!(fs::remove_dir(&bak_dir).is_ok());
+        let outside = root.join("outside.txt");
+        assert!(fs::write(&outside, "keep").is_ok());
+        assert!(symlink(&outside, &bak_dir).is_ok());
+        assert!(UiStateStore::load_or_rotate(&state).is_err());
+        assert_eq!(fs::read_to_string(&outside).ok().as_deref(), Some("keep"));
+    }
+
+    let _ = fs::remove_dir_all(&root);
+}
