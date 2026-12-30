@@ -365,3 +365,138 @@ fn m31_remaining_composites_bound_raw_scan_and_block_split_secret_smuggling() {
         assert_clean("wiz.step.detail", &step.detail, MAX_WIZARD_TEXT_BYTES);
     }
 }
+
+#[test]
+fn m32_migrated_controls_and_split_tab_strip_bound_raw_scan_and_block_split_secret_smuggling() {
+    use pn_core::{AriaMirrorBuilder, Rect, SrxDisplayList, WidgetId, is_unsafe_ui_char};
+    use pn_layout::FlexDirection;
+    use pn_sbc::SbcThemeId;
+    use pn_widgets::{
+        ActionItem, ActionList, ActionListOrientation, AvatarBadge, BreadcrumbSegment,
+        BreadcrumbTrail, Combobox, HitMap, LinkButton, LinkTargetKind, MAX_ACTION_LABEL_BYTES,
+        MAX_AVATAR_NAME_BYTES, MAX_BREADCRUMB_LABEL_BYTES, MAX_COMBOBOX_QUERY_BYTES,
+        MAX_LINK_LABEL_BYTES, MAX_SELECT_LABEL_BYTES, MAX_TAB_LABEL_BYTES, MAX_TAG_BYTES,
+        MAX_TEXT_FIELD_BYTES, MAX_TEXT_FIELD_META_BYTES, MAX_TOGGLE_LABEL_BYTES, PaintContext,
+        PresenceStatus, RenderContext, SelectControl, SplitTabStrip, SurfaceProfile, TabItem,
+        TagInput, TextField, TextFieldValidation, ToggleControl, ToggleKind,
+    };
+
+    let mut huge = concat!(
+        "sk-\u{200B}m32leak12345 ",
+        "pass\u{200C}word=m32hunter2 ",
+        "Bea\u{202E}rer m32tok9876 ",
+        "sk-\nm32nlsecret ",
+        "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+    )
+    .to_owned();
+    huge.push_str(&"x".repeat(128 * 1024));
+
+    let assert_clean = |name: &str, text: &str, max_bytes: usize| {
+        assert!(
+            text.len() <= max_bytes,
+            "{name} len {} > {max_bytes}",
+            text.len()
+        );
+        assert!(
+            !text.chars().any(is_unsafe_ui_char),
+            "{name} retained unsafe UI char"
+        );
+        for leak in ["m32leak12345", "m32hunter2", "m32tok9876", "m32nlsecret"] {
+            assert!(!text.contains(leak), "{name} leaked {leak} in: {text}");
+        }
+    };
+
+    let strip = SplitTabStrip::new(
+        WidgetId(960),
+        &huge,
+        vec![TabItem::new(1, &huge)],
+        FlexDirection::Row,
+        5_000,
+        4,
+    );
+    for tab in strip.tabs() {
+        assert_clean("strip.tab", &tab.label, MAX_TAB_LABEL_BYTES);
+    }
+
+    let list = ActionList::new(
+        WidgetId(961),
+        &huge,
+        vec![ActionItem::new(1, &huge).with_detail(&huge)],
+        ActionListOrientation::Vertical,
+    );
+    for item in list.items() {
+        assert_clean("list.label", &item.label, MAX_ACTION_LABEL_BYTES);
+        if let Some(detail) = item.detail.as_deref() {
+            assert_clean("list.detail", detail, MAX_ACTION_LABEL_BYTES);
+        }
+    }
+
+    let avatar = AvatarBadge::new(WidgetId(962), &huge, PresenceStatus::Online);
+    assert_clean("avatar.name", avatar.display_name(), MAX_AVATAR_NAME_BYTES);
+
+    let crumbs = BreadcrumbTrail::new(WidgetId(963), &huge, vec![BreadcrumbSegment::new(1, &huge)]);
+    for seg in crumbs.segments() {
+        assert_clean("crumb.seg", &seg.label, MAX_BREADCRUMB_LABEL_BYTES);
+    }
+
+    let mut combo = Combobox::new(WidgetId(964), &huge, &huge, vec![ActionItem::new(1, &huge)]);
+    combo.set_query(&huge);
+    assert_clean("combo.query", combo.query(), MAX_COMBOBOX_QUERY_BYTES);
+
+    let link = LinkButton::new(
+        WidgetId(965),
+        &huge,
+        "https://example.com",
+        LinkTargetKind::External,
+    );
+    assert_clean("link.label", link.label(), MAX_LINK_LABEL_BYTES);
+
+    let select = SelectControl::new(WidgetId(966), &huge, &huge, vec![ActionItem::new(1, &huge)]);
+    assert_clean("select.label", select.label(), MAX_SELECT_LABEL_BYTES);
+    for opt in select.options() {
+        assert_clean("select.opt", &opt.label, MAX_SELECT_LABEL_BYTES);
+    }
+
+    let tags = TagInput::new(WidgetId(967), &huge, vec![huge.clone()]);
+    for tag in tags.tags() {
+        assert_clean("tag.item", tag, MAX_TAG_BYTES);
+    }
+
+    let toggle = ToggleControl::new(WidgetId(968), ToggleKind::Switch, &huge, true);
+    assert_clean("toggle.label", toggle.label(), MAX_TOGGLE_LABEL_BYTES);
+
+    let mut field = TextField::new(WidgetId(969), &huge, &huge, 1024);
+    field.set_validation(TextFieldValidation::Invalid {
+        message: huge.clone(),
+    });
+    let _ = field.set_text(&huge);
+    if let TextFieldValidation::Invalid { message } = field.validation() {
+        assert_clean("field.validation", message, MAX_TEXT_FIELD_META_BYTES);
+    }
+
+    let render = RenderContext::new(SbcThemeId::PrangriDark, SurfaceProfile::Desktop, false, 0);
+    let mut list = SrxDisplayList::new();
+    let mut glyphs = String::new();
+    let mut shaped = Vec::new();
+    let mut hits = HitMap::new();
+    let mut aria = AriaMirrorBuilder::new();
+    {
+        let mut ctx = PaintContext::new(
+            &mut list,
+            &mut glyphs,
+            &mut shaped,
+            &mut hits,
+            Some(&mut aria),
+            &render,
+        );
+        assert!(strip.paint(&mut ctx, Rect::new(0, 0, 320, 120)).is_ok());
+        assert!(tags.paint(&mut ctx, Rect::new(0, 120, 320, 48)).is_ok());
+        assert!(field.paint(&mut ctx, Rect::new(0, 168, 320, 40)).is_ok());
+    }
+    assert_clean("paint.glyphs", &glyphs, MAX_TEXT_FIELD_BYTES + 2_048);
+    let snap = aria.finish();
+    for node in &snap.nodes {
+        assert_clean("aria.label", &node.label, MAX_TEXT_FIELD_BYTES + 2_048);
+        assert_clean("aria.value", &node.value_text, MAX_TEXT_FIELD_BYTES + 2_048);
+    }
+}
