@@ -145,57 +145,60 @@ uint32_t srx_sbc_flush_dirty(srx_sbc_ctx_t *ctx, srx_rect_t *out_rects, uint32_t
 }
 
 #if defined(__linux__) && defined(SRX_SBC_HAS_DRM)
-srx_plane_caps_t srx_sbc_probe_drm_plane(int drm_fd, uint32_t plane_id) {
-    srx_plane_caps_t caps = {0u, 0u, 0u};
-    drmModePlane *plane = drmModeGetPlane(drm_fd, plane_id);
-    if (plane != NULL) {
-        uint32_t i;
-        for (i = 0u; i < plane->count_formats; ++i) {
-            if (plane->formats[i] == 0x20203843u) caps.has_c8 = 1u; /* DRM_FORMAT_C8 */
-        }
-        drmModeFreePlane(plane);
-    }
-    return caps;
-}
-
 static uint8_t srx_crtc_has_gamma_lut(int drm_fd, uint32_t crtc_id) {
     drmModeObjectProperties *props = drmModeObjectGetProperties(drm_fd, crtc_id, DRM_MODE_OBJECT_CRTC);
     uint8_t found = 0u;
-    if (props != NULL) {
-        uint32_t j;
-        for (j = 0u; j < props->count_props; ++j) {
-            drmModePropertyRes *prop = drmModeGetProperty(drm_fd, props->props[j]);
-            if (prop != NULL) {
-                if (strcmp(prop->name, "GAMMA_LUT") == 0) found = 1u;
-                drmModeFreeProperty(prop);
-            }
+    if (props == NULL) return 0u;
+    for (uint32_t j = 0u; j < props->count_props && found == 0u; ++j) {
+        drmModePropertyRes *prop = drmModeGetProperty(drm_fd, props->props[j]);
+        if (prop != NULL) {
+            if (strcmp(prop->name, "GAMMA_LUT") == 0) found = 1u;
+            drmModeFreeProperty(prop);
         }
-        drmModeFreeObjectProperties(props);
     }
+    drmModeFreeObjectProperties(props);
     return found;
 }
-
+static uint8_t srx_plane_gamma_lut(int drm_fd, const drmModePlane *p, const drmModeRes *res) {
+    if (p->crtc_id != 0u) return srx_crtc_has_gamma_lut(drm_fd, p->crtc_id);
+    if (p->possible_crtcs == 0u || res == NULL) return 0u;
+    for (int c = 0; c < res->count_crtcs && c < 32; ++c) {
+        if ((p->possible_crtcs & (1u << (uint32_t)c)) != 0u && srx_crtc_has_gamma_lut(drm_fd, res->crtcs[c]) != 0u) return 1u;
+    }
+    return 0u;
+}
+srx_plane_caps_t srx_sbc_probe_drm_plane(int drm_fd, uint32_t plane_id) {
+    srx_plane_caps_t caps = {0u, 0u, 0u};
+    drmModePlane *plane = drmModeGetPlane(drm_fd, plane_id);
+    if (plane == NULL) return caps;
+    for (uint32_t i = 0u; i < plane->count_formats; ++i) {
+        if (plane->formats[i] == 0x20203843u) caps.has_c8 = 1u; /* DRM_FORMAT_C8 */
+    }
+    drmModeRes *res = (plane->crtc_id == 0u && plane->possible_crtcs != 0u) ? drmModeGetResources(drm_fd) : NULL;
+    caps.has_gamma_lut = srx_plane_gamma_lut(drm_fd, plane, res);
+    if (res != NULL) drmModeFreeResources(res);
+    drmModeFreePlane(plane);
+    return caps;
+}
 static int srx_probe_drm_card(const char *dev, srx_plane_caps_t *out_caps) {
     srx_plane_caps_t caps = {0u, 0u, 0u};
     int fd = open(dev, O_RDONLY | O_CLOEXEC);
-    drmModeRes *res = NULL;
-    drmModePlaneRes *pres = NULL;
-    uint32_t i;
-    int c;
     if (fd < 0) return -1;
     (void)drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1u);
-    res = drmModeGetResources(fd);
-    pres = drmModeGetPlaneResources(fd);
+    drmModeRes *res = drmModeGetResources(fd);
+    drmModePlaneRes *pres = drmModeGetPlaneResources(fd);
     if (res == NULL || pres == NULL || pres->count_planes == 0u) {
         if (pres != NULL) drmModeFreePlaneResources(pres);
         if (res != NULL) drmModeFreeResources(res);
         close(fd);
         return -1;
     }
-    for (i = 0u; i < pres->count_planes; ++i) {
-        if (srx_sbc_probe_drm_plane(fd, pres->planes[i]).has_c8 != 0u) caps.has_c8 = 1u;
+    for (uint32_t i = 0u; i < pres->count_planes; ++i) {
+        srx_plane_caps_t pc = srx_sbc_probe_drm_plane(fd, pres->planes[i]);
+        if (pc.has_c8 != 0u) caps.has_c8 = 1u;
+        if (pc.has_gamma_lut != 0u) caps.has_gamma_lut = 1u;
     }
-    for (c = 0; c < res->count_crtcs; ++c) {
+    for (int c = 0; c < res->count_crtcs && caps.has_gamma_lut == 0u; ++c) {
         if (srx_crtc_has_gamma_lut(fd, res->crtcs[c]) != 0u) caps.has_gamma_lut = 1u;
     }
     drmModeFreePlaneResources(pres);
@@ -247,6 +250,7 @@ int main(void) {
     if (count != 1u || rects[0].x != 16u || rects[0].w != 48u) {
         fprintf(stderr, "sbc dirty-rect coalescing failed\n"); return 1;
     }
+    if (srx_sbc_select_format((srx_plane_caps_t){1u, 0u, 0u}) != SRX_FMT_RGB565) return 1;
     srx_sbc_init(&g_ctx, fb_caps);
     if (g_ctx.format != SRX_FMT_RGB565 || g_ctx.stride_bytes != SRX_PROBE_W * 2u) {
         fprintf(stderr, "sbc RGB565 fallback failed\n"); return 1;
