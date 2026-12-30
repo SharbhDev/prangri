@@ -1,0 +1,12 @@
+schema_version: 1
+repo_id: prangri
+worktree_prefix: prangri
+landing_mode: direct-main
+hooks_path: .githooks
+xtask:
+  binary: pn-xtask
+  manifest_path: crates/pn-xtask/Cargo.toml
+  source_paths:
+    - crates/pn-xtask
+    - crates/pn-core
+    - Cargo.lock
