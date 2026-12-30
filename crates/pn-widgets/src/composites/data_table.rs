@@ -4,8 +4,8 @@ use core::cmp::Ordering;
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, fold_char, folded_contains, scrub_k_inv_12,
-    strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, fold_char, folded_contains,
+    sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{PaintContext, VirtualViewport, WidgetAction};
@@ -20,16 +20,7 @@ pub const MAX_TABLE_ROWS: usize = 4_096;
 pub const MAX_TABLE_CELL_BYTES: usize = 128;
 
 fn sanitize_cell_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_TABLE_CELL_BYTES {
-        let mut end = MAX_TABLE_CELL_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_TABLE_CELL_BYTES)
 }
 
 fn folded_sort_key(raw: &str) -> String {

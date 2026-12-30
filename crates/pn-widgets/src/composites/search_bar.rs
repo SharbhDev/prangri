@@ -2,8 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp,
-    PointerButton, Rect, RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12,
-    strip_unsafe_ui_chars,
+    PointerButton, Rect, RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{
@@ -17,16 +16,7 @@ pub const MAX_SEARCH_QUERY_BYTES: usize = 256;
 pub const MAX_SEARCH_PLACEHOLDER_BYTES: usize = 128;
 
 fn sanitize_bounded(raw: &str, max_bytes: usize) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > max_bytes {
-        let mut end = max_bytes;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, max_bytes)
 }
 
 /// Search query bar with case/word toggles and match stepping (`0` Band 2, `0 Hz`).

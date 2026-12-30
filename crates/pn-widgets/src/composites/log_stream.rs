@@ -4,8 +4,7 @@ use std::collections::VecDeque;
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, folded_contains, scrub_k_inv_12,
-    strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, folded_contains, sanitize_bounded_ui_text,
 };
 use pn_sbc::ComponentTokens;
 
@@ -18,16 +17,7 @@ pub const MAX_LOG_ENTRIES: usize = 10_000;
 pub const MAX_LOG_MESSAGE_BYTES: usize = 512;
 
 fn sanitize_log_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_LOG_MESSAGE_BYTES {
-        let mut end = MAX_LOG_MESSAGE_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_LOG_MESSAGE_BYTES)
 }
 
 /// Severity rank for structured log filtering and non-color tags.
@@ -440,5 +430,23 @@ impl A11yNodeSpec for LogStreamViewer {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_stream_bounds_raw_scan_and_redacts_split_secrets() {
+        let mut hostile = "sk-\u{200B}logleak12345 \u{202E}\u{E0041}".to_owned();
+        hostile.push_str(&"l".repeat(128 * 1024));
+        let entry = LogEntry::new(1, 1, LogLevel::Warn, &hostile, &hostile);
+        assert!(entry.source.len() <= MAX_LOG_MESSAGE_BYTES);
+        assert!(entry.message.len() <= MAX_LOG_MESSAGE_BYTES);
+        for field in [&entry.source, &entry.message] {
+            assert!(!field.contains("logleak12345"));
+            assert!(!field.chars().any(pn_core::is_unsafe_ui_char));
+        }
     }
 }

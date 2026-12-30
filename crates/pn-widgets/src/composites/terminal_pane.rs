@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{PaintContext, SurfaceMetrics, VirtualViewport, WidgetAction};
@@ -16,16 +16,7 @@ pub const MAX_TERMINAL_LINES: usize = 2_048;
 pub const MAX_TERMINAL_LINE_BYTES: usize = 512;
 
 fn sanitize_terminal_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_TERMINAL_LINE_BYTES {
-        let mut end = MAX_TERMINAL_LINE_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_TERMINAL_LINE_BYTES)
 }
 
 /// Non-color line kind prefix for [`TerminalPane`] rows.
@@ -439,5 +430,20 @@ impl A11yNodeSpec for TerminalPane {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_pane_bounds_raw_scan_and_redacts_split_secrets() {
+        let mut hostile = "pass\u{200C}word=termleak99 \u{202E}\u{1BCA0}".to_owned();
+        hostile.push_str(&"t".repeat(128 * 1024));
+        let line = TerminalLine::new(1, TerminalLineKind::Output, &hostile);
+        assert!(line.text.len() <= MAX_TERMINAL_LINE_BYTES);
+        assert!(!line.text.contains("termleak99"));
+        assert!(!line.text.chars().any(pn_core::is_unsafe_ui_char));
     }
 }
