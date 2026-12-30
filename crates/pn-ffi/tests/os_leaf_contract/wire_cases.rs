@@ -1,0 +1,589 @@
+// Test cases, included so that test names do not change.
+
+#[test]
+fn wayland_ti3_wire_decoder_valid_and_fail_closed() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ti = WaylandTextInputV3::new(true, 1);
+
+    let enter = encode_wl_frame(0, &7u32.to_le_bytes());
+    let ev = decode_wayland_ti3_frame(&enter)?;
+    assert_eq!(ev, WaylandTi3WireEvent::Enter { surface_id: 7 });
+    assert!(!ti.apply_wire_event(&ev));
+
+    let mut pre_payload = encode_wl_str("にほん".as_bytes(), true);
+    pre_payload.extend_from_slice(&0i32.to_le_bytes());
+    pre_payload.extend_from_slice(&9i32.to_le_bytes());
+    let pre = encode_wl_frame(2, &pre_payload);
+    let pre_ev = decode_wayland_ti3_frame(&pre)?;
+    assert!(!ti.apply_wire_event(&pre_ev));
+    assert_eq!(ti.buffer_rev(), 0);
+
+    let done2 = encode_wl_frame(5, &2u32.to_le_bytes());
+    assert!(ti.apply_wire_event(&decode_wayland_ti3_frame(&done2)?));
+    assert_eq!(ti.preedit(), "にほん");
+    assert_eq!(ti.buffer_rev(), 0);
+
+    let commit_payload = encode_wl_str("日本語".as_bytes(), true);
+    let commit = encode_wl_frame(3, &commit_payload);
+    assert!(!ti.apply_wire_event(&decode_wayland_ti3_frame(&commit)?));
+    let done3 = encode_wl_frame(5, &3u32.to_le_bytes());
+    assert!(ti.apply_wire_event(&decode_wayland_ti3_frame(&done3)?));
+    assert_eq!(ti.committed(), "日本語");
+    assert_eq!(ti.buffer_rev(), 1);
+
+    let leave = encode_wl_frame(1, &7u32.to_le_bytes());
+    assert!(!ti.apply_wire_event(&decode_wayland_ti3_frame(&leave)?));
+    assert_eq!(ti.preedit(), "");
+
+    // Fail-closed malformed frame cases.
+    assert_eq!(
+        decode_wayland_ti3_frame(&[0u8; 4]),
+        Err(OsLeafError::FrameTooShort)
+    );
+    let mut bad_len = encode_wl_frame(5, &1u32.to_le_bytes());
+    bad_len[6] = 20;
+    assert_eq!(
+        decode_wayland_ti3_frame(&bad_len),
+        Err(OsLeafError::DeclaredLengthMismatch)
+    );
+    assert_eq!(
+        decode_wayland_ti3_frame(&encode_wl_frame(9, &0u32.to_le_bytes())),
+        Err(OsLeafError::UnknownOpcode(9))
+    );
+    let missing_nul = encode_wl_frame(3, &encode_wl_str(b"abc", false));
+    assert_eq!(
+        decode_wayland_ti3_frame(&missing_nul),
+        Err(OsLeafError::MissingNulTerminator)
+    );
+    let invalid_utf8 = encode_wl_frame(3, &encode_wl_str(&[0xFF, 0xFE], true));
+    assert_eq!(
+        decode_wayland_ti3_frame(&invalid_utf8),
+        Err(OsLeafError::InvalidUtf8)
+    );
+    let mut huge_len = Vec::new();
+    huge_len.extend_from_slice(&((MAX_WIRE_STRING_BYTES + 1) as u32).to_le_bytes());
+    assert_eq!(
+        decode_wayland_ti3_frame(&encode_wl_frame(3, &huge_len)),
+        Err(OsLeafError::StringTooLong(MAX_WIRE_STRING_BYTES + 1))
+    );
+    Ok(())
+}
+
+#[test]
+fn windows_tsf_utf16_composition_and_vim_normal() -> Result<(), Box<dyn std::error::Error>> {
+    let mut tsf = WindowsTsfComposition::new(true);
+    let units: Vec<u16> = "日本語🚀".encode_utf16().collect();
+    assert_eq!(units.len(), 5);
+
+    assert!(tsf.start_composition());
+    tsf.update_composition_utf16(&units, 5)?;
+    assert_eq!(tsf.preedit(), "日本語🚀");
+    assert_eq!(tsf.buffer_rev(), 0);
+    assert_eq!(tsf.caret_rect(8, 16).x, 40);
+
+    // Split surrogate inside 🚀 (UTF-16 index 4) must fail closed.
+    assert_eq!(
+        tsf.update_composition_utf16(&units, 4),
+        Err(OsLeafError::SplitSurrogate(4))
+    );
+    // Unpaired high surrogate must fail closed.
+    assert_eq!(
+        tsf.update_composition_utf16(&[0xD83D], 0),
+        Err(OsLeafError::InvalidUtf8)
+    );
+
+    // Cancel clears preedit without mutating buffer_rev.
+    tsf.cancel_composition();
+    assert!(!tsf.is_composing());
+    assert_eq!(tsf.buffer_rev(), 0);
+
+    // Vim Normal mode rejects composition.
+    tsf.set_ime_enabled(false);
+    assert!(!tsf.start_composition());
+    assert!(tsf.update_composition_utf16(&units, 5).is_err());
+
+    // Re-enable and commit once.
+    tsf.set_ime_enabled(true);
+    assert!(tsf.start_composition());
+    tsf.update_composition_utf16(&units, 5)?;
+    assert!(tsf.commit_composition());
+    assert_eq!(tsf.committed(), "日本語🚀");
+    assert_eq!(tsf.buffer_rev(), 1);
+    assert!(!tsf.is_composing());
+    Ok(())
+}
+
+fn read_header(frame: &[u8]) -> Result<(u32, u16, usize), Box<dyn std::error::Error>> {
+    let oid = u32::from_le_bytes(frame[0..4].try_into()?);
+    let word1 = u32::from_le_bytes(frame[4..8].try_into()?);
+    let opcode = (word1 & 0xFFFF) as u16;
+    let total_len = (word1 >> 16) as usize;
+    assert_eq!(total_len, frame.len());
+    assert!(total_len.is_multiple_of(4));
+    Ok((oid, opcode, total_len))
+}
+
+#[test]
+fn wayland_ti3_request_encoder_roundtrips_and_fails_closed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cases = [
+        (0u16, 8usize, WaylandTi3WireRequest::Destroy),
+        (1, 8, WaylandTi3WireRequest::Enable),
+        (2, 8, WaylandTi3WireRequest::Disable),
+        (
+            3,
+            32, // 8 hdr + 4 len + 12 padded ("日本語\0" = 10 -> 12) + 4 cursor + 4 anchor
+            WaylandTi3WireRequest::SetSurroundingText {
+                text: "日本語".to_owned(),
+                cursor: 3,
+                anchor: 0,
+            },
+        ),
+        (
+            4,
+            12,
+            WaylandTi3WireRequest::SetTextChangeCause { cause: 1 },
+        ),
+        (
+            5,
+            16,
+            WaylandTi3WireRequest::SetContentType {
+                hint: 0x1,
+                purpose: 0x2,
+            },
+        ),
+        (
+            6,
+            24,
+            WaylandTi3WireRequest::SetCursorRectangle {
+                x: 16,
+                y: 32,
+                width: 8,
+                height: 16,
+            },
+        ),
+        (7, 8, WaylandTi3WireRequest::Commit),
+    ];
+
+    for (want_op, want_len, req) in cases {
+        let frame = encode_wayland_ti3_request(42, &req)?;
+        let (oid, opcode, total_len) = read_header(&frame)?;
+        assert_eq!(oid, 42);
+        assert_eq!(opcode, want_op);
+        assert_eq!(total_len, want_len);
+    }
+
+    // Fail-closed rejections.
+    assert_eq!(
+        encode_wayland_ti3_request(0, &WaylandTi3WireRequest::Commit),
+        Err(OsLeafError::InvalidObjectId)
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetSurroundingText {
+                text: "ab\0cd".to_owned(),
+                cursor: 0,
+                anchor: 0,
+            },
+        ),
+        Err(OsLeafError::EmbeddedNul)
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetSurroundingText {
+                text: "a".repeat(MAX_WIRE_STRING_BYTES),
+                cursor: 0,
+                anchor: 0,
+            },
+        ),
+        Err(OsLeafError::StringTooLong(MAX_WIRE_STRING_BYTES + 1))
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetSurroundingText {
+                text: "日".to_owned(),
+                cursor: 1, // mid UTF-8 char
+                anchor: 0,
+            },
+        ),
+        Err(OsLeafError::OutOfBounds { offset: 1, len: 3 })
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(1, &WaylandTi3WireRequest::SetTextChangeCause { cause: 2 }),
+        Err(OsLeafError::InvalidEnumValue(2))
+    );
+    assert_eq!(
+        encode_wayland_ti3_request(
+            1,
+            &WaylandTi3WireRequest::SetCursorRectangle {
+                x: 0,
+                y: 0,
+                width: -1,
+                height: 16,
+            },
+        ),
+        Err(OsLeafError::InvalidGeometry)
+    );
+    Ok(())
+}
+
+#[test]
+fn wayland_socket_path_validator_accepts_clean_and_rejects_traversal() {
+    assert_eq!(
+        resolve_wayland_socket_path(Some("/run/user/1000"), None),
+        Ok("/run/user/1000/wayland-0".to_owned())
+    );
+    assert_eq!(
+        resolve_wayland_socket_path(Some("/run/user/1000/"), Some("wayland-1")),
+        Ok("/run/user/1000/wayland-1".to_owned())
+    );
+    assert_eq!(
+        resolve_wayland_socket_path(None, Some("/tmp/wl-test")),
+        Ok("/tmp/wl-test".to_owned())
+    );
+
+    let too_long = format!("/{}", "a".repeat(MAX_UNIX_SUN_PATH_BYTES));
+    let rejected = [
+        (None, None),
+        (Some("relative/dir"), None),
+        (Some("/run/user/1000"), Some("../escape")),
+        (Some("/run/user/1000"), Some("sub/wayland-0")),
+        (Some("/run/user/1000"), Some(".")),
+        (Some("/run/user/../1000"), Some("wayland-0")),
+        (Some("/run/user/1000"), Some("wayland\x00bad")),
+        (Some("/run/user/1000"), Some("wayland bad")),
+        (Some("/run/user/1000"), Some(too_long.as_str())),
+    ];
+    for (dir, disp) in rejected {
+        assert_eq!(
+            resolve_wayland_socket_path(dir, disp),
+            Err(OsLeafError::InvalidSocketPath),
+            "expected rejection for dir={dir:?} disp={disp:?}"
+        );
+    }
+}
+
+fn assert_vim_normal_invariant<L: OsImeLeaf>(leaf: &mut L) {
+    assert!(leaf.is_ime_enabled());
+    leaf.set_ime_enabled(false);
+    assert!(!leaf.is_ime_enabled());
+    assert_eq!(leaf.preedit(), "");
+    assert_eq!(leaf.buffer_rev(), 0);
+    leaf.set_ime_enabled(true);
+    assert!(leaf.is_ime_enabled());
+}
+
+#[test]
+fn os_ime_leaf_trait_parity_and_windows_tsf_events() -> Result<(), Box<dyn std::error::Error>> {
+    let mut wl = WaylandTextInputV3::new(true, 1);
+    assert_vim_normal_invariant(&mut wl);
+    wl.set_commit("A🚀");
+    assert!(wl.done(2));
+    assert_eq!(wl.caret_rect(8, 16).x, 24);
+
+    let mut tsf = WindowsTsfComposition::new(true);
+    assert_vim_normal_invariant(&mut tsf);
+    assert!(!tsf.apply_event(&WindowsTsfEvent::StartComposition)?);
+    let units: Vec<u16> = "A🚀".encode_utf16().collect();
+    assert!(!tsf.apply_event(&WindowsTsfEvent::UpdateCompositionUtf16 {
+        units: units.clone(),
+        caret_utf16: 3,
+    })?);
+    assert!(tsf.apply_event(&WindowsTsfEvent::CommitComposition)?);
+    assert_eq!(tsf.caret_rect(8, 16).x, 24);
+    assert!(!tsf.apply_event(&WindowsTsfEvent::CancelComposition)?);
+    assert!(!tsf.apply_event(&WindowsTsfEvent::SetImeEnabled(false))?);
+    assert!(!tsf.is_ime_enabled());
+    assert_eq!(wl.buffer_rev(), tsf.buffer_rev());
+    Ok(())
+}
+
+#[test]
+fn editable_a11y_snapshot_guards_surrogates_and_throttles_streams() {
+    let mut throttle = EditableA11yThrottle::new(7, "editor");
+    // Mid-surrogate caret inside "🚀" (UTF-16 index 2) fails closed without bumping commits.
+    assert_eq!(throttle.build_snapshot(0, true, "A🚀日", 2, true), None);
+    assert_eq!(throttle.commits(), 0);
+
+    let s1 = throttle.build_snapshot(0, true, "A🚀日", 3, true);
+    assert!(s1.is_some());
+    assert_eq!(
+        s1.as_ref().map(|s| (s.caret_utf8_byte, s.commit_seq)),
+        Some((5, 1))
+    );
+
+    let s2 = throttle.build_snapshot(10, false, "A🚀日", 4, false);
+    assert_eq!(s2.as_ref().map(|s| s.commit_seq), Some(2));
+    // Within 67 ms window must be throttled.
+    assert_eq!(throttle.build_snapshot(25, false, "A🚀日", 4, false), None);
+    let s3 = throttle.build_snapshot(10 + MIN_STREAM_INTERVAL_MS, false, "A🚀日", 4, false);
+    assert_eq!(s3.as_ref().map(|s| s.commit_seq), Some(3));
+}
+
+fn parse_wire_opcodes(bytes: &[u8]) -> Result<Vec<u16>, Box<dyn std::error::Error>> {
+    let mut off = 0usize;
+    let mut opcodes = Vec::new();
+    while off < bytes.len() {
+        let word1 = u32::from_le_bytes(bytes[off + 4..off + 8].try_into()?);
+        let opcode = (word1 & 0xFFFF) as u16;
+        let len = (word1 >> 16) as usize;
+        assert!(len >= 8 && len.is_multiple_of(4));
+        assert!(off + len <= bytes.len());
+        opcodes.push(opcode);
+        off += len;
+    }
+    Ok(opcodes)
+}
+
+#[test]
+fn wayland_wire_frame_buffer_handles_partial_coalesced_and_oversized_frames()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut buf = WaylandWireFrameBuffer::new();
+
+    // 1-byte trickle feed of a valid frame.
+    let f1 = encode_wl_frame(0, &7u32.to_le_bytes());
+    for (idx, byte) in f1.iter().enumerate() {
+        buf.push_bytes(core::slice::from_ref(byte))?;
+        if idx + 1 < f1.len() {
+            assert_eq!(buf.next_frame()?, None);
+        }
+    }
+    assert_eq!(buf.next_frame()?, Some(f1.clone()));
+    assert_eq!(buf.buffered_len(), 0);
+
+    // Three coalesced frames in one push drain cleanly in FIFO order.
+    let f2 = encode_wl_frame(3, &encode_wl_str("日本語".as_bytes(), true));
+    let f3 = encode_wl_frame(5, &2u32.to_le_bytes());
+    let mut coalesced = Vec::new();
+    coalesced.extend_from_slice(&f1);
+    coalesced.extend_from_slice(&f2);
+    coalesced.extend_from_slice(&f3);
+    buf.push_bytes(&coalesced)?;
+    assert_eq!(buf.next_frame()?, Some(f1));
+    assert_eq!(buf.next_frame()?, Some(f2));
+    assert_eq!(buf.next_frame()?, Some(f3));
+    assert_eq!(buf.next_frame()?, None);
+
+    // Declared length < 8, unaligned (10), and oversized fail closed and clear the buffer.
+    for bad_len in [4u32, 10u32, (MAX_WIRE_FRAME_BYTES as u32) + 4] {
+        let mut hdr = Vec::with_capacity(8);
+        hdr.extend_from_slice(&1u32.to_le_bytes());
+        hdr.extend_from_slice(&(bad_len << 16).to_le_bytes());
+        buf.push_bytes(&hdr)?;
+        assert_eq!(buf.next_frame(), Err(OsLeafError::DeclaredLengthMismatch));
+        assert_eq!(buf.buffered_len(), 0);
+    }
+
+    // Overflow past MAX_WIRE_BUFFER_BYTES leaves buffered bytes untouched.
+    buf.push_bytes(&[0u8; 16])?;
+    let too_big = vec![0u8; MAX_WIRE_BUFFER_BYTES];
+    assert_eq!(buf.push_bytes(&too_big), Err(OsLeafError::BufferOverflow));
+    assert_eq!(buf.buffered_len(), 16);
+    Ok(())
+}
+
+#[test]
+fn wayland_ti3_client_session_atomic_sync_and_vim_normal() -> Result<(), Box<dyn std::error::Error>>
+{
+    assert_eq!(
+        WaylandTi3ClientSession::new(0, true, 0),
+        Err(OsLeafError::InvalidObjectId)
+    );
+
+    let mut session = WaylandTi3ClientSession::new(9, true, 1)?;
+    assert_eq!(session.object_id(), 9);
+    assert_eq!(session.commit_serial(), 0);
+
+    // Invalid geometry and mid-UTF-8 cursor reject atomically without queueing partial frames.
+    assert_eq!(
+        session.sync_surrounding_and_caret(
+            "日本語",
+            3,
+            0,
+            OsCaretRect {
+                x: 0,
+                y: 0,
+                w: -1,
+                h: 16,
+            },
+        ),
+        Err(OsLeafError::InvalidGeometry)
+    );
+    assert_eq!(session.pending_outbound_frames(), 0);
+
+    assert_eq!(
+        session.sync_surrounding_and_caret(
+            "日本語",
+            1,
+            0,
+            OsCaretRect {
+                x: 8,
+                y: 16,
+                w: 2,
+                h: 16,
+            },
+        ),
+        Err(OsLeafError::OutOfBounds { offset: 1, len: 9 })
+    );
+    assert_eq!(session.pending_outbound_frames(), 0);
+    assert_eq!(session.commit_serial(), 0);
+
+    session.enable_and_commit()?;
+    session.sync_surrounding_and_caret(
+        "日本語",
+        3,
+        0,
+        OsCaretRect {
+            x: 8,
+            y: 16,
+            w: 2,
+            h: 16,
+        },
+    )?;
+    session.disable_and_commit()?;
+    assert!(!session.is_ime_enabled());
+    assert_eq!(session.commit_serial(), 3);
+    assert_eq!(session.pending_outbound_frames(), 7);
+
+    let bytes = session.take_outbound_bytes();
+    assert_eq!(parse_wire_opcodes(&bytes)?, vec![1, 7, 3, 6, 7, 2, 7]);
+    assert_eq!(session.pending_outbound_frames(), 0);
+
+    // Re-enable to satisfy shared OsImeLeaf Vim Normal invariant.
+    session.set_ime_enabled(true);
+    assert_vim_normal_invariant(&mut session);
+
+    // Queue cap fails closed with BufferOverflow.
+    for _ in 0..MAX_OUTBOUND_QUEUE_FRAMES {
+        session.queue_request(&WaylandTi3WireRequest::Commit)?;
+    }
+    assert_eq!(
+        session.queue_request(&WaylandTi3WireRequest::Commit),
+        Err(OsLeafError::BufferOverflow)
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+struct SocketCleanup(std::path::PathBuf);
+
+#[cfg(unix)]
+impl Drop for SocketCleanup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn wayland_ti3_unix_transport_live_socket_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixListener;
+
+    let sock_name = format!("pn-wl-{}.sock", std::process::id());
+    let sock_path = std::path::PathBuf::from("/tmp").join(&sock_name);
+    let _ = std::fs::remove_file(&sock_path);
+    let listener = UnixListener::bind(&sock_path)?;
+    let _cleanup = SocketCleanup(sock_path);
+
+    let server = std::thread::spawn(move || -> Result<Vec<u16>, String> {
+        let (mut stream, _) = listener.accept().map_err(|e| e.to_string())?;
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+            .map_err(|e| e.to_string())?;
+
+        let mut received = Vec::new();
+        let mut chunk = [0u8; 512];
+        // Client sends enable(8) + commit(8) + surrounding(32) + cursor(24) + commit(8) = 80 bytes.
+        while received.len() < 80 {
+            let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            received.extend_from_slice(&chunk[..n]);
+        }
+
+        let mut off = 0usize;
+        let mut opcodes = Vec::new();
+        while off + 8 <= received.len() {
+            let arr: [u8; 4] = received[off + 4..off + 8]
+                .try_into()
+                .map_err(|_| "header slice error".to_owned())?;
+            let word1 = u32::from_le_bytes(arr);
+            let op = (word1 & 0xFFFF) as u16;
+            let len = (word1 >> 16) as usize;
+            if len < 8 || !len.is_multiple_of(4) || off + len > received.len() {
+                return Err(format!("invalid client frame len={len}"));
+            }
+            opcodes.push(op);
+            off += len;
+        }
+
+        // Write fragmented + coalesced Enter(7), Preedit("にほん"), Done(2), Commit("日本語"), Done(3).
+        let enter = encode_wl_frame(0, &7u32.to_le_bytes());
+        let mut pre_payload = encode_wl_str("にほん".as_bytes(), true);
+        pre_payload.extend_from_slice(&0i32.to_le_bytes());
+        pre_payload.extend_from_slice(&9i32.to_le_bytes());
+        let pre = encode_wl_frame(2, &pre_payload);
+        let done2 = encode_wl_frame(5, &2u32.to_le_bytes());
+        let commit = encode_wl_frame(3, &encode_wl_str("日本語".as_bytes(), true));
+        let done3 = encode_wl_frame(5, &3u32.to_le_bytes());
+
+        let split = pre.len() / 2;
+        let mut first = Vec::new();
+        first.extend_from_slice(&enter);
+        first.extend_from_slice(&pre[..split]);
+        stream.write_all(&first).map_err(|e| e.to_string())?;
+        stream.flush().map_err(|e| e.to_string())?;
+        std::thread::sleep(std::time::Duration::from_millis(10));
+
+        let mut second = Vec::new();
+        second.extend_from_slice(&pre[split..]);
+        second.extend_from_slice(&done2);
+        second.extend_from_slice(&commit);
+        second.extend_from_slice(&done3);
+        stream.write_all(&second).map_err(|e| e.to_string())?;
+        stream.flush().map_err(|e| e.to_string())?;
+        Ok(opcodes)
+    });
+
+    let mut transport =
+        WaylandTi3UnixTransport::connect_env(Some("/tmp"), Some(&sock_name), 9, true, 1)?;
+    transport.session_mut().enable_and_commit()?;
+    transport.session_mut().sync_surrounding_and_caret(
+        "日本語",
+        3,
+        0,
+        OsCaretRect {
+            x: 8,
+            y: 16,
+            w: 2,
+            h: 16,
+        },
+    )?;
+    let flushed = transport.flush_outbound()?;
+    assert_eq!(flushed, 80);
+
+    for _ in 0..20 {
+        if transport.session().buffer_rev() == 1 {
+            break;
+        }
+        let _ = transport.poll_once()?;
+    }
+    assert_eq!(transport.session().buffer_rev(), 1);
+    assert_eq!(transport.session().committed(), "日本語");
+    assert_eq!(transport.session().preedit(), "");
+
+    let server_opcodes = server
+        .join()
+        .map_err(|_| "mock compositor thread panicked")??;
+    assert_eq!(server_opcodes, vec![1, 7, 3, 6, 7]);
+
+    assert_eq!(
+        transport.poll_once(),
+        Err(OsLeafError::Io(std::io::ErrorKind::UnexpectedEof))
+    );
+    Ok(())
+}

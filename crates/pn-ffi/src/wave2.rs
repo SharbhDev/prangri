@@ -18,284 +18,60 @@ use crate::{
     SrxViewportScrollState, SrxVisibleRangePod, SrxWebBundleMetricsPod,
 };
 
-#[allow(unsafe_code)]
-unsafe extern "C" {
-    // wave2/sbc
-    fn sn_sbc_select_format(caps: SrxPlaneCaps) -> u32;
-    fn sn_sbc_compute_swapchain(width: u32, height: u32, caps: SrxPlaneCaps) -> SrxSwapchainSpec;
-    fn sn_sbc_pack_rgb565(r: u8, g: u8, b: u8) -> u16;
-    fn sn_sbc_coalesce_row_span(
-        existing: SrxDirtyRowSpan,
-        col: u32,
-        count: u32,
-        cell_w: u32,
-        max_w: u32,
-    ) -> SrxDirtyRowSpan;
-    fn sn_sbc_flush_row_rect(span: SrxDirtyRowSpan, row: u32, cell_h: u32) -> SrxDamageRect;
-    fn sn_sbc_breakpoint_from_width(width_px: u32) -> u32;
-    fn sn_sbc_min_touch_target_pt(bp: u32) -> u16;
-    fn sn_sbc_layout_metrics(width_px: u32) -> SrxLayoutMetricsPod;
-    fn sn_sbc_pane_visible(mode: u32, pane_kind: u32) -> u8;
-    fn sn_sbc_safety_badge(risk_tier: u32, cvd_safe: u8) -> SrxSafetyBadgePod;
-    fn sn_sbc_frame_budget_us(is_sbc_target: u8) -> u32;
-    fn sn_sbc_idle_timer_count() -> u32;
-    fn sn_sbc_select_gui_backend(prefer_sbc: u8) -> u32;
-    fn sn_sbc_blitter_within_1080p_cap(width: u32, height: u32) -> u8;
-    fn sn_sbc_swap_init() -> SrxFrameSwapState;
-    fn sn_sbc_swap_can_write_slot(state: SrxFrameSwapState, slot: u8) -> u8;
-    fn sn_sbc_swap_acquire_back(state: SrxFrameSwapState) -> u8;
-    fn sn_sbc_swap_present(state: SrxFrameSwapState, slot: u8) -> SrxFrameSwapState;
-    fn sn_sbc_swap_release(state: SrxFrameSwapState, slot: u8) -> SrxFrameSwapState;
+mod sys;
+mod text;
 
-    // wave2/runtime
-    fn sn_pacer_min_interval_us(mode: u32) -> u64;
-    fn sn_pacer_init(mode: u32) -> SrxFramePacerState;
-    fn sn_pacer_mark_dirty(state: SrxFramePacerState) -> SrxFramePacerState;
-    fn sn_pacer_should_render(state: SrxFramePacerState, now_us: u64) -> u8;
-    fn sn_pacer_record_present(state: SrxFramePacerState, now_us: u64) -> SrxFramePacerState;
-    fn sn_pacer_simulate_frames(mode: u32, steps: u32, step_us: u64) -> u64;
-    fn sn_failover_init() -> SrxFailoverState;
-    fn sn_failover_on_no_gpu(state: SrxFailoverState) -> SrxFailoverState;
-    fn sn_failover_on_device_lost(state: SrxFailoverState, recovery_ms: u64) -> SrxFailoverState;
-    fn sn_a11y_init() -> SrxA11yCoalescerState;
-    fn sn_a11y_push_input(state: SrxA11yCoalescerState) -> SrxA11yCoalescerState;
-    fn sn_a11y_push_stream(state: SrxA11yCoalescerState, now_ms: u64) -> SrxA11yCoalescerState;
-    fn sn_a11y_poll_stream(state: SrxA11yCoalescerState, now_ms: u64) -> SrxA11yCoalescerState;
-    fn sn_a11y_check_buffer_rev(expected_rev: u64, current_rev: u64) -> u8;
-    fn sn_oled_tri_wave(p: i32) -> i32;
-    fn sn_oled_clamp_symmetric(v: i32, lim: i32) -> i32;
-    fn sn_tv_oled_shift(tick: u64, width: u32, height: u32) -> SrxOledShiftPod;
-    fn sn_recovery_init() -> SrxGpuRecoveryState;
-    fn sn_recovery_on_device_lost(state: SrxGpuRecoveryState, now_ms: u64) -> SrxGpuRecoveryState;
-    fn sn_overlay_is_webview_occluded(has_webview: u8, has_safety_modal: u8) -> u8;
-    fn sn_overlay_blocks_global_shortcut(has_safety_modal: u8) -> u8;
-
-    // wave2/layout
-    fn sn_rect_make(x: i32, y: i32, width: u32, height: u32) -> SrxRectPod;
-    fn sn_rect_contains_point(r: SrxRectPod, px: i32, py: i32) -> u8;
-    fn sn_rect_intersects(a: SrxRectPod, b: SrxRectPod) -> u8;
-    fn sn_rect_clip_intersect(a: SrxRectPod, b: SrxRectPod) -> SrxRectPod;
-    fn sn_rect_inset(r: SrxRectPod, ins: SrxInsetsPod) -> SrxRectPod;
-    fn sn_split_rect_2(
-        container: SrxRectPod,
-        axis: u32,
-        first_weight: u32,
-        second_weight: u32,
-        gap_px: u32,
-    ) -> SrxSplitPairPod;
-    fn sn_scroll_clamp_signed(scroll_y: u32, delta_px: i32, max_scroll: u32) -> u32;
-    fn sn_tv_safe_inset_rect(viewport: SrxRectPod) -> SrxRectPod;
-
-    // wave2/seam
-    fn sn_intent_queue_init() -> SrxIntentQueueState;
-    fn sn_intent_queue_push(st: SrxIntentQueueState) -> SrxIntentOpResult;
-    fn sn_intent_queue_begin_drain(st: SrxIntentQueueState) -> SrxIntentOpResult;
-    fn sn_intent_queue_finish_drain(
-        st: SrxIntentQueueState,
-        drained_count: u32,
-    ) -> SrxIntentQueueState;
-    fn sn_frame_arena_init(capacity: u64) -> SrxFrameArenaState;
-    fn sn_frame_arena_alloc(st: SrxFrameArenaState, bytes: u64) -> SrxFrameAllocResult;
-    fn sn_frame_arena_reset(st: SrxFrameArenaState) -> SrxFrameArenaState;
-    fn sn_epoch_init(workspace: u32) -> SrxPaneEpochState;
-    fn sn_epoch_register_observer(st: SrxPaneEpochState) -> SrxPaneEpochState;
-    fn sn_epoch_invalidate_pane(
-        st: SrxPaneEpochState,
-        pane: u32,
-        pane_observers: u32,
-    ) -> SrxPaneEpochState;
-    fn sn_epoch_morph_workspace(st: SrxPaneEpochState, next_workspace: u32) -> SrxPaneEpochState;
-    fn sn_epoch_simulate_morphs(morphs: u32, observers_per_morph: u32) -> SrxPaneEpochState;
-    fn sn_guard_init() -> SrxRenderGuardState;
-    fn sn_guard_begin_ime_preedit(st: SrxRenderGuardState) -> SrxRenderGuardState;
-    fn sn_guard_commit_ime_preedit(st: SrxRenderGuardState) -> SrxRenderGuardState;
-    fn sn_guard_record_edit(st: SrxRenderGuardState) -> SrxRenderGuardState;
-    fn sn_guard_record_pane_repaint(st: SrxRenderGuardState, pane: u32) -> SrxRenderGuardState;
-    fn sn_guard_record_frame(st: SrxRenderGuardState, panes_repainted: u32) -> SrxRenderGuardState;
-
-    // wave2/render
-    fn sn_dl_init() -> SrxDisplayListState;
-    fn sn_dl_push(st: SrxDisplayListState, band: u32, op_kind: u32) -> SrxDisplayListState;
-    fn sn_dl_finalize(st: SrxDisplayListState) -> u32;
-    fn sn_argb_blend_source_over(dst_argb: u32, src_argb: u32) -> u32;
-    fn sn_fnv1a64_init() -> u64;
-    fn sn_fnv1a64_step(hash: u64, byte: u8) -> u64;
-    fn sn_pixel_max_channel_delta(a_argb: u32, b_argb: u32) -> u8;
-    fn sn_diff_ratio_ppm(diff_pixels: u64, total_pixels: u64) -> u32;
-
-    // wave2/web
-    fn sn_web_validate_origin_isolation(caps: SrxBrowserCapsPod) -> u32;
-    fn sn_web_validate_pairing_ticket_meta(
-        age_secs: u64,
-        replayed: u8,
-        rate_limited: u8,
-        slug_len: u32,
-        slug_chars_ok: u8,
-    ) -> u32;
-    fn sn_web_validate_relay_policy(
-        airgap_local: u8,
-        origin_allowed: u8,
-        has_forbidden_chars: u8,
-    ) -> u32;
-    fn sn_web_check_w5_bundle_budget(metrics: SrxWebBundleMetricsPod) -> u8;
-    fn sn_web_check_tv_soak_slope(
-        rss_start_bytes: u64,
-        rss_end_bytes: u64,
-        elapsed_hours: u32,
-    ) -> u8;
-    fn sn_web_camera_init() -> SrxCameraGuardState;
-    fn sn_web_camera_stop_all(state: SrxCameraGuardState) -> SrxCameraGuardState;
-    fn sn_web_camera_request_track(
-        state: SrxCameraGuardState,
-        user_clicked: u8,
-        permission_granted: u8,
-    ) -> SrxCameraRequestResult;
-    fn sn_web_ime_init() -> SrxImeCaretState;
-    fn sn_web_ime_sync_selection(
-        state: SrxImeCaretState,
-        x_px: i32,
-        y_px: i32,
-        height_px: u32,
-        utf16_a: u32,
-        utf16_b: u32,
-    ) -> SrxImeCaretState;
-    fn sn_web_ime_set_focus(state: SrxImeCaretState, focused: u8) -> SrxImeCaretState;
-    fn sn_web_ime_set_preedit(state: SrxImeCaretState, active: u8) -> SrxImeCaretState;
-    fn sn_web_aria_init() -> SrxAriaLiveState;
-    fn sn_web_aria_announce(state: SrxAriaLiveState) -> SrxAriaLiveState;
-
-    // wave2/platform
-    fn sn_shm_reader_init() -> SrxSeqlockReaderState;
-    fn sn_shm_viewport_header_fnv1a64(cols: u16, rows: u16) -> u64;
-    fn sn_shm_validate_sample(
-        st: SrxSeqlockReaderState,
-        hdr: SrxPackedViewportHeaderPod,
-        gen_before: u64,
-        gen_after: u64,
-        expected_mapping_bytes: u64,
-        computed_fnv1a64: u64,
-    ) -> SrxSeqlockStepResult;
-    fn sn_clip_check_text_byte(byte: u8) -> u32;
-    fn sn_clip_check_text_len(len: u64) -> u32;
-    fn sn_clip_check_image_header(
-        mime: u32,
-        len: u64,
-        magic_be0: u32,
-        magic_be1: u32,
-        magic_be2: u32,
-    ) -> u32;
-    fn sn_keymap_resolve_default(context: u32, chord: SrxKeyChordPod) -> u32;
-    fn sn_ui_state_validate_header(schema_ver: u32, mode: u32, ratio_bps: u32) -> u32;
-    fn sn_telemetry_init() -> SrxTelemetryRateState;
-    fn sn_telemetry_record_device_lost(
-        st: SrxTelemetryRateState,
-        now_ms: u64,
-    ) -> SrxTelemetryDecision;
-
-    // wave2/widgets
-    fn sn_viewport_init(total_height_px: u32, viewport_h_px: u32) -> SrxViewportScrollState;
-    fn sn_viewport_max_scroll(st: SrxViewportScrollState) -> u32;
-    fn sn_viewport_scroll_by(st: SrxViewportScrollState, delta_px: i32) -> SrxViewportScrollState;
-    fn sn_viewport_ensure_line_visible(
-        st: SrxViewportScrollState,
-        line_top_px: u32,
-        line_h_px: u32,
-    ) -> SrxViewportScrollState;
-    fn sn_viewport_scrollbar_thumb(
-        st: SrxViewportScrollState,
-        bounds_x: i32,
-        bounds_y: i32,
-        bounds_w: u32,
-        bounds_h: u32,
-    ) -> SrxScrollbarThumbPod;
-    fn sn_diff_line_sigil_ascii(kind: u32) -> u8;
-    fn sn_diff_summary_init() -> SrxDiffSummaryPod;
-    fn sn_diff_summary_record(st: SrxDiffSummaryPod, kind: u32) -> SrxDiffSummaryPod;
-    fn sn_palette_init(match_count: u32, max_visible: u32) -> SrxPaletteSelectionState;
-    fn sn_palette_move_down(st: SrxPaletteSelectionState) -> SrxPaletteSelectionState;
-    fn sn_palette_move_up(st: SrxPaletteSelectionState) -> SrxPaletteSelectionState;
-    fn sn_fuzzy_init() -> SrxFuzzyScoreState;
-    fn sn_fuzzy_step_match(
-        st: SrxFuzzyScoreState,
-        cand_idx: u32,
-        prev_is_sep: u8,
-    ) -> SrxFuzzyScoreState;
-    fn sn_safety_risk_tag_len(tier: u32) -> u32;
-    #[allow(clippy::too_many_arguments)]
-    fn sn_tv_tile_cell_rect(
-        viewport_x: i32,
-        viewport_y: i32,
-        viewport_w: u32,
-        viewport_h: u32,
-        cols: u32,
-        rows: u32,
-        tile_col: u32,
-        tile_row: u32,
-        col_span: u32,
-        row_span: u32,
-        oled_dx: i32,
-        oled_dy: i32,
-    ) -> SrxTileCellPod;
-
-    // wave2/text
-    fn sn_text_is_complex_codepoint(cp: u32) -> u8;
-    fn sn_text_display_cell_width(cp: u32) -> u32;
-    fn sn_text_utf16_len(cp: u32) -> u32;
-    fn sn_text_utf8_len(cp: u32) -> u32;
-    fn sn_text_is_utf8_cont(b: u8) -> u8;
-    fn sn_text_wrap_init() -> SrxCellWrapState;
-    fn sn_text_wrap_step(
-        st: SrxCellWrapState,
-        cp: u32,
-        byte_idx: u32,
-        max_cols: u32,
-    ) -> SrxCellWrapStepResult;
-    fn sn_text_height_uniform_line_at_y(
-        line_count: u32,
-        line_height_px: u32,
-        y_px: u32,
-    ) -> SrxLineYLookupPod;
-    fn sn_text_height_uniform_visible_range(
-        line_count: u32,
-        line_height_px: u32,
-        scroll_y_px: u32,
-        viewport_h_px: u32,
-    ) -> SrxVisibleRangePod;
-
-    // wave2/slab
-    fn sn_slab_is_power_of_two(v: u32) -> u8;
-    fn sn_slab_align_up(offset: u32, align: u32) -> u64;
-    fn sn_slab_table_init(capacity: u32) -> SrxSlabTableState;
-    fn sn_slab_table_alloc(st: SrxSlabTableState, kind: u16, flags: u16) -> SrxSlabAllocResult;
-    fn sn_slab_table_validate_handle(
-        st: SrxSlabTableState,
-        h: SrxSlabHandlePod,
-        slot_gen: u32,
-        slot_live: u8,
-    ) -> u32;
-    fn sn_slab_table_free(
-        st: SrxSlabTableState,
-        h: SrxSlabHandlePod,
-        slot_gen: u32,
-        slot_live: u8,
-    ) -> SrxSlabAllocResult;
-    fn sn_slab_table_reset_epoch(st: SrxSlabTableState) -> SrxSlabTableState;
-    fn sn_slab_arena_init(arena_id: u32, cap_bytes: u32) -> SrxSlabArenaCursor;
-    fn sn_slab_arena_alloc_aligned(
-        cur: SrxSlabArenaCursor,
-        byte_len: u32,
-        align_bytes: u32,
-    ) -> SrxSlabArenaAllocResult;
-    fn sn_slab_arena_reset(cur: SrxSlabArenaCursor) -> SrxSlabArenaCursor;
-    fn sn_slab_region_valid(reg: SrxSlabRegionPod, cap_bytes: u32) -> u8;
-    fn sn_slab_marshal_frame_batch(
-        frame_seq: u64,
-        op_count: u32,
-        dirty_panes: u32,
-        slab_bytes_used: u32,
-        handle_epoch_lo: u32,
-    ) -> SrxMarshalFrameBatchPod;
-}
+use sys::{
+    sn_a11y_check_buffer_rev, sn_a11y_init, sn_a11y_poll_stream, sn_a11y_push_input,
+    sn_a11y_push_stream, sn_argb_blend_source_over, sn_clip_check_image_header,
+    sn_clip_check_text_byte, sn_clip_check_text_len, sn_diff_line_sigil_ascii, sn_diff_ratio_ppm,
+    sn_diff_summary_init, sn_diff_summary_record, sn_dl_finalize, sn_dl_init, sn_dl_push,
+    sn_epoch_init, sn_epoch_invalidate_pane, sn_epoch_morph_workspace, sn_epoch_register_observer,
+    sn_epoch_simulate_morphs, sn_failover_init, sn_failover_on_device_lost, sn_failover_on_no_gpu,
+    sn_fnv1a64_init, sn_fnv1a64_step, sn_frame_arena_alloc, sn_frame_arena_init,
+    sn_frame_arena_reset, sn_fuzzy_init, sn_fuzzy_step_match, sn_guard_begin_ime_preedit,
+    sn_guard_commit_ime_preedit, sn_guard_init, sn_guard_record_edit, sn_guard_record_frame,
+    sn_guard_record_pane_repaint, sn_intent_queue_begin_drain, sn_intent_queue_finish_drain,
+    sn_intent_queue_init, sn_intent_queue_push, sn_keymap_resolve_default, sn_oled_clamp_symmetric,
+    sn_oled_tri_wave, sn_overlay_blocks_global_shortcut, sn_overlay_is_webview_occluded,
+    sn_pacer_init, sn_pacer_mark_dirty, sn_pacer_min_interval_us, sn_pacer_record_present,
+    sn_pacer_should_render, sn_pacer_simulate_frames, sn_palette_init, sn_palette_move_down,
+    sn_palette_move_up, sn_pixel_max_channel_delta, sn_recovery_init, sn_recovery_on_device_lost,
+    sn_rect_clip_intersect, sn_rect_contains_point, sn_rect_inset, sn_rect_intersects,
+    sn_rect_make, sn_safety_risk_tag_len, sn_sbc_blitter_within_1080p_cap,
+    sn_sbc_breakpoint_from_width, sn_sbc_coalesce_row_span, sn_sbc_compute_swapchain,
+    sn_sbc_flush_row_rect, sn_sbc_frame_budget_us, sn_sbc_idle_timer_count, sn_sbc_layout_metrics,
+    sn_sbc_min_touch_target_pt, sn_sbc_pack_rgb565, sn_sbc_pane_visible, sn_sbc_safety_badge,
+    sn_sbc_select_format, sn_sbc_select_gui_backend, sn_sbc_swap_acquire_back,
+    sn_sbc_swap_can_write_slot, sn_sbc_swap_init, sn_sbc_swap_present, sn_sbc_swap_release,
+    sn_scroll_clamp_signed, sn_shm_reader_init, sn_shm_validate_sample,
+    sn_shm_viewport_header_fnv1a64, sn_slab_align_up, sn_slab_arena_alloc_aligned,
+    sn_slab_arena_init, sn_slab_arena_reset, sn_slab_is_power_of_two, sn_slab_marshal_frame_batch,
+    sn_slab_region_valid, sn_slab_table_alloc, sn_slab_table_free, sn_slab_table_init,
+    sn_slab_table_reset_epoch, sn_slab_table_validate_handle, sn_split_rect_2, sn_telemetry_init,
+    sn_telemetry_record_device_lost, sn_text_display_cell_width, sn_text_height_uniform_line_at_y,
+    sn_text_height_uniform_visible_range, sn_text_is_complex_codepoint, sn_text_is_utf8_cont,
+    sn_text_utf8_len, sn_text_utf16_len, sn_text_wrap_init, sn_text_wrap_step, sn_tv_oled_shift,
+    sn_tv_safe_inset_rect, sn_tv_tile_cell_rect, sn_ui_state_validate_header,
+    sn_viewport_ensure_line_visible, sn_viewport_init, sn_viewport_max_scroll,
+    sn_viewport_scroll_by, sn_viewport_scrollbar_thumb, sn_web_aria_announce, sn_web_aria_init,
+    sn_web_camera_init, sn_web_camera_request_track, sn_web_camera_stop_all,
+    sn_web_check_tv_soak_slope, sn_web_check_w5_bundle_budget, sn_web_ime_init,
+    sn_web_ime_set_focus, sn_web_ime_set_preedit, sn_web_ime_sync_selection,
+    sn_web_validate_origin_isolation, sn_web_validate_pairing_ticket_meta,
+    sn_web_validate_relay_policy,
+};
+pub use text::{
+    diff_line_sigil_ascii, diff_summary_init, diff_summary_record, fuzzy_init, fuzzy_step_match,
+    palette_init, palette_move_down, palette_move_up, safety_risk_tag_len, slab_align_up,
+    slab_arena_alloc_aligned, slab_arena_init, slab_arena_reset, slab_is_power_of_two,
+    slab_marshal_frame_batch, slab_region_valid, slab_table_alloc, slab_table_free,
+    slab_table_init, slab_table_reset_epoch, slab_table_validate_handle, text_display_cell_width,
+    text_height_uniform_line_at_y, text_height_uniform_visible_range, text_is_complex_codepoint,
+    text_is_utf8_cont, text_utf8_len, text_utf16_len, text_wrap_init, text_wrap_step,
+    tv_tile_cell_rect, viewport_ensure_line_visible, viewport_init, viewport_max_scroll,
+    viewport_scroll_by, viewport_scrollbar_thumb,
+};
 
 // ---------------------------------------------------------------------------
 // wave2/sbc safe wrappers
@@ -900,273 +676,4 @@ pub fn telemetry_record_device_lost(
 ) -> SrxTelemetryDecision {
     // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
     unsafe { sn_telemetry_record_device_lost(st, now_ms) }
-}
-
-// ---------------------------------------------------------------------------
-// wave2/widgets safe wrappers
-// ---------------------------------------------------------------------------
-
-pub fn viewport_init(total_height_px: u32, viewport_h_px: u32) -> SrxViewportScrollState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_viewport_init(total_height_px, viewport_h_px) }
-}
-
-pub fn viewport_max_scroll(st: SrxViewportScrollState) -> u32 {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_viewport_max_scroll(st) }
-}
-
-pub fn viewport_scroll_by(st: SrxViewportScrollState, delta_px: i32) -> SrxViewportScrollState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_viewport_scroll_by(st, delta_px) }
-}
-
-pub fn viewport_ensure_line_visible(
-    st: SrxViewportScrollState,
-    line_top_px: u32,
-    line_h_px: u32,
-) -> SrxViewportScrollState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_viewport_ensure_line_visible(st, line_top_px, line_h_px) }
-}
-
-pub fn viewport_scrollbar_thumb(
-    st: SrxViewportScrollState,
-    bounds_x: i32,
-    bounds_y: i32,
-    bounds_w: u32,
-    bounds_h: u32,
-) -> SrxScrollbarThumbPod {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_viewport_scrollbar_thumb(st, bounds_x, bounds_y, bounds_w, bounds_h) }
-}
-
-pub fn diff_line_sigil_ascii(kind: u32) -> u8 {
-    // SAFETY: Pure value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_diff_line_sigil_ascii(kind) }
-}
-
-pub fn diff_summary_init() -> SrxDiffSummaryPod {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_diff_summary_init() }
-}
-
-pub fn diff_summary_record(st: SrxDiffSummaryPod, kind: u32) -> SrxDiffSummaryPod {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_diff_summary_record(st, kind) }
-}
-
-pub fn palette_init(match_count: u32, max_visible: u32) -> SrxPaletteSelectionState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_palette_init(match_count, max_visible) }
-}
-
-pub fn palette_move_down(st: SrxPaletteSelectionState) -> SrxPaletteSelectionState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_palette_move_down(st) }
-}
-
-pub fn palette_move_up(st: SrxPaletteSelectionState) -> SrxPaletteSelectionState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_palette_move_up(st) }
-}
-
-pub fn fuzzy_init() -> SrxFuzzyScoreState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_fuzzy_init() }
-}
-
-pub fn fuzzy_step_match(
-    st: SrxFuzzyScoreState,
-    cand_idx: u32,
-    prev_is_sep: bool,
-) -> SrxFuzzyScoreState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_fuzzy_step_match(st, cand_idx, u8::from(prev_is_sep)) }
-}
-
-pub fn safety_risk_tag_len(tier: u32) -> u32 {
-    // SAFETY: Pure value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_safety_risk_tag_len(tier) }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn tv_tile_cell_rect(
-    viewport_x: i32,
-    viewport_y: i32,
-    viewport_w: u32,
-    viewport_h: u32,
-    cols: u32,
-    rows: u32,
-    tile_col: u32,
-    tile_row: u32,
-    col_span: u32,
-    row_span: u32,
-    oled_dx: i32,
-    oled_dy: i32,
-) -> SrxTileCellPod {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe {
-        sn_tv_tile_cell_rect(
-            viewport_x, viewport_y, viewport_w, viewport_h, cols, rows, tile_col, tile_row,
-            col_span, row_span, oled_dx, oled_dy,
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// wave2/text safe wrappers
-// ---------------------------------------------------------------------------
-
-pub fn text_is_complex_codepoint(cp: u32) -> bool {
-    // SAFETY: Pure value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_text_is_complex_codepoint(cp) != 0 }
-}
-
-pub fn text_display_cell_width(cp: u32) -> u32 {
-    // SAFETY: Pure value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_text_display_cell_width(cp) }
-}
-
-pub fn text_utf16_len(cp: u32) -> u32 {
-    // SAFETY: Pure value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_text_utf16_len(cp) }
-}
-
-pub fn text_utf8_len(cp: u32) -> u32 {
-    // SAFETY: Pure value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_text_utf8_len(cp) }
-}
-
-pub fn text_is_utf8_cont(b: u8) -> bool {
-    // SAFETY: Pure value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_text_is_utf8_cont(b) != 0 }
-}
-
-pub fn text_wrap_init() -> SrxCellWrapState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_text_wrap_init() }
-}
-
-pub fn text_wrap_step(
-    st: SrxCellWrapState,
-    cp: u32,
-    byte_idx: u32,
-    max_cols: u32,
-) -> SrxCellWrapStepResult {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_text_wrap_step(st, cp, byte_idx, max_cols) }
-}
-
-pub fn text_height_uniform_line_at_y(
-    line_count: u32,
-    line_height_px: u32,
-    y_px: u32,
-) -> SrxLineYLookupPod {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_text_height_uniform_line_at_y(line_count, line_height_px, y_px) }
-}
-
-pub fn text_height_uniform_visible_range(
-    line_count: u32,
-    line_height_px: u32,
-    scroll_y_px: u32,
-    viewport_h_px: u32,
-) -> SrxVisibleRangePod {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe {
-        sn_text_height_uniform_visible_range(line_count, line_height_px, scroll_y_px, viewport_h_px)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// wave2/slab safe wrappers (SN-PREREQ-2)
-// ---------------------------------------------------------------------------
-
-pub fn slab_is_power_of_two(v: u32) -> bool {
-    // SAFETY: Pure value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_is_power_of_two(v) != 0 }
-}
-
-pub fn slab_align_up(offset: u32, align: u32) -> u64 {
-    // SAFETY: Pure value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_align_up(offset, align) }
-}
-
-pub fn slab_table_init(capacity: u32) -> SrxSlabTableState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_table_init(capacity) }
-}
-
-pub fn slab_table_alloc(st: SrxSlabTableState, kind: u16, flags: u16) -> SrxSlabAllocResult {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_table_alloc(st, kind, flags) }
-}
-
-pub fn slab_table_validate_handle(
-    st: SrxSlabTableState,
-    h: SrxSlabHandlePod,
-    slot_gen: u32,
-    slot_live: bool,
-) -> u32 {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_table_validate_handle(st, h, slot_gen, u8::from(slot_live)) }
-}
-
-pub fn slab_table_free(
-    st: SrxSlabTableState,
-    h: SrxSlabHandlePod,
-    slot_gen: u32,
-    slot_live: bool,
-) -> SrxSlabAllocResult {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_table_free(st, h, slot_gen, u8::from(slot_live)) }
-}
-
-pub fn slab_table_reset_epoch(st: SrxSlabTableState) -> SrxSlabTableState {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_table_reset_epoch(st) }
-}
-
-pub fn slab_arena_init(arena_id: u32, cap_bytes: u32) -> SrxSlabArenaCursor {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_arena_init(arena_id, cap_bytes) }
-}
-
-pub fn slab_arena_alloc_aligned(
-    cur: SrxSlabArenaCursor,
-    byte_len: u32,
-    align_bytes: u32,
-) -> SrxSlabArenaAllocResult {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_arena_alloc_aligned(cur, byte_len, align_bytes) }
-}
-
-pub fn slab_arena_reset(cur: SrxSlabArenaCursor) -> SrxSlabArenaCursor {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_arena_reset(cur) }
-}
-
-pub fn slab_region_valid(reg: SrxSlabRegionPod, cap_bytes: u32) -> bool {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe { sn_slab_region_valid(reg, cap_bytes) != 0 }
-}
-
-pub fn slab_marshal_frame_batch(
-    frame_seq: u64,
-    op_count: u32,
-    dirty_panes: u32,
-    slab_bytes_used: u32,
-    handle_epoch_lo: u32,
-) -> SrxMarshalFrameBatchPod {
-    // SAFETY: Pure POD value call into build-verified `libprangri_wave2.a`.
-    unsafe {
-        sn_slab_marshal_frame_batch(
-            frame_seq,
-            op_count,
-            dirty_panes,
-            slab_bytes_used,
-            handle_epoch_lo,
-        )
-    }
 }
