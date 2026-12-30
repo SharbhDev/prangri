@@ -298,10 +298,14 @@ mod linux {
     }
 
     pub(super) fn find_event_node(dir: &Path) -> Option<PathBuf> {
+        const MAX_UINPUT_SYSFS_ENTRIES: usize = 256;
+
         let entries = std::fs::read_dir(dir).ok()?;
-        for entry in entries.flatten() {
+        for entry in entries.take(MAX_UINPUT_SYSFS_ENTRIES).flatten() {
             let name = entry.file_name();
-            let name = name.to_str()?;
+            let Some(name) = name.to_str() else {
+                continue;
+            };
             if name.starts_with("event") {
                 let node = Path::new("/dev/input").join(name);
                 if validate_evdev_device_path(&node).is_ok() && node.exists() {

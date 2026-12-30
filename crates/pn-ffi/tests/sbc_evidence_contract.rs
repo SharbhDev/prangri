@@ -246,6 +246,22 @@ fn g13_results_follow_the_spec_fields_and_limits() {
             ..g13_ok()
         },
         G13Results {
+            kms_device: "/dev/dri/card".to_owned(),
+            ..g13_ok()
+        },
+        G13Results {
+            kms_device: "/dev/dri/cardfoo".to_owned(),
+            ..g13_ok()
+        },
+        G13Results {
+            kms_device: "/dev/dri/card0/../evil".to_owned(),
+            ..g13_ok()
+        },
+        G13Results {
+            kms_device: "/dev/dri/card12345".to_owned(),
+            ..g13_ok()
+        },
+        G13Results {
             c8_flip_complete_events: 999,
             ..g13_ok()
         },
@@ -349,4 +365,23 @@ fn post_lut_audit_checks_48_states_from_the_scanout_colors() {
     // A short LUT fails closed.
     assert_eq!(post_lut_audit(|_| Ok(vec![[0, 0, 0]; 4])), Ok((48, false)));
     assert!(post_lut_audit(|_| Err("readback failed".to_owned())).is_err());
+}
+
+#[test]
+fn json_text_strips_pn_assure_03_invisibles_and_bounds_without_splitting_escapes() {
+    use pn_ffi::sbc_evidence::{MAX_EVIDENCE_JSON_TEXT_BYTES, is_unsafe_evidence_char, json_text};
+
+    let invis = "a\u{202E}b\u{200B}c\u{0600}d\u{1BCA0}e\u{1D173}f\u{E0041}g";
+    let cleaned = json_text(invis);
+    assert_eq!(cleaned, "abcdefg");
+    assert!(!cleaned.chars().any(is_unsafe_evidence_char));
+
+    let huge = "x".repeat(16 * 1024);
+    assert_eq!(json_text(&huge).len(), MAX_EVIDENCE_JSON_TEXT_BYTES);
+
+    let edge_quote = format!("{}\"", "a".repeat(MAX_EVIDENCE_JSON_TEXT_BYTES - 1));
+    assert_eq!(
+        json_text(&edge_quote),
+        "a".repeat(MAX_EVIDENCE_JSON_TEXT_BYTES - 1)
+    );
 }

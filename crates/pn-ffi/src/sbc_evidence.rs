@@ -32,6 +32,89 @@ pub const MAX_FLOOD_CPU_MILLIPCT: u64 = 5_000;
 pub const MIN_SOAK_FLIPS: u64 = 1_000;
 /// Post-LUT contrast states: `24` themes x `2` `cvd_safe` modes.
 pub const POST_LUT_STATES: u64 = 48;
+/// Maximum byte length read from any `/proc`, `/sys`, or `/etc` metadata file.
+pub const MAX_PROC_FILE_BYTES: usize = 256 * 1024;
+/// Maximum `/proc/<pid>/task` directory entries inspected per sample.
+pub const MAX_PROC_TASKS: usize = 1_024;
+/// Maximum UTF-8 byte length emitted by [`json_text`].
+pub const MAX_EVIDENCE_JSON_TEXT_BYTES: usize = 1_024;
+const MAX_EVIDENCE_JSON_RAW_SCAN_BYTES: usize = MAX_EVIDENCE_JSON_TEXT_BYTES * 4;
+
+fn truncate_utf8_prefix(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn read_bounded_bytes(path: &std::path::Path, max_bytes: usize) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+
+    let file =
+        std::fs::File::open(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let mut buf = Vec::new();
+    let limit = (max_bytes as u64).saturating_add(1);
+    file.take(limit)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    if buf.len() > max_bytes {
+        return Err(format!(
+            "file exceeds {max_bytes} bytes: {}",
+            path.display()
+        ));
+    }
+    Ok(buf)
+}
+
+fn read_bounded_string(path: &std::path::Path, max_bytes: usize) -> Result<String, String> {
+    let bytes = read_bounded_bytes(path, max_bytes)?;
+    String::from_utf8(bytes).map_err(|_| format!("invalid UTF-8 in {}", path.display()))
+}
+
+/// Reports whether `c` is a disallowed `PN-ASSURE-03` control, BiDi override, invisible format,
+/// interlinear annotation, Variation Selector, or Unicode Tag scalar.
+#[must_use]
+pub const fn is_unsafe_evidence_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0000}'..='\u{001F}'
+            | '\u{007F}'..='\u{009F}'
+            | '\u{00AD}'
+            | '\u{034F}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
+    )
+}
+
+fn is_valid_drm_card_path(path: &str) -> bool {
+    let Some(digits) = path.strip_prefix("/dev/dri/card") else {
+        return false;
+    };
+    !digits.is_empty() && digits.len() <= 4 && digits.bytes().all(|b| b.is_ascii_digit())
+}
 
 /// One external sample of a process, summed over all its threads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -72,17 +155,15 @@ impl ProcSample {
     /// Reads one sample of `pid` from `/proc`. Linux only at run time.
     pub fn read(pid: u32) -> Result<Self, String> {
         let base = std::path::PathBuf::from(format!("/proc/{pid}"));
-        let read = |p: std::path::PathBuf| {
-            std::fs::read_to_string(&p).map_err(|e| format!("cannot read {}: {e}", p.display()))
-        };
-        let status = read(base.join("status"))?;
-        let stat = read(base.join("stat"))?;
+        let status = read_bounded_string(&base.join("status"), MAX_PROC_FILE_BYTES)?;
+        let stat = read_bounded_string(&base.join("stat"), MAX_PROC_FILE_BYTES)?;
         let mut tasks = Vec::new();
         let dir = std::fs::read_dir(base.join("task"))
             .map_err(|e| format!("cannot list /proc/{pid}/task: {e}"))?;
-        for entry in dir.flatten() {
+        for entry in dir.take(MAX_PROC_TASKS).flatten() {
             // A thread can exit between the listing and the read; skip it.
-            if let Ok(text) = std::fs::read_to_string(entry.path().join("status")) {
+            if let Ok(text) = read_bounded_string(&entry.path().join("status"), MAX_PROC_FILE_BYTES)
+            {
                 tasks.push(text);
             }
         }
@@ -223,16 +304,15 @@ pub struct HostInfo {
 impl HostInfo {
     /// Reads the host identity from `/proc`, `/sys`, and `/etc/os-release`.
     pub fn read() -> Result<Self, String> {
-        let read = |path: &str| {
-            std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))
-        };
+        let read =
+            |path: &str| read_bounded_string(std::path::Path::new(path), MAX_PROC_FILE_BYTES);
         let model = [
             "/proc/device-tree/model",
             "/sys/firmware/devicetree/base/model",
         ]
         .iter()
         .find_map(|p| {
-            std::fs::read(p)
+            read_bounded_bytes(std::path::Path::new(p), MAX_PROC_FILE_BYTES)
                 .ok()
                 .and_then(|b| clean_device_tree_model(&b))
         })
@@ -341,7 +421,7 @@ impl G13Results {
         } else {
             self.c8_flip_complete_events == 0
         };
-        self.kms_device.starts_with("/dev/dri/card")
+        is_valid_drm_card_path(&self.kms_device)
             && c8_ok
             && self.rgb565_flip_complete_events >= MIN_SOAK_FLIPS
             && self.c8_missed_vblanks == 0
@@ -376,16 +456,28 @@ impl G13Results {
     }
 }
 
-/// Escapes `"` and `\` and drops control characters. The validator rejects control characters.
+/// Escapes `"` and `\`, drops `PN-ASSURE-03` unsafe characters, bounds raw scan and output
+/// to [`MAX_EVIDENCE_JSON_TEXT_BYTES`] without splitting escape sequences or UTF-8 chars.
 #[must_use]
 pub fn json_text(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if c.is_control() => {}
-            c => out.push(c),
+    let bounded = truncate_utf8_prefix(raw, MAX_EVIDENCE_JSON_RAW_SCAN_BYTES);
+    let mut out = String::with_capacity(bounded.len().min(MAX_EVIDENCE_JSON_TEXT_BYTES));
+    for ch in bounded.chars() {
+        if is_unsafe_evidence_char(ch) {
+            continue;
+        }
+        let (piece_len, escaped) = match ch {
+            '"' => (2usize, Some("\\\"")),
+            '\\' => (2usize, Some("\\\\")),
+            c => (c.len_utf8(), None),
+        };
+        if out.len().saturating_add(piece_len) > MAX_EVIDENCE_JSON_TEXT_BYTES {
+            break;
+        }
+        if let Some(s) = escaped {
+            out.push_str(s);
+        } else {
+            out.push(ch);
         }
     }
     out

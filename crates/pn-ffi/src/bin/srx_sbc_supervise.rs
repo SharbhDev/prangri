@@ -11,12 +11,39 @@ use std::process::ExitCode;
 
 use pn_ffi::sbc_evidence::{
     FLOOD_HZ, G14Results, MIN_FLOOD_SECS, MIN_IDLE_SECS, ProcSample, cpu_millipct,
-    is_full_commit_id,
+    is_full_commit_id, is_unsafe_evidence_char,
 };
 
 const DISPLAY_BINARY: &str = "srx-sbc-kms";
 const DEFAULT_SETTLE_SECS: u64 = 5;
 const MAX_WINDOW_SECS: u64 = 3_600;
+const MAX_SUPERVISE_ARGS: usize = 32;
+const MAX_DISPLAY_PATH_BYTES: usize = 4_096;
+const MAX_STDERR_ERROR_BYTES: usize = 256;
+const MAX_STDERR_RAW_SCAN_BYTES: usize = 1_024;
+
+fn sanitize_stderr_error(raw: &str) -> String {
+    let end = if raw.len() <= MAX_STDERR_RAW_SCAN_BYTES {
+        raw.len()
+    } else {
+        let mut idx = MAX_STDERR_RAW_SCAN_BYTES;
+        while !raw.is_char_boundary(idx) {
+            idx -= 1;
+        }
+        idx
+    };
+    let mut out = String::with_capacity(end.min(MAX_STDERR_ERROR_BYTES));
+    for ch in raw[..end].chars() {
+        if is_unsafe_evidence_char(ch) {
+            continue;
+        }
+        if out.len().saturating_add(ch.len_utf8()) > MAX_STDERR_ERROR_BYTES {
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
 
 #[derive(Debug, PartialEq, Eq)]
 struct CliArgs {
@@ -49,7 +76,14 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    let raw: Vec<String> = raw.into_iter().map(|s| s.as_ref().to_owned()).collect();
+    let raw: Vec<String> = raw
+        .into_iter()
+        .take(MAX_SUPERVISE_ARGS + 1)
+        .map(|s| s.as_ref().to_owned())
+        .collect();
+    if raw.len() > MAX_SUPERVISE_ARGS {
+        return Err("too many arguments".to_owned());
+    }
     let mut commit = None;
     let mut args = CliArgs {
         commit: String::new(),
@@ -80,8 +114,19 @@ where
                 commit = Some(sha.clone());
             }
             "--display" => {
-                let path = PathBuf::from(value.ok_or("missing value for --display")?);
-                if path.file_name().and_then(|n| n.to_str()) != Some(DISPLAY_BINARY) {
+                let raw_path = value.ok_or("missing value for --display")?;
+                if raw_path.is_empty()
+                    || raw_path.len() > MAX_DISPLAY_PATH_BYTES
+                    || raw_path.chars().any(is_unsafe_evidence_char)
+                {
+                    return Err("--display path is invalid".to_owned());
+                }
+                let path = PathBuf::from(raw_path);
+                if path
+                    .components()
+                    .any(|c| matches!(c, std::path::Component::ParentDir))
+                    || path.file_name().and_then(|n| n.to_str()) != Some(DISPLAY_BINARY)
+                {
                     return Err(format!("--display must name the {DISPLAY_BINARY} binary"));
                 }
                 args.display = Some(path);
@@ -299,7 +344,7 @@ fn main() -> ExitCode {
         }
         Ok(ParsedCli::Run(args)) => args,
         Err(err) => {
-            eprintln!("srx-sbc-supervise error: {err}");
+            eprintln!("srx-sbc-supervise error: {}", sanitize_stderr_error(&err));
             return ExitCode::FAILURE;
         }
     };
@@ -313,7 +358,7 @@ fn main() -> ExitCode {
             }
         }
         Err(err) => {
-            eprintln!("srx-sbc-supervise error: {err}");
+            eprintln!("srx-sbc-supervise error: {}", sanitize_stderr_error(&err));
             ExitCode::FAILURE
         }
     }
@@ -422,5 +467,31 @@ mod tests {
         );
         assert!(!r.passed());
         assert!(g14_results(&idle, &flood, 0, 30, 10).is_err());
+    }
+
+    #[test]
+    fn parse_args_and_stderr_sanitizer_enforce_m30_hardening() {
+        let too_many: Vec<&str> = std::iter::repeat_n("--help", MAX_SUPERVISE_ARGS + 1).collect();
+        assert!(parse_args_from(&too_many).is_err());
+
+        let too_long_display = format!("/{}/srx-sbc-kms", "a".repeat(MAX_DISPLAY_PATH_BYTES));
+        for bad_display in [
+            "/usr/bin/../bin/srx-sbc-kms",
+            "/tmp/\x1b[31m/srx-sbc-kms",
+            "/tmp/\u{202E}/srx-sbc-kms",
+            too_long_display.as_str(),
+        ] {
+            assert!(
+                parse_args_from(["--commit", SHA, "--display", bad_display]).is_err(),
+                "{bad_display:?}"
+            );
+        }
+
+        let mut hostile =
+            "err \x1b[31m\u{202E}\u{200B}\u{0600}\u{1BCA0}\u{1D173}\u{E0041}".to_owned();
+        hostile.push_str(&"x".repeat(2_048));
+        let cleaned = sanitize_stderr_error(&hostile);
+        assert!(cleaned.len() <= MAX_STDERR_ERROR_BYTES);
+        assert!(!cleaned.chars().any(is_unsafe_evidence_char));
     }
 }
