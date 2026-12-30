@@ -8,6 +8,12 @@
 ### Added
 
 * Add `pn_sbc::SbcDeviceConfig`, a fail-closed on-device file for theme, CVD, resolution, and `C8` or `RGB565` scanout.
+* Add `pn_ffi::sbc_kiosk` with the `KioskScreen` trait, so a safe application can use the KMS kiosk loop.
+* Retry in `RGB565` when `format = auto` and a `C8` scanout operation fails.
+
+### Changed
+
+* Move the `srx-sbc-kms --run` loop into `pn_ffi::sbc_kiosk`.
 
 ### Security
 

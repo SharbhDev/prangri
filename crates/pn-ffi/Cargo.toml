@@ -87,6 +87,10 @@ name = "sbc_session_contract"
 required-features = ["sbc-kms"]
 
 [[test]]
+name = "sbc_kiosk_contract"
+required-features = ["sbc-kms"]
+
+[[test]]
 name = "kit_driver_contract"
 required-features = ["kit-driver"]
 

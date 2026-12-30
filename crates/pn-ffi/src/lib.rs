@@ -28,6 +28,8 @@ pub mod rollback;
 #[cfg(feature = "sbc-kms")]
 pub mod sbc_input;
 #[cfg(feature = "sbc-kms")]
+pub mod sbc_kiosk;
+#[cfg(feature = "sbc-kms")]
 #[allow(unsafe_code)]
 pub mod sbc_kms;
 #[cfg(feature = "sbc-kms")]

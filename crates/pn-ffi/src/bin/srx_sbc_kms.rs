@@ -9,10 +9,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use pn_ffi::sbc_input::validate_evdev_device_path;
+use pn_ffi::sbc_kiosk::{
+    KioskFrame, KioskOptions, KioskScreen, KioskStats, KioskSurface, MAX_KIOSK_INPUTS, run_kiosk,
+};
 use pn_ffi::sbc_kms::{KmsDisplay, drm_device_path, probe_drm};
 use pn_sbc::{
-    Cell, DisplaySurface, HeadlessDisplay, KeyEvent, PaneId, PixelColor, PlaneCaps, RiskTier,
-    SLOT_FG_PRIMARY, SbcFormat, SbcScene, SbcThemeId, WorkspaceKind, argb_to_rgb,
+    Cell, DisplaySurface, HeadlessDisplay, KeyEvent, PaneId, PixelColor, RiskTier, SLOT_FG_PRIMARY,
+    SbcFormat, SbcFormatPreference, SbcScene, SbcThemeId, WorkspaceKind, argb_to_rgb,
     build_theme_palette, pack_rgb565, sbc_blitter_within_1080p_cap,
 };
 
@@ -22,7 +25,7 @@ enum ParsedCli {
 }
 
 /// Maximum count of `--input` evdev devices in `--run` mode.
-const MAX_INPUT_DEVICES: usize = 8;
+const MAX_INPUT_DEVICES: usize = MAX_KIOSK_INPUTS;
 
 #[derive(Debug, PartialEq, Eq)]
 struct CliArgs {
@@ -35,14 +38,12 @@ struct CliArgs {
 }
 
 /// Editor-pane cursor that turns decoded keys into cell edits.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct EditorCursor {
     col: u32,
     row: u32,
 }
 
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 impl EditorCursor {
     /// Applies `keys` to the editor pane and returns the count of keys that changed it.
     fn apply(
@@ -336,25 +337,26 @@ struct Frame {
     palette: pn_sbc::C8Palette,
     fg: PixelColor,
     bg: PixelColor,
+    cursor: EditorCursor,
 }
 
 impl Frame {
-    fn for_display(kms: &KmsDisplay) -> Result<Self, String> {
-        let width = kms.width();
-        let height = kms.height();
+    fn for_surface(surface: KioskSurface) -> Result<Self, String> {
+        let width = surface.width;
+        let height = surface.height;
         if !sbc_blitter_within_1080p_cap(width, height) {
             return Err(format!("KMS mode {width}x{height} exceeds the 1080p cap"));
         }
-        let caps = PlaneCaps::new(kms.format() == SbcFormat::C8, kms.caps().has_gamma_lut != 0);
+        let caps = surface.plane_caps();
         let palette = build_theme_palette(SbcThemeId::PrangriDark);
-        let (fg, bg) = scene_colors(kms.format(), &palette)?;
+        let (fg, bg) = scene_colors(surface.format, &palette)?;
         let display = HeadlessDisplay::new(width, height, caps)
             .map_err(|e| format!("HeadlessDisplay::new failed: {e}"))?;
-        if display.format() != kms.format() {
+        if display.format() != surface.format {
             return Err(format!(
                 "software format {:?} does not match KMS format {:?}",
                 display.format(),
-                kms.format()
+                surface.format
             ));
         }
         let scene = SbcScene::new(
@@ -373,6 +375,7 @@ impl Frame {
             palette,
             fg,
             bg,
+            cursor: EditorCursor::default(),
         })
     }
 
@@ -415,7 +418,7 @@ fn run_host(args: CliArgs) -> Result<(), String> {
     }
     validate_mode(&args)?;
     if args.run {
-        let stats = kiosk::run(&args, path.as_path())?;
+        let stats = run_kiosk_mode(args, path)?;
         println!(
             "{{\"binary\":\"srx-sbc-kms\",\"mode\":\"run\",\"device\":\"{}\",\"wakeups\":{},\"repaints\":{},\"modesets\":{},\"flips\":{},\"keys\":{},\"idle_timers\":0}}",
             json_escape(&probe.device),
@@ -433,7 +436,7 @@ fn run_host(args: CliArgs) -> Result<(), String> {
 
     let mut kms = KmsDisplay::open(args.width, args.height, Some(path.as_path()))
         .map_err(|e| format!("KMS open failed: {e}"))?;
-    let mut frame = Frame::for_display(&kms)?;
+    let mut frame = Frame::for_surface(surface_of(&kms))?;
     let (fg, bg) = (frame.fg, frame.bg);
     for n in 0..args.frames {
         if let Some(editor) = frame.scene.pane_mut(PaneId::Editor) {
@@ -465,198 +468,41 @@ fn run_host(args: CliArgs) -> Result<(), String> {
     Ok(())
 }
 
-/// Counters reported by the `--run` mode on exit.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct RunStats {
-    wakeups: u64,
-    repaints: u64,
-    modesets: u64,
-    flips: u64,
-    keys: u64,
-}
+impl KioskScreen for Frame {
+    fn on_keys(&mut self, keys: &[KeyEvent]) -> Result<usize, String> {
+        Ok(self.cursor.apply(&mut self.scene, keys, self.fg, self.bg))
+    }
 
-#[cfg(not(target_os = "linux"))]
-mod kiosk {
-    use super::{CliArgs, RunStats};
-
-    pub(super) fn run(_args: &CliArgs, _device: &std::path::Path) -> Result<RunStats, String> {
-        Err("--run requires Linux KMS/DRM".to_owned())
+    fn frame(&mut self) -> Result<KioskFrame<'_>, String> {
+        self.render()?;
+        Ok(KioskFrame {
+            stride_bytes: self.display.spec().stride_bytes,
+            bytes: self.display.framebuffer().front_bytes(),
+            palette: &self.palette,
+        })
     }
 }
 
-#[cfg(target_os = "linux")]
-mod kiosk {
-    use std::path::Path;
-
-    use pn_ffi::sbc_input::EvdevReader;
-    use pn_ffi::sbc_kms::{KmsDisplay, PresentKind};
-    use pn_ffi::sbc_runtime::{SignalFd, VtGuard, poll_readable, vt_device_path};
-    use pn_ffi::sbc_session::{KioskSession, SessionAction, classify_signal};
-    use pn_sbc::DisplaySurface;
-
-    use super::{CliArgs, EditorCursor, Frame, RunStats};
-
-    /// Live kiosk state. Fields drop in order: the CRTC restore in `kms` runs
-    /// before `vt` puts the console back in text mode.
-    struct Kiosk {
-        kms: KmsDisplay,
-        vt: Option<VtGuard>,
-        frame: Frame,
-        cursor: EditorCursor,
-        stats: RunStats,
+fn surface_of(kms: &KmsDisplay) -> KioskSurface {
+    KioskSurface {
+        width: kms.width(),
+        height: kms.height(),
+        format: kms.format(),
+        has_gamma_lut: kms.caps().has_gamma_lut != 0,
     }
+}
 
-    impl Kiosk {
-        fn present(&mut self) -> Result<PresentKind, String> {
-            self.frame.render()?;
-            let spec = self.frame.display.spec();
-            self.kms
-                .present_async(
-                    self.frame.display.framebuffer().front_bytes(),
-                    spec.stride_bytes,
-                    Some(&self.frame.palette),
-                )
-                .map_err(|e| format!("KMS present failed: {e}"))
-        }
-
-        /// Executes `actions` in order. Returns `true` on `Exit`.
-        fn execute(&mut self, actions: &[SessionAction]) -> Result<bool, String> {
-            for action in actions {
-                match action {
-                    SessionAction::SetMaster => {
-                        self.kms.set_master().map_err(|e| e.to_string())?;
-                    }
-                    SessionAction::DropMaster => {
-                        self.kms.drop_master().map_err(|e| e.to_string())?;
-                    }
-                    SessionAction::AckVtRelease => {
-                        if let Some(vt) = &self.vt {
-                            vt.ack_release().map_err(|e| e.to_string())?;
-                        }
-                    }
-                    SessionAction::AckVtAcquire => {
-                        if let Some(vt) = &self.vt {
-                            vt.ack_acquire().map_err(|e| e.to_string())?;
-                        }
-                    }
-                    SessionAction::Modeset => {
-                        self.kms.force_modeset();
-                        let _ = self.present()?;
-                        self.stats.modesets += 1;
-                    }
-                    SessionAction::Repaint => {
-                        if self.present()? == PresentKind::FlipQueued {
-                            self.stats.repaints += 1;
-                        }
-                    }
-                    SessionAction::RestoreCrtc => {
-                        self.kms.restore_crtc().map_err(|e| e.to_string())?;
-                    }
-                    SessionAction::RestoreVt => {
-                        if let Some(vt) = &mut self.vt {
-                            vt.restore();
-                        }
-                    }
-                    SessionAction::Exit => return Ok(true),
-                }
-            }
-            Ok(false)
-        }
-    }
-
-    pub(super) fn run(args: &CliArgs, device: &Path) -> Result<RunStats, String> {
-        // Block the session signals before the VT layer can send SIGUSR1.
-        let mut signals =
-            SignalFd::block_session_signals().map_err(|e| format!("signal setup failed: {e}"))?;
-        let (vt_path, explicit) = vt_device_path();
-        let vt = match VtGuard::open(&vt_path) {
-            Ok(guard) => Some(guard),
-            Err(err) if !explicit => {
-                eprintln!("srx-sbc-kms warning: VT switch handling disabled: {err}");
-                None
-            }
-            Err(err) => return Err(format!("VT setup failed: {err}")),
-        };
-        let mut readers = Vec::with_capacity(args.inputs.len());
-        for path in &args.inputs {
-            readers.push(EvdevReader::open(path).map_err(|e| format!("input open failed: {e}"))?);
-        }
-        let kms = KmsDisplay::open(args.width, args.height, Some(device))
-            .map_err(|e| format!("KMS open failed: {e}"))?;
-        let frame = Frame::for_display(&kms)?;
-        let mut kiosk = Kiosk {
-            kms,
-            vt,
-            frame,
-            cursor: EditorCursor::default(),
-            stats: RunStats::default(),
-        };
-        let mut session = KioskSession::new();
-        let result = event_loop(&mut kiosk, &mut session, &mut signals, &mut readers);
-        if result.is_err() {
-            // Best effort: Drop of `kiosk` repeats the restore if this fails.
-            let _ = kiosk.execute(&session.shutdown());
-        }
-        result.map(|()| kiosk.stats)
-    }
-
-    fn event_loop(
-        kiosk: &mut Kiosk,
-        session: &mut KioskSession,
-        signals: &mut SignalFd,
-        readers: &mut Vec<EvdevReader>,
-    ) -> Result<(), String> {
-        if kiosk.execute(&session.start())? {
-            return Ok(());
-        }
-        loop {
-            let mut fds = vec![kiosk.kms.raw_fd(), signals.raw_fd()];
-            fds.extend(readers.iter().map(EvdevReader::raw_fd));
-            let ready = poll_readable(&fds).map_err(|e| e.to_string())?;
-            kiosk.stats.wakeups += 1;
-            let mut actions = Vec::new();
-            if ready.get(1).copied().unwrap_or(false) {
-                for signo in signals.read_signals().map_err(|e| e.to_string())? {
-                    if let Some(signal) = classify_signal(signo) {
-                        actions.extend(session.on_signal(signal));
-                    }
-                }
-            }
-            if ready.first().copied().unwrap_or(false) {
-                let flips = kiosk.kms.handle_drm_events().map_err(|e| e.to_string())?;
-                for _ in 0..flips {
-                    kiosk.stats.flips += 1;
-                    actions.extend(session.on_flip_complete());
-                }
-            }
-            let mut gone = Vec::new();
-            for (idx, reader) in readers.iter_mut().enumerate() {
-                if !ready.get(idx + 2).copied().unwrap_or(false) {
-                    continue;
-                }
-                match reader.read_keys() {
-                    Ok(keys) => {
-                        kiosk.stats.keys += keys.len() as u64;
-                        if session.is_active() {
-                            let (fg, bg) = (kiosk.frame.fg, kiosk.frame.bg);
-                            let changed = kiosk.cursor.apply(&mut kiosk.frame.scene, &keys, fg, bg);
-                            actions.extend(session.on_input(changed));
-                        }
-                    }
-                    Err(err) => {
-                        eprintln!("srx-sbc-kms warning: input device removed: {err}");
-                        gone.push(idx);
-                    }
-                }
-            }
-            for idx in gone.into_iter().rev() {
-                let _ = readers.remove(idx);
-            }
-            if kiosk.execute(&actions)? {
-                return Ok(());
-            }
-        }
-    }
+fn run_kiosk_mode(args: CliArgs, device: PathBuf) -> Result<KioskStats, String> {
+    let options = KioskOptions {
+        name: "srx-sbc-kms",
+        drm_device: device,
+        width: args.width,
+        height: args.height,
+        format: SbcFormatPreference::Auto,
+        inputs: args.inputs,
+        require_vt: false,
+    };
+    run_kiosk(&options, Frame::for_surface).map_err(|e| e.to_string())
 }
 
 fn main() -> ExitCode {
