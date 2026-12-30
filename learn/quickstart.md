@@ -48,7 +48,29 @@ cargo run --release --manifest-path probes/graduation/Cargo.toml --bin pn-w1-w5-
 # Headless G14 and G13 SBC probe harnesses
 cargo test --manifest-path probes/sbc/Cargo.toml
 cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_kms_contract
+cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_input_contract
+cargo test --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --test sbc_session_contract
 ```
+
+### Raspberry Pi Kiosk: 64-bit OS Required
+
+Prangri release archives target `aarch64-unknown-linux-gnu` and `aarch64-unknown-linux-musl` only.
+Prangri does not ship a 32-bit `armv7-unknown-linux-gnueabihf` archive.
+
+* Install the 64-bit Raspberry Pi OS (`arm64`) on a Pi Zero 2 W, Pi 3, Pi 4, or Pi 5.
+* Do not use the 32-bit Raspberry Pi OS (`armhf`). The `aarch64` binaries do not run on it.
+* Check the user space before you install: `dpkg --print-architecture` must print `arm64`.
+* The Pi Zero 2 W and the Pi 3 have 64-bit cores. The original Pi Zero and Pi Zero W do not, so Prangri does not support them.
+
+Start the kiosk on the Pi console with one keyboard:
+
+```bash
+srx-sbc-kms --run --input /dev/input/event0
+```
+
+The run mode blocks in `poll` with no timeout and repaints only on input or flip events.
+It exits and restores the console on `SIGTERM` or `SIGINT`.
+Physical Pi verification stays open in issue `#316`. All Pi metrics stay `Target` until that run records `Measured` evidence.
 
 ## 3. Standalone Starter Template (Pure Rust)
 
