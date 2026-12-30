@@ -145,7 +145,7 @@ flowchart TD
     Wb --> Gates["pn-shell 23-gate suite, srx-gui"]
 ```
 
-The code has four frame hosts. Each host has one input type. [ADR-0017](./adr/0017-host-contracts.md) (`Proposed`) records the boundaries and the open decision.
+The code has four frame hosts. Each host has one input type. [ADR-0017](./adr/0017-host-contracts.md) (`Accepted`) records the boundaries and the accepted layered split.
 
 | Host | Input | Output | Status |
 | :--- | :--- | :--- | :--- |

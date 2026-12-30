@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Proposed
+* **Status:** Accepted
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** 2026-12-30
 * **Scope:** `pn-seam::SeamHost` and `UiIntent`, `pn-sbc::SbcHost` and `SbcIntent`, `pn-shell::PrangriWorkbench`, `pn-kit::PnWindow`, `pn-desktop::DesktopHost`, `pn-layout::LayoutTree`, and `wave3/pn_seam`, `wave3/pn_shell`, `wave3/pn_layout` parity.
@@ -70,23 +70,26 @@ Move `PaneId`, `WorkspaceKind`, and `RiskTier` from `pn-sbc` into `pn-core`. Mak
 * **Cons:** Large cross-crate move. It touches the `wave2/sbc` ABI names and many re-exports. It adds a `pn-core` dependency to `pn-seam`, which reverses Locked Decision #3 in [agentic-ui-hardening.md](../design/agentic-ui-hardening.md).
 * **Shulni wave3 impact:** Medium. Type names in `wave2/sbc` and `wave3/pn_sbc` headers move.
 
-## Recommendation
+## Decision
 
-Adopt **Option B**. It keeps the C11 ABI stable, and it removes the one false behavior in the code. Do these follow-ups in separate commits:
+The maintainer accepted **Option B** on 2026-12-30. It keeps the C11 ABI stable.
 
-1. Make the workbench intent queue truthful. Drain `UiIntent` values in `PrangriWorkbench::step_frame` through one apply function. Alternatively, remove the pushes. Prefer the apply path, because replay can then record intents.
-2. Add `sbc_intent_to_ui_intent` in `pn-seam` (it already depends on `pn-sbc`). Add a test that covers every `SbcIntent` variant.
-3. Mark `SeamHost` as the reference cell host in its rustdoc and in [Seam Spec](../specs/seam.md).
+Do follow-ups 1 to 3 in separate commits. Each one has an issue:
+
+1. Make the workbench intent queue truthful ([#335](https://github.com/Tantrh/prangri/issues/335)). Drain `UiIntent` values in `PrangriWorkbench::step_frame` through one apply function. Alternatively, remove the pushes. Prefer the apply path, because replay can then record intents.
+2. Add `sbc_intent_to_ui_intent` in `pn-seam` ([#336](https://github.com/Tantrh/prangri/issues/336)). The crate already depends on `pn-sbc`. Add a test that covers every `SbcIntent` variant.
+3. Mark `SeamHost` as the reference cell host ([#337](https://github.com/Tantrh/prangri/issues/337)). State this in its rustdoc and in [Seam Spec](../specs/seam.md).
+
+Follow-ups 4 and 5 are recorded policy. They have no issue:
+
 4. Keep `LayoutTree` for `pn-kit` authors. Do not wire it into the workbench until a `.sn` port exists.
 5. Revisit Option D before `v1.0.0`, when the `pn-kit` API freeze makes the type move harder.
-
-The maintainer decides. Issue [#320](https://github.com/Tantrh/prangri/issues/320) stays open until then.
 
 ## Consequences
 
 * The README Architecture section now names four hosts and their input types. It does not show one pipeline.
 * No runtime code changes with this ADR.
-* If the maintainer picks Option A, C, or D, this ADR changes to `Rejected`, and a new ADR records the choice.
+* A later choice of Option A, C, or D needs a new ADR that supersedes this record.
 
 ## Cross-References
 
