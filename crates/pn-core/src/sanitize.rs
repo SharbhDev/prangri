@@ -118,18 +118,131 @@ fn truncate_utf8_prefix(text: &str, max_bytes: usize) -> &str {
     &text[..end]
 }
 
-/// Bounds raw input scan, scrubs `K-INV-12` secrets before and after stripping `PN-ASSURE-03`
-/// unsafe characters (catching zero-width/BiDi-split secret smuggling), and truncates to
-/// `max_bytes` on a UTF-8 char boundary.
-#[must_use]
-pub fn sanitize_bounded_ui_text(raw: &str, max_bytes: usize) -> String {
+fn skip_csi_sequence(chars: &mut core::iter::Peekable<core::str::Chars<'_>>) -> usize {
+    let mut dropped = 0usize;
+    while let Some(&c) = chars.peek() {
+        if ('0'..='?').contains(&c) {
+            let _ = chars.next();
+            dropped = dropped.saturating_add(1);
+        } else {
+            break;
+        }
+    }
+    while let Some(&c) = chars.peek() {
+        if ('!'..='/').contains(&c) {
+            let _ = chars.next();
+            dropped = dropped.saturating_add(1);
+        } else {
+            break;
+        }
+    }
+    if let Some(&c) = chars.peek()
+        && ('@'..='~').contains(&c)
+    {
+        let _ = chars.next();
+        dropped = dropped.saturating_add(1);
+    }
+    dropped
+}
+
+fn skip_optional_osc_param_header(chars: &mut core::iter::Peekable<core::str::Chars<'_>>) -> usize {
+    let mut probe = chars.clone();
+    let mut count = 0usize;
+    while let Some(&c) = probe.peek() {
+        if c.is_ascii_digit() {
+            let _ = probe.next();
+            count = count.saturating_add(1);
+        } else if c == ';' {
+            for _ in 0..=count {
+                let _ = chars.next();
+            }
+            return count.saturating_add(1);
+        } else {
+            return 0;
+        }
+    }
+    0
+}
+
+fn strip_unsafe_ui_chars_and_escapes(input: &str, keep_nl_tab: bool) -> (String, usize) {
+    let mut out = String::with_capacity(input.len());
+    let mut dropped = 0usize;
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\x1b' => {
+                dropped = dropped.saturating_add(1);
+                match chars.peek().copied() {
+                    Some('[') => {
+                        let _ = chars.next();
+                        dropped = dropped
+                            .saturating_add(1)
+                            .saturating_add(skip_csi_sequence(&mut chars));
+                    }
+                    Some(']') => {
+                        let _ = chars.next();
+                        dropped = dropped
+                            .saturating_add(1)
+                            .saturating_add(skip_optional_osc_param_header(&mut chars));
+                    }
+                    Some('P' | 'X' | '^' | '_' | '\\') => {
+                        let _ = chars.next();
+                        dropped = dropped.saturating_add(1);
+                    }
+                    Some('(' | ')' | '*' | '+' | '#' | '%') => {
+                        while let Some(&c) = chars.peek() {
+                            if ('!'..='/').contains(&c) {
+                                let _ = chars.next();
+                                dropped = dropped.saturating_add(1);
+                            } else {
+                                break;
+                            }
+                        }
+                        if let Some(&c) = chars.peek()
+                            && ('0'..='~').contains(&c)
+                        {
+                            let _ = chars.next();
+                            dropped = dropped.saturating_add(1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            '\u{009B}' => {
+                dropped = dropped
+                    .saturating_add(1)
+                    .saturating_add(skip_csi_sequence(&mut chars));
+            }
+            '\u{009D}' => {
+                dropped = dropped
+                    .saturating_add(1)
+                    .saturating_add(skip_optional_osc_param_header(&mut chars));
+            }
+            '\u{0090}' | '\u{0098}' | '\u{009C}' | '\u{009E}' | '\u{009F}' => {
+                dropped = dropped.saturating_add(1);
+            }
+            _ if keep_nl_tab && matches!(ch, '\n' | '\t') => out.push(ch),
+            _ if is_unsafe_ui_char(ch) => {
+                dropped = dropped.saturating_add(1);
+            }
+            _ => out.push(ch),
+        }
+    }
+    (out, dropped)
+}
+
+pub(crate) fn sanitize_bounded_ui_text_impl(
+    raw: &str,
+    max_bytes: usize,
+    keep_nl_tab: bool,
+) -> String {
     if max_bytes == 0 {
         return String::new();
     }
     let raw_cap = max_bytes.saturating_mul(4).max(512);
     let bounded = truncate_utf8_prefix(raw, raw_cap);
     let scrubbed = crate::telemetry::scrub_k_inv_12(bounded);
-    let (cleaned, dropped) = strip_unsafe_ui_chars_with_count(&scrubbed);
+    let (cleaned, dropped) = strip_unsafe_ui_chars_and_escapes(&scrubbed, keep_nl_tab);
     let mut final_text = if dropped > 0 {
         crate::telemetry::scrub_k_inv_12(&cleaned)
     } else {
@@ -140,6 +253,14 @@ pub fn sanitize_bounded_ui_text(raw: &str, max_bytes: usize) -> String {
         final_text.truncate(end);
     }
     final_text
+}
+
+/// Bounds raw input scan, scrubs `K-INV-12` secrets before and after stripping `PN-ASSURE-03`
+/// unsafe characters and ANSI/C1 escape sequences (without swallowing OSC/DCS/APC bodies),
+/// and truncates to `max_bytes` on a UTF-8 char boundary.
+#[must_use]
+pub fn sanitize_bounded_ui_text(raw: &str, max_bytes: usize) -> String {
+    sanitize_bounded_ui_text_impl(raw, max_bytes, false)
 }
 
 #[cfg(test)]
@@ -322,5 +443,25 @@ mod tests {
         assert!(!nl_smuggled.chars().any(is_unsafe_ui_char));
         assert!(!nl_smuggled.contains("secret123456"));
         assert!(nl_smuggled.contains("[REDACTED:secret]"));
+
+        for (sample, leak) in [
+            ("sk-\x1b[31msecret123456", "secret123456"),
+            ("Bea\x1b[31mrer tok_ansi_123", "tok_ansi_123"),
+            ("pass\x1b[0mword=hunter_ansi", "hunter_ansi"),
+            ("SRX-PQC-\x1b(BSK1:nf_canary", "nf_canary"),
+            ("SRX-PQC-\x1b]0;SK1:osc_canary", "osc_canary"),
+            ("\x1b]0;sk_\u{200B}live_osc_canary\x07", "osc_canary"),
+            ("\x1b_SRX-PQC-\u{009B}31mSK1:apc_canary\x1b\\", "apc_canary"),
+            ("\x1bSRX-PQC-\u{200B}SK1:esc_canary", "esc_canary"),
+        ] {
+            let clean = sanitize_bounded_ui_text(sample, 256);
+            assert!(!clean.chars().any(is_unsafe_ui_char));
+            assert!(!clean.contains("[31m"), "CSI params leaked in: {clean:?}");
+            assert!(!clean.contains(leak), "leaked {leak:?} in: {clean:?}");
+            assert!(
+                clean.contains("[REDACTED:secret]"),
+                "missing redaction for {sample:?}: {clean:?}"
+            );
+        }
     }
 }
