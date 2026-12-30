@@ -6,6 +6,7 @@ pub mod agents_core;
 pub mod changelog;
 pub mod consumer;
 pub mod docs;
+pub mod evidence;
 pub mod flow;
 pub mod gates;
 pub mod hook;

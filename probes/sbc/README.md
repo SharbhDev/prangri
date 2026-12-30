@@ -28,6 +28,9 @@ cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms 
 cargo run --release --manifest-path crates/pn-ffi/Cargo.toml --features sbc-kms --bin srx-sbc-kms -- --frames 1000 --width 1280 --height 720
 ```
 
+The harness output alone does not close a hardware gate.
+See [Measured Evidence Records](../../specs/evidence.md) for the record that `cargo xtask gates check` accepts.
+
 ## Flags
 
 * `--frames N`: Sets the flood or per-format soak frame count.

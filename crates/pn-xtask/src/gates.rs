@@ -134,12 +134,14 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     let gates_raw =
         read_regular_utf8_capped(&repo_root.join(".srx/gates.yaml"), MAX_GATE_FILE_BYTES)
             .map_err(|e| format!("Failed reading .srx/gates.yaml: {e}"))?;
+    // Hardware gates with a valid Measured record can move from roadmap to live.
+    let promoted = crate::evidence::check_repo(repo_root, &gates_raw)?;
+    let live = EXPECTED_LIVE_GATES + promoted.len();
+    let roadmap = EXPECTED_ROADMAP_GATES - promoted.len();
     let report = inspect_gates(&gates_raw, repo_root);
-    if report.live_ids.len() != EXPECTED_LIVE_GATES
-        || report.roadmap_ids.len() != EXPECTED_ROADMAP_GATES
-    {
+    if report.live_ids.len() != live || report.roadmap_ids.len() != roadmap {
         return Err(format!(
-            ".srx/gates.yaml expected {EXPECTED_LIVE_GATES} live + {EXPECTED_ROADMAP_GATES} roadmap gates, got {} + {}.",
+            ".srx/gates.yaml expected {live} live + {roadmap} roadmap gates, got {} + {}.",
             report.live_ids.len(),
             report.roadmap_ids.len()
         ));
@@ -162,6 +164,10 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed reading crates/pn-shell/src/gates.rs: {e}"))?;
     let mut missing_in_code = Vec::new();
     for id in &report.live_ids {
+        // A promoted hardware gate has a record, not a CPU gate in pn-shell.
+        if promoted.contains(&id.as_str()) {
+            continue;
+        }
         let needle = format!("\"{id}\"");
         if !shell_gates.contains(&needle) {
             missing_in_code.push(id.clone());

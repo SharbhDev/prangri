@@ -642,6 +642,9 @@ pub fn select_pre_commit_checks(staged: &[String]) -> PreCommitPlan {
         if path.starts_with(".srx/gates")
             || path.starts_with("crates/pn-shell/")
             || path == "crates/pn-xtask/src/gates.rs"
+            || path.starts_with(".srx/evidence/")
+            || path.starts_with("crates/pn-xtask/src/evidence")
+            || path == "DEFERRED.md"
         {
             plan.gates = true;
         }
@@ -863,6 +866,14 @@ mod tests {
     #[test]
     fn path_scoped_pre_commit_selects_expected_checks() {
         assert_eq!(select_pre_commit_checks(&[]), PreCommitPlan::all());
+
+        for evidence_path in [
+            ".srx/evidence/G14-HW-PI-ZERO.json",
+            "DEFERRED.md",
+            "crates/pn-xtask/src/evidence.rs",
+        ] {
+            assert!(select_pre_commit_checks(&[evidence_path.to_owned()]).gates);
+        }
 
         let doc_only = select_pre_commit_checks(&["learn/quickstart.md".to_owned()]);
         assert!(doc_only.docs);
