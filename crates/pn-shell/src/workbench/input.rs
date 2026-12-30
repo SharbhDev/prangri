@@ -56,6 +56,7 @@ impl PrangriWorkbench {
         if let Some(action) = self.keymap.resolve(ctx, chord) {
             match action {
                 KeyAction::MorphWorkspace => {
+                    self.dismiss_canvas_turn0_hint();
                     let next = if self.workspace == WorkspaceKind::IdeFull {
                         WorkspaceKind::ThreadFirst
                     } else {
@@ -64,6 +65,7 @@ impl PrangriWorkbench {
                     self.queue_intent(UiIntent::MorphWorkspace(next), now_ms);
                 }
                 KeyAction::OpenCommandPalette => {
+                    self.dismiss_canvas_turn0_hint();
                     if self.overlays.top().map(|e| e.id) != Some(COMMAND_PALETTE_OVERLAY_ID) {
                         let w = (self.width / 2).max(16);
                         let h = (self.height / 3).max(16);
@@ -125,6 +127,8 @@ impl PrangriWorkbench {
                             {
                                 self.status_bar_peek_open = false;
                                 self.chrome_dirty = true;
+                            } else if self.should_show_canvas_turn0_hint() {
+                                self.dismiss_canvas_turn0_hint();
                             }
                         }
                     }
@@ -155,6 +159,7 @@ impl PrangriWorkbench {
                     }
                 }
                 KeyAction::ToggleRail => {
+                    self.dismiss_canvas_turn0_hint();
                     self.left_rail_open = !self.left_rail_open;
                     if self.pane_rect(self.focused).is_none() {
                         self.focused = PaneId::Editor;
@@ -285,6 +290,13 @@ impl PrangriWorkbench {
                 WorkbenchClickResult::SafetyModalScrimAbsorbed { id }
             }
             OverlayClickOutcome::PassThrough => {
+                if self
+                    .canvas_turn0_hint_rect()
+                    .is_some_and(|r| r.contains(x, y))
+                {
+                    self.dismiss_canvas_turn0_hint();
+                    return WorkbenchClickResult::ChromeOrOutside;
+                }
                 for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
                     if self.pane_rect(pane).is_some_and(|r| r.contains(x, y)) {
                         self.focused = pane;

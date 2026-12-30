@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yCoalescer, A11yCommit, AriaMirrorSnapshot, ChromePolicyInput, ChromePolicySurface,
-    ChromePosture, OverlayDispatcher, OverlayLayer, ResolvedChromePolicy, RingTelemetrySink,
+    ChromePosture, OverlayDispatcher, OverlayLayer, Rect, ResolvedChromePolicy, RingTelemetrySink,
     Zone0PinReason, resolve_chrome_policy,
 };
 use pn_platform::{GpuRecoveryController, PackedViewportReader};
@@ -283,6 +283,7 @@ impl PrangriWorkbench {
     /// Toggles temporary zero-reflow status/header chrome peek under `Canvas` posture.
     pub fn toggle_status_bar_peek(&mut self) -> bool {
         if self.resolved_chrome_policy().mask.hide_status_bar {
+            self.canvas_hint_dismissed = true;
             self.status_bar_peek_open = !self.status_bar_peek_open;
             self.chrome_dirty = true;
             self.status_bar_peek_open
@@ -290,6 +291,62 @@ impl PrangriWorkbench {
             self.status_bar_peek_open = false;
             false
         }
+    }
+
+    /// Returns `true` after the turn-0 `Canvas` discoverability hint chip has been retired.
+    #[must_use]
+    pub const fn canvas_hint_dismissed(&self) -> bool {
+        self.canvas_hint_dismissed
+    }
+
+    /// Retires the turn-0 `Canvas` discoverability hint chip for the remainder of the session.
+    pub fn dismiss_canvas_turn0_hint(&mut self) {
+        if !self.canvas_hint_dismissed {
+            self.canvas_hint_dismissed = true;
+            self.chrome_dirty = true;
+        }
+    }
+
+    /// Returns `true` when the dismissible turn-0 shortcut hint renders in the resting `Canvas` header.
+    #[must_use]
+    pub fn should_show_canvas_turn0_hint(&self) -> bool {
+        if self.canvas_hint_dismissed || self.status_bar_peek_open || !self.overlays.is_empty() {
+            return false;
+        }
+        if self.proximity_view.radio_active
+            || self
+                .usage_badge
+                .as_ref()
+                .is_some_and(AmbientUsageBadge::is_alert)
+        {
+            return false;
+        }
+        let policy = self.resolved_chrome_policy();
+        policy.effective_posture == ChromePosture::Canvas
+            && policy.mask.hide_top_bar
+            && !policy.zone0_pierced
+    }
+
+    /// Computes the pixel bounding box of the resting turn-0 hint chip inside the `16 px` header strip.
+    #[must_use]
+    pub fn canvas_turn0_hint_rect(&self) -> Option<Rect> {
+        if !self.should_show_canvas_turn0_hint() {
+            return None;
+        }
+        let hdr_h = super::HEADER_HEIGHT_PX.min(self.height);
+        let glyph_h = pn_sbc::GLYPH_HEIGHT as u32;
+        let glyph_w = pn_sbc::GLYPH_WIDTH as u32;
+        if hdr_h < glyph_h {
+            return None;
+        }
+        let chars = super::CANVAS_TURN0_HINT_TEXT.len() as u32;
+        let chip_w = chars.saturating_mul(glyph_w).saturating_add(8);
+        if chip_w.saturating_add(4) > self.width {
+            return None;
+        }
+        let x = self.width.saturating_sub(chip_w.saturating_add(4)) as i32;
+        let y = hdr_h.saturating_sub(glyph_h) / 2;
+        Some(Rect::new(x, y as i32, chip_w, glyph_h))
     }
 
     /// Updates accessibility floor inputs for chrome policy resolution (`P-14`).

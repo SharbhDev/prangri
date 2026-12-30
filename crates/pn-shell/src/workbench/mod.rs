@@ -66,6 +66,14 @@ const PROXIMITY_PAIRING_MODAL_ID: u64 = 202;
 const LANE_B_QUARANTINE_MODAL_ID: u64 = 203;
 const OPTICAL_FRONTIER_MODAL_ID: u64 = 204;
 const AMBIENT_USAGE_BADGE_A11Y_ID: u64 = 900;
+const CANVAS_TURN0_HINT_WIDGET_ID: u64 = 901;
+
+/// Concise ASD-STE100 turn-0 discoverability hint chip rendered inside resting `Canvas` mode.
+#[cfg(target_os = "macos")]
+pub const CANVAS_TURN0_HINT_TEXT: &str = "Cmd+Shift+P Palette | Alt+S Status | Esc Hide";
+/// Concise ASD-STE100 turn-0 discoverability hint chip rendered inside resting `Canvas` mode.
+#[cfg(not(target_os = "macos"))]
+pub const CANVAS_TURN0_HINT_TEXT: &str = "Ctrl+Shift+P Palette | Alt+S Status | Esc Hide";
 
 /// Complete headless workbench coordinating layout, input, overlays, arenas, and rendering.
 #[derive(Clone, Debug)]
@@ -106,6 +114,7 @@ pub struct PrangriWorkbench {
     chrome_posture: ChromePosture,
     chrome_posture_user_set: bool,
     status_bar_peek_open: bool,
+    canvas_hint_dismissed: bool,
     chrome_reduced_motion: bool,
     chrome_accesskit_active: bool,
     chrome_repo_override_rejected: bool,
@@ -223,6 +232,7 @@ impl PrangriWorkbench {
             chrome_posture: ChromePosture::Canvas,
             chrome_posture_user_set: false,
             status_bar_peek_open: false,
+            canvas_hint_dismissed: false,
             chrome_reduced_motion: false,
             chrome_accesskit_active: false,
             chrome_repo_override_rejected: false,

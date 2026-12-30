@@ -38,6 +38,11 @@ impl PrangriWorkbench {
         let canvas_chrome_hidden = chrome_policy.mask.hide_top_bar
             && !chrome_policy.zone0_pierced
             && !self.status_bar_peek_open;
+        let turn0_hint_rect = if self.chrome_dirty {
+            self.canvas_turn0_hint_rect()
+        } else {
+            None
+        };
 
         if self.chrome_dirty {
             let mut badge_buf = core::mem::take(&mut self.header_badge_buf);
@@ -185,6 +190,20 @@ impl PrangriWorkbench {
                         border_argb: 0,
                     })?;
                 }
+                if let Some(chip_rect) = turn0_hint_rect {
+                    ctx.push_chrome_op(DisplayOp::FillRect {
+                        rect: chip_rect,
+                        color_argb: swatches.bg_recessed,
+                        radius_px: 2,
+                        border_width_px: 0,
+                        border_argb: 0,
+                    })?;
+                    let _ = ctx.register_hit(
+                        WidgetId(super::CANVAS_TURN0_HINT_WIDGET_ID),
+                        RenderBand::Chrome,
+                        chip_rect,
+                    );
+                }
                 damage_buf.push(full);
             }
 
@@ -199,6 +218,28 @@ impl PrangriWorkbench {
                     cell_h: GLYPH_HEIGHT as u16,
                     fg_argb: swatches.fg_primary,
                     bg_argb: pill_bg,
+                    glyph_offset,
+                    glyph_len,
+                })?;
+            }
+            if let Some(chip_rect) = turn0_hint_rect
+                && let Some((glyph_offset, glyph_len)) =
+                    ctx.push_glyph_text(super::CANVAS_TURN0_HINT_TEXT)
+            {
+                let text_rect = Rect::new(
+                    chip_rect.x.saturating_add(4),
+                    chip_rect.y,
+                    chip_rect.width.saturating_sub(8),
+                    chip_rect.height,
+                );
+                ctx.push_glyph_op(DisplayOp::GlyphSlab {
+                    rect: text_rect,
+                    cols: super::CANVAS_TURN0_HINT_TEXT.len() as u16,
+                    rows: 1,
+                    cell_w: GLYPH_WIDTH as u16,
+                    cell_h: GLYPH_HEIGHT as u16,
+                    fg_argb: swatches.fg_muted,
+                    bg_argb: swatches.bg_recessed,
                     glyph_offset,
                     glyph_len,
                 })?;
