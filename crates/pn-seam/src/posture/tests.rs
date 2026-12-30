@@ -610,3 +610,52 @@ fn airgap_view_model_validate_and_reserved_stems_fail_closed() {
         );
     }
 }
+
+#[test]
+fn dtn_spool_hud_validate_and_summary_badge_reject_invalid_counters() {
+    assert_eq!(DtnSpoolHudView::disabled().validate(), Ok(()));
+    assert_eq!(DtnSpoolHudView::disabled().summary_badge(), None);
+
+    let disabled_nonzero = DtnSpoolHudView {
+        transport: DtnTransportMode::Disabled,
+        queued_bundles: 1,
+        control_bundles: 0,
+        bulk_bundles: 0,
+        tombstones: 0,
+    };
+    assert!(disabled_nonzero.validate().is_err());
+    assert_eq!(disabled_nonzero.summary_badge(), None);
+
+    let underreported = DtnSpoolHudView {
+        transport: DtnTransportMode::Gatt,
+        queued_bundles: 1,
+        control_bundles: 2,
+        bulk_bundles: 1,
+        tombstones: 0,
+    };
+    assert!(underreported.validate().is_err());
+    assert_eq!(underreported.summary_badge(), None);
+
+    let overflow = DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: u32::MAX,
+        control_bundles: u32::MAX,
+        bulk_bundles: 1,
+        tombstones: 0,
+    };
+    assert!(overflow.validate().is_err());
+    assert_eq!(overflow.summary_badge(), None);
+
+    let valid = DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 5,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 1,
+    };
+    assert_eq!(valid.validate(), Ok(()));
+    assert_eq!(
+        valid.summary_badge().as_deref(),
+        Some("[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1")
+    );
+}

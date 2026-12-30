@@ -558,8 +558,8 @@ impl DtnSpoolHudView {
         }
     }
 
-    /// Encodes this telemetry snapshot into the canonical 17-byte `shulni` binary wire format.
-    pub fn to_binary_wire(&self) -> Result<[u8; DTN_TELEMETRY_WIRE_BYTES], &'static str> {
+    /// Validates DTN telemetry counter invariants fail-closed.
+    pub fn validate(&self) -> Result<(), &'static str> {
         if self.transport == DtnTransportMode::Disabled
             && (self.queued_bundles | self.control_bundles | self.bulk_bundles | self.tombstones)
                 != 0
@@ -573,6 +573,12 @@ impl DtnSpoolHudView {
         if self.queued_bundles < sum {
             return Err("queued_bundles must be >= control + bulk");
         }
+        Ok(())
+    }
+
+    /// Encodes this telemetry snapshot into the canonical 17-byte `shulni` binary wire format.
+    pub fn to_binary_wire(&self) -> Result<[u8; DTN_TELEMETRY_WIRE_BYTES], &'static str> {
+        self.validate()?;
         let mut out = [0u8; DTN_TELEMETRY_WIRE_BYTES];
         out[0] = self.transport.to_wire_byte();
         out[1..5].copy_from_slice(&self.queued_bundles.to_le_bytes());
@@ -593,35 +599,25 @@ impl DtnSpoolHudView {
         let control_bundles = u32::from_le_bytes([raw[5], raw[6], raw[7], raw[8]]);
         let bulk_bundles = u32::from_le_bytes([raw[9], raw[10], raw[11], raw[12]]);
         let tombstones = u32::from_le_bytes([raw[13], raw[14], raw[15], raw[16]]);
-        if transport == DtnTransportMode::Disabled
-            && (queued_bundles | control_bundles | bulk_bundles | tombstones) != 0
-        {
-            return Err("disabled DTN telemetry must have zero counters");
-        }
-        let sum = control_bundles
-            .checked_add(bulk_bundles)
-            .ok_or("DTN telemetry counter overflow")?;
-        if queued_bundles < sum {
-            return Err("queued_bundles must be >= control + bulk");
-        }
-        Ok(Self {
+        let decoded = Self {
             transport,
             queued_bundles,
             control_bundles,
             bulk_bundles,
             tombstones,
-        })
+        };
+        decoded.validate()?;
+        Ok(decoded)
     }
 
     /// Formats a compact DTN spool HUD badge when transport is active.
     #[must_use]
     pub fn summary_badge(&self) -> Option<String> {
         let label = self.transport.badge_label()?;
-        let sum = self.control_bundles.checked_add(self.bulk_bundles)?;
-        let effective_queued = self.queued_bundles.max(sum);
+        self.validate().ok()?;
         Some(format!(
-            "[BLE:{label}] q={effective_queued} ctrl={} bulk={} tomb={}",
-            self.control_bundles, self.bulk_bundles, self.tombstones
+            "[BLE:{label}] q={} ctrl={} bulk={} tomb={}",
+            self.queued_bundles, self.control_bundles, self.bulk_bundles, self.tombstones
         ))
     }
 }

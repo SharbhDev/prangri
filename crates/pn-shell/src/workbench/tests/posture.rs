@@ -724,4 +724,23 @@ fn dtn_hud_summary_and_html_fail_closed_on_invalid_mutated_proximity() {
         render_dtn_spool_hud_from_view(AirgapBadgeState::LanVpnMesh, wb.proximity_view(), &hud),
         ""
     );
+
+    wb.set_proximity_view(ProximityViewModel::active(600, None));
+    let invalid_hud = DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 1,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 0,
+    };
+    wb.dtn_spool_hud = invalid_hud;
+    assert_eq!(wb.dtn_spool_hud_summary(), None);
+    assert_eq!(
+        render_dtn_spool_hud_from_view(
+            AirgapBadgeState::LanVpnMesh,
+            wb.proximity_view(),
+            &invalid_hud
+        ),
+        ""
+    );
 }

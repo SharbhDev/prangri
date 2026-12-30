@@ -289,7 +289,7 @@ pub fn render_dtn_spool_hud_from_view(
 ) -> String {
     pn_web::render_dtn_spool_hud_html(
         egress == AirgapBadgeState::AirgapLocal,
-        proximity.is_active_valid() && proximity.validate().is_ok(),
+        proximity.is_active_valid() && proximity.validate().is_ok() && hud.validate().is_ok(),
         hud.transport.badge_label(),
         hud.queued_bundles,
         hud.control_bundles,
