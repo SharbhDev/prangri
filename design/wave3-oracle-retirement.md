@@ -51,7 +51,7 @@ Per [ADR-0004](../adr/0004-shulni-evolution.md) and [ADR-0008](../adr/0008-abi-p
 
 * Bootstrap workspace crates stay `#![forbid(unsafe_code)]` with zero external dependencies until host binaries cut over to `pn-ffi`.
 * Only `SBC_SLAB`-bounded state-machine submodules qualify for Wave 3 retirement: `IntentRing256`, `FrameSlab4096`, `ObserverTable64`, `SignalGraph64`, `OverlayStack32`, `TvGrid16`, `CodeEditor128`, `UnifiedDiff64`, `Palette32`, and bounded Wave 3 POD modules in `pn_render`, `pn_platform`, `pn_diff`, `pn_web`, `pn_sbc`, and `pn_shell`.
-* `DESKTOP_ARENA` capacities stay Rust-authoritative until a later slab-backed ABI wave. This includes `10,000` signals, `50,000` editor lines, `100,000` viewport and height lines, full-frame `RgbaSurface` and PPM decode, `SrxDisplayList`, `A11yCoalescer`, `scrub_k_inv_12`, `morph.rs`, `snapshot.rs`, `replay.rs`, `wgsl.rs`, and `font.rs`.
+* `DESKTOP_ARENA` capacities stay Rust-authoritative until a later slab-backed ABI wave. This includes `10,000` signals, `50,000` editor lines, `100,000` viewport and height lines, full-frame `RgbaSurface` and PPM decode, `SrxDisplayList`, `A11yCoalescer`, `scrub_k_inv_12`, `morph/`, `snapshot.rs`, `replay.rs`, `wgsl.rs`, and `font.rs`.
 * Each retired submodule keeps **one authoritative implementation** (`P-06`). Delete the duplicate Rust logic in the same wave once host cutover and one shadow soak cycle pass.
 
 ---
@@ -91,7 +91,7 @@ Close these three items before executing Wave 3B or Wave 3C deletion pull reques
 | Wave 3B (`t-pn05-migrate-layout-core`) | `crates/pn-layout/src/signals.rs` | `wave3/pn_core/src/signals.sn` | Split (SBC Retirable / Desktop Retained) | Host cutover and shadow soak; retain `10,000`-node desktop graph. |
 | Wave 3B (`t-pn05-migrate-layout-core`) | `crates/pn-layout/src/tree.rs` | `wave3/pn_layout/src/flex.sn` | Split (SBC Retirable / Desktop Retained) | Host cutover and shadow soak; retain dynamic flex tree. |
 | Wave 3B (`t-pn05-migrate-layout-core`) | `crates/pn-layout/src/text.rs` | `wave3/pn_layout/src/text.sn`, `wave3/pn_layout/src/heights.sn` | Split (SBC Retirable / Desktop Retained) | Host cutover and shadow soak; retain `100,000`-line `HeightIndex`. |
-| Deferred | `crates/pn-core/src/display_list.rs`, `a11y.rs`, `telemetry.rs`, `morph.rs` | None | Rust-Authoritative Retained | Keep display list, A11y coalescer, secret scrubber, and morph policy in Rust. |
+| Deferred | `crates/pn-core/src/display_list.rs`, `a11y.rs`, `telemetry.rs`, `morph/` | None | Rust-Authoritative Retained | Keep display list, A11y coalescer, secret scrubber, and morph policy in Rust. |
 | Wave 3C | `crates/pn-render/src/pacer.rs`, `failover.rs` | `wave3/pn_render/src/pacer.sn`, `failover.sn`, `cache.sn` | `SBC_SLAB` Retirable | Host cutover and shadow soak. |
 | Deferred | `crates/pn-render/src/compositor.rs`, `surface.rs` | None | Rust-Authoritative Retained | Keep software compositor and full-frame `RgbaSurface` in Rust. |
 | Wave 3C | `crates/pn-platform/src/recovery.rs`, `shm.rs`, `clipboard.rs`, `keymap.rs` | `wave3/pn_platform/src/recovery.sn`, `shm.sn`, `clipboard.sn`, `keymap.sn` | `SBC_SLAB` Retirable | `Alt+A` (`MinimizeSafetyModal`, action `8`) parity complete; gate on host cutover. |

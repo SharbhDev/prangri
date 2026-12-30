@@ -16,7 +16,7 @@ Existing `pn-render::FramePacer` capped interactive pacing at `120 Hz` (`8,333 u
 ## Decision
 
 1. **Port `pn-core::morph` with zero dependencies:**
-   * Keep `#![forbid(unsafe_code)]`, integer basis-point math (`u16`), and zero ADE-domain imports inside `crates/pn-core/src/morph.rs`.
+   * Keep `#![forbid(unsafe_code)]`, integer basis-point math (`u16`), and zero ADE-domain imports inside `crates/pn-core/src/morph/`.
    * Match all 18 canonical YAML vectors in `crates/pn-core/tests/fixtures/morph_golden_vectors.yaml` through `morph_conformance.rs`.
    * Include Phase-B `DualKawaseModalBlurQuarterRes` (`APCA Lc >= 75` guard), one-strike `ShaderFaultBreaker`, `OffscreenTargetBudget`, and `VrrTearingMode`.
 
