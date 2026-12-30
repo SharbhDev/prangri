@@ -47,6 +47,12 @@ pub mod sbc_uinput;
 pub mod shm_reader;
 #[cfg(feature = "surface-leaves")]
 pub mod surfaces;
+#[cfg(any(
+    all(feature = "sbc-kms", target_os = "linux"),
+    all(feature = "shm-reader", any(target_os = "linux", target_os = "macos"))
+))]
+#[allow(unsafe_code)]
+mod sys_mmap;
 #[cfg(feature = "link-wave2")]
 #[allow(unsafe_code)]
 pub mod wave2;

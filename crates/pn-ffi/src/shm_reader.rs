@@ -24,6 +24,7 @@ use pn_platform::{
 };
 
 use crate::SrxPackedViewportHeaderPod;
+use crate::sys_mmap::mmap;
 
 /// Byte size of the segment header (`SrxPackedViewportHeaderPod`).
 pub const SHM_HEADER_BYTES: usize = size_of::<SrxPackedViewportHeaderPod>();
@@ -129,14 +130,6 @@ mod sys {
         #[cfg(target_os = "macos")]
         pub fn shm_open(name: *const c_char, oflag: c_int, ...) -> c_int;
         pub fn shm_unlink(name: *const c_char) -> c_int;
-        pub fn mmap(
-            addr: *mut c_void,
-            len: usize,
-            prot: c_int,
-            flags: c_int,
-            fd: c_int,
-            offset: i64,
-        ) -> *mut c_void;
         pub fn munmap(addr: *mut c_void, len: usize) -> c_int;
     }
 }
@@ -174,7 +167,7 @@ impl Mapping {
         let fd = file.into_raw_fd();
         // SAFETY: `fd` is a valid shared-memory descriptor and `len` is non-zero and
         // bounded. The kernel picks the address, so no existing mapping is replaced.
-        let addr = unsafe { sys::mmap(core::ptr::null_mut(), len, prot, sys::MAP_SHARED, fd, 0) };
+        let addr = unsafe { mmap(core::ptr::null_mut(), len, prot, sys::MAP_SHARED, fd, 0) };
         let mapped = if addr as isize == -1 {
             Err(last_errno("mmap"))
         } else {

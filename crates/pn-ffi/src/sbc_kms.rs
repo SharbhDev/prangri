@@ -610,6 +610,7 @@ impl KmsDisplay {
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
+    use crate::sys_mmap::mmap;
     use core::ffi::{c_int, c_long, c_ulong, c_void};
     use core::mem::{offset_of, size_of};
     use std::fs::OpenOptions;
@@ -907,14 +908,6 @@ mod linux {
 
     unsafe extern "C" {
         fn ioctl(fd: c_int, request: c_ulong, arg: *mut c_void) -> c_int;
-        fn mmap(
-            addr: *mut c_void,
-            len: usize,
-            prot: i32,
-            flags: i32,
-            fd: i32,
-            offset: i64,
-        ) -> *mut c_void;
         fn munmap(addr: *mut c_void, len: usize) -> i32;
         fn poll(fds: *mut PollFd, nfds: c_ulong, timeout: i32) -> i32;
         fn read(fd: i32, buf: *mut c_void, count: usize) -> isize;
