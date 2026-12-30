@@ -46,3 +46,6 @@ rustc-ice-*.txt
 
 # Local first-hour receipts (`pn.first-hour.v1`, ADR-0016)
 /pn-first-hour*.json
+
+# Local generated rust-analyzer external target directory (never commit host paths)
+.vscode/settings.json
