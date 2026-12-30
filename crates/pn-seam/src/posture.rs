@@ -249,10 +249,40 @@ impl ProximityViewModel {
             if self.pairing_sheet.is_some() {
                 return Err("inactive proximity view must not carry pairing sheet");
             }
+            if self.posture != ProximityPostureView::Disabled {
+                return Err("inactive proximity view must use Disabled posture");
+            }
+            if self.ttl_remaining_secs != 0 {
+                return Err("inactive proximity view must have zero TTL");
+            }
+            if !self.badge_label.is_empty() {
+                return Err("inactive proximity view must have empty badge_label");
+            }
             return Ok(());
         }
         if !self.is_active_valid() {
             return Err("active proximity view requires PairedTeamDtn posture and non-zero TTL");
+        }
+        if self.badge_label.is_empty()
+            || self
+                .badge_label
+                .chars()
+                .any(|c| c.is_control() || is_bidi_or_invisible(c))
+        {
+            return Err("active proximity view requires clean non-empty badge_label");
+        }
+        for disclosure in [
+            self.hostname_exposure_warning.as_str(),
+            self.controller_power_disclosure.as_str(),
+            self.oversize_fallback_hint.as_str(),
+        ] {
+            if disclosure.is_empty()
+                || disclosure
+                    .chars()
+                    .any(|c| c.is_control() || is_bidi_or_invisible(c))
+            {
+                return Err("active proximity view requires clean non-empty disclosures");
+            }
         }
         if let Some(ref sheet) = self.pairing_sheet {
             sheet.validate()?;
@@ -1104,5 +1134,39 @@ mod tests {
             sanitize_lane_b_text("a\u{FE0F}b\u{E0100}c\u{FFF9}d\u{206A}e"),
             "abcde"
         );
+    }
+
+    #[test]
+    fn proximity_view_model_validate_rejects_spoofed_inactive_fields_and_unsafe_disclosures() {
+        assert_eq!(ProximityViewModel::disabled().validate(), Ok(()));
+        assert_eq!(ProximityViewModel::active(60, None).validate(), Ok(()));
+
+        let mut spoof_posture = ProximityViewModel::disabled();
+        spoof_posture.posture = ProximityPostureView::PairedTeamDtn;
+        assert!(spoof_posture.validate().is_err());
+
+        let mut spoof_ttl = ProximityViewModel::disabled();
+        spoof_ttl.ttl_remaining_secs = 60;
+        assert!(spoof_ttl.validate().is_err());
+
+        let mut spoof_badge = ProximityViewModel::disabled();
+        spoof_badge.badge_label = "BLE:ACTIVE".to_owned();
+        assert!(spoof_badge.validate().is_err());
+
+        let mut empty_badge = ProximityViewModel::active(60, None);
+        empty_badge.badge_label.clear();
+        assert!(empty_badge.validate().is_err());
+
+        let mut bidi_badge = ProximityViewModel::active(60, None);
+        bidi_badge.badge_label = "BLE:\u{202E}ACTIVE".to_owned();
+        assert!(bidi_badge.validate().is_err());
+
+        let mut empty_disc = ProximityViewModel::active(60, None);
+        empty_disc.controller_power_disclosure.clear();
+        assert!(empty_disc.validate().is_err());
+
+        let mut bidi_disc = ProximityViewModel::active(60, None);
+        bidi_disc.hostname_exposure_warning = "OS 0x2A00 \u{202E}warn".to_owned();
+        assert!(bidi_disc.validate().is_err());
     }
 }
