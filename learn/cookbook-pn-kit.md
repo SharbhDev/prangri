@@ -4,7 +4,12 @@ scope: shipped_001
 paths:
   - "crates/pn-kit/Cargo.toml"
   - "crates/pn-kit/src/lib.rs"
-  - "crates/pn-kit/src/session.rs"
+  - "crates/pn-kit/src/session/mod.rs"
+  - "crates/pn-kit/src/session/surface.rs"
+  - "crates/pn-kit/src/session/surfaces.rs"
+  - "crates/pn-kit/src/session/themes.rs"
+  - "crates/pn-kit/src/session/timers.rs"
+  - "crates/pn-kit/src/session/widgets.rs"
   - "crates/pn-kit/src/driver.rs"
   - "crates/pn-xtask/src/consumer.rs"
   - "crates/pn-ffi/abi/pn_host.h"
