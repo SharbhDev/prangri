@@ -106,28 +106,56 @@ fn is_valid_port(port: &str) -> bool {
         && port.parse::<u16>().is_ok_and(|p| p >= 1)
 }
 
+fn is_numeric_or_hex_ipv4_label(label: &str) -> bool {
+    let bytes = label.as_bytes();
+    if bytes.is_empty() {
+        return false;
+    }
+    if bytes.iter().all(u8::is_ascii_digit) {
+        return true;
+    }
+    bytes.len() >= 2
+        && bytes[0] == b'0'
+        && matches!(bytes[1], b'x' | b'X')
+        && bytes[2..].iter().all(u8::is_ascii_hexdigit)
+}
+
 fn is_valid_hostname(host: &str) -> bool {
     if host.is_empty() || host.len() > 253 {
         return false;
     }
-    host.split('.').all(|label| {
-        !label.is_empty()
-            && label.len() <= 63
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-            && label
+    let mut last_label = "";
+    for label in host.split('.') {
+        if label.is_empty()
+            || label.len() > 63
+            || label.starts_with('-')
+            || label.ends_with('-')
+            || !label
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-    })
+        {
+            return false;
+        }
+        last_label = label;
+    }
+    !is_numeric_or_hex_ipv4_label(last_label)
 }
 
 fn is_allowed_relay_ipv6(addr: core::net::Ipv6Addr) -> bool {
     let segs = addr.segments();
     let is_link_local = (segs[0] & 0xffc0) == 0xfe80;
     let is_ipv4_compat = !addr.is_loopback() && segs[..6] == [0; 6];
+    let is_siit_translated = segs[..6] == [0, 0, 0, 0, 0xffff, 0];
+    let is_local_nat64 = segs[0] == 0x0064 && segs[1] == 0xff9b && segs[2] == 0x0001;
+    let is_teredo = segs[0] == 0x2001 && segs[1] == 0x0000;
     let is_nat64_disallowed = segs[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] && {
         let [a, b] = segs[6].to_be_bytes();
         let [c, d] = segs[7].to_be_bytes();
+        !is_allowed_relay_ipv4(core::net::Ipv4Addr::new(a, b, c, d))
+    };
+    let is_6to4_disallowed = segs[0] == 0x2002 && {
+        let [a, b] = segs[1].to_be_bytes();
+        let [c, d] = segs[2].to_be_bytes();
         !is_allowed_relay_ipv4(core::net::Ipv4Addr::new(a, b, c, d))
     };
     !addr.is_unspecified()
@@ -135,7 +163,11 @@ fn is_allowed_relay_ipv6(addr: core::net::Ipv6Addr) -> bool {
         && !addr.is_multicast()
         && addr.to_ipv4_mapped().is_none()
         && !is_ipv4_compat
+        && !is_siit_translated
+        && !is_local_nat64
+        && !is_teredo
         && !is_nat64_disallowed
+        && !is_6to4_disallowed
 }
 
 fn is_allowed_relay_ipv4(addr: core::net::Ipv4Addr) -> bool {
@@ -660,13 +692,20 @@ pub fn encode_optical_frontier_qr_frames(payload: &[u8]) -> Result<Vec<String>, 
 }
 
 fn is_windows_reserved_stem(id: &str) -> bool {
-    let stem = id.split('.').next().unwrap_or(id).to_ascii_uppercase();
+    let stem = id
+        .split('.')
+        .next()
+        .unwrap_or(id)
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
     matches!(
         stem.as_str(),
         "CON"
             | "PRN"
             | "AUX"
             | "NUL"
+            | "CONIN$"
+            | "CONOUT$"
             | "COM1"
             | "COM2"
             | "COM3"
@@ -1763,6 +1802,11 @@ mod optical_qr_tests {
                 "expected reserved slug rejected: {reserved}"
             );
         }
+        assert!(is_windows_reserved_stem("CONIN$"));
+        assert!(is_windows_reserved_stem("CONOUT$.txt"));
+        assert!(is_windows_reserved_stem("CON .bin"));
+        assert!(!is_windows_reserved_stem("COM0"));
+        assert!(!is_windows_reserved_stem("LPT0"));
         assert_eq!(
             validate_pairing_ticket(30, false, false, "pair_01-ok"),
             Ok(())
@@ -1770,5 +1814,29 @@ mod optical_qr_tests {
         let mut guard = CameraGuard::new();
         assert_eq!(guard.request_track(1, true, true), Ok(()));
         drop(guard);
+    }
+
+    #[test]
+    fn relay_guards_reject_numeric_ipv4_shorthands_and_ipv6_transition_ssrf() {
+        for bad_origin in [
+            "https://2852039166:443",
+            "wss://0xa9fea9fe:443",
+            "https://169.254.43518:443",
+            "https://0251.0376.0251.0376:443",
+            "https://0x7f.1:443",
+            "https://0x:443",
+            "https://[64:ff9b:1::169.254.169.254]:443",
+            "wss://[::ffff:0:169.254.169.254]:443",
+            "https://[2002:a9fe:a9fe::1]:443",
+            "wss://[2002:0000:0000::1]:443",
+            "https://[2001:0::1]:443",
+        ] {
+            assert_eq!(
+                worker_csp(&[bad_origin]),
+                Err(WebErrorCode::RelayConnectBlocked),
+                "expected SSRF relay origin rejected: {bad_origin}"
+            );
+        }
+        assert!(worker_csp(&["https://[2002:c633:6401::1]:443"]).is_ok());
     }
 }
