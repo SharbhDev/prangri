@@ -304,3 +304,26 @@ fn load_or_rotate_refuses_non_regular_or_symlink_bak_target() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn json_parser_bounds_string_length_skip_nodes_and_top_level_keys() {
+    let huge_str = format!("\"{}\"", "a".repeat(MAX_JSON_STRING_BYTES + 1));
+    let mut p_str = JsonParser::new(&huge_str);
+    assert_eq!(p_str.parse_string(), Err(StateDecodeError::InvalidJson));
+
+    let wide_arr = format!("[{}]", vec!["0"; MAX_SKIP_NODES + 1].join(","));
+    let mut p_arr = JsonParser::new(&wide_arr);
+    assert_eq!(p_arr.skip_value(0), Err(StateDecodeError::InvalidJson));
+
+    let mut many_keys = String::from(
+        r#"{"schema_ver":1,"repo_root_hash":"ok","mode":"ide_full","left_rail_open":true,"split_ratios":[0.5]"#,
+    );
+    for idx in 0..MAX_UI_STATE_KEYS {
+        many_keys.push_str(&format!(",\"k{idx}\":1"));
+    }
+    many_keys.push('}');
+    assert_eq!(
+        decode_ui_state_json(&many_keys),
+        Err(StateDecodeError::InvalidJson)
+    );
+}

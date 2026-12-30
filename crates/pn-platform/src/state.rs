@@ -18,6 +18,9 @@ use json::escape_json_str;
 pub const UI_STATE_SCHEMA_VERSION: u32 = 1;
 const MAX_UI_STATE_BYTES: u64 = 256 * 1024;
 const MAX_JSON_DEPTH: usize = 64;
+const MAX_JSON_STRING_BYTES: usize = 64 * 1024;
+const MAX_SKIP_NODES: usize = 4_096;
+const MAX_UI_STATE_KEYS: usize = 256;
 const MAX_SPLIT_RATIOS: usize = 64;
 const MAX_REPO_ROOT_HASH_LEN: usize = 256;
 
@@ -351,7 +354,7 @@ pub fn decode_ui_state_json(raw: &str) -> Result<UiStateRecord, StateDecodeError
     loop {
         p.skip_ws();
         let key = p.parse_string()?;
-        if !seen_keys.insert(key.clone()) {
+        if seen_keys.len() >= MAX_UI_STATE_KEYS || !seen_keys.insert(key.clone()) {
             return Err(StateDecodeError::InvalidJson);
         }
         p.skip_ws();
