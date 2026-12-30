@@ -124,3 +124,44 @@ fn drm_device_path_validator_rejects_invisibles_bidi_whitespace_oversized_and_sc
         }
     }
 }
+
+fn drm_event(kind: u32, len: u32) -> Vec<u8> {
+    let mut ev = Vec::new();
+    ev.extend_from_slice(&kind.to_ne_bytes());
+    ev.extend_from_slice(&len.to_ne_bytes());
+    ev.resize(len.max(8) as usize, 0);
+    ev
+}
+
+#[test]
+fn drm_event_parser_counts_flip_completes_and_skips_other_events() {
+    use pn_ffi::sbc_kms::{DRM_EVENT_FLIP_COMPLETE, DRM_EVENT_VBLANK, parse_drm_events};
+
+    // `struct drm_event_vblank` is 32 bytes.
+    let mut buf = drm_event(DRM_EVENT_FLIP_COMPLETE, 32);
+    buf.extend(drm_event(DRM_EVENT_VBLANK, 32));
+    buf.extend(drm_event(DRM_EVENT_FLIP_COMPLETE, 32));
+    buf.extend(drm_event(0x8000_0000, 16));
+    assert_eq!(parse_drm_events(&buf), Ok(2));
+    assert_eq!(parse_drm_events(&[]), Ok(0));
+}
+
+#[test]
+fn drm_event_parser_fails_closed_on_truncated_or_bad_lengths() {
+    use pn_ffi::sbc_kms::{DRM_EVENT_FLIP_COMPLETE, MAX_DRM_EVENT_READ_BYTES, parse_drm_events};
+
+    let full = drm_event(DRM_EVENT_FLIP_COMPLETE, 32);
+    for bad in [
+        full[..4].to_vec(),
+        full[..20].to_vec(),
+        drm_event(DRM_EVENT_FLIP_COMPLETE, 4)[..8].to_vec(),
+        drm_event(DRM_EVENT_FLIP_COMPLETE, 0)[..8].to_vec(),
+        full.repeat(MAX_DRM_EVENT_READ_BYTES / 32 + 1),
+    ] {
+        assert!(
+            matches!(parse_drm_events(&bad), Err(KmsError::Drm { .. })),
+            "expected rejection for {} bytes",
+            bad.len()
+        );
+    }
+}

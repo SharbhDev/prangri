@@ -30,8 +30,52 @@ const DRM_MODE_OBJECT_CRTC: u32 = 0xcccc_cccc;
 const DRM_CLIENT_CAP_UNIVERSAL_PLANES: u64 = 2;
 #[cfg(target_os = "linux")]
 const DRM_MODE_PAGE_FLIP_EVENT: u32 = 0x01;
-#[cfg(target_os = "linux")]
-const DRM_EVENT_FLIP_COMPLETE: u32 = 0x02;
+/// `DRM_EVENT_VBLANK` event type.
+pub const DRM_EVENT_VBLANK: u32 = 0x01;
+/// `DRM_EVENT_FLIP_COMPLETE` event type.
+pub const DRM_EVENT_FLIP_COMPLETE: u32 = 0x02;
+/// Maximum byte count read from the DRM descriptor in one event read.
+pub const MAX_DRM_EVENT_READ_BYTES: usize = 4_096;
+const DRM_EVENT_HEADER_BYTES: usize = 8;
+
+/// Counts `DRM_EVENT_FLIP_COMPLETE` records in one DRM event read.
+///
+/// Other event types are skipped. Truncated records, lengths below the 8-byte
+/// header, and reads above [`MAX_DRM_EVENT_READ_BYTES`] fail closed.
+pub fn parse_drm_events(bytes: &[u8]) -> Result<u32, KmsError> {
+    if bytes.len() > MAX_DRM_EVENT_READ_BYTES {
+        return Err(KmsError::Drm {
+            op: "read_event",
+            detail: format!(
+                "DRM event read of {} bytes exceeds cap {MAX_DRM_EVENT_READ_BYTES}",
+                bytes.len()
+            ),
+        });
+    }
+    let mut flips = 0u32;
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        if rest.len() < DRM_EVENT_HEADER_BYTES {
+            return Err(KmsError::Drm {
+                op: "read_event",
+                detail: format!("short DRM event header ({} bytes)", rest.len()),
+            });
+        }
+        let kind = u32::from_ne_bytes([rest[0], rest[1], rest[2], rest[3]]);
+        let len = u32::from_ne_bytes([rest[4], rest[5], rest[6], rest[7]]) as usize;
+        if len < DRM_EVENT_HEADER_BYTES || len > rest.len() {
+            return Err(KmsError::Drm {
+                op: "read_event",
+                detail: format!("invalid DRM event length {len} ({} bytes left)", rest.len()),
+            });
+        }
+        if kind == DRM_EVENT_FLIP_COMPLETE {
+            flips = flips.saturating_add(1);
+        }
+        rest = &rest[len..];
+    }
+    Ok(flips)
+}
 #[cfg(target_os = "linux")]
 const DRM_PROP_NAME_LEN: usize = 32;
 #[cfg(target_os = "linux")]
@@ -219,6 +263,15 @@ pub fn probe_drm(device: Option<&Path>) -> Result<DrmProbe, KmsError> {
     }
 }
 
+/// How [`KmsDisplay::present_async`] put the frame on screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresentKind {
+    /// Synchronous `SETCRTC`. No flip event follows.
+    Modeset,
+    /// Asynchronous page flip. One `DRM_EVENT_FLIP_COMPLETE` follows.
+    FlipQueued,
+}
+
 /// Double-buffered KMS/DRM scanout surface.
 pub struct KmsDisplay {
     #[cfg(target_os = "linux")]
@@ -307,6 +360,47 @@ impl KmsDisplay {
         #[cfg(not(target_os = "linux"))]
         {
             0
+        }
+    }
+
+    /// Copies `src` into the back buffer and presents it without waiting.
+    ///
+    /// The first call after open or [`Self::force_modeset`] uses `SETCRTC`.
+    /// Later calls queue a page flip; poll [`Self::raw_fd`] and call
+    /// [`Self::handle_drm_events`] for the flip-complete event.
+    pub fn present_async(
+        &mut self,
+        src: &[u8],
+        src_stride: u32,
+        palette: Option<&C8Palette>,
+    ) -> Result<PresentKind, KmsError> {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.present_async(src, src_stride, palette)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (src, src_stride, palette);
+            Err(KmsError::UnsupportedHost)
+        }
+    }
+
+    /// Returns the DRM descriptor for `poll`.
+    #[cfg(target_os = "linux")]
+    #[must_use]
+    pub fn raw_fd(&self) -> std::os::unix::io::RawFd {
+        self.inner.raw_fd()
+    }
+
+    /// Reads one batch of DRM events and returns the flip-complete count.
+    pub fn handle_drm_events(&mut self) -> Result<u32, KmsError> {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.handle_drm_events()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Err(KmsError::UnsupportedHost)
         }
     }
 
@@ -638,13 +732,6 @@ mod linux {
     }
 
     #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct DrmEvent {
-        type_: u32,
-        length: u32,
-    }
-
-    #[repr(C)]
     struct PollFd {
         fd: i32,
         events: i16,
@@ -672,7 +759,6 @@ mod linux {
         assert!(size_of::<DrmModeCrtcPageFlip>() == 24);
         assert!(size_of::<DrmModeCreateBlob>() == 16);
         assert!(size_of::<DrmColorLut>() == 8);
-        assert!(size_of::<DrmEvent>() == 8);
     };
 
     unsafe extern "C" {
@@ -686,7 +772,7 @@ mod linux {
             offset: i64,
         ) -> *mut c_void;
         fn munmap(addr: *mut c_void, len: usize) -> i32;
-        fn poll(fds: *mut PollFd, nfds: u64, timeout: i32) -> i32;
+        fn poll(fds: *mut PollFd, nfds: c_ulong, timeout: i32) -> i32;
         fn read(fd: i32, buf: *mut c_void, count: usize) -> isize;
     }
 
@@ -1292,6 +1378,18 @@ mod linux {
         })
     }
 
+    /// Reads one batch of DRM events and returns the count of flip-complete events.
+    fn read_drm_events(fd: RawFd) -> Result<u32, KmsError> {
+        let mut buf = [0u8; MAX_DRM_EVENT_READ_BYTES];
+        // SAFETY: `buf` is a writable stack array of `buf.len()` bytes.
+        let n = unsafe { read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if n < 0 {
+            return Err(drm_err("read_event"));
+        }
+        parse_drm_events(&buf[..n as usize])
+    }
+
+    /// Blocks for the flip of the bounded `--frames` mode. The run mode never calls it.
     fn wait_flip(fd: RawFd) -> Result<(), KmsError> {
         let mut pfd = PollFd {
             fd,
@@ -1306,34 +1404,10 @@ mod linux {
                 detail: "timed out waiting for DRM flip event".to_owned(),
             });
         }
-        let mut buf = [0u8; 256];
-        // SAFETY: `buf` is a writable 256-byte stack array; DRM events fit in that size.
-        let n = unsafe { read(fd, buf.as_mut_ptr().cast(), buf.len()) };
-        if n < 0 {
-            return Err(drm_err("read_event"));
-        }
-        let n_bytes = n as usize;
-        if n_bytes < size_of::<DrmEvent>() {
+        if read_drm_events(fd)? == 0 {
             return Err(KmsError::Drm {
                 op: "read_event",
-                detail: format!("short DRM event read ({n_bytes} bytes)"),
-            });
-        }
-        let event = DrmEvent {
-            type_: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]),
-            length: u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]),
-        };
-        let event_len = event.length as usize;
-        if event_len < size_of::<DrmEvent>() || event_len > n_bytes {
-            return Err(KmsError::Drm {
-                op: "read_event",
-                detail: format!("invalid DRM event length {event_len} (read {n_bytes})"),
-            });
-        }
-        if event.type_ != DRM_EVENT_FLIP_COMPLETE {
-            return Err(KmsError::Drm {
-                op: "read_event",
-                detail: format!("unexpected DRM event type {}", event.type_),
+                detail: "DRM event read held no flip-complete event".to_owned(),
             });
         }
         Ok(())
@@ -1559,6 +1633,26 @@ mod linux {
             src_stride: u32,
             palette: Option<&C8Palette>,
         ) -> Result<(), KmsError> {
+            if self.present_async(src, src_stride, palette)? == PresentKind::FlipQueued {
+                wait_flip(self.file.as_raw_fd())?;
+            }
+            Ok(())
+        }
+
+        pub(super) fn raw_fd(&self) -> RawFd {
+            self.file.as_raw_fd()
+        }
+
+        pub(super) fn handle_drm_events(&mut self) -> Result<u32, KmsError> {
+            read_drm_events(self.file.as_raw_fd())
+        }
+
+        pub(super) fn present_async(
+            &mut self,
+            src: &[u8],
+            src_stride: u32,
+            palette: Option<&C8Palette>,
+        ) -> Result<PresentKind, KmsError> {
             let bpp_bytes = (self.bpp / 8) as usize;
             let row_bytes = (self.width as usize)
                 .checked_mul(bpp_bytes)
@@ -1630,6 +1724,8 @@ mod linux {
                 ioctl_mut(fd, DRM_IOCTL_MODE_SETCRTC, &mut crtc, "setcrtc")?;
                 self.modeset_done = true;
                 self.crtc_touched = true;
+                self.front = back;
+                Ok(PresentKind::Modeset)
             } else {
                 let mut flip = DrmModeCrtcPageFlip {
                     crtc_id: self.crtc_id,
@@ -1639,10 +1735,9 @@ mod linux {
                     user_data: 0,
                 };
                 ioctl_mut(fd, DRM_IOCTL_MODE_PAGE_FLIP, &mut flip, "page_flip")?;
-                wait_flip(fd)?;
+                self.front = back;
+                Ok(PresentKind::FlipQueued)
             }
-            self.front = back;
-            Ok(())
         }
     }
 }

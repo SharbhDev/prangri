@@ -11,6 +11,8 @@ pub const SIGUSR1: u32 = 10;
 pub const SIGUSR2: u32 = 12;
 /// Linux `SIGTERM`.
 pub const SIGTERM: u32 = 15;
+/// `poll` timeout for the kiosk run loop. `-1` blocks until an event: zero periodic timers.
+pub const RUN_POLL_TIMEOUT_MS: i32 = -1;
 
 /// Session-level meaning of one received signal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +64,8 @@ pub enum SessionAction {
 pub struct KioskSession {
     active: bool,
     exiting: bool,
+    flip_pending: bool,
+    dirty: bool,
 }
 
 impl Default for KioskSession {
@@ -77,6 +81,8 @@ impl KioskSession {
         Self {
             active: true,
             exiting: false,
+            flip_pending: false,
+            dirty: false,
         }
     }
 
@@ -110,6 +116,9 @@ impl KioskSession {
             SessionSignal::VtRelease => {
                 if self.active {
                     self.active = false;
+                    // A queued flip is void after the switch; the acquire modeset repaints all.
+                    self.flip_pending = false;
+                    self.dirty = false;
                     vec![SessionAction::DropMaster, SessionAction::AckVtRelease]
                 } else {
                     vec![SessionAction::AckVtRelease]
@@ -128,6 +137,33 @@ impl KioskSession {
                 }
             }
         }
+    }
+
+    /// Returns the actions for `key_count` decoded keys.
+    ///
+    /// The first input repaints with an asynchronous flip. Input that arrives
+    /// while that flip is pending marks the frame dirty and waits for the flip.
+    pub fn on_input(&mut self, key_count: usize) -> Vec<SessionAction> {
+        if self.exiting || !self.active || key_count == 0 {
+            return Vec::new();
+        }
+        if self.flip_pending {
+            self.dirty = true;
+            return Vec::new();
+        }
+        self.flip_pending = true;
+        vec![SessionAction::Repaint]
+    }
+
+    /// Returns the actions for one DRM flip-complete event.
+    pub fn on_flip_complete(&mut self) -> Vec<SessionAction> {
+        self.flip_pending = false;
+        if self.exiting || !self.active || !self.dirty {
+            return Vec::new();
+        }
+        self.dirty = false;
+        self.flip_pending = true;
+        vec![SessionAction::Repaint]
     }
 
     /// Returns the shutdown sequence once. Error and panic paths call it too.

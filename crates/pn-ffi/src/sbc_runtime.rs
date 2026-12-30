@@ -108,6 +108,18 @@ impl SignalFd {
     }
 }
 
+/// Maximum descriptor count for [`poll_readable`].
+pub const MAX_POLL_FDS: usize = 16;
+
+/// Blocks in `poll` with [`crate::sbc_session::RUN_POLL_TIMEOUT_MS`] (no timeout)
+/// until at least one descriptor is readable, hung up, or in error.
+///
+/// Returns one flag for each descriptor. An `EINTR` wake returns all `false`.
+#[cfg(target_os = "linux")]
+pub fn poll_readable(fds: &[std::os::unix::io::RawFd]) -> Result<Vec<bool>, KmsError> {
+    linux::poll_readable(fds)
+}
+
 /// Saved VT state with process-controlled switching enabled.
 pub struct VtGuard {
     #[cfg(target_os = "linux")]
@@ -211,7 +223,59 @@ mod linux {
 
     const _: () = assert!(size_of::<VtMode>() == 8);
 
+    const POLLIN: i16 = 0x0001;
+    const POLLERR: i16 = 0x0008;
+    const POLLHUP: i16 = 0x0010;
+
+    #[repr(C)]
+    struct PollFd {
+        fd: c_int,
+        events: i16,
+        revents: i16,
+    }
+
+    pub(super) fn poll_readable(fds: &[RawFd]) -> Result<Vec<bool>, KmsError> {
+        if fds.is_empty() || fds.len() > MAX_POLL_FDS {
+            return Err(KmsError::Signal {
+                detail: format!(
+                    "poll needs 1..={MAX_POLL_FDS} descriptors, got {}",
+                    fds.len()
+                ),
+            });
+        }
+        let mut pfds: Vec<PollFd> = fds
+            .iter()
+            .map(|&fd| PollFd {
+                fd,
+                events: POLLIN,
+                revents: 0,
+            })
+            .collect();
+        // SAFETY: `pfds` is a live array of `pfds.len()` poll descriptors.
+        let rc = unsafe {
+            poll(
+                pfds.as_mut_ptr(),
+                pfds.len() as c_ulong,
+                crate::sbc_session::RUN_POLL_TIMEOUT_MS,
+            )
+        };
+        if rc < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() == std::io::ErrorKind::Interrupted {
+                return Ok(vec![false; fds.len()]);
+            }
+            return Err(KmsError::Signal {
+                detail: format!("poll failed: {err}"),
+            });
+        }
+        Ok(pfds
+            .iter()
+            .map(|p| p.revents & (POLLIN | POLLERR | POLLHUP) != 0)
+            .collect())
+    }
+
     unsafe extern "C" {
+        fn poll(fds: *mut PollFd, nfds: c_ulong, timeout: c_int) -> c_int;
         fn ioctl(fd: c_int, request: c_ulong, arg: *mut c_void) -> c_int;
         fn sigemptyset(set: *mut SigSet) -> c_int;
         fn sigaddset(set: *mut SigSet, signo: c_int) -> c_int;

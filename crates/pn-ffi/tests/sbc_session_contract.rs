@@ -144,3 +144,48 @@ fn runtime_guards_fail_closed_off_linux() {
         Some(KmsError::Vt { .. })
     ));
 }
+
+#[test]
+fn run_loop_blocks_without_a_timeout() {
+    assert_eq!(pn_ffi::sbc_session::RUN_POLL_TIMEOUT_MS, -1);
+}
+
+#[test]
+fn input_repaints_once_and_coalesces_while_a_flip_is_pending() {
+    use SessionAction::Repaint;
+    let mut s = KioskSession::new();
+    let _ = s.start();
+    assert!(s.on_input(0).is_empty(), "zero keys must not repaint");
+    assert_eq!(s.on_input(1), vec![Repaint]);
+    assert!(s.on_input(3).is_empty(), "flip pending: coalesce");
+    assert!(s.on_input(1).is_empty(), "flip pending: coalesce");
+    assert_eq!(s.on_flip_complete(), vec![Repaint]);
+    assert!(s.on_flip_complete().is_empty(), "no dirty input: stay idle");
+    assert!(s.on_flip_complete().is_empty(), "spurious flip: stay idle");
+}
+
+#[test]
+fn flip_without_input_never_repaints() {
+    let mut s = KioskSession::new();
+    let _ = s.start();
+    for _ in 0..4 {
+        assert!(s.on_flip_complete().is_empty());
+    }
+}
+
+#[test]
+fn input_while_switched_away_or_exiting_is_ignored() {
+    use SessionAction::Repaint;
+    let mut s = KioskSession::new();
+    let _ = s.start();
+    assert_eq!(s.on_input(1), vec![Repaint]);
+    let _ = s.on_signal(SessionSignal::VtRelease);
+    assert!(s.on_input(2).is_empty());
+    assert!(s.on_flip_complete().is_empty());
+    let _ = s.on_signal(SessionSignal::VtAcquire);
+    // The modeset after acquire is synchronous, so the next input repaints at once.
+    assert_eq!(s.on_input(1), vec![Repaint]);
+    let _ = s.on_signal(SessionSignal::Terminate);
+    assert!(s.on_input(1).is_empty());
+    assert!(s.on_flip_complete().is_empty());
+}
