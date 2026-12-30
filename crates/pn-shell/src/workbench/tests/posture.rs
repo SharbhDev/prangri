@@ -744,3 +744,34 @@ fn dtn_hud_summary_and_html_fail_closed_on_invalid_mutated_proximity() {
         ""
     );
 }
+
+#[test]
+fn proximity_disclosure_lines_fail_closed_on_invalid_or_emptied_mutation() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+
+    wb.set_proximity_view(ProximityViewModel::active(600, None));
+    assert_eq!(wb.proximity_disclosure_lines().len(), 4);
+
+    wb.proximity_view.badge_label = "BLE:\u{202E}SPOOF".to_owned();
+    assert!(wb.proximity_disclosure_lines().is_empty());
+
+    wb.set_proximity_view(ProximityViewModel::active(600, None));
+    wb.proximity_view.hostname_exposure_warning = "\x1b[31m\n\r\t\u{202E}".to_owned();
+    assert!(wb.proximity_disclosure_lines().is_empty());
+
+    wb.set_proximity_view(ProximityViewModel::active(600, None));
+    wb.proximity_view.oversize_fallback_hint = "\x1b[31m\n\r\t".to_owned();
+    assert!(wb.proximity_disclosure_lines().is_empty());
+}

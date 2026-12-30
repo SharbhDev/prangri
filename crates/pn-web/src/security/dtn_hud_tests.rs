@@ -17,6 +17,10 @@ fn dtn_spool_hud_html_fails_closed_under_airgap_and_invalid_labels() {
     assert_eq!(render_dtn_spool_hud_html(false, true, None, 3, 1, 2, 0), "");
     assert_eq!(
         render_dtn_spool_hud_html(false, true, Some("GATT"), 1, 2, 1, 4),
+        ""
+    );
+    assert_eq!(
+        render_dtn_spool_hud_html(false, true, Some("GATT"), 3, 2, 1, 4),
         "<span class=\"pn-dtn-hud\" data-transport=\"GATT\">[BLE:GATT] q=3 ctrl=2 bulk=1 tomb=4</span>"
     );
     assert_eq!(

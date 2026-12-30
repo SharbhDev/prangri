@@ -350,7 +350,8 @@ pub fn render_dtn_spool_hud_from_wire_html(
 /// Renders a fail-closed DTN spool HUD badge for the pure-Rust web shell.
 ///
 /// Returns an empty string when `airgap_local` is true, `radio_active` is false,
-/// or `transport_label` is not `"GATT"` or `"L2CAP"`.
+/// `transport_label` is not `"GATT"` or `"L2CAP"`, `control + bulk` overflows,
+/// or `queued < control + bulk`.
 #[must_use]
 pub fn render_dtn_spool_hud_html(
     airgap_local: bool,
@@ -373,9 +374,11 @@ pub fn render_dtn_spool_hud_html(
     let Some(sum) = control.checked_add(bulk) else {
         return String::new();
     };
-    let effective_queued = queued.max(sum);
+    if queued < sum {
+        return String::new();
+    }
     format!(
-        "<span class=\"pn-dtn-hud\" data-transport=\"{label}\">[BLE:{label}] q={effective_queued} ctrl={control} bulk={bulk} tomb={tombstones}</span>"
+        "<span class=\"pn-dtn-hud\" data-transport=\"{label}\">[BLE:{label}] q={queued} ctrl={control} bulk={bulk} tomb={tombstones}</span>"
     )
 }
 

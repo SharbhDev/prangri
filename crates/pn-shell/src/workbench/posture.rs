@@ -200,17 +200,24 @@ impl PrangriWorkbench {
         {
             return Vec::new();
         }
+        let mut sanitized = self.proximity_view.clone();
+        sanitized.hostname_exposure_warning =
+            Self::sanitize_single_line_badge(&sanitized.hostname_exposure_warning);
+        sanitized.controller_power_disclosure =
+            Self::sanitize_single_line_badge(&sanitized.controller_power_disclosure);
+        sanitized.oversize_fallback_hint =
+            Self::sanitize_single_line_badge(&sanitized.oversize_fallback_hint);
+        if sanitized.validate().is_err() {
+            return Vec::new();
+        }
         let mut lines = vec![
-            Self::sanitize_single_line_badge(&self.proximity_view.hostname_exposure_warning),
-            Self::sanitize_single_line_badge(&self.proximity_view.controller_power_disclosure),
+            sanitized.hostname_exposure_warning,
+            sanitized.controller_power_disclosure,
             Self::sanitize_single_line_badge(&format!(
                 "TTL remaining: {}s",
-                self.proximity_view.ttl_remaining_secs
+                sanitized.ttl_remaining_secs
             )),
-            Self::sanitize_single_line_badge(&format!(
-                "Fallback: {}",
-                self.proximity_view.oversize_fallback_hint
-            )),
+            format!("Fallback: {}", sanitized.oversize_fallback_hint),
         ];
         if let Some(hud) = self.dtn_spool_hud_summary() {
             lines.push(Self::sanitize_single_line_badge(&hud));
