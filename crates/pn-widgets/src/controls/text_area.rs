@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text, strip_unsafe_ui_chars,
 };
 
 use crate::primitives::{PaintContext, VirtualViewport, WidgetAction};
@@ -16,21 +16,8 @@ pub const MAX_TEXT_AREA_LINE_BYTES: usize = 512;
 /// Hard upper bound on total UTF-8 bytes across all lines (excluding `\n` joins).
 pub const MAX_TEXT_AREA_TOTAL_BYTES: usize = 16_384;
 
-fn truncate_utf8(text: &mut String, max_bytes: usize) {
-    if text.len() > max_bytes {
-        let mut end = max_bytes;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
-    }
-}
-
 fn sanitize_line(raw: &str, max_bytes: usize) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    truncate_utf8(&mut cleaned, max_bytes);
-    cleaned
+    sanitize_bounded_ui_text(raw, max_bytes)
 }
 
 fn char_to_byte(s: &str, char_idx: usize) -> usize {
@@ -560,5 +547,22 @@ impl A11yNodeSpec for TextArea {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_area_bounds_oversized_line_and_redacts_split_secrets() {
+        let mut area = TextArea::new(WidgetId(7), "Notes", "Type here", 16, 128);
+        let mut hostile = "pass\u{200C}word=taleak99 \u{202E}".to_owned();
+        hostile.push_str(&"z".repeat(128 * 1024));
+        area.set_text(&hostile);
+        let text = area.text();
+        assert!(text.len() <= MAX_TEXT_AREA_LINE_BYTES);
+        assert!(!text.contains("taleak99"));
+        assert!(!text.chars().any(pn_core::is_unsafe_ui_char));
     }
 }

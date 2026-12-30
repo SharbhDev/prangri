@@ -107,6 +107,41 @@ pub fn strip_unsafe_ui_chars_with_count(input: &str) -> (String, usize) {
     (out, stripped)
 }
 
+fn truncate_utf8_prefix(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// Bounds raw input scan, scrubs `K-INV-12` secrets before and after stripping `PN-ASSURE-03`
+/// unsafe characters (catching zero-width/BiDi-split secret smuggling), and truncates to
+/// `max_bytes` on a UTF-8 char boundary.
+#[must_use]
+pub fn sanitize_bounded_ui_text(raw: &str, max_bytes: usize) -> String {
+    if max_bytes == 0 {
+        return String::new();
+    }
+    let raw_cap = max_bytes.saturating_mul(4).max(512);
+    let bounded = truncate_utf8_prefix(raw, raw_cap);
+    let scrubbed = crate::telemetry::scrub_k_inv_12(bounded);
+    let (cleaned, dropped) = strip_unsafe_ui_chars_with_count(&scrubbed);
+    let mut final_text = if dropped > 0 {
+        crate::telemetry::scrub_k_inv_12(&cleaned)
+    } else {
+        cleaned
+    };
+    if final_text.len() > max_bytes {
+        let end = truncate_utf8_prefix(&final_text, max_bytes).len();
+        final_text.truncate(end);
+    }
+    final_text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,5 +292,35 @@ mod tests {
         let (cleaned, dropped) = strip_unsafe_ui_chars_with_count(raw);
         assert_eq!(cleaned, "abcdefghij\u{00E9}");
         assert_eq!(dropped, 9);
+    }
+
+    #[test]
+    fn sanitize_bounded_ui_text_bounds_scan_and_redacts_split_secrets() {
+        assert_eq!(sanitize_bounded_ui_text("hello", 0), "");
+
+        let mut huge = "a".repeat(512 * 1024);
+        huge.push_str(" sk-tailsecret12345");
+        let bounded = sanitize_bounded_ui_text(&huge, 64);
+        assert!(bounded.len() <= 64);
+        assert!(!bounded.contains("tailsecret12345"));
+
+        let smuggled =
+            "sk-\u{200B}secret123456 pass\u{200C}word=hunter2 Bea\u{202E}rer tok_abc_123";
+        let out = sanitize_bounded_ui_text(smuggled, 256);
+        assert!(!out.chars().any(is_unsafe_ui_char));
+        for leak in ["secret123456", "hunter2", "tok_abc_123"] {
+            assert!(!out.contains(leak), "leaked {leak} in: {out}");
+        }
+
+        let auth_ml = sanitize_bounded_ui_text("Authorization: topsecret99\nok", 256);
+        assert_eq!(auth_ml, "Authorization: [REDACTED:secret]");
+
+        let pem_ml = sanitize_bounded_ui_text("ok -----BEGIN PRIVATE KEY-----\nMIIE_BODY", 256);
+        assert_eq!(pem_ml, "ok [REDACTED:secret]");
+
+        let nl_smuggled = sanitize_bounded_ui_text("sk-\nsecret123456", 256);
+        assert!(!nl_smuggled.chars().any(is_unsafe_ui_char));
+        assert!(!nl_smuggled.contains("secret123456"));
+        assert!(nl_smuggled.contains("[REDACTED:secret]"));
     }
 }

@@ -2,8 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12,
-    strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, is_unsafe_ui_char, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{PaintContext, WidgetAction, synthetic_aria_child_id};
@@ -18,16 +17,7 @@ pub const MAX_DROP_EXTENSIONS: usize = 16;
 pub const MAX_DROP_NAME_BYTES: usize = 128;
 
 fn sanitize_drop_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_DROP_NAME_BYTES {
-        let mut end = MAX_DROP_NAME_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_DROP_NAME_BYTES)
 }
 
 /// Formats `bytes` with pure-integer binary units (`B`, `KB`, `MB`, `GB`).

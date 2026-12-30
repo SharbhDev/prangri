@@ -72,8 +72,8 @@ pub use overlay::{
 };
 pub use sanitize::{
     MAX_TAINT_ORIGIN_LABEL_BYTES, UnicodeTextMode, is_unsafe_ui_char, is_unsafe_ui_char_for_mode,
-    sanitize_ui_text_for_mode, strip_unsafe_ui_chars, strip_unsafe_ui_chars_with_count,
-    validate_taint_origin_label,
+    sanitize_bounded_ui_text, sanitize_ui_text_for_mode, strip_unsafe_ui_chars,
+    strip_unsafe_ui_chars_with_count, validate_taint_origin_label,
 };
 pub use telemetry::{
     DEFAULT_RING_MAX_BYTES, DEVICE_LOST_BURST_LIMIT, DEVICE_LOST_RATE_LIMIT_MS, DirtyReason,

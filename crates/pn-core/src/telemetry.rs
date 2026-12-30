@@ -14,6 +14,9 @@ pub const DEVICE_LOST_RATE_LIMIT_MS: u64 = 1_000;
 /// Maximum UTF-8 byte length retained for `adapter_name` and `note` inside [`RingTelemetrySink`].
 pub const MAX_TELEMETRY_TEXT_BYTES: usize = 1_024;
 
+/// Maximum raw UTF-8 byte prefix scanned when sanitizing telemetry text fields.
+pub const MAX_TELEMETRY_RAW_SCAN_BYTES: usize = MAX_TELEMETRY_TEXT_BYTES * 4;
+
 fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
     if text.len() <= max_bytes {
         return text;
@@ -581,10 +584,12 @@ impl RingTelemetrySink {
 
 impl UiTelemetrySink for RingTelemetrySink {
     fn record(&mut self, mut event: UiTelemetryEvent) {
-        let scrubbed_adapter = scrub_k_inv_12(&event.adapter_name);
-        event.adapter_name = truncate_utf8(&scrubbed_adapter, MAX_TELEMETRY_TEXT_BYTES).to_owned();
-        let scrubbed_note = scrub_k_inv_12(&event.note);
-        event.note = truncate_utf8(&scrubbed_note, MAX_TELEMETRY_TEXT_BYTES).to_owned();
+        event.adapter_name = crate::sanitize::sanitize_bounded_ui_text(
+            &event.adapter_name,
+            MAX_TELEMETRY_TEXT_BYTES,
+        );
+        event.note =
+            crate::sanitize::sanitize_bounded_ui_text(&event.note, MAX_TELEMETRY_TEXT_BYTES);
 
         if event.is_startup && self.pinned_startup.is_none() {
             self.pinned_startup = Some(event);
@@ -787,5 +792,42 @@ mod scrub_tests {
         assert_eq!(sink.dropped_rate_limited(), 2);
         sink.record(lost_event(500 + DEVICE_LOST_RATE_LIMIT_MS));
         assert_eq!(sink.dropped_rate_limited(), 2);
+    }
+
+    #[test]
+    fn ring_bounds_raw_scan_strips_unsafe_ui_chars_and_redacts_split_secrets() {
+        use super::{
+            DEFAULT_RING_MAX_BYTES, GpuBackend, MAX_TELEMETRY_TEXT_BYTES, RingTelemetrySink,
+            UiTelemetryEvent, UiTelemetrySink,
+        };
+        use crate::sanitize::is_unsafe_ui_char;
+
+        let mut sink = RingTelemetrySink::new(DEFAULT_RING_MAX_BYTES);
+        let mut hostile_note =
+            "sk-\u{200B}ringsecret999 pass\u{200C}word=ringpass \x1b[31m\u{202E}".to_owned();
+        hostile_note.push_str(&"x".repeat(64 * 1024));
+        sink.record(UiTelemetryEvent {
+            backend: GpuBackend::Metal,
+            adapter_name: "Bea\u{202E}rer adap_tok_42".to_owned(),
+            is_software_fallback: false,
+            device_lost_events: 0,
+            web_gpu_fallback_reason: None,
+            frame_p99_us: 0,
+            untouched_pane_repaints: 0,
+            timestamp_ms: 1,
+            is_startup: true,
+            note: hostile_note,
+        });
+        let Some(startup) = sink.pinned_startup() else {
+            panic!("expected pinned startup event");
+        };
+        assert!(startup.adapter_name.len() <= MAX_TELEMETRY_TEXT_BYTES);
+        assert!(startup.note.len() <= MAX_TELEMETRY_TEXT_BYTES);
+        assert!(!startup.adapter_name.chars().any(is_unsafe_ui_char));
+        assert!(!startup.note.chars().any(is_unsafe_ui_char));
+        for leak in ["ringsecret999", "ringpass", "adap_tok_42"] {
+            assert!(!startup.adapter_name.contains(leak));
+            assert!(!startup.note.contains(leak));
+        }
     }
 }

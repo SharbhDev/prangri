@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text,
 };
 
 use crate::primitives::{PaintContext, SurfaceMetrics, VirtualViewport, WidgetAction};
@@ -25,8 +25,7 @@ fn truncate_md_bytes(mut text: String) -> String {
 }
 
 fn sanitize_md_text(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    truncate_md_bytes(strip_unsafe_ui_chars(&scrubbed))
+    sanitize_bounded_ui_text(raw, MAX_MARKDOWN_LINE_BYTES)
 }
 
 /// Structural block classification for one rendered markdown row.
@@ -74,7 +73,7 @@ pub fn parse_markdown_lines(source: &str) -> Vec<MarkdownLine> {
         if out.len() >= MAX_MARKDOWN_LINES {
             break;
         }
-        let clean_raw = strip_unsafe_ui_chars(&scrub_k_inv_12(raw));
+        let clean_raw = sanitize_bounded_ui_text(raw, MAX_MARKDOWN_LINE_BYTES + 4);
         let trimmed = clean_raw.trim_start();
         if trimmed.starts_with("```") {
             in_code = !in_code;
@@ -414,5 +413,22 @@ impl A11yNodeSpec for MarkdownViewer {
 
     fn a11y_label(&self) -> &str {
         &self.title
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_markdown_lines_bounds_oversized_line_and_redacts_split_secrets() {
+        let mut raw = "### sk-\u{200B}mdleak12345 \u{202E}\u{E0041}".to_owned();
+        raw.push_str(&"b".repeat(128 * 1024));
+        let lines = parse_markdown_lines(&raw);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].kind, MarkdownBlockKind::Heading3);
+        assert!(lines[0].text.len() <= MAX_MARKDOWN_LINE_BYTES);
+        assert!(!lines[0].text.contains("mdleak12345"));
+        assert!(!lines[0].text.chars().any(pn_core::is_unsafe_ui_char));
     }
 }

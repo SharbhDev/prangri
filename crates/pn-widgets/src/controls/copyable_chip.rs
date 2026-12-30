@@ -2,7 +2,7 @@
 
 use pn_core::{
     A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, DisplayOp, Rect,
-    RenderBand, WidgetEvent, WidgetId, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
+    RenderBand, WidgetEvent, WidgetId, WidgetKey, sanitize_bounded_ui_text, strip_unsafe_ui_chars,
 };
 
 use crate::primitives::{PaintContext, WidgetAction};
@@ -26,8 +26,7 @@ fn strip_bounded(raw: &str, max_bytes: usize) -> String {
 }
 
 fn scrub_bounded(raw: &str, max_bytes: usize) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    strip_bounded(&scrubbed, max_bytes)
+    sanitize_bounded_ui_text(raw, max_bytes)
 }
 
 /// Monospace copyable token/command chip with optional masking (`0` Band 2, `0 Hz`).
@@ -244,7 +243,7 @@ impl CopyableCodeChip {
             let aria_val = if self.masked {
                 "masked".to_owned()
             } else {
-                scrub_k_inv_12(&self.raw_value)
+                sanitize_bounded_ui_text(&self.raw_value, MAX_COPY_VALUE_BYTES)
             };
             let desc = if self.copied { "[COPIED]" } else { "[COPY]" };
             let _ = aria.push_node(
