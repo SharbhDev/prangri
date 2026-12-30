@@ -26,6 +26,8 @@ pub mod os_fidelity;
 pub mod os_leaf;
 pub mod rollback;
 #[cfg(feature = "sbc-kms")]
+pub mod sbc_evidence;
+#[cfg(feature = "sbc-kms")]
 pub mod sbc_input;
 #[cfg(feature = "sbc-kms")]
 pub mod sbc_kiosk;
