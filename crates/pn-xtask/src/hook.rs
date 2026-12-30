@@ -142,6 +142,7 @@ pub const STANDALONE_MANIFESTS: &[&str] = &[
     "probes/graduation/Cargo.toml",
     "probes/sbc/Cargo.toml",
     "examples/rust/Cargo.toml",
+    "examples/sbc-kiosk/Cargo.toml",
     "fuzz/Cargo.toml",
 ];
 
