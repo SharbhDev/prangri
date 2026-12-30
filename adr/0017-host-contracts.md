@@ -24,7 +24,7 @@ The code shows these facts:
 1. `UiIntent` has 7 `Copy` variants. Its C11 wire form `srx_intent__IntentItem_t` in `wave3/pn_seam/abi/pn_seam.h` is 8 bytes (`op_tag`, `payload`).
 2. `SbcIntent` has 10 variants. `SbcIntent::Paste(Vec<u8>)` and `SbcIntent::Key(KeyEvent)` do not fit the 8-byte wire form.
 3. `pn-seam` depends on `pn-sbc`. `pn-sbc` cannot consume `UiIntent` without a dependency cycle.
-4. `PrangriWorkbench` pushes `UiIntent` values into a private `IntentQueue`. Each push is followed by `drain_with(|_| Ok(()))`. The drain discards the intent, and the workbench mutates its state directly. The queue records nothing that a caller can read.
+4. `PrangriWorkbench` pushes `UiIntent` values into a private `IntentQueue`. Each push is followed by `drain_with(|_| Ok(()))`. The drain discards the intent, and the workbench mutates its state directly. The queue records nothing that a caller can read. **Update:** `428e8ae3` removed this behavior. See [Follow-up Status](#follow-up-status).
 5. `PrangriWorkbench::pane_rect` uses `split_pane_rects_pair`. It does not use `LayoutTree`. `wave3/pn_shell/src/workbench.sn` and `wave3/pn_layout/src/flex.sn` mirror the fixed split functions. No `.sn` module mirrors `LayoutTree`.
 6. `LayoutTree` has no runtime host consumer. `pn-kit::internal` re-exports it for toolkit authors. Tests and the `pn-xtask` consumer check also use it.
 7. [Component Architecture](../design/component-architecture.md) already routes fine-grained input through `pn_core::WidgetEvent`. It keeps `UiIntent` for coarse host outcomes only.
@@ -84,6 +84,16 @@ Follow-ups 4 and 5 are recorded policy. They have no issue:
 
 4. Keep `LayoutTree` for `pn-kit` authors. Do not wire it into the workbench until a `.sn` port exists.
 5. Revisit Option D before `v1.0.0`, when the `pn-kit` API freeze makes the type move harder.
+
+## Follow-up Status
+
+Follow-ups 1 to 3 are done. The text above records the state at the time of the decision.
+
+| Follow-up | Issue | Commit | Result |
+| :--- | :--- | :--- | :--- |
+| 1 | [#335](https://github.com/Tantrh/prangri/issues/335) | `428e8ae3` | `step_frame` applies queued `UiIntent` values for pane focus, workspace morph, and text input. |
+| 2 | [#336](https://github.com/Tantrh/prangri/issues/336) | `886870f4` | `sbc_intent_to_ui_intent` maps `SbcIntent` in `pn-seam`. Host-local actions return `None`. |
+| 3 | [#337](https://github.com/Tantrh/prangri/issues/337) | `aa66c199` | The `SeamHost` rustdoc and [Seam Spec](../specs/seam.md) label it as the reference host. |
 
 ## Consequences
 
