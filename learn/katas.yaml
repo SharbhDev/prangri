@@ -68,3 +68,5 @@ kata: 33-gem-quota-exit|developer|beginner|rustc_test|main.rs|computes_quota_rem
 hint: 33-gem-quota-exit|Use saturating_sub and saturating_mul with collected.min(quota) for base points and collected.saturating_sub(quota) for bonus points.
 kata: 34-crush-combo-score|developer|beginner|rustc_test|main.rs|scores_ice_block_crush_chain_with_wall_bonus|Score Ice-Block Crush Combo Chain|Sum 400 * 2^k per crushed drone (capped shift) and add 100 when wall_bonus is true.
 hint: 34-crush-combo-score|Use saturating_add and saturating_mul over 0..crushed.min(8), shifting by k.min(4) before adding the optional 100-point wall bonus.
+kata: 35-chain-cascade-score|developer|beginner|rustc_test|main.rs|scores_vial_cascade_chain_multiplier|Score Vial Cascade Chain|Return (cleared * 100 + min(viruses, cleared) * 200) * chain with saturating arithmetic, or 0 if cleared or chain is 0.
+hint: 35-chain-cascade-score|Guard cleared == 0 or chain == 0, clamp viruses to cleared, and combine saturating_mul and saturating_add.

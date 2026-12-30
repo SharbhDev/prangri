@@ -331,6 +331,13 @@ pub(super) fn insert_play_routes(
             "PRISM SLIDE",
             "Tier-2 3D neon ice-block slider arena with kickable sliding blocks, drone crush chains, diamond triad bonus, and Prism Freeze.",
         ),
+        (
+            "prismvial",
+            35u32,
+            8u32,
+            "PRISM VIAL",
+            "Tier-2 3D neon capsule-and-virus purge chamber with 4-cell run clears, floating-pill gravity cascades, and Prism Purge.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

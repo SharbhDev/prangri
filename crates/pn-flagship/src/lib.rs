@@ -819,4 +819,40 @@ mod tests {
         );
         assert!(g.mutator_active());
     }
+
+    #[test]
+    fn prism_vial_initializes_rotates_mutates_and_renders() {
+        use crate::core::protocol::{GAME_ID_VIAL, IN_BOARD, IN_SWAP, InputState};
+        use crate::core::sim::FlagshipGame;
+        use crate::core::vial::VialGame;
+        let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_VIAL, 20_816, 960, 540, 0) {
+            Ok(x) => x,
+            Err(_) => panic!("vial init failed"),
+        };
+        assert_eq!(e.tick(16_667), RC_OK);
+        assert!(e.render().is_ok_and(|n| n > 1_000));
+
+        let mut g = VialGame::new(PrangriWorld, 20_816, 0, 0);
+        let mut aud = Vec::new();
+        assert!(g.virus_count() >= 6);
+        assert_eq!(g.pill_orient(), 0);
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                actions: IN_SWAP,
+                ..InputState::default()
+            },
+            &mut aud,
+        );
+        assert_eq!(g.pill_orient(), 1);
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                actions: IN_BOARD,
+                ..InputState::default()
+            },
+            &mut aud,
+        );
+        assert!(g.mutator_active());
+    }
 }

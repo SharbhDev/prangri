@@ -99,7 +99,8 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH TERRITORY SLICE QUARTET &middot; TERRITORY SLICE (3D)</div><h3>PRISM SLICE</h3><p class=\"muted\">3D neon territory slicer with perimeter Sparx drones, roaming Qix core, flood-fill claims, and Prism Cut.</p></div><span class=\"card-foot\">Launch PRISM SLICE</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ORB BURST QUARTET &middot; ORB BURST (3D)</div><h3>PRISM BURST</h3><p class=\"muted\">3D neon odd-r hex orb cannon with bank-shot aim guide, BFS cluster clear, ceiling anchor drops, and Prism Laser.</p></div><span class=\"card-foot\">Launch PRISM BURST</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH GEM DASH QUARTET &middot; GEM DASH (3D)</div><h3>PRISM DASH</h3><p class=\"muted\">3D neon subterranean cavern digger with falling boulders, diagonal roll physics, firefly patrols, and Prism Shift.</p></div><span class=\"card-foot\">Launch PRISM DASH</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ICE SLIDE QUARTET &middot; ICE SLIDE (3D)</div><h3>PRISM SLIDE</h3><p class=\"muted\">3D neon ice-block slider arena with kickable sliding blocks, drone crush chains, diamond triad bonus, and Prism Freeze.</p></div><span class=\"card-foot\">Launch PRISM SLIDE</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ICE SLIDE QUARTET &middot; ICE SLIDE (3D)</div><h3>PRISM SLIDE</h3><p class=\"muted\">3D neon ice-block slider arena with kickable sliding blocks, drone crush chains, diamond triad bonus, and Prism Freeze.</p></div><span class=\"card-foot\">Launch PRISM SLIDE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH VIAL PURGE QUARTET &middot; VIAL PURGE (3D)</div><h3>PRISM VIAL</h3><p class=\"muted\">3D neon capsule-and-virus purge chamber with 4-cell run clears, floating-pill gravity cascades, and Prism Purge.</p></div><span class=\"card-foot\">Launch PRISM VIAL</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -135,6 +136,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
         html_escape(&resolver.href("/play/prismburst/")),
         html_escape(&resolver.href("/play/prismdash/")),
         html_escape(&resolver.href("/play/prismslide/")),
+        html_escape(&resolver.href("/play/prismvial/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -176,6 +178,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
     let prismburst_href = html_escape(&resolver.href("/play/prismburst/"));
     let prismdash_href = html_escape(&resolver.href("/play/prismdash/"));
     let prismslide_href = html_escape(&resolver.href("/play/prismslide/"));
+    let prismvial_href = html_escape(&resolver.href("/play/prismvial/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -261,7 +264,9 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <div class=\"eyebrow\">TANTRH 3D GEM DASH QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/dash/\" rel=\"noopener noreferrer\">Cyber Dash (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdash/\" rel=\"noopener noreferrer\">Forge Dash (Shulni)</a> &middot; <a href=\"{prismdash_href}\">Prism Dash (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/dash/\" rel=\"noopener noreferrer\">Summit Dash (Mandrh)</a></p>\
 <div class=\"eyebrow\">TANTRH 3D ICE SLIDE QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/slide/\" rel=\"noopener noreferrer\">Cyber Slide (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagslide/\" rel=\"noopener noreferrer\">Forge Slide (Shulni)</a> &middot; <a href=\"{prismslide_href}\">Prism Slide (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/slide/\" rel=\"noopener noreferrer\">Summit Slide (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/slide/\" rel=\"noopener noreferrer\">Cyber Slide (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagslide/\" rel=\"noopener noreferrer\">Forge Slide (Shulni)</a> &middot; <a href=\"{prismslide_href}\">Prism Slide (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/slide/\" rel=\"noopener noreferrer\">Summit Slide (Mandrh)</a></p>\
+<div class=\"eyebrow\">TANTRH 3D VIAL PURGE QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/vial/\" rel=\"noopener noreferrer\">Cyber Vial (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagvial/\" rel=\"noopener noreferrer\">Forge Vial (Shulni)</a> &middot; <a href=\"{prismvial_href}\">Prism Vial (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/vial/\" rel=\"noopener noreferrer\">Summit Vial (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),

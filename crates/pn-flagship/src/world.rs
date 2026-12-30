@@ -6,7 +6,7 @@ use crate::core::sim::{
     HockeyMutator, HopMutator, InvadeMutator, JoustMutator, LanderMutator, Match3Mutator,
     MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RollMutator,
     RunnerMutator, SliceMutator, SlideMutator, StackMutator, StarMutator, TankMutator,
-    TowerMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
+    TowerMutator, VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -150,6 +150,10 @@ impl WorldPack for PrangriWorld {
         "PRISM SLIDE"
     }
 
+    fn vial_title(self) -> &'static str {
+        "PRISM VIAL"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -284,6 +288,10 @@ impl WorldPack for PrangriWorld {
 
     fn slide_mutator(self) -> SlideMutator {
         SlideMutator::PrismFreeze
+    }
+
+    fn vial_mutator(self) -> VialMutator {
+        VialMutator::PrismPurge
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -490,6 +498,10 @@ impl WorldPack for PrangriWorld {
 
     fn slide_caption_start(self) -> &'static str {
         "WASD/Arrows move, Space kicks or shatters ice blocks, B triggers Prism Freeze."
+    }
+
+    fn vial_caption_start(self) -> &'static str {
+        "A/D move capsule, Space rotates, S soft-drops, W hard-drops, B triggers Prism Purge."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {
