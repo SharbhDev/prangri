@@ -91,6 +91,20 @@ fn pre_push_runs_clippy_and_tests_for_every_standalone_manifest() {
 }
 
 #[test]
+fn pre_push_runs_graduation_release_tests() {
+    let steps = hook::pre_push_steps(&repo_root());
+    assert!(has(
+        &steps,
+        &[
+            "test",
+            "--release",
+            "--manifest-path",
+            "probes/graduation/Cargo.toml"
+        ]
+    ));
+}
+
+#[test]
 fn pre_push_ends_with_pn_site_check() {
     let steps = hook::pre_push_steps(&repo_root());
     let last: Vec<&str> = steps

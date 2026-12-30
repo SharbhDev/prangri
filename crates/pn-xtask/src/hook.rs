@@ -163,10 +163,7 @@ pub const PRE_PUSH_RELEASE_TESTS: &[&str] = &[
 ///
 /// `pre-push` still runs Clippy on them, skips their tests, and prints the issue.
 /// Remove an entry when its issue closes.
-pub const PRE_PUSH_TEST_SKIP: &[(&str, &str)] = &[(
-    "probes/graduation/Cargo.toml",
-    "https://github.com/Tantrh/prangri/issues/325",
-)];
+pub const PRE_PUSH_TEST_SKIP: &[(&str, &str)] = &[];
 
 /// Shared target directory for `pre-push` when `CARGO_TARGET_DIR` is unset.
 ///
