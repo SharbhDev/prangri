@@ -189,6 +189,7 @@ dependencies = [
  "pn-sbc",
  "pn-shell",
  "pn-web",
+ "pn-widgets",
  "pulldown-cmark",
  "rustls",
  "rustls-native-certs",

@@ -236,6 +236,20 @@ pub fn emit_site(
         ),
     );
 
+    // Component Gallery
+    let components_html = crate::prangri::components_gallery::render_components_page(resolver);
+    pages.insert(
+        "/components/".to_owned(),
+        page_shell(
+            &ctx,
+            "/components/",
+            "Component Gallery",
+            "Zero-JS interactive Prangri component kit and full six-surface widget catalog.",
+            false,
+            &components_html,
+        ),
+    );
+
     // Glossary & Gate Index
     pages.insert(
         "/glossary/".to_owned(),

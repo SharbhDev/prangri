@@ -131,6 +131,7 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
         "index.html",
         "proofs/index.html",
         "crates/index.html",
+        "components/index.html",
         "docs/index.html",
         "docs/design/renderer/index.html",
         "docs/design/prangri/index.html",
@@ -463,6 +464,14 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     let site_css = fs::read_to_string(find_hashed_css(&out, "site")?)?;
     assert!(site_css.contains(".proof-card"));
     assert!(site_css.contains("td:first-child code"));
+
+    let components_html = fs::read_to_string(out.join("components/index.html"))?;
+    assert!(components_html.contains("Prangri Component Gallery"));
+    assert!(components_html.contains("interactive."));
+    assert!(components_html.contains("primitives.context"));
+    assert!(!components_html.contains("<script"));
+    assert!(!components_html.contains("style="));
+    assert!(!home_html.contains("interactive."));
 
     let _ = fs::remove_dir_all(&out);
     Ok(())

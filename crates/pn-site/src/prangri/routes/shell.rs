@@ -53,7 +53,10 @@ fn needs_studio_css(route: &str) -> bool {
 }
 
 fn needs_interactive_css(route: &str) -> bool {
-    route == "/play/studio/" || route.starts_with("/play/studio/")
+    route == "/play/studio/"
+        || route.starts_with("/play/studio/")
+        || route == "/components/"
+        || route.starts_with("/components/")
 }
 
 pub(super) fn page_shell_with_meta(
@@ -155,6 +158,7 @@ pub(super) fn page_shell_with_meta(
 <li><a href=\"{}\">Overview</a></li>\
 <li><a href=\"{}\">Visual Proofs</a></li>\
 <li><a href=\"{}\">Crates &amp; ABI</a></li>\
+<li><a href=\"{}\">Components</a></li>\
 <li><a href=\"{}\">Interactive Demos</a></li>\
 <li><a href=\"{}\">Glossary</a></li>\
 </ul></div>\
@@ -189,6 +193,7 @@ pub(super) fn page_shell_with_meta(
         html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/proofs/")),
         html_escape(&resolver.href("/crates/")),
+        html_escape(&resolver.href("/components/")),
         html_escape(&resolver.href("/play/")),
         html_escape(&resolver.href("/glossary/")),
         html_escape(&resolver.href("/learn/")),
