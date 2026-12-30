@@ -422,3 +422,50 @@ fn pn_assure_01_trusted_chrome_clips_untrusted_slot_and_blocks_hijack() {
         Some(Rect::new(320, 100, 80, 40))
     );
 }
+
+#[test]
+fn overlay_restore_targets_filter_invalid_zero_node_ids() {
+    let mut stack = OverlayDispatcher::new();
+    let res = stack.push_with_trigger(
+        OverlayEntry {
+            id: 10,
+            layer: OverlayLayer::CommandPalette,
+            title: "Palette".to_owned(),
+            bounds: Rect::new(0, 0, 120, 80),
+            traps_focus: true,
+        },
+        Some(0),
+        Some(42),
+    );
+    assert!(res.is_ok());
+    assert_eq!(stack.restore_target_for(10), Some(42));
+    assert_eq!(
+        stack.dismiss_with_restore(10).map(|(_, restore)| restore),
+        Some(Some(42))
+    );
+
+    let modal_res = stack.push_safety_modal_with_trigger(
+        OverlayEntry {
+            id: 11,
+            layer: OverlayLayer::SafetyModal,
+            title: "Confirm".to_owned(),
+            bounds: Rect::new(0, 0, 120, 80),
+            traps_focus: true,
+        },
+        SafetyModalMeta {
+            summary: "Check action".to_owned(),
+            risk_tier_code: 1,
+            cvd_safe: false,
+        },
+        Some(0),
+        Some(0),
+    );
+    assert!(modal_res.is_ok());
+    assert_eq!(stack.restore_target_for(11), None);
+    assert_eq!(
+        stack
+            .resolve_safety_modal_with_restore(11, SafetyDecision::Deny)
+            .map(|(_, _, restore)| restore),
+        Some(None)
+    );
+}
