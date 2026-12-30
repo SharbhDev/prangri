@@ -249,3 +249,37 @@ fn load_rejects_symlinks_and_device_nodes() {
         Err(ConfigError::NotRegularFile)
     );
 }
+
+#[test]
+fn every_rejection_has_an_actionable_one_line_message() {
+    let cases = [
+        (parse("shell = x\n"), "unknown key"),
+        (parse("cvd\n"), "expected 'key = value'"),
+        (parse("cvd = on\ncvd = on\n"), "duplicate key 'cvd'"),
+        (parse("theme = x\n"), "a theme slug"),
+        (parse("cvd = x\n"), "on or off"),
+        (parse("resolution = x\n"), "from 32x32 to 1920x1080"),
+        (parse("format = x\n"), "auto, c8, or rgb565"),
+        (parse("\0"), "printable ASCII"),
+        (
+            parse(&"#".repeat(MAX_CONFIG_BYTES + 1)),
+            "larger than 4096 bytes",
+        ),
+        (
+            SbcDeviceConfig::load(std::path::Path::new("/")),
+            "not a regular file",
+        ),
+        (
+            SbcDeviceConfig::load(std::path::Path::new("/nonexistent/319")),
+            "cannot read config",
+        ),
+    ];
+    for (result, needle) in cases {
+        let Err(err) = result else {
+            panic!("expected rejection containing {needle:?}");
+        };
+        let text = err.to_string();
+        assert!(text.contains(needle), "{text:?} lacks {needle:?}");
+        assert!(!text.contains('\n'), "{text:?}");
+    }
+}
