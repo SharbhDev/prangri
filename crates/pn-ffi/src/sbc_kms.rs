@@ -54,6 +54,8 @@ pub enum KmsError {
     BufferSize { expected: usize, got: usize },
     /// Palette is required for `C8` scanout and was omitted.
     MissingPalette,
+    /// Evdev input device path, open, or record stream is not valid.
+    InputDevice { path: String, detail: String },
 }
 
 impl fmt::Display for KmsError {
@@ -69,6 +71,9 @@ impl fmt::Display for KmsError {
                 write!(f, "scanout buffer size {got} does not match {expected}")
             }
             Self::MissingPalette => f.write_str("C8 scanout requires a 256-entry palette"),
+            Self::InputDevice { path, detail } => {
+                write!(f, "evdev input device '{path}' is unavailable: {detail}")
+            }
         }
     }
 }
@@ -134,7 +139,7 @@ fn is_unsafe_drm_path_char(ch: char) -> bool {
     )
 }
 
-fn sanitize_drm_path_for_error(path: &Path) -> String {
+pub(crate) fn sanitize_drm_path_for_error(path: &Path) -> String {
     let raw = path.to_string_lossy();
     let bounded_raw = truncate_utf8(raw.as_ref(), MAX_DRM_DEVICE_PATH_BYTES);
     let cleaned: String = bounded_raw
