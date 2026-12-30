@@ -60,3 +60,5 @@ kata: 29-ladder-align-window|developer|beginner|rustc_test|main.rs|checks_ladder
 hint: 29-ladder-align-window|Check is_finite() on all six f32 args before comparing abs delta and vertical range.
 kata: 30-bolt-spread-angle|developer|beginner|rustc_test|main.rs|computes_spread_fan_offsets_mrad|Compute Symmetric Bolt Spread Angles|Return None if count is 0, count > 5, or step_mrad < 0, else return count centered milliradian offsets.
 hint: 30-bolt-spread-angle|Compute span = step_mrad * (count - 1) in i64, then emit (2 * i * step_mrad - span) / 2.
+kata: 31-trail-self-hit|developer|beginner|rustc_test|main.rs|detects_trail_self_intersection|Detect Trail Self-Intersection|Return true only when the next grid coordinate already exists in the active carving trail.
+hint: 31-trail-self-hit|Call trail.contains(&next) to detect whether the next step intersects the active trail.
