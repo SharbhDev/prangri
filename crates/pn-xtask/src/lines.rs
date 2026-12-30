@@ -20,12 +20,15 @@ const MAX_SOURCE_BYTES: u64 = 8 * 1024 * 1024;
 /// Files that are over the limit and must stay whole for now.
 ///
 /// Do not add a new file here to silence a warning. Split the file.
+/// Only a mirrored, parity-gated, or checksum-locked file can join this list without a split.
+/// `scripts/README.md` states this policy.
 pub const KNOWN_LARGE_FILES: &[&str] = &[
     // Engine core that the `sharbh` parity gate requires to match across repositories
     // (`cargo xtask flagship sync`). Split it in all copies at the same time.
     "crates/pn-flagship/src/core/blitz.rs",
     "crates/pn-flagship/src/core/bomber.rs",
     "crates/pn-flagship/src/core/breaker.rs",
+    "crates/pn-flagship/src/core/burst.rs",
     "crates/pn-flagship/src/core/climb.rs",
     "crates/pn-flagship/src/core/defend.rs",
     "crates/pn-flagship/src/core/drift.rs",

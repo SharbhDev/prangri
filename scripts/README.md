@@ -24,6 +24,18 @@ flowchart LR
 * Verify release checksums with `ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@prangri -n file -s SHA256SUMS.sig < SHA256SUMS`.
 * Use `crates/pn-xtask` (zero external dependencies) for all local and CI checks.
 
+## Source File Size Policy
+
+`cargo xtask lines check` warns about each new hand-written source file over 800 lines. The warning does not fail the check. A file with `@generated` in its first five lines is not hand-written.
+
+* Split a new large file. Do not add it to the exemption list to silence a warning.
+* `KNOWN_LARGE_FILES` in `crates/pn-xtask/src/lines.rs` is the exemption list.
+* Mirrored and parity-gated files stay exempt. `cargo xtask flagship sync` in `sharbh` requires equal copies of `crates/pn-flagship/src/core/`.
+* Files that sibling sites share stay exempt.
+* SHA-256 locked `xtask` cores stay exempt.
+* Split a mirrored or locked file only in all copies at the same time. Then remove its exemption.
+* `.github/workflows/ci.yml` and `wave3/pn_core/src/fidelity.sn` stay exempt until a later split. That split changes CI jobs or generated C11.
+
 ## Planned Release Artifacts
 
 | Artifact | Milestone | Purpose |
