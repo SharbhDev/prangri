@@ -100,19 +100,47 @@ pub(super) fn is_control_or_invisible(c: char) -> bool {
                 | '\u{180B}'..='\u{180E}'
                 | '\u{200B}'..='\u{200D}'
                 | '\u{2028}'..='\u{2029}'
-                | '\u{2060}'..='\u{2065}'
+                | '\u{2060}'..='\u{206F}'
                 | '\u{3164}'
+                | '\u{FE00}'..='\u{FE0F}'
                 | '\u{FEFF}'
                 | '\u{FFA0}'
                 | '\u{FFF9}'..='\u{FFFB}'
                 | '\u{1BCA0}'..='\u{1BCA3}'
                 | '\u{1D173}'..='\u{1D17A}'
                 | '\u{E0000}'..='\u{E007F}'
+                | '\u{E0100}'..='\u{E01EF}'
         )
 }
 
 pub(super) fn is_url_ignorable(c: char) -> bool {
     c.is_whitespace() || is_control_or_invisible(c)
+}
+
+fn is_valid_http_port(port_str: &str) -> bool {
+    if port_str.is_empty()
+        || (port_str.len() > 1 && port_str.starts_with('0'))
+        || !port_str.bytes().all(|b| b.is_ascii_digit())
+    {
+        return false;
+    }
+    port_str.parse::<u16>().is_ok_and(|port| port > 0)
+}
+
+fn is_valid_http_hostname(host: &str) -> bool {
+    let trimmed = host.strip_suffix('.').unwrap_or(host);
+    if trimmed.is_empty() || trimmed.len() > 253 {
+        return false;
+    }
+    trimmed.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    })
 }
 
 pub(super) fn has_non_empty_http_host(url_lower: &str) -> bool {
@@ -123,7 +151,32 @@ pub(super) fn has_non_empty_http_host(url_lower: &str) -> bool {
         return false;
     };
     let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
-    !authority.is_empty()
+    if authority.is_empty() || authority.contains('@') {
+        return false;
+    }
+    if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ipv6, tail)) = after_open.split_once(']') else {
+            return false;
+        };
+        if ipv6.is_empty() || ipv6.parse::<std::net::Ipv6Addr>().is_err() {
+            return false;
+        }
+        return if tail.is_empty() {
+            true
+        } else if let Some(port_str) = tail.strip_prefix(':') {
+            is_valid_http_port(port_str)
+        } else {
+            false
+        };
+    }
+    let (host, port_opt) = match authority.split_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (authority, None),
+    };
+    if !is_valid_http_hostname(host) {
+        return false;
+    }
+    port_opt.is_none_or(is_valid_http_port)
 }
 
 pub fn sanitize_href(raw: &str, ctx: &MarkdownContext<'_>) -> String {
@@ -212,14 +265,27 @@ pub(super) fn rewrite_brand_asset(
     raw: &str,
     ctx: &MarkdownContext<'_>,
 ) -> Option<(String, String)> {
-    let clean = raw
-        .trim()
-        .trim_start_matches("./")
-        .trim_start_matches("../");
+    let mut clean = raw.trim();
+    loop {
+        if let Some(rest) = clean.strip_prefix("./") {
+            clean = rest;
+        } else if let Some(rest) = clean.strip_prefix("../") {
+            clean = rest;
+        } else {
+            break;
+        }
+    }
     let file = clean
         .strip_prefix("brand/assets/")
         .or_else(|| clean.strip_prefix("assets/"))?;
-    if file.contains("..") || file.contains('\\') || file.starts_with('/') || file.is_empty() {
+    if file.is_empty()
+        || file.contains("..")
+        || file.contains('/')
+        || file.contains('\\')
+        || file.contains('?')
+        || file.contains('#')
+        || file.chars().any(is_url_ignorable)
+    {
         return None;
     }
     let ext_ok = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"]
@@ -455,12 +521,18 @@ pub(super) fn extract_attr(tag: &str, attr: &str) -> Option<String> {
     {
         i += 1;
     }
+    let mut need_ws = true;
     while i < bytes.len() {
+        let mut saw_ws = !need_ws;
         while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            saw_ws = true;
             i += 1;
         }
         if i >= bytes.len() || bytes[i] == b'>' || bytes[i] == b'/' {
             break;
+        }
+        if !saw_ws {
+            return None;
         }
         let name_start = i;
         while i < bytes.len()
@@ -472,12 +544,15 @@ pub(super) fn extract_attr(tag: &str, attr: &str) -> Option<String> {
             i += 1;
         }
         let name = &tag[name_start..i];
+        let ws_after_name = i;
         while i < bytes.len() && bytes[i].is_ascii_whitespace() {
             i += 1;
         }
         if i >= bytes.len() || bytes[i] != b'=' {
+            need_ws = i == ws_after_name;
             continue;
         }
+        need_ws = true;
         i += 1;
         while i < bytes.len() && bytes[i].is_ascii_whitespace() {
             i += 1;
