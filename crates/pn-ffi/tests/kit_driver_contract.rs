@@ -88,6 +88,10 @@ fn pn_kit_host_registers_os_leaf_driver_and_trips_breaker_into_cpu_fallback() ->
     Ok(())
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "full-res 720p software framebuffer exceeds Miri time budget"
+)]
 #[test]
 fn pn_kit_host_registers_mobile_and_tv_drivers_across_theme_hot_swap() -> Result<(), KitError> {
     let mut mobile_desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Mobile, 390, 844, 768);

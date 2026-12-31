@@ -263,19 +263,23 @@ mod tests {
 
     #[test]
     fn mobile_clamps_insets_syncs_utf16_and_stays_dormant_when_clean() {
-        let mut desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Mobile, 390, 844, 512);
-        desc.inset_top_px = 900;
-        desc.inset_bottom_px = 900;
-        desc.inset_left_px = 250;
-        desc.inset_right_px = 250;
+        #[cfg(miri)]
+        let (w, h, inset_v, inset_h) = (39u32, 84u32, 90u16, 25u16);
+        #[cfg(not(miri))]
+        let (w, h, inset_v, inset_h) = (390u32, 844u32, 900u16, 250u16);
+        let mut desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Mobile, w, h, 512);
+        desc.inset_top_px = inset_v;
+        desc.inset_bottom_px = inset_v;
+        desc.inset_left_px = inset_h;
+        desc.inset_right_px = inset_h;
         let Ok(mut adapter) =
             MobileSurfaceAdapter::new(MobilePlatformKind::IosUiKit, desc, 0xFF00_0000, None)
         else {
             panic!("valid mobile descriptor must succeed");
         };
         let [top, right, bottom, left] = adapter.safe_insets_px();
-        assert!(u32::from(top) + u32::from(bottom) < 844);
-        assert!(u32::from(left) + u32::from(right) < 390);
+        assert!(u32::from(top) + u32::from(bottom) < h);
+        assert!(u32::from(left) + u32::from(right) < w);
 
         // Surrogate-pair emoji counts as 2 UTF-16 code units; mid-pair offsets snap back.
         for (req, expected) in [(0u32, 0u32), (1, 1), (2, 1), (3, 3), (4, 4), (99, 4)] {
