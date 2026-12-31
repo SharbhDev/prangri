@@ -266,7 +266,10 @@ fn pn_render_sdf_dual_run_bit_exact() {
             for &(x, y) in &pts {
                 let expected = r_sdf::rounded_rect_sdf_q8(x, y, r, rad);
                 let got = sn_render::sdf_rounded_rect_q8(x, y, to_pod(r), rad);
-                assert_eq!(got, expected, "sdf_q8 mismatch at ({x},{y}) r={r:?} rad={rad}");
+                assert_eq!(
+                    got, expected,
+                    "sdf_q8 mismatch at ({x},{y}) r={r:?} rad={rad}"
+                );
                 assert_eq!(
                     sn_render::sdf_q8_to_coverage(got),
                     r_sdf::sdf_q8_to_coverage(expected)
@@ -306,10 +309,42 @@ fn pn_render_sdf_dual_run_bit_exact() {
 
     // Full 24x24 pixel sweep matching RgbaSurface blend_fill_and_border_pixel.
     let cases = [
-        (Rect::new(2, 2, 16, 16), 4u16, 0xFF00_FF00u32, 6u16, 0xFFFF_0000u32, 255u8, true),
-        (Rect::new(2, 2, 20, 20), 0u16, 0x8000_00FFu32, 2u16, 0xFFFF_0000u32, 255u8, true),
-        (Rect::new(3, 3, 18, 18), 5u16, 0x9933_AA77u32, 3u16, 0xCCEE_4422u32, 173u8, true),
-        (Rect::new(2, 2, 20, 20), 6u16, 0xCC11_2233u32, 2u16, 0xEE44_5566u32, 255u8, false),
+        (
+            Rect::new(2, 2, 16, 16),
+            4u16,
+            0xFF00_FF00u32,
+            6u16,
+            0xFFFF_0000u32,
+            255u8,
+            true,
+        ),
+        (
+            Rect::new(2, 2, 20, 20),
+            0u16,
+            0x8000_00FFu32,
+            2u16,
+            0xFFFF_0000u32,
+            255u8,
+            true,
+        ),
+        (
+            Rect::new(3, 3, 18, 18),
+            5u16,
+            0x9933_AA77u32,
+            3u16,
+            0xCCEE_4422u32,
+            173u8,
+            true,
+        ),
+        (
+            Rect::new(2, 2, 20, 20),
+            6u16,
+            0xCC11_2233u32,
+            2u16,
+            0xEE44_5566u32,
+            255u8,
+            false,
+        ),
     ];
     for &(rect, rad, fill, bw, border, clip_cov, sdf_aa) in &cases {
         let Ok(mut surf) = RgbaSurface::new(24, 24) else {
