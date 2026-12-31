@@ -77,9 +77,23 @@ const fn unix_o_nonblock() -> i32 {
     }
 }
 
+fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
 fn read_regular_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
     let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err(format!(
             "path '{}' must be a regular non-symlink file",
             path.display()
@@ -261,7 +275,7 @@ fn build_wave3(
 
         let src_dir = pkg_root.join("src");
         if fs::symlink_metadata(&src_dir)
-            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+            .is_ok_and(|m| !is_symlink_or_reparse(&m) && m.file_type().is_dir())
         {
             let mut entries = Vec::new();
             for entry in fs::read_dir(&src_dir)
@@ -279,7 +293,7 @@ fn build_wave3(
             for entry in entries {
                 let p = entry.path();
                 if fs::symlink_metadata(&p)
-                    .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                    .is_ok_and(|m| !is_symlink_or_reparse(&m) && m.file_type().is_file())
                     && p.extension().and_then(|e| e.to_str()) == Some("sn")
                 {
                     println!("cargo:rerun-if-changed={}", p.display());
@@ -371,7 +385,7 @@ fn verify_header_and_compile(
 fn archive_objects(out_dir: &Path, lib_name: &str, objects: &[PathBuf]) -> Result<(), String> {
     let archive = out_dir.join(format!("lib{lib_name}.a"));
     if let Ok(meta) = fs::symlink_metadata(&archive) {
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
             return Err(format!(
                 "archive path '{}' must be a regular non-symlink file",
                 archive.display()

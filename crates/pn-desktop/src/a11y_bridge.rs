@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use accesskit::{Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
-use pn_core::{A11yRole, is_unsafe_ui_char, sanitize_bounded_ui_text, scrub_k_inv_12};
+use pn_core::{A11yRole, sanitize_bounded_ui_text};
 
 /// Fixed root node identifier for the desktop host `AccessKit` tree.
 pub const ROOT_NODE_ID: u64 = 1;
@@ -27,32 +27,16 @@ fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
     &text[..end]
 }
 
-fn strip_non_escape_invisibles(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '\t' | '\r' | '\n' => out.push(' '),
-            '\x1b' | '\x07' | '\u{0090}' | '\u{0098}' | '\u{009B}' | '\u{009C}' | '\u{009D}'
-            | '\u{009E}' | '\u{009F}' => out.push(ch),
-            c if is_unsafe_ui_char(c) => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
 fn sanitize_a11y_label(raw: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_A11Y_RAW_LABEL_BYTES);
-    let no_inv = strip_non_escape_invisibles(bounded);
-    let pre_redacted = scrub_k_inv_12(&no_inv);
-    let source = if pre_redacted != no_inv {
-        pre_redacted.replace("\x1b[REDACTED:", "[REDACTED:")
-    } else {
-        no_inv
-    };
-    let cleaned = sanitize_bounded_ui_text(&source, MAX_A11Y_RAW_LABEL_BYTES);
-    let scrubbed = scrub_k_inv_12(&cleaned);
-    truncate_utf8(&scrubbed, MAX_A11Y_LABEL_BYTES).to_owned()
+    let mut normalized = String::with_capacity(bounded.len());
+    for ch in bounded.chars() {
+        match ch {
+            '\t' | '\r' | '\n' => normalized.push(' '),
+            _ => normalized.push(ch),
+        }
+    }
+    sanitize_bounded_ui_text(&normalized, MAX_A11Y_LABEL_BYTES)
 }
 
 /// Maps all `17` [`A11yRole`] variants onto `accesskit::Role`.
@@ -195,5 +179,58 @@ mod tests {
             banner_label.contains("[REDACTED:secret]"),
             "label={banner_label:?}"
         );
+    }
+
+    #[test]
+    fn m38_accesskit_bridge_blocks_csi_hyphen_colon_semicolon_and_pem_bypasses() {
+        for (case, raw, leaks) in [
+            ("bare CSI ghp", "gh\x1b[p_m38a11ycsi", &["m38a11ycsi"][..]),
+            ("C1 CSI ghp", "gh\u{009B}p_m38a11yc1", &["m38a11yc1"][..]),
+            (
+                "CSI hyphen sk-ant",
+                "sk\x1b[-ant-m38a11yant",
+                &["m38a11yant"][..],
+            ),
+            (
+                "CSI colon SRX-SECRET",
+                "SRX-SECRET\x1b[:m38a11ycol",
+                &["m38a11ycol"][..],
+            ),
+            (
+                "CSI PEM",
+                "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m38a11ypem\n-----END PRIVATE KEY-----",
+                &["MIIE_m38a11ypem", "PRIVATE KEY"][..],
+            ),
+            (
+                "inner semicolon CSI ghp",
+                "ghp_abcd\x1b[31;1mm38a11ysemi",
+                &["m38a11ysemi"][..],
+            ),
+            (
+                "unterminated CSI prefix",
+                "\x1b[31;ghp_m38a11ytail",
+                &["m38a11ytail"][..],
+            ),
+        ] {
+            let tree = build_accesskit_tree(raw, false, &[(2, A11yRole::Button, raw)]);
+            for (_, node) in &tree.nodes {
+                let label = node.label().unwrap_or("");
+                assert!(
+                    !label.chars().any(pn_core::is_unsafe_ui_char),
+                    "{case}: unsafe char in {label:?}"
+                );
+                assert!(!label.contains("[31m"), "{case}: leaked [31m in {label:?}");
+                for leak in leaks {
+                    assert!(
+                        !label.contains(leak),
+                        "{case}: leaked {leak:?} in {label:?}"
+                    );
+                }
+                assert!(
+                    label.contains("[REDACTED:secret]"),
+                    "{case}: missing redaction marker in {label:?}"
+                );
+            }
+        }
     }
 }
