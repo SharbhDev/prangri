@@ -350,6 +350,20 @@ fn is_system_root_symlink(path: &Path) -> bool {
     }
 }
 
+fn is_symlink_or_reparse(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
 fn reject_symlink_ancestors(path: &Path) -> Result<(), ConfigError> {
     for ancestor in path.ancestors().skip(1) {
         if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
@@ -357,7 +371,7 @@ fn reject_symlink_ancestors(path: &Path) -> Result<(), ConfigError> {
         }
         match std::fs::symlink_metadata(ancestor) {
             Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
                     return Err(ConfigError::NotRegularFile);
                 }
             }
@@ -468,7 +482,7 @@ impl SbcDeviceConfig {
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         reject_symlink_ancestors(path)?;
         let lmeta = std::fs::symlink_metadata(path).map_err(|e| io_error(&e))?;
-        if lmeta.file_type().is_symlink() || !lmeta.file_type().is_file() {
+        if is_symlink_or_reparse(&lmeta) || !lmeta.file_type().is_file() {
             return Err(ConfigError::NotRegularFile);
         }
         let mut opts = OpenOptions::new();

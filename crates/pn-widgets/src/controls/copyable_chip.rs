@@ -14,7 +14,12 @@ pub const MAX_COPY_LABEL_BYTES: usize = 64;
 pub const MAX_COPY_VALUE_BYTES: usize = 256;
 
 fn strip_bounded(raw: &str, max_bytes: usize) -> String {
-    let mut cleaned = strip_unsafe_ui_chars(raw);
+    let raw_cap = max_bytes.saturating_mul(4).max(512);
+    let mut raw_end = raw.len().min(raw_cap);
+    while raw_end > 0 && !raw.is_char_boundary(raw_end) {
+        raw_end -= 1;
+    }
+    let mut cleaned = strip_unsafe_ui_chars(&raw[..raw_end]);
     if cleaned.len() > max_bytes {
         let mut end = max_bytes;
         while !cleaned.is_char_boundary(end) {
@@ -273,5 +278,25 @@ impl A11yNodeSpec for CopyableCodeChip {
 
     fn a11y_label(&self) -> &str {
         &self.label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pn_core::is_unsafe_ui_char;
+
+    #[test]
+    fn copyable_chip_bounds_128k_hostile_value_and_preserves_masked_token() {
+        let mut huge = "\u{200B}\u{202E}val-".to_owned();
+        huge.push_str(&"x".repeat(128 * 1024));
+        let chip = CopyableCodeChip::new(WidgetId(1), "API Key", huge);
+        assert!(chip.raw_value().len() <= MAX_COPY_VALUE_BYTES);
+        assert!(!chip.raw_value().chars().any(is_unsafe_ui_char));
+
+        let masked =
+            CopyableCodeChip::new(WidgetId(2), "Token", "sk-1234567890abcdef").with_masked(true);
+        assert_eq!(masked.raw_value(), "sk-1234567890abcdef");
+        assert_eq!(masked.display_value(), "********");
     }
 }

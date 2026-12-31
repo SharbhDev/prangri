@@ -202,6 +202,20 @@ fn is_system_root_symlink(path: &Path) -> bool {
     }
 }
 
+fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
 fn check_safe_ancestors_nofollow(dir: &Path) -> io::Result<()> {
     for ancestor in dir.ancestors() {
         if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
@@ -209,7 +223,7 @@ fn check_safe_ancestors_nofollow(dir: &Path) -> io::Result<()> {
         }
         match fs::symlink_metadata(ancestor) {
             Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
                         format!(
@@ -284,7 +298,7 @@ const UNIX_O_NONBLOCK: i32 = 0;
 fn check_regular_target_or_missing(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!(
