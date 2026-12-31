@@ -91,10 +91,10 @@ headers:
     exports: 20
   - path: "wave3/pn_render/abi/pn_render.h"
     wave: 3
-    sha256: "7411194ce9961e2ecfeea6e0a2c90d9e777ed24be48b28311379808ab53333e2"
-    bytes: 9040
-    static_asserts: 38
-    exports: 24
+    sha256: "e05e2882ada94e1254242bdf5966b6d55a0829e19e6f01d4e1316514e8e4dc46"
+    bytes: 13333
+    static_asserts: 64
+    exports: 33
   - path: "wave3/pn_sbc/abi/pn_sbc.h"
     wave: 3
     sha256: "d75fbe319d8003b17eab3aa69930b3821ef015f90b6fdb1223f5ca48ded83060"

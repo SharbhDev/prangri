@@ -136,6 +136,66 @@ SRX_STATIC_ASSERT(offsetof(srx_pacer__NativeFramePacerState_t, has_last_present)
 SRX_STATIC_ASSERT(offsetof(srx_pacer__NativeFramePacerState_t, refresh_mhz) == 4u, "srx_pacer__NativeFramePacerState_t.refresh_mhz");
 SRX_STATIC_ASSERT(offsetof(srx_pacer__NativeFramePacerState_t, last_present_ns) == 8u, "srx_pacer__NativeFramePacerState_t.last_present_ns");
 
+typedef struct srx_sdf__SdfRectPod {
+    int32_t x;
+    int32_t y;
+    uint32_t width;
+    uint32_t height;
+} srx_sdf__SdfRectPod_t;
+SRX_STATIC_ASSERT(sizeof(srx_sdf__SdfRectPod_t) == 16u, "srx_sdf__SdfRectPod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfRectPod_t, x) == 0u, "srx_sdf__SdfRectPod_t.x");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfRectPod_t, y) == 4u, "srx_sdf__SdfRectPod_t.y");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfRectPod_t, width) == 8u, "srx_sdf__SdfRectPod_t.width");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfRectPod_t, height) == 12u, "srx_sdf__SdfRectPod_t.height");
+
+typedef struct srx_sdf__SdfInsetOut {
+    int32_t x;
+    int32_t y;
+    uint32_t width;
+    uint32_t height;
+    uint8_t valid;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+} srx_sdf__SdfInsetOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_sdf__SdfInsetOut_t) == 20u, "srx_sdf__SdfInsetOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfInsetOut_t, x) == 0u, "srx_sdf__SdfInsetOut_t.x");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfInsetOut_t, y) == 4u, "srx_sdf__SdfInsetOut_t.y");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfInsetOut_t, width) == 8u, "srx_sdf__SdfInsetOut_t.width");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfInsetOut_t, height) == 12u, "srx_sdf__SdfInsetOut_t.height");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfInsetOut_t, valid) == 16u, "srx_sdf__SdfInsetOut_t.valid");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfInsetOut_t, pad0) == 17u, "srx_sdf__SdfInsetOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfInsetOut_t, pad1) == 18u, "srx_sdf__SdfInsetOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfInsetOut_t, pad2) == 19u, "srx_sdf__SdfInsetOut_t.pad2");
+
+typedef struct srx_sdf__SdfBlendOut {
+    uint8_t painted;
+    uint8_t r;
+    uint8_t g;
+    uint8_t b;
+    uint8_t a;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+} srx_sdf__SdfBlendOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_sdf__SdfBlendOut_t) == 8u, "srx_sdf__SdfBlendOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfBlendOut_t, painted) == 0u, "srx_sdf__SdfBlendOut_t.painted");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfBlendOut_t, r) == 1u, "srx_sdf__SdfBlendOut_t.r");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfBlendOut_t, g) == 2u, "srx_sdf__SdfBlendOut_t.g");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfBlendOut_t, b) == 3u, "srx_sdf__SdfBlendOut_t.b");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfBlendOut_t, a) == 4u, "srx_sdf__SdfBlendOut_t.a");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfBlendOut_t, pad0) == 5u, "srx_sdf__SdfBlendOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfBlendOut_t, pad1) == 6u, "srx_sdf__SdfBlendOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfBlendOut_t, pad2) == 7u, "srx_sdf__SdfBlendOut_t.pad2");
+
+typedef struct srx_sdf__SdfU128Pair {
+    uint64_t sn_f_hi;
+    uint64_t sn_f_lo;
+} srx_sdf__SdfU128Pair_t;
+SRX_STATIC_ASSERT(sizeof(srx_sdf__SdfU128Pair_t) == 16u, "srx_sdf__SdfU128Pair_t size");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfU128Pair_t, sn_f_hi) == 0u, "srx_sdf__SdfU128Pair_t.sn_f_hi");
+SRX_STATIC_ASSERT(offsetof(srx_sdf__SdfU128Pair_t, sn_f_lo) == 8u, "srx_sdf__SdfU128Pair_t.sn_f_lo");
+
 srx_cache__TileCache32_t sn_cache__tile_cache_new(uint32_t sn_v_max_tiles, uint32_t sn_v_max_bytes);
 uint8_t sn_cache__tile_cache_insert(srx_cache__TileCache32_t * sn_v_c, uint64_t sn_v_tile_hash, uint32_t sn_v_byte_size);
 uint8_t sn_cache__tile_cache_get(srx_cache__TileCache32_t * sn_v_c, uint64_t sn_v_tile_hash);
@@ -156,10 +216,19 @@ uint64_t sn_pacer__pacer_native_interval_ns(uint8_t sn_v_mode, uint32_t sn_v_ref
 srx_pacer__NativeDeadlineResult_t sn_pacer__pacer_native_next_deadline_ns(const srx_pacer__NativeFramePacerState_t * sn_v_p, uint64_t sn_v_now_ns, uint8_t sn_v_dirty);
 uint64_t sn_pacer__pacer_native_record_present_ns(srx_pacer__NativeFramePacerState_t * sn_v_p, uint64_t sn_v_now_ns);
 uint32_t sn_pacer__pacer_native_idle_timers(const srx_pacer__NativeFramePacerState_t * sn_v_p);
+uint8_t sn_sdf__sdf_mul_cov(uint8_t sn_v_a, uint8_t sn_v_b);
+uint16_t sn_sdf__sdf_clamp_radius(srx_sdf__SdfRectPod_t sn_v_rect, uint16_t sn_v_radius_px);
+srx_sdf__SdfInsetOut_t sn_sdf__sdf_inset_rect(srx_sdf__SdfRectPod_t sn_v_rect, uint16_t sn_v_inset);
+int64_t sn_sdf__sdf_rounded_rect_q8(int32_t sn_v_x, int32_t sn_v_y, srx_sdf__SdfRectPod_t sn_v_rect, uint16_t sn_v_radius_px);
+uint8_t sn_sdf__sdf_q8_to_coverage(int64_t sn_v_d_q8);
+uint8_t sn_sdf__sdf_rounded_rect_coverage(int32_t sn_v_x, int32_t sn_v_y, srx_sdf__SdfRectPod_t sn_v_rect, uint16_t sn_v_radius_px, uint8_t sn_v_sdf_aa);
+uint8_t sn_sdf__sdf_evaluate_shadow_coverage(int32_t sn_v_x, int32_t sn_v_y, srx_sdf__SdfRectPod_t sn_v_rect, uint16_t sn_v_radius_px, uint16_t sn_v_spread_px, uint16_t sn_v_blur_px, uint8_t sn_v_sdf_aa);
+srx_sdf__SdfBlendOut_t sn_sdf__sdf_blend_fill_and_border_pixel(uint8_t sn_v_dst_r, uint8_t sn_v_dst_g, uint8_t sn_v_dst_b, uint8_t sn_v_dst_a, int32_t sn_v_x, int32_t sn_v_y, srx_sdf__SdfRectPod_t sn_v_rect, uint16_t sn_v_radius_px, uint32_t sn_v_fill_argb, uint16_t sn_v_border_width_px, uint32_t sn_v_border_argb, uint8_t sn_v_clip_cov, uint8_t sn_v_sdf_aa);
 uint32_t sn_render_pacer_verify(void);
 uint32_t sn_render_native_pacer_verify(void);
 uint32_t sn_render_failover_verify(void);
 uint32_t sn_render_tile_cache_verify(void);
+uint32_t sn_render_sdf_verify(void);
 
 #ifdef __cplusplus
 }

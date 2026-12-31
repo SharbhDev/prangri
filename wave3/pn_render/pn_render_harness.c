@@ -19,6 +19,29 @@ int main(void) {
         fprintf(stderr, "render_tile_cache_verify failed\n");
         return 1;
     }
+    if (sn_render_sdf_verify() != 1u) {
+        fprintf(stderr, "render_sdf_verify failed\n");
+        return 1;
+    }
+    srx_sdf__SdfRectPod_t sdf_panel = {0, 0, 3840u, 2160u};
+    if (sn_sdf__sdf_rounded_rect_q8(1920, 1080, sdf_panel, 192u) >= 0 ||
+        sn_sdf__sdf_rounded_rect_q8(0, 0, sdf_panel, 192u) <= 0) {
+        fprintf(stderr, "sdf 4k panel sign mismatch\n");
+        return 1;
+    }
+    srx_sdf__SdfRectPod_t sdf_sh = {10, 10, 20u, 20u};
+    if (sn_sdf__sdf_evaluate_shadow_coverage(20, 20, sdf_sh, 6u, 4u, 8u, 1u) != 255u ||
+        sn_sdf__sdf_evaluate_shadow_coverage(0, 0, sdf_sh, 6u, 4u, 8u, 1u) != 0u) {
+        fprintf(stderr, "sdf shadow coverage mismatch\n");
+        return 1;
+    }
+    srx_sdf__SdfRectPod_t sdf_br = {2, 2, 20u, 20u};
+    srx_sdf__SdfBlendOut_t sdf_px = sn_sdf__sdf_blend_fill_and_border_pixel(
+        0u, 0u, 0u, 255u, 2, 10, sdf_br, 0u, 0x800000FFu, 2u, 0xFFFF0000u, 255u, 1u);
+    if (sdf_px.painted != 1u || sdf_px.r != 255u || sdf_px.g != 0u || sdf_px.b != 0u || sdf_px.a != 255u) {
+        fprintf(stderr, "sdf blend border mismatch\n");
+        return 1;
+    }
 
     srx_pacer__FramePacerState_t p = sn_pacer__pacer_new(1u);
     if (sn_pacer__pacer_interval_us(1u) != 66667u || sn_pacer__pacer_idle_timers(&p) != 0u) {

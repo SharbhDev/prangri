@@ -194,3 +194,157 @@ fn pn_render_dual_run_matches_rust_oracle() {
     assert!(sn_render::tile_cache_insert(&mut s_sat, 3, 40));
     assert_eq!(s_sat.evictions, u64::MAX);
 }
+
+#[test]
+fn pn_render_sdf_dual_run_bit_exact() {
+    use pn_core::Rect;
+    use pn_ffi::wave3::SrxSdfRectPod;
+    use pn_render::RgbaSurface;
+    use pn_render::sdf as r_sdf;
+
+    assert_eq!(sn_render::sdf_verify(), 1);
+
+    let to_pod = |r: Rect| SrxSdfRectPod {
+        x: r.x,
+        y: r.y,
+        width: r.width,
+        height: r.height,
+    };
+
+    // mul_cov grid.
+    let covs = [0u8, 1, 64, 127, 128, 254, 255];
+    for &a in &covs {
+        for &b in &covs {
+            assert_eq!(sn_render::sdf_mul_cov(a, b), r_sdf::mul_cov(a, b));
+        }
+    }
+
+    // clamp_radius and inset_rect (normal, collapsed, zero-size, extreme saturation).
+    let rects = [
+        Rect::new(0, 0, 3_840, 2_160),
+        Rect::new(0, 0, 10, 20),
+        Rect::new(2, 2, 16, 16),
+        Rect::new(10, 10, 0, 20),
+        Rect::new(10, 10, 20, 0),
+        Rect::new(0, 0, 0, 0),
+        Rect::new(i32::MAX - 3, i32::MAX - 1, 100, 100),
+        Rect::new(i32::MIN / 2, i32::MIN / 2, u32::MAX, u32::MAX),
+    ];
+    for &r in &rects {
+        for &rad in &[0u16, 1, 4, 5, 6, 192, u16::MAX] {
+            assert_eq!(
+                sn_render::sdf_clamp_radius(to_pod(r), rad),
+                r_sdf::clamp_radius(r, rad)
+            );
+        }
+        for &inset in &[0u16, 1, 2, 5, 10, u16::MAX] {
+            let s_in = sn_render::sdf_inset_rect(to_pod(r), inset);
+            match r_sdf::inset_rect(r, inset) {
+                None => assert_eq!(s_in.valid, 0),
+                Some(exp) => {
+                    assert_eq!(s_in.valid, 1);
+                    assert_eq!(s_in.x, exp.x);
+                    assert_eq!(s_in.y, exp.y);
+                    assert_eq!(s_in.width, exp.width);
+                    assert_eq!(s_in.height, exp.height);
+                }
+            }
+        }
+    }
+
+    // rounded_rect_sdf_q8, sdf_q8_to_coverage, rounded_rect_coverage across 4K and extreme inputs.
+    let pts = [
+        (0, 0),
+        (1_920, 1_080),
+        (2, 2),
+        (10, 10),
+        (i32::MIN / 2, i32::MIN / 2),
+        (i32::MAX / 2, i32::MAX / 2),
+    ];
+    for &r in &rects {
+        for &rad in &[0u16, 4, 192, u16::MAX] {
+            for &(x, y) in &pts {
+                let expected = r_sdf::rounded_rect_sdf_q8(x, y, r, rad);
+                let got = sn_render::sdf_rounded_rect_q8(x, y, to_pod(r), rad);
+                assert_eq!(got, expected, "sdf_q8 mismatch at ({x},{y}) r={r:?} rad={rad}");
+                assert_eq!(
+                    sn_render::sdf_q8_to_coverage(got),
+                    r_sdf::sdf_q8_to_coverage(expected)
+                );
+                for sdf_aa in [false, true] {
+                    assert_eq!(
+                        sn_render::sdf_rounded_rect_coverage(x, y, to_pod(r), rad, sdf_aa),
+                        r_sdf::rounded_rect_coverage(x, y, r, rad, sdf_aa)
+                    );
+                }
+            }
+        }
+    }
+
+    // evaluate_shadow_coverage across interior, spread, blur falloff, zero blur, and empty rects.
+    let sh_rect = Rect::new(10, 10, 20, 20);
+    for &r in &[sh_rect, Rect::new(10, 10, 0, 20), Rect::new(10, 10, 20, 0)] {
+        for &(x, y) in &[(20, 20), (7, 20), (2, 20), (0, 0), (10, 10)] {
+            for &blur in &[0u16, 1, 8, 24] {
+                for sdf_aa in [false, true] {
+                    assert_eq!(
+                        sn_render::sdf_evaluate_shadow_coverage(
+                            x,
+                            y,
+                            to_pod(r),
+                            6,
+                            4,
+                            blur,
+                            sdf_aa
+                        ),
+                        r_sdf::evaluate_shadow_coverage(x, y, r, 6, 4, blur, sdf_aa)
+                    );
+                }
+            }
+        }
+    }
+
+    // Full 24x24 pixel sweep matching RgbaSurface blend_fill_and_border_pixel.
+    let cases = [
+        (Rect::new(2, 2, 16, 16), 4u16, 0xFF00_FF00u32, 6u16, 0xFFFF_0000u32, 255u8, true),
+        (Rect::new(2, 2, 20, 20), 0u16, 0x8000_00FFu32, 2u16, 0xFFFF_0000u32, 255u8, true),
+        (Rect::new(3, 3, 18, 18), 5u16, 0x9933_AA77u32, 3u16, 0xCCEE_4422u32, 173u8, true),
+        (Rect::new(2, 2, 20, 20), 6u16, 0xCC11_2233u32, 2u16, 0xEE44_5566u32, 255u8, false),
+    ];
+    for &(rect, rad, fill, bw, border, clip_cov, sdf_aa) in &cases {
+        let Ok(mut surf) = RgbaSurface::new(24, 24) else {
+            panic!("surface init");
+        };
+        surf.clear(0xAA10_2030);
+        for y in 0..24i32 {
+            for x in 0..24i32 {
+                let Some(before) = surf.get_pixel(x as u32, y as u32) else {
+                    panic!("before");
+                };
+                let painted = r_sdf::blend_fill_and_border_pixel(
+                    &mut surf, x, y, rect, rad, fill, bw, border, clip_cov, sdf_aa,
+                );
+                let Some(after) = surf.get_pixel(x as u32, y as u32) else {
+                    panic!("after");
+                };
+                let got = sn_render::sdf_blend_fill_and_border_pixel(
+                    before[0],
+                    before[1],
+                    before[2],
+                    before[3],
+                    x,
+                    y,
+                    to_pod(rect),
+                    rad,
+                    fill,
+                    bw,
+                    border,
+                    clip_cov,
+                    sdf_aa,
+                );
+                assert_eq!(got.painted != 0, painted);
+                assert_eq!([got.r, got.g, got.b, got.a], after);
+            }
+        }
+    }
+}
