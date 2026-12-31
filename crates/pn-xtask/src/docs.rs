@@ -263,7 +263,7 @@ fn check_sovereignty_guards(repo_root: &Path, errors: &mut Vec<String>) {
     // 1. .srx/allowed_signers: regular file, no private key, ssh-ed25519 present, retired key banned.
     let signers_path = repo_root.join(".srx/allowed_signers");
     match fs::symlink_metadata(&signers_path) {
-        Ok(m) if !m.file_type().is_symlink() && m.is_file() => {
+        Ok(m) if !crate::is_symlink_or_reparse(&m) && m.file_type().is_file() => {
             if let Ok(content) = read_regular_utf8_capped(&signers_path, MAX_DOC_BYTES) {
                 if content.to_ascii_lowercase().contains("private key") {
                     errors
@@ -294,7 +294,7 @@ fn check_sovereignty_guards(repo_root: &Path, errors: &mut Vec<String>) {
     // 2. Path-locked .github/CODEOWNERS.
     let co_path = repo_root.join(".github/CODEOWNERS");
     match fs::symlink_metadata(&co_path) {
-        Ok(m) if !m.file_type().is_symlink() && m.is_file() => {
+        Ok(m) if !crate::is_symlink_or_reparse(&m) && m.file_type().is_file() => {
             if let Ok(content) = read_regular_utf8_capped(&co_path, MAX_DOC_BYTES) {
                 let entries: Vec<&str> = content
                     .lines()
@@ -353,7 +353,7 @@ fn check_manifest_license(path: &Path, rel: &str, errors: &mut Vec<String>) {
         errors.push(format!("Cannot inspect {rel}."));
         return;
     };
-    if meta.file_type().is_symlink() || !meta.is_file() {
+    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         errors.push(format!("{rel} must be a regular non-symlink file."));
         return;
     }
