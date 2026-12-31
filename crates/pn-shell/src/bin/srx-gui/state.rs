@@ -29,7 +29,7 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
             }
             "--width" => {
                 i += 1;
-                let Some(val) = args.get(i).and_then(|s| s.parse::<u32>().ok()) else {
+                let Some(val) = args.get(i).and_then(|s| parse_strict_u32(s)) else {
                     eprintln!("ERR invalid value for --width");
                     return 2;
                 };
@@ -40,7 +40,7 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
             }
             "--height" => {
                 i += 1;
-                let Some(val) = args.get(i).and_then(|s| s.parse::<u32>().ok()) else {
+                let Some(val) = args.get(i).and_then(|s| parse_strict_u32(s)) else {
                     eprintln!("ERR invalid value for --height");
                     return 2;
                 };
@@ -56,7 +56,7 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
                     return 2;
                 };
                 let Some(parsed) = SbcThemeId::from_slug(slug) else {
-                    eprintln!("ERR unknown theme slug: {slug}");
+                    eprintln!("ERR unknown theme slug: {}", sanitize_cli_err(slug));
                     return 2;
                 };
                 if let Err(err) = set_once_val(&mut theme_opt, parsed, "--theme") {
@@ -71,7 +71,7 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
                     return 2;
                 };
                 let Some(posture) = ChromePosture::parse_str(raw) else {
-                    eprintln!("ERR invalid chrome posture: {raw}");
+                    eprintln!("ERR invalid chrome posture: {}", sanitize_cli_err(raw));
                     return 2;
                 };
                 if let Err(err) = set_once_val(&mut chrome_posture_opt, posture, "--chrome-posture")
@@ -82,7 +82,7 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
             }
             "--max-bytes" => {
                 i += 1;
-                let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
+                let Some(val) = args.get(i).and_then(|s| parse_strict_usize(s)) else {
                     eprintln!("ERR invalid value for --max-bytes");
                     return 2;
                 };
@@ -93,7 +93,7 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
             }
             "--max-ops" => {
                 i += 1;
-                let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
+                let Some(val) = args.get(i).and_then(|s| parse_strict_usize(s)) else {
                     eprintln!("ERR invalid value for --max-ops");
                     return 2;
                 };
@@ -115,7 +115,10 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
                 }
             }
             other => {
-                eprintln!("ERR unknown flag for dump-state: {other}");
+                eprintln!(
+                    "ERR unknown flag for dump-state: {}",
+                    sanitize_cli_err(other)
+                );
                 return 2;
             }
         }
@@ -168,7 +171,11 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
     let json = dump_workbench_state_json(&wb, caps);
     if let Some(path) = out_path {
         if let Err(err) = write_atomic_nofollow(Path::new(&path), json.as_bytes()) {
-            eprintln!("ERR write failed for {path}: {err}");
+            eprintln!(
+                "ERR write failed for {}: {}",
+                sanitize_cli_err(&path),
+                sanitize_cli_err(&err.to_string())
+            );
             return 1;
         }
     } else {
@@ -216,7 +223,10 @@ pub(super) fn cmd_replay(args: &[String]) -> u8 {
                     return 2;
                 };
                 let Some(val) = parse_expected_fnv1a(raw) else {
-                    eprintln!("ERR invalid hex digest for --expected-fnv1a: {raw}");
+                    eprintln!(
+                        "ERR invalid hex digest for --expected-fnv1a: {}",
+                        sanitize_cli_err(raw)
+                    );
                     return 2;
                 };
                 if let Err(err) = set_once_val(&mut expected_fnv1a, val, "--expected-fnv1a") {
@@ -226,7 +236,7 @@ pub(super) fn cmd_replay(args: &[String]) -> u8 {
             }
             "--max-bytes" => {
                 i += 1;
-                let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
+                let Some(val) = args.get(i).and_then(|s| parse_strict_usize(s)) else {
                     eprintln!("ERR invalid value for --max-bytes");
                     return 2;
                 };
@@ -237,7 +247,7 @@ pub(super) fn cmd_replay(args: &[String]) -> u8 {
             }
             "--max-ops" => {
                 i += 1;
-                let Some(val) = args.get(i).and_then(|s| s.parse::<usize>().ok()) else {
+                let Some(val) = args.get(i).and_then(|s| parse_strict_usize(s)) else {
                     eprintln!("ERR invalid value for --max-ops");
                     return 2;
                 };
@@ -247,7 +257,7 @@ pub(super) fn cmd_replay(args: &[String]) -> u8 {
                 }
             }
             other => {
-                eprintln!("ERR unknown flag for replay: {other}");
+                eprintln!("ERR unknown flag for replay: {}", sanitize_cli_err(other));
                 return 2;
             }
         }
@@ -269,14 +279,18 @@ pub(super) fn cmd_replay(args: &[String]) -> u8 {
         match read_regular_file_capped_nofollow(Path::new(&path), DEFAULT_MAX_REPLAY_FILE_BYTES) {
             Ok(b) => b,
             Err(err) => {
-                eprintln!("ERR read failed for {path}: {err}");
+                eprintln!(
+                    "ERR read failed for {}: {}",
+                    sanitize_cli_err(&path),
+                    sanitize_cli_err(&err.to_string())
+                );
                 return 1;
             }
         };
     let raw_str = match String::from_utf8(raw_bytes) {
         Ok(s) => s,
         Err(err) => {
-            eprintln!("ERR invalid UTF-8 in {path}: {err}");
+            eprintln!("ERR invalid UTF-8 in {}: {err}", sanitize_cli_err(&path));
             return 2;
         }
     };
@@ -284,14 +298,18 @@ pub(super) fn cmd_replay(args: &[String]) -> u8 {
     let output = match run_replay_json(&raw_str, expected_fnv1a, caps) {
         Ok(out) => out,
         Err(err) => {
-            eprintln!("ERR {err}");
+            eprintln!("ERR {}", sanitize_cli_err(&err.to_string()));
             return err.exit_code();
         }
     };
 
     if let Some(path) = out_path {
         if let Err(err) = write_atomic_nofollow(Path::new(&path), output.snapshot_json.as_bytes()) {
-            eprintln!("ERR write failed for {path}: {err}");
+            eprintln!(
+                "ERR write failed for {}: {}",
+                sanitize_cli_err(&path),
+                sanitize_cli_err(&err.to_string())
+            );
             return 1;
         }
     } else {

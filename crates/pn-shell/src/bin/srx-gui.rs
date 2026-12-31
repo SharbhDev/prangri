@@ -5,7 +5,7 @@
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read as _, Write as _};
-use std::path::Path;
+use std::path::{Component, Path};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -22,6 +22,80 @@ use state::{cmd_dump_state, cmd_replay};
 
 const MAX_PPM_FILE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_DIFF_RATIO_PPM: u32 = 1_000_000;
+const MAX_CLI_ARGS: usize = 64;
+const MAX_CLI_ARG_BYTES: usize = 4_096;
+const MAX_CLI_ERR_BYTES: usize = 256;
+
+fn is_windows_reserved_device_name(seg: &str) -> bool {
+    let stem = seg.split('.').next().unwrap_or(seg).trim_end_matches(' ');
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "CONIN$"
+            | "CONOUT$"
+            | "COM0"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT0"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn sanitize_cli_err(raw: &str) -> String {
+    let scrubbed = pn_core::scrub_k_inv_12(raw);
+    let mut out = String::new();
+    for ch in scrubbed.chars() {
+        if ch.is_control() || pn_core::is_unsafe_ui_char(ch) {
+            continue;
+        }
+        if out.len().saturating_add(ch.len_utf8()) > MAX_CLI_ERR_BYTES {
+            out.push_str("...");
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn parse_strict_u8(raw: &str) -> Option<u8> {
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    raw.parse::<u8>().ok()
+}
+
+fn parse_strict_u32(raw: &str) -> Option<u32> {
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    raw.parse::<u32>().ok()
+}
+
+fn parse_strict_usize(raw: &str) -> Option<usize> {
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    raw.parse::<usize>().ok()
+}
 
 fn parse_expected_fnv1a(raw: &str) -> Option<u64> {
     let trimmed = raw.trim();
@@ -48,8 +122,36 @@ use pn_shell::{
 };
 
 fn set_once_path(slot: &mut Option<String>, val: &str, flag: &str) -> Result<(), String> {
-    if val.is_empty() {
-        return Err(format!("empty value for {flag}"));
+    if val.trim().is_empty() || val != val.trim() {
+        return Err(format!("empty or padded path value for {flag}"));
+    }
+    if val.len() > MAX_CLI_ARG_BYTES {
+        return Err(format!(
+            "value for {flag} exceeds {MAX_CLI_ARG_BYTES} byte cap"
+        ));
+    }
+    if val
+        .chars()
+        .any(|c| c.is_control() || pn_core::is_unsafe_ui_char(c))
+    {
+        return Err(format!(
+            "value for {flag} contains control or invisible characters"
+        ));
+    }
+    for comp in Path::new(val).components() {
+        if let Component::Normal(os) = comp
+            && let Some(seg) = os.to_str()
+            && (seg.contains(':')
+                || seg.ends_with('.')
+                || seg.ends_with(' ')
+                || seg.starts_with(' ')
+                || seg
+                    .chars()
+                    .any(|c| matches!(c, '<' | '>' | '|' | '?' | '*' | '"'))
+                || is_windows_reserved_device_name(seg))
+        {
+            return Err(format!("unsafe path segment for {flag}"));
+        }
     }
     if slot.is_some() {
         return Err(format!("duplicate flag {flag}"));
@@ -84,13 +186,27 @@ fn run_cli_code(args: &[String]) -> u8 {
         print_help();
         return 0;
     }
+    let bad_arg_exit = if matches!(args[0].as_str(), "dump-state" | "replay") {
+        2
+    } else {
+        1
+    };
+    if args.len() > MAX_CLI_ARGS {
+        eprintln!("ERR too many CLI arguments (max {MAX_CLI_ARGS})");
+        return bad_arg_exit;
+    }
+    if args.iter().any(|arg| arg.len() > MAX_CLI_ARG_BYTES) {
+        eprintln!("ERR CLI argument exceeds {MAX_CLI_ARG_BYTES} byte cap");
+        return bad_arg_exit;
+    }
 
     match args[0].as_str() {
         "--help" | "-h" | "help" => {
             if args.len() > 1 {
                 eprintln!(
                     "ERR unexpected trailing argument for {}: {}",
-                    args[0], args[1]
+                    sanitize_cli_err(&args[0]),
+                    sanitize_cli_err(&args[1])
                 );
                 return 1;
             }
@@ -101,7 +217,8 @@ fn run_cli_code(args: &[String]) -> u8 {
             if args.len() > 1 {
                 eprintln!(
                     "ERR unexpected trailing argument for {}: {}",
-                    args[0], args[1]
+                    sanitize_cli_err(&args[0]),
+                    sanitize_cli_err(&args[1])
                 );
                 return 1;
             }
@@ -118,7 +235,7 @@ fn run_cli_code(args: &[String]) -> u8 {
         "diff-ppm" => cmd_diff_ppm(&args[1..]),
         "swatch-sheet" => cmd_swatch_sheet(&args[1..]),
         other => {
-            eprintln!("ERR unknown command: {other}");
+            eprintln!("ERR unknown command: {}", sanitize_cli_err(other));
             print_help();
             1
         }
@@ -154,7 +271,7 @@ fn cmd_gates(args: &[String]) -> u8 {
                 }
             }
             other => {
-                eprintln!("ERR unknown flag for gates: {other}");
+                eprintln!("ERR unknown flag for gates: {}", sanitize_cli_err(other));
                 return 1;
             }
         }
@@ -211,7 +328,7 @@ fn cmd_showcase(args: &[String]) -> u8 {
                 }
             }
             other => {
-                eprintln!("ERR unknown flag for showcase: {other}");
+                eprintln!("ERR unknown flag for showcase: {}", sanitize_cli_err(other));
                 return 1;
             }
         }
@@ -231,7 +348,11 @@ fn cmd_showcase(args: &[String]) -> u8 {
     if let Some(dir_str) = dump_dir {
         let dir = Path::new(&dir_str);
         if let Err(err) = ensure_safe_dir_nofollow(dir) {
-            eprintln!("ERR failed preparing showcase dir {}: {err}", dir.display());
+            eprintln!(
+                "ERR failed preparing showcase dir {}: {}",
+                sanitize_cli_err(&dir.display().to_string()),
+                sanitize_cli_err(&err.to_string())
+            );
             return 1;
         }
         for scene in &report.scenes {
@@ -240,7 +361,11 @@ fn cmd_showcase(args: &[String]) -> u8 {
             };
             let out = dir.join(format!("{}.ppm", scene.id));
             if let Err(err) = write_atomic_nofollow(&out, bytes) {
-                eprintln!("ERR failed writing {}: {err}", out.display());
+                eprintln!(
+                    "ERR failed writing {}: {}",
+                    sanitize_cli_err(&out.display().to_string()),
+                    sanitize_cli_err(&err.to_string())
+                );
                 return 1;
             }
         }
@@ -250,7 +375,11 @@ fn cmd_showcase(args: &[String]) -> u8 {
             };
             let out = dir.join(format!("{}.ppm", preset.preset));
             if let Err(err) = write_atomic_nofollow(&out, bytes) {
-                eprintln!("ERR failed writing {}: {err}", out.display());
+                eprintln!(
+                    "ERR failed writing {}: {}",
+                    sanitize_cli_err(&out.display().to_string()),
+                    sanitize_cli_err(&err.to_string())
+                );
                 return 1;
             }
         }
@@ -300,7 +429,10 @@ fn cmd_morph_probe(args: &[String]) -> u8 {
                 }
             }
             other => {
-                eprintln!("ERR unknown flag for morph-probe: {other}");
+                eprintln!(
+                    "ERR unknown flag for morph-probe: {}",
+                    sanitize_cli_err(other)
+                );
                 return 1;
             }
         }
