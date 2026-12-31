@@ -305,7 +305,7 @@ fn accesskit_deduplicates_bounds_and_strips_hostile_controls() {
     let update = host.build_accesskit_tree("Root\u{202E}!", false, &nodes);
     assert_eq!(update.nodes.len(), 4);
     assert_eq!(update.nodes[0].1.label(), Some("Root!"));
-    assert_eq!(update.nodes[1].1.label(), Some("okbid[31m line"));
+    assert_eq!(update.nodes[1].1.label(), Some("okbid line"));
     assert!(
         update.nodes[2]
             .1
