@@ -156,7 +156,7 @@ pub(super) fn verify_top_level_css_assets(
     for entry in entries {
         let path = entry.path();
         let meta = fs::symlink_metadata(&path)?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
             continue;
         }
         let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
