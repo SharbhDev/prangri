@@ -12,10 +12,28 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   miri:
-    name: miri (ubuntu-latest)
+    name: miri (${{ matrix.lane }})
     runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        lane:
+          - pn-core
+          - pn-platform
+          - pn-seam
+          - pn-shell
+          - pn-render-sbc-layout-diff
+          - pn-web
+          - pn-widgets
+          - pn-kit
+          - pn-ffi
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -28,37 +46,40 @@ jobs:
 
       - name: Run Miri Stacked Borrows (blocking) and Tree Borrows (advisory)
         shell: bash
+        env:
+          LANE: ${{ matrix.lane }}
         run: |
           set -euo pipefail
-          for pkg in pn-core pn-diff pn-layout pn-platform pn-render pn-sbc pn-seam pn-shell pn-web pn-widgets; do
-            echo "::group::Miri Stacked Borrows: ${pkg}"
-            MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p "${pkg}" --lib
+          run_pair() {
+            local label="$1"
+            shift
+            echo "::group::Miri Stacked Borrows: ${label}"
+            MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test "$@"
             echo "::endgroup::"
-            echo "::group::Miri Tree Borrows (advisory): ${pkg}"
-            MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test -p "${pkg}" --lib || echo "::warning::Tree Borrows advisory check reported issues for ${pkg}"
+            echo "::group::Miri Tree Borrows (advisory): ${label}"
+            MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test "$@" || echo "::warning::Tree Borrows advisory check reported issues for ${label}"
             echo "::endgroup::"
-          done
-          echo "::group::Miri Stacked Borrows: pn-kit"
-          MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --manifest-path crates/pn-kit/Cargo.toml --lib
-          echo "::endgroup::"
-          echo "::group::Miri Tree Borrows (advisory): pn-kit"
-          MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --manifest-path crates/pn-kit/Cargo.toml --lib || echo "::warning::Tree Borrows advisory check reported issues for pn-kit"
-          echo "::endgroup::"
-          echo "::group::Miri Stacked Borrows: pn-ffi"
-          MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --lib
-          echo "::endgroup::"
-          echo "::group::Miri Tree Borrows (advisory): pn-ffi"
-          MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --lib || echo "::warning::Tree Borrows advisory check reported issues for pn-ffi"
-          echo "::endgroup::"
-          echo "::group::Miri Stacked Borrows: pn-ffi (native-fonts,surface-leaves)"
-          MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib
-          echo "::endgroup::"
-          echo "::group::Miri Tree Borrows (advisory): pn-ffi (native-fonts,surface-leaves)"
-          MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib || echo "::warning::Tree Borrows advisory check reported issues for pn-ffi (native-fonts,surface-leaves)"
-          echo "::endgroup::"
-          echo "::group::Miri Stacked Borrows: pn-ffi (kit-driver,native-fonts)"
-          MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --features kit-driver,native-fonts --test kit_driver_contract
-          echo "::endgroup::"
-          echo "::group::Miri Tree Borrows (advisory): pn-ffi (kit-driver,native-fonts)"
-          MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --manifest-path crates/pn-ffi/Cargo.toml --features kit-driver,native-fonts --test kit_driver_contract || echo "::warning::Tree Borrows advisory check reported issues for pn-ffi (kit-driver,native-fonts)"
-          echo "::endgroup::"
+          }
+
+          case "${LANE}" in
+            pn-core|pn-platform|pn-seam|pn-shell|pn-web|pn-widgets)
+              run_pair "${LANE}" -p "${LANE}" --lib
+              ;;
+            pn-render-sbc-layout-diff)
+              for pkg in pn-diff pn-layout pn-sbc pn-render; do
+                run_pair "${pkg}" -p "${pkg}" --lib
+              done
+              ;;
+            pn-kit)
+              run_pair "pn-kit" --manifest-path crates/pn-kit/Cargo.toml --lib
+              ;;
+            pn-ffi)
+              run_pair "pn-ffi" --manifest-path crates/pn-ffi/Cargo.toml --lib
+              run_pair "pn-ffi (native-fonts,surface-leaves)" --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib
+              run_pair "pn-ffi (kit-driver,native-fonts)" --manifest-path crates/pn-ffi/Cargo.toml --features kit-driver,native-fonts --test kit_driver_contract
+              ;;
+            *)
+              echo "::error::Unknown Miri lane: ${LANE}"
+              exit 1
+              ;;
+          esac
