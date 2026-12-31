@@ -33,73 +33,165 @@ const MAX_WALK_DEPTH: usize = 64;
 const MAX_WALK_ENTRIES: usize = 32_768;
 
 #[cfg(unix)]
-const fn unix_o_nofollow() -> i32 {
+pub(crate) const fn unix_o_nofollow() -> i32 {
     #[cfg(any(
         target_os = "macos",
         target_os = "freebsd",
         target_os = "openbsd",
         target_os = "netbsd",
+        target_os = "dragonfly",
         target_os = "ios"
     ))]
     {
         0x0100
     }
-    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        )
+    ))]
     {
+        // Linux arch/{arm,arm64,powerpc}/include/uapi/asm/fcntl.h: O_NOFOLLOW = 0100000 (0x8000).
         0o100000
     }
     #[cfg(all(
         target_os = "linux",
-        not(any(target_arch = "aarch64", target_arch = "arm"))
+        not(any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        ))
     ))]
     {
-        0x2_0000
+        // Linux include/uapi/asm-generic/fcntl.h: O_NOFOLLOW = 0400000 (0x20000).
+        0o400000
     }
     #[cfg(not(any(
         target_os = "macos",
         target_os = "freebsd",
         target_os = "openbsd",
         target_os = "netbsd",
+        target_os = "dragonfly",
         target_os = "ios",
         target_os = "linux"
     )))]
     {
-        0
+        compile_error!("unsupported unix target: add the fcntl.h O_NOFOLLOW and O_NONBLOCK values")
     }
 }
 
 #[cfg(unix)]
-const fn unix_o_nonblock() -> i32 {
+pub(crate) const fn unix_o_nonblock() -> i32 {
     #[cfg(any(
         target_os = "macos",
         target_os = "freebsd",
         target_os = "openbsd",
         target_os = "netbsd",
+        target_os = "dragonfly",
         target_os = "ios"
     ))]
     {
         0x0004
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(all(
+        target_os = "linux",
+        not(any(
+            target_arch = "mips",
+            target_arch = "mips64",
+            target_arch = "sparc",
+            target_arch = "sparc64"
+        ))
+    ))]
     {
-        0x0800
+        // Linux include/uapi/asm-generic/fcntl.h: O_NONBLOCK = 04000 (0x0800).
+        0o4000
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "mips", target_arch = "mips64")))]
+    {
+        0x0080
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "sparc", target_arch = "sparc64")
+    ))]
+    {
+        0x4000
     }
     #[cfg(not(any(
         target_os = "macos",
         target_os = "freebsd",
         target_os = "openbsd",
         target_os = "netbsd",
+        target_os = "dragonfly",
         target_os = "ios",
         target_os = "linux"
     )))]
     {
-        0
+        compile_error!("unsupported unix target: add the fcntl.h O_NOFOLLOW and O_NONBLOCK values")
     }
 }
 
+pub(crate) fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+pub(crate) fn reject_symlink_ancestors(dir: &Path) -> Result<(), String> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty()
+            || ancestor.parent().is_none()
+            || is_system_root_symlink(ancestor)
+        {
+            continue;
+        }
+        match fs::symlink_metadata(ancestor) {
+            Ok(meta) => {
+                if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
+                    return Err(format!(
+                        "directory ancestor '{}' must be a regular non-symlink directory",
+                        ancestor.display()
+                    ));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("failed inspecting '{}': {e}", ancestor.display())),
+        }
+    }
+    Ok(())
+}
+
 fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        reject_symlink_ancestors(parent)?;
+    }
     let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err(format!(
             "path '{}' must be a regular non-symlink file",
             path.display()
@@ -114,7 +206,7 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     }
     let file = opts.open(path).map_err(|e| e.to_string())?;
     let fmeta = file.metadata().map_err(|e| e.to_string())?;
-    if !fmeta.file_type().is_file() {
+    if is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
         return Err(format!("path '{}' is not a regular file", path.display()));
     }
     #[cfg(unix)]
@@ -147,29 +239,11 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
 }
 
 fn is_real_file(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+    fs::symlink_metadata(path).is_ok_and(|m| !is_symlink_or_reparse(&m) && m.file_type().is_file())
 }
 
 fn is_disallowed_version_char(c: char) -> bool {
-    c.is_control()
-        || c.is_whitespace()
-        || matches!(
-            c,
-            '\u{00AD}'
-                | '\u{034F}'
-                | '\u{061C}'
-                | '\u{115F}'..='\u{1160}'
-                | '\u{17B4}'..='\u{17B5}'
-                | '\u{180E}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'..='\u{206F}'
-                | '\u{3164}'
-                | '\u{FEFF}'
-                | '\u{FFA0}'
-                | '\u{FFF9}'..='\u{FFFB}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
+    c.is_control() || c.is_whitespace() || pn_core::is_unsafe_ui_char(c)
 }
 
 /// Normalize a path string to POSIX forward slashes for cross-OS checks.
@@ -229,7 +303,7 @@ pub fn collect_files_with_ext(dir: &Path, ext: &str) -> Result<Vec<PathBuf>, Str
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
         Err(e) => return Err(format!("Failed inspecting dir '{}': {e}", dir.display())),
     };
-    if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+    if is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
         return Ok(out);
     }
     let mut visited = 0usize;
@@ -269,7 +343,7 @@ fn walk_ext(
         let path = entry.path();
         let meta = fs::symlink_metadata(&path)
             .map_err(|e| format!("Failed reading metadata '{}': {e}", path.display()))?;
-        if meta.file_type().is_symlink() {
+        if is_symlink_or_reparse(&meta) {
             continue;
         }
         if meta.file_type().is_dir() {
@@ -332,7 +406,13 @@ mod lib_hardening_tests {
 
         let bad_dir = unique_temp_dir("bad-ver");
         let _ = fs::create_dir_all(&bad_dir);
-        for bad in ["0.1.0\n0.2.0\n", "0.1.0\x1b[31m\n", "0.1.0\u{202E}\n"] {
+        for bad in [
+            "0.1.0\n0.2.0\n",
+            "0.1.0\x1b[31m\n",
+            "0.1.0\u{202E}\n",
+            "0.1.0\u{FE0F}\n",
+            "0.1.0\u{E0100}\n",
+        ] {
             let _ = fs::write(bad_dir.join("VERSION"), bad);
             assert!(
                 read_version(&bad_dir).is_err(),
@@ -340,5 +420,29 @@ mod lib_hardening_tests {
             );
         }
         let _ = fs::remove_dir_all(&bad_dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn is_symlink_or_reparse_and_ancestors_reject_symlinks() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let dir = unique_temp_dir("reparse");
+        let real_sub = dir.join("real");
+        fs::create_dir_all(&real_sub).map_err(|e| e.to_string())?;
+        fs::write(real_sub.join("VERSION"), "0.1.0\n").map_err(|e| e.to_string())?;
+        let link_sub = dir.join("link");
+        symlink(&real_sub, &link_sub).map_err(|e| e.to_string())?;
+
+        assert!(!is_symlink_or_reparse(
+            &fs::symlink_metadata(&real_sub).map_err(|e| e.to_string())?
+        ));
+        assert!(is_symlink_or_reparse(
+            &fs::symlink_metadata(&link_sub).map_err(|e| e.to_string())?
+        ));
+        assert!(read_version(&link_sub).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
