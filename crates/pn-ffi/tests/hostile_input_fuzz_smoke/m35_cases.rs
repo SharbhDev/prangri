@@ -132,3 +132,54 @@ fn m36_csi_hyphen_colon_semicolon_bypasses_and_copyable_chip_raw_cap() {
     assert!(chip.raw_value().len() <= MAX_COPY_VALUE_BYTES);
     assert!(!chip.raw_value().chars().any(is_unsafe_ui_char));
 }
+
+#[test]
+fn m37_replay_schema_error_blocks_csi_bypasses_and_lane_b_caps_prealloc() {
+    use pn_core::is_unsafe_ui_char;
+    use pn_seam::sanitize_lane_b_text;
+    use pn_shell::{ReplayError, parse_replay_fixture};
+
+    for (label, theme_json, leaks) in [
+        ("bare ESC split ghp", r"gh\u001bp_m37ffiesc", &["m37ffiesc"][..]),
+        ("bare CSI split ghp", r"gh\u001b[p_m37fficsi", &["m37fficsi"][..]),
+        ("C1 CSI split ghp", r"gh\u009bp_m37ffic1", &["m37ffic1"][..]),
+        ("CSI hyphen sk-ant", r"sk\u001b[-ant-m37ffiant", &["m37ffiant"][..]),
+        ("CSI colon SRX-SECRET", r"SRX-SECRET\u001b[:m37fficol", &["m37fficol"][..]),
+        (
+            "CSI before PEM",
+            r"\u001b[-----BEGIN PRIVATE KEY-----\nMIIE_m37ffipem\n-----END PRIVATE KEY-----",
+            &["MIIE_m37ffipem", "PRIVATE KEY"][..],
+        ),
+        (
+            "inner semicolon CSI ghp",
+            r"ghp_abcd\u001b[31;1mm37ffisemi",
+            &["m37ffisemi"][..],
+        ),
+        (
+            "unterminated CSI prefix",
+            r"\u001b[31;ghp_m37ffitail",
+            &["m37ffitail"][..],
+        ),
+    ] {
+        let fixture = format!(r#"{{"schema_version":1,"theme":"{theme_json}","events":[]}}"#);
+        let msg = match parse_replay_fixture(&fixture) {
+            Err(ReplayError::Schema(m)) => m,
+            other => panic!("{label}: expected Schema error, got {other:?}"),
+        };
+        assert!(
+            !msg.chars().any(|c| c.is_control() || is_unsafe_ui_char(c)),
+            "{label}: unsafe char in {msg:?}"
+        );
+        for leak in leaks {
+            assert!(!msg.contains(leak), "{label}: leaked {leak:?} in {msg:?}");
+        }
+        assert!(
+            msg.contains("[REDACTED:secret]"),
+            "{label}: missing redaction marker in {msg:?}"
+        );
+    }
+
+    let mut hostile_lane_b = "\u{200B}\u{202E}".repeat(24_000);
+    hostile_lane_b.push_str("ok");
+    assert_eq!(sanitize_lane_b_text(&hostile_lane_b), "ok");
+}
