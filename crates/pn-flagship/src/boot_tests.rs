@@ -255,3 +255,54 @@ fn sanitize_terminal_text_handles_malformed_csi_nf_bare_esc_and_chained_bearer()
         "hello"
     );
 }
+
+#[test]
+fn sanitize_terminal_text_and_out_path_block_kv_pem_url_userinfo_and_reserved_paths() {
+    for (sample, leak) in [
+        ("password=hunter2", "hunter2"),
+        ("token=xyz_tok", "xyz_tok"),
+        ("api_key: abc_key", "abc_key"),
+        ("secret=topsecret", "topsecret"),
+        ("Authorization: raw_secret", "raw_secret"),
+        ("pass\x1b[31mword=hunter_ansi", "hunter_ansi"),
+        (
+            "Authorization: -----BEGIN PRIVATE KEY-----\nMIIE_kv_pem\n-----END PRIVATE KEY-----",
+            "MIIE_kv_pem",
+        ),
+        (
+            "password=-----BEGIN PRIVATE KEY-----\nMIIE_pw_pem\n-----END PRIVATE KEY-----",
+            "MIIE_pw_pem",
+        ),
+        ("https://user:pw@host.test/a", "user:pw"),
+        ("https://user\x1b[31m:pw@host.test/a", "pw@"),
+        ("https:\x1b[31m//user:splitpw@host.test/a", "splitpw"),
+    ] {
+        let out = sanitize_terminal_text(sample);
+        assert!(
+            !out.contains(leak)
+                && !out.contains("PRIVATE KEY")
+                && !out.contains('\x1b')
+                && out.contains(REDACTED_TAG),
+            "leaked {leak:?} in {out:?} for {sample:?}"
+        );
+    }
+
+    for bad in [
+        "CONIN$",
+        "CONOUT$",
+        "COM0",
+        "LPT0.js",
+        " out.js",
+        "out*.js",
+        "out?.js",
+        "out|a.js",
+        "out\"a.js",
+        "out<a.js",
+        "out>a.js",
+    ] {
+        assert!(
+            validate_out_path_arg(bad).is_err(),
+            "expected reserved/illegal path rejection for {bad:?}"
+        );
+    }
+}

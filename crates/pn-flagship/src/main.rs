@@ -143,21 +143,35 @@ fn collect_cli_args<I: IntoIterator<Item = std::ffi::OsString>>(
 }
 
 fn is_windows_reserved_segment(seg: &str) -> bool {
-    if seg.is_empty() || seg.contains(':') || seg.ends_with('.') || seg.ends_with(' ') {
+    if seg.is_empty()
+        || seg.starts_with(' ')
+        || seg.ends_with(['.', ' '])
+        || seg.contains(':')
+        || seg
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | '|' | '?' | '*' | '"'))
+    {
         return true;
     }
     let trimmed = seg.trim_end_matches(['.', ' ']);
-    let stem = trimmed.split('.').next().unwrap_or("");
-    let bytes = stem.as_bytes();
-    if bytes.len() == 3 {
-        return stem.eq_ignore_ascii_case("CON")
-            || stem.eq_ignore_ascii_case("PRN")
-            || stem.eq_ignore_ascii_case("AUX")
-            || stem.eq_ignore_ascii_case("NUL");
+    let stem = trimmed
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ');
+    if stem.eq_ignore_ascii_case("CON")
+        || stem.eq_ignore_ascii_case("PRN")
+        || stem.eq_ignore_ascii_case("AUX")
+        || stem.eq_ignore_ascii_case("NUL")
+        || stem.eq_ignore_ascii_case("CONIN$")
+        || stem.eq_ignore_ascii_case("CONOUT$")
+    {
+        return true;
     }
+    let bytes = stem.as_bytes();
     if bytes.len() == 4
         && let Some(&last) = bytes.get(3)
-        && (b'1'..=b'9').contains(&last)
+        && last.is_ascii_digit()
     {
         let prefix = &stem[..3];
         return prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT");
@@ -208,6 +222,20 @@ fn is_system_root_symlink(path: &Path) -> bool {
     }
 }
 
+fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
 fn reject_symlink_dir(dir: &Path) -> io::Result<()> {
     if is_system_root_symlink(dir) {
         let meta = fs::metadata(dir)?;
@@ -219,7 +247,7 @@ fn reject_symlink_dir(dir: &Path) -> io::Result<()> {
         }
     } else {
         let meta = fs::symlink_metadata(dir)?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
@@ -235,7 +263,7 @@ fn reject_symlink_dir(dir: &Path) -> io::Result<()> {
         }
         match fs::symlink_metadata(ancestor) {
             Ok(ameta) => {
-                if ameta.file_type().is_symlink() || !ameta.file_type().is_dir() {
+                if is_symlink_or_reparse(&ameta) || !ameta.file_type().is_dir() {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
                         format!(
@@ -288,7 +316,7 @@ fn ensure_safe_dir_nofollow(dir: &Path) -> io::Result<()> {
 fn check_regular_target_or_missing(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!("refusing non-regular {}", path.display()),

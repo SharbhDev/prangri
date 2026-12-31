@@ -56,6 +56,28 @@ fn cli_guard_strips_ansi_split_secrets_and_enforces_os_limits() {
     assert!(!cleaned.contains("secret999"));
     assert!(cleaned.contains(cli_guard::REDACTED_TAG));
 
+    for (sample, leak) in [
+        (
+            "Authorization: -----BEGIN PRIVATE KEY-----\nMIIE_kv_pem\n-----END PRIVATE KEY-----",
+            "MIIE_kv_pem",
+        ),
+        (
+            "password=-----BEGIN PRIVATE KEY-----\nMIIE_pw_pem\n-----END PRIVATE KEY-----",
+            "MIIE_pw_pem",
+        ),
+        ("https://user\x1b[31m:pw@host.test/a", "pw@"),
+        ("https:\x1b[31m//user:splitpw@host.test/a", "splitpw"),
+    ] {
+        let out = cli_guard::sanitize_terminal_text(sample);
+        assert!(
+            !out.contains(leak)
+                && !out.contains("PRIVATE KEY")
+                && !out.contains('\x1b')
+                && out.contains(cli_guard::REDACTED_TAG),
+            "leaked {leak:?} in {out:?} for {sample:?}"
+        );
+    }
+
     let oversized = std::ffi::OsString::from("x".repeat(cli_guard::MAX_CLI_ARG_BYTES + 1));
     assert!(
         cli_guard::collect_cli_args_os([oversized], MAX_SOAK_ARGS, cli_guard::MAX_CLI_ARG_BYTES)

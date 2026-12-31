@@ -26,6 +26,15 @@ const SECRET_PREFIXES: &[&str] = &[
     "Bearer ",
     "-----BEGIN ",
 ];
+const KV_SECRET_KEYS: &[&str] = &[
+    "authorization",
+    "password",
+    "api_key",
+    "apikey",
+    "passwd",
+    "secret",
+    "token",
+];
 
 pub(crate) fn is_unsafe_cli_char(c: char) -> bool {
     c.is_control()
@@ -181,7 +190,7 @@ pub(crate) fn strip_terminal_escapes(raw: &str) -> String {
     strip_terminal_escapes_inner(raw, false)
 }
 
-fn is_bearer_word_boundary(raw: &str, cursor: usize) -> bool {
+fn is_word_boundary(raw: &str, cursor: usize) -> bool {
     cursor == 0
         || !matches!(
             raw.as_bytes()[cursor - 1],
@@ -189,8 +198,30 @@ fn is_bearer_word_boundary(raw: &str, cursor: usize) -> bool {
         )
 }
 
-fn match_secret_prefix(rest: &str, allow_bearer: bool) -> Option<(&'static str, usize)> {
-    if allow_bearer && starts_with_ignore_ascii_case(rest, "Bearer") {
+fn match_kv_secret_prefix(rest: &str) -> Option<usize> {
+    for key in KV_SECRET_KEYS {
+        if starts_with_ignore_ascii_case(rest, key) {
+            let after = &rest[key.len()..];
+            let mut offset = 0usize;
+            while offset < after.len() && matches!(after.as_bytes()[offset], b' ' | b'\t') {
+                offset += 1;
+            }
+            if offset < after.len() && matches!(after.as_bytes()[offset], b'=' | b':') {
+                offset += 1;
+                while offset < after.len() && matches!(after.as_bytes()[offset], b' ' | b'\t') {
+                    offset += 1;
+                }
+                if offset < after.len() {
+                    return Some(key.len() + offset);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn match_secret_prefix(rest: &str, allow_word_start: bool) -> Option<(&'static str, usize)> {
+    if allow_word_start && starts_with_ignore_ascii_case(rest, "Bearer") {
         let after = &rest["Bearer".len()..];
         let ws_len = after
             .bytes()
@@ -200,6 +231,9 @@ fn match_secret_prefix(rest: &str, allow_bearer: bool) -> Option<(&'static str, 
             return Some(("Bearer ", "Bearer".len() + ws_len));
         }
     }
+    if allow_word_start && let Some(len) = match_kv_secret_prefix(rest) {
+        return Some(("kv=", len));
+    }
     SECRET_PREFIXES
         .iter()
         .copied()
@@ -208,13 +242,36 @@ fn match_secret_prefix(rest: &str, allow_bearer: bool) -> Option<(&'static str, 
         .map(|prefix| (prefix, prefix.len()))
 }
 
+fn redact_url_userinfo(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(scheme_end) = rest.find("://") {
+        let after_scheme = scheme_end + 3;
+        out.push_str(&rest[..after_scheme]);
+        let tail = &rest[after_scheme..];
+        let authority_end = tail
+            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
+            .unwrap_or(tail.len());
+        let authority = &tail[..authority_end];
+        if let Some(at_pos) = authority.rfind('@') {
+            out.push_str(REDACTED_TAG);
+            out.push_str(&authority[at_pos..]);
+        } else {
+            out.push_str(authority);
+        }
+        rest = &tail[authority_end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
     let mut redacted = String::with_capacity(input.len());
     let mut cursor = 0usize;
     while cursor < input.len() {
         let rest = &input[cursor..];
         if let Some((prefix, matched_len)) =
-            match_secret_prefix(rest, is_bearer_word_boundary(input, cursor))
+            match_secret_prefix(rest, is_word_boundary(input, cursor))
         {
             let after_prefix = &rest[matched_len..];
             let skip = if prefix == "-----BEGIN " {
@@ -228,7 +285,7 @@ fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
                 } else {
                     rest.len()
                 }
-            } else if prefix == "Bearer "
+            } else if matches!(prefix, "Bearer " | "kv=")
                 && matches!(
                     match_secret_prefix(after_prefix, true),
                     Some(("Bearer " | "-----BEGIN ", _))
@@ -254,11 +311,8 @@ fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
                 let mut next_secret = rest.len();
                 let mut pos = ch.len_utf8();
                 while pos < rest.len() {
-                    if match_secret_prefix(
-                        &rest[pos..],
-                        is_bearer_word_boundary(input, cursor + pos),
-                    )
-                    .is_some()
+                    if match_secret_prefix(&rest[pos..], is_word_boundary(input, cursor + pos))
+                        .is_some()
                     {
                         next_secret = pos;
                         break;
@@ -287,11 +341,17 @@ pub(crate) fn sanitize_terminal_text(raw: &str) -> String {
         scan_end -= 1;
     }
     let mut truncated = raw.len() > scan_end;
-    let slice = &raw[..scan_end];
-    let std_pre = redact_secrets_impl(&strip_terminal_escapes_inner(slice, false), false);
-    let soft_pre = redact_secrets_impl(&strip_terminal_escapes_inner(slice, true), false);
-    let raw_pass1 = redact_secrets_impl(slice, true);
-    let raw_scrubbed = redact_secrets_impl(&raw_pass1, false);
+    let url_clean = redact_url_userinfo(&raw[..scan_end]);
+    let std_pre = redact_secrets_impl(
+        &redact_url_userinfo(&strip_terminal_escapes_inner(&url_clean, false)),
+        false,
+    );
+    let soft_pre = redact_secrets_impl(
+        &redact_url_userinfo(&strip_terminal_escapes_inner(&url_clean, true)),
+        false,
+    );
+    let raw_pass1 = redact_secrets_impl(&url_clean, true);
+    let raw_scrubbed = redact_secrets_impl(&redact_url_userinfo(&raw_pass1), false);
     let mut redacted = std_pre;
     let mut best_count = redacted.matches(REDACTED_TAG).count();
     for candidate in [soft_pre, raw_scrubbed] {
