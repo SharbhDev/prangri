@@ -56,7 +56,7 @@ Instead of duplicating Sharbh's seven-tool `xtask` suite, Prangri folds reposito
 | `website` (`website.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys `prangri-web` and verifies live routes, CSP headers, and `git_sha`. |
 | `pages` (`pages.yml`) | `ubuntu-latest` | Runs independently on site-path pushes with `cancel-in-progress: false`; deploys the GitHub Pages mirror (`tantrh.github.io/prangri`) and verifies live routes and `git_sha`. |
 
-`ci-macos.yml` runs the macOS legs of `sbc-parity`, `rust-workspace`, and `pn-ffi-desktop-host`. It uses its own concurrency group. A new run cancels the older run, so macOS jobs do not block Linux or Windows results.
+`ci-macos.yml` runs the macOS legs of `sbc-parity`, `rust-workspace`, and `pn-ffi-desktop-host`. It uses its own concurrency group, so macOS jobs do not block Linux or Windows results. A running macOS run finishes. A newer run waits and replaces an older waiting run.
 
 ---
 

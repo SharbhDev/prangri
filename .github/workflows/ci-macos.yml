@@ -4,6 +4,7 @@ name: ci-macos
 # apart, so they do not block the Linux and Windows results.
 # Each job block must equal the `ci.yml` job block, except the `os` list.
 # `crates/pn-xtask/tests/ci_workflow_tests.rs` checks this.
+# A running run finishes. A newer run waits and replaces an older waiting run.
 
 on:
   push:
@@ -16,7 +17,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   sbc-parity:

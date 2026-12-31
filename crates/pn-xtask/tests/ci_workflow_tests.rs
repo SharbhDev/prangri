@@ -71,7 +71,7 @@ fn only_the_macos_workflow_needs_macos_runners() -> Result<(), String> {
 }
 
 #[test]
-fn macos_workflow_cancels_superseded_runs_in_its_own_group() -> Result<(), String> {
+fn macos_workflow_keeps_running_runs_in_its_own_group() -> Result<(), String> {
     let macos = workflow("ci-macos.yml")?;
     assert!(macos.lines().any(|l| l == "name: ci-macos"));
     assert_eq!(
@@ -79,7 +79,7 @@ fn macos_workflow_cancels_superseded_runs_in_its_own_group() -> Result<(), Strin
         vec![
             "concurrency:",
             "  group: ${{ github.workflow }}-${{ github.ref }}",
-            "  cancel-in-progress: true",
+            "  cancel-in-progress: false",
         ]
     );
     Ok(())
