@@ -58,7 +58,7 @@ pub(super) fn walk_repo_for_js(
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if meta.file_type().is_symlink() {
+        if crate::is_symlink_or_reparse(&meta) {
             continue;
         }
         if meta.file_type().is_dir() {
@@ -89,7 +89,7 @@ pub(super) fn walk_out(
         )));
     }
     let dir_meta = fs::symlink_metadata(dir)?;
-    if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+    if crate::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
         return Err(SiteError::SecurityViolation(format!(
             "Output directory '{}' must be a regular non-symlink directory.",
             dir.display()
@@ -110,7 +110,7 @@ pub(super) fn walk_out(
     for entry in entries {
         let path = entry.path();
         let meta = fs::symlink_metadata(&path)?;
-        if meta.file_type().is_symlink() {
+        if crate::is_symlink_or_reparse(&meta) {
             return Err(SiteError::SecurityViolation(format!(
                 "Output entry '{}' must not be a symlink.",
                 path.display()

@@ -15,82 +15,19 @@ use docs::{
 const MAX_INGEST_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_INGEST_DIR_ENTRIES: usize = 4_096;
 
-#[cfg(unix)]
-const fn unix_o_nofollow() -> i32 {
-    #[cfg(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios"
-    ))]
-    {
-        0x0100
-    }
-    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-    {
-        0o100000
-    }
-    #[cfg(all(
-        target_os = "linux",
-        not(any(target_arch = "aarch64", target_arch = "arm"))
-    ))]
-    {
-        0x2_0000
-    }
-    #[cfg(not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios",
-        target_os = "linux"
-    )))]
-    {
-        0
-    }
-}
-
-#[cfg(unix)]
-const fn unix_o_nonblock() -> i32 {
-    #[cfg(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios"
-    ))]
-    {
-        0x0004
-    }
-    #[cfg(target_os = "linux")]
-    {
-        0x0800
-    }
-    #[cfg(not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios",
-        target_os = "linux"
-    )))]
-    {
-        0
-    }
-}
-
 fn is_real_dir(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+    fs::symlink_metadata(path)
+        .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_dir())
 }
 
 fn is_real_file(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+    fs::symlink_metadata(path)
+        .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_file())
 }
 
 fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteError> {
     let meta = fs::symlink_metadata(path)?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err(SiteError::SecurityViolation(format!(
             "source file '{}' must be a regular non-symlink file",
             path.display()
@@ -98,14 +35,10 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteE
     }
     let mut opts = OpenOptions::new();
     opts.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
-    }
+    crate::apply_unix_nofollow_nonblock(&mut opts)?;
     let file = opts.open(path)?;
     let fmeta = file.metadata()?;
-    if !fmeta.file_type().is_file() {
+    if crate::is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
         return Err(SiteError::SecurityViolation(format!(
             "source file '{}' is not a regular file",
             path.display()

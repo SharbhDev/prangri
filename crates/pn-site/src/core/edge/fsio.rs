@@ -2,70 +2,10 @@
 
 use super::*;
 
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-pub(super) const UNIX_O_NOFOLLOW: i32 = 0o100000;
-
-#[cfg(all(
-    target_os = "linux",
-    not(any(target_arch = "aarch64", target_arch = "arm"))
-))]
-pub(super) const UNIX_O_NOFOLLOW: i32 = 0x20000;
-
-#[cfg(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "freebsd",
-    target_os = "openbsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-))]
-pub(super) const UNIX_O_NOFOLLOW: i32 = 0x0100;
-
-#[cfg(all(
-    unix,
-    not(any(
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "dragonfly"
-    ))
-))]
-pub(super) const UNIX_O_NOFOLLOW: i32 = 0;
-
-#[cfg(target_os = "linux")]
-pub(super) const UNIX_O_NONBLOCK: i32 = 0x800;
-
-#[cfg(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "freebsd",
-    target_os = "openbsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-))]
-pub(super) const UNIX_O_NONBLOCK: i32 = 0x0004;
-
-#[cfg(all(
-    unix,
-    not(any(
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "dragonfly"
-    ))
-))]
-pub(super) const UNIX_O_NONBLOCK: i32 = 0;
-
 pub(super) fn check_regular_target_or_missing(path: &Path) -> Result<(), SiteError> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(SiteError::InvalidInput(format!(
                     "Refusing to overwrite symlink or non-regular '{}'.",
                     path.display()
@@ -78,25 +18,13 @@ pub(super) fn check_regular_target_or_missing(path: &Path) -> Result<(), SiteErr
     }
 }
 
-pub(super) fn is_system_root_symlink(path: &Path) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-        false
-    }
-}
-
 pub(super) fn check_ancestors_no_symlink(dir: &Path) -> Result<(), SiteError> {
     for ancestor in dir.ancestors() {
-        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+        if ancestor.as_os_str().is_empty() || crate::is_system_root_symlink(ancestor) {
             continue;
         }
         if let Ok(meta) = fs::symlink_metadata(ancestor)
-            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+            && (crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir())
         {
             return Err(SiteError::InvalidInput(format!(
                 "Refusing to write under symlink or non-directory ancestor '{}'.",
@@ -114,7 +42,7 @@ pub(crate) fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), Sit
         check_ancestors_no_symlink(parent)?;
         fs::create_dir_all(parent)?;
         let meta = fs::symlink_metadata(parent)?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
             return Err(SiteError::InvalidInput(format!(
                 "Refusing to write under symlink parent '{}'.",
                 parent.display()
@@ -140,9 +68,9 @@ pub(crate) fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), Sit
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt as _;
-            opts.mode(0o644)
-                .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
+            opts.mode(0o644);
         }
+        crate::apply_unix_nofollow_nonblock(&mut opts)?;
         match opts.open(&tmp) {
             Ok(file) => {
                 opened = Some((tmp, file));
@@ -160,7 +88,7 @@ pub(crate) fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), Sit
     };
     let write_res = (|| -> io::Result<()> {
         let meta = file.metadata()?;
-        if !meta.file_type().is_file() {
+        if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "temp file is not regular",

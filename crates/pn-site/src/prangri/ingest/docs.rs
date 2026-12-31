@@ -396,13 +396,13 @@ pub(super) fn discover_wallpapers(repo_root: &Path) -> Vec<WallpaperEntry> {
     };
     let mut entries = Vec::new();
     for entry in rd.take(MAX_INGEST_DIR_ENTRIES).filter_map(Result::ok) {
-        let Ok(ft) = entry.file_type() else {
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if ft.is_symlink() || !ft.is_file() {
+        if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
             continue;
         }
-        let path = entry.path();
         let ext_ok = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
             matches!(
                 e.to_ascii_lowercase().as_str(),

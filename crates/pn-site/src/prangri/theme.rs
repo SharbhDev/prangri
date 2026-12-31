@@ -157,7 +157,7 @@ pub fn write_theme_and_assets(
         for entry in read_dir_bounded(&brand_src)? {
             let path = entry.path();
             let meta = fs::symlink_metadata(&path)?;
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 continue;
             }
             let ext_ok = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
@@ -177,13 +177,13 @@ pub fn write_theme_and_assets(
         let print_dst = assets_dir.join("print");
         ensure_real_dir(&print_dst)?;
         for entry in read_dir_bounded(&print_src)? {
-            let Ok(ft) = entry.file_type() else {
+            let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
                 continue;
             };
-            if ft.is_symlink() || !ft.is_file() {
+            if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 continue;
             }
-            let path = entry.path();
             let is_svg = path
                 .extension()
                 .and_then(|e| e.to_str())
@@ -200,13 +200,13 @@ pub fn write_theme_and_assets(
             let wall_dst = assets_dir.join("wallpapers");
             ensure_real_dir(&wall_dst)?;
             for entry in read_dir_bounded(&wall_src)? {
-                let Ok(ft) = entry.file_type() else {
+                let path = entry.path();
+                let Ok(meta) = fs::symlink_metadata(&path) else {
                     continue;
                 };
-                if ft.is_symlink() || !ft.is_file() {
+                if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                     continue;
                 }
-                let path = entry.path();
                 let ext_ok = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
                     matches!(
                         e.to_ascii_lowercase().as_str(),
@@ -234,7 +234,7 @@ pub fn prune_unreferenced_brand_assets(out_dir: &Path) -> Result<(), SiteError> 
     for entry in read_dir_bounded(&brand_dir)? {
         let path = entry.path();
         let meta = fs::symlink_metadata(&path)?;
-        if !meta.file_type().is_symlink()
+        if !crate::is_symlink_or_reparse(&meta)
             && meta.file_type().is_file()
             && let Some(name) = entry.file_name().to_str()
         {
@@ -254,7 +254,7 @@ pub fn prune_unreferenced_brand_assets(out_dir: &Path) -> Result<(), SiteError> 
         for entry in read_dir_bounded(&assets_dir)? {
             let path = entry.path();
             let meta = fs::symlink_metadata(&path)?;
-            if !meta.file_type().is_symlink()
+            if !crate::is_symlink_or_reparse(&meta)
                 && meta.file_type().is_file()
                 && path.extension().and_then(|e| e.to_str()) == Some("css")
                 && let Ok(bytes) = read_regular_capped(&path, MAX_SCAN_TEXT_BYTES)
@@ -312,7 +312,7 @@ fn collect_html_files(
         let entry = entry?;
         let path = entry.path();
         let meta = fs::symlink_metadata(&path)?;
-        if meta.file_type().is_symlink() {
+        if crate::is_symlink_or_reparse(&meta) {
             continue;
         }
         if meta.file_type().is_dir() {
