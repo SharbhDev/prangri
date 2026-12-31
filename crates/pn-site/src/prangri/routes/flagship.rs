@@ -79,6 +79,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
             "38-twin-cannon-hit",
             "Evaluate Forward and Upward Plasma Hits",
         ),
+        "prismheli" => ("39-bunker-door-crack", "Crack Bunker Door HP"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

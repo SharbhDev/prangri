@@ -359,6 +359,13 @@ pub(super) fn insert_play_routes(
             "PRISM ROVER",
             "Tier-2 3D side-scrolling lunar patrol buggy with crater jumps, boulders, saucers, twin cannons, and Prism Beam.",
         ),
+        (
+            "prismheli",
+            39u32,
+            8u32,
+            "PRISM HELI",
+            "Tier-2 3D side-view rescue helicopter with bunker cracking, hostage airlift, AA tanks, drones, and Prism Lift.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

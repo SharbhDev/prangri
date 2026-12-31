@@ -76,3 +76,5 @@ kata: 37-gold-exit-unlock|developer|beginner|rustc_test|main.rs|checks_gold_quot
 hint: 37-gold-exit-unlock|Compute next_exit_open as exit_open or gold_remaining == 0, then stage_cleared as next_exit_open and player_row == 0.
 kata: 38-twin-cannon-hit|developer|beginner|rustc_test|main.rs|evaluates_forward_and_upward_plasma_hits|Evaluate Forward and Upward Plasma Hits|Return whether forward and upward rover plasma shots land within non-negative tolerance using abs_diff.
 hint: 38-twin-cannon-hit|Return (false, false) if tol < 0, otherwise compare abs_diff against tol.unsigned_abs().
+kata: 39-bunker-door-crack|developer|beginner|rustc_test|main.rs|applies_cannon_hit_to_bunker_hp|Crack Bunker Door HP|Subtract damage from hp with saturating_sub and return (next_hp, hp > 0 && next_hp == 0).
+hint: 39-bunker-door-crack|Use let next_hp = hp.saturating_sub(damage); and test hp > 0 && next_hp == 0.
