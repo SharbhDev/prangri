@@ -12,9 +12,9 @@ This directory stores desktop, ultrawide, and mobile wallpapers built from Prang
 <!-- srx:brand:start:inventory_wallpapers -->
 | Path | Class | Size | Bytes |
 | :--- | :--- | :--- | ---: |
-| `brand/wallpapers/desktop-prangri-foundry-2560x1440.jpg` | generated | 2560x1440 | 201761 |
-| `brand/wallpapers/mobile-prangri-foundry-1290x2796.jpg` | generated | 1290x2796 | 186863 |
-| `brand/wallpapers/ultrawide-prangri-foundry-3440x1440.jpg` | generated | 3440x1440 | 237452 |
+| `brand/wallpapers/desktop-prangri-foundry-2560x1440.jpg` | generated | 2560x1440 | 200508 |
+| `brand/wallpapers/mobile-prangri-foundry-1290x2796.jpg` | generated | 1290x2796 | 185470 |
+| `brand/wallpapers/ultrawide-prangri-foundry-3440x1440.jpg` | generated | 3440x1440 | 236187 |
 | `brand/wallpapers/desktop-prangri-2560x1440.jpg` | curated | 2560x1440 | 531068 |
 | `brand/wallpapers/desktop-prangri-bastion-stance-2560x1440.jpg` | curated | 2560x1440 | 566636 |
 | `brand/wallpapers/desktop-prangri-fortress-descent-2560x1440.jpg` | curated | 2560x1440 | 530783 |

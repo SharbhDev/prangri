@@ -71,16 +71,16 @@ Archived drafts live in `brand/drafts/`, platform social packs live in `brand/so
 <!-- srx:brand:start:inventory_assets -->
 | Path | Size | Bytes | SHA-256 |
 | :--- | :--- | ---: | :--- |
-| `brand/assets/apple-touch-icon.png` | 180x180 | 23546 | `7fcef7566077` |
-| `brand/assets/favicon-32x32.png` | 32x32 | 1546 | `0cfbdf09ce70` |
-| `brand/assets/favicon.ico` | 32x32 | 1568 | `6e023e230d55` |
-| `brand/assets/foundry-hero.jpg` | 1344x756 | 70645 | `ec352a0f286a` |
-| `brand/assets/icon.jpg` | 512x512 | 34055 | `1c0b8550a331` |
-| `brand/assets/lockup-dark.svg` | vector | 23125 | `4e0f10501f7f` |
-| `brand/assets/lockup-light.svg` | vector | 23126 | `d07a4fa39ab8` |
+| `brand/assets/apple-touch-icon.png` | 180x180 | 23324 | `85ee78fbbe5c` |
+| `brand/assets/favicon-32x32.png` | 32x32 | 1548 | `ae912bf43170` |
+| `brand/assets/favicon.ico` | 32x32 | 1570 | `f23a4a9f9baf` |
+| `brand/assets/foundry-hero.jpg` | 1344x756 | 70237 | `41a9d53d62d0` |
+| `brand/assets/icon.jpg` | 512x512 | 33739 | `66c549324342` |
+| `brand/assets/lockup-dark.svg` | vector | 22405 | `ab1ba1a57141` |
+| `brand/assets/lockup-light.svg` | vector | 22406 | `a32d0dd72a19` |
 | `brand/assets/mark-light.svg` | vector | 1108 | `83a217fa30b3` |
 | `brand/assets/mark.svg` | vector | 1108 | `6594b3983203` |
 | `brand/assets/mono.svg` | vector | 535 | `b1e795b94849` |
-| `brand/assets/social-banner.jpg` | 1200x630 | 69877 | `0a954253f90e` |
-| `brand/assets/social-preview.png` | 1280x640 | 271932 | `23fb13461fc7` |
+| `brand/assets/social-banner.jpg` | 1200x630 | 68114 | `2c507ce8d266` |
+| `brand/assets/social-preview.png` | 1280x640 | 131466 | `948ca3589725` |
 <!-- srx:brand:end:inventory_assets -->
