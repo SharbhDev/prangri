@@ -153,14 +153,14 @@ pub(super) fn cmd_bench_compositor(args: &[String]) -> u8 {
     let desktop = match run_bench_workload("desktop_1280x720", 1280, 720, 60) {
         Ok(s) => s,
         Err(err) => {
-            eprintln!("ERR {err}");
+            eprintln!("ERR {}", sanitize_cli_err(&err));
             return 1;
         }
     };
     let sbc = match run_bench_workload("sbc_640x480", 640, 480, 60) {
         Ok(s) => s,
         Err(err) => {
-            eprintln!("ERR {err}");
+            eprintln!("ERR {}", sanitize_cli_err(&err));
             return 1;
         }
     };
@@ -314,7 +314,10 @@ pub(super) fn cmd_preview_ppm(args: &[String]) -> u8 {
         match PrangriWorkbench::new(width, height, theme, WorkspaceKind::IdeFull, risk, cvd_safe) {
             Ok(w) => w,
             Err(err) => {
-                eprintln!("ERR workbench init failed: {err}");
+                eprintln!(
+                    "ERR workbench init failed: {}",
+                    sanitize_cli_err(&err.to_string())
+                );
                 return 1;
             }
         };
@@ -356,13 +359,19 @@ pub(super) fn cmd_preview_ppm(args: &[String]) -> u8 {
             bounds: Rect::new(mx, my, mw, mh),
             traps_focus: true,
         }) {
-            eprintln!("ERR open overlay failed: {err}");
+            eprintln!(
+                "ERR open overlay failed: {}",
+                sanitize_cli_err(&err.to_string())
+            );
             return 1;
         }
     }
 
     if let Err(err) = wb.step_frame(0) {
-        eprintln!("ERR frame render failed: {err}");
+        eprintln!(
+            "ERR frame render failed: {}",
+            sanitize_cli_err(&err.to_string())
+        );
         return 1;
     }
 
@@ -494,7 +503,7 @@ pub(super) fn cmd_diff_ppm(args: &[String]) -> u8 {
     let report = match diff_surfaces(&left, &right, cfg) {
         Ok(r) => r,
         Err(err) => {
-            eprintln!("ERR diff failed: {err}");
+            eprintln!("ERR diff failed: {}", sanitize_cli_err(&err.to_string()));
             return 1;
         }
     };
@@ -503,7 +512,7 @@ pub(super) fn cmd_diff_ppm(args: &[String]) -> u8 {
         let heatmap = match render_diff_heatmap(&left, &right, tolerance) {
             Ok(h) => h,
             Err(err) => {
-                eprintln!("ERR heatmap failed: {err}");
+                eprintln!("ERR heatmap failed: {}", sanitize_cli_err(&err.to_string()));
                 return 1;
             }
         };
@@ -579,7 +588,10 @@ pub(super) fn cmd_swatch_sheet(args: &[String]) -> u8 {
     let (surf, summary) = match render_theme_swatch_sheet(theme, cvd_safe) {
         Ok(res) => res,
         Err(err) => {
-            eprintln!("ERR swatch-sheet failed: {err}");
+            eprintln!(
+                "ERR swatch-sheet failed: {}",
+                sanitize_cli_err(&err.to_string())
+            );
             return 1;
         }
     };

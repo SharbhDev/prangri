@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 use std::env;
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read as _, Write as _};
 use std::path::{Component, Path};
@@ -61,19 +62,7 @@ fn is_windows_reserved_device_name(seg: &str) -> bool {
 }
 
 fn sanitize_cli_err(raw: &str) -> String {
-    let scrubbed = pn_core::scrub_k_inv_12(raw);
-    let mut out = String::new();
-    for ch in scrubbed.chars() {
-        if ch.is_control() || pn_core::is_unsafe_ui_char(ch) {
-            continue;
-        }
-        if out.len().saturating_add(ch.len_utf8()) > MAX_CLI_ERR_BYTES {
-            out.push_str("...");
-            break;
-        }
-        out.push(ch);
-    }
-    out
+    pn_core::sanitize_bounded_ui_text(raw, MAX_CLI_ERR_BYTES)
 }
 
 fn parse_strict_u8(raw: &str) -> Option<u8> {
@@ -176,8 +165,47 @@ fn set_once_flag(slot: &mut bool, flag: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn collect_bounded_args<I>(iter: I) -> Result<Vec<String>, (u8, String)>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut args = Vec::new();
+    let mut bad_arg_exit = 1u8;
+    for raw in iter {
+        if args.len() >= MAX_CLI_ARGS {
+            return Err((
+                bad_arg_exit,
+                format!("ERR too many CLI arguments (max {MAX_CLI_ARGS})"),
+            ));
+        }
+        if raw.as_encoded_bytes().len() > MAX_CLI_ARG_BYTES {
+            return Err((
+                bad_arg_exit,
+                format!("ERR CLI argument exceeds {MAX_CLI_ARG_BYTES} byte cap"),
+            ));
+        }
+        let Ok(arg) = raw.into_string() else {
+            return Err((
+                bad_arg_exit,
+                String::from("ERR CLI argument is not valid UTF-8"),
+            ));
+        };
+        if args.is_empty() && matches!(arg.as_str(), "dump-state" | "replay") {
+            bad_arg_exit = 2;
+        }
+        args.push(arg);
+    }
+    Ok(args)
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let args = match collect_bounded_args(env::args_os().skip(1)) {
+        Ok(args) => args,
+        Err((code, msg)) => {
+            eprintln!("{msg}");
+            return ExitCode::from(code);
+        }
+    };
     ExitCode::from(run_cli_code(&args))
 }
 
@@ -340,7 +368,10 @@ fn cmd_showcase(args: &[String]) -> u8 {
     let report = match run_showcase(capture_ppm) {
         Ok(r) => r,
         Err(err) => {
-            eprintln!("ERR showcase failed: {err}");
+            eprintln!(
+                "ERR showcase failed: {}",
+                sanitize_cli_err(&err.to_string())
+            );
             return 1;
         }
     };

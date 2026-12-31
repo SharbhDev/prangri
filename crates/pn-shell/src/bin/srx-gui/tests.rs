@@ -240,3 +240,100 @@ fn cli_enforces_arg_caps_strict_unsigned_ints_safe_paths_and_scrubbed_errors() {
     );
     assert!(sanitize_cli_err(&"z".repeat(1_024)).len() <= MAX_CLI_ERR_BYTES + 3);
 }
+
+#[test]
+fn collect_bounded_args_caps_count_length_and_rejects_non_utf8() {
+    let ok = collect_bounded_args([OsString::from("dump-state"), OsString::from("--cvd")]);
+    assert_eq!(ok, Ok(vec!["dump-state".to_owned(), "--cvd".to_owned()]));
+
+    let yielded = std::cell::Cell::new(0usize);
+    let too_many_general = (0..(MAX_CLI_ARGS + 16))
+        .inspect(|_| yielded.set(yielded.get() + 1))
+        .map(|i| {
+            if i == 0 {
+                OsString::from("gates")
+            } else {
+                OsString::from("--json")
+            }
+        });
+    let err = collect_bounded_args(too_many_general).err();
+    assert_eq!(err.as_ref().map(|(code, _)| *code), Some(1));
+    assert_eq!(yielded.get(), MAX_CLI_ARGS + 1);
+
+    for cmd in ["dump-state", "replay"] {
+        let too_many = std::iter::once(OsString::from(cmd))
+            .chain((0..MAX_CLI_ARGS).map(|_| OsString::from("--cvd")));
+        let err = collect_bounded_args(too_many).err();
+        assert_eq!(err.as_ref().map(|(code, _)| *code), Some(2));
+    }
+
+    let huge = OsString::from("a".repeat(MAX_CLI_ARG_BYTES + 1));
+    assert_eq!(
+        collect_bounded_args([OsString::from("gates"), huge.clone()])
+            .err()
+            .map(|(code, _)| code),
+        Some(1)
+    );
+    assert_eq!(
+        collect_bounded_args([OsString::from("replay"), huge])
+            .err()
+            .map(|(code, _)| code),
+        Some(2)
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt as _;
+        let bad_utf8 = OsString::from_vec(vec![0xFF, b'a']);
+        assert_eq!(
+            collect_bounded_args([bad_utf8.clone()])
+                .err()
+                .map(|(code, _)| code),
+            Some(1)
+        );
+        assert_eq!(
+            collect_bounded_args([OsString::from("dump-state"), bad_utf8])
+                .err()
+                .map(|(code, _)| code),
+            Some(2)
+        );
+    }
+}
+
+#[test]
+fn sanitize_cli_err_strips_ansi_and_closes_k_inv_12_bypasses() {
+    assert_eq!(sanitize_cli_err("err \x1b[31mred\x1b[0m"), "err red");
+
+    for (sample, canary) in [
+        ("err ghp_\x1b[31msecret_csi_canary", "secret_csi_canary"),
+        ("err sk\x1b[-ant-secret789", "secret789"),
+        ("err SRX-SECRET\x1b[:colon_canary", "colon_canary"),
+        ("err Bea\u{200B}rer tok_inv_canary", "tok_inv_canary"),
+        ("err \x1b]0;SRX-SECRET:osc_canary\x07", "osc_canary"),
+        ("err ghp_abc\x1b[31;1mdef_semi_canary", "def_semi_canary"),
+        ("err \x1b[31;ghp_csi_tail_canary", "csi_tail_canary"),
+        (
+            "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
+            "MIIE_secret_body",
+        ),
+    ] {
+        let clean = sanitize_cli_err(sample);
+        assert!(!clean.contains(canary), "leaked {canary} in {clean:?}");
+        assert!(!clean.contains('\x1b'), "leaked ESC in {clean:?}");
+        assert!(!clean.contains("1m"), "leaked CSI tail in {clean:?}");
+        assert!(
+            !clean.contains("PRIVATE KEY"),
+            "leaked PEM header in {clean:?}"
+        );
+        assert!(
+            !clean.chars().any(pn_core::is_unsafe_ui_char),
+            "leaked unsafe UI char in {clean:?}"
+        );
+        assert!(
+            clean.contains("[REDACTED:secret]"),
+            "missing redaction marker in {clean:?}"
+        );
+    }
+
+    assert!(sanitize_cli_err(&"x".repeat(64 * 1024)).len() <= MAX_CLI_ERR_BYTES);
+}

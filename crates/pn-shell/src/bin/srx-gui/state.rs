@@ -145,7 +145,10 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
         match PrangriWorkbench::new(width, height, theme, WorkspaceKind::IdeFull, risk, cvd_safe) {
             Ok(w) => w,
             Err(err) => {
-                eprintln!("ERR workbench init failed: {err}");
+                eprintln!(
+                    "ERR workbench init failed: {}",
+                    sanitize_cli_err(&err.to_string())
+                );
                 return 1;
             }
         };
@@ -160,11 +163,17 @@ pub(super) fn cmd_dump_state(args: &[String]) -> u8 {
         let _ = wb.set_chrome_posture(posture, false);
     }
     if safety_modal && let Err(err) = wb.open_lane_b_quarantine_diff("snapshot-1", "+review", 0) {
-        eprintln!("ERR safety modal init failed: {err}");
+        eprintln!(
+            "ERR safety modal init failed: {}",
+            sanitize_cli_err(&err.to_string())
+        );
         return 1;
     }
     if let Err(err) = wb.step_frame(0) {
-        eprintln!("ERR step_frame failed: {err}");
+        eprintln!(
+            "ERR step_frame failed: {}",
+            sanitize_cli_err(&err.to_string())
+        );
         return 3;
     }
 
@@ -290,7 +299,11 @@ pub(super) fn cmd_replay(args: &[String]) -> u8 {
     let raw_str = match String::from_utf8(raw_bytes) {
         Ok(s) => s,
         Err(err) => {
-            eprintln!("ERR invalid UTF-8 in {}: {err}", sanitize_cli_err(&path));
+            eprintln!(
+                "ERR invalid UTF-8 in {}: {}",
+                sanitize_cli_err(&path),
+                sanitize_cli_err(&err.to_string())
+            );
             return 2;
         }
     };
