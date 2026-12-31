@@ -411,3 +411,34 @@ fn m24_first_hour_receipt_and_window_title_hardening_via_desktop_host() {
     assert!(title.contains("[REDACTED:secret]"));
     assert!(title.len() <= window::MAX_WINDOW_TITLE_BYTES);
 }
+
+#[test]
+fn m35_window_title_blocks_ansi_csi_split_secrets() {
+    use pn_core::is_unsafe_ui_char;
+    use pn_ffi::desktop_host::window;
+
+    let mut hostile = concat!(
+        "sk-\x1b[31mm35desksec123456 ",
+        "Bea\x1b[31mrer m35desktok ",
+        "SRX-PQC-\x1b[31mSK1:m35deskcanary ",
+        "\u{009B}2J ",
+    )
+    .to_owned();
+    hostile.push_str(&"x".repeat(128 * 1024));
+
+    let title = window::sanitize_window_title(&hostile);
+    assert!(title.len() <= window::MAX_WINDOW_TITLE_BYTES);
+    assert!(!title.chars().any(is_unsafe_ui_char));
+    for forbidden in [
+        "[31m",
+        "2J",
+        "m35desksec123456",
+        "m35desktok",
+        "m35deskcanary",
+    ] {
+        assert!(
+            !title.contains(forbidden),
+            "leaked {forbidden:?} in desktop window title: {title:?}"
+        );
+    }
+}

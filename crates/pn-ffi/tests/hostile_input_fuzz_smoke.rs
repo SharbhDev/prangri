@@ -159,3 +159,5 @@ include!("hostile_input_fuzz_smoke/m3b_batch12_cases.rs");
 include!("hostile_input_fuzz_smoke/m22_cases.rs");
 
 include!("hostile_input_fuzz_smoke/m29_cases.rs");
+
+include!("hostile_input_fuzz_smoke/m35_cases.rs");
