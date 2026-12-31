@@ -435,7 +435,7 @@ fn walk(dir: &Path, depth: usize, seen: &mut usize, out: &mut Vec<PathBuf>) -> R
             continue;
         };
         let name = entry.file_name().to_string_lossy().into_owned();
-        if meta.file_type().is_symlink() {
+        if crate::is_symlink_or_reparse(&meta) {
             continue;
         }
         if meta.is_dir() {
