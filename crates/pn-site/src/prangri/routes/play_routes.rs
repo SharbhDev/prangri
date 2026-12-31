@@ -366,6 +366,13 @@ pub(super) fn insert_play_routes(
             "PRISM HELI",
             "Tier-2 3D side-view rescue helicopter with bunker cracking, hostage airlift, AA tanks, drones, and Prism Lift.",
         ),
+        (
+            "prismlift",
+            40u32,
+            8u32,
+            "PRISM LIFT",
+            "Tier-2 3D multi-floor skyscraper spy heist with elevator shafts, red intel doors, guards, and Prism Cloak.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

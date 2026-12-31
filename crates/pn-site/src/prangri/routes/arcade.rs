@@ -104,7 +104,8 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CANYON RAID QUARTET &middot; CANYON RAID (3D)</div><h3>PRISM RAID</h3><p class=\"muted\">3D vertical-scrolling canyon jet raid with banking channels, fuel depots, bridge runs, and Prism Stealth.</p></div><span class=\"card-foot\">Launch PRISM RAID</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LODE RUN QUARTET &middot; LODE RUN (3D)</div><h3>PRISM LODE</h3><p class=\"muted\">3D neon dig-and-escape vault platformer with brick pits, patrolling sentries, gold exits, and Prism Magnet.</p></div><span class=\"card-foot\">Launch PRISM LODE</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LUNAR PATROL QUARTET &middot; LUNAR PATROL (3D)</div><h3>PRISM ROVER</h3><p class=\"muted\">3D side-scrolling lunar patrol buggy with crater jumps, boulders, saucers, twin cannons, and Prism Beam.</p></div><span class=\"card-foot\">Launch PRISM ROVER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CHOPLIFTER QUARTET &middot; CHOPLIFTER (3D)</div><h3>PRISM HELI</h3><p class=\"muted\">3D side-view rescue helicopter with bunker cracking, hostage airlift, AA tanks, drones, and Prism Lift.</p></div><span class=\"card-foot\">Launch PRISM HELI</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CHOPLIFTER QUARTET &middot; CHOPLIFTER (3D)</div><h3>PRISM HELI</h3><p class=\"muted\">3D side-view rescue helicopter with bunker cracking, hostage airlift, AA tanks, drones, and Prism Lift.</p></div><span class=\"card-foot\">Launch PRISM HELI</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ELEVATOR ACTION QUARTET &middot; ELEVATOR ACTION (3D)</div><h3>PRISM LIFT</h3><p class=\"muted\">3D multi-floor skyscraper spy heist with elevator shafts, red intel doors, guards, and Prism Cloak.</p></div><span class=\"card-foot\">Launch PRISM LIFT</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -145,6 +146,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
         html_escape(&resolver.href("/play/prismlode/")),
         html_escape(&resolver.href("/play/prismrover/")),
         html_escape(&resolver.href("/play/prismheli/")),
+        html_escape(&resolver.href("/play/prismlift/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -191,6 +193,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
     let prismlode_href = html_escape(&resolver.href("/play/prismlode/"));
     let prismrover_href = html_escape(&resolver.href("/play/prismrover/"));
     let prismheli_href = html_escape(&resolver.href("/play/prismheli/"));
+    let prismlift_href = html_escape(&resolver.href("/play/prismlift/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -286,7 +289,9 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <div class=\"eyebrow\">TANTRH 3D LUNAR PATROL QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/rover/\" rel=\"noopener noreferrer\">Cyber Rover (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagrover/\" rel=\"noopener noreferrer\">Forge Rover (Shulni)</a> &middot; <a href=\"{prismrover_href}\">Prism Rover (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/rover/\" rel=\"noopener noreferrer\">Summit Rover (Mandrh)</a></p>\
 <div class=\"eyebrow\">TANTRH 3D CHOPLIFTER QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/heli/\" rel=\"noopener noreferrer\">Cyber Heli (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagheli/\" rel=\"noopener noreferrer\">Forge Heli (Shulni)</a> &middot; <a href=\"{prismheli_href}\">Prism Heli (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/heli/\" rel=\"noopener noreferrer\">Summit Heli (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/heli/\" rel=\"noopener noreferrer\">Cyber Heli (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagheli/\" rel=\"noopener noreferrer\">Forge Heli (Shulni)</a> &middot; <a href=\"{prismheli_href}\">Prism Heli (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/heli/\" rel=\"noopener noreferrer\">Summit Heli (Mandrh)</a></p>\
+<div class=\"eyebrow\">TANTRH 3D ELEVATOR ACTION QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/lift/\" rel=\"noopener noreferrer\">Cyber Lift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaglift/\" rel=\"noopener noreferrer\">Forge Lift (Shulni)</a> &middot; <a href=\"{prismlift_href}\">Prism Lift (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/lift/\" rel=\"noopener noreferrer\">Summit Lift (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),
