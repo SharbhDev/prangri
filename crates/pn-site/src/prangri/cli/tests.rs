@@ -212,3 +212,71 @@ fn cli_bounds_reserved_paths_strict_origin_and_stderr_sanitization() -> Result<(
     }
     Ok(())
 }
+
+#[test]
+fn sanitize_terminal_text_blocks_esc_csi_split_and_inner_csi_k_inv_12_bypasses() {
+    let cases = [
+        (
+            "bare ESC split ghp",
+            "err: gh\x1bp_topsecret123",
+            "topsecret123",
+        ),
+        (
+            "bare CSI split ghp",
+            "err: gh\x1b[p_barecsi456",
+            "barecsi456",
+        ),
+        (
+            "C1 CSI split ghp",
+            "err: gh\u{009B}p_c1split789",
+            "c1split789",
+        ),
+        (
+            "bare ESC split SRX",
+            "err: SRX-SEC\x1bRET:srxleak001",
+            "srxleak001",
+        ),
+        (
+            "inner semicolon CSI inside secret",
+            "err: ghp_abc\x1b[31;1mdef999",
+            "def999",
+        ),
+        (
+            "inner semicolon CSI inside Bearer",
+            "err: Bearer \x1b[31;1mtok_xyz888",
+            "tok_xyz888",
+        ),
+        (
+            "unterminated CSI prefix before secret",
+            "err: \x1b[31;ghp_csi_tail777",
+            "csi_tail777",
+        ),
+    ];
+    for (label, raw, secret_tail) in cases {
+        let clean = sanitize_terminal_text(raw);
+        assert!(
+            !clean.contains(secret_tail),
+            "{label}: leaked secret tail in {clean:?}"
+        );
+        assert!(
+            !clean.contains('\x1b'),
+            "{label}: leaked raw ESC in {clean:?}"
+        );
+        assert!(
+            clean.contains("[REDACTED:K-INV-12]"),
+            "{label}: missing redaction tag in {clean:?}"
+        );
+    }
+
+    let mixed = "\x1b[31merr: ghp_plain111 and gh\x1bp_split222\x1b[0m";
+    let clean_mixed = sanitize_terminal_text(mixed);
+    assert_eq!(
+        clean_mixed,
+        "err: [REDACTED:K-INV-12] and [REDACTED:K-INV-12]"
+    );
+
+    assert_eq!(
+        sanitize_terminal_text("plain \x1b(Btext\x1b[31m ok\x1b[0m"),
+        "plain text ok"
+    );
+}
