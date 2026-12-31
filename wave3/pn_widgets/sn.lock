@@ -6,7 +6,7 @@ manifest_sha256 = "e1f1d33fd5a2632ea825bfce947204d69bd6336d793020c33a68b08122888
 [[module]]
 name = "action_list"
 path = "src/action_list.sn"
-sha256 = "941e211135f6aee5adee3945738e91f49f991c6600c318590262244b3f144714"
+sha256 = "4e6e27d111be722745577e58eb93340947e16caf2d37f9206f03ab3ad44c3e1c"
 imports = []
 
 [[module]]

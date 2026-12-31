@@ -237,19 +237,19 @@ pub fn sbc_pane_visible(mode: U32, pane_kind: U32) -> Bool ! {} {
 
 @no_trap
 pub fn sbc_safety_badge(risk_tier: U32, cvd_safe: Bool) -> SafetyBadgePod ! {} {
-    let bank = if cvd_safe {
+    let bank: U8 = if cvd_safe {
         16
     } else {
         0
     }
-    let slot = match risk_tier {
+    let slot: U8 = match risk_tier {
         RiskLow => 0,
         RiskMedium => 1,
         RiskHigh => 2,
         RiskBlocked => 3,
         _ => 3,
     }
-    let base = wrap_add(bank, wrap_mul(slot, 4))
+    let base: U8 = wrap_add(bank, wrap_mul(slot, 4))
     SafetyBadgePod { risk_tier: risk_tier, bg_lut_idx: base, fg_lut_idx: wrap_add(base, 1), border_lut_idx: wrap_add(base, 2), sealed: true }
 }
 

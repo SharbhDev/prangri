@@ -316,7 +316,7 @@ fn folded_contains(hay: &FoldedBuf64, needle: &FoldedBuf64) -> Bool {
     for start in 0..last_start {
         let matched = true
         for k in 0..needle.len {
-            if hay.data[start + k & 63] != needle.data[k & 63] {
+            if hay.data[wrap_add(start, k) & 63] != needle.data[k & 63] {
                 matched = false
             }
         }
