@@ -236,3 +236,29 @@ fn scrubs_lowercase_pem_chained_bearer_and_srx_vendor_prefixes() {
     }
     assert!(out.ends_with("[REDACTED:secret] tail"));
 }
+
+#[test]
+fn scrubs_case_insensitive_srx_prefixes_and_pgp_private_key_blocks() {
+    let sample = concat!(
+        "srx-pqc-sk1:lower_pqc_canary ",
+        "Srx-Pqc-Wrap1:mixed_wrap_canary ",
+        "srx-secret:lower_srx_canary ",
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----\nPGP_SECRET_BODY\n-----END PGP PRIVATE KEY BLOCK----- ok"
+    );
+    let out = scrub_k_inv_12(sample);
+    for leak in [
+        "lower_pqc_canary",
+        "mixed_wrap_canary",
+        "lower_srx_canary",
+        "PGP_SECRET_BODY",
+    ] {
+        assert!(!out.contains(leak), "leaked {leak} in: {out}");
+    }
+    assert_eq!(
+        out,
+        "[REDACTED:secret] [REDACTED:secret] [REDACTED:secret] [REDACTED:secret] ok"
+    );
+
+    let unclosed_pgp = "pre -----begin pgp private key block-----\nUNCLOSED_PGP_SECRET";
+    assert_eq!(scrub_k_inv_12(unclosed_pgp), "pre [REDACTED:secret]");
+}

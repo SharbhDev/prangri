@@ -234,7 +234,9 @@ pub fn scrub_k_inv_12(input: &str) -> String {
         }
 
         // Redact Sharbh K-INV-12 prefixed secrets (`SRX-PQC-SK1:`, `SRX-PQC-WRAP1:`, `SRX-SECRET:`).
-        if let Some(prefix) = SRX_SECRET_PREFIXES.iter().find(|p| rest.starts_with(**p))
+        if let Some(prefix) = SRX_SECRET_PREFIXES
+            .iter()
+            .find(|p| starts_with_ignore_ascii_case(rest, p))
             && at_word_boundary(bytes, idx)
         {
             let after = &rest[prefix.len()..];
@@ -287,6 +289,15 @@ fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
         .position(|w| w.eq_ignore_ascii_case(n))
 }
 
+fn find_pem_private_key_marker(line: &str) -> Option<(usize, usize)> {
+    for marker in ["PRIVATE KEY-----", "PRIVATE KEY BLOCK-----"] {
+        if let Some(pos) = find_ascii_case_insensitive(line, marker) {
+            return Some((pos, marker.len()));
+        }
+    }
+    None
+}
+
 fn match_pem_private_key_block(rest: &str) -> Option<usize> {
     if !starts_with_ignore_ascii_case(rest, "-----BEGIN ") {
         return None;
@@ -294,7 +305,7 @@ fn match_pem_private_key_block(rest: &str) -> Option<usize> {
     let header_limit = rest.find('\n').unwrap_or(rest.len()).min(80);
     let header = truncate_utf8(rest, header_limit);
     let header_end = header.len();
-    find_ascii_case_insensitive(header, "PRIVATE KEY-----")?;
+    find_pem_private_key_marker(header)?;
     let after_begin = header.find("-----").map_or(header_end, |p| {
         header[p + 5..]
             .find("-----")
@@ -305,8 +316,8 @@ fn match_pem_private_key_block(rest: &str) -> Option<usize> {
         let end_tail = &body[end_pos..];
         let line_limit = end_tail.find('\n').unwrap_or(end_tail.len()).min(80);
         let end_line = truncate_utf8(end_tail, line_limit);
-        if let Some(marker_pos) = find_ascii_case_insensitive(end_line, "PRIVATE KEY-----") {
-            return Some(after_begin + end_pos + marker_pos + "PRIVATE KEY-----".len());
+        if let Some((marker_pos, marker_len)) = find_pem_private_key_marker(end_line) {
+            return Some(after_begin + end_pos + marker_pos + marker_len);
         }
     }
     // Unclosed PEM private key block: redact to EOF without backtracking.
