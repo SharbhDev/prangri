@@ -6,6 +6,9 @@
 //! It prints one `pn-measured-evidence/1` record on stdout and writes no file.
 //! Only a Raspberry Pi Zero 2 W host gets the `Measured` tag.
 
+#[path = "cli_guard/mod.rs"]
+mod cli_guard;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -23,17 +26,18 @@ const MAX_STDERR_ERROR_BYTES: usize = 256;
 const MAX_STDERR_RAW_SCAN_BYTES: usize = 1_024;
 
 fn sanitize_stderr_error(raw: &str) -> String {
-    let end = if raw.len() <= MAX_STDERR_RAW_SCAN_BYTES {
-        raw.len()
+    let scrubbed = cli_guard::sanitize_terminal_text(raw);
+    let end = if scrubbed.len() <= MAX_STDERR_RAW_SCAN_BYTES {
+        scrubbed.len()
     } else {
         let mut idx = MAX_STDERR_RAW_SCAN_BYTES;
-        while !raw.is_char_boundary(idx) {
+        while !scrubbed.is_char_boundary(idx) {
             idx -= 1;
         }
         idx
     };
     let mut out = String::with_capacity(end.min(MAX_STDERR_ERROR_BYTES));
-    for ch in raw[..end].chars() {
+    for ch in scrubbed[..end].chars() {
         if is_unsafe_evidence_char(ch) {
             continue;
         }
@@ -100,6 +104,9 @@ where
         let value = raw.get(idx + 1);
         idx += 2;
         if matches!(flag, "--help" | "-h") {
+            if raw.len() > 1 {
+                return Err("unexpected argument with --help".to_owned());
+            }
             return Ok(ParsedCli::Help);
         }
         if seen.iter().any(|s| s == flag) {
@@ -337,7 +344,18 @@ fn supervise(args: &CliArgs) -> Result<(String, bool), String> {
 }
 
 fn main() -> ExitCode {
-    let args = match parse_args_from(std::env::args().skip(1)) {
+    let raw_args = match cli_guard::collect_cli_args_os(
+        std::env::args_os().skip(1),
+        MAX_SUPERVISE_ARGS,
+        cli_guard::MAX_CLI_ARG_BYTES,
+    ) {
+        Ok(args) => args,
+        Err(err) => {
+            eprintln!("srx-sbc-supervise error: {}", sanitize_stderr_error(&err));
+            return ExitCode::FAILURE;
+        }
+    };
+    let args = match parse_args_from(&raw_args) {
         Ok(ParsedCli::Help) => {
             print_help();
             return ExitCode::SUCCESS;
@@ -473,6 +491,7 @@ mod tests {
     fn parse_args_and_stderr_sanitizer_enforce_m30_hardening() {
         let too_many: Vec<&str> = std::iter::repeat_n("--help", MAX_SUPERVISE_ARGS + 1).collect();
         assert!(parse_args_from(&too_many).is_err());
+        assert!(parse_args_from(["--help", "--bogus"]).is_err());
 
         let too_long_display = format!("/{}/srx-sbc-kms", "a".repeat(MAX_DISPLAY_PATH_BYTES));
         for bad_display in [
@@ -488,10 +507,28 @@ mod tests {
         }
 
         let mut hostile =
-            "err \x1b[31m\u{202E}\u{200B}\u{0600}\u{1BCA0}\u{1D173}\u{E0041}".to_owned();
+            "err \x1b[31m\u{202E}\u{200B}\u{0600}\u{1BCA0}\u{1D173}\u{E0041}Bearer s3cr3t ghp_tok123 "
+                .to_owned();
         hostile.push_str(&"x".repeat(2_048));
         let cleaned = sanitize_stderr_error(&hostile);
         assert!(cleaned.len() <= MAX_STDERR_ERROR_BYTES);
         assert!(!cleaned.chars().any(is_unsafe_evidence_char));
+        assert!(!cleaned.contains("[31m"));
+        assert!(!cleaned.contains("s3cr3t"));
+        assert!(!cleaned.contains("ghp_tok123"));
+        assert!(cleaned.contains(cli_guard::REDACTED_TAG));
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            let invalid = std::ffi::OsString::from_vec(vec![0xFF]);
+            assert!(
+                cli_guard::collect_cli_args_os(
+                    [invalid],
+                    MAX_SUPERVISE_ARGS,
+                    cli_guard::MAX_CLI_ARG_BYTES
+                )
+                .is_err()
+            );
+        }
     }
 }

@@ -5,6 +5,7 @@
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 
+use std::process::ExitCode;
 use std::time::Instant;
 
 use pn_ffi::os_fidelity::{
@@ -20,6 +21,8 @@ use pn_ffi::wave3::{
     shell as sn_shell, web as sn_web, widgets as sn_widgets,
 };
 
+#[path = "cli_guard/mod.rs"]
+mod cli_guard;
 #[path = "pn_wave3_soak/iters.rs"]
 mod iters;
 
@@ -27,6 +30,7 @@ mod iters;
 use iters::run_fidelity_probe_soak_iter;
 use iters::{run_core_iter, run_layout_iter, run_seam_iter};
 
+const MAX_SOAK_ARGS: usize = 16;
 const DEFAULT_ITERS: u32 = 500;
 const BUDGET_120HZ_US: u64 = 8_333;
 
@@ -48,8 +52,9 @@ const fn is_invisible_or_bidi(c: char) -> bool {
 
 fn sanitize_err_token(raw: &str) -> String {
     const MAX_CHARS: usize = 64;
+    let redacted = cli_guard::redact_k_inv_12_preserve_escapes(raw);
     let mut out = String::new();
-    for (idx, ch) in raw.chars().enumerate() {
+    for (idx, ch) in redacted.chars().enumerate() {
         if idx >= MAX_CHARS {
             out.push_str("...");
             break;
@@ -82,6 +87,9 @@ fn parse_iters_value(val: &str) -> Result<u32, String> {
 }
 
 fn parse_iters_from(raw_args: &[String]) -> Result<Option<u32>, String> {
+    if raw_args.len() > MAX_SOAK_ARGS {
+        return Err(format!("too many CLI arguments (max {MAX_SOAK_ARGS})"));
+    }
     let mut iters: Option<u32> = None;
     let mut idx = 0usize;
     while idx < raw_args.len() {
@@ -120,7 +128,11 @@ fn parse_iters_from(raw_args: &[String]) -> Result<Option<u32>, String> {
 }
 
 fn parse_iters() -> Result<Option<u32>, String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = cli_guard::collect_cli_args_os(
+        std::env::args_os().skip(1),
+        MAX_SOAK_ARGS,
+        cli_guard::MAX_CLI_ARG_BYTES,
+    )?;
     parse_iters_from(&args)
 }
 
@@ -579,23 +591,29 @@ fn run_shell_iter() -> (u64, u64) {
     (ops, mismatches)
 }
 
-fn main() {
+fn main() -> ExitCode {
     let backend = match RuntimeBackend::from_env_or(RuntimeBackend::DualVerify) {
         Ok(b) => b,
         Err(err) => {
-            eprintln!("pn-wave3-soak error: {err}");
-            std::process::exit(1);
+            eprintln!(
+                "pn-wave3-soak error: {}",
+                cli_guard::sanitize_terminal_text(&err.to_string())
+            );
+            return ExitCode::FAILURE;
         }
     };
     let iters = match parse_iters() {
         Ok(Some(n)) => n,
         Ok(None) => {
             println!("Usage: pn-wave3-soak [--iters <1..={MAX_SOAK_ITERATIONS}>]");
-            return;
+            return ExitCode::SUCCESS;
         }
         Err(err) => {
-            eprintln!("pn-wave3-soak error: {err}");
-            std::process::exit(1);
+            eprintln!(
+                "pn-wave3-soak error: {}",
+                cli_guard::sanitize_terminal_text(&err)
+            );
+            return ExitCode::FAILURE;
         }
     };
 
@@ -686,8 +704,9 @@ fn main() {
     };
     println!("{}", summary.to_json());
     if !passed {
-        std::process::exit(1);
+        return ExitCode::FAILURE;
     }
+    ExitCode::SUCCESS
 }
 
 #[cfg(test)]

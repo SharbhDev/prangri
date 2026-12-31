@@ -7,16 +7,87 @@
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 
+use std::process::ExitCode;
 use std::time::Instant;
 
 use pn_ffi::wave2;
 
+#[path = "cli_guard/mod.rs"]
+mod cli_guard;
+
+const MAX_BENCH_ARGS: usize = 16;
 const FRAME_COUNT: usize = 12_000;
 const OPS_PER_FRAME: u32 = 64;
 const SLAB_CAPACITY_BYTES: u32 = 1024 * 1024;
 const BUDGET_120HZ_NS: u64 = 8_333_000;
 
-fn main() {
+enum ParsedCli {
+    Help,
+    Run,
+}
+
+fn print_help() {
+    println!(
+        "pn-ffi-bench: 120 Hz flat-slab C11 marshaling latency benchmark\n\
+         \n\
+         USAGE:\n\
+         \tpn-ffi-bench [--help]"
+    );
+}
+
+fn parse_args_from<I, S>(iter: I) -> Result<ParsedCli, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let raw_args: Vec<String> = iter
+        .into_iter()
+        .take(MAX_BENCH_ARGS + 1)
+        .map(|s| s.as_ref().to_owned())
+        .collect();
+    if raw_args.len() > MAX_BENCH_ARGS {
+        return Err(format!("too many CLI arguments (max {MAX_BENCH_ARGS})"));
+    }
+    let Some(first) = raw_args.first() else {
+        return Ok(ParsedCli::Run);
+    };
+    if matches!(first.as_str(), "-h" | "--help") {
+        if raw_args.len() > 1 {
+            return Err("unexpected argument with '--help' (expected only --help)".to_owned());
+        }
+        return Ok(ParsedCli::Help);
+    }
+    Err(format!(
+        "unknown argument '{}' (expected no arguments or --help)",
+        cli_guard::sanitize_cli_token(first, 64)
+    ))
+}
+
+fn parse_args() -> Result<ParsedCli, String> {
+    let args = cli_guard::collect_cli_args_os(
+        std::env::args_os().skip(1),
+        MAX_BENCH_ARGS,
+        cli_guard::MAX_CLI_ARG_BYTES,
+    )?;
+    parse_args_from(&args)
+}
+
+fn main() -> ExitCode {
+    match parse_args() {
+        Ok(ParsedCli::Help) => {
+            print_help();
+            return ExitCode::SUCCESS;
+        }
+        Ok(ParsedCli::Run) => {}
+        Err(err) => {
+            eprintln!(
+                "pn-ffi-bench error: {}",
+                cli_guard::sanitize_terminal_text(&err)
+            );
+            return ExitCode::FAILURE;
+        }
+    }
+
     let mut table = wave2::slab_table_init(1024);
     let mut arena = wave2::slab_arena_init(1, SLAB_CAPACITY_BYTES);
     let mut samples_ns = Vec::with_capacity(FRAME_COUNT);
@@ -37,7 +108,7 @@ fn main() {
             );
             if status != 0 {
                 eprintln!("pn-ffi-bench error: handle validation failed at frame {frame}");
-                std::process::exit(1);
+                return ExitCode::FAILURE;
             }
             let free_res =
                 wave2::slab_table_free(table, alloc_res.handle, alloc_res.handle.generation, true);
@@ -55,7 +126,7 @@ fn main() {
             let res = wave2::slab_arena_alloc_aligned(arena, 48, align);
             if res.status != 0 {
                 eprintln!("pn-ffi-bench error: slab alloc failed at frame {frame}, op {op}");
-                std::process::exit(1);
+                return ExitCode::FAILURE;
             }
             arena = res.cursor;
             let slice = res.region.to_slice();
@@ -95,6 +166,63 @@ fn main() {
         eprintln!(
             "pn-ffi-bench error: p99 ({p99_ns} ns) exceeded 120 Hz budget ({BUDGET_120HZ_NS} ns)"
         );
-        std::process::exit(1);
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_args_accepts_default_and_help_and_rejects_extras() {
+        assert!(matches!(parse_args_from([""; 0]), Ok(ParsedCli::Run)));
+        assert!(matches!(parse_args_from(["--help"]), Ok(ParsedCli::Help)));
+        assert!(matches!(parse_args_from(["-h"]), Ok(ParsedCli::Help)));
+        assert!(parse_args_from(["--help", "--extra"]).is_err());
+        assert!(parse_args_from(["--bogus"]).is_err());
+        let too_many: Vec<&str> = std::iter::repeat_n("--bogus", MAX_BENCH_ARGS + 1).collect();
+        assert!(parse_args_from(too_many).is_err());
+    }
+
+    #[test]
+    fn parse_args_strips_ansi_and_redacts_secrets_in_errors() {
+        let hostile = "\x1b[31m\u{202E}Bearer secret123 ghp_abc1234567890";
+        let Err(msg) = parse_args_from([hostile]) else {
+            panic!("expected unknown argument error");
+        };
+        assert!(!msg.contains('\x1b'));
+        assert!(!msg.contains("[31m"));
+        assert!(!msg.contains('\u{202E}'));
+        assert!(!msg.contains("secret123"));
+        assert!(!msg.contains("ghp_abc1234567890"));
+        assert!(msg.contains(cli_guard::REDACTED_TAG));
+    }
+
+    #[test]
+    fn collect_cli_args_os_enforces_byte_cap_and_utf8() {
+        let oversized = std::ffi::OsString::from("a".repeat(cli_guard::MAX_CLI_ARG_BYTES + 1));
+        assert!(
+            cli_guard::collect_cli_args_os(
+                [oversized],
+                MAX_BENCH_ARGS,
+                cli_guard::MAX_CLI_ARG_BYTES
+            )
+            .is_err()
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            let invalid = std::ffi::OsString::from_vec(vec![0xFF]);
+            assert!(
+                cli_guard::collect_cli_args_os(
+                    [invalid],
+                    MAX_BENCH_ARGS,
+                    cli_guard::MAX_CLI_ARG_BYTES
+                )
+                .is_err()
+            );
+        }
     }
 }

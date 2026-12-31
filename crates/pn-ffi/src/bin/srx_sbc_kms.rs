@@ -4,6 +4,9 @@
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 
+#[path = "cli_guard/mod.rs"]
+mod cli_guard;
+
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -26,6 +29,7 @@ enum ParsedCli {
 
 /// Maximum count of `--input` evdev devices in `--run` mode.
 const MAX_INPUT_DEVICES: usize = MAX_KIOSK_INPUTS;
+const MAX_KMS_ARGS: usize = 64;
 
 #[derive(Debug, PartialEq, Eq)]
 struct CliArgs {
@@ -95,19 +99,7 @@ impl EditorCursor {
     }
 }
 
-const MAX_CLI_TOKEN_RAW_BYTES: usize = 4_096;
 const MAX_CLI_TOKEN_CHARS: usize = 64;
-
-fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
-}
 
 const fn is_invisible_or_bidi(ch: char) -> bool {
     matches!(
@@ -139,21 +131,7 @@ const fn is_invisible_or_bidi(ch: char) -> bool {
 }
 
 fn sanitize_cli_token(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_CLI_TOKEN_RAW_BYTES);
-    let mut out = String::new();
-    let mut count = 0usize;
-    for ch in bounded.chars() {
-        if ch.is_control() || is_invisible_or_bidi(ch) {
-            continue;
-        }
-        if count >= MAX_CLI_TOKEN_CHARS {
-            out.push_str("...");
-            break;
-        }
-        out.push(ch);
-        count += 1;
-    }
-    out
+    cli_guard::sanitize_cli_token(raw, MAX_CLI_TOKEN_CHARS)
 }
 
 fn json_escape(raw: &str) -> String {
@@ -181,7 +159,14 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    let raw_args: Vec<String> = iter.into_iter().map(|s| s.as_ref().to_owned()).collect();
+    let raw_args: Vec<String> = iter
+        .into_iter()
+        .take(MAX_KMS_ARGS + 1)
+        .map(|s| s.as_ref().to_owned())
+        .collect();
+    if raw_args.len() > MAX_KMS_ARGS {
+        return Err(format!("too many CLI arguments (max {MAX_KMS_ARGS})"));
+    }
     let mut args = CliArgs {
         width: 1280,
         height: 720,
@@ -306,7 +291,12 @@ where
 }
 
 fn parse_args() -> Result<ParsedCli, String> {
-    parse_args_from(env::args().skip(1))
+    let args = cli_guard::collect_cli_args_os(
+        env::args_os().skip(1),
+        MAX_KMS_ARGS,
+        cli_guard::MAX_CLI_ARG_BYTES,
+    )?;
+    parse_args_from(&args)
 }
 
 fn print_help() {
@@ -531,12 +521,18 @@ fn main() -> ExitCode {
         Ok(ParsedCli::Run(args)) => match run_host(args) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
-                eprintln!("srx-sbc-kms error: {err}");
+                eprintln!(
+                    "srx-sbc-kms error: {}",
+                    cli_guard::sanitize_terminal_text(&err)
+                );
                 ExitCode::FAILURE
             }
         },
         Err(err) => {
-            eprintln!("srx-sbc-kms error: {err}");
+            eprintln!(
+                "srx-sbc-kms error: {}",
+                cli_guard::sanitize_terminal_text(&err)
+            );
             ExitCode::FAILURE
         }
     }
@@ -709,8 +705,11 @@ mod tests {
         assert!(parse_args_from(["--frames"]).is_err());
         assert!(parse_args_from(["--bogus"]).is_err());
 
+        let too_many_args: Vec<&str> = std::iter::repeat_n("--probe", MAX_KMS_ARGS + 1).collect();
+        assert!(parse_args_from(too_many_args).is_err());
+
         let hostile = format!(
-            "bad\x1b[31m\x7f\u{009B}\u{202E}\u{200B}\u{0600}\u{1BCA0}\u{E0041}{}",
+            "bad\x1b[31m\x7f\u{009B}\u{202E}\u{200B}\u{0600}\u{1BCA0}\u{E0041}Bearer topsecret ghp_secret123456{}",
             "x".repeat(8_192)
         );
         for argv in [
@@ -728,9 +727,26 @@ mod tests {
                 msg.len()
             );
             assert!(
+                !msg.contains("[31m")
+                    && !msg.contains("topsecret")
+                    && !msg.contains("ghp_secret123456")
+            );
+            assert!(
                 !msg.chars()
-                    .any(|ch| ch.is_control() || is_invisible_or_bidi(ch)),
-                "unsafe char leaked into error: {msg:?}"
+                    .any(|ch| ch.is_control() || is_invisible_or_bidi(ch))
+            );
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            let invalid = std::ffi::OsString::from_vec(vec![0xFF]);
+            assert!(
+                cli_guard::collect_cli_args_os(
+                    [invalid],
+                    MAX_KMS_ARGS,
+                    cli_guard::MAX_CLI_ARG_BYTES
+                )
+                .is_err()
             );
         }
     }
