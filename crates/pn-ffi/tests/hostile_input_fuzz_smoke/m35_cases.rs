@@ -69,16 +69,36 @@ fn m36_csi_hyphen_colon_semicolon_bypasses_and_copyable_chip_raw_cap() {
 
     let mut dom = WebDomBridge::new();
     for (label, raw, leaks) in [
-        ("CSI hyphen sk-ant", "sk\x1b[-ant-secret789", &["secret789"][..]),
-        ("CSI hyphen SRX-SECRET", "SRX\x1b[-SECRET:topsecret", &["topsecret"][..]),
-        ("CSI colon SRX-SECRET", "SRX-SECRET\x1b[:topsecret", &["topsecret"][..]),
+        (
+            "CSI hyphen sk-ant",
+            "sk\x1b[-ant-secret789",
+            &["secret789"][..],
+        ),
+        (
+            "CSI hyphen SRX-SECRET",
+            "SRX\x1b[-SECRET:topsecret",
+            &["topsecret"][..],
+        ),
+        (
+            "CSI colon SRX-SECRET",
+            "SRX-SECRET\x1b[:topsecret",
+            &["topsecret"][..],
+        ),
         (
             "CSI before PEM",
             "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
             &["MIIE_secret_body", "PRIVATE KEY"][..],
         ),
-        ("bare CSI split ghp", "err: gh\x1b[p_barecsi456", &["barecsi456"][..]),
-        ("C1 CSI split ghp", "err: gh\u{009B}p_c1split789", &["c1split789"][..]),
+        (
+            "bare CSI split ghp",
+            "err: gh\x1b[p_barecsi456",
+            &["barecsi456"][..],
+        ),
+        (
+            "C1 CSI split ghp",
+            "err: gh\u{009B}p_c1split789",
+            &["c1split789"][..],
+        ),
         (
             "inner semicolon CSI ghp",
             "err: ghp_abcd\x1b[31;1mdef999",
@@ -103,7 +123,10 @@ fn m36_csi_hyphen_colon_semicolon_bypasses_and_copyable_chip_raw_cap() {
         let core_clean = sanitize_bounded_ui_text(raw, 256);
         let aria_entry = dom.announce_live(raw);
         assert!(aria_entry.text.chars().count() <= MAX_ARIA_ANNOUNCEMENT_CHARS);
-        for (surface, text) in [("core", core_clean.as_str()), ("aria", aria_entry.text.as_str())] {
+        for (surface, text) in [
+            ("core", core_clean.as_str()),
+            ("aria", aria_entry.text.as_str()),
+        ] {
             assert!(
                 !text.chars().any(is_unsafe_ui_char),
                 "{label} ({surface}): unsafe char in {text:?}"
@@ -140,11 +163,27 @@ fn m37_replay_schema_error_blocks_csi_bypasses_and_lane_b_caps_prealloc() {
     use pn_shell::{ReplayError, parse_replay_fixture};
 
     for (label, theme_json, leaks) in [
-        ("bare ESC split ghp", r"gh\u001bp_m37ffiesc", &["m37ffiesc"][..]),
-        ("bare CSI split ghp", r"gh\u001b[p_m37fficsi", &["m37fficsi"][..]),
+        (
+            "bare ESC split ghp",
+            r"gh\u001bp_m37ffiesc",
+            &["m37ffiesc"][..],
+        ),
+        (
+            "bare CSI split ghp",
+            r"gh\u001b[p_m37fficsi",
+            &["m37fficsi"][..],
+        ),
         ("C1 CSI split ghp", r"gh\u009bp_m37ffic1", &["m37ffic1"][..]),
-        ("CSI hyphen sk-ant", r"sk\u001b[-ant-m37ffiant", &["m37ffiant"][..]),
-        ("CSI colon SRX-SECRET", r"SRX-SECRET\u001b[:m37fficol", &["m37fficol"][..]),
+        (
+            "CSI hyphen sk-ant",
+            r"sk\u001b[-ant-m37ffiant",
+            &["m37ffiant"][..],
+        ),
+        (
+            "CSI colon SRX-SECRET",
+            r"SRX-SECRET\u001b[:m37fficol",
+            &["m37fficol"][..],
+        ),
         (
             "CSI before PEM",
             r"\u001b[-----BEGIN PRIVATE KEY-----\nMIIE_m37ffipem\n-----END PRIVATE KEY-----",
@@ -182,4 +221,129 @@ fn m37_replay_schema_error_blocks_csi_bypasses_and_lane_b_caps_prealloc() {
     let mut hostile_lane_b = "\u{200B}\u{202E}".repeat(24_000);
     hostile_lane_b.push_str("ok");
     assert_eq!(sanitize_lane_b_text(&hostile_lane_b), "ok");
+}
+
+#[test]
+fn m38_inline_widgets_and_a11y_bridge_block_csi_k_inv_12_bypasses() {
+    use pn_core::is_unsafe_ui_char;
+    use pn_sbc::RiskTier;
+    use pn_widgets::{
+        ChangeProvenance, DiffFileSection, PlanChecklistWidget, PlanStepItem, PlanStepKind,
+        UnifiedDiffWidget, format_ambient_usage_badge,
+    };
+
+    #[cfg(feature = "desktop-host")]
+    let host = match pn_ffi::desktop_host::DesktopHost::new(64, 64, 0xFF00_0000, "m38-a11y") {
+        Ok(h) => h,
+        Err(err) => panic!("DesktopHost::new failed: {err}"),
+    };
+
+    for (case, raw, leaks) in [
+        ("bare CSI ghp", "gh\x1b[p_m38fficsi", &["m38fficsi"][..]),
+        ("C1 CSI ghp", "gh\u{009B}p_m38ffic1", &["m38ffic1"][..]),
+        (
+            "CSI hyphen sk-ant",
+            "sk\x1b[-ant-m38ffiant",
+            &["m38ffiant"][..],
+        ),
+        (
+            "CSI colon SRX-SECRET",
+            "SRX-SECRET\x1b[:m38fficol",
+            &["m38fficol"][..],
+        ),
+        (
+            "CSI before PEM",
+            "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m38ffipem\n-----END PRIVATE KEY-----",
+            &["MIIE_m38ffipem", "PRIVATE KEY"][..],
+        ),
+        (
+            "inner semicolon CSI ghp",
+            "ghp_abcd\x1b[31;1mm38ffisemi",
+            &["m38ffisemi"][..],
+        ),
+        (
+            "unterminated CSI prefix",
+            "\x1b[31;ghp_m38ffitail",
+            &["m38ffitail"][..],
+        ),
+    ] {
+        let plan = PlanChecklistWidget::new(
+            1,
+            "plan",
+            vec![PlanStepItem {
+                id: 1,
+                kind: PlanStepKind::Run,
+                summary: raw.to_owned(),
+                selected: true,
+                risk: RiskTier::Low,
+            }],
+            64,
+        );
+        let plan_row = plan.format_row(0).unwrap_or_default();
+
+        let diff = UnifiedDiffWidget::from_sections(
+            2,
+            "diff",
+            vec![DiffFileSection::new(raw, vec![])],
+            64,
+        );
+        let diff_header = diff.lines()[0].text.clone();
+
+        let prov = ChangeProvenance {
+            change_id: [0xAB; 16],
+            turn_id: 38,
+            title: raw.to_owned(),
+        };
+        let chip = prov.chip_label();
+
+        let (badge, _) = format_ambient_usage_badge(10, 5, 100, 1_000, raw);
+
+        #[cfg_attr(not(feature = "desktop-host"), allow(unused_mut))]
+        let mut checks = vec![
+            ("plan.row0", plan_row.as_str(), false),
+            ("diff.header", diff_header.as_str(), false),
+            ("prov.chip", chip.as_str(), false),
+            ("usage.badge", badge.as_str(), true),
+        ];
+        #[cfg(feature = "desktop-host")]
+        let (a11y_root, a11y_btn) = {
+            let tree =
+                host.build_accesskit_tree(raw, false, &[(2, pn_core::A11yRole::Button, raw)]);
+            (
+                tree.nodes[0].1.label().unwrap_or("").to_owned(),
+                tree.nodes[1].1.label().unwrap_or("").to_owned(),
+            )
+        };
+        #[cfg(feature = "desktop-host")]
+        {
+            checks.push(("a11y.root", a11y_root.as_str(), false));
+            checks.push(("a11y.btn", a11y_btn.as_str(), false));
+        }
+
+        for (surface, text, case_insensitive) in checks {
+            assert!(
+                !text.chars().any(is_unsafe_ui_char),
+                "{case} ({surface}): unsafe char in {text:?}"
+            );
+            assert!(
+                !text.contains("[31m"),
+                "{case} ({surface}): leaked [31m in {text:?}"
+            );
+            for leak in leaks {
+                assert!(
+                    !text.contains(leak),
+                    "{case} ({surface}): leaked {leak:?} in {text:?}"
+                );
+            }
+            let has_marker = if case_insensitive {
+                text.to_ascii_lowercase().contains("[redacted:secret]")
+            } else {
+                text.contains("[REDACTED:secret]")
+            };
+            assert!(
+                has_marker,
+                "{case} ({surface}): missing redaction marker in {text:?}"
+            );
+        }
+    }
 }
