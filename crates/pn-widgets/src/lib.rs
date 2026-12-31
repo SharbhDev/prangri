@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use pn_core::{MAX_A11Y_LABEL_BYTES, is_unsafe_ui_char, sanitize_bounded_ui_text, scrub_k_inv_12};
+use pn_core::{MAX_A11Y_LABEL_BYTES, is_unsafe_ui_char, sanitize_bounded_ui_text};
 
 pub mod catalog;
 pub mod composites;
@@ -143,28 +143,15 @@ pub(crate) fn sanitize_a11y_label(raw: &str) -> String {
 
 pub(crate) fn sanitize_inline_text(raw: &str) -> String {
     let bounded = truncate_utf8_prefix(raw, MAX_INLINE_RAW_SCAN_BYTES);
-    let scrubbed = scrub_k_inv_12(bounded);
-    let mut cleaned = String::with_capacity(scrubbed.len().min(MAX_INLINE_TEXT_BYTES));
-    let mut dropped = 0usize;
-    for ch in scrubbed.chars() {
-        if is_disallowed_invisible(ch) {
-            dropped += 1;
-        } else if ch.is_control() {
-            cleaned.push(' ');
+    let mut normalized = String::with_capacity(bounded.len().min(MAX_INLINE_TEXT_BYTES));
+    for ch in bounded.chars() {
+        if matches!(ch, '\n' | '\r' | '\t') {
+            normalized.push(' ');
         } else {
-            cleaned.push(ch);
+            normalized.push(ch);
         }
     }
-    let mut final_text = if dropped > 0 {
-        scrub_k_inv_12(&cleaned)
-    } else {
-        cleaned
-    };
-    if final_text.len() > MAX_INLINE_TEXT_BYTES {
-        let end = truncate_utf8_prefix(&final_text, MAX_INLINE_TEXT_BYTES).len();
-        final_text.truncate(end);
-    }
-    final_text
+    sanitize_bounded_ui_text(&normalized, MAX_INLINE_TEXT_BYTES)
 }
 
 pub(crate) fn clamp_i64_to_i32(v: i64) -> i32 {
@@ -231,8 +218,72 @@ mod tests {
         }
 
         let clean_ml = sanitize_inline_text("Authorization: m34auth99\nnext_ok");
-        assert!(clean_ml.contains("[REDACTED:secret]"));
-        assert!(clean_ml.contains("next_ok"));
-        assert!(!clean_ml.contains("m34auth99"));
+        assert_eq!(clean_ml, "Authorization: [REDACTED:secret]");
+    }
+
+    #[test]
+    fn m38_sanitize_inline_text_blocks_ansi_csi_hyphen_colon_semicolon_and_pem_bypasses() {
+        assert_eq!(sanitize_inline_text("Read\nconfig\x1b[31m"), "Read config");
+        for (label, raw, leaks) in [
+            (
+                "ANSI CSI sk-",
+                "sk-\x1b[31mm38sec123456",
+                &["m38sec123456"][..],
+            ),
+            (
+                "CSI hyphen sk-ant",
+                "sk\x1b[-ant-m38ant789",
+                &["m38ant789"][..],
+            ),
+            (
+                "CSI colon SRX-SECRET",
+                "SRX-SECRET\x1b[:m38col001",
+                &["m38col001"][..],
+            ),
+            (
+                "bare CSI split ghp",
+                "gh\x1b[p_m38csi456",
+                &["m38csi456"][..],
+            ),
+            (
+                "C1 CSI split ghp",
+                "gh\u{009B}p_m38c1789",
+                &["m38c1789"][..],
+            ),
+            (
+                "inner semicolon ghp",
+                "ghp_abcd\x1b[31;1mm38semi1",
+                &["m38semi1"][..],
+            ),
+            (
+                "inner semicolon Bearer",
+                "Bearer \x1b[31;1mm38semi2",
+                &["m38semi2"][..],
+            ),
+            (
+                "unterminated CSI prefix",
+                "\x1b[31;ghp_m38tail1",
+                &["m38tail1"][..],
+            ),
+            (
+                "CSI before PEM",
+                "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m38pem\n-----END PRIVATE KEY-----",
+                &["MIIE_m38pem", "PRIVATE KEY"][..],
+            ),
+        ] {
+            let clean = sanitize_inline_text(raw);
+            assert!(!clean.chars().any(is_unsafe_ui_char), "{label}: {clean:?}");
+            assert!(!clean.contains("[31m"), "{label}: leaked CSI in {clean:?}");
+            for leak in leaks {
+                assert!(
+                    !clean.contains(leak),
+                    "{label}: leaked {leak:?} in {clean:?}"
+                );
+            }
+            assert!(
+                clean.contains("[REDACTED:secret]"),
+                "{label}: missing redaction marker in {clean:?}"
+            );
+        }
     }
 }

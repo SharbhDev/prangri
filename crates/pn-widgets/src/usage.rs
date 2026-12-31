@@ -366,6 +366,6 @@ mod tests {
             "open\u{202E}\u{2028}\u{E0041}\n\x1Btrip\u{3164}",
         );
         assert!(breaker_alert);
-        assert!(label.ends_with("[OPEN  TRIP]"), "got label: {label}");
+        assert!(label.ends_with("[OPEN TRIP]"), "got label: {label}");
     }
 }

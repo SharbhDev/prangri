@@ -510,7 +510,8 @@ fn plan_checklist_widget_navigation_sanitization_toggle_and_paint() -> Result<()
     assert_eq!(checklist.selected_ids(), vec![1, 2]);
 
     let row0 = checklist.format_row(0).unwrap_or_default();
-    assert!(row0.starts_with("> [x] [READ] [LOW] Read config [31m"));
+    assert!(row0.starts_with("> [x] [READ] [LOW] Read config"));
+    assert!(!row0.contains("[31m"));
     assert!(!row0.contains('\n') && !row0.contains('\x1b'));
 
     checklist.move_up();
