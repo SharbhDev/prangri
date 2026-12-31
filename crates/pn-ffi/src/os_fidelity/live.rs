@@ -11,7 +11,10 @@ pub(super) const UNIX_O_NOFOLLOW: i32 = 0o100000;
 ))]
 pub(super) const UNIX_O_NOFOLLOW: i32 = 0x20000;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", miri))]
+pub(super) const UNIX_O_NONBLOCK: i32 = 0;
+
+#[cfg(all(target_os = "linux", not(miri)))]
 pub(super) const UNIX_O_NONBLOCK: i32 = 0x800;
 
 #[cfg(target_os = "linux")]

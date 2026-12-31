@@ -75,17 +75,25 @@ const fn unix_o_nofollow() -> i32 {
 
 #[cfg(unix)]
 const fn unix_o_nonblock() -> i32 {
-    #[cfg(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios"
+    #[cfg(miri)]
+    {
+        0
+    }
+    #[cfg(all(
+        not(miri),
+        any(
+            target_os = "macos",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "ios"
+        )
     ))]
     {
         0x0004
     }
     #[cfg(all(
+        not(miri),
         target_os = "linux",
         not(any(
             target_arch = "mips",
@@ -97,25 +105,33 @@ const fn unix_o_nonblock() -> i32 {
     {
         0x0800
     }
-    #[cfg(all(target_os = "linux", any(target_arch = "mips", target_arch = "mips64")))]
+    #[cfg(all(
+        not(miri),
+        target_os = "linux",
+        any(target_arch = "mips", target_arch = "mips64")
+    ))]
     {
         0x0080
     }
     #[cfg(all(
+        not(miri),
         target_os = "linux",
         any(target_arch = "sparc", target_arch = "sparc64")
     ))]
     {
         0x4000
     }
-    #[cfg(not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios",
-        target_os = "linux"
-    )))]
+    #[cfg(all(
+        not(miri),
+        not(any(
+            target_os = "macos",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "ios",
+            target_os = "linux"
+        ))
+    ))]
     {
         0
     }
