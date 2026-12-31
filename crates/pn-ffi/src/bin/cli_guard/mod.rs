@@ -127,22 +127,36 @@ fn find_ignore_ascii_case(haystack: &str, needle: &str) -> Option<usize> {
     None
 }
 
-fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+fn skip_csi_sequence_inner(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    preserve_bare_tail: bool,
+) {
+    let mut saw_param_or_inter = false;
     while let Some(&c) = chars.peek() {
-        if ('0'..='?').contains(&c) {
+        let is_param = if preserve_bare_tail {
+            matches!(c, '0'..='9' | ';' | '?')
+        } else {
+            ('0'..='?').contains(&c)
+        };
+        if is_param {
+            saw_param_or_inter = true;
             let _ = chars.next();
         } else {
             break;
         }
     }
-    while let Some(&c) = chars.peek() {
-        if ('!'..='/').contains(&c) {
-            let _ = chars.next();
-        } else {
-            break;
+    if !preserve_bare_tail {
+        while let Some(&c) = chars.peek() {
+            if ('!'..='/').contains(&c) {
+                saw_param_or_inter = true;
+                let _ = chars.next();
+            } else {
+                break;
+            }
         }
     }
-    if let Some(&c) = chars.peek()
+    if (!preserve_bare_tail || saw_param_or_inter)
+        && let Some(&c) = chars.peek()
         && ('@'..='~').contains(&c)
     {
         let _ = chars.next();
@@ -161,7 +175,7 @@ fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_
     }
 }
 
-fn strip_terminal_escapes(raw: &str) -> String {
+fn strip_terminal_escapes_inner(raw: &str, preserve_bare_tail: bool) -> String {
     let mut cleaned = String::with_capacity(raw.len());
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
@@ -169,7 +183,7 @@ fn strip_terminal_escapes(raw: &str) -> String {
             '\x1b' => match chars.peek().copied() {
                 Some('[') => {
                     let _ = chars.next();
-                    skip_csi_sequence(&mut chars);
+                    skip_csi_sequence_inner(&mut chars, preserve_bare_tail);
                 }
                 Some(']') => {
                     let _ = chars.next();
@@ -193,13 +207,13 @@ fn strip_terminal_escapes(raw: &str) -> String {
                         let _ = chars.next();
                     }
                 }
-                Some('0'..='~') => {
+                Some('0'..='~') if !preserve_bare_tail => {
                     let _ = chars.next();
                 }
                 _ => {}
             },
             '\u{009B}' => {
-                skip_csi_sequence(&mut chars);
+                skip_csi_sequence_inner(&mut chars, preserve_bare_tail);
             }
             '\u{009D}' => {
                 skip_st_sequence(&mut chars, true);
@@ -347,7 +361,7 @@ fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
                     };
                     pos += c.len_utf8();
                 }
-                redacted.push_str(&strip_terminal_escapes(&rest[..next_secret]));
+                redacted.push_str(&strip_terminal_escapes_inner(&rest[..next_secret], false));
                 cursor += next_secret;
             } else {
                 redacted.push(ch);
@@ -364,8 +378,19 @@ pub(crate) fn sanitize_terminal_text(raw: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_STDERR_SCAN_BYTES);
     let mut truncated = raw.len() > bounded.len();
     let url_clean = redact_url_userinfo(bounded);
-    let pass1 = redact_secrets_impl(&url_clean, true);
-    let redacted = redact_secrets_impl(&pass1, false);
+    let std_pre = redact_secrets_impl(&strip_terminal_escapes_inner(&url_clean, false), false);
+    let soft_pre = redact_secrets_impl(&strip_terminal_escapes_inner(&url_clean, true), false);
+    let raw_pass1 = redact_secrets_impl(&url_clean, true);
+    let raw_scrubbed = redact_secrets_impl(&raw_pass1, false);
+    let mut redacted = std_pre;
+    let mut best_count = redacted.matches(REDACTED_TAG).count();
+    for candidate in [soft_pre, raw_scrubbed] {
+        let count = candidate.matches(REDACTED_TAG).count();
+        if count > best_count {
+            best_count = count;
+            redacted = candidate;
+        }
+    }
     let mut out = if redacted.len() > MAX_STDERR_SANITIZE_BYTES {
         truncated = true;
         truncate_utf8(&redacted, MAX_STDERR_SANITIZE_BYTES).to_owned()

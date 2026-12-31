@@ -221,4 +221,37 @@ fn sanitize_terminal_text_handles_malformed_csi_nf_bare_esc_and_chained_bearer()
             "leaked {leak:?} in {out:?}"
         );
     }
+    for (raw, leak) in [
+        ("gh\x1bp_topsecret123", "topsecret123"),
+        ("SRX-SEC\x1bRET:srxleak001", "srxleak001"),
+        ("gh\x1b[p_barecsi456", "barecsi456"),
+        ("gh\u{009B}p_c1split789", "c1split789"),
+        ("sk\x1b[-ant-secret789", "secret789"),
+        ("sk\x1b[-proj-secret789", "secret789"),
+        ("SRX\x1b[-SECRET:topsecret", "topsecret"),
+        ("SRX-SECRET\x1b[:topsecret", "topsecret"),
+        (
+            "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
+            "MIIE_secret_body",
+        ),
+        ("sk\u{009B}-ant-secret789", "secret789"),
+        ("ghp_abc\x1b[31;1mdef999", "def999"),
+    ] {
+        let out = sanitize_terminal_text(raw);
+        assert!(
+            !out.contains(leak)
+                && !out.contains("PRIVATE KEY")
+                && !out.contains('\x1b')
+                && out.contains(REDACTED_TAG),
+            "leaked canary for {raw:?}: {out:?}"
+        );
+    }
+    assert_eq!(
+        sanitize_terminal_text("\x1b[31merr: ghp_plain111 and gh\x1bp_split222\x1b[0m"),
+        "err: [REDACTED:K-INV-12] and [REDACTED:K-INV-12]"
+    );
+    assert_eq!(
+        sanitize_terminal_text("\x1b[H\x1b[2J\x1b[31mhello\x1b[0m"),
+        "hello"
+    );
 }

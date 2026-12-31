@@ -91,19 +91,26 @@ fn skip_csi_sequence_inner(
 ) {
     let mut had_params_or_interm = false;
     while let Some(&c) = chars.peek() {
-        if ('0'..='?').contains(&c) {
+        let is_param = if preserve_prefix_chars {
+            matches!(c, '0'..='9' | ';' | '?')
+        } else {
+            ('0'..='?').contains(&c)
+        };
+        if is_param {
             had_params_or_interm = true;
             let _ = chars.next();
         } else {
             break;
         }
     }
-    while let Some(&c) = chars.peek() {
-        if ('!'..='/').contains(&c) {
-            had_params_or_interm = true;
-            let _ = chars.next();
-        } else {
-            break;
+    if !preserve_prefix_chars {
+        while let Some(&c) = chars.peek() {
+            if ('!'..='/').contains(&c) {
+                had_params_or_interm = true;
+                let _ = chars.next();
+            } else {
+                break;
+            }
         }
     }
     if (!preserve_prefix_chars || had_params_or_interm)
@@ -445,6 +452,31 @@ mod tests {
                 "leaked canary or ESC for {sample:?}: {clean:?}"
             );
         }
+        for (raw, leak) in [
+            ("sk\x1b[-ant-secret789", "secret789"),
+            ("sk\x1b[-proj-secret789", "secret789"),
+            ("SRX\x1b[-SECRET:topsecret", "topsecret"),
+            ("SRX-SECRET\x1b[:topsecret", "topsecret"),
+            (
+                "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
+                "MIIE_secret_body",
+            ),
+            ("sk\u{009B}-ant-secret789", "secret789"),
+        ] {
+            let clean = sanitize_terminal_text(raw);
+            assert!(
+                !clean.contains(leak)
+                    && !clean.contains("PRIVATE KEY")
+                    && !clean.contains('\x1b')
+                    && clean.contains(REDACTED_MARKER),
+                "leaked CSI hyphen/colon/PEM canary for {raw:?}: {clean:?}"
+            );
+        }
+        assert_eq!(
+            sanitize_terminal_text("\x1b[H\x1b[2J\x1b[31mhello\x1b[0m"),
+            "hello"
+        );
+        assert_eq!(sanitize_terminal_text("\x1b[?25lready\x1b[?25h"), "ready");
         let oversized = vec![OsString::from("x".repeat(MAX_CLI_ARG_BYTES + 1))];
         assert!(collect_cli_args(oversized).is_err());
         let too_many: Vec<OsString> = (0..=MAX_CLI_ARGS).map(|_| OsString::from("a")).collect();
