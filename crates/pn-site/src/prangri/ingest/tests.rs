@@ -74,3 +74,21 @@ fn read_regular_utf8_capped_rejects_symlinks() {
     assert!(read_regular_utf8_capped(&link, 64).is_err());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn ingest_repo_rejects_symlink_root() {
+    use std::os::unix::fs::symlink;
+
+    let dir = unique_temp_dir("root-sym");
+    let real_root = dir.join("real");
+    let link_root = dir.join("link");
+    let _ = fs::create_dir_all(&real_root);
+    let _ = symlink(&real_root, &link_root);
+    let err = ingest_repo(&link_root).err();
+    assert!(
+        matches!(err, Some(SiteError::SecurityViolation(_))),
+        "expected SecurityViolation for symlinked repo root, got {err:?}"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -113,6 +113,16 @@ fn read_regular_asset_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, Sit
             path.display()
         )));
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if meta.dev() != fmeta.dev() || meta.ino() != fmeta.ino() {
+            return Err(SiteError::SecurityViolation(format!(
+                "Deploy asset '{}' changed identity while opening.",
+                crate::prangri::cli::sanitize_terminal_text(&path.display().to_string())
+            )));
+        }
+    }
     if fmeta.len() > max_bytes {
         return Err(SiteError::BudgetExceeded(format!(
             "Deploy asset '{}' exceeds {max_bytes} byte limit.",
@@ -162,7 +172,7 @@ fn walk_bundle_files(
         if crate::is_symlink_or_reparse(&meta) {
             return Err(SiteError::SecurityViolation(format!(
                 "Deploy bundle entry '{}' must not be a symlink.",
-                path.display()
+                crate::prangri::cli::sanitize_terminal_text(&path.display().to_string())
             )));
         }
         if meta.file_type().is_dir() {
@@ -174,6 +184,11 @@ fn walk_bundle_files(
                 .to_string_lossy()
                 .replace('\\', "/");
             files.push((rel, path));
+        } else {
+            return Err(SiteError::SecurityViolation(format!(
+                "Deploy bundle entry '{}' must be a regular file or directory.",
+                crate::prangri::cli::sanitize_terminal_text(&path.display().to_string())
+            )));
         }
     }
     Ok(())

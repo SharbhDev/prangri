@@ -44,6 +44,16 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteE
             path.display()
         )));
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if meta.dev() != fmeta.dev() || meta.ino() != fmeta.ino() {
+            return Err(SiteError::SecurityViolation(format!(
+                "source file '{}' changed identity while opening",
+                crate::prangri::cli::sanitize_terminal_text(&path.display().to_string())
+            )));
+        }
+    }
     if fmeta.len() > max_bytes {
         return Err(SiteError::BudgetExceeded(format!(
             "source file '{}' exceeds {max_bytes} byte limit",
@@ -296,6 +306,13 @@ fn parse_katas_yaml(raw: &str) -> Result<Vec<KataEntry>, SiteError> {
 }
 
 pub fn ingest_repo(repo_root: &Path) -> Result<SiteData, SiteError> {
+    let root_meta = fs::symlink_metadata(repo_root)?;
+    if crate::is_symlink_or_reparse(&root_meta) || !root_meta.file_type().is_dir() {
+        return Err(SiteError::SecurityViolation(format!(
+            "repository root '{}' must be a regular non-symlink directory",
+            crate::prangri::cli::sanitize_terminal_text(&repo_root.display().to_string())
+        )));
+    }
     let version = read_regular_utf8_capped(&repo_root.join("VERSION"), MAX_INGEST_FILE_BYTES)?
         .trim()
         .to_owned();

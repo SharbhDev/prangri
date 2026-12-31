@@ -177,12 +177,37 @@ fn collect_deploy_bundle_reads_regular_files_and_enforces_size_cap() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::symlink;
+        use std::os::unix::net::UnixListener;
         let outside = dir.join("outside.txt");
         let _ = fs::write(&outside, b"secret");
         let bundle = dir.join("bundle");
         let _ = fs::create_dir_all(&bundle);
         let _ = symlink(&outside, bundle.join("leak.html"));
         assert!(collect_deploy_bundle(&bundle).is_err());
+
+        let link_dir = dir.join("bundle-link");
+        let _ = symlink(&bundle, &link_dir);
+        assert!(collect_deploy_bundle(&link_dir).is_err());
+
+        let special_bundle = std::env::temp_dir().join(format!("pn-s{}-{seq}", std::process::id()));
+        let _ = fs::remove_dir_all(&special_bundle);
+        let _ = fs::create_dir_all(&special_bundle);
+        let _ = fs::write(special_bundle.join("index.html"), b"<html>ok</html>");
+        let sock_path = special_bundle.join("i.s");
+        let listener = UnixListener::bind(&sock_path);
+        assert!(
+            listener.is_ok(),
+            "failed to bind test Unix socket at {}: {:?}",
+            sock_path.display(),
+            listener.as_ref().err()
+        );
+        let err = collect_deploy_bundle(&special_bundle).err();
+        assert!(
+            matches!(err, Some(SiteError::SecurityViolation(_))),
+            "expected SecurityViolation for Unix socket entry, got {err:?}"
+        );
+        drop(listener);
+        let _ = fs::remove_dir_all(&special_bundle);
     }
 
     let _ = fs::remove_dir_all(&dir);
