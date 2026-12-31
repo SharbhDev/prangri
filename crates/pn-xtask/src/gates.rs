@@ -6,6 +6,7 @@ use std::path::Path;
 
 mod assurance;
 mod publish;
+mod registry;
 
 #[cfg(test)]
 use assurance::PORTABLE_RUNTIME_CRATES;
@@ -17,6 +18,7 @@ pub use publish::{
     check_crate_publish_workflows, check_desktop_preview_boundary, check_unpublished_boundary,
     crate_publish_workflow_errors,
 };
+pub use registry::{check_release_registry_disclosure, release_registry_errors};
 
 const EXPECTED_LIVE_GATES: usize = 23;
 const EXPECTED_ROADMAP_GATES: usize = 8;
@@ -200,6 +202,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     check_desktop_preview_boundary(repo_root)?;
     check_unpublished_boundary(repo_root)?;
     check_crate_publish_workflows(repo_root)?;
+    check_release_registry_disclosure(repo_root)?;
 
     println!(
         "OK: gates check passed ({} live + {} roadmap gates, all evidence paths valid, zero-entitlement boundary, PN-ASSURE-04 FFI boundary, PN-ASSURE-05 liveness wiring, ADR-0016 desktop preview, unpublished-crate, and crate publish workflow boundaries).",
