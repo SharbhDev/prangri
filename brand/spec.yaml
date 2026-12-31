@@ -1,0 +1,69 @@
+schema_version: 2
+pillar: prangri
+zone: zone2
+zone1_denylist: null
+theme_file: brand/themes/prangri.toml
+theme_section: "[themes.prangri-dark.chrome]"
+rim_rgb: [56, 189, 248]
+artwork_stops: ["#7DD3FC", "#38BDF8", "#0284C7", "#0B2435", "#93C5FD"]
+cut_contour: "#EC008C"
+master:
+  path: brand/masters/foundry-subject.png
+  min_width: 2560
+  focal_rect: [0.14, 0.14, 0.72, 0.72]
+  target_fill_ratio: [0.58, 0.84]
+  icon_fill_ratio: [0.62, 0.84]
+  max_centroid_offset: 0.04
+plates:
+  emblem_full: brand/plates/emblem-full.svg
+  emblem_mono: brand/plates/emblem-mono.svg
+  lockup_dark: brand/plates/lockup-dark.svg
+  lockup_light: brand/plates/lockup-light.svg
+  trinity_lockup_dark: null
+  trinity_lockup_light: null
+  lockup_overlay_png: brand/plates/lockup-overlay.png
+  trinity_overlay_png: null
+svg_outputs:
+  - { plate: emblem_full, out: brand/assets/mark.svg, variant: dark }
+  - { plate: emblem_full, out: brand/assets/mark-light.svg, variant: light }
+  - { plate: emblem_mono, out: brand/assets/mono.svg, variant: mono }
+  - { plate: lockup_dark, out: brand/assets/lockup-dark.svg, variant: dark }
+  - { plate: lockup_light, out: brand/assets/lockup-light.svg, variant: light }
+  - { plate: emblem_mono, out: brand/print/mark-dark.svg, variant: print_dark }
+  - { plate: emblem_mono, out: brand/print/mark-light.svg, variant: print_light }
+  - { plate: emblem_mono, out: brand/print/sticker-diecut.svg, variant: print_sticker }
+curated:
+  - { path: brand/assets/demo.gif, source_master: null }
+  - { path: brand/assets/emblem.jpg, source_master: null }
+  - { path: brand/assets/face.jpg, source_master: null }
+  - { path: brand/assets/hero.jpg, source_master: null }
+  - { path: brand/assets/trinity-banner.jpg, source_master: null }
+  - { path: brand/wallpapers/desktop-prangri-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/desktop-prangri-bastion-stance-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/desktop-prangri-fortress-descent-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/desktop-prangri-gale-sweep-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/desktop-prangri-mundamala-descent-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/desktop-prangri-storm-surge-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/desktop-prangri-ugra-tempest-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/desktop-trinity-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-prangri-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-prangri-bastion-stance-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-prangri-crest-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-prangri-fortress-descent-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-prangri-gale-sweep-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-prangri-mundamala-descent-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-prangri-storm-surge-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-prangri-ugra-tempest-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-trinity-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/ultrawide-prangri-3440x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/ultrawide-trinity-3440x1440.jpg, source_master: null }
+delegated:
+  - { path: brand/tokens.toml, owner: srx-docgen }
+  - { path: brand/narrative.yaml, owner: docs }
+  - { prefix: brand/themes/, owner: srx-docgen }
+  - { path: brand/assets/architecture-dark.svg, owner: srx-docgen }
+  - { path: brand/assets/architecture-light.svg, owner: srx-docgen }
+  - { path: brand/assets/budgets-dark.svg, owner: srx-docgen }
+  - { path: brand/assets/budgets-light.svg, owner: srx-docgen }
+  - { glob: "brand/**/*.md", owner: docs }
+mirrors: []

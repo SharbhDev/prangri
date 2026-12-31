@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri monochrome mark">
+  <g fill="currentColor">
+    <path d="M140 146 C170 124 198 98 222 68 C206 112 182 144 148 164 Z" />
+    <path d="M144 168 C174 154 196 136 212 114 C196 148 174 174 144 186 Z" />
+    <path d="M140 190 C162 182 178 172 190 158 C178 182 160 196 136 204 Z" />
+    <path d="M104 72 L144 128 L104 206 L64 128 Z" />
+    <path d="M104 34 L111 60 L107 57 L107 78 L101 78 L101 57 L97 60 Z" />
+  </g>
+</svg>
