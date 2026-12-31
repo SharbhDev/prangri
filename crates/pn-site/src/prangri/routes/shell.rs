@@ -214,7 +214,7 @@ pub(super) fn page_shell_with_meta(
         "<nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile\">\
 <div class=\"pop-head\"><strong>Navigation</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Close</button></div>\
 <div class=\"mobile-nav-list\">{mobile_links}</div>\
-{}\
+<div class=\"mobile-ctl-group\">{}</div>\
 </nav>\n",
         pn_web::render_mobile_appearance_controls(),
     );

@@ -19,23 +19,49 @@ pub(super) fn render_home(
     let cvd_states = proofs.g13_audit.states_checked;
     let proof_count = proofs.artifacts.len();
 
-    let proof_hero = match find_proof(proofs, "wb-overlay") {
-        Some(p) => format!(
-            "<figure class=\"ed-frame\">\
+    let specimens: &[(&str, &str, &str)] = &[
+        ("wb-overlay", "SafetyModal Overlay", "SafetyModal overlay"),
+        ("c8-dark", "SBC C8 Dark", "C8 indexed PLTE"),
+        ("fidelity-f4", "F4 Optical", "F4 optical profile"),
+        ("showcase-desktop", "Desktop Workbench", "Desktop 2x SDF AA"),
+    ];
+    let mut pf_radios = String::new();
+    let mut pf_tabs = String::new();
+    let mut pf_panes = String::new();
+    for (idx, &(id, tab_label, cap_tag)) in specimens.iter().enumerate() {
+        let n = idx + 1;
+        let chk = if n == 1 { " checked" } else { "" };
+        pf_radios.push_str(&format!(
+            "<input class=\"nx-sr-in pf-r{n}\" type=\"radio\" name=\"pf-spec\" id=\"pf-r{n}\"{chk}>"
+        ));
+        pf_tabs.push_str(&format!(
+            "<label class=\"pf-tab pf-l{n}\" for=\"pf-r{n}\">{tab_label}</label>"
+        ));
+        if let Some(p) = find_proof(proofs, id) {
+            pf_panes.push_str(&format!(
+                "<figure class=\"pf-pane pf-p{n} pf-frame ed-frame\">\
 <img src=\"{}\" alt=\"{}\" width=\"{}\" height=\"{}\">\
-<figcaption><span>{} &middot; SafetyModal overlay</span><span>{} &times; {} px &middot; <code>{}</code></span></figcaption>\
+<figcaption class=\"pf-cap\"><span>{} &middot; {}</span><span>{} &times; {} px &middot; <code>{}</code></span></figcaption>\
 </figure>",
-            html_escape(&resolver.asset(&p.rel_asset)),
-            html_escape(p.alt),
-            p.width,
-            p.height,
-            html_escape(p.format_label),
-            p.width,
-            p.height,
-            html_escape(&p.fnv1a64),
-        ),
-        None => String::new(),
-    };
+                html_escape(&resolver.asset(&p.rel_asset)),
+                html_escape(p.alt),
+                p.width,
+                p.height,
+                html_escape(p.format_label),
+                html_escape(cap_tag),
+                p.width,
+                p.height,
+                html_escape(&p.fnv1a64),
+            ));
+        }
+    }
+    let proof_hero = format!(
+        "<div class=\"pf-switcher\" role=\"region\" aria-label=\"Dogfooded framebuffer proof switcher\">\
+{pf_radios}\
+<div class=\"pf-tabs\" role=\"group\" aria-label=\"Select proof specimen\">{pf_tabs}</div>\
+{pf_panes}\
+</div>"
+    );
 
     let ed_stage = pn_web::render_ed_stage(
         "Prangri interactive architecture overview",

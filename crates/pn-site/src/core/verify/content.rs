@@ -238,6 +238,8 @@ pub(super) fn check_m4_selectors_and_hero(rel_out: &str, html: &str) -> Result<(
             "id=\"theme-auto\"",
             "id=\"appearance-popover\"",
             "class=\"ed-stage\"",
+            "class=\"pf-switcher\"",
+            "class=\"mobile-ctl-group\"",
         ] {
             if !html.contains(required) {
                 return Err(SiteError::InvalidInput(format!(

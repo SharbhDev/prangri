@@ -525,3 +525,19 @@ fn external_assets_internal_links_and_img_dims_enforce_protocol_rel_srcset_trave
     let _ = fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn v31_polish_invariants_hold() {
+    let base_css = include_str!("../../../assets/tokens/base.css");
+    assert!(base_css.contains("--nx-p-acc-l: #0369A1;"));
+    assert!(base_css.contains("--nx-p-acc-d: #38BDF8;"));
+    assert!(base_css.contains("--nx-p-bg-d: #07101C;"));
+    assert!(!base_css.contains(".brand-link img { width: 24px; height: 24px; display: block; }"));
+    assert!(!base_css.contains(".home-band:first-child"));
+    assert!(!base_css.contains("backdrop-filter"));
+    assert!(base_css.contains(".pf-switcher"));
+    let nx_sha = sha256_hex(pn_web::NX_COMPONENTS_CSS.as_bytes());
+    assert_eq!(nx_sha, EXPECTED_NX_CSS_SHA256);
+    assert!(!pn_web::NX_COMPONENTS_CSS.contains("999px"));
+    assert!(pn_web::NX_COMPONENTS_CSS.contains(".ed-stage-bar::before"));
+}
