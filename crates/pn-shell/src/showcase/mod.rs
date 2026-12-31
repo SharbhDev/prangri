@@ -45,7 +45,7 @@ pub const SHOWCASE_HEIGHT: u32 = 180;
 pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-core-controls", 0x0aec_25e5_1f89_a6a1),
     ("desktop-ade-widgets", 0x6e6c_884d_f1ed_9931),
-    ("desktop-overlays-sealed", 0xb8ae_74f7_777b_7c94),
+    ("desktop-overlays-sealed", 0x51fa_7af3_e7e2_d824),
     ("tv-wallboard-10ft", 0x6487_411a_ee7d_c93f),
     ("sbc-high-contrast-forced", 0xcae4_df4b_24cd_543e),
     ("desktop-m3b-controls", 0xbf1d_86a6_5d28_7f12),
