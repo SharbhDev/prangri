@@ -142,7 +142,10 @@ pub(super) fn cmd_bench_compositor(args: &[String]) -> u8 {
                 }
             }
             other => {
-                eprintln!("ERR unknown flag for bench-compositor: {other}");
+                eprintln!(
+                    "ERR unknown flag for bench-compositor: {}",
+                    sanitize_cli_err(other)
+                );
                 return 1;
             }
         }
@@ -210,8 +213,8 @@ pub(super) fn cmd_preview_ppm(args: &[String]) -> u8 {
                     eprintln!("ERR missing value for --width");
                     return 1;
                 };
-                let Ok(v) = raw.parse::<u32>() else {
-                    eprintln!("ERR invalid u32 for --width: {raw}");
+                let Some(v) = parse_strict_u32(raw) else {
+                    eprintln!("ERR invalid u32 for --width: {}", sanitize_cli_err(raw));
                     return 1;
                 };
                 if let Err(err) = set_once_val(&mut width_opt, v, "--width") {
@@ -225,8 +228,8 @@ pub(super) fn cmd_preview_ppm(args: &[String]) -> u8 {
                     eprintln!("ERR missing value for --height");
                     return 1;
                 };
-                let Ok(v) = raw.parse::<u32>() else {
-                    eprintln!("ERR invalid u32 for --height: {raw}");
+                let Some(v) = parse_strict_u32(raw) else {
+                    eprintln!("ERR invalid u32 for --height: {}", sanitize_cli_err(raw));
                     return 1;
                 };
                 if let Err(err) = set_once_val(&mut height_opt, v, "--height") {
@@ -241,7 +244,7 @@ pub(super) fn cmd_preview_ppm(args: &[String]) -> u8 {
                     return 1;
                 };
                 let Some(parsed) = SbcThemeId::from_slug(slug) else {
-                    eprintln!("ERR unknown theme slug: {slug}");
+                    eprintln!("ERR unknown theme slug: {}", sanitize_cli_err(slug));
                     return 1;
                 };
                 if let Err(err) = set_once_val(&mut theme_opt, parsed, "--theme") {
@@ -268,7 +271,7 @@ pub(super) fn cmd_preview_ppm(args: &[String]) -> u8 {
                     return 1;
                 };
                 let Some(posture) = ChromePosture::parse_str(raw) else {
-                    eprintln!("ERR invalid chrome posture: {raw}");
+                    eprintln!("ERR invalid chrome posture: {}", sanitize_cli_err(raw));
                     return 1;
                 };
                 if let Err(err) = set_once_val(&mut chrome_posture_opt, posture, "--chrome-posture")
@@ -284,7 +287,10 @@ pub(super) fn cmd_preview_ppm(args: &[String]) -> u8 {
                 }
             }
             other => {
-                eprintln!("ERR unknown flag for preview-ppm: {other}");
+                eprintln!(
+                    "ERR unknown flag for preview-ppm: {}",
+                    sanitize_cli_err(other)
+                );
                 return 1;
             }
         }
@@ -363,7 +369,11 @@ pub(super) fn cmd_preview_ppm(args: &[String]) -> u8 {
     let ppm = wb.encode_ppm();
     let digest = wb.fnv1a64();
     if let Err(err) = write_atomic_nofollow(Path::new(&path), &ppm) {
-        eprintln!("ERR write failed for {path}: {err}");
+        eprintln!(
+            "ERR write failed for {}: {}",
+            sanitize_cli_err(&path),
+            sanitize_cli_err(&err.to_string())
+        );
         return 1;
     }
 
@@ -423,8 +433,8 @@ pub(super) fn cmd_diff_ppm(args: &[String]) -> u8 {
                     eprintln!("ERR missing value for --tolerance");
                     return 1;
                 };
-                let Ok(v) = raw.parse::<u8>() else {
-                    eprintln!("ERR invalid u8 for --tolerance: {raw}");
+                let Some(v) = parse_strict_u8(raw) else {
+                    eprintln!("ERR invalid u8 for --tolerance: {}", sanitize_cli_err(raw));
                     return 1;
                 };
                 if let Err(err) = set_once_val(&mut tolerance_opt, v, "--tolerance") {
@@ -438,8 +448,8 @@ pub(super) fn cmd_diff_ppm(args: &[String]) -> u8 {
                     eprintln!("ERR missing value for --max-ppm");
                     return 1;
                 };
-                let Ok(v) = raw.parse::<u32>() else {
-                    eprintln!("ERR invalid u32 for --max-ppm: {raw}");
+                let Some(v) = parse_strict_u32(raw) else {
+                    eprintln!("ERR invalid u32 for --max-ppm: {}", sanitize_cli_err(raw));
                     return 1;
                 };
                 if v > MAX_DIFF_RATIO_PPM {
@@ -452,7 +462,7 @@ pub(super) fn cmd_diff_ppm(args: &[String]) -> u8 {
                 }
             }
             other => {
-                eprintln!("ERR unknown flag for diff-ppm: {other}");
+                eprintln!("ERR unknown flag for diff-ppm: {}", sanitize_cli_err(other));
                 return 1;
             }
         }
@@ -498,7 +508,11 @@ pub(super) fn cmd_diff_ppm(args: &[String]) -> u8 {
             }
         };
         if let Err(err) = write_atomic_nofollow(Path::new(&hp), &heatmap.encode_ppm()) {
-            eprintln!("ERR write failed for {hp}: {err}");
+            eprintln!(
+                "ERR write failed for {}: {}",
+                sanitize_cli_err(&hp),
+                sanitize_cli_err(&err.to_string())
+            );
             return 1;
         }
     }
@@ -544,7 +558,10 @@ pub(super) fn cmd_swatch_sheet(args: &[String]) -> u8 {
                 }
             }
             other => {
-                eprintln!("ERR unknown flag for swatch-sheet: {other}");
+                eprintln!(
+                    "ERR unknown flag for swatch-sheet: {}",
+                    sanitize_cli_err(other)
+                );
                 return 1;
             }
         }
@@ -556,7 +573,7 @@ pub(super) fn cmd_swatch_sheet(args: &[String]) -> u8 {
         return 1;
     };
     let Some(theme) = SbcThemeId::from_slug(&slug) else {
-        eprintln!("ERR unknown theme slug: {slug}");
+        eprintln!("ERR unknown theme slug: {}", sanitize_cli_err(&slug));
         return 1;
     };
     let (surf, summary) = match render_theme_swatch_sheet(theme, cvd_safe) {
@@ -567,7 +584,11 @@ pub(super) fn cmd_swatch_sheet(args: &[String]) -> u8 {
         }
     };
     if let Err(err) = write_atomic_nofollow(Path::new(&path), &surf.encode_ppm()) {
-        eprintln!("ERR write failed for {path}: {err}");
+        eprintln!(
+            "ERR write failed for {}: {}",
+            sanitize_cli_err(&path),
+            sanitize_cli_err(&err.to_string())
+        );
         return 1;
     }
     println!(

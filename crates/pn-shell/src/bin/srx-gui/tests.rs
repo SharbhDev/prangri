@@ -36,6 +36,28 @@ fn capped_read_and_atomic_write_handle_regular_and_symlink_paths() -> io::Result
         assert!(read_regular_file_capped_nofollow(&dir_link.join("real.ppm"), 64).is_err());
     }
 
+    #[cfg(windows)]
+    {
+        let outside = dir.join("outside_win");
+        fs::create_dir_all(&outside)?;
+        let junction = dir.join("junction_escape");
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&outside)
+            .status()?;
+        assert!(status.success(), "mklink /J failed");
+        let target_file = outside.join("real.ppm");
+        fs::write(&target_file, b"ok")?;
+        assert!(ensure_safe_dir_nofollow(&junction).is_err());
+        assert!(read_regular_file_capped_nofollow(&junction.join("real.ppm"), 64).is_err());
+        assert!(write_atomic_nofollow(&junction.join("out.ppm"), b"nope").is_err());
+        let _ = fs::remove_dir(&junction);
+    }
+
+    assert!(write_atomic_nofollow(Path::new("."), b"nope").is_err());
+    assert!(write_atomic_nofollow(Path::new(".."), b"nope").is_err());
+
     let _ = fs::remove_dir_all(&dir);
     Ok(())
 }
@@ -125,4 +147,96 @@ fn chrome_posture_flag_parses_and_rejects_duplicates_and_invalid_values() {
         run_cli_code(&mk(&["preview-ppm", "--chrome-posture", "bogus"])),
         1
     );
+}
+
+#[test]
+fn cli_enforces_arg_caps_strict_unsigned_ints_safe_paths_and_scrubbed_errors() {
+    let mk = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+
+    let too_many: Vec<String> = std::iter::once("dump-state".to_owned())
+        .chain((0..MAX_CLI_ARGS).map(|_| "--cvd".to_owned()))
+        .collect();
+    assert_eq!(run_cli_code(&too_many), 2);
+
+    let huge = "a".repeat(MAX_CLI_ARG_BYTES + 1);
+    assert_eq!(run_cli_code(&["preview-ppm".to_owned(), huge.clone()]), 1);
+    assert_eq!(run_cli_code(&["dump-state".to_owned(), huge]), 2);
+
+    for bad_path in [
+        "   ",
+        " out.ppm",
+        "out.ppm ",
+        "out.ppm.",
+        "out\0.ppm",
+        "out\u{202E}.ppm",
+        "out\u{3164}.ppm",
+        "CON",
+        "NUL.ppm",
+        "COM1",
+        "CONIN$.ppm",
+        "bad*.ppm",
+        "bad?.ppm",
+        "bad|a.ppm",
+        "sub/ads:stream.ppm",
+    ] {
+        assert_eq!(
+            run_cli_code(&mk(&["preview-ppm", "--out", bad_path])),
+            1,
+            "expected preview-ppm path rejection for {bad_path:?}"
+        );
+        assert_eq!(
+            run_cli_code(&mk(&["dump-state", "--out", bad_path])),
+            2,
+            "expected dump-state path rejection for {bad_path:?}"
+        );
+    }
+
+    assert_eq!(run_cli_code(&mk(&["dump-state", "--width", "+640"])), 2);
+    assert_eq!(run_cli_code(&mk(&["dump-state", "--height", "+360"])), 2);
+    assert_eq!(
+        run_cli_code(&mk(&["dump-state", "--max-bytes", "+1024"])),
+        2
+    );
+    assert_eq!(run_cli_code(&mk(&["dump-state", "--max-ops", "+16"])), 2);
+    assert_eq!(
+        run_cli_code(&mk(&["preview-ppm", "--out", "a.ppm", "--width", "+640"])),
+        1
+    );
+    assert_eq!(
+        run_cli_code(&mk(&[
+            "diff-ppm",
+            "--left",
+            "a.ppm",
+            "--right",
+            "b.ppm",
+            "--tolerance",
+            "+1"
+        ])),
+        1
+    );
+    assert_eq!(
+        run_cli_code(&mk(&[
+            "diff-ppm",
+            "--left",
+            "a.ppm",
+            "--right",
+            "b.ppm",
+            "--max-ppm",
+            "+10"
+        ])),
+        1
+    );
+
+    let scrubbed = sanitize_cli_err("bad ghp_cli_canary_1234567890 \x1b\u{202E}ok");
+    assert!(
+        !scrubbed.contains("cli_canary_1234567890"),
+        "leaked secret: {scrubbed}"
+    );
+    assert!(
+        !scrubbed
+            .chars()
+            .any(|c| c.is_control() || pn_core::is_unsafe_ui_char(c)),
+        "leaked unsafe char: {scrubbed:?}"
+    );
+    assert!(sanitize_cli_err(&"z".repeat(1_024)).len() <= MAX_CLI_ERR_BYTES + 3);
 }
