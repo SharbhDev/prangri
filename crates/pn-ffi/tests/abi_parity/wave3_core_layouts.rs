@@ -623,6 +623,28 @@ fn wave3_core_layouts(m: &mut BTreeMap<&'static str, StructLayout>) {
         },
     );
     m.insert(
+        "srx_theme__OklabQ16Pod_t",
+        StructLayout {
+            size: size_of::<SrxOklabQ16Pod>(),
+            offsets: &[
+                ("l", offset_of!(SrxOklabQ16Pod, l)),
+                ("a", offset_of!(SrxOklabQ16Pod, a)),
+                ("b", offset_of!(SrxOklabQ16Pod, b)),
+                ("pad", offset_of!(SrxOklabQ16Pod, pad)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_theme__U128Pair_t",
+        StructLayout {
+            size: size_of::<SrxThemeU128Pair>(),
+            offsets: &[
+                ("sn_f_hi", offset_of!(SrxThemeU128Pair, sn_f_hi)),
+                ("sn_f_lo", offset_of!(SrxThemeU128Pair, sn_f_lo)),
+            ],
+        },
+    );
+    m.insert(
         "srx_tv__TvGrid16_t",
         StructLayout {
             size: size_of::<SrxTvGrid16>(),

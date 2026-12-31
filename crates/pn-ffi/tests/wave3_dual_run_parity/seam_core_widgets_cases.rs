@@ -432,6 +432,96 @@ fn pn_core_dual_run_matches_rust_oracle() -> Result<(), Box<dyn std::error::Erro
 }
 
 #[test]
+fn pn_core_theme_lut_dual_run_bit_exact() {
+    use pn_core::theme::{PRANGRI_DARK, PRANGRI_LIGHT};
+    use pn_core::theme_lut::{
+        CvdKind, apca_lc_abs_q16, oklab_delta_e_q16, simulate_machado_oklab_q16,
+    };
+
+    assert_eq!(sn_core::theme_lut_verify(), 1);
+
+    let bad = sn_core::theme_simulate_machado_oklab_q16(0xFFFF_FFFF, 99);
+    assert_eq!(
+        (bad.l, bad.a, bad.b, bad.pad),
+        (0, 0, 0, 0),
+        "invalid cvd_kind must fail closed"
+    );
+
+    let mut samples: Vec<u32> = vec![
+        0xFF00_0000,
+        0xFF01_0101,
+        0xFF10_1010,
+        0xFF20_2020,
+        0xFF80_8080,
+        0xFFFF_FFFF,
+    ];
+    for t in [&PRANGRI_DARK, &PRANGRI_LIGHT] {
+        samples.extend([
+            t.bg_canvas,
+            t.bg_recessed,
+            t.bg_elevated,
+            t.bg_overlay,
+            t.fg_primary,
+            t.fg_secondary,
+            t.fg_muted,
+            t.fg_disabled,
+            t.accent_primary,
+            t.accent_on_primary,
+            t.cvd_status_pass,
+            t.cvd_status_warn,
+            t.cvd_status_fail,
+            t.cvd_status_info,
+        ]);
+    }
+    for &theme_id in &pn_sbc::ALL_THEMES {
+        let sw = pn_sbc::theme_swatches(theme_id);
+        samples.extend([
+            sw.bg_canvas,
+            sw.bg_recessed,
+            sw.fg_primary,
+            sw.fg_muted,
+            sw.accent,
+            sw.border,
+        ]);
+    }
+
+    for &fg in &samples {
+        for &bg in &samples {
+            assert_eq!(
+                sn_core::theme_apca_lc_abs_q16(fg, bg),
+                apca_lc_abs_q16(fg, bg),
+                "APCA Q16.16 mismatch for fg=0x{fg:08x} bg=0x{bg:08x}"
+            );
+        }
+    }
+
+    for kind in [CvdKind::Protan, CvdKind::Deutan, CvdKind::Tritan] {
+        let mut r_labs = Vec::with_capacity(samples.len());
+        let mut s_labs = Vec::with_capacity(samples.len());
+        for &argb in &samples {
+            let r_lab = simulate_machado_oklab_q16(argb, kind);
+            let s_lab = sn_core::theme_simulate_machado_oklab_q16(argb, kind as u8);
+            assert_eq!(
+                (s_lab.l, s_lab.a, s_lab.b, s_lab.pad),
+                (r_lab[0], r_lab[1], r_lab[2], 0),
+                "Machado OKLab mismatch for {kind:?} argb=0x{argb:08x}"
+            );
+            r_labs.push(r_lab);
+            s_labs.push(s_lab);
+        }
+        for i in 0..r_labs.len() {
+            for j in 0..r_labs.len() {
+                assert_eq!(
+                    sn_core::theme_oklab_delta_e_q16(s_labs[i], s_labs[j]),
+                    oklab_delta_e_q16(r_labs[i], r_labs[j]),
+                    "OKLab delta_E mismatch for {kind:?} pair ({i}, {j})"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn pn_widgets_dual_run_matches_rust_oracle() {
     assert_eq!(sn_widgets::viewport_verify(), 1);
     assert_eq!(sn_widgets::diff_verify(), 1);

@@ -50,6 +50,14 @@ pub use signals::signal_set
 pub use text_fold::TextFoldOut
 pub use text_fold::text_fold_is_combining
 pub use text_fold::text_fold_scalar
+pub use theme::CVD_DEUTAN
+pub use theme::CVD_PROTAN
+pub use theme::CVD_TRITAN
+pub use theme::OklabQ16Pod
+pub use theme::THEME_LUT_ROM_BYTES
+pub use theme::theme_apca_lc_abs_q16
+pub use theme::theme_oklab_delta_e_q16
+pub use theme::theme_simulate_machado_oklab_q16
 pub use tv::DIR_DOWN
 pub use tv::DIR_LEFT
 pub use tv::DIR_RIGHT
@@ -397,6 +405,39 @@ pub fn core_a11y_guard_verify() -> U32 ! {} {
     }
     let bad_len = LocalEditGuardPod { expected_rev: 3, current_rev: 3, expected_gen: 1, current_gen: 1, utf8_bytes: 1024, is_focused: 1, is_enabled: 1, is_readonly: 0, safety_modal_active: 0, ime_preedit_active: 0 }
     if validate_local_edit(&bad_len) {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn core_theme_lut_verify() -> U32 ! {} {
+    if theme_apca_lc_abs_q16(4278190080, 4294967295) <= 6553600 {
+        return 0
+    }
+    if theme_apca_lc_abs_q16(4286611584, 4286611584) != 0 {
+        return 0
+    }
+    if theme_apca_lc_abs_q16(4293653497, 4278524197) < 4915200 {
+        return 0
+    }
+    let bad = theme_simulate_machado_oklab_q16(4294967295, 99)
+    if bad.l != 0 || bad.a != 0 || bad.b != 0 || bad.pad != 0 {
+        return 0
+    }
+    let p_a = theme_simulate_machado_oklab_q16(4281919743, CVD_PROTAN)
+    let p_b = theme_simulate_machado_oklab_q16(4294897802, CVD_PROTAN)
+    if theme_oklab_delta_e_q16(p_a, p_b) < 7864 {
+        return 0
+    }
+    let d_a = theme_simulate_machado_oklab_q16(4281919743, CVD_DEUTAN)
+    let d_b = theme_simulate_machado_oklab_q16(4294897802, CVD_DEUTAN)
+    if theme_oklab_delta_e_q16(d_a, d_b) < 7864 {
+        return 0
+    }
+    let t_a = theme_simulate_machado_oklab_q16(4281919743, CVD_TRITAN)
+    let t_b = theme_simulate_machado_oklab_q16(4294897802, CVD_TRITAN)
+    if theme_oklab_delta_e_q16(t_a, t_b) < 7864 {
         return 0
     }
     1

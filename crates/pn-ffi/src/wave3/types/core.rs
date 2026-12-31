@@ -74,6 +74,22 @@ pub struct SrxTextFoldOut {
     pub pad2: u8,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SrxOklabQ16Pod {
+    pub l: i32,
+    pub a: i32,
+    pub b: i32,
+    pub pad: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SrxThemeU128Pair {
+    pub sn_f_hi: u64,
+    pub sn_f_lo: u64,
+}
+
 define_sn_result!(SrxResU32OverlayErr, SrxResU32OverlayErrData, u32);
 define_sn_result!(SrxResU64OverlayErr, SrxResU64OverlayErrData, u64);
 define_sn_result!(SrxResU32SignalErr, SrxResU32SignalErrData, u32);

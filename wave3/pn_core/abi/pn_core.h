@@ -387,6 +387,26 @@ SRX_STATIC_ASSERT(offsetof(srx_text_fold__TextFoldOut_t, pad0) == 13u, "srx_text
 SRX_STATIC_ASSERT(offsetof(srx_text_fold__TextFoldOut_t, pad1) == 14u, "srx_text_fold__TextFoldOut_t.pad1");
 SRX_STATIC_ASSERT(offsetof(srx_text_fold__TextFoldOut_t, pad2) == 15u, "srx_text_fold__TextFoldOut_t.pad2");
 
+typedef struct srx_theme__OklabQ16Pod {
+    int32_t l;
+    int32_t a;
+    int32_t b;
+    uint32_t pad;
+} srx_theme__OklabQ16Pod_t;
+SRX_STATIC_ASSERT(sizeof(srx_theme__OklabQ16Pod_t) == 16u, "srx_theme__OklabQ16Pod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_theme__OklabQ16Pod_t, l) == 0u, "srx_theme__OklabQ16Pod_t.l");
+SRX_STATIC_ASSERT(offsetof(srx_theme__OklabQ16Pod_t, a) == 4u, "srx_theme__OklabQ16Pod_t.a");
+SRX_STATIC_ASSERT(offsetof(srx_theme__OklabQ16Pod_t, b) == 8u, "srx_theme__OklabQ16Pod_t.b");
+SRX_STATIC_ASSERT(offsetof(srx_theme__OklabQ16Pod_t, pad) == 12u, "srx_theme__OklabQ16Pod_t.pad");
+
+typedef struct srx_theme__U128Pair {
+    uint64_t sn_f_hi;
+    uint64_t sn_f_lo;
+} srx_theme__U128Pair_t;
+SRX_STATIC_ASSERT(sizeof(srx_theme__U128Pair_t) == 16u, "srx_theme__U128Pair_t size");
+SRX_STATIC_ASSERT(offsetof(srx_theme__U128Pair_t, sn_f_hi) == 0u, "srx_theme__U128Pair_t.sn_f_hi");
+SRX_STATIC_ASSERT(offsetof(srx_theme__U128Pair_t, sn_f_lo) == 8u, "srx_theme__U128Pair_t.sn_f_lo");
+
 typedef struct srx_arr_u32_16 {
     uint32_t data[16u];
 } srx_arr_u32_16_t;
@@ -492,6 +512,9 @@ srx_res_u64_signals__SignalErr_t sn_signals__signal_set(srx_signals__SignalGraph
 uint32_t sn_signals__signal_dispose_owner(srx_signals__SignalGraph64_t * sn_v_g, uint32_t sn_v_owner);
 uint8_t sn_text_fold__text_fold_is_combining(uint32_t sn_v_code);
 srx_text_fold__TextFoldOut_t sn_text_fold__text_fold_scalar(uint32_t sn_v_code);
+uint32_t sn_theme__theme_apca_lc_abs_q16(uint32_t sn_v_text_argb, uint32_t sn_v_bg_argb);
+srx_theme__OklabQ16Pod_t sn_theme__theme_simulate_machado_oklab_q16(uint32_t sn_v_argb, uint8_t sn_v_cvd_kind);
+uint32_t sn_theme__theme_oklab_delta_e_q16(srx_theme__OklabQ16Pod_t sn_v_a, srx_theme__OklabQ16Pod_t sn_v_b);
 typedef struct srx_res_tv__TvGrid16_tv__TvErr {
     uint8_t is_ok;
     union {
@@ -522,6 +545,7 @@ uint32_t sn_core_ver_surf_50_tv_scc_verify(void);
 uint32_t sn_core_fidelity_verify(void);
 uint32_t sn_core_text_fold_verify(void);
 uint32_t sn_core_a11y_guard_verify(void);
+uint32_t sn_core_theme_lut_verify(void);
 
 #ifdef __cplusplus
 }

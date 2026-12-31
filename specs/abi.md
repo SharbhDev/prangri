@@ -56,7 +56,7 @@ All ten Wave 2 modules share the exact 16-byte handle-indexed slab descriptor:
 ## 5. Wave 3 Multi-Module Shulni Packages
 
 * `wave3/pn_seam/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_seam.h`, and `pn_seam_harness.c`) implementing mutable `IntentRing256`, `FrameSlab4096`, and `ObserverTable64` (`Handle<U64>`) contracts against `G11` and `W4`.
-* `wave3/pn_core/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_core.h`, and `pn_core_harness.c`) implementing mutable `SignalGraph64` (`G12`), `OverlayStack32` (`INV-GUI-08`), `TvGrid16` (`VER-SURF-50` and `VER-SURF-49`), and `fidelity.sn` (`FidelityPolicyState_t`, `296 B`).
+* `wave3/pn_core/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_core.h`, and `pn_core_harness.c`) implementing mutable `SignalGraph64` (`G12`), `OverlayStack32` (`INV-GUI-08`), `TvGrid16` (`VER-SURF-50` and `VER-SURF-49`), `fidelity.sn` (`FidelityPolicyState_t`, `296 B`), and `theme.sn` (`OklabQ16Pod_t`, `16 B`, fixed-point `Q16.16` APCA-W3 and Machado OKLab LUTs).
 * `wave3/pn_render/`: adds `pacer_deadline_core` clock-regression guard and additive `16 B` `srx_pacer__NativeFramePacerState_t` plus `srx_pacer__NativeDeadlineResult_t` (`SRX_ABI_VERSION = 1u`).
 * `wave3/pn_shell/`: sets `TOTAL_PRANGRI_GATES = 22` matching `G17-adaptive-fidelity` and `G18-optical-safety`.
 * `wave3/pn_widgets/`: multi-module `sn.toml` package (`sn.lock`, tracked `abi/pn_widgets.h`, and `pn_widgets_harness.c`) with `viewport.sn`, `diff.sn`, `palette.sn`, `safety.sn`, and `editor.sn` covering all `6/6` widgets (`VirtualViewport128`, `UnifiedDiff64`, `Palette32`, `SafetyCapsuleState`, `TileWallboard`, `CodeEditor128`).
