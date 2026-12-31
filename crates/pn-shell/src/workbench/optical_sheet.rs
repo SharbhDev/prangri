@@ -11,10 +11,17 @@ pub struct OpticalFrontierSheet {
 }
 
 fn is_windows_reserved_stem(id: &str) -> bool {
-    let stem = id.split('.').next().unwrap_or(id).to_ascii_uppercase();
+    let stem = id
+        .split('.')
+        .next()
+        .unwrap_or(id)
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
     matches!(
         stem.as_str(),
         "CON"
+            | "CONIN$"
+            | "CONOUT$"
             | "PRN"
             | "AUX"
             | "NUL"

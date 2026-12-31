@@ -634,3 +634,34 @@ fn open_optical_modal_stops_camera_and_render_html_validates_sheet() {
     assert!(wb.render_optical_frontier_modal_html().is_none());
     assert!(wb.optical_frontier_sheet().is_none());
 }
+
+#[test]
+fn optical_frontier_sheet_rejects_conin_conout_and_trailing_space_reserved_stems() {
+    for bad in ["CONIN$", "CONOUT$", "conin$.ws", "conout$.txt", "CON .ws"] {
+        let sheet = OpticalFrontierSheet {
+            workspace_id: bad.to_owned(),
+            repo_head_short: "e2bd4ded".to_owned(),
+            frame_count: 1,
+            signature_verified: false,
+            airgap_enforced: true,
+        };
+        assert!(
+            sheet.validate().is_err(),
+            "expected OpticalFrontierSheet::validate rejection for {bad:?}"
+        );
+        let toml = format!("workspace_id = \"{bad}\"\nrepo_head_oid_hex = \"e2bd4ded00112233\"\n");
+        assert!(
+            OpticalFrontierSheet::from_waterline_toml(toml.as_bytes(), 1, false, true).is_err(),
+            "expected from_waterline_toml rejection for {bad:?}"
+        );
+    }
+
+    let ok = OpticalFrontierSheet {
+        workspace_id: "console-01".to_owned(),
+        repo_head_short: "e2bd4ded".to_owned(),
+        frame_count: 1,
+        signature_verified: false,
+        airgap_enforced: true,
+    };
+    assert!(ok.validate().is_ok());
+}
