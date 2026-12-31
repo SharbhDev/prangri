@@ -47,9 +47,14 @@ fn find_ignore_ascii_case(haystack: &str, needle: &str) -> Option<usize> {
     None
 }
 
-fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+fn skip_csi_sequence_inner(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    preserve_bare_tail: bool,
+) {
+    let mut saw_param_or_inter = false;
     while let Some(&c) = chars.peek() {
         if ('0'..='?').contains(&c) {
+            saw_param_or_inter = true;
             let _ = chars.next();
         } else {
             break;
@@ -57,12 +62,14 @@ fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
     }
     while let Some(&c) = chars.peek() {
         if ('!'..='/').contains(&c) {
+            saw_param_or_inter = true;
             let _ = chars.next();
         } else {
             break;
         }
     }
-    if let Some(&c) = chars.peek()
+    if (!preserve_bare_tail || saw_param_or_inter)
+        && let Some(&c) = chars.peek()
         && ('@'..='~').contains(&c)
     {
         let _ = chars.next();
@@ -81,7 +88,7 @@ fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_
     }
 }
 
-fn strip_terminal_escapes(input: &str) -> String {
+fn strip_terminal_escapes_inner(input: &str, preserve_bare_esc_tail: bool) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
     while let Some(c) = chars.next() {
@@ -89,7 +96,7 @@ fn strip_terminal_escapes(input: &str) -> String {
             '\x1b' => match chars.peek().copied() {
                 Some('[') => {
                     let _ = chars.next();
-                    skip_csi_sequence(&mut chars);
+                    skip_csi_sequence_inner(&mut chars, preserve_bare_esc_tail);
                 }
                 Some(']') => {
                     let _ = chars.next();
@@ -113,12 +120,12 @@ fn strip_terminal_escapes(input: &str) -> String {
                         let _ = chars.next();
                     }
                 }
-                Some('0'..='~') => {
+                Some('0'..='~') if !preserve_bare_esc_tail => {
                     let _ = chars.next();
                 }
                 _ => {}
             },
-            '\u{009B}' => skip_csi_sequence(&mut chars),
+            '\u{009B}' => skip_csi_sequence_inner(&mut chars, preserve_bare_esc_tail),
             '\u{009D}' => skip_st_sequence(&mut chars, true),
             '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}' => {
                 skip_st_sequence(&mut chars, false);
@@ -218,7 +225,7 @@ fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
                     };
                     pos += c.len_utf8();
                 }
-                out.push_str(&strip_terminal_escapes(&rest[..next_secret]));
+                out.push_str(&strip_terminal_escapes_inner(&rest[..next_secret], false));
                 cursor += next_secret;
             } else {
                 out.push(ch);
@@ -237,8 +244,21 @@ pub fn sanitize_terminal_text(raw: &str) -> String {
         scan_end -= 1;
     }
     let mut truncated = raw.len() > scan_end;
-    let pass1 = redact_secrets_impl(&raw[..scan_end], true);
-    let scrubbed = redact_secrets_impl(&pass1, false);
+    let slice = &raw[..scan_end];
+    let std_pre = redact_secrets_impl(&strip_terminal_escapes_inner(slice, false), false);
+    let soft_pre = redact_secrets_impl(&strip_terminal_escapes_inner(slice, true), false);
+    let raw_pass1 = redact_secrets_impl(slice, true);
+    let raw_scrubbed = redact_secrets_impl(&raw_pass1, false);
+
+    let mut scrubbed = std_pre;
+    let mut best_count = scrubbed.matches(TELEMETRY_REDACTED_TAG).count();
+    for candidate in [soft_pre, raw_scrubbed] {
+        let count = candidate.matches(TELEMETRY_REDACTED_TAG).count();
+        if count > best_count {
+            best_count = count;
+            scrubbed = candidate;
+        }
+    }
     let mut out = if scrubbed.len() > MAX_STDERR_SANITIZE_BYTES {
         truncated = true;
         let mut end = MAX_STDERR_SANITIZE_BYTES;
