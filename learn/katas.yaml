@@ -74,3 +74,5 @@ kata: 36-bridge-gate-score|developer|beginner|rustc_test|main.rs|scores_bridge_c
 hint: 36-bridge-gate-score|Return 0 when !bridge_cleared, clamp fuel_pct to 100, and combine saturating_mul and saturating_add.
 kata: 37-gold-exit-unlock|developer|beginner|rustc_test|main.rs|checks_gold_quota_and_top_row_escape|Check Gold Quota and Escape Unlock|Open the vault exit when gold_remaining is 0 and clear the stage when the exit is open on row 0.
 hint: 37-gold-exit-unlock|Compute next_exit_open as exit_open or gold_remaining == 0, then stage_cleared as next_exit_open and player_row == 0.
+kata: 38-twin-cannon-hit|developer|beginner|rustc_test|main.rs|evaluates_forward_and_upward_plasma_hits|Evaluate Forward and Upward Plasma Hits|Return whether forward and upward rover plasma shots land within non-negative tolerance using abs_diff.
+hint: 38-twin-cannon-hit|Return (false, false) if tol < 0, otherwise compare abs_diff against tol.unsigned_abs().

@@ -102,7 +102,8 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ICE SLIDE QUARTET &middot; ICE SLIDE (3D)</div><h3>PRISM SLIDE</h3><p class=\"muted\">3D neon ice-block slider arena with kickable sliding blocks, drone crush chains, diamond triad bonus, and Prism Freeze.</p></div><span class=\"card-foot\">Launch PRISM SLIDE</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH VIAL PURGE QUARTET &middot; VIAL PURGE (3D)</div><h3>PRISM VIAL</h3><p class=\"muted\">3D neon capsule-and-virus purge chamber with 4-cell run clears, floating-pill gravity cascades, and Prism Purge.</p></div><span class=\"card-foot\">Launch PRISM VIAL</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CANYON RAID QUARTET &middot; CANYON RAID (3D)</div><h3>PRISM RAID</h3><p class=\"muted\">3D vertical-scrolling canyon jet raid with banking channels, fuel depots, bridge runs, and Prism Stealth.</p></div><span class=\"card-foot\">Launch PRISM RAID</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LODE RUN QUARTET &middot; LODE RUN (3D)</div><h3>PRISM LODE</h3><p class=\"muted\">3D neon dig-and-escape vault platformer with brick pits, patrolling sentries, gold exits, and Prism Magnet.</p></div><span class=\"card-foot\">Launch PRISM LODE</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LODE RUN QUARTET &middot; LODE RUN (3D)</div><h3>PRISM LODE</h3><p class=\"muted\">3D neon dig-and-escape vault platformer with brick pits, patrolling sentries, gold exits, and Prism Magnet.</p></div><span class=\"card-foot\">Launch PRISM LODE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LUNAR PATROL QUARTET &middot; LUNAR PATROL (3D)</div><h3>PRISM ROVER</h3><p class=\"muted\">3D side-scrolling lunar patrol buggy with crater jumps, boulders, saucers, twin cannons, and Prism Beam.</p></div><span class=\"card-foot\">Launch PRISM ROVER</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -141,6 +142,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
         html_escape(&resolver.href("/play/prismvial/")),
         html_escape(&resolver.href("/play/prismraid/")),
         html_escape(&resolver.href("/play/prismlode/")),
+        html_escape(&resolver.href("/play/prismrover/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -185,6 +187,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
     let prismvial_href = html_escape(&resolver.href("/play/prismvial/"));
     let prismraid_href = html_escape(&resolver.href("/play/prismraid/"));
     let prismlode_href = html_escape(&resolver.href("/play/prismlode/"));
+    let prismrover_href = html_escape(&resolver.href("/play/prismrover/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -276,7 +279,9 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <div class=\"eyebrow\">TANTRH 3D CANYON RAID QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/raid/\" rel=\"noopener noreferrer\">Cyber Raid (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagraid/\" rel=\"noopener noreferrer\">Forge Raid (Shulni)</a> &middot; <a href=\"{prismraid_href}\">Prism Raid (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/raid/\" rel=\"noopener noreferrer\">Summit Raid (Mandrh)</a></p>\
 <div class=\"eyebrow\">TANTRH 3D LODE RUN QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/lode/\" rel=\"noopener noreferrer\">Cyber Lode (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaglode/\" rel=\"noopener noreferrer\">Forge Lode (Shulni)</a> &middot; <a href=\"{prismlode_href}\">Prism Lode (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/lode/\" rel=\"noopener noreferrer\">Summit Lode (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/lode/\" rel=\"noopener noreferrer\">Cyber Lode (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaglode/\" rel=\"noopener noreferrer\">Forge Lode (Shulni)</a> &middot; <a href=\"{prismlode_href}\">Prism Lode (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/lode/\" rel=\"noopener noreferrer\">Summit Lode (Mandrh)</a></p>\
+<div class=\"eyebrow\">TANTRH 3D LUNAR PATROL QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/rover/\" rel=\"noopener noreferrer\">Cyber Rover (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagrover/\" rel=\"noopener noreferrer\">Forge Rover (Shulni)</a> &middot; <a href=\"{prismrover_href}\">Prism Rover (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/rover/\" rel=\"noopener noreferrer\">Summit Rover (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),

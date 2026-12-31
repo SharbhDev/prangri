@@ -352,6 +352,13 @@ pub(super) fn insert_play_routes(
             "PRISM LODE",
             "Tier-2 3D neon dig-and-escape vault platformer with brick pits, patrolling sentries, gold exits, and Prism Magnet.",
         ),
+        (
+            "prismrover",
+            38u32,
+            8u32,
+            "PRISM ROVER",
+            "Tier-2 3D side-scrolling lunar patrol buggy with crater jumps, boulders, saucers, twin cannons, and Prism Beam.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

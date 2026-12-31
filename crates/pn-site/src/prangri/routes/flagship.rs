@@ -75,6 +75,10 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "prismvial" => ("35-chain-cascade-score", "Score Vial Cascade Chain"),
         "prismraid" => ("36-bridge-gate-score", "Score Canyon Bridge Clear"),
         "prismlode" => ("37-gold-exit-unlock", "Check Gold Quota and Escape Unlock"),
+        "prismrover" => (
+            "38-twin-cannon-hit",
+            "Evaluate Forward and Upward Plasma Hits",
+        ),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(
