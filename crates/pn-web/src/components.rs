@@ -178,8 +178,10 @@ fn esc_char(out: &mut String, ch: char) {
     }
 }
 
+const MAX_ESC_PREALLOC_BYTES: usize = 16_384;
+
 fn esc(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+    let mut out = String::with_capacity(raw.len().min(MAX_ESC_PREALLOC_BYTES));
     for ch in raw.chars() {
         if is_unsafe_ui_char_for_mode(ch, UnicodeTextMode::ContentBuffer) {
             continue;
@@ -190,7 +192,7 @@ fn esc(raw: &str) -> String {
 }
 
 fn esc_code(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+    let mut out = String::with_capacity(raw.len().min(MAX_ESC_PREALLOC_BYTES));
     for ch in raw.chars() {
         if ch != '\n' && is_unsafe_ui_char_for_mode(ch, UnicodeTextMode::ContentBuffer) {
             continue;

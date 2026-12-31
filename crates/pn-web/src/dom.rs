@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use pn_core::{
     A11yLivePoliteness, A11yRole, A11yStateFlags, AriaMirrorSnapshot, OverlayDispatcher,
-    scrub_k_inv_12, strip_unsafe_ui_chars_with_count,
+    sanitize_bounded_ui_text,
 };
 use pn_layout::{ByteOffset, Utf16UnitOffset, byte_to_utf16_offset};
 
@@ -22,29 +22,10 @@ pub const MAX_ARIA_PATCH_OPS: usize = 2_048;
 /// Maximum deduplicated nodes retained inside [`WebDomBridge`]'s shadow ARIA mirror.
 pub const MAX_ARIA_MIRROR_NODES: usize = pn_core::MAX_ARIA_NODES;
 
-const MAX_ARIA_RAW_SCAN_BYTES: usize = 16_384;
-
-fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
-}
+const MAX_ARIA_ANNOUNCEMENT_BYTES: usize = MAX_ARIA_ANNOUNCEMENT_CHARS * 4;
 
 fn sanitize_aria_text(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_ARIA_RAW_SCAN_BYTES);
-    let scrubbed = scrub_k_inv_12(bounded);
-    let (cleaned, dropped) = strip_unsafe_ui_chars_with_count(&scrubbed);
-    let final_text = if dropped > 0 {
-        scrub_k_inv_12(&cleaned)
-    } else {
-        cleaned
-    };
-    final_text
+    sanitize_bounded_ui_text(raw, MAX_ARIA_ANNOUNCEMENT_BYTES)
         .chars()
         .take(MAX_ARIA_ANNOUNCEMENT_CHARS)
         .collect()

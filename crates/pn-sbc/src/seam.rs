@@ -444,7 +444,11 @@ impl SbcHost {
         let h = spec.height as usize;
         let stride = spec.stride_bytes as usize;
         let header = format!("P6\n{} {}\n255\n", spec.width, spec.height);
-        let mut out = Vec::with_capacity(header.len().saturating_add(w * h * 3));
+        let mut out = Vec::with_capacity(
+            header
+                .len()
+                .saturating_add(w.saturating_mul(h).saturating_mul(3)),
+        );
         out.extend_from_slice(header.as_bytes());
 
         let front = self.display.framebuffer().front_bytes();
@@ -454,14 +458,14 @@ impl SbcHost {
             for x in 0..w {
                 let (r, g, b) = match format {
                     SbcFormat::C8 => {
-                        let idx = front.get(row_start + x).copied().unwrap_or(0);
+                        let idx = front.get(row_start.saturating_add(x)).copied().unwrap_or(0);
                         let argb = self.palette.get(idx).unwrap_or(0xFF00_0000);
                         argb_to_rgb(argb)
                     }
                     SbcFormat::Rgb565 | SbcFormat::Unknown => {
-                        let off = row_start + x * 2;
+                        let off = row_start.saturating_add(x.saturating_mul(2));
                         let lo = front.get(off).copied().unwrap_or(0);
-                        let hi = front.get(off + 1).copied().unwrap_or(0);
+                        let hi = front.get(off.saturating_add(1)).copied().unwrap_or(0);
                         unpack_rgb565(u16::from_le_bytes([lo, hi]))
                     }
                 };

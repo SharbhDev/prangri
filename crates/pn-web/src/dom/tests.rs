@@ -5,12 +5,38 @@ fn announce_live_strips_controls_bidi_invisibles_and_caps_length() {
     let mut dom = WebDomBridge::new();
     let entry = dom.announce_live("Saved\x1b[31m\u{202E} file\u{200B}!");
     assert_eq!(entry.seq, 1);
-    assert_eq!(entry.text, "Saved[31m file!");
+    assert_eq!(entry.text, "Saved file!");
 
     let long = "x".repeat(MAX_ARIA_ANNOUNCEMENT_CHARS + 128);
     let capped = dom.announce_live(long);
     assert_eq!(capped.seq, 2);
     assert_eq!(capped.text.chars().count(), MAX_ARIA_ANNOUNCEMENT_CHARS);
+}
+
+#[test]
+fn m35_announce_live_blocks_ansi_csi_and_c1_split_secrets() {
+    use pn_core::is_unsafe_ui_char;
+
+    let mut dom = WebDomBridge::new();
+    let mut hostile = concat!(
+        "sk-\x1b[31mm35websec123456 ",
+        "Bea\x1b[31mrer m35webtok ",
+        "SRX-PQC-\x1b[31mSK1:m35webcanary ",
+        "\u{009B}2J ",
+    )
+    .to_owned();
+    hostile.push_str(&"x".repeat(128 * 1024));
+
+    let entry = dom.announce_live(hostile);
+    assert!(entry.text.chars().count() <= MAX_ARIA_ANNOUNCEMENT_CHARS);
+    assert!(!entry.text.chars().any(is_unsafe_ui_char));
+    for forbidden in ["[31m", "2J", "m35websec123456", "m35webtok", "m35webcanary"] {
+        assert!(
+            !entry.text.contains(forbidden),
+            "leaked {forbidden:?} in ARIA live announcement: {:?}",
+            entry.text
+        );
+    }
 }
 
 #[test]
