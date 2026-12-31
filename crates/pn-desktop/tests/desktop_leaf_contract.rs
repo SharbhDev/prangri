@@ -604,3 +604,40 @@ fn receipt_rejects_nested_symlink_ancestors_and_scrubs_split_secrets() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn m34_a11y_bridge_blocks_zero_width_and_bidi_split_secrets() {
+    use pn_core::is_unsafe_ui_char;
+    use pn_desktop::a11y_bridge::MAX_A11Y_LABEL_BYTES;
+
+    let Ok(host) = DesktopHost::new(64, 64, 0xFF00_0000, "a11y-m34-test") else {
+        panic!("host init failed");
+    };
+    let mut huge = concat!(
+        "sk-\u{200B}m34desk12345 ",
+        "pass\u{200C}word=m34deskpass ",
+        "Bea\u{202E}rer m34desktok ",
+        "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+    )
+    .to_owned();
+    huge.push_str(&"x".repeat(128 * 1024));
+
+    let tree = host.build_accesskit_tree(&huge, false, &[(2, A11yRole::TextInput, &huge)]);
+    assert_eq!(tree.nodes.len(), 2);
+    for (_, node) in &tree.nodes {
+        let Some(label) = node.label() else {
+            panic!("expected label");
+        };
+        assert!(label.len() <= MAX_A11Y_LABEL_BYTES);
+        assert!(!label.chars().any(is_unsafe_ui_char));
+        for leak in ["m34desk12345", "m34deskpass", "m34desktok"] {
+            assert!(!label.contains(leak), "leaked {leak} in label: {label}");
+        }
+    }
+
+    let ml = host.build_accesskit_tree("Authorization: topsecret99\nnext_word", false, &[]);
+    assert_eq!(
+        ml.nodes[0].1.label(),
+        Some("Authorization: [REDACTED:secret]")
+    );
+}
