@@ -2,12 +2,25 @@
 
 use super::*;
 
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+#[cfg(all(
+    target_os = "linux",
+    any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64"
+    )
+))]
 pub(super) const UNIX_O_NOFOLLOW: i32 = 0o100000;
 
 #[cfg(all(
     target_os = "linux",
-    not(any(target_arch = "aarch64", target_arch = "arm"))
+    not(any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64"
+    ))
 ))]
 pub(super) const UNIX_O_NOFOLLOW: i32 = 0x20000;
 
@@ -35,8 +48,25 @@ pub(super) const UNIX_O_NOFOLLOW: i32 = 0x0100;
 ))]
 pub(super) const UNIX_O_NOFOLLOW: i32 = 0;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(
+    target_os = "linux",
+    not(any(
+        target_arch = "mips",
+        target_arch = "mips64",
+        target_arch = "sparc",
+        target_arch = "sparc64"
+    ))
+))]
 pub(super) const UNIX_O_NONBLOCK: i32 = 0x800;
+
+#[cfg(all(target_os = "linux", any(target_arch = "mips", target_arch = "mips64")))]
+pub(super) const UNIX_O_NONBLOCK: i32 = 0x0080;
+
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "sparc", target_arch = "sparc64")
+))]
+pub(super) const UNIX_O_NONBLOCK: i32 = 0x4000;
 
 #[cfg(any(
     target_os = "macos",
@@ -74,14 +104,31 @@ pub(super) fn is_system_root_symlink(path: &Path) -> bool {
     }
 }
 
+pub(super) fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
 pub(super) fn check_safe_ancestors_nofollow(dir: &Path) -> io::Result<()> {
     for ancestor in dir.ancestors() {
-        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+        if ancestor.as_os_str().is_empty()
+            || ancestor.parent().is_none()
+            || is_system_root_symlink(ancestor)
+        {
             continue;
         }
         match fs::symlink_metadata(ancestor) {
             Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
                         format!(
@@ -102,7 +149,7 @@ pub(super) fn ensure_safe_dir_nofollow(dir: &Path) -> io::Result<()> {
     check_safe_ancestors_nofollow(dir)?;
     fs::create_dir_all(dir)?;
     let meta = fs::symlink_metadata(dir)?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+    if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("refusing to write under symlink parent {}", dir.display()),
@@ -121,7 +168,7 @@ pub(super) fn read_regular_file_capped_nofollow(
         check_safe_ancestors_nofollow(parent)?;
     }
     let pre = fs::symlink_metadata(path)?;
-    if pre.file_type().is_symlink() || !pre.file_type().is_file() {
+    if is_symlink_or_reparse(&pre) || !pre.file_type().is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!(
@@ -149,7 +196,7 @@ pub(super) fn read_regular_file_capped_nofollow(
     }
     let file = opts.open(path)?;
     let post = file.metadata()?;
-    if !post.file_type().is_file() {
+    if is_symlink_or_reparse(&post) || !post.file_type().is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("opened descriptor {} is not regular", path.display()),
@@ -193,7 +240,7 @@ pub(super) fn read_regular_file_capped_nofollow(
 pub(super) fn check_regular_target_or_missing(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!(
@@ -210,6 +257,16 @@ pub(super) fn check_regular_target_or_missing(path: &Path) -> io::Result<()> {
 }
 
 pub(super) fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let base = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "output path must end with a valid UTF-8 file name",
+            )
+        })?;
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -220,10 +277,6 @@ pub(super) fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()>
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let base = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("preview.ppm");
     let pid = std::process::id();
     let mut opened = None;
     for _ in 0..64u32 {
@@ -254,7 +307,7 @@ pub(super) fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()>
     };
     let write_res = (|| -> io::Result<()> {
         let meta = file.metadata()?;
-        if !meta.file_type().is_file() {
+        if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("temp file {} is not regular", tmp.display()),
@@ -268,7 +321,9 @@ pub(super) fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()>
         let _ = fs::remove_file(&tmp);
         return Err(err);
     }
-    if let Err(err) = check_regular_target_or_missing(path) {
+    if let Err(err) =
+        check_safe_ancestors_nofollow(parent).and_then(|()| check_regular_target_or_missing(path))
+    {
         let _ = fs::remove_file(&tmp);
         return Err(err);
     }
