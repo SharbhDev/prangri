@@ -1,7 +1,6 @@
 //! Steady-state zero-allocation verification inside `ADR-0004`'s sole `#![deny(unsafe_code)]` crate.
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use pn_core::{
@@ -17,14 +16,6 @@ struct CountingAlloc;
 
 static COUNTING: AtomicBool = AtomicBool::new(false);
 static ALLOC_COUNT: AtomicU64 = AtomicU64::new(0);
-static TEST_MUTEX: Mutex<()> = Mutex::new(());
-
-fn lock_test() -> std::sync::MutexGuard<'static, ()> {
-    match TEST_MUTEX.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    }
-}
 
 #[allow(unsafe_code)]
 // SAFETY: Delegates every allocation call verbatim to `std::alloc::System` while updating atomics.
@@ -70,9 +61,7 @@ fn with_zero_alloc<F: FnOnce()>(f: F) -> u64 {
     ALLOC_COUNT.load(Ordering::SeqCst)
 }
 
-#[test]
 fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
-    let _guard = lock_test();
     let mut comp = match SoftwareCompositor::new_with_tile_budget(640, 480, 0xFF05_1925, 0, 0, true)
     {
         Ok(c) => c,
@@ -226,9 +215,7 @@ fn steady_state_compositor_palette_action_list_and_overlay_allocate_zero() {
     assert_eq!(widget_allocs, 0, "warm widget/overlay hot path allocated");
 }
 
-#[test]
 fn steady_state_workbench_step_frame_allocates_zero() {
-    let _guard = lock_test();
     use pn_sbc::{PaneId, RiskTier, SbcThemeId, WorkspaceKind};
     use pn_shell::PrangriWorkbench;
 
@@ -278,4 +265,12 @@ fn steady_state_workbench_step_frame_allocates_zero() {
     assert!(dirty_ok, "dirty repaint frame report mismatch");
     assert!(idle_ok, "dormant idle tick unexpectedly repainted");
     assert_eq!(wb_allocs, 0, "warm PrangriWorkbench::step_frame allocated");
+}
+
+// Run both checks under one #[test] so libtest has no sibling worker thread
+// whose result-reporting allocations can bleed into CountingAlloc.
+#[test]
+fn steady_state_compositor_widgets_overlay_and_workbench_allocate_zero() {
+    steady_state_compositor_palette_action_list_and_overlay_allocate_zero();
+    steady_state_workbench_step_frame_allocates_zero();
 }
