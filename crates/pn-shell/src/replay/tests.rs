@@ -213,3 +213,80 @@ fn parse_replay_fixture_strips_ansi_payloads_scrubs_secrets_and_rejects_unsafe_k
     }
     Ok(())
 }
+
+#[test]
+fn m37_parse_replay_fixture_blocks_bare_csi_hyphen_colon_semicolon_and_pem_bypasses()
+-> Result<(), String> {
+    for (label, theme_json, leaks) in [
+        (
+            "bare ESC split ghp",
+            r"gh\u001bp_m37esc123",
+            &["m37esc123"][..],
+        ),
+        (
+            "bare CSI split ghp",
+            r"gh\u001b[p_m37csi456",
+            &["m37csi456"][..],
+        ),
+        ("C1 CSI split ghp", r"gh\u009bp_m37c1789", &["m37c1789"][..]),
+        (
+            "CSI hyphen sk-ant",
+            r"sk\u001b[-ant-m37ant01",
+            &["m37ant01"][..],
+        ),
+        (
+            "C1 CSI hyphen sk-ant",
+            r"sk\u009b-ant-m37c1ant",
+            &["m37c1ant"][..],
+        ),
+        (
+            "CSI hyphen SRX-SECRET",
+            r"SRX\u001b[-SECRET:m37srx01",
+            &["m37srx01"][..],
+        ),
+        (
+            "CSI colon SRX-SECRET",
+            r"SRX-SECRET\u001b[:m37col01",
+            &["m37col01"][..],
+        ),
+        (
+            "CSI before PEM",
+            r"\u001b[-----BEGIN PRIVATE KEY-----\nMIIE_m37pem\n-----END PRIVATE KEY-----",
+            &["MIIE_m37pem", "PRIVATE KEY"][..],
+        ),
+        (
+            "inner semicolon CSI ghp",
+            r"ghp_abcd\u001b[31;1mm37semi1",
+            &["m37semi1"][..],
+        ),
+        (
+            "inner semicolon CSI Bearer",
+            r"Bearer \u001b[31;1mm37semi2",
+            &["m37semi2"][..],
+        ),
+        (
+            "unterminated CSI prefix",
+            r"\u001b[31;ghp_m37tail1",
+            &["m37tail1"][..],
+        ),
+    ] {
+        let fixture = format!(r#"{{"schema_version":1,"theme":"{theme_json}","events":[]}}"#);
+        let msg = match parse_replay_fixture(&fixture) {
+            Err(ReplayError::Schema(m)) => m,
+            other => return Err(format!("{label}: expected Schema error, got {other:?}")),
+        };
+        assert!(
+            !msg.chars()
+                .any(|c| c.is_control() || pn_core::is_unsafe_ui_char(c)),
+            "{label}: unsafe char in {msg:?}"
+        );
+        for leak in leaks {
+            assert!(!msg.contains(leak), "{label}: leaked {leak:?} in {msg:?}");
+        }
+        assert!(
+            msg.contains("[REDACTED:secret]"),
+            "{label}: missing redaction marker in {msg:?}"
+        );
+    }
+    Ok(())
+}
