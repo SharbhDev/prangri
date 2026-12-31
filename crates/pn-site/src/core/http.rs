@@ -7,7 +7,7 @@
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::io::{self, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{Ipv6Addr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -21,6 +21,7 @@ pub const RETRY_BASE_DELAY: Duration = Duration::from_secs(2);
 pub const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
 pub const MAX_ERROR_BODY_CHARS: usize = 400;
 const MAX_INFORMATIONAL_RESPONSES: usize = 4;
+const MAX_HTTP_CHUNKS: usize = 65_536;
 const READ_CHUNK_BYTES: usize = 8 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,7 +132,7 @@ impl HttpsClient {
         }
         let parsed = parse_https_url(req.url)?;
         let server_name = ServerName::try_from(parsed.host.clone()).map_err(|err| {
-            redact_secret(
+            scrub_http_text(
                 &format!("{context}: invalid TLS server name: {err}"),
                 req.bearer_token,
             )
@@ -169,16 +170,71 @@ impl HttpsClient {
     }
 }
 
+fn is_forbidden_header_or_url_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+}
+
+fn is_http_token_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+        || matches!(
+            b,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
+}
+
+fn is_valid_ascii_hostname(host: &str) -> bool {
+    if host.is_empty() || host.len() > 253 {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    })
+}
+
+fn scrub_http_text(text: &str, secret: &str) -> String {
+    redact_secret(&crate::prangri::cli::sanitize_terminal_text(text), secret)
+}
+
 pub fn validate_secret_token(token: &str, label: &str) -> Result<(), String> {
     if token.is_empty() {
         return Err(format!("Missing required secret '{label}'."));
     }
-    if token
-        .chars()
-        .any(|c| matches!(c, '"' | '\\' | '\r' | '\n' | '\0') || c.is_ascii_control())
-    {
+    if token.chars().any(|c| {
+        matches!(c, '"' | '\\' | '\r' | '\n' | '\0')
+            || c.is_whitespace()
+            || is_forbidden_header_or_url_char(c)
+    }) {
         return Err(format!(
-            "Secret '{label}' contains invalid control or quote characters."
+            "Secret '{label}' contains invalid control, whitespace, or quote characters."
         ));
     }
     Ok(())
@@ -189,7 +245,9 @@ pub fn validate_url_path_segment(segment: &str, label: &str) -> Result<(), Strin
         return Err(format!("Invalid URL path segment for '{label}'."));
     }
     if segment.chars().any(|c| {
-        matches!(c, '/' | '\\' | '?' | '#' | '%') || c.is_whitespace() || c.is_ascii_control()
+        matches!(c, '/' | '\\' | '?' | '#' | '%')
+            || c.is_whitespace()
+            || is_forbidden_header_or_url_char(c)
     }) {
         return Err(format!(
             "Invalid URL path segment for '{label}': contains forbidden delimiter or control character."
@@ -199,12 +257,9 @@ pub fn validate_url_path_segment(segment: &str, label: &str) -> Result<(), Strin
 }
 
 pub fn validate_header_value(value: &str, label: &str) -> Result<(), String> {
-    if value
-        .chars()
-        .any(|c| matches!(c, '\r' | '\n' | '\0') || c.is_ascii_control())
-    {
+    if value.chars().any(is_forbidden_header_or_url_char) {
         return Err(format!(
-            "Header '{label}' contains invalid control characters."
+            "Header '{label}' contains invalid control or invisible characters."
         ));
     }
     Ok(())
@@ -214,10 +269,11 @@ fn validate_disposition_token(value: &str, label: &str, allow_empty: bool) -> Re
     if !allow_empty && value.is_empty() {
         return Err(format!("Multipart field '{label}' must not be empty."));
     }
-    if value
-        .chars()
-        .any(|c| matches!(c, '\r' | '\n' | '"' | '\\' | '\0') || c.is_ascii_control())
-    {
+    if value.chars().any(|c| {
+        matches!(c, '"' | '\\' | '/' | '\r' | '\n' | '\0')
+            || c.is_whitespace()
+            || is_forbidden_header_or_url_char(c)
+    }) {
         return Err(format!(
             "Multipart field '{label}' contains invalid characters."
         ));
@@ -238,7 +294,7 @@ pub fn parse_https_url(url: &str) -> Result<ParsedHttpsUrl, String> {
     };
     if rest
         .chars()
-        .any(|c| c.is_ascii_control() || c.is_whitespace() || c == '#')
+        .any(|c| is_forbidden_header_or_url_char(c) || c.is_whitespace() || c == '#')
     {
         return Err("URL contains invalid control, whitespace, or fragment characters.".to_owned());
     }
@@ -259,12 +315,14 @@ pub fn parse_https_url(url: &str) -> Result<ParsedHttpsUrl, String> {
             return Err("URL contains unterminated IPv6 host literal.".to_owned());
         };
         let ip_literal = &after_bracket[..end_bracket];
-        if ip_literal.is_empty() {
-            return Err("URL IPv6 host literal must not be empty.".to_owned());
+        if ip_literal.is_empty() || ip_literal.parse::<Ipv6Addr>().is_err() {
+            return Err("URL IPv6 host literal is invalid.".to_owned());
         }
         let port_part = &after_bracket[end_bracket + 1..];
         let port = parse_optional_port(port_part)?;
         (ip_literal.to_owned(), port, true)
+    } else if authority.contains(['[', ']']) {
+        return Err("URL host contains unexpected bracket characters.".to_owned());
     } else if let Some((h, p_str)) = authority.rsplit_once(':') {
         let port = parse_port_digits(p_str)?;
         (h.to_owned(), port, false)
@@ -272,15 +330,8 @@ pub fn parse_https_url(url: &str) -> Result<ParsedHttpsUrl, String> {
         (authority.to_owned(), 443, false)
     };
 
-    if host.is_empty()
-        || host
-            .chars()
-            .any(|c| matches!(c, '/' | '\\' | '?' | '#' | ':') && !is_ipv6)
-    {
+    if !is_ipv6 && !is_valid_ascii_hostname(&host) {
         return Err("URL host is empty or contains invalid characters.".to_owned());
-    }
-    if is_ipv6 && host.chars().any(|c| matches!(c, '/' | '\\' | '?' | '#')) {
-        return Err("URL IPv6 host contains invalid characters.".to_owned());
     }
 
     let host_header = match (is_ipv6, port) {
@@ -317,7 +368,7 @@ fn parse_optional_port(port_part: &str) -> Result<u16, String> {
 }
 
 fn parse_port_digits(digits: &str) -> Result<u16, String> {
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if digits.is_empty() || digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err("URL port is invalid.".to_owned());
     }
     let port: u16 = digits
@@ -386,8 +437,8 @@ where
                     ));
                 }
                 let raw_body = String::from_utf8_lossy(&resp.body);
-                let redacted = redact_secret(&raw_body, bearer_token);
-                let snippet: String = redacted.chars().take(MAX_ERROR_BODY_CHARS).collect();
+                let scrubbed = scrub_http_text(&raw_body, bearer_token);
+                let snippet: String = scrubbed.chars().take(MAX_ERROR_BODY_CHARS).collect();
                 let msg = format!("{context} failed (HTTP {}): {snippet}", resp.status);
                 let retryable =
                     resp.status == 408 || resp.status == 429 || (500..=599).contains(&resp.status);
@@ -407,7 +458,7 @@ where
                 return Err(msg);
             }
             Err(err) => {
-                let msg = redact_secret(&format!("{context} failed: {err}"), bearer_token);
+                let msg = scrub_http_text(&format!("{context} failed: {err}"), bearer_token);
                 if attempt < max_retries {
                     let delay = retry_base_delay
                         .saturating_mul(u32::try_from(attempt + 1).unwrap_or(u32::MAX))
@@ -553,11 +604,17 @@ fn parse_response_head(raw: &str) -> Result<ResponseHead, String> {
         let Some((name, val)) = line.split_once(':') else {
             return Err("HTTP response contains malformed header line.".to_owned());
         };
-        let lower_name = name.trim().to_ascii_lowercase();
+        if name.is_empty() || !name.bytes().all(is_http_token_byte) {
+            return Err("HTTP response contains invalid header name.".to_owned());
+        }
+        let lower_name = name.to_ascii_lowercase();
         let trimmed_val = val.trim();
         match lower_name.as_str() {
             "content-length" => {
-                if trimmed_val.is_empty() || !trimmed_val.bytes().all(|b| b.is_ascii_digit()) {
+                if trimmed_val.is_empty()
+                    || (trimmed_val.len() > 1 && trimmed_val.starts_with('0'))
+                    || !trimmed_val.bytes().all(|b| b.is_ascii_digit())
+                {
                     return Err("HTTP response has invalid Content-Length header.".to_owned());
                 }
                 let parsed_u64: u64 = trimmed_val
@@ -579,10 +636,16 @@ fn parse_response_head(raw: &str) -> Result<ResponseHead, String> {
                 content_length = Some(len);
             }
             "transfer-encoding" => {
+                if chunked {
+                    return Err(
+                        "HTTP response contains duplicate Transfer-Encoding header.".to_owned()
+                    );
+                }
                 let lower_val = trimmed_val.to_ascii_lowercase();
                 if lower_val != "chunked" {
+                    let safe_val = scrub_http_text(&lower_val, "");
                     return Err(format!(
-                        "HTTP response uses unsupported Transfer-Encoding '{lower_val}'."
+                        "HTTP response uses unsupported Transfer-Encoding '{safe_val}'."
                     ));
                 }
                 chunked = true;
@@ -762,12 +825,16 @@ impl<'a, S: Read> BufCursor<'a, S> {
         max_trailer_bytes: usize,
     ) -> Result<Vec<u8>, String> {
         let mut out = Vec::new();
+        let mut chunks = 0usize;
         loop {
             let size_line = self.read_line_crlf(1024)?;
             let size_str = std::str::from_utf8(&size_line)
                 .map_err(|_| "HTTP chunk size line is not valid UTF-8.".to_owned())?;
             let hex_part = size_str.split_once(';').map_or(size_str, |(h, _)| h).trim();
-            if hex_part.is_empty() || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if hex_part.is_empty()
+                || hex_part.len() > 16
+                || !hex_part.bytes().all(|b| b.is_ascii_hexdigit())
+            {
                 return Err("HTTP chunk size is invalid.".to_owned());
             }
             let chunk_len = usize::from_str_radix(hex_part, 16)
@@ -789,6 +856,12 @@ impl<'a, S: Read> BufCursor<'a, S> {
                 }
             }
 
+            chunks = chunks.saturating_add(1);
+            if chunks > MAX_HTTP_CHUNKS {
+                return Err(format!(
+                    "HTTP chunked response exceeded {MAX_HTTP_CHUNKS} chunk limit."
+                ));
+            }
             let new_total = out.len().saturating_add(chunk_len);
             if new_total > max_body_bytes {
                 return Err(format!(
@@ -1152,5 +1225,141 @@ mod tests {
         let client = HttpsClient::new()?;
         assert_eq!(client.tls_config.alpn_protocols, vec![b"http/1.1".to_vec()]);
         Ok(())
+    }
+
+    #[test]
+    fn validators_reject_c1_bidi_invisible_and_whitespace() {
+        for bad in [
+            "tok\u{0085}x",
+            "tok\u{202E}x",
+            "tok\u{200B}x",
+            "tok\u{FEFF}x",
+            "tok\u{2028}x",
+            "tok space",
+            "tok\ttab",
+        ] {
+            assert!(
+                validate_secret_token(bad, "tok").is_err(),
+                "expected secret error for {bad:?}"
+            );
+            assert!(
+                validate_url_path_segment(bad, "seg").is_err(),
+                "expected segment error for {bad:?}"
+            );
+            assert!(
+                validate_disposition_token(bad, "name", false).is_err(),
+                "expected disposition error for {bad:?}"
+            );
+        }
+        assert!(validate_disposition_token("a/b", "filename", false).is_err());
+        for bad_hdr in [
+            "val\u{0085}x",
+            "val\u{009B}31m",
+            "val\u{202E}x",
+            "val\u{200B}x",
+            "val\u{FEFF}x",
+            "val\u{2029}x",
+            "val\tx",
+        ] {
+            assert!(
+                validate_header_value(bad_hdr, "hdr").is_err(),
+                "expected header error for {bad_hdr:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_https_url_hardens_ipv6_hostnames_and_ports() {
+        for bad in [
+            "https://[not-ipv6]/x",
+            "https://[::1::2]/x",
+            "https://api.cloud]flare.com/x",
+            "https://api.cloud[flare.com/x",
+            "https://-bad.example.com/x",
+            "https://bad-.example.com/x",
+            "https://bad..example.com/x",
+            "https://bad_host.example.com/x",
+            "https://example.com:0443/x",
+            "https://example.com\u{202E}/x",
+            "https://example.com/\u{0085}",
+        ] {
+            assert!(parse_https_url(bad).is_err(), "expected error for {bad:?}");
+        }
+        assert!(parse_https_url("https://[2001:db8::1]:8443/ok").is_ok());
+        assert!(parse_https_url("https://127.0.0.1:443/ok").is_ok());
+    }
+
+    #[test]
+    fn parse_response_head_blocks_smuggling_and_scrubs_transfer_encoding() {
+        assert!(parse_response_head("HTTP/1.1 200 OK\r\nContent-Length : 2\r\n\r\n").is_err());
+        assert!(parse_response_head("HTTP/1.1 200 OK\r\nContent-Length: 02\r\n\r\n").is_err());
+        assert!(parse_response_head("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").is_ok());
+        assert!(
+            parse_response_head(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n"
+            )
+            .is_err()
+        );
+        let te_err = parse_response_head(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: \x1b[31mgzip\x1b[0m sk-ant-secret123\r\n\r\n",
+        )
+        .err()
+        .unwrap_or_default();
+        assert!(!te_err.contains('\x1b'));
+        assert!(!te_err.contains("sk-ant-secret123"));
+        assert!(te_err.contains("[REDACTED:K-INV-12]"));
+    }
+
+    #[test]
+    fn read_chunked_body_caps_hex_len_and_chunk_count() {
+        let mut overlong_hex = io::Cursor::new(b"00000000000000001\r\na\r\n0\r\n\r\n".to_vec());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut cur = BufCursor::new(&mut overlong_hex, deadline);
+        assert!(
+            cur.read_chunked_body(MAX_RESPONSE_BYTES, MAX_HEADER_BYTES)
+                .is_err()
+        );
+
+        let mut many_chunks = Vec::with_capacity((MAX_HTTP_CHUNKS + 2) * 6);
+        for _ in 0..=MAX_HTTP_CHUNKS {
+            many_chunks.extend_from_slice(b"1\r\nx\r\n");
+        }
+        many_chunks.extend_from_slice(b"0\r\n\r\n");
+        let mut cursor = io::Cursor::new(many_chunks);
+        let mut cur2 = BufCursor::new(&mut cursor, deadline);
+        let err = cur2
+            .read_chunked_body(MAX_RESPONSE_BYTES, MAX_HEADER_BYTES)
+            .err()
+            .unwrap_or_default();
+        assert!(err.contains("chunk limit"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn send_with_retry_scrubs_ansi_and_k_inv_12_from_body_and_transport_err() {
+        let body_err = send_with_retry("GET api", "my-tok-999", 0, Duration::ZERO, || {
+            Ok(HttpResponse {
+                status: 400,
+                retry_after_secs: None,
+                body: b"bad \x1b[31mmsg\x1b[0m sk\x1b[-ant-leak777 my-tok-999".to_vec(),
+            })
+        })
+        .err()
+        .unwrap_or_default();
+        assert!(!body_err.contains('\x1b'));
+        assert!(!body_err.contains("leak777"));
+        assert!(!body_err.contains("my-tok-999"));
+        assert!(body_err.contains("[REDACTED:K-INV-12]"));
+        assert!(body_err.contains("[REDACTED]"));
+
+        let transport_err = send_with_retry("GET api", "my-tok-999", 0, Duration::ZERO, || {
+            Err("fail \u{009B}31m ghp_secretABC my-tok-999".to_owned())
+        })
+        .err()
+        .unwrap_or_default();
+        assert!(!transport_err.contains('\u{009B}'));
+        assert!(!transport_err.contains("ghp_secretABC"));
+        assert!(!transport_err.contains("my-tok-999"));
+        assert!(transport_err.contains("[REDACTED:K-INV-12]"));
+        assert!(transport_err.contains("[REDACTED]"));
     }
 }
