@@ -401,9 +401,11 @@ fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_
     }
 }
 
+const MAX_LANE_B_PREALLOC_BYTES: usize = 16_384;
+
 /// Strips 7-bit/8-bit ANSI CSI/OSC/DCS/SOS/PM/APC escapes, C0/C1 control chars (except `\n` and `\t`), and BiDi/invisible chars.
 pub fn sanitize_lane_b_text(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(MAX_LANE_B_PREALLOC_BYTES));
     let mut chars = input.chars().peekable();
     while let Some(ch) = chars.next() {
         if ch == '\x1b' {

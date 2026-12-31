@@ -327,7 +327,7 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
         check_safe_ancestors_nofollow(parent)?;
         fs::create_dir_all(parent)?;
         let meta = fs::symlink_metadata(parent)?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
@@ -401,7 +401,7 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> io::Result<()> {
             fs::metadata(p).is_ok_and(|m| m.file_type().is_dir())
         } else {
             fs::symlink_metadata(p)
-                .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+                .is_ok_and(|m| !is_symlink_or_reparse(&m) && m.file_type().is_dir())
         };
         if !parent_ok {
             let _ = fs::remove_file(&tmp);
