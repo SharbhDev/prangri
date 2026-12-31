@@ -199,3 +199,40 @@ fn ring_bounds_raw_scan_strips_unsafe_ui_chars_and_redacts_split_secrets() {
         assert!(!startup.note.contains(leak));
     }
 }
+
+#[test]
+fn scrubs_lowercase_pem_chained_bearer_and_srx_vendor_prefixes() {
+    let sample = concat!(
+        "SRX-PQC-SK1:pqc_canary ",
+        "SRX-PQC-WRAP1:wrap_canary ",
+        "SRX-SECRET:srx_canary ",
+        "ASIAIOSFODNN7EXAMPLE ",
+        "github_pat_11ABCDEF123456 ",
+        "sk_live_stripe999 rk_live_stripe888 ",
+        "ghu_user12345 ghr_refresh123 xoxp-slack12345 ",
+        "Bearer Bearer chained_bearer_canary ",
+        "Bearer -----BeGiN OPENSSH PRIVATE KEY-----\nCHAIN_PEM_CANARY\n-----EnD OPENSSH PRIVATE KEY----- ",
+        "Authorization: -----begin private key-----\nAUTH_PEM_CANARY\n-----end private key----- ",
+        "-----begin private key-----\nLOWER_PEM_CANARY\n-----end private key----- tail"
+    );
+    let out = scrub_k_inv_12(sample);
+    for leak in [
+        "pqc_canary",
+        "wrap_canary",
+        "srx_canary",
+        "ASIAIOSFODNN7EXAMPLE",
+        "github_pat_11ABCDEF123456",
+        "sk_live_stripe999",
+        "rk_live_stripe888",
+        "ghu_user12345",
+        "ghr_refresh123",
+        "xoxp-slack12345",
+        "chained_bearer_canary",
+        "CHAIN_PEM_CANARY",
+        "AUTH_PEM_CANARY",
+        "LOWER_PEM_CANARY",
+    ] {
+        assert!(!out.contains(leak), "leaked {leak} in: {out}");
+    }
+    assert!(out.ends_with("[REDACTED:secret] tail"));
+}

@@ -1,8 +1,7 @@
 //! `A11yNodeSpec` validation, `AccessKit` coalescer, and pull-only ARIA mirror (`VER-SURF-06`).
 
 use crate::display_list::Rect;
-use crate::sanitize::{is_unsafe_ui_char, sanitize_bounded_ui_text};
-use crate::telemetry::scrub_k_inv_12;
+use crate::sanitize::{is_unsafe_ui_char, sanitize_bounded_ui_text, sanitize_bounded_ui_text_impl};
 
 /// Minimum interval between coalesced stream updates (`67 ms`, `~14.9 Hz`).
 pub const MIN_STREAM_INTERVAL_MS: u64 = 67;
@@ -107,51 +106,12 @@ pub struct LocalEditGuard {
     pub utf8_bytes: usize,
 }
 
-fn truncate_utf8(mut s: String, max_bytes: usize) -> String {
-    if s.len() > max_bytes {
-        let mut end = max_bytes;
-        while !s.is_char_boundary(end) {
-            end -= 1;
-        }
-        s.truncate(end);
-    }
-    s
-}
-
-fn truncate_utf8_prefix(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    let mut end = max_bytes;
-    while !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
-}
-
 fn sanitize_aria_text(raw: &str) -> String {
     sanitize_bounded_ui_text(raw, MAX_A11Y_LABEL_BYTES)
 }
 
 fn sanitize_a11y_commit_text(raw: &str) -> String {
-    let raw_cap = MAX_A11Y_TEXT_BYTES.saturating_mul(4);
-    let bounded = truncate_utf8_prefix(raw, raw_cap);
-    let scrubbed = scrub_k_inv_12(bounded);
-    let mut cleaned = String::with_capacity(scrubbed.len().min(MAX_A11Y_TEXT_BYTES));
-    let mut dropped = 0usize;
-    for ch in scrubbed.chars() {
-        if matches!(ch, '\n' | '\t') || !is_unsafe_ui_char(ch) {
-            cleaned.push(ch);
-        } else {
-            dropped += 1;
-        }
-    }
-    let final_text = if dropped > 0 {
-        scrub_k_inv_12(&cleaned)
-    } else {
-        cleaned
-    };
-    truncate_utf8(final_text, MAX_A11Y_TEXT_BYTES)
+    sanitize_bounded_ui_text_impl(raw, MAX_A11Y_TEXT_BYTES, true)
 }
 
 /// Verifies that an [`A11yNodeSpec`] carries a non-zero ID and bounded, safe, non-blank label.
@@ -759,5 +719,24 @@ mod tests {
         for leak in ["m33leak12345", "m33hunter2", "m33tok9876"] {
             assert!(!commit.text.contains(leak), "leaked {leak} in commit text");
         }
+    }
+
+    #[test]
+    fn a11y_sanitizers_strip_ansi_escapes_and_redact_ansi_split_secrets() {
+        let mut c = A11yCoalescer::new();
+        let commit = c.push_input_update(
+            9,
+            A11yRole::TextInput,
+            "Bea\x1b[31mrer lbl_ansi_canary".to_owned(),
+            "line1\nSRX-PQC-\x1b[31mSK1:commit_ansi_canary".to_owned(),
+            42,
+        );
+        assert!(commit.text.contains('\n'));
+        for leak in ["lbl_ansi_canary", "commit_ansi_canary", "[31m"] {
+            assert!(!commit.label.contains(leak), "label leaked {leak}");
+            assert!(!commit.text.contains(leak), "text leaked {leak}");
+        }
+        assert!(commit.label.contains("[REDACTED:secret]"));
+        assert!(commit.text.contains("[REDACTED:secret]"));
     }
 }

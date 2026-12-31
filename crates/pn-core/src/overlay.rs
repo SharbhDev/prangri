@@ -331,8 +331,8 @@ impl OverlayDispatcher {
             entry,
             state: OverlayState::Active,
             safety_meta,
-            trigger_node_id,
-            fallback_landmark_id,
+            trigger_node_id: trigger_node_id.filter(|&id| id != 0),
+            fallback_landmark_id: fallback_landmark_id.filter(|&id| id != 0),
         });
         Ok(())
     }

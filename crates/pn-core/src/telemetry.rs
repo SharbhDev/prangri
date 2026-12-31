@@ -119,8 +119,26 @@ const SECRET_KEYS: &[&str] = &[
     "private_key",
 ];
 
+const SRX_SECRET_PREFIXES: &[&str] = &["SRX-PQC-SK1:", "SRX-PQC-WRAP1:", "SRX-SECRET:"];
+
 const TOKEN_PREFIXES: &[&str] = &[
-    "sk-", "ghp_", "gho_", "ghs_", "glpat-", "xoxb-", "AIza", "AKIA",
+    "sk-",
+    "sk_live_",
+    "rk_live_",
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "ghu_",
+    "ghr_",
+    "github_pat_",
+    "glpat-",
+    "xoxb-",
+    "xoxp-",
+    "xoxa-",
+    "xoxs-",
+    "AIza",
+    "AKIA",
+    "ASIA",
 ];
 
 /// Redacts common credential patterns linearly with zero regex allocations (`K-INV-12`).
@@ -156,6 +174,10 @@ pub fn scrub_k_inv_12(input: &str) -> String {
                 prefix_len += 1;
             }
             out.push_str(&rest[..prefix_len]);
+            if starts_with_ignore_ascii_case(&rest[prefix_len..], "-----BEGIN ") {
+                advance_past(&mut chars, idx + prefix_len);
+                continue;
+            }
             out.push_str(REDACTED_MARKER);
             let val_end = rest[prefix_len..]
                 .find(['\r', '\n', ',', ';', '"', '\''])
@@ -173,12 +195,20 @@ pub fn scrub_k_inv_12(input: &str) -> String {
             while matches!(rest.as_bytes().get(prefix_len), Some(b' ' | b'\t')) {
                 prefix_len += 1;
             }
+            let after = &rest[prefix_len..];
             out.push_str(&rest[..prefix_len]);
+            if (starts_with_ignore_ascii_case(after, "bearer")
+                && matches!(after.as_bytes().get(6), Some(b' ' | b'\t')))
+                || starts_with_ignore_ascii_case(after, "-----BEGIN ")
+            {
+                advance_past(&mut chars, idx + prefix_len);
+                continue;
+            }
             out.push_str(REDACTED_MARKER);
             let skip_len = prefix_len
-                + rest[prefix_len..]
+                + after
                     .find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | '}'))
-                    .unwrap_or(rest.len() - prefix_len);
+                    .unwrap_or(after.len());
             advance_past(&mut chars, idx + skip_len);
             continue;
         }
@@ -203,7 +233,22 @@ pub fn scrub_k_inv_12(input: &str) -> String {
             continue;
         }
 
-        // Redact prefixed API tokens (`sk-`, `ghp_`, `gho_`, `ghs_`, `glpat-`, `xoxb-`, `AIza`).
+        // Redact Sharbh K-INV-12 prefixed secrets (`SRX-PQC-SK1:`, `SRX-PQC-WRAP1:`, `SRX-SECRET:`).
+        if let Some(prefix) = SRX_SECRET_PREFIXES.iter().find(|p| rest.starts_with(**p))
+            && at_word_boundary(bytes, idx)
+        {
+            let after = &rest[prefix.len()..];
+            let val_len = after
+                .find(|c: char| {
+                    c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | ')' | ']' | '}')
+                })
+                .unwrap_or(after.len());
+            out.push_str(REDACTED_MARKER);
+            advance_past(&mut chars, idx + prefix.len() + val_len);
+            continue;
+        }
+
+        // Redact prefixed API tokens (`sk-`, `sk_live_`, `ghp_`, `github_pat_`, `xoxb-`, `AIza`, `AKIA`, `ASIA`).
         if TOKEN_PREFIXES.iter().any(|p| rest.starts_with(p)) && at_word_boundary(bytes, idx) {
             let tok_len = rest
                 .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
@@ -231,31 +276,37 @@ pub fn scrub_k_inv_12(input: &str) -> String {
     out
 }
 
+fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
+    let n = needle.as_bytes();
+    if n.is_empty() {
+        return Some(0);
+    }
+    haystack
+        .as_bytes()
+        .windows(n.len())
+        .position(|w| w.eq_ignore_ascii_case(n))
+}
+
 fn match_pem_private_key_block(rest: &str) -> Option<usize> {
-    if !rest.starts_with("-----BEGIN ") {
+    if !starts_with_ignore_ascii_case(rest, "-----BEGIN ") {
         return None;
     }
     let header_limit = rest.find('\n').unwrap_or(rest.len()).min(80);
     let header = truncate_utf8(rest, header_limit);
     let header_end = header.len();
-    if !header.contains("PRIVATE KEY-----") {
-        return None;
-    }
+    find_ascii_case_insensitive(header, "PRIVATE KEY-----")?;
     let after_begin = header.find("-----").map_or(header_end, |p| {
         header[p + 5..]
             .find("-----")
             .map_or(header_end, |q| p + 5 + q + 5)
     });
     let body = &rest[after_begin..];
-    if let Some(end_pos) = body.find("-----END ") {
+    if let Some(end_pos) = find_ascii_case_insensitive(body, "-----END ") {
         let end_tail = &body[end_pos..];
         let line_limit = end_tail.find('\n').unwrap_or(end_tail.len()).min(80);
         let end_line = truncate_utf8(end_tail, line_limit);
-        if end_line.contains("PRIVATE KEY-----") {
-            let marker_end = end_line
-                .find("PRIVATE KEY-----")
-                .map_or(end_line.len(), |p| p + "PRIVATE KEY-----".len());
-            return Some(after_begin + end_pos + marker_end);
+        if let Some(marker_pos) = find_ascii_case_insensitive(end_line, "PRIVATE KEY-----") {
+            return Some(after_begin + end_pos + marker_pos + "PRIVATE KEY-----".len());
         }
     }
     // Unclosed PEM private key block: redact to EOF without backtracking.
