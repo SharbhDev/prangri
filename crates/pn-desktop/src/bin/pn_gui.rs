@@ -8,7 +8,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use pn_core::sanitize::{is_unsafe_ui_char, sanitize_bounded_ui_text};
-use pn_core::telemetry::scrub_k_inv_12;
 use pn_core::theme::PRANGRI_DARK;
 use pn_core::{
     DisplayOp, OverlayDispatcher, PointerButton, Rect, RenderBand, SrxDisplayList, WidgetEvent,
@@ -52,38 +51,10 @@ fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
     &raw[..end]
 }
 
-fn strip_non_escape_invisibles(raw: &str) -> String {
-    raw.chars()
-        .filter(|&c| {
-            !is_unsafe_ui_char(c)
-                || matches!(
-                    c,
-                    '\x1b'
-                        | '\x07'
-                        | '\u{0090}'
-                        | '\u{0098}'
-                        | '\u{009B}'
-                        | '\u{009C}'
-                        | '\u{009D}'
-                        | '\u{009E}'
-                        | '\u{009F}'
-                )
-        })
-        .collect()
-}
-
 fn sanitize_cli_text(raw: &str, max_bytes: usize) -> String {
     let bounded = truncate_utf8(raw, MAX_RAW_CLI_SCAN_BYTES);
-    let no_inv = strip_non_escape_invisibles(bounded);
-    let pre_redacted = scrub_k_inv_12(&no_inv);
-    let source = if pre_redacted != no_inv {
-        pre_redacted.replace("\x1b[REDACTED:", "[REDACTED:")
-    } else {
-        no_inv
-    };
-    let cleaned = sanitize_bounded_ui_text(&source, MAX_RAW_CLI_SCAN_BYTES);
-    let pass2 = scrub_k_inv_12(&cleaned);
-    truncate_utf8(&pass2, max_bytes).to_owned()
+    let cleaned = sanitize_bounded_ui_text(bounded, MAX_RAW_CLI_SCAN_BYTES);
+    truncate_utf8(&cleaned, max_bytes).to_owned()
 }
 
 fn sanitize_cli_output(raw: &str) -> String {
@@ -691,5 +662,38 @@ mod tests {
         assert!(unterm.contains("pre "), "swallowed prefix: {unterm:?}");
         assert!(!unterm.contains("osc_canary"), "leaked: {unterm:?}");
         assert!(unterm.contains("[REDACTED:secret]"), "unterm={unterm:?}");
+
+        for (label, raw, leak) in [
+            ("CSI hyphen sk-ant", "sk\x1b[-ant-secret789", "secret789"),
+            (
+                "CSI colon SRX-SECRET",
+                "SRX-SECRET\x1b[:topsecret",
+                "topsecret",
+            ),
+            ("bare CSI ghp", "gh\x1b[p_barecsi456", "barecsi456"),
+            (
+                "inner CSI semicolon ghp",
+                "ghp_abc\x1b[31;1mdef999",
+                "def999",
+            ),
+            (
+                "inner CSI semicolon Bearer",
+                "Bearer \x1b[31;1mtok_xyz888",
+                "tok_xyz888",
+            ),
+            (
+                "unterminated CSI prefix",
+                "\x1b[31;ghp_csi_tail777",
+                "csi_tail777",
+            ),
+        ] {
+            let clean = sanitize_cli_output(raw);
+            assert!(!clean.contains('\x1b'), "{label}: leaked ESC: {clean:?}");
+            assert!(!clean.contains(leak), "{label}: leaked {leak}: {clean:?}");
+            assert!(
+                clean.contains("[REDACTED:secret]"),
+                "{label}: missing redaction: {clean:?}"
+            );
+        }
     }
 }

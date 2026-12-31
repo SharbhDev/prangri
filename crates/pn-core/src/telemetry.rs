@@ -106,7 +106,7 @@ pub struct SecurityCounters {
     pub modal_cooldown_rejections: u64,
 }
 
-const REDACTED_MARKER: &str = "[REDACTED:secret]";
+pub(crate) const REDACTED_MARKER: &str = "[REDACTED:secret]";
 
 const SECRET_KEYS: &[&str] = &[
     "password",

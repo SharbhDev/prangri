@@ -263,7 +263,7 @@ fn hostile_m3b_batch10_widgets_enforce_bounds_sanitization_and_unique_aria() {
 
     let mut tag_in = TagInput::new(WidgetId(u64::MAX), evil, Vec::new());
     for i in 0..(MAX_TAG_ITEMS + 6) {
-        let _ = tag_in.try_push_tag(&format!("{evil}-{i}"));
+        let _ = tag_in.try_push_tag(&format!("tag-{i} {evil}"));
     }
     assert_eq!(tag_in.tags().len(), MAX_TAG_ITEMS);
 

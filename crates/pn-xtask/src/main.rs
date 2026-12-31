@@ -202,6 +202,17 @@ fn strip_terminal_escapes_inner(raw: &str, preserve_prefix_chars: bool) -> Strin
     out
 }
 
+fn strip_around_redacted_markers(raw: &str, preserve_prefix_chars: bool) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for (idx, part) in raw.split(REDACTED_MARKER).enumerate() {
+        if idx > 0 {
+            out.push_str(REDACTED_MARKER);
+        }
+        out.push_str(&strip_terminal_escapes_inner(part, preserve_prefix_chars));
+    }
+    out
+}
+
 fn sanitize_terminal_text(raw: &str) -> String {
     let max_scan = MAX_STDERR_SANITIZE_BYTES.saturating_mul(8);
     let mut scan_end = raw.len().min(max_scan);
@@ -212,11 +223,19 @@ fn sanitize_terminal_text(raw: &str) -> String {
     let strict = pn_core::scrub_k_inv_12(&strip_terminal_escapes_inner(&norm, false));
     let cleaned = if norm.contains('\x1b') || norm.contains('\u{009B}') {
         let soft = pn_core::scrub_k_inv_12(&strip_terminal_escapes_inner(&norm, true));
-        if soft.matches(REDACTED_MARKER).count() > strict.matches(REDACTED_MARKER).count() {
-            soft
-        } else {
-            strict
+        let pre = pn_core::scrub_k_inv_12(&norm);
+        let raw_std = pn_core::scrub_k_inv_12(&strip_around_redacted_markers(&pre, false));
+        let raw_soft = pn_core::scrub_k_inv_12(&strip_around_redacted_markers(&pre, true));
+        let mut best = strict;
+        let mut best_count = best.matches(REDACTED_MARKER).count();
+        for candidate in [soft, raw_std, raw_soft] {
+            let count = candidate.matches(REDACTED_MARKER).count();
+            if count > best_count {
+                best_count = count;
+                best = candidate;
+            }
         }
+        best
     } else {
         strict
     };
@@ -445,11 +464,22 @@ mod tests {
             "err Bea\u{200B}rer tok_inv_canary",
             "err \x1bBearer \x1b[31mtok_esc_csi_canary",
             "err \x1b]0;SRX-SECRET:osc_canary\x07",
+            "err ghp_abc\x1b[31;1mdef_semi_canary",
+            "err Bearer \x1b[31;1mtok_semi_canary",
+            "err \x1b[31;ghp_csi_tail_canary",
         ] {
             let clean = sanitize_terminal_text(sample);
             assert!(
                 !clean.contains("canary") && !clean.contains('\x1b'),
                 "leaked canary or ESC for {sample:?}: {clean:?}"
+            );
+            assert!(
+                !clean.contains("1m") && !clean.contains("PRIVATE KEY"),
+                "leaked CSI tail or PEM header for {sample:?}: {clean:?}"
+            );
+            assert!(
+                clean.contains(REDACTED_MARKER),
+                "missing redaction marker for {sample:?}: {clean:?}"
             );
         }
         for (raw, leak) in [

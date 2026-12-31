@@ -118,25 +118,39 @@ fn truncate_utf8_prefix(text: &str, max_bytes: usize) -> &str {
     &text[..end]
 }
 
-fn skip_csi_sequence(chars: &mut core::iter::Peekable<core::str::Chars<'_>>) -> usize {
+fn skip_csi_sequence_inner(
+    chars: &mut core::iter::Peekable<core::str::Chars<'_>>,
+    preserve_bare_tail: bool,
+) -> usize {
     let mut dropped = 0usize;
+    let mut saw_param_or_inter = false;
     while let Some(&c) = chars.peek() {
-        if ('0'..='?').contains(&c) {
+        let is_param = if preserve_bare_tail {
+            matches!(c, '0'..='9' | ';' | '?')
+        } else {
+            ('0'..='?').contains(&c)
+        };
+        if is_param {
+            saw_param_or_inter = true;
             let _ = chars.next();
             dropped = dropped.saturating_add(1);
         } else {
             break;
         }
     }
-    while let Some(&c) = chars.peek() {
-        if ('!'..='/').contains(&c) {
-            let _ = chars.next();
-            dropped = dropped.saturating_add(1);
-        } else {
-            break;
+    if !preserve_bare_tail {
+        while let Some(&c) = chars.peek() {
+            if ('!'..='/').contains(&c) {
+                saw_param_or_inter = true;
+                let _ = chars.next();
+                dropped = dropped.saturating_add(1);
+            } else {
+                break;
+            }
         }
     }
-    if let Some(&c) = chars.peek()
+    if (!preserve_bare_tail || saw_param_or_inter)
+        && let Some(&c) = chars.peek()
         && ('@'..='~').contains(&c)
     {
         let _ = chars.next();
@@ -164,7 +178,11 @@ fn skip_optional_osc_param_header(chars: &mut core::iter::Peekable<core::str::Ch
     0
 }
 
-fn strip_unsafe_ui_chars_and_escapes(input: &str, keep_nl_tab: bool) -> (String, usize) {
+fn strip_unsafe_ui_chars_and_escapes(
+    input: &str,
+    keep_nl_tab: bool,
+    preserve_bare_tail: bool,
+) -> (String, usize) {
     let mut out = String::with_capacity(input.len());
     let mut dropped = 0usize;
     let mut chars = input.chars().peekable();
@@ -175,9 +193,13 @@ fn strip_unsafe_ui_chars_and_escapes(input: &str, keep_nl_tab: bool) -> (String,
                 match chars.peek().copied() {
                     Some('[') => {
                         let _ = chars.next();
-                        dropped = dropped
-                            .saturating_add(1)
-                            .saturating_add(skip_csi_sequence(&mut chars));
+                        dropped =
+                            dropped
+                                .saturating_add(1)
+                                .saturating_add(skip_csi_sequence_inner(
+                                    &mut chars,
+                                    preserve_bare_tail,
+                                ));
                     }
                     Some(']') => {
                         let _ = chars.next();
@@ -211,7 +233,7 @@ fn strip_unsafe_ui_chars_and_escapes(input: &str, keep_nl_tab: bool) -> (String,
             '\u{009B}' => {
                 dropped = dropped
                     .saturating_add(1)
-                    .saturating_add(skip_csi_sequence(&mut chars));
+                    .saturating_add(skip_csi_sequence_inner(&mut chars, preserve_bare_tail));
             }
             '\u{009D}' => {
                 dropped = dropped
@@ -231,6 +253,23 @@ fn strip_unsafe_ui_chars_and_escapes(input: &str, keep_nl_tab: bool) -> (String,
     (out, dropped)
 }
 
+fn strip_around_redacted_markers(
+    input: &str,
+    keep_nl_tab: bool,
+    preserve_bare_tail: bool,
+) -> String {
+    let marker = crate::telemetry::REDACTED_MARKER;
+    let mut out = String::with_capacity(input.len());
+    for (idx, part) in input.split(marker).enumerate() {
+        if idx > 0 {
+            out.push_str(marker);
+        }
+        let (cleaned, _) = strip_unsafe_ui_chars_and_escapes(part, keep_nl_tab, preserve_bare_tail);
+        out.push_str(&cleaned);
+    }
+    out
+}
+
 pub(crate) fn sanitize_bounded_ui_text_impl(
     raw: &str,
     max_bytes: usize,
@@ -241,12 +280,43 @@ pub(crate) fn sanitize_bounded_ui_text_impl(
     }
     let raw_cap = max_bytes.saturating_mul(4).max(512);
     let bounded = truncate_utf8_prefix(raw, raw_cap);
-    let scrubbed = crate::telemetry::scrub_k_inv_12(bounded);
-    let (cleaned, dropped) = strip_unsafe_ui_chars_and_escapes(&scrubbed, keep_nl_tab);
-    let mut final_text = if dropped > 0 {
-        crate::telemetry::scrub_k_inv_12(&cleaned)
+    let mut final_text = if bounded.contains('\x1b') || bounded.contains('\u{009B}') {
+        let marker = crate::telemetry::REDACTED_MARKER;
+        let std_pre = crate::telemetry::scrub_k_inv_12(
+            &strip_unsafe_ui_chars_and_escapes(bounded, keep_nl_tab, false).0,
+        );
+        let soft_pre = crate::telemetry::scrub_k_inv_12(
+            &strip_unsafe_ui_chars_and_escapes(bounded, keep_nl_tab, true).0,
+        );
+        let pre = crate::telemetry::scrub_k_inv_12(bounded);
+        let raw_std = crate::telemetry::scrub_k_inv_12(&strip_around_redacted_markers(
+            &pre,
+            keep_nl_tab,
+            false,
+        ));
+        let raw_soft = crate::telemetry::scrub_k_inv_12(&strip_around_redacted_markers(
+            &pre,
+            keep_nl_tab,
+            true,
+        ));
+        let mut best = std_pre;
+        let mut best_count = best.matches(marker).count();
+        for candidate in [soft_pre, raw_std, raw_soft] {
+            let count = candidate.matches(marker).count();
+            if count > best_count {
+                best_count = count;
+                best = candidate;
+            }
+        }
+        best
     } else {
-        cleaned
+        let scrubbed = crate::telemetry::scrub_k_inv_12(bounded);
+        let (cleaned, dropped) = strip_unsafe_ui_chars_and_escapes(&scrubbed, keep_nl_tab, false);
+        if dropped > 0 {
+            crate::telemetry::scrub_k_inv_12(&cleaned)
+        } else {
+            cleaned
+        }
     };
     if final_text.len() > max_bytes {
         let end = truncate_utf8_prefix(&final_text, max_bytes).len();
@@ -463,5 +533,83 @@ mod tests {
                 "missing redaction for {sample:?}: {clean:?}"
             );
         }
+    }
+
+    #[test]
+    fn sanitize_bounded_ui_text_blocks_bare_csi_hyphen_colon_pem_and_semicolon_bypasses() {
+        for (label, raw, leak) in [
+            ("bare CSI split ghp", "gh\x1b[p_barecsi456", "barecsi456"),
+            ("C1 CSI split ghp", "gh\u{009B}p_c1split789", "c1split789"),
+            ("CSI hyphen sk-ant", "sk\x1b[-ant-secret789", "secret789"),
+            (
+                "C1 CSI hyphen sk-ant",
+                "sk\u{009B}-ant-secret789",
+                "secret789",
+            ),
+            ("CSI hyphen sk-proj", "sk\x1b[-proj-secret789", "secret789"),
+            (
+                "CSI hyphen SRX-SECRET",
+                "SRX\x1b[-SECRET:topsecret",
+                "topsecret",
+            ),
+            (
+                "CSI colon SRX-SECRET",
+                "SRX-SECRET\x1b[:topsecret",
+                "topsecret",
+            ),
+            (
+                "CSI before PEM header",
+                "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
+                "MIIE_secret_body",
+            ),
+            (
+                "inner CSI semicolon ghp",
+                "ghp_abc\x1b[31;1mdef999",
+                "def999",
+            ),
+            (
+                "inner CSI semicolon Bearer",
+                "Bearer \x1b[31;1mtok_xyz888",
+                "tok_xyz888",
+            ),
+            (
+                "unterminated CSI prefix before secret",
+                "\x1b[31;ghp_csi_tail777",
+                "csi_tail777",
+            ),
+        ] {
+            let clean = sanitize_bounded_ui_text(raw, 256);
+            assert!(!clean.chars().any(is_unsafe_ui_char), "{label}: {clean:?}");
+            assert!(!clean.contains(leak), "{label}: leaked {leak} in {clean:?}");
+            assert!(!clean.contains("1m"), "{label}: leaked 1m in {clean:?}");
+            assert!(
+                !clean.contains("PRIVATE KEY"),
+                "{label}: leaked PEM header in {clean:?}"
+            );
+            assert!(
+                clean.contains("[REDACTED:secret]"),
+                "{label}: missing redaction in {clean:?}"
+            );
+        }
+
+        assert_eq!(
+            sanitize_bounded_ui_text(
+                "\x1b[31merr: ghp_plain111 and gh\x1b[p_split222\x1b[0m",
+                256
+            ),
+            "err: [REDACTED:secret] and [REDACTED:secret]"
+        );
+        assert_eq!(
+            sanitize_bounded_ui_text("\x1b[H\x1b[2J\x1b[31mhello\x1b[0m", 256),
+            "hello"
+        );
+        assert_eq!(
+            sanitize_bounded_ui_text("\x1b[?25lready\x1b[?25h", 256),
+            "ready"
+        );
+        assert_eq!(
+            sanitize_bounded_ui_text("plain \x1b(Btext\x1b[31m ok\x1b[0m", 256),
+            "plain text ok"
+        );
     }
 }
