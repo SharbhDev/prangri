@@ -24,5 +24,11 @@ imports = []
 [[module]]
 name = "pn_render"
 path = "src/lib.sn"
-sha256 = "25e496dcfeba2d630e5bc12a50f77efe2e96c718995a2fb157141bd911edb3f7"
-imports = ["cache", "failover", "pacer"]
+sha256 = "18d1ab7b597514aefb611e0e8310193f240e18be9d448137c4a8c156e408f83f"
+imports = ["cache", "failover", "pacer", "sdf"]
+
+[[module]]
+name = "sdf"
+path = "src/sdf.sn"
+sha256 = "9559192bf7e95a1b7783fb1d10bead35a4070930ea0dcbbcd22eb6cdfa5c0caa"
+imports = []

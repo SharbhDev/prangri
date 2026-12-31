@@ -1,0 +1,488 @@
+pub struct SdfRectPod {
+    x: I32,
+    y: I32,
+    width: U32,
+    height: U32,
+}
+
+pub struct SdfInsetOut {
+    x: I32,
+    y: I32,
+    width: U32,
+    height: U32,
+    valid: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+}
+
+pub struct SdfBlendOut {
+    painted: U8,
+    r: U8,
+    g: U8,
+    b: U8,
+    a: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+}
+
+struct SdfU128Pair {
+    hi: U64,
+    lo: U64,
+}
+
+const Q8: I64 = 256
+
+const HALF_Q8: I64 = 128
+
+const I64_MAX: I64 = 9223372036854775807
+
+const I64_MIN: I64 = -9223372036854775807 - 1
+
+const I32_MAX: I32 = 2147483647
+
+const I32_MIN: I32 = -2147483647 - 1
+
+const U32_MAX: U32 = 4294967295
+
+const U64_MAX: U64 = 18446744073709551615
+
+const U16_MAX: U16 = 65535
+
+const U32_LOW_MASK: U64 = 4294967295
+
+@no_trap
+fn i64_sat_add(a: I64, b: I64) -> I64 ! {} {
+    if b > 0 && a > wrap_sub(I64_MAX, b) {
+        return I64_MAX
+    }
+    if b < 0 && a < wrap_sub(I64_MIN, b) {
+        return I64_MIN
+    }
+    wrap_add(a, b)
+}
+
+@no_trap
+fn i64_sat_sub(a: I64, b: I64) -> I64 ! {} {
+    if b < 0 && a > wrap_add(I64_MAX, b) {
+        return I64_MAX
+    }
+    if b > 0 && a < wrap_add(I64_MIN, b) {
+        return I64_MIN
+    }
+    wrap_sub(a, b)
+}
+
+@no_trap
+fn i64_sat_abs(a: I64) -> I64 ! {} {
+    if a == I64_MIN {
+        return I64_MAX
+    }
+    if a < 0 {
+        return wrap_sub(0, a)
+    }
+    a
+}
+
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
+fn i64_sat_mul_pos(a: I64, k: I64) -> I64 ! {} {
+    if k <= 0 {
+        return 0
+    }
+    let ku: U64 = as_u64_wrap(k)
+    if ku == 0 {
+        return 0
+    }
+    let max_pos: I64 = as_i64_wrap(div_or_zero_u64(as_u64_wrap(I64_MAX), ku))
+    let i64_min_mag: U64 = 9223372036854775808
+    let min_neg: I64 = wrap_sub(0, as_i64_wrap(div_or_zero_u64(i64_min_mag, ku)))
+    if a > max_pos {
+        return I64_MAX
+    }
+    if a < min_neg {
+        return I64_MIN
+    }
+    wrap_mul(a, k)
+}
+
+@no_trap
+fn i32_sat_add(a: I32, b: I32) -> I32 ! {} {
+    if b > 0 && a > wrap_sub(I32_MAX, b) {
+        return I32_MAX
+    }
+    if b < 0 && a < wrap_sub(I32_MIN, b) {
+        return I32_MIN
+    }
+    wrap_add(a, b)
+}
+
+@no_trap
+fn i32_sat_sub(a: I32, b: I32) -> I32 ! {} {
+    if b < 0 && a > wrap_add(I32_MAX, b) {
+        return I32_MAX
+    }
+    if b > 0 && a < wrap_add(I32_MIN, b) {
+        return I32_MIN
+    }
+    wrap_sub(a, b)
+}
+
+@no_trap
+fn u32_sat_add(a: U32, b: U32) -> U32 ! {} {
+    if a > wrap_sub(U32_MAX, b) {
+        return U32_MAX
+    }
+    wrap_add(a, b)
+}
+
+@no_trap
+fn u16_sat_add(a: U16, b: U16) -> U16 ! {} {
+    let au: U32 = a
+    let bu: U32 = b
+    let sum: U32 = wrap_add(au, bu)
+    if sum > 65535 {
+        return U16_MAX
+    }
+    as_u16_wrap(sum)
+}
+
+@no_trap
+fn u16_sat_sub(a: U16, b: U16) -> U16 ! {} {
+    if a > b {
+        return wrap_sub(a, b)
+    }
+    0
+}
+
+@no_trap
+fn u128_mul_u64(a: U64, b: U64) -> SdfU128Pair ! {} {
+    let a_lo: U64 = a & U32_LOW_MASK
+    let a_hi: U64 = a >> 32
+    let b_lo: U64 = b & U32_LOW_MASK
+    let b_hi: U64 = b >> 32
+    let p0: U64 = wrap_mul(a_lo, b_lo)
+    let p1: U64 = wrap_mul(a_lo, b_hi)
+    let p2: U64 = wrap_mul(a_hi, b_lo)
+    let p3: U64 = wrap_mul(a_hi, b_hi)
+    let mid: U64 = wrap_add(wrap_add(p0 >> 32, p1 & U32_LOW_MASK), p2 & U32_LOW_MASK)
+    let lo: U64 = p0 & U32_LOW_MASK | mid << 32
+    let hi: U64 = wrap_add(wrap_add(wrap_add(p3, p1 >> 32), p2 >> 32), mid >> 32)
+    SdfU128Pair { hi: hi, lo: lo }
+}
+
+@no_trap
+fn u128_sat_add(a: SdfU128Pair, b: SdfU128Pair) -> SdfU128Pair ! {} {
+    let lo: U64 = wrap_add(a.lo, b.lo)
+    let carry: U64 = if lo < a.lo {
+        1
+    } else {
+        0
+    }
+    let hi_sum: U64 = wrap_add(a.hi, b.hi)
+    if hi_sum < a.hi {
+        return SdfU128Pair { hi: U64_MAX, lo: U64_MAX }
+    }
+    let hi: U64 = wrap_add(hi_sum, carry)
+    if hi < hi_sum {
+        return SdfU128Pair { hi: U64_MAX, lo: U64_MAX }
+    }
+    SdfU128Pair { hi: hi, lo: lo }
+}
+
+@no_trap
+fn u128_le(a: SdfU128Pair, b: SdfU128Pair) -> Bool ! {} {
+    if a.hi < b.hi {
+        return true
+    }
+    if a.hi > b.hi {
+        return false
+    }
+    a.lo <= b.lo
+}
+
+@no_trap
+fn isqrt_u128_to_u64(n: SdfU128Pair) -> U64 ! {} {
+    let res: U64 = 0
+    let one: U64 = 1
+    let i: U32 = 0
+    while i < 64 {
+        let s: U32 = wrap_sub(63, i) & 63
+        let bit: U64 = one << s
+        let cand: U64 = res | bit
+        let sq = u128_mul_u64(cand, cand)
+        if u128_le(sq, n) {
+            res = cand
+        }
+        i = wrap_add(i, 1)
+    }
+    res
+}
+
+@no_trap
+pub fn sdf_mul_cov(a: U8, b: U8) -> U8 ! {} {
+    let au: U32 = a
+    let bu: U32 = b
+    as_u8_wrap(wrap_add(wrap_mul(au, bu), 127) / 255)
+}
+
+@no_trap
+pub fn sdf_clamp_radius(rect: SdfRectPod, radius_px: U16) -> U16 ! {} {
+    let min_dim: U32 = if rect.width < rect.height {
+        rect.width
+    } else {
+        rect.height
+    }
+    let half_dim: U32 = min_dim / 2
+    let max_r_u32: U32 = if half_dim < 65535 {
+        half_dim
+    } else {
+        65535
+    }
+    let max_r: U16 = as_u16_wrap(max_r_u32)
+    if radius_px < max_r {
+        radius_px
+    } else {
+        max_r
+    }
+}
+
+@no_trap
+pub fn sdf_inset_rect(rect: SdfRectPod, inset: U16) -> SdfInsetOut ! {} {
+    let inset_u32: U32 = inset
+    let double: U32 = wrap_mul(inset_u32, 2)
+    if double >= rect.width || double >= rect.height {
+        return SdfInsetOut { x: 0, y: 0, width: 0, height: 0, valid: 0, pad0: 0, pad1: 0, pad2: 0 }
+    }
+    let delta: I32 = inset
+    SdfInsetOut { x: i32_sat_add(rect.x, delta), y: i32_sat_add(rect.y, delta), width: wrap_sub(rect.width, double), height: wrap_sub(rect.height, double), valid: 1, pad0: 0, pad1: 0, pad2: 0 }
+}
+
+@no_trap
+pub fn sdf_rounded_rect_q8(x: I32, y: I32, rect: SdfRectPod, radius_px: U16) -> I64 ! {} {
+    if rect.width == 0 || rect.height == 0 {
+        return I64_MAX / 4
+    }
+    let r_u16: U16 = sdf_clamp_radius(rect, radius_px)
+    let r: I64 = r_u16
+    let xi: I64 = x
+    let yi: I64 = y
+    let rx: I64 = rect.x
+    let ry: I64 = rect.y
+    let rw: I64 = rect.width
+    let rh: I64 = rect.height
+    let px2: I64 = i64_sat_add(i64_sat_mul_pos(xi, 2), 1)
+    let py2: I64 = i64_sat_add(i64_sat_mul_pos(yi, 2), 1)
+    let cx2: I64 = i64_sat_add(i64_sat_mul_pos(rx, 2), rw)
+    let cy2: I64 = i64_sat_add(i64_sat_mul_pos(ry, 2), rh)
+    let r2: I64 = i64_sat_mul_pos(r, 2)
+    let hx2: I64 = i64_sat_sub(rw, r2)
+    let hy2: I64 = i64_sat_sub(rh, r2)
+    let qx2: I64 = i64_sat_sub(i64_sat_abs(i64_sat_sub(px2, cx2)), hx2)
+    let qy2: I64 = i64_sat_sub(i64_sat_abs(i64_sat_sub(py2, cy2)), hy2)
+    let qx: I64 = i64_sat_mul_pos(qx2, HALF_Q8)
+    let qy: I64 = i64_sat_mul_pos(qy2, HALF_Q8)
+    let ox: U64 = if qx > 0 {
+        as_u64_wrap(qx)
+    } else {
+        0
+    }
+    let oy: U64 = if qy > 0 {
+        as_u64_wrap(qy)
+    } else {
+        0
+    }
+    let sum_sq = u128_sat_add(u128_mul_u64(ox, ox), u128_mul_u64(oy, oy))
+    let root_u64: U64 = isqrt_u128_to_u64(sum_sq)
+    let i64_max_u64: U64 = as_u64_wrap(I64_MAX)
+    let outside: I64 = if root_u64 > i64_max_u64 {
+        I64_MAX
+    } else {
+        as_i64_wrap(root_u64)
+    }
+    let max_q: I64 = if qx > qy {
+        qx
+    } else {
+        qy
+    }
+    let inside: I64 = if max_q < 0 {
+        max_q
+    } else {
+        0
+    }
+    i64_sat_sub(i64_sat_add(outside, inside), i64_sat_mul_pos(r, Q8))
+}
+
+@no_trap
+pub fn sdf_q8_to_coverage(d_q8: I64) -> U8 ! {} {
+    let raw: I64 = i64_sat_sub(HALF_Q8, d_q8)
+    let t: I64 = if raw < 0 {
+        0
+    } else {
+        if raw > Q8 {
+            Q8
+        } else {
+            raw
+        }
+    }
+    as_u8_wrap(wrap_mul(t, 255) / Q8)
+}
+
+@no_trap
+pub fn sdf_rounded_rect_coverage(x: I32, y: I32, rect: SdfRectPod, radius_px: U16, sdf_aa: Bool) -> U8 ! {} {
+    let d_q8: I64 = sdf_rounded_rect_q8(x, y, rect, radius_px)
+    if sdf_aa {
+        return sdf_q8_to_coverage(d_q8)
+    }
+    if d_q8 <= 0 {
+        return 255
+    }
+    0
+}
+
+@no_trap
+pub fn sdf_evaluate_shadow_coverage(x: I32, y: I32, rect: SdfRectPod, radius_px: U16, spread_px: U16, blur_px: U16, sdf_aa: Bool) -> U8 ! {} {
+    if rect.width == 0 || rect.height == 0 {
+        return 0
+    }
+    let spread_i32: I32 = spread_px
+    let spread_u32: U32 = spread_px
+    let pad: U32 = wrap_mul(spread_u32, 2)
+    let expanded = SdfRectPod { x: i32_sat_sub(rect.x, spread_i32), y: i32_sat_sub(rect.y, spread_i32), width: u32_sat_add(rect.width, pad), height: u32_sat_add(rect.height, pad) }
+    let expanded_r: U16 = u16_sat_add(radius_px, spread_px)
+    let d_q8: I64 = sdf_rounded_rect_q8(x, y, expanded, expanded_r)
+    if blur_px == 0 {
+        if sdf_aa {
+            return sdf_q8_to_coverage(d_q8)
+        }
+        if d_q8 <= 0 {
+            return 255
+        }
+        return 0
+    }
+    if d_q8 <= 0 {
+        return 255
+    }
+    let blur_i64: I64 = blur_px
+    let blur_q8: I64 = i64_sat_mul_pos(blur_i64, Q8)
+    if blur_q8 <= 0 || d_q8 >= blur_q8 {
+        return 0
+    }
+    let num_u64: U64 = as_u64_wrap(wrap_sub(blur_q8, d_q8))
+    let den_u64: U64 = as_u64_wrap(blur_q8)
+    if den_u64 == 0 {
+        return 0
+    }
+    as_u8_wrap(div_or_zero_u64(wrap_mul(num_u64, 255), den_u64))
+}
+
+@no_trap
+fn blend_no_paint(dst_r: U8, dst_g: U8, dst_b: U8, dst_a: U8) -> SdfBlendOut ! {} {
+    SdfBlendOut { painted: 0, r: dst_r, g: dst_g, b: dst_b, a: dst_a, pad0: 0, pad1: 0, pad2: 0 }
+}
+
+@no_trap
+fn blend_channel_over(p255: U32, dst_c: U8, inv: U32) -> U8 ! {} {
+    let du: U32 = dst_c
+    let val: U32 = wrap_add(wrap_add(p255, wrap_mul(du, inv)), 127) / 255
+    if val > 255 {
+        return 255
+    }
+    as_u8_wrap(val)
+}
+
+@no_trap
+pub fn sdf_blend_fill_and_border_pixel(dst_r: U8, dst_g: U8, dst_b: U8, dst_a: U8, x: I32, y: I32, rect: SdfRectPod, radius_px: U16, fill_argb: U32, border_width_px: U16, border_argb: U32, clip_cov: U8, sdf_aa: Bool) -> SdfBlendOut ! {} {
+    if clip_cov == 0 || x < 0 || y < 0 {
+        return blend_no_paint(dst_r, dst_g, dst_b, dst_a)
+    }
+    let r: U16 = sdf_clamp_radius(rect, radius_px)
+    let raw_outer: U8 = sdf_rounded_rect_coverage(x, y, rect, r, sdf_aa)
+    let outer_cov: U8 = sdf_mul_cov(raw_outer, clip_cov)
+    if outer_cov == 0 {
+        return blend_no_paint(dst_r, dst_g, dst_b, dst_a)
+    }
+    let fill_a: U32 = fill_argb >> 24 & 255
+    let border_a: U32 = border_argb >> 24 & 255
+    let outer_u32: U32 = outer_cov
+    let has_border: Bool = border_width_px > 0 && border_a > 0
+    let fa: U32 = 0
+    let ba: U32 = 0
+    if !has_border {
+        fa = wrap_add(wrap_mul(fill_a, outer_u32), 127) / 255
+        ba = 0
+    } else {
+        let inset = sdf_inset_rect(rect, border_width_px)
+        if inset.valid != 0 {
+            let inner = SdfRectPod { x: inset.x, y: inset.y, width: inset.width, height: inset.height }
+            let inner_r: U16 = u16_sat_sub(r, border_width_px)
+            let raw_inner: U8 = sdf_rounded_rect_coverage(x, y, inner, inner_r, sdf_aa)
+            let inner_cov: U8 = sdf_mul_cov(raw_inner, clip_cov)
+            let border_cov: U8 = if outer_cov > inner_cov {
+                wrap_sub(outer_cov, inner_cov)
+            } else {
+                0
+            }
+            let inner_u32: U32 = inner_cov
+            let border_u32: U32 = border_cov
+            fa = wrap_add(wrap_mul(fill_a, inner_u32), 127) / 255
+            ba = wrap_add(wrap_mul(border_a, border_u32), 127) / 255
+        } else {
+            fa = 0
+            ba = wrap_add(wrap_mul(border_a, outer_u32), 127) / 255
+        }
+    }
+    let sa_raw: U32 = wrap_add(fa, ba)
+    let sa: U32 = if sa_raw > 255 {
+        255
+    } else {
+        sa_raw
+    }
+    if sa == 0 {
+        return blend_no_paint(dst_r, dst_g, dst_b, dst_a)
+    }
+    let fr: U32 = fill_argb >> 16 & 255
+    let fg: U32 = fill_argb >> 8 & 255
+    let fb: U32 = fill_argb & 255
+    let br: U32 = border_argb >> 16 & 255
+    let bg: U32 = border_argb >> 8 & 255
+    let bb: U32 = border_argb & 255
+    let pr_255: U32 = wrap_add(wrap_mul(fr, fa), wrap_mul(br, ba))
+    let pg_255: U32 = wrap_add(wrap_mul(fg, fa), wrap_mul(bg, ba))
+    let pb_255: U32 = wrap_add(wrap_mul(fb, fa), wrap_mul(bb, ba))
+    if sa == 255 {
+        let out_r: U32 = wrap_add(pr_255, 127) / 255
+        let out_g: U32 = wrap_add(pg_255, 127) / 255
+        let out_b: U32 = wrap_add(pb_255, 127) / 255
+        let cr: U8 = if out_r > 255 {
+            255
+        } else {
+            as_u8_wrap(out_r)
+        }
+        let cg: U8 = if out_g > 255 {
+            255
+        } else {
+            as_u8_wrap(out_g)
+        }
+        let cb: U8 = if out_b > 255 {
+            255
+        } else {
+            as_u8_wrap(out_b)
+        }
+        return SdfBlendOut { painted: 1, r: cr, g: cg, b: cb, a: 255, pad0: 0, pad1: 0, pad2: 0 }
+    }
+    let inv: U32 = wrap_sub(255, sa)
+    let da: U32 = dst_a
+    let out_a: U32 = wrap_add(wrap_add(wrap_mul(sa, 255), wrap_mul(da, inv)), 127) / 255
+    let ca: U8 = if out_a > 255 {
+        255
+    } else {
+        as_u8_wrap(out_a)
+    }
+    SdfBlendOut { painted: 1, r: blend_channel_over(pr_255, dst_r, inv), g: blend_channel_over(pg_255, dst_g, inv), b: blend_channel_over(pb_255, dst_b, inv), a: ca, pad0: 0, pad1: 0, pad2: 0 }
+}

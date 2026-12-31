@@ -46,6 +46,17 @@ pub use pacer::pacer_new
 pub use pacer::pacer_next_deadline_us
 pub use pacer::pacer_record_present
 pub use pacer::pacer_set_mode
+pub use sdf::SdfBlendOut
+pub use sdf::SdfInsetOut
+pub use sdf::SdfRectPod
+pub use sdf::sdf_blend_fill_and_border_pixel
+pub use sdf::sdf_clamp_radius
+pub use sdf::sdf_evaluate_shadow_coverage
+pub use sdf::sdf_inset_rect
+pub use sdf::sdf_mul_cov
+pub use sdf::sdf_q8_to_coverage
+pub use sdf::sdf_rounded_rect_coverage
+pub use sdf::sdf_rounded_rect_q8
 
 @no_trap
 pub fn render_pacer_verify() -> U32 ! {} {
@@ -175,6 +186,59 @@ pub fn render_tile_cache_verify() -> U32 ! {} {
         return 0
     }
     if !tile_cache_insert(&mut c_bad, 2, 40) || !tile_cache_insert(&mut c_bad, 3, 40) || c_bad.evictions != 18446744073709551615 {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn render_sdf_verify() -> U32 ! {} {
+    let panel = SdfRectPod { x: 0, y: 0, width: 3840, height: 2160 }
+    if sdf_rounded_rect_q8(1920, 1080, panel, 192) >= 0 {
+        return 0
+    }
+    if sdf_rounded_rect_q8(0, 0, panel, 192) <= 0 {
+        return 0
+    }
+    let small = SdfRectPod { x: 0, y: 0, width: 10, height: 20 }
+    if sdf_clamp_radius(small, 192) != 5 {
+        return 0
+    }
+    let collapsed = sdf_inset_rect(small, 5)
+    if collapsed.valid != 0 {
+        return 0
+    }
+    let inner = sdf_inset_rect(small, 2)
+    if inner.valid != 1 || inner.x != 2 || inner.y != 2 || inner.width != 6 || inner.height != 16 {
+        return 0
+    }
+    let huge = SdfRectPod { x: -1073741824, y: -1073741824, width: 4294967295, height: 4294967295 }
+    let _d_huge: I64 = sdf_rounded_rect_q8(1073741823, 1073741823, huge, 65535)
+    let sr = SdfRectPod { x: 10, y: 10, width: 20, height: 20 }
+    if sdf_evaluate_shadow_coverage(20, 20, sr, 6, 4, 8, true) != 255 {
+        return 0
+    }
+    if sdf_evaluate_shadow_coverage(7, 20, sr, 6, 4, 8, true) != 255 {
+        return 0
+    }
+    let mid: U8 = sdf_evaluate_shadow_coverage(2, 20, sr, 6, 4, 8, true)
+    if mid == 0 || mid == 255 {
+        return 0
+    }
+    if sdf_evaluate_shadow_coverage(0, 0, sr, 6, 4, 8, true) != 0 {
+        return 0
+    }
+    let empty = SdfRectPod { x: 10, y: 10, width: 0, height: 20 }
+    if sdf_evaluate_shadow_coverage(10, 10, empty, 4, 6, 8, true) != 0 {
+        return 0
+    }
+    let br = SdfRectPod { x: 2, y: 2, width: 20, height: 20 }
+    let border_px = sdf_blend_fill_and_border_pixel(0, 0, 0, 255, 2, 10, br, 0, 2147483903, 2, 4294901760, 255, true)
+    if border_px.painted != 1 || border_px.r != 255 || border_px.g != 0 || border_px.b != 0 || border_px.a != 255 {
+        return 0
+    }
+    let interior_px = sdf_blend_fill_and_border_pixel(0, 0, 0, 255, 10, 10, br, 0, 2147483903, 2, 4294901760, 255, true)
+    if interior_px.painted != 1 || interior_px.r != 0 || interior_px.g != 0 || interior_px.b != 128 || interior_px.a != 255 {
         return 0
     }
     1

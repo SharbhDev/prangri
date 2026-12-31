@@ -541,6 +541,60 @@ fn wave3_widget_layouts(m: &mut BTreeMap<&'static str, StructLayout>) {
             ],
         },
     );
+    m.insert(
+        "srx_sdf__SdfRectPod_t",
+        StructLayout {
+            size: size_of::<SrxSdfRectPod>(),
+            offsets: &[
+                ("x", offset_of!(SrxSdfRectPod, x)),
+                ("y", offset_of!(SrxSdfRectPod, y)),
+                ("width", offset_of!(SrxSdfRectPod, width)),
+                ("height", offset_of!(SrxSdfRectPod, height)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_sdf__SdfInsetOut_t",
+        StructLayout {
+            size: size_of::<SrxSdfInsetOut>(),
+            offsets: &[
+                ("x", offset_of!(SrxSdfInsetOut, x)),
+                ("y", offset_of!(SrxSdfInsetOut, y)),
+                ("width", offset_of!(SrxSdfInsetOut, width)),
+                ("height", offset_of!(SrxSdfInsetOut, height)),
+                ("valid", offset_of!(SrxSdfInsetOut, valid)),
+                ("pad0", offset_of!(SrxSdfInsetOut, pad0)),
+                ("pad1", offset_of!(SrxSdfInsetOut, pad1)),
+                ("pad2", offset_of!(SrxSdfInsetOut, pad2)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_sdf__SdfBlendOut_t",
+        StructLayout {
+            size: size_of::<SrxSdfBlendOut>(),
+            offsets: &[
+                ("painted", offset_of!(SrxSdfBlendOut, painted)),
+                ("r", offset_of!(SrxSdfBlendOut, r)),
+                ("g", offset_of!(SrxSdfBlendOut, g)),
+                ("b", offset_of!(SrxSdfBlendOut, b)),
+                ("a", offset_of!(SrxSdfBlendOut, a)),
+                ("pad0", offset_of!(SrxSdfBlendOut, pad0)),
+                ("pad1", offset_of!(SrxSdfBlendOut, pad1)),
+                ("pad2", offset_of!(SrxSdfBlendOut, pad2)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_sdf__SdfU128Pair_t",
+        StructLayout {
+            size: size_of::<SrxSdfU128Pair>(),
+            offsets: &[
+                ("sn_f_hi", offset_of!(SrxSdfU128Pair, sn_f_hi)),
+                ("sn_f_lo", offset_of!(SrxSdfU128Pair, sn_f_lo)),
+            ],
+        },
+    );
     // wave3/pn_platform
     m.insert(
         "srx_arr_u64_16_t",

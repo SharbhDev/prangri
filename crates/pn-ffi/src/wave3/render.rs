@@ -48,6 +48,44 @@ unsafe extern "C" {
     fn sn_render_native_pacer_verify() -> u32;
     fn sn_render_failover_verify() -> u32;
     fn sn_render_tile_cache_verify() -> u32;
+    fn sn_render_sdf_verify() -> u32;
+
+    fn sn_sdf__sdf_mul_cov(a: u8, b: u8) -> u8;
+    fn sn_sdf__sdf_clamp_radius(rect: SrxSdfRectPod, radius_px: u16) -> u16;
+    fn sn_sdf__sdf_inset_rect(rect: SrxSdfRectPod, inset: u16) -> SrxSdfInsetOut;
+    fn sn_sdf__sdf_rounded_rect_q8(x: i32, y: i32, rect: SrxSdfRectPod, radius_px: u16) -> i64;
+    fn sn_sdf__sdf_q8_to_coverage(d_q8: i64) -> u8;
+    fn sn_sdf__sdf_rounded_rect_coverage(
+        x: i32,
+        y: i32,
+        rect: SrxSdfRectPod,
+        radius_px: u16,
+        sdf_aa: u8,
+    ) -> u8;
+    fn sn_sdf__sdf_evaluate_shadow_coverage(
+        x: i32,
+        y: i32,
+        rect: SrxSdfRectPod,
+        radius_px: u16,
+        spread_px: u16,
+        blur_px: u16,
+        sdf_aa: u8,
+    ) -> u8;
+    fn sn_sdf__sdf_blend_fill_and_border_pixel(
+        dst_r: u8,
+        dst_g: u8,
+        dst_b: u8,
+        dst_a: u8,
+        x: i32,
+        y: i32,
+        rect: SrxSdfRectPod,
+        radius_px: u16,
+        fill_argb: u32,
+        border_width_px: u16,
+        border_argb: u32,
+        clip_cov: u8,
+        sdf_aa: u8,
+    ) -> SrxSdfBlendOut;
 }
 
 pub fn pacer_new(mode: u8) -> SrxFramePacerState {
@@ -247,5 +285,128 @@ pub fn tile_cache_verify() -> u32 {
     #[allow(unsafe_code)]
     unsafe {
         sn_render_tile_cache_verify()
+    }
+}
+
+pub fn sdf_verify() -> u32 {
+    // SAFETY: Self-contained verification function with no pointer arguments.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_render_sdf_verify()
+    }
+}
+
+pub fn sdf_mul_cov(a: u8, b: u8) -> u8 {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_sdf__sdf_mul_cov(a, b)
+    }
+}
+
+pub fn sdf_clamp_radius(rect: SrxSdfRectPod, radius_px: u16) -> u16 {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_sdf__sdf_clamp_radius(rect, radius_px)
+    }
+}
+
+pub fn sdf_inset_rect(rect: SrxSdfRectPod, inset: u16) -> SrxSdfInsetOut {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_sdf__sdf_inset_rect(rect, inset)
+    }
+}
+
+pub fn sdf_rounded_rect_q8(x: i32, y: i32, rect: SrxSdfRectPod, radius_px: u16) -> i64 {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_sdf__sdf_rounded_rect_q8(x, y, rect, radius_px)
+    }
+}
+
+pub fn sdf_q8_to_coverage(d_q8: i64) -> u8 {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_sdf__sdf_q8_to_coverage(d_q8)
+    }
+}
+
+pub fn sdf_rounded_rect_coverage(
+    x: i32,
+    y: i32,
+    rect: SrxSdfRectPod,
+    radius_px: u16,
+    sdf_aa: bool,
+) -> u8 {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_sdf__sdf_rounded_rect_coverage(x, y, rect, radius_px, u8::from(sdf_aa))
+    }
+}
+
+pub fn sdf_evaluate_shadow_coverage(
+    x: i32,
+    y: i32,
+    rect: SrxSdfRectPod,
+    radius_px: u16,
+    spread_px: u16,
+    blur_px: u16,
+    sdf_aa: bool,
+) -> u8 {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_sdf__sdf_evaluate_shadow_coverage(
+            x,
+            y,
+            rect,
+            radius_px,
+            spread_px,
+            blur_px,
+            u8::from(sdf_aa),
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn sdf_blend_fill_and_border_pixel(
+    dst_r: u8,
+    dst_g: u8,
+    dst_b: u8,
+    dst_a: u8,
+    x: i32,
+    y: i32,
+    rect: SrxSdfRectPod,
+    radius_px: u16,
+    fill_argb: u32,
+    border_width_px: u16,
+    border_argb: u32,
+    clip_cov: u8,
+    sdf_aa: bool,
+) -> SrxSdfBlendOut {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_sdf__sdf_blend_fill_and_border_pixel(
+            dst_r,
+            dst_g,
+            dst_b,
+            dst_a,
+            x,
+            y,
+            rect,
+            radius_px,
+            fill_argb,
+            border_width_px,
+            border_argb,
+            clip_cov,
+            u8::from(sdf_aa),
+        )
     }
 }

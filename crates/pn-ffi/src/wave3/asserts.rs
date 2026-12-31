@@ -120,6 +120,14 @@ const _: () = {
     assert!(size_of::<SrxTileCache32>() == 424);
     assert!(offset_of!(SrxTileCache32, hashes) == 40);
     assert!(offset_of!(SrxTileCache32, sizes) == 296);
+    assert!(size_of::<SrxSdfRectPod>() == 16);
+    assert!(offset_of!(SrxSdfRectPod, height) == 12);
+    assert!(size_of::<SrxSdfInsetOut>() == 20);
+    assert!(offset_of!(SrxSdfInsetOut, valid) == 16);
+    assert!(size_of::<SrxSdfBlendOut>() == 8);
+    assert!(offset_of!(SrxSdfBlendOut, a) == 4);
+    assert!(size_of::<SrxSdfU128Pair>() == 16);
+    assert!(offset_of!(SrxSdfU128Pair, sn_f_lo) == 8);
 
     // wave3/pn_platform
     assert!(size_of::<SrxArrU64_16>() == 128);
