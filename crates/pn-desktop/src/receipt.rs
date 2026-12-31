@@ -6,7 +6,10 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use pn_core::{PointerButton, WidgetEvent, WidgetKey, is_unsafe_ui_char, scrub_k_inv_12};
+use pn_core::{
+    PointerButton, WidgetEvent, WidgetKey, is_unsafe_ui_char, sanitize_bounded_ui_text,
+    scrub_k_inv_12,
+};
 
 use crate::DesktopHostError;
 
@@ -139,6 +142,20 @@ fn is_system_root_symlink(path: &Path) -> bool {
     }
 }
 
+fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
 fn reject_symlink_ancestors(dir: &Path) -> Result<(), DesktopHostError> {
     for ancestor in dir.ancestors() {
         if ancestor.as_os_str().is_empty()
@@ -149,14 +166,16 @@ fn reject_symlink_ancestors(dir: &Path) -> Result<(), DesktopHostError> {
         }
         match fs::symlink_metadata(ancestor) {
             Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
                     return Err(DesktopHostError::Surface(
                         "receipt ancestor must be a real non-symlink directory".to_owned(),
                     ));
                 }
             }
             Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => return Err(DesktopHostError::Surface(err.to_string())),
+            Err(err) => {
+                return Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string())));
+            }
         }
     }
     Ok(())
@@ -165,7 +184,7 @@ fn reject_symlink_ancestors(dir: &Path) -> Result<(), DesktopHostError> {
 fn reject_symlink_or_nonfile(path: &Path) -> Result<(), DesktopHostError> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(DesktopHostError::Surface(
                     "refusing to write receipt to symlink or non-regular file".to_owned(),
                 ));
@@ -173,7 +192,7 @@ fn reject_symlink_or_nonfile(path: &Path) -> Result<(), DesktopHostError> {
             Ok(())
         }
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(err) => Err(DesktopHostError::Surface(err.to_string())),
+        Err(err) => Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string()))),
     }
 }
 
@@ -352,13 +371,36 @@ pub struct FirstHourReceipt {
     input_events: Vec<FirstHourInputEvent>,
 }
 
+fn strip_non_escape_invisibles(raw: &str) -> String {
+    raw.chars()
+        .filter(|&c| {
+            !is_unsafe_ui_char(c)
+                || matches!(
+                    c,
+                    '\x1b'
+                        | '\x07'
+                        | '\u{0090}'
+                        | '\u{0098}'
+                        | '\u{009B}'
+                        | '\u{009C}'
+                        | '\u{009D}'
+                        | '\u{009E}'
+                        | '\u{009F}'
+                )
+        })
+        .collect()
+}
+
 fn sanitize_token(raw: &str, fallback: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_RAW_TOKEN_BYTES);
-    let scrubbed_pre = scrub_k_inv_12(bounded);
-    let cleaned: String = scrubbed_pre
-        .chars()
-        .filter(|&c| !is_unsafe_ui_char(c))
-        .collect();
+    let no_inv = strip_non_escape_invisibles(bounded);
+    let pre_redacted = scrub_k_inv_12(&no_inv);
+    let source = if pre_redacted != no_inv {
+        pre_redacted.replace("\x1b[REDACTED:", "[REDACTED:")
+    } else {
+        no_inv
+    };
+    let cleaned = sanitize_bounded_ui_text(&source, MAX_RAW_TOKEN_BYTES);
     let scrubbed_post = scrub_k_inv_12(&cleaned);
     let trimmed = truncate_utf8(scrubbed_post.trim(), MAX_RECEIPT_TOKEN_BYTES);
     if trimmed.is_empty() {
@@ -554,7 +596,9 @@ impl FirstHourReceipt {
                     break;
                 }
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(err) => return Err(DesktopHostError::Surface(err.to_string())),
+                Err(err) => {
+                    return Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string())));
+                }
             }
         }
         let Some((tmp, mut file)) = opened else {
@@ -563,7 +607,8 @@ impl FirstHourReceipt {
             ));
         };
         let write_res = (|| -> io::Result<()> {
-            if !file.metadata()?.file_type().is_file() {
+            let meta = file.metadata()?;
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "receipt temp file is not regular",
@@ -575,7 +620,7 @@ impl FirstHourReceipt {
         drop(file);
         if let Err(err) = write_res {
             let _ = fs::remove_file(&tmp);
-            return Err(DesktopHostError::Surface(err.to_string()));
+            return Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string())));
         }
         if let Err(err) = reject_symlink_ancestors(parent) {
             let _ = fs::remove_file(&tmp);
@@ -587,7 +632,7 @@ impl FirstHourReceipt {
         }
         if let Err(err) = fs::rename(&tmp, path) {
             let _ = fs::remove_file(&tmp);
-            return Err(DesktopHostError::Surface(err.to_string()));
+            return Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string())));
         }
         Ok(())
     }
@@ -595,7 +640,11 @@ impl FirstHourReceipt {
 
 #[cfg(test)]
 mod tests {
-    use super::json_escape;
+    use super::{
+        FirstHourArtifact, FirstHourErrorClass, FirstHourInput, FirstHourReceipt, json_escape,
+    };
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn json_escape_encodes_controls_and_line_separators() {
@@ -603,5 +652,68 @@ mod tests {
             json_escape("a\u{0085}\u{2028}\u{2029}b"),
             "a\\u0085\\u2028\\u2029b"
         );
+    }
+
+    #[test]
+    fn receipt_tokens_strip_ansi_payloads_and_redact_split_secrets() {
+        let rec = FirstHourReceipt::fail(
+            "0.1.0\x1b[31m\u{009B}2J",
+            FirstHourArtifact::PnGui,
+            FirstHourInput::None,
+            None,
+            FirstHourErrorClass::WindowInit,
+            "err \x1bSRX-PQC-\u{200B}SK1:rcpt_canary1 SRX-PQC-\x1b[31mSK1:rcpt_canary2 \x1b]0;SRX-SECRET:rcpt_osc\x07",
+        );
+        let json = rec.to_json();
+        assert!(json.contains("\"version\": \"0.1.0\""), "json={json}");
+        assert!(!json.contains("[31m"), "leaked CSI: {json}");
+        assert!(!json.contains("]0;"), "leaked OSC header: {json}");
+        assert!(!json.contains("rcpt_canary1"), "leaked secret 1: {json}");
+        assert!(!json.contains("rcpt_canary2"), "leaked secret 2: {json}");
+        assert!(!json.contains("rcpt_osc"), "leaked OSC secret: {json}");
+        assert!(json.contains("[REDACTED:secret]"), "json={json}");
+    }
+
+    #[test]
+    fn write_to_path_rejects_symlinks_and_windows_ntfs_junctions() -> Result<(), String> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("pn-desktop-rcpt-{}-{nanos}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let rec = FirstHourReceipt::headless_smoke("0.1.0", FirstHourArtifact::PnGui, None);
+        let ok_path = dir.join("receipt.json");
+        rec.write_to_path(&ok_path).map_err(|e| e.to_string())?;
+        assert!(ok_path.is_file());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link = dir.join("link.json");
+            symlink(&ok_path, &link).map_err(|e| e.to_string())?;
+            assert!(rec.write_to_path(&link).is_err());
+        }
+
+        #[cfg(windows)]
+        {
+            let target_dir = dir.join("target_dir");
+            fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+            let junction = dir.join("junction_dir");
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&junction)
+                .arg(&target_dir)
+                .status()
+                .map_err(|e| e.to_string())?;
+            assert!(status.success(), "mklink /J failed");
+            assert!(rec.write_to_path(&junction.join("receipt.json")).is_err());
+            let _ = fs::remove_dir(&junction);
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

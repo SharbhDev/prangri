@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use accesskit::{Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
-use pn_core::{A11yRole, is_unsafe_ui_char, scrub_k_inv_12};
+use pn_core::{A11yRole, is_unsafe_ui_char, sanitize_bounded_ui_text, scrub_k_inv_12};
 
 /// Fixed root node identifier for the desktop host `AccessKit` tree.
 pub const ROOT_NODE_ID: u64 = 1;
@@ -27,16 +27,30 @@ fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
     &text[..end]
 }
 
-fn sanitize_a11y_label(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_A11Y_RAW_LABEL_BYTES);
-    let mut cleaned = String::with_capacity(bounded.len());
-    for ch in bounded.chars() {
+fn strip_non_escape_invisibles(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
         match ch {
-            '\t' | '\r' | '\n' => cleaned.push(' '),
+            '\t' | '\r' | '\n' => out.push(' '),
+            '\x1b' | '\x07' | '\u{0090}' | '\u{0098}' | '\u{009B}' | '\u{009C}' | '\u{009D}'
+            | '\u{009E}' | '\u{009F}' => out.push(ch),
             c if is_unsafe_ui_char(c) => {}
-            c => cleaned.push(c),
+            c => out.push(c),
         }
     }
+    out
+}
+
+fn sanitize_a11y_label(raw: &str) -> String {
+    let bounded = truncate_utf8(raw, MAX_A11Y_RAW_LABEL_BYTES);
+    let no_inv = strip_non_escape_invisibles(bounded);
+    let pre_redacted = scrub_k_inv_12(&no_inv);
+    let source = if pre_redacted != no_inv {
+        pre_redacted.replace("\x1b[REDACTED:", "[REDACTED:")
+    } else {
+        no_inv
+    };
+    let cleaned = sanitize_bounded_ui_text(&source, MAX_A11Y_RAW_LABEL_BYTES);
     let scrubbed = scrub_k_inv_12(&cleaned);
     truncate_utf8(&scrubbed, MAX_A11Y_LABEL_BYTES).to_owned()
 }
@@ -110,5 +124,76 @@ pub fn build_accesskit_tree(
         tree: Some(TreeInfo::new(root_id)),
         tree_id: TreeId::ROOT,
         focus: root_id,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ROOT_NODE_ID, build_accesskit_tree};
+    use pn_core::A11yRole;
+
+    #[test]
+    fn accesskit_tree_strips_ansi_and_redacts_split_k_inv_12_secrets() {
+        let update = build_accesskit_tree(
+            "App\x1b[31m\u{009B}2J\nWindow",
+            true,
+            &[
+                (
+                    2,
+                    A11yRole::Button,
+                    "btn SRX-PQC-\x1b[31mSK1:a11y_csi_canary",
+                ),
+                (
+                    3,
+                    A11yRole::SafetyBanner,
+                    "warn \x1bSRX-PQC-\u{200B}SK1:a11y_esc_canary \x1b]0;SRX-SECRET:a11y_osc\x07",
+                ),
+            ],
+        );
+
+        let root_label = update
+            .nodes
+            .iter()
+            .find(|(id, _)| id.0 == ROOT_NODE_ID)
+            .and_then(|(_, n)| n.label())
+            .unwrap_or("");
+        assert_eq!(root_label, "App Window");
+
+        let btn = update
+            .nodes
+            .iter()
+            .find(|(id, _)| id.0 == 2)
+            .map(|(_, n)| n);
+        assert!(btn.is_some_and(|n| n.is_disabled() && n.is_hidden()));
+        let btn_label = btn.and_then(|n| n.label()).unwrap_or("");
+        assert!(!btn_label.contains("[31m"), "leaked CSI: {btn_label:?}");
+        assert!(
+            !btn_label.contains("a11y_csi_canary"),
+            "leaked secret: {btn_label:?}"
+        );
+        assert!(
+            btn_label.contains("[REDACTED:secret]"),
+            "label={btn_label:?}"
+        );
+
+        let banner = update
+            .nodes
+            .iter()
+            .find(|(id, _)| id.0 == 3)
+            .map(|(_, n)| n);
+        assert!(banner.is_some_and(|n| !n.is_disabled() && !n.is_hidden()));
+        let banner_label = banner.and_then(|n| n.label()).unwrap_or("");
+        assert!(
+            !banner_label.contains("a11y_esc_canary"),
+            "leaked secret: {banner_label:?}"
+        );
+        assert!(
+            !banner_label.contains("a11y_osc"),
+            "leaked OSC secret: {banner_label:?}"
+        );
+        assert!(
+            banner_label.contains("[REDACTED:secret]"),
+            "label={banner_label:?}"
+        );
     }
 }

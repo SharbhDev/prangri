@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use pn_core::sanitize::{is_unsafe_ui_char, strip_unsafe_ui_chars};
+use pn_core::sanitize::{is_unsafe_ui_char, sanitize_bounded_ui_text};
 use pn_core::telemetry::scrub_k_inv_12;
 use pn_core::theme::PRANGRI_DARK;
 use pn_core::{
@@ -52,93 +52,36 @@ fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
     &raw[..end]
 }
 
-fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-    while let Some(&c) = chars.peek() {
-        if ('0'..='?').contains(&c) {
-            let _ = chars.next();
-        } else {
-            break;
-        }
-    }
-    while let Some(&c) = chars.peek() {
-        if ('!'..='/').contains(&c) {
-            let _ = chars.next();
-        } else {
-            break;
-        }
-    }
-    if let Some(&c) = chars.peek()
-        && ('@'..='~').contains(&c)
-    {
-        let _ = chars.next();
-    }
-}
-
-fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_bel: bool) {
-    while let Some(next) = chars.next() {
-        if (allow_bel && next == '\x07') || next == '\u{009C}' {
-            break;
-        }
-        if next == '\x1b' && chars.peek().copied() == Some('\\') {
-            let _ = chars.next();
-            break;
-        }
-    }
-}
-
-fn strip_terminal_escapes(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\x1b' => match chars.peek().copied() {
-                Some('[') => {
-                    let _ = chars.next();
-                    skip_csi_sequence(&mut chars);
-                }
-                Some(']') => {
-                    let _ = chars.next();
-                    skip_st_sequence(&mut chars, true);
-                }
-                Some('P' | 'X' | '^' | '_') => {
-                    let _ = chars.next();
-                    skip_st_sequence(&mut chars, false);
-                }
-                Some('(' | ')' | '*' | '+' | '#' | '%') => {
-                    while let Some(&next) = chars.peek() {
-                        if ('!'..='/').contains(&next) {
-                            let _ = chars.next();
-                        } else {
-                            break;
-                        }
-                    }
-                    if let Some(&next) = chars.peek()
-                        && ('0'..='~').contains(&next)
-                    {
-                        let _ = chars.next();
-                    }
-                }
-                Some('0'..='~') => {
-                    let _ = chars.next();
-                }
-                _ => {}
-            },
-            '\u{009B}' => skip_csi_sequence(&mut chars),
-            '\u{009D}' => skip_st_sequence(&mut chars, true),
-            '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}' => {
-                skip_st_sequence(&mut chars, false);
-            }
-            _ => out.push(c),
-        }
-    }
-    out
+fn strip_non_escape_invisibles(raw: &str) -> String {
+    raw.chars()
+        .filter(|&c| {
+            !is_unsafe_ui_char(c)
+                || matches!(
+                    c,
+                    '\x1b'
+                        | '\x07'
+                        | '\u{0090}'
+                        | '\u{0098}'
+                        | '\u{009B}'
+                        | '\u{009C}'
+                        | '\u{009D}'
+                        | '\u{009E}'
+                        | '\u{009F}'
+                )
+        })
+        .collect()
 }
 
 fn sanitize_cli_text(raw: &str, max_bytes: usize) -> String {
     let bounded = truncate_utf8(raw, MAX_RAW_CLI_SCAN_BYTES);
-    let pass1 = scrub_k_inv_12(bounded);
-    let no_esc = strip_terminal_escapes(&pass1);
-    let cleaned = strip_unsafe_ui_chars(&no_esc);
+    let no_inv = strip_non_escape_invisibles(bounded);
+    let pre_redacted = scrub_k_inv_12(&no_inv);
+    let source = if pre_redacted != no_inv {
+        pre_redacted.replace("\x1b[REDACTED:", "[REDACTED:")
+    } else {
+        no_inv
+    };
+    let cleaned = sanitize_bounded_ui_text(&source, MAX_RAW_CLI_SCAN_BYTES);
     let pass2 = scrub_k_inv_12(&cleaned);
     truncate_utf8(&pass2, max_bytes).to_owned()
 }
@@ -152,7 +95,13 @@ fn sanitize_cli_token(raw: &str) -> String {
 }
 
 fn is_windows_reserved_component(component: &str) -> bool {
-    if component.ends_with(['.', ' ']) || component.contains(':') {
+    if component.starts_with(' ')
+        || component.ends_with(['.', ' '])
+        || component.contains(':')
+        || component
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | '|' | '?' | '*' | '"'))
+    {
         return true;
     }
     let stem = component
@@ -172,12 +121,13 @@ fn is_windows_reserved_component(component: &str) -> bool {
     let bytes = stem.as_bytes();
     bytes.len() == 4
         && (bytes[..3].eq_ignore_ascii_case(b"COM") || bytes[..3].eq_ignore_ascii_case(b"LPT"))
-        && matches!(bytes[3], b'1'..=b'9')
+        && bytes[3].is_ascii_digit()
 }
 
 fn validate_receipt_arg(raw: &str) -> Result<PathBuf, String> {
     if raw.is_empty()
         || raw.trim().is_empty()
+        || raw != raw.trim()
         || raw.len() > MAX_CLI_ARG_BYTES
         || raw.starts_with('-')
         || raw.chars().any(is_unsafe_ui_char)
@@ -700,6 +650,12 @@ mod tests {
             to_vec(&["--receipt", "CONOUT$"]),
             to_vec(&["--receipt", "out.json."]),
             to_vec(&["--receipt", "out.json "]),
+            to_vec(&["--receipt", "COM0"]),
+            to_vec(&["--receipt", "LPT0.json"]),
+            to_vec(&["--receipt", " out.json"]),
+            to_vec(&["--receipt", "out*.json"]),
+            to_vec(&["--receipt", "out?.json"]),
+            to_vec(&["--receipt", "out|a.json"]),
             to_vec(&["--receipt", "out.json:ads"]),
             to_vec(&["--gallery", "--gallery"]),
             to_vec(&["--gallery", "--theme", "dark", "--theme", "light"]),
@@ -726,5 +682,14 @@ mod tests {
         let tok = sanitize_cli_token("Bearer\x1b[31m tok_secret123");
         assert!(!tok.contains("tok_secret123"));
         assert!(tok.contains("[REDACTED:secret]"), "tok={tok:?}");
+
+        let esc_inv = sanitize_cli_output("err \x1bSRX-PQC-\u{200B}SK1:esc_inv_canary");
+        assert!(!esc_inv.contains("esc_inv_canary"), "leaked: {esc_inv:?}");
+        assert!(esc_inv.contains("[REDACTED:secret]"), "esc_inv={esc_inv:?}");
+
+        let unterm = sanitize_cli_output("pre \x1b]0;unterm SRX-SECRET:osc_canary");
+        assert!(unterm.contains("pre "), "swallowed prefix: {unterm:?}");
+        assert!(!unterm.contains("osc_canary"), "leaked: {unterm:?}");
+        assert!(unterm.contains("[REDACTED:secret]"), "unterm={unterm:?}");
     }
 }
