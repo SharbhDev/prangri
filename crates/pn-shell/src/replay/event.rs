@@ -190,6 +190,11 @@ pub(super) fn parse_event(p: &mut JsonParser<'_>) -> Result<ReplayEvent, ReplayE
                     if chars.next().is_some() {
                         return Err(schema_err("char key_chord 'ch' must be one scalar"));
                     }
+                    if c.is_control() || pn_core::is_unsafe_ui_char(c) {
+                        return Err(schema_err(
+                            "char key_chord 'ch' contains disallowed control or unsafe Unicode scalar",
+                        ));
+                    }
                     KeyEvent::Char(c)
                 }
                 other => {

@@ -163,3 +163,53 @@ fn parse_replay_fixture_sanitizes_and_bounds_schema_error_tokens() {
         );
     }
 }
+
+#[test]
+fn parse_replay_fixture_strips_ansi_payloads_scrubs_secrets_and_rejects_unsafe_key_chords()
+-> Result<(), String> {
+    let ansi_theme =
+        r#"{"schema_version":1,"theme":"dark\u001b[31m\u001b]0;title\u0007tail","events":[]}"#;
+    let msg = match parse_replay_fixture(ansi_theme) {
+        Err(ReplayError::Schema(m)) => m,
+        other => {
+            return Err(format!(
+                "expected schema error for ansi theme, got {other:?}"
+            ));
+        }
+    };
+    assert_eq!(msg, "unknown theme 'darktail'");
+
+    for sample in [
+        r#"{"schema_version":1,"theme":"ghp_replay_canary_1234567890","events":[]}"#,
+        r#"{"schema_version":1,"theme":"ghp_\u001b[31mreplay_ansi_canary_99","events":[]}"#,
+        r#"{"schema_version":1,"workspace":"Bearer replay_jwt_canary_42","events":[]}"#,
+    ] {
+        let err_msg = match parse_replay_fixture(sample) {
+            Err(ReplayError::Schema(m)) => m,
+            other => {
+                return Err(format!(
+                    "expected schema error for secret sample, got {other:?}"
+                ));
+            }
+        };
+        assert!(
+            !err_msg.contains("canary"),
+            "leaked secret in schema error: {err_msg}"
+        );
+    }
+
+    for bad_ch in [
+        r#"{"schema_version":1,"events":[{"kind":"key_chord","key":"char","ch":"\u0000"}]}"#,
+        r#"{"schema_version":1,"events":[{"kind":"key_chord","key":"char","ch":"\u001b"}]}"#,
+        r#"{"schema_version":1,"events":[{"kind":"key_chord","key":"char","ch":"\u202e"}]}"#,
+        r#"{"schema_version":1,"events":[{"kind":"key_chord","key":"char","ch":"\udb40\udc01"}]}"#,
+    ] {
+        let err = parse_replay_fixture(bad_ch).err();
+        assert!(
+            matches!(err, Some(ReplayError::Schema(_))),
+            "expected schema error for unsafe key_chord {bad_ch}, got {err:?}"
+        );
+        assert_eq!(err.map(|e| e.exit_code()), Some(2));
+    }
+    Ok(())
+}
