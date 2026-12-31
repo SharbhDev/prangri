@@ -140,7 +140,7 @@ pub(super) fn walk_allow_unsafe_rs(
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if meta.file_type().is_symlink() {
+        if crate::is_symlink_or_reparse(&meta) {
             continue;
         }
         if meta.is_dir() {

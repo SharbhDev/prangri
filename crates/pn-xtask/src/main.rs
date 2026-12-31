@@ -7,6 +7,7 @@ use pn_xtask::{
     morph, plan, site, theme, toolchain, version,
 };
 use std::env;
+use std::ffi::OsString;
 use std::process::ExitCode;
 
 fn usage() {
@@ -80,82 +81,168 @@ enum XtaskCommand<'a> {
 }
 
 const MAX_STDERR_SANITIZE_BYTES: usize = 8 * 1024;
+const MAX_CLI_ARGS: usize = 512;
+const MAX_CLI_ARG_BYTES: usize = 16 * 1024;
+const REDACTED_MARKER: &str = "[REDACTED:secret]";
 
-fn sanitize_terminal_text(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len().min(MAX_STDERR_SANITIZE_BYTES));
+fn skip_csi_sequence_inner(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    preserve_prefix_chars: bool,
+) {
+    let mut had_params_or_interm = false;
+    while let Some(&c) = chars.peek() {
+        if ('0'..='?').contains(&c) {
+            had_params_or_interm = true;
+            let _ = chars.next();
+        } else {
+            break;
+        }
+    }
+    while let Some(&c) = chars.peek() {
+        if ('!'..='/').contains(&c) {
+            had_params_or_interm = true;
+            let _ = chars.next();
+        } else {
+            break;
+        }
+    }
+    if (!preserve_prefix_chars || had_params_or_interm)
+        && let Some(&c) = chars.peek()
+        && ('@'..='~').contains(&c)
+    {
+        let _ = chars.next();
+    }
+}
+
+fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_bel: bool) {
+    while let Some(next) = chars.next() {
+        if (allow_bel && next == '\x07') || next == '\u{009C}' {
+            break;
+        }
+        if next == '\x1b' && chars.peek().copied() == Some('\\') {
+            let _ = chars.next();
+            break;
+        }
+    }
+}
+
+fn strip_non_escape_invisibles(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        if matches!(c, '\n' | '\t' | '\x1b' | '\x07') || ('\u{0080}'..='\u{009F}').contains(&c) {
+            out.push(c);
+            continue;
+        }
+        if c.is_control() || pn_core::is_unsafe_ui_char(c) {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn strip_terminal_escapes_inner(raw: &str, preserve_prefix_chars: bool) -> String {
+    let mut out = String::with_capacity(raw.len());
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
             '\x1b' => match chars.peek().copied() {
                 Some('[') => {
                     let _ = chars.next();
-                    for next in chars.by_ref() {
-                        if ('@'..='~').contains(&next) {
-                            break;
-                        }
-                    }
+                    skip_csi_sequence_inner(&mut chars, preserve_prefix_chars);
                 }
-                Some(']' | 'P' | 'X' | '^' | '_') => {
+                Some(']') => {
                     let _ = chars.next();
-                    while let Some(next) = chars.next() {
-                        if next == '\x07' || next == '\u{009C}' {
-                            break;
-                        }
-                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                    skip_st_sequence(&mut chars, true);
+                }
+                Some('P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    skip_st_sequence(&mut chars, false);
+                }
+                Some('(' | ')' | '*' | '+' | '#' | '%') => {
+                    while let Some(&next) = chars.peek() {
+                        if ('!'..='/').contains(&next) {
                             let _ = chars.next();
+                        } else {
                             break;
                         }
                     }
+                    if let Some(&next) = chars.peek()
+                        && ('0'..='~').contains(&next)
+                    {
+                        let _ = chars.next();
+                    }
                 }
-                Some(_) => {
+                Some('0'..='~') if !preserve_prefix_chars => {
                     let _ = chars.next();
                 }
-                None => {}
+                _ => {}
             },
             '\u{009B}' => {
-                for next in chars.by_ref() {
-                    if ('@'..='~').contains(&next) {
-                        break;
-                    }
-                }
+                skip_csi_sequence_inner(&mut chars, preserve_prefix_chars);
             }
-            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}' => {
-                while let Some(next) = chars.next() {
-                    if next == '\x07' || next == '\u{009C}' {
-                        break;
-                    }
-                    if next == '\x1b' && chars.peek() == Some(&'\\') {
-                        let _ = chars.next();
-                        break;
-                    }
-                }
+            '\u{009D}' => {
+                skip_st_sequence(&mut chars, true);
             }
-            '\u{00AD}'
-            | '\u{034F}'
-            | '\u{061C}'
-            | '\u{115F}'..='\u{1160}'
-            | '\u{17B4}'..='\u{17B5}'
-            | '\u{180E}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{3164}'
-            | '\u{FEFF}'
-            | '\u{FFA0}'
-            | '\u{FFF9}'..='\u{FFFB}'
-            | '\u{E0000}'..='\u{E007F}' => {}
-            _ => {
-                if c.is_control() && !matches!(c, '\n' | '\t') {
-                    continue;
-                }
-                if out.len().saturating_add(c.len_utf8()) > MAX_STDERR_SANITIZE_BYTES {
-                    break;
-                }
-                out.push(c);
+            '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}' => {
+                skip_st_sequence(&mut chars, false);
             }
+            '\n' | '\t' => out.push(c),
+            _ if c.is_control() || pn_core::is_unsafe_ui_char(c) => {}
+            _ => out.push(c),
         }
     }
     out
+}
+
+fn sanitize_terminal_text(raw: &str) -> String {
+    let max_scan = MAX_STDERR_SANITIZE_BYTES.saturating_mul(8);
+    let mut scan_end = raw.len().min(max_scan);
+    while scan_end > 0 && !raw.is_char_boundary(scan_end) {
+        scan_end -= 1;
+    }
+    let norm = strip_non_escape_invisibles(&raw[..scan_end]);
+    let strict = pn_core::scrub_k_inv_12(&strip_terminal_escapes_inner(&norm, false));
+    let cleaned = if norm.contains('\x1b') || norm.contains('\u{009B}') {
+        let soft = pn_core::scrub_k_inv_12(&strip_terminal_escapes_inner(&norm, true));
+        if soft.matches(REDACTED_MARKER).count() > strict.matches(REDACTED_MARKER).count() {
+            soft
+        } else {
+            strict
+        }
+    } else {
+        strict
+    };
+    let mut end = cleaned.len().min(MAX_STDERR_SANITIZE_BYTES);
+    while end > 0 && !cleaned.is_char_boundary(end) {
+        end -= 1;
+    }
+    cleaned[..end].to_owned()
+}
+
+fn collect_cli_args<I>(raw: I) -> Result<Vec<String>, String>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut out = Vec::new();
+    for item in raw {
+        if out.len() >= MAX_CLI_ARGS {
+            return Err(format!("CLI argument count exceeds {MAX_CLI_ARGS} limit."));
+        }
+        let s = item
+            .into_string()
+            .map_err(|_| "CLI arguments must be valid UTF-8.".to_owned())?;
+        if s.len() > MAX_CLI_ARG_BYTES {
+            return Err(format!(
+                "CLI argument exceeds {MAX_CLI_ARG_BYTES} byte limit."
+            ));
+        }
+        if s.contains('\0') {
+            return Err("CLI arguments must not contain NUL bytes.".to_owned());
+        }
+        out.push(s);
+    }
+    Ok(out)
 }
 
 fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
@@ -201,7 +288,7 @@ fn parse_command(args: &[String]) -> Result<XtaskCommand<'_>, String> {
 }
 
 fn run() -> Result<(), String> {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let args = collect_cli_args(env::args_os().skip(1))?;
     let cmd = parse_command(&args)?;
     if cmd == XtaskCommand::Help {
         usage();
@@ -338,5 +425,35 @@ mod tests {
             sanitize_terminal_text("err\x1b[31m\x1b]0;title\x07\u{202E}\u{2028}\u{E0001}ok"),
             "errok"
         );
+        assert_eq!(sanitize_terminal_text("err \x1b[31\nok"), "err \nok");
+        assert_eq!(
+            sanitize_terminal_text("err \x1b(B\u{FE0F}\u{E0100}ok"),
+            "err ok"
+        );
+        for sample in [
+            "err SRX-PQC-SK1:plain_canary",
+            "err \x1bSRX-PQC-\x1b[31mSK1:esc_csi_canary",
+            "err \x1b[SRX-PQC-\x1b[31mSK1:csi_split_canary",
+            "err \u{009B}SRX-PQC-\x1b[31mSK1:c1_split_canary",
+            "err Bea\u{200B}rer tok_inv_canary",
+            "err \x1bBearer \x1b[31mtok_esc_csi_canary",
+            "err \x1b]0;SRX-SECRET:osc_canary\x07",
+        ] {
+            let clean = sanitize_terminal_text(sample);
+            assert!(
+                !clean.contains("canary") && !clean.contains('\x1b'),
+                "leaked canary or ESC for {sample:?}: {clean:?}"
+            );
+        }
+        let oversized = vec![OsString::from("x".repeat(MAX_CLI_ARG_BYTES + 1))];
+        assert!(collect_cli_args(oversized).is_err());
+        let too_many: Vec<OsString> = (0..=MAX_CLI_ARGS).map(|_| OsString::from("a")).collect();
+        assert!(collect_cli_args(too_many).is_err());
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            let bad_utf8 = vec![OsString::from_vec(vec![b'a', 0xFF])];
+            assert!(collect_cli_args(bad_utf8).is_err());
+        }
     }
 }

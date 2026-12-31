@@ -11,79 +11,15 @@ const META_MARKER: &str = "<!-- srx:plan:meta -->";
 const MAX_PLAN_ITEM_BYTES: u64 = 512 * 1024;
 const MAX_PLAN_README_BYTES: u64 = 4 * 1024 * 1024;
 
-#[cfg(unix)]
-const fn unix_o_nofollow() -> i32 {
-    #[cfg(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios"
-    ))]
-    {
-        0x0100
-    }
-    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-    {
-        0o100000
-    }
-    #[cfg(all(
-        target_os = "linux",
-        not(any(target_arch = "aarch64", target_arch = "arm"))
-    ))]
-    {
-        0x2_0000
-    }
-    #[cfg(not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios",
-        target_os = "linux"
-    )))]
-    {
-        0
-    }
-}
-
-#[cfg(unix)]
-const fn unix_o_nonblock() -> i32 {
-    #[cfg(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios"
-    ))]
-    {
-        0x0004
-    }
-    #[cfg(target_os = "linux")]
-    {
-        0x0800
-    }
-    #[cfg(not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios",
-        target_os = "linux"
-    )))]
-    {
-        0
-    }
-}
-
 fn is_real_dir(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+    fs::symlink_metadata(path)
+        .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_dir())
 }
 
 fn reject_symlink_or_nonfile(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(format!(
                     "path '{}' must be a regular non-symlink file",
                     path.display()
@@ -98,7 +34,7 @@ fn reject_symlink_or_nonfile(path: &Path) -> Result<(), String> {
 
 fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
     let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err(format!(
             "path '{}' must be a regular non-symlink file",
             path.display()
@@ -109,11 +45,11 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+        opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
     }
     let file = opts.open(path).map_err(|e| e.to_string())?;
     let fmeta = file.metadata().map_err(|e| e.to_string())?;
-    if !fmeta.file_type().is_file() {
+    if crate::is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
         return Err(format!("path '{}' is not a regular file", path.display()));
     }
     if fmeta.len() > max_bytes {
@@ -139,7 +75,7 @@ fn reject_symlink_parent(path: &Path) -> Result<(), String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         match fs::symlink_metadata(parent) {
             Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
                     return Err(format!(
                         "parent directory '{}' must be a regular non-symlink directory",
                         parent.display()
@@ -172,7 +108,7 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+            opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
         }
         match opts.open(&tmp) {
             Ok(file) => {

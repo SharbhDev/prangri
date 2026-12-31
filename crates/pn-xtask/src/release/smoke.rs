@@ -244,7 +244,7 @@ pub(super) fn cmd_smoke(args: &[String]) -> Result<(), String> {
         archive.ok_or_else(|| "Usage: cargo xtask release smoke --archive <path>".to_owned())?;
     let meta = fs::symlink_metadata(&archive_path)
         .map_err(|e| format!("Cannot stat {}: {e}", archive_path.display()))?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err("Smoke archive must be a regular non-symlink file.".to_owned());
     }
 

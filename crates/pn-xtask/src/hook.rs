@@ -26,74 +26,9 @@ pub(crate) fn shared_tools_target_dir() -> PathBuf {
 
 const MAX_COMMIT_MSG_BYTES: u64 = 256 * 1024;
 
-#[cfg(unix)]
-const fn unix_o_nofollow() -> i32 {
-    #[cfg(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios"
-    ))]
-    {
-        0x0100
-    }
-    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-    {
-        0o100000
-    }
-    #[cfg(all(
-        target_os = "linux",
-        not(any(target_arch = "aarch64", target_arch = "arm"))
-    ))]
-    {
-        0x2_0000
-    }
-    #[cfg(not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios",
-        target_os = "linux"
-    )))]
-    {
-        0
-    }
-}
-
-#[cfg(unix)]
-const fn unix_o_nonblock() -> i32 {
-    #[cfg(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios"
-    ))]
-    {
-        0x0004
-    }
-    #[cfg(target_os = "linux")]
-    {
-        0x0800
-    }
-    #[cfg(not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "ios",
-        target_os = "linux"
-    )))]
-    {
-        0
-    }
-}
-
 fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
     let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err(format!(
             "path '{}' must be a regular non-symlink file",
             path.display()
@@ -104,11 +39,11 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+        opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
     }
     let file = opts.open(path).map_err(|e| e.to_string())?;
     let fmeta = file.metadata().map_err(|e| e.to_string())?;
-    if !fmeta.file_type().is_file() {
+    if crate::is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
         return Err(format!("path '{}' is not a regular file", path.display()));
     }
     #[cfg(unix)]
@@ -305,7 +240,7 @@ pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
         let hooks_dir = repo_root.join(".githooks");
         let dir_meta = fs::symlink_metadata(&hooks_dir)
             .map_err(|e| format!("Failed inspecting {}: {e}", hooks_dir.display()))?;
-        if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+        if crate::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
             return Err(format!(
                 "{} must be a regular non-symlink directory.",
                 hooks_dir.display()
@@ -314,7 +249,7 @@ pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
         for name in HOOK_NAMES {
             let path = hooks_dir.join(name);
             if fs::symlink_metadata(&path)
-                .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_file())
             {
                 fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
                     .map_err(|e| format!("Cannot chmod 0755 {}: {e}", path.display()))?;

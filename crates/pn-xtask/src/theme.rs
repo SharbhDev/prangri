@@ -39,7 +39,7 @@ fn reject_symlink_ancestors(path: &Path) -> Result<(), String> {
             }
             match fs::symlink_metadata(ancestor) {
                 Ok(meta) => {
-                    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
                         return Err(format!(
                             "refusing symlink or non-directory ancestor {}",
                             ancestor.display()
@@ -61,10 +61,12 @@ fn reject_symlink_ancestors(path: &Path) -> Result<(), String> {
 
 fn reject_non_regular_target(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => Err(format!(
-            "refusing to overwrite symlink or non-file {}",
-            path.display()
-        )),
+        Ok(meta) if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() => {
+            Err(format!(
+                "refusing to overwrite symlink or non-file {}",
+                path.display()
+            ))
+        }
         Ok(_) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!(
@@ -78,7 +80,7 @@ fn read_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
     reject_symlink_ancestors(path)?;
     let meta = fs::symlink_metadata(path)
         .map_err(|e| format!("failed reading metadata for {}: {e}", path.display()))?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err(format!(
             "refusing symlink or non-regular file {}",
             path.display()

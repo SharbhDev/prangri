@@ -41,7 +41,7 @@ fn reject_symlink_ancestors(path: &Path) -> Result<(), String> {
             continue;
         }
         match fs::symlink_metadata(ancestor) {
-            Ok(meta) if meta.file_type().is_symlink() => {
+            Ok(meta) if crate::is_symlink_or_reparse(&meta) => {
                 return Err(format!(
                     "path '{}' must not be a symlink",
                     ancestor.display()
@@ -287,6 +287,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::sync::atomic::{AtomicU64, Ordering};
 
     #[test]

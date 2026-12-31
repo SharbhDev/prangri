@@ -20,7 +20,7 @@ pub(super) fn scan_archives(
         let path = entry.path();
         let meta = fs::symlink_metadata(&path)
             .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -261,7 +261,7 @@ pub(super) fn ensure_regular_safe(path: &Path, label: &str) -> Result<(), String
     }
     let meta = fs::symlink_metadata(path)
         .map_err(|e| format!("Cannot stat {label} {}: {e}", path.display()))?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err(format!("{label} must be a regular non-symlink file."));
     }
     Ok(())
