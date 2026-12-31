@@ -376,7 +376,7 @@ mod tests {
             vec!["alpha".to_owned()],
             64,
         );
-        assert_eq!(editor.a11y_label(), "Code[31mEditor");
+        assert_eq!(editor.a11y_label(), "CodeEditor");
 
         let bounds = Rect::new(0, 10, 320, u32::MAX);
         let mut list = SrxDisplayList::new();

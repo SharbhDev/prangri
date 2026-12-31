@@ -50,7 +50,7 @@ fn safety_capsule_strips_control_and_bidi_chars_and_overscan_uses_u64() {
         RiskTier::High,
         false,
     );
-    assert_eq!(card.a11y_label(), "Allow[31mExec");
+    assert_eq!(card.a11y_label(), "AllowExec");
     assert_eq!(card.summary(), "Runcmd");
 
     let huge = Rect::new(0, 0, 1_000_000_000, 1_000_000_000);
@@ -64,7 +64,7 @@ fn safety_capsule_strips_control_and_bidi_chars_and_overscan_uses_u64() {
         panic!("empty 1x1 grid must succeed");
     };
     let wallboard = TileWallboardWidget::new(2, "Wall\x1b[31m\u{202E}Board\u{E0041}\u{3164}", grid);
-    assert_eq!(wallboard.a11y_label(), "Wall[31mBoard");
+    assert_eq!(wallboard.a11y_label(), "WallBoard");
 
     let Ok(two_col) = NormalizedTileGrid::new(
         2,

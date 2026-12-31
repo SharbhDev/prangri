@@ -114,7 +114,9 @@ impl TextEditPrimitive {
                 return TextEditOutcome::Ignored;
             }
         }
-        let (mut cleaned, _) = strip_unsafe_ui_chars_with_count(text);
+        let raw_cap = self.max_bytes.saturating_mul(4).max(512);
+        let raw_end = clamp_to_char_boundary(text, raw_cap);
+        let (mut cleaned, _) = strip_unsafe_ui_chars_with_count(&text[..raw_end]);
         let bounded_end = clamp_to_char_boundary(&cleaned, self.max_bytes);
         let truncated = bounded_end < cleaned.len();
         if truncated {
@@ -125,7 +127,7 @@ impl TextEditPrimitive {
             return TextEditOutcome::PreeditCancelled;
         }
         let safe_cursor = clamp_to_char_boundary(&cleaned, cursor_byte);
-        let safe_clauses = if !truncated && cleaned.len() == text.len() {
+        let safe_clauses = if !truncated && raw_end == text.len() && cleaned.len() == text.len() {
             clauses.to_vec()
         } else {
             Vec::new()
@@ -208,7 +210,9 @@ impl TextEditPrimitive {
     }
 
     fn insert_sanitized(&mut self, raw: &str) -> TextEditOutcome {
-        let (cleaned, stripped_chars) = strip_unsafe_ui_chars_with_count(raw);
+        let raw_cap = self.max_bytes.saturating_mul(4).max(512);
+        let raw_end = clamp_to_char_boundary(raw, raw_cap);
+        let (cleaned, stripped_chars) = strip_unsafe_ui_chars_with_count(&raw[..raw_end]);
         let avail = self.max_bytes.saturating_sub(self.buffer.len());
         let end = clamp_to_char_boundary(&cleaned, avail);
         let slice = &cleaned[..end];
@@ -499,5 +503,29 @@ mod tests {
         // The span one below the limit stays representable.
         sel.select_single(u32::MAX - 1);
         assert_eq!(sel.contiguous_range(), Some(u32::MAX - 1..u32::MAX));
+    }
+
+    #[test]
+    fn m34_text_edit_bounds_oversized_paste_and_preedit_raw_scan() {
+        let mut huge = "\u{200B}".repeat(45_000);
+        huge.push_str("tail_after_cap");
+
+        let mut edit = TextEditPrimitive::new(128);
+        let _ = edit.paste(&huge);
+        assert!(edit.text().len() <= 128);
+        assert!(!edit.text().contains("tail_after_cap"));
+        assert!(!edit.text().chars().any(pn_core::is_unsafe_ui_char));
+
+        let mut mixed = "ok\u{202E}\u{0600}".to_owned();
+        mixed.push_str(&"x".repeat(128 * 1024));
+        assert_eq!(
+            edit.set_preedit(&mixed, &[], 0),
+            TextEditOutcome::PreeditUpdated
+        );
+        let Some(pre) = edit.preedit() else {
+            panic!("expected preedit state");
+        };
+        assert!(pre.text.len() <= 128);
+        assert!(!pre.text.chars().any(pn_core::is_unsafe_ui_char));
     }
 }

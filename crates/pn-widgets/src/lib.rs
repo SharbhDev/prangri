@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use pn_core::{is_unsafe_ui_char, strip_unsafe_ui_chars};
+use pn_core::{MAX_A11Y_LABEL_BYTES, is_unsafe_ui_char, sanitize_bounded_ui_text, scrub_k_inv_12};
 
 pub mod catalog;
 pub mod composites;
@@ -121,23 +121,50 @@ pub(crate) fn is_disallowed_invisible(ch: char) -> bool {
     !ch.is_control() && is_unsafe_ui_char(ch)
 }
 
-/// Removes every char matched by [`pn_core::is_unsafe_ui_char`] from an accessibility label.
+const MAX_INLINE_TEXT_BYTES: usize = 1_024;
+const MAX_INLINE_RAW_SCAN_BYTES: usize = MAX_INLINE_TEXT_BYTES * 4;
+
+fn truncate_utf8_prefix(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
+/// Removes every char matched by [`pn_core::is_unsafe_ui_char`] from an accessibility label,
+/// bounds raw scan and output to [`MAX_A11Y_LABEL_BYTES`], and scrubs `K-INV-12` secrets.
 pub(crate) fn sanitize_a11y_label(raw: &str) -> String {
-    strip_unsafe_ui_chars(raw)
+    sanitize_bounded_ui_text(raw, MAX_A11Y_LABEL_BYTES)
 }
 
 pub(crate) fn sanitize_inline_text(raw: &str) -> String {
-    raw.chars()
-        .filter_map(|ch| {
-            if is_disallowed_invisible(ch) {
-                None
-            } else if ch.is_control() {
-                Some(' ')
-            } else {
-                Some(ch)
-            }
-        })
-        .collect()
+    let bounded = truncate_utf8_prefix(raw, MAX_INLINE_RAW_SCAN_BYTES);
+    let scrubbed = scrub_k_inv_12(bounded);
+    let mut cleaned = String::with_capacity(scrubbed.len().min(MAX_INLINE_TEXT_BYTES));
+    let mut dropped = 0usize;
+    for ch in scrubbed.chars() {
+        if is_disallowed_invisible(ch) {
+            dropped += 1;
+        } else if ch.is_control() {
+            cleaned.push(' ');
+        } else {
+            cleaned.push(ch);
+        }
+    }
+    let mut final_text = if dropped > 0 {
+        scrub_k_inv_12(&cleaned)
+    } else {
+        cleaned
+    };
+    if final_text.len() > MAX_INLINE_TEXT_BYTES {
+        let end = truncate_utf8_prefix(&final_text, MAX_INLINE_TEXT_BYTES).len();
+        final_text.truncate(end);
+    }
+    final_text
 }
 
 pub(crate) fn clamp_i64_to_i32(v: i64) -> i32 {
@@ -175,5 +202,37 @@ mod tests {
         assert_eq!(sanitize_a11y_label(raw), "ABCD");
         assert_eq!(sanitize_a11y_label(raw), strip_unsafe_ui_chars(raw));
         assert_eq!(sanitize_inline_text(raw), "ABC D");
+    }
+
+    #[test]
+    fn m34_a11y_and_inline_sanitizers_bound_scans_and_block_split_secrets() {
+        let mut huge = concat!(
+            "sk-\u{200B}m34leak12345 ",
+            "pass\u{200C}word=m34hunter2 ",
+            "Bea\u{202E}rer m34tok9876 ",
+            "Authorization: m34auth99\nnext_ok ",
+            "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+        )
+        .to_owned();
+        huge.push_str(&"x".repeat(128 * 1024));
+
+        let label = sanitize_a11y_label(&huge);
+        assert!(label.len() <= super::MAX_A11Y_LABEL_BYTES);
+        assert!(!label.chars().any(is_unsafe_ui_char));
+        for leak in ["m34leak12345", "m34hunter2", "m34tok9876", "m34auth99"] {
+            assert!(!label.contains(leak), "leaked {leak} in label: {label}");
+        }
+
+        let inline = sanitize_inline_text(&huge);
+        assert!(inline.len() <= super::MAX_INLINE_TEXT_BYTES);
+        assert!(!inline.chars().any(is_unsafe_ui_char));
+        for leak in ["m34leak12345", "m34hunter2", "m34tok9876", "m34auth99"] {
+            assert!(!inline.contains(leak), "leaked {leak} in inline: {inline}");
+        }
+
+        let clean_ml = sanitize_inline_text("Authorization: m34auth99\nnext_ok");
+        assert!(clean_ml.contains("[REDACTED:secret]"));
+        assert!(clean_ml.contains("next_ok"));
+        assert!(!clean_ml.contains("m34auth99"));
     }
 }

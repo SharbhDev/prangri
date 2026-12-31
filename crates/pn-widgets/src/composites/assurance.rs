@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use pn_core::{WidgetId, apca_lc_abs_q16, scrub_k_inv_12, strip_unsafe_ui_chars};
+use pn_core::{WidgetId, apca_lc_abs_q16, sanitize_bounded_ui_text};
 use pn_sbc::{SbcThemeId, component_tokens, theme_swatches};
 
 use crate::composites::{AlertBanner, DialogSheet, MAX_ALERT_TEXT_BYTES, ToastSeverity};
@@ -30,16 +30,7 @@ pub const MIN_ASSURANCE_BODY_APCA_LC_Q16: u32 = 60 << 16;
 pub const MIN_ASSURANCE_BANNER_APCA_LC_Q16: u32 = 75 << 16;
 
 fn sanitize_assurance_detail(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(raw);
-    let mut cleaned = strip_unsafe_ui_chars(&scrubbed);
-    if cleaned.len() > MAX_ALERT_TEXT_BYTES {
-        let mut end = MAX_ALERT_TEXT_BYTES;
-        while !cleaned.is_char_boundary(end) {
-            end -= 1;
-        }
-        cleaned.truncate(end);
-    }
-    cleaned
+    sanitize_bounded_ui_text(raw, MAX_ALERT_TEXT_BYTES)
 }
 
 /// Input provenance trust rank matching Sharbh `AssuranceCardExtV1`.
