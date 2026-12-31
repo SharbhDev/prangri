@@ -53,19 +53,26 @@ fn skip_csi_sequence_inner(
 ) {
     let mut saw_param_or_inter = false;
     while let Some(&c) = chars.peek() {
-        if ('0'..='?').contains(&c) {
+        let is_param = if preserve_bare_tail {
+            matches!(c, '0'..='9' | ';' | '?')
+        } else {
+            ('0'..='?').contains(&c)
+        };
+        if is_param {
             saw_param_or_inter = true;
             let _ = chars.next();
         } else {
             break;
         }
     }
-    while let Some(&c) = chars.peek() {
-        if ('!'..='/').contains(&c) {
-            saw_param_or_inter = true;
-            let _ = chars.next();
-        } else {
-            break;
+    if !preserve_bare_tail {
+        while let Some(&c) = chars.peek() {
+            if ('!'..='/').contains(&c) {
+                saw_param_or_inter = true;
+                let _ = chars.next();
+            } else {
+                break;
+            }
         }
     }
     if (!preserve_bare_tail || saw_param_or_inter)

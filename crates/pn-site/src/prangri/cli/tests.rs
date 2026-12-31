@@ -280,3 +280,47 @@ fn sanitize_terminal_text_blocks_esc_csi_split_and_inner_csi_k_inv_12_bypasses()
         "plain text ok"
     );
 }
+
+#[test]
+fn sanitize_terminal_text_blocks_csi_hyphen_colon_and_pem_bypasses() {
+    for (label, raw, leak) in [
+        ("CSI hyphen sk-ant", "sk\x1b[-ant-secret789", "secret789"),
+        ("CSI hyphen sk-proj", "sk\x1b[-proj-secret789", "secret789"),
+        (
+            "CSI hyphen SRX-SECRET",
+            "SRX\x1b[-SECRET:topsecret",
+            "topsecret",
+        ),
+        (
+            "CSI colon SRX-SECRET",
+            "SRX-SECRET\x1b[:topsecret",
+            "topsecret",
+        ),
+        (
+            "CSI before PEM header",
+            "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
+            "MIIE_secret_body",
+        ),
+        ("C1 CSI bare ghp", "gh\u{009B}p_secret123", "secret123"),
+        (
+            "C1 CSI hyphen sk-ant",
+            "sk\u{009B}-ant-secret789",
+            "secret789",
+        ),
+    ] {
+        let clean = sanitize_terminal_text(raw);
+        assert!(!clean.contains(leak), "{label}: leaked secret in {clean:?}");
+        assert!(!clean.contains("PRIVATE KEY"), "{label}: leaked PEM header");
+        assert!(!clean.contains('\x1b'), "{label}: leaked raw ESC");
+        assert!(
+            clean.contains("[REDACTED:K-INV-12]"),
+            "{label}: missing redaction tag in {clean:?}"
+        );
+    }
+
+    assert_eq!(
+        sanitize_terminal_text("\x1b[H\x1b[2J\x1b[31mhello\x1b[0m"),
+        "hello"
+    );
+    assert_eq!(sanitize_terminal_text("\x1b[?25lready\x1b[?25h"), "ready");
+}
