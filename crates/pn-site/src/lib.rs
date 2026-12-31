@@ -4,6 +4,7 @@ pub mod core;
 #[allow(dead_code)]
 #[path = "icons/file_icons.rs"]
 pub(crate) mod file_icons;
+mod fsio;
 #[allow(dead_code)]
 #[path = "icons/ir.rs"]
 pub(crate) mod ir;
@@ -14,6 +15,10 @@ pub(crate) mod trinity_vectors;
 #[allow(dead_code)]
 #[path = "icons/ui_icons.rs"]
 pub(crate) mod ui_icons;
+
+pub(crate) use fsio::{
+    apply_unix_nofollow_nonblock, is_symlink_or_reparse, is_system_root_symlink,
+};
 
 use crate::core::edge::{
     BuildManifest, ManifestVal, SiteTarget, resolve_git_sha, resolve_lastmod_date, sha256_hex,
@@ -45,61 +50,6 @@ const MAX_STAGED_ASSET_BYTES: usize = 32 * 1024 * 1024;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const UNIX_O_NOFOLLOW: i32 = 0o100000;
-#[cfg(all(
-    target_os = "linux",
-    not(any(target_arch = "aarch64", target_arch = "arm"))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0x20000;
-#[cfg(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "freebsd",
-    target_os = "openbsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-))]
-const UNIX_O_NOFOLLOW: i32 = 0x0100;
-#[cfg(all(
-    unix,
-    not(any(
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "dragonfly"
-    ))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0;
-
-#[cfg(target_os = "linux")]
-const UNIX_O_NONBLOCK: i32 = 0x800;
-#[cfg(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "freebsd",
-    target_os = "openbsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-))]
-const UNIX_O_NONBLOCK: i32 = 0x0004;
-#[cfg(all(
-    unix,
-    not(any(
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "dragonfly"
-    ))
-))]
-const UNIX_O_NONBLOCK: i32 = 0;
-
 fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteError> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         reject_symlink_ancestors(parent)?;
@@ -114,7 +64,7 @@ fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteEr
         }
         Err(err) => return Err(SiteError::Io(err)),
     };
-    if pre.file_type().is_symlink() || !pre.file_type().is_file() {
+    if is_symlink_or_reparse(&pre) || !pre.file_type().is_file() {
         return Err(SiteError::InvalidInput(format!(
             "Refusing symlink or non-regular staged {label} '{}'.",
             path.display()
@@ -128,14 +78,10 @@ fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteEr
     }
     let mut opts = OpenOptions::new();
     opts.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
-    }
+    apply_unix_nofollow_nonblock(&mut opts)?;
     let file = opts.open(path)?;
     let post = file.metadata()?;
-    if !post.file_type().is_file() {
+    if is_symlink_or_reparse(&post) || !post.file_type().is_file() {
         return Err(SiteError::InvalidInput(format!(
             "Opened staged {label} '{}' is not a regular file.",
             path.display()
@@ -169,22 +115,10 @@ fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteEr
     Ok(buf)
 }
 
-fn is_system_root_symlink(path: &Path) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-        false
-    }
-}
-
 fn reject_symlink_dir(dir: &Path) -> Result<(), SiteError> {
     match fs::symlink_metadata(dir) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
                 return Err(SiteError::InvalidInput(format!(
                     "Refusing symlink or non-directory ancestor '{}'.",
                     dir.display()
@@ -223,7 +157,7 @@ fn verify_existing_real_dir(dir: &Path) -> Result<(), SiteError> {
         return Ok(());
     }
     let meta = fs::symlink_metadata(dir)?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+    if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
         return Err(SiteError::InvalidInput(format!(
             "Refusing symlink or non-directory '{}'.",
             dir.display()
@@ -270,7 +204,7 @@ fn ensure_safe_dir_nofollow(dir: &Path) -> Result<(), SiteError> {
 fn check_regular_target_or_missing(path: &Path) -> Result<(), SiteError> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(SiteError::InvalidInput(format!(
                     "Refusing to overwrite symlink or non-regular '{}'.",
                     path.display()
@@ -305,9 +239,9 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), SiteError> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt as _;
-            opts.mode(0o644)
-                .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
+            opts.mode(0o644);
         }
+        apply_unix_nofollow_nonblock(&mut opts)?;
         match opts.open(&tmp) {
             Ok(file) => {
                 opened = Some((tmp, file));
@@ -325,7 +259,7 @@ fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), SiteError> {
     };
     let write_res = (|| -> io::Result<()> {
         let meta = file.metadata()?;
-        if !meta.file_type().is_file() {
+        if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "temp file is not regular",
@@ -440,7 +374,7 @@ fn prepare_clean_output_dir(out_dir: &Path) -> Result<(), SiteError> {
     reject_symlink_ancestors(out_dir)?;
     match fs::symlink_metadata(out_dir) {
         Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
                 return Err(SiteError::InvalidInput(format!(
                     "Refusing to remove symlink or non-directory output path '{}'.",
                     out_dir.display()
@@ -711,6 +645,7 @@ mod lib_hardening_tests {
         let _ = fs::create_dir_all(&real);
         let _ = symlink(&real, &link);
 
+        assert!(fs::symlink_metadata(&link).is_ok_and(|m| is_symlink_or_reparse(&m)));
         assert!(ensure_safe_dir_nofollow(&link.join("nested")).is_err());
         assert!(!real.join("nested").exists());
 
