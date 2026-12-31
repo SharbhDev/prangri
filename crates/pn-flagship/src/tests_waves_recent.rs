@@ -1,0 +1,445 @@
+use super::*;
+use crate::core::protocol::RC_OK;
+
+#[test]
+fn prism_lander_initializes_thrusts_mutates_and_renders() {
+    use crate::core::lander::LanderGame;
+    use crate::core::protocol::{GAME_ID_LANDER, IN_BOARD, IN_JUMP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_LANDER, 20_812, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("lander init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = LanderGame::new(PrangriWorld, 20_812, 0, 0);
+    let mut aud = Vec::new();
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_JUMP | IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.thrusting());
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_viper_initializes_fires_mutates_and_renders() {
+    use crate::core::protocol::{GAME_ID_VIPER, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    use crate::core::viper::ViperGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_VIPER, 20_812, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("viper init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = ViperGame::new(PrangriWorld, 20_812, 0, 0);
+    let mut aud = Vec::new();
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP | IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.bolt_count() >= 1);
+    assert!(g.segment_count() >= 10);
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_vortex_initializes_fires_mutates_and_renders() {
+    use crate::core::protocol::{GAME_ID_VORTEX, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    use crate::core::vortex::VortexGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_VORTEX, 20_812, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("vortex init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = VortexGame::new(PrangriWorld, 20_812, 0, 0);
+    let mut aud = Vec::new();
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP | IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.bolt_count() >= 1);
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_dig_initializes_pumps_mutates_and_renders() {
+    use crate::core::dig::DigGame;
+    use crate::core::protocol::{GAME_ID_DIG, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_DIG, 20_812, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("dig init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = DigGame::new(PrangriWorld, 20_812, 0, 0);
+    let mut aud = Vec::new();
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP | IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.pumping());
+    assert!(g.foe_count() >= 3);
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_defend_initializes_fires_mutates_and_renders() {
+    use crate::core::defend::DefendGame;
+    use crate::core::protocol::{GAME_ID_DEFEND, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_DEFEND, 20_812, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("defend init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = DefendGame::new(PrangriWorld, 20_812, 0, 0);
+    let mut aud = Vec::new();
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP | IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.bolt_count() >= 1);
+    assert!(g.foe_count() >= 1);
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_joust_initializes_flaps_mutates_and_renders() {
+    use crate::core::joust::JoustGame;
+    use crate::core::protocol::{GAME_ID_JOUST, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_JOUST, 20_812, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("joust init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = JoustGame::new(PrangriWorld, 20_812, 0, 0);
+    let mut aud = Vec::new();
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP | IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.vy() > 0.0);
+    assert!(g.knight_count() >= 4);
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_climb_initializes_jumps_mutates_and_renders() {
+    use crate::core::climb::ClimbGame;
+    use crate::core::protocol::{GAME_ID_CLIMB, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_CLIMB, 20_813, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("climb init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = ClimbGame::new(PrangriWorld, 20_813, 0, 0);
+    let mut aud = Vec::new();
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP | IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.vy() > 0.0);
+    assert!(g.barrel_count() >= 2);
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_blitz_initializes_fires_mutates_and_renders() {
+    use crate::core::blitz::BlitzGame;
+    use crate::core::protocol::{GAME_ID_BLITZ, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_BLITZ, 20_814, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("blitz init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = BlitzGame::new(PrangriWorld, 20_814, 0, 0);
+    let mut aud = Vec::new();
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP | IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.bolt_count() >= 1);
+    assert!(g.foe_count() >= 4);
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_slice_initializes_carves_mutates_and_renders() {
+    use crate::core::protocol::{GAME_ID_SLICE, IN_BOARD, IN_RIGHT, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    use crate::core::slice::SliceGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_SLICE, 20_814, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("slice init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = SliceGame::new(PrangriWorld, 20_814, 0, 0);
+    let mut aud = Vec::new();
+    for _ in 0..8 {
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                actions: IN_RIGHT | IN_SWAP | IN_BOARD,
+                ..InputState::default()
+            },
+            &mut aud,
+        );
+    }
+    assert!(g.claimed_pct() <= 100);
+    assert!(g.sparx_count() >= 2);
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_burst_initializes_fires_mutates_and_renders() {
+    use crate::core::burst::BurstGame;
+    use crate::core::protocol::{GAME_ID_BURST, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_BURST, 20_816, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("burst init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = BurstGame::new(PrangriWorld, 20_816, 0, 0);
+    let mut aud = Vec::new();
+    assert!(g.orb_count() >= 15);
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_BOARD | IN_SWAP,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.shot_active());
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_dash_initializes_digs_mutates_and_renders() {
+    use crate::core::dash::DashGame;
+    use crate::core::protocol::{GAME_ID_DASH, IN_BOARD, IN_LEFT, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_DASH, 20_816, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("dash init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = DashGame::new(PrangriWorld, 20_816, 0, 0);
+    let mut aud = Vec::new();
+    assert!(g.boulder_count() >= 6);
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_BOARD | IN_LEFT,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.gem_count() >= 1);
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_slide_initializes_kicks_mutates_and_renders() {
+    use crate::core::protocol::{GAME_ID_SLIDE, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    use crate::core::slide::SlideGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_SLIDE, 20_816, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("slide init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = SlideGame::new(PrangriWorld, 20_816, 0, 0);
+    let mut aud = Vec::new();
+    assert!(g.block_count() >= 5);
+    assert!(g.drone_count() >= 3);
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.sliding_active());
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_vial_initializes_rotates_mutates_and_renders() {
+    use crate::core::protocol::{GAME_ID_VIAL, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    use crate::core::vial::VialGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_VIAL, 20_816, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("vial init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = VialGame::new(PrangriWorld, 20_816, 0, 0);
+    let mut aud = Vec::new();
+    assert!(g.virus_count() >= 6);
+    assert_eq!(g.pill_orient(), 0);
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert_eq!(g.pill_orient(), 1);
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_raid_initializes_fires_mutates_and_renders() {
+    use crate::core::protocol::{GAME_ID_RAID, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::raid::RaidGame;
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_RAID, 20_816, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("raid init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = RaidGame::new(PrangriWorld, 20_816, 0, 0);
+    let mut aud = Vec::new();
+    assert!(g.target_count() >= 5);
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.bolt_count() >= 1);
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.mutator_active());
+}
+
+#[test]
+fn prism_lode_initializes_digs_mutates_and_renders() {
+    use crate::core::lode::LodeGame;
+    use crate::core::protocol::{GAME_ID_LODE, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_LODE, 20_816, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("lode init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+
+    let mut g = LodeGame::new(PrangriWorld, 20_816, 0, 0);
+    let mut aud = Vec::new();
+    let start_gold = g.gold_remaining();
+    assert!(start_gold >= 6);
+    assert!(g.guard_count() >= 2);
+    assert_eq!(g.pit_count(), 0);
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_SWAP,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.pit_count() >= 1);
+    g.tick(
+        1.0 / 60.0,
+        InputState {
+            actions: IN_BOARD,
+            ..InputState::default()
+        },
+        &mut aud,
+    );
+    assert!(g.mutator_active());
+    assert_eq!(g.gold_remaining(), start_gold - 1);
+}
