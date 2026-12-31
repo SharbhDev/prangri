@@ -238,7 +238,11 @@ mod tests {
 
     #[test]
     fn tv_enforces_overscan_scc_navigation_readonly_and_0hz_idle() {
-        let desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Tv10ft, 1920, 1080, 256);
+        #[cfg(miri)]
+        let (w, h, expected_insets) = (64u32, 40u32, [2u16, 4, 2, 4]);
+        #[cfg(not(miri))]
+        let (w, h, expected_insets) = (1920u32, 1080u32, [54u16, 96, 54, 96]);
+        let desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Tv10ft, w, h, 256);
         let tiles = vec![
             TileSlot {
                 id: 1,
@@ -263,7 +267,7 @@ mod tests {
             panic!("valid TV descriptor and grid must succeed");
         };
 
-        assert_eq!(tv.safe_insets_px(), [54, 96, 54, 96]);
+        assert_eq!(tv.safe_insets_px(), expected_insets);
         assert_eq!(tv.scc_count(), 1);
         assert_eq!(tv.focused_tile(), Some(1));
         assert_eq!(tv.move_focus(Direction::Right), Some(2));
@@ -289,7 +293,11 @@ mod tests {
         assert_eq!(tv_min_overscan_insets(1920, 1080), [54, 96, 54, 96]);
         assert_eq!(tv_min_overscan_insets(u32::MAX, u32::MAX), [u16::MAX; 4]);
 
-        let desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Tv10ft, 1366, 768, 256);
+        #[cfg(miri)]
+        let (w, h, expected_insets) = (64u32, 40u32, [2u16, 4, 2, 4]);
+        #[cfg(not(miri))]
+        let (w, h, expected_insets) = (1366u32, 768u32, [39u16, 69, 39, 69]);
+        let desc = PnSurfaceDescriptorV1::new(PnSurfaceKind::Tv10ft, w, h, 256);
         let tiles = vec![TileSlot {
             id: 1,
             col: 0,
@@ -307,8 +315,8 @@ mod tests {
             0xFF00_0000,
             None,
         ) else {
-            panic!("valid 1366x768 TV descriptor and grid must succeed");
+            panic!("valid TV descriptor and grid must succeed");
         };
-        assert_eq!(tv.safe_insets_px(), [39, 69, 39, 69]);
+        assert_eq!(tv.safe_insets_px(), expected_insets);
     }
 }
