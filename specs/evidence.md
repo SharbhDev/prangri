@@ -19,6 +19,9 @@ This document defines the record that turns a device run into `Measured` evidenc
 The repository holds no record until a device run occurs.
 Each gate stays in `roadmap_gates` until that time.
 
+The [`ci-kms` workflow](../.github/workflows/ci-kms.yml) tests the kiosk on the virtual `vkms` device.
+It is not a device run. It creates no record, and no value from it is `Measured`.
+
 ## 2. Record Format (`pn-measured-evidence/1`)
 
 A record is one JSON object of `64 KiB` or less.
