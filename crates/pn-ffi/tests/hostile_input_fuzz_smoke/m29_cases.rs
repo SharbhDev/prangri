@@ -614,3 +614,161 @@ fn m33_a11y_snapshot_fidelity_and_dom_aria_bound_scans_and_block_split_secrets()
         }
     }
 }
+
+#[test]
+fn m34_assurance_layer1_widgets_and_text_edit_bound_scans_and_block_split_secrets() {
+    use pn_core::{A11yNodeSpec, MAX_A11Y_LABEL_BYTES, is_unsafe_ui_char};
+    use pn_sbc::RiskTier;
+    use pn_widgets::{
+        AssuranceBannerTone, AssuranceCardExtV1, AssuranceTrustRank, CommandPaletteWidget,
+        DiffFileSection, MAX_ALERT_TEXT_BYTES, PaletteItem, PlanChecklistWidget, PlanStepItem,
+        PlanStepKind, SafetyCapsuleCard, TextEditPrimitive, UnifiedDiffWidget,
+        format_ambient_usage_badge, format_assurance_banner,
+    };
+
+    let mut huge = concat!(
+        "sk-\u{200B}m34leak12345 ",
+        "pass\u{200C}word=m34hunter2 ",
+        "Bea\u{202E}rer m34tok9876 ",
+        "sk-\nm34nlsecret ",
+        "\x1b[31m\u{0600}\u{1BCA0}\u{1D173}\u{E0041}"
+    )
+    .to_owned();
+    huge.push_str(&"x".repeat(128 * 1024));
+    let all_leaks = ["m34leak12345", "m34hunter2", "m34tok9876", "m34nlsecret"];
+    let inline_leaks = ["m34leak12345", "m34hunter2", "m34tok9876"];
+
+    let assert_clean = |name: &str, text: &str, max_bytes: usize, leaks: &[&str]| {
+        assert!(
+            text.len() <= max_bytes,
+            "{name} len {} > {max_bytes}",
+            text.len()
+        );
+        assert!(
+            !text.chars().any(is_unsafe_ui_char),
+            "{name} retained unsafe UI char"
+        );
+        let lower = text.to_ascii_lowercase();
+        for leak in leaks {
+            assert!(!lower.contains(leak), "{name} leaked {leak} in: {text}");
+        }
+    };
+
+    let ext = match AssuranceCardExtV1::new(AssuranceTrustRank::Untrusted, "external-pr-diff") {
+        Ok(v) => v,
+        Err(err) => panic!("assurance ext init: {err}"),
+    };
+    let banner =
+        match format_assurance_banner(AssuranceBannerTone::Blocked, &huge, true, true, Some(&ext)) {
+            Ok(Some(v)) => v,
+            Ok(None) => panic!("expected assurance banner"),
+            Err(err) => panic!("assurance banner failed: {err}"),
+        };
+    assert_clean(
+        "assurance.detail",
+        &banner.detail,
+        MAX_ALERT_TEXT_BYTES,
+        &all_leaks,
+    );
+
+    let diff =
+        UnifiedDiffWidget::from_sections(1, &huge, vec![DiffFileSection::new(&huge, vec![])], 64);
+    assert_clean(
+        "diff.label",
+        diff.a11y_label(),
+        MAX_A11Y_LABEL_BYTES,
+        &all_leaks,
+    );
+    assert_clean(
+        "diff.header",
+        &diff.lines()[0].text,
+        1_024 + 64,
+        &inline_leaks,
+    );
+
+    let plan = PlanChecklistWidget::new(
+        2,
+        &huge,
+        vec![PlanStepItem {
+            id: 1,
+            kind: PlanStepKind::Run,
+            summary: huge.clone(),
+            selected: true,
+            risk: RiskTier::High,
+        }],
+        64,
+    );
+    assert_clean(
+        "plan.label",
+        plan.a11y_label(),
+        MAX_A11Y_LABEL_BYTES,
+        &all_leaks,
+    );
+    let row0 = plan.format_row(0).unwrap_or_default();
+    assert_clean("plan.row0", &row0, 1_024 + 64, &inline_leaks);
+
+    let palette = CommandPaletteWidget::new(
+        3,
+        &huge,
+        vec![PaletteItem {
+            id: 1,
+            label: huge.clone(),
+            shortcut: huge.clone(),
+            category: huge.clone(),
+        }],
+        8,
+    );
+    assert_clean(
+        "palette.label",
+        palette.a11y_label(),
+        MAX_A11Y_LABEL_BYTES,
+        &all_leaks,
+    );
+    if let Some(item) = palette.selected_item() {
+        assert_clean(
+            "palette.item.label",
+            &item.label,
+            MAX_A11Y_LABEL_BYTES,
+            &all_leaks,
+        );
+        assert_clean(
+            "palette.item.shortcut",
+            &item.shortcut,
+            MAX_A11Y_LABEL_BYTES,
+            &all_leaks,
+        );
+        assert_clean(
+            "palette.item.category",
+            &item.category,
+            MAX_A11Y_LABEL_BYTES,
+            &all_leaks,
+        );
+    }
+
+    let capsule = SafetyCapsuleCard::new(4, &huge, &huge, RiskTier::High, true);
+    assert_clean(
+        "capsule.label",
+        capsule.a11y_label(),
+        MAX_A11Y_LABEL_BYTES,
+        &all_leaks,
+    );
+    assert_clean(
+        "capsule.summary",
+        capsule.summary(),
+        MAX_A11Y_LABEL_BYTES,
+        &all_leaks,
+    );
+
+    let (badge, _) = format_ambient_usage_badge(10, 5, 100, 1_000, &huge);
+    assert_clean("usage.badge", &badge, 1_024 + 64, &inline_leaks);
+
+    let mut edit = TextEditPrimitive::new(128);
+    let _ = edit.paste(&huge);
+    assert!(edit.text().len() <= 128);
+    assert!(!edit.text().chars().any(is_unsafe_ui_char));
+    let _ = edit.set_preedit(&huge, &[], 0);
+    if let Some(pre) = edit.preedit() {
+        assert!(pre.text.len() <= 128);
+        assert!(!pre.text.chars().any(is_unsafe_ui_char));
+    }
+}
