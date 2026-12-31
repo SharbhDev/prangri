@@ -310,12 +310,23 @@ pub(crate) fn sanitize_bounded_ui_text_impl(
         }
         best
     } else {
-        let scrubbed = crate::telemetry::scrub_k_inv_12(bounded);
-        let (cleaned, dropped) = strip_unsafe_ui_chars_and_escapes(&scrubbed, keep_nl_tab, false);
-        if dropped > 0 {
-            crate::telemetry::scrub_k_inv_12(&cleaned)
+        let (cleaned, dropped) = strip_unsafe_ui_chars_and_escapes(bounded, keep_nl_tab, false);
+        let std_pre = crate::telemetry::scrub_k_inv_12(&cleaned);
+        if dropped == 0 {
+            std_pre
         } else {
-            cleaned
+            let marker = crate::telemetry::REDACTED_MARKER;
+            let raw_scrubbed = crate::telemetry::scrub_k_inv_12(bounded);
+            let raw_first = crate::telemetry::scrub_k_inv_12(&strip_around_redacted_markers(
+                &raw_scrubbed,
+                keep_nl_tab,
+                false,
+            ));
+            if raw_first.matches(marker).count() > std_pre.matches(marker).count() {
+                raw_first
+            } else {
+                std_pre
+            }
         }
     };
     if final_text.len() > max_bytes {
@@ -611,5 +622,50 @@ mod tests {
             sanitize_bounded_ui_text("plain \x1b(Btext\x1b[31m ok\x1b[0m", 256),
             "plain text ok"
         );
+    }
+
+    #[test]
+    fn sanitize_bounded_ui_text_closes_invisible_and_c1_osc_truncation_bypasses() {
+        for (label, raw, leak) in [
+            (
+                "ZWSP inside ghp token tail",
+                "err: ghp_abcd\u{200B}ef999",
+                "ef999",
+            ),
+            (
+                "BiDi inside sk- token tail",
+                "err: sk-proj-abcd\u{202E}ef999",
+                "ef999",
+            ),
+            (
+                "C1 OSC inside Bearer token",
+                "err: Bearer \u{009D}0;tok_c1osc888",
+                "tok_c1osc888",
+            ),
+            (
+                "C1 OSC inside SRX secret",
+                "err: SRX-SECRET:abc\u{009D}0;def999",
+                "def999",
+            ),
+            (
+                "ZWSP inside JWT signature tail",
+                "err: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0.sig\u{200B}tail999",
+                "tail999",
+            ),
+        ] {
+            let clean = sanitize_bounded_ui_text(raw, 256);
+            assert!(!clean.chars().any(is_unsafe_ui_char), "{label}: {clean:?}");
+            assert!(!clean.contains(leak), "{label}: leaked {leak} in {clean:?}");
+            assert!(
+                clean.contains("[REDACTED:secret]"),
+                "{label}: missing redaction in {clean:?}"
+            );
+        }
+
+        let multi_line = "Bearer tok_line1\nAuthorization: hdr_line2";
+        let clean_ml = sanitize_bounded_ui_text(multi_line, 256);
+        assert!(!clean_ml.contains("tok_line1"));
+        assert!(!clean_ml.contains("hdr_line2"));
+        assert_eq!(clean_ml.matches("[REDACTED:secret]").count(), 2);
     }
 }
