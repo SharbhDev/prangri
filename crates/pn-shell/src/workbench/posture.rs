@@ -107,6 +107,7 @@ impl PrangriWorkbench {
     pub fn set_dtn_spool_hud(&mut self, mut hud: DtnSpoolHudView) {
         if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
             || !self.proximity_view.is_active_valid()
+            || self.proximity_view.validate().is_err()
             || hud.transport == DtnTransportMode::Disabled
         {
             self.dtn_spool_hud = DtnSpoolHudView::disabled();
@@ -137,6 +138,12 @@ impl PrangriWorkbench {
     pub fn dtn_spool_hud_binary_wire(
         &self,
     ) -> Result<[u8; DTN_TELEMETRY_WIRE_BYTES], WorkbenchError> {
+        if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
+            || !self.proximity_view.is_active_valid()
+            || self.proximity_view.validate().is_err()
+        {
+            return Ok([0u8; DTN_TELEMETRY_WIRE_BYTES]);
+        }
         self.dtn_spool_hud
             .to_binary_wire()
             .map_err(WorkbenchError::InvalidReceipt)

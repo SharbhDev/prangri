@@ -775,3 +775,56 @@ fn proximity_disclosure_lines_fail_closed_on_invalid_or_emptied_mutation() {
     wb.proximity_view.oversize_fallback_hint = "\x1b[31m\n\r\t".to_owned();
     assert!(wb.proximity_disclosure_lines().is_empty());
 }
+
+#[test]
+fn dtn_wire_export_and_setter_fail_closed_under_airgap_and_invalid_proximity() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    let valid_hud = DtnSpoolHudView {
+        transport: DtnTransportMode::L2capCoc,
+        queued_bundles: 5,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 1,
+    };
+
+    // Direct mutation under AirgapLocal exports all-zero wire frame.
+    wb.dtn_spool_hud = valid_hud;
+    assert_eq!(
+        wb.dtn_spool_hud_binary_wire(),
+        Ok([0u8; pn_seam::DTN_TELEMETRY_WIRE_BYTES])
+    );
+
+    // Invalid active proximity fails closed for both wire export and setter.
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(600, None));
+    wb.set_dtn_spool_hud(valid_hud);
+    wb.proximity_view.badge_label = "BLE:\u{202E}SPOOF".to_owned();
+    assert_eq!(
+        wb.dtn_spool_hud_binary_wire(),
+        Ok([0u8; pn_seam::DTN_TELEMETRY_WIRE_BYTES])
+    );
+    wb.set_dtn_spool_hud(valid_hud);
+    assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+
+    // Valid active proximity and HUD export exact 17-byte LE wire frame.
+    wb.set_proximity_view(ProximityViewModel::active(600, None));
+    wb.set_dtn_spool_hud(valid_hud);
+    assert_eq!(
+        wb.dtn_spool_hud_binary_wire(),
+        valid_hud
+            .to_binary_wire()
+            .map_err(crate::workbench::WorkbenchError::InvalidReceipt)
+    );
+}
