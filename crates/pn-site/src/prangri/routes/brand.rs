@@ -601,6 +601,7 @@ pub(super) fn build_llms_txt(
         ("/docs/plan/", "Feature Backlog & Plan DAG"),
         ("/brand/", "Brand & Theme Studio"),
         ("/showcase/", "Morph Fidelity Showcase"),
+        ("/components/", "Component Gallery (78 Widgets)"),
         ("/play/studio/", "Live SBC Studio (WASM)"),
         ("/glossary/", "Glossary & Gate Index"),
     ] {

@@ -223,6 +223,7 @@ pub fn emit_site(
     let showcase_html = crate::prangri::showcase::render_showcase_page(
         &resolver.href("/docs/"),
         &resolver.href("/proofs/"),
+        &resolver.href("/components/"),
     );
     pages.insert(
         "/showcase/".to_owned(),

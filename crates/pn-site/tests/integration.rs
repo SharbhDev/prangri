@@ -472,6 +472,12 @@ fn build_emits_routes_proof_pngs_and_passes_gates() -> Result<(), Box<dyn Error>
     assert!(!components_html.contains("<script"));
     assert!(!components_html.contains("style="));
     assert!(!home_html.contains("interactive."));
+    let llms_txt = fs::read_to_string(out.join("llms.txt"))?;
+    assert!(llms_txt.contains("https://prangri.dev/components/"));
+    let sitemap_xml = fs::read_to_string(out.join("sitemap.xml"))?;
+    assert!(sitemap_xml.contains("https://prangri.dev/components/"));
+    let showcase_html = fs::read_to_string(out.join("showcase/index.html"))?;
+    assert!(showcase_html.contains("Component Gallery"));
 
     let _ = fs::remove_dir_all(&out);
     Ok(())

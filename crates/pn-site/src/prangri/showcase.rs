@@ -34,9 +34,10 @@ fn sanitize_href(raw: &str, fallback: &str) -> String {
 }
 
 /// Renders the `/showcase/` page demonstrating `F0`–`F5`, Three-Zone contrast locks, and VRR pacing.
-pub fn render_showcase_page(docs_href: &str, proofs_href: &str) -> String {
+pub fn render_showcase_page(docs_href: &str, proofs_href: &str, components_href: &str) -> String {
     let docs = sanitize_href(docs_href, "/docs/");
     let proofs = sanitize_href(proofs_href, "/proofs/");
+    let components = sanitize_href(components_href, "/components/");
     format!(
         "<section class=\"section\">\n\
 <span class=\"status-pill status-pill--accent\">Auto Default &middot; 6 Tiers &middot; 0 B JS</span>\n\
@@ -114,6 +115,7 @@ pub fn render_showcase_page(docs_href: &str, proofs_href: &str) -> String {
 <div class=\"btn-row\">\n\
 <a class=\"btn btn-primary\" href=\"{docs}\">Prangri Docs Hub</a>\n\
 <a class=\"btn\" href=\"{proofs}\">Visual Proofs &amp; Gates</a>\n\
+<a class=\"btn\" href=\"{components}\">Component Gallery</a>\n\
 </div>\n\
 <p class=\"muted\">Shared <code>F0</code>–<code>F5</code> morph engine across <a href=\"https://sharbh.dev/showcase/\" rel=\"noopener noreferrer\">sharbh.dev/showcase/</a>, <a href=\"https://shulni.dev/showcase/\" rel=\"noopener noreferrer\">shulni.dev/showcase/</a>, and <a href=\"https://prangri.dev/\">prangri.dev</a>.</p>\n\
 </section>\n"
@@ -126,18 +128,30 @@ mod tests {
 
     #[test]
     fn showcase_blocks_unsafe_href_schemes_and_protocol_relative_urls() {
-        let html = render_showcase_page("javascript:alert(1)", "//evil.example/proofs");
+        let html = render_showcase_page(
+            "javascript:alert(1)",
+            "//evil.example/proofs",
+            "javascript:alert(2)",
+        );
         assert!(html.contains("href=\"/docs/\""));
         assert!(html.contains("href=\"/proofs/\""));
+        assert!(html.contains("href=\"/components/\""));
         assert!(!html.contains("javascript:"));
         assert!(!html.contains("evil.example"));
 
-        let data_html = render_showcase_page("data:text/html,<svg>", "vbscript:msgbox(1)");
+        let data_html = render_showcase_page(
+            "data:text/html,<svg>",
+            "vbscript:msgbox(1)",
+            "data:text/html,x",
+        );
         assert!(data_html.contains("href=\"/docs/\""));
         assert!(data_html.contains("href=\"/proofs/\""));
+        assert!(data_html.contains("href=\"/components/\""));
 
-        let valid = render_showcase_page("../docs/", "https://prangri.dev/proofs/");
+        let valid =
+            render_showcase_page("../docs/", "https://prangri.dev/proofs/", "../components/");
         assert!(valid.contains("href=\"../docs/\""));
         assert!(valid.contains("href=\"https://prangri.dev/proofs/\""));
+        assert!(valid.contains("href=\"../components/\""));
     }
 }
