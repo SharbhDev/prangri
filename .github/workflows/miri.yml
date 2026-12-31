@@ -18,22 +18,50 @@ concurrency:
 
 jobs:
   miri:
-    name: miri (${{ matrix.lane }})
+    name: miri (${{ matrix.lane }}, ${{ matrix.model }})
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     strategy:
       fail-fast: false
+      # Leave hosted runners free for the other workflows.
+      max-parallel: 12
       matrix:
+        # Stacked Borrows is blocking. Tree Borrows is advisory.
+        model: [stacked, tree]
+        # `target` or `target index/count`. A shard runs its tests in parallel with
+        # cargo-nextest. `cargo test --manifest-path crates/pn-xtask/Cargo.toml`
+        # checks that no crate or shard is missing.
         lane:
           - pn-core
+          - pn-diff
+          - pn-layout
           - pn-platform
+          - pn-render
+          - pn-sbc
           - pn-seam
-          - pn-shell
-          - pn-render-sbc-layout-diff
           - pn-web
-          - pn-widgets
-          - pn-kit
           - pn-ffi
+          - pn-ffi-kit-driver
+          - pn-ffi-leaves 1/2
+          - pn-ffi-leaves 2/2
+          - pn-kit 1/4
+          - pn-kit 2/4
+          - pn-kit 3/4
+          - pn-kit 4/4
+          - pn-shell 1/8
+          - pn-shell 2/8
+          - pn-shell 3/8
+          - pn-shell 4/8
+          - pn-shell 5/8
+          - pn-shell 6/8
+          - pn-shell 7/8
+          - pn-shell 8/8
+          - pn-widgets 1/6
+          - pn-widgets 2/6
+          - pn-widgets 3/6
+          - pn-widgets 4/6
+          - pn-widgets 5/6
+          - pn-widgets 6/6
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -44,42 +72,41 @@ jobs:
           toolchain: nightly
           components: miri, rust-src
 
-      - name: Run Miri Stacked Borrows (blocking) and Tree Borrows (advisory)
+      - name: Install cargo-nextest for sharded lanes
+        if: contains(matrix.lane, '/')
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2
+        with:
+          tool: cargo-nextest@0.9.154
+
+      - name: Run Miri
         shell: bash
         env:
           LANE: ${{ matrix.lane }}
+          MODEL: ${{ matrix.model }}
         run: |
           set -euo pipefail
-          run_pair() {
-            local label="$1"
-            shift
-            echo "::group::Miri Stacked Borrows: ${label}"
-            MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test "$@"
-            echo "::endgroup::"
-            echo "::group::Miri Tree Borrows (advisory): ${label}"
-            MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test "$@" || echo "::warning::Tree Borrows advisory check reported issues for ${label}"
-            echo "::endgroup::"
-          }
-
-          case "${LANE}" in
-            pn-core|pn-platform|pn-seam|pn-shell|pn-web|pn-widgets)
-              run_pair "${LANE}" -p "${LANE}" --lib
-              ;;
-            pn-render-sbc-layout-diff)
-              for pkg in pn-diff pn-layout pn-sbc pn-render; do
-                run_pair "${pkg}" -p "${pkg}" --lib
-              done
-              ;;
-            pn-kit)
-              run_pair "pn-kit" --manifest-path crates/pn-kit/Cargo.toml --lib
-              ;;
-            pn-ffi)
-              run_pair "pn-ffi" --manifest-path crates/pn-ffi/Cargo.toml --lib
-              run_pair "pn-ffi (native-fonts,surface-leaves)" --manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib
-              run_pair "pn-ffi (kit-driver,native-fonts)" --manifest-path crates/pn-ffi/Cargo.toml --features kit-driver,native-fonts --test kit_driver_contract
-              ;;
+          read -r target shard <<<"${LANE}"
+          case "${target}" in
+            pn-core|pn-diff|pn-layout|pn-platform|pn-render|pn-sbc|pn-seam|pn-shell|pn-web|pn-widgets) args=(-p "${target}" --lib) ;;
+            pn-kit) args=(--manifest-path crates/pn-kit/Cargo.toml --lib) ;;
+            pn-ffi) args=(--manifest-path crates/pn-ffi/Cargo.toml --lib) ;;
+            pn-ffi-leaves) args=(--manifest-path crates/pn-ffi/Cargo.toml --features native-fonts,surface-leaves --lib) ;;
+            pn-ffi-kit-driver) args=(--manifest-path crates/pn-ffi/Cargo.toml --features kit-driver,native-fonts --test kit_driver_contract) ;;
             *)
               echo "::error::Unknown Miri lane: ${LANE}"
+              exit 1
+              ;;
+          esac
+          if [[ -z "${shard}" ]]; then
+            cmd=(cargo +nightly miri test "${args[@]}")
+          else
+            cmd=(cargo +nightly miri nextest run "${args[@]}" --no-fail-fast --partition "slice:${shard}")
+          fi
+          case "${MODEL}" in
+            stacked) MIRIFLAGS="-Zmiri-disable-isolation" "${cmd[@]}" ;;
+            tree) MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" "${cmd[@]}" || echo "::warning::Tree Borrows advisory check reported issues for ${LANE}" ;;
+            *)
+              echo "::error::Unknown borrow model: ${MODEL}"
               exit 1
               ;;
           esac
