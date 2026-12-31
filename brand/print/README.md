@@ -10,11 +10,13 @@ This folder holds print-flattened Register A vector masters for Prangri. Every s
 
 ## Files
 
-| File | Substrate | Format |
-| :--- | :--- | :--- |
-| `mark-dark.svg` | Dark fabrics and matte vinyl | Transparent `256x256` vector with solid sapphire wings and light crest. |
-| `mark-light.svg` | Light paper and light fabrics | Transparent `256x256` vector with solid sapphire wings and dark crest. |
-| `sticker-diecut.svg` | Die-cut laptop stickers | `300x300` vector with bleed margin and separate `cut-contour` layer. |
+<!-- srx:brand:start:inventory_print -->
+| Path | Bytes | SHA-256 |
+| :--- | ---: | :--- |
+| `brand/print/mark-dark.svg` | 536 | `0741b9987a0d` |
+| `brand/print/mark-light.svg` | 537 | `085d4804a5b5` |
+| `brand/print/sticker-diecut.svg` | 805 | `37bb13793b2a` |
+<!-- srx:brand:end:inventory_print -->
 
 ## Usage
 

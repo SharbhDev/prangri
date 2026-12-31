@@ -65,3 +65,22 @@ In classical Indian iconography, **Pratyangira** (*Maha-Pratyangira*) forms the 
 | Hard prohibitions | Do not place text, watermarks, or UI badges inside raster artwork. Do not rotate the crescent moon sideways or downward. Do not copy third-party copyrighted artwork. |
 
 Archived drafts live in `brand/drafts/`, platform social packs live in `brand/social/`, and wallpapers live in `brand/wallpapers/`. `pn-site` excludes `brand/drafts/` and `brand/social/` from all public builds and publishes `brand/wallpapers/` on `prangri.dev/brand/` (`website` target only).
+
+## Generated Assets
+
+<!-- srx:brand:start:inventory_assets -->
+| Path | Size | Bytes | SHA-256 |
+| :--- | :--- | ---: | :--- |
+| `brand/assets/apple-touch-icon.png` | 180x180 | 23546 | `7fcef7566077` |
+| `brand/assets/favicon-32x32.png` | 32x32 | 1546 | `0cfbdf09ce70` |
+| `brand/assets/favicon.ico` | 32x32 | 1568 | `6e023e230d55` |
+| `brand/assets/foundry-hero.jpg` | 1344x756 | 70645 | `ec352a0f286a` |
+| `brand/assets/icon.jpg` | 512x512 | 34055 | `1c0b8550a331` |
+| `brand/assets/lockup-dark.svg` | vector | 23125 | `4e0f10501f7f` |
+| `brand/assets/lockup-light.svg` | vector | 23126 | `d07a4fa39ab8` |
+| `brand/assets/mark-light.svg` | vector | 1108 | `83a217fa30b3` |
+| `brand/assets/mark.svg` | vector | 1108 | `6594b3983203` |
+| `brand/assets/mono.svg` | vector | 535 | `b1e795b94849` |
+| `brand/assets/social-banner.jpg` | 1200x630 | 69877 | `0a954253f90e` |
+| `brand/assets/social-preview.png` | 1280x640 | 271932 | `23fb13461fc7` |
+<!-- srx:brand:end:inventory_assets -->

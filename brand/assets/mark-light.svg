@@ -1,70 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri geometric mark (light): left aegis-spear spine, upright crescent moon, and right cosmic sapphire wing blades">
-  <defs>
-    <linearGradient id="prangri-bg-l" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="100%" stop-color="#EFF6FF" />
-    </linearGradient>
-    <linearGradient id="prangri-rim-l" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.65" />
-      <stop offset="50%" stop-color="#2563EB" stop-opacity="0.45" />
-      <stop offset="100%" stop-color="#CBD5E1" stop-opacity="0.7" />
-    </linearGradient>
-    <radialGradient id="prangri-glow-l" cx="50%" cy="48%" r="46%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.12" />
-      <stop offset="58%" stop-color="#2563EB" stop-opacity="0.05" />
-      <stop offset="100%" stop-color="#EFF6FF" stop-opacity="0" />
-    </radialGradient>
-    <linearGradient id="prangri-wing-l" x1="85%" y1="0%" x2="10%" y2="100%">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="46%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#1E3A8A" />
-    </linearGradient>
-    <linearGradient id="prangri-steel-l" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#334155" />
-      <stop offset="55%" stop-color="#1E293B" />
-      <stop offset="100%" stop-color="#0F172A" />
-    </linearGradient>
-    <linearGradient id="prangri-crescent-l" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#334155" />
-      <stop offset="100%" stop-color="#0F172A" />
-    </linearGradient>
-    <linearGradient id="prangri-sapphire-l" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="50%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#1E3A8A" />
-    </linearGradient>
-  </defs>
-
-  <!-- Ice-alabaster squircle tile -->
-  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#prangri-bg-l)" stroke="url(#prangri-rim-l)" stroke-width="2" />
-  <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#prangri-glow-l)" />
-
-  <!-- Crisp white top inner highlight -->
-  <path d="M66 15 H190" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="1.5" stroke-linecap="round" />
-
-  <!-- Right two swept cosmic sapphire raptor wing blades -->
-  <g fill="url(#prangri-wing-l)">
-    <path d="M130 142 C156 120 180 96 198 68 C186 108 164 138 136 158 Z" />
-    <path d="M132 166 C158 152 178 134 190 114 C178 144 158 168 132 180 Z" opacity="0.90" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri geometric mark">
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="#EBF3F9" stroke="#EBF3F9" stroke-width="3" />
+  <g>
+    <path d="M140 146 C170 124 198 98 222 68 C206 112 182 144 148 164 Z" fill="#7DD3FC" />
+    <path d="M144 168 C174 154 196 136 212 114 C196 148 174 174 144 186 Z" fill="#38BDF8" />
+    <path d="M140 190 C162 182 178 172 190 158 C178 182 160 196 136 204 Z" fill="#0284C7" />
+    <path d="M104 72 L144 128 L104 206 L64 128 Z" fill="#0B2435" />
+    <path d="M104 94 L124 128 L104 166 L84 128 Z" fill="#0284C7" />
+    <path d="M104 34 L111 60 L107 57 L107 78 L101 78 L101 57 L97 60 Z" fill="#030F17" />
+    <path d="M100 100 C88 100 82 92 80 78 L78 60 L87 76 C88 86 93 92 100 92 Z" fill="#030F17" />
+    <path d="M108 100 C120 100 126 92 128 78 L130 60 L121 76 C120 86 115 92 108 92 Z" fill="#030F17" />
+    <path d="M108 106 C112 128 124 140 140 140 C156 140 168 128 172 106 C170 132 156 148 140 148 C124 148 110 132 108 106 Z" fill="#030F17" />
   </g>
-
-  <!-- Left-biased dark slate spine topped by faceted lion-aegis shield crest -->
-  <g fill="url(#prangri-steel-l)">
-    <path d="M111.5 96 L111.5 198 L108 218 L104.5 198 L104.5 96 Z" />
-    <path d="M108 36 L136 52 L130 92 L108 112 L86 92 L80 52 Z" />
-    <rect x="97" y="114" width="22" height="6" rx="3" />
-  </g>
-  <!-- Inner light shield recess and cosmic sapphire diamond core -->
-  <path d="M108 46 L127 57 L122.5 87 L108 101 L93.5 87 L89 57 Z" fill="#EFF6FF" />
-  <path d="M108 58 L118 73 L108 88 L98 73 Z" fill="url(#prangri-sapphire-l)" />
-
-  <!-- Upright slate crescent moon cradling the lower shaft -->
-  <path
-    d="M76 134
-       C80 156 92 169 108 169
-       C124 169 136 156 140 134
-       C139 160 126 177 108 177
-       C90 177 77 160 76 134 Z"
-    fill="url(#prangri-crescent-l)"
-  />
 </svg>
