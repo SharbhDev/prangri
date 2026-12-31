@@ -9,7 +9,7 @@ use accesskit::{ActionHandler, ActionRequest, ActivationHandler, DeactivationHan
 use accesskit_winit::Adapter;
 use pn_core::{
     A11yRole, DisplayOp, KeyModifiers, OverlayDispatcher, PointerButton, Rect, RenderBand,
-    SrxDisplayList, WidgetEvent, WidgetKey, scrub_k_inv_12, strip_unsafe_ui_chars,
+    SrxDisplayList, WidgetEvent, WidgetKey, sanitize_bounded_ui_text,
 };
 use pn_widgets::HitMap;
 use softbuffer::{Context, Surface};
@@ -29,27 +29,11 @@ pub const MAX_WINDOW_EVENTS: usize = 256;
 /// Maximum UTF-8 byte length retained for one sanitized window title.
 pub const MAX_WINDOW_TITLE_BYTES: usize = 256;
 
-const MAX_RAW_WINDOW_TITLE_BYTES: usize = 4_096;
-
-fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
-    if text.len() <= max_bytes {
-        return text;
-    }
-    let mut end = max_bytes;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
-}
-
-/// Bounds, strips unsafe Unicode, and `K-INV-12` scrubs a desktop window title.
+/// Bounds, strips unsafe Unicode and ANSI escapes, and `K-INV-12` scrubs a desktop window title.
 #[must_use]
 pub fn sanitize_window_title(raw: &str) -> String {
-    let bounded_raw = truncate_utf8(raw, MAX_RAW_WINDOW_TITLE_BYTES);
-    let scrubbed_pre = scrub_k_inv_12(bounded_raw);
-    let cleaned = strip_unsafe_ui_chars(&scrubbed_pre);
-    let scrubbed_post = scrub_k_inv_12(&cleaned);
-    let trimmed = truncate_utf8(scrubbed_post.trim(), MAX_WINDOW_TITLE_BYTES);
+    let cleaned = sanitize_bounded_ui_text(raw, MAX_WINDOW_TITLE_BYTES);
+    let trimmed = cleaned.trim();
     if trimmed.is_empty() {
         "Prangri".to_owned()
     } else {

@@ -641,3 +641,38 @@ fn m34_a11y_bridge_blocks_zero_width_and_bidi_split_secrets() {
         Some("Authorization: [REDACTED:secret]")
     );
 }
+
+#[test]
+fn m35_window_title_blocks_ansi_csi_and_c1_split_secrets() {
+    use pn_core::is_unsafe_ui_char;
+    use pn_desktop::window::{MAX_WINDOW_TITLE_BYTES, sanitize_window_title};
+
+    assert_eq!(sanitize_window_title("App\x1b[31mTitle"), "AppTitle");
+
+    let mut hostile = concat!(
+        "sk-\x1b[31mm35winsec123456 ",
+        "Bea\x1b[31mrer m35wintok ",
+        "SRX-PQC-\x1b[31mSK1:m35wincanary ",
+        "\u{009B}2J ",
+        "\x1b]0;SRX-SECRET:m35winosc\x07"
+    )
+    .to_owned();
+    hostile.push_str(&"x".repeat(128 * 1024));
+
+    let cleaned = sanitize_window_title(&hostile);
+    assert!(cleaned.len() <= MAX_WINDOW_TITLE_BYTES);
+    assert!(!cleaned.chars().any(is_unsafe_ui_char));
+    for forbidden in [
+        "[31m",
+        "2J",
+        "m35winsec123456",
+        "m35wintok",
+        "m35wincanary",
+        "m35winosc",
+    ] {
+        assert!(
+            !cleaned.contains(forbidden),
+            "leaked {forbidden:?} in window title: {cleaned:?}"
+        );
+    }
+}

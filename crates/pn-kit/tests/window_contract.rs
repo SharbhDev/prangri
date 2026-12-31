@@ -246,3 +246,29 @@ fn m33_window_rejects_nested_symlink_ancestors_and_split_secret_titles() -> Resu
 
     Ok(())
 }
+
+#[test]
+fn m35_pn_window_title_blocks_ansi_csi_split_secrets() -> Result<(), KitError> {
+    use pn_kit::internal::is_unsafe_ui_char;
+    use pn_kit::window::MAX_WINDOW_TITLE_BYTES;
+
+    let mut hostile_title = concat!(
+        "sk-\x1b[31mm35kitsec123456 ",
+        "Bea\x1b[31mrer m35kittok ",
+        "\u{009B}2J ",
+    )
+    .to_owned();
+    hostile_title.push_str(&"x".repeat(128 * 1024));
+
+    let win = PnWindow::open(&hostile_title, 160, 120)?;
+    assert!(win.title().len() <= MAX_WINDOW_TITLE_BYTES);
+    assert!(!win.title().chars().any(is_unsafe_ui_char));
+    for forbidden in ["[31m", "2J", "m35kitsec123456", "m35kittok"] {
+        assert!(
+            !win.title().contains(forbidden),
+            "leaked {forbidden:?} in pn-kit window title: {:?}",
+            win.title()
+        );
+    }
+    Ok(())
+}
