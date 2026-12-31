@@ -8,7 +8,7 @@ use pn_ffi::sbc_input::{
     parse_evdev_records,
 };
 use pn_ffi::sbc_uinput::{
-    DEVICE_NAME, FLOOD_KEY, FloodPlan, MAX_FLOOD_HZ, MAX_FLOOD_SECS, encode_key_tap,
+    DEVICE_NAME, FLOOD_KEY, FloodPlan, MAX_FLOOD_HZ, MAX_FLOOD_SECS, encode_key_tap, pace_flood,
     validate_uinput_sysname,
 };
 use pn_sbc::KeyEvent;
@@ -46,6 +46,52 @@ fn flood_plan_has_drift_free_deadlines() {
     // Deadline i is i / hz seconds, so rounding never accumulates.
     assert_eq!(plan.deadline_ns(300), 10_000_000_000);
     assert_eq!(plan.duration_ns(), 10_000_000_000);
+}
+
+#[test]
+fn flood_lasts_the_full_plan_duration() {
+    let Ok(plan) = FloodPlan::new(30, 10) else {
+        panic!("30 Hz for 10 s");
+    };
+    let now = std::cell::Cell::new(0u64);
+    let mut tap_times = Vec::new();
+    let result = pace_flood(
+        plan,
+        || now.get(),
+        |ns| now.set(now.get() + ns),
+        || {
+            tap_times.push(now.get());
+            Ok::<(), ()>(())
+        },
+    );
+    assert_eq!(result, Ok(300));
+    let deadlines: Vec<u64> = (0..300).map(|i| plan.deadline_ns(i)).collect();
+    assert_eq!(tap_times, deadlines);
+    // The supervisor measures CPU over this call and rejects a window below the plan.
+    assert_eq!(now.get(), plan.duration_ns(), "the last period must elapse");
+}
+
+#[test]
+fn flood_stops_at_the_first_tap_error() {
+    let Ok(plan) = FloodPlan::new(30, 10) else {
+        panic!("30 Hz for 10 s");
+    };
+    let mut taps = 0;
+    let result = pace_flood(
+        plan,
+        || 0,
+        |_| {},
+        || {
+            taps += 1;
+            if taps == 3 {
+                Err("write failed")
+            } else {
+                Ok(())
+            }
+        },
+    );
+    assert_eq!(result, Err("write failed"));
+    assert_eq!(taps, 3);
 }
 
 #[test]

@@ -110,6 +110,31 @@ impl FloodPlan {
     }
 }
 
+/// Calls `tap` at each deadline of `plan`, waits out the last period, and returns
+/// the tap count.
+///
+/// `elapsed_ns` reads the time since the flood start and `sleep_ns` waits. The
+/// call returns no earlier than [`FloodPlan::duration_ns`], so a CPU window around
+/// it covers the whole plan. The first `tap` error stops the flood.
+pub fn pace_flood<E>(
+    plan: FloodPlan,
+    mut elapsed_ns: impl FnMut() -> u64,
+    mut sleep_ns: impl FnMut(u64),
+    mut tap: impl FnMut() -> Result<(), E>,
+) -> Result<u64, E> {
+    let mut wait_until = |deadline_ns: u64| {
+        if let Some(wait) = deadline_ns.checked_sub(elapsed_ns()) {
+            sleep_ns(wait);
+        }
+    };
+    for index in 0..plan.taps() {
+        wait_until(plan.deadline_ns(index));
+        tap()?;
+    }
+    wait_until(plan.duration_ns());
+    Ok(plan.taps())
+}
+
 /// Accepts only `input<N>` with `1..=5` digits, as `UI_GET_SYSNAME` returns.
 pub fn validate_uinput_sysname(name: &str) -> Result<(), KmsError> {
     let digits = name.strip_prefix("input").unwrap_or("");
@@ -166,14 +191,12 @@ impl UinputDevice {
     /// Runs `plan` with drift-free deadlines and returns the tap count written.
     pub fn flood(&mut self, plan: FloodPlan) -> Result<u64, KmsError> {
         let start = std::time::Instant::now();
-        for index in 0..plan.taps() {
-            let deadline = std::time::Duration::from_nanos(plan.deadline_ns(index));
-            if let Some(wait) = deadline.checked_sub(start.elapsed()) {
-                std::thread::sleep(wait);
-            }
-            self.tap(FLOOD_KEY)?;
-        }
-        Ok(plan.taps())
+        pace_flood(
+            plan,
+            || u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX),
+            |ns| std::thread::sleep(std::time::Duration::from_nanos(ns)),
+            || self.tap(FLOOD_KEY),
+        )
     }
 }
 
