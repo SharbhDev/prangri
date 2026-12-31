@@ -5,7 +5,7 @@
 
 use pn_ffi::sbc_evidence::{
     G13Results, G14Results, HostInfo, ProcSample, SCHEMA, clean_device_tree_model, cpu_millipct,
-    evidence_record, format_utc, is_full_commit_id, parse_meminfo_total_bytes,
+    evidence_record, format_utc, host_model, is_full_commit_id, parse_meminfo_total_bytes,
     parse_os_release_pretty_name, parse_stat_cpu_ticks, parse_status, record_tag,
 };
 
@@ -120,6 +120,47 @@ fn host_parsers_read_meminfo_os_release_and_model() {
         Some("Raspberry Pi Zero 2 W Rev 1.0".to_owned())
     );
     assert_eq!(clean_device_tree_model(b"\0\0"), None);
+}
+
+#[test]
+fn host_model_falls_back_to_dmi_and_never_becomes_measured() {
+    let files = |table: &'static [(&'static str, &'static str)]| {
+        move |path: &str| {
+            table
+                .iter()
+                .find(|(p, _)| *p == path)
+                .map(|(_, text)| text.as_bytes().to_vec())
+        }
+    };
+    assert_eq!(
+        host_model(files(&[
+            ("/proc/device-tree/model", "Raspberry Pi Zero 2 W Rev 1.0\0"),
+            ("/sys/class/dmi/id/product_name", "Other\n"),
+        ])),
+        Some("Raspberry Pi Zero 2 W Rev 1.0".to_owned()),
+        "the device tree wins"
+    );
+    assert_eq!(
+        host_model(files(&[
+            ("/sys/class/dmi/id/sys_vendor", "Microsoft Corporation\n"),
+            ("/sys/class/dmi/id/product_name", "Virtual Machine\n"),
+        ])),
+        Some("DMI: Microsoft Corporation Virtual Machine".to_owned()),
+        "a PC or cloud host has no device tree"
+    );
+    // DMI strings are free text; they must not be able to claim the Pi.
+    let Some(spoof) = host_model(files(&[(
+        "/sys/class/dmi/id/product_name",
+        "Raspberry Pi Zero 2 W",
+    )])) else {
+        panic!("product name alone is enough");
+    };
+    let host = HostInfo {
+        model: spoof,
+        ..pi_host()
+    };
+    assert_eq!(record_tag(&host), "Target");
+    assert_eq!(host_model(files(&[])), None);
 }
 
 #[test]

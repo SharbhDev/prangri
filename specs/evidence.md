@@ -52,6 +52,9 @@ This template is not a valid record. The validator rejects each `<...>` value.
 | `command` | `G14`: runs `srx-sbc-kms`. `G13`: runs `srx-sbc-kms`, or `pn-sbc-g13-soak` with `--require-kms`. No `--probe` or `--help`. |
 | `results` | The gate fields in Sections 3 and 4. |
 
+A host without a device tree reports the model as `DMI: <vendor> <product>`.
+Its record has the tag `Target`, and the validator rejects it.
+
 The top level, `hardware`, and `os` accept no other fields.
 `results` accepts more fields, so an emitter can copy its full JSON line into it.
 All numbers are non-negative integers.

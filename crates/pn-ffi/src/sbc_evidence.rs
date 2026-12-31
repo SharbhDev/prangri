@@ -301,22 +301,37 @@ pub struct HostInfo {
     pub kernel: String,
 }
 
+/// Returns the hardware model from the files that `read` can supply.
+///
+/// The device-tree model comes first. A host without a device tree (a PC or a
+/// cloud machine) gets `DMI: <vendor> <product>`. The `DMI:` prefix keeps
+/// [`record_tag`] at `Target` for any DMI string.
+#[must_use]
+pub fn host_model(read: impl Fn(&str) -> Option<Vec<u8>>) -> Option<String> {
+    let text = |path: &str| read(path).and_then(|b| clean_device_tree_model(&b));
+    let device_tree = [
+        "/proc/device-tree/model",
+        "/sys/firmware/devicetree/base/model",
+    ]
+    .iter()
+    .find_map(|p| text(p));
+    device_tree.or_else(|| {
+        let product = text("/sys/class/dmi/id/product_name")?;
+        Some(match text("/sys/class/dmi/id/sys_vendor") {
+            Some(vendor) => format!("DMI: {vendor} {product}"),
+            None => format!("DMI: {product}"),
+        })
+    })
+}
+
 impl HostInfo {
     /// Reads the host identity from `/proc`, `/sys`, and `/etc/os-release`.
     pub fn read() -> Result<Self, String> {
         let read =
             |path: &str| read_bounded_string(std::path::Path::new(path), MAX_PROC_FILE_BYTES);
-        let model = [
-            "/proc/device-tree/model",
-            "/sys/firmware/devicetree/base/model",
-        ]
-        .iter()
-        .find_map(|p| {
-            read_bounded_bytes(std::path::Path::new(p), MAX_PROC_FILE_BYTES)
-                .ok()
-                .and_then(|b| clean_device_tree_model(&b))
-        })
-        .ok_or_else(|| "cannot read the device-tree model".to_owned())?;
+        let model =
+            host_model(|p| read_bounded_bytes(std::path::Path::new(p), MAX_PROC_FILE_BYTES).ok())
+                .ok_or_else(|| "cannot read a device-tree or DMI model".to_owned())?;
         let mem_total_bytes = parse_meminfo_total_bytes(&read("/proc/meminfo")?)
             .ok_or_else(|| "no MemTotal in /proc/meminfo".to_owned())?;
         let os_name = parse_os_release_pretty_name(&read("/etc/os-release")?)
