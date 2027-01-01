@@ -324,3 +324,54 @@ fn sanitize_terminal_text_blocks_csi_hyphen_colon_and_pem_bypasses() {
     );
     assert_eq!(sanitize_terminal_text("\x1b[?25lready\x1b[?25h"), "ready");
 }
+
+#[test]
+fn sanitize_terminal_text_and_validate_cli_path_block_kv_pem_url_and_reserved_paths() {
+    for (sample, leak) in [
+        ("password=hunter2", "hunter2"),
+        ("token=xyz_tok", "xyz_tok"),
+        ("api_key: abc_key", "abc_key"),
+        ("secret=topsecret", "topsecret"),
+        ("Authorization: raw_secret", "raw_secret"),
+        ("pass\x1b[31mword=hunter_ansi", "hunter_ansi"),
+        (
+            "Authorization: -----BEGIN PRIVATE KEY-----\nMIIE_kv_pem\n-----END PRIVATE KEY-----",
+            "MIIE_kv_pem",
+        ),
+        (
+            "password=-----BEGIN PRIVATE KEY-----\nMIIE_pw_pem\n-----END PRIVATE KEY-----",
+            "MIIE_pw_pem",
+        ),
+        ("https://user:pw@host.test/a", "user:pw"),
+        ("https://user\x1b[31m:pw@host.test/a", "pw@"),
+        ("https:\x1b[31m//user:splitpw@host.test/a", "splitpw"),
+    ] {
+        let out = sanitize_terminal_text(sample);
+        assert!(
+            !out.contains(leak)
+                && !out.contains("PRIVATE KEY")
+                && !out.contains('\x1b')
+                && out.contains("[REDACTED:K-INV-12]"),
+            "leaked {leak:?} in {out:?} for {sample:?}"
+        );
+    }
+
+    for bad in [
+        "COM0",
+        "LPT0.html",
+        "CON .html",
+        " out",
+        "out:ads",
+        "out*.html",
+        "out?.html",
+        "out|a",
+        "out\"a",
+        "out<a",
+        "out>a",
+    ] {
+        assert!(
+            validate_cli_path("--out", Path::new(bad)).is_err(),
+            "expected reserved/illegal path rejection for {bad:?}"
+        );
+    }
+}

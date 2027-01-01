@@ -281,7 +281,7 @@ fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
                 } else {
                     rest.len()
                 }
-            } else if prefix == "Bearer "
+            } else if matches!(prefix, "Bearer " | "kv=")
                 && matches!(
                     match_secret_prefix(after_prefix, true),
                     Some(("Bearer " | "-----BEGIN ", _))
@@ -338,10 +338,16 @@ pub(crate) fn sanitize_terminal_text(raw: &str) -> String {
     }
     let mut truncated = raw.len() > scan_end;
     let url_clean = redact_url_userinfo(&raw[..scan_end]);
-    let std_pre = redact_secrets_impl(&strip_terminal_escapes_inner(&url_clean, false), false);
-    let soft_pre = redact_secrets_impl(&strip_terminal_escapes_inner(&url_clean, true), false);
+    let std_pre = redact_secrets_impl(
+        &redact_url_userinfo(&strip_terminal_escapes_inner(&url_clean, false)),
+        false,
+    );
+    let soft_pre = redact_secrets_impl(
+        &redact_url_userinfo(&strip_terminal_escapes_inner(&url_clean, true)),
+        false,
+    );
     let raw_pass1 = redact_secrets_impl(&url_clean, true);
-    let raw_scrubbed = redact_secrets_impl(&raw_pass1, false);
+    let raw_scrubbed = redact_secrets_impl(&redact_url_userinfo(&raw_pass1), false);
     let mut redacted = std_pre;
     let mut best_count = redacted.matches(REDACTED_TAG).count();
     for candidate in [soft_pre, raw_scrubbed] {

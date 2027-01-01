@@ -88,7 +88,13 @@ pub(super) fn is_invisible_or_bidi(c: char) -> bool {
 }
 
 fn is_windows_reserved_component(component: &str) -> bool {
-    if component.ends_with(['.', ' ']) {
+    if component.starts_with(' ')
+        || component.ends_with(['.', ' '])
+        || component.contains(':')
+        || component
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | '|' | '?' | '*' | '"'))
+    {
         return true;
     }
     let stem = component
@@ -108,7 +114,7 @@ fn is_windows_reserved_component(component: &str) -> bool {
     let bytes = stem.as_bytes();
     bytes.len() == 4
         && (bytes[..3].eq_ignore_ascii_case(b"COM") || bytes[..3].eq_ignore_ascii_case(b"LPT"))
-        && matches!(bytes[3], b'1'..=b'9')
+        && bytes[3].is_ascii_digit()
 }
 
 pub fn validate_cli_path(label: &str, path: &Path) -> Result<(), SiteError> {

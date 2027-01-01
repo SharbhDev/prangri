@@ -211,26 +211,40 @@ fn reject_symlink_dir(dir: &Path) -> io::Result<()> {
 }
 
 fn is_windows_reserved_segment(seg: &str) -> bool {
-    if seg.is_empty() || seg.contains(':') || seg.ends_with('.') || seg.ends_with(' ') {
+    if seg.is_empty()
+        || seg.starts_with(' ')
+        || seg.ends_with(['.', ' '])
+        || seg.contains(':')
+        || seg
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | '|' | '?' | '*' | '"'))
+    {
         return true;
     }
     let trimmed = seg.trim_end_matches(['.', ' ']);
-    let stem = trimmed.split('.').next().unwrap_or("");
-    let bytes = stem.as_bytes();
-    if bytes.len() == 3 {
-        return stem.eq_ignore_ascii_case("CON")
-            || stem.eq_ignore_ascii_case("PRN")
-            || stem.eq_ignore_ascii_case("AUX")
-            || stem.eq_ignore_ascii_case("NUL");
+    let stem = trimmed
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ');
+    if stem.eq_ignore_ascii_case("CON")
+        || stem.eq_ignore_ascii_case("PRN")
+        || stem.eq_ignore_ascii_case("AUX")
+        || stem.eq_ignore_ascii_case("NUL")
+        || stem.eq_ignore_ascii_case("CONIN$")
+        || stem.eq_ignore_ascii_case("CONOUT$")
+    {
+        return true;
     }
+    let bytes = stem.as_bytes();
     if bytes.len() == 4
         && let Some(&last) = bytes.get(3)
-        && (b'1'..=b'9').contains(&last)
+        && last.is_ascii_digit()
     {
         let prefix = &stem[..3];
         return prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT");
     }
-    stem.eq_ignore_ascii_case("CONIN$") || stem.eq_ignore_ascii_case("CONOUT$")
+    false
 }
 
 fn has_windows_reserved_component(path: &Path) -> bool {
@@ -718,5 +732,43 @@ mod tests {
             sanitize_terminal_text("\x1b[H\x1b[2J\x1b[31mhello\x1b[0m"),
             "hello"
         );
+        for (raw, leak) in [
+            (
+                "Authorization: -----BEGIN PRIVATE KEY-----\nMIIE_kv_pem\n-----END PRIVATE KEY-----",
+                "MIIE_kv_pem",
+            ),
+            (
+                "password=-----BEGIN PRIVATE KEY-----\nMIIE_pw_pem\n-----END PRIVATE KEY-----",
+                "MIIE_pw_pem",
+            ),
+            ("https://user\x1b[31m:pw@host.test/a", "pw@"),
+            ("https:\x1b[31m//user:splitpw@host.test/a", "splitpw"),
+        ] {
+            let out = sanitize_terminal_text(raw);
+            assert!(
+                !out.contains(leak)
+                    && !out.contains("PRIVATE KEY")
+                    && !out.contains('\x1b')
+                    && out.contains("[REDACTED:K-INV-12]"),
+                "leaked {leak:?} in {out:?} for {raw:?}"
+            );
+        }
+        for bad in [
+            "COM0",
+            "LPT0.js",
+            "CON .js",
+            " out.js",
+            "out*.js",
+            "out?.js",
+            "out|a.js",
+            "out\"a.js",
+            "out<a.js",
+            "out>a.js",
+        ] {
+            assert!(
+                has_windows_reserved_component(Path::new(bad)),
+                "expected reserved/illegal rejection for {bad:?}"
+            );
+        }
     }
 }
