@@ -158,6 +158,8 @@ pub enum ShaderPackError {
     PayloadBytesExceeded { found: u32, max: u32 },
     /// `max_loop_trip` exceeded [`MAX_LOOP_TRIP`].
     LoopTripExceeded { found: u32, max: u32 },
+    /// Shader installation was refused while the graphics boot sentinel is quarantined.
+    BootSentinelQuarantined,
 }
 
 impl fmt::Display for ShaderPackError {
@@ -212,6 +214,9 @@ impl fmt::Display for ShaderPackError {
             }
             Self::LoopTripExceeded { found, max } => {
                 write!(f, "max_loop_trip exceeded ({found} > {max})")
+            }
+            Self::BootSentinelQuarantined => {
+                f.write_str("shader pack installation blocked while boot sentinel is quarantined")
             }
         }
     }

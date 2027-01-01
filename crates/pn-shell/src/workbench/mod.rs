@@ -28,9 +28,10 @@ use pn_core::{
     FidelityAdapterKind, FidelityBackdropMode, FidelityHostSnapshot, FidelityPolicyKernel,
     FidelityProbeHealthMap, FidelityProfile, GpuBackend, HostCapabilitySnapshot, MorphPolicyEngine,
     MorphSliderState, OverlayDispatcher, Rect, RefreshRate, RingTelemetrySink, SrxDisplayList,
-    TierRange,
+    TierRange, sentinel::BootSentinelState, shader_pack::ShaderPackManifestView,
 };
 use pn_platform::{GpuRecoveryController, KeybindingResolver, PackedViewportReader};
+use pn_render::optical::{OffscreenPool, RenderGraphPlan};
 use pn_render::{FramePacer, PacingMode, SoftwareCompositor, WebGpuFailoverMachine};
 use pn_sbc::{PaneId, RiskTier, SbcThemeId, WorkspaceKind, theme_swatches};
 pub use pn_seam::{
@@ -134,6 +135,12 @@ pub struct PrangriWorkbench {
     graphics_is_fullscreen: bool,
     graphics_host_min_opacity: Option<pn_core::Bps>,
     effective_graphics: pn_core::graphics::EffectiveGraphicsState,
+    boot_sentinel: BootSentinelState,
+    boot_sentinel_initialized: bool,
+    offscreen_pool: OffscreenPool,
+    active_render_graph: RenderGraphPlan,
+    fixed_swapchain_bytes: u64,
+    active_shader_manifest: Option<ShaderPackManifestView>,
     hit_map: HitMap,
     pointer_capture: PointerCapture,
     focus_scope: FocusScope,
@@ -210,6 +217,10 @@ impl PrangriWorkbench {
             theme == SbcThemeId::ShunyaDark,
             graphics_host_min_opacity,
         );
+        let active_render_graph = RenderGraphPlan::build(false, graphics_refresh_hz, false, false);
+        let fixed_swapchain_bytes = u64::from(width)
+            .saturating_mul(u64::from(height))
+            .saturating_mul(4);
         let mut wb = Self {
             compositor,
             pacer: FramePacer::new(PacingMode::Interactive120Hz),
@@ -270,6 +281,12 @@ impl PrangriWorkbench {
             graphics_is_fullscreen,
             graphics_host_min_opacity,
             effective_graphics,
+            boot_sentinel: BootSentinelState::default(),
+            boot_sentinel_initialized: false,
+            offscreen_pool: OffscreenPool::new(),
+            active_render_graph,
+            fixed_swapchain_bytes,
+            active_shader_manifest: None,
             hit_map: HitMap::new(),
             pointer_capture: PointerCapture::new(),
             focus_scope: FocusScope::new(),

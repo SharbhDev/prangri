@@ -45,11 +45,29 @@ pub mod internal {
         canonical_minimal_chrome_vectors_yaml, resolve_chrome_policy,
     };
     pub use pn_core::glyph::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
+    pub use pn_core::graphics::{
+        BackdropLeaf, BackdropLeafError, CONTENT_OPACITY_HARD_FLOOR_BPS, CONTENT_OPACITY_SNAP_BPS,
+        ClampReason, DIRECT_SCANOUT_REFRESH_HZ, EffectiveGraphicsState, GraphicsConfig,
+        HdrPolicyMode, OPAQUE_BPS, PresentationRegime, SurfaceBackdropCap,
+        resolve_effective_graphics,
+    };
     pub use pn_core::morph::FidelityProfile;
     pub use pn_core::sanitize::{
         MAX_TAINT_ORIGIN_LABEL_BYTES, UnicodeTextMode, is_unsafe_ui_char,
         is_unsafe_ui_char_for_mode, sanitize_bounded_ui_text, sanitize_ui_text_for_mode,
         strip_unsafe_ui_chars, strip_unsafe_ui_chars_with_count, validate_taint_origin_label,
+    };
+    pub use pn_core::sentinel::{
+        BootSentinelState, MAX_SENTINEL_BYTES, SENTINEL_SCHEMA_V1, SentinelParseError,
+        SentinelStatus, parse_v1,
+    };
+    pub use pn_core::shader_pack::{
+        BLAKE3_HEX_LEN, MAX_BUILTIN_TEXTURE_SAMPLES, MAX_ENVELOPE_JSON_BYTES,
+        MAX_ENVELOPE_JSON_DEPTH, MAX_LAYER0_TEXTURE_SAMPLES, MAX_LOCAL_BYTES, MAX_LOOP_TRIP,
+        MAX_PAYLOAD_BYTES, MAX_SOURCE_BYTES, MAX_UNIFORM_BYTES, MAX_WEIGHTED_IR_OPS,
+        SHADER_SCHEMA_VER, ShaderCostReceipt, ShaderPackError, ShaderPackManifestView,
+        ShaderProfileTier, ShaderTargetKind, parse_envelope_v1_metadata,
+        validate_shader_pack_manifest,
     };
     pub use pn_core::theme::{
         DesignMetrics, ElevationSpec, PRANGRI_METRICS, ThemeContrastDiagnostic, ThemePolarity,

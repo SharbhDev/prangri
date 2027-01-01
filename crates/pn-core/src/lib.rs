@@ -12,6 +12,7 @@ pub mod graphics;
 pub mod morph;
 pub mod overlay;
 pub mod sanitize;
+pub mod sentinel;
 pub mod shader_pack;
 pub mod telemetry;
 pub mod text_fold;
