@@ -7,9 +7,9 @@
 * **Date:** 2026-12-22
 * **References:** [Features Index](./README.md) | [YAML Ledger](./ledger.yaml) | [Plan Backlog](../plan/README.md)
 
-This ledger freezes the `40` committed Prangri features (`PN-F-001`–`PN-F-040`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
+This ledger freezes the `41` committed Prangri features (`PN-F-001`–`PN-F-041`) and `10` permanently refused anti-features (`PN-AF-001`–`PN-AF-010`). Changes require an ADR in [adr/README.md](../adr/README.md).
 
-## 1. Frozen Features (`PN-F-001`–`PN-F-040`)
+## 1. Frozen Features (`PN-F-001`–`PN-F-041`)
 
 | ID | Feature | Owner | Wave | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -53,6 +53,7 @@ This ledger freezes the `40` committed Prangri features (`PN-F-001`–`PN-F-040`
 | `PN-F-038` | Scoped `deny.desktop-host.toml`, `publish = false`, and opt-in `desktop-host` manifest (`ADR-0013`) | `pn-ffi` | `0.2.0` | `done` |
 | `PN-F-039` | CPU-first concrete `DesktopHost` spike, `SRX_GUI_BACKEND=prangri`, and three-OS CI (`ADR-0013`) | `pn-ffi` | `0.2.0` | `done` |
 | `PN-F-040` | Public unstable desktop preview: `pn-kit` `window`, `pn-desktop`, `pn-gui`, hello-world, and first-hour receipt (`ADR-0016`) | `pn-kit` | `0.1.0-alpha` | `done` |
+| `PN-F-041` | `Gfx-M1` graphics policy and `Gfx-M2` pure-data foundations: `shader_pack`, `RenderGraphPlan`, `VramAccounting`, and `OffscreenPool` (`ADR-0018`) | `pn-core`, `pn-render` | `0.0.1` | `done` |
 
 ## 2. Refused Anti-Features (`PN-AF-001`–`PN-AF-010`)
 

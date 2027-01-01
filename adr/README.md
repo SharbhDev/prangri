@@ -26,3 +26,4 @@ This directory stores sequential Architecture Decision Records named `NNNN-<slug
 | [ADR-0015](./0015-pn-kit-and-host-abi.md) | `pn-kit` Export Facade, `PN_HOST_ABI_VERSION`, `GlyphAtlas`, and `ThemePackV1` | **Accepted** | `crates/pn-kit`, `PN_HOST_ABI_VERSION`, `ThemePackV1`, `R8` `GlyphAtlas`, `Q16.16` LUTs |
 | [ADR-0016](./0016-desktop-preview.md) | Public Unstable Desktop Preview as the First Public Tag | **Accepted** | `v0.1.0-alpha.N`, `pn-kit`, `pn-desktop`, `pn-gui`, closed `0.x` API |
 | [ADR-0017](./0017-host-contracts.md) | Frame Host Contracts and Input Type Boundaries | **Accepted** | `SeamHost`/`UiIntent`, `SbcHost`/`SbcIntent`, `PrangriWorkbench`, `PnWindow`, `LayoutTree`, Issue #320 |
+| [ADR-0018](./0018-graphics.md) | Graphics Policy, `SrxShaderPack` Validation, and `Gfx-M2` Render Graph | **Accepted** | `pn-core::graphics`, `pinned_fault`, `pn-core::shader_pack`, `RenderGraphPlan`, `OffscreenPool`, `PN-F-041` |

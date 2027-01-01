@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9
-* **Cross-References:** [Specs Index](./README.md) | [Morph Spec](./morph.md) | [Renderer Design](../design/renderer.md) | [GUI Audit](../design/gui.md) | [ADR-0001](../adr/0001-toolkit.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [Sharbh Surfaces Spec](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md)
+* **Cross-References:** [Specs Index](./README.md) | [Morph Spec](./morph.md) | [Renderer Design](../design/renderer.md) | [GUI Audit](../design/gui.md) | [ADR-0001](../adr/0001-toolkit.md) | [ADR-0008](../adr/0008-abi-parity-and-snapshot-replay.md) | [ADR-0009](../adr/0009-morph.md) | [ADR-0011](../adr/0011-adaptive-fidelity-unification.md) | [ADR-0018](../adr/0018-graphics.md) | [Sharbh Surfaces Spec](https://github.com/Tantrh/sharbh/blob/main/specs/surfaces.md)
 
 This specification defines the normative toolkit boundary for Prangri (`pn`). It links the desktop `StranglerSeam`, software fallback rules, and SBC display artifacts.
 
@@ -160,3 +160,11 @@ Per proposed [ADR-0012](../adr/0012-testing.md) and [Sharbh ADR-0028](https://gi
 * **Deterministic compositor diffs:** Render hit-test frames through `pn-render::SoftwareCompositor` and compare bounded state and pixel deltas via `pn-diff`.
 * **Shulni lock file:** `.srx/shulni.lock` holds one line formatted as `sha=<40-hex-commit>` with a trailing newline and zero comments.
 * **Preserved gates:** Keep `.srx/gates.yaml` (`20` core and `8` adoption gates) unchanged.
+
+## 22. `Gfx-M1` Policy and `Gfx-M2` Foundations (`ADR-0018`)
+
+Per accepted [ADR-0018](../adr/0018-graphics.md) and `PN-F-041`:
+
+* **`pn-core::shader_pack`:** Pure-data canonical `sn-shader` `EnvelopeV1` parser (`target`, `cost_receipt`, optional `payload_utf8`/`payload_b64`, `<= 80 KiB`, nesting depth `<= 16`) and static-cap validator (`schema_ver == 1`, `no_fast_math == true`, lowercase 64-hex digests, `source_bytes <= 16_384`, `weighted_ir_ops <= 256`, `texture_samples == 0` for `Layer0BgV1` and `<= 8` for `BuiltinPostFxV1`, `uniform_bytes <= 256`, `local_bytes <= 1_024`, `payload_bytes <= 65_536`, `max_loop_trip <= 16`). Cryptographic verification stays outside `pn-core`.
+* **`pn-render::optical::graph`:** Five-pass `RenderGraphPlan` (`BackgroundPass`, `ChromePass`, `GlyphGridPass`, `OverlayPass`, `SealedSafetyPass`), split `VramAccounting`, and bounded `OffscreenPool` (`Target <= 48 MiB`, `120`-frame idle retention, `deferred_reclaim` on fence timeout, exact-byte reclaim on completed fences).
+* **Safety and refresh invariants:** `SealedSafety` pauses `BackgroundPass` user shaders, clears `BackgroundPass` to `bg_canvas`, and forces `SealedSafetyPass` opaque and SDR clamped. `GlyphGridPass` stays SDR clamped. Refresh rates above `Target 144 Hz` disable Dual Kawase blur in `ChromePass`.

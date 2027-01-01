@@ -7,12 +7,18 @@
 #[cfg(doc)]
 use pn_core::ShaderFaultBreaker;
 
+mod graph;
 mod kernel;
 mod pipeline;
 mod scratch;
 mod types;
 mod wgsl;
 
+pub use graph::{
+    DEFAULT_IDLE_RETENTION_FRAMES, DIRECT_SCANOUT_BLUR_MAX_HZ, MAX_OFFSCREEN_HANDLES,
+    MAX_OFFSCREEN_POOL_BYTES, OffscreenHandle, OffscreenPool, OffscreenPoolError, RenderGraphPlan,
+    RenderPassId, RenderPassSpec, VramAccounting,
+};
 pub use pipeline::OpticalBlurPipeline;
 pub use scratch::{
     MAX_OPTICAL_SCRATCH_BYTES, OpticalScratchTargets, QuarterResFootprint,

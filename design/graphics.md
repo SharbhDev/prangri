@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Draft
 * **Standard:** ASD-STE100 Issue 9
-* **References:** [Design Index](./README.md) | [Morph Design](./morph.md) | [Renderer Design](./renderer.md) | [Architecture](./architecture.md) | [Feature Freeze](../features/freeze.md) | [Sharbh Host Policy](https://github.com/Tantrh/sharbh/blob/main/design/graphics.md) | [Shulni Shader Compiler RFC](https://github.com/Tantrh/shulni/blob/main/design/rfc-shaders.md) | [Review Report](./graphics-review.md)
+* **References:** [Design Index](./README.md) | [Morph Design](./morph.md) | [Renderer Design](./renderer.md) | [Architecture](./architecture.md) | [Feature Freeze](../features/freeze.md) | [ADR-0018](../adr/0018-graphics.md) | [Sharbh Host Policy](https://github.com/Tantrh/sharbh/blob/main/design/graphics.md) | [Shulni Shader Compiler RFC](https://github.com/Tantrh/shulni/blob/main/design/rfc-shaders.md) | [Review Report](./graphics-review.md)
 
 ## Overview
 
@@ -102,7 +102,7 @@ Two hardware physics constraints also shape the roadmap:
 
 These items wait until live GPU leaves pass `W1`–`W4` and Phase-0 hardware measurements land:
 
-* **`Gfx-M2` bounded GPU leaf and `SrxShaderPack`:** Introduce `GpuRenderLeaf`, `VramAccounting`, and `RenderGraphPlan` behind `pn-core` pure-data DTOs. Split `SrxShaderPack` structural parsing (`pn-core`) from cryptographic verification (host or leaf crate) per [Shulni Shader Compiler RFC](https://github.com/Tantrh/shulni/blob/main/design/rfc-shaders.md). Keep `pn-web/src/wgsl.rs` on static `GLYPH_GRID_WGSL` (`Target <= 2.0 MiB` gzip).
+* **`Gfx-M2` bounded GPU leaf and `SrxShaderPack`:** Pure-data `pn-core::shader_pack`, `VramAccounting`, `RenderGraphPlan`, and `OffscreenPool` foundations are accepted under [ADR-0018](../adr/0018-graphics.md) (`PN-F-041`). Introduce `GpuRenderLeaf` when live GPU leaves land. Split `SrxShaderPack` structural parsing (`pn-core`) from cryptographic verification (host or leaf crate) per [Shulni Shader Compiler RFC](https://github.com/Tantrh/shulni/blob/main/design/rfc-shaders.md). Keep `pn-web/src/wgsl.rs` on static `GLYPH_GRID_WGSL` (`Target <= 2.0 MiB` gzip).
 * **`Gfx-M2` offscreen pool and fault recovery:** Cap SDR ephemeral targets at `Target <= 48 MiB`. Retain the pool briefly across short typing pauses to avoid 1-frame pop-in. Use a deferred-reclaim queue when GPU fence waits exceed `Target <= 250 ms` so in-flight textures never cause use-after-free. Disable or rate-cap Dual Kawase (`Target <= 1.0 ms` at `1440p`; `Target ~2.25 ms` at 4K exceeds `Target 480 Hz`/`540 Hz` budgets) above `Target 144 Hz`. Name the breaker `ShaderCircuitBreaker` per [Morph Design](./morph.md). Clear `BackgroundPass` to theme `bg_canvas` during `SealedSafety` suspension so no foreign pixels leak. Defer minimal boot-sentinel quarantine to `Gfx-M2` using Frame-0 fence or clean-exit disarm (safe for `Dormant0Hz` single-frame quits).
 * **`Gfx-M3` HDR/EDR and `BackgroundPass` user shaders:** Gate `HdrPolicyMode::Auto` on `Target >= 32 GiB` UMA or `Target >= 6–8 GiB` dGPU. Keep `RenderBand 1` and `SealedSafety` clamped to `[0.0, 1.0]` SDR white; isolate optional HDR media previews in a scissor-clipped subpass. Run verified `BackgroundPass` user shaders with zero `iChannel0` readback and pause them during `SealedSafety` approvals.
 
