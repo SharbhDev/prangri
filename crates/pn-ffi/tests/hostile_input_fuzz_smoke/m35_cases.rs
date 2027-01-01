@@ -357,8 +357,16 @@ fn m39_receipt_and_rollback_errors_block_csi_k_inv_12_bypasses() {
         ("bare ESC ghp", "gh\x1bp_m39ffiesc", &["m39ffiesc"][..]),
         ("bare CSI ghp", "gh\x1b[p_m39fficsi", &["m39fficsi"][..]),
         ("C1 CSI ghp", "gh\u{009B}p_m39ffic1", &["m39ffic1"][..]),
-        ("CSI hyphen sk-ant", "sk\x1b[-ant-m39ffiant", &["m39ffiant"][..]),
-        ("CSI colon SRX-SECRET", "SRX-SECRET\x1b[:m39fficol", &["m39fficol"][..]),
+        (
+            "CSI hyphen sk-ant",
+            "sk\x1b[-ant-m39ffiant",
+            &["m39ffiant"][..],
+        ),
+        (
+            "CSI colon SRX-SECRET",
+            "SRX-SECRET\x1b[:m39fficol",
+            &["m39fficol"][..],
+        ),
         (
             "CSI PEM",
             "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m39ffipem\n-----END PRIVATE KEY-----",
@@ -433,4 +441,105 @@ fn m39_receipt_and_rollback_errors_block_csi_k_inv_12_bypasses() {
             );
         }
     }
+}
+
+#[test]
+fn m40_cli_guard_and_bounded_prealloc_block_raw_soft_csi_bypasses() {
+    #[allow(dead_code)]
+    #[path = "../../src/bin/cli_guard/mod.rs"]
+    mod cli_guard;
+
+    use pn_core::{WidgetId, is_unsafe_ui_char};
+    use pn_platform::{ClipboardPayload, SanitizedClipboard, quarantine_clipboard};
+    use pn_sbc::sanitize_paste_bytes;
+    use pn_widgets::{DataTable, SortOrder, TableColumn, TableRow};
+
+    for (case, raw, leaks) in [
+        (
+            "raw_soft bare ESC split + CSI tail",
+            "err: gh\x1bp_m40one \x1b[31;ghp_m40two",
+            &["m40one", "m40two"][..],
+        ),
+        (
+            "raw_soft bare CSI + CSI tail",
+            "err: gh\x1b[p_m40bare \x1b[31;ghp_m40tail",
+            &["m40bare", "m40tail"][..],
+        ),
+        (
+            "raw_soft CSI hyphen + CSI tail",
+            "err: sk\x1b[-ant-m40ant \x1b[31;ghp_m40tail2",
+            &["m40ant", "m40tail2"][..],
+        ),
+        (
+            "raw_soft CSI colon + CSI tail",
+            "err: SRX-SECRET\x1b[:m40col \x1b[31;ghp_m40tail3",
+            &["m40col", "m40tail3"][..],
+        ),
+        (
+            "raw_soft inner semicolon CSI + CSI tail",
+            "err: ghp_abc\x1b[31;1mm40semi \x1b[31;ghp_m40tail4",
+            &["m40semi", "m40tail4"][..],
+        ),
+        (
+            "raw_std ANSI-split URL + CSI tail",
+            "err: ht\x1b[31mtps://alice:m40urlpw@host.test/a \x1b[31;ghp_m40tail5",
+            &["m40urlpw", "m40tail5"][..],
+        ),
+        (
+            "raw_soft CSI PEM + CSI tail",
+            "err: \x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m40pem\n-----END PRIVATE KEY----- \x1b[31;ghp_m40tail6",
+            &["MIIE_m40pem", "PRIVATE KEY", "m40tail6"][..],
+        ),
+    ] {
+        let out = cli_guard::sanitize_terminal_text(raw);
+        assert!(
+            !out.chars().any(is_unsafe_ui_char),
+            "{case}: unsafe char in {out:?}"
+        );
+        assert!(
+            !out.contains('\x1b') && !out.contains("[31m"),
+            "{case}: escape leaked in {out:?}"
+        );
+        for leak in leaks {
+            assert!(!out.contains(leak), "{case}: leaked {leak:?} in {out:?}");
+        }
+        assert!(
+            out.contains(cli_guard::REDACTED_TAG),
+            "{case}: missing redaction marker in {out:?}"
+        );
+    }
+
+    let mut huge = "\x1b[31;ghp_m40huge ".to_owned();
+    huge.push_str(&"é".repeat(48 * 1024));
+    let trunc = cli_guard::sanitize_terminal_text(&huge);
+    assert!(trunc.ends_with(" ... [truncated]"));
+    assert!(trunc.len() <= 8 * 1024 + " ... [truncated]".len());
+    assert!(!trunc.contains("m40huge"));
+
+    let mut huge_html = "<script>".to_owned();
+    huge_html.push_str(&"x".repeat(64 * 1024));
+    huge_html.push_str("</script>ok");
+    let html_res = quarantine_clipboard(ClipboardPayload::Html(huge_html.into_bytes()));
+    assert_eq!(html_res, Ok(SanitizedClipboard::Text("ok".to_owned())));
+    let mut bad_clip = "\x1b".to_owned();
+    bad_clip.push_str(&"x".repeat(64 * 1024));
+    assert!(quarantine_clipboard(ClipboardPayload::PlainText(bad_clip.into_bytes())).is_err());
+
+    let mut bad_paste = "\u{202E}".to_owned();
+    bad_paste.push_str(&"p".repeat(60 * 1024));
+    assert!(sanitize_paste_bytes(bad_paste.as_bytes()).is_err());
+
+    let mut table = DataTable::new(
+        WidgetId(50),
+        "tbl",
+        vec![TableColumn::new(1, "Name", 16)],
+        vec![
+            TableRow::new(1, vec!["ẞeta".to_owned()]),
+            TableRow::new(2, vec!["alpha".to_owned()]),
+        ],
+        16,
+        64,
+    );
+    table.sort_by_column(0, SortOrder::Ascending);
+    assert_eq!(table.display_order(), &[1, 0]);
 }
