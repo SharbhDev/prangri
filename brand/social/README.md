@@ -13,11 +13,11 @@ This directory stores platform-sized social media assets for **Prangri (`pn`)** 
 <!-- srx:brand:start:inventory_social -->
 | Path | Size | Channel Key | Register | Bytes |
 | :--- | :--- | :--- | :--- | ---: |
-| `brand/social/avatar-mark-512.png` | 512x512 | active | A | 114708 |
-| `brand/social/linkedin-banner-foundry.jpg` | 1584x396 | active | A | 54726 |
-| `brand/social/og-foundry-1200x630.jpg` | 1200x630 | active | A | 78027 |
-| `brand/social/x-header-foundry.jpg` | 1500x500 | active | A | 71386 |
-| `brand/social/youtube-banner-foundry.jpg` | 2560x1440 | active | A | 157732 |
+| `brand/social/avatar-mark-512.png` | 512x512 | active | A | 127277 |
+| `brand/social/linkedin-banner-foundry.jpg` | 1584x396 | active | A | 55497 |
+| `brand/social/og-foundry-1200x630.jpg` | 1200x630 | active | A | 78750 |
+| `brand/social/x-header-foundry.jpg` | 1500x500 | active | A | 72015 |
+| `brand/social/youtube-banner-foundry.jpg` | 2560x1440 | active | A | 158375 |
 <!-- srx:brand:end:inventory_social -->
 
 ## Legacy / Curated Assets
