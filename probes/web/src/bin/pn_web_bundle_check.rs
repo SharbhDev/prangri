@@ -9,8 +9,7 @@ use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::process::ExitCode;
 
-use pn_core::sanitize::strip_unsafe_ui_chars;
-use pn_core::telemetry::scrub_k_inv_12;
+use pn_core::sanitize_bounded_ui_text;
 use pn_web::{MAX_WEB_BUNDLE_GZIP_BYTES, WebBundleMetrics, check_w5_bundle_budget};
 
 const WASM_MAGIC: [u8; 8] = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
@@ -29,27 +28,12 @@ enum CliAction {
     },
 }
 
-fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
-}
-
 fn sanitize_cli_token(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(truncate_utf8(raw, MAX_CLI_ARG_BYTES));
-    let cleaned = strip_unsafe_ui_chars(&scrubbed);
-    truncate_utf8(&cleaned, MAX_CLI_TOKEN_BYTES).to_owned()
+    sanitize_bounded_ui_text(raw, MAX_CLI_TOKEN_BYTES)
 }
 
 fn sanitize_cli_output(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(truncate_utf8(raw, MAX_CLI_ARG_BYTES));
-    let cleaned = strip_unsafe_ui_chars(&scrubbed);
-    truncate_utf8(&cleaned, MAX_CLI_OUTPUT_BYTES).to_owned()
+    sanitize_bounded_ui_text(raw, MAX_CLI_OUTPUT_BYTES)
 }
 
 fn collect_bounded_cli_args<I, S>(iter: I) -> Result<Vec<String>, String>
@@ -166,7 +150,7 @@ fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
 }
 
 fn json_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(MAX_CLI_ARG_BYTES));
     for ch in input.chars() {
         match ch {
             '"' => out.push_str("\\\""),
@@ -398,5 +382,65 @@ mod tests {
             assert!(read_regular_file_capped(&link_dir.join("mod.wasm"), 64).is_err());
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sanitize_cli_strips_ansi_and_blocks_split_k_inv_12_bypasses() {
+        use pn_core::is_unsafe_ui_char;
+
+        for (label, raw, leaks) in [
+            (
+                "ANSI CSI + OSC + C1",
+                "\x1b[31merr\x1b[0m \x1b]0;title\x07 \u{009B}2J ok",
+                &["[31m", "]0;", "2J"][..],
+            ),
+            ("bare ESC split ghp", "gh\x1bp_w42esc", &["w42esc"][..]),
+            ("bare CSI split ghp", "gh\x1b[p_w42b", &["w42b"][..]),
+            ("CSI hyphen sk-ant", "sk\x1b[-ant-w42a", &["w42a"][..]),
+            (
+                "CSI colon SRX-SECRET",
+                "SRX-SECRET\x1b[:w42c",
+                &["w42c"][..],
+            ),
+            (
+                "inner semicolon CSI + tail",
+                "ghp_abc\x1b[31;1mw42s \x1b[31;ghp_w42t",
+                &["w42s", "w42t", "[31"][..],
+            ),
+            ("Bearer", "Bearer w42tok", &["w42tok"][..]),
+            (
+                "URL userinfo",
+                "https://alice:w42pw@host.test/a",
+                &["w42pw"][..],
+            ),
+            (
+                "PEM block",
+                "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_w42pem\n-----END PRIVATE KEY-----",
+                &["MIIE_w42pem", "PRIVATE KEY"][..],
+            ),
+        ] {
+            let tok = sanitize_cli_token(raw);
+            let out = sanitize_cli_output(raw);
+            assert!(tok.len() <= MAX_CLI_TOKEN_BYTES, "{label}: token too long");
+            assert!(out.len() <= MAX_CLI_OUTPUT_BYTES, "{label}: out too long");
+            for (kind, s) in [("token", &tok), ("output", &out)] {
+                assert!(
+                    !s.chars().any(is_unsafe_ui_char),
+                    "{label} ({kind}): unsafe char in {s:?}"
+                );
+                for leak in leaks {
+                    assert!(
+                        !s.contains(leak),
+                        "{label} ({kind}): leaked {leak} in {s:?}"
+                    );
+                }
+                if label != "ANSI CSI + OSC + C1" {
+                    assert!(
+                        s.contains("[REDACTED:secret]"),
+                        "{label} ({kind}): missing redaction marker in {s:?}"
+                    );
+                }
+            }
+        }
     }
 }
