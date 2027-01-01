@@ -15,14 +15,7 @@ fn host_renders_m3b_batch11_widgets_across_six_surfaces_with_seal() -> Result<()
     };
 
     let mut host = PnKitHost::new()?;
-    let specs = [
-        (SurfaceKind::Desktop, 320u32, 240u32),
-        (SurfaceKind::Web, 320, 240),
-        (SurfaceKind::Mobile, 320, 240),
-        (SurfaceKind::Tablet, 320, 240),
-        (SurfaceKind::Tv10ft, 640, 360),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ];
+    let specs = six_surface_compact_test_specs();
     let catalog_ids = [
         "controls.dual_range_slider",
         "controls.copyable_code_chip",
@@ -166,14 +159,7 @@ fn host_renders_m3b_batch12_widgets_across_six_surfaces_with_seal() -> Result<()
     };
 
     let mut host = PnKitHost::new()?;
-    let specs = [
-        (SurfaceKind::Desktop, 640u32, 360u32),
-        (SurfaceKind::Web, 640, 360),
-        (SurfaceKind::Mobile, 360, 640),
-        (SurfaceKind::Tablet, 768, 512),
-        (SurfaceKind::Tv10ft, 1280, 720),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ];
+    let specs = six_surface_test_specs();
     let catalog_ids = [
         "controls.radial_gauge_strip",
         "composites.comparison_matrix",

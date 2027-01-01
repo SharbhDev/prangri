@@ -6,20 +6,16 @@ use super::*;
 fn host_mounts_all_six_surfaces_with_presets_and_dormant_idle() -> Result<(), KitError> {
     let mut host = PnKitHost::new()?;
     let list = sample_list()?;
-    let specs = [
-        (SurfaceKind::Desktop, 640, 360),
-        (SurfaceKind::Web, 640, 360),
-        (SurfaceKind::Mobile, 360, 640),
-        (SurfaceKind::Tablet, 768, 512),
-        (SurfaceKind::Tv10ft, 1280, 720),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ];
+    let specs = six_surface_test_specs();
 
     for (kind, w, h) in specs {
         let handle = host.create_surface(kind, w, h)?;
         let caps = host.surface_capabilities(handle)?;
         assert_eq!(caps.kind, kind);
         if matches!(kind, SurfaceKind::Tv10ft) {
+            #[cfg(miri)]
+            assert_eq!(caps.safe_insets_px, [3, 4, 3, 4]);
+            #[cfg(not(miri))]
             assert_eq!(caps.safe_insets_px, [36, 64, 36, 64]);
         }
         let out = host.present_surface(handle, &list, &[], "ok")?;
@@ -70,7 +66,11 @@ fn host_theme_pack_hot_swap_admits_untrusted_and_rejects_stale_handles() -> Resu
 #[test]
 fn host_mounts_every_catalog_entry_and_rejects_unknown_id() -> Result<(), KitError> {
     let mut host = PnKitHost::new()?;
-    let surface = host.create_surface(SurfaceKind::Desktop, 640, 360)?;
+    #[cfg(miri)]
+    let (dw, dh) = (64, 40);
+    #[cfg(not(miri))]
+    let (dw, dh) = (640, 360);
+    let surface = host.create_surface(SurfaceKind::Desktop, dw, dh)?;
     let mut count = 0usize;
     for spec in host.catalog_entries() {
         let _ = host.mount_catalog_widget(surface, spec.id)?;

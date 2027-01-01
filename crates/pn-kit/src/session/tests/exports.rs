@@ -71,14 +71,7 @@ fn host_exports_pn_assure_trusted_chrome_and_banners_across_six_surfaces() -> Re
     assert!(banner.safety_banner_apca_lc(SbcThemeId::PrangriDark) >= APCA_SAFETY_BANNER_FLOOR_LC);
 
     let mut host = PnKitHost::new()?;
-    let specs = [
-        (SurfaceKind::Desktop, 320u32, 240u32),
-        (SurfaceKind::Web, 320, 240),
-        (SurfaceKind::Mobile, 320, 240),
-        (SurfaceKind::Tablet, 320, 240),
-        (SurfaceKind::Tv10ft, 640, 360),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ];
+    let specs = six_surface_compact_test_specs();
     for (kind, w, h) in specs {
         assert!(
             banner

@@ -14,14 +14,7 @@ fn host_renders_m3b_batch7_to_8_widgets_across_six_surfaces_with_seal() -> Resul
     };
 
     let mut host = PnKitHost::new()?;
-    let specs = [
-        (SurfaceKind::Desktop, 640u32, 360u32),
-        (SurfaceKind::Web, 640, 360),
-        (SurfaceKind::Mobile, 360, 640),
-        (SurfaceKind::Tablet, 768, 512),
-        (SurfaceKind::Tv10ft, 1280, 720),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ];
+    let specs = six_surface_test_specs();
     let catalog_ids = [
         "controls.calendar_grid",
         "controls.color_swatch_picker",
@@ -188,14 +181,7 @@ fn host_renders_m3b_batch9_to_10_widgets_across_six_surfaces_with_seal() -> Resu
     };
 
     let mut host = PnKitHost::new()?;
-    let specs = [
-        (SurfaceKind::Desktop, 640u32, 360u32),
-        (SurfaceKind::Web, 640, 360),
-        (SurfaceKind::Mobile, 360, 640),
-        (SurfaceKind::Tablet, 768, 512),
-        (SurfaceKind::Tv10ft, 1280, 720),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ];
+    let specs = six_surface_test_specs();
     let catalog_ids = [
         "controls.pin_code_input",
         "controls.avatar_badge",
