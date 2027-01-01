@@ -11,137 +11,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[path = "srx-sbc/commands.rs"]
 mod commands;
+#[path = "srx-sbc/sanitize.rs"]
+mod sanitize;
 
 use commands::{cmd_audit_themes, cmd_g14_check, cmd_render_ppm, cmd_workloads};
+#[cfg(test)]
+use sanitize::MAX_CLI_TOKEN_CHARS;
+use sanitize::{is_unsafe_cli_char, sanitize_cli_token};
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 const MAX_CLI_ARGS: usize = 64;
 const MAX_CLI_ARG_BYTES: usize = 4_096;
-const MAX_CLI_TOKEN_RAW_BYTES: usize = 4_096;
-const MAX_CLI_TOKEN_CHARS: usize = 64;
-
-fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
-}
-
-const fn is_unsafe_cli_char(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{0000}'..='\u{001F}'
-            | '\u{007F}'..='\u{009F}'
-            | '\u{00AD}'
-            | '\u{034F}'
-            | '\u{0600}'..='\u{0605}'
-            | '\u{061C}'
-            | '\u{06DD}'
-            | '\u{070F}'
-            | '\u{0890}'..='\u{0891}'
-            | '\u{08E2}'
-            | '\u{115F}'..='\u{1160}'
-            | '\u{17B4}'..='\u{17B5}'
-            | '\u{180B}'..='\u{180E}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{3164}'
-            | '\u{FE00}'..='\u{FE0F}'
-            | '\u{FEFF}'
-            | '\u{FFA0}'
-            | '\u{FFF9}'..='\u{FFFB}'
-            | '\u{1BCA0}'..='\u{1BCA3}'
-            | '\u{1D173}'..='\u{1D17A}'
-            | '\u{E0000}'..='\u{E007F}'
-            | '\u{E0100}'..='\u{E01EF}'
-    )
-}
-
-fn skip_csi_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-    while chars.peek().is_some_and(|c| ('0'..='?').contains(c)) {
-        let _ = chars.next();
-    }
-    while chars.peek().is_some_and(|c| (' '..='/').contains(c)) {
-        let _ = chars.next();
-    }
-    if chars.peek().is_some_and(|c| ('@'..='~').contains(c)) {
-        let _ = chars.next();
-    }
-}
-
-fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_bel: bool) {
-    while let Some(c) = chars.next() {
-        if (allow_bel && c == '\x07') || c == '\u{009C}' {
-            break;
-        }
-        if c == '\x1b' && chars.peek().copied() == Some('\\') {
-            let _ = chars.next();
-            break;
-        }
-    }
-}
-
-fn sanitize_cli_token(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_CLI_TOKEN_RAW_BYTES);
-    let mut out = String::new();
-    let mut count = 0usize;
-    let mut chars = bounded.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '\x1b' {
-            match chars.peek().copied() {
-                Some('[') => {
-                    let _ = chars.next();
-                    skip_csi_sequence(&mut chars);
-                }
-                Some(']') => {
-                    let _ = chars.next();
-                    skip_st_sequence(&mut chars, true);
-                }
-                Some('P' | 'X' | '^' | '_') => {
-                    let _ = chars.next();
-                    skip_st_sequence(&mut chars, false);
-                }
-                Some(' '..='/') => {
-                    while chars.peek().is_some_and(|c| (' '..='/').contains(c)) {
-                        let _ = chars.next();
-                    }
-                    if chars.peek().is_some_and(|c| ('0'..='~').contains(c)) {
-                        let _ = chars.next();
-                    }
-                }
-                _ => {}
-            }
-            continue;
-        }
-        if ch == '\u{009B}' {
-            skip_csi_sequence(&mut chars);
-            continue;
-        }
-        if ch == '\u{009D}' {
-            skip_st_sequence(&mut chars, true);
-            continue;
-        }
-        if matches!(ch, '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}') {
-            skip_st_sequence(&mut chars, false);
-            continue;
-        }
-        if is_unsafe_cli_char(ch) {
-            continue;
-        }
-        if count >= MAX_CLI_TOKEN_CHARS {
-            out.push_str("...");
-            break;
-        }
-        out.push(ch);
-        count += 1;
-    }
-    out
-}
 
 fn is_windows_reserved_device_name(seg: &str) -> bool {
     let stem = seg.split('.').next().unwrap_or(seg).trim_end_matches(' ');

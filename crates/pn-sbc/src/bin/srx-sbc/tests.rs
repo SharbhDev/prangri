@@ -50,6 +50,31 @@ fn sanitize_cli_token_strips_controls_bidi_invisibles_and_bounds_length() {
     let bounded = sanitize_cli_token(&huge);
     assert!(bounded.len() <= MAX_CLI_TOKEN_CHARS + 3);
     assert!(bounded.ends_with("..."));
+
+    for (raw, leak) in [
+        ("Bearer sbctok123", "sbctok123"),
+        ("ghp_sbcsecret456", "sbcsecret456"),
+        ("SRX-SECRET:sbcsrx789", "sbcsrx789"),
+        ("password=sbcpw001", "sbcpw001"),
+        ("https://alice:sbcurlpw@host.test/a", "sbcurlpw"),
+        (
+            "-----BEGIN PRIVATE KEY-----\nMIIE_sbcpem\n-----END PRIVATE KEY-----",
+            "MIIE_sbcpem",
+        ),
+        ("err: gh\x1bp_one \x1b[31;ghp_two", "one"),
+        ("err: gh\x1bp_one \x1b[31;ghp_two", "two"),
+        ("err: ghp_abc\x1b[31;1mdef \x1b[31;ghp_tail", "def"),
+        ("err: ghp_abc\x1b[31;1mdef \x1b[31;ghp_tail", "tail"),
+    ] {
+        let out = sanitize_cli_token(raw);
+        assert!(
+            !out.contains(leak)
+                && !out.contains("PRIVATE KEY")
+                && !out.contains('\x1b')
+                && out.contains(sanitize::REDACTED_TAG),
+            "leaked {leak:?} in {out:?} for {raw:?}"
+        );
+    }
 }
 
 #[test]

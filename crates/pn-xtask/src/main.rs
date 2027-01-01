@@ -149,7 +149,7 @@ fn strip_non_escape_invisibles(raw: &str) -> String {
 }
 
 fn strip_terminal_escapes_inner(raw: &str, preserve_prefix_chars: bool) -> String {
-    let mut out = String::with_capacity(raw.len());
+    let mut out = String::with_capacity(raw.len().min(MAX_STDERR_SANITIZE_BYTES));
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -203,7 +203,7 @@ fn strip_terminal_escapes_inner(raw: &str, preserve_prefix_chars: bool) -> Strin
 }
 
 fn strip_around_redacted_markers(raw: &str, preserve_prefix_chars: bool) -> String {
-    let mut out = String::with_capacity(raw.len());
+    let mut out = String::with_capacity(raw.len().min(MAX_STDERR_SANITIZE_BYTES));
     for (idx, part) in raw.split(REDACTED_MARKER).enumerate() {
         if idx > 0 {
             out.push_str(REDACTED_MARKER);
