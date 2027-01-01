@@ -2,17 +2,22 @@
 
 #![forbid(unsafe_code)]
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use pn_core::{is_unsafe_ui_char, sanitize_bounded_ui_text};
 use pn_kit::{
     ActionItem, ButtonBar, KeyModifiers, KitError, PnWindow, PointerButton, TextField,
     WidgetAction, WidgetEvent, WidgetId,
 };
 
 const MAX_AUTO_CLOSE_MS: u64 = 600_000;
-const MAX_CLI_TOKEN_BYTES: usize = 64;
+const MAX_CLI_ARGS: usize = 32;
+const MAX_CLI_ARG_BYTES: usize = 4_096;
+const MAX_CLI_TOKEN_BYTES: usize = 96;
+const MAX_CLI_OUTPUT_BYTES: usize = 256;
 
 struct CliArgs {
     headless_smoke: bool,
@@ -22,35 +27,100 @@ struct CliArgs {
     receipt_path: PathBuf,
 }
 
-fn is_disallowed_receipt_char(ch: char) -> bool {
-    ch.is_control()
-        || matches!(
-            ch,
-            '\u{00AD}'
-                | '\u{034F}'
-                | '\u{061C}'
-                | '\u{180E}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'..='\u{206F}'
-                | '\u{FE00}'..='\u{FE0F}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
+fn sanitize_cli_token(raw: &str) -> String {
+    sanitize_bounded_ui_text(raw, MAX_CLI_TOKEN_BYTES)
+}
+
+fn sanitize_cli_output(raw: &str) -> String {
+    sanitize_bounded_ui_text(raw, MAX_CLI_OUTPUT_BYTES)
+}
+
+fn parse_strict_u64(raw: &str) -> Option<u64> {
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    raw.parse::<u64>().ok()
+}
+
+fn is_windows_reserved_device_name(seg: &str) -> bool {
+    let stem = seg.split('.').next().unwrap_or(seg).trim_end_matches(' ');
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "CONIN$"
+            | "CONOUT$"
+            | "COM0"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT0"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
 }
 
 fn validate_receipt_arg(raw: &str) -> Result<PathBuf, String> {
-    if raw.is_empty() || raw.starts_with('-') || raw.chars().any(is_disallowed_receipt_char) {
+    if raw.trim().is_empty()
+        || raw != raw.trim()
+        || raw.starts_with('-')
+        || raw.len() > MAX_CLI_ARG_BYTES
+        || raw.chars().any(|c| c.is_control() || is_unsafe_ui_char(c))
+    {
         return Err("invalid --receipt path".to_owned());
+    }
+    for comp in Path::new(raw).components() {
+        if let Component::Normal(os) = comp
+            && let Some(seg) = os.to_str()
+            && (seg.contains(':')
+                || seg.ends_with('.')
+                || seg.ends_with(' ')
+                || seg.starts_with(' ')
+                || seg
+                    .chars()
+                    .any(|c| matches!(c, '<' | '>' | '|' | '?' | '*' | '"'))
+                || is_windows_reserved_device_name(seg))
+        {
+            return Err("invalid --receipt path".to_owned());
+        }
     }
     Ok(PathBuf::from(raw))
 }
 
-fn sanitize_flag_name(raw: &str) -> String {
-    raw.chars()
-        .take(MAX_CLI_TOKEN_BYTES)
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-        .collect()
+fn collect_bounded_args<I>(iter: I) -> Result<Vec<String>, String>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut args = Vec::new();
+    for raw in iter {
+        if args.len() >= MAX_CLI_ARGS {
+            return Err(format!("too many CLI arguments (max {MAX_CLI_ARGS})"));
+        }
+        if raw.as_encoded_bytes().len() > MAX_CLI_ARG_BYTES {
+            return Err(format!("CLI argument exceeds {MAX_CLI_ARG_BYTES} byte cap"));
+        }
+        let arg = raw
+            .into_string()
+            .map_err(|_| "CLI argument is not valid UTF-8".to_owned())?;
+        args.push(arg);
+    }
+    Ok(args)
 }
 
 fn print_help() {
@@ -65,46 +135,74 @@ fn print_help() {
     println!("  --receipt <path>       Write first-hour receipt JSON to <path>.");
 }
 
-fn parse_args() -> Result<CliArgs, String> {
+fn parse_args_from(args: &[String]) -> Result<CliArgs, String> {
     let mut headless_smoke = false;
     let mut scripted_input = false;
     let mut show_help = false;
     let mut auto_close_ms = None;
-    let mut receipt_path = PathBuf::from("./pn-first-hour.json");
-    let mut iter = std::env::args().skip(1);
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "--headless-smoke" => headless_smoke = true,
-            "--scripted-input" => scripted_input = true,
-            "--help" | "-h" => show_help = true,
-            "--auto-close-ms" => {
-                let raw = iter
-                    .next()
-                    .ok_or_else(|| "missing value after --auto-close-ms".to_owned())?;
-                let ms = raw.parse::<u64>().map_err(|_| {
-                    "invalid --auto-close-ms value (expected 0..=600000)".to_owned()
-                })?;
-                if ms > MAX_AUTO_CLOSE_MS {
-                    return Err("invalid --auto-close-ms value (expected 0..=600000)".to_owned());
+    let mut receipt_opt = None;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--headless-smoke" => {
+                if headless_smoke {
+                    return Err("duplicate flag --headless-smoke".to_owned());
                 }
+                headless_smoke = true;
+            }
+            "--scripted-input" => {
+                if scripted_input {
+                    return Err("duplicate flag --scripted-input".to_owned());
+                }
+                scripted_input = true;
+            }
+            flag @ ("--help" | "-h") => {
+                if args.len() > 1 {
+                    return Err(format!("unexpected extra arguments with {flag}"));
+                }
+                show_help = true;
+            }
+            "--auto-close-ms" => {
+                if auto_close_ms.is_some() {
+                    return Err("duplicate flag --auto-close-ms".to_owned());
+                }
+                i += 1;
+                let raw = args
+                    .get(i)
+                    .ok_or_else(|| "missing value after --auto-close-ms".to_owned())?;
+                let ms = parse_strict_u64(raw)
+                    .filter(|v| *v <= MAX_AUTO_CLOSE_MS)
+                    .ok_or_else(|| {
+                        "invalid --auto-close-ms value (expected 0..=600000)".to_owned()
+                    })?;
                 auto_close_ms = Some(ms);
             }
             "--receipt" => {
-                let raw = iter
-                    .next()
+                if receipt_opt.is_some() {
+                    return Err("duplicate flag --receipt".to_owned());
+                }
+                i += 1;
+                let raw = args
+                    .get(i)
                     .ok_or_else(|| "missing value after --receipt".to_owned())?;
-                receipt_path = validate_receipt_arg(&raw)?;
+                receipt_opt = Some(validate_receipt_arg(raw)?);
             }
-            other => return Err(format!("unknown flag: {}", sanitize_flag_name(other))),
+            other => return Err(format!("unknown flag: {}", sanitize_cli_token(other))),
         }
+        i += 1;
     }
     Ok(CliArgs {
         headless_smoke,
         scripted_input,
         show_help,
         auto_close_ms,
-        receipt_path,
+        receipt_path: receipt_opt.unwrap_or_else(|| PathBuf::from("./pn-first-hour.json")),
     })
+}
+
+fn parse_args() -> Result<CliArgs, String> {
+    let args = collect_bounded_args(std::env::args_os().skip(1))?;
+    parse_args_from(&args)
 }
 
 fn run_headless_smoke(receipt_path: &std::path::Path) -> Result<(), String> {
@@ -415,7 +513,7 @@ fn main() {
     let args = match parse_args() {
         Ok(a) => a,
         Err(err) => {
-            eprintln!("ERROR: {err}");
+            eprintln!("ERROR: {}", sanitize_cli_output(&err));
             std::process::exit(1);
         }
     };
@@ -435,7 +533,83 @@ fn main() {
         run_live(args.auto_close_ms, &args.receipt_path)
     };
     if let Err(err) = result {
-        eprintln!("ERROR: {err}");
+        eprintln!("ERROR: {}", sanitize_cli_output(&err));
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn collect_bounded_args_enforces_count_length_and_utf8() {
+        let ok = collect_bounded_args([OsString::from("--headless-smoke")]);
+        assert_eq!(ok, Ok(vec!["--headless-smoke".to_owned()]));
+        let yielded = std::cell::Cell::new(0usize);
+        let too_many = (0..40)
+            .inspect(|_| yielded.set(yielded.get() + 1))
+            .map(|_| OsString::from("--help"));
+        assert!(collect_bounded_args(too_many).is_err());
+        assert_eq!(yielded.get(), MAX_CLI_ARGS + 1);
+        assert!(collect_bounded_args([OsString::from("a".repeat(MAX_CLI_ARG_BYTES + 1))]).is_err());
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            assert!(collect_bounded_args([OsString::from_vec(vec![0xFF, b'a'])]).is_err());
+        }
+    }
+
+    #[test]
+    fn parse_args_rejects_duplicates_help_tail_signed_ms_and_unsafe_receipts() {
+        assert!(parse_args_from(&mk(&["--headless-smoke", "--receipt", "/tmp/r.json"])).is_ok());
+        for bad in [
+            &["--help", "--headless-smoke"][..],
+            &["--headless-smoke", "--headless-smoke"][..],
+            &["--scripted-input", "--scripted-input"][..],
+            &["--auto-close-ms", "10", "--auto-close-ms", "20"][..],
+            &["--auto-close-ms", "+100"][..],
+            &["--auto-close-ms", "600001"][..],
+            &["--receipt", "a.json", "--receipt", "b.json"][..],
+            &["--receipt", "CONIN$"][..],
+            &["--receipt", "NUL.json"][..],
+            &["--receipt", "sub/ads:stream.json"][..],
+            &["--receipt", "bad*.json"][..],
+            &["--receipt", "a\u{202E}.json"][..],
+        ] {
+            assert!(parse_args_from(&mk(bad)).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn error_sanitization_blocks_ansi_and_k_inv_12_bypasses() {
+        for (sample, canary) in [
+            ("ghp_\x1b[31msecret_csi_canary", "secret_csi_canary"),
+            ("sk\x1b[-ant-secret789", "secret789"),
+            ("SRX-SECRET\x1b[:colon_canary", "colon_canary"),
+            ("Bea\u{200B}rer tok_inv_canary", "tok_inv_canary"),
+            ("\x1b]0;SRX-SECRET:osc_canary\x07", "osc_canary"),
+            ("ghp_abc\x1b[31;1mdef_semi_canary", "def_semi_canary"),
+            (
+                "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
+                "MIIE_secret_body",
+            ),
+        ] {
+            let err = parse_args_from(&mk(&[sample])).err().unwrap_or_default();
+            let clean = sanitize_cli_output(&err);
+            assert!(
+                !clean.contains(canary)
+                    && !clean.contains('\x1b')
+                    && !clean.contains("1m")
+                    && !clean.contains("PRIVATE KEY")
+                    && !clean.chars().any(is_unsafe_ui_char)
+                    && clean.contains("[REDACTED:secret]"),
+                "bad sanitization for {sample:?}: {clean:?}"
+            );
+        }
     }
 }
