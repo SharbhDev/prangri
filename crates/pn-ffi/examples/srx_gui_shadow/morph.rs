@@ -151,15 +151,15 @@ pub(super) fn parse_next_u8(
 ) -> Result<u8, ExitCode> {
     *idx += 1;
     let Some(raw) = args.get(*idx) else {
-        eprintln!("ERR missing value for {flag}");
+        emit_err(&format!("missing value for {flag}"));
         return Err(ExitCode::FAILURE);
     };
     let val = raw.parse::<u8>().map_err(|err| {
-        eprintln!("ERR invalid u8 for {flag}: {err}");
+        emit_err(&format!("invalid u8 for {flag}: {err}"));
         ExitCode::FAILURE
     })?;
     if val > max {
-        eprintln!("ERR value for {flag} out of range 0..={max}: {val}");
+        emit_err(&format!("value for {flag} out of range 0..={max}: {val}"));
         return Err(ExitCode::FAILURE);
     }
     Ok(val)
@@ -183,7 +183,10 @@ pub(super) fn cmd_morph_probe(backend: RuntimeBackend, args: &[String]) -> ExitC
             },
             "--json" => json = true,
             other => {
-                eprintln!("ERR unknown flag for morph-probe: {other}");
+                emit_err(&format!(
+                    "unknown flag for morph-probe: {}",
+                    clean_token(other)
+                ));
                 return ExitCode::FAILURE;
             }
         }
@@ -194,7 +197,7 @@ pub(super) fn cmd_morph_probe(backend: RuntimeBackend, args: &[String]) -> ExitC
     let summary = match evaluate_morph_probe(backend, &report) {
         Ok(s) => s,
         Err(err) => {
-            eprintln!("ERR morph-probe failed: {err}");
+            emit_err(&format!("morph-probe failed: {err}"));
             return ExitCode::FAILURE;
         }
     };

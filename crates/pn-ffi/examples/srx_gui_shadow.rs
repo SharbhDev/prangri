@@ -8,6 +8,7 @@
 #![deny(clippy::expect_used)]
 
 use std::env;
+use std::ffi::OsString;
 use std::process::ExitCode;
 
 use pn_core::{
@@ -30,10 +31,31 @@ use pn_shell::{
     PrangriWorkbench, SnapshotCaps, dump_workbench_state_json, run_all_gates,
 };
 
+#[path = "../src/bin/cli_guard/mod.rs"]
+mod cli_guard;
+
 #[path = "srx_gui_shadow/morph.rs"]
 mod morph;
 
 use morph::cmd_morph_probe;
+
+const MAX_CLI_ARGS: usize = 64;
+const MAX_CLI_TOKEN_CHARS: usize = 128;
+
+pub(crate) fn emit_err(msg: &str) {
+    eprintln!("ERR {}", cli_guard::sanitize_terminal_text(msg));
+}
+
+pub(crate) fn clean_token(raw: &str) -> String {
+    cli_guard::sanitize_cli_token(raw, MAX_CLI_TOKEN_CHARS)
+}
+
+fn collect_args<I>(raw: I) -> Result<Vec<String>, String>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    cli_guard::collect_cli_args_os(raw, MAX_CLI_ARGS, cli_guard::MAX_CLI_ARG_BYTES)
+}
 
 const EXIT_PARITY_MISMATCH: u8 = 4;
 const SAFETY_MODAL_ID: u64 = 9_001;
@@ -63,7 +85,13 @@ struct ProbeShadowSummary {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let args = match collect_args(env::args_os().skip(1)) {
+        Ok(v) => v,
+        Err(err) => {
+            emit_err(&err);
+            return ExitCode::FAILURE;
+        }
+    };
     if args.is_empty() {
         print_help();
         return ExitCode::SUCCESS;
@@ -71,10 +99,26 @@ fn main() -> ExitCode {
 
     match args[0].as_str() {
         "--help" | "-h" | "help" => {
+            if args.len() > 1 {
+                emit_err(&format!(
+                    "unexpected argument for {}: {}",
+                    clean_token(&args[0]),
+                    clean_token(&args[1])
+                ));
+                return ExitCode::FAILURE;
+            }
             print_help();
             return ExitCode::SUCCESS;
         }
         "--version" | "-V" => {
+            if args.len() > 1 {
+                emit_err(&format!(
+                    "unexpected argument for {}: {}",
+                    clean_token(&args[0]),
+                    clean_token(&args[1])
+                ));
+                return ExitCode::FAILURE;
+            }
             println!("srx-gui-shadow {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
@@ -84,7 +128,7 @@ fn main() -> ExitCode {
     let backend = match RuntimeBackend::from_env_or(RuntimeBackend::DualVerify) {
         Ok(b) => b,
         Err(err) => {
-            eprintln!("ERR {err}");
+            emit_err(&err.to_string());
             return ExitCode::FAILURE;
         }
     };
@@ -95,7 +139,7 @@ fn main() -> ExitCode {
         "morph-probe" => cmd_morph_probe(backend, &args[1..]),
         "dump-state" => cmd_dump_state(backend, &args[1..]),
         other => {
-            eprintln!("ERR unknown command: {other}");
+            emit_err(&format!("unknown command: {}", clean_token(other)));
             print_help();
             ExitCode::FAILURE
         }
@@ -121,11 +165,11 @@ fn print_help() {
 fn parse_next_u32(args: &[String], idx: &mut usize, flag: &str) -> Result<u32, ExitCode> {
     *idx += 1;
     let Some(raw) = args.get(*idx) else {
-        eprintln!("ERR missing value for {flag}");
+        emit_err(&format!("missing value for {flag}"));
         return Err(ExitCode::FAILURE);
     };
     raw.parse::<u32>().map_err(|err| {
-        eprintln!("ERR invalid u32 for {flag}: {err}");
+        emit_err(&format!("invalid u32 for {flag}: {err}"));
         ExitCode::FAILURE
     })
 }
@@ -133,11 +177,11 @@ fn parse_next_u32(args: &[String], idx: &mut usize, flag: &str) -> Result<u32, E
 fn parse_next_usize(args: &[String], idx: &mut usize, flag: &str) -> Result<usize, ExitCode> {
     *idx += 1;
     let Some(raw) = args.get(*idx) else {
-        eprintln!("ERR missing value for {flag}");
+        emit_err(&format!("missing value for {flag}"));
         return Err(ExitCode::FAILURE);
     };
     raw.parse::<usize>().map_err(|err| {
-        eprintln!("ERR invalid usize for {flag}: {err}");
+        emit_err(&format!("invalid usize for {flag}: {err}"));
         ExitCode::FAILURE
     })
 }
@@ -183,7 +227,7 @@ fn cmd_gates(backend: RuntimeBackend, args: &[String]) -> ExitCode {
         match arg.as_str() {
             "--json" => json = true,
             other => {
-                eprintln!("ERR unknown flag for gates: {other}");
+                emit_err(&format!("unknown flag for gates: {}", clean_token(other)));
                 return ExitCode::FAILURE;
             }
         }
@@ -468,7 +512,10 @@ fn cmd_workbench_probe(backend: RuntimeBackend, args: &[String]) -> ExitCode {
             },
             "--json" => json = true,
             other => {
-                eprintln!("ERR unknown flag for workbench-probe: {other}");
+                emit_err(&format!(
+                    "unknown flag for workbench-probe: {}",
+                    clean_token(other)
+                ));
                 return ExitCode::FAILURE;
             }
         }
@@ -487,7 +534,7 @@ fn cmd_workbench_probe(backend: RuntimeBackend, args: &[String]) -> ExitCode {
                 passed: safety_modal_ok && posture_ok && morph50_ok,
             },
             Err(err) => {
-                eprintln!("ERR workbench-probe failed: {err}");
+                emit_err(&format!("workbench-probe failed: {err}"));
                 return ExitCode::FAILURE;
             }
         },
@@ -606,7 +653,10 @@ fn cmd_dump_state(backend: RuntimeBackend, args: &[String]) -> ExitCode {
                 Err(code) => return code,
             },
             other => {
-                eprintln!("ERR unknown flag for dump-state: {other}");
+                emit_err(&format!(
+                    "unknown flag for dump-state: {}",
+                    clean_token(other)
+                ));
                 return ExitCode::FAILURE;
             }
         }
@@ -623,7 +673,7 @@ fn cmd_dump_state(backend: RuntimeBackend, args: &[String]) -> ExitCode {
     ) {
         Ok(w) => w,
         Err(err) => {
-            eprintln!("ERR workbench init failed: {err}");
+            emit_err(&format!("workbench init failed: {err}"));
             return ExitCode::FAILURE;
         }
     };
@@ -641,12 +691,12 @@ fn cmd_dump_state(backend: RuntimeBackend, args: &[String]) -> ExitCode {
             bounds: modal_bounds,
             traps_focus: true,
         }) {
-            eprintln!("ERR push safety modal failed: {err}");
+            emit_err(&format!("push safety modal failed: {err}"));
             return ExitCode::FAILURE;
         }
     }
     if let Err(err) = wb.step_frame(1_000) {
-        eprintln!("ERR step_frame failed: {err}");
+        emit_err(&format!("step_frame failed: {err}"));
         return ExitCode::FAILURE;
     }
 
@@ -681,3 +731,7 @@ fn cmd_dump_state(backend: RuntimeBackend, args: &[String]) -> ExitCode {
     println!("{json}");
     ExitCode::SUCCESS
 }
+
+#[cfg(test)]
+#[path = "srx_gui_shadow/tests.rs"]
+mod tests;

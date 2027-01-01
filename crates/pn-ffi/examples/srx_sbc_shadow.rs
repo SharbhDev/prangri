@@ -8,7 +8,29 @@
 #![deny(clippy::expect_used)]
 
 use std::env;
+use std::ffi::OsString;
 use std::process::ExitCode;
+
+#[path = "../src/bin/cli_guard/mod.rs"]
+mod cli_guard;
+
+const MAX_CLI_ARGS: usize = 64;
+const MAX_CLI_TOKEN_CHARS: usize = 128;
+
+fn emit_err(msg: &str) {
+    eprintln!("ERR {}", cli_guard::sanitize_terminal_text(msg));
+}
+
+fn clean_token(raw: &str) -> String {
+    cli_guard::sanitize_cli_token(raw, MAX_CLI_TOKEN_CHARS)
+}
+
+fn collect_args<I>(raw: I) -> Result<Vec<String>, String>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    cli_guard::collect_cli_args_os(raw, MAX_CLI_ARGS, cli_guard::MAX_CLI_ARG_BYTES)
+}
 
 use pn_ffi::rollback::RuntimeBackend;
 use pn_ffi::wave3::{SrxG14SamplePod, sbc as sn_sbc};
@@ -51,7 +73,13 @@ struct WorkloadShadowSummary {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let args = match collect_args(env::args_os().skip(1)) {
+        Ok(v) => v,
+        Err(err) => {
+            emit_err(&err);
+            return ExitCode::FAILURE;
+        }
+    };
     if args.is_empty() {
         print_help();
         return ExitCode::SUCCESS;
@@ -59,10 +87,26 @@ fn main() -> ExitCode {
 
     match args[0].as_str() {
         "--help" | "-h" | "help" => {
+            if args.len() > 1 {
+                emit_err(&format!(
+                    "unexpected argument for {}: {}",
+                    clean_token(&args[0]),
+                    clean_token(&args[1])
+                ));
+                return ExitCode::FAILURE;
+            }
             print_help();
             return ExitCode::SUCCESS;
         }
         "--version" | "-V" => {
+            if args.len() > 1 {
+                emit_err(&format!(
+                    "unexpected argument for {}: {}",
+                    clean_token(&args[0]),
+                    clean_token(&args[1])
+                ));
+                return ExitCode::FAILURE;
+            }
             println!("srx-sbc-shadow {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
@@ -72,7 +116,7 @@ fn main() -> ExitCode {
     let backend = match RuntimeBackend::from_env_or(RuntimeBackend::DualVerify) {
         Ok(b) => b,
         Err(err) => {
-            eprintln!("ERR {err}");
+            emit_err(&err.to_string());
             return ExitCode::FAILURE;
         }
     };
@@ -82,7 +126,7 @@ fn main() -> ExitCode {
         "audit-themes" => cmd_audit_themes(backend, &args[1..]),
         "workloads" => cmd_workloads(backend, &args[1..]),
         other => {
-            eprintln!("ERR unknown command: {other}");
+            emit_err(&format!("unknown command: {}", clean_token(other)));
             print_help();
             ExitCode::FAILURE
         }
@@ -107,11 +151,11 @@ fn print_help() {
 fn parse_next_u32(args: &[String], idx: &mut usize, flag: &str) -> Result<u32, ExitCode> {
     *idx += 1;
     let Some(raw) = args.get(*idx) else {
-        eprintln!("ERR missing value for {flag}");
+        emit_err(&format!("missing value for {flag}"));
         return Err(ExitCode::FAILURE);
     };
     raw.parse::<u32>().map_err(|err| {
-        eprintln!("ERR invalid u32 for {flag}: {err}");
+        emit_err(&format!("invalid u32 for {flag}: {err}"));
         ExitCode::FAILURE
     })
 }
@@ -119,11 +163,11 @@ fn parse_next_u32(args: &[String], idx: &mut usize, flag: &str) -> Result<u32, E
 fn parse_next_u64(args: &[String], idx: &mut usize, flag: &str) -> Result<u64, ExitCode> {
     *idx += 1;
     let Some(raw) = args.get(*idx) else {
-        eprintln!("ERR missing value for {flag}");
+        emit_err(&format!("missing value for {flag}"));
         return Err(ExitCode::FAILURE);
     };
     raw.parse::<u64>().map_err(|err| {
-        eprintln!("ERR invalid u64 for {flag}: {err}");
+        emit_err(&format!("invalid u64 for {flag}: {err}"));
         ExitCode::FAILURE
     })
 }
@@ -195,7 +239,10 @@ fn cmd_g14_check(backend: RuntimeBackend, args: &[String]) -> ExitCode {
             },
             "--json" => json = true,
             other => {
-                eprintln!("ERR unknown flag for g14-check: {other}");
+                emit_err(&format!(
+                    "unknown flag for g14-check: {}",
+                    clean_token(other)
+                ));
                 return ExitCode::FAILURE;
             }
         }
@@ -203,7 +250,7 @@ fn cmd_g14_check(backend: RuntimeBackend, args: &[String]) -> ExitCode {
     }
 
     let (Some(w), Some(h), Some(rss), Some(cpu)) = (width, height, rss_bytes, cpu_millipct) else {
-        eprintln!("ERR g14-check requires --width, --height, --rss-bytes, and --cpu-millipct");
+        emit_err("g14-check requires --width, --height, --rss-bytes, and --cpu-millipct");
         return ExitCode::FAILURE;
     };
 
@@ -340,7 +387,10 @@ fn cmd_audit_themes(backend: RuntimeBackend, args: &[String]) -> ExitCode {
         match arg.as_str() {
             "--json" => json = true,
             other => {
-                eprintln!("ERR unknown flag for audit-themes: {other}");
+                emit_err(&format!(
+                    "unknown flag for audit-themes: {}",
+                    clean_token(other)
+                ));
                 return ExitCode::FAILURE;
             }
         }
@@ -511,7 +561,10 @@ fn cmd_workloads(backend: RuntimeBackend, args: &[String]) -> ExitCode {
         match arg.as_str() {
             "--json" => json = true,
             other => {
-                eprintln!("ERR unknown flag for workloads: {other}");
+                emit_err(&format!(
+                    "unknown flag for workloads: {}",
+                    clean_token(other)
+                ));
                 return ExitCode::FAILURE;
             }
         }
@@ -521,7 +574,7 @@ fn cmd_workloads(backend: RuntimeBackend, args: &[String]) -> ExitCode {
         RuntimeBackend::RustOracle => match run_sbc_workloads() {
             Ok(report) => from_rust_report(report),
             Err(err) => {
-                eprintln!("ERR workloads failed: {err}");
+                emit_err(&format!("workloads failed: {err}"));
                 return ExitCode::FAILURE;
             }
         },
@@ -530,7 +583,7 @@ fn cmd_workloads(backend: RuntimeBackend, args: &[String]) -> ExitCode {
             let rust_report = match run_sbc_workloads() {
                 Ok(r) => from_rust_report(r),
                 Err(err) => {
-                    eprintln!("ERR workloads failed: {err}");
+                    emit_err(&format!("workloads failed: {err}"));
                     return ExitCode::FAILURE;
                 }
             };
@@ -594,5 +647,67 @@ fn cmd_workloads(backend: RuntimeBackend, args: &[String]) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collect_args_enforces_count_and_size_bounds() {
+        let ok = collect_args([OsString::from("audit-themes"), OsString::from("--json")]);
+        assert!(ok.is_ok());
+
+        let too_many: Vec<OsString> = (0..=MAX_CLI_ARGS)
+            .map(|i| OsString::from(format!("arg-{i}")))
+            .collect();
+        assert!(collect_args(too_many).is_err());
+
+        let oversized = [OsString::from("x".repeat(cli_guard::MAX_CLI_ARG_BYTES + 1))];
+        assert!(collect_args(oversized).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn collect_args_rejects_non_utf8() {
+        use std::os::unix::ffi::OsStringExt as _;
+        assert!(collect_args([OsString::from_vec(vec![0xFF, 0xFE])]).is_err());
+    }
+
+    #[test]
+    fn clean_token_scrubs_ansi_kv_pem_and_url_userinfo() {
+        let cases = [
+            ("\x1b[31mghp_\x1b[31msecret999", "secret999"),
+            ("token=-----BEGIN PRIVATE KEY-----xyz", "PRIVATE KEY"),
+            ("https://alice:pw99@host/path", "pw99"),
+        ];
+        for (raw, leak) in cases {
+            let cleaned = clean_token(raw);
+            assert!(
+                cleaned.contains(cli_guard::REDACTED_TAG)
+                    && !cleaned.contains(leak)
+                    && !cleaned.contains('\x1b'),
+                "leak remained in: {cleaned}"
+            );
+        }
+    }
+
+    #[test]
+    fn numeric_flag_parsers_validate_values() {
+        let args = vec!["--width".to_owned(), "1280".to_owned()];
+        let mut idx = 0usize;
+        assert_eq!(parse_next_u32(&args, &mut idx, "--width"), Ok(1280));
+        assert!(parse_next_u32(&args, &mut idx, "--width").is_err());
+
+        let args64 = vec!["--rss-bytes".to_owned(), "20000000".to_owned()];
+        let mut idx64 = 0usize;
+        assert_eq!(
+            parse_next_u64(&args64, &mut idx64, "--rss-bytes"),
+            Ok(20_000_000)
+        );
+        let bad = vec!["--rss-bytes".to_owned(), "nope".to_owned()];
+        let mut bad_idx = 0usize;
+        assert!(parse_next_u64(&bad, &mut bad_idx, "--rss-bytes").is_err());
     }
 }
