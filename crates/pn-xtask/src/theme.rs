@@ -3,10 +3,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::{Read as _, Write as _};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use pn_core::theme::{
     DesignMetrics, ElevationSpec, PRANGRI_DARK, PRANGRI_LIGHT, PRANGRI_METRICS, ThemePolarity,
@@ -17,175 +14,17 @@ use pn_core::theme_pack::{
 };
 
 const MAX_TOML_BYTES: u64 = 1024 * 1024;
-static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
-
-fn is_system_root_symlink(path: &Path) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-        false
-    }
-}
-
-fn reject_symlink_ancestors(path: &Path) -> Result<(), String> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        for ancestor in parent.ancestors() {
-            if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
-                continue;
-            }
-            match fs::symlink_metadata(ancestor) {
-                Ok(meta) => {
-                    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
-                        return Err(format!(
-                            "refusing symlink or non-directory ancestor {}",
-                            ancestor.display()
-                        ));
-                    }
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    return Err(format!(
-                        "failed reading metadata for {}: {e}",
-                        ancestor.display()
-                    ));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn reject_non_regular_target(path: &Path) -> Result<(), String> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() => {
-            Err(format!(
-                "refusing to overwrite symlink or non-file {}",
-                path.display()
-            ))
-        }
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!(
-            "failed reading metadata for {}: {e}",
-            path.display()
-        )),
-    }
-}
 
 fn read_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
-    reject_symlink_ancestors(path)?;
-    let meta = fs::symlink_metadata(path)
-        .map_err(|e| format!("failed reading metadata for {}: {e}", path.display()))?;
-    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-        return Err(format!(
-            "refusing symlink or non-regular file {}",
-            path.display()
-        ));
-    }
-    if meta.len() > max_bytes {
-        return Err(format!(
-            "file {} exceeds {max_bytes} B cap ({} B)",
-            path.display(),
-            meta.len()
-        ));
-    }
-    let file = OpenOptions::new()
-        .read(true)
-        .open(path)
-        .map_err(|e| format!("failed opening {}: {e}", path.display()))?;
-    let opened_meta = file
-        .metadata()
-        .map_err(|e| format!("failed statting opened {}: {e}", path.display()))?;
-    if !opened_meta.file_type().is_file() {
-        return Err(format!("refusing non-regular file {}", path.display()));
-    }
-    let mut buf = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut buf)
-        .map_err(|e| format!("failed reading {}: {e}", path.display()))?;
-    if buf.len() as u64 > max_bytes {
-        return Err(format!("file {} exceeds {max_bytes} B cap", path.display()));
-    }
-    Ok(buf)
+    crate::fsio::read_regular_bytes_capped(path, max_bytes)
 }
 
 fn read_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
-    let bytes = read_bytes_capped(path, max_bytes)?;
-    String::from_utf8(bytes).map_err(|e| format!("invalid UTF-8 in {}: {e}", path.display()))
+    crate::fsio::read_regular_utf8_capped(path, max_bytes)
 }
 
 fn write_atomic_regular(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if path.as_os_str().is_empty() {
-        return Err("output path must not be empty".to_owned());
-    }
-    reject_symlink_ancestors(path)?;
-    reject_non_regular_target(path)?;
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    if !parent.exists() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("failed creating {}: {e}", parent.display()))?;
-    }
-    reject_symlink_ancestors(path)?;
-    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("pack");
-    let mut created = None;
-    for _ in 0..64 {
-        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let tmp = parent.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        match opts.open(&tmp) {
-            Ok(file) => {
-                created = Some((tmp, file));
-                break;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("failed creating temp {}: {e}", tmp.display())),
-        }
-    }
-    let Some((tmp, mut file)) = created else {
-        return Err(format!(
-            "failed allocating unique temp file for {} after 64 attempts",
-            path.display()
-        ));
-    };
-    let opened_meta = match file.metadata() {
-        Ok(m) => m,
-        Err(e) => {
-            drop(file);
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("failed statting temp {}: {e}", tmp.display()));
-        }
-    };
-    if !opened_meta.file_type().is_file() {
-        drop(file);
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("refusing non-regular temp file {}", tmp.display()));
-    }
-    if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
-        drop(file);
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("failed writing temp {}: {e}", tmp.display()));
-    }
-    drop(file);
-    if let Err(e) = reject_symlink_ancestors(path).and_then(|()| reject_non_regular_target(path)) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    fs::rename(&tmp, path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!(
-            "failed renaming {} -> {}: {e}",
-            tmp.display(),
-            path.display()
-        )
-    })
+    crate::fsio::write_regular_atomic_nofollow(path, bytes)
 }
 
 fn strip_comment(line: &str) -> &str {
@@ -544,6 +383,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -624,8 +464,8 @@ mod tests {
 
         // Pre-existing temp file is skipped by the retry loop.
         let target = real.join("retry.pnt1");
-        let seq_next = TMP_SEQ.load(Ordering::Relaxed);
-        let colliding = real.join(format!(".retry.pnt1.{}.{seq_next}.tmp", std::process::id()));
+        let seq_next = crate::fsio::next_temp_seq_peek();
+        let colliding = real.join(format!(".retry.pnt1.tmp.{}.{seq_next}", std::process::id()));
         fs::write(&colliding, b"stale").map_err(|e| e.to_string())?;
         write_atomic_regular(&target, b"fresh")?;
         assert_eq!(fs::read(&target).map_err(|e| e.to_string())?, b"fresh");

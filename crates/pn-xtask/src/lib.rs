@@ -8,6 +8,7 @@ pub mod consumer;
 pub mod docs;
 pub mod evidence;
 pub mod flow;
+pub(crate) mod fsio;
 pub mod gates;
 pub mod hook;
 pub mod learn;
@@ -24,8 +25,7 @@ pub mod theme;
 pub mod toolchain;
 pub mod version;
 
-use std::fs::{self, OpenOptions};
-use std::io::Read;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const MAX_VERSION_FILE_BYTES: u64 = 64 * 1024;
@@ -150,7 +150,7 @@ pub(crate) fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
     }
 }
 
-fn is_system_root_symlink(path: &Path) -> bool {
+pub(crate) fn is_system_root_symlink(path: &Path) -> bool {
     #[cfg(target_os = "macos")]
     {
         matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
@@ -187,55 +187,7 @@ pub(crate) fn reject_symlink_ancestors(dir: &Path) -> Result<(), String> {
 }
 
 fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        reject_symlink_ancestors(parent)?;
-    }
-    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-        return Err(format!(
-            "path '{}' must be a regular non-symlink file",
-            path.display()
-        ));
-    }
-    let mut opts = OpenOptions::new();
-    opts.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
-    }
-    let file = opts.open(path).map_err(|e| e.to_string())?;
-    let fmeta = file.metadata().map_err(|e| e.to_string())?;
-    if is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
-        return Err(format!("path '{}' is not a regular file", path.display()));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if fmeta.dev() != meta.dev() || fmeta.ino() != meta.ino() {
-            return Err(format!(
-                "path '{}' changed identity between stat and open",
-                path.display()
-            ));
-        }
-    }
-    if fmeta.len() > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    let mut buf = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut buf)
-        .map_err(|e| e.to_string())?;
-    if buf.len() as u64 > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8: {e}"))
+    fsio::read_regular_utf8_capped(path, max_bytes)
 }
 
 fn is_real_file(path: &Path) -> bool {
