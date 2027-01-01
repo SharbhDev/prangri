@@ -387,6 +387,13 @@ pub(super) fn insert_play_routes(
             "PRISM DOME",
             "Tier-2 3D orbital ring siege with 3 concentric counter-rotating shields, central plasma core, homing mines, and Prism Orbit.",
         ),
+        (
+            "prismfort",
+            43u32,
+            8u32,
+            "PRISM FORT",
+            "Tier-2 3D isometric fortress trench assault with altitude shadow, barrier gates, fuel silos, turrets, and Prism Shadow.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

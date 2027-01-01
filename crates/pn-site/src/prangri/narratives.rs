@@ -64,7 +64,7 @@ macro_rules! rec {
     };
 }
 
-pub const EXPECTED_FLAGSHIP_COUNT: usize = 42;
+pub const EXPECTED_FLAGSHIP_COUNT: usize = 43;
 pub const EXPECTED_ARCADE_COUNT: usize = 6;
 
 pub const GAME_NARRATIVES: &[GameNarrativeRecord] = &[
@@ -1173,6 +1173,29 @@ pub const GAME_NARRATIVES: &[GameNarrativeRecord] = &[
         "/play/studio/",
         "Check kata 42 in Live Studio",
         "cargo xtask learn start 42-mine-homing-step"
+    ),
+    rec!(
+        "prismfort",
+        Flagship,
+        "Shadow Altitude Band Fortress",
+        "Geometry and Hit-Testing",
+        "Maps isometric altitude shadow alignment and barrier gate clearance to exact integer bands.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Alt band", "Exact unsigned abs_diff check"),
+            ("Deck shadow", "Project craft onto y=0 plane"),
+            ("Prism Shadow", "Bounded triple-bolt salvo")
+        ],
+        "/play/studio/",
+        "Check kata 43 in Live Studio",
+        "cargo xtask learn start 43-shadow-alt-band"
     ),
 ];
 

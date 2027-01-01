@@ -86,6 +86,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
             "Check Torpedo Hit Within Depth Band",
         ),
         "prismdome" => ("42-mine-homing-step", "Step Homing Mine Toward Target"),
+        "prismfort" => ("43-shadow-alt-band", "Check Fighter Altitude Band"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

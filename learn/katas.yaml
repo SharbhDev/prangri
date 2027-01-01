@@ -84,3 +84,5 @@ kata: 41-torpedo-depth-hit|developer|beginner|rustc_test|main.rs|checks_torpedo_
 hint: 41-torpedo-depth-hit|Guard rx < 0 or ry < 0, then compare tx.abs_diff(ex) and ty.abs_diff(ey) to rx.unsigned_abs() and ry.unsigned_abs().
 kata: 42-mine-homing-step|developer|beginner|rustc_test|main.rs|steps_homing_mine_toward_target_within_max_step|Step Homing Mine Toward Target|Return mine_pos if max_step <= 0, else move toward target_pos clamped to max_step using i64 math.
 hint: 42-mine-homing-step|Guard max_step <= 0, clamp (i64::from(target_pos) - i64::from(mine_pos)) to [-step, step], and add back as i32.
+kata: 43-shadow-alt-band|developer|beginner|rustc_test|main.rs|checks_fighter_altitude_alignment_with_fortress_target|Check Fighter Altitude Band|Return false for negative bands, otherwise compare ship_alt.abs_diff(target_alt) against band.unsigned_abs().
+hint: 43-shadow-alt-band|Guard band < 0, then return ship_alt.abs_diff(target_alt) <= band.unsigned_abs().

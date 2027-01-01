@@ -3,11 +3,11 @@
 use crate::core::sim::{
     BlitzMutator, BomberMutator, BowlMutator, BreakerMutator, BurstMutator, ClimbMutator,
     CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator, DiveMutator, DomeMutator,
-    DriftMutator, GolfMutator, HeliMutator, HockeyMutator, HopMutator, InvadeMutator, JoustMutator,
-    LanderMutator, LiftMutator, LodeMutator, Match3Mutator, MazeMutator, MeteorMutator,
-    MissileMutator, PinballMutator, PoolMutator, RaidMutator, RollMutator, RoverMutator,
-    RunnerMutator, SliceMutator, SlideMutator, StackMutator, StarMutator, TankMutator,
-    TowerMutator, VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
+    DriftMutator, FortMutator, GolfMutator, HeliMutator, HockeyMutator, HopMutator, InvadeMutator,
+    JoustMutator, LanderMutator, LiftMutator, LodeMutator, Match3Mutator, MazeMutator,
+    MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RaidMutator, RollMutator,
+    RoverMutator, RunnerMutator, SliceMutator, SlideMutator, StackMutator, StarMutator,
+    TankMutator, TowerMutator, VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -183,6 +183,10 @@ impl WorldPack for PrangriWorld {
         "PRISM DOME"
     }
 
+    fn fort_title(self) -> &'static str {
+        "PRISM FORT"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -349,6 +353,10 @@ impl WorldPack for PrangriWorld {
 
     fn dome_mutator(self) -> DomeMutator {
         DomeMutator::PrismOrbit
+    }
+
+    fn fort_mutator(self) -> FortMutator {
+        FortMutator::PrismShadow
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -587,6 +595,10 @@ impl WorldPack for PrangriWorld {
 
     fn dome_caption_start(self) -> &'static str {
         "A/D rotate, W/Up thrust, Space fires plasma, B triggers Prism Orbit."
+    }
+
+    fn fort_caption_start(self) -> &'static str {
+        "A/D bank, W/Up climb altitude, Space fires plasma, B triggers Prism Shadow."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {
