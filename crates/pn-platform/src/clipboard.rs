@@ -146,6 +146,9 @@ const ACTIVE_HTML_BLOCK_TAGS: &[&str] = &[
     "title",
 ];
 
+/// Maximum byte capacity preallocated before clipboard text normalization or HTML stripping.
+const MAX_CLIPBOARD_PREALLOC_BYTES: usize = 16_384;
+
 fn sanitize_text_bytes(raw: &[u8]) -> Result<String, QuarantineError> {
     if raw.len() > MAX_CLIPBOARD_TEXT_BYTES {
         return Err(QuarantineError::OversizedPayload {
@@ -161,7 +164,7 @@ fn sanitize_text_bytes(raw: &[u8]) -> Result<String, QuarantineError> {
     {
         return Err(QuarantineError::BracketedPasteEscape);
     }
-    let mut out = String::with_capacity(text.len());
+    let mut out = String::with_capacity(text.len().min(MAX_CLIPBOARD_PREALLOC_BYTES));
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
         match ch {
@@ -258,7 +261,7 @@ fn strip_html_to_text(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let bytes = html.as_bytes();
     let lower_bytes = lower.as_bytes();
-    let mut out = String::with_capacity(html.len());
+    let mut out = String::with_capacity(html.len().min(MAX_CLIPBOARD_PREALLOC_BYTES));
     let mut i = 0usize;
 
     while i < bytes.len() {
@@ -392,7 +395,7 @@ fn skip_block_element(lower: &str, start: usize, tag: &str) -> usize {
 }
 
 fn decode_basic_entities(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
+    let mut out = String::with_capacity(text.len().min(MAX_CLIPBOARD_PREALLOC_BYTES));
     let mut i = 0usize;
     while i < text.len() {
         let rest = &text[i..];

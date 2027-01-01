@@ -109,7 +109,8 @@ pub fn sanitize_paste_bytes(raw: &[u8]) -> Result<String, InputError> {
         return Err(InputError::BracketedPasteEscape);
     }
 
-    let mut out = String::with_capacity(text.len());
+    const MAX_INPUT_PREALLOC_BYTES: usize = 16_384;
+    let mut out = String::with_capacity(text.len().min(MAX_INPUT_PREALLOC_BYTES));
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
         match ch {

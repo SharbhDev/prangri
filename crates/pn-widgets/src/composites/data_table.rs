@@ -24,7 +24,7 @@ fn sanitize_cell_text(raw: &str) -> String {
 }
 
 fn folded_sort_key(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+    let mut out = String::with_capacity(raw.len().min(MAX_TABLE_CELL_BYTES));
     for ch in raw.chars() {
         let (buf, len) = fold_char(ch);
         for &mapped in &buf[..usize::from(len)] {

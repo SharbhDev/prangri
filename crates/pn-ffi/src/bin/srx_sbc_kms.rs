@@ -136,7 +136,8 @@ fn sanitize_cli_token(raw: &str) -> String {
 
 fn json_escape(raw: &str) -> String {
     use core::fmt::Write;
-    let mut out = String::with_capacity(raw.len());
+    const MAX_JSON_ESC_PREALLOC_BYTES: usize = 4_096;
+    let mut out = String::with_capacity(raw.len().min(MAX_JSON_ESC_PREALLOC_BYTES));
     for ch in raw.chars() {
         match ch {
             '"' => out.push_str("\\\""),
