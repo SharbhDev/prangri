@@ -59,15 +59,7 @@ const VALUE_FLAGS: &[&str] = &[
 ];
 
 fn is_unsafe_control_or_bidi(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2069}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
+    pn_core::is_unsafe_ui_char(c)
 }
 
 fn has_unsafe_path_chars(path: &Path) -> bool {
@@ -76,11 +68,35 @@ fn has_unsafe_path_chars(path: &Path) -> bool {
         .any(is_unsafe_control_or_bidi)
 }
 
+fn truncate_utf8_bytes(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
 fn sanitize_terminal_snippet(raw: &str, max_chars: usize) -> String {
+    const REDACTED_MARKER: &str = "[REDACTED:secret]";
+    let scan_cap = max_chars.saturating_mul(16).max(4_096);
+    let bounded = truncate_utf8_bytes(raw, scan_cap);
+    let raw_scrubbed = pn_core::scrub_k_inv_12(bounded);
+    let ui_scrubbed =
+        pn_core::sanitize_bounded_ui_text(bounded, max_chars.saturating_mul(4).max(512));
+    let scrubbed = if ui_scrubbed.matches(REDACTED_MARKER).count()
+        > raw_scrubbed.matches(REDACTED_MARKER).count()
+    {
+        ui_scrubbed
+    } else {
+        raw_scrubbed
+    };
     let mut out = String::new();
     let mut count = 0usize;
     let mut truncated = false;
-    for c in raw.chars() {
+    for c in scrubbed.chars() {
         let piece = if is_unsafe_control_or_bidi(c) {
             format!("\\u{{{:04X}}}", c as u32)
         } else {
@@ -502,6 +518,39 @@ mod tests {
         let trunc = sanitize_terminal_snippet(&long, 96);
         assert_eq!(trunc.chars().count(), 99);
         assert!(trunc.ends_with("..."));
+
+        for ch in ['\u{00AD}', '\u{0600}', '\u{1BCA0}', '\u{E0100}'] {
+            let escaped = sanitize_terminal_snippet(&format!("a{ch}b"), 96);
+            assert!(!escaped.contains(ch), "leaked U+{:04X}", ch as u32);
+            assert!(
+                escaped.contains(&format!("\\u{{{:04X}}}", ch as u32)),
+                "missing escape for U+{:04X}: {escaped:?}",
+                ch as u32
+            );
+        }
+
+        for (raw, leak) in [
+            ("Bearer flowtok42", "flowtok42"),
+            ("ghp_flowsec42", "flowsec42"),
+            ("SRX-SECRET:flowsrx42", "flowsrx42"),
+            ("gh\x1b[p_flowsplit42", "flowsplit42"),
+            (
+                "ghp_abc\x1b[31;1mflowsemi \x1b[31;ghp_flowtail42",
+                "flowsemi",
+            ),
+            (
+                "ghp_abc\x1b[31;1mflowsemi \x1b[31;ghp_flowtail42",
+                "flowtail42",
+            ),
+            ("https://alice:flowpw42@host.test/a", "flowpw42"),
+        ] {
+            let clean = sanitize_terminal_snippet(raw, 96);
+            assert!(!clean.contains(leak), "leaked {leak:?} in {clean:?}");
+            assert!(
+                clean.contains("[REDACTED:secret]"),
+                "missing marker in {clean:?} for {raw:?}"
+            );
+        }
     }
 
     #[test]
