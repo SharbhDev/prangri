@@ -24,6 +24,7 @@ const EXTRA_TARGETS: &[(&str, &str)] = &[
 const NOT_COVERED: &[&str] = &[
     "pn-arcade",
     "pn-arcade-sys",
+    "pn-backdrop-sys",
     "pn-desktop",
     "pn-flagship",
     "pn-flagship-sys",
