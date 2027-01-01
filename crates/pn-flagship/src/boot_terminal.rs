@@ -186,6 +186,7 @@ fn strip_terminal_escapes_inner(raw: &str, preserve_bare_tail: bool) -> String {
     cleaned
 }
 
+#[cfg(test)]
 pub(crate) fn strip_terminal_escapes(raw: &str) -> String {
     strip_terminal_escapes_inner(raw, false)
 }
