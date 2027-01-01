@@ -273,7 +273,7 @@ pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 20_480;
 pub const NX_CSS_GZIP_HARD_CAP: usize = 10_240;
 pub const EXPECTED_NX_CSS_SHA256: &str =
-    "66578a5fbf44d9bbd0d32344b9995f59ec0a8386f40ee74c924892421fa1c4b9";
+    "c20f5d79a1bacc744b70174c94b8787dd2842c37dd1f6a40ec7a62d75f858381";
 pub const PROOF_PNG_HARD_CAP: u64 = 102_400;
 pub const SITE_TOTAL_HARD_CAP: u64 = 16 * 1024 * 1024;
 pub const WEBSITE_TOTAL_HARD_CAP: u64 = 32 * 1024 * 1024;
