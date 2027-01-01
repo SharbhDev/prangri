@@ -9,6 +9,8 @@
 
 use core::fmt;
 
+use crate::rollback_sanitize::sanitize_backend_value;
+
 /// Environment variable selecting the active Wave 3 core oracle backend.
 pub const ENV_CORE_BACKEND: &str = "SRX_CORE_BACKEND";
 
@@ -17,72 +19,6 @@ pub const ENV_GUI_BACKEND: &str = "SRX_GUI_BACKEND";
 
 /// Maximum iteration count accepted by `pn-wave3-soak`.
 pub const MAX_SOAK_ITERATIONS: u32 = 100_000;
-
-/// Maximum sanitized characters retained in [`BackendConfigError::UnknownBackend`].
-const MAX_ERROR_VALUE_CHARS: usize = 64;
-
-const MAX_RAW_ERROR_VALUE_BYTES: usize = 4_096;
-
-fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let mut end = max_bytes;
-    while !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
-}
-
-/// Matches `pn_core::sanitize::is_unsafe_ui_char` without adding a mandatory `pn-core` dep.
-const fn is_unsafe_display_char(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{0000}'..='\u{001F}'
-            | '\u{007F}'..='\u{009F}'
-            | '\u{00AD}'
-            | '\u{034F}'
-            | '\u{0600}'..='\u{0605}'
-            | '\u{061C}'
-            | '\u{06DD}'
-            | '\u{070F}'
-            | '\u{0890}'..='\u{0891}'
-            | '\u{08E2}'
-            | '\u{115F}'..='\u{1160}'
-            | '\u{17B4}'..='\u{17B5}'
-            | '\u{180B}'..='\u{180E}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{3164}'
-            | '\u{FE00}'..='\u{FE0F}'
-            | '\u{FEFF}'
-            | '\u{FFA0}'
-            | '\u{FFF9}'..='\u{FFFB}'
-            | '\u{1BCA0}'..='\u{1BCA3}'
-            | '\u{1D173}'..='\u{1D17A}'
-            | '\u{E0000}'..='\u{E007F}'
-            | '\u{E0100}'..='\u{E01EF}'
-    )
-}
-
-fn sanitize_backend_value(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_RAW_ERROR_VALUE_BYTES);
-    let mut out = String::new();
-    let mut count = 0usize;
-    for ch in bounded.chars() {
-        if is_unsafe_display_char(ch) {
-            continue;
-        }
-        if count >= MAX_ERROR_VALUE_CHARS {
-            out.push_str("...");
-            break;
-        }
-        out.push(ch);
-        count += 1;
-    }
-    out
-}
 
 /// Active backend mode for Wave 3 rollback and dual-run parity soak.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -352,6 +288,75 @@ mod tests {
                 );
             }
             assert!(rendered.len() < 160);
+        }
+    }
+
+    #[test]
+    fn m39_unknown_backend_strips_csi_and_redacts_k_inv_12_bypasses() {
+        for (case, raw, leaks) in [
+            ("bare ESC ghp", "gh\x1bp_m39rbesc", &["m39rbesc"][..]),
+            ("bare CSI ghp", "gh\x1b[p_m39rbcsi", &["m39rbcsi"][..]),
+            ("C1 CSI ghp", "gh\u{009B}p_m39rbc1", &["m39rbc1"][..]),
+            (
+                "CSI hyphen sk-ant",
+                "sk\x1b[-ant-m39rbant",
+                &["m39rbant"][..],
+            ),
+            (
+                "CSI colon SRX-SECRET",
+                "SRX-SECRET\x1b[:m39rbcol",
+                &["m39rbcol"][..],
+            ),
+            (
+                "CSI PEM",
+                "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m39rbpem\n-----END PRIVATE KEY-----",
+                &["MIIE_m39rbpem", "PRIVATE KEY"][..],
+            ),
+            (
+                "inner semicolon CSI ghp",
+                "ghp_abcd\x1b[31;1mm39rbsemi",
+                &["m39rbsemi"][..],
+            ),
+            (
+                "unterminated CSI prefix",
+                "\x1b[31;ghp_m39rbtail",
+                &["m39rbtail"][..],
+            ),
+            (
+                "URL userinfo",
+                "https://alice:m39rbpass@example.test/api",
+                &["m39rbpass"][..],
+            ),
+        ] {
+            for rendered in [
+                RuntimeBackend::parse(raw)
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_default(),
+                GuiBackend::parse(raw)
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_default(),
+            ] {
+                assert!(
+                    !rendered.contains('\x1b'),
+                    "{case}: leaked ESC in {rendered:?}"
+                );
+                assert!(
+                    !rendered.contains("[31m"),
+                    "{case}: leaked [31m in {rendered:?}"
+                );
+                for leak in leaks {
+                    assert!(
+                        !rendered.contains(leak),
+                        "{case}: leaked {leak:?} in {rendered:?}"
+                    );
+                }
+                assert!(
+                    rendered.contains("[REDACTED:secret]"),
+                    "{case}: missing redaction marker in {rendered:?}"
+                );
+            }
         }
     }
 }

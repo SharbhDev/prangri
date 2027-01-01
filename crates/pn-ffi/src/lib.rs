@@ -60,6 +60,7 @@ pub mod wave2;
 pub mod wave3;
 
 mod pods;
+mod rollback_sanitize;
 
 pub use pods::{
     SrxA11yCoalescerState, SrxAriaLiveState, SrxBrowserCapsPod, SrxCameraGuardState,

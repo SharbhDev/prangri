@@ -68,7 +68,8 @@ fn gui_backend_parses_aliases_and_sanitizes_errors() {
             assert!(text.contains("SRX_GUI_BACKEND"));
             assert!(!text.contains('\x1b'));
             assert!(!text.contains('\u{202E}'));
-            assert!(text.contains("bad[31mval"));
+            assert!(text.contains("'badval'"), "got {text:?}");
+            assert!(!text.contains("[31m"), "leaked CSI in {text:?}");
         }
         Ok(val) => panic!("expected error, got {val:?}"),
     }
