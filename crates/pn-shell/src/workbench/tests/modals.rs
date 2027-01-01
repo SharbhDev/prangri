@@ -364,3 +364,48 @@ fn modal_active_accessors_fail_closed_on_invalid_payloads_and_airgap() {
     wb.airgap_view.egress_state = AirgapBadgeState::AirgapLocal;
     assert!(!wb.proximity_pairing_active());
 }
+
+#[test]
+fn lane_b_quarantine_view_fails_closed_on_direct_mutation() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    assert!(
+        wb.open_lane_b_quarantine_diff("bundle-01", "+ok\n", 10)
+            .is_ok()
+    );
+    assert!(wb.lane_b_quarantine_view().is_some());
+
+    if let Some(ref mut view) = wb.lane_b_quarantine {
+        view.active = false;
+    }
+    assert!(wb.lane_b_quarantine_view().is_none());
+
+    if let Some(ref mut view) = wb.lane_b_quarantine {
+        view.active = true;
+        view.bundle_id = "   ".to_owned();
+    }
+    assert!(wb.lane_b_quarantine_view().is_none());
+
+    if let Some(ref mut view) = wb.lane_b_quarantine {
+        view.bundle_id = "bad\u{202E}id".to_owned();
+    }
+    assert!(wb.lane_b_quarantine_view().is_none());
+
+    if let Some(ref mut view) = wb.lane_b_quarantine {
+        view.bundle_id = "a".repeat(65);
+    }
+    assert!(wb.lane_b_quarantine_view().is_none());
+
+    if let Some(ref mut view) = wb.lane_b_quarantine {
+        view.bundle_id = "bundle-01".to_owned();
+    }
+    assert!(wb.lane_b_quarantine_view().is_some());
+}

@@ -176,10 +176,15 @@ impl PrangriWorkbench {
         Ok(raw_bytes_stripped)
     }
 
-    /// Returns the active Lane B diff quarantine state, if any.
+    /// Returns the active, validated Lane B diff quarantine state, failing closed on invalid mutation.
     #[must_use]
     pub fn lane_b_quarantine_view(&self) -> Option<&LaneBQuarantineView> {
-        self.lane_b_quarantine.as_ref()
+        self.lane_b_quarantine.as_ref().filter(|v| {
+            v.active
+                && !v.bundle_id.trim().is_empty()
+                && v.bundle_id.len() <= 64
+                && !v.bundle_id.chars().any(pn_core::is_unsafe_ui_char)
+        })
     }
 
     /// Resolves a `SafetyModal` by ID with explicit `Allow` or `Deny`, clearing backing state.
