@@ -1,14 +1,14 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
 use crate::core::sim::{
-    BlitzMutator, BomberMutator, BowlMutator, BreakerMutator, BurstMutator, ClimbMutator,
-    CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator, DiscMutator, DiveMutator,
-    DomeMutator, DriftMutator, FortMutator, GolfMutator, HeliMutator, HockeyMutator, HopMutator,
-    InvadeMutator, JoustMutator, LanderMutator, LiftMutator, LodeMutator, Match3Mutator,
-    MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator, RaidMutator,
-    RollMutator, RoverMutator, RunnerMutator, SliceMutator, SlideMutator, StackMutator,
-    StarMutator, TankMutator, TowerMutator, VialMutator, ViperMutator, VortexMutator, WorldOptics,
-    WorldPack,
+    BlitzMutator, BomberMutator, BowlMutator, BreakerMutator, BurstMutator, ChefMutator,
+    ClimbMutator, CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator, DiscMutator,
+    DiveMutator, DomeMutator, DriftMutator, FortMutator, GolfMutator, HeliMutator, HockeyMutator,
+    HopMutator, InvadeMutator, JoustMutator, LanderMutator, LiftMutator, LodeMutator,
+    Match3Mutator, MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PoolMutator,
+    RaidMutator, RollMutator, RoverMutator, RunnerMutator, SliceMutator, SlideMutator,
+    StackMutator, StarMutator, TankMutator, TowerMutator, VialMutator, ViperMutator, VortexMutator,
+    WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -192,6 +192,10 @@ impl WorldPack for PrangriWorld {
         "PRISM DISC"
     }
 
+    fn chef_title(self) -> &'static str {
+        "PRISM CHEF"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -366,6 +370,10 @@ impl WorldPack for PrangriWorld {
 
     fn disc_mutator(self) -> DiscMutator {
         DiscMutator::PrismDeflect
+    }
+
+    fn chef_mutator(self) -> ChefMutator {
+        ChefMutator::PrismSpice
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -612,6 +620,10 @@ impl WorldPack for PrangriWorld {
 
     fn disc_caption_start(self) -> &'static str {
         "A/D move deck, Space throws disc, S parries, B triggers Prism Deflect."
+    }
+
+    fn chef_caption_start(self) -> &'static str {
+        "A/D walk, W/S ladders, E pepper cloud, B triggers Prism Spice."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

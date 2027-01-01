@@ -88,6 +88,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "prismdome" => ("42-mine-homing-step", "Step Homing Mine Toward Target"),
         "prismfort" => ("43-shadow-alt-band", "Check Fighter Altitude Band"),
         "prismdisc" => ("44-bank-angle-clamp", "Clamp Disc Bank Angle"),
+        "prismchef" => ("45-crush-cascade-bonus", "Score Slab Crush Cascade"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

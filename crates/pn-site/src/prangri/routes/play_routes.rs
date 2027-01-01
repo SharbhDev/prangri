@@ -401,6 +401,13 @@ pub(super) fn insert_play_routes(
             "PRISM DISC",
             "Tier-2 3D dual-court light-disc duel with bank-shot ricochets, shatterable barrier shields, parry deflects, and Prism Deflect.",
         ),
+        (
+            "prismchef",
+            45u32,
+            8u32,
+            "PRISM CHEF",
+            "Tier-2 3D multi-floor girder kitchen slab-cascade platformer with ladders, pepper cloud stuns, chasing drones, and Prism Spice.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

@@ -624,4 +624,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 44 in Live Studio",
         "cargo xtask learn start 44-bank-angle-clamp"
     ),
+    rec!(
+        "prismchef",
+        Flagship,
+        "Crush Cascade Kitchen Platformer",
+        "Geometry and Hit-Testing",
+        "Scores multi-level ingredient slab cascades and drone crushes with saturating arithmetic.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Cascade bonus", "Saturating multi-level multiplier"),
+            ("Pepper stun", "Bounded area cloud check"),
+            ("Prism Spice", "Extra pepper charge and global stun")
+        ],
+        "/play/studio/",
+        "Check kata 45 in Live Studio",
+        "cargo xtask learn start 45-crush-cascade-bonus"
+    ),
 ];
