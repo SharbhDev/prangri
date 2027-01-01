@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn posture_badges_default_airgap_and_enforce_airgap_override() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -50,8 +50,8 @@ fn posture_badges_default_airgap_and_enforce_airgap_override() {
 #[test]
 fn set_airgap_local_dismisses_proximity_modal_and_syncs_optical_airgap_flag() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -146,8 +146,8 @@ fn set_airgap_local_dismisses_proximity_modal_and_syncs_optical_airgap_flag() {
 #[test]
 fn set_proximity_view_disabled_dismisses_pairing_modal_fail_closed() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -246,8 +246,8 @@ fn set_proximity_view_disabled_dismisses_pairing_modal_fail_closed() {
 #[test]
 fn proximity_disclosure_lines_sanitize_hazards_and_include_active_dtn_hud() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,

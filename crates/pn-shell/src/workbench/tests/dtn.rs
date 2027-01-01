@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn dtn_spool_hud_fails_closed_under_airgap_and_renders_transport_modes() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -152,8 +152,8 @@ fn dtn_spool_hud_fails_closed_under_airgap_and_renders_transport_modes() {
 #[test]
 fn workbench_ingests_binary_dtn_telemetry_wire_and_fails_closed() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -234,8 +234,8 @@ fn workbench_ingests_binary_dtn_telemetry_wire_and_fails_closed() {
 #[test]
 fn set_dtn_spool_hud_and_wire_reject_u32_counter_overflow() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -280,8 +280,8 @@ fn set_dtn_spool_hud_and_wire_reject_u32_counter_overflow() {
 #[test]
 fn dtn_spool_hud_read_path_fails_closed_on_direct_mutation() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,

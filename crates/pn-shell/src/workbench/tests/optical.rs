@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn optical_frontier_modal_validates_bounds_and_enforces_airgap() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -105,8 +105,8 @@ fn optical_frontier_modal_validates_bounds_and_enforces_airgap() {
 #[test]
 fn workbench_optical_qr_scan_flow_tears_down_camera_and_collects_frames() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -218,8 +218,8 @@ fn workbench_completes_optical_qr_waterline_toml_into_safety_modal() {
     );
 
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::High,
@@ -410,8 +410,8 @@ fn waterline_toml_rejects_signed_ints_padded_workspace_invisibles_and_unsigned_v
 #[test]
 fn dormant_0hz_dirties_chrome_only_when_optical_qr_scan_was_active() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -449,8 +449,8 @@ fn dormant_0hz_dirties_chrome_only_when_optical_qr_scan_was_active() {
 #[test]
 fn optical_frontier_badge_validates_and_rejects_untrimmed_or_invalid_sheet() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -606,8 +606,8 @@ fn optical_frontier_sheet_rejects_dot_edges_reserved_stems_and_all_zero_hex() {
 #[test]
 fn open_optical_modal_stops_camera_and_render_html_validates_sheet() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,

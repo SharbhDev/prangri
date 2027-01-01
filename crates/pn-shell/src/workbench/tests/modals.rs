@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn safety_modal_isolates_receipt_and_proximity_pairing_sheets() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -101,8 +101,8 @@ fn safety_modal_isolates_receipt_and_proximity_pairing_sheets() {
 #[test]
 fn lane_b_quarantine_strips_hazards_blocks_clipboard_and_resolves() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -196,8 +196,8 @@ fn lane_b_quarantine_diff_strips_newlines_and_tabs_from_bundle_id() {
 #[test]
 fn dismiss_optical_and_lane_b_modals_release_pointer_capture_and_repaint_all_panes() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -263,8 +263,8 @@ fn dismiss_optical_and_lane_b_modals_release_pointer_capture_and_repaint_all_pan
 #[test]
 fn reopening_airgap_receipt_or_proximity_pairing_modal_deduplicates_stack() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
