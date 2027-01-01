@@ -24,14 +24,7 @@ fn host_renders_m2_and_m3a_baseline_widgets_across_six_surfaces_with_seal() -> R
     };
 
     let mut host = PnKitHost::new()?;
-    let specs = [
-        (SurfaceKind::Desktop, 640u32, 360u32),
-        (SurfaceKind::Web, 640, 360),
-        (SurfaceKind::Mobile, 360, 640),
-        (SurfaceKind::Tablet, 768, 512),
-        (SurfaceKind::Tv10ft, 1280, 720),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ];
+    let specs = six_surface_test_specs();
     let catalog_ids = [
         "controls.text_field",
         "controls.action_list",

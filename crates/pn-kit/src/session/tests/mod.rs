@@ -40,3 +40,46 @@ fn sample_list() -> Result<SrxDisplayList, KitError> {
     .map_err(|_| KitError::InvalidSurface)?;
     Ok(list)
 }
+
+fn six_surface_test_specs() -> [(SurfaceKind, u32, u32); 6] {
+    #[cfg(miri)]
+    {
+        [
+            (SurfaceKind::Desktop, 64, 40),
+            (SurfaceKind::Web, 64, 40),
+            (SurfaceKind::Mobile, 40, 64),
+            (SurfaceKind::Tablet, 64, 48),
+            (SurfaceKind::Tv10ft, 80, 48),
+            (SurfaceKind::Sbc512MiB, 48, 32),
+        ]
+    }
+    #[cfg(not(miri))]
+    {
+        [
+            (SurfaceKind::Desktop, 640, 360),
+            (SurfaceKind::Web, 640, 360),
+            (SurfaceKind::Mobile, 360, 640),
+            (SurfaceKind::Tablet, 768, 512),
+            (SurfaceKind::Tv10ft, 1280, 720),
+            (SurfaceKind::Sbc512MiB, 320, 240),
+        ]
+    }
+}
+
+fn six_surface_compact_test_specs() -> [(SurfaceKind, u32, u32); 6] {
+    #[cfg(miri)]
+    {
+        six_surface_test_specs()
+    }
+    #[cfg(not(miri))]
+    {
+        [
+            (SurfaceKind::Desktop, 320, 240),
+            (SurfaceKind::Web, 320, 240),
+            (SurfaceKind::Mobile, 320, 240),
+            (SurfaceKind::Tablet, 320, 240),
+            (SurfaceKind::Tv10ft, 640, 360),
+            (SurfaceKind::Sbc512MiB, 320, 240),
+        ]
+    }
+}

@@ -16,14 +16,7 @@ fn host_renders_m3b_batch1_to_3_widgets_across_six_surfaces_with_seal() -> Resul
     };
 
     let mut host = PnKitHost::new()?;
-    let specs = [
-        (SurfaceKind::Desktop, 640u32, 360u32),
-        (SurfaceKind::Web, 640, 360),
-        (SurfaceKind::Mobile, 360, 640),
-        (SurfaceKind::Tablet, 768, 512),
-        (SurfaceKind::Tv10ft, 1280, 720),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ];
+    let specs = six_surface_test_specs();
     let catalog_ids = [
         "controls.toggle",
         "controls.select",
@@ -246,14 +239,7 @@ fn host_renders_m3b_batch4_to_6_widgets_across_six_surfaces_with_seal() -> Resul
     };
 
     let mut host = PnKitHost::new()?;
-    let specs = [
-        (SurfaceKind::Desktop, 640u32, 360u32),
-        (SurfaceKind::Web, 640, 360),
-        (SurfaceKind::Mobile, 360, 640),
-        (SurfaceKind::Tablet, 768, 512),
-        (SurfaceKind::Tv10ft, 1280, 720),
-        (SurfaceKind::Sbc512MiB, 320, 240),
-    ];
+    let specs = six_surface_test_specs();
     let catalog_ids = [
         "composites.alert_banner",
         "composites.kpi_stat_card",
