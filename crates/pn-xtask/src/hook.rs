@@ -87,6 +87,7 @@ pub const STANDALONE_MANIFESTS: &[&str] = &[
     "crates/pn-kit/Cargo.toml",
     "crates/pn-arcade/Cargo.toml",
     "crates/pn-arcade-sys/Cargo.toml",
+    "crates/pn-backdrop-sys/Cargo.toml",
     "crates/pn-flagship/Cargo.toml",
     "crates/pn-flagship-sys/Cargo.toml",
     "crates/pn-island/Cargo.toml",
