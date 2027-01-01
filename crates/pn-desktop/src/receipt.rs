@@ -6,10 +6,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use pn_core::{
-    PointerButton, WidgetEvent, WidgetKey, is_unsafe_ui_char, sanitize_bounded_ui_text,
-    scrub_k_inv_12,
-};
+use pn_core::{PointerButton, WidgetEvent, WidgetKey, sanitize_bounded_ui_text};
 
 use crate::DesktopHostError;
 
@@ -156,6 +153,10 @@ fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
     }
 }
 
+fn sanitize_surface_err(err: &impl std::fmt::Display) -> DesktopHostError {
+    DesktopHostError::Surface(sanitize_bounded_ui_text(&err.to_string(), 256))
+}
+
 fn reject_symlink_ancestors(dir: &Path) -> Result<(), DesktopHostError> {
     for ancestor in dir.ancestors() {
         if ancestor.as_os_str().is_empty()
@@ -174,7 +175,7 @@ fn reject_symlink_ancestors(dir: &Path) -> Result<(), DesktopHostError> {
             }
             Err(err) if err.kind() == io::ErrorKind::NotFound => {}
             Err(err) => {
-                return Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string())));
+                return Err(sanitize_surface_err(&err));
             }
         }
     }
@@ -192,7 +193,7 @@ fn reject_symlink_or_nonfile(path: &Path) -> Result<(), DesktopHostError> {
             Ok(())
         }
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(err) => Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string()))),
+        Err(err) => Err(sanitize_surface_err(&err)),
     }
 }
 
@@ -371,38 +372,10 @@ pub struct FirstHourReceipt {
     input_events: Vec<FirstHourInputEvent>,
 }
 
-fn strip_non_escape_invisibles(raw: &str) -> String {
-    raw.chars()
-        .filter(|&c| {
-            !is_unsafe_ui_char(c)
-                || matches!(
-                    c,
-                    '\x1b'
-                        | '\x07'
-                        | '\u{0090}'
-                        | '\u{0098}'
-                        | '\u{009B}'
-                        | '\u{009C}'
-                        | '\u{009D}'
-                        | '\u{009E}'
-                        | '\u{009F}'
-                )
-        })
-        .collect()
-}
-
 fn sanitize_token(raw: &str, fallback: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_RAW_TOKEN_BYTES);
-    let no_inv = strip_non_escape_invisibles(bounded);
-    let pre_redacted = scrub_k_inv_12(&no_inv);
-    let source = if pre_redacted != no_inv {
-        pre_redacted.replace("\x1b[REDACTED:", "[REDACTED:")
-    } else {
-        no_inv
-    };
-    let cleaned = sanitize_bounded_ui_text(&source, MAX_RAW_TOKEN_BYTES);
-    let scrubbed_post = scrub_k_inv_12(&cleaned);
-    let trimmed = truncate_utf8(scrubbed_post.trim(), MAX_RECEIPT_TOKEN_BYTES);
+    let cleaned = sanitize_bounded_ui_text(bounded, MAX_RECEIPT_TOKEN_BYTES);
+    let trimmed = cleaned.trim();
     if trimmed.is_empty() {
         fallback.to_owned()
     } else {
@@ -411,7 +384,7 @@ fn sanitize_token(raw: &str, fallback: &str) -> String {
 }
 
 fn json_escape(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+    let mut out = String::with_capacity(raw.len().min(MAX_RAW_TOKEN_BYTES));
     for ch in raw.chars() {
         match ch {
             '"' => out.push_str("\\\""),
@@ -597,7 +570,7 @@ impl FirstHourReceipt {
                 }
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(err) => {
-                    return Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string())));
+                    return Err(sanitize_surface_err(&err));
                 }
             }
         }
@@ -620,7 +593,7 @@ impl FirstHourReceipt {
         drop(file);
         if let Err(err) = write_res {
             let _ = fs::remove_file(&tmp);
-            return Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string())));
+            return Err(sanitize_surface_err(&err));
         }
         if let Err(err) = reject_symlink_ancestors(parent) {
             let _ = fs::remove_file(&tmp);
@@ -632,7 +605,7 @@ impl FirstHourReceipt {
         }
         if let Err(err) = fs::rename(&tmp, path) {
             let _ = fs::remove_file(&tmp);
-            return Err(DesktopHostError::Surface(scrub_k_inv_12(&err.to_string())));
+            return Err(sanitize_surface_err(&err));
         }
         Ok(())
     }
@@ -672,6 +645,57 @@ mod tests {
         assert!(!json.contains("rcpt_canary2"), "leaked secret 2: {json}");
         assert!(!json.contains("rcpt_osc"), "leaked OSC secret: {json}");
         assert!(json.contains("[REDACTED:secret]"), "json={json}");
+    }
+
+    #[test]
+    fn m39_receipt_tokens_block_csi_hyphen_colon_semicolon_and_pem_bypasses() {
+        for (case, raw, leaks) in [
+            ("bare CSI ghp", "gh\x1b[p_m39rcptcsi", &["m39rcptcsi"][..]),
+            ("C1 CSI ghp", "gh\u{009B}p_m39rcptc1", &["m39rcptc1"][..]),
+            (
+                "CSI hyphen sk-ant",
+                "sk\x1b[-ant-m39rcptant",
+                &["m39rcptant"][..],
+            ),
+            (
+                "CSI colon SRX-SECRET",
+                "SRX-SECRET\x1b[:m39rcptcol",
+                &["m39rcptcol"][..],
+            ),
+            (
+                "CSI PEM",
+                "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m39rcptpem\n-----END PRIVATE KEY-----",
+                &["MIIE_m39rcptpem", "PRIVATE KEY"][..],
+            ),
+            (
+                "inner semicolon CSI ghp",
+                "ghp_abcd\x1b[31;1mm39rcptsemi",
+                &["m39rcptsemi"][..],
+            ),
+            (
+                "unterminated CSI prefix",
+                "\x1b[31;ghp_m39rcpttail",
+                &["m39rcpttail"][..],
+            ),
+        ] {
+            let rec = FirstHourReceipt::fail(
+                raw,
+                FirstHourArtifact::PnGui,
+                FirstHourInput::None,
+                None,
+                FirstHourErrorClass::WindowInit,
+                raw,
+            );
+            let json = rec.to_json();
+            assert!(!json.contains("[31m"), "{case}: leaked [31m in {json}");
+            for leak in leaks {
+                assert!(!json.contains(leak), "{case}: leaked {leak:?} in {json}");
+            }
+            assert!(
+                json.contains("[REDACTED:secret]"),
+                "{case}: missing redaction marker in {json}"
+            );
+        }
     }
 
     #[test]
