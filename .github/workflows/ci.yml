@@ -199,6 +199,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_core/src/text_fold.sn
           "$SN_BIN" fmt --check wave3/pn_core/src/a11y_guard.sn
           "$SN_BIN" fmt --check wave3/pn_core/src/theme.sn
+          "$SN_BIN" fmt --check wave3/pn_core/src/theme_pack.sn
           "$SN_BIN" fmt --check wave3/pn_core/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_core/sn.toml
           "$SN_BIN" pkg-check wave3/pn_core/sn.toml

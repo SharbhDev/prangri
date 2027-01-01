@@ -58,6 +58,11 @@ const _: () = {
     assert!(size_of::<SrxResU64SignalErr>() == 16);
     assert!(size_of::<SrxResTvGrid16TvErr>() == 232);
     assert!(size_of::<SrxResU32TvErr>() == 16);
+    assert!(size_of::<SrxThemePackHeaderOut>() == 24);
+    assert!(offset_of!(SrxThemePackHeaderOut, payload_len) == 8);
+    assert!(offset_of!(SrxThemePackHeaderOut, version) == 12);
+    assert!(offset_of!(SrxThemePackHeaderOut, err_code) == 16);
+    assert!(offset_of!(SrxThemePackHeaderOut, polarity) == 17);
 
     // wave3/pn_widgets
     assert!(size_of::<SrxDiffSummary>() == 16);

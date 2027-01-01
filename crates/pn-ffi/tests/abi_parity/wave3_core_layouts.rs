@@ -706,4 +706,24 @@ fn wave3_core_layouts(m: &mut BTreeMap<&'static str, StructLayout>) {
             offsets: &[],
         },
     );
+    m.insert(
+        "srx_theme_pack__ThemePackHeaderOut_t",
+        StructLayout {
+            size: size_of::<SrxThemePackHeaderOut>(),
+            offsets: &[
+                ("fnv1a64", offset_of!(SrxThemePackHeaderOut, fnv1a64)),
+                ("payload_len", offset_of!(SrxThemePackHeaderOut, payload_len)),
+                ("version", offset_of!(SrxThemePackHeaderOut, version)),
+                ("flags", offset_of!(SrxThemePackHeaderOut, flags)),
+                ("err_code", offset_of!(SrxThemePackHeaderOut, err_code)),
+                ("polarity", offset_of!(SrxThemePackHeaderOut, polarity)),
+                ("pad0", offset_of!(SrxThemePackHeaderOut, pad0)),
+                ("pad1", offset_of!(SrxThemePackHeaderOut, pad1)),
+                ("pad2", offset_of!(SrxThemePackHeaderOut, pad2)),
+                ("pad3", offset_of!(SrxThemePackHeaderOut, pad3)),
+                ("pad4", offset_of!(SrxThemePackHeaderOut, pad4)),
+                ("pad5", offset_of!(SrxThemePackHeaderOut, pad5)),
+            ],
+        },
+    );
 }

@@ -5,6 +5,7 @@
 static_assert(sizeof(srx_text_fold__TextFoldOut_t) == 16u, "TextFoldOut size");
 static_assert(sizeof(srx_a11y_guard__LocalEditGuardPod_t) == 48u, "LocalEditGuardPod size");
 static_assert(sizeof(srx_theme__OklabQ16Pod_t) == 16u, "OklabQ16Pod size");
+static_assert(sizeof(srx_theme_pack__ThemePackHeaderOut_t) == 24u, "ThemePackHeaderOut size");
 
 int main(void) {
     /* Self-verifying Shulni package entry points */
@@ -279,6 +280,21 @@ int main(void) {
         sn_theme__theme_simulate_machado_oklab_q16(0xFFFEF08Au, 0u);
     if (sn_theme__theme_oklab_delta_e_q16(lab_pass, lab_warn) < 7864u) {
         fprintf(stderr, "direct theme_oklab_delta_e_q16 separation failed\n");
+        return 1;
+    }
+
+    if (sn_core_theme_pack_verify() != 1u) {
+        fprintf(stderr, "core_theme_pack_verify failed\n");
+        return 1;
+    }
+    if (sn_theme_pack__theme_pack_composite_srgb_bps(0xFFFFFFFFu, 0xFF000000u, 5000u) != 0xFF808080u) {
+        fprintf(stderr, "direct theme_pack_composite_srgb_bps check failed\n");
+        return 1;
+    }
+    srx_arr_u8_256_t tp_buf = {{0}};
+    if (sn_theme_pack__theme_pack_parse_header_v1(tp_buf, 12u).err_code != 2u ||
+        sn_theme_pack__theme_pack_parse_header_v1(tp_buf, 5000u).err_code != 1u) {
+        fprintf(stderr, "direct theme_pack_parse_header_v1 error check failed\n");
         return 1;
     }
 

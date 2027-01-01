@@ -58,6 +58,27 @@ pub use theme::THEME_LUT_ROM_BYTES
 pub use theme::theme_apca_lc_abs_q16
 pub use theme::theme_oklab_delta_e_q16
 pub use theme::theme_simulate_machado_oklab_q16
+pub use theme_pack::MAX_THEME_PACK_BYTES
+pub use theme_pack::THEME_PACK_HEADER_BYTES
+pub use theme_pack::THEME_PACK_PAYLOAD_BYTES
+pub use theme_pack::THEME_PACK_TOTAL_BYTES
+pub use theme_pack::THEME_PACK_VERSION
+pub use theme_pack::TP_ERR_ANTI_SPOOF_REJECTED
+pub use theme_pack::TP_ERR_BAD_MAGIC
+pub use theme_pack::TP_ERR_CAPACITY_EXCEEDED
+pub use theme_pack::TP_ERR_CHECKSUM_MISMATCH
+pub use theme_pack::TP_ERR_INVALID_BOOL
+pub use theme_pack::TP_ERR_INVALID_POLARITY
+pub use theme_pack::TP_ERR_TRUNCATED_HEADER
+pub use theme_pack::TP_ERR_TRUNCATED_PAYLOAD
+pub use theme_pack::TP_ERR_UNSUPPORTED_FLAGS
+pub use theme_pack::TP_ERR_UNSUPPORTED_VERSION
+pub use theme_pack::TP_OK
+pub use theme_pack::ThemePackHeaderOut
+pub use theme_pack::theme_pack_admit_untrusted_v1
+pub use theme_pack::theme_pack_composite_srgb_bps
+pub use theme_pack::theme_pack_fnv1a64
+pub use theme_pack::theme_pack_parse_header_v1
 pub use tv::DIR_DOWN
 pub use tv::DIR_LEFT
 pub use tv::DIR_RIGHT
@@ -438,6 +459,76 @@ pub fn core_theme_lut_verify() -> U32 ! {} {
     let t_a = theme_simulate_machado_oklab_q16(4281919743, CVD_TRITAN)
     let t_b = theme_simulate_machado_oklab_q16(4294897802, CVD_TRITAN)
     if theme_oklab_delta_e_q16(t_a, t_b) < 7864 {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn core_theme_pack_verify() -> U32 ! {} {
+    if theme_pack_composite_srgb_bps(4294967295, 4278190080, 0) != 4278190080 {
+        return 0
+    }
+    if theme_pack_composite_srgb_bps(4294967295, 4278190080, 10000) != 4294967295 {
+        return 0
+    }
+    let buf: [U8; 256] = [0; 256]
+    if theme_pack_fnv1a64(buf, 0, 0) != 14695981039346656037 {
+        return 0
+    }
+    buf[0] = 80
+    buf[1] = 78
+    buf[2] = 84
+    buf[3] = 49
+    if theme_pack_fnv1a64(buf, 0, 4) == 14695981039346656037 {
+        return 0
+    }
+    if theme_pack_parse_header_v1(buf, 5000).err_code != TP_ERR_CAPACITY_EXCEEDED {
+        return 0
+    }
+    if theme_pack_parse_header_v1(buf, 19).err_code != TP_ERR_TRUNCATED_HEADER {
+        return 0
+    }
+    let bad_magic: [U8; 256] = [0; 256]
+    if theme_pack_parse_header_v1(bad_magic, 217).err_code != TP_ERR_BAD_MAGIC {
+        return 0
+    }
+    buf[4] = 1
+    buf[8] = 197
+    buf[20] = 0
+    let ci: U32 = 0
+    while ci < 29 {
+        let off: U32 = wrap_add(24, wrap_mul(ci, 4))
+        if off < 256 {
+            buf[off & 255] = 255
+        }
+        ci = wrap_add(ci, 1)
+    }
+    buf[81] = 138
+    buf[82] = 230
+    buf[83] = 253
+    buf[84] = 255
+    buf[85] = 37
+    buf[86] = 25
+    buf[87] = 5
+    buf[88] = 255
+    buf[157] = 14
+    buf[159] = 20
+    buf[183] = 2
+    let h: U64 = theme_pack_fnv1a64(buf, 20, 197)
+    let hi: U32 = 0
+    while hi < 8 {
+        let shift: U32 = wrap_mul(hi, 8) & 63
+        let out_idx: U32 = wrap_add(12, hi) & 255
+        buf[out_idx] = as_u8_wrap(h >> shift & 255)
+        hi = wrap_add(hi, 1)
+    }
+    let ok_hdr = theme_pack_admit_untrusted_v1(buf, 217)
+    if ok_hdr.err_code != TP_OK || ok_hdr.polarity != 0 || ok_hdr.fnv1a64 != h {
+        return 0
+    }
+    buf[50] = buf[50] ^ 1
+    if theme_pack_parse_header_v1(buf, 217).err_code != TP_ERR_CHECKSUM_MISMATCH {
         return 0
     }
     1

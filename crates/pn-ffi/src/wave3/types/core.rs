@@ -226,3 +226,20 @@ pub struct SrxFidelityPolicyState {
     pub tx_head: u32,
     pub tx_len: u32,
 }
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SrxThemePackHeaderOut {
+    pub fnv1a64: u64,
+    pub payload_len: u32,
+    pub version: u16,
+    pub flags: u16,
+    pub err_code: u8,
+    pub polarity: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+    pub pad3: u8,
+    pub pad4: u8,
+    pub pad5: u8,
+}

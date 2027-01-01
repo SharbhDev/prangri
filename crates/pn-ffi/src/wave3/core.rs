@@ -73,9 +73,24 @@ unsafe extern "C" {
     fn sn_core_text_fold_verify() -> u32;
     fn sn_core_a11y_guard_verify() -> u32;
     fn sn_core_theme_lut_verify() -> u32;
+    fn sn_core_theme_pack_verify() -> u32;
     fn sn_theme__theme_apca_lc_abs_q16(text_argb: u32, bg_argb: u32) -> u32;
     fn sn_theme__theme_simulate_machado_oklab_q16(argb: u32, cvd_kind: u8) -> SrxOklabQ16Pod;
     fn sn_theme__theme_oklab_delta_e_q16(a: SrxOklabQ16Pod, b: SrxOklabQ16Pod) -> u32;
+    fn sn_theme_pack__theme_pack_fnv1a64(buf: SrxArrU8_256, start: u32, len: u32) -> u64;
+    fn sn_theme_pack__theme_pack_composite_srgb_bps(
+        fg_argb: u32,
+        bg_argb: u32,
+        alpha_bps: u16,
+    ) -> u32;
+    fn sn_theme_pack__theme_pack_parse_header_v1(
+        buf: SrxArrU8_256,
+        total_len: u32,
+    ) -> SrxThemePackHeaderOut;
+    fn sn_theme_pack__theme_pack_admit_untrusted_v1(
+        buf: SrxArrU8_256,
+        total_len: u32,
+    ) -> SrxThemePackHeaderOut;
     fn sn_a11y_guard__validate_local_edit(g: *const SrxLocalEditGuardPod) -> u8;
     fn sn_text_fold__text_fold_is_combining(code: u32) -> u8;
     fn sn_text_fold__text_fold_scalar(code: u32) -> SrxTextFoldOut;
@@ -382,6 +397,46 @@ pub fn theme_oklab_delta_e_q16(a: SrxOklabQ16Pod, b: SrxOklabQ16Pod) -> u32 {
     #[allow(unsafe_code)]
     unsafe {
         sn_theme__theme_oklab_delta_e_q16(a, b)
+    }
+}
+
+pub fn theme_pack_verify() -> u32 {
+    // SAFETY: Self-contained verification function with no pointer arguments.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_core_theme_pack_verify()
+    }
+}
+
+pub fn theme_pack_fnv1a64(buf: &SrxArrU8_256, start: u32, len: u32) -> u64 {
+    // SAFETY: Pure value function matching `pn_core.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_theme_pack__theme_pack_fnv1a64(*buf, start, len)
+    }
+}
+
+pub fn theme_pack_composite_srgb_bps(fg_argb: u32, bg_argb: u32, alpha_bps: u16) -> u32 {
+    // SAFETY: Pure value function matching `pn_core.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_theme_pack__theme_pack_composite_srgb_bps(fg_argb, bg_argb, alpha_bps)
+    }
+}
+
+pub fn theme_pack_parse_header_v1(buf: &SrxArrU8_256, total_len: u32) -> SrxThemePackHeaderOut {
+    // SAFETY: Pure value function matching `pn_core.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_theme_pack__theme_pack_parse_header_v1(*buf, total_len)
+    }
+}
+
+pub fn theme_pack_admit_untrusted_v1(buf: &SrxArrU8_256, total_len: u32) -> SrxThemePackHeaderOut {
+    // SAFETY: Pure value function matching `pn_core.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_theme_pack__theme_pack_admit_untrusted_v1(*buf, total_len)
     }
 }
 

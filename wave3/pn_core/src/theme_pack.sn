@@ -1,0 +1,255 @@
+pub struct ThemePackHeaderOut {
+    fnv1a64: U64,
+    payload_len: U32,
+    version: U16,
+    flags: U16,
+    err_code: U8,
+    polarity: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+    pad3: U8,
+    pad4: U8,
+    pad5: U8,
+}
+
+pub const THEME_PACK_VERSION: U16 = 1
+
+pub const THEME_PACK_HEADER_BYTES: U32 = 20
+
+pub const THEME_PACK_PAYLOAD_BYTES: U32 = 197
+
+pub const THEME_PACK_TOTAL_BYTES: U32 = 217
+
+pub const MAX_THEME_PACK_BYTES: U32 = 4096
+
+pub const TP_OK: U8 = 0
+
+pub const TP_ERR_CAPACITY_EXCEEDED: U8 = 1
+
+pub const TP_ERR_TRUNCATED_HEADER: U8 = 2
+
+pub const TP_ERR_BAD_MAGIC: U8 = 3
+
+pub const TP_ERR_UNSUPPORTED_VERSION: U8 = 4
+
+pub const TP_ERR_UNSUPPORTED_FLAGS: U8 = 5
+
+pub const TP_ERR_TRUNCATED_PAYLOAD: U8 = 6
+
+pub const TP_ERR_CHECKSUM_MISMATCH: U8 = 7
+
+pub const TP_ERR_INVALID_POLARITY: U8 = 8
+
+pub const TP_ERR_INVALID_BOOL: U8 = 9
+
+pub const TP_ERR_ANTI_SPOOF_REJECTED: U8 = 10
+
+const FNV1A_OFFSET_BASIS: U64 = 14695981039346656037
+
+const FNV1A_PRIME: U64 = 1099511628211
+
+const DARK_FOCUS_RING: U32 = 4294829706
+
+const DARK_FOCUS_RING_OUTER: U32 = 4278524197
+
+const LIGHT_FOCUS_RING: U32 = 4278671749
+
+const LIGHT_FOCUS_RING_OUTER: U32 = 4293195007
+
+@no_trap
+fn make_err(code: U8) -> ThemePackHeaderOut ! {} {
+    ThemePackHeaderOut { fnv1a64: 0, payload_len: 0, version: 0, flags: 0, err_code: code, polarity: 0, pad0: 0, pad1: 0, pad2: 0, pad3: 0, pad4: 0, pad5: 0 }
+}
+
+@no_trap
+fn read_u8_at(buf: [U8; 256], idx: U32) -> U8 ! {} {
+    if idx >= 256 {
+        return 0
+    }
+    let idx_m: U32 = idx & 255
+    buf[idx_m]
+}
+
+@no_trap
+fn read_u16_le(buf: [U8; 256], off: U32) -> U16 ! {} {
+    let b0: U16 = read_u8_at(buf, off)
+    let b1: U16 = read_u8_at(buf, wrap_add(off, 1))
+    b0 | b1 << 8
+}
+
+@no_trap
+fn read_u32_le(buf: [U8; 256], off: U32) -> U32 ! {} {
+    let b0: U32 = read_u8_at(buf, off)
+    let b1: U32 = read_u8_at(buf, wrap_add(off, 1))
+    let b2: U32 = read_u8_at(buf, wrap_add(off, 2))
+    let b3: U32 = read_u8_at(buf, wrap_add(off, 3))
+    b0 | b1 << 8 | b2 << 16 | b3 << 24
+}
+
+@no_trap
+fn read_u64_le(buf: [U8; 256], off: U32) -> U64 ! {} {
+    let lo: U64 = read_u32_le(buf, off)
+    let hi: U64 = read_u32_le(buf, wrap_add(off, 4))
+    lo | hi << 32
+}
+
+@no_trap
+pub fn theme_pack_fnv1a64(buf: [U8; 256], start: U32, len: U32) -> U64 ! {} {
+    let hash: U64 = FNV1A_OFFSET_BASIS
+    if start >= 256 {
+        return hash
+    }
+    let avail: U32 = wrap_sub(256, start)
+    let n: U32 = if len < avail {
+        len
+    } else {
+        avail
+    }
+    let i: U32 = 0
+    while i < n {
+        let idx: U32 = wrap_add(start, i)
+        if idx >= 256 {
+            break
+        }
+        let idx_m: U32 = idx & 255
+        let b: U64 = buf[idx_m]
+        hash = wrap_mul(hash ^ b, FNV1A_PRIME)
+        i = wrap_add(i, 1)
+    }
+    hash
+}
+
+@no_trap
+pub fn theme_pack_composite_srgb_bps(fg_argb: U32, bg_argb: U32, alpha_bps: U16) -> U32 ! {} {
+    let bps_u16: U16 = if alpha_bps > 10000 {
+        10000
+    } else {
+        alpha_bps
+    }
+    let bps: U32 = bps_u16
+    let inv: U32 = wrap_sub(10000, bps)
+    let fr: U32 = fg_argb >> 16 & 255
+    let fg: U32 = fg_argb >> 8 & 255
+    let fb: U32 = fg_argb & 255
+    let br: U32 = bg_argb >> 16 & 255
+    let bg: U32 = bg_argb >> 8 & 255
+    let bb: U32 = bg_argb & 255
+    let r: U32 = wrap_add(wrap_add(wrap_mul(fr, bps), wrap_mul(br, inv)), 5000) / 10000
+    let g: U32 = wrap_add(wrap_add(wrap_mul(fg, bps), wrap_mul(bg, inv)), 5000) / 10000
+    let b: U32 = wrap_add(wrap_add(wrap_mul(fb, bps), wrap_mul(bb, inv)), 5000) / 10000
+    4278190080 | r << 16 | g << 8 | b
+}
+
+@no_trap
+pub fn theme_pack_parse_header_v1(buf: [U8; 256], total_len: U32) -> ThemePackHeaderOut ! {} {
+    if total_len > MAX_THEME_PACK_BYTES {
+        return make_err(TP_ERR_CAPACITY_EXCEEDED)
+    }
+    if total_len < THEME_PACK_HEADER_BYTES {
+        return make_err(TP_ERR_TRUNCATED_HEADER)
+    }
+    let m0: U8 = read_u8_at(buf, 0)
+    let m1: U8 = read_u8_at(buf, 1)
+    let m2: U8 = read_u8_at(buf, 2)
+    let m3: U8 = read_u8_at(buf, 3)
+    if m0 != 80 || m1 != 78 || m2 != 84 || m3 != 49 {
+        return make_err(TP_ERR_BAD_MAGIC)
+    }
+    let version: U16 = read_u16_le(buf, 4)
+    if version != THEME_PACK_VERSION {
+        return make_err(TP_ERR_UNSUPPORTED_VERSION)
+    }
+    let flags: U16 = read_u16_le(buf, 6)
+    if flags != 0 {
+        return make_err(TP_ERR_UNSUPPORTED_FLAGS)
+    }
+    let payload_len: U32 = read_u32_le(buf, 8)
+    let expected_hash: U64 = read_u64_le(buf, 12)
+    if total_len != THEME_PACK_TOTAL_BYTES || payload_len != THEME_PACK_PAYLOAD_BYTES {
+        return make_err(TP_ERR_TRUNCATED_PAYLOAD)
+    }
+    let actual_hash: U64 = theme_pack_fnv1a64(buf, THEME_PACK_HEADER_BYTES, THEME_PACK_PAYLOAD_BYTES)
+    if actual_hash != expected_hash {
+        return make_err(TP_ERR_CHECKSUM_MISMATCH)
+    }
+    ThemePackHeaderOut { fnv1a64: expected_hash, payload_len: payload_len, version: version, flags: flags, err_code: TP_OK, polarity: 0, pad0: 0, pad1: 0, pad2: 0, pad3: 0, pad4: 0, pad5: 0 }
+}
+
+@no_trap
+pub fn theme_pack_admit_untrusted_v1(buf: [U8; 256], total_len: U32) -> ThemePackHeaderOut ! {} {
+    let hdr = theme_pack_parse_header_v1(buf, total_len)
+    if hdr.err_code != TP_OK {
+        return hdr
+    }
+    let polarity: U8 = read_u8_at(buf, 20)
+    if polarity > 1 {
+        return make_err(TP_ERR_INVALID_POLARITY)
+    }
+    let reduced_motion: U8 = read_u8_at(buf, 143)
+    if reduced_motion > 1 {
+        return make_err(TP_ERR_INVALID_BOOL)
+    }
+    let cvd_safe: U8 = read_u8_at(buf, 144)
+    if cvd_safe > 1 {
+        return make_err(TP_ERR_INVALID_BOOL)
+    }
+    let ci: U32 = 0
+    while ci < 29 {
+        let off: U32 = wrap_add(21, wrap_mul(ci, 4))
+        let argb: U32 = read_u32_le(buf, off)
+        if argb >> 24 != 255 {
+            return make_err(TP_ERR_ANTI_SPOOF_REJECTED)
+        }
+        ci = wrap_add(ci, 1)
+    }
+    let focus_ring: U32 = read_u32_le(buf, 81)
+    let focus_ring_outer: U32 = read_u32_le(buf, 85)
+    let base_focus: U32 = if polarity == 0 {
+        DARK_FOCUS_RING
+    } else {
+        LIGHT_FOCUS_RING
+    }
+    let base_focus_outer: U32 = if polarity == 0 {
+        DARK_FOCUS_RING_OUTER
+    } else {
+        LIGHT_FOCUS_RING_OUTER
+    }
+    if focus_ring != base_focus || focus_ring_outer != base_focus_outer || reduced_motion != 0 || cvd_safe != 0 {
+        return make_err(TP_ERR_ANTI_SPOOF_REJECTED)
+    }
+    let hover_alpha: U16 = read_u16_le(buf, 137)
+    let active_alpha: U16 = read_u16_le(buf, 139)
+    let select_alpha: U16 = read_u16_le(buf, 141)
+    if hover_alpha > 10000 || active_alpha > 10000 || select_alpha > 10000 {
+        return make_err(TP_ERR_ANTI_SPOOF_REJECTED)
+    }
+    let li: U32 = 0
+    while li < 6 {
+        let sz_off: U32 = wrap_add(145, wrap_mul(li, 4))
+        let lh_off: U32 = wrap_add(sz_off, 2)
+        let sz: U16 = read_u16_le(buf, sz_off)
+        let lh: U16 = read_u16_le(buf, lh_off)
+        if lh < sz {
+            return make_err(TP_ERR_ANTI_SPOOF_REJECTED)
+        }
+        li = wrap_add(li, 1)
+    }
+    let body_px: U16 = read_u16_le(buf, 157)
+    let border_focus_px: U16 = read_u16_le(buf, 183)
+    if body_px < 12 || border_focus_px < 2 {
+        return make_err(TP_ERR_ANTI_SPOOF_REJECTED)
+    }
+    let ei: U32 = 0
+    while ei < 4 {
+        let e_base: U32 = wrap_add(185, wrap_mul(ei, 8))
+        let spread_px: U16 = read_u16_le(buf, wrap_add(e_base, 2))
+        let blur_px: U16 = read_u16_le(buf, wrap_add(e_base, 4))
+        let alpha_bps: U16 = read_u16_le(buf, wrap_add(e_base, 6))
+        if spread_px > 16 || blur_px > 48 || alpha_bps > 10000 {
+            return make_err(TP_ERR_ANTI_SPOOF_REJECTED)
+        }
+        ei = wrap_add(ei, 1)
+    }
+    ThemePackHeaderOut { fnv1a64: hdr.fnv1a64, payload_len: hdr.payload_len, version: hdr.version, flags: hdr.flags, err_code: TP_OK, polarity: polarity, pad0: 0, pad1: 0, pad2: 0, pad3: 0, pad4: 0, pad5: 0 }
+}

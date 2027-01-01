@@ -6,6 +6,7 @@
 static_assert(sizeof(srx_text_fold__TextFoldOut_t) == 16u, "TextFoldOut ABI size");
 static_assert(sizeof(srx_a11y_guard__LocalEditGuardPod_t) == 48u, "LocalEditGuardPod ABI size");
 static_assert(sizeof(srx_theme__OklabQ16Pod_t) == 16u, "OklabQ16Pod ABI size");
+static_assert(sizeof(srx_theme_pack__ThemePackHeaderOut_t) == 24u, "ThemePackHeaderOut ABI size");
 
 int main() {
     if (sn_core_text_fold_verify() != 1u) {
@@ -34,6 +35,11 @@ int main() {
     }
     if (sn_core_theme_lut_verify() != 1u) {
         std::fprintf(stderr, "C++23 core_theme_lut_verify failed\n");
+        return 1;
+    }
+    if (sn_core_theme_pack_verify() != 1u ||
+        sn_theme_pack__theme_pack_composite_srgb_bps(0xFFFFFFFFu, 0xFF000000u, 5000u) != 0xFF808080u) {
+        std::fprintf(stderr, "C++23 core_theme_pack_verify failed\n");
         return 1;
     }
     srx_overlay__OverlayStack32_t os = sn_overlay__overlay_stack_new();

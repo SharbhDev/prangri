@@ -407,6 +407,34 @@ SRX_STATIC_ASSERT(sizeof(srx_theme__U128Pair_t) == 16u, "srx_theme__U128Pair_t s
 SRX_STATIC_ASSERT(offsetof(srx_theme__U128Pair_t, sn_f_hi) == 0u, "srx_theme__U128Pair_t.sn_f_hi");
 SRX_STATIC_ASSERT(offsetof(srx_theme__U128Pair_t, sn_f_lo) == 8u, "srx_theme__U128Pair_t.sn_f_lo");
 
+typedef struct srx_theme_pack__ThemePackHeaderOut {
+    uint64_t fnv1a64;
+    uint32_t payload_len;
+    uint16_t version;
+    uint16_t flags;
+    uint8_t err_code;
+    uint8_t polarity;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+    uint8_t pad3;
+    uint8_t pad4;
+    uint8_t pad5;
+} srx_theme_pack__ThemePackHeaderOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_theme_pack__ThemePackHeaderOut_t) == 24u, "srx_theme_pack__ThemePackHeaderOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, fnv1a64) == 0u, "srx_theme_pack__ThemePackHeaderOut_t.fnv1a64");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, payload_len) == 8u, "srx_theme_pack__ThemePackHeaderOut_t.payload_len");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, version) == 12u, "srx_theme_pack__ThemePackHeaderOut_t.version");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, flags) == 14u, "srx_theme_pack__ThemePackHeaderOut_t.flags");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, err_code) == 16u, "srx_theme_pack__ThemePackHeaderOut_t.err_code");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, polarity) == 17u, "srx_theme_pack__ThemePackHeaderOut_t.polarity");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, pad0) == 18u, "srx_theme_pack__ThemePackHeaderOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, pad1) == 19u, "srx_theme_pack__ThemePackHeaderOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, pad2) == 20u, "srx_theme_pack__ThemePackHeaderOut_t.pad2");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, pad3) == 21u, "srx_theme_pack__ThemePackHeaderOut_t.pad3");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, pad4) == 22u, "srx_theme_pack__ThemePackHeaderOut_t.pad4");
+SRX_STATIC_ASSERT(offsetof(srx_theme_pack__ThemePackHeaderOut_t, pad5) == 23u, "srx_theme_pack__ThemePackHeaderOut_t.pad5");
+
 typedef struct srx_arr_u32_16 {
     uint32_t data[16u];
 } srx_arr_u32_16_t;
@@ -515,6 +543,15 @@ srx_text_fold__TextFoldOut_t sn_text_fold__text_fold_scalar(uint32_t sn_v_code);
 uint32_t sn_theme__theme_apca_lc_abs_q16(uint32_t sn_v_text_argb, uint32_t sn_v_bg_argb);
 srx_theme__OklabQ16Pod_t sn_theme__theme_simulate_machado_oklab_q16(uint32_t sn_v_argb, uint8_t sn_v_cvd_kind);
 uint32_t sn_theme__theme_oklab_delta_e_q16(srx_theme__OklabQ16Pod_t sn_v_a, srx_theme__OklabQ16Pod_t sn_v_b);
+typedef struct srx_arr_u8_256 {
+    uint8_t data[256u];
+} srx_arr_u8_256_t;
+SRX_STATIC_ASSERT(sizeof(srx_arr_u8_256_t) == 256u, "srx_arr_u8_256_t size");
+
+uint64_t sn_theme_pack__theme_pack_fnv1a64(srx_arr_u8_256_t sn_v_buf, uint32_t sn_v_start, uint32_t sn_v_len);
+uint32_t sn_theme_pack__theme_pack_composite_srgb_bps(uint32_t sn_v_fg_argb, uint32_t sn_v_bg_argb, uint16_t sn_v_alpha_bps);
+srx_theme_pack__ThemePackHeaderOut_t sn_theme_pack__theme_pack_parse_header_v1(srx_arr_u8_256_t sn_v_buf, uint32_t sn_v_total_len);
+srx_theme_pack__ThemePackHeaderOut_t sn_theme_pack__theme_pack_admit_untrusted_v1(srx_arr_u8_256_t sn_v_buf, uint32_t sn_v_total_len);
 typedef struct srx_res_tv__TvGrid16_tv__TvErr {
     uint8_t is_ok;
     union {
@@ -546,6 +583,7 @@ uint32_t sn_core_fidelity_verify(void);
 uint32_t sn_core_text_fold_verify(void);
 uint32_t sn_core_a11y_guard_verify(void);
 uint32_t sn_core_theme_lut_verify(void);
+uint32_t sn_core_theme_pack_verify(void);
 
 #ifdef __cplusplus
 }

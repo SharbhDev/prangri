@@ -24,8 +24,8 @@ imports = []
 [[module]]
 name = "pn_core"
 path = "src/lib.sn"
-sha256 = "4e4ddc1005720be548e30cc3b817fdad88e6e8a3811b8ed1f07db6f5b6265367"
-imports = ["a11y_guard", "fidelity", "overlay", "signals", "text_fold", "theme", "tv"]
+sha256 = "ca56ebf1ee3c3343c880eb67cc7b95045014fb2ce34b5ce39d578c494a0a3723"
+imports = ["a11y_guard", "fidelity", "overlay", "signals", "text_fold", "theme", "theme_pack", "tv"]
 
 [[module]]
 name = "signals"
@@ -43,6 +43,12 @@ imports = []
 name = "theme"
 path = "src/theme.sn"
 sha256 = "985d73ec50bc091404c5e2d5772cd8190e1d5d16ea569e76f10a9fcac9d873c1"
+imports = []
+
+[[module]]
+name = "theme_pack"
+path = "src/theme_pack.sn"
+sha256 = "4f2696c6baed4a5b5d3cb7b202456bf912d192d0a3611798552fad9fa0f8610e"
 imports = []
 
 [[module]]
