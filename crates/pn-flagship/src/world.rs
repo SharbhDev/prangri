@@ -2,8 +2,8 @@
 
 use crate::core::sim::{
     BlitzMutator, BomberMutator, BowlMutator, BreakerMutator, BurstMutator, ClimbMutator,
-    CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator, DiveMutator, DriftMutator,
-    GolfMutator, HeliMutator, HockeyMutator, HopMutator, InvadeMutator, JoustMutator,
+    CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator, DiveMutator, DomeMutator,
+    DriftMutator, GolfMutator, HeliMutator, HockeyMutator, HopMutator, InvadeMutator, JoustMutator,
     LanderMutator, LiftMutator, LodeMutator, Match3Mutator, MazeMutator, MeteorMutator,
     MissileMutator, PinballMutator, PoolMutator, RaidMutator, RollMutator, RoverMutator,
     RunnerMutator, SliceMutator, SlideMutator, StackMutator, StarMutator, TankMutator,
@@ -179,6 +179,10 @@ impl WorldPack for PrangriWorld {
         "PRISM DIVE"
     }
 
+    fn dome_title(self) -> &'static str {
+        "PRISM DOME"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -341,6 +345,10 @@ impl WorldPack for PrangriWorld {
 
     fn dive_mutator(self) -> DiveMutator {
         DiveMutator::PrismBubble
+    }
+
+    fn dome_mutator(self) -> DomeMutator {
+        DomeMutator::PrismOrbit
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -575,6 +583,10 @@ impl WorldPack for PrangriWorld {
 
     fn dive_caption_start(self) -> &'static str {
         "WASD/Arrows swim, Space fires torpedo, B triggers Prism Bubble."
+    }
+
+    fn dome_caption_start(self) -> &'static str {
+        "A/D rotate, W/Up thrust, Space fires plasma, B triggers Prism Orbit."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

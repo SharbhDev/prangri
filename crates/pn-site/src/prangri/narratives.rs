@@ -64,7 +64,7 @@ macro_rules! rec {
     };
 }
 
-pub const EXPECTED_FLAGSHIP_COUNT: usize = 41;
+pub const EXPECTED_FLAGSHIP_COUNT: usize = 42;
 pub const EXPECTED_ARCADE_COUNT: usize = 6;
 
 pub const GAME_NARRATIVES: &[GameNarrativeRecord] = &[
@@ -1150,6 +1150,29 @@ pub const GAME_NARRATIVES: &[GameNarrativeRecord] = &[
         "/play/studio/",
         "Check kata 41 in Live Studio",
         "cargo xtask learn start 41-torpedo-depth-hit"
+    ),
+    rec!(
+        "prismdome",
+        Flagship,
+        "Orbital Homing Step Dome",
+        "Geometry and Hit-Testing",
+        "Maps homing mines and 3 counter-rotating defense rings to clamped integer step bounds.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Mine step", "Clamp i64 delta to max_step"),
+            ("Ring layers", "Deterministic 36-sector array"),
+            ("Prism Orbit", "Bounded twin-bolt shield pulse")
+        ],
+        "/play/studio/",
+        "Check kata 42 in Live Studio",
+        "cargo xtask learn start 42-mine-homing-step"
     ),
 ];
 

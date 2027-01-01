@@ -106,7 +106,8 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LUNAR PATROL QUARTET &middot; LUNAR PATROL (3D)</div><h3>PRISM ROVER</h3><p class=\"muted\">3D side-scrolling lunar patrol buggy with crater jumps, boulders, saucers, twin cannons, and Prism Beam.</p></div><span class=\"card-foot\">Launch PRISM ROVER</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CHOPLIFTER QUARTET &middot; CHOPLIFTER (3D)</div><h3>PRISM HELI</h3><p class=\"muted\">3D side-view rescue helicopter with bunker cracking, hostage airlift, AA tanks, drones, and Prism Lift.</p></div><span class=\"card-foot\">Launch PRISM HELI</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ELEVATOR ACTION QUARTET &middot; ELEVATOR ACTION (3D)</div><h3>PRISM LIFT</h3><p class=\"muted\">3D multi-floor skyscraper spy heist with elevator shafts, red intel doors, guards, and Prism Cloak.</p></div><span class=\"card-foot\">Launch PRISM LIFT</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ABYSS RESCUE QUARTET &middot; ABYSS RESCUE (3D)</div><h3>PRISM DIVE</h3><p class=\"muted\">3D deep-sea submarine rescue with oxygen surfacing, divers, sharks, patrol subs, and Prism Bubble.</p></div><span class=\"card-foot\">Launch PRISM DIVE</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ABYSS RESCUE QUARTET &middot; ABYSS RESCUE (3D)</div><h3>PRISM DIVE</h3><p class=\"muted\">3D deep-sea submarine rescue with oxygen surfacing, divers, sharks, patrol subs, and Prism Bubble.</p></div><span class=\"card-foot\">Launch PRISM DIVE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH STAR CASTLE QUARTET &middot; STAR CASTLE (3D)</div><h3>PRISM DOME</h3><p class=\"muted\">3D orbital ring siege with 3 concentric counter-rotating shields, central plasma core, homing mines, and Prism Orbit.</p></div><span class=\"card-foot\">Launch PRISM DOME</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -149,6 +150,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
         html_escape(&resolver.href("/play/prismheli/")),
         html_escape(&resolver.href("/play/prismlift/")),
         html_escape(&resolver.href("/play/prismdive/")),
+        html_escape(&resolver.href("/play/prismdome/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -197,6 +199,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
     let prismheli_href = html_escape(&resolver.href("/play/prismheli/"));
     let prismlift_href = html_escape(&resolver.href("/play/prismlift/"));
     let prismdive_href = html_escape(&resolver.href("/play/prismdive/"));
+    let prismdome_href = html_escape(&resolver.href("/play/prismdome/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -296,7 +299,9 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <div class=\"eyebrow\">TANTRH 3D ELEVATOR ACTION QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/lift/\" rel=\"noopener noreferrer\">Cyber Lift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaglift/\" rel=\"noopener noreferrer\">Forge Lift (Shulni)</a> &middot; <a href=\"{prismlift_href}\">Prism Lift (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/lift/\" rel=\"noopener noreferrer\">Summit Lift (Mandrh)</a></p>\
 <div class=\"eyebrow\">TANTRH 3D ABYSS RESCUE QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/dive/\" rel=\"noopener noreferrer\">Cyber Dive (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdive/\" rel=\"noopener noreferrer\">Forge Dive (Shulni)</a> &middot; <a href=\"{prismdive_href}\">Prism Dive (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/dive/\" rel=\"noopener noreferrer\">Summit Dive (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/dive/\" rel=\"noopener noreferrer\">Cyber Dive (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdive/\" rel=\"noopener noreferrer\">Forge Dive (Shulni)</a> &middot; <a href=\"{prismdive_href}\">Prism Dive (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/dive/\" rel=\"noopener noreferrer\">Summit Dive (Mandrh)</a></p>\
+<div class=\"eyebrow\">TANTRH 3D STAR CASTLE QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/dome/\" rel=\"noopener noreferrer\">Cyber Dome (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdome/\" rel=\"noopener noreferrer\">Forge Dome (Shulni)</a> &middot; <a href=\"{prismdome_href}\">Prism Dome (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/dome/\" rel=\"noopener noreferrer\">Summit Dome (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),

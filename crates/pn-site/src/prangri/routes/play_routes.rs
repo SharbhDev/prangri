@@ -380,6 +380,13 @@ pub(super) fn insert_play_routes(
             "PRISM DIVE",
             "Tier-2 3D deep-sea submarine rescue with oxygen surfacing, divers, sharks, patrol subs, and Prism Bubble.",
         ),
+        (
+            "prismdome",
+            42u32,
+            8u32,
+            "PRISM DOME",
+            "Tier-2 3D orbital ring siege with 3 concentric counter-rotating shields, central plasma core, homing mines, and Prism Orbit.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
