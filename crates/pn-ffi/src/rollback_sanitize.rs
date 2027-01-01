@@ -180,8 +180,13 @@ fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_
     }
 }
 
-fn strip_terminal_escapes_inner(raw: &str, preserve_bare_tail: bool) -> String {
-    let mut cleaned = String::with_capacity(raw.len());
+fn strip_terminal_escapes_inner(
+    raw: &str,
+    preserve_bare_tail: bool,
+    map_ws_to_space: bool,
+    drop_spaces: bool,
+) -> String {
+    let mut cleaned = String::with_capacity(raw.len().min(MAX_RAW_ERROR_VALUE_BYTES));
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -226,6 +231,8 @@ fn strip_terminal_escapes_inner(raw: &str, preserve_bare_tail: bool) -> String {
             '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}' => {
                 skip_st_sequence(&mut chars, false);
             }
+            '\t' | '\r' | '\n' if map_ws_to_space => cleaned.push(' '),
+            c if drop_spaces && c.is_whitespace() => {}
             c if is_unsafe_display_char(c) => {}
             c => cleaned.push(c),
         }
@@ -233,18 +240,30 @@ fn strip_terminal_escapes_inner(raw: &str, preserve_bare_tail: bool) -> String {
     cleaned
 }
 
-fn strip_around_redacted_markers(input: &str, preserve_bare_tail: bool) -> String {
-    let mut out = String::with_capacity(input.len());
+fn strip_around_redacted_markers(
+    input: &str,
+    preserve_bare_tail: bool,
+    map_ws_to_space: bool,
+    drop_spaces: bool,
+) -> String {
+    let mut out = String::with_capacity(input.len().min(MAX_RAW_ERROR_VALUE_BYTES));
     let mut rest = input;
     while let Some(idx) = rest.find(REDACTED_TAG) {
         out.push_str(&strip_terminal_escapes_inner(
             &rest[..idx],
             preserve_bare_tail,
+            map_ws_to_space,
+            drop_spaces,
         ));
         out.push_str(REDACTED_TAG);
         rest = &rest[idx + REDACTED_TAG.len()..];
     }
-    out.push_str(&strip_terminal_escapes_inner(rest, preserve_bare_tail));
+    out.push_str(&strip_terminal_escapes_inner(
+        rest,
+        preserve_bare_tail,
+        map_ws_to_space,
+        drop_spaces,
+    ));
     out
 }
 
@@ -313,7 +332,7 @@ fn match_secret_prefix(rest: &str, allow_word_start: bool) -> Option<(&'static s
 }
 
 fn redact_url_userinfo(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(MAX_RAW_ERROR_VALUE_BYTES));
     let mut rest = input;
     while let Some(scheme_end) = rest.find("://") {
         let after_scheme = scheme_end + 3;
@@ -343,8 +362,36 @@ fn is_token_delimiter(c: char) -> bool {
         )
 }
 
-fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
-    let mut out = String::with_capacity(input.len());
+fn find_delim_end_csi_aware(after: &str, is_delim: impl Fn(char) -> bool) -> usize {
+    let mut in_csi = false;
+    let mut chars = after.char_indices().peekable();
+    while let Some((idx, c)) = chars.next() {
+        if c == '\x1b' && chars.peek().is_some_and(|&(_, next)| next == '[') {
+            let _ = chars.next();
+            in_csi = true;
+            continue;
+        }
+        if c == '\u{009B}' {
+            in_csi = true;
+            continue;
+        }
+        if in_csi {
+            if ('@'..='~').contains(&c) {
+                in_csi = false;
+            } else if c.is_whitespace() {
+                return idx;
+            }
+            continue;
+        }
+        if is_delim(c) {
+            return idx;
+        }
+    }
+    after.len()
+}
+
+fn redact_secrets_impl(input: &str) -> String {
+    let mut out = String::with_capacity(input.len().min(MAX_RAW_ERROR_VALUE_BYTES));
     let mut cursor = 0usize;
     while cursor < input.len() {
         let rest = &input[cursor..];
@@ -371,40 +418,19 @@ fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
             {
                 matched_len
             } else if prefix == "Authorization:" {
-                let end_rel = after_prefix
-                    .find(['\n', '\r', ',', ';', ')', ']', '}'])
-                    .unwrap_or(after_prefix.len());
+                let end_rel = find_delim_end_csi_aware(after_prefix, |c| {
+                    matches!(c, '\n' | '\r' | ',' | ';' | ')' | ']' | '}')
+                });
                 matched_len + end_rel
             } else {
-                let end_rel = after_prefix
-                    .find(is_token_delimiter)
-                    .unwrap_or(after_prefix.len());
+                let end_rel = find_delim_end_csi_aware(after_prefix, is_token_delimiter);
                 matched_len + end_rel
             };
             out.push_str(REDACTED_TAG);
             cursor += skip;
         } else if let Some(ch) = rest.chars().next() {
-            if strip_plain {
-                let mut next_secret = rest.len();
-                let mut pos = ch.len_utf8();
-                while pos < rest.len() {
-                    if match_secret_prefix(&rest[pos..], is_word_boundary(input, cursor + pos))
-                        .is_some()
-                    {
-                        next_secret = pos;
-                        break;
-                    }
-                    let Some(c) = rest[pos..].chars().next() else {
-                        break;
-                    };
-                    pos += c.len_utf8();
-                }
-                out.push_str(&strip_terminal_escapes_inner(&rest[..next_secret], false));
-                cursor += next_secret;
-            } else {
-                out.push(ch);
-                cursor += ch.len_utf8();
-            }
+            out.push(ch);
+            cursor += ch.len_utf8();
         } else {
             break;
         }
@@ -414,17 +440,35 @@ fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
 
 fn scrub_k_inv_12_local(input: &str) -> String {
     let url_clean = redact_url_userinfo(input);
-    redact_secrets_impl(&url_clean, false)
+    redact_secrets_impl(&url_clean)
 }
 
-/// Strips unsafe display chars and ANSI escapes and redacts `K-INV-12` secrets.
-pub(crate) fn sanitize_backend_value(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_RAW_ERROR_VALUE_BYTES);
-    let std_pre = scrub_k_inv_12_local(&strip_terminal_escapes_inner(bounded, false));
-    let soft_pre = scrub_k_inv_12_local(&strip_terminal_escapes_inner(bounded, true));
+fn sanitize_best_candidate(bounded: &str, map_ws_to_space: bool, drop_spaces: bool) -> String {
+    let std_pre = scrub_k_inv_12_local(&strip_terminal_escapes_inner(
+        bounded,
+        false,
+        map_ws_to_space,
+        drop_spaces,
+    ));
+    let soft_pre = scrub_k_inv_12_local(&strip_terminal_escapes_inner(
+        bounded,
+        true,
+        map_ws_to_space,
+        drop_spaces,
+    ));
     let pre = scrub_k_inv_12_local(bounded);
-    let raw_std = scrub_k_inv_12_local(&strip_around_redacted_markers(&pre, false));
-    let raw_soft = scrub_k_inv_12_local(&strip_around_redacted_markers(&pre, true));
+    let raw_std = scrub_k_inv_12_local(&strip_around_redacted_markers(
+        &pre,
+        false,
+        map_ws_to_space,
+        drop_spaces,
+    ));
+    let raw_soft = scrub_k_inv_12_local(&strip_around_redacted_markers(
+        &pre,
+        true,
+        map_ws_to_space,
+        drop_spaces,
+    ));
     let mut best = std_pre;
     let mut best_count = best.matches(REDACTED_TAG).count();
     for candidate in [soft_pre, raw_std, raw_soft] {
@@ -434,6 +478,42 @@ pub(crate) fn sanitize_backend_value(raw: &str) -> String {
             best = candidate;
         }
     }
+    best
+}
+
+/// Strips unsafe display chars and ANSI escapes, redacts `K-INV-12` secrets, and caps output bytes.
+pub(crate) fn sanitize_bounded_bytes(
+    raw: &str,
+    max_raw_bytes: usize,
+    max_out_bytes: usize,
+    map_ws_to_space: bool,
+    drop_spaces: bool,
+) -> String {
+    if max_out_bytes == 0 {
+        return String::new();
+    }
+    let bounded = truncate_utf8(raw, max_raw_bytes);
+    let best = sanitize_best_candidate(bounded, map_ws_to_space, drop_spaces);
+    let mut out = String::with_capacity(best.len().min(max_out_bytes));
+    for ch in best.chars() {
+        let mapped = match ch {
+            '\t' | '\r' | '\n' if map_ws_to_space => ' ',
+            c if drop_spaces && c.is_whitespace() => continue,
+            c if is_unsafe_display_char(c) => continue,
+            c => c,
+        };
+        if out.len().saturating_add(mapped.len_utf8()) > max_out_bytes {
+            break;
+        }
+        out.push(mapped);
+    }
+    out
+}
+
+/// Strips unsafe display chars and ANSI escapes and redacts `K-INV-12` secrets.
+pub(crate) fn sanitize_backend_value(raw: &str) -> String {
+    let bounded = truncate_utf8(raw, MAX_RAW_ERROR_VALUE_BYTES);
+    let best = sanitize_best_candidate(bounded, false, false);
     let mut out = String::new();
     let mut count = 0usize;
     for ch in best.chars() {

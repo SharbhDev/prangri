@@ -250,17 +250,6 @@ pub const fn kms_host_supported() -> bool {
     cfg!(target_os = "linux")
 }
 
-fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
-}
-
 fn is_unsafe_drm_path_char(ch: char) -> bool {
     if ch.is_control() || ch.is_whitespace() {
         return true;
@@ -295,12 +284,13 @@ fn is_unsafe_drm_path_char(ch: char) -> bool {
 
 pub(crate) fn sanitize_drm_path_for_error(path: &Path) -> String {
     let raw = path.to_string_lossy();
-    let bounded_raw = truncate_utf8(raw.as_ref(), MAX_DRM_DEVICE_PATH_BYTES);
-    let cleaned: String = bounded_raw
-        .chars()
-        .filter(|&ch| !is_unsafe_drm_path_char(ch))
-        .collect();
-    truncate_utf8(&cleaned, MAX_ERROR_DRM_PATH_BYTES).to_owned()
+    crate::rollback_sanitize::sanitize_bounded_bytes(
+        raw.as_ref(),
+        MAX_DRM_DEVICE_PATH_BYTES,
+        MAX_ERROR_DRM_PATH_BYTES,
+        false,
+        true,
+    )
 }
 
 /// Validates that a DRM device path is non-empty, bounded, absolute, traversal-free,

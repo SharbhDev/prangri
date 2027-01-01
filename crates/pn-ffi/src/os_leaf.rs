@@ -40,17 +40,6 @@ const MAX_WAYLAND_CONTENT_HINT_MASK: u32 = 0x03FF;
 /// Wayland `zwp_text_input_v3::content_purpose` max enum value (`terminal = 13`).
 const MAX_WAYLAND_CONTENT_PURPOSE: u32 = 13;
 
-fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let mut end = max_bytes;
-    while !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
-}
-
 fn is_invisible_or_bidi_char(ch: char) -> bool {
     matches!(
         ch,
@@ -81,22 +70,13 @@ fn is_invisible_or_bidi_char(ch: char) -> bool {
 }
 
 fn sanitize_throttle_label(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_RAW_A11Y_LABEL_BYTES);
-    let mut out = String::with_capacity(bounded.len().min(MAX_A11Y_LABEL_BYTES));
-    for ch in bounded.chars() {
-        let mapped = match ch {
-            '\t' | '\r' | '\n' => Some(' '),
-            c if c.is_control() || is_invisible_or_bidi_char(c) => None,
-            c => Some(c),
-        };
-        if let Some(c) = mapped {
-            if out.len().saturating_add(c.len_utf8()) > MAX_A11Y_LABEL_BYTES {
-                break;
-            }
-            out.push(c);
-        }
-    }
-    out
+    crate::rollback_sanitize::sanitize_bounded_bytes(
+        raw,
+        MAX_RAW_A11Y_LABEL_BYTES,
+        MAX_A11Y_LABEL_BYTES,
+        true,
+        false,
+    )
 }
 
 /// Maximum wire string payload accepted by the Wayland `zwp_text_input_v3` decoder.

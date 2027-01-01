@@ -125,6 +125,48 @@ fn drm_device_path_validator_rejects_invisibles_bidi_whitespace_oversized_and_sc
     }
 }
 
+#[test]
+fn drm_device_path_validator_strips_ansi_and_scrubs_k_inv_12_secrets() {
+    use std::path::Path;
+
+    for (label, raw, leaks) in [
+        (
+            "ghp ANSI",
+            "/dev/dri/\x1b[31mghp_kmsleak123\x1b[0m",
+            &["kmsleak123", "[31m"][..],
+        ),
+        (
+            "Bearer space",
+            "/dev/dri/Bearer kmsbearer456",
+            &["kmsbearer456"][..],
+        ),
+        (
+            "OSC title + SRX-SECRET",
+            "/dev/dri/\x1b]0;spoof\x07SRX-SECRET:kmssrx789",
+            &["spoof", "kmssrx789"][..],
+        ),
+        (
+            "inner semicolon CSI + CSI tail",
+            "/dev/dri/ghp_abc\x1b[31;1mkmssemi \x1b[31;ghp_kmstail",
+            &["kmssemi", "kmstail", "[31"][..],
+        ),
+    ] {
+        let Err(KmsError::DeviceUnavailable { path, .. }) =
+            validate_drm_device_path(Path::new(raw))
+        else {
+            panic!("{label}: expected DeviceUnavailable error");
+        };
+        assert!(!path.contains('\x1b'), "{label}: leaked ESC in {path:?}");
+        for leak in leaks {
+            assert!(!path.contains(leak), "{label}: leaked {leak} in {path:?}");
+        }
+        assert!(
+            path.contains("[REDACTED:secret]"),
+            "{label}: missing redaction marker in {path:?}"
+        );
+    }
+}
+
 fn drm_event(kind: u32, len: u32) -> Vec<u8> {
     let mut ev = Vec::new();
     ev.extend_from_slice(&kind.to_ne_bytes());
