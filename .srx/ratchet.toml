@@ -1,0 +1,51 @@
+schema_version = 1
+repo = "prangri"
+aggregation = "dedup_union"
+
+[manifests]
+locked = [
+  "Cargo.toml",
+  "crates/pn-arcade/Cargo.toml",
+  "crates/pn-arcade-sys/Cargo.toml",
+  "crates/pn-backdrop-sys/Cargo.toml",
+  "crates/pn-desktop/Cargo.toml",
+  "crates/pn-ffi/Cargo.toml",
+  "crates/pn-flagship/Cargo.toml",
+  "crates/pn-flagship-sys/Cargo.toml",
+  "crates/pn-island/Cargo.toml",
+  "crates/pn-island-sys/Cargo.toml",
+  "crates/pn-kit/Cargo.toml",
+  "crates/pn-site/Cargo.toml",
+  "crates/pn-xtask/Cargo.toml",
+  "examples/rust/Cargo.toml",
+  "examples/sbc-kiosk/Cargo.toml",
+  "probes/graduation/Cargo.toml",
+  "probes/sbc/Cargo.toml",
+  "probes/web/Cargo.toml",
+]
+unlocked = []
+
+[static_graph.runtime_default]
+transitive_crates = 325
+native_build_crates = 49
+
+[static_graph.optional]
+transitive_crates = 325
+native_build_crates = 49
+
+[dynamic_artifact]
+shipped_binary_kib = 0
+cold_compile_secs = 0
+srxd_idle_rss_mib = 0
+
+[zone2]
+code_paths = []
+
+[exit_class_overrides]
+ring = "Custody"
+rustls = "Custody"
+subtle = "Custody"
+zeroize = "Custody"
+getrandom = "Custody"
+libc = "OsAbi"
+windows-sys = "OsAbi"

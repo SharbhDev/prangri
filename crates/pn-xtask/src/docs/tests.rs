@@ -109,7 +109,7 @@ fn sovereignty_guards_reject_retired_key_bare_codeowners_and_mit_manifests() {
     assert!(
         fs::write(
             dir.join(".github/CODEOWNERS"),
-            "/LICENSE @sarvex\n/NOTICE @sarvex\n/DCO @sarvex\n/TRADEMARKS.md @sarvex\n/REUSE.toml @sarvex\n/.srx/allowed_signers @sarvex\n/.github/workflows/ @sarvex\n* @sarvex\n"
+            "/LICENSE @sarvex\n/NOTICE @sarvex\n/DCO @sarvex\n/TRADEMARKS.md @sarvex\n/REUSE.toml @sarvex\n/Cargo.lock @sarvex\n/deny.toml @sarvex\n/.srx/allowed_signers @sarvex\n/.srx/ratchet.toml @sarvex\n/.github/workflows/ @sarvex\n* @sarvex\n"
         )
         .is_ok()
     );

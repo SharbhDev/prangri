@@ -308,7 +308,10 @@ fn check_sovereignty_guards(repo_root: &Path, errors: &mut Vec<String>) {
                     "/DCO",
                     "/TRADEMARKS.md",
                     "/REUSE.toml",
+                    "/Cargo.lock",
+                    "/deny.toml",
                     "/.srx/allowed_signers",
+                    "/.srx/ratchet.toml",
                     "/.github/workflows/",
                 ] {
                     if !entries.contains(&lock) {
