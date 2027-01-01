@@ -347,3 +347,90 @@ fn m38_inline_widgets_and_a11y_bridge_block_csi_k_inv_12_bypasses() {
         }
     }
 }
+
+#[test]
+fn m39_receipt_and_rollback_errors_block_csi_k_inv_12_bypasses() {
+    use pn_core::is_unsafe_ui_char;
+    use pn_ffi::rollback::{BackendConfigError, GuiBackend, RuntimeBackend};
+
+    for (case, raw, leaks) in [
+        ("bare ESC ghp", "gh\x1bp_m39ffiesc", &["m39ffiesc"][..]),
+        ("bare CSI ghp", "gh\x1b[p_m39fficsi", &["m39fficsi"][..]),
+        ("C1 CSI ghp", "gh\u{009B}p_m39ffic1", &["m39ffic1"][..]),
+        ("CSI hyphen sk-ant", "sk\x1b[-ant-m39ffiant", &["m39ffiant"][..]),
+        ("CSI colon SRX-SECRET", "SRX-SECRET\x1b[:m39fficol", &["m39fficol"][..]),
+        (
+            "CSI PEM",
+            "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m39ffipem\n-----END PRIVATE KEY-----",
+            &["MIIE_m39ffipem", "PRIVATE KEY"][..],
+        ),
+        (
+            "inner semicolon CSI ghp",
+            "ghp_abcd\x1b[31;1mm39ffisemi",
+            &["m39ffisemi"][..],
+        ),
+        (
+            "unterminated CSI prefix",
+            "\x1b[31;ghp_m39ffitail",
+            &["m39ffitail"][..],
+        ),
+        (
+            "URL userinfo",
+            "https://alice:m39ffipass@example.test/api",
+            &["m39ffipass"][..],
+        ),
+    ] {
+        let rt = RuntimeBackend::parse(raw)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        let gui = GuiBackend::parse(raw)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        let direct = BackendConfigError::UnknownBackend(raw.to_owned()).to_string();
+
+        #[cfg_attr(not(feature = "desktop-host"), allow(unused_mut))]
+        let mut checks = vec![
+            ("rollback.rt", rt.as_str()),
+            ("rollback.gui", gui.as_str()),
+            ("rollback.direct", direct.as_str()),
+        ];
+
+        #[cfg(feature = "desktop-host")]
+        let receipt_json = pn_desktop::FirstHourReceipt::fail(
+            raw,
+            pn_desktop::FirstHourArtifact::PnGui,
+            pn_desktop::FirstHourInput::None,
+            None,
+            pn_desktop::FirstHourErrorClass::WindowInit,
+            raw,
+        )
+        .to_json();
+        #[cfg(feature = "desktop-host")]
+        checks.push(("receipt.json", receipt_json.as_str()));
+
+        for (surface, text) in checks {
+            if surface != "receipt.json" {
+                assert!(
+                    !text.chars().any(is_unsafe_ui_char),
+                    "{case} ({surface}): unsafe char in {text:?}"
+                );
+            }
+            assert!(
+                !text.contains("[31m"),
+                "{case} ({surface}): leaked [31m in {text:?}"
+            );
+            for leak in leaks {
+                assert!(
+                    !text.contains(leak),
+                    "{case} ({surface}): leaked {leak:?} in {text:?}"
+                );
+            }
+            assert!(
+                text.contains("[REDACTED:secret]"),
+                "{case} ({surface}): missing redaction marker in {text:?}"
+            );
+        }
+    }
+}
