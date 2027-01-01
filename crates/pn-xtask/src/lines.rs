@@ -1,6 +1,5 @@
 //! Warns about hand-written source files over the line limit (issue `#324`).
 
-use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 use std::process::Command;
@@ -86,15 +85,9 @@ pub fn large_files(repo_root: &Path, paths: &[String]) -> Vec<(String, usize)> {
 }
 
 fn read_source(path: &Path) -> Option<String> {
-    if !fs::symlink_metadata(path).ok()?.file_type().is_file() {
-        return None;
-    }
+    let (file, _) = crate::fsio::open_regular_nofollow(path).ok()?;
     let mut bytes = Vec::new();
-    File::open(path)
-        .ok()?
-        .take(MAX_SOURCE_BYTES)
-        .read_to_end(&mut bytes)
-        .ok()?;
+    file.take(MAX_SOURCE_BYTES).read_to_end(&mut bytes).ok()?;
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 

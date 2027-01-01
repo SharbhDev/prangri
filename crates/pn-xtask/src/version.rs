@@ -536,11 +536,13 @@ pub fn set(repo_root: &Path, new: &str, dry_run: bool) -> Result<(), String> {
         return Ok(());
     }
     for (rel, text) in &next {
-        fs::write(repo_root.join(rel), text).map_err(|e| format!("Failed writing '{rel}': {e}"))?;
+        crate::fsio::write_regular_atomic_nofollow(&repo_root.join(rel), text.as_bytes())?;
     }
     if version_changed {
-        fs::write(repo_root.join("VERSION"), format!("{new}\n"))
-            .map_err(|e| format!("Failed writing VERSION: {e}"))?;
+        crate::fsio::write_regular_atomic_nofollow(
+            &repo_root.join("VERSION"),
+            format!("{new}\n").as_bytes(),
+        )?;
     }
     println!(
         "OK: version {old} -> {new}: updated {} file(s). Run `cargo xtask version check` and `cargo xtask docs check` next.",
@@ -611,5 +613,31 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             "Usage: cargo xtask version check | cargo xtask version set <semver> [--dry-run]"
                 .to_owned(),
         ),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::set;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn set_refuses_symlinked_version_file() -> Result<(), String> {
+        let dir = std::env::temp_dir().join(format!("pn-xtask-version-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let real = dir.join("real_version");
+        fs::write(&real, "0.0.1\n").map_err(|e| e.to_string())?;
+        symlink(&real, dir.join("VERSION")).map_err(|e| e.to_string())?;
+
+        assert!(set(&dir, "0.0.2", false).is_err());
+        assert_eq!(
+            fs::read_to_string(&real).map_err(|e| e.to_string())?,
+            "0.0.1\n"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

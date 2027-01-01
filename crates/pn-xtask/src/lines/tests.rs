@@ -61,3 +61,19 @@ fn skips_generated_known_missing_and_non_source_files() -> Result<(), std::io::E
     assert_eq!(large_files(&root, &paths), Vec::new());
     fs::remove_dir_all(&root)
 }
+
+#[cfg(unix)]
+#[test]
+fn skips_symlinked_source_files_and_symlinked_parent_dirs() -> Result<(), std::io::Error> {
+    use std::os::unix::fs::symlink;
+
+    let over = lines(MAX_HAND_WRITTEN_LINES + 1);
+    let (root, _) = fixture("symlinks", &[("real/big.rs", over)])?;
+    let real_file = root.join("real/big.rs");
+    symlink(&real_file, root.join("link.rs"))?;
+    symlink(root.join("real"), root.join("link_dir"))?;
+
+    let paths = vec!["link.rs".to_owned(), "link_dir/big.rs".to_owned()];
+    assert_eq!(large_files(&root, &paths), Vec::new());
+    fs::remove_dir_all(&root)
+}

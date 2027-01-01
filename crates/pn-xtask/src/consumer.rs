@@ -23,47 +23,8 @@ fn toml_escape_path(raw: &str) -> Result<String, String> {
     Ok(out)
 }
 
-fn is_system_root_symlink(path: &Path) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-        false
-    }
-}
-
-fn reject_symlink_ancestors(path: &Path) -> Result<(), String> {
-    for ancestor in path.ancestors() {
-        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
-            continue;
-        }
-        match fs::symlink_metadata(ancestor) {
-            Ok(meta) if crate::is_symlink_or_reparse(&meta) => {
-                return Err(format!(
-                    "path '{}' must not be a symlink",
-                    ancestor.display()
-                ));
-            }
-            Ok(_) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("failed inspecting '{}': {e}", ancestor.display())),
-        }
-    }
-    Ok(())
-}
-
 fn write_file(path: &Path, contents: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        reject_symlink_ancestors(parent)?;
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("create_dir_all {}: {e}", parent.display()))?;
-        reject_symlink_ancestors(parent)?;
-    }
-    reject_symlink_ancestors(path)?;
-    fs::write(path, contents).map_err(|e| format!("write {}: {e}", path.display()))
+    crate::fsio::write_regular_atomic_nofollow(path, contents.as_bytes())
 }
 
 fn sbc_manifest(crates_dir: &str) -> String {
@@ -247,12 +208,22 @@ fn run_cargo(dir: &Path, args: &[&str]) -> Result<(), String> {
 /// Deletes `target/xtask-consumer-check` before each run and on success; preserves it on failure.
 pub fn check(repo_root: &Path) -> Result<(), String> {
     let target_dir = repo_root.join("target");
-    reject_symlink_ancestors(&target_dir)?;
+    crate::reject_symlink_ancestors(&target_dir)?;
     let base = target_dir.join("xtask-consumer-check");
-    reject_symlink_ancestors(&base)?;
-    if base.exists() {
-        fs::remove_dir_all(&base)
-            .map_err(|e| format!("failed clearing {}: {e}", base.display()))?;
+    crate::reject_symlink_ancestors(&base)?;
+    match fs::symlink_metadata(&base) {
+        Ok(meta) => {
+            if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "path '{}' must be a regular non-symlink directory",
+                    base.display()
+                ));
+            }
+            fs::remove_dir_all(&base)
+                .map_err(|e| format!("failed clearing {}: {e}", base.display()))?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("failed inspecting '{}': {e}", base.display())),
     }
     let crates_dir = toml_escape_path(&to_posix(&repo_root.join("crates")))?;
 
@@ -275,8 +246,8 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     run_cargo(&desktop_dir, &["check", "--offline"])?;
     run_cargo(&kit_dir, &["run", "--offline"])?;
 
-    reject_symlink_ancestors(&target_dir)?;
-    reject_symlink_ancestors(&base)?;
+    crate::reject_symlink_ancestors(&target_dir)?;
+    crate::reject_symlink_ancestors(&base)?;
     fs::remove_dir_all(&base).map_err(|e| format!("failed cleaning {}: {e}", base.display()))?;
     println!(
         "OK: consumer check passed (SBC 0 B tiles + 10-crate desktop + single-crate pn-kit offline)."

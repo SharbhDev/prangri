@@ -371,7 +371,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         ["record", "--out", path] => {
             let text = record(repo_root)?;
-            std::fs::write(path, text).map_err(|e| format!("Failed writing {path}: {e}"))?;
+            write_record(Path::new(path), &text)?;
             println!("OK: wrote toolchain record to {path}.");
             Ok(())
         }
@@ -379,5 +379,41 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             "Usage: cargo xtask toolchain check | cargo xtask toolchain record [--out <path>]"
                 .to_owned(),
         ),
+    }
+}
+
+fn write_record(path: &Path, text: &str) -> Result<(), String> {
+    crate::fsio::write_regular_atomic_nofollow(path, text.as_bytes())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::write_record;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn write_record_rejects_symlink_target_and_parent() -> Result<(), String> {
+        let dir = std::env::temp_dir().join(format!("pn-xtask-toolchain-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let real = dir.join("real");
+        fs::create_dir_all(&real).map_err(|e| e.to_string())?;
+        let target = real.join("rec.yaml");
+        write_record(&target, "schema_version: 1\n")?;
+        assert_eq!(
+            fs::read_to_string(&target).map_err(|e| e.to_string())?,
+            "schema_version: 1\n"
+        );
+
+        let link_file = real.join("link.yaml");
+        symlink(&target, &link_file).map_err(|e| e.to_string())?;
+        assert!(write_record(&link_file, "evil").is_err());
+
+        let link_dir = dir.join("link_dir");
+        symlink(&real, &link_dir).map_err(|e| e.to_string())?;
+        assert!(write_record(&link_dir.join("out.yaml"), "evil").is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
