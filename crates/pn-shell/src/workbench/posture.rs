@@ -97,9 +97,16 @@ impl PrangriWorkbench {
         self.chrome_dirty = true;
     }
 
-    /// Returns the active DTN carrier spool HUD snapshot.
+    /// Returns the active DTN carrier spool HUD snapshot, failing closed on air-gap or invalid state.
     #[must_use]
-    pub const fn dtn_spool_hud(&self) -> DtnSpoolHudView {
+    pub fn dtn_spool_hud(&self) -> DtnSpoolHudView {
+        if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
+            || !self.proximity_view.is_active_valid()
+            || self.proximity_view.validate().is_err()
+            || self.dtn_spool_hud.validate().is_err()
+        {
+            return DtnSpoolHudView::disabled();
+        }
         self.dtn_spool_hud
     }
 

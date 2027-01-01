@@ -276,3 +276,44 @@ fn set_dtn_spool_hud_and_wire_reject_u32_counter_overflow() {
     assert!(wb.ingest_dtn_telemetry_wire(&raw).is_err());
     assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
 }
+
+#[test]
+fn dtn_spool_hud_read_path_fails_closed_on_direct_mutation() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Active,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(900, None));
+    wb.set_dtn_spool_hud(DtnSpoolHudView {
+        transport: DtnTransportMode::Gatt,
+        queued_bundles: 5,
+        control_bundles: 2,
+        bulk_bundles: 3,
+        tombstones: 1,
+    });
+    assert_eq!(wb.dtn_spool_hud().queued_bundles, 5);
+
+    wb.dtn_spool_hud.queued_bundles = 1;
+    assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+    wb.dtn_spool_hud.queued_bundles = 5;
+
+    wb.dtn_spool_hud.transport = DtnTransportMode::Disabled;
+    assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+    wb.dtn_spool_hud.transport = DtnTransportMode::Gatt;
+
+    wb.proximity_view.ttl_remaining_secs = 0;
+    assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+    wb.proximity_view.ttl_remaining_secs = 900;
+
+    wb.airgap_view.egress_state = AirgapBadgeState::AirgapLocal;
+    assert_eq!(wb.dtn_spool_hud(), DtnSpoolHudView::disabled());
+}
