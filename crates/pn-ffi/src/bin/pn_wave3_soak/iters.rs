@@ -476,3 +476,36 @@ pub(super) fn run_glyph_atlas_soak_step() -> (u64, u64) {
     ops += 8;
     (ops, mismatches)
 }
+
+pub(super) fn run_optical_soak_step() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    if sn_render::optical_verify() != 1 {
+        mismatches += 1;
+    }
+    ops += 1;
+
+    let fp = sn_render::optical_quarter_res_footprint(1_920, 1_080);
+    let big = sn_render::optical_quarter_res_footprint(4_096, 4_096);
+    let down = sn_render::optical_kawase_down_channel(128, 128, 128, 128, 128);
+    let rgba = sn_render::optical_scrim_composite_rgba(100, 150, 200, 0x8020_4060);
+    let mut st = sn_render::optical_pipeline_new();
+    let _ = sn_render::optical_pipeline_set_phase_b_enabled(&mut st, true);
+    let ex = sn_render::optical_pipeline_plan_pass(
+        &mut st, 320, 200, 10, 10, 100, 80, 5, 10_000, 80, false, true, 10,
+    );
+    let purged = sn_render::optical_pipeline_on_pacing_mode_change(&mut st, 3);
+    if fp.ok != 1
+        || big.ok != 0
+        || down != 128
+        || (rgba >> 24) != 255
+        || ex.outcome != 0
+        || ex.pass_id != 1
+        || purged == 0
+        || st.allocated_bytes != 0
+    {
+        mismatches += 1;
+    }
+    ops += 6;
+    (ops, mismatches)
+}

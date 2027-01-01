@@ -574,3 +574,7 @@ pub fn glyph_atlas_plan_insert(
         )
     }
 }
+
+#[path = "render_optical.rs"]
+mod optical;
+pub use optical::*;

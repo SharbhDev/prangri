@@ -1,0 +1,476 @@
+pub struct OpticalScissorOut {
+    x: I32,
+    y: I32,
+    width: U32,
+    height: U32,
+    valid: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+}
+
+pub struct OpticalFootprintOut {
+    total_bytes: U64,
+    half_w: U32,
+    half_h: U32,
+    quarter_w: U32,
+    quarter_h: U32,
+    ok: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+    pad3: U32,
+}
+
+pub struct OpticalPipelineState {
+    allocated_bytes: U64,
+    peak_bytes: U64,
+    tripped_at_ms: U64,
+    passes_executed: U64,
+    passes_skipped_sealed_safety: U64,
+    passes_skipped_policy: U64,
+    passes_skipped_apca: U64,
+    passes_skipped_breaker: U64,
+    bytes_reclaimed_total: U64,
+    reclaim_count: U32,
+    breaker_fault_count: U32,
+    faults_recorded: U32,
+    dormant_purges: U32,
+    vram_yield_purges: U32,
+    half_w: U32,
+    half_h: U32,
+    quarter_w: U32,
+    quarter_h: U32,
+    phase_b_enabled: U8,
+    breaker_tripped: U8,
+    breaker_faulted_pass: U8,
+    has_tripped_at: U8,
+    vram_yield_active: U8,
+    wgsl_verified: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U32,
+}
+
+pub struct OpticalPassPlanOut {
+    scratch_bytes: U64,
+    reclaimed_bytes: U64,
+    scissor_x: I32,
+    scissor_y: I32,
+    scissor_w: U32,
+    scissor_h: U32,
+    half_w: U32,
+    half_h: U32,
+    quarter_w: U32,
+    quarter_h: U32,
+    outcome: U8,
+    skip_reason: U8,
+    error_code: U8,
+    pass_id: U8,
+    fallback_profile: U8,
+    apca_lc: U8,
+    pad0: U8,
+    pad1: U8,
+}
+
+pub const MAX_OPTICAL_SCRATCH_BYTES: U64 = 16777216
+
+pub const MIN_MODAL_BLUR_APCA_LC: U8 = 75
+
+pub const EFFECT_MIX_FULL_BPS: U16 = 10000
+
+pub const OPTICAL_FIDELITY_LAYERED: U8 = 4
+
+pub const OPTICAL_FIDELITY_OPTICAL: U8 = 5
+
+pub const OPTICAL_CLAMP_VRAM_PRESSURE: U16 = 16384
+
+pub const OPTICAL_CLAMP_SHADER_BREAKER: U16 = 32768
+
+pub const OPTICAL_PASS_NONE: U8 = 0
+
+pub const OPTICAL_PASS_DUAL_KAWASE_QUARTER_RES: U8 = 1
+
+pub const OPTICAL_OUTCOME_EXECUTED: U8 = 0
+
+pub const OPTICAL_OUTCOME_SKIPPED: U8 = 1
+
+pub const OPTICAL_OUTCOME_FAULT_FALLBACK: U8 = 2
+
+pub const OPTICAL_SKIP_NONE: U8 = 0
+
+pub const OPTICAL_SKIP_SEALED_SAFETY: U8 = 1
+
+pub const OPTICAL_SKIP_PHASE_B_DISABLED: U8 = 2
+
+pub const OPTICAL_SKIP_PROFILE_BELOW_OPTICAL: U8 = 3
+
+pub const OPTICAL_SKIP_EFFECT_MIX_NOT_FULL: U8 = 4
+
+pub const OPTICAL_SKIP_APCA_BELOW_FLOOR: U8 = 5
+
+pub const OPTICAL_SKIP_BREAKER_TRIPPED: U8 = 6
+
+pub const OPTICAL_SKIP_EMPTY_SCISSOR: U8 = 7
+
+pub const OPTICAL_ERR_NONE: U8 = 0
+
+pub const OPTICAL_ERR_INVALID_WGSL: U8 = 1
+
+pub const OPTICAL_ERR_SCRATCH_BUDGET_EXCEEDED: U8 = 2
+
+pub const OPTICAL_ERR_SHADER_COMPILE_FAULT: U8 = 3
+
+pub const OPTICAL_ERR_DEVICE_EXECUTION_FAULT: U8 = 4
+
+pub const OPTICAL_MODE_DORMANT_0HZ: U8 = 3
+
+const U32_MAX: U32 = 4294967295
+
+const U64_MAX: U64 = 18446744073709551615
+
+@no_trap
+fn sat_add_u64(a: U64, b: U64) -> U64 ! {} {
+    if a > U64_MAX - b {
+        U64_MAX
+    } else {
+        a + b
+    }
+}
+
+@no_trap
+fn sat_inc_u64(v: U64) -> U64 ! {} {
+    if v < U64_MAX {
+        v + 1
+    } else {
+        U64_MAX
+    }
+}
+
+@no_trap
+fn sat_inc_u32(v: U32) -> U32 ! {} {
+    if v < U32_MAX {
+        v + 1
+    } else {
+        U32_MAX
+    }
+}
+
+@no_trap
+fn div_or_zero_u64(a: U64, b: U64) -> U64 requires b > 0 else 0 {
+    a / b
+}
+
+@no_trap
+fn u64_checked_mul_ok(a: U64, b: U64) -> Bool ! {} {
+    if b == 0 {
+        return true
+    }
+    a <= div_or_zero_u64(U64_MAX, b)
+}
+
+@no_trap
+fn budget_reclaim_all(st: &mut OpticalPipelineState) -> U64 ! {} {
+    let freed = st.allocated_bytes
+    st.allocated_bytes = 0
+    if freed > 0 {
+        st.reclaim_count = sat_inc_u32(st.reclaim_count)
+    }
+    freed
+}
+
+@no_trap
+fn budget_allocate(st: &mut OpticalPipelineState, bytes: U64) -> Unit ! {} {
+    st.allocated_bytes = sat_add_u64(st.allocated_bytes, bytes)
+    if st.allocated_bytes > st.peak_bytes {
+        st.peak_bytes = st.allocated_bytes
+    }
+}
+
+@no_trap
+fn targets_purge(st: &mut OpticalPipelineState) -> U64 ! {} {
+    st.half_w = 0
+    st.half_h = 0
+    st.quarter_w = 0
+    st.quarter_h = 0
+    budget_reclaim_all(st)
+}
+
+@no_trap
+fn plan_skip(reason: U8, apca_lc: U8) -> OpticalPassPlanOut ! {} {
+    OpticalPassPlanOut { scratch_bytes: 0, reclaimed_bytes: 0, scissor_x: 0, scissor_y: 0, scissor_w: 0, scissor_h: 0, half_w: 0, half_h: 0, quarter_w: 0, quarter_h: 0, outcome: OPTICAL_OUTCOME_SKIPPED, skip_reason: reason, error_code: OPTICAL_ERR_NONE, pass_id: OPTICAL_PASS_NONE, fallback_profile: 0, apca_lc: apca_lc, pad0: 0, pad1: 0 }
+}
+
+@no_trap
+fn plan_fault(error_code: U8, scratch_bytes: U64, reclaimed_bytes: U64) -> OpticalPassPlanOut ! {} {
+    OpticalPassPlanOut { scratch_bytes: scratch_bytes, reclaimed_bytes: reclaimed_bytes, scissor_x: 0, scissor_y: 0, scissor_w: 0, scissor_h: 0, half_w: 0, half_h: 0, quarter_w: 0, quarter_h: 0, outcome: OPTICAL_OUTCOME_FAULT_FALLBACK, skip_reason: OPTICAL_SKIP_NONE, error_code: error_code, pass_id: OPTICAL_PASS_NONE, fallback_profile: OPTICAL_FIDELITY_LAYERED, apca_lc: 0, pad0: 0, pad1: 0 }
+}
+
+@no_trap
+pub fn optical_clip_rect_to_surface(x: I32, y: I32, width: U32, height: U32, surf_w: U32, surf_h: U32) -> OpticalScissorOut ! {} {
+    if width == 0 || height == 0 || surf_w == 0 || surf_h == 0 {
+        return OpticalScissorOut { x: 0, y: 0, width: 0, height: 0, valid: 0, pad0: 0, pad1: 0, pad2: 0 }
+    }
+    let rx: I64 = x
+    let ry: I64 = y
+    let rw: I64 = width
+    let rh: I64 = height
+    let sw: I64 = surf_w
+    let sh: I64 = surf_h
+    let x0: I64 = if rx > 0 {
+        rx
+    } else {
+        0
+    }
+    let y0: I64 = if ry > 0 {
+        ry
+    } else {
+        0
+    }
+    let sum_x: I64 = wrap_add(rx, rw)
+    let sum_y: I64 = wrap_add(ry, rh)
+    let x1: I64 = if sum_x < sw {
+        sum_x
+    } else {
+        sw
+    }
+    let y1: I64 = if sum_y < sh {
+        sum_y
+    } else {
+        sh
+    }
+    if x1 <= x0 || y1 <= y0 {
+        return OpticalScissorOut { x: 0, y: 0, width: 0, height: 0, valid: 0, pad0: 0, pad1: 0, pad2: 0 }
+    }
+    let out_w_i64: I64 = wrap_sub(x1, x0)
+    let out_h_i64: I64 = wrap_sub(y1, y0)
+    let x0_u64: U64 = as_u64_wrap(x0)
+    let y0_u64: U64 = as_u64_wrap(y0)
+    let ow_u64: U64 = as_u64_wrap(out_w_i64)
+    let oh_u64: U64 = as_u64_wrap(out_h_i64)
+    OpticalScissorOut { x: as_i32_wrap(as_u32_wrap(x0_u64)), y: as_i32_wrap(as_u32_wrap(y0_u64)), width: as_u32_wrap(ow_u64), height: as_u32_wrap(oh_u64), valid: 1, pad0: 0, pad1: 0, pad2: 0 }
+}
+
+@no_trap
+pub fn optical_quarter_res_footprint(width: U32, height: U32) -> OpticalFootprintOut ! {} {
+    if width == 0 || height == 0 {
+        return OpticalFootprintOut { total_bytes: 0, half_w: 0, half_h: 0, quarter_w: 0, quarter_h: 0, ok: 1, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    let w64: U64 = width
+    let h64: U64 = height
+    let hw64: U64 = (w64 + 1) / 2
+    let hh64: U64 = (h64 + 1) / 2
+    let qw64: U64 = (hw64 + 1) / 2
+    let qh64: U64 = (hh64 + 1) / 2
+    let half_w: U32 = as_u32_wrap(hw64)
+    let half_h: U32 = as_u32_wrap(hh64)
+    let quarter_w: U32 = as_u32_wrap(qw64)
+    let quarter_h: U32 = as_u32_wrap(qh64)
+    if !u64_checked_mul_ok(hw64, hh64) {
+        return OpticalFootprintOut { total_bytes: U64_MAX, half_w: half_w, half_h: half_h, quarter_w: quarter_w, quarter_h: quarter_h, ok: 0, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    let half_px: U64 = wrap_mul(hw64, hh64)
+    if !u64_checked_mul_ok(half_px, 4) {
+        return OpticalFootprintOut { total_bytes: U64_MAX, half_w: half_w, half_h: half_h, quarter_w: quarter_w, quarter_h: quarter_h, ok: 0, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    let half_bytes: U64 = wrap_mul(half_px, 4)
+    if !u64_checked_mul_ok(qw64, qh64) {
+        return OpticalFootprintOut { total_bytes: U64_MAX, half_w: half_w, half_h: half_h, quarter_w: quarter_w, quarter_h: quarter_h, ok: 0, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    let quarter_px: U64 = wrap_mul(qw64, qh64)
+    if !u64_checked_mul_ok(quarter_px, 4) {
+        return OpticalFootprintOut { total_bytes: U64_MAX, half_w: half_w, half_h: half_h, quarter_w: quarter_w, quarter_h: quarter_h, ok: 0, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    let quarter_bytes: U64 = wrap_mul(quarter_px, 4)
+    if half_bytes > U64_MAX - quarter_bytes {
+        return OpticalFootprintOut { total_bytes: U64_MAX, half_w: half_w, half_h: half_h, quarter_w: quarter_w, quarter_h: quarter_h, ok: 0, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    let total_bytes: U64 = half_bytes + quarter_bytes
+    if total_bytes > MAX_OPTICAL_SCRATCH_BYTES {
+        return OpticalFootprintOut { total_bytes: total_bytes, half_w: half_w, half_h: half_h, quarter_w: quarter_w, quarter_h: quarter_h, ok: 0, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    OpticalFootprintOut { total_bytes: total_bytes, half_w: half_w, half_h: half_h, quarter_w: quarter_w, quarter_h: quarter_h, ok: 1, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+}
+
+@no_trap
+pub fn optical_kawase_down_channel(c: U8, tl: U8, tr: U8, bl: U8, br: U8) -> U8 ! {} {
+    let cu: U32 = c
+    let tlu: U32 = tl
+    let tru: U32 = tr
+    let blu: U32 = bl
+    let bru: U32 = br
+    let sum: U32 = cu * 4 + tlu + tru + blu + bru + 4
+    as_u8_wrap(sum / 8)
+}
+
+@no_trap
+pub fn optical_kawase_up_channel(s1: U8, s2: U8, s3: U8, s4: U8, s5: U8, s6: U8, s7: U8, s8: U8) -> U8 ! {} {
+    let u1: U32 = s1
+    let u2: U32 = s2
+    let u3: U32 = s3
+    let u4: U32 = s4
+    let u5: U32 = s5
+    let u6: U32 = s6
+    let u7: U32 = s7
+    let u8v: U32 = s8
+    let sum: U32 = u1 + u2 * 2 + u3 + u4 * 2 + u5 + u6 * 2 + u7 + u8v * 2 + 6
+    as_u8_wrap(sum / 12)
+}
+
+@no_trap
+pub fn optical_scrim_composite_channel(scrim_c: U8, scrim_a: U8, blur_c: U8) -> U8 ! {} {
+    let sc: U32 = scrim_c
+    let sa: U32 = scrim_a
+    let bc: U32 = blur_c
+    let inv: U32 = 255 - sa
+    let num: U32 = sc * sa + bc * inv + 127
+    as_u8_wrap(num / 255)
+}
+
+@no_trap
+pub fn optical_scrim_composite_rgba(blur_r: U8, blur_g: U8, blur_b: U8, theme_scrim_argb: U32) -> U32 ! {} {
+    let sa: U8 = as_u8_wrap(theme_scrim_argb >> 24 & 255)
+    let sr: U8 = as_u8_wrap(theme_scrim_argb >> 16 & 255)
+    let sg: U8 = as_u8_wrap(theme_scrim_argb >> 8 & 255)
+    let sb: U8 = as_u8_wrap(theme_scrim_argb & 255)
+    let r: U32 = optical_scrim_composite_channel(sr, sa, blur_r)
+    let g: U32 = optical_scrim_composite_channel(sg, sa, blur_g)
+    let b: U32 = optical_scrim_composite_channel(sb, sa, blur_b)
+    4278190080 | r << 16 | g << 8 | b
+}
+
+@no_trap
+pub fn optical_pipeline_new() -> OpticalPipelineState ! {} {
+    OpticalPipelineState { allocated_bytes: 0, peak_bytes: 0, tripped_at_ms: 0, passes_executed: 0, passes_skipped_sealed_safety: 0, passes_skipped_policy: 0, passes_skipped_apca: 0, passes_skipped_breaker: 0, bytes_reclaimed_total: 0, reclaim_count: 0, breaker_fault_count: 0, faults_recorded: 0, dormant_purges: 0, vram_yield_purges: 0, half_w: 0, half_h: 0, quarter_w: 0, quarter_h: 0, phase_b_enabled: 0, breaker_tripped: 0, breaker_faulted_pass: OPTICAL_PASS_NONE, has_tripped_at: 0, vram_yield_active: 0, wgsl_verified: 0, pad0: 0, pad1: 0, pad2: 0 }
+}
+
+@no_trap
+pub fn optical_pipeline_set_phase_b_enabled(st: &mut OpticalPipelineState, enabled: Bool) -> U64 ! {} {
+    st.phase_b_enabled = if enabled {
+        1
+    } else {
+        0
+    }
+    if !enabled {
+        let reclaimed = targets_purge(st)
+        st.bytes_reclaimed_total = sat_add_u64(st.bytes_reclaimed_total, reclaimed)
+        return reclaimed
+    }
+    0
+}
+
+@no_trap
+pub fn optical_pipeline_effective_clamp_mask(st: &OpticalPipelineState) -> U16 ! {} {
+    let mask: U16 = 0
+    if st.breaker_tripped != 0 {
+        mask = mask | OPTICAL_CLAMP_SHADER_BREAKER
+    }
+    if st.vram_yield_active != 0 {
+        mask = mask | OPTICAL_CLAMP_VRAM_PRESSURE
+    }
+    mask
+}
+
+@no_trap
+pub fn optical_pipeline_record_shader_fault(st: &mut OpticalPipelineState, error_code: U8, now_ms: U64) -> OpticalPassPlanOut ! {} {
+    st.breaker_fault_count = sat_inc_u32(st.breaker_fault_count)
+    if st.breaker_tripped == 0 {
+        st.breaker_tripped = 1
+        st.breaker_faulted_pass = OPTICAL_PASS_DUAL_KAWASE_QUARTER_RES
+        st.has_tripped_at = 1
+        st.tripped_at_ms = now_ms
+    }
+    let reclaimed = targets_purge(st)
+    st.faults_recorded = sat_inc_u32(st.faults_recorded)
+    st.bytes_reclaimed_total = sat_add_u64(st.bytes_reclaimed_total, reclaimed)
+    plan_fault(error_code, 0, reclaimed)
+}
+
+@no_trap
+pub fn optical_pipeline_reset_breaker(st: &mut OpticalPipelineState) -> Unit ! {} {
+    st.breaker_tripped = 0
+    st.breaker_faulted_pass = OPTICAL_PASS_NONE
+    st.has_tripped_at = 0
+    st.tripped_at_ms = 0
+    st.vram_yield_active = 0
+}
+
+@no_trap
+pub fn optical_pipeline_on_pacing_mode_change(st: &mut OpticalPipelineState, mode: U8) -> U64 ! {} {
+    if mode != OPTICAL_MODE_DORMANT_0HZ {
+        return 0
+    }
+    let freed = targets_purge(st)
+    st.dormant_purges = sat_inc_u32(st.dormant_purges)
+    st.bytes_reclaimed_total = sat_add_u64(st.bytes_reclaimed_total, freed)
+    freed
+}
+
+@no_trap
+pub fn optical_pipeline_on_vram_pressure_yield(st: &mut OpticalPipelineState) -> U64 ! {} {
+    st.vram_yield_active = 1
+    let freed = targets_purge(st)
+    st.vram_yield_purges = sat_inc_u32(st.vram_yield_purges)
+    st.bytes_reclaimed_total = sat_add_u64(st.bytes_reclaimed_total, freed)
+    freed
+}
+
+@no_trap
+pub fn optical_pipeline_clear_vram_pressure_yield(st: &mut OpticalPipelineState) -> Unit ! {} {
+    st.vram_yield_active = 0
+}
+
+@no_trap
+pub fn optical_pipeline_plan_pass(st: &mut OpticalPipelineState, surf_w: U32, surf_h: U32, rect_x: I32, rect_y: I32, rect_w: U32, rect_h: U32, profile: U8, effect_mix_bps: U16, backdrop_apca_lc: U8, sealed_safety_active: Bool, wgsl_ok: Bool, now_ms: U64) -> OpticalPassPlanOut ! {} {
+    if sealed_safety_active {
+        st.passes_skipped_sealed_safety = sat_inc_u64(st.passes_skipped_sealed_safety)
+        return plan_skip(OPTICAL_SKIP_SEALED_SAFETY, 0)
+    }
+    if st.breaker_tripped != 0 {
+        st.passes_skipped_breaker = sat_inc_u64(st.passes_skipped_breaker)
+        return plan_skip(OPTICAL_SKIP_BREAKER_TRIPPED, 0)
+    }
+    if st.phase_b_enabled == 0 || st.vram_yield_active != 0 {
+        st.passes_skipped_policy = sat_inc_u64(st.passes_skipped_policy)
+        return plan_skip(OPTICAL_SKIP_PHASE_B_DISABLED, 0)
+    }
+    if profile != OPTICAL_FIDELITY_OPTICAL {
+        st.passes_skipped_policy = sat_inc_u64(st.passes_skipped_policy)
+        return plan_skip(OPTICAL_SKIP_PROFILE_BELOW_OPTICAL, 0)
+    }
+    if effect_mix_bps != EFFECT_MIX_FULL_BPS {
+        st.passes_skipped_policy = sat_inc_u64(st.passes_skipped_policy)
+        return plan_skip(OPTICAL_SKIP_EFFECT_MIX_NOT_FULL, 0)
+    }
+    if backdrop_apca_lc < MIN_MODAL_BLUR_APCA_LC {
+        st.passes_skipped_apca = sat_inc_u64(st.passes_skipped_apca)
+        return plan_skip(OPTICAL_SKIP_APCA_BELOW_FLOOR, backdrop_apca_lc)
+    }
+    let sc = optical_clip_rect_to_surface(rect_x, rect_y, rect_w, rect_h, surf_w, surf_h)
+    if sc.valid == 0 {
+        st.passes_skipped_policy = sat_inc_u64(st.passes_skipped_policy)
+        return plan_skip(OPTICAL_SKIP_EMPTY_SCISSOR, 0)
+    }
+    if st.wgsl_verified == 0 {
+        if !wgsl_ok {
+            return optical_pipeline_record_shader_fault(st, OPTICAL_ERR_INVALID_WGSL, now_ms)
+        }
+        st.wgsl_verified = 1
+    }
+    let fp = optical_quarter_res_footprint(sc.width, sc.height)
+    if fp.ok == 0 {
+        let out = optical_pipeline_record_shader_fault(st, OPTICAL_ERR_SCRATCH_BUDGET_EXCEEDED, now_ms)
+        return OpticalPassPlanOut { scratch_bytes: fp.total_bytes, reclaimed_bytes: out.reclaimed_bytes, scissor_x: 0, scissor_y: 0, scissor_w: 0, scissor_h: 0, half_w: 0, half_h: 0, quarter_w: 0, quarter_h: 0, outcome: out.outcome, skip_reason: out.skip_reason, error_code: out.error_code, pass_id: out.pass_id, fallback_profile: out.fallback_profile, apca_lc: 0, pad0: 0, pad1: 0 }
+    }
+    let resized = st.half_w != fp.half_w || st.half_h != fp.half_h || st.quarter_w != fp.quarter_w || st.quarter_h != fp.quarter_h
+    st.half_w = fp.half_w
+    st.half_h = fp.half_h
+    st.quarter_w = fp.quarter_w
+    st.quarter_h = fp.quarter_h
+    if resized || st.allocated_bytes != fp.total_bytes {
+        let _recl = budget_reclaim_all(st)
+        budget_allocate(st, fp.total_bytes)
+    }
+    st.passes_executed = sat_inc_u64(st.passes_executed)
+    OpticalPassPlanOut { scratch_bytes: fp.total_bytes, reclaimed_bytes: 0, scissor_x: sc.x, scissor_y: sc.y, scissor_w: sc.width, scissor_h: sc.height, half_w: fp.half_w, half_h: fp.half_h, quarter_w: fp.quarter_w, quarter_h: fp.quarter_h, outcome: OPTICAL_OUTCOME_EXECUTED, skip_reason: OPTICAL_SKIP_NONE, error_code: OPTICAL_ERR_NONE, pass_id: OPTICAL_PASS_DUAL_KAWASE_QUARTER_RES, fallback_profile: 0, apca_lc: 0, pad0: 0, pad1: 0 }
+}

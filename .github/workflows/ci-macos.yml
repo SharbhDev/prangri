@@ -255,6 +255,7 @@ jobs:
           "$SN_BIN" fmt --check wave3/pn_render/src/cache.sn
           "$SN_BIN" fmt --check wave3/pn_render/src/sdf.sn
           "$SN_BIN" fmt --check wave3/pn_render/src/glyph_atlas.sn
+          "$SN_BIN" fmt --check wave3/pn_render/src/optical.sn
           "$SN_BIN" fmt --check wave3/pn_render/src/lib.sn
           "$SN_BIN" pkg-lock --check wave3/pn_render/sn.toml
           "$SN_BIN" pkg-check wave3/pn_render/sn.toml

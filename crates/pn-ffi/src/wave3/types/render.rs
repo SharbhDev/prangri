@@ -159,3 +159,86 @@ pub struct SrxGlyphAtlasState {
     pub pad2: u8,
     pub pad3: u32,
 }
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxOpticalScissorOut {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub valid: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxOpticalFootprintOut {
+    pub total_bytes: u64,
+    pub half_w: u32,
+    pub half_h: u32,
+    pub quarter_w: u32,
+    pub quarter_h: u32,
+    pub ok: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+    pub pad3: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxOpticalPipelineState {
+    pub allocated_bytes: u64,
+    pub peak_bytes: u64,
+    pub tripped_at_ms: u64,
+    pub passes_executed: u64,
+    pub passes_skipped_sealed_safety: u64,
+    pub passes_skipped_policy: u64,
+    pub passes_skipped_apca: u64,
+    pub passes_skipped_breaker: u64,
+    pub bytes_reclaimed_total: u64,
+    pub reclaim_count: u32,
+    pub breaker_fault_count: u32,
+    pub faults_recorded: u32,
+    pub dormant_purges: u32,
+    pub vram_yield_purges: u32,
+    pub half_w: u32,
+    pub half_h: u32,
+    pub quarter_w: u32,
+    pub quarter_h: u32,
+    pub phase_b_enabled: u8,
+    pub breaker_tripped: u8,
+    pub breaker_faulted_pass: u8,
+    pub has_tripped_at: u8,
+    pub vram_yield_active: u8,
+    pub wgsl_verified: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxOpticalPassPlanOut {
+    pub scratch_bytes: u64,
+    pub reclaimed_bytes: u64,
+    pub scissor_x: i32,
+    pub scissor_y: i32,
+    pub scissor_w: u32,
+    pub scissor_h: u32,
+    pub half_w: u32,
+    pub half_h: u32,
+    pub quarter_w: u32,
+    pub quarter_h: u32,
+    pub outcome: u8,
+    pub skip_reason: u8,
+    pub error_code: u8,
+    pub pass_id: u8,
+    pub fallback_profile: u8,
+    pub apca_lc: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+}

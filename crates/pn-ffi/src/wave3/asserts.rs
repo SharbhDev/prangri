@@ -144,6 +144,17 @@ const _: () = {
     assert!(offset_of!(SrxGlyphAtlasState, epoch) == 96);
     assert!(offset_of!(SrxGlyphAtlasState, max_pages) == 112);
     assert!(offset_of!(SrxGlyphAtlasState, pad3) == 116);
+    assert!(size_of::<SrxOpticalScissorOut>() == 20);
+    assert!(offset_of!(SrxOpticalScissorOut, valid) == 16);
+    assert!(size_of::<SrxOpticalFootprintOut>() == 32);
+    assert!(offset_of!(SrxOpticalFootprintOut, ok) == 24);
+    assert!(size_of::<SrxOpticalPipelineState>() == 120);
+    assert!(offset_of!(SrxOpticalPipelineState, reclaim_count) == 72);
+    assert!(offset_of!(SrxOpticalPipelineState, phase_b_enabled) == 108);
+    assert!(offset_of!(SrxOpticalPipelineState, pad2) == 116);
+    assert!(size_of::<SrxOpticalPassPlanOut>() == 56);
+    assert!(offset_of!(SrxOpticalPassPlanOut, outcome) == 48);
+    assert!(offset_of!(SrxOpticalPassPlanOut, apca_lc) == 53);
 
     // wave3/pn_platform
     assert!(size_of::<SrxArrU64_16>() == 128);

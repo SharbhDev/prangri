@@ -22,6 +22,12 @@ sha256 = "ed90d0d299dc404abc012e93be50ac4bd1b388db2ece633b81fefc41c941c521"
 imports = []
 
 [[module]]
+name = "optical"
+path = "src/optical.sn"
+sha256 = "5599dbf648eac9e29ea128c4bc2ee03b23ebaaec9261bb9354f597d5785ecee2"
+imports = []
+
+[[module]]
 name = "pacer"
 path = "src/pacer.sn"
 sha256 = "abff5a5a6ce368f1149f69ef8e187d9f35dc6ee93192e51563708e36555317f5"
@@ -30,8 +36,8 @@ imports = []
 [[module]]
 name = "pn_render"
 path = "src/lib.sn"
-sha256 = "0d3f2472c79c4add8c7c7097c39c6158c544f261d7ec70fa83611930000e89b5"
-imports = ["cache", "failover", "glyph_atlas", "pacer", "sdf"]
+sha256 = "53dc80efdc50193bc87b51bc95ef76914b1a4e46e0c990af1647d6e3b6f55406"
+imports = ["cache", "failover", "glyph_atlas", "optical", "pacer", "sdf"]
 
 [[module]]
 name = "sdf"

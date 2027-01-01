@@ -325,6 +325,9 @@ fn run_render_iter() -> (u64, u64) {
     let (go, gm) = iters::run_glyph_atlas_soak_step();
     ops += go;
     mismatches += gm;
+    let (oo, om) = iters::run_optical_soak_step();
+    ops += oo;
+    mismatches += om;
     (ops, mismatches)
 }
 

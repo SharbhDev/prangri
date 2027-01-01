@@ -14,6 +14,10 @@ static_assert(sizeof(srx_glyph_atlas__GlyphPageShelf_t) == 24u, "GlyphPageShelf 
 static_assert(sizeof(srx_glyph_atlas__GlyphShelfAllocOut_t) == 8u, "GlyphShelfAllocOut ABI size");
 static_assert(sizeof(srx_glyph_atlas__GlyphAtlasPlanOut_t) == 16u, "GlyphAtlasPlanOut ABI size");
 static_assert(sizeof(srx_glyph_atlas__GlyphAtlasState_t) == 120u, "GlyphAtlasState ABI size");
+static_assert(sizeof(srx_optical__OpticalScissorOut_t) == 20u, "OpticalScissorOut ABI size");
+static_assert(sizeof(srx_optical__OpticalFootprintOut_t) == 32u, "OpticalFootprintOut ABI size");
+static_assert(sizeof(srx_optical__OpticalPipelineState_t) == 120u, "OpticalPipelineState ABI size");
+static_assert(sizeof(srx_optical__OpticalPassPlanOut_t) == 56u, "OpticalPassPlanOut ABI size");
 
 int main() {
     if (sn_render_pacer_verify() != 1u ||
@@ -21,7 +25,8 @@ int main() {
         sn_render_failover_verify() != 1u ||
         sn_render_tile_cache_verify() != 1u ||
         sn_render_sdf_verify() != 1u ||
-        sn_render_glyph_atlas_verify() != 1u) {
+        sn_render_glyph_atlas_verify() != 1u ||
+        sn_render_optical_verify() != 1u) {
         std::fprintf(stderr, "C++23 pn_render verify entry failed\n");
         return 1;
     }

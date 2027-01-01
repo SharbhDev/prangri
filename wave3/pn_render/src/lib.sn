@@ -49,6 +49,51 @@ pub use glyph_atlas::glyph_atlas_touch_page
 pub use glyph_atlas::glyph_atlas_validate_read_r8
 pub use glyph_atlas::glyph_page_alloc_rect
 pub use glyph_atlas::glyph_page_new
+pub use optical::EFFECT_MIX_FULL_BPS
+pub use optical::MAX_OPTICAL_SCRATCH_BYTES
+pub use optical::MIN_MODAL_BLUR_APCA_LC
+pub use optical::OPTICAL_CLAMP_SHADER_BREAKER
+pub use optical::OPTICAL_CLAMP_VRAM_PRESSURE
+pub use optical::OPTICAL_ERR_DEVICE_EXECUTION_FAULT
+pub use optical::OPTICAL_ERR_INVALID_WGSL
+pub use optical::OPTICAL_ERR_NONE
+pub use optical::OPTICAL_ERR_SCRATCH_BUDGET_EXCEEDED
+pub use optical::OPTICAL_ERR_SHADER_COMPILE_FAULT
+pub use optical::OPTICAL_FIDELITY_LAYERED
+pub use optical::OPTICAL_FIDELITY_OPTICAL
+pub use optical::OPTICAL_MODE_DORMANT_0HZ
+pub use optical::OPTICAL_OUTCOME_EXECUTED
+pub use optical::OPTICAL_OUTCOME_FAULT_FALLBACK
+pub use optical::OPTICAL_OUTCOME_SKIPPED
+pub use optical::OPTICAL_PASS_DUAL_KAWASE_QUARTER_RES
+pub use optical::OPTICAL_PASS_NONE
+pub use optical::OPTICAL_SKIP_APCA_BELOW_FLOOR
+pub use optical::OPTICAL_SKIP_BREAKER_TRIPPED
+pub use optical::OPTICAL_SKIP_EFFECT_MIX_NOT_FULL
+pub use optical::OPTICAL_SKIP_EMPTY_SCISSOR
+pub use optical::OPTICAL_SKIP_NONE
+pub use optical::OPTICAL_SKIP_PHASE_B_DISABLED
+pub use optical::OPTICAL_SKIP_PROFILE_BELOW_OPTICAL
+pub use optical::OPTICAL_SKIP_SEALED_SAFETY
+pub use optical::OpticalFootprintOut
+pub use optical::OpticalPassPlanOut
+pub use optical::OpticalPipelineState
+pub use optical::OpticalScissorOut
+pub use optical::optical_clip_rect_to_surface
+pub use optical::optical_kawase_down_channel
+pub use optical::optical_kawase_up_channel
+pub use optical::optical_pipeline_clear_vram_pressure_yield
+pub use optical::optical_pipeline_effective_clamp_mask
+pub use optical::optical_pipeline_new
+pub use optical::optical_pipeline_on_pacing_mode_change
+pub use optical::optical_pipeline_on_vram_pressure_yield
+pub use optical::optical_pipeline_plan_pass
+pub use optical::optical_pipeline_record_shader_fault
+pub use optical::optical_pipeline_reset_breaker
+pub use optical::optical_pipeline_set_phase_b_enabled
+pub use optical::optical_quarter_res_footprint
+pub use optical::optical_scrim_composite_channel
+pub use optical::optical_scrim_composite_rgba
 pub use pacer::DEFAULT_REFRESH_MHZ
 pub use pacer::DeadlineResult
 pub use pacer::FramePacerState
@@ -338,6 +383,79 @@ pub fn render_glyph_atlas_verify() -> U32 ! {} {
     promo.page0.entry_count = MAX_GLYPH_ATLAS_ENTRIES
     let full = glyph_atlas_plan_insert(&mut promo, 20049, 0, 0, 0, false, false, ATLAS_NO_PAGE, false)
     if full.status != ATLAS_STATUS_ATLAS_FULL || promo.evictions != 0 {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn render_optical_verify() -> U32 ! {} {
+    let sc = optical_clip_rect_to_surface(-10, 5, 100, 50, 80, 40)
+    if sc.valid != 1 || sc.x != 0 || sc.y != 5 || sc.width != 80 || sc.height != 35 {
+        return 0
+    }
+    let fp = optical_quarter_res_footprint(1920, 1080)
+    if fp.ok != 1 || fp.half_w != 960 || fp.half_h != 540 || fp.quarter_w != 480 || fp.quarter_h != 270 {
+        return 0
+    }
+    let big = optical_quarter_res_footprint(4096, 4096)
+    if big.ok != 0 || big.total_bytes <= MAX_OPTICAL_SCRATCH_BYTES {
+        return 0
+    }
+    if optical_kawase_down_channel(128, 128, 128, 128, 128) != 128 {
+        return 0
+    }
+    if optical_kawase_up_channel(64, 64, 64, 64, 64, 64, 64, 64) != 64 {
+        return 0
+    }
+    if optical_scrim_composite_rgba(100, 150, 200, 2147483648) >> 24 != 255 {
+        return 0
+    }
+    let st = optical_pipeline_new()
+    let s1 = optical_pipeline_plan_pass(&mut st, 320, 200, 10, 10, 100, 80, OPTICAL_FIDELITY_OPTICAL, EFFECT_MIX_FULL_BPS, 80, true, true, 10)
+    if s1.outcome != OPTICAL_OUTCOME_SKIPPED || s1.skip_reason != OPTICAL_SKIP_SEALED_SAFETY {
+        return 0
+    }
+    let s2 = optical_pipeline_plan_pass(&mut st, 320, 200, 10, 10, 100, 80, OPTICAL_FIDELITY_OPTICAL, EFFECT_MIX_FULL_BPS, 80, false, true, 20)
+    if s2.outcome != OPTICAL_OUTCOME_SKIPPED || s2.skip_reason != OPTICAL_SKIP_PHASE_B_DISABLED {
+        return 0
+    }
+    let _en = optical_pipeline_set_phase_b_enabled(&mut st, true)
+    let s3 = optical_pipeline_plan_pass(&mut st, 320, 200, 10, 10, 100, 80, OPTICAL_FIDELITY_LAYERED, EFFECT_MIX_FULL_BPS, 80, false, true, 30)
+    if s3.outcome != OPTICAL_OUTCOME_SKIPPED || s3.skip_reason != OPTICAL_SKIP_PROFILE_BELOW_OPTICAL {
+        return 0
+    }
+    let s4 = optical_pipeline_plan_pass(&mut st, 320, 200, 10, 10, 100, 80, OPTICAL_FIDELITY_OPTICAL, 5000, 80, false, true, 40)
+    if s4.outcome != OPTICAL_OUTCOME_SKIPPED || s4.skip_reason != OPTICAL_SKIP_EFFECT_MIX_NOT_FULL {
+        return 0
+    }
+    let s5 = optical_pipeline_plan_pass(&mut st, 320, 200, 10, 10, 100, 80, OPTICAL_FIDELITY_OPTICAL, EFFECT_MIX_FULL_BPS, 74, false, true, 50)
+    if s5.outcome != OPTICAL_OUTCOME_SKIPPED || s5.skip_reason != OPTICAL_SKIP_APCA_BELOW_FLOOR || s5.apca_lc != 74 {
+        return 0
+    }
+    let ex = optical_pipeline_plan_pass(&mut st, 320, 200, 10, 10, 100, 80, OPTICAL_FIDELITY_OPTICAL, EFFECT_MIX_FULL_BPS, 75, false, true, 60)
+    if ex.outcome != OPTICAL_OUTCOME_EXECUTED || ex.pass_id != OPTICAL_PASS_DUAL_KAWASE_QUARTER_RES || st.allocated_bytes == 0 || st.passes_executed != 1 {
+        return 0
+    }
+    let purged = optical_pipeline_on_pacing_mode_change(&mut st, OPTICAL_MODE_DORMANT_0HZ)
+    if purged == 0 || st.allocated_bytes != 0 || st.dormant_purges != 1 {
+        return 0
+    }
+    let _yp = optical_pipeline_on_vram_pressure_yield(&mut st)
+    if optical_pipeline_effective_clamp_mask(&st) != OPTICAL_CLAMP_VRAM_PRESSURE {
+        return 0
+    }
+    optical_pipeline_clear_vram_pressure_yield(&mut st)
+    let flt = optical_pipeline_record_shader_fault(&mut st, OPTICAL_ERR_DEVICE_EXECUTION_FAULT, 99)
+    if flt.outcome != OPTICAL_OUTCOME_FAULT_FALLBACK || flt.fallback_profile != OPTICAL_FIDELITY_LAYERED || optical_pipeline_effective_clamp_mask(&st) != OPTICAL_CLAMP_SHADER_BREAKER {
+        return 0
+    }
+    let s6 = optical_pipeline_plan_pass(&mut st, 320, 200, 10, 10, 100, 80, OPTICAL_FIDELITY_OPTICAL, EFFECT_MIX_FULL_BPS, 80, false, true, 100)
+    if s6.outcome != OPTICAL_OUTCOME_SKIPPED || s6.skip_reason != OPTICAL_SKIP_BREAKER_TRIPPED {
+        return 0
+    }
+    optical_pipeline_reset_breaker(&mut st)
+    if st.breaker_tripped != 0 || optical_pipeline_effective_clamp_mask(&st) != 0 {
         return 0
     }
     1

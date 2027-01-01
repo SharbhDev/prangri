@@ -27,6 +27,29 @@ int main(void) {
         fprintf(stderr, "render_glyph_atlas_verify failed\n");
         return 1;
     }
+    if (sn_render_optical_verify() != 1u) {
+        fprintf(stderr, "render_optical_verify failed\n");
+        return 1;
+    }
+    srx_optical__OpticalPipelineState_t op = sn_optical__optical_pipeline_new();
+    (void)sn_optical__optical_pipeline_set_phase_b_enabled(&op, 1u);
+    srx_optical__OpticalPassPlanOut_t op_ex = sn_optical__optical_pipeline_plan_pass(
+        &op, 320u, 200u, 10, 10, 100u, 80u, 5u, 10000u, 80u, 0u, 1u, 100u);
+    if (op_ex.outcome != 0u || op_ex.pass_id != 1u || op.allocated_bytes == 0u) {
+        fprintf(stderr, "optical pass execution mismatch\n");
+        return 1;
+    }
+    srx_optical__OpticalFootprintOut_t op_ov =
+        sn_optical__optical_quarter_res_footprint(UINT32_MAX, UINT32_MAX);
+    if (op_ov.ok != 0u || op_ov.total_bytes != UINT64_MAX) {
+        fprintf(stderr, "optical footprint overflow mismatch\n");
+        return 1;
+    }
+    if (sn_optical__optical_pipeline_on_pacing_mode_change(&op, 3u) == 0u ||
+        op.allocated_bytes != 0u || op.dormant_purges != 1u) {
+        fprintf(stderr, "optical dormant purge mismatch\n");
+        return 1;
+    }
     srx_glyph_atlas__GlyphAtlasState_t ga = sn_glyph_atlas__glyph_atlas_new(4u);
     srx_glyph_atlas__GlyphAtlasPlanOut_t ga_p0 =
         sn_glyph_atlas__glyph_atlas_plan_insert(&ga, 65u, 8u, 16u, 128u, 0u, 0u, 255u, 0u);

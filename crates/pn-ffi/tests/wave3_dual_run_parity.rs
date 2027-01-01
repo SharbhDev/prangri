@@ -60,6 +60,8 @@ include!("wave3_dual_run_parity/frame_parity_cases.rs");
 
 include!("wave3_dual_run_parity/render_cases.rs");
 
+include!("wave3_dual_run_parity/optical_cases.rs");
+
 include!("wave3_dual_run_parity/platform_cases.rs");
 
 include!("wave3_dual_run_parity/diff_web_cases.rs");
