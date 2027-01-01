@@ -8,7 +8,7 @@ edition = "2024"
 rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/Tantrh/prangri"
-authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+authors = ["Sarvex Jatasra <sarvex.jatasra@gmail.com>"]
 description = "Zero-wgpu wasm32 WebSurfaceHost bundle and GPUDevice.lost failover probe."
 publish = false
 
