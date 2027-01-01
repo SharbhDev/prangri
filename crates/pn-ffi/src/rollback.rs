@@ -139,6 +139,9 @@ pub fn record_backend_provenance(
         timestamp_ms,
         is_startup: true,
         note: scrubbed,
+        backdrop_cap: None,
+        presentation_regime: None,
+        graphics_clamp_reason: None,
     });
 }
 

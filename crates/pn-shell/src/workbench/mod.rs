@@ -129,6 +129,11 @@ pub struct PrangriWorkbench {
     last_morph_intent: EffectIntent,
     fidelity_kernel: FidelityPolicyKernel,
     fidelity_popover_open: bool,
+    graphics_config: pn_core::graphics::GraphicsConfig,
+    graphics_refresh_hz: u16,
+    graphics_is_fullscreen: bool,
+    graphics_host_min_opacity: Option<pn_core::Bps>,
+    effective_graphics: pn_core::graphics::EffectiveGraphicsState,
     hit_map: HitMap,
     pointer_capture: PointerCapture,
     focus_scope: FocusScope,
@@ -192,6 +197,19 @@ impl PrangriWorkbench {
         let last_morph_intent = morph_engine.evaluate(&morph_snapshot, &morph_slider, &[], 0);
         let fidelity_kernel =
             FidelityPolicyKernel::new(kernel_snapshot_for_theme(theme, TierRange::DESKTOP_HW), 0);
+        let graphics_config = pn_core::graphics::GraphicsConfig::default();
+        let graphics_refresh_hz = 60;
+        let graphics_is_fullscreen = false;
+        let graphics_host_min_opacity = None;
+        let effective_graphics = pn_core::graphics::resolve_effective_graphics(
+            graphics_config,
+            pn_core::graphics::SurfaceBackdropCap::OpaqueOnly,
+            graphics_refresh_hz,
+            graphics_is_fullscreen,
+            theme.is_high_contrast(),
+            theme == SbcThemeId::ShunyaDark,
+            graphics_host_min_opacity,
+        );
         let mut wb = Self {
             compositor,
             pacer: FramePacer::new(PacingMode::Interactive120Hz),
@@ -247,6 +265,11 @@ impl PrangriWorkbench {
             last_morph_intent,
             fidelity_kernel,
             fidelity_popover_open: false,
+            graphics_config,
+            graphics_refresh_hz,
+            graphics_is_fullscreen,
+            graphics_host_min_opacity,
+            effective_graphics,
             hit_map: HitMap::new(),
             pointer_capture: PointerCapture::new(),
             focus_scope: FocusScope::new(),

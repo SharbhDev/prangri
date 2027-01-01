@@ -135,6 +135,9 @@ impl WebGpuFailoverMachine {
                     timestamp_ms: now_ms,
                     is_startup: false,
                     note: "loss #1 adapter re-init succeeded".to_owned(),
+                    backdrop_cap: None,
+                    presentation_regime: None,
+                    graphics_clamp_reason: None,
                 });
                 return self.backend;
             }
@@ -187,6 +190,9 @@ impl WebGpuFailoverMachine {
             timestamp_ms: now_ms,
             is_startup: false,
             note: note.to_owned(),
+            backdrop_cap: None,
+            presentation_regime: None,
+            graphics_clamp_reason: None,
         });
     }
 }

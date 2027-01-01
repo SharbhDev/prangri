@@ -227,6 +227,9 @@ fn dual_run_platform_matches_pn_platform_and_telemetry() {
             timestamp_ms: now_ms,
             is_startup: false,
             note: String::new(),
+            backdrop_cap: None,
+            presentation_regime: None,
+            graphics_clamp_reason: None,
         });
         let dec = wave2::telemetry_record_device_lost(sn_tel, now_ms);
         assert_eq!(dec.accepted, 1);

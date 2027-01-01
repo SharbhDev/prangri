@@ -128,6 +128,9 @@ fn ring_reanchors_device_lost_rate_limit_on_clock_regression_and_bounds_startup(
         timestamp_ms: 0,
         is_startup: true,
         note: huge_utf8,
+        backdrop_cap: None,
+        presentation_regime: None,
+        graphics_clamp_reason: None,
     });
     let Some(startup) = sink.pinned_startup() else {
         panic!("expected pinned startup event");
@@ -147,6 +150,9 @@ fn ring_reanchors_device_lost_rate_limit_on_clock_regression_and_bounds_startup(
         timestamp_ms: ts,
         is_startup: false,
         note: "reset".to_owned(),
+        backdrop_cap: None,
+        presentation_regime: None,
+        graphics_clamp_reason: None,
     };
     for i in 0..DEVICE_LOST_BURST_LIMIT {
         sink.record(lost_event(10_000 + u64::from(i) * 10));
@@ -186,6 +192,9 @@ fn ring_bounds_raw_scan_strips_unsafe_ui_chars_and_redacts_split_secrets() {
         timestamp_ms: 1,
         is_startup: true,
         note: hostile_note,
+        backdrop_cap: None,
+        presentation_regime: None,
+        graphics_clamp_reason: None,
     });
     let Some(startup) = sink.pinned_startup() else {
         panic!("expected pinned startup event");

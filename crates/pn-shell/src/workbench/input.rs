@@ -29,6 +29,9 @@ impl PrangriWorkbench {
             timestamp_ms,
             is_startup: false,
             note: note.into(),
+            backdrop_cap: None,
+            presentation_regime: None,
+            graphics_clamp_reason: None,
         });
     }
 

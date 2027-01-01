@@ -3,9 +3,14 @@
 #[cfg(doc)]
 use pn_core::MorphPolicyEngine;
 use pn_core::{
-    DEFAULT_REFRESH_MHZ, DirtyReason, EffectIntent, FidelityControlState, FidelityEffectIntent,
-    FidelityMode, FidelityPressureEvent, FidelityProfile, GpuBackend, HostCapabilitySnapshot,
-    OverlayEntry, OverlayError, OverlayLayer, Rect, TierRange, UiTelemetryEvent, UiTelemetrySink,
+    Bps, DEFAULT_REFRESH_MHZ, DirtyReason, EffectIntent, FidelityControlState,
+    FidelityEffectIntent, FidelityMode, FidelityPressureEvent, FidelityProfile, GpuBackend,
+    HostCapabilitySnapshot, OverlayEntry, OverlayError, OverlayLayer, Rect, TierRange,
+    UiTelemetryEvent, UiTelemetrySink,
+    graphics::{
+        ClampReason as GraphicsClampReason, EffectiveGraphicsState, GraphicsConfig,
+        SurfaceBackdropCap, resolve_effective_graphics,
+    },
     sanitize_bounded_ui_text,
 };
 use pn_render::PacingMode;
@@ -53,6 +58,9 @@ impl PrangriWorkbench {
             timestamp_ms: now_ms,
             is_startup: false,
             note: sanitize_bounded_ui_text(note, pn_core::telemetry::MAX_TELEMETRY_TEXT_BYTES),
+            backdrop_cap: None,
+            presentation_regime: None,
+            graphics_clamp_reason: None,
         });
         self.chrome_dirty = true;
         self.overlay_dirty = true;
@@ -69,9 +77,70 @@ impl PrangriWorkbench {
                 .evaluate(&self.morph_snapshot, &self.morph_slider, &[], now_ms);
         let snap = kernel_snapshot_for_theme(theme, TierRange::DESKTOP_HW);
         let _ = self.fidelity_kernel.update_snapshot(snap, now_ms);
+        let _ = self.resolve_graphics_policy(
+            self.graphics_config,
+            self.effective_graphics.backdrop_cap,
+            self.graphics_refresh_hz,
+            self.graphics_is_fullscreen,
+            self.graphics_host_min_opacity,
+            now_ms,
+        );
         self.telemetry.record_dirty_source(DirtyReason::Theme, 0);
         self.chrome_dirty = true;
         self.overlay_dirty = true;
+    }
+
+    /// Returns the active resolved [`EffectiveGraphicsState`] for `Gfx-M1`.
+    #[must_use]
+    pub const fn effective_graphics(&self) -> EffectiveGraphicsState {
+        self.effective_graphics
+    }
+
+    /// Resolves `Gfx-M1` graphics policy against active theme locks and records clamped faults.
+    pub fn resolve_graphics_policy(
+        &mut self,
+        req: GraphicsConfig,
+        cap: SurfaceBackdropCap,
+        refresh_hz: u16,
+        is_fullscreen: bool,
+        host_min_opacity: Option<Bps>,
+        now_ms: u64,
+    ) -> EffectiveGraphicsState {
+        self.graphics_config = req;
+        self.graphics_refresh_hz = refresh_hz;
+        self.graphics_is_fullscreen = is_fullscreen;
+        self.graphics_host_min_opacity = host_min_opacity;
+        let state = resolve_effective_graphics(
+            req,
+            cap,
+            refresh_hz,
+            is_fullscreen,
+            self.theme.is_high_contrast(),
+            self.theme == SbcThemeId::ShunyaDark,
+            host_min_opacity,
+        );
+        let clamped_value = req.chrome_opacity != state.chrome_opacity
+            || req.content_opacity != state.content_opacity;
+        if clamped_value && state.clamp_reason != GraphicsClampReason::None {
+            self.telemetry.record(UiTelemetryEvent {
+                backend: GpuBackend::Cpu,
+                adapter_name: "graphics-policy".to_owned(),
+                is_software_fallback: false,
+                device_lost_events: 0,
+                web_gpu_fallback_reason: None,
+                frame_p99_us: 0,
+                untouched_pane_repaints: 0,
+                timestamp_ms: now_ms,
+                is_startup: false,
+                note: format!("graphics clamp: {:?}", state.clamp_reason),
+                backdrop_cap: Some(state.backdrop_cap),
+                presentation_regime: Some(state.regime),
+                graphics_clamp_reason: Some(state.clamp_reason),
+            });
+        }
+        self.effective_graphics = state;
+        self.chrome_dirty = true;
+        state
     }
 
     /// Opens the accessible fidelity slider popover inside `OverlayLayer::ContextMenu`.

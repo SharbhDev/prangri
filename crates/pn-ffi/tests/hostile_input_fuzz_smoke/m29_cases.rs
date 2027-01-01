@@ -40,6 +40,9 @@ fn m29_bounded_sanitization_blocks_zero_width_secret_smuggling_and_widget_oversi
         timestamp_ms: 1,
         is_startup: true,
         note: huge,
+        backdrop_cap: None,
+        presentation_regime: None,
+        graphics_clamp_reason: None,
     });
     let Some(startup) = sink.pinned_startup() else {
         panic!("expected pinned startup event");

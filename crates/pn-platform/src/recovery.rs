@@ -196,6 +196,9 @@ impl GpuRecoveryController {
                 self.reset_timestamps_ms.len(),
                 self.wal_flushes
             ),
+            backdrop_cap: None,
+            presentation_regime: None,
+            graphics_clamp_reason: None,
         });
 
         outcome

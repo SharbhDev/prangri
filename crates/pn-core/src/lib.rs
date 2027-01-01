@@ -8,6 +8,7 @@ pub mod chrome;
 pub mod display_list;
 pub mod event;
 pub mod glyph;
+pub mod graphics;
 pub mod morph;
 pub mod overlay;
 pub mod sanitize;

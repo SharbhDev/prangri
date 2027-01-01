@@ -68,6 +68,15 @@ pub struct UiTelemetryEvent {
     pub timestamp_ms: u64,
     pub is_startup: bool,
     pub note: String,
+    pub backdrop_cap: Option<crate::graphics::SurfaceBackdropCap>,
+    pub presentation_regime: Option<crate::graphics::PresentationRegime>,
+    pub graphics_clamp_reason: Option<crate::graphics::ClampReason>,
+}
+
+fn is_fault_event(event: &UiTelemetryEvent) -> bool {
+    event.device_lost_events > 0
+        || event.graphics_clamp_reason == Some(crate::graphics::ClampReason::UnsupportedCompositor)
+        || (event.is_software_fallback && event.note.to_ascii_lowercase().contains("fault"))
 }
 
 impl UiTelemetryEvent {
@@ -495,6 +504,7 @@ pub trait UiTelemetrySink {
 pub struct RingTelemetrySink {
     max_bytes: usize,
     pinned_startup: Option<UiTelemetryEvent>,
+    pinned_fault: Option<UiTelemetryEvent>,
     events: VecDeque<UiTelemetryEvent>,
     approx_bytes: usize,
     device_lost_seen: u32,
@@ -518,6 +528,7 @@ impl RingTelemetrySink {
         Self {
             max_bytes,
             pinned_startup: None,
+            pinned_fault: None,
             events: VecDeque::new(),
             approx_bytes: 0,
             device_lost_seen: 0,
@@ -533,6 +544,12 @@ impl RingTelemetrySink {
     #[must_use]
     pub const fn pinned_startup(&self) -> Option<&UiTelemetryEvent> {
         self.pinned_startup.as_ref()
+    }
+
+    /// Returns the first pinned fault event, never evicted by ring rotation.
+    #[must_use]
+    pub const fn pinned_fault(&self) -> Option<&UiTelemetryEvent> {
+        self.pinned_fault.as_ref()
     }
 
     /// Borrows rotating telemetry events in insertion order.
@@ -652,6 +669,10 @@ impl UiTelemetrySink for RingTelemetrySink {
         );
         event.note =
             crate::sanitize::sanitize_bounded_ui_text(&event.note, MAX_TELEMETRY_TEXT_BYTES);
+
+        if self.pinned_fault.is_none() && is_fault_event(&event) {
+            self.pinned_fault = Some(event.clone());
+        }
 
         if event.is_startup && self.pinned_startup.is_none() {
             self.pinned_startup = Some(event);

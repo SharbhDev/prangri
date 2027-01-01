@@ -492,6 +492,9 @@ fn telemetry_sink_pins_startup_scrubs_k_inv_12_rate_limits_and_rotates_ring() {
         timestamp_ms: 0,
         is_startup: true,
         note: "password=bootpass".to_owned(),
+        backdrop_cap: None,
+        presentation_regime: None,
+        graphics_clamp_reason: None,
     });
     assert!(sink.pinned_startup().is_some());
     assert!(sink.events().is_empty());
@@ -509,6 +512,9 @@ fn telemetry_sink_pins_startup_scrubs_k_inv_12_rate_limits_and_rotates_ring() {
             timestamp_ms: 1_000 + u64::from(i) * 50,
             is_startup: false,
             note: "token=loss_tok".to_owned(),
+            backdrop_cap: None,
+            presentation_regime: None,
+            graphics_clamp_reason: None,
         });
     }
     assert_eq!(sink.dropped_rate_limited(), 2);
@@ -524,6 +530,9 @@ fn telemetry_sink_pins_startup_scrubs_k_inv_12_rate_limits_and_rotates_ring() {
         timestamp_ms: 1_000 + 2 * 50 + DEVICE_LOST_RATE_LIMIT_MS,
         is_startup: false,
         note: "ok".to_owned(),
+        backdrop_cap: None,
+        presentation_regime: None,
+        graphics_clamp_reason: None,
     });
     assert_eq!(sink.dropped_rate_limited(), 2);
 

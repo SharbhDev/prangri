@@ -133,6 +133,36 @@ pub(super) fn gate_g17_adaptive_fidelity() -> GateResult {
         && probe.contains("\"effective\":\"F3\"")
         && probe.contains("\"radii_px\":{\"card\":12,\"control\":10,\"inner\":7,\"badge\":6}");
 
+    let gfx_m1_regime_ok = {
+        let req = pn_core::graphics::GraphicsConfig {
+            chrome_opacity: pn_core::Bps::new(8_500),
+            content_opacity: pn_core::Bps::OPAQUE,
+            ..pn_core::graphics::GraphicsConfig::default()
+        };
+        let high_hz = pn_core::graphics::resolve_effective_graphics(
+            req,
+            pn_core::graphics::SurfaceBackdropCap::MacVibrancy,
+            240,
+            false,
+            false,
+            false,
+            None,
+        );
+        let x11 = pn_core::graphics::resolve_effective_graphics(
+            req,
+            pn_core::graphics::SurfaceBackdropCap::OpaqueOnly,
+            60,
+            false,
+            false,
+            false,
+            None,
+        );
+        high_hz.regime == pn_core::graphics::PresentationRegime::DirectScanout
+            && high_hz.clamp_reason == pn_core::graphics::ClampReason::HighRefreshDirectScanout
+            && x11.regime == pn_core::graphics::PresentationRegime::DirectScanout
+            && x11.clamp_reason == pn_core::graphics::ClampReason::UnsupportedCompositor
+    };
+
     GateResult {
         id: "G17-adaptive-fidelity",
         passed: yaml_ok
@@ -143,8 +173,9 @@ pub(super) fn gate_g17_adaptive_fidelity() -> GateResult {
             && policy_ok
             && sw_ok
             && a11y_ok
-            && probe_ok,
-        detail: "20 YAML vectors, 1-1000Hz VRR, 0Hz idle, 1000Hz EWMA, HostPolicyCeiling, SOFTWARE_BACKEND<=F1, Slider, morph-probe verified".to_owned(),
+            && probe_ok
+            && gfx_m1_regime_ok,
+        detail: "20 YAML vectors, 1-1000Hz VRR, 0Hz idle, 1000Hz EWMA, HostPolicyCeiling, SOFTWARE_BACKEND<=F1, Slider, morph-probe, Gfx-M1 Two-Regime verified".to_owned(),
     }
 }
 
@@ -405,9 +436,62 @@ pub(super) fn gate_g18_optical_safety() -> GateResult {
         }
     };
 
+    let gfx_m1_opacity_ok = {
+        let unopted = pn_core::graphics::resolve_effective_graphics(
+            pn_core::graphics::GraphicsConfig {
+                chrome_opacity: pn_core::Bps::new(8_500),
+                content_opacity: pn_core::Bps::new(8_000),
+                ..pn_core::graphics::GraphicsConfig::default()
+            },
+            pn_core::graphics::SurfaceBackdropCap::MacVibrancy,
+            60,
+            false,
+            false,
+            false,
+            None,
+        );
+        let opted = pn_core::graphics::resolve_effective_graphics(
+            pn_core::graphics::GraphicsConfig {
+                chrome_opacity: pn_core::Bps::new(8_500),
+                content_opacity: pn_core::Bps::new(3_000),
+                low_contrast_opt_in: true,
+                ..pn_core::graphics::GraphicsConfig::default()
+            },
+            pn_core::graphics::SurfaceBackdropCap::MacVibrancy,
+            60,
+            false,
+            false,
+            false,
+            None,
+        );
+        let locked = pn_core::graphics::resolve_effective_graphics(
+            pn_core::graphics::GraphicsConfig {
+                chrome_opacity: pn_core::Bps::new(8_500),
+                content_opacity: pn_core::Bps::new(6_000),
+                low_contrast_opt_in: true,
+                ..pn_core::graphics::GraphicsConfig::default()
+            },
+            pn_core::graphics::SurfaceBackdropCap::MacVibrancy,
+            60,
+            false,
+            true,
+            false,
+            None,
+        );
+        unopted.content_opacity == pn_core::Bps::OPAQUE
+            && unopted.clamp_reason == pn_core::graphics::ClampReason::LinearLightContrastFloor
+            && opted.content_opacity
+                == pn_core::Bps::new(pn_core::graphics::CONTENT_OPACITY_HARD_FLOOR_BPS)
+            && opted.clamp_reason == pn_core::graphics::ClampReason::OptInHardFloor
+            && opted.contrast_warning
+            && locked.content_opacity == pn_core::Bps::OPAQUE
+            && locked.clamp_reason == pn_core::graphics::ClampReason::HighContrastTheme
+            && !locked.contrast_warning
+    };
+
     GateResult {
         id: "G18-optical-safety",
-        passed: scrim_ok && cards_ok && opaque_ok && web_ok && phase_b_ok,
-        detail: "24-theme/48-state APCA scrims, SealedSafety zero-blur, OpaqueOccluded, pn-web failover, and Phase-B F5 DualKawase/breaker/Dormant0Hz verified".to_owned(),
+        passed: scrim_ok && cards_ok && opaque_ok && web_ok && phase_b_ok && gfx_m1_opacity_ok,
+        detail: "24-theme/48-state APCA scrims, SealedSafety zero-blur, OpaqueOccluded, pn-web failover, Phase-B F5 DualKawase/breaker/Dormant0Hz, and Gfx-M1 opacity guardrails verified".to_owned(),
     }
 }
