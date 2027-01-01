@@ -15,4 +15,5 @@ mod intents;
 mod modals;
 mod optical;
 mod posture;
+mod posture_fail_closed;
 mod turn0_hint;
