@@ -8,6 +8,9 @@ use std::path::{Component, Path, PathBuf};
 
 pub mod g13;
 pub mod g14;
+mod sanitize;
+
+use sanitize::is_unsafe_cli_char;
 
 /// Maximum number of CLI arguments accepted by SBC probe binaries.
 pub const MAX_CLI_ARGS: usize = 64;
@@ -92,239 +95,16 @@ pub fn read_hardware_model() -> Option<String> {
     None
 }
 
-fn is_unsafe_cli_char(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{0000}'..='\u{001F}'
-            | '\u{007F}'..='\u{009F}'
-            | '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2064}'
-            | '\u{2066}'..='\u{206F}'
-            | '\u{FE00}'..='\u{FE0F}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-            | '\u{E0100}'..='\u{E01EF}'
-    )
-}
-
-fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
-}
-
-fn strip_ansi_and_unsafe(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = String::with_capacity(raw.len());
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == 0x1B {
-            i += 1;
-            if i < bytes.len() && bytes[i] == b'[' {
-                i += 1;
-                while i < bytes.len() {
-                    let b = bytes[i];
-                    i += 1;
-                    if (0x40..=0x7E).contains(&b) {
-                        break;
-                    }
-                }
-            } else if i < bytes.len() && bytes[i] == b']' {
-                i += 1;
-                while i < bytes.len() {
-                    if bytes[i] == 0x07 {
-                        i += 1;
-                        break;
-                    }
-                    if bytes[i] == 0x1B && i + 1 < bytes.len() && bytes[i + 1] == b'\\' {
-                        i += 2;
-                        break;
-                    }
-                    i += 1;
-                }
-            } else if i < bytes.len() {
-                i += 1;
-            }
-            continue;
-        }
-        let Some(ch) = raw[i..].chars().next() else {
-            break;
-        };
-        i += ch.len_utf8();
-        if !is_unsafe_cli_char(ch) {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn is_word_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
-
-fn is_token_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'+' | b'/' | b'=' | b'~')
-}
-
-fn starts_with_ci(haystack: &[u8], pos: usize, needle: &[u8]) -> bool {
-    haystack
-        .get(pos..pos.saturating_add(needle.len()))
-        .is_some_and(|slice| slice.eq_ignore_ascii_case(needle))
-}
-
-fn redact_url_userinfo(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(scheme_end) = rest.find("://") {
-        let after_scheme = scheme_end + 3;
-        out.push_str(&rest[..after_scheme]);
-        let tail = &rest[after_scheme..];
-        let authority_end = tail
-            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
-            .unwrap_or(tail.len());
-        let authority = &tail[..authority_end];
-        if let Some(at_pos) = authority.rfind('@') {
-            out.push_str("[REDACTED]");
-            out.push_str(&authority[at_pos..]);
-        } else {
-            out.push_str(authority);
-        }
-        rest = &tail[authority_end..];
-    }
-    out.push_str(rest);
-    out
-}
-
-fn redact_cli_secrets(raw: &str) -> String {
-    const KV_KEYS: [&[u8]; 7] = [
-        b"authorization",
-        b"password",
-        b"apikey",
-        b"api_key",
-        b"passwd",
-        b"secret",
-        b"token",
-    ];
-    const PREFIXES: [&[u8]; 8] = [
-        b"github_pat_",
-        b"ghp_",
-        b"gho_",
-        b"ghu_",
-        b"ghs_",
-        b"ghr_",
-        b"AKIA",
-        b"sk-",
-    ];
-
-    let pass1 = redact_url_userinfo(raw);
-    let bytes = pass1.as_bytes();
-    let mut out = String::with_capacity(pass1.len());
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let prev_word = i > 0 && is_word_byte(bytes[i - 1]);
-        if !prev_word && starts_with_ci(bytes, i, b"bearer") {
-            let after = i + 6;
-            if after < bytes.len() && bytes[after].is_ascii_whitespace() {
-                let mut j = after;
-                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                    j += 1;
-                }
-                if j < bytes.len() && is_token_byte(bytes[j]) {
-                    out.push_str(&pass1[i..j]);
-                    out.push_str("[REDACTED]");
-                    while j < bytes.len() && is_token_byte(bytes[j]) {
-                        j += 1;
-                    }
-                    i = j;
-                    continue;
-                }
-            }
-        }
-        if !prev_word
-            && let Some(key) = KV_KEYS.iter().copied().find(|k| {
-                starts_with_ci(bytes, i, k)
-                    && bytes.get(i + k.len()).is_none_or(|&b| !is_word_byte(b))
-            })
-        {
-            let mut j = i + key.len();
-            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                j += 1;
-            }
-            if j < bytes.len() && matches!(bytes[j], b'=' | b':') {
-                j += 1;
-                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                    j += 1;
-                }
-                if j < bytes.len() {
-                    out.push_str(&pass1[i..j]);
-                    out.push_str("[REDACTED]");
-                    if matches!(bytes[j], b'"' | b'\'') {
-                        let quote = bytes[j];
-                        j += 1;
-                        while j < bytes.len() && bytes[j] != quote {
-                            j += 1;
-                        }
-                        if j < bytes.len() {
-                            j += 1;
-                        }
-                    } else {
-                        while j < bytes.len()
-                            && !bytes[j].is_ascii_whitespace()
-                            && !matches!(bytes[j], b',' | b';' | b')' | b']' | b'}' | b'"' | b'\'')
-                        {
-                            j += 1;
-                        }
-                    }
-                    i = j;
-                    continue;
-                }
-            }
-        }
-        if !prev_word
-            && let Some(prefix) = PREFIXES.iter().copied().find(|p| bytes[i..].starts_with(p))
-        {
-            let mut j = i + prefix.len();
-            if j < bytes.len() && is_token_byte(bytes[j]) {
-                out.push_str("[REDACTED]");
-                while j < bytes.len() && is_token_byte(bytes[j]) {
-                    j += 1;
-                }
-                i = j;
-                continue;
-            }
-        }
-        let Some(ch) = pass1[i..].chars().next() else {
-            break;
-        };
-        i += ch.len_utf8();
-        out.push(ch);
-    }
-    out
-}
-
 /// Strips ANSI escapes, control/invisible characters, and secrets, capped to `MAX_CLI_TOKEN_BYTES`.
 #[must_use]
 pub fn sanitize_cli_token(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_CLI_ARG_BYTES);
-    let cleaned = strip_ansi_and_unsafe(bounded);
-    let redacted = redact_cli_secrets(&cleaned);
-    truncate_utf8(&redacted, MAX_CLI_TOKEN_BYTES).to_owned()
+    sanitize::sanitize_cli_bounded(raw, MAX_CLI_TOKEN_BYTES)
 }
 
 /// Strips ANSI escapes, control/invisible characters, and secrets, capped to `MAX_CLI_OUTPUT_BYTES`.
 #[must_use]
 pub fn sanitize_cli_output(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_CLI_ARG_BYTES);
-    let cleaned = strip_ansi_and_unsafe(bounded);
-    let redacted = redact_cli_secrets(&cleaned);
-    truncate_utf8(&redacted, MAX_CLI_OUTPUT_BYTES).to_owned()
+    sanitize::sanitize_cli_bounded(raw, MAX_CLI_OUTPUT_BYTES)
 }
 
 /// Collects CLI arguments with strict count, byte-length, UTF-8, and NUL bounds.

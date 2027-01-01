@@ -131,6 +131,72 @@ fn cli_bounds_and_sanitization_strip_ansi_bidi_and_secrets() {
         assert!(!s.contains("user:pw"), "userinfo leaked: {s:?}");
         assert!(s.contains("[REDACTED]"), "missing marker: {s:?}");
     }
+
+    let assure03_gaps = [
+        '\u{00AD}',
+        '\u{034F}',
+        '\u{0600}',
+        '\u{06DD}',
+        '\u{070F}',
+        '\u{0890}',
+        '\u{08E2}',
+        '\u{115F}',
+        '\u{17B4}',
+        '\u{180B}',
+        '\u{2065}',
+        '\u{3164}',
+        '\u{FFA0}',
+        '\u{FFF9}',
+        '\u{1BCA0}',
+        '\u{1D173}',
+    ];
+    for ch in assure03_gaps {
+        let s = sanitize_cli_output(&format!("a{ch}b"));
+        assert_eq!(s, "ab", "leaked PN-ASSURE-03 gap U+{:04X}", ch as u32);
+    }
+
+    for (raw, leak) in [
+        (
+            "\u{009B}31merr\u{009D}0;title\u{009C}\u{0090}dcs\u{009C}ok",
+            "title",
+        ),
+        (
+            "\u{009B}31merr\u{009D}0;title\u{009C}\u{0090}dcs\u{009C}ok",
+            "dcs",
+        ),
+        ("SRX-SECRET:sbc42srx", "sbc42srx"),
+        ("SRX-PQC-SK1:sbc42pqc", "sbc42pqc"),
+        (
+            "-----BEGIN PRIVATE KEY-----\nMIIE_sbc42pem\n-----END PRIVATE KEY-----",
+            "MIIE_sbc42pem",
+        ),
+        ("err: gh\x1bp_one \x1b[31;ghp_two", "one"),
+        ("err: gh\x1bp_one \x1b[31;ghp_two", "two"),
+        ("err: gh\x1b[p_bare \x1b[31;ghp_tail", "bare"),
+        ("err: sk\x1b[-ant-split \x1b[31;ghp_tail2", "split"),
+        ("err: SRX-SECRET\x1b[:col \x1b[31;ghp_tail3", "col"),
+        ("err: ghp_abc\x1b[31;1mdef \x1b[31;ghp_tail4", "def"),
+        ("err: ht\x1b[31mtps://alice:sbc42pw@host.test/a", "sbc42pw"),
+    ] {
+        let tok = sanitize_cli_token(raw);
+        let out = sanitize_cli_output(raw);
+        for s in [&tok, &out] {
+            assert!(!s.contains('\x1b'), "ESC leaked in {s:?} for {raw:?}");
+            assert!(!s.contains(leak), "leaked {leak:?} in {s:?} for {raw:?}");
+            if raw.contains("SECRET")
+                || raw.contains("SK1")
+                || raw.contains("PRIVATE")
+                || raw.contains("gh")
+                || raw.contains("sk")
+                || raw.contains("sbc42pw")
+            {
+                assert!(
+                    s.contains("[REDACTED]"),
+                    "missing marker in {s:?} for {raw:?}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
