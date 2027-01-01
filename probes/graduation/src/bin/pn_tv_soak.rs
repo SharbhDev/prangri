@@ -2,12 +2,14 @@
 
 #![forbid(unsafe_code)]
 
+use std::ffi::OsString;
 use std::process::ExitCode;
 
-use pn_core::sanitize::strip_unsafe_ui_chars;
-use pn_core::telemetry::scrub_k_inv_12;
+use pn_core::sanitize_bounded_ui_text;
 use pn_graduation::tv_soak::{TvSoakConfig, run_tv_soak};
 
+const MAX_CLI_ARGS: usize = 32;
+const MAX_CLI_ARG_BYTES: usize = 4_096;
 const MAX_CLI_TOKEN_BYTES: usize = 96;
 const MAX_CLI_OUTPUT_BYTES: usize = 256;
 
@@ -16,25 +18,39 @@ enum CliAction {
     Run(TvSoakConfig),
 }
 
-fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let mut end = max_bytes;
-    while !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
-}
-
 fn sanitize_cli_token(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(truncate_utf8(raw, MAX_CLI_TOKEN_BYTES));
-    strip_unsafe_ui_chars(&scrubbed)
+    sanitize_bounded_ui_text(raw, MAX_CLI_TOKEN_BYTES)
 }
 
 fn sanitize_cli_output(raw: &str) -> String {
-    let scrubbed = scrub_k_inv_12(truncate_utf8(raw, MAX_CLI_OUTPUT_BYTES));
-    strip_unsafe_ui_chars(&scrubbed)
+    sanitize_bounded_ui_text(raw, MAX_CLI_OUTPUT_BYTES)
+}
+
+fn parse_strict_u32(raw: &str) -> Option<u32> {
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    raw.parse::<u32>().ok()
+}
+
+fn collect_bounded_args<I>(iter: I) -> Result<Vec<String>, String>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut args = Vec::new();
+    for raw in iter {
+        if args.len() >= MAX_CLI_ARGS {
+            return Err(format!("too many CLI arguments (max {MAX_CLI_ARGS})"));
+        }
+        if raw.as_encoded_bytes().len() > MAX_CLI_ARG_BYTES {
+            return Err(format!("CLI argument exceeds {MAX_CLI_ARG_BYTES} byte cap"));
+        }
+        let arg = raw
+            .into_string()
+            .map_err(|_| "CLI argument is not valid UTF-8".to_owned())?;
+        args.push(arg);
+    }
+    Ok(args)
 }
 
 fn print_help() {
@@ -45,27 +61,52 @@ fn print_help() {
     println!("  --hours <H>    Number of simulated kiosk hours.");
 }
 
-fn parse_args() -> Result<CliAction, String> {
+fn parse_args_from(args: &[String]) -> Result<CliAction, String> {
     let mut cfg = TvSoakConfig::default();
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--help" | "-h" => return Ok(CliAction::Help),
+    let mut ticks_opt: Option<u32> = None;
+    let mut hours_opt: Option<u32> = None;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            flag @ ("--help" | "-h") => {
+                if args.len() > 1 {
+                    return Err(format!("unexpected extra arguments with {flag}"));
+                }
+                return Ok(CliAction::Help);
+            }
             "--ticks" => {
+                if ticks_opt.is_some() {
+                    return Err("duplicate flag --ticks".to_owned());
+                }
+                i += 1;
                 let raw = args
-                    .next()
+                    .get(i)
                     .ok_or_else(|| "missing integer value for --ticks".to_owned())?;
-                cfg.ticks = raw
-                    .parse::<u32>()
-                    .map_err(|e| format!("invalid --ticks '{}': {e}", sanitize_cli_token(&raw)))?;
+                let val = parse_strict_u32(raw).ok_or_else(|| {
+                    format!(
+                        "invalid --ticks '{}': expected unsigned integer",
+                        sanitize_cli_token(raw)
+                    )
+                })?;
+                ticks_opt = Some(val);
+                cfg.ticks = val;
             }
             "--hours" => {
+                if hours_opt.is_some() {
+                    return Err("duplicate flag --hours".to_owned());
+                }
+                i += 1;
                 let raw = args
-                    .next()
+                    .get(i)
                     .ok_or_else(|| "missing integer value for --hours".to_owned())?;
-                cfg.simulated_hours = raw
-                    .parse::<u32>()
-                    .map_err(|e| format!("invalid --hours '{}': {e}", sanitize_cli_token(&raw)))?;
+                let val = parse_strict_u32(raw).ok_or_else(|| {
+                    format!(
+                        "invalid --hours '{}': expected unsigned integer",
+                        sanitize_cli_token(raw)
+                    )
+                })?;
+                hours_opt = Some(val);
+                cfg.simulated_hours = val;
             }
             other => {
                 return Err(format!(
@@ -74,8 +115,14 @@ fn parse_args() -> Result<CliAction, String> {
                 ));
             }
         }
+        i += 1;
     }
     Ok(CliAction::Run(cfg))
+}
+
+fn parse_args() -> Result<CliAction, String> {
+    let args = collect_bounded_args(std::env::args_os().skip(1))?;
+    parse_args_from(&args)
 }
 
 fn main() -> ExitCode {

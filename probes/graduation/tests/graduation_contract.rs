@@ -115,3 +115,116 @@ fn graduation_clis_support_help_and_scrub_hostile_stderr() {
         }
     }
 }
+
+#[test]
+fn graduation_clis_enforce_arg_bounds_strict_ints_and_ansi_k_inv_12_scrubbing() {
+    use std::process::Command;
+
+    const TV_BIN: &str = env!("CARGO_BIN_EXE_pn-tv-soak");
+    const BENCH_BIN: &str = env!("CARGO_BIN_EXE_pn-w1-w5-bench");
+
+    for bin in [TV_BIN, BENCH_BIN] {
+        for (sample, canary) in [
+            ("--bad=ghp_\x1b[31msecret_csi_canary", "secret_csi_canary"),
+            ("--bad=sk\x1b[-ant-secret789", "secret789"),
+            ("--bad=SRX-SECRET\x1b[:colon_canary", "colon_canary"),
+            ("--bad=Bea\u{200B}rer tok_inv_canary", "tok_inv_canary"),
+            ("--bad=\x1b]0;SRX-SECRET:osc_canary\x07", "osc_canary"),
+            ("--bad=ghp_abc\x1b[31;1mdef_semi_canary", "def_semi_canary"),
+            (
+                "--bad=\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
+                "MIIE_secret_body",
+            ),
+        ] {
+            let out = Command::new(bin).arg(sample).output();
+            assert!(out.is_ok());
+            if let Ok(res) = out {
+                assert!(!res.status.success(), "{bin} accepted {sample:?}");
+                let stderr = String::from_utf8_lossy(&res.stderr);
+                assert!(
+                    !stderr.contains(canary),
+                    "{bin} leaked {canary}: {stderr:?}"
+                );
+                assert!(!stderr.contains('\x1b'), "{bin} leaked ESC: {stderr:?}");
+                assert!(!stderr.contains("1m"), "{bin} leaked CSI tail: {stderr:?}");
+                assert!(
+                    !stderr.contains("PRIVATE KEY"),
+                    "{bin} leaked PEM header: {stderr:?}"
+                );
+                assert!(
+                    !stderr
+                        .trim_end_matches('\n')
+                        .chars()
+                        .any(pn_core::is_unsafe_ui_char),
+                    "{bin} leaked unsafe char: {stderr:?}"
+                );
+                assert!(
+                    stderr.contains("[REDACTED:secret]"),
+                    "{bin} missing redaction marker: {stderr:?}"
+                );
+            }
+        }
+
+        let too_many: Vec<String> = (0..33).map(|_| "--help".to_owned()).collect();
+        let out_many = Command::new(bin).args(&too_many).output();
+        assert!(out_many.is_ok());
+        if let Ok(res) = out_many {
+            assert!(!res.status.success(), "{bin} accepted 33 args");
+        }
+
+        let huge = "a".repeat(4_097);
+        let out_huge = Command::new(bin).arg(&huge).output();
+        assert!(out_huge.is_ok());
+        if let Ok(res) = out_huge {
+            assert!(!res.status.success(), "{bin} accepted 4097-byte arg");
+        }
+
+        #[cfg(unix)]
+        {
+            use std::ffi::OsString;
+            use std::os::unix::ffi::OsStringExt as _;
+
+            let bad_utf8 = OsString::from_vec(vec![0xFF, b'x']);
+            let out_utf8 = Command::new(bin).arg(&bad_utf8).output();
+            assert!(out_utf8.is_ok());
+            if let Ok(res) = out_utf8 {
+                assert!(!res.status.success(), "{bin} accepted non-UTF-8 arg");
+                let stderr = String::from_utf8_lossy(&res.stderr);
+                assert!(
+                    !stderr.contains("panicked at"),
+                    "{bin} panicked: {stderr:?}"
+                );
+                assert!(
+                    stderr.contains("UTF-8"),
+                    "{bin} missing UTF-8 error: {stderr:?}"
+                );
+            }
+        }
+    }
+
+    for args in [
+        &["--help", "--ticks", "10"][..],
+        &["--ticks", "10", "--ticks", "20"][..],
+        &["--hours", "1", "--hours", "2"][..],
+        &["--ticks", "+10"][..],
+        &["--hours", "+1"][..],
+    ] {
+        let out = Command::new(TV_BIN).args(args).output();
+        assert!(out.is_ok());
+        if let Ok(res) = out {
+            assert!(!res.status.success(), "pn-tv-soak accepted {args:?}");
+        }
+    }
+
+    for args in [
+        &["--help", "--iters", "10"][..],
+        &["--iters", "10", "--iters", "20"][..],
+        &["--iters", "+10"][..],
+    ] {
+        let out = Command::new(BENCH_BIN).args(args).output();
+        assert!(out.is_ok());
+        if let Ok(res) = out {
+            assert!(!res.status.success(), "pn-w1-w5-bench accepted {args:?}");
+        }
+    }
+}
