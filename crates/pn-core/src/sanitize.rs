@@ -306,7 +306,7 @@ pub(crate) fn sanitize_bounded_ui_text_impl(
         let mut best_count = best.matches(marker).count();
         for candidate in [soft_pre, raw_std, raw_soft] {
             let count = candidate.matches(marker).count();
-            if count > best_count {
+            if count > best_count || (count == best_count && candidate.len() < best.len()) {
                 best_count = count;
                 best = candidate;
             }

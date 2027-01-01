@@ -508,6 +508,9 @@ fn match_secret_kv(rest: &str) -> Option<(usize, usize)> {
             }
             return Some((inner, rest.len()));
         }
+        if starts_with_ignore_ascii_case(&rest[prefix_len..], "-----BEGIN ") {
+            return None;
+        }
         let val_len = find_delim_end_csi_aware(&rest[prefix_len..], |c| {
             c.is_whitespace() || matches!(c, '&' | ',' | ';' | '"' | '\'' | '}')
         });
