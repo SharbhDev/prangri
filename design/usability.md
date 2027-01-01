@@ -71,7 +71,7 @@ Canon still forbids the public tag until `VERSION` matches `v0.1.0-alpha.N`. Sou
 * `pn-kit`, `pn-desktop`, and `pn-ffi` set `publish = false` while `VERSION` is `0.0.1`.
 * Default `srx-gui` does not open a window.
 * `e-pn11` and `e-pn14` are marked done. ADR-0013 stays Proposed.
-* `SUPPORT.md` still says the repository is private during `0.0.1`.
+* `SUPPORT.md` names the public repository. `VERSION` stays `0.0.1`.
 * `pn-ffi --features kit-driver` depends on `pn-kit`. `pn-kit` `window` depends on `pn-desktop`.
 
 ## Goals vs. Non-Goals
