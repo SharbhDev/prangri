@@ -313,3 +313,54 @@ fn reopening_airgap_receipt_or_proximity_pairing_modal_deduplicates_stack() {
     assert!(!wb.overlays.has_active_unminimized_safety_modal());
     assert!(wb.pointer_capture().modal_cooldown_until_ms().is_none());
 }
+
+#[test]
+fn modal_active_accessors_fail_closed_on_invalid_payloads_and_airgap() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    let receipt = AirgapReceiptPrompt {
+        receipt_id: "rcpt-ok-1".to_owned(),
+        issuer_key_id: "org-key-1".to_owned(),
+        org_mdm_authorized: true,
+        expires_in_secs: 600,
+    };
+    assert!(wb.open_airgap_receipt_modal(receipt).is_ok());
+    assert!(wb.airgap_pending_receipt_active());
+    if let Some(ref mut pending) = wb.airgap_view.pending_receipt {
+        pending.receipt_id = "CONIN$".to_owned();
+    }
+    assert!(!wb.airgap_pending_receipt_active());
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(900, None));
+    let sheet = ProximityPairingSheet {
+        peer_short_fingerprint: "aa11bb22".to_owned(),
+        session_ttl_secs: 900,
+        foreground_manual_only: true,
+    };
+    assert_eq!(wb.open_proximity_pairing_modal(sheet), Ok(true));
+    assert!(wb.proximity_pairing_active());
+
+    if let Some(ref mut active) = wb.proximity_view.pairing_sheet {
+        active.foreground_manual_only = false;
+    }
+    assert!(!wb.proximity_pairing_active());
+    if let Some(ref mut active) = wb.proximity_view.pairing_sheet {
+        active.foreground_manual_only = true;
+    }
+    assert!(wb.proximity_pairing_active());
+
+    wb.airgap_view.egress_state = AirgapBadgeState::AirgapLocal;
+    assert!(!wb.proximity_pairing_active());
+}

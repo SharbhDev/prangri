@@ -68,16 +68,24 @@ impl PrangriWorkbench {
         &self.last_display_ops
     }
 
-    /// Reports whether an airgap export receipt modal payload is currently retained.
+    /// Reports whether a valid airgap export receipt modal payload is currently retained.
     #[must_use]
-    pub const fn airgap_pending_receipt_active(&self) -> bool {
-        self.airgap_view.pending_receipt.is_some()
+    pub fn airgap_pending_receipt_active(&self) -> bool {
+        self.airgap_view
+            .pending_receipt
+            .as_ref()
+            .is_some_and(|r| r.validate().is_ok())
     }
 
-    /// Reports whether a proximity pairing sheet modal payload is currently retained.
+    /// Reports whether a valid proximity pairing sheet modal payload is active outside `AirgapLocal`.
     #[must_use]
-    pub const fn proximity_pairing_active(&self) -> bool {
-        self.proximity_view.pairing_sheet.is_some()
+    pub fn proximity_pairing_active(&self) -> bool {
+        self.airgap_view.egress_state != pn_seam::AirgapBadgeState::AirgapLocal
+            && self
+                .proximity_view
+                .pairing_sheet
+                .as_ref()
+                .is_some_and(|s| s.validate().is_ok())
     }
 
     /// Reports whether the left explorer rail is open in `IdeFull` mode.
