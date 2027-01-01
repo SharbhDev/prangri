@@ -50,7 +50,7 @@ const MAX_STAGED_ASSET_BYTES: usize = 32 * 1024 * 1024;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteError> {
+pub(crate) fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteError> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         reject_symlink_ancestors(parent)?;
     }
@@ -409,6 +409,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     verify_doc_headers(&data.research_docs)?;
     verify_doc_headers(&data.learn_docs)?;
     verify_brand_token_parity(&opts.repo, &data.themes)?;
+    crate::prangri::narratives::validate_game_narratives(&opts.repo)?;
 
     prepare_clean_output_dir(&opts.out)?;
 

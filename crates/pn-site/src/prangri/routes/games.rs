@@ -245,13 +245,16 @@ pub(super) fn render_arcade_game_page(
         html_escape(&resolver.href("/crates/")),
     );
     let trinity = trinity_arcades_section();
+    let brief = crate::prangri::narratives::find_game_narrative(slug)
+        .map(|r| crate::prangri::narratives::render_game_brief(r, &|p| resolver.href(p)))
+        .unwrap_or_default();
     if !arcade_enabled {
         return format!(
             "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Play</a> / {title}</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE &middot; 0 B JS &middot; 0 B WASM</div>\n\
 <h1>{title}</h1>\n\
 <p class=\"lead\">{lead}</p>\n\
-{classic}{trinity}<!--/email_off-->\n",
+{classic}{brief}{trinity}<!--/email_off-->\n",
             html_escape(&resolver.href("/")),
             html_escape(&resolver.href("/play/")),
         );
@@ -319,7 +322,7 @@ pub(super) fn render_arcade_game_page(
 <div class=\"arcade-classic-wrap\">\n\
 {classic}\n\
 </div>\n\
-</div>\n{trinity}<!--/email_off-->\n",
+</div>\n{brief}{trinity}<!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/play/")),
     )

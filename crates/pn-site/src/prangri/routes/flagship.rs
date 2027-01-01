@@ -137,6 +137,9 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "ricochet" => "TANTRH PINBALL TRIAD",
         _ => "3D LAB",
     };
+    let brief = crate::prangri::narratives::find_game_narrative(slug)
+        .map(|r| crate::prangri::narratives::render_game_brief(r, &|p| resolver.href(p)))
+        .unwrap_or_default();
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Play</a> / {title}</p>\n\
 <div class=\"eyebrow\">{} {tier_label} &middot; {genre_tag}</div>\n\
@@ -144,6 +147,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
 <p class=\"lead\">{lead}</p>\n\
 <div class=\"game-meta\">{pills}</div>\n\
 {body}\
+{brief}\
 <p class=\"btn-row\"><a class=\"btn\" href=\"{}\">Play Hub</a>{alt_links}</p>\n{}\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),

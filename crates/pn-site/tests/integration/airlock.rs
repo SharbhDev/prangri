@@ -549,3 +549,84 @@ fn standardized_nx_components_render_zero_js_on_prangri_site() -> Result<(), Box
     let _ = fs::remove_dir_all(&out);
     Ok(())
 }
+
+#[test]
+fn flagship_and_arcade_pages_render_grounded_briefs_and_pass_verification()
+-> Result<(), Box<dyn Error>> {
+    let repo = repo_root();
+    pn_site::prangri::narratives::validate_game_narratives(&repo)?;
+    for (target, origin, base_path, prefix, label) in [
+        (SiteTarget::Website, "https://prangri.dev", "/", "", "brief-web"),
+        (
+            SiteTarget::GhPages,
+            "https://tantrh.github.io",
+            "/prangri",
+            "/prangri",
+            "brief-gh",
+        ),
+    ] {
+        let out = temp_out(label);
+        let manifest = build_site(&BuildOptions {
+            repo: repo.clone(),
+            out: out.clone(),
+            origin: origin.to_owned(),
+            base_path: base_path.to_owned(),
+            arcade_dir: None,
+            island_dir: None,
+            flagship_dir: None,
+            fonts_dir: None,
+            target,
+        })?;
+        assert_eq!(manifest.broken_link_count, 0, "{label} broken links");
+        for rel in [
+            "play/skyrail/index.html",
+            "play/prismlift/index.html",
+            "play/prismdive/index.html",
+            "play/capsule/index.html",
+            "play/contrast/index.html",
+            "play/input/index.html",
+        ] {
+            let html = fs::read_to_string(out.join(rel))?;
+            assert!(
+                html.contains("class=\"card game-brief\""),
+                "{label} {rel} missing game-brief"
+            );
+            assert!(
+                html.contains("Interactive Concept Trainer &middot; Not a Runtime Benchmark"),
+                "{label} {rel} missing honesty pill"
+            );
+            assert!(
+                html.contains(&format!("href=\"{prefix}/docs/principles/")),
+                "{label} {rel} missing principle link"
+            );
+            assert!(
+                html.contains(&format!("href=\"{prefix}/docs/specs/")),
+                "{label} {rel} missing spec link"
+            );
+            assert!(
+                html.contains(&format!("href=\"{prefix}/docs/adr/")),
+                "{label} {rel} missing adr link"
+            );
+            assert!(
+                html.contains(&format!("href=\"{prefix}/docs/research/")),
+                "{label} {rel} missing research link"
+            );
+            assert!(
+                html.contains(&format!("href=\"{prefix}/play/studio/\"")),
+                "{label} {rel} missing studio link"
+            );
+            if target == SiteTarget::GhPages {
+                assert!(
+                    pn_site::core::verify::verify_tier1_no_executable_scripts(
+                        std::path::Path::new(rel),
+                        &html
+                    )
+                    .is_ok(),
+                    "{label} {rel} must have zero executable scripts"
+                );
+            }
+        }
+        let _ = fs::remove_dir_all(&out);
+    }
+    Ok(())
+}
