@@ -140,12 +140,14 @@ fn catch_unwind_guard_traps_panics_cleanly() {
 
 include!("abi_parity/wave3_core_layouts.rs");
 include!("abi_parity/wave3_widget_layouts.rs");
+include!("abi_parity/wave3_render_layouts.rs");
 include!("abi_parity/wave3_surface_layouts.rs");
 
 fn wave3_rust_layouts() -> BTreeMap<&'static str, StructLayout> {
     let mut m = BTreeMap::new();
     wave3_core_layouts(&mut m);
     wave3_widget_layouts(&mut m);
+    wave3_render_layouts(&mut m);
     wave3_surface_layouts(&mut m);
     m
 }

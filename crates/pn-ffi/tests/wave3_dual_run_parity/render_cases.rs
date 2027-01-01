@@ -383,3 +383,348 @@ fn pn_render_sdf_dual_run_bit_exact() {
         }
     }
 }
+
+#[test]
+fn pn_render_glyph_atlas_dual_run_bit_exact() {
+    use pn_core::{GlyphKey, GlyphMetrics};
+    use pn_render::{
+        GLYPH_ATLAS_PAGE_DIM, GlyphAtlas, GlyphAtlasError, MAX_GLYPH_ATLAS_ENTRIES,
+        MAX_GLYPH_ATLAS_PAGES,
+    };
+    use std::collections::HashMap;
+
+    const ATLAS_NO_PAGE: u8 = 255;
+    const STATUS_OK: u8 = 0;
+    const STATUS_DISABLED: u8 = 1;
+    const STATUS_OVERSIZED: u8 = 2;
+    const STATUS_BITMAP_LEN_MISMATCH: u8 = 3;
+    const STATUS_PINNED_PAGE_FULL: u8 = 4;
+    const STATUS_ATLAS_FULL: u8 = 5;
+    const ACTION_CACHE_HIT_TOUCH: u8 = 4;
+    const ACTION_EVICT_AND_ALLOC: u8 = 3;
+
+    let mk_key = |cp: u32| GlyphKey {
+        codepoint: cp,
+        font_role: 0,
+        px_size_q4: 16 << 4,
+        scale_q8: 1 << 8,
+    };
+    let mk_metrics = |w: u16, h: u16| GlyphMetrics {
+        width: w,
+        height: h,
+        bearing_x: 0,
+        bearing_y: 0,
+        advance_q8: w.saturating_mul(256),
+    };
+
+    assert_eq!(sn_render::glyph_atlas_verify(), 1);
+    for cp in [0x00u32, 0x1F, 0x20, 0x41, 0x7E, 0x7F, 0x4E01] {
+        assert_eq!(
+            sn_render::glyph_atlas_is_safety_pinned(cp),
+            GlyphAtlas::is_safety_pinned(cp),
+            "safety pin mismatch for U+{cp:04X}"
+        );
+    }
+
+    let check_insert = |rust: &mut GlyphAtlas,
+                        sn: &mut pn_ffi::wave3::SrxGlyphAtlasState,
+                        shadow: &mut HashMap<GlyphKey, (u8, bool)>,
+                        cp: u32,
+                        w: u16,
+                        h: u16,
+                        bitmap: &[u8],
+                        pin: bool| {
+        let key = mk_key(cp);
+        let metrics = mk_metrics(w, h);
+        let existing = shadow.get(&key).copied();
+        let (exists, ex_page, ex_pinned) = match existing {
+            Some((p, pinned)) => (true, p, pinned),
+            None => (false, ATLAS_NO_PAGE, false),
+        };
+        let r_res = rust.insert(key, metrics, bitmap, pin);
+        let s_out = sn_render::glyph_atlas_plan_insert(
+            sn,
+            cp,
+            w,
+            h,
+            bitmap.len() as u32,
+            pin,
+            exists,
+            ex_page,
+            ex_pinned,
+        );
+        match r_res {
+            Ok(entry) => {
+                assert_eq!(s_out.status, STATUS_OK);
+                assert_eq!(s_out.page, entry.page);
+                assert_eq!(s_out.pinned != 0, entry.pinned);
+                if s_out.action == ACTION_EVICT_AND_ALLOC {
+                    let ev = s_out.evicted_page;
+                    shadow.retain(|_, (p, pinned)| *p != ev || *pinned);
+                }
+                if s_out.action != ACTION_CACHE_HIT_TOUCH {
+                    assert_eq!(s_out.x, entry.x);
+                    assert_eq!(s_out.y, entry.y);
+                }
+                shadow.insert(key, (entry.page, entry.pinned));
+            }
+            Err(GlyphAtlasError::Disabled) => assert_eq!(s_out.status, STATUS_DISABLED),
+            Err(GlyphAtlasError::OversizedGlyph { .. }) => {
+                assert_eq!(s_out.status, STATUS_OVERSIZED);
+            }
+            Err(GlyphAtlasError::BitmapLenMismatch { expected, .. }) => {
+                assert_eq!(s_out.status, STATUS_BITMAP_LEN_MISMATCH);
+                assert_eq!(s_out.expected_bytes as usize, expected);
+            }
+            Err(GlyphAtlasError::PinnedPageFull) => {
+                assert_eq!(s_out.status, STATUS_PINNED_PAGE_FULL);
+            }
+            Err(GlyphAtlasError::AtlasFull) => assert_eq!(s_out.status, STATUS_ATLAS_FULL),
+        }
+        assert_eq!(
+            sn_render::glyph_atlas_allocated_pages(sn) as usize,
+            rust.allocated_pages()
+        );
+        assert_eq!(
+            sn_render::glyph_atlas_allocated_bytes(sn) as usize,
+            rust.allocated_bytes()
+        );
+        assert_eq!(
+            sn_render::glyph_atlas_entry_count(sn) as usize,
+            rust.entry_count()
+        );
+        assert_eq!(sn.evictions, rust.evictions());
+    };
+
+    // 0-page disabled SBC baseline.
+    let mut r_sbc = GlyphAtlas::new(0);
+    let mut s_sbc = sn_render::glyph_atlas_new(0);
+    let mut sh_sbc = HashMap::new();
+    let bmp8x16 = vec![0xAAu8; 8 * 16];
+    check_insert(
+        &mut r_sbc,
+        &mut s_sbc,
+        &mut sh_sbc,
+        0x41,
+        8,
+        16,
+        &bmp8x16,
+        false,
+    );
+
+    // 1-page pinned-only atlas rejects unpinned glyphs with AtlasFull.
+    let mut r_one = GlyphAtlas::new(1);
+    let mut s_one = sn_render::glyph_atlas_new(1);
+    let mut sh_one = HashMap::new();
+    check_insert(
+        &mut r_one,
+        &mut s_one,
+        &mut sh_one,
+        0x41,
+        8,
+        16,
+        &bmp8x16,
+        false,
+    );
+    check_insert(
+        &mut r_one,
+        &mut s_one,
+        &mut sh_one,
+        0x4E01,
+        8,
+        16,
+        &bmp8x16,
+        false,
+    );
+
+    // 4-page desktop: error precedence, shelf row wrapping, LRU eviction, and read_r8 validation.
+    let mut r_desk = GlyphAtlas::new(MAX_GLYPH_ATLAS_PAGES);
+    let mut s_desk = sn_render::glyph_atlas_new(MAX_GLYPH_ATLAS_PAGES as u8);
+    let mut sh_desk = HashMap::new();
+    let full_page = vec![0x5Au8; (GLYPH_ATLAS_PAGE_DIM as usize) * (GLYPH_ATLAS_PAGE_DIM as usize)];
+    check_insert(
+        &mut r_desk,
+        &mut s_desk,
+        &mut sh_desk,
+        0x41,
+        GLYPH_ATLAS_PAGE_DIM + 1,
+        16,
+        &bmp8x16,
+        false,
+    );
+    check_insert(
+        &mut r_desk,
+        &mut s_desk,
+        &mut sh_desk,
+        0x41,
+        8,
+        16,
+        &bmp8x16[..127],
+        false,
+    );
+    // Pack multiple rows on pinned page 0.
+    let row_wide = vec![0x33u8; 300 * 40];
+    check_insert(
+        &mut r_desk,
+        &mut s_desk,
+        &mut sh_desk,
+        b'A' as u32,
+        300,
+        40,
+        &row_wide,
+        false,
+    );
+    check_insert(
+        &mut r_desk,
+        &mut s_desk,
+        &mut sh_desk,
+        b'B' as u32,
+        300,
+        40,
+        &row_wide,
+        false,
+    );
+    // Validate read_r8 parity on valid, zero-area, short-dst, unallocated page, and out-of-bounds.
+    let Some(entry_a) = r_desk.get(mk_key(b'A' as u32)) else {
+        panic!("entry_a missing");
+    };
+    let _ = sn_render::glyph_atlas_touch_page(&mut s_desk, entry_a.page);
+    for &(page, x, y, w, h, dst_len) in &[
+        (entry_a.page, entry_a.x, entry_a.y, 300u16, 40u16, 12_000u32),
+        (entry_a.page, entry_a.x, entry_a.y, 300, 40, 11_999),
+        (entry_a.page, 400, 0, 200, 10, 2_000),
+        (1u8, 0, 0, 8, 16, 128),
+        (1u8, 0, 0, 0, 0, 0),
+        (4u8, 0, 0, 1, 1, 1),
+    ] {
+        let probe = pn_render::GlyphAtlasEntry {
+            key: mk_key(b'A' as u32),
+            page,
+            x,
+            y,
+            width: w,
+            height: h,
+            metrics: mk_metrics(w, h),
+            pinned: page == 0,
+        };
+        let mut dst = vec![0u8; dst_len as usize];
+        assert_eq!(
+            sn_render::glyph_atlas_validate_read_r8(&s_desk, page, x, y, w, h, dst_len),
+            r_desk.read_r8(probe, &mut dst),
+            "read_r8 parity mismatch page={page} ({x},{y}) {w}x{h} dst={dst_len}"
+        );
+    }
+
+    // Fill unpinned pages 1..=3, touch page 1, then evict page 2.
+    check_insert(
+        &mut r_desk,
+        &mut s_desk,
+        &mut sh_desk,
+        0x4E01,
+        512,
+        512,
+        &full_page,
+        false,
+    );
+    r_desk.advance_epoch();
+    assert_eq!(sn_render::glyph_atlas_advance_epoch(&mut s_desk), 2);
+    check_insert(
+        &mut r_desk,
+        &mut s_desk,
+        &mut sh_desk,
+        0x4E02,
+        512,
+        512,
+        &full_page,
+        false,
+    );
+    r_desk.advance_epoch();
+    assert_eq!(sn_render::glyph_atlas_advance_epoch(&mut s_desk), 3);
+    check_insert(
+        &mut r_desk,
+        &mut s_desk,
+        &mut sh_desk,
+        0x4E03,
+        512,
+        512,
+        &full_page,
+        false,
+    );
+    r_desk.advance_epoch();
+    assert_eq!(sn_render::glyph_atlas_advance_epoch(&mut s_desk), 4);
+    // Touch 0x4E01 via insert cache-hit so page 2 (0x4E02) becomes LRU.
+    check_insert(
+        &mut r_desk,
+        &mut s_desk,
+        &mut sh_desk,
+        0x4E01,
+        512,
+        512,
+        &full_page,
+        false,
+    );
+    r_desk.advance_epoch();
+    assert_eq!(sn_render::glyph_atlas_advance_epoch(&mut s_desk), 5);
+    check_insert(
+        &mut r_desk,
+        &mut s_desk,
+        &mut sh_desk,
+        0x4E04,
+        512,
+        512,
+        &full_page,
+        false,
+    );
+    assert!(r_desk.get(mk_key(b'A' as u32)).is_some());
+    assert!(r_desk.get(mk_key(0x4E02)).is_none());
+    assert!(r_desk.get(mk_key(0x4E04)).is_some());
+
+    // Pin upgrade + 8,192 entry cap triggers AtlasFull without phantom eviction.
+    let mut r_pin = GlyphAtlas::new(MAX_GLYPH_ATLAS_PAGES);
+    let mut s_pin = sn_render::glyph_atlas_new(MAX_GLYPH_ATLAS_PAGES as u8);
+    let mut sh_pin = HashMap::new();
+    check_insert(
+        &mut r_pin,
+        &mut s_pin,
+        &mut sh_pin,
+        0x4E50,
+        8,
+        16,
+        &bmp8x16,
+        false,
+    );
+    check_insert(
+        &mut r_pin,
+        &mut s_pin,
+        &mut sh_pin,
+        0x4E50,
+        8,
+        16,
+        &bmp8x16,
+        true,
+    );
+    for i in 0..(MAX_GLYPH_ATLAS_ENTRIES as u32 - 1) {
+        check_insert(
+            &mut r_pin,
+            &mut s_pin,
+            &mut sh_pin,
+            0x30_000 + i,
+            0,
+            0,
+            &[],
+            true,
+        );
+    }
+    check_insert(
+        &mut r_pin,
+        &mut s_pin,
+        &mut sh_pin,
+        0x40_000,
+        0,
+        0,
+        &[],
+        false,
+    );
+    assert_eq!(s_pin.evictions, 0);
+    assert_eq!(r_pin.evictions(), 0);
+}

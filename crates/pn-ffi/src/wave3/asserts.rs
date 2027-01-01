@@ -133,6 +133,17 @@ const _: () = {
     assert!(offset_of!(SrxSdfBlendOut, a) == 4);
     assert!(size_of::<SrxSdfU128Pair>() == 16);
     assert!(offset_of!(SrxSdfU128Pair, sn_f_lo) == 8);
+    assert!(size_of::<SrxGlyphPageShelf>() == 24);
+    assert!(offset_of!(SrxGlyphPageShelf, pad0) == 20);
+    assert!(size_of::<SrxGlyphShelfAllocOut>() == 8);
+    assert!(offset_of!(SrxGlyphShelfAllocOut, ok) == 4);
+    assert!(size_of::<SrxGlyphAtlasPlanOut>() == 16);
+    assert!(offset_of!(SrxGlyphAtlasPlanOut, expected_bytes) == 12);
+    assert!(size_of::<SrxGlyphAtlasState>() == 120);
+    assert!(offset_of!(SrxGlyphAtlasState, page1) == 24);
+    assert!(offset_of!(SrxGlyphAtlasState, epoch) == 96);
+    assert!(offset_of!(SrxGlyphAtlasState, max_pages) == 112);
+    assert!(offset_of!(SrxGlyphAtlasState, pad3) == 116);
 
     // wave3/pn_platform
     assert!(size_of::<SrxArrU64_16>() == 128);

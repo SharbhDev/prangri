@@ -1,0 +1,578 @@
+pub struct GlyphPageShelf {
+    last_used_epoch: U64,
+    entry_count: U32,
+    cursor_x: U16,
+    row_y: U16,
+    shelf_h: U16,
+    allocated: U8,
+    pinned: U8,
+    pad0: U32,
+}
+
+pub struct GlyphShelfAllocOut {
+    x: U16,
+    y: U16,
+    ok: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+}
+
+pub struct GlyphAtlasPlanOut {
+    x: U16,
+    y: U16,
+    status: U8,
+    action: U8,
+    page: U8,
+    pinned: U8,
+    evicted_page: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+    expected_bytes: U32,
+}
+
+pub struct GlyphAtlasState {
+    page0: GlyphPageShelf,
+    page1: GlyphPageShelf,
+    page2: GlyphPageShelf,
+    page3: GlyphPageShelf,
+    epoch: U64,
+    evictions: U64,
+    max_pages: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+    pad3: U32,
+}
+
+pub const GLYPH_ATLAS_PAGE_DIM: U16 = 512
+
+pub const MAX_GLYPH_ATLAS_PAGES: U8 = 4
+
+pub const MAX_GLYPH_ATLAS_ENTRIES: U32 = 8192
+
+pub const GLYPH_ATLAS_PAGE_BYTES: U32 = 262144
+
+pub const MAX_GLYPH_ATLAS_BYTES: U32 = 1048576
+
+pub const ATLAS_NO_PAGE: U8 = 255
+
+pub const ATLAS_STATUS_OK: U8 = 0
+
+pub const ATLAS_STATUS_DISABLED: U8 = 1
+
+pub const ATLAS_STATUS_OVERSIZED: U8 = 2
+
+pub const ATLAS_STATUS_BITMAP_LEN_MISMATCH: U8 = 3
+
+pub const ATLAS_STATUS_PINNED_PAGE_FULL: U8 = 4
+
+pub const ATLAS_STATUS_ATLAS_FULL: U8 = 5
+
+pub const ATLAS_ACTION_NONE: U8 = 0
+
+pub const ATLAS_ACTION_ALLOC_EXISTING: U8 = 1
+
+pub const ATLAS_ACTION_ALLOC_NEW_PAGE: U8 = 2
+
+pub const ATLAS_ACTION_EVICT_AND_ALLOC: U8 = 3
+
+pub const ATLAS_ACTION_CACHE_HIT_TOUCH: U8 = 4
+
+const U32_MAX: U32 = 4294967295
+
+const U64_MAX: U64 = 18446744073709551615
+
+@no_trap
+fn sat_inc_u64(v: U64) -> U64 ! {} {
+    if v < U64_MAX {
+        v + 1
+    } else {
+        U64_MAX
+    }
+}
+
+@no_trap
+fn sat_add_u32(a: U32, b: U32) -> U32 ! {} {
+    if a > U32_MAX - b {
+        U32_MAX
+    } else {
+        a + b
+    }
+}
+
+@no_trap
+fn sat_dec_u32(v: U32) -> U32 ! {} {
+    if v > 0 {
+        v - 1
+    } else {
+        0
+    }
+}
+
+@no_trap
+fn sat_sub_u32(a: U32, b: U32) -> U32 ! {} {
+    if a > b {
+        a - b
+    } else {
+        0
+    }
+}
+
+@no_trap
+fn eff_max_pages(st: &GlyphAtlasState) -> U8 ! {} {
+    if st.max_pages > MAX_GLYPH_ATLAS_PAGES {
+        MAX_GLYPH_ATLAS_PAGES
+    } else {
+        st.max_pages
+    }
+}
+
+@no_trap
+fn empty_page_slot() -> GlyphPageShelf ! {} {
+    GlyphPageShelf { last_used_epoch: 0, entry_count: 0, cursor_x: 0, row_y: 0, shelf_h: 0, allocated: 0, pinned: 0, pad0: 0 }
+}
+
+@no_trap
+fn plan_err(status: U8, expected_bytes: U32) -> GlyphAtlasPlanOut ! {} {
+    GlyphAtlasPlanOut { x: 0, y: 0, status: status, action: ATLAS_ACTION_NONE, page: ATLAS_NO_PAGE, pinned: 0, evicted_page: ATLAS_NO_PAGE, pad0: 0, pad1: 0, pad2: 0, expected_bytes: expected_bytes }
+}
+
+@no_trap
+fn plan_ok(action: U8, page: U8, x: U16, y: U16, pinned: Bool, evicted_page: U8, expected_bytes: U32) -> GlyphAtlasPlanOut ! {} {
+    let pin_u8: U8 = if pinned {
+        1
+    } else {
+        0
+    }
+    GlyphAtlasPlanOut { x: x, y: y, status: ATLAS_STATUS_OK, action: action, page: page, pinned: pin_u8, evicted_page: evicted_page, pad0: 0, pad1: 0, pad2: 0, expected_bytes: expected_bytes }
+}
+
+@no_trap
+fn get_page_allocated(st: &GlyphAtlasState, idx: U8) -> Bool ! {} {
+    if idx == 0 {
+        return st.page0.allocated != 0
+    }
+    if idx == 1 {
+        return st.page1.allocated != 0
+    }
+    if idx == 2 {
+        return st.page2.allocated != 0
+    }
+    if idx == 3 {
+        return st.page3.allocated != 0
+    }
+    false
+}
+
+@no_trap
+fn get_page_pinned(st: &GlyphAtlasState, idx: U8) -> Bool ! {} {
+    if idx == 0 {
+        return st.page0.pinned != 0
+    }
+    if idx == 1 {
+        return st.page1.pinned != 0
+    }
+    if idx == 2 {
+        return st.page2.pinned != 0
+    }
+    if idx == 3 {
+        return st.page3.pinned != 0
+    }
+    false
+}
+
+@no_trap
+fn get_page_entry_count(st: &GlyphAtlasState, idx: U8) -> U32 ! {} {
+    if idx == 0 {
+        return st.page0.entry_count
+    }
+    if idx == 1 {
+        return st.page1.entry_count
+    }
+    if idx == 2 {
+        return st.page2.entry_count
+    }
+    if idx == 3 {
+        return st.page3.entry_count
+    }
+    0
+}
+
+@no_trap
+fn get_page_epoch(st: &GlyphAtlasState, idx: U8) -> U64 ! {} {
+    if idx == 0 {
+        return st.page0.last_used_epoch
+    }
+    if idx == 1 {
+        return st.page1.last_used_epoch
+    }
+    if idx == 2 {
+        return st.page2.last_used_epoch
+    }
+    if idx == 3 {
+        return st.page3.last_used_epoch
+    }
+    0
+}
+
+@no_trap
+fn alloc_on_page_idx(st: &mut GlyphAtlasState, idx: U8, width: U16, height: U16) -> GlyphShelfAllocOut ! {} {
+    if idx == 0 {
+        return glyph_page_alloc_rect(&mut st.page0, width, height)
+    }
+    if idx == 1 {
+        return glyph_page_alloc_rect(&mut st.page1, width, height)
+    }
+    if idx == 2 {
+        return glyph_page_alloc_rect(&mut st.page2, width, height)
+    }
+    if idx == 3 {
+        return glyph_page_alloc_rect(&mut st.page3, width, height)
+    }
+    GlyphShelfAllocOut { x: 0, y: 0, ok: 0, pad0: 0, pad1: 0, pad2: 0 }
+}
+
+@no_trap
+fn inc_page_entries(st: &mut GlyphAtlasState, idx: U8) -> Unit ! {} {
+    if idx == 0 {
+        st.page0.entry_count = sat_add_u32(st.page0.entry_count, 1)
+    } else {
+        if idx == 1 {
+            st.page1.entry_count = sat_add_u32(st.page1.entry_count, 1)
+        } else {
+            if idx == 2 {
+                st.page2.entry_count = sat_add_u32(st.page2.entry_count, 1)
+            } else {
+                if idx == 3 {
+                    st.page3.entry_count = sat_add_u32(st.page3.entry_count, 1)
+                }
+            }
+        }
+    }
+}
+
+@no_trap
+fn dec_page_entries(st: &mut GlyphAtlasState, idx: U8) -> Unit ! {} {
+    if idx == 0 {
+        st.page0.entry_count = sat_dec_u32(st.page0.entry_count)
+    } else {
+        if idx == 1 {
+            st.page1.entry_count = sat_dec_u32(st.page1.entry_count)
+        } else {
+            if idx == 2 {
+                st.page2.entry_count = sat_dec_u32(st.page2.entry_count)
+            } else {
+                if idx == 3 {
+                    st.page3.entry_count = sat_dec_u32(st.page3.entry_count)
+                }
+            }
+        }
+    }
+}
+
+@no_trap
+fn reset_page_idx(st: &mut GlyphAtlasState, idx: U8, pinned: Bool, epoch: U64) -> Unit ! {} {
+    let fresh = glyph_page_new(pinned, epoch)
+    if idx == 0 {
+        st.page0 = fresh
+    } else {
+        if idx == 1 {
+            st.page1 = fresh
+        } else {
+            if idx == 2 {
+                st.page2 = fresh
+            } else {
+                if idx == 3 {
+                    st.page3 = fresh
+                }
+            }
+        }
+    }
+}
+
+@no_trap
+fn plan_insert_page0(st: &mut GlyphAtlasState, width: U16, height: U16, expected_bytes: U32, replacing_existing: Bool, existing_page: U8) -> GlyphAtlasPlanOut ! {} {
+    let total = glyph_atlas_entry_count(st)
+    if !replacing_existing && total >= MAX_GLYPH_ATLAS_ENTRIES {
+        return plan_err(ATLAS_STATUS_PINNED_PAGE_FULL, expected_bytes)
+    }
+    let was_new = false
+    if st.page0.allocated == 0 {
+        st.page0 = glyph_page_new(true, st.epoch)
+        was_new = true
+    }
+    let alloc = glyph_page_alloc_rect(&mut st.page0, width, height)
+    if alloc.ok == 0 {
+        return plan_err(ATLAS_STATUS_PINNED_PAGE_FULL, expected_bytes)
+    }
+    st.page0.last_used_epoch = st.epoch
+    if replacing_existing {
+        let eff_max = eff_max_pages(st)
+        if existing_page != 0 && existing_page < eff_max && get_page_allocated(st, existing_page) {
+            dec_page_entries(st, existing_page)
+        }
+    }
+    st.page0.entry_count = sat_add_u32(st.page0.entry_count, 1)
+    let action: U8 = if was_new {
+        ATLAS_ACTION_ALLOC_NEW_PAGE
+    } else {
+        ATLAS_ACTION_ALLOC_EXISTING
+    }
+    plan_ok(action, 0, alloc.x, alloc.y, true, ATLAS_NO_PAGE, expected_bytes)
+}
+
+@no_trap
+pub fn glyph_atlas_is_safety_pinned(codepoint: U32) -> Bool ! {} {
+    codepoint >= 32 && codepoint <= 126
+}
+
+@no_trap
+pub fn glyph_page_new(pinned: Bool, epoch: U64) -> GlyphPageShelf ! {} {
+    let pin_u8: U8 = if pinned {
+        1
+    } else {
+        0
+    }
+    GlyphPageShelf { last_used_epoch: epoch, entry_count: 0, cursor_x: 0, row_y: 0, shelf_h: 0, allocated: 1, pinned: pin_u8, pad0: 0 }
+}
+
+@no_trap
+pub fn glyph_page_alloc_rect(p: &mut GlyphPageShelf, width: U16, height: U16) -> GlyphShelfAllocOut ! {} {
+    if width == 0 || height == 0 {
+        return GlyphShelfAllocOut { x: 0, y: 0, ok: 1, pad0: 0, pad1: 0, pad2: 0 }
+    }
+    if width > GLYPH_ATLAS_PAGE_DIM || height > GLYPH_ATLAS_PAGE_DIM {
+        return GlyphShelfAllocOut { x: 0, y: 0, ok: 0, pad0: 0, pad1: 0, pad2: 0 }
+    }
+    let dim: U32 = GLYPH_ATLAS_PAGE_DIM
+    let cx: U32 = p.cursor_x
+    let ry: U32 = p.row_y
+    let sh: U32 = p.shelf_h
+    let w: U32 = width
+    let h: U32 = height
+    if cx + w > dim {
+        let next_y: U32 = ry + sh
+        if next_y + h > dim {
+            return GlyphShelfAllocOut { x: 0, y: 0, ok: 0, pad0: 0, pad1: 0, pad2: 0 }
+        }
+        p.row_y = as_u16_wrap(next_y)
+        p.cursor_x = 0
+        p.shelf_h = 0
+    } else {
+        if ry + h > dim {
+            return GlyphShelfAllocOut { x: 0, y: 0, ok: 0, pad0: 0, pad1: 0, pad2: 0 }
+        }
+    }
+    let x: U16 = p.cursor_x
+    let y: U16 = p.row_y
+    let x_u32: U32 = x
+    p.cursor_x = as_u16_wrap(x_u32 + w)
+    if height > p.shelf_h {
+        p.shelf_h = height
+    }
+    GlyphShelfAllocOut { x: x, y: y, ok: 1, pad0: 0, pad1: 0, pad2: 0 }
+}
+
+@no_trap
+pub fn glyph_atlas_new(max_pages: U8) -> GlyphAtlasState ! {} {
+    let capped: U8 = if max_pages > MAX_GLYPH_ATLAS_PAGES {
+        MAX_GLYPH_ATLAS_PAGES
+    } else {
+        max_pages
+    }
+    GlyphAtlasState { page0: empty_page_slot(), page1: empty_page_slot(), page2: empty_page_slot(), page3: empty_page_slot(), epoch: 1, evictions: 0, max_pages: capped, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+}
+
+@no_trap
+pub fn glyph_atlas_advance_epoch(st: &mut GlyphAtlasState) -> U64 ! {} {
+    st.epoch = sat_inc_u64(st.epoch)
+    st.epoch
+}
+
+@no_trap
+pub fn glyph_atlas_allocated_pages(st: &GlyphAtlasState) -> U8 ! {} {
+    let eff_max = eff_max_pages(st)
+    let count: U8 = 0
+    let idx: U8 = 0
+    while idx < eff_max {
+        if get_page_allocated(st, idx) && count < MAX_GLYPH_ATLAS_PAGES {
+            count = count + 1
+        }
+        idx = idx + 1
+    }
+    count
+}
+
+@no_trap
+pub fn glyph_atlas_allocated_bytes(st: &GlyphAtlasState) -> U32 ! {} {
+    let pages: U32 = glyph_atlas_allocated_pages(st)
+    pages * GLYPH_ATLAS_PAGE_BYTES
+}
+
+@no_trap
+pub fn glyph_atlas_entry_count(st: &GlyphAtlasState) -> U32 ! {} {
+    let eff_max = eff_max_pages(st)
+    let total: U32 = 0
+    let idx: U8 = 0
+    while idx < eff_max {
+        if get_page_allocated(st, idx) {
+            total = sat_add_u32(total, get_page_entry_count(st, idx))
+        }
+        idx = idx + 1
+    }
+    total
+}
+
+@no_trap
+pub fn glyph_atlas_touch_page(st: &mut GlyphAtlasState, page: U8) -> Bool ! {} {
+    let eff_max = eff_max_pages(st)
+    if page >= eff_max {
+        return false
+    }
+    if page == 0 {
+        if st.page0.allocated == 0 {
+            return false
+        }
+        st.page0.last_used_epoch = st.epoch
+        return true
+    }
+    if page == 1 {
+        if st.page1.allocated == 0 {
+            return false
+        }
+        st.page1.last_used_epoch = st.epoch
+        return true
+    }
+    if page == 2 {
+        if st.page2.allocated == 0 {
+            return false
+        }
+        st.page2.last_used_epoch = st.epoch
+        return true
+    }
+    if page == 3 {
+        if st.page3.allocated == 0 {
+            return false
+        }
+        st.page3.last_used_epoch = st.epoch
+        return true
+    }
+    false
+}
+
+@no_trap
+pub fn glyph_atlas_validate_read_r8(st: &GlyphAtlasState, page: U8, x: U16, y: U16, width: U16, height: U16, dst_len: U32) -> Bool ! {} {
+    let w: U32 = width
+    let h: U32 = height
+    let needed: U32 = w * h
+    if dst_len < needed {
+        return false
+    }
+    if needed == 0 {
+        return true
+    }
+    let eff_max = eff_max_pages(st)
+    if page >= eff_max || !get_page_allocated(st, page) {
+        return false
+    }
+    let dim: U32 = GLYPH_ATLAS_PAGE_DIM
+    let ox: U32 = x
+    let oy: U32 = y
+    if ox + w > dim || oy + h > dim {
+        return false
+    }
+    true
+}
+
+@no_trap
+pub fn glyph_atlas_plan_insert(st: &mut GlyphAtlasState, codepoint: U32, width: U16, height: U16, bitmap_len: U32, pin: Bool, exists: Bool, existing_page: U8, existing_pinned: Bool) -> GlyphAtlasPlanOut ! {} {
+    let eff_max = eff_max_pages(st)
+    if eff_max == 0 {
+        return plan_err(ATLAS_STATUS_DISABLED, 0)
+    }
+    if width > GLYPH_ATLAS_PAGE_DIM || height > GLYPH_ATLAS_PAGE_DIM {
+        return plan_err(ATLAS_STATUS_OVERSIZED, 0)
+    }
+    let w: U32 = width
+    let h: U32 = height
+    let expected: U32 = w * h
+    if bitmap_len != expected {
+        return plan_err(ATLAS_STATUS_BITMAP_LEN_MISMATCH, expected)
+    }
+    let is_pinned = pin || glyph_atlas_is_safety_pinned(codepoint)
+    if exists {
+        if !is_pinned || existing_pinned {
+            let _t = glyph_atlas_touch_page(st, existing_page)
+            return plan_ok(ATLAS_ACTION_CACHE_HIT_TOUCH, existing_page, 0, 0, existing_pinned, ATLAS_NO_PAGE, expected)
+        }
+        return plan_insert_page0(st, width, height, expected, true, existing_page)
+    }
+    if is_pinned {
+        return plan_insert_page0(st, width, height, expected, false, ATLAS_NO_PAGE)
+    }
+    if eff_max == 1 {
+        return plan_err(ATLAS_STATUS_ATLAS_FULL, expected)
+    }
+    let total = glyph_atlas_entry_count(st)
+    if total < MAX_GLYPH_ATLAS_ENTRIES {
+        let idx: U8 = 1
+        while idx < eff_max {
+            if get_page_allocated(st, idx) {
+                let alloc = alloc_on_page_idx(st, idx, width, height)
+                if alloc.ok != 0 {
+                    let _t = glyph_atlas_touch_page(st, idx)
+                    inc_page_entries(st, idx)
+                    return plan_ok(ATLAS_ACTION_ALLOC_EXISTING, idx, alloc.x, alloc.y, false, ATLAS_NO_PAGE, expected)
+                }
+            }
+            idx = idx + 1
+        }
+        let nidx: U8 = 1
+        while nidx < eff_max {
+            if !get_page_allocated(st, nidx) {
+                reset_page_idx(st, nidx, false, st.epoch)
+                let alloc = alloc_on_page_idx(st, nidx, width, height)
+                if alloc.ok == 0 {
+                    return plan_err(ATLAS_STATUS_OVERSIZED, expected)
+                }
+                inc_page_entries(st, nidx)
+                return plan_ok(ATLAS_ACTION_ALLOC_NEW_PAGE, nidx, alloc.x, alloc.y, false, ATLAS_NO_PAGE, expected)
+            }
+            nidx = nidx + 1
+        }
+    }
+    let need_entry_slot = total >= MAX_GLYPH_ATLAS_ENTRIES
+    let has_victim = false
+    let victim: U8 = ATLAS_NO_PAGE
+    let victim_epoch: U64 = 0
+    let vidx: U8 = 1
+    while vidx < eff_max {
+        if get_page_allocated(st, vidx) && !get_page_pinned(st, vidx) {
+            let eligible = !need_entry_slot || get_page_entry_count(st, vidx) > 0
+            let p_epoch = get_page_epoch(st, vidx)
+            if eligible && (!has_victim || p_epoch < victim_epoch) {
+                has_victim = true
+                victim = vidx
+                victim_epoch = p_epoch
+            }
+        }
+        vidx = vidx + 1
+    }
+    if !has_victim {
+        return plan_err(ATLAS_STATUS_ATLAS_FULL, expected)
+    }
+    let victim_entries = get_page_entry_count(st, victim)
+    if sat_sub_u32(total, victim_entries) >= MAX_GLYPH_ATLAS_ENTRIES {
+        return plan_err(ATLAS_STATUS_ATLAS_FULL, expected)
+    }
+    reset_page_idx(st, victim, false, st.epoch)
+    st.evictions = sat_inc_u64(st.evictions)
+    let alloc = alloc_on_page_idx(st, victim, width, height)
+    if alloc.ok == 0 {
+        return plan_err(ATLAS_STATUS_OVERSIZED, expected)
+    }
+    inc_page_entries(st, victim)
+    plan_ok(ATLAS_ACTION_EVICT_AND_ALLOC, victim, alloc.x, alloc.y, false, victim, expected)
+}

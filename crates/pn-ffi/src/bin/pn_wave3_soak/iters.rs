@@ -425,3 +425,54 @@ pub(super) fn run_layout_iter() -> (u64, u64) {
     ops += 1;
     (ops, mismatches)
 }
+
+pub(super) fn run_glyph_atlas_soak_step() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    if sn_render::glyph_atlas_verify() != 1 {
+        mismatches += 1;
+    }
+    ops += 1;
+
+    let mut ga = sn_render::glyph_atlas_new(4);
+    let p0 =
+        sn_render::glyph_atlas_plan_insert(&mut ga, 0x41, 8, 16, 128, false, false, 255, false);
+    let p1 = sn_render::glyph_atlas_plan_insert(
+        &mut ga, 0x4E01, 512, 512, 262_144, false, false, 255, false,
+    );
+    let _ = sn_render::glyph_atlas_advance_epoch(&mut ga);
+    let p2 = sn_render::glyph_atlas_plan_insert(
+        &mut ga, 0x4E02, 512, 512, 262_144, false, false, 255, false,
+    );
+    let _ = sn_render::glyph_atlas_advance_epoch(&mut ga);
+    let p3 = sn_render::glyph_atlas_plan_insert(
+        &mut ga, 0x4E03, 512, 512, 262_144, false, false, 255, false,
+    );
+    let _ = sn_render::glyph_atlas_advance_epoch(&mut ga);
+    let touched = sn_render::glyph_atlas_touch_page(&mut ga, 1);
+    let _ = sn_render::glyph_atlas_advance_epoch(&mut ga);
+    let ev = sn_render::glyph_atlas_plan_insert(
+        &mut ga, 0x4E04, 512, 512, 262_144, false, false, 255, false,
+    );
+    let rd_ok = sn_render::glyph_atlas_validate_read_r8(&ga, 0, 0, 0, 8, 16, 128);
+    let rd_bad = sn_render::glyph_atlas_validate_read_r8(&ga, 0, 0, 0, 8, 16, 127);
+    if p0.status != 0
+        || p0.page != 0
+        || p0.pinned != 1
+        || p1.page != 1
+        || p2.page != 2
+        || p3.page != 3
+        || !touched
+        || ev.status != 0
+        || ev.action != 3
+        || ev.page != 2
+        || ev.evicted_page != 2
+        || ga.evictions != 1
+        || !rd_ok
+        || rd_bad
+    {
+        mismatches += 1;
+    }
+    ops += 8;
+    (ops, mismatches)
+}

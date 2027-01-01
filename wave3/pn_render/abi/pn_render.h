@@ -98,6 +98,94 @@ SRX_STATIC_ASSERT(offsetof(srx_failover__WebGpuFailoverState_t, last_failover_ms
 SRX_STATIC_ASSERT(offsetof(srx_failover__WebGpuFailoverState_t, session_intact) == 24u, "srx_failover__WebGpuFailoverState_t.session_intact");
 SRX_STATIC_ASSERT(offsetof(srx_failover__WebGpuFailoverState_t, over_budget) == 25u, "srx_failover__WebGpuFailoverState_t.over_budget");
 
+typedef struct srx_glyph_atlas__GlyphPageShelf {
+    uint64_t last_used_epoch;
+    uint32_t entry_count;
+    uint16_t cursor_x;
+    uint16_t row_y;
+    uint16_t shelf_h;
+    uint8_t allocated;
+    uint8_t pinned;
+    uint32_t pad0;
+} srx_glyph_atlas__GlyphPageShelf_t;
+SRX_STATIC_ASSERT(sizeof(srx_glyph_atlas__GlyphPageShelf_t) == 24u, "srx_glyph_atlas__GlyphPageShelf_t size");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphPageShelf_t, last_used_epoch) == 0u, "srx_glyph_atlas__GlyphPageShelf_t.last_used_epoch");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphPageShelf_t, entry_count) == 8u, "srx_glyph_atlas__GlyphPageShelf_t.entry_count");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphPageShelf_t, cursor_x) == 12u, "srx_glyph_atlas__GlyphPageShelf_t.cursor_x");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphPageShelf_t, row_y) == 14u, "srx_glyph_atlas__GlyphPageShelf_t.row_y");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphPageShelf_t, shelf_h) == 16u, "srx_glyph_atlas__GlyphPageShelf_t.shelf_h");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphPageShelf_t, allocated) == 18u, "srx_glyph_atlas__GlyphPageShelf_t.allocated");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphPageShelf_t, pinned) == 19u, "srx_glyph_atlas__GlyphPageShelf_t.pinned");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphPageShelf_t, pad0) == 20u, "srx_glyph_atlas__GlyphPageShelf_t.pad0");
+
+typedef struct srx_glyph_atlas__GlyphShelfAllocOut {
+    uint16_t x;
+    uint16_t y;
+    uint8_t ok;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+} srx_glyph_atlas__GlyphShelfAllocOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_glyph_atlas__GlyphShelfAllocOut_t) == 8u, "srx_glyph_atlas__GlyphShelfAllocOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphShelfAllocOut_t, x) == 0u, "srx_glyph_atlas__GlyphShelfAllocOut_t.x");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphShelfAllocOut_t, y) == 2u, "srx_glyph_atlas__GlyphShelfAllocOut_t.y");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphShelfAllocOut_t, ok) == 4u, "srx_glyph_atlas__GlyphShelfAllocOut_t.ok");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphShelfAllocOut_t, pad0) == 5u, "srx_glyph_atlas__GlyphShelfAllocOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphShelfAllocOut_t, pad1) == 6u, "srx_glyph_atlas__GlyphShelfAllocOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphShelfAllocOut_t, pad2) == 7u, "srx_glyph_atlas__GlyphShelfAllocOut_t.pad2");
+
+typedef struct srx_glyph_atlas__GlyphAtlasPlanOut {
+    uint16_t x;
+    uint16_t y;
+    uint8_t status;
+    uint8_t action;
+    uint8_t page;
+    uint8_t pinned;
+    uint8_t evicted_page;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+    uint32_t expected_bytes;
+} srx_glyph_atlas__GlyphAtlasPlanOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_glyph_atlas__GlyphAtlasPlanOut_t) == 16u, "srx_glyph_atlas__GlyphAtlasPlanOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, x) == 0u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.x");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, y) == 2u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.y");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, status) == 4u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.status");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, action) == 5u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.action");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, page) == 6u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.page");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, pinned) == 7u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.pinned");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, evicted_page) == 8u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.evicted_page");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, pad0) == 9u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, pad1) == 10u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, pad2) == 11u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.pad2");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasPlanOut_t, expected_bytes) == 12u, "srx_glyph_atlas__GlyphAtlasPlanOut_t.expected_bytes");
+
+typedef struct srx_glyph_atlas__GlyphAtlasState {
+    srx_glyph_atlas__GlyphPageShelf_t page0;
+    srx_glyph_atlas__GlyphPageShelf_t page1;
+    srx_glyph_atlas__GlyphPageShelf_t page2;
+    srx_glyph_atlas__GlyphPageShelf_t page3;
+    uint64_t epoch;
+    uint64_t evictions;
+    uint8_t max_pages;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+    uint32_t pad3;
+} srx_glyph_atlas__GlyphAtlasState_t;
+SRX_STATIC_ASSERT(sizeof(srx_glyph_atlas__GlyphAtlasState_t) == 120u, "srx_glyph_atlas__GlyphAtlasState_t size");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, page0) == 0u, "srx_glyph_atlas__GlyphAtlasState_t.page0");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, page1) == 24u, "srx_glyph_atlas__GlyphAtlasState_t.page1");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, page2) == 48u, "srx_glyph_atlas__GlyphAtlasState_t.page2");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, page3) == 72u, "srx_glyph_atlas__GlyphAtlasState_t.page3");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, epoch) == 96u, "srx_glyph_atlas__GlyphAtlasState_t.epoch");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, evictions) == 104u, "srx_glyph_atlas__GlyphAtlasState_t.evictions");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, max_pages) == 112u, "srx_glyph_atlas__GlyphAtlasState_t.max_pages");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, pad0) == 113u, "srx_glyph_atlas__GlyphAtlasState_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, pad1) == 114u, "srx_glyph_atlas__GlyphAtlasState_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, pad2) == 115u, "srx_glyph_atlas__GlyphAtlasState_t.pad2");
+SRX_STATIC_ASSERT(offsetof(srx_glyph_atlas__GlyphAtlasState_t, pad3) == 116u, "srx_glyph_atlas__GlyphAtlasState_t.pad3");
+
 typedef struct srx_pacer__DeadlineResult {
     uint8_t has_deadline;
     uint64_t deadline_us;
@@ -203,6 +291,17 @@ srx_failover__WebGpuFailoverState_t sn_failover__failover_new(void);
 uint8_t sn_failover__failover_on_no_navigator_gpu(srx_failover__WebGpuFailoverState_t * sn_v_st);
 uint8_t sn_failover__failover_force_canvas2d(srx_failover__WebGpuFailoverState_t * sn_v_st);
 uint8_t sn_failover__failover_on_device_lost(srx_failover__WebGpuFailoverState_t * sn_v_st, uint64_t sn_v_reinit_or_failover_ms);
+uint8_t sn_glyph_atlas__glyph_atlas_is_safety_pinned(uint32_t sn_v_codepoint);
+srx_glyph_atlas__GlyphPageShelf_t sn_glyph_atlas__glyph_page_new(uint8_t sn_v_pinned, uint64_t sn_v_epoch);
+srx_glyph_atlas__GlyphShelfAllocOut_t sn_glyph_atlas__glyph_page_alloc_rect(srx_glyph_atlas__GlyphPageShelf_t * sn_v_p, uint16_t sn_v_width, uint16_t sn_v_height);
+srx_glyph_atlas__GlyphAtlasState_t sn_glyph_atlas__glyph_atlas_new(uint8_t sn_v_max_pages);
+uint64_t sn_glyph_atlas__glyph_atlas_advance_epoch(srx_glyph_atlas__GlyphAtlasState_t * sn_v_st);
+uint8_t sn_glyph_atlas__glyph_atlas_allocated_pages(const srx_glyph_atlas__GlyphAtlasState_t * sn_v_st);
+uint32_t sn_glyph_atlas__glyph_atlas_allocated_bytes(const srx_glyph_atlas__GlyphAtlasState_t * sn_v_st);
+uint32_t sn_glyph_atlas__glyph_atlas_entry_count(const srx_glyph_atlas__GlyphAtlasState_t * sn_v_st);
+uint8_t sn_glyph_atlas__glyph_atlas_touch_page(srx_glyph_atlas__GlyphAtlasState_t * sn_v_st, uint8_t sn_v_page);
+uint8_t sn_glyph_atlas__glyph_atlas_validate_read_r8(const srx_glyph_atlas__GlyphAtlasState_t * sn_v_st, uint8_t sn_v_page, uint16_t sn_v_x, uint16_t sn_v_y, uint16_t sn_v_width, uint16_t sn_v_height, uint32_t sn_v_dst_len);
+srx_glyph_atlas__GlyphAtlasPlanOut_t sn_glyph_atlas__glyph_atlas_plan_insert(srx_glyph_atlas__GlyphAtlasState_t * sn_v_st, uint32_t sn_v_codepoint, uint16_t sn_v_width, uint16_t sn_v_height, uint32_t sn_v_bitmap_len, uint8_t sn_v_pin, uint8_t sn_v_exists, uint8_t sn_v_existing_page, uint8_t sn_v_existing_pinned);
 srx_pacer__FramePacerState_t sn_pacer__pacer_new(uint8_t sn_v_mode);
 uint8_t sn_pacer__pacer_set_mode(srx_pacer__FramePacerState_t * sn_v_p, uint8_t sn_v_mode);
 uint64_t sn_pacer__pacer_interval_us(uint8_t sn_v_mode);
@@ -229,6 +328,7 @@ uint32_t sn_render_native_pacer_verify(void);
 uint32_t sn_render_failover_verify(void);
 uint32_t sn_render_tile_cache_verify(void);
 uint32_t sn_render_sdf_verify(void);
+uint32_t sn_render_glyph_atlas_verify(void);
 
 #ifdef __cplusplus
 }

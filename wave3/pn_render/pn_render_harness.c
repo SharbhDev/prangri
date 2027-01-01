@@ -23,6 +23,42 @@ int main(void) {
         fprintf(stderr, "render_sdf_verify failed\n");
         return 1;
     }
+    if (sn_render_glyph_atlas_verify() != 1u) {
+        fprintf(stderr, "render_glyph_atlas_verify failed\n");
+        return 1;
+    }
+    srx_glyph_atlas__GlyphAtlasState_t ga = sn_glyph_atlas__glyph_atlas_new(4u);
+    srx_glyph_atlas__GlyphAtlasPlanOut_t ga_p0 =
+        sn_glyph_atlas__glyph_atlas_plan_insert(&ga, 65u, 8u, 16u, 128u, 0u, 0u, 255u, 0u);
+    if (ga_p0.status != 0u || ga_p0.page != 0u || ga_p0.pinned != 1u) {
+        fprintf(stderr, "glyph_atlas ASCII pin mismatch\n");
+        return 1;
+    }
+    srx_glyph_atlas__GlyphAtlasPlanOut_t ga_p1 =
+        sn_glyph_atlas__glyph_atlas_plan_insert(&ga, 0x4E01u, 512u, 512u, 262144u, 0u, 0u, 255u, 0u);
+    (void)sn_glyph_atlas__glyph_atlas_advance_epoch(&ga);
+    srx_glyph_atlas__GlyphAtlasPlanOut_t ga_p2 =
+        sn_glyph_atlas__glyph_atlas_plan_insert(&ga, 0x4E02u, 512u, 512u, 262144u, 0u, 0u, 255u, 0u);
+    (void)sn_glyph_atlas__glyph_atlas_advance_epoch(&ga);
+    srx_glyph_atlas__GlyphAtlasPlanOut_t ga_p3 =
+        sn_glyph_atlas__glyph_atlas_plan_insert(&ga, 0x4E03u, 512u, 512u, 262144u, 0u, 0u, 255u, 0u);
+    (void)sn_glyph_atlas__glyph_atlas_advance_epoch(&ga);
+    (void)sn_glyph_atlas__glyph_atlas_touch_page(&ga, 1u);
+    (void)sn_glyph_atlas__glyph_atlas_advance_epoch(&ga);
+    srx_glyph_atlas__GlyphAtlasPlanOut_t ga_ev =
+        sn_glyph_atlas__glyph_atlas_plan_insert(&ga, 0x4E04u, 512u, 512u, 262144u, 0u, 0u, 255u, 0u);
+    if (ga_p1.page != 1u || ga_p2.page != 2u || ga_p3.page != 3u ||
+        ga_ev.status != 0u || ga_ev.action != 3u || ga_ev.page != 2u ||
+        ga_ev.evicted_page != 2u || ga.evictions != 1u) {
+        fprintf(stderr, "glyph_atlas LRU eviction mismatch\n");
+        return 1;
+    }
+    ga.max_pages = 250u;
+    if (sn_glyph_atlas__glyph_atlas_allocated_pages(&ga) != 4u ||
+        sn_glyph_atlas__glyph_atlas_allocated_bytes(&ga) != 1048576u) {
+        fprintf(stderr, "glyph_atlas forged max_pages clamp failed\n");
+        return 1;
+    }
     srx_sdf__SdfRectPod_t sdf_panel = {0, 0, 3840u, 2160u};
     if (sn_sdf__sdf_rounded_rect_q8(1920, 1080, sdf_panel, 192u) >= 0 ||
         sn_sdf__sdf_rounded_rect_q8(0, 0, sdf_panel, 192u) <= 0) {

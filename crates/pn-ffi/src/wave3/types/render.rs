@@ -103,3 +103,59 @@ pub struct SrxSdfU128Pair {
     pub sn_f_hi: u64,
     pub sn_f_lo: u64,
 }
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxGlyphPageShelf {
+    pub last_used_epoch: u64,
+    pub entry_count: u32,
+    pub cursor_x: u16,
+    pub row_y: u16,
+    pub shelf_h: u16,
+    pub allocated: u8,
+    pub pinned: u8,
+    pub pad0: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxGlyphShelfAllocOut {
+    pub x: u16,
+    pub y: u16,
+    pub ok: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxGlyphAtlasPlanOut {
+    pub x: u16,
+    pub y: u16,
+    pub status: u8,
+    pub action: u8,
+    pub page: u8,
+    pub pinned: u8,
+    pub evicted_page: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+    pub expected_bytes: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxGlyphAtlasState {
+    pub page0: SrxGlyphPageShelf,
+    pub page1: SrxGlyphPageShelf,
+    pub page2: SrxGlyphPageShelf,
+    pub page3: SrxGlyphPageShelf,
+    pub epoch: u64,
+    pub evictions: u64,
+    pub max_pages: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+    pub pad3: u32,
+}

@@ -17,6 +17,38 @@ pub use failover::failover_force_canvas2d
 pub use failover::failover_new
 pub use failover::failover_on_device_lost
 pub use failover::failover_on_no_navigator_gpu
+pub use glyph_atlas::ATLAS_ACTION_ALLOC_EXISTING
+pub use glyph_atlas::ATLAS_ACTION_ALLOC_NEW_PAGE
+pub use glyph_atlas::ATLAS_ACTION_CACHE_HIT_TOUCH
+pub use glyph_atlas::ATLAS_ACTION_EVICT_AND_ALLOC
+pub use glyph_atlas::ATLAS_ACTION_NONE
+pub use glyph_atlas::ATLAS_NO_PAGE
+pub use glyph_atlas::ATLAS_STATUS_ATLAS_FULL
+pub use glyph_atlas::ATLAS_STATUS_BITMAP_LEN_MISMATCH
+pub use glyph_atlas::ATLAS_STATUS_DISABLED
+pub use glyph_atlas::ATLAS_STATUS_OK
+pub use glyph_atlas::ATLAS_STATUS_OVERSIZED
+pub use glyph_atlas::ATLAS_STATUS_PINNED_PAGE_FULL
+pub use glyph_atlas::GLYPH_ATLAS_PAGE_BYTES
+pub use glyph_atlas::GLYPH_ATLAS_PAGE_DIM
+pub use glyph_atlas::GlyphAtlasPlanOut
+pub use glyph_atlas::GlyphAtlasState
+pub use glyph_atlas::GlyphPageShelf
+pub use glyph_atlas::GlyphShelfAllocOut
+pub use glyph_atlas::MAX_GLYPH_ATLAS_BYTES
+pub use glyph_atlas::MAX_GLYPH_ATLAS_ENTRIES
+pub use glyph_atlas::MAX_GLYPH_ATLAS_PAGES
+pub use glyph_atlas::glyph_atlas_advance_epoch
+pub use glyph_atlas::glyph_atlas_allocated_bytes
+pub use glyph_atlas::glyph_atlas_allocated_pages
+pub use glyph_atlas::glyph_atlas_entry_count
+pub use glyph_atlas::glyph_atlas_is_safety_pinned
+pub use glyph_atlas::glyph_atlas_new
+pub use glyph_atlas::glyph_atlas_plan_insert
+pub use glyph_atlas::glyph_atlas_touch_page
+pub use glyph_atlas::glyph_atlas_validate_read_r8
+pub use glyph_atlas::glyph_page_alloc_rect
+pub use glyph_atlas::glyph_page_new
 pub use pacer::DEFAULT_REFRESH_MHZ
 pub use pacer::DeadlineResult
 pub use pacer::FramePacerState
@@ -239,6 +271,73 @@ pub fn render_sdf_verify() -> U32 ! {} {
     }
     let interior_px = sdf_blend_fill_and_border_pixel(0, 0, 0, 255, 10, 10, br, 0, 2147483903, 2, 4294901760, 255, true)
     if interior_px.painted != 1 || interior_px.r != 0 || interior_px.g != 0 || interior_px.b != 128 || interior_px.a != 255 {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn render_glyph_atlas_verify() -> U32 ! {} {
+    let sbc = glyph_atlas_new(0)
+    let dis = glyph_atlas_plan_insert(&mut sbc, 65, 8, 16, 128, false, false, ATLAS_NO_PAGE, false)
+    if dis.status != ATLAS_STATUS_DISABLED || glyph_atlas_allocated_bytes(&sbc) != 0 {
+        return 0
+    }
+    let st = glyph_atlas_new(MAX_GLYPH_ATLAS_PAGES)
+    let over = glyph_atlas_plan_insert(&mut st, 65, 513, 16, 8208, false, false, ATLAS_NO_PAGE, false)
+    if over.status != ATLAS_STATUS_OVERSIZED {
+        return 0
+    }
+    let bad_len = glyph_atlas_plan_insert(&mut st, 65, 8, 16, 127, false, false, ATLAS_NO_PAGE, false)
+    if bad_len.status != ATLAS_STATUS_BITMAP_LEN_MISMATCH || bad_len.expected_bytes != 128 {
+        return 0
+    }
+    let a0 = glyph_atlas_plan_insert(&mut st, 65, 8, 16, 128, false, false, ATLAS_NO_PAGE, false)
+    if a0.status != ATLAS_STATUS_OK || a0.page != 0 || a0.pinned != 1 || a0.action != ATLAS_ACTION_ALLOC_NEW_PAGE {
+        return 0
+    }
+    if !glyph_atlas_validate_read_r8(&st, 0, 0, 0, 8, 16, 128) || glyph_atlas_validate_read_r8(&st, 0, 0, 0, 8, 16, 127) {
+        return 0
+    }
+    if glyph_atlas_validate_read_r8(&st, 1, 0, 0, 8, 16, 128) || !glyph_atlas_validate_read_r8(&st, 1, 0, 0, 0, 0, 0) {
+        return 0
+    }
+    let p1 = glyph_atlas_plan_insert(&mut st, 19969, 512, 512, GLYPH_ATLAS_PAGE_BYTES, false, false, ATLAS_NO_PAGE, false)
+    let _e2 = glyph_atlas_advance_epoch(&mut st)
+    let p2 = glyph_atlas_plan_insert(&mut st, 19970, 512, 512, GLYPH_ATLAS_PAGE_BYTES, false, false, ATLAS_NO_PAGE, false)
+    let _e3 = glyph_atlas_advance_epoch(&mut st)
+    let p3 = glyph_atlas_plan_insert(&mut st, 19971, 512, 512, GLYPH_ATLAS_PAGE_BYTES, false, false, ATLAS_NO_PAGE, false)
+    if p1.page != 1 || p2.page != 2 || p3.page != 3 || glyph_atlas_allocated_bytes(&st) != MAX_GLYPH_ATLAS_BYTES {
+        return 0
+    }
+    let _e4 = glyph_atlas_advance_epoch(&mut st)
+    let hit = glyph_atlas_plan_insert(&mut st, 19969, 512, 512, GLYPH_ATLAS_PAGE_BYTES, false, true, 1, false)
+    if hit.status != ATLAS_STATUS_OK || hit.action != ATLAS_ACTION_CACHE_HIT_TOUCH || hit.page != 1 {
+        return 0
+    }
+    let _e5 = glyph_atlas_advance_epoch(&mut st)
+    let ev = glyph_atlas_plan_insert(&mut st, 19972, 512, 512, GLYPH_ATLAS_PAGE_BYTES, false, false, ATLAS_NO_PAGE, false)
+    if ev.status != ATLAS_STATUS_OK || ev.action != ATLAS_ACTION_EVICT_AND_ALLOC || ev.page != 2 || ev.evicted_page != 2 || st.evictions != 1 {
+        return 0
+    }
+    let sat = glyph_atlas_new(99)
+    sat.max_pages = 250
+    sat.epoch = 18446744073709551615
+    if glyph_atlas_advance_epoch(&mut sat) != 18446744073709551615 || glyph_atlas_allocated_pages(&sat) != 0 {
+        return 0
+    }
+    let promo = glyph_atlas_new(MAX_GLYPH_ATLAS_PAGES)
+    let u1 = glyph_atlas_plan_insert(&mut promo, 20048, 8, 16, 128, false, false, ATLAS_NO_PAGE, false)
+    if u1.page != 1 || u1.pinned != 0 {
+        return 0
+    }
+    let up = glyph_atlas_plan_insert(&mut promo, 20048, 8, 16, 128, true, true, 1, false)
+    if up.page != 0 || up.pinned != 1 || promo.page1.entry_count != 0 || promo.page0.entry_count != 1 {
+        return 0
+    }
+    promo.page0.entry_count = MAX_GLYPH_ATLAS_ENTRIES
+    let full = glyph_atlas_plan_insert(&mut promo, 20049, 0, 0, 0, false, false, ATLAS_NO_PAGE, false)
+    if full.status != ATLAS_STATUS_ATLAS_FULL || promo.evictions != 0 {
         return 0
     }
     1

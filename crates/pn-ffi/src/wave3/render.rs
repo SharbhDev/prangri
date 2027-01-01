@@ -49,6 +49,41 @@ unsafe extern "C" {
     fn sn_render_failover_verify() -> u32;
     fn sn_render_tile_cache_verify() -> u32;
     fn sn_render_sdf_verify() -> u32;
+    fn sn_render_glyph_atlas_verify() -> u32;
+
+    fn sn_glyph_atlas__glyph_atlas_is_safety_pinned(codepoint: u32) -> u8;
+    fn sn_glyph_atlas__glyph_page_new(pinned: u8, epoch: u64) -> SrxGlyphPageShelf;
+    fn sn_glyph_atlas__glyph_page_alloc_rect(
+        p: *mut SrxGlyphPageShelf,
+        width: u16,
+        height: u16,
+    ) -> SrxGlyphShelfAllocOut;
+    fn sn_glyph_atlas__glyph_atlas_new(max_pages: u8) -> SrxGlyphAtlasState;
+    fn sn_glyph_atlas__glyph_atlas_advance_epoch(st: *mut SrxGlyphAtlasState) -> u64;
+    fn sn_glyph_atlas__glyph_atlas_allocated_pages(st: *const SrxGlyphAtlasState) -> u8;
+    fn sn_glyph_atlas__glyph_atlas_allocated_bytes(st: *const SrxGlyphAtlasState) -> u32;
+    fn sn_glyph_atlas__glyph_atlas_entry_count(st: *const SrxGlyphAtlasState) -> u32;
+    fn sn_glyph_atlas__glyph_atlas_touch_page(st: *mut SrxGlyphAtlasState, page: u8) -> u8;
+    fn sn_glyph_atlas__glyph_atlas_validate_read_r8(
+        st: *const SrxGlyphAtlasState,
+        page: u8,
+        x: u16,
+        y: u16,
+        width: u16,
+        height: u16,
+        dst_len: u32,
+    ) -> u8;
+    fn sn_glyph_atlas__glyph_atlas_plan_insert(
+        st: *mut SrxGlyphAtlasState,
+        codepoint: u32,
+        width: u16,
+        height: u16,
+        bitmap_len: u32,
+        pin: u8,
+        exists: u8,
+        existing_page: u8,
+        existing_pinned: u8,
+    ) -> SrxGlyphAtlasPlanOut;
 
     fn sn_sdf__sdf_mul_cov(a: u8, b: u8) -> u8;
     fn sn_sdf__sdf_clamp_radius(rect: SrxSdfRectPod, radius_px: u16) -> u16;
@@ -407,6 +442,135 @@ pub fn sdf_blend_fill_and_border_pixel(
             border_argb,
             clip_cov,
             u8::from(sdf_aa),
+        )
+    }
+}
+
+pub fn glyph_atlas_verify() -> u32 {
+    // SAFETY: Self-contained verification function with no pointer arguments.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_render_glyph_atlas_verify()
+    }
+}
+
+pub fn glyph_atlas_is_safety_pinned(codepoint: u32) -> bool {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_atlas_is_safety_pinned(codepoint) != 0
+    }
+}
+
+pub fn glyph_page_new(pinned: bool, epoch: u64) -> SrxGlyphPageShelf {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_page_new(u8::from(pinned), epoch)
+    }
+}
+
+pub fn glyph_page_alloc_rect(
+    p: &mut SrxGlyphPageShelf,
+    width: u16,
+    height: u16,
+) -> SrxGlyphShelfAllocOut {
+    // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_page_alloc_rect(p, width, height)
+    }
+}
+
+pub fn glyph_atlas_new(max_pages: u8) -> SrxGlyphAtlasState {
+    // SAFETY: Pure value function matching `pn_render.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_atlas_new(max_pages)
+    }
+}
+
+pub fn glyph_atlas_advance_epoch(st: &mut SrxGlyphAtlasState) -> u64 {
+    // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_atlas_advance_epoch(st)
+    }
+}
+
+pub fn glyph_atlas_allocated_pages(st: &SrxGlyphAtlasState) -> u8 {
+    // SAFETY: Shared reference is non-null, aligned, and valid for read.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_atlas_allocated_pages(st)
+    }
+}
+
+pub fn glyph_atlas_allocated_bytes(st: &SrxGlyphAtlasState) -> u32 {
+    // SAFETY: Shared reference is non-null, aligned, and valid for read.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_atlas_allocated_bytes(st)
+    }
+}
+
+pub fn glyph_atlas_entry_count(st: &SrxGlyphAtlasState) -> u32 {
+    // SAFETY: Shared reference is non-null, aligned, and valid for read.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_atlas_entry_count(st)
+    }
+}
+
+pub fn glyph_atlas_touch_page(st: &mut SrxGlyphAtlasState, page: u8) -> bool {
+    // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_atlas_touch_page(st, page) != 0
+    }
+}
+
+pub fn glyph_atlas_validate_read_r8(
+    st: &SrxGlyphAtlasState,
+    page: u8,
+    x: u16,
+    y: u16,
+    width: u16,
+    height: u16,
+    dst_len: u32,
+) -> bool {
+    // SAFETY: Shared reference is non-null, aligned, and valid for read.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_atlas_validate_read_r8(st, page, x, y, width, height, dst_len) != 0
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn glyph_atlas_plan_insert(
+    st: &mut SrxGlyphAtlasState,
+    codepoint: u32,
+    width: u16,
+    height: u16,
+    bitmap_len: u32,
+    pin: bool,
+    exists: bool,
+    existing_page: u8,
+    existing_pinned: bool,
+) -> SrxGlyphAtlasPlanOut {
+    // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_glyph_atlas__glyph_atlas_plan_insert(
+            st,
+            codepoint,
+            width,
+            height,
+            bitmap_len,
+            u8::from(pin),
+            u8::from(exists),
+            existing_page,
+            u8::from(existing_pinned),
         )
     }
 }

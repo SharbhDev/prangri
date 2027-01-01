@@ -16,6 +16,12 @@ sha256 = "7f15799eec2ac385b1a30120cbe8cce4b87401ad71a0fcf0c374540ca238f451"
 imports = []
 
 [[module]]
+name = "glyph_atlas"
+path = "src/glyph_atlas.sn"
+sha256 = "ed90d0d299dc404abc012e93be50ac4bd1b388db2ece633b81fefc41c941c521"
+imports = []
+
+[[module]]
 name = "pacer"
 path = "src/pacer.sn"
 sha256 = "abff5a5a6ce368f1149f69ef8e187d9f35dc6ee93192e51563708e36555317f5"
@@ -24,8 +30,8 @@ imports = []
 [[module]]
 name = "pn_render"
 path = "src/lib.sn"
-sha256 = "18d1ab7b597514aefb611e0e8310193f240e18be9d448137c4a8c156e408f83f"
-imports = ["cache", "failover", "pacer", "sdf"]
+sha256 = "0d3f2472c79c4add8c7c7097c39c6158c544f261d7ec70fa83611930000e89b5"
+imports = ["cache", "failover", "glyph_atlas", "pacer", "sdf"]
 
 [[module]]
 name = "sdf"
