@@ -532,6 +532,19 @@ mod tests {
             ),
             ("sk\u{009B}-ant-secret789", "secret789"),
             ("ghp_abc\x1b[31;1mdef999", "def999"),
+            ("err: gh\x1bp_m40one \x1b[31;ghp_m40two", "m40one"),
+            ("err: gh\x1bp_m40one \x1b[31;ghp_m40two", "m40two"),
+            ("err: gh\x1b[p_m40bare \x1b[31;ghp_m40tail", "m40bare"),
+            ("err: sk\x1b[-ant-m40ant \x1b[31;ghp_m40tail2", "m40ant"),
+            ("err: SRX-SECRET\x1b[:m40col \x1b[31;ghp_m40tail3", "m40col"),
+            (
+                "err: ghp_abc\x1b[31;1mm40semi \x1b[31;ghp_m40tail4",
+                "m40semi",
+            ),
+            (
+                "err: ht\x1b[31mtps://alice:m40urlpw@host.test/a \x1b[31;ghp_m40tail5",
+                "m40urlpw",
+            ),
         ] {
             let out = cli_guard::sanitize_terminal_text(raw);
             assert!(

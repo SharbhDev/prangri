@@ -176,7 +176,7 @@ fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_
 }
 
 fn strip_terminal_escapes_inner(raw: &str, preserve_bare_tail: bool) -> String {
-    let mut cleaned = String::with_capacity(raw.len());
+    let mut cleaned = String::with_capacity(raw.len().min(MAX_STDERR_SANITIZE_BYTES));
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -281,8 +281,56 @@ fn match_secret_prefix(rest: &str, allow_word_start: bool) -> Option<(&'static s
         .map(|prefix| (prefix, prefix.len()))
 }
 
+fn strip_around_redacted_markers(input: &str, preserve_bare_tail: bool) -> String {
+    let mut out = String::with_capacity(input.len().min(MAX_STDERR_SANITIZE_BYTES));
+    let mut rest = input;
+    while let Some(idx) = rest.find(REDACTED_TAG) {
+        out.push_str(&strip_terminal_escapes_inner(
+            &rest[..idx],
+            preserve_bare_tail,
+        ));
+        out.push_str(REDACTED_TAG);
+        rest = &rest[idx + REDACTED_TAG.len()..];
+    }
+    out.push_str(&strip_terminal_escapes_inner(rest, preserve_bare_tail));
+    out
+}
+
+fn find_token_end(after_prefix: &str) -> usize {
+    let mut in_csi = false;
+    let mut chars = after_prefix.char_indices().peekable();
+    while let Some((idx, c)) = chars.next() {
+        if c == '\x1b' && chars.peek().is_some_and(|&(_, next)| next == '[') {
+            let _ = chars.next();
+            in_csi = true;
+            continue;
+        }
+        if c == '\u{009B}' {
+            in_csi = true;
+            continue;
+        }
+        if in_csi {
+            if ('@'..='~').contains(&c) {
+                in_csi = false;
+            } else if c.is_whitespace() {
+                return idx;
+            }
+            continue;
+        }
+        if c.is_whitespace()
+            || matches!(
+                c,
+                ',' | ';' | ')' | ']' | '}' | '\'' | '"' | '\n' | '\r' | '\t'
+            )
+        {
+            return idx;
+        }
+    }
+    after_prefix.len()
+}
+
 fn redact_url_userinfo(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(MAX_STDERR_SANITIZE_BYTES));
     let mut rest = input;
     while let Some(scheme_end) = rest.find("://") {
         let after_scheme = scheme_end + 3;
@@ -304,8 +352,8 @@ fn redact_url_userinfo(input: &str) -> String {
     out
 }
 
-fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
-    let mut redacted = String::with_capacity(input.len());
+fn redact_secrets_impl(input: &str) -> String {
+    let mut redacted = String::with_capacity(input.len().min(MAX_STDERR_SANITIZE_BYTES));
     let mut cursor = 0usize;
     while cursor < input.len() {
         let rest = &input[cursor..];
@@ -332,41 +380,13 @@ fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
             {
                 matched_len
             } else {
-                let end_rel = after_prefix
-                    .find(|c: char| {
-                        c.is_whitespace()
-                            || matches!(
-                                c,
-                                ',' | ';' | ')' | ']' | '}' | '\'' | '"' | '\n' | '\r' | '\t'
-                            )
-                    })
-                    .unwrap_or(after_prefix.len());
-                matched_len + end_rel
+                matched_len + find_token_end(after_prefix)
             };
             redacted.push_str(REDACTED_TAG);
             cursor += skip;
         } else if let Some(ch) = rest.chars().next() {
-            if strip_plain {
-                let mut next_secret = rest.len();
-                let mut pos = ch.len_utf8();
-                while pos < rest.len() {
-                    if match_secret_prefix(&rest[pos..], is_word_boundary(input, cursor + pos))
-                        .is_some()
-                    {
-                        next_secret = pos;
-                        break;
-                    }
-                    let Some(c) = rest[pos..].chars().next() else {
-                        break;
-                    };
-                    pos += c.len_utf8();
-                }
-                redacted.push_str(&strip_terminal_escapes_inner(&rest[..next_secret], false));
-                cursor += next_secret;
-            } else {
-                redacted.push(ch);
-                cursor += ch.len_utf8();
-            }
+            redacted.push(ch);
+            cursor += ch.len_utf8();
         } else {
             break;
         }
@@ -374,23 +394,22 @@ fn redact_secrets_impl(input: &str, strip_plain: bool) -> String {
     redacted
 }
 
+fn scrub_k_inv_12_local(input: &str) -> String {
+    let url_clean = redact_url_userinfo(input);
+    redact_secrets_impl(&url_clean)
+}
+
 pub(crate) fn sanitize_terminal_text(raw: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_STDERR_SCAN_BYTES);
     let mut truncated = raw.len() > bounded.len();
-    let url_clean = redact_url_userinfo(bounded);
-    let std_pre = redact_secrets_impl(
-        &redact_url_userinfo(&strip_terminal_escapes_inner(&url_clean, false)),
-        false,
-    );
-    let soft_pre = redact_secrets_impl(
-        &redact_url_userinfo(&strip_terminal_escapes_inner(&url_clean, true)),
-        false,
-    );
-    let raw_pass1 = redact_secrets_impl(&url_clean, true);
-    let raw_scrubbed = redact_secrets_impl(&redact_url_userinfo(&raw_pass1), false);
+    let std_pre = scrub_k_inv_12_local(&strip_terminal_escapes_inner(bounded, false));
+    let soft_pre = scrub_k_inv_12_local(&strip_terminal_escapes_inner(bounded, true));
+    let pre = scrub_k_inv_12_local(bounded);
+    let raw_std = scrub_k_inv_12_local(&strip_around_redacted_markers(&pre, false));
+    let raw_soft = scrub_k_inv_12_local(&strip_around_redacted_markers(&pre, true));
     let mut redacted = std_pre;
     let mut best_count = redacted.matches(REDACTED_TAG).count();
-    for candidate in [soft_pre, raw_scrubbed] {
+    for candidate in [soft_pre, raw_std, raw_soft] {
         let count = candidate.matches(REDACTED_TAG).count();
         if count > best_count {
             best_count = count;
@@ -413,7 +432,7 @@ pub(crate) fn sanitize_terminal_text(raw: &str) -> String {
 pub(crate) fn redact_k_inv_12_preserve_escapes(raw: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_REDACT_PRESERVE_BYTES);
     let url_clean = redact_url_userinfo(bounded);
-    redact_secrets_impl(&url_clean, false)
+    redact_secrets_impl(&url_clean)
 }
 
 #[allow(dead_code)]

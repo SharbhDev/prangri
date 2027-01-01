@@ -307,6 +307,41 @@ fn sanitize_terminal_text_blocks_csi_hyphen_colon_and_pem_bypasses() {
             "sk\u{009B}-ant-secret789",
             "secret789",
         ),
+        (
+            "raw_soft bare ESC split + CSI tail",
+            "err: gh\x1bp_m40one \x1b[31;ghp_m40two",
+            "m40one",
+        ),
+        (
+            "raw_soft CSI tail",
+            "err: gh\x1bp_m40one \x1b[31;ghp_m40two",
+            "m40two",
+        ),
+        (
+            "raw_soft bare CSI + CSI tail",
+            "err: gh\x1b[p_m40bare \x1b[31;ghp_m40tail",
+            "m40bare",
+        ),
+        (
+            "raw_soft CSI hyphen + CSI tail",
+            "err: sk\x1b[-ant-m40ant \x1b[31;ghp_m40tail2",
+            "m40ant",
+        ),
+        (
+            "raw_soft CSI colon + CSI tail",
+            "err: SRX-SECRET\x1b[:m40col \x1b[31;ghp_m40tail3",
+            "m40col",
+        ),
+        (
+            "raw_soft inner semicolon CSI + CSI tail",
+            "err: ghp_abc\x1b[31;1mm40semi \x1b[31;ghp_m40tail4",
+            "m40semi",
+        ),
+        (
+            "raw_std ANSI-split URL + CSI tail",
+            "err: ht\x1b[31mtps://alice:m40urlpw@host.test/a \x1b[31;ghp_m40tail5",
+            "m40urlpw",
+        ),
     ] {
         let clean = sanitize_terminal_text(raw);
         assert!(!clean.contains(leak), "{label}: leaked secret in {clean:?}");
