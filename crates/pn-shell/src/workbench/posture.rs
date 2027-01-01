@@ -283,7 +283,9 @@ impl PrangriWorkbench {
             } else {
                 "SIG:UNVERIFIED"
             };
-            let airgap = if sheet.airgap_enforced { " AIRGAP" } else { "" };
+            let airgap_enforced = sheet.airgap_enforced
+                || self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
+            let airgap = if airgap_enforced { " AIRGAP" } else { "" };
             let _ = write!(
                 out,
                 "[QR:{}/{} {sig}{airgap}] {} @ {}",

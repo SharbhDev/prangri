@@ -665,3 +665,41 @@ fn optical_frontier_sheet_rejects_conin_conout_and_trailing_space_reserved_stems
     };
     assert!(ok.validate().is_ok());
 }
+
+#[test]
+fn optical_frontier_read_paths_reflect_live_airgap_override() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    let sheet = OpticalFrontierSheet {
+        workspace_id: "sharbh-main".to_owned(),
+        repo_head_short: "e2bd4ded".to_owned(),
+        frame_count: 2,
+        signature_verified: false,
+        airgap_enforced: false,
+    };
+    assert_eq!(wb.open_optical_frontier_modal(sheet, 10), Ok(true));
+
+    let badge_before = wb.optical_frontier_badge().unwrap_or_default();
+    assert!(!badge_before.contains(" AIRGAP"));
+    assert!(!wb.header_badge_text().contains(" AIRGAP"));
+    let html_before = wb.render_optical_frontier_modal_html().unwrap_or_default();
+
+    wb.airgap_view.egress_state = AirgapBadgeState::AirgapLocal;
+    let badge_after = wb.optical_frontier_badge().unwrap_or_default();
+    assert!(badge_after.contains(" AIRGAP"));
+    assert!(wb.header_badge_text().contains(" AIRGAP"));
+    let html_after = wb.render_optical_frontier_modal_html().unwrap_or_default();
+    assert_ne!(html_before, html_after);
+    assert!(html_after.contains("AIRGAP"));
+}

@@ -141,12 +141,14 @@ impl PrangriWorkbench {
     pub fn render_optical_frontier_modal_html(&self) -> Option<String> {
         let sheet = self.optical_frontier.as_ref()?;
         sheet.validate().ok()?;
+        let airgap_enforced =
+            sheet.airgap_enforced || self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
         pn_web::render_optical_frontier_card_html(
             &sheet.workspace_id,
             &sheet.repo_head_short,
             sheet.frame_count,
             sheet.signature_verified,
-            sheet.airgap_enforced,
+            airgap_enforced,
         )
         .ok()
     }
@@ -161,7 +163,9 @@ impl PrangriWorkbench {
         } else {
             "SIG:UNVERIFIED"
         };
-        let airgap = if sheet.airgap_enforced { " AIRGAP" } else { "" };
+        let airgap_enforced =
+            sheet.airgap_enforced || self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal;
+        let airgap = if airgap_enforced { " AIRGAP" } else { "" };
         Some(format!(
             "[QR:{}/{} {sig}{airgap}] {} @ {}",
             sheet.frame_count, sheet.frame_count, sheet.workspace_id, sheet.repo_head_short
