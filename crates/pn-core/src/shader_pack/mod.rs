@@ -5,8 +5,15 @@
 
 use core::fmt;
 
+mod binary;
 mod json;
 
+pub use binary::{
+    CANONICAL_SHADER_TARGETS, MAX_COMPILER_VER_BYTES, MAX_SRXSPK01_PACK_BYTES,
+    MAX_TARGET_MODEL_BYTES, MAX_UNIFORM_STR_BYTES, MAX_UNIFORMS, SRXSPK01_MAGIC,
+    SRXSPK01_SCHEMA_VER, ShaderPackTargetSlice, ShaderPackUniform, SrxShaderPackBinary,
+    canonical_target_model, parse_srxspk01_pack,
+};
 pub use json::parse_envelope_v1_metadata;
 
 /// Maximum accepted byte length of an `EnvelopeV1` JSON document (`80 KiB`).
@@ -160,6 +167,8 @@ pub enum ShaderPackError {
     LoopTripExceeded { found: u32, max: u32 },
     /// Shader installation was refused while the graphics boot sentinel is quarantined.
     BootSentinelQuarantined,
+    /// `SRXSPK01` binary pack framing or invariant check failed.
+    InvalidPackBinary(&'static str),
 }
 
 impl fmt::Display for ShaderPackError {
@@ -218,6 +227,7 @@ impl fmt::Display for ShaderPackError {
             Self::BootSentinelQuarantined => {
                 f.write_str("shader pack installation blocked while boot sentinel is quarantined")
             }
+            Self::InvalidPackBinary(msg) => write!(f, "invalid SRXSPK01 binary pack: {msg}"),
         }
     }
 }

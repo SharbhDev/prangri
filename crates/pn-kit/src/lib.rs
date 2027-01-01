@@ -62,12 +62,15 @@ pub mod internal {
         SentinelStatus, parse_v1,
     };
     pub use pn_core::shader_pack::{
-        BLAKE3_HEX_LEN, MAX_BUILTIN_TEXTURE_SAMPLES, MAX_ENVELOPE_JSON_BYTES,
-        MAX_ENVELOPE_JSON_DEPTH, MAX_LAYER0_TEXTURE_SAMPLES, MAX_LOCAL_BYTES, MAX_LOOP_TRIP,
-        MAX_PAYLOAD_BYTES, MAX_SOURCE_BYTES, MAX_UNIFORM_BYTES, MAX_WEIGHTED_IR_OPS,
-        SHADER_SCHEMA_VER, ShaderCostReceipt, ShaderPackError, ShaderPackManifestView,
-        ShaderProfileTier, ShaderTargetKind, parse_envelope_v1_metadata,
-        validate_shader_pack_manifest,
+        BLAKE3_HEX_LEN, CANONICAL_SHADER_TARGETS, MAX_BUILTIN_TEXTURE_SAMPLES,
+        MAX_COMPILER_VER_BYTES, MAX_ENVELOPE_JSON_BYTES, MAX_ENVELOPE_JSON_DEPTH,
+        MAX_LAYER0_TEXTURE_SAMPLES, MAX_LOCAL_BYTES, MAX_LOOP_TRIP, MAX_PAYLOAD_BYTES,
+        MAX_SOURCE_BYTES, MAX_SRXSPK01_PACK_BYTES, MAX_TARGET_MODEL_BYTES, MAX_UNIFORM_BYTES,
+        MAX_UNIFORM_STR_BYTES, MAX_UNIFORMS, MAX_WEIGHTED_IR_OPS, SHADER_SCHEMA_VER,
+        SRXSPK01_MAGIC, SRXSPK01_SCHEMA_VER, ShaderCostReceipt, ShaderPackError,
+        ShaderPackManifestView, ShaderPackTargetSlice, ShaderPackUniform, ShaderProfileTier,
+        ShaderTargetKind, SrxShaderPackBinary, canonical_target_model, parse_envelope_v1_metadata,
+        parse_srxspk01_pack, validate_shader_pack_manifest,
     };
     pub use pn_core::theme::{
         DesignMetrics, ElevationSpec, PRANGRI_METRICS, ThemeContrastDiagnostic, ThemePolarity,
