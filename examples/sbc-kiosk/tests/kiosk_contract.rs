@@ -278,6 +278,16 @@ fn cli_bounds_path_validation_key_filter_and_scrubbing() {
         vec!["--render-ppm", "o\u{FE0F}.ppm"],
         vec!["--render-ppm", "CON"],
         vec!["--render-ppm", "CONIN$"],
+        vec!["--render-ppm", "COM0"],
+        vec!["--render-ppm", "LPT0.ppm"],
+        vec!["--render-ppm", "CON .ppm"],
+        vec!["--render-ppm", " out.ppm"],
+        vec!["--render-ppm", "out*.ppm"],
+        vec!["--render-ppm", "out?.ppm"],
+        vec!["--render-ppm", "out|a.ppm"],
+        vec!["--render-ppm", "out\"a.ppm"],
+        vec!["--render-ppm", "out<a.ppm"],
+        vec!["--render-ppm", "out>a.ppm"],
         vec!["--config", big.as_str()],
     ] {
         assert!(parse_args(bad).is_err(), "expected rejection");
@@ -306,6 +316,38 @@ fn cli_bounds_path_validation_key_filter_and_scrubbing() {
     assert!(!clean.contains("xyz"));
     assert!(!clean.contains("user:pw"));
     assert!(clean.contains("[REDACTED:K-INV-12]"));
+
+    for (raw, leak) in [
+        ("gh\x1bp_topsecret123", "topsecret123"),
+        ("gh\x1b[p_barecsi456", "barecsi456"),
+        ("gh\u{009B}p_c1split789", "c1split789"),
+        ("sk\x1b[-ant-secret789", "secret789"),
+        ("SRX\x1b[-SECRET:topsecret", "topsecret"),
+        ("SRX-SECRET\x1b[:topsecret", "topsecret"),
+        (
+            "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret\n-----END PRIVATE KEY-----",
+            "MIIE_secret",
+        ),
+        ("ghp_abc\x1b[31;1mdef999", "def999"),
+        (
+            "Authorization: -----BEGIN PRIVATE KEY-----\nMIIE_kv_pem\n-----END PRIVATE KEY-----",
+            "MIIE_kv_pem",
+        ),
+        (
+            "password=-----BEGIN PRIVATE KEY-----\nMIIE_pw_pem\n-----END PRIVATE KEY-----",
+            "MIIE_pw_pem",
+        ),
+        ("https:\x1b[31m//user:splitpw@host.test/a", "splitpw"),
+    ] {
+        let out = sanitize_cli_output(raw);
+        assert!(
+            !out.contains(leak)
+                && !out.contains("PRIVATE KEY")
+                && !out.contains('\x1b')
+                && out.contains("[REDACTED:K-INV-12]"),
+            "leaked {leak:?} in {out:?} for {raw:?}"
+        );
+    }
 }
 
 #[test]

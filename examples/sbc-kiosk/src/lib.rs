@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod ppm;
+mod terminal;
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -24,8 +25,6 @@ pub const MAX_CLI_ARGS: usize = 64;
 pub const MAX_CLI_ARG_BYTES: usize = 4_096;
 /// Maximum byte length of a sanitized `stderr` message emitted by `sbc-kiosk`.
 pub const MAX_CLI_OUTPUT_BYTES: usize = 256;
-
-const REDACTED_TAG: &str = "[REDACTED:K-INV-12]";
 
 /// Command-line help text.
 pub const HELP: &str = "sbc-kiosk: example Prangri kiosk on SbcHost
@@ -88,26 +87,40 @@ pub(crate) fn is_unsafe_cli_char(c: char) -> bool {
 }
 
 fn is_windows_reserved_segment(seg: &str) -> bool {
-    if seg.is_empty() || seg.contains(':') || seg.ends_with('.') || seg.ends_with(' ') {
+    if seg.is_empty()
+        || seg.starts_with(' ')
+        || seg.ends_with(['.', ' '])
+        || seg.contains(':')
+        || seg
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | '|' | '?' | '*' | '"'))
+    {
         return true;
     }
     let trimmed = seg.trim_end_matches(['.', ' ']);
-    let stem = trimmed.split('.').next().unwrap_or("");
-    let bytes = stem.as_bytes();
-    if bytes.len() == 3 {
-        return stem.eq_ignore_ascii_case("CON")
-            || stem.eq_ignore_ascii_case("PRN")
-            || stem.eq_ignore_ascii_case("AUX")
-            || stem.eq_ignore_ascii_case("NUL");
+    let stem = trimmed
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ');
+    if stem.eq_ignore_ascii_case("CON")
+        || stem.eq_ignore_ascii_case("PRN")
+        || stem.eq_ignore_ascii_case("AUX")
+        || stem.eq_ignore_ascii_case("NUL")
+        || stem.eq_ignore_ascii_case("CONIN$")
+        || stem.eq_ignore_ascii_case("CONOUT$")
+    {
+        return true;
     }
+    let bytes = stem.as_bytes();
     if bytes.len() == 4
         && let Some(&last) = bytes.get(3)
-        && (b'1'..=b'9').contains(&last)
+        && last.is_ascii_digit()
     {
         let prefix = &stem[..3];
         return prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT");
     }
-    stem.eq_ignore_ascii_case("CONIN$") || stem.eq_ignore_ascii_case("CONOUT$")
+    false
 }
 
 pub(crate) fn has_windows_reserved_component(path: &Path) -> bool {
@@ -122,203 +135,10 @@ pub(crate) fn has_windows_reserved_component(path: &Path) -> bool {
     false
 }
 
-fn truncate_utf8(raw: &str, max_bytes: usize) -> &str {
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
-}
-
-fn strip_ansi_and_unsafe(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = String::with_capacity(raw.len());
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == 0x1B {
-            i += 1;
-            if i < bytes.len() && bytes[i] == b'[' {
-                i += 1;
-                while i < bytes.len() {
-                    let b = bytes[i];
-                    i += 1;
-                    if (0x40..=0x7E).contains(&b) {
-                        break;
-                    }
-                }
-            } else if i < bytes.len() && bytes[i] == b']' {
-                i += 1;
-                while i < bytes.len() {
-                    if bytes[i] == 0x07 {
-                        i += 1;
-                        break;
-                    }
-                    if bytes[i] == 0x1B && i + 1 < bytes.len() && bytes[i + 1] == b'\\' {
-                        i += 2;
-                        break;
-                    }
-                    i += 1;
-                }
-            } else if i < bytes.len() {
-                i += 1;
-            }
-            continue;
-        }
-        let Some(ch) = raw[i..].chars().next() else {
-            break;
-        };
-        i += ch.len_utf8();
-        if !is_unsafe_cli_char(ch) {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn is_word_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
-
-fn is_token_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'+' | b'/' | b'=' | b'~')
-}
-
-fn starts_with_ci(haystack: &[u8], pos: usize, needle: &[u8]) -> bool {
-    haystack
-        .get(pos..pos.saturating_add(needle.len()))
-        .is_some_and(|slice| slice.eq_ignore_ascii_case(needle))
-}
-
-fn redact_url_userinfo(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(scheme_end) = rest.find("://") {
-        let after_scheme = scheme_end + 3;
-        out.push_str(&rest[..after_scheme]);
-        let tail = &rest[after_scheme..];
-        let authority_end = tail
-            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
-            .unwrap_or(tail.len());
-        let authority = &tail[..authority_end];
-        if let Some(at_pos) = authority.rfind('@') {
-            out.push_str(REDACTED_TAG);
-            out.push_str(&authority[at_pos..]);
-        } else {
-            out.push_str(authority);
-        }
-        rest = &tail[authority_end..];
-    }
-    out.push_str(rest);
-    out
-}
-
-fn redact_cli_secrets(raw: &str) -> String {
-    const KV_KEYS: &[&[u8]] = &[
-        b"authorization",
-        b"password",
-        b"api_key",
-        b"apikey",
-        b"passwd",
-        b"secret",
-        b"token",
-    ];
-    const PREFIXES: &[&[u8]] = &[
-        b"github_pat_",
-        b"ghp_",
-        b"gho_",
-        b"ghu_",
-        b"ghs_",
-        b"ghr_",
-        b"AKIA",
-        b"ASIA",
-        b"sk-",
-    ];
-
-    let pass1 = redact_url_userinfo(raw);
-    let bytes = pass1.as_bytes();
-    let mut out = String::with_capacity(pass1.len());
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let prev_word = i > 0 && is_word_byte(bytes[i - 1]);
-        if !prev_word && starts_with_ci(bytes, i, b"bearer") {
-            let after = i + 6;
-            if after < bytes.len() && bytes[after].is_ascii_whitespace() {
-                let mut j = after;
-                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                    j += 1;
-                }
-                if j < bytes.len() && is_token_byte(bytes[j]) {
-                    out.push_str(&pass1[i..j]);
-                    out.push_str(REDACTED_TAG);
-                    while j < bytes.len() && is_token_byte(bytes[j]) {
-                        j += 1;
-                    }
-                    i = j;
-                    continue;
-                }
-            }
-        }
-        if !prev_word
-            && let Some(key) = KV_KEYS.iter().copied().find(|k| {
-                starts_with_ci(bytes, i, k)
-                    && bytes.get(i + k.len()).is_none_or(|&b| !is_word_byte(b))
-            })
-        {
-            let mut j = i + key.len();
-            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                j += 1;
-            }
-            if j < bytes.len() && matches!(bytes[j], b'=' | b':') {
-                j += 1;
-                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                    j += 1;
-                }
-                if j < bytes.len() {
-                    out.push_str(&pass1[i..j]);
-                    out.push_str(REDACTED_TAG);
-                    while j < bytes.len()
-                        && !bytes[j].is_ascii_whitespace()
-                        && !matches!(bytes[j], b',' | b';' | b')' | b']' | b'}' | b'"' | b'\'')
-                    {
-                        j += 1;
-                    }
-                    i = j;
-                    continue;
-                }
-            }
-        }
-        if !prev_word
-            && let Some(prefix) = PREFIXES.iter().copied().find(|p| bytes[i..].starts_with(p))
-        {
-            let mut j = i + prefix.len();
-            if j < bytes.len() && is_token_byte(bytes[j]) {
-                out.push_str(REDACTED_TAG);
-                while j < bytes.len() && is_token_byte(bytes[j]) {
-                    j += 1;
-                }
-                i = j;
-                continue;
-            }
-        }
-        let Some(ch) = pass1[i..].chars().next() else {
-            break;
-        };
-        i += ch.len_utf8();
-        out.push(ch);
-    }
-    out
-}
-
 /// Strips ANSI escapes, unsafe Unicode, and K-INV-12 secrets, capped to `MAX_CLI_OUTPUT_BYTES`.
 #[must_use]
 pub fn sanitize_cli_output(raw: &str) -> String {
-    let bounded = truncate_utf8(raw, MAX_CLI_ARG_BYTES);
-    let cleaned = strip_ansi_and_unsafe(bounded);
-    let redacted = redact_cli_secrets(&cleaned);
-    truncate_utf8(&redacted, MAX_CLI_OUTPUT_BYTES).to_owned()
+    terminal::sanitize_cli_output(raw)
 }
 
 /// Collects CLI arguments with strict count, byte-length, UTF-8, and NUL bounds.
@@ -332,13 +152,13 @@ where
         if out.len() >= MAX_CLI_ARGS {
             return Err(format!("too many arguments (max {MAX_CLI_ARGS})"));
         }
-        let text = raw
-            .into()
-            .into_string()
-            .map_err(|_| "CLI argument must be valid UTF-8".to_owned())?;
-        if text.len() > MAX_CLI_ARG_BYTES {
+        let os = raw.into();
+        if os.len() > MAX_CLI_ARG_BYTES {
             return Err(format!("CLI argument exceeds {MAX_CLI_ARG_BYTES} bytes"));
         }
+        let text = os
+            .into_string()
+            .map_err(|_| "CLI argument must be valid UTF-8".to_owned())?;
         if text.contains('\0') {
             return Err("CLI argument must not contain NUL byte".to_owned());
         }
