@@ -255,11 +255,14 @@ mod tests {
             manifest_id: 2,
             tv_mode: false,
         };
-        let mut shell =
-            WebShellSession::init(&caps, 640, 360, session, SbcThemeId::PrangriDark, 0)?;
+        #[cfg(miri)]
+        let (vw, vh) = (128, 80);
+        #[cfg(not(miri))]
+        let (vw, vh) = (640, 360);
+        let mut shell = WebShellSession::init(&caps, vw, vh, session, SbcThemeId::PrangriDark, 0)?;
         shell.query_field_mut().set_text("alpha");
 
-        let out = shell.render_frame(Rect::new(0, 0, 640, 360), 16)?;
+        let out = shell.render_frame(Rect::new(0, 0, vw, vh), 16)?;
         assert_eq!(out.frame.backend, WebRenderBackend::WebGpu);
         assert!(out.frame.canvas_ops_emitted > 0);
         assert!(out.glyph_bytes > 0);
@@ -282,7 +285,7 @@ mod tests {
                 cvd_safe: false,
             },
         )?;
-        let gated = shell.render_frame(Rect::new(0, 0, 640, 360), 32)?;
+        let gated = shell.render_frame(Rect::new(0, 0, vw, vh), 32)?;
         assert!(shell.host().dom().mirror_safety_inert());
         assert!(gated.aria_html.contains(" inert"));
         assert!(validate_no_inline_style_attr(&gated.aria_html));
@@ -302,8 +305,11 @@ mod tests {
             manifest_id: 2,
             tv_mode: false,
         };
-        let mut shell =
-            WebShellSession::init(&caps, 640, 360, session, SbcThemeId::PrangriDark, 0)?;
+        #[cfg(miri)]
+        let (vw, vh) = (128, 80);
+        #[cfg(not(miri))]
+        let (vw, vh) = (640, 360);
+        let mut shell = WebShellSession::init(&caps, vw, vh, session, SbcThemeId::PrangriDark, 0)?;
         for bad in [
             Rect::new(0, 0, 0, 100),
             Rect::new(0, 0, 100, 0),

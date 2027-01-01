@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn phase0_safety_modal_escape_minimize_rail_toggle_and_a11y_roles() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::ShunyaDark,
         WorkspaceKind::IdeFull,
         RiskTier::High,
@@ -92,8 +92,8 @@ fn phase0_safety_modal_escape_minimize_rail_toggle_and_a11y_roles() {
 #[test]
 fn safety_modal_blocks_clipboard_and_hiding_focused_pane_realigns_focus() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::High,
@@ -147,8 +147,8 @@ fn safety_modal_blocks_clipboard_and_hiding_focused_pane_realigns_focus() {
 #[test]
 fn workbench_bounds_pane_text_and_blocks_unsafe_key_chars() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -207,8 +207,8 @@ fn workbench_bounds_pane_text_and_blocks_unsafe_key_chars() {
 #[test]
 fn handle_key_chord_suppresses_raw_char_while_ime_preedit_is_active() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -252,8 +252,8 @@ fn handle_key_chord_suppresses_raw_char_while_ime_preedit_is_active() {
 #[test]
 fn workbench_density_profile_and_protected_escape_follow_wave2_rules() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::ThreadFirst,
         RiskTier::Low,
@@ -295,8 +295,8 @@ fn workbench_density_profile_and_protected_escape_follow_wave2_rules() {
 #[test]
 fn set_pane_text_sanitized_strips_lane_b_hazards() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::SharbhDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,

@@ -157,8 +157,8 @@ fn workbench_dormant_0hz_purges_phase_b_optical_scratch() {
 #[test]
 fn step_frame_resets_frame_arena_after_paint_and_rejects_undersized_arena() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,

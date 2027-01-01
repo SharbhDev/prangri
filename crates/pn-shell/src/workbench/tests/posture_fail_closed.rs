@@ -129,8 +129,8 @@ fn chrome_posture_canvas_defaults_repo_rejection_zone0_pierce_and_a11y_floor() {
 #[test]
 fn set_proximity_view_normalizes_spoofed_inactive_and_sanitizes_disclosures() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -210,8 +210,8 @@ fn set_proximity_view_normalizes_spoofed_inactive_and_sanitizes_disclosures() {
 #[test]
 fn set_airgap_view_restores_canonical_badge_when_empty_or_stripped() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -237,8 +237,8 @@ fn set_airgap_view_restores_canonical_badge_when_empty_or_stripped() {
 #[test]
 fn posture_badges_and_disclosures_fail_closed_on_direct_mutation_and_multiline_hazards() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -284,8 +284,8 @@ fn posture_badges_and_disclosures_fail_closed_on_direct_mutation_and_multiline_h
 #[test]
 fn dtn_hud_summary_and_html_fail_closed_on_invalid_mutated_proximity() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -341,8 +341,8 @@ fn dtn_hud_summary_and_html_fail_closed_on_invalid_mutated_proximity() {
 #[test]
 fn proximity_disclosure_lines_fail_closed_on_invalid_or_emptied_mutation() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
@@ -372,8 +372,8 @@ fn proximity_disclosure_lines_fail_closed_on_invalid_or_emptied_mutation() {
 #[test]
 fn dtn_wire_export_and_setter_fail_closed_under_airgap_and_invalid_proximity() {
     let mut wb = PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,

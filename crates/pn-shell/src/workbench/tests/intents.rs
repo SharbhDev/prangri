@@ -6,8 +6,8 @@ use crate::snapshot::SnapshotCaps;
 
 fn workbench() -> PrangriWorkbench {
     PrangriWorkbench::new(
-        640,
-        360,
+        TEST_WB_W,
+        TEST_WB_H,
         SbcThemeId::PrangriDark,
         WorkspaceKind::IdeFull,
         RiskTier::Low,
