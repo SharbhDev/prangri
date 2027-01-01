@@ -150,10 +150,81 @@ const TOKEN_PREFIXES: &[&str] = &[
     "ASIA",
 ];
 
+/// Maximum byte capacity preallocated before `K-INV-12` secret scrubbing.
+const MAX_SCRUB_PREALLOC_BYTES: usize = 16_384;
+
+/// Finds the first delimiter byte offset in `after`, ignoring delimiter chars inside CSI sequences.
+fn find_delim_end_csi_aware(after: &str, is_delim: impl Fn(char) -> bool) -> usize {
+    let mut in_csi = false;
+    let mut chars = after.char_indices().peekable();
+    while let Some((idx, c)) = chars.next() {
+        if c == '\x1b' && chars.peek().is_some_and(|&(_, next)| next == '[') {
+            let _ = chars.next();
+            in_csi = true;
+            continue;
+        }
+        if c == '\u{009B}' {
+            in_csi = true;
+            continue;
+        }
+        if in_csi {
+            if ('@'..='~').contains(&c) {
+                in_csi = false;
+            } else if c.is_whitespace() {
+                return idx;
+            }
+            continue;
+        }
+        if is_delim(c) {
+            return idx;
+        }
+    }
+    after.len()
+}
+
+/// Scans a prefixed token across complete CSI sequences without swallowing unterminated escapes.
+fn scan_prefixed_token_csi_aware(rest: &str) -> Option<usize> {
+    let mut visible_len = 0usize;
+    let mut byte_end = 0usize;
+    let mut chars = rest.char_indices().peekable();
+    while let Some((idx, c)) = chars.next() {
+        let is_csi = if c == '\x1b' && chars.peek().is_some_and(|&(_, next)| next == '[') {
+            let _ = chars.next();
+            true
+        } else {
+            c == '\u{009B}'
+        };
+        if is_csi {
+            let mut closed = false;
+            for (ci, cc) in chars.by_ref() {
+                if ('@'..='~').contains(&cc) {
+                    byte_end = ci + cc.len_utf8();
+                    closed = true;
+                    break;
+                }
+                if !('!'..='?').contains(&cc) {
+                    break;
+                }
+            }
+            if !closed {
+                return (visible_len >= 8).then_some(byte_end);
+            }
+            continue;
+        }
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+            visible_len = visible_len.saturating_add(1);
+            byte_end = idx + c.len_utf8();
+        } else {
+            break;
+        }
+    }
+    (visible_len >= 8).then_some(byte_end)
+}
+
 /// Redacts common credential patterns linearly with zero regex allocations (`K-INV-12`).
 #[must_use]
 pub fn scrub_k_inv_12(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(MAX_SCRUB_PREALLOC_BYTES));
     let mut chars = input.char_indices().peekable();
     let bytes = input.as_bytes();
 
@@ -188,9 +259,9 @@ pub fn scrub_k_inv_12(input: &str) -> String {
                 continue;
             }
             out.push_str(REDACTED_MARKER);
-            let val_end = rest[prefix_len..]
-                .find(['\r', '\n', ',', ';', '"', '\''])
-                .unwrap_or(rest.len() - prefix_len);
+            let val_end = find_delim_end_csi_aware(&rest[prefix_len..], |c| {
+                matches!(c, '\r' | '\n' | ',' | ';' | '"' | '\'')
+            });
             advance_past(&mut chars, idx + prefix_len + val_end);
             continue;
         }
@@ -215,9 +286,9 @@ pub fn scrub_k_inv_12(input: &str) -> String {
             }
             out.push_str(REDACTED_MARKER);
             let skip_len = prefix_len
-                + after
-                    .find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | '}'))
-                    .unwrap_or(after.len());
+                + find_delim_end_csi_aware(after, |c| {
+                    c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | '}')
+                });
             advance_past(&mut chars, idx + skip_len);
             continue;
         }
@@ -249,26 +320,22 @@ pub fn scrub_k_inv_12(input: &str) -> String {
             && at_word_boundary(bytes, idx)
         {
             let after = &rest[prefix.len()..];
-            let val_len = after
-                .find(|c: char| {
-                    c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | ')' | ']' | '}')
-                })
-                .unwrap_or(after.len());
+            let val_len = find_delim_end_csi_aware(after, |c| {
+                c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | ')' | ']' | '}')
+            });
             out.push_str(REDACTED_MARKER);
             advance_past(&mut chars, idx + prefix.len() + val_len);
             continue;
         }
 
         // Redact prefixed API tokens (`sk-`, `sk_live_`, `ghp_`, `github_pat_`, `xoxb-`, `AIza`, `AKIA`, `ASIA`).
-        if TOKEN_PREFIXES.iter().any(|p| rest.starts_with(p)) && at_word_boundary(bytes, idx) {
-            let tok_len = rest
-                .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
-                .unwrap_or(rest.len());
-            if tok_len >= 8 {
-                out.push_str(REDACTED_MARKER);
-                advance_past(&mut chars, idx + tok_len);
-                continue;
-            }
+        if TOKEN_PREFIXES.iter().any(|p| rest.starts_with(p))
+            && at_word_boundary(bytes, idx)
+            && let Some(tok_len) = scan_prefixed_token_csi_aware(rest)
+        {
+            out.push_str(REDACTED_MARKER);
+            advance_past(&mut chars, idx + tok_len);
+            continue;
         }
 
         // Redact JWT tokens (`eyJ<header>.<payload>.<sig>`).
@@ -441,9 +508,9 @@ fn match_secret_kv(rest: &str) -> Option<(usize, usize)> {
             }
             return Some((inner, rest.len()));
         }
-        let val_len = rest[prefix_len..]
-            .find(|c: char| c.is_whitespace() || matches!(c, '&' | ',' | ';' | '"' | '\'' | '}'))
-            .unwrap_or(rest.len() - prefix_len);
+        let val_len = find_delim_end_csi_aware(&rest[prefix_len..], |c| {
+            c.is_whitespace() || matches!(c, '&' | ',' | ';' | '"' | '\'' | '}')
+        });
         return Some((prefix_len, prefix_len + val_len));
     }
     None

@@ -178,12 +178,15 @@ fn skip_optional_osc_param_header(chars: &mut core::iter::Peekable<core::str::Ch
     0
 }
 
+/// Maximum byte capacity preallocated before stripping unsafe UI chars or escapes.
+const MAX_SANITIZE_PREALLOC_BYTES: usize = 16_384;
+
 fn strip_unsafe_ui_chars_and_escapes(
     input: &str,
     keep_nl_tab: bool,
     preserve_bare_tail: bool,
 ) -> (String, usize) {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(MAX_SANITIZE_PREALLOC_BYTES));
     let mut dropped = 0usize;
     let mut chars = input.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -259,7 +262,7 @@ fn strip_around_redacted_markers(
     preserve_bare_tail: bool,
 ) -> String {
     let marker = crate::telemetry::REDACTED_MARKER;
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(MAX_SANITIZE_PREALLOC_BYTES));
     for (idx, part) in input.split(marker).enumerate() {
         if idx > 0 {
             out.push_str(marker);
@@ -667,5 +670,53 @@ mod tests {
         assert!(!clean_ml.contains("tok_line1"));
         assert!(!clean_ml.contains("hdr_line2"));
         assert_eq!(clean_ml.matches("[REDACTED:secret]").count(), 2);
+    }
+
+    #[test]
+    fn sanitize_bounded_ui_text_blocks_combined_csi_semicolon_and_unterminated_tail() {
+        for (label, raw, leaks) in [
+            (
+                "ghp inner semicolon CSI + CSI tail",
+                "ghp_abc\x1b[31;1mm41semi \x1b[31;ghp_m41tail",
+                &["m41semi", "m41tail"][..],
+            ),
+            (
+                "SRX-SECRET inner semicolon CSI + CSI tail",
+                "SRX-SECRET:abc\x1b[31;1mm41srx \x1b[31;ghp_m41tail2",
+                &["m41srx", "m41tail2"][..],
+            ),
+            (
+                "Bearer inner semicolon CSI + CSI tail",
+                "Bearer abc\x1b[31;1mm41b \x1b[31;ghp_m41tail3",
+                &["m41b", "m41tail3"][..],
+            ),
+            (
+                "password= inner semicolon CSI + CSI tail",
+                "password=abc\x1b[31;1mm41pw \x1b[31;ghp_m41tail4",
+                &["m41pw", "m41tail4"][..],
+            ),
+            (
+                "Authorization inner semicolon CSI + CSI tail",
+                "Authorization: tok\x1b[31;1mm41auth \x1b[31;ghp_m41tail5",
+                &["m41auth", "m41tail5"][..],
+            ),
+        ] {
+            let clean = sanitize_bounded_ui_text(raw, 256);
+            assert!(
+                !clean.chars().any(is_unsafe_ui_char),
+                "{label}: unsafe char in {clean:?}"
+            );
+            assert!(
+                !clean.contains("[31"),
+                "{label}: leaked CSI fragment in {clean:?}"
+            );
+            for leak in leaks {
+                assert!(!clean.contains(leak), "{label}: leaked {leak} in {clean:?}");
+            }
+            assert!(
+                clean.contains("[REDACTED:secret]"),
+                "{label}: missing redaction marker in {clean:?}"
+            );
+        }
     }
 }
