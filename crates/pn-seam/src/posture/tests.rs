@@ -659,3 +659,32 @@ fn dtn_spool_hud_validate_and_summary_badge_reject_invalid_counters() {
         Some("[BLE:L2CAP] q=5 ctrl=2 bulk=3 tomb=1")
     );
 }
+
+#[test]
+fn view_model_validators_reject_whitespace_only_badges_and_disclosures() {
+    let airgap_ok =
+        AirgapViewModel::from_posture(AirgapBadgeState::AirgapLocal, RadioAdvisory::Clear);
+    assert_eq!(airgap_ok.validate(), Ok(()));
+    let mut airgap_bad = airgap_ok;
+    airgap_bad.badge_label = "   ".to_owned();
+    assert!(airgap_bad.validate().is_err());
+
+    let prox_ok = ProximityViewModel::active(900, None);
+    assert_eq!(prox_ok.validate(), Ok(()));
+
+    let mut bad_badge = prox_ok.clone();
+    bad_badge.badge_label = "   ".to_owned();
+    assert!(bad_badge.validate().is_err());
+
+    let mut bad_host = prox_ok.clone();
+    bad_host.hostname_exposure_warning = "   ".to_owned();
+    assert!(bad_host.validate().is_err());
+
+    let mut bad_power = prox_ok.clone();
+    bad_power.controller_power_disclosure = "   ".to_owned();
+    assert!(bad_power.validate().is_err());
+
+    let mut bad_fallback = prox_ok;
+    bad_fallback.oversize_fallback_hint = "   ".to_owned();
+    assert!(bad_fallback.validate().is_err());
+}

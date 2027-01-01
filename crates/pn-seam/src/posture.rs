@@ -158,7 +158,7 @@ impl AirgapViewModel {
 
     /// Validates badge label cleanliness and any pending offline receipt fail-closed.
     pub fn validate(&self) -> Result<(), &'static str> {
-        if self.badge_label.is_empty()
+        if self.badge_label.trim().is_empty()
             || self
                 .badge_label
                 .chars()
@@ -286,7 +286,7 @@ impl ProximityViewModel {
         if !self.is_active_valid() {
             return Err("active proximity view requires PairedTeamDtn posture and non-zero TTL");
         }
-        if self.badge_label.is_empty()
+        if self.badge_label.trim().is_empty()
             || self
                 .badge_label
                 .chars()
@@ -299,7 +299,7 @@ impl ProximityViewModel {
             self.controller_power_disclosure.as_str(),
             self.oversize_fallback_hint.as_str(),
         ] {
-            if disclosure.is_empty()
+            if disclosure.trim().is_empty()
                 || disclosure
                     .chars()
                     .any(|c| c.is_control() || is_bidi_or_invisible(c))
