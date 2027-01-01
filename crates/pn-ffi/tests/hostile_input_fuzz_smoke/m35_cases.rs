@@ -543,3 +543,179 @@ fn m40_cli_guard_and_bounded_prealloc_block_raw_soft_csi_bypasses() {
     table.sort_by_column(0, SortOrder::Ascending);
     assert_eq!(table.display_order(), &[1, 0]);
 }
+
+#[test]
+fn m41_core_rollback_a11y_throttle_and_kms_block_csi_semicolon_k_inv_12_bypasses() {
+    use pn_core::{is_unsafe_ui_char, sanitize_bounded_ui_text};
+    use pn_ffi::os_leaf::EditableA11yThrottle;
+    use pn_ffi::rollback::{BackendConfigError, GuiBackend, RuntimeBackend};
+
+    let combined_cases = [
+        (
+            "ghp inner semicolon CSI + CSI tail",
+            "ghp_abc\x1b[31;1mm41semi \x1b[31;ghp_m41tail",
+            &["m41semi", "m41tail"][..],
+        ),
+        (
+            "SRX-SECRET inner semicolon CSI + CSI tail",
+            "SRX-SECRET:abc\x1b[31;1mm41srx \x1b[31;ghp_m41tail2",
+            &["m41srx", "m41tail2"][..],
+        ),
+        (
+            "Bearer inner semicolon CSI + CSI tail",
+            "Bearer abc\x1b[31;1mm41b \x1b[31;ghp_m41tail3",
+            &["m41b", "m41tail3"][..],
+        ),
+        (
+            "password= inner semicolon CSI + CSI tail",
+            "password=abc\x1b[31;1mm41pw \x1b[31;ghp_m41tail4",
+            &["m41pw", "m41tail4"][..],
+        ),
+        (
+            "Authorization inner semicolon CSI + CSI tail",
+            "Authorization: tok\x1b[31;1mm41auth \x1b[31;ghp_m41tail5",
+            &["m41auth", "m41tail5"][..],
+        ),
+    ];
+
+    for (case, raw, leaks) in combined_cases {
+        let core_clean = sanitize_bounded_ui_text(raw, 256);
+        let rt = RuntimeBackend::parse(raw)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        let gui = GuiBackend::parse(raw)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        let direct = BackendConfigError::UnknownBackend(raw.to_owned()).to_string();
+
+        for (surface, text) in [
+            ("core", core_clean.as_str()),
+            ("rollback.rt", rt.as_str()),
+            ("rollback.gui", gui.as_str()),
+            ("rollback.direct", direct.as_str()),
+        ] {
+            assert!(
+                !text.chars().any(is_unsafe_ui_char),
+                "{case} ({surface}): unsafe char in {text:?}"
+            );
+            assert!(
+                !text.contains("[31"),
+                "{case} ({surface}): leaked CSI fragment in {text:?}"
+            );
+            for leak in leaks {
+                assert!(
+                    !text.contains(leak),
+                    "{case} ({surface}): leaked {leak:?} in {text:?}"
+                );
+            }
+            assert!(
+                text.contains("[REDACTED:secret]"),
+                "{case} ({surface}): missing redaction marker in {text:?}"
+            );
+        }
+    }
+
+    // EditableA11yThrottle: ANSI CSI/OSC, K-INV-12 secrets, combined CSI semicolon+tail, and newline->space.
+    let mut nl_throttle = EditableA11yThrottle::new(41, "ok\nnext");
+    let nl_snap = nl_throttle.build_snapshot(1_000, true, "hi", 1, false);
+    assert_eq!(nl_snap.as_ref().map(|s| s.label.as_str()), Some("ok next"));
+
+    for (case, raw, leaks) in [
+        (
+            "throttle ANSI CSI + ghp",
+            "\x1b[31mghp_m41thr1\x1b[0m",
+            &["m41thr1", "[31m"][..],
+        ),
+        (
+            "throttle OSC title + sk-ant",
+            "\x1b]0;title\x07sk\x1b[-ant-m41thr2",
+            &["title", "m41thr2"][..],
+        ),
+        ("throttle Bearer", "Bearer m41thr3", &["m41thr3"][..]),
+        (
+            "throttle PEM",
+            "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m41thr4\n-----END PRIVATE KEY-----",
+            &["MIIE_m41thr4", "PRIVATE KEY"][..],
+        ),
+        (
+            "throttle URL userinfo",
+            "https://alice:m41thr5@example.test/api",
+            &["m41thr5"][..],
+        ),
+        (
+            "throttle combined CSI semicolon + tail",
+            "ghp_abc\x1b[31;1mm41thr6 \x1b[31;ghp_m41thr7",
+            &["m41thr6", "m41thr7", "[31"][..],
+        ),
+    ] {
+        let mut throttle = EditableA11yThrottle::new(42, raw);
+        let snap = throttle.build_snapshot(1_000, true, "hi", 1, false);
+        let label = snap.as_ref().map(|s| s.label.as_str()).unwrap_or("");
+        assert!(
+            !label.chars().any(is_unsafe_ui_char),
+            "{case}: unsafe char in {label:?}"
+        );
+        assert!(
+            !label.contains('\x1b') && !label.contains("[31"),
+            "{case}: leaked escape in {label:?}"
+        );
+        for leak in leaks {
+            assert!(
+                !label.contains(leak),
+                "{case}: leaked {leak:?} in {label:?}"
+            );
+        }
+        assert!(
+            label.contains("[REDACTED:secret]"),
+            "{case}: missing redaction marker in {label:?}"
+        );
+    }
+
+    #[cfg(feature = "sbc-kms")]
+    {
+        use pn_ffi::sbc_kms::{KmsError, validate_drm_device_path};
+        use std::path::Path;
+
+        for (case, raw, leaks) in [
+            (
+                "kms ANSI CSI + ghp",
+                "/dev/dri/\x1b[31mghp_m41kms1\x1b[0m",
+                &["m41kms1", "[31m"][..],
+            ),
+            (
+                "kms OSC title + SRX-SECRET",
+                "/dev/dri/\x1b]0;spoof\x07SRX-SECRET:m41kms2",
+                &["spoof", "m41kms2"][..],
+            ),
+            ("kms Bearer", "/dev/dri/Bearer m41kms3", &["m41kms3"][..]),
+            (
+                "kms combined CSI semicolon + tail",
+                "/dev/dri/ghp_abc\x1b[31;1mm41kms4 \x1b[31;ghp_m41kms5",
+                &["m41kms4", "m41kms5", "[31"][..],
+            ),
+        ] {
+            let Err(KmsError::DeviceUnavailable { path, .. }) =
+                validate_drm_device_path(Path::new(raw))
+            else {
+                panic!("{case}: expected DeviceUnavailable error");
+            };
+            assert!(
+                !path.chars().any(is_unsafe_ui_char),
+                "{case}: unsafe char in {path:?}"
+            );
+            assert!(
+                !path.contains('\x1b') && !path.contains("[31"),
+                "{case}: leaked escape in {path:?}"
+            );
+            for leak in leaks {
+                assert!(!path.contains(leak), "{case}: leaked {leak:?} in {path:?}");
+            }
+            assert!(
+                path.contains("[REDACTED:secret]"),
+                "{case}: missing redaction marker in {path:?}"
+            );
+        }
+    }
+}
