@@ -110,7 +110,8 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH STAR CASTLE QUARTET &middot; STAR CASTLE (3D)</div><h3>PRISM DOME</h3><p class=\"muted\">3D orbital ring siege with 3 concentric counter-rotating shields, central plasma core, homing mines, and Prism Orbit.</p></div><span class=\"card-foot\">Launch PRISM DOME</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON FORTRESS QUARTET &middot; NEON FORTRESS (3D)</div><h3>PRISM FORT</h3><p class=\"muted\">3D isometric fortress trench assault with altitude shadow, barrier gates, fuel silos, turrets, and Prism Shadow.</p></div><span class=\"card-foot\">Launch PRISM FORT</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON DISC QUARTET &middot; NEON DISC (3D)</div><h3>PRISM DISC</h3><p class=\"muted\">3D dual-court light-disc duel with bank-shot ricochets, shatterable barrier shields, parry deflects, and Prism Deflect.</p></div><span class=\"card-foot\">Launch PRISM DISC</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON CHEF QUARTET &middot; NEON CHEF (3D)</div><h3>PRISM CHEF</h3><p class=\"muted\">3D multi-floor girder kitchen slab-cascade platformer with ladders, pepper cloud stuns, chasing drones, and Prism Spice.</p></div><span class=\"card-foot\">Launch PRISM CHEF</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON CHEF QUARTET &middot; NEON CHEF (3D)</div><h3>PRISM CHEF</h3><p class=\"muted\">3D multi-floor girder kitchen slab-cascade platformer with ladders, pepper cloud stuns, chasing drones, and Prism Spice.</p></div><span class=\"card-foot\">Launch PRISM CHEF</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON SERVE QUARTET &middot; NEON SERVE (3D)</div><h3>PRISM SERVE</h3><p class=\"muted\">3D parallel-counter synth-bar arcade with advancing patrons, sliding energy mugs, returning empty catches, and Prism Decoy.</p></div><span class=\"card-foot\">Launch PRISM SERVE</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -157,6 +158,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
         html_escape(&resolver.href("/play/prismfort/")),
         html_escape(&resolver.href("/play/prismdisc/")),
         html_escape(&resolver.href("/play/prismchef/")),
+        html_escape(&resolver.href("/play/prismserve/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -209,6 +211,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
     let prismfort_href = html_escape(&resolver.href("/play/prismfort/"));
     let prismdisc_href = html_escape(&resolver.href("/play/prismdisc/"));
     let prismchef_href = html_escape(&resolver.href("/play/prismchef/"));
+    let prismserve_href = html_escape(&resolver.href("/play/prismserve/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -316,7 +319,9 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <div class=\"eyebrow\">TANTRH 3D NEON DISC QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/disc/\" rel=\"noopener noreferrer\">Cyber Disc (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagdisc/\" rel=\"noopener noreferrer\">Forge Disc (Shulni)</a> &middot; <a href=\"{prismdisc_href}\">Prism Disc (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/disc/\" rel=\"noopener noreferrer\">Summit Disc (Mandrh)</a></p>\
 <div class=\"eyebrow\">TANTRH 3D NEON CHEF QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/chef/\" rel=\"noopener noreferrer\">Cyber Chef (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagchef/\" rel=\"noopener noreferrer\">Forge Chef (Shulni)</a> &middot; <a href=\"{prismchef_href}\">Prism Chef (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/chef/\" rel=\"noopener noreferrer\">Summit Chef (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/chef/\" rel=\"noopener noreferrer\">Cyber Chef (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagchef/\" rel=\"noopener noreferrer\">Forge Chef (Shulni)</a> &middot; <a href=\"{prismchef_href}\">Prism Chef (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/chef/\" rel=\"noopener noreferrer\">Summit Chef (Mandrh)</a></p>\
+<div class=\"eyebrow\">TANTRH 3D NEON SERVE QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/serve/\" rel=\"noopener noreferrer\">Cyber Serve (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagserve/\" rel=\"noopener noreferrer\">Forge Serve (Shulni)</a> &middot; <a href=\"{prismserve_href}\">Prism Serve (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/serve/\" rel=\"noopener noreferrer\">Summit Serve (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),

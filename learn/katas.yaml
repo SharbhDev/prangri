@@ -90,3 +90,5 @@ kata: 44-bank-angle-clamp|developer|beginner|rustc_test|main.rs|clamps_disc_bank
 hint: 44-bank-angle-clamp|Guard max_mdeg <= 0 and return Some(angle_mdeg.clamp(-max_mdeg, max_mdeg)).
 kata: 45-crush-cascade-bonus|developer|beginner|rustc_test|main.rs|scores_slab_crush_and_multi_level_cascade_safely|Score Slab Crush Cascade|Return 0 if drones_crushed == 0 or levels_dropped == 0, else drones_crushed * 250 * levels_dropped saturating.
 hint: 45-crush-cascade-bonus|Guard zero inputs early and chain saturating_mul(250).saturating_mul(levels_dropped).
+kata: 46-patron-push-clamp|developer|beginner|rustc_test|main.rs|clamps_patron_push_and_flags_exit_clear|Clamp Patron Push-Back Safely|Subtract push_mm.max(0) saturating, clamp at exit_mm, and return (pos, pos <= exit_mm).
+hint: 46-patron-push-clamp|Use pos_mm.saturating_sub(push_mm.max(0)).max(exit_mm) so negative pushes never advance patrons.

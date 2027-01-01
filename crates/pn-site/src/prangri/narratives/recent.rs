@@ -647,4 +647,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 45 in Live Studio",
         "cargo xtask learn start 45-crush-cascade-bonus"
     ),
+    rec!(
+        "prismserve",
+        Flagship,
+        "Patron Push Clamp Synth-Bar",
+        "Geometry and Hit-Testing",
+        "Models four parallel synth-bar counters with saturating patron push-back clamped at exit.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Patron push", "Saturating reverse clamp at exit"),
+            ("Counter shift", "Four glowing parallel lanes"),
+            ("Prism Decoy", "Holographic lure slows all lines")
+        ],
+        "/play/studio/",
+        "Check kata 46 in Live Studio",
+        "cargo xtask learn start 46-patron-push-clamp"
+    ),
 ];

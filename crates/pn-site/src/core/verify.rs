@@ -423,6 +423,12 @@ const FLAGSHIP_ROUTES: &[(&str, &str, &str, &str)] = &[
     ("play/prismfort/index.html", "/play/prismfort/*", "43", "8"),
     ("play/prismdisc/index.html", "/play/prismdisc/*", "44", "8"),
     ("play/prismchef/index.html", "/play/prismchef/*", "45", "8"),
+    (
+        "play/prismserve/index.html",
+        "/play/prismserve/*",
+        "46",
+        "8",
+    ),
 ];
 const ISLAND_ROUTE_REL: &str = "play/studio/index.html";
 const ISLAND_HEADER_PAT: &str = "/play/studio/*";

@@ -89,6 +89,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "prismfort" => ("43-shadow-alt-band", "Check Fighter Altitude Band"),
         "prismdisc" => ("44-bank-angle-clamp", "Clamp Disc Bank Angle"),
         "prismchef" => ("45-crush-cascade-bonus", "Score Slab Crush Cascade"),
+        "prismserve" => ("46-patron-push-clamp", "Clamp Patron Push-Back Safely"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

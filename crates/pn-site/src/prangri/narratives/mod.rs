@@ -64,7 +64,7 @@ macro_rules! rec {
     };
 }
 
-pub const EXPECTED_FLAGSHIP_COUNT: usize = 45;
+pub const EXPECTED_FLAGSHIP_COUNT: usize = 46;
 pub const EXPECTED_ARCADE_COUNT: usize = 6;
 
 mod early;

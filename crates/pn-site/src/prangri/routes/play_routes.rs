@@ -408,6 +408,13 @@ pub(super) fn insert_play_routes(
             "PRISM CHEF",
             "Tier-2 3D multi-floor girder kitchen slab-cascade platformer with ladders, pepper cloud stuns, chasing drones, and Prism Spice.",
         ),
+        (
+            "prismserve",
+            46u32,
+            8u32,
+            "PRISM SERVE",
+            "Tier-2 3D parallel-counter synth-bar arcade with advancing patrons, sliding energy mugs, returning empty catches, and Prism Decoy.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
