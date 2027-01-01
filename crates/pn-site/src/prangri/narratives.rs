@@ -64,7 +64,7 @@ macro_rules! rec {
     };
 }
 
-pub const EXPECTED_FLAGSHIP_COUNT: usize = 43;
+pub const EXPECTED_FLAGSHIP_COUNT: usize = 44;
 pub const EXPECTED_ARCADE_COUNT: usize = 6;
 
 pub const GAME_NARRATIVES: &[GameNarrativeRecord] = &[
@@ -1196,6 +1196,29 @@ pub const GAME_NARRATIVES: &[GameNarrativeRecord] = &[
         "/play/studio/",
         "Check kata 43 in Live Studio",
         "cargo xtask learn start 43-shadow-alt-band"
+    ),
+    rec!(
+        "prismdisc",
+        Flagship,
+        "Bank Angle Clamp Arena Duel",
+        "Geometry and Hit-Testing",
+        "Clamps dual-court light-disc bank angles in millidegrees fail-closed against symmetric bounds.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Bank clamp", "Symmetric millidegree bounds guard"),
+            ("Parry window", "Exact counter-deflect angle check"),
+            ("Prism Deflect", "Full-court refractive shield")
+        ],
+        "/play/studio/",
+        "Check kata 44 in Live Studio",
+        "cargo xtask learn start 44-bank-angle-clamp"
     ),
 ];
 

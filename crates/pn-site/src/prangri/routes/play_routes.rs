@@ -394,6 +394,13 @@ pub(super) fn insert_play_routes(
             "PRISM FORT",
             "Tier-2 3D isometric fortress trench assault with altitude shadow, barrier gates, fuel silos, turrets, and Prism Shadow.",
         ),
+        (
+            "prismdisc",
+            44u32,
+            8u32,
+            "PRISM DISC",
+            "Tier-2 3D dual-court light-disc duel with bank-shot ricochets, shatterable barrier shields, parry deflects, and Prism Deflect.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

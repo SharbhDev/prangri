@@ -86,3 +86,5 @@ kata: 42-mine-homing-step|developer|beginner|rustc_test|main.rs|steps_homing_min
 hint: 42-mine-homing-step|Guard max_step <= 0, clamp (i64::from(target_pos) - i64::from(mine_pos)) to [-step, step], and add back as i32.
 kata: 43-shadow-alt-band|developer|beginner|rustc_test|main.rs|checks_fighter_altitude_alignment_with_fortress_target|Check Fighter Altitude Band|Return false for negative bands, otherwise compare ship_alt.abs_diff(target_alt) against band.unsigned_abs().
 hint: 43-shadow-alt-band|Guard band < 0, then return ship_alt.abs_diff(target_alt) <= band.unsigned_abs().
+kata: 44-bank-angle-clamp|developer|beginner|rustc_test|main.rs|clamps_disc_bank_angle_fail_closed|Clamp Disc Bank Angle|Return None if max_mdeg <= 0, else clamp angle_mdeg to [-max_mdeg, max_mdeg].
+hint: 44-bank-angle-clamp|Guard max_mdeg <= 0 and return Some(angle_mdeg.clamp(-max_mdeg, max_mdeg)).
