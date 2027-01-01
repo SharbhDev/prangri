@@ -80,3 +80,5 @@ kata: 39-bunker-door-crack|developer|beginner|rustc_test|main.rs|applies_cannon_
 hint: 39-bunker-door-crack|Use let next_hp = hp.saturating_sub(damage); and test hp > 0 && next_hp == 0.
 kata: 40-blackout-sight-cap|developer|beginner|rustc_test|main.rs|clamps_guard_detection_range_under_blackout|Clamp Guard Sight Under Blackout|Return base_range / 4 when blackout_active is true, otherwise return base_range.
 hint: 40-blackout-sight-cap|Branch on blackout_active and divide base_range by 4.
+kata: 41-torpedo-depth-hit|developer|beginner|rustc_test|main.rs|checks_torpedo_hit_within_depth_band|Check Torpedo Hit Within Depth Band|Return false for negative radii, otherwise check horizontal and vertical abs_diff against unsigned radii.
+hint: 41-torpedo-depth-hit|Guard rx < 0 or ry < 0, then compare tx.abs_diff(ex) and ty.abs_diff(ey) to rx.unsigned_abs() and ry.unsigned_abs().

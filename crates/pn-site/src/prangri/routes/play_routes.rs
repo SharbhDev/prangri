@@ -373,6 +373,13 @@ pub(super) fn insert_play_routes(
             "PRISM LIFT",
             "Tier-2 3D multi-floor skyscraper spy heist with elevator shafts, red intel doors, guards, and Prism Cloak.",
         ),
+        (
+            "prismdive",
+            41u32,
+            8u32,
+            "PRISM DIVE",
+            "Tier-2 3D deep-sea submarine rescue with oxygen surfacing, divers, sharks, patrol subs, and Prism Bubble.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

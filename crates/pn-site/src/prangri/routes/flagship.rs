@@ -81,6 +81,10 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         ),
         "prismheli" => ("39-bunker-door-crack", "Crack Bunker Door HP"),
         "prismlift" => ("40-blackout-sight-cap", "Clamp Guard Sight Under Blackout"),
+        "prismdive" => (
+            "41-torpedo-depth-hit",
+            "Check Torpedo Hit Within Depth Band",
+        ),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(
