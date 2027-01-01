@@ -34,3 +34,5 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [gui.md](./gui.md) | Superseded by [renderer.md](./renderer.md) | Legacy audit of 29 Rust GUI libraries and benchmark criteria. |
 | [assurance.md](./assurance.md) | Implemented | Preventive GUI and trusted-chrome assurance (`PN-ASSURE-01..06`): occlusion isolation, `0x0008` taint banners, glyph guards, `pn-ffi` bounds, and `pn-xtask` liveness gates. |
 | [usability.md](./usability.md) | Accepted | Usability review, narrowed desktop preview contract, closed `0.x` allowlist, hello-world, and first-hour receipt (`ADR-0016`). |
+| [graphics.md](./graphics.md) | Draft | Resolved EGM design for `Gfx-M1` `BackdropLeaf`, Two-Regime presentation, opacity guardrails, and non-normative `Gfx-M2`/`Gfx-M3` roadmap. |
+| [graphics-review.md](./graphics-review.md) | Resolved | Consolidated 5-stage review report for [graphics.md](./graphics.md) (`8` Blockers, `7` Majors, `4` Nits resolved). |
