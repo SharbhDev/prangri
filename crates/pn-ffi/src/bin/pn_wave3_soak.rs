@@ -13,10 +13,10 @@ use pn_ffi::os_fidelity::{
 };
 use pn_ffi::rollback::{MAX_SOAK_ITERATIONS, RollbackSoakSummary, RuntimeBackend};
 use pn_ffi::wave3::{
-    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU32_8, SrxDtnSpoolHudPod, SrxFidelityPressurePod,
-    SrxFidelitySnapshotPod, SrxG14SamplePod, SrxHostCapsPod, SrxKeyChordPod,
-    SrxSafetyCardColorsPod, SrxShmFrameHeader, SrxSplitRect, SrxSwatchColorsPod,
-    SrxVramHeadroomPod, core as sn_core, diff as sn_diff, layout as sn_layout,
+    SrxArrU8_16, SrxArrU8_32, SrxArrU8_64, SrxArrU8_256, SrxArrU32_8, SrxDtnSpoolHudPod,
+    SrxFidelityPressurePod, SrxFidelitySnapshotPod, SrxG14SamplePod, SrxHostCapsPod,
+    SrxKeyChordPod, SrxSafetyCardColorsPod, SrxSdfRectPod, SrxShmFrameHeader, SrxSplitRect,
+    SrxSwatchColorsPod, SrxVramHeadroomPod, core as sn_core, diff as sn_diff, layout as sn_layout,
     platform as sn_platform, render as sn_render, sbc as sn_sbc, seam as sn_seam,
     shell as sn_shell, web as sn_web, widgets as sn_widgets,
 };
@@ -241,6 +241,54 @@ fn run_render_iter() -> (u64, u64) {
         || sn_render::native_pacer_verify() != 1
         || sn_render::failover_verify() != 1
         || sn_render::tile_cache_verify() != 1
+        || sn_render::sdf_verify() != 1
+    {
+        mismatches += 1;
+    }
+    ops += 4;
+
+    let panel = SrxSdfRectPod {
+        x: 0,
+        y: 0,
+        width: 3_840,
+        height: 2_160,
+    };
+    let sh = SrxSdfRectPod {
+        x: 10,
+        y: 10,
+        width: 20,
+        height: 20,
+    };
+    let br = SrxSdfRectPod {
+        x: 2,
+        y: 2,
+        width: 20,
+        height: 20,
+    };
+    let shadow_mid = sn_render::sdf_evaluate_shadow_coverage(2, 20, sh, 6, 4, 8, true);
+    let px = sn_render::sdf_blend_fill_and_border_pixel(
+        0,
+        0,
+        0,
+        255,
+        10,
+        10,
+        br,
+        0,
+        0x8000_00FF,
+        2,
+        0xFFFF_0000,
+        255,
+        true,
+    );
+    if sn_render::sdf_rounded_rect_q8(1_920, 1_080, panel, 192) != -276_352
+        || shadow_mid == 0
+        || shadow_mid == 255
+        || px.painted != 1
+        || px.r != 0
+        || px.g != 0
+        || px.b != 128
+        || px.a != 255
     {
         mismatches += 1;
     }
@@ -638,10 +686,26 @@ fn main() -> ExitCode {
         mismatches = mismatches.saturating_add(1);
     }
 
+    let mut pack_buf = SrxArrU8_256 { data: [0u8; 256] };
+    pack_buf.data[..4].copy_from_slice(b"PNT1");
+    pack_buf.data[4..6].copy_from_slice(&1u16.to_le_bytes());
+    pack_buf.data[8..12].copy_from_slice(&197u32.to_le_bytes());
+    pack_buf.data[20] = 0; // Dark polarity
+    for ci in 0..29usize {
+        pack_buf.data[24 + ci * 4] = 0xFF;
+    }
+    pack_buf.data[81..85].copy_from_slice(&0xFFFD_E68Au32.to_le_bytes());
+    pack_buf.data[85..89].copy_from_slice(&0xFF05_1925u32.to_le_bytes());
+    pack_buf.data[157..159].copy_from_slice(&14u16.to_le_bytes());
+    pack_buf.data[159..161].copy_from_slice(&20u16.to_le_bytes());
+    pack_buf.data[183..185].copy_from_slice(&2u16.to_le_bytes());
+    let pack_hash = sn_core::theme_pack_fnv1a64(&pack_buf, 20, 197);
+    pack_buf.data[12..20].copy_from_slice(&pack_hash.to_le_bytes());
+
     for i in 0..iters {
         let start = Instant::now();
         let (so, sm) = run_seam_iter(i);
-        let (co, cm) = run_core_iter(live_report.snapshot, i);
+        let (co, cm) = run_core_iter(live_report.snapshot, &pack_buf, i);
         let (lo, lm) = run_layout_iter();
         let (wo, wm) = run_widget_iter();
         let (ro, rm) = run_render_iter();

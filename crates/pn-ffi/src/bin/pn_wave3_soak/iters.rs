@@ -238,7 +238,11 @@ pub(super) fn run_fidelity_probe_soak_iter(
     (ops, mismatches)
 }
 
-pub(super) fn run_core_iter(live_pod: SrxFidelitySnapshotPod, iter: u32) -> (u64, u64) {
+pub(super) fn run_core_iter(
+    live_pod: SrxFidelitySnapshotPod,
+    pack_buf: &SrxArrU8_256,
+    iter: u32,
+) -> (u64, u64) {
     let mut ops = 0u64;
     let mut mismatches = 0u64;
     let (fo, fm) = run_fidelity_probe_soak_iter(live_pod, iter);
@@ -248,7 +252,46 @@ pub(super) fn run_core_iter(live_pod: SrxFidelitySnapshotPod, iter: u32) -> (u64
         || sn_core::inv_gui_08_overlay_verify() != 1
         || sn_core::ver_surf_50_tv_scc_verify() != 1
         || sn_core::fidelity_verify() != 1
+        || sn_core::theme_lut_verify() != 1
+        || sn_core::theme_pack_verify() != 1
     {
+        mismatches += 1;
+    }
+    ops += 5;
+
+    let (fg_p, bg_c, cvd_p, cvd_w) = if iter % 2 == 0 {
+        (
+            0xFFEB_F3F9u32,
+            0xFF05_1925u32,
+            0xFF38_E8FFu32,
+            0xFFFE_F08Au32,
+        )
+    } else {
+        (
+            0xFF0D_171Eu32,
+            0xFFE4_F4FFu32,
+            0xFF14_5AD2u32,
+            0xFF60_4000u32,
+        )
+    };
+    let s_lc = sn_core::theme_apca_lc_abs_q16(fg_p, bg_c);
+    let s_la = sn_core::theme_simulate_machado_oklab_q16(cvd_p, 0);
+    let s_lb = sn_core::theme_simulate_machado_oklab_q16(cvd_w, 0);
+    if s_lc < 4_915_200
+        || sn_core::theme_oklab_delta_e_q16(s_la, s_lb) < 7_864
+        || sn_core::theme_pack_composite_srgb_bps(0xFFFF_FFFF, 0xFF00_0000, 5_000) != 0xFF80_8080
+    {
+        mismatches += 1;
+    }
+    ops += 5;
+
+    let pack_len = 217u32;
+    let hdr = sn_core::theme_pack_parse_header_v1(pack_buf, pack_len);
+    let adm = sn_core::theme_pack_admit_untrusted_v1(pack_buf, pack_len);
+    let mut bad_pack = *pack_buf;
+    bad_pack.data[40] ^= 1;
+    let bad = sn_core::theme_pack_parse_header_v1(&bad_pack, pack_len);
+    if hdr.err_code != 0 || adm.err_code != 0 || adm.polarity != 0 || bad.err_code != 7 {
         mismatches += 1;
     }
     ops += 3;

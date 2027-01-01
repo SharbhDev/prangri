@@ -52,6 +52,8 @@ use pn_widgets::{
 
 include!("wave3_dual_run_parity/seam_core_widgets_cases.rs");
 
+include!("wave3_dual_run_parity/theme_cases.rs");
+
 include!("wave3_dual_run_parity/layout_safety_cases.rs");
 
 include!("wave3_dual_run_parity/frame_parity_cases.rs");
