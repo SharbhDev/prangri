@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Prangri geometric mark">
-  <rect x="12" y="12" width="232" height="232" rx="54" fill="#EBF3F9" stroke="#EBF3F9" stroke-width="3" />
-  <g>
-    <path d="M140 146 C170 124 198 98 222 68 C206 112 182 144 148 164 Z" fill="#7DD3FC" />
-    <path d="M144 168 C174 154 196 136 212 114 C196 148 174 174 144 186 Z" fill="#38BDF8" />
-    <path d="M140 190 C162 182 178 172 190 158 C178 182 160 196 136 204 Z" fill="#0284C7" />
-    <path d="M104 72 L144 128 L104 206 L64 128 Z" fill="#0B2435" />
-    <path d="M104 94 L124 128 L104 166 L84 128 Z" fill="#0284C7" />
-    <path d="M104 34 L111 60 L107 57 L107 78 L101 78 L101 57 L97 60 Z" fill="#030F17" />
-    <path d="M100 100 C88 100 82 92 80 78 L78 60 L87 76 C88 86 93 92 100 92 Z" fill="#030F17" />
-    <path d="M108 100 C120 100 126 92 128 78 L130 60 L121 76 C120 86 115 92 108 92 Z" fill="#030F17" />
-    <path d="M108 106 C112 128 124 140 140 140 C156 140 168 128 172 106 C170 132 156 148 140 148 C124 148 110 132 108 106 Z" fill="#030F17" />
-  </g>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="#EBF3F9" />
+  <path d="M140 146 C170 124 198 98 222 68 C206 112 182 144 148 164 Z" fill="#7DD3FC" />
+  <path d="M144 168 C174 154 196 136 212 114 C196 148 174 174 144 186 Z" fill="#38BDF8" />
+  <path d="M140 190 C162 182 178 172 190 158 C178 182 160 196 136 204 Z" fill="#0284C7" />
+  <path d="M104 72 L144 128 L104 206 L64 128 Z" fill="#EBF3F9" />
+  <path d="M104 72 L144 128 L104 206 L64 128 Z" fill="none" stroke="#9EADB7" stroke-width="2" stroke-linejoin="round" />
+  <path d="M104 94 L124 128 L104 166 L84 128 Z" fill="#0284C7" />
+  <path d="M104 34 L111 60 L107 57 L107 78 L101 78 L101 57 L97 60 Z" fill="#030F17" />
+  <path d="M100 100 C88 100 82 92 80 78 L78 60 L87 76 C88 86 93 92 100 92 Z" fill="#030F17" />
+  <path d="M108 100 C120 100 126 92 128 78 L130 60 L121 76 C120 86 115 92 108 92 Z" fill="#030F17" />
+  <path d="M108 106 C112 128 124 140 140 140 C156 140 168 128 172 106 C170 132 156 148 140 148 C124 148 110 132 108 106 Z" fill="#030F17" />
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="none" stroke="#ED9C0A" stroke-width="4" />
 </svg>

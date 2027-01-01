@@ -76,11 +76,11 @@ Archived drafts live in `brand/drafts/`, platform social packs live in `brand/so
 | `brand/assets/favicon.ico` | 32x32 | 1660 | `9e267c2dbcd3` |
 | `brand/assets/foundry-hero.jpg` | 1344x756 | 71346 | `7e1d1e19912d` |
 | `brand/assets/icon.jpg` | 512x512 | 34792 | `7b3126dc1f44` |
-| `brand/assets/lockup-dark.svg` | vector | 22405 | `ab1ba1a57141` |
-| `brand/assets/lockup-light.svg` | vector | 22406 | `a32d0dd72a19` |
-| `brand/assets/mark-light.svg` | vector | 1108 | `83a217fa30b3` |
-| `brand/assets/mark.svg` | vector | 1108 | `6594b3983203` |
-| `brand/assets/mono.svg` | vector | 535 | `b1e795b94849` |
+| `brand/assets/lockup-dark.svg` | vector | 22620 | `38f50a193fcd` |
+| `brand/assets/lockup-light.svg` | vector | 22621 | `259802c19c67` |
+| `brand/assets/mark-light.svg` | vector | 1268 | `30684f9f451e` |
+| `brand/assets/mark.svg` | vector | 1268 | `aa25fdfad2f9` |
+| `brand/assets/mono.svg` | vector | 960 | `15359a038a7f` |
 | `brand/assets/social-banner.jpg` | 1200x630 | 68759 | `c9f412045900` |
 | `brand/assets/social-preview.png` | 1280x640 | 138932 | `1fa6a5237393` |
 <!-- srx:brand:end:inventory_assets -->
