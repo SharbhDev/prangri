@@ -310,15 +310,12 @@ impl NativeSelect {
     /// Moves selection by `delta` with wrap.
     pub fn step(&mut self, delta: i32) -> WidgetAction {
         let len = self.options.len();
-        if len == 0 {
+        if len == 0 || delta == 0 {
             return WidgetAction::None;
         }
-        let next = if delta >= 0 {
-            (self.selected + 1) % len
-        } else {
-            (self.selected + len - 1) % len
-        };
-        self.selected = next;
+        // The option cap fits in i32. Reduce first so extreme deltas cannot overflow.
+        let offset = delta.rem_euclid(len as i32) as usize;
+        self.selected = (self.selected + offset) % len;
         WidgetAction::Activated {
             widget_id: self.widget_id,
             item_index: self.selected,
