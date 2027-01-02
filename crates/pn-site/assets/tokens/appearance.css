@@ -1,7 +1,7 @@
 /* Editorial Popover Utility (no appearance popover, morph, or density clutter) */
 .proof-popover {
   max-width: min(440px, 92vw); padding: 0.85rem 1rem; border-radius: 6px;
-  border: 1px solid var(--pn-border-strong); background: var(--pn-elevated);
+  border: 0; box-shadow: var(--nx-lvl-2); background: var(--pn-elevated);
   color: var(--pn-ink); margin: auto;
 }
 .proof-popover::backdrop { background: rgba(0, 0, 0, 0.55); }

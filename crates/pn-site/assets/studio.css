@@ -8,12 +8,12 @@
 .studio-field { display: grid; gap: 0.3rem; font-size: 0.84rem; font-weight: 500; color: var(--pn-prose); }
 .studio-select {
   width: 100%; padding: 0.48rem 0.68rem; border-radius: 4px;
-  border: 1px solid var(--pn-border); background: var(--pn-panel); color: var(--pn-ink);
+  border: 0; box-shadow: var(--nx-well); background: var(--pn-panel); color: var(--pn-ink);
   font: inherit; font-size: 0.86rem;
 }
 .studio-check {
   display: flex; align-items: center; gap: 0.55rem; padding: 0.48rem 0.68rem;
-  border-radius: 4px; border: 1px solid var(--pn-border);
+  border-radius: 4px; border: 0; box-shadow: var(--nx-well);
   background: var(--pn-panel); color: var(--pn-ink); font-size: 0.86rem; font-weight: 500; cursor: pointer;
 }
 @media (pointer: coarse) { .studio-select, .studio-check { min-height: 44px; } }
@@ -39,7 +39,7 @@
 .morph-auto-pill {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 32px; padding: 0 0.85rem; border-radius: 6px;
-  border: 1px solid var(--pn-border-strong); background: var(--pn-band); color: var(--pn-muted);
+  border: 0; box-shadow: var(--nx-lvl-0); background: var(--pn-band); color: var(--pn-muted);
   font-family: var(--pn-font-mono); font-size: 0.72rem; font-weight: 600; cursor: pointer;
 }
 .morph-auto-meta { font-family: var(--pn-font-mono); font-size: 0.72rem; color: var(--pn-muted); }
@@ -55,7 +55,7 @@
 .showcase-bar {
   position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
   align-items: center; max-width: 520px; min-height: 44px; padding: 4px; margin-top: 0.45rem;
-  border-radius: 6px; border: 1px solid var(--pn-border-strong); background: var(--pn-band);
+  border-radius: 6px; border: 0; box-shadow: var(--nx-well); background: var(--pn-band);
 }
 .morph-thumb { display: none; }
 .morph-opt {
@@ -78,7 +78,7 @@
 :root:has(#morph-f3:checked) .morph-cap--f3,
 :root:has(#morph-f4:checked) .morph-cap--f4,
 :root:has(#morph-f5:checked) .morph-cap--f5 { display: inline; }
-.showcase-stage { padding: 1rem; border-radius: 6px; border: 1px solid var(--pn-border); background: var(--pn-panel); }
+.showcase-stage { padding: 1rem; border-radius: var(--nx-r-card); border: var(--bd-s); box-shadow: var(--cs, var(--nx-lvl-1)); background: var(--pn-panel); }
 .showcase-zones { display: grid; gap: 1rem; grid-template-columns: 1fr; }
 @media (min-width: 780px) { .showcase-zones { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .zone-card { display: flex; flex-direction: column; gap: 0.55rem; }
