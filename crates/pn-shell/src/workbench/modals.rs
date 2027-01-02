@@ -192,19 +192,36 @@ impl PrangriWorkbench {
     }
 
     /// Resolves a `SafetyModal` by ID with explicit `Allow` or `Deny`, clearing backing state.
+    ///
+    /// Invalid or missing Lane B state forces denial and returns `None` after cleanup.
     pub fn resolve_safety_modal(
         &mut self,
         id: u64,
         decision: SafetyDecision,
     ) -> Option<OverlayEntry> {
+        self.resolve_modal_with_bundle(id, decision)
+            .map(|(entry, _)| entry)
+    }
+
+    fn resolve_modal_with_bundle(
+        &mut self,
+        id: u64,
+        decision: SafetyDecision,
+    ) -> Option<(OverlayEntry, Option<String>)> {
+        let invalid_lane_b =
+            id == LANE_B_QUARANTINE_MODAL_ID && self.lane_b_quarantine_view().is_none();
+        let decision = if invalid_lane_b {
+            SafetyDecision::Deny
+        } else {
+            decision
+        };
         let (entry, resolved_decision) = self.overlays.resolve_safety_modal(id, decision)?;
+        let mut bundle_id = None;
         match id {
             LANE_B_QUARANTINE_MODAL_ID => {
-                let _ = self.lane_b_quarantine.take();
+                bundle_id = self.lane_b_quarantine.take().map(|v| v.bundle_id);
                 if resolved_decision == SafetyDecision::Deny {
                     self.set_pane_text(PaneId::Diff, "[Lane B diff rejected]");
-                } else {
-                    self.dirty_panes[PaneId::Diff as usize] = true;
                 }
             }
             OPTICAL_FRONTIER_MODAL_ID => {
@@ -227,7 +244,7 @@ impl PrangriWorkbench {
         self.chrome_dirty = true;
         self.dirty_panes = [true, true, true, true];
         self.telemetry.record_dirty_source(DirtyReason::Overlay, id);
-        Some(entry)
+        (!invalid_lane_b).then_some((entry, bundle_id))
     }
 
     /// Resolves the highest-priority active `SafetyModal` with explicit `Allow` or `Deny`.
@@ -255,35 +272,12 @@ impl PrangriWorkbench {
 
     /// Resolves the active Lane B quarantine review and dismisses its `SafetyModal` barrier.
     pub fn resolve_lane_b_quarantine(&mut self, decision: LaneBDecision) -> Option<String> {
-        let view = self.lane_b_quarantine.take()?;
-        let valid = Self::is_valid_lane_b_quarantine(&view);
-        let effective_decision = if valid {
-            decision
-        } else {
-            LaneBDecision::Rejected
-        };
-        let safety_decision = match effective_decision {
+        let safety_decision = match decision {
             LaneBDecision::Approved => SafetyDecision::Allow,
             LaneBDecision::Rejected => SafetyDecision::Deny,
         };
-        let _ = self
-            .overlays
-            .resolve_safety_modal(LANE_B_QUARANTINE_MODAL_ID, safety_decision);
-        if effective_decision == LaneBDecision::Rejected {
-            self.set_pane_text(PaneId::Diff, "[Lane B diff rejected]");
-        } else {
-            self.dirty_panes[PaneId::Diff as usize] = true;
-        }
-        if !self.overlays.has_active_unminimized_safety_modal() {
-            self.pointer_capture.on_safety_modal_closed();
-        }
-        self.safety_esc_hint_visible = false;
-        self.overlay_dirty = true;
-        self.chrome_dirty = true;
-        self.dirty_panes = [true, true, true, true];
-        self.telemetry
-            .record_dirty_source(DirtyReason::Overlay, LANE_B_QUARANTINE_MODAL_ID);
-        valid.then_some(view.bundle_id)
+        self.resolve_modal_with_bundle(LANE_B_QUARANTINE_MODAL_ID, safety_decision)?
+            .1
     }
 
     /// Pushes an overlay entry with boundary title sanitization and marks the overlay band dirty.

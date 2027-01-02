@@ -492,3 +492,65 @@ fn resolve_lane_b_quarantine_fails_closed_on_invalid_or_inactive_state() {
         "[Lane B diff rejected]"
     );
 }
+
+#[test]
+fn lane_b_modal_resolution_agrees_across_interfaces() {
+    let mut wb = PrangriWorkbench::new(
+        TEST_WB_W,
+        TEST_WB_H,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    for (decision, typed) in [
+        (SafetyDecision::Allow, LaneBDecision::Approved),
+        (SafetyDecision::Deny, LaneBDecision::Rejected),
+    ] {
+        for route in ["typed", "by_id", "active"] {
+            for state in ["valid", "inactive", "invalid", "missing"] {
+                assert_eq!(
+                    wb.open_lane_b_quarantine_diff("bundle", "+safe", 10),
+                    Ok(false)
+                );
+                match state {
+                    "inactive" => wb
+                        .lane_b_quarantine
+                        .iter_mut()
+                        .for_each(|v| v.active = false),
+                    "invalid" => wb
+                        .lane_b_quarantine
+                        .iter_mut()
+                        .for_each(|v| v.bundle_id.clear()),
+                    "missing" => wb.lane_b_quarantine = None,
+                    _ => {}
+                }
+                let valid = state == "valid";
+                let resolved = match route {
+                    "typed" => wb.resolve_lane_b_quarantine(typed).is_some(),
+                    "by_id" => wb
+                        .resolve_safety_modal(LANE_B_QUARANTINE_MODAL_ID, decision)
+                        .is_some(),
+                    _ => wb.resolve_active_safety_modal(decision).is_some(),
+                };
+                assert_eq!(resolved, valid, "{route} {state} {decision:?}");
+                let expected = if valid && decision == SafetyDecision::Allow {
+                    "+safe"
+                } else {
+                    "[Lane B diff rejected]"
+                };
+                assert_eq!(
+                    wb.pane_text[PaneId::Diff as usize],
+                    expected,
+                    "{route} {state}"
+                );
+                assert_eq!(wb.focused(), PaneId::Diff);
+                assert!(wb.lane_b_quarantine.is_none());
+                assert!(!wb.overlays.has_active_unminimized_safety_modal());
+                assert!(wb.pointer_capture().modal_cooldown_until_ms().is_none());
+            }
+        }
+    }
+}
