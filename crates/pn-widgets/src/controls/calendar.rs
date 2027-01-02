@@ -164,6 +164,24 @@ impl CalendarDate {
         Self::new(y, m, cur.day)
     }
 
+    /// Returns a new focus date for calendar navigation keys.
+    pub(crate) fn navigate(self, key: WidgetKey) -> Option<Self> {
+        let next = match key {
+            WidgetKey::Left => self.add_days(-1),
+            WidgetKey::Right => self.add_days(1),
+            WidgetKey::Up => self.add_days(-7),
+            WidgetKey::Down => self.add_days(7),
+            WidgetKey::PageUp => self.add_months(-1),
+            WidgetKey::PageDown => self.add_months(1),
+            WidgetKey::Home => Self::new(self.year, self.month, 1),
+            WidgetKey::End => {
+                Self::new(self.year, self.month, days_in_month(self.year, self.month))
+            }
+            _ => return None,
+        };
+        (next != self).then_some(next)
+    }
+
     /// Formats this date as ISO `YYYY-MM-DD`.
     #[must_use]
     pub fn format_iso(self) -> String {
@@ -320,40 +338,18 @@ impl CalendarGrid {
                     && !modifiers.alt
                     && !modifiers.meta =>
             {
-                let prev = self.focused_date;
-                let next = match key {
-                    WidgetKey::Left => Some(self.focused_date.add_days(-1)),
-                    WidgetKey::Right => Some(self.focused_date.add_days(1)),
-                    WidgetKey::Up => Some(self.focused_date.add_days(-7)),
-                    WidgetKey::Down => Some(self.focused_date.add_days(7)),
-                    WidgetKey::PageUp => Some(self.focused_date.add_months(-1)),
-                    WidgetKey::PageDown => Some(self.focused_date.add_months(1)),
-                    WidgetKey::Home => Some(CalendarDate::new(
-                        self.focused_date.year,
-                        self.focused_date.month,
-                        1,
-                    )),
-                    WidgetKey::End => Some(CalendarDate::new(
-                        self.focused_date.year,
-                        self.focused_date.month,
-                        days_in_month(self.focused_date.year, self.focused_date.month),
-                    )),
-                    WidgetKey::Enter | WidgetKey::Char(' ') => {
-                        return if self.is_in_range(self.focused_date) {
-                            self.selected = self.focused_date;
-                            WidgetAction::Activated {
-                                widget_id: self.widget_id,
-                                item_index: usize::from(self.selected.day),
-                            }
-                        } else {
-                            WidgetAction::None
-                        };
-                    }
-                    _ => None,
-                };
-                if let Some(d) = next
-                    && d != prev
-                {
+                if matches!(key, WidgetKey::Enter | WidgetKey::Char(' ')) {
+                    return if self.is_in_range(self.focused_date) {
+                        self.selected = self.focused_date;
+                        WidgetAction::Activated {
+                            widget_id: self.widget_id,
+                            item_index: usize::from(self.selected.day),
+                        }
+                    } else {
+                        WidgetAction::None
+                    };
+                }
+                if let Some(d) = self.focused_date.navigate(*key) {
                     self.focused_date = d;
                     return WidgetAction::Redraw;
                 }

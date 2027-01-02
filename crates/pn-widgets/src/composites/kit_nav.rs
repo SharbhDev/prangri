@@ -272,7 +272,7 @@ pub struct DatePickerField {
     widget_id: WidgetId,
     label: String,
     date: CalendarDate,
-    open: bool,
+    preview: Option<CalendarDate>,
     focused: bool,
 }
 
@@ -283,8 +283,8 @@ impl DatePickerField {
         Self {
             widget_id,
             label: sanitize_kit_text(&label.into(), MAX_KIT_NAV_BYTES),
-            date,
-            open: false,
+            date: CalendarDate::new(date.year, date.month, date.day),
+            preview: None,
             focused: false,
         }
     }
@@ -295,41 +295,52 @@ impl DatePickerField {
         self.date
     }
 
-    /// Handles focus and open toggle.
+    /// Enter or Space opens the picker and confirms the next selection.
+    /// Escape or focus loss discards the preview.
     pub fn handle_event(&mut self, event: &WidgetEvent) -> WidgetAction {
         if let WidgetEvent::FocusChanged { focused } = event {
             let now = *focused == Some(self.widget_id);
-            let changed = self.focused != now;
+            if self.focused == now {
+                return WidgetAction::None;
+            }
             self.focused = now;
-            return if changed {
-                WidgetAction::Redraw
-            } else {
-                WidgetAction::None
-            };
+            self.preview = None;
+            return WidgetAction::Redraw;
         }
-        if !self.focused {
+        let WidgetEvent::Key { key, modifiers, .. } = event else {
+            return WidgetAction::None;
+        };
+        if !self.focused || modifiers.ctrl || modifiers.alt || modifiers.meta {
             return WidgetAction::None;
         }
-        match event {
-            WidgetEvent::Key {
-                key: WidgetKey::Enter | WidgetKey::Char(' '),
-                ..
-            } => {
-                self.open = !self.open;
-                WidgetAction::Redraw
+        match (*key, self.preview) {
+            (WidgetKey::Enter | WidgetKey::Char(' '), None) => self.preview = Some(self.date),
+            (WidgetKey::Enter | WidgetKey::Char(' '), Some(date)) => {
+                self.preview = None;
+                self.date = date;
+                return WidgetAction::Activated {
+                    widget_id: self.widget_id,
+                    item_index: usize::from(date.day),
+                };
             }
-            _ => WidgetAction::None,
+            (WidgetKey::Escape, Some(_)) => self.preview = None,
+            (key, Some(date)) => {
+                let Some(next) = date.navigate(key) else {
+                    return WidgetAction::None;
+                };
+                self.preview = Some(next);
+            }
+            _ => return WidgetAction::None,
         }
+        WidgetAction::Redraw
     }
 
-    /// Formats date text for `profile`.
+    /// Formats the preview or the selected date for the current surface.
     #[must_use]
     pub fn format_for_surface(&self, profile: SurfaceProfile) -> String {
-        let full = format!(
-            "{} {:04}-{:02}-{:02}",
-            self.label, self.date.year, self.date.month, self.date.day
-        );
-        format_kit_surface(profile, &full, &self.label)
+        let date = self.preview.unwrap_or(self.date).format_iso();
+        let full = format!("{} {date}", self.label);
+        format_kit_surface(profile, &full, &date)
     }
 
     /// Paints the date picker.
@@ -344,7 +355,7 @@ impl DatePickerField {
             false,
             kit_fg(ctx),
         )?;
-        let extra = if self.open {
+        let extra = if self.preview.is_some() {
             A11yStateFlags::EXPANDED
         } else {
             0
