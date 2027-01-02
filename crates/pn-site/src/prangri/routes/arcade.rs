@@ -113,7 +113,8 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON CHEF QUARTET &middot; NEON CHEF (3D)</div><h3>PRISM CHEF</h3><p class=\"muted\">3D multi-floor girder kitchen slab-cascade platformer with ladders, pepper cloud stuns, chasing drones, and Prism Spice.</p></div><span class=\"card-foot\">Launch PRISM CHEF</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON SERVE QUARTET &middot; NEON SERVE (3D)</div><h3>PRISM SERVE</h3><p class=\"muted\">3D parallel-counter synth-bar arcade with advancing patrons, sliding energy mugs, returning empty catches, and Prism Decoy.</p></div><span class=\"card-foot\">Launch PRISM SERVE</span></a>\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON RALLY QUARTET &middot; NEON RALLY (3D)</div><h3>PRISM RALLY</h3><p class=\"muted\">3D maze-chase flag-rally arcade with fuel budgets, smoke screens, pursuing chasers, and Prism Radar.</p></div><span class=\"card-foot\">Launch PRISM RALLY</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON PIPE QUARTET &middot; NEON PIPE (3D)</div><h3>PRISM PIPE</h3><p class=\"muted\">3D conduit routing grid with plasma fluid flow, cross-pipe bonuses, preview queue, and Prism Flush.</p></div><span class=\"card-foot\">Launch PRISM PIPE</span></a>\n",
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON PIPE QUARTET &middot; NEON PIPE (3D)</div><h3>PRISM PIPE</h3><p class=\"muted\">3D conduit routing grid with plasma fluid flow, cross-pipe bonuses, preview queue, and Prism Flush.</p></div><span class=\"card-foot\">Launch PRISM PIPE</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON SWEEP QUARTET &middot; NEON SWEEP (3D)</div><h3>PRISM SWEEP</h3><p class=\"muted\">3D hazard-grid minesweeper defusal arcade with flood reveal, flag chords, and Prism Chord.</p></div><span class=\"card-foot\">Launch PRISM SWEEP</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
         html_escape(&resolver.href("/play/skyrail/")),
         html_escape(&resolver.href("/play/prism/")),
@@ -163,6 +164,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
         html_escape(&resolver.href("/play/prismserve/")),
         html_escape(&resolver.href("/play/prismrally/")),
         html_escape(&resolver.href("/play/prismpipe/")),
+        html_escape(&resolver.href("/play/prismsweep/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -218,6 +220,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
     let prismserve_href = html_escape(&resolver.href("/play/prismserve/"));
     let prismrally_href = html_escape(&resolver.href("/play/prismrally/"));
     let prismpipe_href = html_escape(&resolver.href("/play/prismpipe/"));
+    let prismsweep_href = html_escape(&resolver.href("/play/prismsweep/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -331,7 +334,9 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <div class=\"eyebrow\">TANTRH 3D NEON RALLY QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/rally/\" rel=\"noopener noreferrer\">Cyber Rally (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagrally/\" rel=\"noopener noreferrer\">Forge Rally (Shulni)</a> &middot; <a href=\"{prismrally_href}\">Prism Rally (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/rally/\" rel=\"noopener noreferrer\">Summit Rally (Mandrh)</a></p>\
 <div class=\"eyebrow\">TANTRH 3D NEON PIPE QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/pipe/\" rel=\"noopener noreferrer\">Cyber Pipe (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagpipe/\" rel=\"noopener noreferrer\">Forge Pipe (Shulni)</a> &middot; <a href=\"{prismpipe_href}\">Prism Pipe (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/pipe/\" rel=\"noopener noreferrer\">Summit Pipe (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/pipe/\" rel=\"noopener noreferrer\">Cyber Pipe (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagpipe/\" rel=\"noopener noreferrer\">Forge Pipe (Shulni)</a> &middot; <a href=\"{prismpipe_href}\">Prism Pipe (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/pipe/\" rel=\"noopener noreferrer\">Summit Pipe (Mandrh)</a></p>\
+<div class=\"eyebrow\">TANTRH 3D NEON SWEEP QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/sweep/\" rel=\"noopener noreferrer\">Cyber Sweep (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagsweep/\" rel=\"noopener noreferrer\">Forge Sweep (Shulni)</a> &middot; <a href=\"{prismsweep_href}\">Prism Sweep (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/sweep/\" rel=\"noopener noreferrer\">Summit Sweep (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),

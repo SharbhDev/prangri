@@ -429,6 +429,13 @@ pub(super) fn insert_play_routes(
             "PRISM PIPE",
             "Tier-2 3D conduit routing grid with plasma fluid flow, cross-pipe bonuses, preview queue, and Prism Flush.",
         ),
+        (
+            "prismsweep",
+            49u32,
+            8u32,
+            "PRISM SWEEP",
+            "Tier-2 3D hazard-grid minesweeper defusal arcade with flood reveal, flag chords, and Prism Chord.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

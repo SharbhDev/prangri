@@ -716,4 +716,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 48 in Live Studio",
         "cargo xtask learn start 48-fluid-quota-bonus"
     ),
+    rec!(
+        "prismsweep",
+        Flagship,
+        "Chord Sweep Exact Match Bonus",
+        "Geometry and Hit-Testing",
+        "Scores safe revealed cells, matched hazard flags, and exact-chord bonuses with saturating math.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Chord bonus", "Saturating exact-match reward"),
+            ("Flood reveal", "Iterative zero-count expansion"),
+            ("Prism Chord", "Flags mines and clears safe zone")
+        ],
+        "/play/studio/",
+        "Check kata 49 in Live Studio",
+        "cargo xtask learn start 49-chord-sweep-bonus"
+    ),
 ];

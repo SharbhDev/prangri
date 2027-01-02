@@ -96,3 +96,5 @@ kata: 47-smoke-stun-radius|developer|beginner|rustc_test|main.rs|checks_chaser_i
 hint: 47-smoke-stun-radius|Use abs_diff cast to u64 and chain saturating_mul and saturating_add.
 kata: 48-fluid-quota-bonus|developer|beginner|rustc_test|main.rs|scores_conduit_quota_overflow_and_crosses|Score Conduit Flow Quota Bonus|Return 0 if quota is 0 or segments < quota, else add 100/segment, 150/overflow, and 250/cross saturating.
 hint: 48-fluid-quota-bonus|Guard quota == 0 || segments < quota early and chain saturating_mul and saturating_add.
+kata: 49-chord-sweep-bonus|developer|beginner|rustc_test|main.rs|scores_chord_sweep_with_exact_match_bonus|Score Chord Sweep Exact Bonus|Add 50 per revealed cell, 100 per matched flag, and 250 bonus when exact_chord is true and revealed > 0 using saturating arithmetic.
+hint: 49-chord-sweep-bonus|Compute bonus as if exact_chord && revealed > 0 { 250 } else { 0 } and chain saturating_mul and saturating_add.
