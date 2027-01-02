@@ -174,3 +174,44 @@ fn intent_proposal_enforces_stage_only_inv4_and_biometric_inv8() -> Result<(), X
     );
     Ok(())
 }
+
+#[test]
+fn scene_edges_require_both_endpoints_in_the_current_snapshot() -> Result<(), XrError> {
+    let scene = XrSceneDeltaV1 {
+        epoch: 1,
+        fidelity_tier: 0,
+        sealed_safety: false,
+        nodes: vec![
+            sample_node(u32::MAX, "worker", 0),
+            sample_node(17, "api", 0),
+        ],
+        edges: vec![XrSceneEdgeV1 {
+            from_node: 17,
+            to_node: u32::MAX,
+            weight_bps: 500,
+        }],
+    };
+    let wire = scene.sanitize_and_encode()?;
+    assert_eq!(XrSceneDeltaV1::decode(&wire)?, scene);
+
+    for nodes in [
+        vec![scene.nodes[0].clone()],
+        vec![scene.nodes[1].clone()],
+        vec![],
+    ] {
+        let mut partial = XrSceneDeltaV1 {
+            nodes,
+            edges: vec![],
+            ..scene.clone()
+        };
+        let mut frame = partial.sanitize_and_encode()?;
+        partial.edges.clone_from(&scene.edges);
+        assert_eq!(partial.sanitize_and_encode(), Err(XrError::InvalidNodeId));
+
+        // Set the edge count after the epoch, tier, safety flag and node count.
+        frame[XR_FRAME_HEADER_BYTES + 8 + 1 + 1 + 2] = 1;
+        frame.extend_from_slice(&wire[wire.len() - 10..]);
+        assert_eq!(XrSceneDeltaV1::decode(&frame), Err(XrError::InvalidNodeId));
+    }
+    Ok(())
+}

@@ -126,6 +126,8 @@ flowchart LR
 ### 2. Read-Only Scene Projection and Label Sanitization
 
 * Cap each `XrSceneDeltaV1` snapshot at `256` visible nodes and `512` directed edges.
+* Require both endpoints of each edge to identify nodes in the same snapshot.
+* Reject missing endpoints with `XrError::InvalidNodeId` during encoding and decoding.
 * Pass every node title, metric label, and error token through `pn_seam::sanitize_lane_b_text`.
 * Strip ANSI escapes, C0 controls, BiDi overrides (`UAX #9`), and Unicode Tag characters (`PN-ASSURE-01`).
 * Attach `0x0008` taint indicators to untrusted external telemetry nodes (`PN-ASSURE-02`).

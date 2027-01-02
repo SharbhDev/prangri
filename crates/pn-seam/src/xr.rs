@@ -331,7 +331,7 @@ impl XrSceneDeltaV1 {
         }
 
         for edge in &self.edges {
-            if edge.from_node == 0 || edge.to_node == 0 {
+            if !seen.contains(&edge.from_node) || !seen.contains(&edge.to_node) {
                 return Err(XrError::InvalidNodeId);
             }
             if edge.weight_bps > MAX_XR_EDGE_WEIGHT_BPS {
@@ -400,7 +400,7 @@ impl XrSceneDeltaV1 {
         for _ in 0..edge_count {
             let from_node = r.read_u32()?;
             let to_node = r.read_u32()?;
-            if from_node == 0 || to_node == 0 {
+            if !seen.contains(&from_node) || !seen.contains(&to_node) {
                 return Err(XrError::InvalidNodeId);
             }
             let weight_bps = r.read_u16()?;
