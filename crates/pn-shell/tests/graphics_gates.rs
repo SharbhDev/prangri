@@ -328,3 +328,56 @@ fn external_yield_reclaims_completed_fences_and_defers_pending() {
     assert_eq!(acct_after_second.reclaimable_offscreen_bytes, 0);
     assert!(wb.offscreen_pool().deferred_reclaim_ids().is_empty());
 }
+
+#[test]
+fn background_requires_layer0_after_manifest_replacement_and_recovery() {
+    let Ok(mut wb) = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        true,
+    ) else {
+        panic!("expected workbench init");
+    };
+    let layer0 = valid_layer0_envelope();
+    let post_fx = layer0.replace("Layer0BgV1", "BuiltinPostFxV1");
+    let sampled = post_fx.replace("\"texture_samples\": 0", "\"texture_samples\": 8");
+    let check = |wb: &PrangriWorkbench, allowed: bool| {
+        let bg = wb.active_render_graph().pass(RenderPassId::BackgroundPass);
+        assert_eq!(bg.allows_user_shader, allowed);
+        assert_eq!(bg.clear_to_bg_canvas, !allowed);
+    };
+
+    assert!(!wb.init_graphics_boot_sentinel(None, 0));
+    wb.rebuild_render_graph(false, true, true);
+    check(&wb, false);
+    assert!(wb.install_shader_manifest_json(&layer0).is_ok());
+    check(&wb, true);
+    for (manifest, samples) in [(&sampled, 8), (&post_fx, 0)] {
+        let installed = wb.install_shader_manifest_json(manifest);
+        assert!(installed.is_ok_and(|m| {
+            m.profile_tier == ShaderProfileTier::BuiltinPostFxV1
+                && m.cost.texture_samples == samples
+        }));
+        check(&wb, false);
+        wb.rebuild_render_graph(false, true, true);
+        check(&wb, false);
+    }
+    wb.rebuild_render_graph(true, true, true);
+    assert!(wb.install_shader_manifest_json(&layer0).is_ok());
+    check(&wb, false);
+    wb.rebuild_render_graph(false, true, true);
+    check(&wb, true);
+
+    assert!(wb.init_graphics_boot_sentinel(Some(SentinelStatus::Armed { boot_seq: 1 }), 10));
+    check(&wb, false);
+    wb.reset_graphics_quarantine();
+    assert!(!wb.init_graphics_boot_sentinel(None, 20));
+    assert!(wb.install_shader_manifest_json(&sampled).is_ok());
+    wb.rebuild_render_graph(false, true, true);
+    check(&wb, false);
+    assert!(wb.install_shader_manifest_json(&layer0).is_ok());
+    check(&wb, true);
+}

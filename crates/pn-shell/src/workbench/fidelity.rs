@@ -11,7 +11,9 @@ use pn_core::{
     },
     sanitize_bounded_ui_text,
     sentinel::{BootSentinelState, SentinelStatus},
-    shader_pack::{ShaderPackError, ShaderPackManifestView, parse_envelope_v1_metadata},
+    shader_pack::{
+        ShaderPackError, ShaderPackManifestView, ShaderProfileTier, parse_envelope_v1_metadata,
+    },
 };
 use pn_render::PacingMode;
 use pn_render::optical::{OffscreenPool, RenderGraphPlan, VramAccounting};
@@ -435,7 +437,11 @@ impl PrangriWorkbench {
         self.host_render_graph = RenderGraphPlan::build(
             request.sealed,
             self.graphics_refresh_hz,
-            request.background && self.active_shader_manifest.is_some(),
+            request.background
+                && self
+                    .active_shader_manifest
+                    .as_ref()
+                    .is_some_and(|manifest| manifest.profile_tier == ShaderProfileTier::Layer0BgV1),
             request.blur,
         );
         self.sealed_render_graph =
