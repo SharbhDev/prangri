@@ -409,3 +409,46 @@ fn lane_b_quarantine_view_fails_closed_on_direct_mutation() {
     }
     assert!(wb.lane_b_quarantine_view().is_some());
 }
+
+#[test]
+fn proximity_pairing_active_fails_closed_on_inactive_or_invalid_proximity_view() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    wb.set_proximity_view(ProximityViewModel::active(900, None));
+    let sheet = ProximityPairingSheet {
+        peer_short_fingerprint: "aa11bb22".to_owned(),
+        session_ttl_secs: 900,
+        foreground_manual_only: true,
+    };
+    assert_eq!(wb.open_proximity_pairing_modal(sheet), Ok(true));
+    assert!(wb.proximity_pairing_active());
+
+    wb.proximity_view.radio_active = false;
+    assert!(!wb.proximity_pairing_active());
+    wb.proximity_view.radio_active = true;
+    assert!(wb.proximity_pairing_active());
+
+    wb.proximity_view.ttl_remaining_secs = 0;
+    assert!(!wb.proximity_pairing_active());
+    wb.proximity_view.ttl_remaining_secs = 900;
+    assert!(wb.proximity_pairing_active());
+
+    wb.proximity_view.hostname_exposure_warning = "   ".to_owned();
+    assert!(!wb.proximity_pairing_active());
+
+    let snap =
+        crate::snapshot::dump_workbench_state_json(&wb, crate::snapshot::SnapshotCaps::default());
+    assert!(snap.contains("\"proximity_pairing_active\":false"));
+}

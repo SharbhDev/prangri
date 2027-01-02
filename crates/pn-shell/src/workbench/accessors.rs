@@ -81,6 +81,8 @@ impl PrangriWorkbench {
     #[must_use]
     pub fn proximity_pairing_active(&self) -> bool {
         self.airgap_view.egress_state != pn_seam::AirgapBadgeState::AirgapLocal
+            && self.proximity_view.is_active_valid()
+            && self.proximity_view.validate().is_ok()
             && self
                 .proximity_view
                 .pairing_sheet
