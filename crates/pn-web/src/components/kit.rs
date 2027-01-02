@@ -290,17 +290,19 @@ pub fn render_kit_scroller(label: &str, messages: &[&str]) -> String {
     out
 }
 
-/// Renders a questionnaire form.
+/// Names answers by their zero-based question index, from `answer_0` to `answer_15`.
 #[must_use]
 pub fn render_kit_questionnaire(title: &str, questions: &[&str]) -> String {
+    use std::fmt::Write as _;
+
     let mut out = format!(
         "<form class=\"nx-questionnaire\"><h2>{}</h2><ol>",
         esc(title)
     );
-    for question in questions.iter().take(MAX_KIT_HTML_ITEMS) {
+    for (index, question) in questions.iter().take(MAX_KIT_HTML_ITEMS).enumerate() {
         out.push_str("<li><label>");
         out.push_str(&esc(question));
-        out.push_str("<input /></label></li>");
+        let _ = write!(out, r#"<input name="answer_{index}" /></label></li>"#);
     }
     out.push_str("</ol><button type=\"submit\">Submit</button></form>");
     out
