@@ -257,29 +257,29 @@ fn chmod_hook_nofollow(path: &Path) -> Result<(), String> {
 }
 
 pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
+    let hooks_dir = repo_root.join(".githooks");
+    crate::reject_symlink_ancestors(&hooks_dir)?;
+    let dir_meta = fs::symlink_metadata(&hooks_dir)
+        .map_err(|e| format!("Failed inspecting {}: {e}", hooks_dir.display()))?;
+    if crate::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
+        return Err(format!(
+            "{} must be a regular non-symlink directory.",
+            hooks_dir.display()
+        ));
+    }
+    #[cfg(unix)]
+    for name in HOOK_NAMES {
+        chmod_hook_nofollow(&hooks_dir.join(name))?;
+    }
+
+    // Keep the previous hook path until all installation checks pass.
     let status = Command::new("git")
         .current_dir(repo_root)
-        .args(["config", "core.hooksPath", ".githooks"])
+        .args(["config", "--local", "core.hooksPath", ".githooks"])
         .status()
         .map_err(|e| format!("Failed running git config core.hooksPath: {e}"))?;
     if !status.success() {
         return Err(format!("git config core.hooksPath exited with {status}."));
-    }
-    #[cfg(unix)]
-    {
-        let hooks_dir = repo_root.join(".githooks");
-        crate::reject_symlink_ancestors(&hooks_dir)?;
-        let dir_meta = fs::symlink_metadata(&hooks_dir)
-            .map_err(|e| format!("Failed inspecting {}: {e}", hooks_dir.display()))?;
-        if crate::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
-            return Err(format!(
-                "{} must be a regular non-symlink directory.",
-                hooks_dir.display()
-            ));
-        }
-        for name in HOOK_NAMES {
-            chmod_hook_nofollow(&hooks_dir.join(name))?;
-        }
     }
     println!("OK: configured core.hooksPath = .githooks.");
     Ok(())

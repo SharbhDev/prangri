@@ -213,3 +213,58 @@ fn sbom_check_and_emit_reject_excluded_license() -> Result<(), Box<dyn std::erro
     let _ = std::fs::remove_dir_all(&tmp);
     Ok(())
 }
+
+#[test]
+fn install_hooks_preserves_git_config_on_failure() -> Result<(), Box<dyn std::error::Error>> {
+    use std::{env, fs, process::Command};
+
+    let root = env::temp_dir().join(format!("pn-install-hooks-{}", std::process::id()));
+    fs::create_dir(&root)?;
+    fs::create_dir_all(root.join("crates/pn-sbc"))?;
+    for marker in ["VERSION", "Cargo.toml", "crates/pn-sbc/Cargo.toml"] {
+        fs::write(root.join(marker), "")?;
+    }
+
+    // A pre-push hook can export Git variables for the caller's repository.
+    let run = |program: &str, args: &[&str]| {
+        let mut cmd = Command::new(program);
+        for (key, _) in env::vars_os() {
+            if key.to_string_lossy().starts_with("GIT_") {
+                cmd.env_remove(key);
+            }
+        }
+        cmd.current_dir(&root).args(args).output()
+    };
+    let install = || run(env!("CARGO_BIN_EXE_pn-xtask"), &["install-hooks"]);
+    assert!(run("git", &["init", "--quiet"])?.status.success());
+    let config = root.join(".git/config");
+    let original = fs::read_to_string(&config)?;
+    assert!(!install()?.status.success());
+    assert_eq!(fs::read_to_string(&config)?, original);
+
+    let set = run("git", &["config", "--local", "core.hooksPath", "previous"])?;
+    assert!(set.status.success());
+    let custom = fs::read_to_string(&config)?;
+    fs::write(root.join(".githooks"), "invalid")?;
+    assert!(!install()?.status.success());
+    assert_eq!(fs::read_to_string(&config)?, custom);
+
+    fs::remove_file(root.join(".githooks"))?;
+    fs::create_dir(root.join(".githooks"))?;
+    #[cfg(unix)]
+    {
+        let invalid = root.join(".githooks/pre-push");
+        fs::create_dir(&invalid)?;
+        assert!(!install()?.status.success());
+        assert_eq!(fs::read_to_string(&config)?, custom);
+        fs::remove_dir(invalid)?;
+    }
+    for name in pn_xtask::hook::HOOK_NAMES {
+        fs::write(root.join(".githooks").join(name), "")?;
+    }
+    assert!(install()?.status.success());
+    let get = run("git", &["config", "--local", "--get", "core.hooksPath"])?;
+    assert_eq!(String::from_utf8(get.stdout)?.trim(), ".githooks");
+    fs::remove_dir_all(root)?;
+    Ok(())
+}
