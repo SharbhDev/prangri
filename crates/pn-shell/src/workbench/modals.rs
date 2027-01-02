@@ -176,15 +176,19 @@ impl PrangriWorkbench {
         Ok(raw_bytes_stripped)
     }
 
+    fn is_valid_lane_b_quarantine(v: &LaneBQuarantineView) -> bool {
+        v.active
+            && !v.bundle_id.trim().is_empty()
+            && v.bundle_id.len() <= 64
+            && !v.bundle_id.chars().any(pn_core::is_unsafe_ui_char)
+    }
+
     /// Returns the active, validated Lane B diff quarantine state, failing closed on invalid mutation.
     #[must_use]
     pub fn lane_b_quarantine_view(&self) -> Option<&LaneBQuarantineView> {
-        self.lane_b_quarantine.as_ref().filter(|v| {
-            v.active
-                && !v.bundle_id.trim().is_empty()
-                && v.bundle_id.len() <= 64
-                && !v.bundle_id.chars().any(pn_core::is_unsafe_ui_char)
-        })
+        self.lane_b_quarantine
+            .as_ref()
+            .filter(|v| Self::is_valid_lane_b_quarantine(v))
     }
 
     /// Resolves a `SafetyModal` by ID with explicit `Allow` or `Deny`, clearing backing state.
@@ -252,14 +256,20 @@ impl PrangriWorkbench {
     /// Resolves the active Lane B quarantine review and dismisses its `SafetyModal` barrier.
     pub fn resolve_lane_b_quarantine(&mut self, decision: LaneBDecision) -> Option<String> {
         let view = self.lane_b_quarantine.take()?;
-        let safety_decision = match decision {
+        let valid = Self::is_valid_lane_b_quarantine(&view);
+        let effective_decision = if valid {
+            decision
+        } else {
+            LaneBDecision::Rejected
+        };
+        let safety_decision = match effective_decision {
             LaneBDecision::Approved => SafetyDecision::Allow,
             LaneBDecision::Rejected => SafetyDecision::Deny,
         };
         let _ = self
             .overlays
             .resolve_safety_modal(LANE_B_QUARANTINE_MODAL_ID, safety_decision);
-        if decision == LaneBDecision::Rejected {
+        if effective_decision == LaneBDecision::Rejected {
             self.set_pane_text(PaneId::Diff, "[Lane B diff rejected]");
         } else {
             self.dirty_panes[PaneId::Diff as usize] = true;
@@ -273,7 +283,7 @@ impl PrangriWorkbench {
         self.dirty_panes = [true, true, true, true];
         self.telemetry
             .record_dirty_source(DirtyReason::Overlay, LANE_B_QUARANTINE_MODAL_ID);
-        Some(view.bundle_id)
+        valid.then_some(view.bundle_id)
     }
 
     /// Pushes an overlay entry with boundary title sanitization and marks the overlay band dirty.

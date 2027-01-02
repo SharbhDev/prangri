@@ -452,3 +452,43 @@ fn proximity_pairing_active_fails_closed_on_inactive_or_invalid_proximity_view()
         crate::snapshot::dump_workbench_state_json(&wb, crate::snapshot::SnapshotCaps::default());
     assert!(snap.contains("\"proximity_pairing_active\":false"));
 }
+
+#[test]
+fn resolve_lane_b_quarantine_fails_closed_on_invalid_or_inactive_state() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    assert!(
+        wb.open_lane_b_quarantine_diff("bundle-01", "+ok\n", 10)
+            .is_ok()
+    );
+    if let Some(ref mut view) = wb.lane_b_quarantine {
+        view.bundle_id = "bad\u{202E}id".to_owned();
+    }
+    assert_eq!(wb.resolve_lane_b_quarantine(LaneBDecision::Approved), None);
+    assert!(wb.lane_b_quarantine_view().is_none());
+    assert_eq!(
+        wb.pane_text[PaneId::Diff as usize],
+        "[Lane B diff rejected]"
+    );
+
+    assert!(
+        wb.open_lane_b_quarantine_diff("bundle-02", "+ok\n", 20)
+            .is_ok()
+    );
+    if let Some(ref mut view) = wb.lane_b_quarantine {
+        view.active = false;
+    }
+    assert_eq!(wb.resolve_lane_b_quarantine(LaneBDecision::Approved), None);
+    assert_eq!(
+        wb.pane_text[PaneId::Diff as usize],
+        "[Lane B diff rejected]"
+    );
+}
