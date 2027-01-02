@@ -1,8 +1,8 @@
 //! Kit form controls: field, input group, and native select.
 
 use pn_core::{
-    A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, Rect, WidgetEvent, WidgetId,
-    WidgetKey,
+    A11yLivePoliteness, A11yNodeSpec, A11yRole, A11yStateFlags, DisplayListError, Rect,
+    WidgetEvent, WidgetId, WidgetKey,
 };
 
 use crate::kit_paint::{
@@ -102,14 +102,13 @@ impl FormField {
         }
     }
 
-    /// Formats field text for `profile`.
+    /// Keep the label, value, and validation feedback together on every surface.
     #[must_use]
-    pub fn format_for_surface(&self, profile: SurfaceProfile) -> String {
-        let full = match &self.error {
+    pub fn format_for_surface(&self, _profile: SurfaceProfile) -> String {
+        match &self.error {
             Some(err) => format!("{}: {} [{}]", self.label, self.value, err),
             None => format!("{}: {}", self.label, self.value),
-        };
-        format_kit_surface(profile, &full, &self.label)
+        }
     }
 
     /// Paints the field.
@@ -134,15 +133,19 @@ impl FormField {
         } else {
             0
         };
-        push_kit_aria(
-            ctx,
-            self.widget_id,
-            A11yRole::TextInput,
-            bounds,
-            kit_flags(self.focused, self.disabled, extra),
-            &self.label,
-            &self.value,
-        );
+        if let Some(aria) = ctx.aria_mut() {
+            let _ = aria.push_node(
+                self.widget_id.0,
+                None,
+                A11yRole::TextInput,
+                bounds,
+                kit_flags(self.focused, self.disabled, extra),
+                A11yLivePoliteness::Off,
+                &self.label,
+                &self.value,
+                self.error.as_deref().unwrap_or_default(),
+            );
+        }
         Ok(())
     }
 }
