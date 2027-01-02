@@ -226,6 +226,36 @@ pub fn pre_push(repo_root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(unix)]
+fn chmod_hook_nofollow(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        crate::reject_symlink_ancestors(parent)?;
+    }
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+                return Err(format!(
+                    "{} must be a regular non-symlink file.",
+                    path.display()
+                ));
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("Failed inspecting {}: {e}", path.display())),
+    }
+    let (file, meta) = crate::fsio::open_regular_nofollow(path)?;
+    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+        return Err(format!(
+            "{} must be a regular non-symlink file.",
+            path.display()
+        ));
+    }
+    file.set_permissions(fs::Permissions::from_mode(0o755))
+        .map_err(|e| format!("Cannot chmod 0755 {}: {e}", path.display()))
+}
+
 pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
     let status = Command::new("git")
         .current_dir(repo_root)
@@ -237,8 +267,8 @@ pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
         let hooks_dir = repo_root.join(".githooks");
+        crate::reject_symlink_ancestors(&hooks_dir)?;
         let dir_meta = fs::symlink_metadata(&hooks_dir)
             .map_err(|e| format!("Failed inspecting {}: {e}", hooks_dir.display()))?;
         if crate::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
@@ -248,13 +278,7 @@ pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
             ));
         }
         for name in HOOK_NAMES {
-            let path = hooks_dir.join(name);
-            if fs::symlink_metadata(&path)
-                .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_file())
-            {
-                fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
-                    .map_err(|e| format!("Cannot chmod 0755 {}: {e}", path.display()))?;
-            }
+            chmod_hook_nofollow(&hooks_dir.join(name))?;
         }
     }
     println!("OK: configured core.hooksPath = .githooks.");

@@ -161,3 +161,42 @@ fn path_scoped_pre_commit_selects_expected_checks() {
     assert!(!facts_change.fmt);
     assert!(!facts_change.abi);
 }
+
+#[cfg(unix)]
+#[test]
+fn chmod_hook_nofollow_rejects_symlink_and_chmods_regular_file() -> Result<(), String> {
+    use super::chmod_hook_nofollow;
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    use std::{env, fs};
+
+    let dir = env::temp_dir().join(format!("pn-hook-chmod-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    crate::fsio::ensure_safe_dir_nofollow(&dir)?;
+
+    assert!(chmod_hook_nofollow(&dir.join("missing")).is_ok());
+
+    let target = dir.join("target");
+    fs::write(&target, b"#!/bin/sh\n").map_err(|e| e.to_string())?;
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o644)).map_err(|e| e.to_string())?;
+    let link = dir.join("pre-commit");
+    symlink(&target, &link).map_err(|e| e.to_string())?;
+
+    assert!(chmod_hook_nofollow(&link).is_err());
+    let target_mode = fs::symlink_metadata(&target)
+        .map_err(|e| e.to_string())?
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(target_mode, 0o644);
+
+    chmod_hook_nofollow(&target)?;
+    let updated_mode = fs::symlink_metadata(&target)
+        .map_err(|e| e.to_string())?
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(updated_mode, 0o755);
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
