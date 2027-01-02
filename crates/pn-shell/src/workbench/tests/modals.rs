@@ -149,6 +149,36 @@ fn lane_b_quarantine_strips_hazards_blocks_clipboard_and_resolves() {
 }
 
 #[test]
+fn lane_b_bundle_id_uses_the_same_utf8_prefix_for_review_and_approval() {
+    let mut wb = PrangriWorkbench::new(
+        TEST_WB_W,
+        TEST_WB_H,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    for (raw, expected) in [
+        ("a".repeat(65), "a".repeat(64)),
+        ("é".repeat(32), "é".repeat(32)),
+        ("é".repeat(33), "é".repeat(32)),
+        (format!("  {}é", "a".repeat(63)), "a".repeat(63)),
+    ] {
+        assert_eq!(wb.open_lane_b_quarantine_diff(raw, "+ok", 10), Ok(false));
+        assert_eq!(
+            wb.lane_b_quarantine_view().map(|v| v.bundle_id.as_str()),
+            Some(expected.as_str())
+        );
+        assert_eq!(
+            wb.resolve_lane_b_quarantine(LaneBDecision::Approved),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
 fn lane_b_quarantine_diff_strips_newlines_and_tabs_from_bundle_id() {
     let mut wb = PrangriWorkbench::new(
         640,

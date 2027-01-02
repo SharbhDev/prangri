@@ -11,6 +11,8 @@ use super::{
     OPTICAL_FRONTIER_MODAL_ID, PROXIMITY_PAIRING_MODAL_ID, PrangriWorkbench, WorkbenchError,
 };
 
+const MAX_LANE_B_BUNDLE_ID_BYTES: usize = 64;
+
 impl PrangriWorkbench {
     /// Presents a `SafetyModal`-isolated offline export receipt confirmation sheet (`ADR-0007`).
     pub fn open_airgap_receipt_modal(
@@ -120,11 +122,12 @@ impl PrangriWorkbench {
         if raw_bytes_stripped || cleaned_single_line != bundle_id_raw {
             self.telemetry.record_sanitized_payload();
         }
-        let cleaned_id: String = cleaned_single_line.trim().chars().take(64).collect();
+        let cleaned_id =
+            super::truncate_utf8_prefix(cleaned_single_line.trim(), MAX_LANE_B_BUNDLE_ID_BYTES);
         let bundle_id = if cleaned_id.is_empty() {
             "unknown-bundle".to_owned()
         } else {
-            cleaned_id
+            cleaned_id.to_owned()
         };
         let w = (self.width * 2 / 3).max(16);
         let h = (self.height / 2).max(16);
@@ -179,7 +182,7 @@ impl PrangriWorkbench {
     fn is_valid_lane_b_quarantine(v: &LaneBQuarantineView) -> bool {
         v.active
             && !v.bundle_id.trim().is_empty()
-            && v.bundle_id.len() <= 64
+            && v.bundle_id.len() <= MAX_LANE_B_BUNDLE_ID_BYTES
             && !v.bundle_id.chars().any(pn_core::is_unsafe_ui_char)
     }
 
