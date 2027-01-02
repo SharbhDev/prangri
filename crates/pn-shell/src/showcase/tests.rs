@@ -1,6 +1,11 @@
 use super::*;
 
 #[test]
+// Smaller scenes would change the golden hashes, so Miri cannot run a reduced form.
+#[cfg_attr(
+    miri,
+    ignore = "renders every catalog scene; exceeds the 6-hour Miri job limit"
+)]
 fn showcase_covers_catalog_dormancy_and_golden_hashes() -> Result<(), String> {
     let report = run_showcase(true)?;
     assert!(report.tier1_passed, "tier1 failed: {}", report.to_json());

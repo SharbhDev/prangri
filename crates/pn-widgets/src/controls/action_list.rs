@@ -515,9 +515,24 @@ mod tests {
 
     #[test]
     fn action_list_caps_items_and_labels_and_handles_large_bounds() {
-        let huge_label = format!("a{}", "😀".repeat(MAX_ACTION_LABEL_BYTES));
-        let many: Vec<ActionItem> = (0..MAX_ACTION_LIST_ITEMS + 64)
-            .map(|i| ActionItem::new(i as u64 + 1, &huge_label).with_detail(&huge_label))
+        // Miri sanitizes long labels too slowly. There, both inputs only just exceed
+        // their caps, and only the first item has the long label and detail.
+        let (emoji, excess) = if cfg!(miri) {
+            (MAX_ACTION_LABEL_BYTES / 4, 1)
+        } else {
+            (MAX_ACTION_LABEL_BYTES, 64)
+        };
+        let huge_label = format!("a{}", "😀".repeat(emoji));
+        assert!(huge_label.len() > MAX_ACTION_LABEL_BYTES);
+        let many: Vec<ActionItem> = (0..MAX_ACTION_LIST_ITEMS + excess)
+            .map(|i| {
+                let id = i as u64 + 1;
+                if cfg!(miri) && i > 0 {
+                    ActionItem::new(id, "a")
+                } else {
+                    ActionItem::new(id, &huge_label).with_detail(&huge_label)
+                }
+            })
             .collect();
         let list = ActionList::new(
             WidgetId(20),
