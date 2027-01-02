@@ -19,6 +19,13 @@ use pn_sbc::SbcThemeId;
 
 use super::{FIDELITY_POPOVER_OVERLAY_ID, PrangriWorkbench, kernel_snapshot_for_theme};
 
+#[derive(Clone, Debug, Default)]
+pub(super) struct RenderGraphRequest {
+    sealed: bool,
+    background: bool,
+    blur: bool,
+}
+
 impl PrangriWorkbench {
     /// Returns the active [`FidelityControlState`] from the allocation-free kernel.
     #[must_use]
@@ -144,7 +151,10 @@ impl PrangriWorkbench {
         host_min_opacity: Option<Bps>,
         now_ms: u64,
     ) -> EffectiveGraphicsState {
-        self.graphics_refresh_hz = refresh_hz;
+        if self.graphics_refresh_hz != refresh_hz {
+            self.graphics_refresh_hz = refresh_hz;
+            self.refresh_render_graph();
+        }
         self.graphics_is_fullscreen = is_fullscreen;
         self.graphics_host_min_opacity = host_min_opacity;
         if self.boot_sentinel.is_quarantined() {
@@ -330,8 +340,9 @@ impl PrangriWorkbench {
                 self.theme == SbcThemeId::ShunyaDark,
                 self.graphics_host_min_opacity,
             );
-            self.active_render_graph =
-                RenderGraphPlan::build(false, self.graphics_refresh_hz, false, false);
+            self.render_graph_request.background = false;
+            self.render_graph_request.blur = false;
+            self.refresh_render_graph();
             self.telemetry.record(UiTelemetryEvent {
                 backend: GpuBackend::Cpu,
                 adapter_name: "graphics-boot-sentinel".to_owned(),
@@ -384,10 +395,16 @@ impl PrangriWorkbench {
         self.boot_sentinel.status()
     }
 
-    /// Returns the active `Gfx-M2` [`RenderGraphPlan`].
+    /// Returns the sealed plan while any safety dialog is visible.
     #[must_use]
-    pub const fn active_render_graph(&self) -> &RenderGraphPlan {
-        &self.active_render_graph
+    pub fn active_render_graph(&self) -> &RenderGraphPlan {
+        // Use the same live condition as the Band 2 paint pass. Modal changes
+        // must take effect even when the host does not request a new plan.
+        if self.overlays.has_active_unminimized_safety_modal() {
+            &self.sealed_render_graph
+        } else {
+            &self.host_render_graph
+        }
     }
 
     /// Returns the installed shader pack manifest view, if any.
@@ -403,16 +420,26 @@ impl PrangriWorkbench {
         allow_bg_shader: bool,
         allow_chrome_blur: bool,
     ) -> &RenderGraphPlan {
-        let quarantined = self.boot_sentinel.is_quarantined();
-        let effective_bg = allow_bg_shader && !quarantined && self.active_shader_manifest.is_some();
-        let effective_blur = allow_chrome_blur && !quarantined;
-        self.active_render_graph = RenderGraphPlan::build(
-            sealed_safety_active,
+        let enabled = !self.boot_sentinel.is_quarantined();
+        self.render_graph_request = RenderGraphRequest {
+            sealed: sealed_safety_active,
+            background: allow_bg_shader && enabled,
+            blur: allow_chrome_blur && enabled,
+        };
+        self.refresh_render_graph();
+        self.active_render_graph()
+    }
+
+    fn refresh_render_graph(&mut self) {
+        let request = &self.render_graph_request;
+        self.host_render_graph = RenderGraphPlan::build(
+            request.sealed,
             self.graphics_refresh_hz,
-            effective_bg,
-            effective_blur,
+            request.background && self.active_shader_manifest.is_some(),
+            request.blur,
         );
-        &self.active_render_graph
+        self.sealed_render_graph =
+            RenderGraphPlan::build(true, self.graphics_refresh_hz, false, false);
     }
 
     /// Returns split reclaimable offscreen and fixed swapchain VRAM accounting.
@@ -454,6 +481,7 @@ impl PrangriWorkbench {
         }
         let manifest = parse_envelope_v1_metadata(json)?;
         self.active_shader_manifest = Some(manifest);
+        self.refresh_render_graph();
         self.chrome_dirty = true;
         self.active_shader_manifest
             .as_ref()

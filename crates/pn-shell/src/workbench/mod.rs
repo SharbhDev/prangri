@@ -138,7 +138,9 @@ pub struct PrangriWorkbench {
     boot_sentinel: BootSentinelState,
     boot_sentinel_initialized: bool,
     offscreen_pool: OffscreenPool,
-    active_render_graph: RenderGraphPlan,
+    render_graph_request: fidelity::RenderGraphRequest,
+    host_render_graph: RenderGraphPlan,
+    sealed_render_graph: RenderGraphPlan,
     fixed_swapchain_bytes: u64,
     active_shader_manifest: Option<ShaderPackManifestView>,
     hit_map: HitMap,
@@ -217,7 +219,6 @@ impl PrangriWorkbench {
             theme == SbcThemeId::ShunyaDark,
             graphics_host_min_opacity,
         );
-        let active_render_graph = RenderGraphPlan::build(false, graphics_refresh_hz, false, false);
         let fixed_swapchain_bytes = u64::from(width)
             .saturating_mul(u64::from(height))
             .saturating_mul(4);
@@ -284,7 +285,9 @@ impl PrangriWorkbench {
             boot_sentinel: BootSentinelState::default(),
             boot_sentinel_initialized: false,
             offscreen_pool: OffscreenPool::new(),
-            active_render_graph,
+            render_graph_request: fidelity::RenderGraphRequest::default(),
+            host_render_graph: RenderGraphPlan::build(false, graphics_refresh_hz, false, false),
+            sealed_render_graph: RenderGraphPlan::build(true, graphics_refresh_hz, false, false),
             fixed_swapchain_bytes,
             active_shader_manifest: None,
             hit_map: HitMap::new(),
