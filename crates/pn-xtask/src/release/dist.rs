@@ -46,13 +46,12 @@ pub fn copy_abi_headers(repo_root: &Path, include_dst: &Path) -> Result<usize, S
             missing.join(", ")
         ));
     }
-    fs::create_dir_all(include_dst)
-        .map_err(|e| format!("Cannot create {}: {e}", include_dst.display()))?;
+    ensure_safe_dir_nofollow(include_dst)?;
     for rel in SHIPPED_ABI_HEADERS {
         let src = repo_root.join(rel);
         let dst = include_dst.join(header_file_name(rel));
-        fs::copy(&src, &dst)
-            .map_err(|e| format!("Cannot copy {} -> {}: {e}", src.display(), dst.display()))?;
+        let bytes = read_regular_bytes_capped(&src, MAX_RELEASE_META_BYTES)?;
+        write_atomic_nofollow(&dst, &bytes)?;
     }
     Ok(SHIPPED_ABI_HEADERS.len())
 }
@@ -127,6 +126,7 @@ pub fn check_bundle_toolchain_record(bundle_root: &Path) -> Result<(), String> {
 pub(super) fn create_tar_gz(stage: &Path, out_file: &Path) -> Result<(), String> {
     let abs_out = resolve_abs(out_file)?;
     let abs_stage = resolve_abs(stage)?;
+    prepare_archive_output(&abs_out, false)?;
     let mut cmd = Command::new("tar");
     cmd.arg("-czf")
         .arg(&abs_out)
@@ -139,9 +139,7 @@ pub(super) fn create_tar_gz(stage: &Path, out_file: &Path) -> Result<(), String>
 pub(super) fn create_zip(stage: &Path, out_file: &Path) -> Result<(), String> {
     let abs_out = resolve_abs(out_file)?;
     let abs_stage = resolve_abs(stage)?;
-    if abs_out.exists() {
-        let _ = fs::remove_file(&abs_out);
-    }
+    prepare_archive_output(&abs_out, true)?;
     if cfg!(windows) {
         let src_glob = abs_stage.join("*");
         let mut cmd = Command::new("pwsh");
@@ -208,8 +206,7 @@ pub(super) fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> 
         return Ok(());
     }
 
-    fs::create_dir_all(&out_dir)
-        .map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+    ensure_safe_dir_nofollow(&out_dir)?;
     let host = host_triple();
 
     for triple in &triples {
@@ -271,11 +268,8 @@ pub(super) fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> 
             .join(triple)
             .join(&profile);
         let stage = out_dir.join(format!("stage-{triple}"));
-        if stage.exists() {
-            let _ = fs::remove_dir_all(&stage);
-        }
-        fs::create_dir_all(&stage)
-            .map_err(|e| format!("Cannot create {}: {e}", stage.display()))?;
+        remove_regular_dir_if_exists(&stage)?;
+        ensure_safe_dir_nofollow(&stage)?;
 
         for bin in RELEASE_BINS {
             let name = if is_win {
@@ -311,15 +305,13 @@ pub(super) fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> 
         let _ = copy_abi_headers(repo_root, &stage.join("include/prangri"))?;
         for doc in ["LICENSE", "NOTICE", "README.md"] {
             let p = repo_root.join(doc);
-            if p.is_file() {
-                fs::copy(&p, stage.join(doc)).map_err(|e| format!("Cannot copy {doc}: {e}"))?;
+            if is_real_file(&p) {
+                let bytes = read_regular_bytes_capped(&p, MAX_RELEASE_META_BYTES)?;
+                write_atomic_nofollow(&stage.join(doc), &bytes)?;
             }
         }
-        fs::write(
-            stage.join(TOOLCHAIN_RECORD_FILE),
-            bundle_toolchain_record(repo_root, triple)?,
-        )
-        .map_err(|e| format!("Cannot write {TOOLCHAIN_RECORD_FILE}: {e}"))?;
+        let record = bundle_toolchain_record(repo_root, triple)?;
+        write_atomic_nofollow(&stage.join(TOOLCHAIN_RECORD_FILE), record.as_bytes())?;
 
         let archive_path = if is_win {
             let path = out_dir.join(format!("prangri-v{version}-{triple}.zip"));

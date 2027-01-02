@@ -242,6 +242,9 @@ pub(super) fn cmd_smoke(args: &[String]) -> Result<(), String> {
     }
     let archive_path =
         archive.ok_or_else(|| "Usage: cargo xtask release smoke --archive <path>".to_owned())?;
+    if let Some(parent) = archive_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        crate::reject_symlink_ancestors(parent)?;
+    }
     let meta = fs::symlink_metadata(&archive_path)
         .map_err(|e| format!("Cannot stat {}: {e}", archive_path.display()))?;
     if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
@@ -255,8 +258,7 @@ pub(super) fn cmd_smoke(args: &[String]) -> Result<(), String> {
         .unwrap_or(0);
     let tmp = env::temp_dir().join(format!("prangri-smoke-{pid}-{stamp}"));
     let extract = tmp.join("extract");
-    fs::create_dir_all(&extract)
-        .map_err(|e| format!("Cannot create {}: {e}", extract.display()))?;
+    ensure_safe_dir_nofollow(&extract)?;
 
     let res = (|| -> Result<(), String> {
         let is_zip = archive_path

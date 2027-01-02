@@ -378,3 +378,117 @@ fn publish_check_flags_missing_readme_wrong_order_version_drift_and_publish_flag
     assert!(err.contains("must remove publish = false"), "{err}");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn copy_exec_rejects_symlink_src_and_dst_and_sets_exec_mode() -> Result<(), String> {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = env::temp_dir().join(format!("pn-rel-exec-{}-{stamp}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    ensure_safe_dir_nofollow(&dir)?;
+    let src = dir.join("tool");
+    let dst = dir.join("bin/tool");
+    let outside = dir.join("outside");
+    let src_link = dir.join("tool_link");
+    let dst_link = dir.join("dst_link");
+    fs::write(&src, b"#!/bin/sh\n").map_err(|e| e.to_string())?;
+    fs::write(&outside, b"keep").map_err(|e| e.to_string())?;
+    symlink(&src, &src_link).map_err(|e| e.to_string())?;
+    symlink(&outside, &dst_link).map_err(|e| e.to_string())?;
+
+    assert!(copy_exec(&src_link, &dst, false).is_err());
+    assert!(copy_exec(&src, &dst_link, false).is_err());
+    assert_eq!(fs::read(&outside).map_err(|e| e.to_string())?, b"keep");
+
+    copy_exec(&src, &dst, false)?;
+    assert_eq!(fs::read(&dst).map_err(|e| e.to_string())?, b"#!/bin/sh\n");
+    let mode = fs::symlink_metadata(&dst)
+        .map_err(|e| e.to_string())?
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o755);
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn prepare_archive_output_and_remove_stage_reject_symlinks_and_dirs() -> Result<(), String> {
+    use std::os::unix::fs::symlink;
+
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = env::temp_dir().join(format!("pn-rel-arch-{}-{stamp}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    ensure_safe_dir_nofollow(&dir)?;
+    let outside = dir.join("outside.zip");
+    fs::write(&outside, b"keep").map_err(|e| e.to_string())?;
+
+    let live_link = dir.join("live.zip");
+    symlink(&outside, &live_link).map_err(|e| e.to_string())?;
+    assert!(prepare_archive_output(&live_link, true).is_err());
+    assert!(prepare_archive_output(&live_link, false).is_err());
+    assert_eq!(fs::read(&outside).map_err(|e| e.to_string())?, b"keep");
+
+    let dangling = dir.join("dangling.zip");
+    symlink(dir.join("missing.zip"), &dangling).map_err(|e| e.to_string())?;
+    assert!(prepare_archive_output(&dangling, true).is_err());
+
+    let subdir = dir.join("subdir.zip");
+    fs::create_dir(&subdir).map_err(|e| e.to_string())?;
+    assert!(prepare_archive_output(&subdir, true).is_err());
+
+    let reg = dir.join("ok.zip");
+    fs::write(&reg, b"old").map_err(|e| e.to_string())?;
+    prepare_archive_output(&reg, false)?;
+    assert!(reg.exists());
+    prepare_archive_output(&reg, true)?;
+    assert!(!reg.exists());
+
+    let stage_link = dir.join("stage_link");
+    symlink(&subdir, &stage_link).map_err(|e| e.to_string())?;
+    assert!(remove_regular_dir_if_exists(&stage_link).is_err());
+    assert!(remove_regular_dir_if_exists(&reg).is_ok());
+    assert!(subdir.exists());
+    remove_regular_dir_if_exists(&subdir)?;
+    assert!(!subdir.exists());
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn copy_abi_headers_rejects_symlink_destination() -> Result<(), String> {
+    use std::os::unix::fs::symlink;
+
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| "cannot locate repo root".to_owned())?;
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = env::temp_dir().join(format!("pn-rel-hdr-{}-{stamp}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    ensure_safe_dir_nofollow(&dir)?;
+    let real_dst = dir.join("real");
+    let link_dst = dir.join("link");
+    fs::create_dir(&real_dst).map_err(|e| e.to_string())?;
+    symlink(&real_dst, &link_dst).map_err(|e| e.to_string())?;
+    assert!(copy_abi_headers(repo_root, &link_dst).is_err());
+    assert!(copy_abi_headers(repo_root, &link_dst.join("nested")).is_err());
+    assert!(!real_dst.join("nested").exists());
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}

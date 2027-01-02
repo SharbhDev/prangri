@@ -259,6 +259,9 @@ pub(super) fn ensure_regular_safe(path: &Path, label: &str) -> Result<(), String
     if s.starts_with('-') || s.chars().any(|c| c.is_control() || is_bidi_control(c)) {
         return Err(format!("Unsafe {label} path."));
     }
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        crate::reject_symlink_ancestors(parent)?;
+    }
     let meta = fs::symlink_metadata(path)
         .map_err(|e| format!("Cannot stat {label} {}: {e}", path.display()))?;
     if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
@@ -268,9 +271,8 @@ pub(super) fn ensure_regular_safe(path: &Path, label: &str) -> Result<(), String
 }
 
 pub(super) fn write_file_mkp(path: &Path, content: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        ensure_safe_dir_nofollow(parent)?;
     }
     write_atomic_nofollow(path, content.as_bytes())
         .map_err(|e| format!("Cannot write {}: {e}", path.display()))
@@ -293,7 +295,7 @@ pub(super) fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), Stri
 
 pub fn assemble_dir(version: &str, out_dir: &Path) -> Result<(), String> {
     validate_version(version)?;
-    fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+    ensure_safe_dir_nofollow(out_dir)?;
     let artifacts = scan_archives(version, out_dir)?;
     let tag = release_tag_for_version(version);
     let channel = channel_for_release(version, &tag);

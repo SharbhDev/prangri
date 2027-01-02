@@ -3,10 +3,11 @@
 use crate::sha256::sha256_file;
 use std::collections::BTreeMap;
 use std::env;
-use std::fs::{self, DirEntry, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs::{self, DirEntry};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+#[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -28,8 +29,9 @@ pub use dist::{
 #[cfg(all(test, unix))]
 use dist::{create_tar_gz, header_file_name};
 use fsio::{
-    is_real_dir, is_real_file, open_regular_nofollow, read_dir_bounded, read_regular_utf8_capped,
-    write_atomic_nofollow,
+    ensure_safe_dir_nofollow, is_real_dir, is_real_file, open_regular_nofollow,
+    prepare_archive_output, read_dir_bounded, read_regular_bytes_capped, read_regular_utf8_capped,
+    remove_regular_dir_if_exists, write_atomic_nofollow,
 };
 use smoke::cmd_smoke;
 #[cfg(all(test, unix))]
@@ -55,6 +57,7 @@ pub const PUBLISH_ORDER: &[&str] = &[
 const STANDALONE_PUBLISH_CRATES: &[&str] = &["pn-desktop", "pn-kit"];
 const DESKTOP_RELEASE_BIN: &str = "pn-gui";
 const MAX_RELEASE_META_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_RELEASE_EXEC_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_DIR_ENTRIES: usize = 4096;
 
 fn cargo_target_dir(default: PathBuf) -> PathBuf {
@@ -183,20 +186,24 @@ fn host_triple() -> String {
 }
 
 fn copy_exec(src: &Path, dst: &Path, is_win: bool) -> Result<(), String> {
-    if let Some(parent) = dst.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
-    }
-    fs::copy(src, dst)
-        .map_err(|e| format!("Cannot copy {} -> {}: {e}", src.display(), dst.display()))?;
+    let bytes = read_regular_bytes_capped(src, MAX_RELEASE_EXEC_BYTES)?;
+    write_atomic_nofollow(dst, &bytes)?;
     #[cfg(unix)]
     if !is_win {
         use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(dst)
-            .map_err(|e| format!("Cannot stat {}: {e}", dst.display()))?
-            .permissions();
+        let file = open_regular_nofollow(dst)?;
+        let meta = file
+            .metadata()
+            .map_err(|e| format!("Cannot stat {}: {e}", dst.display()))?;
+        if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+            return Err(format!(
+                "Refusing to chmod symlink or non-regular file '{}'",
+                dst.display()
+            ));
+        }
+        let mut perms = meta.permissions();
         perms.set_mode(0o755);
-        fs::set_permissions(dst, perms)
+        file.set_permissions(perms)
             .map_err(|e| format!("Cannot chmod {}: {e}", dst.display()))?;
     }
     #[cfg(not(unix))]
