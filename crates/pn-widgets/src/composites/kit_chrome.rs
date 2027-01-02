@@ -254,8 +254,16 @@ impl KitMenu {
                 key: WidgetKey::Enter | WidgetKey::Char(' '),
                 ..
             } => {
+                let confirm = self.open && !self.items.is_empty();
                 self.open = !self.open;
-                WidgetAction::Redraw
+                if confirm {
+                    WidgetAction::Activated {
+                        widget_id: self.widget_id,
+                        item_index: self.selected,
+                    }
+                } else {
+                    WidgetAction::Redraw
+                }
             }
             WidgetEvent::Key {
                 key: WidgetKey::Down,
@@ -282,13 +290,13 @@ impl KitMenu {
     }
 
     fn format_for_surface(&self, profile: SurfaceProfile) -> String {
-        let current = self.items.get(self.selected).map_or("", String::as_str);
-        let full = if self.open {
-            format!("{} > {current}", self.label)
+        if self.open
+            && let Some(current) = self.items.get(self.selected)
+        {
+            format_kit_surface(profile, &format!("{} > {current}", self.label), current)
         } else {
             self.label.clone()
-        };
-        format_kit_surface(profile, &full, &self.label)
+        }
     }
 
     fn paint(
