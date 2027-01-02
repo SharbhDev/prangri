@@ -94,3 +94,5 @@ kata: 46-patron-push-clamp|developer|beginner|rustc_test|main.rs|clamps_patron_p
 hint: 46-patron-push-clamp|Use pos_mm.saturating_sub(push_mm.max(0)).max(exit_mm) so negative pushes never advance patrons.
 kata: 47-smoke-stun-radius|developer|beginner|rustc_test|main.rs|checks_chaser_inside_smoke_radius_without_overflow|Check Chaser Smoke Stun Radius|Compare saturating squared dx and dz sums against squared radius in u64.
 hint: 47-smoke-stun-radius|Use abs_diff cast to u64 and chain saturating_mul and saturating_add.
+kata: 48-fluid-quota-bonus|developer|beginner|rustc_test|main.rs|scores_conduit_quota_overflow_and_crosses|Score Conduit Flow Quota Bonus|Return 0 if quota is 0 or segments < quota, else add 100/segment, 150/overflow, and 250/cross saturating.
+hint: 48-fluid-quota-bonus|Guard quota == 0 || segments < quota early and chain saturating_mul and saturating_add.

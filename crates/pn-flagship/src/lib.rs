@@ -11,4 +11,6 @@ pub use crate::world::PrangriWorld;
 #[cfg(test)]
 mod tests_waves_early;
 #[cfg(test)]
+mod tests_waves_latest;
+#[cfg(test)]
 mod tests_waves_recent;

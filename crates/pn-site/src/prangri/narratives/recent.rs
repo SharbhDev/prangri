@@ -693,4 +693,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 47 in Live Studio",
         "cargo xtask learn start 47-smoke-stun-radius"
     ),
+    rec!(
+        "prismpipe",
+        Flagship,
+        "Fluid Quota Bonus Conduit Grid",
+        "Geometry and Hit-Testing",
+        "Scores sealed conduit segments, overflow, and cross-pipe bonuses with saturating math.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Quota bonus", "Saturating overflow and cross math"),
+            ("Cross pass", "Dual orthogonal conduit routing"),
+            ("Prism Flush", "Auto-places cross ahead of flow")
+        ],
+        "/play/studio/",
+        "Check kata 48 in Live Studio",
+        "cargo xtask learn start 48-fluid-quota-bonus"
+    ),
 ];

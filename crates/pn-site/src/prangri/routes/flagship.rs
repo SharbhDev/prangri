@@ -91,6 +91,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "prismchef" => ("45-crush-cascade-bonus", "Score Slab Crush Cascade"),
         "prismserve" => ("46-patron-push-clamp", "Clamp Patron Push-Back Safely"),
         "prismrally" => ("47-smoke-stun-radius", "Check Chaser Smoke Stun Radius"),
+        "prismpipe" => ("48-fluid-quota-bonus", "Score Conduit Flow Quota Bonus"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

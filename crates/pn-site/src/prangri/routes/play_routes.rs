@@ -422,6 +422,13 @@ pub(super) fn insert_play_routes(
             "PRISM RALLY",
             "Tier-2 3D maze-chase flag-rally arcade with fuel budgets, smoke screens, pursuing chasers, and Prism Radar.",
         ),
+        (
+            "prismpipe",
+            48u32,
+            8u32,
+            "PRISM PIPE",
+            "Tier-2 3D conduit routing grid with plasma fluid flow, cross-pipe bonuses, preview queue, and Prism Flush.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
