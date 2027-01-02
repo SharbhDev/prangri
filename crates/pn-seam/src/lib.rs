@@ -7,6 +7,7 @@ pub mod host;
 pub mod intent;
 pub mod posture;
 mod sbc_map;
+pub mod xr;
 
 pub use arena::{
     AtlasSlab, AtlasStats, FrameArena, MAX_ATLAS_SLAB_CAPACITY, MAX_FRAME_ARENA_BYTES,
@@ -22,3 +23,10 @@ pub use posture::{
     ProximityViewModel, RadioAdvisory, sanitize_lane_b_text,
 };
 pub use sbc_map::sbc_intent_to_ui_intent;
+pub use xr::{
+    MAX_XR_COORD_Q16, MAX_XR_EDGE_WEIGHT_BPS, MAX_XR_EDGES, MAX_XR_FIDELITY_TIER,
+    MAX_XR_FRAME_BYTES, MAX_XR_LABEL_BYTES, MAX_XR_NODES, MAX_XR_PROMPT_BYTES,
+    XR_FRAME_HEADER_BYTES, XR_FRAME_MAGIC, XR_FRAME_VERSION, XR_PEER_CAP_TOKEN,
+    XR_TAINT_OVERLAY_TAG, XrError, XrFrameKind, XrIntentProposalV1, XrProposalMode, XrSceneDeltaV1,
+    XrSceneEdgeV1, XrSceneNodeV1,
+};

@@ -36,5 +36,5 @@ This directory stores vision briefs, architecture designs, roadmaps, GTM strateg
 | [usability.md](./usability.md) | Accepted | Usability review, narrowed desktop preview contract, closed `0.x` allowlist, hello-world, and first-hour receipt (`ADR-0016`). |
 | [graphics.md](./graphics.md) | Draft | Resolved EGM design for `Gfx-M1` `BackdropLeaf`, Two-Regime presentation, opacity guardrails, and non-normative `Gfx-M2`/`Gfx-M3` roadmap. |
 | [graphics-review.md](./graphics-review.md) | Resolved | Consolidated 5-stage review report for [graphics.md](./graphics.md) (`8` Blockers, `7` Majors, `4` Nits resolved). |
-| [xr.md](./xr.md) | Draft | Quarantined post-`Gfx-M2` external ambient spatial XR peer protocol (`xr_peer_v1`, Capability `#18`), `P-06 §4` zero-3D-in-Track-A boundary, `inv-4`/`inv-8` mutation firewall, and `pn-seam` IPC DTOs. |
+| [xr.md](./xr.md) | Implemented (`pn-seam` DTOs; peer post-`Gfx-M2`) | Quarantined post-`Gfx-M2` external ambient spatial XR peer protocol (`xr_peer_v1`, Capability `#18`), `P-06 §4` zero-3D-in-Track-A boundary, `inv-4`/`inv-8` mutation firewall, and `pn-seam` IPC DTOs. |
 | [shadcn.md](./shadcn.md) | Active | Clean-room map from public shadcn/ui component names to Prangri catalog IDs across six surfaces. |

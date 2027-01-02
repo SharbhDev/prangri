@@ -3,7 +3,7 @@
 * **Author:** Sarvex ☠ Jatasra
 * **Date:** 2027-01-01
 * **Version:** `0.0.1`
-* **Status:** Draft
+* **Status:** Implemented (`pn-seam` DTOs and codec; external `srx-xr-peer` binary gated post-`Gfx-M2`)
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Design Index](./README.md) | [Graphics Roadmap](./graphics.md) | [Morph Design](./morph.md) | [Assurance](./assurance.md) | [Host ABI](./pn-kit-and-host-abi.md) | [ADR-0013](../adr/0013-desktop-host-and-staged-shulni.md) | [ADR-0017](../adr/0017-host-contracts.md) | [ADR-0018](../adr/0018-graphics.md) | [Workspace Rules](../AGENTS.md) | [Sharbh HAVO Umbrella](https://github.com/Tantrh/sharbh/blob/main/design/havo.md)
 
@@ -72,7 +72,7 @@ Ambient spatial tools create three concrete risks for an agentic development env
 ## Open Questions
 
 * **`OQ-XR-1` (First external host target):** Should the first reference `srx-xr-peer` binary target desktop `OpenXR`, `visionOS`, or `WebXR` after `Gfx-M2`?
-* **`OQ-XR-2` (Spatial coordinate scale):** Should `XrSceneDeltaV1` encode node coordinates in `Q16.16` signed fixed-point meters bounded to `[-16, +16]` m?
+* **`OQ-XR-2` (Resolved — Spatial coordinate scale):** `XrSceneDeltaV1` encodes node coordinates in `Q16.16` signed fixed-point meters bounded to `[-16, +16]` m (`MAX_XR_COORD_Q16` in `crates/pn-seam/src/xr.rs`).
 * **`OQ-XR-3` (Thermal cadence fallback):** When a headset drops to `F0`/`F1`, should `srx-xr-peer` render flat 2D pinned panels or pause delta updates?
 
 ---
