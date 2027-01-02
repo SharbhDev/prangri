@@ -499,3 +499,13 @@ fn kit_html_is_zero_js_and_escaped() {
     assert!(!badge.contains("<script>"));
     assert!(badge.contains("&lt;script&gt;"));
 }
+
+#[test]
+fn kit_code_and_trace_preserve_lines_and_escape_content() {
+    let input = "// note\r\nrun();\n\n\x1b\u{202E}<tag>&";
+    let expected = "// note\nrun();\n\n&lt;tag&gt;&amp;";
+    for html in [render_kit_code(input), render_kit_trace(input)] {
+        assert!(html.contains(expected), "unexpected output: {html:?}");
+        assert_clean_html(&html);
+    }
+}

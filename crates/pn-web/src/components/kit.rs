@@ -1,6 +1,6 @@
 //! Zero-JS HTML5 kit renderers for shadcn catalog parity (`ADR-0020`).
 
-use super::esc;
+use super::{esc, esc_code};
 
 const MAX_KIT_HTML_ITEMS: usize = 16;
 
@@ -53,7 +53,10 @@ pub fn render_kit_spinner(label: &str) -> String {
 /// Renders a code block.
 #[must_use]
 pub fn render_kit_code(code: &str) -> String {
-    format!("<pre class=\"nx-code\"><code>{}</code></pre>", esc(code))
+    format!(
+        "<pre class=\"nx-code\"><code>{}</code></pre>",
+        esc_code(code)
+    )
 }
 
 /// Renders a chat message.
@@ -313,6 +316,6 @@ pub fn render_kit_questionnaire(title: &str, questions: &[&str]) -> String {
 pub fn render_kit_trace(text: &str) -> String {
     format!(
         "<pre class=\"nx-trace\" role=\"status\">{}</pre>",
-        esc(text)
+        esc_code(text)
     )
 }
