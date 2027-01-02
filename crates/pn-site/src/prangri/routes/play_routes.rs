@@ -415,6 +415,13 @@ pub(super) fn insert_play_routes(
             "PRISM SERVE",
             "Tier-2 3D parallel-counter synth-bar arcade with advancing patrons, sliding energy mugs, returning empty catches, and Prism Decoy.",
         ),
+        (
+            "prismrally",
+            47u32,
+            8u32,
+            "PRISM RALLY",
+            "Tier-2 3D maze-chase flag-rally arcade with fuel budgets, smoke screens, pursuing chasers, and Prism Radar.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

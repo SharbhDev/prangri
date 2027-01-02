@@ -670,4 +670,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 46 in Live Studio",
         "cargo xtask learn start 46-patron-push-clamp"
     ),
+    rec!(
+        "prismrally",
+        Flagship,
+        "Smoke Stun Radius Rally Circuit",
+        "Geometry and Hit-Testing",
+        "Checks chaser distance inside smoke clouds with overflow-safe squared distance math.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Smoke radius", "Saturating squared distance test"),
+            ("Flag magnet", "Widened pickup sweep on radar"),
+            ("Prism Radar", "Slows pursuit across full maze")
+        ],
+        "/play/studio/",
+        "Check kata 47 in Live Studio",
+        "cargo xtask learn start 47-smoke-stun-radius"
+    ),
 ];

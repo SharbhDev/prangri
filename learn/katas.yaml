@@ -92,3 +92,5 @@ kata: 45-crush-cascade-bonus|developer|beginner|rustc_test|main.rs|scores_slab_c
 hint: 45-crush-cascade-bonus|Guard zero inputs early and chain saturating_mul(250).saturating_mul(levels_dropped).
 kata: 46-patron-push-clamp|developer|beginner|rustc_test|main.rs|clamps_patron_push_and_flags_exit_clear|Clamp Patron Push-Back Safely|Subtract push_mm.max(0) saturating, clamp at exit_mm, and return (pos, pos <= exit_mm).
 hint: 46-patron-push-clamp|Use pos_mm.saturating_sub(push_mm.max(0)).max(exit_mm) so negative pushes never advance patrons.
+kata: 47-smoke-stun-radius|developer|beginner|rustc_test|main.rs|checks_chaser_inside_smoke_radius_without_overflow|Check Chaser Smoke Stun Radius|Compare saturating squared dx and dz sums against squared radius in u64.
+hint: 47-smoke-stun-radius|Use abs_diff cast to u64 and chain saturating_mul and saturating_add.
