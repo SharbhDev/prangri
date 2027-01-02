@@ -517,7 +517,13 @@ mod tests {
     fn action_list_caps_items_and_labels_and_handles_large_bounds() {
         let huge_label = format!("a{}", "😀".repeat(MAX_ACTION_LABEL_BYTES));
         let many: Vec<ActionItem> = (0..MAX_ACTION_LIST_ITEMS + 64)
-            .map(|i| ActionItem::new(i as u64 + 1, &huge_label).with_detail(&huge_label))
+            .map(|i| {
+                if cfg!(miri) && i > 0 {
+                    ActionItem::new(i as u64 + 1, "item")
+                } else {
+                    ActionItem::new(i as u64 + 1, &huge_label).with_detail(&huge_label)
+                }
+            })
             .collect();
         let list = ActionList::new(
             WidgetId(20),
