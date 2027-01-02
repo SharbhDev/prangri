@@ -1,5 +1,9 @@
 use super::*;
 
+#[cfg_attr(
+    miri,
+    ignore = "renders 17 full 320x180 showcase PPM scenes exceeding Miri 6h budget"
+)]
 #[test]
 fn showcase_covers_catalog_dormancy_and_golden_hashes() -> Result<(), String> {
     let report = run_showcase(true)?;
