@@ -1,6 +1,7 @@
 //! Single Rust source of truth for the `pn-widgets` component catalog (`ADR-0010`).
 
 mod foundation;
+mod kit;
 mod m3b;
 #[cfg(test)]
 mod tests;
@@ -31,19 +32,24 @@ pub struct WidgetSpec {
 }
 
 use foundation::FOUNDATION_WIDGETS;
+use kit::KIT_WIDGETS;
 use m3b::M3B_WIDGETS;
 
-const WIDGET_COUNT: usize = FOUNDATION_WIDGETS.len() + M3B_WIDGETS.len();
+const WIDGET_COUNT: usize = FOUNDATION_WIDGETS.len() + M3B_WIDGETS.len() + KIT_WIDGETS.len();
 
 /// Joins the per-milestone tables into one table at compile time.
 const fn join_catalog() -> [WidgetSpec; WIDGET_COUNT] {
     let mut all = [FOUNDATION_WIDGETS[0]; WIDGET_COUNT];
     let mut i = 0;
+    let foundation_end = FOUNDATION_WIDGETS.len();
+    let m3b_end = foundation_end + M3B_WIDGETS.len();
     while i < WIDGET_COUNT {
-        all[i] = if i < FOUNDATION_WIDGETS.len() {
+        all[i] = if i < foundation_end {
             FOUNDATION_WIDGETS[i]
+        } else if i < m3b_end {
+            M3B_WIDGETS[i - foundation_end]
         } else {
-            M3B_WIDGETS[i - FOUNDATION_WIDGETS.len()]
+            KIT_WIDGETS[i - m3b_end]
         };
         i += 1;
     }

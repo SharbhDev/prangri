@@ -20,8 +20,15 @@ pub use components::{
     NxCompare, NxCompareRow, NxFlow, NxFlowNode, NxGauge, NxIslandCta, NxPopover, NxStep,
     NxStepper, NxTone, render_accordion, render_appearance_popover, render_bento, render_compare,
     render_ed_stage, render_editorial_header_controls, render_editorial_state_inputs, render_flow,
-    render_gauges, render_island_cta, render_mobile_appearance_controls, render_popover,
-    render_stepper,
+    render_gauges, render_island_cta, render_kit_alert_dialog, render_kit_aspect,
+    render_kit_attachment, render_kit_badge, render_kit_bubble, render_kit_card,
+    render_kit_carousel, render_kit_code, render_kit_date, render_kit_direction,
+    render_kit_dropdown, render_kit_field, render_kit_hover_card, render_kit_input_group,
+    render_kit_item, render_kit_kbd, render_kit_label, render_kit_marker, render_kit_menubar,
+    render_kit_message, render_kit_native_select, render_kit_nav_menu, render_kit_popover,
+    render_kit_questionnaire, render_kit_scroller, render_kit_separator, render_kit_sidebar,
+    render_kit_spinner, render_kit_trace, render_kit_type, render_mobile_appearance_controls,
+    render_popover, render_stepper,
 };
 pub use dom::{
     AriaLiveAnnouncement, AriaShadowNode, AriaShadowPatch, CaretOverlayRect, ImeTextareaState,

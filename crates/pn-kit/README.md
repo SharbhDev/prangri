@@ -9,7 +9,7 @@
 
 ## Features
 
-* **Default (headless):** Exports the closed `0.x` API, `PRANGRI_DARK` and `PRANGRI_LIGHT` themes, `DesignSystem`, `PnKitHost`, `ButtonBar`, `TextField`, and `WIDGET_CATALOG` (`78` entries across six surfaces).
+* **Default (headless):** Exports the closed `0.x` API, `PRANGRI_DARK` and `PRANGRI_LIGHT` themes, `DesignSystem`, `PnKitHost`, `ButtonBar`, `TextField`, and `WIDGET_CATALOG` (`108` entries across six surfaces).
 * **`window` (optional):** Adds `PnWindow` backed by `pn-desktop` (`winit`, `softbuffer`, `parley`, `swash`, and `AccessKit`).
 * **`scripted-input` (optional, test only):** Adds `PnWindow::inject_os_click` and `PnWindow::inject_os_ascii`. These methods post real OS events through `enigo`. Do not enable this feature in shipped applications.
 

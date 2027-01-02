@@ -16,6 +16,9 @@ pub mod file_drop_zone;
 pub mod island_cta;
 pub mod json_inspector;
 pub mod kanban;
+pub mod kit_chat;
+pub mod kit_chrome;
+pub mod kit_nav;
 pub mod log_stream;
 pub mod markdown_viewer;
 pub mod notification_center;
@@ -81,6 +84,17 @@ pub use json_inspector::{
 pub use kanban::{
     KanbanBoard, KanbanCard, KanbanColumn, KanbanPriority, MAX_KANBAN_CARDS, MAX_KANBAN_COLUMNS,
     MAX_KANBAN_TEXT_BYTES,
+};
+pub use kit_chat::{
+    AttachmentCard, ChatBubble, ChatMarker, ChatMessage, CodeBlockPane, MAX_KIT_CHAT_BYTES,
+    MAX_KIT_CHAT_ITEMS, MessageScroller, QuestionnaireForm, TracePanel,
+};
+pub use kit_chrome::{
+    AlertDialog, ContentCard, DropdownMenu, HoverCard, MAX_KIT_CHROME_BYTES, MAX_KIT_MENU_ITEMS,
+    MenuBar, NavigationMenu, OverlayPopover,
+};
+pub use kit_nav::{
+    AppSidebar, CarouselPager, DatePickerField, ListItemRow, MAX_KIT_NAV_BYTES, MAX_KIT_NAV_ITEMS,
 };
 pub use log_stream::{LogEntry, LogLevel, LogStreamViewer, MAX_LOG_ENTRIES, MAX_LOG_MESSAGE_BYTES};
 pub use markdown_viewer::{

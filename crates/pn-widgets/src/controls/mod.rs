@@ -11,6 +11,8 @@ pub mod combobox;
 pub mod copyable_chip;
 pub mod dual_range_slider;
 pub mod hotkey_recorder;
+pub mod kit_atoms;
+pub mod kit_forms;
 pub mod link_button;
 pub mod meter_gauge;
 pub mod pagination;
@@ -54,6 +56,13 @@ pub use dual_range_slider::{
     DualRangeSlider, MAX_DUAL_SLIDER_LABEL_BYTES, MAX_DUAL_SLIDER_UNIT_BYTES, RangeThumb,
 };
 pub use hotkey_recorder::{HotkeyRecorder, KeyBinding, MAX_HOTKEY_LABEL_BYTES};
+pub use kit_atoms::{
+    AspectRatioBox, BadgeTone, DirectionScope, FieldLabel, KbdChord, MAX_KIT_ATOM_BYTES,
+    SeparatorRule, SpinnerIndicator, StatusBadge, TextDirection, TypeBlock, TypeRole,
+};
+pub use kit_forms::{
+    FormField, InputGroup, MAX_KIT_FORM_BYTES, MAX_NATIVE_SELECT_OPTIONS, NativeSelect,
+};
 pub use link_button::{
     LinkButton, LinkTargetKind, MAX_LINK_HREF_BYTES, MAX_LINK_LABEL_BYTES, validate_safe_href,
 };

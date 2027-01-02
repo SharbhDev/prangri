@@ -20,6 +20,7 @@ use crate::handles::KitError;
 mod baseline;
 mod drivers;
 mod exports;
+mod kit;
 mod lifecycle;
 mod m3b_early;
 mod m3b_late;

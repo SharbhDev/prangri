@@ -650,6 +650,18 @@ pub fn render_flow(flow: &NxFlow<'_>) -> String {
     out
 }
 
+mod kit;
+
+pub use kit::{
+    render_kit_alert_dialog, render_kit_aspect, render_kit_attachment, render_kit_badge,
+    render_kit_bubble, render_kit_card, render_kit_carousel, render_kit_code, render_kit_date,
+    render_kit_direction, render_kit_dropdown, render_kit_field, render_kit_hover_card,
+    render_kit_input_group, render_kit_item, render_kit_kbd, render_kit_label, render_kit_marker,
+    render_kit_menubar, render_kit_message, render_kit_native_select, render_kit_nav_menu,
+    render_kit_popover, render_kit_questionnaire, render_kit_scroller, render_kit_separator,
+    render_kit_sidebar, render_kit_spinner, render_kit_trace, render_kit_type,
+};
+
 mod editorial;
 
 pub use editorial::{

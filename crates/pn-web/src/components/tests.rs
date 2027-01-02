@@ -452,3 +452,50 @@ fn editorial_morph_v3_helpers_and_css_are_clean() {
     assert!(NX_COMPONENTS_CSS.contains("@media (dynamic-range:high)"));
     assert!(NX_COMPONENTS_CSS.contains("@media (prefers-reduced-transparency:reduce)"));
 }
+
+#[test]
+fn kit_html_is_zero_js_and_escaped() {
+    let badge = render_kit_badge("<script>x</script>", "ok");
+    let card = render_kit_card("Title", "Body");
+    let code = render_kit_code("let x = 1;");
+    let side = render_kit_sidebar("App", &["Home", "Inbox"]);
+    let field = render_kit_field("email", "Email", "a@b.c");
+    let dialog = render_kit_alert_dialog("confirm", "Delete", "Remove file.");
+    let quiz = render_kit_questionnaire("Quiz", &["Q1"]);
+    for html in [
+        badge.as_str(),
+        card.as_str(),
+        code.as_str(),
+        side.as_str(),
+        field.as_str(),
+        dialog.as_str(),
+        quiz.as_str(),
+        render_kit_kbd("Cmd+K").as_str(),
+        render_kit_spinner("Load").as_str(),
+        render_kit_message("Hello").as_str(),
+        render_kit_separator().as_str(),
+        render_kit_label("Name", true).as_str(),
+        render_kit_input_group("$", "9", ".00").as_str(),
+        render_kit_native_select("os", &["macOS", "Linux"]).as_str(),
+        render_kit_aspect("Hero", 16, 9).as_str(),
+        render_kit_type("heading", "Title").as_str(),
+        render_kit_direction("rtl", "Copy").as_str(),
+        render_kit_dropdown("More", &["A", "B"]).as_str(),
+        render_kit_hover_card("User", "Profile").as_str(),
+        render_kit_popover("Help", "Hint").as_str(),
+        render_kit_menubar(&["File", "Edit"]).as_str(),
+        render_kit_nav_menu("Docs", &["API"]).as_str(),
+        render_kit_carousel("Slides", &["One", "Two"]).as_str(),
+        render_kit_date("due", "Due", "2026-12-31").as_str(),
+        render_kit_item("Inbox", "3 unread").as_str(),
+        render_kit_bubble("Hi").as_str(),
+        render_kit_attachment("notes.txt").as_str(),
+        render_kit_marker("Today").as_str(),
+        render_kit_scroller("Chat", &["A", "B"]).as_str(),
+        render_kit_trace("span").as_str(),
+    ] {
+        assert_clean_html(html);
+    }
+    assert!(!badge.contains("<script>"));
+    assert!(badge.contains("&lt;script&gt;"));
+}

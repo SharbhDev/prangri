@@ -115,7 +115,14 @@ pub mod internal {
         NX_COMPONENTS_CSS, NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxFlow,
         NxFlowNode, NxGauge, NxIslandCta, NxPopover, NxStep, NxStepper, NxTone, render_accordion,
         render_bento, render_compare, render_flow, render_gauges, render_island_cta,
-        render_popover, render_stepper,
+        render_kit_alert_dialog, render_kit_aspect, render_kit_attachment, render_kit_badge,
+        render_kit_bubble, render_kit_card, render_kit_carousel, render_kit_code, render_kit_date,
+        render_kit_direction, render_kit_dropdown, render_kit_field, render_kit_hover_card,
+        render_kit_input_group, render_kit_item, render_kit_kbd, render_kit_label,
+        render_kit_marker, render_kit_menubar, render_kit_message, render_kit_native_select,
+        render_kit_nav_menu, render_kit_popover, render_kit_questionnaire, render_kit_scroller,
+        render_kit_separator, render_kit_sidebar, render_kit_spinner, render_kit_trace,
+        render_kit_type, render_popover, render_stepper,
     };
     pub use pn_web::wire::{
         MAX_STUDIO_CMD_BYTES, WIRE_HEADER_BYTES, WIRE_MAGIC, WIRE_VERSION, WireError, WireHeader,
@@ -160,13 +167,13 @@ mod tests {
     }
 
     #[test]
-    fn kit_exports_all_78_catalog_entries() {
-        assert_eq!(WIDGET_CATALOG.len(), 78);
+    fn kit_exports_all_108_catalog_entries() {
+        assert_eq!(WIDGET_CATALOG.len(), 108);
         let mut seen = std::collections::BTreeSet::new();
         for spec in WIDGET_CATALOG {
             assert!(seen.insert(spec.id), "duplicate catalog id {}", spec.id);
         }
-        assert_eq!(seen.len(), 78);
+        assert_eq!(seen.len(), 108);
     }
 
     #[test]
@@ -343,6 +350,8 @@ mod tests {
             ("popover", popover),
             ("flow", flow),
             ("cta", cta),
+            ("kit-badge", render_kit_badge("Ready", "ok")),
+            ("kit-card", render_kit_card("Card", "Body")),
         ] {
             assert!(!html.is_empty(), "{name} rendered empty HTML");
             assert!(!html.contains("<script"), "{name} emitted <script");

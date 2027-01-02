@@ -297,7 +297,7 @@ fn island_cta_card_validates_schemes_switches_actions_and_paints() {
 
 #[test]
 fn widget_catalog_reaches_78_including_m3b_batch12() {
-    assert_eq!(WIDGET_CATALOG.len(), 78);
+    assert!(WIDGET_CATALOG.len() >= 78);
     for id in [
         "controls.radial_gauge_strip",
         "composites.comparison_matrix",

@@ -5,7 +5,7 @@
 * **Status:** Active
 * **Standard:** ASD-STE100 Issue 9
 
-`pn-widgets` provides the 78-entry `WIDGET_CATALOG` of retained controls and composites for [Prangri](https://prangri.dev), including `TextField`, `ButtonBar`, `CodeEditorWidget`, `UnifiedDiffWidget`, `CommandPaletteWidget`, `SafetyCapsuleCard`, and `TileWallboardWidget`.
+`pn-widgets` provides the 108-entry `WIDGET_CATALOG` of retained controls and composites for [Prangri](https://prangri.dev), including `TextField`, `ButtonBar`, `CodeEditorWidget`, `UnifiedDiffWidget`, `CommandPaletteWidget`, `SafetyCapsuleCard`, `TileWallboardWidget`, and the clean-room shadcn kit map.
 
 ## Posture
 

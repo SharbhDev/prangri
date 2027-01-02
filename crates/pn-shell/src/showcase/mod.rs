@@ -6,6 +6,7 @@ mod harness;
 mod presets;
 mod report;
 mod scenes_base;
+mod scenes_kit;
 mod scenes_m3b_1_6;
 mod scenes_m3b_7_12;
 #[cfg(test)]
@@ -26,6 +27,10 @@ use harness::verify_two_tick_dormancy;
 use scenes_base::{
     scene_desktop_ade_widgets, scene_desktop_core_controls, scene_desktop_overlays_sealed,
     scene_sbc_high_contrast_forced, scene_tv_wallboard_10ft,
+};
+use scenes_kit::{
+    scene_desktop_kit_batch1, scene_desktop_kit_batch2, scene_desktop_kit_batch3,
+    scene_desktop_kit_batch4, scene_desktop_kit_batch5,
 };
 use scenes_m3b_1_6::{
     scene_desktop_m3b_batch2, scene_desktop_m3b_batch3, scene_desktop_m3b_batch4,
@@ -60,6 +65,11 @@ pub const SHOWCASE_GOLDEN_HASHES: &[(&str, u64)] = &[
     ("desktop-m3b-batch10", 0xe9bf_77e0_e86b_9151),
     ("desktop-m3b-batch11", 0xd3a5_f352_d437_59f9),
     ("desktop-m3b-batch12", 0x6edb_ba7a_c186_5f59),
+    ("desktop-kit-batch1", 0x7393_5014_187c_17df),
+    ("desktop-kit-batch2", 0x4787_a690_2822_4898),
+    ("desktop-kit-batch3", 0x1321_716c_3d0a_8e4f),
+    ("desktop-kit-batch4", 0x751d_5239_d7f4_54bf),
+    ("desktop-kit-batch5", 0xa3bc_f53b_e479_db37),
 ];
 
 /// Runs all three M4 showcase verification tiers across `100%` of `WIDGET_CATALOG`.
@@ -86,6 +96,11 @@ pub fn run_showcase(capture_ppm: bool) -> Result<ShowcaseReport, String> {
         scene_desktop_m3b_batch10(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch11(capture_ppm, &mut seen)?,
         scene_desktop_m3b_batch12(capture_ppm, &mut seen)?,
+        scene_desktop_kit_batch1(capture_ppm, &mut seen)?,
+        scene_desktop_kit_batch2(capture_ppm, &mut seen)?,
+        scene_desktop_kit_batch3(capture_ppm, &mut seen)?,
+        scene_desktop_kit_batch4(capture_ppm, &mut seen)?,
+        scene_desktop_kit_batch5(capture_ppm, &mut seen)?,
     ];
 
     let presets = run_surface_presets(capture_ppm)?;

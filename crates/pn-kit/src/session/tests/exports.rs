@@ -161,7 +161,7 @@ fn kit_exports_canonical_zero_js_web_components_with_xss_and_scheme_guards() {
         NX_COMPONENTS_CSS, NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxFlow,
         NxFlowNode, NxGauge, NxIslandCta, NxPopover, NxStep, NxStepper, NxTone, render_accordion,
         render_bento, render_compare, render_flow, render_gauges, render_island_cta,
-        render_popover, render_stepper,
+        render_kit_badge, render_kit_card, render_popover, render_stepper,
     };
 
     assert!(!NX_COMPONENTS_CSS.is_empty());
@@ -310,6 +310,8 @@ fn kit_exports_canonical_zero_js_web_components_with_xss_and_scheme_guards() {
         (popover, "nx-pop-wrap"),
         (cta, "nx-island-cta"),
         (flow, "nx-flow-svg"),
+        (render_kit_badge(xss, "ok"), "nx-badge"),
+        (render_kit_card("Title", xss), "nx-card"),
     ] {
         let lower = html.to_ascii_lowercase();
         assert!(!html.is_empty(), "empty output for {marker}");

@@ -370,7 +370,7 @@ fn run() -> Result<(), KitError> {
         eyebrow: "Kit",
         title: "Prangri",
         body: "Zero JS",
-        foot: Some("78 widgets"),
+        foot: Some("108 widgets"),
         href: Some("https://prangri.dev"),
         tone: Some(NxTone::Ok),
     }]);
